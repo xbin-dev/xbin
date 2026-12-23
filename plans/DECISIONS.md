@@ -8414,19 +8414,20 @@ here: cut from the old end, never reword.
   every connect, and a stale record has the same fault); all relays in the
   ticket (a denser QR code, and phones already paired keep the old one); all
   four at once every time (four connections for each return to the app).
-- **D405 — The sidebar is sections: Tiles, Screens, Mobile screens, System; closing a tab keeps the screen** (2026-12-23; replaces D348's group at the top and D24's owner filter).
+- **D405 — The sidebar is sections, tabbed by default and split at will; closing a tab keeps the screen** (2026-12-23; replaces D348's group at the top and D24's owner filter).
   The owner asked for an IDE's sections, each as an organised tree with an
-  alphabetical view beside it. Each header stays in view and each body
-  scrolls: with one long scroll the mobile screens had either to be on top of
-  the tiles or out of sight. The three share one list of personal folders,
+  alphabetical view beside it, then, seeing them stacked, for tabs with icons
+  by default and a split view for who wants it: one list has the whole height,
+  and a pane pulled out (side.sec.<key>.split) keeps its header in view and
+  its own scroll. The filter looks in all three, whichever is shown. They share one list of personal folders,
   shown by what they hold, since the app files its screens in the same list.
   A–Z is a state of a section and lists filed rows too: it answers "where is
   it", which a tree cannot. Now that every screen has a row, closing a tab no
   longer deletes it (it did unless the screen was in a folder); an untouched
   new screen still goes, so closed experiments don't pile up. The admin's
   status block is one line until opened: it took a quarter of the height.
-  Rejected: an activity bar with one section at a time (a click between tiles
-  and screens each way); counting a folder's rows across sections.
+  Rejected: an activity bar down the side (28 px of every list's width for
+  three icons without words); counting a folder's rows across sections.
 - **D406 — Mobile screens are tabs; which are open is the layout's `side.mobileTabs`** (2026-12-23; amends D348).
   In the strip among the web screens, in one order, the one in front a
   history entry. The layout's `active` stays the web screen behind it, as an

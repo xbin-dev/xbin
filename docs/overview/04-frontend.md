@@ -186,7 +186,7 @@ What the shell provides:
   reorder org tabs and *copy to my screens*; org admins rename from the
   tab and can replace an org screen with a personal one.
 - **Mobile screens** (D348) — the xbin app's screens are built here too:
-  the sidebar's *Mobile screens* group lists them (and the organisations'),
+  the sidebar's *Mobile* tab lists them (and the organisations'),
   each with its emoji, and opens one in an editor that draws the phone's
   grid as the app will — each card the app's title bar over the tile's own
   card, live, or its status line — with drag to reorder, corners that snap
@@ -200,8 +200,9 @@ What the shell provides:
   excepted) — visibility is enforced server-side, the shell just renders
   it. Templates (blueprints) and offloaded tiles are hidden; offloaded
   tiles are also auto-closed from open screens. It is in sections (D405):
-  **Tiles**, **Screens** and **Mobile screens**, each a tree or, with A–Z, one
-  alphabetical list, and **System** for an admin
+  **Tiles**, **Screens** and **Mobile screens**, one at a time behind tabs or
+  pulled out into panes, each a tree or, with A–Z, one alphabetical list, and
+  **System** for an admin
   ([elements.md](/docs/elements.md) §The sidebar). In Tiles each **owner**
   (mine, each org, the workspace) is one tree (D55): the owner's **shared folders** — curated by the org's
   admins, or by ws-admins for workspace-owned tiles, through the same

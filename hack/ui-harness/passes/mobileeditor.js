@@ -27,7 +27,7 @@
 // MOBILE_SHOTS=<dir> also writes the review set there (1440 and 2560 × 1440
 // at 1.5×, the theme in the name).
 const path = require('path');
-const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, settle, sh, waitFor, openShell, usePersonalScreen, shot, checker } = require('../lib');
+const { URL, OUT, fs, sleep, log, THEME, login, closeCtx, settle, sh, waitFor, openShell, usePersonalScreen, sideView, shot, checker } = require('../lib');
 
 const WS = process.env.WS || '';
 const ED = 'bx-mobile-screen';
@@ -110,8 +110,9 @@ async function mobileEditor(browser) {
   const homeId = await sh(page, (t) => t.activeScreen);
 
   // ---- 1. a new mobile screen from the sidebar's group; its name and emoji ----
-  check(await page.locator('bx-side .sec[data-sec="mobile"]').count() === 1, 'the sidebar has a Mobile screens section');
-  await page.locator('bx-side .sec[data-sec="mobile"] .new').click();
+  await sideView(page, 'mobile');
+  check(await page.locator('bx-side .sec[data-sec="mobile"]').count() === 1, 'the sidebar has a Mobile screens view');
+  await page.locator('bx-side [data-tools="mobile"] .new').click();
   await waitFor(page, (t) => !!t.mobileOpen && !!t.mobileEditor(), null, { label: 'the new mobile screen opens in the editor' });
   const id = await sh(page, (t) => t.mobileOpen);
   check(await page.locator(`${ED} .name`).evaluate((el) => el === el.getRootNode().activeElement), 'the name field has the keyboard, its text selected for typing');
@@ -142,6 +143,7 @@ async function mobileEditor(browser) {
   await page.keyboard.type('Deploys');
   await page.keyboard.press('Enter');
   await edWait(page, (e) => e.cards.some((c) => c.path === 'apps/mlist'), null, 'the second picked tile is a card');
+  await sideView(page, 'tiles');
   for (const p of ['apps/crawler', 'apps/pinned', 'apps/offline', 'apps/focusy', 'apps/linky', 'apps/reloady']) {
     await page.locator(`bx-side .item[data-path="${p}"]`).first().click();
   }
@@ -252,6 +254,7 @@ async function mobileEditor(browser) {
     for (let i = 0; i < 50 && got !== '🔧'; i++) { got = ((await (await A.ctx.request.get(`${URL}/api/xbin/screens`)).json()).org ?? []).find((o) => o.id === devsHQ.id)?.icon ?? ''; if (got !== '🔧') await sleep(200); }
     check(got === '🔧', 'an org screen\'s emoji is set for everyone (meta-only PUT /screens/org)');
     await waitFor(page, (t, i) => t.orgScreens.find((o) => o.id === i)?.icon === '🔧', devsHQ.id, { label: 'the shell reads it' });
+    await sideView(page, 'screens');
     check(await page.locator('bx-side .item.screen.org .emo').filter({ hasText: '🔧' }).count() >= 1, 'the sidebar\'s org screen row shows it');
     await A.ctx.request.put(`${URL}/api/xbin/screens/org`, { data: { id: devsHQ.id, org: devsHQ.org, icon: '' } });
   } else check(false, 'the seed has the Devs HQ org screen');
@@ -302,6 +305,7 @@ async function mobileEditor(browser) {
   }
   check(!!orgId, `shared: an org mobile screen in GET /screens orgMobile (${org})`);
   await waitFor(page, (t, i) => t.orgMobile.some((s) => s.id === i), orgId, { label: 'the shell lists it' });
+  await sideView(page, 'mobile');
   await page.locator(`bx-side .item.mobile[data-mobile="${orgId}"]`).click();
   await edWait(page, (e, i) => e.screenId === i, orgId, 'the org screen opens');
   check(!(await ed(page, (e) => e.editable)) && await page.locator(`${ED} .bar .add`).count() === 0, 'view mode: not editable, no Add tiles');

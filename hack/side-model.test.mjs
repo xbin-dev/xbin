@@ -2,7 +2,7 @@
 // workspace-template/shell/side-model.js, pure (`make js-test`).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sectionOfItem, itemsFor, itemId, folderSections, screenGroups, byName, matches, secState, withSec, filler, mobileTabIds, orderTabs, ownerLabel } from '../workspace-template/shell/side-model.js';
+import { sectionOfItem, itemsFor, itemId, folderSections, screenGroups, byName, matches, secState, withSec, views, pullOut, putBack, mobileTabIds, orderTabs, ownerLabel } from '../workspace-template/shell/side-model.js';
 
 test('a folder shows in the sections it holds something of, an empty one where it was made', () => {
   const fs = [
@@ -38,15 +38,25 @@ test('the filter: every word, in any of a row\'s texts', () => {
   assert.ok(!matches('ops zzz', 'apps/crm', 'Ops board'));
   assert.ok(!matches('a', undefined, ''));
 });
-test('how the sections were left; the old shell\'s fold of the mobile group counts until this one is used', () => {
+test('how the sections were left', () => {
   assert.deepEqual(secState({}, 'tiles'), { closed: false, az: false, h: 0 });
   assert.equal(secState({}, 'sys').closed, true);
-  assert.equal(secState({ mobileFolded: true }, 'mobile').closed, true);
-  assert.equal(secState({ mobileFolded: true, sec: { mobile: { closed: false } } }, 'mobile').closed, false);
   const side = { width: 224, ...withSec({ sec: { tiles: { az: true } } }, 'tiles', { closed: true }) };
   assert.deepEqual(side.sec.tiles, { az: true, closed: true });
-  assert.equal(filler(side), 'screens');
-  assert.equal(filler({ sec: { tiles: { closed: true }, screens: { closed: true }, mobile: { closed: true } } }), '');
+});
+test('the switcher: all three in it at first; pulled out and put back; never empty', () => {
+  assert.deepEqual(views({}), { tabs: ['tiles', 'screens', 'mobile'], tab: 'tiles', split: [] });
+  assert.equal(views({ tab: 'nope' }).tab, 'tiles');
+  let side = { tab: 'screens' };
+  side = { ...side, ...pullOut(side, 'screens') }; // the one shown: the switcher goes on to another
+  assert.deepEqual(views(side), { tabs: ['tiles', 'mobile'], tab: 'tiles', split: ['screens'] });
+  assert.equal(pullOut(side, 'screens'), null);
+  side = { ...side, ...pullOut(side, 'mobile') };
+  assert.deepEqual(views(side), { tabs: ['tiles'], tab: 'tiles', split: ['screens', 'mobile'] });
+  assert.equal(pullOut(side, 'tiles'), null, 'the last stays');
+  side = { ...side, ...putBack(side, 'mobile') };
+  assert.deepEqual(views(side), { tabs: ['tiles', 'mobile'], tab: 'mobile', split: ['screens'] });
+  assert.equal(views({ sec: { tiles: { split: true }, screens: { split: true }, mobile: { split: true } } }).tabs.length, 1, 'a layout that says all three');
 });
 test('tabs: the mobile ones that exist, once; the person\'s order, the rest after', () => {
   assert.deepEqual(mobileTabIds({ mobileTabs: ['a', 'gone', 'a', 'b'] }, [{ id: 'a' }, { id: 'b' }]), ['a', 'b']);

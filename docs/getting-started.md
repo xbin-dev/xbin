@@ -152,7 +152,7 @@ again in the admin console) and **Delete…** (what it does, shown first;
 its path typed; Undo for a week).
 
 The xbin app on your phone has screens of its own, **mobile screens**:
-build them in the sidebar's *Mobile screens* group (`+`, or a screen's
+build them in the sidebar's *Mobile* tab (`+`, or a screen's
 *Layout ▸ Mobile copy*), each card the app's title bar over the tile's own
 card or its status line, drag to reorder and resize, with an emoji for
 the app's list ([elements.md](/docs/elements.md) §The mobile screen

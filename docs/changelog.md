@@ -12,9 +12,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-23
 
-- shell: **the sidebar is rebuilt in sections** (D405), as in an IDE: Tiles,
-  Screens, Mobile screens and, for an admin, System, each with a header that
-  stays in view, its own scroll and a height you can drag. Each list is a
+- shell: **the sidebar is rebuilt in sections** (D405), as in an IDE: tabs at
+  the top for Tiles, Screens and Mobile (the mobile screens). Drag a tab into
+  the list, or pick Split view in its menu, for a pane of its own under the
+  others. An admin has System at the foot. Each list is a
   tree (your folders, then Mine, your organisations, Workspace) or, with
   **A–Z**, everything in it in alphabetical order. Screens lists every
   screen, open or not. Every row has one `⋯` menu, the arrow keys walk the

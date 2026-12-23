@@ -1865,29 +1865,38 @@ html`<bx-harness-prefs></bx-harness-prefs>`         // xbin's own documents only
 
 ## The sidebar (shell chrome, D405)
 
-Sections, stacked as an IDE stacks them: a header each, always in view,
-over a body that scrolls by itself.
+Sections, as an IDE has them. A switcher at the top, an icon and a word
+each, shows one at a time; under it the filter, and the shown section's own
+buttons.
 
 - **Tiles**: every tile the person can use.
 - **Screens**: their screens and their organisations', whether or not they
   are open as a tab.
 - **Mobile screens**: the xbin app's, theirs and their organisations' (below).
-- **System**, for an admin: one line (processor, memory; a sealed vault
+- **System**, at the foot, for an admin: one line (processor, memory; a sealed vault
   instead, in the danger colour) that unfolds to the machine, the services,
   the vault and xbind's build.
+
+**Split view.** Drag a section's tab into the list, or pick Split view in
+its menu, and it is a pane of its own under the others: a header that stays
+in view, a fold, its own scroll, and an edge that drags its height. Its
+header dragged to the tabs, or the arrow on it, puts it back. One section
+always stays in the switcher. Each view comes back scrolled where it was
+left.
 
 The first three are trees: the person's own folders, then a group for each
 owner — **Mine**, each organisation, **Workspace** — with its shared,
 curated folders in Tiles (D55). **A–Z** in a header turns that section into
 one alphabetical list of everything in it, filed or not, each row saying
-whose it is. The filter narrows all of them by a tile's name and path or a
-screen's name, and opens what is folded. The person's folders are one list
+whose it is. The filter looks in all three at once, by a tile's name and path or a
+screen's name, and opens what is folded; Escape or a tab ends it. The person's folders are one list
 for the three sections: a folder holds tiles, screens and mobile screens
 (drag a row, or a tab, onto it) and shows in every section it holds
 something of. A header's `+` makes a new one; its `⋯` has New folder, the
 shared folders to edit, Show switched-off tiles, and a mobile screen from a
-web one. A section's edge drags; folds, A–Z and heights are kept with the
-person's layout.
+web one. The tab shown, the panes, folds, A–Z and heights are kept with the
+person's layout. Dragged narrow (140 px at the least), the tabs keep their
+icons and drop their words, and the section's buttons go under the filter.
 
 A row has one look: open (a window on the screen shown, a tab) is strong
 with a rule, in front is the selection, the rest is muted; then its marks,
@@ -1907,7 +1916,7 @@ data and the writer's rules). Their editor is one element,
 `<bx-mobile-screen>`: xbind's own chrome, served at
 `/vendor/bx-mobile-screen.js`, in two places —
 
-- **the shell**: the sidebar's **Mobile screens** section (§The sidebar)
+- **the shell**: the sidebar's **Mobile** tab (§The sidebar)
   lists the person's mobile screens and their organisations', each with its
   emoji (else the phone glyph). A click opens one as a tab among the screens'
   (D405), the editor in place of the canvas; closing the tab leaves the
@@ -1976,7 +1985,7 @@ host holds the tile's deleted record (`data.deleted`, `GET /tiles/deleted`:
 workspace admins and the tile's recorded managers), "No longer in this
 workspace: deleted on <date>; it can be restored until <date>". Both move
 and go like any card; Open the tile is off for them. No picker offers a
-switched-off tile, and adding one (a sidebar row behind *show hidden*, an
+switched-off tile, and adding one (a sidebar row behind *Show switched-off tiles*, an
 older shell's picker) adds no card and says why in the bar.
 
 Gestures and keys: drag a card by its title bar to move it (the others

@@ -28,4 +28,4 @@ workspace-template/tiles/admin/admin.js 318
 builtin-templates/agent/agent.js 1500 ceiling
 workspace-template/shell/bx-shell.js 1724
 # the harness passes: one function per feature; split into passes/*.js past this
-hack/ui-harness/shots.js 877
+hack/ui-harness/shots.js 844

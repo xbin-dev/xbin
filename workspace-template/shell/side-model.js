@@ -73,17 +73,33 @@ export function matches(q, ...texts) {
   return words.every((w) => hay.includes(w));
 }
 
-// ---- how a person left the sections (side.sec, in the layout's side) ----
+// ---- how a person left the sections (side.sec and side.tab, in the layout's side) ----
 const CLOSED = { sys: true };
 /** secState(side, key) → {closed, az, h}: the defaults where nothing was chosen. */
 export function secState(side, key) {
   const s = side?.sec?.[key] ?? {};
-  return { closed: s.closed ?? (key === 'mobile' ? side?.mobileFolded : undefined) ?? CLOSED[key] ?? false, az: !!s.az, h: Number(s.h) > 0 ? Number(s.h) : 0 };
+  return { closed: s.closed ?? CLOSED[key] ?? false, az: !!s.az, h: Number(s.h) > 0 ? Number(s.h) : 0 };
 }
 /** withSec(side, key, patch) → the patch for side: {sec: …}. */
 export const withSec = (side, key, patch) => ({ sec: { ...(side?.sec ?? {}), [key]: { ...(side?.sec?.[key] ?? {}), ...patch } } });
-/** filler(side) → the section that takes the room the others leave: the first one open. */
-export const filler = (side) => SECTIONS.find((k) => !secState(side, k).closed) ?? '';
+/**
+ * views(side) → {tabs, tab, split}: the sections in the switcher at the top,
+ * the one it shows, and those pulled out into panes of their own under it
+ * (side.sec.<key>.split). One always stays in the switcher.
+ */
+export function views(side) {
+  let split = SECTIONS.filter((k) => side?.sec?.[k]?.split);
+  if (split.length === SECTIONS.length) split = split.slice(1);
+  const tabs = SECTIONS.filter((k) => !split.includes(k));
+  return { tabs, tab: tabs.includes(side?.tab) ? side.tab : tabs[0], split };
+}
+/** pullOut(side, key) → the patch for side that gives key a pane of its own; null for the switcher's last. */
+export function pullOut(side, key) {
+  const v = views(side);
+  return !v.tabs.includes(key) || v.tabs.length < 2 ? null : { ...withSec(side, key, { split: true, closed: false }), tab: v.tab === key ? v.tabs.find((k) => k !== key) : v.tab };
+}
+/** putBack(side, key) → the patch that takes key's pane back into the switcher, shown. */
+export const putBack = (side, key) => ({ ...withSec(side, key, { split: false }), tab: key });
 
 // ---- the mobile screens open as tabs (side.mobileTabs) ----
 /** mobileTabIds(side, screens) → their ids, those that exist, once each. */

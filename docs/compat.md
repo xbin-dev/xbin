@@ -283,7 +283,7 @@ in `hack/mobile-screens.test.mjs`:
   imported when a mobile screen is first opened. The shell's group fold
   state is `side.mobileFolded` (from D405 on in `side.sec`, and the open tabs in
   `side.mobileTabs`), inside `side`, which every shell keeps.
-- **The sidebar's rework (D405).** `side.sec`, `side.mobileTabs` and a
+- **The sidebar's rework (D405).** `side.sec`, `side.tab`, `side.mobileTabs` and a
   folder's `for` are new keys inside `side`: an older shell keeps and ignores
   them. A screen whose tab was closed is `parked` without being in a folder;
   a shell from before D405 lists parked screens only in folders, so after a

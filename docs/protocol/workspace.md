@@ -247,10 +247,11 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   admins'). A person's screen is shared with an org they administer as a
   new one: `PUT /screens/org {org, name, icon?, mode: "mobile", tiles,
   arrange}`.
-- The shell keeps whether its Mobile screens group is folded in the
-  layout's `side.sec` (before D405: `side.mobileFolded`), the mobile screens open
-  as tabs in `side.mobileTabs`, a list of ids (both inside `side`, which every shell keeps
-  whole).
+- The shell keeps how its sidebar stands in the layout's `side`, which every
+  shell keeps whole (D405): the view shown in `side.tab` (`tiles`, `screens` or
+  `mobile`), each section's fold, A–Z, height and whether it is a pane of its
+  own in `side.sec`, and the mobile screens open as tabs in `side.mobileTabs`,
+  a list of ids. (Before D405 the mobile group's fold was `side.mobileFolded`.)
 
 ### Screens a plan writes (D362, D363)
 

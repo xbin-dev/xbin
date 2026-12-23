@@ -68,7 +68,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { URL, OUT, login, shot, sh, checker, log, openShell, waitFor, settle, sleep } = require('../lib');
+const { URL, OUT, login, shot, sh, checker, log, openShell, waitFor, settle, sideView, sleep } = require('../lib');
 const W = require('./wsagentpage');
 const K = require('./wsscreens-kit');
 
@@ -223,6 +223,7 @@ async function made(browser, check) {
     const mref = ((((await call('GET', `/delegate/changesets/${M.set.id}`)).data || {}).items || [])[0] || {}).out || {};
     const mid = String(mref.screen || '').replace(/^me\//, '');
     await waitFor(page, (t, i) => t.mobileScreens.some((s) => s.id === i), mid, { timeout: 20000, label: 'the shell\'s mobile group lists the phone screen' });
+    await sideView(page, 'mobile');
     const row = await page.locator(`bx-shell bx-side [data-mobile="${mid}"]`).innerText().catch(() => '');
     check(row.includes(ph), `the sidebar's Mobile screens group lists it (${row})`);
     // (the layout sync has the screen as soon as xbind's event comes; the shell shows it once the review has closed and its

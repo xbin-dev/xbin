@@ -1,7 +1,8 @@
 /**
- * <bx-side> — the shell's sidebar (D405): sections stacked as an IDE stacks
- * them, each with its header always in view and a body that scrolls by
- * itself —
+ * <bx-side> — the shell's sidebar (D405): sections, as an IDE has them. A
+ * switcher at the top shows one at a time; any of them can be pulled out into
+ * a pane of its own under it (its tab dragged into the list, or its menu),
+ * with a header, a fold, a height and a scroll of its own, and put back —
  *
  *   Tiles           every tile the person can use
  *   Screens         their screens and their organisations', open as a tab or not
@@ -13,7 +14,8 @@
  * group per owner — mine, each organisation, the workspace (D24/D55) — with
  * its shared curated folders in Tiles. A–Z in a header turns that section
  * into one alphabetical list of everything in it, each row naming its owner.
- * The filter at the top narrows all of them and opens what is folded.
+ * The filter at the top narrows all of them and opens what is folded, until
+ * it is cleared or a tab is picked.
  *
  * A row is a name with its icon, its marks, and one ⋯ (the right click's and
  * the long press's menu too). A click opens: a tile on the screen shown, a
@@ -42,16 +44,21 @@ import { titleOf, iconOf, nameOf } from '/vendor/tile-meta.js';
 import { hasIcon } from '/vendor/bx-icons.js';
 import { screenIcon, screenMode, MODE_INFO } from './modes.js';
 import { tileIcon, iconCss } from './shell-icons.js'; // the tile's icon in place of its glyph (D369)
-import { folderSections, itemsFor, itemId, screenGroups, ownerLabel, byName, matches, secState, withSec, filler } from './side-model.js';
+import { folderSections, itemsFor, itemId, screenGroups, ownerLabel, byName, matches, secState, withSec, views, pullOut, putBack } from './side-model.js';
 
 // The tree's row icons — drawn glyphs (/vendor/bx-icons.js), never emoji or
 // font glyphs, so they look the same everywhere: a tile is an app (a
 // window), a screen its layout's glyph, a mobile screen a phone.
 const APP_ICON = html`<bx-icon name="window"></bx-icon>`;
 const caret = (open) => html`<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon>`;
+const ICON = { tiles: 'window', screens: 'grid', mobile: 'device', sys: 'server' };
+const TAB = { tiles: 'Tiles', screens: 'Screens', mobile: 'Mobile' };
+const VIEW = 'application/bx-side-view'; // a section dragged: its tab out, its pane's header back
 const TITLE = { tiles: 'Tiles', screens: 'Screens', mobile: 'Mobile screens' };
 const NEW = { tiles: 'new tile', screens: 'new screen', mobile: 'new mobile screen' };
 const base = (p) => p.slice(p.lastIndexOf('/') + 1);
+// what is dragged is no <button>: Firefox starts no drag from one's padding
+const press = (e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } };
 
 export class BxSide extends LitElement {
   static properties = {
@@ -60,6 +67,7 @@ export class BxSide extends LitElement {
     _q: { state: true },           // the filter box
     _dropBefore: { state: true },  // row hovered as a drop target
     _dropFolder: { state: true },  // folder hovered as a drop target
+    _out: { state: true },         // a section dragged over where it would land: 'split' | 'tabs'
     _grab: { state: true },        // a section's edge being dragged {key, h}
   };
   static styles = [sideCss, statusCss, prbCss, partCss, iconCss];
@@ -67,7 +75,10 @@ export class BxSide extends LitElement {
   constructor() {
     super();
     this.state = {}; this.actions = {};
-    this._q = ''; this._dropBefore = null; this._dropFolder = null; this._grab = null;
+    this._q = ''; this._dropBefore = null; this._dropFolder = null; this._grab = null; this._out = '';
+    this._view = ''; // the section being dragged
+    this._back = ''; // the pane whose button put it back: its tab takes the focus the button had
+    this._tops = {}; // how far each list was scrolled
     this._press = new LongPress();
   }
   // Tile deployments (optional): the tree shows none of it (a pinned
@@ -195,16 +206,25 @@ export class BxSide extends LitElement {
     e.preventDefault();
   }
   updated() {
+    const back = this._back && this.renderRoot.querySelector(`.view[data-view="${this._back}"]`);
+    if (back) { this._back = ''; back.focus(); }
     // one row a section takes the Tab key: the focused one, else the one in front, else the first
     for (const b of this.renderRoot.querySelectorAll('.secb')) {
       const rows = [...b.querySelectorAll('[data-row]')];
       const at = rows.find((r) => r === this.renderRoot.activeElement) ?? rows.find((r) => r.matches('.active, .on')) ?? rows[0];
       for (const r of rows) { r.tabIndex = r === at ? 0 : -1; }
+      // the tabs share one list's element: each view comes back where it was left, a filter's list starts at its top
+      if (b._at !== b.dataset.at) {
+        if (b._at && this._s.phone && b.closest('.fill')) this.renderRoot.querySelector('.root').scrollTop = 0; // (the drawer scrolls as one)
+        b._at = b.dataset.at;
+        b.scrollTop = this._tops[b._at] ?? 0;
+      }
     }
   }
   // Drop onto a row: inside a folder = reorder there; on a root row = unfile
   // from that row's context (a shared scope only while curating it).
   _dropOnItem(e, target, folderId, ctxKey) {
+    if (e.dataTransfer.types.includes(VIEW)) return; // a section's tab: the list's (_viewDrop)
     e.preventDefault(); e.stopPropagation();
     this._dropBefore = null;
     const item = this._dragged(e);
@@ -224,6 +244,7 @@ export class BxSide extends LitElement {
   // Dropped on empty sidebar space: a folder → top level of its context, a
   // row → out of the person's folders.
   _dropOnSpace(e) {
+    if (e.dataTransfer.types.includes(VIEW)) { this._viewDrop(e); return; }
     const fid = e.dataTransfer.getData('application/bx-folder');
     const fctx = e.dataTransfer.getData('application/bx-folder-ctx') || 'top';
     if (fid) { this._a.unnestFolder?.(fid, this._ctx(fctx)); return; }
@@ -234,29 +255,84 @@ export class BxSide extends LitElement {
   // ---- a section ----
   _sec(key) { return secState(this._s.side, key); }
   _setSec(key, patch) { this._a.saveSide?.(withSec(this._s.side, key, patch)); }
-  // key's section around rows (null: nothing under this filter); buttons: its header's own
+  // a section's own buttons: its menu, A–Z, new
+  _tools(key) {
+    const az = this._sec(key).az;
+    return html`<span class="tools" data-tools=${key}>
+      <button class="ib dots" title="more" aria-label=${`${TITLE[key]}: more`} @click=${(e) => this._a.sectionMenu?.(key, e.currentTarget.getBoundingClientRect(), this._curated())}><bx-icon name="ellipsis"></bx-icon></button>
+      <button class="ib az" aria-pressed=${az ? 'true' : 'false'} title=${az ? 'all of them, alphabetical: click for the tree' : 'the tree, by folder and owner: click for all of them, alphabetical'}
+        aria-label=${`${TITLE[key]} in alphabetical order`} @click=${() => this._setSec(key, { az: !az })}>A–Z</button>
+      <button class="ib new" title=${NEW[key]} aria-label=${NEW[key]} @click=${() => this._a.create?.(key)}><bx-icon name="plus"></bx-icon></button></span>`;
+  }
+  // key's section around rows (nothing: none under this filter): the switcher's, a body alone; pulled out — and while
+  // the filter narrows them all — under a header of its own
   _section(key, count, rows, { flat = false } = {}) {
-    const st = this._sec(key), open = this._filtering ? rows !== nothing : !st.closed;
-    if (this._filtering && rows === nothing) return nothing;
-    const fill = this._filtering ? false : filler(this._s.side) === key, h = this._grab?.key === key ? this._grab.h : st.h;
-    return html`<section class="sec ${open ? 'open' : ''} ${fill ? 'fill' : ''} ${open && !fill && h ? 'sized' : ''}" data-sec=${key} style=${open && !fill && h ? `flex-basis:${h}px` : nothing}>
-      ${open && !fill && !this._s.phone && !this._filtering ? html`<div class="grab ${this._grab?.key === key ? 'on' : ''}" title="drag: this section's height (a double click: as its rows need)"
+    const find = this._filtering, at = find ? `?${this._q}` : `${key}${flat ? ' az' : ''}`;
+    if (find && rows === nothing) return nothing;
+    const body = html`<div class="secb ${flat ? 'flat' : ''}" role="tree" aria-label=${TITLE[key]} data-at=${at} @scroll=${(e) => { if (!find) this._tops[at] = e.currentTarget.scrollTop; }}
+      @keydown=${(e) => this._keys(e)}>${rows}</div>`;
+    if (!find && views(this._s.side).tab === key) {
+      return html`<section class="sec open fill ${this._out === 'split' ? 'landing' : ''}" data-sec=${key} role="tabpanel" aria-label=${TITLE[key]}>${body}</section>`;
+    }
+    const st = this._sec(key), open = find || !st.closed, h = this._grab?.key === key ? this._grab.h : st.h, sized = open && !find && h;
+    const name = html`<bx-icon class="vi" name=${ICON[key]}></bx-icon><span class="st">${TAB[key]}</span><span class="n">${count}</span>`;
+    return html`<section class="sec ${open ? 'open' : ''} ${sized ? 'sized' : ''}" data-sec=${key} aria-label=${TITLE[key]} style=${sized ? `flex-basis:${h}px` : nothing}>
+      ${open && !this._s.phone && !find ? html`<div class="grab ${this._grab?.key === key ? 'on' : ''}" title="drag: this pane's height (a double click: as its rows need)"
         @pointerdown=${(e) => this._grabStart(e, key)} @dblclick=${() => this._setSec(key, { h: 0 })}></div>` : nothing}
-      <div class="sech">
-        <button class="sect" aria-expanded=${open ? 'true' : 'false'} title=${open ? 'fold' : 'unfold'} @click=${() => { if (!this._filtering) this._setSec(key, { closed: open }); }}>
-          <span class="tri">${caret(open)}</span><span class="st">${TITLE[key]}</span><span class="n">${count}</span></button>
-        <button class="ib dots" title="more" aria-label=${`${TITLE[key]}: more`} @click=${(e) => this._a.sectionMenu?.(key, e.currentTarget.getBoundingClientRect(), this._curated())}><bx-icon name="ellipsis"></bx-icon></button>
-        <button class="ib az" aria-pressed=${st.az ? 'true' : 'false'} title=${st.az ? 'all of them, alphabetical: click for the tree' : 'the tree, by folder and owner: click for all of them, alphabetical'}
-          aria-label=${`${TITLE[key]} in alphabetical order`} @click=${() => this._setSec(key, { az: !st.az, closed: false })}>A–Z</button>
-        <button class="ib new" title=${NEW[key]} aria-label=${NEW[key]} @click=${() => this._a.create?.(key)}><bx-icon name="plus"></bx-icon></button>
-      </div>
-      ${open ? html`<div class="secb ${flat ? 'flat' : ''}" role="tree" aria-label=${TITLE[key]} @keydown=${(e) => this._keys(e)}>${rows}</div>` : nothing}
+      ${find ? html`<div class="sech"><div class="sect still">${name}</div></div>` : html`
+      <div class="sech" draggable=${this._s.phone ? 'false' : 'true'} @dragstart=${(e) => this._viewDrag(e, key)} @dragend=${() => this._viewEnd()} @contextmenu=${(e) => this._viewMenu(e, key)}>
+        <div class="sect" role="button" tabindex="0" aria-expanded=${open ? 'true' : 'false'} title=${`${open ? 'fold' : 'unfold'}; drag it to the tabs to put it back`}
+          @click=${() => this._setSec(key, { closed: open })} @keydown=${press}><span class="tri">${caret(open)}</span>${name}</div>
+        ${this._tools(key)}<button class="ib back" title="back into the tabs" aria-label=${`${TITLE[key]}: back into the tabs`} @click=${() => { this._back = key; this._a.saveSide?.(putBack(this._s.side, key)); }}><bx-icon name="chevron-up"></bx-icon></button>
+      </div>`}
+      ${open ? body : nothing}
     </section>`;
+  }
+  // ---- the switcher, and pulling a section out of it ----
+  _viewDrag(e, key) { this._view = key; e.dataTransfer.setData(VIEW, key); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); }
+  _viewEnd() { this._view = ''; this._out = ''; }
+  _viewMenu(e, key) { e.preventDefault(); e.stopPropagation(); this._a.viewMenu?.(key, { clientX: e.clientX, clientY: e.clientY }); }
+  // what a section dropped on el does: a tab over any list, 'split' (a pane); a pane's header over the tabs, 'tabs';
+  // a tab let go on the tabs is a click that moved, 'show'
+  _viewTo(at) {
+    const el = at.closest ? at : at.parentElement; // (Firefox: a text node)
+    const tab = views(this._s.side).tabs.includes(this._view);
+    return !this._view ? '' : el?.closest('.views') ? (tab ? 'show' : 'tabs') : tab && el?.closest('.sec:not(.sys)') ? 'split' : '';
+  }
+  _over(e) {
+    const view = e.dataTransfer.types.includes(VIEW), to = view ? this._viewTo(e.target) : '';
+    if (view) this._out = to === 'show' ? '' : to;
+    if (to || this._drags(e) || e.dataTransfer.types.includes('application/bx-folder')) e.preventDefault();
+  }
+  _viewDrop(e) {
+    const key = this._view, to = this._viewTo(e.target), side = this._s.side;
+    this._viewEnd();
+    if (!to) return;
+    e.preventDefault(); e.stopPropagation();
+    if (to === 'show') this._show(key); else { const patch = to === 'split' ? pullOut(side, key) : putBack(side, key); if (patch) this._a.saveSide?.(patch); }
+  }
+  // a tab picked: its view alone, so a filter over all of them ends
+  _show(key) { this._q = ''; if (views(this._s.side).tab !== key) this._a.saveSide?.({ tab: key }); }
+  _switcher(counts) {
+    const v = views(this._s.side), many = v.tabs.length > 1, drag = many && !this._s.phone && !this._filtering;
+    const walk = (e) => {
+      const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!d || !many) return;
+      e.preventDefault();
+      const k = v.tabs[(v.tabs.indexOf(v.tab) + d + v.tabs.length) % v.tabs.length];
+      this._show(k);
+      this.renderRoot.querySelector(`.view[data-view="${k}"]`)?.focus();
+    };
+    return html`<div class="views ${this._out === 'tabs' ? 'landing' : ''}" role="tablist" aria-label="the sidebar's views" @keydown=${walk}>
+      ${v.tabs.map((k) => { const on = k === v.tab && !this._filtering; return html`<div class="view ${on ? 'on' : ''}" role="tab" aria-selected=${on ? 'true' : 'false'} aria-label=${TITLE[k]} tabindex=${k === v.tab ? 0 : -1} data-view=${k}
+        draggable=${drag ? 'true' : 'false'} title=${`${TITLE[k]} (${counts[k]})${drag ? ': drag into the list for a pane of its own' : ''}`}
+        @click=${() => this._show(k)} @keydown=${press} @contextmenu=${(e) => this._viewMenu(e, k)}
+        @dragstart=${(e) => this._viewDrag(e, k)} @dragend=${() => this._viewEnd()}><bx-icon name=${ICON[k]}></bx-icon><span class="vl">${TAB[k]}</span></div>`; })}</div>`;
   }
   _grabStart(e, key) {
     if (e.button !== 0) return;
     e.preventDefault();
-    const sec = e.currentTarget.closest('.sec'), y0 = e.clientY, h0 = sec.offsetHeight, max = this.offsetHeight - 200;
+    const sec = e.currentTarget.closest('.sec'), y0 = e.clientY, h0 = sec.offsetHeight, max = this.offsetHeight - 240;
     dragPointer({ ev: e, cursor: 'row-resize',
       onMove: (ev) => { this._grab = { key, h: Math.round(Math.min(max, Math.max(84, h0 + y0 - ev.clientY))) }; },
       onUp: () => { const g = this._grab; this._grab = null; if (g) this._setSec(key, { h: g.h }); },
@@ -272,7 +348,7 @@ export class BxSide extends LitElement {
     if (single) return body(0);
     const fold = sec === 'tiles' ? key : `${sec}:${key}`, editing = !!dnd.editing;
     const open = this._filtering || editing || !this._s.side?.ownerCollapsed?.[fold], label = ownerLabel(key);
-    return html`<div class="group owner ${editing ? 'editing' : ''}" data-row data-d="0" data-owner=${key} role="treeitem" aria-expanded=${open ? 'true' : 'false'}
+    return html`<div class="group owner ${editing ? 'editing' : ''}" data-row data-d="0" data-owner=${key} role="treeitem" aria-level="1" aria-expanded=${open ? 'true' : 'false'}
         title=${`${TITLE[sec].toLowerCase()} of ${key === 'mine' ? 'yours' : key === 'workspace' ? 'the workspace' : `the organisation ${label}`}`}
         @click=${() => { if (!this._filtering) this._a.toggleOwnerSec?.(fold); }} @dragover=${dnd.over ?? nothing} @drop=${dnd.drop ?? nothing}>
         <span class="tri">${caret(open)}</span><span class="ic"><bx-icon name=${key === 'mine' ? 'person' : key === 'workspace' ? 'home' : 'org'}></bx-icon></span>
@@ -341,7 +417,7 @@ export class BxSide extends LitElement {
     const menu = (e, anchor) => this._a.tileMenu?.(e, c.path, anchor);
     return html`
       <div class="item ${this._isOpen(c.path) ? 'open' : ''} ${this._isActive(c.path) ? 'active' : ''} ${this._dropBefore === c.path ? 'dropinto' : ''} ${st ? 'st-' + st.level : ''} ${unlisted(c) ? 'hid' : ''}"
-           data-path=${c.path} data-row data-d=${d} role="treeitem" style="--d:${d}" draggable=${this._s.phone ? 'false' : 'true'} title=${title}
+           data-path=${c.path} data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-selected=${this._isActive(c.path) ? 'true' : 'false'} style="--d:${d}" draggable=${this._s.phone ? 'false' : 'true'} title=${title}
            @pointerenter=${(e) => { e.currentTarget._menu = menu; wantDeployState(c.path, c); }} @focus=${(e) => { e.currentTarget._menu = menu; }}
            @pointerdown=${(e) => { wantDeployState(c.path, c); this._rowStart(e, menu); }}
            @pointermove=${(e) => this._press.move(e)}
@@ -382,7 +458,7 @@ export class BxSide extends LitElement {
     const menu = ctx.canEdit ? (e, anchor) => this._a.folderMenu?.(e, f, ctx, sec, anchor) : null;
     return html`
       <div class="group folder ${this._dropFolder === f.id ? 'dropping' : ''} ${fst ? 'st-' + fst : ''} ${ro ? 'ro' : ''}" draggable=${ctx.canEdit && !this._s.phone ? 'true' : 'false'}
-           data-folder=${f.id} data-row data-d=${d} role="treeitem" aria-expanded=${open ? 'true' : 'false'} style="--d:${d}"
+           data-folder=${f.id} data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-expanded=${open ? 'true' : 'false'} style="--d:${d}"
            title=${ro ? `${f.name}: a shared folder, curated by its admins` : `${f.name}: drop a row or another folder in`}
            @click=${() => { if (!this._filtering) this._a.toggleFolder?.(f, ctx, open); }}
            @pointerenter=${(e) => { e.currentTarget._menu = menu; }} @focus=${(e) => { e.currentTarget._menu = menu; }}
@@ -391,9 +467,9 @@ export class BxSide extends LitElement {
            @dragstart=${(e) => { if (!ctx.canEdit) { e.preventDefault(); return; }
              e.dataTransfer.setData('application/bx-folder', f.id); e.dataTransfer.setData('application/bx-folder-ctx', ctx.key);
              e.dataTransfer.effectAllowed = 'move'; e.stopPropagation(); }}
-           @dragover=${(e) => { e.preventDefault(); this._dropFolder = ctx.canEdit ? f.id : null; }}
+           @dragover=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; e.preventDefault(); this._dropFolder = ctx.canEdit ? f.id : null; }}
            @dragleave=${() => { if (this._dropFolder === f.id) this._dropFolder = null; }}
-           @drop=${(e) => { this._dropFolder = null; this._a.dropOnFolder?.(e, f, ctx); }}>
+           @drop=${(e) => { if (e.dataTransfer.types.includes(VIEW)) return; this._dropFolder = null; this._a.dropOnFolder?.(e, f, ctx); }}>
         <span class="tri">${caret(open)}</span>
         <span class="ic ficon" ?data-bx-content=${!!f.icon}>${f.icon || html`<bx-icon name="folder"></bx-icon>`}</span>
         <span class="nm">${f.name}</span><span class="n">${rows.length + children.length}</span><span class="fillr"></span>
@@ -438,7 +514,7 @@ export class BxSide extends LitElement {
     const menu = (e, anchor) => this._a.screenMenu?.(e, sc, { mobile, folderId, item, anchor });
     const go = () => (mobile ? this._a.openMobile?.(sc.id) : org ? this._a.openOrgScreen?.(sc.id) : this._a.openScreen?.(sc.id));
     return html`
-      <div class="item screen ${mobile ? 'mobile' : ''} ${org ? 'org' : ''} ${shown ? 'on' : ''} ${open ? 'open' : ''} ${st ? 'st-' + st : ''} ${this._dropBefore === item ? 'dropinto' : ''}" data-row data-d=${d} role="treeitem" style="--d:${d}"
+      <div class="item screen ${mobile ? 'mobile' : ''} ${org ? 'org' : ''} ${shown ? 'on' : ''} ${open ? 'open' : ''} ${st ? 'st-' + st : ''} ${this._dropBefore === item ? 'dropinto' : ''}" data-row data-d=${d} role="treeitem" aria-level=${d + 1} aria-selected=${shown ? 'true' : 'false'} style="--d:${d}"
            data-mobile=${mobile ? sc.id : nothing} data-screen=${mobile ? nothing : sc.id} draggable=${s.phone ? 'false' : 'true'}
            title=${`${sc.name}${org ? `, shared by ${org}` : ''}: ${mobile ? 'a mobile screen' : `a ${MODE_INFO[mode].label.toLowerCase()} screen`}${open ? ', open as a tab' : ''}`}
            @pointerenter=${(e) => { e.currentTarget._menu = menu; }} @focus=${(e) => { e.currentTarget._menu = menu; }}
@@ -480,8 +556,8 @@ export class BxSide extends LitElement {
     return html`<section class="sec sys ${open ? 'open' : ''}" data-sec="sys">
       <div class="sech"><button class="sect" aria-expanded=${open ? 'true' : 'false'} @click=${() => this._setSec('sys', { closed: open })}
           title=${`cpu ${pct(s.cpu)}, memory ${pct(s.mem)}, vault ${s.vault ?? 'unknown'}: ${open ? 'fold' : 'unfold'}`}>
-        <span class="tri">${caret(open)}</span><span class="st">System</span></button>
-        ${open ? nothing : html`<span class="sum">${sealed ? html`<span class="bad">vault ${s.vault}</span>` : html`<span>cpu ${pct(s.cpu)}</span><span>mem ${pct(s.mem)}</span>`}</span>`}</div>
+        <span class="tri">${caret(open)}</span><bx-icon class="vi" name=${ICON.sys}></bx-icon><span class="st">System</span></button>
+        ${open ? nothing : html`<span class="sum ${sealed ? 'must' : ''}">${sealed ? html`<span class="bad">vault ${s.vault}</span>` : html`<i></i><span>cpu ${pct(s.cpu)}</span><span>mem ${pct(s.mem)}</span>`}</span>`}</div>
       ${open ? html`<div class="sysfoot">
         ${this._bar('CPU', s.cpu)}
         ${this._bar('Memory', s.mem)}
@@ -497,25 +573,28 @@ export class BxSide extends LitElement {
   }
 
   render() {
-    const s = this._s, a = this._a;
-    const secs = [this._tilesSection(), this._screensSection('screens'), s.mobile ? this._screensSection('mobile') : nothing];
+    const s = this._s, a = this._a, v = views(s.side), draw = { tiles: () => this._tilesSection(), screens: () => this._screensSection('screens'), mobile: () => (s.mobile ? this._screensSection('mobile') : nothing) };
+    const counts = { tiles: this._tiles.length, screens: (s.screens?.length ?? 0) + (s.orgScreens?.length ?? 0), mobile: (s.mobile?.mine.length ?? 0) + (s.mobile?.org.length ?? 0) };
+    // the filter looks everywhere: every section with a match, one under the other
+    const secs = (this._filtering ? ['tiles', 'screens', 'mobile'] : [v.tab, ...v.split]).map((k) => draw[k]());
     return html`
-      <div class="root" @contextmenu=${(e) => this._onContextMenu(e)}
-           @dragover=${(e) => { if (this._drags(e) || e.dataTransfer.types.includes('application/bx-folder')) e.preventDefault(); }}
+      <div class="root ${this._filtering ? 'find' : ''}" @contextmenu=${(e) => this._onContextMenu(e)}
+           @dragover=${(e) => this._over(e)} @dragleave=${(e) => { if (this._out && !e.currentTarget.contains(e.relatedTarget)) this._out = ''; }}
            @drop=${(e) => this._dropOnSpace(e)}>
+        ${this._switcher(counts)}
         <div class="side-search">
-          <input class="side-q" placeholder="Filter tiles and screens" aria-label="filter tiles and screens" .value=${this._q}
+          <input class="side-q" placeholder="Filter" aria-label="filter tiles and screens" title="every tile and screen, by name or path" .value=${this._q}
                  @input=${(e) => { this._q = e.target.value; }} @keydown=${(e) => { if (e.key === 'Escape' && this._q) { e.preventDefault(); this._q = ''; } }}>
-          ${this._q ? html`<button class="ib qx" title="clear" aria-label="clear the filter" @click=${() => { this._q = ''; }}><bx-icon name="xmark"></bx-icon></button>` : nothing}
+          ${this._q ? html`<button class="ib qx" title="clear" aria-label="clear the filter" @click=${() => { this._q = ''; }}><bx-icon name="xmark"></bx-icon></button>` : this._tools(v.tab)}
           ${s.phone ? nothing : html`<button class="ib" title="collapse sidebar" aria-label="collapse the sidebar" @click=${() => a.saveSide?.({ collapsed: true })}><bx-icon name="chevron-left"></bx-icon></button>`}
         </div>
         ${secs}
         ${this._filtering && secs.every((x) => x === nothing) ? html`<div class="empty">No matches for “${this._q.trim()}”</div>` : nothing}
-        ${this._filtering || !filler(s.side) ? html`<div class="gap"></div>` : nothing}
+        ${this._filtering ? html`<div class="gap"></div>` : nothing}
         ${s.orgButton ? html`
           <button class="orgbtn" title="your organisations: memberships, owned tiles, sharing, approvals${s.pendingN ? ` — ${s.pendingN} pending` : ''}"
             @click=${() => a.openOrganisations?.()}>
-            <bx-icon name="org"></bx-icon>Organisations${s.pendingN ? html` <span class="n">${s.pendingN}</span>` : nothing}
+            <bx-icon name="org"></bx-icon><span class="nm">Organisations</span>${s.pendingN ? html`<span class="n">${s.pendingN}</span>` : nothing}
           </button>` : nothing}
         ${this._systemSection()}
       </div>`;

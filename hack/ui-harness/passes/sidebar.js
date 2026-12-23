@@ -1,7 +1,11 @@
 // hack/ui-harness/passes/sidebar.js — the shell's sidebar and what it opens (D405–D407):
 //
-//   1. the sections: Tiles, Screens, Mobile screens, System, in that order;
-//      each folds, keeps its fold, and its header stays in view
+//   1. the switcher: Tiles, Screens, Mobile, each with its icon, one shown
+//      at a time; a tab dragged into the list, or its menu, makes a pane of
+//      it; the pane's button, or its header dragged to the tabs, puts it
+//      back; all kept over a reload; a tab let go on the tabs is a click.
+//      Each view keeps its place in its list. The panes fold, their headers
+//      in view
 //   2. A–Z: every tile once, in order, filed ones too; the tree has them all
 //   3. a tile dragged into a folder with the mouse; a screen too: the one
 //      folder shows in both sections, each with its own rows
@@ -9,8 +13,10 @@
 //      as it was; Delete… takes it away; an untouched new one goes with its tab
 //   5. mobile screens are tabs: two open, one in front, none closes the web
 //      tabs; back and forward; a reload keeps them; × leaves the screen
-//   6. the keyboard: arrows, fold, Enter; the filter over every section
-//   7. a section's height, dragged and kept
+//   6. the keyboard: arrows, fold, Enter; the filter over every section,
+//      its one list as tall as the room; a tab picked ends it
+//   7. a section's height, dragged and kept; at the narrowest nothing is cut
+//      or drawn over another
 //   8. the editor: the selected card's controls, the tile's window beside
 //      the phone — a real shell in it — the card reloading as its file is
 //      saved, and the tile's own window left as it was
@@ -44,8 +50,59 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   const names = (k) => page.locator(`${sec(k)} .item .nm`).allTextContents();
   const tab = (id) => page.locator(`.tabs .tab[data-screen="${id}"], .tabs .tab[data-mobile="${id}"]`);
 
-  // ---- 1. the sections ----
-  check((await page.locator(`${S} .sec`).evaluateAll((l) => l.map((e) => e.dataset.sec))).join() === 'tiles,screens,mobile,sys', 'Tiles, Screens, Mobile screens, System, in that order');
+  // ---- 1. the switcher, and panes pulled out of it ----
+  const view = (k) => page.locator(`${S} .view[data-view="${k}"]`), panes = () => page.locator(`${S} .sec`).evaluateAll((l) => l.map((e) => e.dataset.sec).join());
+  check(await panes() === 'tiles,sys' && await view('tiles').getAttribute('aria-selected') === 'true', 'Tiles is shown at first, the others behind their tabs');
+  const looks = await page.locator(`${S} .view`).evaluateAll((l) => l.map((e) => ({ w: e.querySelector('.vl').textContent, shown: e.querySelector('.vl').offsetWidth > 0 && e.querySelector('.vl').scrollWidth <= e.querySelector('.vl').clientWidth + 1, icon: e.querySelector('bx-icon').getBoundingClientRect().width })));
+  check(looks.map((x) => x.w).join() === 'Tiles,Screens,Mobile' && looks.every((x) => x.shown && x.icon === 16), `three tabs, each its icon and its whole word (${JSON.stringify(looks)})`);
+  await view('screens').click();
+  check(await panes() === 'screens,sys' && await page.locator(`${sec('screens')} .item[data-screen="sba"]`).count() === 1, 'a tab shows its view alone');
+  await page.keyboard.press('ArrowRight');
+  await settle(page);
+  const focus = () => page.evaluate(() => document.querySelector('bx-shell').shadowRoot.querySelector('bx-side').shadowRoot.activeElement?.dataset.view);
+  check(await panes() === 'mobile,sys' && await focus() === 'mobile', 'the arrow keys walk the tabs, the focus with them');
+  await reload();
+  check(await panes() === 'mobile,sys', 'the view shown is kept over a reload');
+  await view('tiles').dragTo(view('screens'));
+  await settle(page);
+  check(await panes() === 'tiles,sys' && await view('screens').count() === 1, 'a tab let go on the tabs is a click that moved: shown, no pane');
+  // each view's place in its list
+  const list = (k) => page.locator(`${sec(k)} .secb`), top = (k) => list(k).evaluate((e) => e.scrollTop);
+  await page.setViewportSize({ width: 1600, height: 420 });
+  await list('tiles').evaluate((e) => { e.scrollTop = 150; });
+  await settle(page);
+  await view('screens').click();
+  await settle(page);
+  const other = await top('screens');
+  await view('tiles').click();
+  await settle(page);
+  check(other === 0 && await top('tiles') === 150, `a view comes back where it was left, another starts at its top (${await top('tiles')}, ${other})`);
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  // the mouse, for the mark under it
+  const from = await view('screens').boundingBox(), to = await page.locator(sec('tiles')).boundingBox();
+  await page.mouse.move(from.x + 12, from.y + 12); await page.mouse.down(); await page.mouse.move(from.x + 14, from.y + 20, { steps: 3 });
+  await page.mouse.move(to.x + 60, to.y + 150, { steps: 6 }); await page.mouse.move(to.x + 61, to.y + 150);
+  await settle(page);
+  check(await page.locator(`${sec('tiles')}.landing`).count() === 1, 'over the list, it shows where the pane will be');
+  await page.mouse.up();
+  await settle(page);
+  check(await page.locator(`${S} .landing`).count() === 0, 'and the mark goes with the drag');
+  check(await panes() === 'tiles,screens,sys' && await view('screens').count() === 0 && await page.locator(`${sec('screens')} .sech bx-icon.vi`).count() === 1, 'a tab dragged into the list is a pane under it, its icon in its header');
+  await page.locator(`${sec('screens')} .sech`).dragTo(page.locator(`${S} .views`));
+  await settle(page);
+  check(await panes() === 'screens,sys' && await view('screens').getAttribute('aria-selected') === 'true', 'its header dragged to the tabs puts it back, shown');
+  await view('screens').click({ button: 'right' });
+  await page.locator('bx-menu[open] .it', { hasText: 'Split view' }).click();
+  await settle(page);
+  await page.locator(`${sec('screens')} .sech`).hover();
+  await page.locator(`${sec('screens')} .back`).click();
+  await settle(page);
+  check(await panes() === 'screens,sys' && await focus() === 'screens', 'its menu and its pane\'s button do the same, the focus on its tab');
+  await view('tiles').click();
+  for (const [k, on] of [['screens', 'tiles'], ['mobile', 'screens']]) { await view(k).dragTo(page.locator(sec(on))); await settle(page); } // onto the list, onto a pane
+  await reload();
+  check(await panes() === 'tiles,screens,mobile,sys' && await page.locator(`${S} .view`).count() === 1, 'all three at once, kept over a reload; one stays in the tabs');
+  await shot(page, 'sidebar-split', { fullPage: false });
   check(await page.locator(`${sec('sys')} .sysfoot`).count() === 0 && /cpu [\s\S]*mem /.test(await page.locator(`${sec('sys')} .sum`).innerText()), 'System is one line until it is unfolded');
   await page.locator(`${sec('sys')} .sect`).click();
   check(/Vault/.test(await page.locator(`${sec('sys')} .sysfoot`).innerText()), 'unfolded, it has the machine and the vault');
@@ -55,19 +112,19 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   check(await page.locator(`${sec('screens')} .item`).count() === 0 && await page.locator(`${sec('mobile')} .item`).count() >= 2, 'a folded section stays folded over a reload, the others open');
   await page.locator(`${sec('screens')} .sect`).click();
   const inView = await page.locator(`${S} .sech`).evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && r.height > 20; }));
-  check(inView.length === 4 && inView.every(Boolean), 'every section\'s header is in view');
+  check(inView.length === 3 && inView.every(Boolean), 'every section\'s header is in view');
   check(!(await page.locator(`${sec('mobile')} .st`).evaluate((e) => e.scrollWidth > e.clientWidth)), 'the longest header is whole at the default width');
 
   // ---- 2. A–Z ----
   const tree = new Set(await page.locator(`${sec('tiles')} .item`).evaluateAll((l) => l.map((e) => e.dataset.path)));
   const closed = await page.locator(`${sec('tiles')} .group[aria-expanded="false"]`).count();
   check(closed === 0 && comps.every((c) => tree.has(c.path)), `the tree has every tile (${comps.filter((c) => !tree.has(c.path)).map((c) => c.path).join() || tree.size})`);
-  await page.locator(`${sec('tiles')} .az`).click();
+  await page.locator(`${S} [data-tools="tiles"] .az`).click();
   const flat = await page.locator(`${sec('tiles')} .item`).evaluateAll((l) => l.map((e) => e.dataset.path)), words = await names('tiles');
   check(flat.length === tree.size && new Set(flat).size === flat.length && await page.locator(`${sec('tiles')} .group`).count() === 0, `A–Z: every tile once, no groups (${flat.length})`);
   check(words.every((w, i) => !i || words[i - 1].localeCompare(w, undefined, { sensitivity: 'base', numeric: true }) <= 0), 'in alphabetical order');
   check((await layout()).side.sec.tiles.az === true, 'the choice is kept with the layout');
-  await page.locator(`${sec('tiles')} .az`).click();
+  await page.locator(`${S} [data-tools="tiles"] .az`).click();
 
   // ---- 3. filing by drag ----
   const desk = (k) => `${sec(k)} .group.folder[data-folder="fd"]`;
@@ -78,6 +135,7 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   let l = await layout();
   check(l.side.folders[0].items.join() === 'apps/pinned,#screen:sbb', `a tile's row and a screen's tab dragged into the folder (${l.side.folders[0].items})`);
   check(await page.locator(desk('screens')).count() === 1 && await page.locator(row('apps/pinned')).count() === 1, 'the folder is in both sections now, the tile listed once');
+  check(await page.locator(desk('tiles')).getAttribute('aria-level') === '1' && await page.locator(row('apps/pinned')).getAttribute('aria-level') === '2', 'and a screen reader hears it one level in');
   await page.locator(`${sec('mobile')} .item[data-mobile="sbn"]`).dragTo(page.locator(desk('screens')));
   await settle(page);
   check((await layout()).side.folders[0].items.at(-1) === '#mobile:sbn' && await page.locator(desk('mobile')).count() === 1, 'a mobile screen files too');
@@ -91,7 +149,7 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   check(await beta.count() === 1 && !(await beta.evaluate((e) => e.classList.contains('open'))), 'it is in Screens, not marked open');
   await beta.click();
   check(await sh(page, (t) => t.activeScreen) === 'sbb' && await tab('sbb').count() === 1, 'a click opens it as a tab again');
-  await page.locator(`${sec('screens')} .new`).click();
+  await page.locator(`${S} [data-tools="screens"] .new`).click();
   const fresh = await sh(page, (t) => t.activeScreen);
   await tab(fresh).locator('.x').click();
   await settle(page);
@@ -145,7 +203,12 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   check((await names('mobile')).join() === 'Pocket' && await page.locator(sec('tiles')).count() === 0, 'the filter narrows every section, and leaves out those with nothing');
   await page.locator(`${S} .side-q`).fill('zzzz');
   check(await page.locator(`${S} .empty`, { hasText: 'No matches' }).count() === 1, 'and says when nothing matches');
-  await page.locator(`${S} .side-q`).press('Escape');
+  await page.locator(`${S} .side-q`).fill('apps/');
+  const room = await page.locator(S).evaluate((e) => { const q = e.renderRoot, b = (s) => q.querySelector(s).getBoundingClientRect(), l = q.querySelector('.sec[data-sec="tiles"] .secb'); return { all: l.scrollHeight <= l.clientHeight, left: Math.round(b('.orgbtn, .sys').top - b('.sec[data-sec="tiles"]').bottom) }; });
+  check(await panes() === 'tiles,sys' && (room.all || room.left <= 1), `one section with matches: its list has all the room (${JSON.stringify(room)})`);
+  check(await page.locator(`${S} .view[aria-selected="true"]`).count() === 0, 'no tab is marked while the filter looks in all of them');
+  await view('tiles').click();
+  check(await page.locator(`${S} .side-q`).inputValue() === '' && await panes() === 'tiles,screens,mobile,sys', 'a tab picked ends the filter');
   await shot(page, 'sidebar', { fullPage: false });
 
   // ---- 7. a section's height ----
@@ -157,13 +220,21 @@ widget(html\`<text style="title">${w}</text>\`);\n`;
   const h2 = (await page.locator(sec('mobile')).boundingBox()).height;
   check(Math.abs(h1 - h0 - 60) <= 3 && Math.abs(h2 - h1) <= 2, `its edge dragged: ${h0} to ${h1}, kept over a reload (${h2})`);
 
+  // the narrowest it goes: nothing cut, nothing drawn over another
+  const edge = await page.locator('bx-shell .side-handle').boundingBox();
+  await page.mouse.move(edge.x + edge.width / 2, 500); await page.mouse.down(); await page.mouse.move(60, 500, { steps: 6 }); await page.mouse.up();
+  await settle(page);
+  const thin = await page.locator(S).evaluate((e) => { const q = e.renderRoot, b = (s) => q.querySelector(s).getBoundingClientRect(); return { w: e.offsetWidth, cut: [...q.querySelectorAll('.view, .side-search, .sech, .orgbtn')].filter((x) => x.scrollWidth > x.clientWidth).map((x) => x.className), filter: Math.round(b('.side-q').width), sys: Math.round(b('.sys .sum').left - b('.sys .st').right) }; });
+  check(thin.w === 140 && !thin.cut.length && thin.filter >= 90 && thin.sys >= 0, `at its narrowest the filter has room and nothing is cut (${JSON.stringify(thin)})`);
+  await shot(page, 'sidebar-narrow', { fullPage: false });
+
   // a click before the layout is in: nothing is written over it (the save is 400 ms after the click)
   await sh(page, (t) => t.flushSave());
   const kept = await api('GET', '/prefs/layout');
   let puts = 0;
   await page.route('**/api/xbin/prefs/layout', async (r) => { if (r.request().method() === 'GET') await sleep(1500); else puts++; return r.continue().catch(() => {}); });
   await page.reload({ waitUntil: 'commit' });
-  await page.locator(`${sec('tiles')} .sect`).click();
+  await view('screens').click(); // (as yet all three are tabs)
   await sleep(700);
   const early = puts;
   await waitFor(page, (t) => t.screens.length > 0, null, { timeout: 15000, label: 'the late layout is in' });

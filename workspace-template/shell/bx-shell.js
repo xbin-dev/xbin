@@ -91,7 +91,7 @@ import { followRoute, routeUpdated, routeBar } from './shell-route.js'; // the p
 import { followAgent, agentChip, agentDock, agentTileItems, shownAlert } from './shell-agent.js'; // the workspace agent: its chip, and xbind's dock beside the canvas (D232)
 import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run sheet: xbind's, over the shell (D237)
 import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
-import { create, sectionMenu, folderMenu, screenMenu } from './side-menus.js'; // the sidebar's menus (D405)
+import { create, sectionMenu, viewMenu, folderMenu, screenMenu } from './side-menus.js'; // the sidebar's menus (D405)
 import { mobileSide, openMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar's section, their tabs, the editor (D348, D405)
 import { followInbox, inboxChip, inboxLayer, inboxTestApi, shownAlert as shownInboxAlert } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
 import { followDeletes, openDelete, goneOf, deleteUpdated, deleteBar, deleteLayer, deleteTestApi } from './shell-delete.js'; // Admin ▸ Delete…, the card gone, Undo (D351)
@@ -1420,7 +1420,7 @@ export class BxShell extends LitElement {
       unnestFolder: (id, ctx) => this._unnestFolder(id, ctx), dropOnFolder: (e, f, ctx) => this._dropOnFolder(e, f, ctx),
       toggle: (p) => mobileToggle(this, p) || pickInSide(this, p) || this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
       openOrgScreen: (id) => this._openOrgScreen(id), openScreen: (id) => this._openScreen(id),
-      create: (sec) => create(this, sec), sectionMenu: (sec, anchor, curated) => sectionMenu(this, sec, anchor, curated),
+      create: (sec) => create(this, sec), sectionMenu: (sec, anchor, curated) => sectionMenu(this, sec, anchor, curated), viewMenu: (sec, e) => viewMenu(this, sec, e),
       folderMenu: (e, f, ctx, sec, anchor) => folderMenu(this, e, f, ctx, sec, anchor), screenMenu: (e, sc, o) => screenMenu(this, e, sc, o),
       openOrganisations: () => { if (!this._isOpen('tiles/organisations')) this._toggle('tiles/organisations'); },
       openMobile: (id) => openMobile(this, id), // D348

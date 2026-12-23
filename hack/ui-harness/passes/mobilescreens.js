@@ -9,7 +9,7 @@
 // tab either (the group lists it); a
 // layout of mobile screens alone gets a web Home beside them on the next
 // load, and both are saved. The layout as it was comes back at the end.
-const { URL, login, closeCtx, sh, waitFor, openShell, usePersonalScreen, checker, sleep } = require('../lib');
+const { URL, login, closeCtx, sh, waitFor, openShell, usePersonalScreen, sideView, checker, sleep } = require('../lib');
 
 const NAME = 'Phone screen Q7', ORG_NAME = 'Org phone screen Q7';
 
@@ -28,10 +28,10 @@ async function mobileScreens(browser) {
     tiles: [{ path: tile, x: 0, y: 0, w: 576, h: 384, mobile: { i: 0, span: 4, rows: 3 } }],
     arrange: { mobile: { v: 1 } },
   };
-  // a tab, or a row of the sidebar outside its Mobile screens group, naming text
+  // a tab, or a row of the sidebar outside its Mobile screens view, naming text
   const inTabs = async (text) => (await page.locator('.tabs .tab').filter({ hasText: text }).count()) > 0;
-  const inTree = async (text) => (await page.locator('bx-side .item:not(.mobile)').filter({ hasText: text }).count()) > 0;
-  const inGroup = async (id) => (await page.locator(`bx-side .item.mobile[data-mobile="${id}"]`).count()) > 0;
+  const inTree = async (text) => { let n = 0; for (const v of ['tiles', 'screens']) { await sideView(page, v); n += await page.locator('bx-side .item:not(.mobile)').filter({ hasText: text }).count(); } return n > 0; };
+  const inGroup = async (id) => (await sideView(page, 'mobile'), await page.locator(`bx-side .item.mobile[data-mobile="${id}"]`).count()) > 0;
 
   // the app writes a mobile screen (and files it in a folder of its own kind)
   const side = { ...(original.side ?? {}), folders: [...(original.side?.folders ?? []), { id: 'fq7', name: 'Phone folder Q7', open: true, items: ['#mobile:mq7a'] }] };

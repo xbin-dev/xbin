@@ -1,9 +1,9 @@
 // shell/side-css.js — the sidebar's stylesheet (bx-side.js, D405).
 //
-// Sections as an IDE stacks them: each header stays in view (28 px, caps, the
-// pane's own shade), its body scrolls by itself, and the room is shared: the
-// first open section takes what the others leave, the others are as tall as
-// their rows up to a third, or as tall as the person dragged them. Rows are
+// A switcher over the section it shows, which takes the room; a section pulled
+// out is a pane under it: its header stays in view (28 px, caps, the pane's own
+// shade), its body scrolls by itself, and it is as tall as its rows up to a
+// third, or as tall as the person dragged it. Rows are
 // one shape everywhere: an indent with its guides, a fold or nothing, an
 // icon, the name, the marks, and one ⋯. Every colour and size is a --bx-*
 // token (docs/theme-tokens.md), the fallbacks Concrete Night's.
@@ -16,8 +16,23 @@ export const sideCss = [scrollCss, baseCss, css`
       background: linear-gradient(to bottom, var(--bx-pane-side, #13141A), var(--bx-pane-side-to, #1A1B21) var(--bx-pane-run, 240px)); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     .root { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 
-    /* ---- the top row: the filter over every section, and the sidebar's fold ---- */
-    .side-search { flex: none; display: flex; align-items: center; gap: 4px; padding: 6px 4px 6px 8px; }
+    /* ---- the switcher: an icon and a word each, the one shown underlined as the screens' tabs are ---- */
+    .root { container-type: inline-size; } /* (narrow: the rules at the end) */
+    .views { flex: none; display: flex; box-sizing: border-box; height: 32px; background: var(--bx-pane-bar, #1F2028); border-bottom: 1px solid var(--bx-pane-edge, #41434E); }
+    .view { flex: 1 1 auto; min-width: 0; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 5px; cursor: pointer; user-select: none; color: var(--bx-muted, #A3A6B6);
+      font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: 0; font-weight: 600; }
+    .view:hover { color: var(--bx-text, #E9EAF0); background: var(--bx-hover, #2A2B34); }
+    .view.on { color: var(--bx-text, #E9EAF0); box-shadow: inset 0 -2px 0 var(--bx-accent, #8C9BFF); }
+    .view:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
+    /* where a section being dragged would land: the list (a pane of its own), the tabs (back) */
+    .views.landing { background: var(--bx-selection, #262C5C); }
+    .sec.landing::after { content: 'Its own pane here'; position: absolute; left: 4px; right: 4px; bottom: 4px; height: 34%; display: flex; align-items: center; justify-content: center; z-index: 4; pointer-events: none;
+      color: var(--bx-selection-text, #E9EAF0); background: var(--bx-selection, #262C5C); border: 1px dashed var(--bx-accent, #8C9BFF); border-radius: var(--bx-radius, 2px); opacity: 0.94; }
+
+    /* ---- under it: the filter over every section, the shown one's buttons, the sidebar's fold ---- */
+    .side-search { flex: none; display: flex; align-items: center; gap: 2px; padding: 6px 4px 6px 8px; }
+    .side-q { margin-right: 2px; }
+    .tools { flex: none; display: inline-flex; gap: 2px; }
     .side-q { flex: 1; min-width: 0; box-sizing: border-box; height: var(--bx-control-h, 28px); padding: 0 8px;
       color: var(--bx-text, #E9EAF0); background: var(--bx-panel, #1F2028);
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); }
@@ -31,20 +46,26 @@ export const sideCss = [scrollCss, baseCss, css`
     .sec.open { flex: 0 1 auto; max-height: 34%; min-height: 84px; }
     .sec.open.sized { max-height: none; }
     .sec.open.fill { flex: 1 1 0; max-height: none; min-height: 112px; }
+    /* a filter's: the first list with a match takes what the others, a third at most each, leave */
+    .find > .sec.open { flex: none; }
+    .find > .sec.open:first-of-type:not(.sys) { flex: 0 1 auto; max-height: none; }
     .sec.sys.open { flex: none; max-height: none; min-height: 0; }
     .sech { flex: none; display: flex; align-items: center; gap: 2px; box-sizing: border-box; height: 28px; padding: 0 4px 0 0;
       background: var(--bx-pane-bar, #1F2028); border-top: 1px solid var(--bx-pane-edge, #41434E); border-bottom: 1px solid transparent; }
     .sec.open > .sech { border-bottom-color: var(--bx-border, #33353F); }
-    .sect { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 0 0 4px; cursor: pointer; text-align: left;
+    .sect { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; height: 100%; padding: 0 0 0 4px; cursor: pointer; user-select: none; text-align: left; overflow: hidden;
       border: 0; background: none; color: var(--bx-text, #E9EAF0);
       font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: 0.04em; text-transform: uppercase; }
+    .sect.still { padding-left: 8px; cursor: default; }
     .sect:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
+    .sect .vi, .view bx-icon { flex: none; }
+    .sect .vi { color: var(--bx-muted, #A3A6B6); }
     .sect .st { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .sech .ib.az { min-width: 32px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: 0; }
-    .sech .ib.az[aria-pressed=true] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
+    .ib.az { min-width: 32px; font: var(--bx-font-micro, 800 13px/14px system-ui, sans-serif); letter-spacing: 0; }
+    .ib.az[aria-pressed=true] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); }
     /* the header's menu shows under the pointer or the keys, first of the buttons, so the others stay put */
-    .sech .dots { display: none; }
-    .sech:hover .dots, .sech:focus-within .dots, :host(.drawer) .sech .dots { display: inline-flex; }
+    .sech .dots, .sech .back { display: none; }
+    .sech:hover .dots, .sech:focus-within .dots, :host(.drawer) .sech .dots, .sech:hover .back, .sech:focus-within .back, :host(.drawer) .sech .back { display: inline-flex; }
     .n { flex: none; font: var(--bx-font-meta, 450 14px/16px system-ui, sans-serif); letter-spacing: 0; color: var(--bx-subtle, #8E91A2); font-variant-numeric: tabular-nums; }
     .secb { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 2px 0 8px; }
     /* the edge above a section, dragged: how tall it is (a double click: by its rows again) */
@@ -122,8 +143,14 @@ export const sideCss = [scrollCss, baseCss, css`
     .orgbtn:hover { background: var(--bx-hover, #2A2B34); }
     .orgbtn:focus-visible { outline-offset: calc(-1 * var(--bx-focus-width, 3px)); box-shadow: none; }
     .orgbtn bx-icon { color: var(--bx-muted, #A3A6B6); }
-    .orgbtn .n { margin-left: auto; color: var(--bx-warn, #F2994A); }
-    .sum { flex: none; display: inline-flex; gap: 8px; padding-right: 8px; white-space: nowrap; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); text-transform: none; }
+    .orgbtn .n { color: var(--bx-warn, #F2994A); }
+    /* as many of its numbers as the word leaves room for, whole ones; a vault that isn't open shows whatever goes */
+    .sys .sect { flex: 1 0 auto; }
+    .sum { flex: 0 1 auto; min-width: 0; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-content: flex-start; height: 18px; overflow: hidden; padding-right: 4px; white-space: nowrap; font: var(--bx-font-code, 500 13px/18px ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); color: var(--bx-muted, #A3A6B6); text-transform: none; }
+    .sum i { height: 18px; } /* the first line's: a number that doesn't fit goes under it, out of sight */
+    .sum span + span { margin-left: 6px; }
+    .sys .sect:has(+ .must) { flex: 1 1000 auto; min-width: 44px; }
+    .sum.must { display: block; text-overflow: ellipsis; }
     .sum .bad { color: var(--bx-danger, #FF7A7A); font-weight: 700; }
     .sysfoot { padding: 4px 12px 8px; }
     /* a key and its value: apart by a gap at least; a value too long for the line goes under its key, at the right */
@@ -135,15 +162,31 @@ export const sideCss = [scrollCss, baseCss, css`
     .sysrow .v.dirty { color: var(--bx-warn, #F2994A); }
     .sysbar { height: 4px; border-radius: var(--bx-radius, 2px); background: var(--bx-border, #33353F); overflow: hidden; margin-top: 2px; }
     .sysbar .fill { height: 100%; background: var(--bx-muted, #A3A6B6); transition: width var(--bx-dur-window, 240ms) var(--bx-ease-out, cubic-bezier(0.16, 1, 0.3, 1)); }
+    /* ---- a narrow sidebar: icons for words, the filter on a line of its own, the names before what stands beside them ---- */
+    @container (max-width: 240px) { .sech:hover .n, .sech:focus-within .n { display: none; } } /* (its buttons come out: the word first) */
+    @container (max-width: 205px) {
+      .view:not(.on) .vl { display: none; }
+      .own { display: none; }
+      .item .more, .group .more { position: absolute; right: 0; top: 50%; translate: 0 -50%; background-color: var(--bx-control-hover, #33353F); }
+    }
+    @container (max-width: 190px) {
+      .side-search { flex-wrap: wrap; }
+      .side-q { flex: 1 1 calc(100% - 32px); }
+      .side-search > .tools { order: 1; flex: 1 0 100%; justify-content: flex-end; }
+      .sech .az:not([aria-pressed=true]) { display: none; }
+      .sech:hover .az, .sech:focus-within .az { display: inline-flex; }
+    }
+    @container (max-width: 160px) { .vl, .sech .n { display: none; } }
     @media (max-width: 820px) {
       /* rows: tap-sized, long-press opens the row's menu (no callout) */
       .item, .group { min-height: 40px; -webkit-touch-callout: none; }
-      .sech, .sec, .orgbtn { min-height: 40px; }
-      .sech .ib, .more { min-width: 36px; height: 36px; }
+      .sech, .sec, .orgbtn, .views { min-height: 40px; }
+      .sech .ib, .side-search .ib, .more { min-width: 36px; height: 36px; }
       /* one scroll for the drawer, each header held at its top while its rows pass */
       .root { overflow-y: auto; }
       .sec, .sec.open, .sec.open.fill { flex: none; max-height: none; min-height: 40px; }
-      .sech { position: sticky; top: 0; z-index: 3; }
+      .views { position: sticky; top: 0; z-index: 4; }
+      .sech { position: sticky; top: 40px; z-index: 3; }
       .secb { overflow: visible; }
     }
 `];
