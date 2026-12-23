@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"reflect"
 	"sort"
 	"strings"
 	"sync"
@@ -480,8 +483,7 @@ func TestWsKidsLookAndNeverAct(t *testing.T) {
 			assertSameTables(t, "a "+kind, before, fx.tables(t))
 			for _, c := range calls {
 				res, what := got[c.tc.ID], c.tc.Function.Name+" "+c.tc.Function.Arguments
-				refused := strings.HasPrefix(res, "error: ") && (strings.Contains(res, "you look here and never act") || strings.Contains(res, " with ") ||
-					strings.HasPrefix(res, "error: "+c.tc.Function.Name+": "+orStr(forkRefusals[c.tc.Function.Name], "\x00")) || strings.Contains(res, "is not available to a research subagent"))
+				refused := strings.HasPrefix(res, "error: ") && (strings.Contains(res, "you look here and never act") || strings.Contains(res, " with ") || strings.Contains(res, "is not available to a research subagent"))
 				if c.allowed == refused {
 					t.Errorf("%s: may call it: %v, and it answered %s", what, c.allowed, clip(res, 300))
 				}
@@ -550,6 +552,107 @@ func TestWsKidCallsActInTheConversation(t *testing.T) {
 		fx.tool(t, s, c[0], decodeArgs(c[1]))
 		if len(acts(w.since(from))) == 0 {
 			t.Errorf("%s %s does nothing in the conversation either", c[0], c[1])
+		}
+	}
+}
+
+// Behind the list: a call made in a child's context changes nothing at
+// xbind, whichever method of the client makes it — one added later too —
+// and files nothing here.
+func TestWsLookChangesNothing(t *testing.T) {
+	fx, s, w := newWsWire(t)
+	ctx := wsLook(context.Background())
+	h := wsHTTP{via: &http.Client{Transport: w}}
+	before, from := fx.tables(t), w.len()
+	kind := reflect.TypeFor[wsXbin]()
+	for i := range kind.NumMethod() {
+		m := kind.Method(i)
+		if m.Name == "MCPTools" || m.Name == "Models" { // the MCP client's own way to a tile, the connector's list: neither is a child's, nor a delegate call of this client
+			continue
+		}
+		args := []reflect.Value{reflect.ValueOf(ctx)}
+		for j := 1; j < m.Type.NumIn(); j++ {
+			v := reflect.New(m.Type.In(j)).Elem()
+			if v.Kind() == reflect.String {
+				v.SetString("x-1")
+			}
+			args = append(args, v)
+		}
+		reflect.ValueOf(h).MethodByName(m.Name).Call(args)
+	}
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE", "OPTIONS", "get", ""} {
+		_, _ = h.Call(ctx, "h1", wsCall{Method: method, Path: "/api/apps/invoices/free"})
+	}
+	log := w.since(from)
+	for _, c := range log {
+		// a session's own record: a new handle, and giving back one that may not hold what the session does
+		if c.path == wsSessionsPath && c.method == "POST" || c.path == wsSessionsPath+"/x-1" && c.method == "DELETE" {
+			continue
+		}
+		if a := acts([]wireCall{c}); len(a) != 0 {
+			t.Errorf("sent from a child's context: %s", a[0])
+		}
+	}
+	if len(log) < 25 {
+		t.Errorf("only %d requests: the reads don't go out either", len(log))
+	}
+	for path, method := range map[string]string{wsSessionsPath + "/h1": "PATCH", wsSessionsPath + "/h1/taint/x": "POST", wsSessionsPath + "/": "DELETE", wsSessionsPath + "x": "POST",
+		wsSessionsPath + "/h1%2f..%2frequests/taint": "POST", wsSessionsPath + "/h1/connection": "POST"} {
+		if wsLookRefused(ctx, method, path) == nil {
+			t.Errorf("%s %s is let through", method, path)
+		}
+		if wsLookRefused(context.Background(), method, path) != nil {
+			t.Errorf("%s %s of the conversation's is refused", method, path)
+		}
+	}
+	if _, err := wsFile(ctx, fx.ag, s, &wsReq{Kind: wsReqCall, Title: "x"}, nil); err != errWsLooks {
+		t.Errorf("filed from a child's context: %v", err)
+	}
+	fx.ag.wsReconcileSession(ctx, s, false)
+	assertSameTables(t, "a child's context", before, fx.tables(t))
+}
+
+// A child's tool runs with the arguments a child is offered, on the session
+// of its own conversation and person, while that may go on.
+func TestWsKidSessionAndArgs(t *testing.T) {
+	got := wsKidArgs("tile_call", decodeArgs(`{"tile":"apps/x","method":" get ","path":"/a","dry_run":true,"why":"w","ticket":"r-1","headers":{"Upgrade":"websocket"},"body":""}`))
+	if mustJSON(got) != `{"method":"GET","path":"/a","tile":"apps/x"}` {
+		t.Errorf("tile_call runs with %s", mustJSON(got))
+	}
+	if got := wsKidArgs("no_such_tool", map[string]any{"a": 1}); len(got) != 0 {
+		t.Errorf("a tool nobody has runs with %v", got)
+	}
+	fx := newWsFix(t)
+	s := fx.main(t)
+	id, err := fx.ag.db.createRunStamped("kid", "{}", s.Run, statusIdle, runStamp{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	kid, _ := fx.ag.db.getRun(id)
+	if at, err := fx.ag.wsKidSession(fx.ag.db, kid); err != nil || at.Run != s.Run {
+		t.Fatalf("a child's session: %+v %v", at, err)
+	}
+	if _, err := wsResolve(fx.ag, fx.ag.db, kid, Config{}); err == nil {
+		t.Error("a child is resolved as the coordinator")
+	}
+	main, _ := fx.ag.db.getRun(s.Run)
+	if _, err := fx.ag.wsKidSession(fx.ag.db, main); err == nil {
+		t.Error("the conversation is taken for a child")
+	}
+	held := &wsHeld{Code: "model_taint", Model: s.Model, Orgs: []string{"finance"}, At: 1}
+	_ = fx.ag.db.wsPutHeld(s.Run, held)
+	var he *wsHeldError
+	if _, err := fx.ag.wsKidSession(fx.ag.db, kid); !errors.As(err, &he) {
+		t.Errorf("a held session's child: %v", err)
+	}
+	_ = fx.ag.db.wsPutHeld(s.Run, nil)
+	for _, q := range []string{`UPDATE runs SET owner='bob' WHERE id=` + fmt.Sprint(s.Run), `UPDATE runs SET owner='bob'`} {
+		if _, err := fx.ag.db.q.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+		kid, _ = fx.ag.db.getRun(id)
+		if at, err := fx.ag.wsKidSession(fx.ag.db, kid); err == nil {
+			t.Errorf("after %s: %s's child works on %s's session", q, kid.Owner, at.Owner)
 		}
 	}
 }

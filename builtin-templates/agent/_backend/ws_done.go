@@ -4,8 +4,8 @@
 // One push per finished request, none per turn: a workspace session's
 // top-level turn that ends answered or finished is looked at again after a
 // short grace, and the person is told only when the conversation is idle
-// (it doesn't wait on them), none of its tile agents is starting or
-// running, none of its requests or proposals waits, and the person wrote
+// (it doesn't wait on them), none of its sub-agents and tile agents is
+// starting or running, none of its requests or proposals waits, and the person wrote
 // to it since the last time they were told about it. The push goes through
 // POST /api/xbin/notify like every need of this agent's (kind "done", the
 // conversation as `#c=<run>`); xbind writes its words — a workspace agent's
@@ -61,7 +61,8 @@ func (ag *Agent) wsDoneCheck(runID int64) {
 	if run.Status != statusIdle && run.Status != statusDone {
 		return // working again, or waiting on its person (a question pushes itself)
 	}
-	if ag.db.wsOne(`SELECT count(*) FROM ws_agents WHERE run_id=? AND status IN ('starting','running')`, runID) > 0 ||
+	if ag.db.wsWorking(runID) || ag.db.hasNotices(runID) || // a sub-agent or a workflow in the background, or its answer on the way (D409)
+		ag.db.wsOne(`SELECT count(*) FROM ws_agents WHERE run_id=? AND status IN ('starting','running')`, runID) > 0 ||
 		ag.db.wsOne(`SELECT count(*) FROM ws_requests WHERE run_id=? AND state IN ('pending','proposed')`, runID) > 0 {
 		return // work of this request is still open: its news wakes the turn that finishes it
 	}

@@ -574,6 +574,29 @@ func TestWsWhatStopsTheSessionStopsItsKids(t *testing.T) {
 	}
 }
 
+// "Finished" reaches the person's phone when what the conversation started
+// has answered and been reported, not when its turn ended.
+func TestWsDonePushWaitsForTheKids(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	log := withPushes(fx.ag, 0)
+	wsDoneTold.Lock()
+	clear(wsDoneTold.last)
+	wsDoneTold.Unlock()
+	f := fakeOf(fx.ag)
+	f.on(isWsKid(nil), say("Two fail.")).block("kid")
+	f.on(forRun(s.Run, lastUser("check them all")), callTools(wsSpawn("k1", "LOOK at them all", `,"wait":false`))).once()
+	fx.say(t, s, "check them all")
+	waitFor(t, "the turn's end, its sub-agent at work", func() bool { return f.inFlight() == 1 && restingNow(fx.ag.db, s.Run) })
+	fx.ag.wsDoneCheck(s.Run)
+	if n := len(log.all()); n != 0 {
+		t.Fatalf("finished, with a sub-agent at work: %+v", log.all())
+	}
+	f.release("kid")
+	waitQuiet(t, fx.ag)
+	waitFor(t, "the finished push", func() bool { return len(log.all()) == 1 })
+}
+
 // --- research --------------------------------------------------------------------------
 
 // Research one whose turn has come, its pass not run yet, takes its place;

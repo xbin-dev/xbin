@@ -106,8 +106,8 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 		ts.sbx = &sbxTurn{}
 	}
 	ts.waits, ts.spawnedThisStep = nil, 0
-	calls = e.forkRefuse(ts, calls) // what a fork is offered and may not do is answered here (fork.go, D410)
 	calls = e.wsRefuse(ts, calls)   // a workspace agent's children look and never act (ws_kids.go, D409)
+	calls = e.forkRefuse(ts, calls) // what a fork is offered and may not do is answered here (fork.go, D410)
 	if !approved {
 		// A call that needs the owner's grant parks the whole step for them
 		// (grants.go); allowing it also approves the step's other calls.

@@ -6,7 +6,8 @@
 // person's approval (ws_tools_act.go); what wakes it is xbind saying one of
 // them changed (ws_notify.go); its knowledge store is the person's
 // notebook (ws_notebook.go); its research subagents read a tile's code
-// through xbind, never a sandbox (ws_research.go).
+// through xbind, never a sandbox (ws_research.go), and whatever else it
+// starts for itself looks and never acts (ws_kids.go).
 //
 // Outside workspace mode the profile is registered and dead: Is answers no
 // run, so nothing offers its tools, wakes it or words its prompt, and
