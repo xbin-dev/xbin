@@ -228,3 +228,64 @@ func TestXbinAgentFromBxAgentRun(t *testing.T) {
 		t.Fatalf("bx agent run in a terminal: exit %d\n%s", code, out)
 	}
 }
+
+// covers D409 — xbin Agent's own sub-agents in a real session, with no
+// switch: three started in the background work under their calls' cards in
+// the session's log, each card the first and the last of what is under it
+// and saying what it used; the turn ends once, after all of them, and the
+// conversation has gone on with their answers inside it.
+func TestXbinAgentOwnSubAgents(t *testing.T) {
+	r := newXARig(t, "apps/xo", "pw-alice-x5e4", map[string]string{"xbin.json": `{"title": "xbin Agent helpers"}`, "index.html": `<!doctype html><title>xo</title>`})
+	id := r.open(t, nil)
+	said, evs := r.turn(t, id, "fan out", 3*time.Minute)
+	type card struct {
+		first, last  int // in evs
+		under        string
+		nested       [2]int // the first and last event under it
+		status, text string
+		stats        map[string]any
+	}
+	cards, end := map[string]*card{}, 0
+	for i, e := range evs {
+		cid, _ := e.Data["id"].(string)
+		if c := cards[cid]; c != nil || e.Data["subagent"] == true && e.Data["parent"] == nil {
+			if c == nil {
+				c = &card{first: i}
+				cards[cid] = c
+			}
+			c.last = i
+			if s, _ := e.Data["status"].(string); s != "" {
+				c.status = s
+			}
+			if s, ok := e.Data["stats"].(map[string]any); ok {
+				c.stats = s
+			}
+		}
+		if p, _ := e.Data["parent"].(string); p != "" {
+			c := cards[p]
+			if c == nil {
+				t.Fatalf("an event under %q, which no card is: %v", p, e.Data)
+			}
+			if c.under == "" {
+				c.nested[0] = i
+			}
+			c.nested[1] = i
+			s, _ := e.Data["text"].(string)
+			c.under += s
+		}
+		if e.Type == "turn.end" {
+			end++
+		}
+	}
+	if len(cards) != 3 || end != 1 || !strings.Contains(said, "Started three helpers.") {
+		t.Fatalf("%d cards, %d turn ends, said %q %s", len(cards), end, said, dump(evs))
+	}
+	for cid, c := range cards {
+		if c.status != "completed" || c.under != "slow job done" || c.nested[0] < c.first || c.nested[1] > c.last || c.stats["steps"] != 1.0 {
+			t.Errorf("card %s: %+v", cid, c)
+		}
+	}
+	if last := evs[len(evs)-1]; r.status(t, id) != "idle" {
+		t.Errorf("after the turn: %s, the last event %v", r.status(t, id), last)
+	}
+}
