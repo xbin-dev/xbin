@@ -172,6 +172,8 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         let files = Media.items(w!.items).compactMap { $0.image?.source.file }
         #expect(files.count == 6 && files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
         w = nil
+        // (the store is the process's: a test beside this one may be in it, and then clears these up as it leaves. Asking it waits for that)
+        _ = PictureStore.shared.held
         #expect(files.allSatisfy { !FileManager.default.fileExists(atPath: $0.path) })
     }
 
