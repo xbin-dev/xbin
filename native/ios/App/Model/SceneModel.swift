@@ -91,7 +91,7 @@ final class SceneModel: Identifiable {
         selectedID = id
         showSwitcher = false
         app.selectedInScene(id)
-        if w.needsFirstRefresh { Task { await w.refresh(.launch) } }
+        app.firstRefresh(w)
     }
 
     /// ⌘1…⌘9.

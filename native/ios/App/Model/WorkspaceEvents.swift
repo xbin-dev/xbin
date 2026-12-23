@@ -120,6 +120,10 @@ final class WorkspaceEvents {
     /// `endpoint` (default: the session's server, ``WorkspaceAuth/origin``)
     /// answers where each connection attempt goes; when it throws (a tunnel
     /// that can't come up) the attempt counts as unreachable and is retried.
+    /// Whether this workspace is the one open in front now: a socket that found it wasn't, as it asked for a session,
+    /// tries again if that has changed meanwhile (D408).
+    var isOpen: () -> Bool = { false }
+
     init(auth: WorkspaceAuth, endpoint: (@MainActor () async throws -> ServerOrigin)? = nil, makeSocket: @escaping EventSocketFactory,
          sleep: @escaping @Sendable (Double) async -> Void = { try? await Task.sleep(nanoseconds: UInt64($0 * 1e9)) },
          jitter: @escaping () -> Double = { Double.random(in: 0.8...1.2) }, now: @escaping () -> Date = Date.init) {
@@ -308,11 +312,12 @@ final class WorkspaceEvents {
             let stale = token
             let auth = self.auth
             pending = Task { [weak self] in
-                let fresh = try? await auth.session(replacing: stale)
+                let (fresh, early) = await Self.session(auth, replacing: stale)
                 guard !Task.isCancelled, let self else { return }
                 if fresh == nil {
                     self.lastClose = nil // (stopped: no session, not a refusal)
                     self.perform(self.policy.reauthFailed())
+                    if early, self.isOpen() { self.nudge() }
                 } else {
                     self.perform(self.policy.retryDue())
                 }
@@ -320,10 +325,15 @@ final class WorkspaceEvents {
         }
     }
 
+    /// The session, or none; `early`: refused because the workspace wasn't the one open.
+    private static func session(_ auth: WorkspaceAuth, replacing stale: String?) async -> (SessionCredential?, early: Bool) {
+        do { return (try await auth.session(replacing: stale), false) } catch { return (nil, (error as? SignInError) == .notOpen) }
+    }
+
     private func connect(_ gen: Int) async {
         // The current session — signing in only if there is none (the
         // workspace's own refresh usually got one first).
-        let cred = try? await auth.session(replacing: nil)
+        let (cred, early) = await Self.session(auth, replacing: nil)
         let origin: ServerOrigin
         do {
             origin = try await endpoint()
@@ -338,6 +348,7 @@ final class WorkspaceEvents {
         guard let cred, let url = EventsRoute.url(on: origin) else {
             lastClose = nil
             perform(policy.reauthFailed())
+            if early, isOpen() { nudge() }
             return
         }
         token = cred.token

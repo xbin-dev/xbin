@@ -549,6 +549,12 @@ public enum AgentNoticeWords {
              body: call.isEmpty ? "Retry, or open it once you're connected." : call, retry: true)
     }
 
+    /// The session here has ended, and signing in takes the person's face or
+    /// finger, with the workspace open in front (D408).
+    public static func signInFirst(_ workspace: String) -> Note {
+        Note(title: "Open \(workspace) to sign in — nothing was decided", body: "Its session on this device has ended.", retry: false)
+    }
+
     /// A decision whose answer was lost and whose request can't be read
     /// again: it may or may not have been applied — never "nothing was decided".
     public static func unconfirmed(_ workspace: String) -> Note {

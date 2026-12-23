@@ -23,8 +23,13 @@ public struct SessionCredential: Sendable, Equatable, Codable {
     public var userID: String
     public var userName: String
     public var role: String
+    /// When it ends unused, as the app knows it: the workspace moves it on
+    /// with every request, and the app with what it sent (``used(at:)``).
     public var expiresIdle: Date?
     public var expiresMax: Date?
+    /// How long it may lie unused (seconds), as given at the sign-in; nil in
+    /// one kept by an older app.
+    public var idleFor: Double?
 
     public init(token: String, kind: Kind, userID: String = "", userName: String = "", role: String = "",
                 expiresIdle: Date? = nil, expiresMax: Date? = nil) {
@@ -37,18 +42,33 @@ public struct SessionCredential: Sendable, Equatable, Codable {
         self.expiresMax = expiresMax
     }
 
-    public init(_ s: AppSession, kind: Kind) {
+    public init(_ s: AppSession, kind: Kind, at now: Date? = nil) {
         self.init(token: s.token, kind: kind, userID: s.user.id, userName: s.user.name, role: s.user.role,
                   expiresIdle: s.expiresIdle, expiresMax: s.expiresMax)
+        if let now, let i = s.expiresIdle, i > now { idleFor = i.timeIntervalSince(now) }
     }
 
     public var authorization: String { "Bearer \(token)" }
 
-    /// Known to be dead (past either expiry) — sign in before using it.
-    public func isExpired(at now: Date) -> Bool {
-        if let m = expiresMax, now >= m { return true }
-        if let i = expiresIdle, now >= i { return true }
-        return false
+    /// Known to be over: past its last day. Sign in before using it.
+    public func isExpired(at now: Date) -> Bool { expiresMax.map { now >= $0 } ?? false }
+
+    /// Perhaps over: unused for as long as it may be, as far as this device
+    /// knows. Another use may have kept it alive, so the workspace is asked
+    /// (``WorkspaceAuth/signInIfNeeded()``). Taken for the end, as it was
+    /// stated at the sign-in and never moved, it ended every session 12 hours
+    /// after its sign-in however much it was used, and each end asked for
+    /// Face ID (D408).
+    public func mayHaveLapsed(at now: Date) -> Bool { expiresIdle.map { now >= $0 } ?? false }
+
+    /// This session after the workspace took it at `now`; nil: near enough as it is.
+    func used(at now: Date) -> SessionCredential? {
+        guard let i = expiresIdle else { return nil }
+        let window = idleFor ?? 3600
+        guard i.timeIntervalSince(now) < window / 2 else { return nil } // (kept twice a window, not at every request)
+        var c = self
+        c.expiresIdle = now.addingTimeInterval(window)
+        return c
     }
 }
 
@@ -175,6 +195,10 @@ public actor WorkspaceAuth {
     /// Signed in within this process (a fresh session backs the tiles).
     public private(set) var signInCount = 0
 
+    /// It has no session, and may ask for one only once it is opened: what a
+    /// notification's button says then, instead of "couldn't reach it".
+    public private(set) var waitsToBeOpened = false
+
     private let transport: any APITransport
     private let keys: any DeviceKeyStore
     private let sessions: any SessionStore
@@ -222,6 +246,7 @@ public actor WorkspaceAuth {
     public func adopt(_ c: SessionCredential?) async {
         credential = c
         loaded = true
+        waitsToBeOpened = false
         await sessions.saveSession(c, workspace: record.id)
         notify()
     }
@@ -253,10 +278,18 @@ public actor WorkspaceAuth {
         for f in observers.values { f(credential) }
     }
 
+    /// The kept session, until there is one: a store that has none now may
+    /// have it in a moment. iOS starts the app behind a locked screen (a
+    /// background refresh, a push), where the Keychain gives nothing, and the
+    /// process then lives on to the person's next use of it: "none" kept from
+    /// then asked for Face ID with a good session in the Keychain (D408).
+    /// Requests that come during the read wait for it too.
     private func loadIfNeeded() async {
         guard !loaded else { return }
-        loaded = true
-        credential = await sessions.loadSession(workspace: record.id)
+        let c = await sessions.loadSession(workspace: record.id)
+        guard !loaded else { return } // (one came meanwhile)
+        credential = c
+        loaded = c != nil
     }
 
     /// Whether a 401 can be healed without the user typing anything.
@@ -278,6 +311,7 @@ public actor WorkspaceAuth {
         let first = try Self.refusingOffTunnel(await transport.send(stamped(request, used), to: origin))
         // A 401 on a session signed in for this very request won't heal by
         // signing in again.
+        if first.status != 401, let used { await took(used) }
         guard first.status == 401, !signedHere else { return first }
         guard canResign else {
             if credential?.token == used?.token, credential != nil { await adopt(nil) }
@@ -285,6 +319,13 @@ public actor WorkspaceAuth {
         }
         let fresh = try await session(replacing: used?.token)
         return try Self.refusingOffTunnel(await transport.send(stamped(request, fresh), to: origin))
+    }
+
+    /// The workspace took session `c`: it is good for a while more.
+    private func took(_ c: SessionCredential) async {
+        guard credential?.token == c.token, let next = credential?.used(at: now()) else { return }
+        credential = next
+        await sessions.saveSession(next, workspace: record.id)
     }
 
     /// 403 `{tunnel: "required"}` ends every request alike: the workspace
@@ -331,7 +372,12 @@ public actor WorkspaceAuth {
         if let c = credential, c.token != stale, !c.isExpired(at: now()) { return c }
         if let t = inflight { return try await t.value }
         if let gone = removedDevice, gone == record.deviceId { throw SignInError.deviceRemoved }
-        if asked { gate?.release(record.id) } else { try gate?.check(record.id) }
+        if asked { gate?.release(record.id) } else {
+            do { try gate?.check(record.id) } catch {
+                waitsToBeOpened = (error as? SignInError) == .notOpen
+                throw error
+            }
+        }
         let t = Task { try await self.deviceSignIn(asked: asked) }
         inflight = t
         defer { inflight = nil }
@@ -352,7 +398,12 @@ public actor WorkspaceAuth {
     /// token session, or none that can be renewed, is left as it is.
     public func signInIfNeeded() async throws -> Bool {
         await loadIfNeeded()
-        if let c = credential, !c.isExpired(at: now()) { return false }
+        if let c = credential, !c.isExpired(at: now()) {
+            guard canResign, c.mayHaveLapsed(at: now()) else { return false }
+            // asked here, where a prompt has its time: whoami's own step has 20 s
+            _ = try await send(APIRequest("GET", "/api/xbin/whoami"))
+            return credential?.token != c.token
+        }
         guard canResign else { return false }
         _ = try await session(replacing: credential?.token)
         return true
@@ -473,7 +524,7 @@ public actor WorkspaceAuth {
                               words: "the workspace didn't answer this device's signature in \(Deadline.secondsText(Self.answerDeadline))")
         switch r.status {
         case 200:
-            let c = SessionCredential(try AppSession(json: r.json()), kind: .device)
+            let c = SessionCredential(try AppSession(json: r.json()), kind: .device, at: now())
             signInCount += 1
             if !c.userName.isEmpty || !c.userID.isEmpty {
                 record.user = WorkspaceUser(id: c.userID.isEmpty ? record.user.id : c.userID,

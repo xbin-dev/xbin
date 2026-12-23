@@ -264,12 +264,89 @@ import Testing
         await keys.add(enrolledRecord().id)
         let store = MemorySessionStore()
         let clock = TestClock()
-        await store.saveSession(SessionCredential(token: "old", kind: .device, expiresIdle: clock.now.addingTimeInterval(-1)),
+        await store.saveSession(SessionCredential(token: "old", kind: .device, expiresMax: clock.now.addingTimeInterval(-1)),
                                 workspace: enrolledRecord().id)
         let auth = WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: store, clientHeader: "x",
                                  now: { clock.now })
         #expect(try await auth.send(APIRequest("GET", "/x")).status == 200)
         #expect(await s.count("GET /x") == 1) // no wasted 401 round trip
+    }
+
+    /// A session used all day lives on: its idle end moves with its use, here as on the workspace, and is kept.
+    @Test func aUsedSessionDoesNotLapse() async throws {
+        let s = FakeServer(), clock = TestClock(), keys = FakeKeys(), store = MemorySessionStore(), id = enrolledRecord().id
+        await deviceLoginRoutes(s) // (its expiresIdle: 1_790_043_200, 12 h on from the clock's start)
+        await s.on("GET /x") { r in json(r.header("Authorization") == "Bearer tok-1" ? 200 : 401, [:]) }
+        await s.on("GET /api/xbin/whoami") { r in json(r.header("Authorization") == "Bearer tok-1" ? 200 : 401, ["id": "alice"]) }
+        await keys.add(id)
+        func app() -> WorkspaceAuth {
+            WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: store, clientHeader: "x", now: { clock.now })
+        }
+        let auth = app()
+        #expect(try await auth.signInIfNeeded())
+        for _ in 0..<10 { // two and a half days, a request every 6 h and a bit
+            clock.advance(6.1 * 3600)
+            _ = try await auth.send(APIRequest("GET", "/x"))
+        }
+        #expect(await store.loadSession(workspace: id)?.mayHaveLapsed(at: clock.now) == false, "what is kept says so too")
+        #expect(try await app().signInIfNeeded() == false)
+        #expect(await keys.prompts == 1)
+        #expect(await s.count("GET /api/xbin/whoami") == 0)
+        // unused for longer than that, as far as the app knows, but alive (another use kept it): asked, no prompt
+        clock.advance(13 * 3600)
+        #expect(try await app().signInIfNeeded() == false)
+        #expect(await keys.prompts == 1)
+        #expect(await s.count("GET /api/xbin/whoami") == 1)
+        // and over: one prompt, in the sign-in's own step
+        clock.advance(13 * 3600)
+        await s.on("GET /api/xbin/whoami") { r in json(r.header("Authorization") == "Bearer tok-2" ? 200 : 401, ["id": "alice"]) }
+        let logins = Box(1)
+        await deviceLoginRoutes(s, logins: logins)
+        #expect(try await app().signInIfNeeded())
+        #expect(await keys.prompts == 2)
+    }
+
+    /// The app started behind a locked screen, where the Keychain gives nothing: unlocked, the session is there.
+    @Test func aStoreThatCouldNotBeReadIsReadAgain() async throws {
+        final class Locked: SessionStore {
+            let locked = Box(true), inner = MemorySessionStore()
+            func loadSession(workspace: String) async -> SessionCredential? { locked.value ? nil : await inner.loadSession(workspace: workspace) }
+            func saveSession(_ c: SessionCredential?, workspace: String) async { await inner.saveSession(c, workspace: workspace) }
+        }
+        let s = FakeServer(), keys = FakeKeys(), store = Locked(), gate = SignInGate(), id = enrolledRecord().id
+        await deviceLoginRoutes(s)
+        await s.on("GET /x") { r in json(r.header("Authorization") == "Bearer kept" ? 200 : 401, [:]) }
+        await keys.add(id)
+        await store.inner.saveSession(SessionCredential(token: "kept", kind: .device), workspace: id)
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: store, clientHeader: "x", gate: gate)
+        await #expect(throws: SignInError.notOpen) { try await auth.send(APIRequest("GET", "/x")) } // the background refresh
+        #expect(await auth.waitsToBeOpened)
+        store.locked.value = false
+        gate.setOpen(id)
+        #expect(try await auth.send(APIRequest("GET", "/x")).status == 200)
+        #expect(await keys.prompts == 0)
+    }
+
+    /// Requests that come while the kept session is being read wait for it.
+    @Test func requestsDuringTheReadWaitForIt() async throws {
+        final class Slow: SessionStore {
+            func loadSession(workspace: String) async -> SessionCredential? {
+                for _ in 0..<50 { await Task.yield() }
+                return SessionCredential(token: "kept", kind: .device)
+            }
+            func saveSession(_ c: SessionCredential?, workspace: String) async {}
+        }
+        let s = FakeServer(), keys = FakeKeys()
+        await deviceLoginRoutes(s)
+        await keys.add(enrolledRecord().id)
+        await s.on("GET /x") { r in json(r.header("Authorization") == "Bearer kept" ? 200 : 401, [:]) }
+        let auth = WorkspaceAuth(record: enrolledRecord(), transport: s, keys: keys, sessions: Slow(), clientHeader: "x")
+        let got = try await withThrowingTaskGroup(of: Int.self) { g in
+            for _ in 0..<8 { g.addTask { try await auth.send(APIRequest("GET", "/x")).status } }
+            return try await g.reduce(into: Set<Int>()) { $0.insert($1) }
+        }
+        #expect(got == [200])
+        #expect(await keys.prompts == 0)
     }
 
     @Test func signOutPostsLogoutAndForgets() async throws {
@@ -361,7 +438,8 @@ import Testing
     @Test func credentialExpiry() {
         let now = Date(timeIntervalSince1970: 1000)
         #expect(!SessionCredential(token: "t", kind: .device).isExpired(at: now))
-        #expect(SessionCredential(token: "t", kind: .device, expiresIdle: now).isExpired(at: now))
+        let idle = SessionCredential(token: "t", kind: .device, expiresIdle: now)
+        #expect(!idle.isExpired(at: now) && idle.mayHaveLapsed(at: now) && !idle.mayHaveLapsed(at: now.addingTimeInterval(-1)))
         #expect(SessionCredential(token: "t", kind: .device, expiresMax: now.addingTimeInterval(-1)).isExpired(at: now))
         let s = SessionCredential(try! AppSession(json: Resources.json("server/login.json")), kind: .password)
         #expect(s.expiresIdle == Date(timeIntervalSince1970: 1_790_451_918) && s.userName == "Dev Admin")

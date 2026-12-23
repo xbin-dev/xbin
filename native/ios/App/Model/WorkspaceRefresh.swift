@@ -53,6 +53,11 @@ extension WorkspaceModel {
             return
         }
         lastError = RefreshWords.sentence(e)
+        // it asked before it was the one open, and is by now (a window appears before the app is active)
+        if waitsToBeOpen {
+            waitsToBeOpen = false
+            if AppModel.shared.openWorkspace == id { Task { await refresh(.front) } }
+        }
     }
 
     /// The steps, in their stages (RefreshMachine.Stage: side by side).
@@ -67,7 +72,8 @@ extension WorkspaceModel {
                 do {
                     return try await work(self)
                 } catch let e as SignInError where s.required {
-                    if e != .notOpen { self.signInProblem = e } // the person must act: the sign-in bar says how
+                    // the person must act: the sign-in bar says how (.notOpen: it signs in once it is the one open)
+                    if e == .notOpen { self.waitsToBeOpen = true } else { self.signInProblem = e }
                     throw e
                 }
             }

@@ -80,6 +80,16 @@ count from the device login, not from the app's launch: past them, sign in
 with the key again (a new challenge, one Face ID prompt) rather than
 asking for the password, unless the user prefers to type it.
 
+**When the app may ask (D408).** Signing with the key shows the system's
+prompt, so the app signs in by itself only for the workspace open in front,
+past its own lock; one prompt is on screen at a time; and one that gave no
+session is followed by another only when the person asks, opens the
+workspace, or comes back to the app. The challenge is asked for once the
+prompt's turn has come, and a signature made more than 55 s after its
+challenge is not sent. The session's `expiresIdle` is as of the login: the
+server moves it with each request, so the app moves its copy too, and asks
+`whoami` before it signs in on that date alone.
+
 **Redeem** (no credential — the code is one):
 
 ```

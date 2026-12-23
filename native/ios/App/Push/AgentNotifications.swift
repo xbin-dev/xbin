@@ -144,7 +144,7 @@ final class AgentNotifications {
             let verdict = AgentNoticeDecision.verify(a, shown: shown, current: read.request, reachable: read.reachable, prefs: prefs(w))
             switch verdict {
             case .unreachable:
-                followUp(w, identifier: identifier, info: info, note: AgentNoticeWords.unreachable(w.title, call: call))
+                followUp(w, identifier: identifier, info: info, note: await w.auth.waitsToBeOpened ? AgentNoticeWords.signInFirst(w.title) : AgentNoticeWords.unreachable(w.title, call: call))
             case .gone(let r):
                 let place = r == nil ? "" : await placeOf(r!, in: w)
                 followUp(w, identifier: identifier, info: info, note: AgentNoticeWords.gone(r, where: place), passive: true)
@@ -198,7 +198,7 @@ final class AgentNotifications {
             let read = await w.agent.readSetForNotice(id)
             switch AgentNoticeDecision.verifyReject(setID: id, current: read.set, reachable: read.reachable, prefs: prefs(w)) {
             case .unreachable:
-                followUp(w, identifier: identifier, info: info, note: AgentNoticeWords.unreachable(w.title))
+                followUp(w, identifier: identifier, info: info, note: await w.auth.waitsToBeOpened ? AgentNoticeWords.signInFirst(w.title) : AgentNoticeWords.unreachable(w.title))
             case .gone, .changed:
                 followUp(w, identifier: identifier, info: info, note: AgentNoticeWords.review(""), passive: true)
             case .review(let why):

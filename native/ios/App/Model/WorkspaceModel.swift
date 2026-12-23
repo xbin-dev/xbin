@@ -100,6 +100,8 @@ final class WorkspaceModel: Identifiable {
     var lastError: String?
     /// Signing in failed in a way the user must act on (re-enroll, SSO, …).
     var signInProblem: SignInError?
+    /// The refresh just run needed a sign-in while another workspace, or none, was open (D408).
+    @ObservationIgnored var waitsToBeOpen = false
     var lastActivity: Date?
 
     /// What native tiles say about themselves (icon, badge): the navigator
@@ -401,6 +403,8 @@ final class WorkspaceModel: Identifiable {
             URLSessionEventSocket(url: url, bearer: bearer, clientHeader: client, configuration: transport.socketConfiguration(),
                                   signal: signal)
         })
+        let id = self.id
+        e.isOpen = { AppModel.signInGate.openWorkspace == id }
         e.userID = { [weak self] in self?.whoami?.userID ?? self?.record.user.id ?? "" }
         e.onTerm = { [weak self] t in self?.apply(t) }
         e.onReachable = { [weak self] in self?.reachableAgain("its events socket is back after a failure") }

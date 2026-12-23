@@ -22,9 +22,6 @@ import Testing
         private var up: [(ws: String, k: CheckedContinuation<Void, any Error>)] = []
         private var watchers: [(n: Int, k: CheckedContinuation<Void, Never>)] = []
         var dismissed: (@Sendable () -> Void)?
-        /// At most this many are shown; past it they are refused, so a loop ends (and fails the test).
-        let limit: Int
-        init(limit: Int = 12) { self.limit = limit }
         func onDismiss(_ f: @escaping @Sendable () -> Void) { dismissed = f }
 
         func createKey(workspace: String) async throws -> Data { Data() }
@@ -33,7 +30,6 @@ import Testing
 
         func sign(_ message: Data, workspace: String, reason: String) async throws -> Data {
             shown.append(workspace)
-            guard shown.count <= limit else { throw SignInError.disabled("the loop") }
             for p in up { p.k.resume(throwing: SignInError.cancelled) }
             up = []
             try await withCheckedThrowingContinuation { k in
@@ -122,22 +118,24 @@ import Testing
         #expect(await app.keys.shown == ["a", "a"])
     }
 
-    /// The same without the gate does loop: what the test above holds off.
-    @Test func withoutTheGateItLoops() async throws {
-        let app = await App(gated: false)
-        let again = Box<[Task<[String: [String]], Never>]>([])
-        await app.keys.onDismiss { again.mutate { $0.append(app.front()) } }
-        let t = app.front()
-        await app.keys.shows(2) // both ask: the second cancels the first
-        for n in 3...9 { await app.keys.answer(false); await app.keys.shows(n) }
-        #expect(await app.keys.shown.count >= 9)
-        #expect(Set(await app.keys.shown) == ["a", "b"], "from one to the other and back")
-        // over: what still asks is turned down until nothing does
-        await app.keys.onDismiss {}
+    /// One coming to the front, everything turned down: each request in turn asked for a finger of its own, of both
+    /// workspaces; with the gate the open one asks once.
+    @Test(arguments: [(gated: false, prompts: 8), (gated: true, prompts: 1)])
+    func howOftenOneFrontAsks(_ c: (gated: Bool, prompts: Int)) async throws {
+        let app = await App(gated: c.gated)
+        app.gate.setOpen("a")
         let ended = Box(false)
-        let all = Task { _ = await t.value; for a in again.value { _ = await a.value }; ended.value = true }
+        let t = Task {
+            await withTaskGroup(of: Void.self) { g in
+                for a in app.auths.values { g.addTask { for _ in 0..<4 { _ = try? await a.send(APIRequest("GET", "/x")) } } }
+            }
+            ended.value = true
+        }
         while !ended.value { await app.keys.answer(false); await Task.yield() }
-        await all.value
+        await t.value
+        let shown = await app.keys.shown
+        #expect(shown.count == c.prompts)
+        #expect(Set(shown) == (c.gated ? ["a"] : ["a", "b"]))
     }
 
     @Test func theyComeOneAtATime() async throws {
@@ -209,6 +207,23 @@ import Testing
         await app.keys.shows(2)
         await app.keys.answer(true)
         #expect(try await u.value == 200)
+    }
+
+    /// Signed out here: nothing asks at once for the way back in, nor on the next coming to the front.
+    @Test func signingOutStaysOut() async throws {
+        let app = await App()
+        app.gate.setOpen("a")
+        let t = Task { try await app.auths["a"]!.signIn() }
+        await app.keys.shows(1)
+        await app.keys.answer(true)
+        _ = try await t.value
+        await app.auths["a"]!.signOut()
+        await #expect(throws: SignInError.signedOut) { try await app.auths["a"]!.send(APIRequest("GET", "/x")) }
+        app.gate.release(nil)
+        await #expect(throws: SignInError.signedOut) { try await app.auths["a"]!.send(APIRequest("GET", "/x")) }
+        app.gate.release("a") // opened again
+        try app.gate.check("a")
+        #expect(await app.keys.shown == ["a"])
     }
 
     /// A prompt left standing past the challenge's minute isn't sent as a wrong key.

@@ -210,6 +210,15 @@ final class AppModel {
         if w.refreshStatus.failed { Task { await w.refresh(.front) } }
     }
 
+    /// A window shows `w`: its first refresh — once the app is active and
+    /// past its lock, which starts it for every window's workspace
+    /// (``becameActive()``). A window appears a moment before that, when no
+    /// workspace may sign in yet.
+    func firstRefresh(_ w: WorkspaceModel) {
+        guard isActive, w.needsFirstRefresh else { return }
+        Task { await w.refresh(.launch) }
+    }
+
     // MARK: Adding and removing
 
     /// Adopts a freshly signed-in workspace and shows it in `scene`. With
