@@ -18,8 +18,11 @@ import Observation
 public final class AgentRow: Identifiable {
     public nonisolated let id: String
     public fileprivate(set) var item: TranscriptItem
-    /// A tool card or thought the reader opened (kept by id across an unload).
+    /// Its card is open: as the reader left it (kept by id across an
+    /// unload), else as the item starts (``ToolCall/opensByItself(crowded:)``).
     public fileprivate(set) var isOpen: Bool
+    /// A sub-agent's: something of it waits for the person (D409).
+    public fileprivate(set) var waits = false
 
     init(item: TranscriptItem, isOpen: Bool) {
         id = item.id
@@ -59,7 +62,8 @@ public final class AgentRows {
 
     @ObservationIgnored private var byID: [String: AgentRow] = [:]
     @ObservationIgnored private var indexByID: [String: Int] = [:]
-    @ObservationIgnored private var opened: Set<String> = []
+    /// What the reader opened or folded, by row.
+    @ObservationIgnored private var chosen: [String: Bool] = [:]
     /// The window last applied.
     @ObservationIgnored public private(set) var window = AgentWindow()
 
@@ -90,7 +94,7 @@ public final class AgentRows {
                     if old.item != it { old.item = it }
                     r = old
                 } else {
-                    r = AgentRow(item: it, isOpen: opened.contains(it.id))
+                    r = AgentRow(item: it, isOpen: chosen[it.id] ?? false)
                 }
                 keep[it.id] = r
                 index[it.id] = i
@@ -100,6 +104,7 @@ public final class AgentRows {
             indexByID = index
             rows = next
         }
+        sync(items)
         let visible = rows.indices.filter { !folds(at: $0) }.map { rows[$0] }
         if visible.map(\.id) != shown.map(\.id) { shown = visible }
         let end = feedEnded || w.state.isEnded
@@ -119,9 +124,26 @@ public final class AgentRows {
     /// Opens or folds a row's card (remembered by id: an unloaded row comes
     /// back as the reader left it).
     public func setOpen(_ row: AgentRow, _ open: Bool) {
-        guard row.isOpen != open else { return }
-        row.isOpen = open
-        if open { opened.insert(row.id) } else { opened.remove(row.id) }
+        chosen[row.id] = open
+        if row.isOpen != open { row.isOpen = open }
+    }
+
+    /// The calls' cards that start open or wear a mark by what they are: a
+    /// sub-agent and a workflow while they work (three or more sub-agents
+    /// started together are a line each), as long as the reader didn't say
+    /// otherwise.
+    private func sync(_ items: [TranscriptItem]) {
+        let crowd = SubagentCrowd.marked(items)
+        let asked = items.compactMap { it -> ToolCallRef? in
+            if case .permission(let p) = it, p.isPending { return p.request.toolCall }
+            return nil
+        }
+        for r in rows {
+            guard case .tool(let t) = r.item, t.isSubagent || t.workflow != nil else { continue }
+            let open = chosen[r.id] ?? t.opensByItself(crowded: crowd.contains(r.id)), waits = t.waits(on: asked)
+            if r.isOpen != open { r.isOpen = open }
+            if r.waits != waits { r.waits = waits }
+        }
     }
 
     /// A row's place (nil: not loaded).
@@ -139,6 +161,23 @@ public final class AgentRows {
     public func thought(foldedInto id: String) -> AgentRow? {
         guard let i = index(of: id), i > 0, folds(at: i - 1) else { return nil }
         return rows[i - 1]
+    }
+
+    /// The row (nil: not loaded).
+    public func row(_ id: String) -> AgentRow? { index(of: id).map { rows[$0] } }
+
+    /// The request the agent `run` of the workflow a call started waits on,
+    /// while it waits among the loaded rows (nil: answered, or asked
+    /// elsewhere). Its call's id is the agent's own, `<run>-<id>`, made under
+    /// the workflow's.
+    public func request(ofAgent run: Int, under call: String) -> PermissionRequest? {
+        guard run != 0 else { return nil }
+        for r in rows {
+            guard case .permission(let p) = r.item, p.isPending else { continue }
+            let c = p.request.toolCall
+            if c.id.hasPrefix("\(run)-"), c.parent.isEmpty || c.parent == call { return p.request }
+        }
+        return nil
     }
 
     /// The first and last of these rows in order (the rows the reader sees).

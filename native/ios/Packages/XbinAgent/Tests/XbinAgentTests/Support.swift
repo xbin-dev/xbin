@@ -76,6 +76,28 @@ func summarize(_ v: SubagentView) -> JSONValue {
 }
 
 func summarize(tool t: ToolCall) -> JSONValue {
+    guard case .object(var o) = summarize(call: t) else { return .null }
+    // what its sub-agent used, that it is a fork, the workflow it started (D409-D411)
+    if let s = t.stats { o["stats"] = .object(JSONObject([("steps", .of(s.steps)), ("tokens", .of(s.tokens))].filter { !$0.1.isNull })) }
+    if t.isFork { o["fork"] = true }
+    if let w = t.workflow { o["workflow"] = summarize(w) }
+    return .object(o)
+}
+
+/// A workflow's view as the parity script says it with web/chat/workflow-model.js.
+func summarize(_ w: Workflow) -> JSONValue {
+    ["id": .number(Double(w.id)), "name": .string(w.name), "state": .string(w.state.rawValue),
+     "facts": .array(w.facts.map { ["id": .string($0.id), "text": .string($0.text), "tone": .string($0.tone.rawValue), "title": .string($0.title)] }),
+     "phases": .array(w.phases.map { p in
+         ["title": .string(p.title), "detail": .string(p.detail), "state": .string(p.state.rawValue), "count": .string(p.count), "failed": .string(p.failed),
+          "waiting": .string(p.waiting), "said": .string(p.spoken), "steps": .of(p.steps), "tokens": .of(p.tokens),
+          "started": .number(p.started), "ended": .number(p.ended),
+          "agents": .array(p.rows.map { ["key": .string($0.id), "label": .string($0.agent.label), "state": .string($0.state.rawValue), "said": .string($0.spoken)] })]
+     }),
+     "result": .string(w.isOver ? w.outcome?.gist ?? "" : "")]
+}
+
+private func summarize(call t: ToolCall) -> JSONValue {
     ["kind": "tool", "id": .string(t.toolCallId), "title": .string(t.title), "tk": .string(t.kind.rawValue), "status": .string(t.status.rawValue),
      "name": .string(t.name), "label": .string(t.label), "parent": .string(t.parent), "subagent": .bool(t.isSubagent),
      "output": .string(t.output), "exitCode": .of(t.exitCode), "headline": .string(t.headline), "command": .string(t.command),
