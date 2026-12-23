@@ -29,14 +29,14 @@ const { liveCssText } = await import('../web/bx-live.js');
 const { ChatWindow } = await import('../web/chat/window.js');
 
 const src = (f) => readFileSync(new URL(`../web/${f}`, import.meta.url), 'utf8');
-const VIEWS = ['chat/views.js', 'chat/cards.js', 'chat/asks.js', 'chat/composer.js', 'chat/media.js'];
+const VIEWS = ['chat/views.js', 'chat/cards.js', 'chat/asks.js', 'chat/composer.js', 'chat/media.js', 'chat/workflow.js'];
 const code = (f) => src(f).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''); // without comments
 
 // ---- contracts ----------------------------------------------------------------------------
 
 test('the views write only `bxc-` classes, and each has its rule in the stylesheet (or is a named hook)', () => {
   // hooks: classes a host or a test selects by, that need no rule of their own
-  const HOOKS = new Set(['bxc-row', 'bxc-send', 'bxc-lbl', 'bxc-exec', 'bxc-agent', 'bxc-draft', 'bxc-other', 'bxc-deny', 'bxc-hint', 'bxc-steps', 'bxc-in']);
+  const HOOKS = new Set(['bxc-row', 'bxc-send', 'bxc-lbl', 'bxc-exec', 'bxc-agent', 'bxc-draft', 'bxc-other', 'bxc-deny', 'bxc-hint', 'bxc-steps', 'bxc-in', 'bxc-wf-open']);
   const used = new Set();
   for (const f of VIEWS) {
     const text = code(f);
@@ -67,10 +67,10 @@ test('the stylesheet styles nothing outside its prefix: every rule starts at a b
   // (but the live marks it carries at its end, the workspace's own: /vendor/bx-live.js)
   const css = chatCssText.slice(0, chatCssText.length - liveCssText.length).replace(/\/\*[\s\S]*?\*\//g, '');
   let n = 0;
-  // (an at-rule may only ask what the pointer can do — a touch screen shows what a mouse shows on hover — and the rules
-  // inside it are held to the same prefix)
+  // (an at-rule may only ask what the pointer can do — a touch screen shows what a mouse shows on hover — or how wide one
+  // of the kit's own cards is, a container by its name, never a host's; the rules inside it are held to the same prefix)
   for (const m of css.matchAll(/(?:^|[{}])\s*([^{}]+?)\s*(?=\{)/g)) {
-    if (m[1].startsWith('@')) { assert.match(m[1], /^@media \((?:any-)?(?:hover|pointer): [a-z]+\)$/, `at-rule "${m[1]}": only what the pointer can do`); continue; }
+    if (m[1].startsWith('@')) { assert.match(m[1], /^@media \((?:any-)?(?:hover|pointer): [a-z]+\)$|^@container bxc-[a-z]+ \((?:min|max)-width: \d+px\)$/, `at-rule "${m[1]}": only what the pointer can do, or a card's own width`); continue; }
     for (const sel of m[1].split(',').map((x) => x.trim()).filter(Boolean)) {
       n++;
       assert.match(sel, /^(?:[a-z]+)?\.bxc-|^bx-chat-(?:form|composer|image)\b/, `selector "${sel}" would reach a host's own markup`);
@@ -94,14 +94,15 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
     assert.equal(text.match(/\b(?:a|host|el)\._[a-zA-Z]/g), null, `${f} reaches into a host element`);
     assert.ok(!/\/api\/xbin\//.test(text), `${f} calls xbind's API: the host does the sending`);
   }
-  for (const f of ['chat/css.js', 'chat/blocks.js', 'chat/tools.js', 'chat/ask.js', 'chat/copy.js']) assert.ok(!/lit-all|from 'lit'/.test(code(f)), `${f} stays pure`);
+  for (const f of ['chat/css.js', 'chat/blocks.js', 'chat/tools.js', 'chat/ask.js', 'chat/copy.js', 'chat/workflow-model.js', 'chat/workflow-css.js']) assert.ok(!/lit-all|from 'lit'/.test(code(f)), `${f} stays pure`);
   assert.ok(!/^import /m.test(code('chat/copy.js')), 'chat/copy.js imports nothing: a reducer (agent-fold.js) loads it in node');
 });
 
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 12);
+  assert.equal(KIT, 13);
+  assert.match(src('chat/rev.js'), /\n \* {2}13 {2}workflows, forks and sub-agents side by side/);
   assert.match(src('chat/rev.js'), /\n \* {2}11 {2}facts side by side are elements/);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);
   assert.match(src('chat/rev.js'), /\n \* {3}5 {2}a plan in the host's words/);

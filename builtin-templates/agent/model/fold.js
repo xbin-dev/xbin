@@ -39,7 +39,7 @@
 // the rest: a streamed token re-folds a 1k-message conversation without
 // re-deriving a thousand headlines, and a view (the native bridge) can skip
 // what is identical. The output is exactly what fold() without a cache makes.
-import { headline, family, isSpawn, parseArgs, resultState, subline, outcome, argsShown, ICON } from './tool-heads.js';
+import { headline, family, isSpawn, isFlow, parseArgs, resultState, subline, outcome, argsShown, ICON } from './tool-heads.js';
 import { acpState, acpWords, isAcp, ACP_FAMILY, acpRecord, callIdOf, rawInputOf } from './harness-heads.js';
 import { activityLine, nameOf } from './harness.js';
 import { shownBy } from './shown.js'; // the pictures a call showed the model (D398)
@@ -173,6 +173,15 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
     cache.stats.built++;
     return block;
   };
+  // a workflow's own run has no transcript: it is its card
+  if (v.run && v.run.engine === 'workflow' && depth === 0) {
+    const id = v.run.id, flow = v.flows ? v.flows.view(id) : null;
+    const b = memo('w' + id, [flow, v.run.title, v.run.status], () => ({ k: 'tool', id: 'w' + id, callId: '', name: 'workflow', args: '', headline: v.run.title || `Workflow #${id}`, fam: family('workflow'), sub: '', outcome: null,
+      state: busy(v.run.status) ? 'running' : 'done', result: '', resultId: 0, created: v.run.created || 0, flow: true, childId: id, workflow: flow, whole: true }));
+    if (cache && cache.out && cache.out[0] === b) return cache.out;
+    if (cache) cache.out = [b];
+    return cache ? cache.out : [b];
+  }
   const msgs = inOrder(v.messages || [], (a, b) => a.seq - b.seq || a.id - b.id);
   const results = new Map();
   for (const m of msgs) if (m.role === 'tool') results.set(m.toolCallId, m);
@@ -253,7 +262,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
         const blocks = cv ? fold(cv, childView, depth + 1, cache ? cache.kid(found.childId) : null) : null;
         out.push(memo('c' + c.id, [m, res, found ? found.childId : 0, found ? found.link : null, blocks], () => ({
           ...base(), k: 'agent', childId: found ? found.childId : 0, link: found ? found.link : null,
-          task: parseArgs(raw).task || '', child, ...(child && child.engine === 'harness' ? { harness: child.harness || {} } : {}),
+          task: parseArgs(raw).task || parseArgs(raw).question || '', ...(parseArgs(raw).fork === true ? { fork: true } : {}), child, ...(child && child.engine === 'harness' ? { harness: child.harness || {} } : {}),
           state: agentState(found?.link, child),
           // The child's answer (the call's own result may be a receipt, a
           // progress digest, or the answer with a header).
@@ -262,6 +271,11 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
           pendingApproval: cv && cv.run && cv.run.status === 'waiting_input' && cv.run.pendingState?.kind === 'approval'
             ? cv.run.pendingState.toolCalls || [] : null,
         }), child));
+      } else if (isFlow(name)) {
+        // the workflow it started (D411): its run, its view once held (model/flows.js, which reads it for `flow` and `childId`)
+        const found = childOfCall(v, c.id, detail), id = found ? found.childId : 0;
+        const flow = id && v.flows ? v.flows.view(id) : null;
+        out.push(memo('c' + c.id, [m, res, id, flow], () => ({ ...base(), k: 'tool', flow: true, childId: id, workflow: flow })));
       } else {
         out.push(memo('c' + c.id, [m, res], () => ({ ...base(), k: 'tool' })));
       }
@@ -320,10 +334,11 @@ function nest(out, memo) {
 // activity is the one line under the chat that says what the run is doing.
 export function activity(v, blocks) {
   const r = v && v.run;
-  if (!r) return '';
+  if (!r || r.engine === 'workflow') return ''; // (a workflow's own page is its card)
   const h = activityLine(r); // a coding harness's run says what its adapter does
   if (h != null) return h;
   const d = v.draft;
+  const flow = flowLine(v, blocks);
   switch (r.status) {
     case 'running': {
       if (d) {
@@ -336,11 +351,21 @@ export function activity(v, blocks) {
       return run ? `Running: ${run.headline}` : 'Working…';
     }
     case 'awaiting':
+      if (flow) return flow;
       return r.pendingState && r.pendingState.kind === 'deps' ? 'Waiting for the runs it was started after' : 'Waiting for subagents…';
     case 'sleeping':
       return r.wakeAt ? `Sleeping until ${new Date(r.wakeAt * 1000).toLocaleTimeString()}` : 'Sleeping';
     case 'waiting_input':
       return r.pendingState && r.pendingState.kind === 'approval' ? 'Waiting for your approval' : 'Waiting for your answer';
+  }
+  return flow; // the conversation rests while a workflow it started goes on
+}
+
+// flowLine: the newest workflow of the conversation that still runs, in a line — its card may be far up by now
+function flowLine(v, blocks) {
+  for (let i = (blocks || []).length - 1; i >= 0; i--) {
+    const w = blocks[i].workflow;
+    if (w && w.state === 'running') return v.flows.line(w);
   }
   return '';
 }
@@ -393,6 +418,10 @@ export function ownApproval(k, park, calls) {
     rule: null, plan: null, by: null, optionId: null });
 }
 
+// what a child run spent, as a workflow counts its agents': output, and the input no cache answered (0: a backend that
+// doesn't say what its cache did — its prompt tokens alone would count a long conversation over at every call)
+export const spentBy = (r) => (r.cachedTokens == null ? 0 : (Number(r.completionTokens) || 0) + Math.max(0, (Number(r.promptTokens) || 0) - (Number(r.cachedTokens) || 0)));
+
 let serial = 0;                // a converted block's version: no two alike
 const converted = new WeakMap(); // a fold block → its kit block
 const lists = new WeakMap();   // a list of fold blocks → the list of theirs
@@ -416,6 +445,7 @@ function convert(b, scope) {
       const state = toolDone(rec.status) ? toolState(rec) : b.state === 'running' ? toolState(rec) : b.state;
       const out = block('tool', b.id, { rec, state, children: rec.subagent ? [] : null, result: harness ? '' : b.result || '', at: (b.created || 0) * 1000, ...under,
         // a tool of the template's own: its family's glyph, the fold's words, its arguments a row each
+        ...(b.workflow ? { workflow: b.workflow, whole: !!b.whole } : {}),
         ...(harness ? {} : { icon: ICON[b.fam] || '', sub: b.sub || '', outcome: b.outcome || null, args: argsShown(b.args) }) });
       if (b.kids) out.children = b.kids.map((c) => up(blockOf(c, scope + b.id + '/'), out));
       return out;
@@ -424,7 +454,7 @@ function convert(b, scope) {
       const child = b.child || {};
       return block('agent', b.id, {
         title: (b.link && b.link.label) || b.headline || '', ref: b.childId || 0, state: b.state, phase: (b.link && b.link.phase) || child.status || '',
-        steps: child.llmCalls || 0, task: b.task || '', answer: String(b.result || '').replace(/^--- #\d+ .*? ---\n/, ''),
+        steps: child.llmCalls || 0, tokens: spentBy(child), ...(b.fork ? { fork: true } : {}), task: b.task || '', answer: String(b.result || '').replace(/^--- #\d+ .*? ---\n/, ''),
         blocks: b.blocks ? blocksOf(b.blocks, scope + b.id + '/') : null,
         // (the child's run rides along: a host answers the request on it)
         tail: b.pendingApproval ? [Object.defineProperty(ownApproval(b.id + ':park', '', b.pendingApproval), '$run', { value: b.child || null })] : [],

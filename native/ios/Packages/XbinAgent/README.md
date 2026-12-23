@@ -66,6 +66,11 @@ for await w in await feed.updates() { rows.apply(w) }             // AgentWindow
   (`make js-test`) fails while it isn't what the generator writes. Regenerate
   after the fixtures or those modules change:
   `node native/tools/agent-parity.mjs . native/ios/Packages/XbinAgent/Tests/XbinAgentTests/Fixtures`
+- `Fixtures/workflow.json` (a session with sub-agents' figures and a
+  workflow in it) and `Fixtures/workflow-views.json` (every workflow of the
+  agent template's fixtures, as events and as the detail say them, with what
+  web/chat/workflow-model.js says of each, its words and the switch's) are
+  written by the same script.
 
 ## Where it differs from the web (on purpose)
 

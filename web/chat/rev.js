@@ -102,5 +102,16 @@
  *      its raw text the fold 'praw' of ChatCtx.isOpen / setOpen. A read's
  *      or a search's text is verbatim, or its adapter's fenced code: never
  *      read as markdown
+ *  13  workflows, forks and sub-agents side by side (D409-D411):
+ *      /vendor/chat/workflow.js (workflowView, the card of a tool block
+ *      that has `workflow`; wfRev, ticking), /vendor/chat/workflow-model.js
+ *      (its view in words and numbers, pure: phasesOf, headFacts, lanes,
+ *      gistOf, mergeDetail…), workflow-css.js; a record's `workflow` and
+ *      `stats` (tools.js mergeTool), a block's `workflow` and `fork`, an
+ *      agent block's `tokens` and `fork`; blocks.js markCrowd, crowded,
+ *      CROWD (three or more sub-agents started together are a line each
+ *      while they work); a sub-agent whose call waits on a person says so;
+ *      ChatCtx's stopWorkflow, loadWorkflow, workflowError, agentBlocks and
+ *      agentTail, each optional
  */
-export const KIT = 12;
+export const KIT = 13;

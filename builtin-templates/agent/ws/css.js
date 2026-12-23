@@ -132,7 +132,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-banner .wsp-bt { flex: 1; min-width: 0; }
 
 /* the conversation */
-.wsp-main { flex: 1; min-height: 0; overflow: auto; padding: 12px; overflow-anchor: none; box-sizing: border-box; --bxc-gap: 10px; }
+.wsp-main { flex: 1; min-height: 0; overflow: auto; padding: 12px; overflow-anchor: none; box-sizing: border-box; --bxc-gap: 10px; --bxc-top: -12px; }
 .wsp-earlier { text-align: center; margin: 0 0 8px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .wsp-activity { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); margin: 4px 0 8px; display: flex; gap: 6px; align-items: center; }
 .wsp-activity .sq { width: 8px; height: 8px; background: var(--bx-accent); flex: none; }
@@ -296,7 +296,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 
 /* narrow: the dock at its narrowest, a phone */
 @media (max-width: 480px) {
-  .wsp-main { padding: 8px; }
+  .wsp-main { padding: 8px; --bxc-top: -8px; }
   .wsp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wsp-strip { gap: 4px; padding: 4px; }
   .wsp-chip .seg { padding: 0 6px; }

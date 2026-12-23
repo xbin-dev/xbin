@@ -140,7 +140,7 @@ app.on('sending', () => {
   else if (app.sel != null && !win.atBottom) win.latest(); // what you send shows at the end: go there
 });
 app.on('error', (e) => alert(e.message));
-// Opening a conversation closes the workflow tree and a preview of another
+// Opening a conversation closes the run tree and a preview of another
 // run's file; once it is open the chat starts at its end.
 app.on('select', (id) => {
   wf.close();
@@ -166,7 +166,7 @@ Object.assign(session.ui.act, { openPreview: (path, ver, run, links) => openPrev
 //
 // Your conversations (GET /conversations — the server lists only what you may
 // see), kept current by the stream. A subagent is never a row: it lives inside
-// its parent's chat and the workflow tree.
+// its parent's chat and the run tree.
 
 const sideUI = makeSideUI({
   convs, api, selectRun: (id) => app.select(id), goHome: () => app.home(), paint: () => paintSide(),
@@ -245,7 +245,7 @@ function topTpl(v) {
     <button class="btn ghost btnsm tmore" @click=${() => control('files')} title="This run's session files">Files${n(t.files)}</button>
     ${media.button(v)}
     ${traceReady() && DEBUG_AT.top ? html`<button class="btn ghost btnsm tmore" data-diagnose @click=${() => openDebug({ run: r.id, title: r.title || '' })} title=${DEBUG_WORDS.itemTitle}>${DEBUG_WORDS.top}</button>` : nothing}
-    ${t.tree ? html`<span class="badge wfchip" @click=${() => control('wf')} title="open the workflow tree"><bx-icon name="branch"></bx-icon>tree</span>` : nothing}
+    ${t.tree ? html`<span class="badge wfchip" @click=${() => control('wf')} title="this conversation's runs: its subagents and theirs, what each does and costs, Stop"><bx-icon name="branch"></bx-icon>runs</span>` : nothing}
     ${ext.top(v) || nothing}
     ${t.sharing || t.publish ? html`<button class="btn ghost btnsm sharepill ${t.share.tone}" @click=${() => openShare(t.shareRun, app.me, () => convs.load())}
       title=${t.share.title}><bx-icon name=${t.share.icon}></bx-icon>${t.share.label}</button>` : nothing}
@@ -339,9 +339,9 @@ function syncModelPicker(v) {
 }
 $('msel').onchange = () => app.pickModel($('msel').value).catch((e) => { alert(e.message); paint(); });
 
-// --- workflow view ------------------------------------------------------
+// --- the run tree ------------------------------------------------------
 //
-// The tree of the conversation's runs (workflow.js), from the top bar's tree badge.
+// The tree of the conversation's runs (workflow.js), from the top bar's runs badge.
 
 const wf = makeWorkflow({ selectRun });
 
@@ -817,12 +817,12 @@ async function tabConfig(bd) {
       <div class="field"><label>Tool timeout (s)</label><input id="cf-timeout" type="number" value="${num(c.toolTimeout)}"></div>
       <div class="field"><label for="cf-idle" title="A conversation that has rested this long has its older turns folded into a summary the agent works from, so its next answer doesn't send them all again. It happens when the conversation is next opened or messaged. 1h, 6h, 1d, 7d or another duration such as 90m; empty or off: never">Summarise after it has rested</label><input id="cf-idle" type="text" placeholder="never" value="${esc(c.idleCompactAfter || '')}"></div>
     </div></div>
-    <div class="sec"><h4>Subagents &amp; fairness</h4><div class="grid4">
+    <div class="sec"><h4>Subagents, workflows &amp; fairness</h4><div class="grid4">
       ${actions.WF_LIMITS.map(([k, label, def, tip]) => `<div class="field"><label title="${esc(tip)}">${esc(label)}</label>
         <input id="cf-${k}" type="number" min="0" placeholder="${def}" value="${num(c[k]) || ''}"></div>`).join('')}
     </div><div class="hint">Empty = the default shown. The model-call limits apply to the whole tile at once; a subagent's call never takes the last free slot, so a new chat waits for at most one call. In a partitioned agent each person's calls are capped at the per-person limit.</div></div>
     <div class="sec"><h4>Behavior</h4>
-      <label class="chk"><input type="checkbox" id="cf-sub" ${c.subagents ? 'checked' : ''}> Subagents (expose <span class="mono">spawn_subagent</span>)</label>
+      <label class="chk"><input type="checkbox" id="cf-sub" ${c.subagents ? 'checked' : ''}> Subagents (expose <span class="mono">subagent_spawn</span>; forks and workflows need them)</label>
       <label class="chk"><input type="checkbox" id="cf-appr" ${c.approve ? 'checked' : ''}> Require approval before side-effecting tools</label>
     </div>
     <div><button class="btn" id="cf-save">Save config</button> <span class="muted" id="cf-msg"></span></div>`;
@@ -850,20 +850,9 @@ async function tabFeatures(bd) {
   const f = await actions.features();
   const keys = f.keys || [];
   const st = f.features || {};
-  const desc = {
-    recall: 'FTS recall over turns compacted out of the window',
-    skills: 'skill-library tools + the injected skills list',
-    streaming: 'stream partial assistant text (the live draft)',
-    vision: 'send images to the VLM tier',
-    parallelTools: "run a turn's tool calls in parallel",
-    watcher: 'watcher cron-agents (one persistent run, discard no-change rounds)',
-    threads: "thread & schedule tools: list and read this conversation's automations and threads — and, with the owner's OK, their other conversations",
-    judge: "mark a coding agent's or project's turn that stopped part-way as not finished (a cheap memory-tier check)",
-    docs: 'document tools: read PDF, Word, Excel, PowerPoint and CSV files; write workbooks, Word documents and slide decks',
-  };
   bd.innerHTML = `<div class="sec"><h4>Features</h4>
     ${keys.map((k) => `<label class="chk"><input type="checkbox" data-f="${esc(k)}" ${st[k] ? 'checked' : ''}>
-      <b>${esc(k)}</b> <span class="muted" style="font-weight:400">${esc(desc[k] || '')}</span></label>`).join('')}
+      <b title="${esc(k)}">${esc((actions.FEATURES[k] || [k])[0])}</b> <span class="muted" style="font-weight:400">${esc((actions.FEATURES[k] || [])[1] || '')}</span></label>`).join('')}
     <div class="hint">Each toggle merges into the agent's default config.</div></div>`;
   bd.querySelectorAll('[data-f]').forEach((b) => b.onchange = async () => {
     try { cfgCache = await actions.setFeature(b.dataset.f, b.checked); } catch (e) { alert(e.message); }

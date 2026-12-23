@@ -8,6 +8,12 @@
 // change or the web modules do (hack/agent-parity.test.mjs, in `make
 // js-test`, fails until the file is regenerated):
 //
+// Beside it: workflow-views.json, the workflows of the agent template's
+// fixtures (builtin-templates/agent/test/workflow-fixtures.mjs, D411) with
+// what web/chat/workflow-model.js says of each, for the app's own card; and
+// workflow.json, a session's log with a workflow and sub-agents' figures in
+// it, folded with the captured ones.
+//
 //   node native/tools/agent-parity.mjs . native/ios/Packages/XbinAgent/Tests/XbinAgentTests/Fixtures
 import fs from 'node:fs';
 import path from 'node:path';
@@ -47,6 +53,14 @@ function blocksOf(events) {
 function subSum(v) {
   return { ref: v.ref, title: v.title, provider: v.provider, state: v.state, phase: v.phase, needs: v.needs, task: v.task, answer: v.answer, peek: v.peek };
 }
+// a workflow's view as its card says it (web/chat/workflow-model.js)
+const WM = await import(pathToFileURL(path.join(repo, 'web/chat/workflow-model.js')));
+function wfSum(v) {
+  return { id: v.id, name: v.name, state: WM.stateOf(v), facts: WM.headFacts(v).map((f) => ({ id: f.id, text: f.text, tone: f.tone, title: f.title })),
+    phases: WM.phasesOf(v).map((p) => { const w = WM.phaseWords(p, v); return { title: p.title, detail: p.detail, state: p.state, count: w.text, failed: w.failed, waiting: w.waiting, said: WM.phaseTitle(p, v), steps: p.steps, tokens: p.tokens, started: p.started, ended: p.ended,
+      agents: p.agents.map((a, i) => ({ key: WM.agentKey(a, p.i, i), label: a.label, state: WM.agentState(a, v), said: WM.agentWords(a, v) })) }; }),
+    result: WM.over(v) ? WM.resultOf(v).gist : '' };
+}
 function summarize(b) {
   const o = { kind: b.kind };
   switch (b.kind) {
@@ -57,6 +71,9 @@ function summarize(b) {
       subagent: b.subagent, output: b.output, exitCode: b.exitCode, headline: kit.headline(b.rec), command: tools.commandOf(b),
       plan: tools.isPlanApproval(b), files: b.files ? b.files.changes.map((c) => c.path) : null,
       children: b.children ? b.children.map(summarize) : null });
+      if (b.rec.stats) o.stats = b.rec.stats; // a sub-agent's steps and tokens, that it is a fork (D409, D410)
+      if (b.rec.rawInput && b.rec.rawInput.fork === true) o.fork = true;
+      if (b.rec.workflow) o.workflow = wfSum(b.rec.workflow); // the workflow it started (D411)
       if (b.sub) o.sub = subSum(subBlock('', b.sub, b.rawInput && typeof b.rawInput.task === 'string' ? b.rawInput.task : ''));
       break;
     case 'sub': Object.assign(o, subSum(subBlock('', b.d, ''))); break;
@@ -351,8 +368,27 @@ const statuses = statusCases.map((c) => {
   return { ...c, out: { status: f.st.status, detail: f.st.detail, why: f.st.why, currentMode: f.st.currentMode } };
 });
 
+// a session with a workflow and sub-agents side by side: written here, folded below with the captured ones
+const WFX = await import(pathToFileURL(path.join(repo, 'builtin-templates/agent/test/workflow-fixtures.mjs')));
+const WF_NOW = 1798060000; // the moment the workflows are looked at (seconds)
+fs.writeFileSync(path.join(fixDir, 'workflow.json'), JSON.stringify({ about: 'D409-D411, from docs/protocol/agents.md: three sub-agents at once (one a fork, one failed) with their stats, and a workflow whose call carries its view at each update (generated: native/tools/agent-parity.mjs, builtin-templates/agent/test/workflow-fixtures.mjs sessionEvents)', name: 'workflow', events: WFX.sessionEvents(WF_NOW) }, null, 1) + '\n');
+{
+  const { WORKFLOWS } = await import(pathToFileURL(path.join(repo, 'web/workflow-words.js')));
+  const F = WFX.fixtures(WF_NOW), words = Object.fromEntries(Object.entries(WM.WF).filter(([, v]) => typeof v !== 'function'));
+  const lanes = [[[], ['a', 'b', 'c']], [['a', 'b', 'c'], ['a', 'c', 'd']], [['a', 'b', 'c'], ['c']], [['a', 'b'], ['b', 'c', 'd']]].map(([prev, live]) => ({ prev, live, out: WM.lanes(prev, live) }));
+  const gists = ['# Done\n\nAll **38** moved.', ['a.go', 'b.go'], [], [{ a: 1 }], { holds: ['x', 'y'], refuted: 1, more: { a: 1 }, none: null }, 'word '.repeat(80)].map((x) => ({ in: x, out: WM.gistOf(x) }));
+  fs.writeFileSync(path.join(fixDir, 'workflow-views.json'), JSON.stringify({
+    about: 'workflows as GET /runs/{id}/workflow (detail) and a session\'s events (view) say them, and what web/chat/workflow-model.js says of each at `now` (generated: native/tools/agent-parity.mjs)',
+    now: WF_NOW, words, rows: WM.ROWS, failedRows: WM.FAILED_ROWS, setting: { ...WORKFLOWS },
+    views: Object.fromEntries(Object.entries(F).map(([k, f]) => [k, { view: f.view, detail: f.detail, spent: WM.clock(WM.spent(f.view, WF_NOW)), out: wfSum(f.view) }])),
+    tokens: [0, 1, 840, 1234, 9949, 9950, 48210, 999499, 999500, 1234567, 12400000].map((n) => [n, WM.tokenWords(n)]),
+    clocks: [0, 8, 59, 60, 161, 3599, 3600, 3729, 90061].map((n) => [n, WM.clock(n)]), lanes, gists,
+    names: [F.small.script, F.big.script, 'const x = 1', 'export const meta = { description: "d", name: `the \\`one\\`` }'].map((s) => ({ script: s, out: WM.scriptName(s) })),
+  }, null, 1) + '\n');
+}
+
 const transcripts = {};
-for (const f of fs.readdirSync(fixDir).filter((f) => f.endsWith('.json') && f !== 'js-parity.json')) {
+for (const f of fs.readdirSync(fixDir).filter((f) => f.endsWith('.json') && f !== 'js-parity.json' && f !== 'workflow-views.json')) {
   const d = JSON.parse(fs.readFileSync(path.join(fixDir, f), 'utf8'));
   if (!d.events) continue;
   transcripts[d.name] = blocksOf(d.events).map(summarize);
