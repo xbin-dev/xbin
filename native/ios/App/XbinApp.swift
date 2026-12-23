@@ -25,14 +25,14 @@ struct XbinApp: App {
                 .overlay(alignment: .topLeading) { if InboxProbe.asked { InboxProbe() } } // the UI tests' probe (D347)
                 .overlay(alignment: .topTrailing) { if TilePlateProbe.on { TilePlateProbeView() } } // the plates drawn (D369)
                 #endif
+                #if DEBUG && targetEnvironment(simulator)
+                .overlay(alignment: .bottomLeading) { if FakeSignInPrompt.on { FakePromptProbe() } } // the sign-in prompts shown (D408)
+                #endif
         }
         .onChange(of: scenePhase) { _, phase in
             switch phase {
             case .active:
-                model.enteredForeground()
-                // the permission read again; Apple asked for a token once it is allowed (D394)
-                Task { await PushManager.shared.cameToFront() }
-                Task { await model.activated() }
+                model.sceneActive()
             case .background:
                 if AppSettings.appLock { model.locked = true }
                 model.enteredBackground()

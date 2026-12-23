@@ -11,6 +11,8 @@
 
 open class XCTestCase {
     public init() {}
+    /// After the class's last test.
+    open class func tearDown() {}
     open func setUpWithError() throws {}
     open func tearDownWithError() throws {}
     open var continueAfterFailure: Bool = true
