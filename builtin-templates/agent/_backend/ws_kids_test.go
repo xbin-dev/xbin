@@ -520,23 +520,29 @@ func TestWsKidCallsActInTheConversation(t *testing.T) {
 		"mcp_tools": "the MCP client's own way to the tile, which this wire doesn't stand for", "mcp_call": "the same", "web_read": "off here", "repo_look": "off here",
 		"workflow": "the engine's to run (TestWsWorkflow)",
 	}
+	does := func(fx *wsFix, s *wsSession, w *wsWire, n, args string) (string, bool) {
+		before, from := fx.tables(t), w.len()
+		got := fx.tool(t, s, n, decodeArgs(args))
+		for table, rows := range fx.tables(t) {
+			if before[table] != rows {
+				return got, true
+			}
+		}
+		return got, len(acts(w.since(from))) != 0
+	}
+	shared, sess, wire := newWsWire(t)
 	for n, c := range wsToolCases {
 		if c.agent || c.fork || strings.HasPrefix(n, "subagent_") || quiet[n] != "" {
 			continue
 		}
 		for _, args := range c.calls {
-			t.Run(n, func(t *testing.T) {
-				fx, s, w := newWsWire(t)
-				before, from := fx.tables(t), w.len()
-				got := fx.tool(t, s, n, decodeArgs(args))
-				same := true
-				for table, rows := range fx.tables(t) {
-					same = same && before[table] == rows
-				}
-				if done := acts(w.since(from)); len(done) == 0 && same {
-					t.Errorf("%s %s does nothing in the conversation either: %s", n, args, clip(got, 300))
-				}
-			})
+			if _, acts := does(shared, sess, wire, n, args); acts {
+				continue
+			}
+			fx, s, w := newWsWire(t) // (another call may have been there first)
+			if got, acts := does(fx, s, w, n, args); !acts {
+				t.Errorf("%s %s does nothing in the conversation either: %s", n, args, clip(got, 300))
+			}
 		}
 	}
 	// a look that isn't a child's carries out what its person approved and sends what is held: the trap a child's `sessions` must not spring

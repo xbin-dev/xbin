@@ -354,8 +354,12 @@ func (e *Engine) runActor(a *actor) {
 			delete(e.actors, a.id)
 			e.afterActorExitLocked()
 			closing := e.closing
+			if !closing {
+				e.bg.Add(1) // before closing is set: who waits for the engine's end waits for this too
+			}
 			e.mu.Unlock()
 			if !closing {
+				defer e.bg.Done()
 				e.idleArm(a.id) // its idle mark, while this process is up (idle_compact.go)
 			}
 			return

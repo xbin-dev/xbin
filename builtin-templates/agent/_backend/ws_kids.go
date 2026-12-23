@@ -156,13 +156,13 @@ func wsKidRefused(run *Run, cfg Config, name string, args map[string]any) error 
 	if kind == 0 || wsKidMay[name]&kind == 0 {
 		return fmt.Errorf("%s: you look here and never act: %s", name, orStr(wsKidInstead[name], wsKidOther))
 	}
+	if name == "tile_call" && wsKidMethod(args) == "" {
+		return errors.New("tile_call: you look here and never act: GET (or HEAD) only. Say in your answer which call to make (tile, method, path, body) and why; the conversation asks its person for it")
+	}
 	for arg, why := range wsKidRefusedArgs[name] {
 		if wsArgGiven(args[arg]) {
 			return fmt.Errorf("%s with %s: %s", name, arg, why)
 		}
-	}
-	if name == "tile_call" && wsKidMethod(args) == "" {
-		return errors.New("tile_call: you look here and never act, so GET (or HEAD) only: say in your answer which call to make (tile, method, path, body) and why; the conversation asks its person for it")
 	}
 	return nil
 }

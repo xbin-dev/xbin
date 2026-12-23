@@ -7,8 +7,10 @@ package main
 // call; and what waits for the person is as usable after it as before.
 
 import (
+	"context"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -514,4 +516,46 @@ func TestWsIdleCompactCosts(t *testing.T) {
 		}
 		t.Logf("(d) four sessions of 12 turns idle 7 h, one opened: %d compaction call(s)", total)
 	})
+}
+
+// slowState is an xbind whose next state read waits.
+type slowState struct {
+	*fakeXbin
+	on             atomic.Bool
+	entered, leave chan struct{}
+}
+
+func (x *slowState) State(ctx context.Context) (wsState, error) {
+	if x.on.CompareAndSwap(true, false) {
+		close(x.entered)
+		<-x.leave
+	}
+	return x.fakeXbin.State(ctx)
+}
+
+// A run's actor sets its idle mark after it has left the engine's list, with
+// a read of xbind's state in it: the engine's end waits for that as well.
+// (It didn't: the read met the next test's xbind.)
+func TestWsEngineEndWaitsForTheIdleMark(t *testing.T) {
+	fx := newWsFix(t)
+	s := fx.main(t)
+	x := &slowState{fakeXbin: fx.x, entered: make(chan struct{}), leave: make(chan struct{})}
+	fx.useX(t, x)
+	fakeOf(fx.ag).on(forRun(s.Run, lastUser("hello")), func(r LLMRequest) (LLMReply, error) {
+		x.on.Store(true) // the turn's own reads are done; what reads next is the mark's
+		wsOffForget()
+		return say("Hello.")(r)
+	}).once()
+	fx.say(t, s, "hello")
+	<-x.entered
+	waitQuiet(t, fx.ag)
+	ended := make(chan struct{})
+	go func() { fx.ag.eng.bg.Wait(); close(ended) }()
+	select {
+	case <-ended:
+		t.Error("the engine's work is over while a run's idle mark is being set")
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(x.leave)
+	<-ended
 }
