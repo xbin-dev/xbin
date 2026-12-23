@@ -334,10 +334,11 @@ function nest(out, memo) {
 // activity is the one line under the chat that says what the run is doing.
 export function activity(v, blocks) {
   const r = v && v.run;
-  if (!r) return '';
+  if (!r || r.engine === 'workflow') return ''; // (a workflow's own page is its card)
   const h = activityLine(r); // a coding harness's run says what its adapter does
   if (h != null) return h;
   const d = v.draft;
+  const flow = flowLine(v, blocks);
   switch (r.status) {
     case 'running': {
       if (d) {
@@ -350,11 +351,21 @@ export function activity(v, blocks) {
       return run ? `Running: ${run.headline}` : 'Working…';
     }
     case 'awaiting':
+      if (flow) return flow;
       return r.pendingState && r.pendingState.kind === 'deps' ? 'Waiting for the runs it was started after' : 'Waiting for subagents…';
     case 'sleeping':
       return r.wakeAt ? `Sleeping until ${new Date(r.wakeAt * 1000).toLocaleTimeString()}` : 'Sleeping';
     case 'waiting_input':
       return r.pendingState && r.pendingState.kind === 'approval' ? 'Waiting for your approval' : 'Waiting for your answer';
+  }
+  return flow; // the conversation rests while a workflow it started goes on
+}
+
+// flowLine: the newest workflow of the conversation that still runs, in a line — its card may be far up by now
+function flowLine(v, blocks) {
+  for (let i = (blocks || []).length - 1; i >= 0; i--) {
+    const w = blocks[i].workflow;
+    if (w && w.state === 'running') return v.flows.line(w);
   }
   return '';
 }

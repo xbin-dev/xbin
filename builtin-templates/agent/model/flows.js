@@ -50,6 +50,12 @@ export class Flows {
   /** view(id): a workflow's view as it is held, or null. */
   view(id) { return (kit && this.views.get(id)) || null; }
 
+  /** line(v): a workflow that runs, for the line under the chat: "Workflow review: 7 of 14 agents, 1 failed". */
+  line(v) {
+    const t = kit.totalsOf(v);
+    return `Workflow ${v.name || ''}: ${[`${t.done} of ${t.total} agents`, t.failed ? `${t.failed} failed` : '', t.waiting ? `${t.waiting} waiting for you` : ''].filter(Boolean).join(', ')}`;
+  }
+
   hold(id, v) {
     this.views.set(id, v);
     for (const a of agentsOf(v)) if (a.run) this.runs.set(a.run, id);

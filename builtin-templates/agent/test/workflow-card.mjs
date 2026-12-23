@@ -96,6 +96,9 @@ const CARD = '#timeline .bxc-wf';
   await push({ type: 'workflow', run: 12, root: 1, data: { run: 12, view: next } });
   ok('a workflow event moves the card', await until(async () => (await words(page, `${CARD} > summary`)).includes('3 of 6 agents')));
   ok('…without reading it again', (await calls(page, 'GET', /\/runs\/12\/workflow$/)).length === 1);
+  // the conversation rests while the workflow goes on: the line under the chat says how far that is
+  await push({ type: 'run', run: 1, root: 1, data: { ...root, status: 'idle' } });
+  ok('the conversation at rest: the line under it names the workflow that runs', await until(async () => (await words(page, '#timeline .activity')) === 'Workflow review: 3 of 6 agents, 1 failed, 1 waiting for you'), await words(page, '#timeline .activity'));
   // an agent of the first phase: its answer is in the detail read
   await page.click(`${CARD} .bxc-wf-ph[data-phase="0"] .bxc-wf-m >> nth=1`);
   ok('an agent\'s cell opens it: what it answered, held since the detail', await until(async () => (await words(page, `${CARD} .bxc-wf-ap`)).includes('A path with an encoded slash reaches the wrong handler')), await words(page, `${CARD} .bxc-wf-ap`));
@@ -122,6 +125,7 @@ const CARD = '#timeline .bxc-wf';
   const fin = fresh(F.done.view); fin.id = 12;
   await push({ type: 'workflow', run: 12, root: 1, data: { run: 12, view: { ...fin, state: 'canceled', result: '' } } });
   ok('over, it has no Stop and no live line', await until(async () => !(await page.$(`${CARD} .bxc-wf-stop`))) && !(await page.$eval(CARD, (e) => e.classList.contains('bx-working'))));
+  ok('…and the line under the chat is gone', await until(async () => !(await page.$('#timeline .activity'))));
   ok('…and stays open for a reader who opened something in it', await page.$eval(CARD, (e) => e.open));
 
   // an agent's conversation
