@@ -236,6 +236,22 @@ async function stillsShow(f, theme, w, check) {
   }
 }
 
+// the narrow desktop drawing (a small card's, a tile beside another): every still, the words inside their boxes, none
+// over another, both plans' reviews whole; each still's picture in out/welcome-dark-<name>-s<n>.png
+async function smallWhole(f, name, label, check) {
+  const cut = [];
+  for (const i of [2, 3, 4, 5, 6, 7, 8, 10, 11]) {
+    await api(f, 'still', i);
+    await f.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-${name}-s${i + 1}.png` });
+    for (const x of await clipped(f)) cut.push(`s${i + 1}: ${x}`);
+  }
+  check(cut.length === 0, `${label} clips no word of either page or a review, nor puts one over another (${JSON.stringify(cut)})`);
+  for (const step of [2, 6]) {
+    const po = await planOut(f, step);
+    check(po.on && !po.inDock && po.buttons.length === 3 && po.lines === po.ticked && po.out.length === 0 && !po.cut,
+      `${label} keeps scene ${step + 1}'s review whole: its three buttons and its lines inside it (${JSON.stringify(po)})`);
+  }
+}
 
 // a is a subsequence of b: every drawn line is a real one, in the real order
 const inOrder = (a, b) => { let j = 0; for (const x of a) { while (j < b.length && b[j] !== x) j++; if (j++ >= b.length) return false; } return true; };
@@ -732,21 +748,24 @@ async function welcome(browser) {
       h = await fc.evaluate(() => document.querySelector('.stage').classList.contains('menued'));
       check(h, 'scene 10\'s still: the tile menu');
       await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s10.png` });
-      // the small card's drawing: every still, the words inside their boxes, none over another
-      const cut = [];
-      for (const i of [2, 3, 4, 5, 6, 7, 8, 10, 11]) {
-        await api(fc, 'still', i);
-        await fc.locator('.stage').screenshot({ path: `${OUT}/welcome-dark-canvas-card-s${i + 1}.png` });
-        for (const x of await clipped(fc)) cut.push(`s${i + 1}: ${x}`);
-      }
-      check(cut.length === 0, `the small card's drawing clips no word of either page or a review, nor puts one over another (${JSON.stringify(cut)})`);
-      for (const step of [2, 6]) {
-        const po = await planOut(fc, step);
-        check(po.on && !po.inDock && po.buttons.length === 3 && po.lines === po.ticked && po.out.length === 0 && !po.cut,
-          `the small card's drawing keeps scene ${step + 1}'s review whole: its three buttons and its lines inside it (${JSON.stringify(po)})`);
-      }
+      await smallWhole(fc, 'canvas-card', 'the small card\'s drawing', check);
       await sh(c.page, (t) => t.flushSave());
       await c.ctx.close();
+    }
+
+    // ---- beside another tile on a 1280 Tiled screen, half its width each (the dock open narrows it as much): the small
+    // card's drawing in a tile narrower than the card, as whole — a plan's review lost its last line's foot there ----
+    if (theme === 'dark') {
+      const b = await login(browser, 'admin', 'admin', { viewport: { width: 1280, height: 800 }, colorScheme: theme });
+      const fb = await alone(b.page);
+      await sh(b.page, (t) => { t.openTile('tiles/admin'); return t.flushSave(); });
+      await fb.waitForFunction(() => innerWidth < 640 && document.querySelector('.stage').classList.contains('narrow'), null, { timeout: 10000 });
+      const h = await tour(fb), wide = await fb.evaluate(() => innerWidth);
+      check(h.view === 'showcase' && h.narrow && !h.phone && wide > 440 && wide < 560, `beside another tile at 1280 (${wide} px): the desktop's drawing with its sidebar folded (${JSON.stringify(h)})`);
+      await smallWhole(fb, 'beside', 'beside another tile, the drawing', check);
+      check((await sideways(fb)) <= 0, 'no sideways scroll beside another tile');
+      await sh(b.page, (t) => t.flushSave());
+      await b.ctx.close();
     }
 
     // ---- a phone: the shell at 390 ----

@@ -69,6 +69,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   crashed at once, every time since the refresh was added: the agent's
   notices and the badge were brought up to date only by pushes or by opening
   the app (D403, after v0.3.104).
+- welcome: the showcase is drawn whole beside another tile. On a 1280 px screen
+  with a second tile, or with the agent's dock open, the welcome tile is about
+  500 px wide, and the plan of step 7 lost the end of its last line there: the
+  small drawing now keeps the height that plan needs. A new workspace has it;
+  an existing one keeps its own welcome tile until
+  `bx builtin update scaffold:apps/welcome`.
 
 ## 2026-12-22
 
