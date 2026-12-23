@@ -32,10 +32,11 @@
 import { html, nothing, repeat, guard, noChange, directive, Directive } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { mdInto, mdEpoch } from '/vendor/chat/md.js';
-import { usageBadge, fromWords } from '/vendor/chat/blocks.js';
+import { usageBadge, fromWords, markCrowd, crowded } from '/vendor/chat/blocks.js';
 import { headline } from '/vendor/chat/tools.js';
 import { toolView, agentView, changesView, planView, diffEpoch, DIAGNOSE_WORDS } from '/vendor/chat/cards.js';
 import { permView, askView, signinView } from '/vendor/chat/asks.js';
+import { wfRev, viewOf } from '/vendor/chat/workflow.js';
 import { messageMarkdown, copyMarkdown, COPY_WORDS } from '/vendor/chat/copy.js';
 
 /**
@@ -340,7 +341,7 @@ const waits = (b) => (b.kind === 'perm' && !b.by) || (b.kind === 'ask' && !b.act
 
 /** rowKey(b): what a row is drawn again for — everything outside the block's own version that its picture reads. */
 const rowDeps = (b, ctx) => [b.v, ctx.rev ? ctx.rev(b) : 0, !!ctx.ended, !!ctx.readonly,
-  (b.kind === 'thought' || b.kind === 'agent' || !!b.children) && !!ctx.running, mdEpoch, diffEpoch];
+  (b.kind === 'thought' || b.kind === 'agent' || !!b.children) && !!ctx.running, mdEpoch, diffEpoch, crowded(b), b.kind === 'tool' ? wfRev(b, ctx) : 0];
 
 /**
  * rowView(block, ctx): one row of a transcript — `<div class="bxc-row"
@@ -352,8 +353,12 @@ export function rowView(b, ctx) {
   return html`<div class="bxc-row" data-k=${b.k} data-kind=${b.kind} ${attrsOf(ctx, b, 0)}>${waits(b) ? blockView(b, ctx) : guard(rowDeps(b, ctx), () => blockView(b, ctx))}</div>`;
 }
 
+/** markCrowd(blocks): sub-agents started together are a line each (blocks.js) — for a host that draws its rows with rowView. */
+export { markCrowd };
+
 /** rowsView(blocks, ctx): the rows of blocks, keyed by k (the scroller's direct children: /vendor/chat/window.js measures them). */
 export function rowsView(blocks, ctx) {
+  markCrowd(blocks);
   return repeat(blocks || [], (b) => b.k, (b) => rowView(b, ctx));
 }
 
@@ -370,7 +375,8 @@ export function activityView(blocks, ctx) {
   if (last && last.kind === 'thought' && last.live) return nothing;
   let tool = null;
   for (let i = blocks.length - 1; i >= 0 && !tool && blocks[i].kind !== 'turn'; i--) if (blocks[i].kind === 'tool' && blocks[i].rec.status === 'in_progress') tool = blocks[i];
-  return html`<div class="bxc-activity bxc-muted"><span class="bxc-live">${tool ? `Running ${headline(tool.rec)}…` : 'Working…'}</span></div>`;
+  const flow = tool && viewOf(tool); // (its script is no headline)
+  return html`<div class="bxc-activity bxc-muted"><span class="bxc-live">${flow ? `Running workflow ${flow.name || ''}…` : tool ? `Running ${headline(tool.rec)}…` : 'Working…'}</span></div>`;
 }
 
 /**

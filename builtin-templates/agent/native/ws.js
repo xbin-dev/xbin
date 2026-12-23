@@ -52,6 +52,7 @@ import * as chat from './ws-chat.js';
 import * as panels from './ws-panels.js';
 import * as cmds from './ws-commands.js';
 import * as start from './ws-start.js';
+import { wsFlowScreens } from './flow.js'; // a workflow's agents (D411), pushed likewise
 import { wsWhyScreens } from './why.js'; // an agent message's Why? (D356), pushed over the conversation
 
 const { has } = chat;
@@ -92,7 +93,7 @@ let meta = '';
 function draw() {
   // the last tile agent stopped: its sheet goes with the bar's control (as the web's pop-over does)
   if (store.S.pop === 'agents' && !store.activeAgents().list.length) store.S.pop = '';
-  screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens(), ...wsWhyScreens()];
+  screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens(), ...wsFlowScreens(), ...wsWhyScreens()];
   render(start.frame(screens, pop, html`${panels.sessionsSheet()}${panels.scopeSheet()}${panels.whatCanSheet()}${panels.agentsSheet()}`));
   // the tile's name and how many things wait for the person, for the app's own button
   const n = store.needs();

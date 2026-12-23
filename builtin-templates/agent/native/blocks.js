@@ -13,8 +13,12 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx, push, secs, clip, cardState, FAMILY_ICON } from './ui.js';
 import { argsShown } from '../model/tool-heads.js';
+import { spentBy } from '../model/fold.js';
+import { flowKit } from '../model/flows.js';
 import { givenWords } from '../model/given.js'; // what a subagent was given of the session files (D358)
 import { sizeChip, shotsTpl } from './media.js'; // the pictures a call showed the model (D398)
+import { flowTpl } from './flow.js'; // a workflow's card (D411)
+import { crowded } from '../model/crowd.js'; // subagents started together: a line each
 import { whyItem } from './why.js'; // an agent message's Why? (D356): o.why on a row of the conversation itself
 
 export const CUT = 1200; // a long result is cut here; the card's ↗ opens all of it
@@ -99,6 +103,7 @@ const working = (on) => (on && liveMarks() ? 'agent' : nothing);
 const liveMarks = () => { try { return !!native.supports?.('toolcard', 2); } catch { return false; } };
 
 export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
+  if (b.workflow) return flowTpl(b, o);
   const { state, chip } = cardState(b.state);
   const long = b.result && b.result.length > CUT;
   const done = b.result && b.state !== 'running';
@@ -120,21 +125,27 @@ export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
   </toolcard>`;
 }
 
+// a count of tokens in xbind's words ("48k"), '' where it has none or none were spent
+const tokenText = (n) => (n && flowKit() ? flowKit().tokenWords(n) : '');
+
 // A delivered child result starts with "--- #id title (outcome) ---".
 const stripHead = (s) => String(s || '').replace(/^--- #\d+ .*? ---\n/, '');
 
 export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open: openIt = null, muted = false } = {}) {
   const running = b.state === 'running' || b.state === 'approval';
-  const open = isOpen(b.id, running);
+  const open = isOpen(b.id, running && !crowded(b)); // (each open card reads its child's whole view)
   const child = b.child || {};
   const title = b.link && b.link.label ? b.link.label : b.headline;
   const phase = b.link && b.link.phase ? b.link.phase : child.status || '';
   const steps = child.llmCalls ? `${child.llmCalls} step${child.llmCalls === 1 ? '' : 's'}` : '';
+  const spent = tokenText(spentBy(child));
   if (open && b.childId && !b.blocks) ctx.app.session.ui.act.loadChild(b.childId); // once: a failed read waits (model/session.js Failures)
   const readErr = open && b.childId && !b.blocks ? ctx.app.session.ui.readError(b.childId) : '';
   const chips = [
     ...(b.childId ? [{ text: '#' + b.childId }] : []),
+    ...(b.fork ? [{ text: 'fork' }] : []), // it began with the whole conversation (D410)
     ...givenWords(b.link && b.link.files).map((text) => ({ text })), // the session files it was given (D358)
+    ...(spent ? [{ text: `${spent} tokens` }] : []),
     ...(b.state === 'done' ? [{ text: steps || 'done' }] : phase ? [{ text: phase, tone: b.state === 'approval' ? 'warn' : 'accent' }] : []),
     ...(b.state === 'error' ? [{ text: 'failed', tone: 'danger' }] : b.state === 'stopped' ? [{ text: 'stopped' }] : []),
   ];

@@ -30,6 +30,7 @@
 // sentences and folds the summary the agent works from ("Show the summary").
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, fail } from './ui.js';
+import { markCrowd } from '../model/crowd.js';
 import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
 import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine, compactedFrom, failureLines, updateMarks, updateMark } from '../ws/words.js';
@@ -435,6 +436,7 @@ export function transcriptTpl() {
   const line = [s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(' — ');
   const slot = empty && S.empty && T3();
   // drawn now, not when the tree is built: a card's buttons may be the composer's chips (cardTpl, `late`)
+  markCrowd(rows);
   const drawn = rows.map((b) => ({ id: b.id, tpl: rowTpl(b, layout) }));
   // (scrollTo: the end, or the card Show in conversation named — `w.target`, the card's key — whenever it changes)
   const tpl = html`<transcript follow ?older=${w.start > 0 || s.hasOlder} @more=${more}

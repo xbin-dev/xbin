@@ -20,7 +20,7 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const fixtures = path.join(repo, 'native/ios/Packages/XbinAgent/Tests/XbinAgentTests/Fixtures');
 
-test('js-parity.json is what the parity generator writes from the web modules today', () => {
+test('js-parity.json, workflow.json and workflow-views.json are what the parity generator writes from the web modules today', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xbin-agent-parity-'));
   try {
     for (const f of fs.readdirSync(fixtures).filter((f) => f.endsWith('.json') && f !== 'js-parity.json')) fs.copyFileSync(path.join(fixtures, f), path.join(dir, f));
@@ -31,6 +31,9 @@ test('js-parity.json is what the parity generator writes from the web modules to
       const a = JSON.parse(want), b = JSON.parse(have);
       const stale = Object.keys(a).filter((k) => JSON.stringify(a[k]) !== JSON.stringify(b[k]));
       assert.fail(`js-parity.json is stale (sections ${stale.join(', ') || 'formatting'}): regenerate it — node native/tools/agent-parity.mjs . ${path.relative(repo, fixtures)} — and port the change to XbinAgent`);
+    }
+    for (const f of ['workflow.json', 'workflow-views.json']) {
+      assert.equal(fs.readFileSync(path.join(dir, f), 'utf8') === fs.readFileSync(path.join(fixtures, f), 'utf8'), true, `${f} is stale: regenerate it — node native/tools/agent-parity.mjs . ${path.relative(repo, fixtures)} — and port the change to the app`);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

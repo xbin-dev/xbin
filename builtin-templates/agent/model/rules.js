@@ -32,6 +32,7 @@ export function topBar(v, row, me) {
   // built-in agent's (the engine turns them off), and Compact is its own
   // /compact, offered only when it advertises one
   const harness = r.engine === 'harness';
+  const script = r.engine === 'workflow'; // a workflow's own run: nothing to retry, compact, learn or remember
   const hasCompact = harness && ((r.harness && r.harness.commands) || []).some((c) => c && c.name === 'compact');
   return {
     // an automation's run links back to it
@@ -50,10 +51,10 @@ export function topBar(v, row, me) {
     // (a coding agent cut off or that couldn't start: Retry resumes its
     // session — not one in the shared space, which never runs again:
     // model/harness-homes.js barredWhy)
-    retry: talk && !barredWhy(r) && (r.status === 'error' || r.status === 'canceled' || (harness && ['lost', 'failed'].includes((r.harness || {}).state))),
-    compact: talk && !hosted && (!harness || hasCompact),
-    learn: talk && !hosted && !harness,
-    memory: harness ? null : Object.keys(v.memory || {}).length, // null: no Memory
+    retry: talk && !script && !barredWhy(r) && (r.status === 'error' || r.status === 'canceled' || (harness && ['lost', 'failed'].includes((r.harness || {}).state))),
+    compact: talk && !hosted && !script && (!harness || hasCompact),
+    learn: talk && !hosted && !harness && !script,
+    memory: harness || script ? null : Object.keys(v.memory || {}).length, // null: no Memory
     files: (v.files || []).length,
     tree: !!(r.parentId || (v.links || []).length || v.linkCount), // linkCount: a paged view's total
     // the model it was switched to (a pick); '' = the agent's default
@@ -190,14 +191,16 @@ export function grantChips(v, me, now = Date.now()) {
 export function composer(v, HOME) {
   const isBusy = !!(v && busy(v.run.status));
   const viewOnly = !!(v && v.access === 'viewer');
+  const script = !!(v && v.run.engine === 'workflow'); // its agents are talked to by its script alone
   const barred = !!(v && barredWhy(v.run)); // a coding agent's run in the shared space: read and stopped, never driven (model/harness-homes.js)
   return {
     busy: isBusy,
     stop: isBusy,
-    disabled: viewOnly || barred,
+    disabled: viewOnly || barred || script,
     placeholder: !v ? HOME.placeholder
       : viewOnly ? 'view only — shared with you to read'
       : barred ? BARRED_WORDS
+      : script ? 'a workflow takes no messages: open the conversation that started it'
       : isBusy ? 'steer — delivered at the agent\'s next step…'
       : v.run.status === 'waiting_input' && (v.run.pendingState || {}).kind !== 'approval' ? 'answer the question…' : 'follow up…',
   };

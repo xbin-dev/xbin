@@ -1,0 +1,5086 @@
+{
+ "about": "workflows as GET /runs/{id}/workflow (detail) and a session's events (view) say them, and what web/chat/workflow-model.js says of each at `now` (generated: native/tools/agent-parity.mjs)",
+ "now": 1798060000,
+ "words": {
+  "noun": "workflow",
+  "state": {
+   "running": "running",
+   "done": "done",
+   "failed": "failed",
+   "canceled": "stopped"
+  },
+  "agent": {
+   "queued": "queued",
+   "running": "running",
+   "waiting": "waiting for you",
+   "done": "done",
+   "failed": "failed",
+   "canceled": "stopped",
+   "reused": "reused"
+  },
+  "reusedTitle": "taken from the workflow this one resumes: it did not run again",
+  "noTitle": "Agents",
+  "notStarted": "not started",
+  "notReached": "not reached",
+  "stop": "Stop",
+  "stopping": "Stopping…",
+  "stopTitle": "Stop this workflow and every agent it runs. What its agents already answered is kept.",
+  "result": "result",
+  "answer": "answer",
+  "log": "log",
+  "script": "script",
+  "args": "arguments",
+  "steps": "steps",
+  "noAnswer": "It gave no answer.",
+  "reading": "reading its answer…",
+  "answerElsewhere": "Its answer went to the workflow; it is not kept here.",
+  "fewRows": "Show fewer"
+ },
+ "rows": 12,
+ "failedRows": 5,
+ "setting": {
+  "name": "Let xbin Agent run workflows",
+  "about": "For a large task it can write a script that runs many agents of its own, 8 at a time and at most 200, and combines their answers. That spends more tokens than one agent does alone, up to 3M a workflow. You see every agent and can stop them all. Your workspace agent follows this too.",
+  "off": "Off: they work alone or with a few sub-agents."
+ },
+ "views": {
+  "small": {
+   "view": {
+    "id": 12,
+    "name": "review",
+    "description": "Review the change",
+    "state": "running",
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "agents": [
+       {
+        "run": 101,
+        "label": "main.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 48210,
+        "last": "read main.go",
+        "started": 1798059841,
+        "ended": 1798059882
+       },
+       {
+        "run": 102,
+        "label": "router.go",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 31090,
+        "last": "read router.go",
+        "started": 1798059841,
+        "ended": 1798059876
+       },
+       {
+        "run": 103,
+        "label": "store/migrate.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 72400,
+        "last": "grep \"ALTER TABLE\"",
+        "started": 1798059841,
+        "ended": 1798059935
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "agents": [
+       {
+        "run": 104,
+        "label": "The timeout is never cleared when the caller goes away",
+        "state": "running",
+        "fork": true,
+        "steps": 5,
+        "tokens": 21870,
+        "last": "go test ./internal/proxy -run TestTimeout -count=20",
+        "started": 1798059937,
+        "ended": 0
+       },
+       {
+        "run": 105,
+        "label": "A second start reuses the first one's buffer",
+        "state": "waiting",
+        "fork": true,
+        "steps": 3,
+        "tokens": 14020,
+        "last": "bash: go test -race ./...",
+        "started": 1798059937,
+        "ended": 0
+       },
+       {
+        "run": 106,
+        "label": "A path with an encoded slash reaches the wrong handler",
+        "state": "running",
+        "fork": true,
+        "steps": 2,
+        "tokens": 9300,
+        "last": "read internal/router/match.go",
+        "started": 1798059938,
+        "ended": 0
+       }
+      ]
+     }
+    ],
+    "log": [
+     {
+      "at": 1798059840,
+      "text": "3 files"
+     },
+     {
+      "at": 1798059935,
+      "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798059936,
+      "text": "3 findings"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798059839,
+    "ended": 0,
+    "result": "",
+    "error": "",
+    "agents": 6,
+    "queued": 0,
+    "running": 3,
+    "done": 2,
+    "failed": 1,
+    "tokens": 196890
+   },
+   "detail": {
+    "id": 12,
+    "name": "review",
+    "description": "Review the change",
+    "state": "running",
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "agents": [
+       {
+        "run": 101,
+        "label": "main.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 48210,
+        "last": "read main.go",
+        "started": 1798059841,
+        "ended": 1798059882,
+        "answer": "{\"items\":[{\"claim\":\"The timeout is never cleared when the caller goes away\",\"line\":212},{\"claim\":\"A second start reuses the first one's buffer\",\"line\":88}]}"
+       },
+       {
+        "run": 102,
+        "label": "router.go",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 31090,
+        "last": "read router.go",
+        "started": 1798059841,
+        "ended": 1798059876,
+        "answer": "{\"items\":[{\"claim\":\"A path with an encoded slash reaches the wrong handler\",\"line\":140}]}"
+       },
+       {
+        "run": 103,
+        "label": "store/migrate.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 72400,
+        "last": "grep \"ALTER TABLE\"",
+        "started": 1798059841,
+        "ended": 1798059935,
+        "answer": "The model provider answered 529 three times."
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "agents": [
+       {
+        "run": 104,
+        "label": "The timeout is never cleared when the caller goes away",
+        "state": "running",
+        "fork": true,
+        "steps": 5,
+        "tokens": 21870,
+        "last": "go test ./internal/proxy -run TestTimeout -count=20",
+        "started": 1798059937,
+        "ended": 0
+       },
+       {
+        "run": 105,
+        "label": "A second start reuses the first one's buffer",
+        "state": "waiting",
+        "fork": true,
+        "steps": 3,
+        "tokens": 14020,
+        "last": "bash: go test -race ./...",
+        "started": 1798059937,
+        "ended": 0
+       },
+       {
+        "run": 106,
+        "label": "A path with an encoded slash reaches the wrong handler",
+        "state": "running",
+        "fork": true,
+        "steps": 2,
+        "tokens": 9300,
+        "last": "read internal/router/match.go",
+        "started": 1798059938,
+        "ended": 0
+       }
+      ]
+     }
+    ],
+    "log": [
+     {
+      "at": 1798059840,
+      "text": "3 files"
+     },
+     {
+      "at": 1798059935,
+      "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798059936,
+      "text": "3 findings"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798059839,
+    "ended": 0,
+    "result": "",
+    "error": "",
+    "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
+    "args": "{\"files\":[\"main.go\",\"router.go\",\"store/migrate.go\"]}",
+    "agents": 6,
+    "queued": 0,
+    "running": 3,
+    "done": 2,
+    "failed": 1,
+    "tokens": 196890
+   },
+   "spent": "2:41",
+   "out": {
+    "id": 12,
+    "name": "review",
+    "state": "running",
+    "facts": [
+     {
+      "id": "waiting",
+      "text": "1 waiting for you",
+      "tone": "warn",
+      "title": "an agent of it asks for your permission"
+     },
+     {
+      "id": "done",
+      "text": "2 of 6 agents",
+      "tone": "",
+      "title": "2 of 6 agents have answered, 2 running"
+     },
+     {
+      "id": "failed",
+      "text": "1 failed",
+      "tone": "bad",
+      "title": "the script went on without what they were asked for"
+     },
+     {
+      "id": "tokens",
+      "text": "197k of 3M tokens",
+      "tone": "",
+      "title": "196 890 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+     }
+    ],
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "state": "done",
+      "count": "2 of 3",
+      "failed": "1 failed",
+      "waiting": "",
+      "said": "Find: 3 agents, 1 failed, 2 done",
+      "steps": 29,
+      "tokens": 151700,
+      "started": 1798059841,
+      "ended": 1798059935,
+      "agents": [
+       {
+        "key": "r101",
+        "label": "main.go",
+        "state": "done",
+        "said": "main.go: done, 9 steps, 48k tokens"
+       },
+       {
+        "key": "r102",
+        "label": "router.go",
+        "state": "done",
+        "said": "router.go: done, 6 steps, 31k tokens"
+       },
+       {
+        "key": "r103",
+        "label": "store/migrate.go",
+        "state": "failed",
+        "said": "store/migrate.go: failed, 14 steps, 72k tokens"
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "state": "running",
+      "count": "0 of 3",
+      "failed": "",
+      "waiting": "waiting for you",
+      "said": "Check: 3 agents, 1 waiting for you, 2 running",
+      "steps": 10,
+      "tokens": 45190,
+      "started": 1798059937,
+      "ended": 0,
+      "agents": [
+       {
+        "key": "r104",
+        "label": "The timeout is never cleared when the caller goes away",
+        "state": "running",
+        "said": "The timeout is never cleared when the caller goes away: running, a fork, go test ./internal/proxy -run TestTimeout -count=20, 5 steps, 22k tokens"
+       },
+       {
+        "key": "r105",
+        "label": "A second start reuses the first one's buffer",
+        "state": "waiting",
+        "said": "A second start reuses the first one's buffer: waiting for you, a fork, bash: go test -race ./..., 3 steps, 14k tokens"
+       },
+       {
+        "key": "r106",
+        "label": "A path with an encoded slash reaches the wrong handler",
+        "state": "running",
+        "said": "A path with an encoded slash reaches the wrong handler: running, a fork, read internal/router/match.go, 2 steps, 9.3k tokens"
+       }
+      ]
+     }
+    ],
+    "result": ""
+   }
+  },
+  "big": {
+   "view": {
+    "id": 31,
+    "name": "migrate-handlers",
+    "description": "Move every handler to the new router",
+    "state": "running",
+    "phases": [
+     {
+      "title": "Inventory",
+      "detail": "",
+      "agents": [
+       {
+        "run": 232,
+        "label": "list the handlers",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 96400,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058717,
+        "ended": 1798058755
+       }
+      ]
+     },
+     {
+      "title": "Move",
+      "detail": "",
+      "agents": [
+       {
+        "run": 0,
+        "label": "internal/accounts/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/billing/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/calendar/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/channels/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 201,
+        "label": "internal/exports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 11,
+        "tokens": 49676,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058768,
+        "ended": 1798058880
+       },
+       {
+        "run": 202,
+        "label": "internal/grants/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 57595,
+        "last": "read middleware.go",
+        "started": 1798058771,
+        "ended": 1798058896
+       },
+       {
+        "run": 203,
+        "label": "internal/health/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 25,
+        "tokens": 65514,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058774,
+        "ended": 1798058912
+       },
+       {
+        "run": 204,
+        "label": "internal/imports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 73433,
+        "last": "go build ./...",
+        "started": 1798058967,
+        "ended": 1798059118
+       },
+       {
+        "run": 205,
+        "label": "internal/invoices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 16,
+        "tokens": 20352,
+        "last": "read handler_test.go",
+        "started": 1798058970,
+        "ended": 1798059134
+       },
+       {
+        "run": 206,
+        "label": "internal/keys/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 23,
+        "tokens": 28271,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058973,
+        "ended": 1798059150
+       },
+       {
+        "run": 207,
+        "label": "internal/links/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 7,
+        "tokens": 36190,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058976,
+        "ended": 1798059166
+       },
+       {
+        "run": 208,
+        "label": "internal/mail/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 44109,
+        "last": "read middleware.go",
+        "started": 1798058979,
+        "ended": 1798059182
+       },
+       {
+        "run": 209,
+        "label": "internal/members/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 21,
+        "tokens": 52028,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058982,
+        "ended": 1798059048
+       },
+       {
+        "run": 210,
+        "label": "internal/notes/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 28,
+        "tokens": 59947,
+        "last": "go build ./...",
+        "started": 1798058985,
+        "ended": 1798059064
+       },
+       {
+        "run": 211,
+        "label": "internal/orders/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 12,
+        "tokens": 67866,
+        "last": "read handler_test.go",
+        "started": 1798059178,
+        "ended": 1798059270
+       },
+       {
+        "run": 212,
+        "label": "internal/orgs/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 19,
+        "tokens": 75785,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059181,
+        "ended": 1798059286
+       },
+       {
+        "run": 213,
+        "label": "internal/policies/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 26,
+        "tokens": 22704,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059184,
+        "ended": 1798059302
+       },
+       {
+        "run": 214,
+        "label": "internal/presence/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 10,
+        "tokens": 30623,
+        "last": "read middleware.go",
+        "started": 1798059187,
+        "ended": 1798059318
+       },
+       {
+        "run": 215,
+        "label": "internal/prices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 17,
+        "tokens": 38542,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059190,
+        "ended": 1798059334
+       },
+       {
+        "run": 216,
+        "label": "internal/projects/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 24,
+        "tokens": 46461,
+        "last": "go build ./...",
+        "started": 1798059193,
+        "ended": 1798059350
+       },
+       {
+        "run": 217,
+        "label": "internal/quotas/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 8,
+        "tokens": 54380,
+        "last": "read handler_test.go",
+        "started": 1798059196,
+        "ended": 1798059366
+       },
+       {
+        "run": 218,
+        "label": "internal/reports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 15,
+        "tokens": 62299,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059389,
+        "ended": 1798059572
+       },
+       {
+        "run": 219,
+        "label": "internal/roles/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 22,
+        "tokens": 70218,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059392,
+        "ended": 1798059588
+       },
+       {
+        "run": 220,
+        "label": "internal/routes/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 6,
+        "tokens": 78137,
+        "last": "read middleware.go",
+        "started": 1798059395,
+        "ended": 1798059604
+       },
+       {
+        "run": 221,
+        "label": "internal/search/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 13,
+        "tokens": 25056,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059398,
+        "ended": 1798059470
+       },
+       {
+        "run": 222,
+        "label": "internal/sessions/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 20,
+        "tokens": 32975,
+        "last": "go build ./...",
+        "started": 1798059401,
+        "ended": 1798059486
+       },
+       {
+        "run": 223,
+        "label": "internal/settings/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 27,
+        "tokens": 40894,
+        "last": "read handler_test.go",
+        "started": 1798059404,
+        "ended": 1798059502
+       },
+       {
+        "run": 224,
+        "label": "internal/shares/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 11,
+        "tokens": 48813,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059899,
+        "ended": 0
+       },
+       {
+        "run": 225,
+        "label": "internal/storage/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 18,
+        "tokens": 56732,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059896,
+        "ended": 0
+       },
+       {
+        "run": 226,
+        "label": "internal/tasks/handler.go",
+        "state": "waiting",
+        "fork": false,
+        "steps": 25,
+        "tokens": 64651,
+        "last": "read middleware.go",
+        "started": 1798059893,
+        "ended": 0
+       },
+       {
+        "run": 227,
+        "label": "internal/tokens/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 9,
+        "tokens": 72570,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059890,
+        "ended": 0
+       },
+       {
+        "run": 228,
+        "label": "internal/traces/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 16,
+        "tokens": 19489,
+        "last": "go build ./...",
+        "started": 1798059887,
+        "ended": 0
+       },
+       {
+        "run": 229,
+        "label": "internal/uploads/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 23,
+        "tokens": 27408,
+        "last": "read handler_test.go",
+        "started": 1798059884,
+        "ended": 0
+       },
+       {
+        "run": 230,
+        "label": "internal/usage/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 7,
+        "tokens": 35327,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059881,
+        "ended": 0
+       },
+       {
+        "run": 231,
+        "label": "internal/users/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 14,
+        "tokens": 43246,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059878,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/webhooks/handler.go",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/widgets/handler.go",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/zones/handler.go",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Verify",
+      "detail": "build and test each package",
+      "agents": [
+       {
+        "run": 233,
+        "label": "accounts",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 9000,
+        "last": "go test ./internal/accounts/...",
+        "started": 1798059700,
+        "ended": 1798059740
+       },
+       {
+        "run": 234,
+        "label": "billing",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 9811,
+        "last": "go test ./internal/billing/...",
+        "started": 1798059720,
+        "ended": 1798059760
+       },
+       {
+        "run": 235,
+        "label": "calendar",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 10622,
+        "last": "go test ./internal/calendar/...",
+        "started": 1798059740,
+        "ended": 1798059780
+       },
+       {
+        "run": 236,
+        "label": "channels",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 11433,
+        "last": "go test ./internal/channels/...",
+        "started": 1798059760,
+        "ended": 1798059800
+       },
+       {
+        "run": 237,
+        "label": "exports",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 12244,
+        "last": "go test ./internal/exports/...",
+        "started": 1798059780,
+        "ended": 1798059820
+       },
+       {
+        "run": 238,
+        "label": "grants",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 13055,
+        "last": "go test ./internal/grants/...",
+        "started": 1798059800,
+        "ended": 1798059840
+       },
+       {
+        "run": 239,
+        "label": "health",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 13866,
+        "last": "go test ./internal/health/...",
+        "started": 1798059820,
+        "ended": 1798059860
+       },
+       {
+        "run": 240,
+        "label": "imports",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 14677,
+        "last": "go test ./internal/imports/...",
+        "started": 1798059840,
+        "ended": 1798059880
+       },
+       {
+        "run": 241,
+        "label": "invoices",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 15488,
+        "last": "go test ./internal/invoices/...",
+        "started": 1798059860,
+        "ended": 1798059900
+       },
+       {
+        "run": 242,
+        "label": "keys",
+        "state": "failed",
+        "fork": false,
+        "steps": 4,
+        "tokens": 16299,
+        "last": "go test ./internal/keys/...",
+        "started": 1798059880,
+        "ended": 1798059920
+       },
+       {
+        "run": 243,
+        "label": "links",
+        "state": "running",
+        "fork": false,
+        "steps": 5,
+        "tokens": 17110,
+        "last": "go test ./internal/links/...",
+        "started": 1798059900,
+        "ended": 0
+       },
+       {
+        "run": 244,
+        "label": "mail",
+        "state": "running",
+        "fork": false,
+        "steps": 6,
+        "tokens": 17921,
+        "last": "go test ./internal/mail/...",
+        "started": 1798059920,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "members",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "notes",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orders",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orgs",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "policies",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "presence",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "prices",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "projects",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "quotas",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Report",
+      "detail": "",
+      "agents": []
+     }
+    ],
+    "log": [
+     {
+      "at": 1798058717,
+      "text": "resumes workflow #27: its first 4 answers are reused"
+     },
+     {
+      "at": 1798058755,
+      "text": "38 handlers in 38 packages"
+     },
+     {
+      "at": 1798059336,
+      "text": "internal/mail/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059496,
+      "text": "internal/projects/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059576,
+      "text": "internal/routes/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059910,
+      "text": "keys: no answer (TestPolicies/default fails: want 403, got 404.)"
+     },
+     {
+      "at": 1798059959,
+      "text": "24 moved, 11 to go"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798058716,
+    "ended": 0,
+    "result": "",
+    "error": "",
+    "agents": 60,
+    "queued": 12,
+    "running": 10,
+    "done": 34,
+    "failed": 4,
+    "tokens": 1759217
+   },
+   "detail": {
+    "id": 31,
+    "name": "migrate-handlers",
+    "description": "Move every handler to the new router",
+    "state": "running",
+    "phases": [
+     {
+      "title": "Inventory",
+      "detail": "",
+      "agents": [
+       {
+        "run": 232,
+        "label": "list the handlers",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 96400,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058717,
+        "ended": 1798058755,
+        "answer": "{\"items\":[\"internal/accounts/handler.go\",\"internal/billing/handler.go\"],\"total\":38}"
+       }
+      ]
+     },
+     {
+      "title": "Move",
+      "detail": "",
+      "agents": [
+       {
+        "run": 0,
+        "label": "internal/accounts/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 0,
+        "label": "internal/billing/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 0,
+        "label": "internal/calendar/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 0,
+        "label": "internal/channels/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 201,
+        "label": "internal/exports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 11,
+        "tokens": 49676,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058768,
+        "ended": 1798058880,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 202,
+        "label": "internal/grants/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 57595,
+        "last": "read middleware.go",
+        "started": 1798058771,
+        "ended": 1798058896,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 203,
+        "label": "internal/health/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 25,
+        "tokens": 65514,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058774,
+        "ended": 1798058912,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 204,
+        "label": "internal/imports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 73433,
+        "last": "go build ./...",
+        "started": 1798058967,
+        "ended": 1798059118,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 205,
+        "label": "internal/invoices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 16,
+        "tokens": 20352,
+        "last": "read handler_test.go",
+        "started": 1798058970,
+        "ended": 1798059134,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 206,
+        "label": "internal/keys/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 23,
+        "tokens": 28271,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058973,
+        "ended": 1798059150,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 207,
+        "label": "internal/links/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 7,
+        "tokens": 36190,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058976,
+        "ended": 1798059166,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 208,
+        "label": "internal/mail/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 44109,
+        "last": "read middleware.go",
+        "started": 1798058979,
+        "ended": 1798059182,
+        "answer": "It ran out of steps before its tests passed."
+       },
+       {
+        "run": 209,
+        "label": "internal/members/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 21,
+        "tokens": 52028,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058982,
+        "ended": 1798059048,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 210,
+        "label": "internal/notes/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 28,
+        "tokens": 59947,
+        "last": "go build ./...",
+        "started": 1798058985,
+        "ended": 1798059064,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 211,
+        "label": "internal/orders/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 12,
+        "tokens": 67866,
+        "last": "read handler_test.go",
+        "started": 1798059178,
+        "ended": 1798059270,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 212,
+        "label": "internal/orgs/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 19,
+        "tokens": 75785,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059181,
+        "ended": 1798059286,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 213,
+        "label": "internal/policies/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 26,
+        "tokens": 22704,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059184,
+        "ended": 1798059302,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 214,
+        "label": "internal/presence/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 10,
+        "tokens": 30623,
+        "last": "read middleware.go",
+        "started": 1798059187,
+        "ended": 1798059318,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 215,
+        "label": "internal/prices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 17,
+        "tokens": 38542,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059190,
+        "ended": 1798059334,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 216,
+        "label": "internal/projects/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 24,
+        "tokens": 46461,
+        "last": "go build ./...",
+        "started": 1798059193,
+        "ended": 1798059350,
+        "answer": "It ran out of steps before its tests passed."
+       },
+       {
+        "run": 217,
+        "label": "internal/quotas/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 8,
+        "tokens": 54380,
+        "last": "read handler_test.go",
+        "started": 1798059196,
+        "ended": 1798059366,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 218,
+        "label": "internal/reports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 15,
+        "tokens": 62299,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059389,
+        "ended": 1798059572,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 219,
+        "label": "internal/roles/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 22,
+        "tokens": 70218,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059392,
+        "ended": 1798059588,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 220,
+        "label": "internal/routes/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 6,
+        "tokens": 78137,
+        "last": "read middleware.go",
+        "started": 1798059395,
+        "ended": 1798059604,
+        "answer": "It ran out of steps before its tests passed."
+       },
+       {
+        "run": 221,
+        "label": "internal/search/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 13,
+        "tokens": 25056,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059398,
+        "ended": 1798059470,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 222,
+        "label": "internal/sessions/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 20,
+        "tokens": 32975,
+        "last": "go build ./...",
+        "started": 1798059401,
+        "ended": 1798059486,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 223,
+        "label": "internal/settings/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 27,
+        "tokens": 40894,
+        "last": "read handler_test.go",
+        "started": 1798059404,
+        "ended": 1798059502,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 224,
+        "label": "internal/shares/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 11,
+        "tokens": 48813,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059899,
+        "ended": 0
+       },
+       {
+        "run": 225,
+        "label": "internal/storage/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 18,
+        "tokens": 56732,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059896,
+        "ended": 0
+       },
+       {
+        "run": 226,
+        "label": "internal/tasks/handler.go",
+        "state": "waiting",
+        "fork": false,
+        "steps": 25,
+        "tokens": 64651,
+        "last": "read middleware.go",
+        "started": 1798059893,
+        "ended": 0
+       },
+       {
+        "run": 227,
+        "label": "internal/tokens/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 9,
+        "tokens": 72570,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059890,
+        "ended": 0
+       },
+       {
+        "run": 228,
+        "label": "internal/traces/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 16,
+        "tokens": 19489,
+        "last": "go build ./...",
+        "started": 1798059887,
+        "ended": 0
+       },
+       {
+        "run": 229,
+        "label": "internal/uploads/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 23,
+        "tokens": 27408,
+        "last": "read handler_test.go",
+        "started": 1798059884,
+        "ended": 0
+       },
+       {
+        "run": 230,
+        "label": "internal/usage/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 7,
+        "tokens": 35327,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059881,
+        "ended": 0
+       },
+       {
+        "run": 231,
+        "label": "internal/users/handler.go",
+        "state": "running",
+        "fork": false,
+        "steps": 14,
+        "tokens": 43246,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059878,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/webhooks/handler.go",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/widgets/handler.go",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/zones/handler.go",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Verify",
+      "detail": "build and test each package",
+      "agents": [
+       {
+        "run": 233,
+        "label": "accounts",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 9000,
+        "last": "go test ./internal/accounts/...",
+        "started": 1798059700,
+        "ended": 1798059740,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 234,
+        "label": "billing",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 9811,
+        "last": "go test ./internal/billing/...",
+        "started": 1798059720,
+        "ended": 1798059760,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 235,
+        "label": "calendar",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 10622,
+        "last": "go test ./internal/calendar/...",
+        "started": 1798059740,
+        "ended": 1798059780,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 236,
+        "label": "channels",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 11433,
+        "last": "go test ./internal/channels/...",
+        "started": 1798059760,
+        "ended": 1798059800,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 237,
+        "label": "exports",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 12244,
+        "last": "go test ./internal/exports/...",
+        "started": 1798059780,
+        "ended": 1798059820,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 238,
+        "label": "grants",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 13055,
+        "last": "go test ./internal/grants/...",
+        "started": 1798059800,
+        "ended": 1798059840,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 239,
+        "label": "health",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 13866,
+        "last": "go test ./internal/health/...",
+        "started": 1798059820,
+        "ended": 1798059860,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 240,
+        "label": "imports",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 14677,
+        "last": "go test ./internal/imports/...",
+        "started": 1798059840,
+        "ended": 1798059880,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 241,
+        "label": "invoices",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 15488,
+        "last": "go test ./internal/invoices/...",
+        "started": 1798059860,
+        "ended": 1798059900,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 242,
+        "label": "keys",
+        "state": "failed",
+        "fork": false,
+        "steps": 4,
+        "tokens": 16299,
+        "last": "go test ./internal/keys/...",
+        "started": 1798059880,
+        "ended": 1798059920,
+        "answer": "TestPolicies/default fails: want 403, got 404."
+       },
+       {
+        "run": 243,
+        "label": "links",
+        "state": "running",
+        "fork": false,
+        "steps": 5,
+        "tokens": 17110,
+        "last": "go test ./internal/links/...",
+        "started": 1798059900,
+        "ended": 0
+       },
+       {
+        "run": 244,
+        "label": "mail",
+        "state": "running",
+        "fork": false,
+        "steps": 6,
+        "tokens": 17921,
+        "last": "go test ./internal/mail/...",
+        "started": 1798059920,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "members",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "notes",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orders",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orgs",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "policies",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "presence",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "prices",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "projects",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "quotas",
+        "state": "queued",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Report",
+      "detail": "",
+      "agents": []
+     }
+    ],
+    "log": [
+     {
+      "at": 1798058717,
+      "text": "resumes workflow #27: its first 4 answers are reused"
+     },
+     {
+      "at": 1798058755,
+      "text": "38 handlers in 38 packages"
+     },
+     {
+      "at": 1798059336,
+      "text": "internal/mail/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059496,
+      "text": "internal/projects/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059576,
+      "text": "internal/routes/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059910,
+      "text": "keys: no answer (TestPolicies/default fails: want 403, got 404.)"
+     },
+     {
+      "at": 1798059959,
+      "text": "24 moved, 11 to go"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798058716,
+    "ended": 0,
+    "result": "",
+    "error": "",
+    "script": "export const meta = {\n  name: 'migrate-handlers',\n  description: 'Move every handler to the new router',\n  phases: [{ title: 'Inventory' }, { title: 'Move' }, { title: 'Verify', detail: 'build and test each package' }, { title: 'Report' }],\n}\n\nphase('Inventory')\nconst list = await agent('List the handlers…', { schema: HANDLERS })\nphase('Move')\nconst moved = await parallel(list.items.map((h) => () => agent(`Move ${h.path}…`, { label: h.path })))\nphase('Verify')\nawait parallel(PACKAGES.map((p) => () => agent(`Build and test ${p}…`, { label: p })))\nphase('Report')\nreturn agent('Summarise…')\n",
+    "args": "",
+    "agents": 60,
+    "queued": 12,
+    "running": 10,
+    "done": 34,
+    "failed": 4,
+    "tokens": 1759217
+   },
+   "spent": "21:24",
+   "out": {
+    "id": 31,
+    "name": "migrate-handlers",
+    "state": "running",
+    "facts": [
+     {
+      "id": "waiting",
+      "text": "1 waiting for you",
+      "tone": "warn",
+      "title": "an agent of it asks for your permission"
+     },
+     {
+      "id": "done",
+      "text": "34 of 60 agents",
+      "tone": "",
+      "title": "34 of 60 agents have answered, 9 running, 12 queued"
+     },
+     {
+      "id": "failed",
+      "text": "4 failed",
+      "tone": "bad",
+      "title": "the script went on without what they were asked for"
+     },
+     {
+      "id": "tokens",
+      "text": "1.8M of 3M tokens",
+      "tone": "",
+      "title": "1 759 217 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+     }
+    ],
+    "phases": [
+     {
+      "title": "Inventory",
+      "detail": "",
+      "state": "done",
+      "count": "1 of 1",
+      "failed": "",
+      "waiting": "",
+      "said": "Inventory: 1 agent, 1 done",
+      "steps": 18,
+      "tokens": 96400,
+      "started": 1798058717,
+      "ended": 1798058755,
+      "agents": [
+       {
+        "key": "r232",
+        "label": "list the handlers",
+        "state": "done",
+        "said": "list the handlers: done, 18 steps, 96k tokens"
+       }
+      ]
+     },
+     {
+      "title": "Move",
+      "detail": "",
+      "state": "running",
+      "count": "24 of 38",
+      "failed": "3 failed",
+      "waiting": "waiting for you",
+      "said": "Move: 38 agents, 1 waiting for you, 7 running, 3 failed, 20 done, 4 reused, 3 queued",
+      "steps": 514,
+      "tokens": 1501291,
+      "started": 1798058768,
+      "ended": 0,
+      "agents": [
+       {
+        "key": "p1-0",
+        "label": "internal/accounts/handler.go",
+        "state": "reused",
+        "said": "internal/accounts/handler.go: reused"
+       },
+       {
+        "key": "p1-1",
+        "label": "internal/billing/handler.go",
+        "state": "reused",
+        "said": "internal/billing/handler.go: reused"
+       },
+       {
+        "key": "p1-2",
+        "label": "internal/calendar/handler.go",
+        "state": "reused",
+        "said": "internal/calendar/handler.go: reused"
+       },
+       {
+        "key": "p1-3",
+        "label": "internal/channels/handler.go",
+        "state": "reused",
+        "said": "internal/channels/handler.go: reused"
+       },
+       {
+        "key": "r201",
+        "label": "internal/exports/handler.go",
+        "state": "done",
+        "said": "internal/exports/handler.go: done, 11 steps, 50k tokens"
+       },
+       {
+        "key": "r202",
+        "label": "internal/grants/handler.go",
+        "state": "done",
+        "said": "internal/grants/handler.go: done, 18 steps, 58k tokens"
+       },
+       {
+        "key": "r203",
+        "label": "internal/health/handler.go",
+        "state": "done",
+        "said": "internal/health/handler.go: done, 25 steps, 66k tokens"
+       },
+       {
+        "key": "r204",
+        "label": "internal/imports/handler.go",
+        "state": "done",
+        "said": "internal/imports/handler.go: done, 9 steps, 73k tokens"
+       },
+       {
+        "key": "r205",
+        "label": "internal/invoices/handler.go",
+        "state": "done",
+        "said": "internal/invoices/handler.go: done, 16 steps, 20k tokens"
+       },
+       {
+        "key": "r206",
+        "label": "internal/keys/handler.go",
+        "state": "done",
+        "said": "internal/keys/handler.go: done, 23 steps, 28k tokens"
+       },
+       {
+        "key": "r207",
+        "label": "internal/links/handler.go",
+        "state": "done",
+        "said": "internal/links/handler.go: done, 7 steps, 36k tokens"
+       },
+       {
+        "key": "r208",
+        "label": "internal/mail/handler.go",
+        "state": "failed",
+        "said": "internal/mail/handler.go: failed, 14 steps, 44k tokens"
+       },
+       {
+        "key": "r209",
+        "label": "internal/members/handler.go",
+        "state": "done",
+        "said": "internal/members/handler.go: done, 21 steps, 52k tokens"
+       },
+       {
+        "key": "r210",
+        "label": "internal/notes/handler.go",
+        "state": "done",
+        "said": "internal/notes/handler.go: done, 28 steps, 60k tokens"
+       },
+       {
+        "key": "r211",
+        "label": "internal/orders/handler.go",
+        "state": "done",
+        "said": "internal/orders/handler.go: done, 12 steps, 68k tokens"
+       },
+       {
+        "key": "r212",
+        "label": "internal/orgs/handler.go",
+        "state": "done",
+        "said": "internal/orgs/handler.go: done, 19 steps, 76k tokens"
+       },
+       {
+        "key": "r213",
+        "label": "internal/policies/handler.go",
+        "state": "done",
+        "said": "internal/policies/handler.go: done, 26 steps, 23k tokens"
+       },
+       {
+        "key": "r214",
+        "label": "internal/presence/handler.go",
+        "state": "done",
+        "said": "internal/presence/handler.go: done, 10 steps, 31k tokens"
+       },
+       {
+        "key": "r215",
+        "label": "internal/prices/handler.go",
+        "state": "done",
+        "said": "internal/prices/handler.go: done, 17 steps, 39k tokens"
+       },
+       {
+        "key": "r216",
+        "label": "internal/projects/handler.go",
+        "state": "failed",
+        "said": "internal/projects/handler.go: failed, 24 steps, 46k tokens"
+       },
+       {
+        "key": "r217",
+        "label": "internal/quotas/handler.go",
+        "state": "done",
+        "said": "internal/quotas/handler.go: done, 8 steps, 54k tokens"
+       },
+       {
+        "key": "r218",
+        "label": "internal/reports/handler.go",
+        "state": "done",
+        "said": "internal/reports/handler.go: done, 15 steps, 62k tokens"
+       },
+       {
+        "key": "r219",
+        "label": "internal/roles/handler.go",
+        "state": "done",
+        "said": "internal/roles/handler.go: done, 22 steps, 70k tokens"
+       },
+       {
+        "key": "r220",
+        "label": "internal/routes/handler.go",
+        "state": "failed",
+        "said": "internal/routes/handler.go: failed, 6 steps, 78k tokens"
+       },
+       {
+        "key": "r221",
+        "label": "internal/search/handler.go",
+        "state": "done",
+        "said": "internal/search/handler.go: done, 13 steps, 25k tokens"
+       },
+       {
+        "key": "r222",
+        "label": "internal/sessions/handler.go",
+        "state": "done",
+        "said": "internal/sessions/handler.go: done, 20 steps, 33k tokens"
+       },
+       {
+        "key": "r223",
+        "label": "internal/settings/handler.go",
+        "state": "done",
+        "said": "internal/settings/handler.go: done, 27 steps, 41k tokens"
+       },
+       {
+        "key": "r224",
+        "label": "internal/shares/handler.go",
+        "state": "running",
+        "said": "internal/shares/handler.go: running, go test ./... -run TestRoutes, 11 steps, 49k tokens"
+       },
+       {
+        "key": "r225",
+        "label": "internal/storage/handler.go",
+        "state": "running",
+        "said": "internal/storage/handler.go: running, grep \"HandleFunc(\", 18 steps, 57k tokens"
+       },
+       {
+        "key": "r226",
+        "label": "internal/tasks/handler.go",
+        "state": "waiting",
+        "said": "internal/tasks/handler.go: waiting for you, read middleware.go, 25 steps, 65k tokens"
+       },
+       {
+        "key": "r227",
+        "label": "internal/tokens/handler.go",
+        "state": "running",
+        "said": "internal/tokens/handler.go: running, edit handler.go: mux.HandleFunc → router.Handle, 9 steps, 73k tokens"
+       },
+       {
+        "key": "r228",
+        "label": "internal/traces/handler.go",
+        "state": "running",
+        "said": "internal/traces/handler.go: running, go build ./..., 16 steps, 19k tokens"
+       },
+       {
+        "key": "r229",
+        "label": "internal/uploads/handler.go",
+        "state": "running",
+        "said": "internal/uploads/handler.go: running, read handler_test.go, 23 steps, 27k tokens"
+       },
+       {
+        "key": "r230",
+        "label": "internal/usage/handler.go",
+        "state": "running",
+        "said": "internal/usage/handler.go: running, go test ./... -run TestRoutes, 7 steps, 35k tokens"
+       },
+       {
+        "key": "r231",
+        "label": "internal/users/handler.go",
+        "state": "running",
+        "said": "internal/users/handler.go: running, grep \"HandleFunc(\", 14 steps, 43k tokens"
+       },
+       {
+        "key": "p1-35",
+        "label": "internal/webhooks/handler.go",
+        "state": "queued",
+        "said": "internal/webhooks/handler.go: queued"
+       },
+       {
+        "key": "p1-36",
+        "label": "internal/widgets/handler.go",
+        "state": "queued",
+        "said": "internal/widgets/handler.go: queued"
+       },
+       {
+        "key": "p1-37",
+        "label": "internal/zones/handler.go",
+        "state": "queued",
+        "said": "internal/zones/handler.go: queued"
+       }
+      ]
+     },
+     {
+      "title": "Verify",
+      "detail": "build and test each package",
+      "state": "running",
+      "count": "9 of 21",
+      "failed": "1 failed",
+      "waiting": "",
+      "said": "Verify: 21 agents, 2 running, 1 failed, 9 done, 9 queued",
+      "steps": 54,
+      "tokens": 161526,
+      "started": 1798059700,
+      "ended": 0,
+      "agents": [
+       {
+        "key": "r233",
+        "label": "accounts",
+        "state": "done",
+        "said": "accounts: done, 3 steps, 9k tokens"
+       },
+       {
+        "key": "r234",
+        "label": "billing",
+        "state": "done",
+        "said": "billing: done, 4 steps, 9.8k tokens"
+       },
+       {
+        "key": "r235",
+        "label": "calendar",
+        "state": "done",
+        "said": "calendar: done, 5 steps, 11k tokens"
+       },
+       {
+        "key": "r236",
+        "label": "channels",
+        "state": "done",
+        "said": "channels: done, 6 steps, 11k tokens"
+       },
+       {
+        "key": "r237",
+        "label": "exports",
+        "state": "done",
+        "said": "exports: done, 3 steps, 12k tokens"
+       },
+       {
+        "key": "r238",
+        "label": "grants",
+        "state": "done",
+        "said": "grants: done, 4 steps, 13k tokens"
+       },
+       {
+        "key": "r239",
+        "label": "health",
+        "state": "done",
+        "said": "health: done, 5 steps, 14k tokens"
+       },
+       {
+        "key": "r240",
+        "label": "imports",
+        "state": "done",
+        "said": "imports: done, 6 steps, 15k tokens"
+       },
+       {
+        "key": "r241",
+        "label": "invoices",
+        "state": "done",
+        "said": "invoices: done, 3 steps, 15k tokens"
+       },
+       {
+        "key": "r242",
+        "label": "keys",
+        "state": "failed",
+        "said": "keys: failed, 4 steps, 16k tokens"
+       },
+       {
+        "key": "r243",
+        "label": "links",
+        "state": "running",
+        "said": "links: running, go test ./internal/links/..., 5 steps, 17k tokens"
+       },
+       {
+        "key": "r244",
+        "label": "mail",
+        "state": "running",
+        "said": "mail: running, go test ./internal/mail/..., 6 steps, 18k tokens"
+       },
+       {
+        "key": "p2-12",
+        "label": "members",
+        "state": "queued",
+        "said": "members: queued"
+       },
+       {
+        "key": "p2-13",
+        "label": "notes",
+        "state": "queued",
+        "said": "notes: queued"
+       },
+       {
+        "key": "p2-14",
+        "label": "orders",
+        "state": "queued",
+        "said": "orders: queued"
+       },
+       {
+        "key": "p2-15",
+        "label": "orgs",
+        "state": "queued",
+        "said": "orgs: queued"
+       },
+       {
+        "key": "p2-16",
+        "label": "policies",
+        "state": "queued",
+        "said": "policies: queued"
+       },
+       {
+        "key": "p2-17",
+        "label": "presence",
+        "state": "queued",
+        "said": "presence: queued"
+       },
+       {
+        "key": "p2-18",
+        "label": "prices",
+        "state": "queued",
+        "said": "prices: queued"
+       },
+       {
+        "key": "p2-19",
+        "label": "projects",
+        "state": "queued",
+        "said": "projects: queued"
+       },
+       {
+        "key": "p2-20",
+        "label": "quotas",
+        "state": "queued",
+        "said": "quotas: queued"
+       }
+      ]
+     },
+     {
+      "title": "Report",
+      "detail": "",
+      "state": "none",
+      "count": "not started",
+      "failed": "",
+      "waiting": "",
+      "said": "Report: not started",
+      "steps": 0,
+      "tokens": 0,
+      "started": 0,
+      "ended": 0,
+      "agents": []
+     }
+    ],
+    "result": ""
+   }
+  },
+  "done": {
+   "view": {
+    "id": 9,
+    "name": "review",
+    "description": "Review the change",
+    "state": "done",
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "agents": [
+       {
+        "run": 101,
+        "label": "main.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 48210,
+        "last": "read main.go",
+        "started": 1798058102,
+        "ended": 1798058143
+       },
+       {
+        "run": 102,
+        "label": "router.go",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 31090,
+        "last": "read router.go",
+        "started": 1798058102,
+        "ended": 1798058137
+       },
+       {
+        "run": 103,
+        "label": "store/migrate.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 72400,
+        "last": "grep \"ALTER TABLE\"",
+        "started": 1798058102,
+        "ended": 1798058196
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "agents": [
+       {
+        "run": 104,
+        "label": "The timeout is never cleared when the caller goes away",
+        "state": "done",
+        "fork": true,
+        "steps": 5,
+        "tokens": 21870,
+        "last": "go test ./internal/proxy -run TestTimeout -count=20",
+        "started": 1798058198,
+        "ended": 1798058272
+       },
+       {
+        "run": 105,
+        "label": "A second start reuses the first one's buffer",
+        "state": "done",
+        "fork": true,
+        "steps": 3,
+        "tokens": 14020,
+        "last": "bash: go test -race ./...",
+        "started": 1798058198,
+        "ended": 1798058272
+       },
+       {
+        "run": 106,
+        "label": "A path with an encoded slash reaches the wrong handler",
+        "state": "done",
+        "fork": true,
+        "steps": 2,
+        "tokens": 9300,
+        "last": "read internal/router/match.go",
+        "started": 1798058199,
+        "ended": 1798058273
+       }
+      ]
+     }
+    ],
+    "log": [
+     {
+      "at": 1798058101,
+      "text": "3 files"
+     },
+     {
+      "at": 1798058196,
+      "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798058197,
+      "text": "3 findings"
+     },
+     {
+      "at": 1798058314,
+      "text": "2 of 3 findings hold"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798058100,
+    "ended": 1798058315,
+    "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",
+    "error": "",
+    "agents": 6,
+    "queued": 0,
+    "running": 0,
+    "done": 5,
+    "failed": 1,
+    "tokens": 196890
+   },
+   "detail": {
+    "id": 9,
+    "name": "review",
+    "description": "Review the change",
+    "state": "done",
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "agents": [
+       {
+        "run": 101,
+        "label": "main.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 48210,
+        "last": "read main.go",
+        "started": 1798058102,
+        "ended": 1798058143,
+        "answer": "{\"items\":[{\"claim\":\"The timeout is never cleared when the caller goes away\",\"line\":212},{\"claim\":\"A second start reuses the first one's buffer\",\"line\":88}]}"
+       },
+       {
+        "run": 102,
+        "label": "router.go",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 31090,
+        "last": "read router.go",
+        "started": 1798058102,
+        "ended": 1798058137,
+        "answer": "{\"items\":[{\"claim\":\"A path with an encoded slash reaches the wrong handler\",\"line\":140}]}"
+       },
+       {
+        "run": 103,
+        "label": "store/migrate.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 72400,
+        "last": "grep \"ALTER TABLE\"",
+        "started": 1798058102,
+        "ended": 1798058196,
+        "answer": "The model provider answered 529 three times."
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "agents": [
+       {
+        "run": 104,
+        "label": "The timeout is never cleared when the caller goes away",
+        "state": "done",
+        "fork": true,
+        "steps": 5,
+        "tokens": 21870,
+        "last": "go test ./internal/proxy -run TestTimeout -count=20",
+        "started": 1798058198,
+        "ended": 1798058272,
+        "answer": "Holds. **Reproduced** with `go test -run TestTimeout -count=20`: 3 of 20 runs leave the timer.\n\n- `proxy.go:212` stops it only on success\n- the caller's context is not watched"
+       },
+       {
+        "run": 105,
+        "label": "A second start reuses the first one's buffer",
+        "state": "done",
+        "fork": true,
+        "steps": 3,
+        "tokens": 14020,
+        "last": "bash: go test -race ./...",
+        "started": 1798058198,
+        "ended": 1798058272,
+        "answer": "Refuted. The buffer is allocated per start (proxy.go:91)."
+       },
+       {
+        "run": 106,
+        "label": "A path with an encoded slash reaches the wrong handler",
+        "state": "done",
+        "fork": true,
+        "steps": 2,
+        "tokens": 9300,
+        "last": "read internal/router/match.go",
+        "started": 1798058199,
+        "ended": 1798058273,
+        "answer": "Holds. **Reproduced** with `go test -run TestTimeout -count=20`: 3 of 20 runs leave the timer.\n\n- `proxy.go:212` stops it only on success\n- the caller's context is not watched"
+       }
+      ]
+     }
+    ],
+    "log": [
+     {
+      "at": 1798058101,
+      "text": "3 files"
+     },
+     {
+      "at": 1798058196,
+      "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798058197,
+      "text": "3 findings"
+     },
+     {
+      "at": 1798058314,
+      "text": "2 of 3 findings hold"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798058100,
+    "ended": 1798058315,
+    "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",
+    "error": "",
+    "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
+    "args": "{\"files\":[\"main.go\",\"router.go\",\"store/migrate.go\"]}",
+    "agents": 6,
+    "queued": 0,
+    "running": 0,
+    "done": 5,
+    "failed": 1,
+    "tokens": 196890
+   },
+   "spent": "3:35",
+   "out": {
+    "id": 9,
+    "name": "review",
+    "state": "done",
+    "facts": [
+     {
+      "id": "done",
+      "text": "5 of 6 agents",
+      "tone": "",
+      "title": "5 of 6 agents have answered"
+     },
+     {
+      "id": "failed",
+      "text": "1 failed",
+      "tone": "bad",
+      "title": "the script went on without what they were asked for"
+     },
+     {
+      "id": "tokens",
+      "text": "197k of 3M tokens",
+      "tone": "",
+      "title": "196 890 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+     }
+    ],
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "state": "done",
+      "count": "2 of 3",
+      "failed": "1 failed",
+      "waiting": "",
+      "said": "Find: 3 agents, 1 failed, 2 done",
+      "steps": 29,
+      "tokens": 151700,
+      "started": 1798058102,
+      "ended": 1798058196,
+      "agents": [
+       {
+        "key": "r101",
+        "label": "main.go",
+        "state": "done",
+        "said": "main.go: done, 9 steps, 48k tokens"
+       },
+       {
+        "key": "r102",
+        "label": "router.go",
+        "state": "done",
+        "said": "router.go: done, 6 steps, 31k tokens"
+       },
+       {
+        "key": "r103",
+        "label": "store/migrate.go",
+        "state": "failed",
+        "said": "store/migrate.go: failed, 14 steps, 72k tokens"
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "state": "done",
+      "count": "3 of 3",
+      "failed": "",
+      "waiting": "",
+      "said": "Check: 3 agents, 3 done",
+      "steps": 10,
+      "tokens": 45190,
+      "started": 1798058198,
+      "ended": 1798058273,
+      "agents": [
+       {
+        "key": "r104",
+        "label": "The timeout is never cleared when the caller goes away",
+        "state": "done",
+        "said": "The timeout is never cleared when the caller goes away: done, a fork, 5 steps, 22k tokens"
+       },
+       {
+        "key": "r105",
+        "label": "A second start reuses the first one's buffer",
+        "state": "done",
+        "said": "A second start reuses the first one's buffer: done, a fork, 3 steps, 14k tokens"
+       },
+       {
+        "key": "r106",
+        "label": "A path with an encoded slash reaches the wrong handler",
+        "state": "done",
+        "said": "A path with an encoded slash reaches the wrong handler: done, a fork, 2 steps, 9.3k tokens"
+       }
+      ]
+     }
+    ],
+    "result": "holds: 2, refuted: 1, notReviewed: 1"
+   }
+  },
+  "failed": {
+   "view": {
+    "id": 10,
+    "name": "review",
+    "description": "Review the change",
+    "state": "failed",
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "agents": [
+       {
+        "run": 101,
+        "label": "main.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 9,
+        "tokens": 48210,
+        "last": "read main.go",
+        "started": 1798059302,
+        "ended": 1798059343
+       },
+       {
+        "run": 102,
+        "label": "router.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 6,
+        "tokens": 31090,
+        "last": "read router.go",
+        "started": 1798059302,
+        "ended": 1798059337
+       },
+       {
+        "run": 103,
+        "label": "store/migrate.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 72400,
+        "last": "grep \"ALTER TABLE\"",
+        "started": 1798059302,
+        "ended": 1798059396
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "agents": []
+     }
+    ],
+    "log": [
+     {
+      "at": 1798059301,
+      "text": "3 files"
+     },
+     {
+      "at": 1798059343,
+      "text": "main.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798059337,
+      "text": "router.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798059396,
+      "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798059300,
+    "ended": 1798059397,
+    "result": "",
+    "error": "TypeError: Cannot read property 'items' of null at script:19:44",
+    "agents": 3,
+    "queued": 0,
+    "running": 0,
+    "done": 0,
+    "failed": 3,
+    "tokens": 151700
+   },
+   "detail": {
+    "id": 10,
+    "name": "review",
+    "description": "Review the change",
+    "state": "failed",
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "agents": [
+       {
+        "run": 101,
+        "label": "main.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 9,
+        "tokens": 48210,
+        "last": "read main.go",
+        "started": 1798059302,
+        "ended": 1798059343,
+        "answer": "The model provider answered 529 three times."
+       },
+       {
+        "run": 102,
+        "label": "router.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 6,
+        "tokens": 31090,
+        "last": "read router.go",
+        "started": 1798059302,
+        "ended": 1798059337,
+        "answer": "The model provider answered 529 three times."
+       },
+       {
+        "run": 103,
+        "label": "store/migrate.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 72400,
+        "last": "grep \"ALTER TABLE\"",
+        "started": 1798059302,
+        "ended": 1798059396,
+        "answer": "The model provider answered 529 three times."
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "agents": []
+     }
+    ],
+    "log": [
+     {
+      "at": 1798059301,
+      "text": "3 files"
+     },
+     {
+      "at": 1798059343,
+      "text": "main.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798059337,
+      "text": "router.go: no answer (The model provider answered 529 three times.)"
+     },
+     {
+      "at": 1798059396,
+      "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798059300,
+    "ended": 1798059397,
+    "result": "",
+    "error": "TypeError: Cannot read property 'items' of null at script:19:44",
+    "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
+    "args": "{\"files\":[\"main.go\",\"router.go\",\"store/migrate.go\"]}",
+    "agents": 3,
+    "queued": 0,
+    "running": 0,
+    "done": 0,
+    "failed": 3,
+    "tokens": 151700
+   },
+   "spent": "1:37",
+   "out": {
+    "id": 10,
+    "name": "review",
+    "state": "failed",
+    "facts": [
+     {
+      "id": "done",
+      "text": "0 of 3 agents",
+      "tone": "",
+      "title": "0 of 3 agents have answered"
+     },
+     {
+      "id": "failed",
+      "text": "3 failed",
+      "tone": "bad",
+      "title": "the script went on without what they were asked for"
+     },
+     {
+      "id": "tokens",
+      "text": "152k of 3M tokens",
+      "tone": "",
+      "title": "151 700 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+     }
+    ],
+    "phases": [
+     {
+      "title": "Find",
+      "detail": "",
+      "state": "done",
+      "count": "0 of 3",
+      "failed": "3 failed",
+      "waiting": "",
+      "said": "Find: 3 agents, 3 failed",
+      "steps": 29,
+      "tokens": 151700,
+      "started": 1798059302,
+      "ended": 1798059396,
+      "agents": [
+       {
+        "key": "r101",
+        "label": "main.go",
+        "state": "failed",
+        "said": "main.go: failed, 9 steps, 48k tokens"
+       },
+       {
+        "key": "r102",
+        "label": "router.go",
+        "state": "failed",
+        "said": "router.go: failed, 6 steps, 31k tokens"
+       },
+       {
+        "key": "r103",
+        "label": "store/migrate.go",
+        "state": "failed",
+        "said": "store/migrate.go: failed, 14 steps, 72k tokens"
+       }
+      ]
+     },
+     {
+      "title": "Check",
+      "detail": "refute each finding",
+      "state": "none",
+      "count": "not reached",
+      "failed": "",
+      "waiting": "",
+      "said": "Check: not reached",
+      "steps": 0,
+      "tokens": 0,
+      "started": 0,
+      "ended": 0,
+      "agents": []
+     }
+    ],
+    "result": ""
+   }
+  },
+  "canceled": {
+   "view": {
+    "id": 14,
+    "name": "migrate-handlers",
+    "description": "Move every handler to the new router",
+    "state": "canceled",
+    "phases": [
+     {
+      "title": "Inventory",
+      "detail": "",
+      "agents": [
+       {
+        "run": 232,
+        "label": "list the handlers",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 96400,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058217,
+        "ended": 1798058255
+       }
+      ]
+     },
+     {
+      "title": "Move",
+      "detail": "",
+      "agents": [
+       {
+        "run": 0,
+        "label": "internal/accounts/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/billing/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/calendar/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/channels/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 201,
+        "label": "internal/exports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 11,
+        "tokens": 49676,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058268,
+        "ended": 1798058380
+       },
+       {
+        "run": 202,
+        "label": "internal/grants/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 57595,
+        "last": "read middleware.go",
+        "started": 1798058271,
+        "ended": 1798058396
+       },
+       {
+        "run": 203,
+        "label": "internal/health/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 25,
+        "tokens": 65514,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058274,
+        "ended": 1798058412
+       },
+       {
+        "run": 204,
+        "label": "internal/imports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 73433,
+        "last": "go build ./...",
+        "started": 1798058467,
+        "ended": 1798058618
+       },
+       {
+        "run": 205,
+        "label": "internal/invoices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 16,
+        "tokens": 20352,
+        "last": "read handler_test.go",
+        "started": 1798058470,
+        "ended": 1798058634
+       },
+       {
+        "run": 206,
+        "label": "internal/keys/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 23,
+        "tokens": 28271,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058473,
+        "ended": 1798058650
+       },
+       {
+        "run": 207,
+        "label": "internal/links/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 7,
+        "tokens": 36190,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058476,
+        "ended": 1798058666
+       },
+       {
+        "run": 208,
+        "label": "internal/mail/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 44109,
+        "last": "read middleware.go",
+        "started": 1798058479,
+        "ended": 1798058682
+       },
+       {
+        "run": 209,
+        "label": "internal/members/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 21,
+        "tokens": 52028,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058482,
+        "ended": 1798058548
+       },
+       {
+        "run": 210,
+        "label": "internal/notes/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 28,
+        "tokens": 59947,
+        "last": "go build ./...",
+        "started": 1798058485,
+        "ended": 1798058564
+       },
+       {
+        "run": 211,
+        "label": "internal/orders/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 12,
+        "tokens": 67866,
+        "last": "read handler_test.go",
+        "started": 1798058678,
+        "ended": 1798058770
+       },
+       {
+        "run": 212,
+        "label": "internal/orgs/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 19,
+        "tokens": 75785,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058681,
+        "ended": 1798058786
+       },
+       {
+        "run": 213,
+        "label": "internal/policies/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 26,
+        "tokens": 22704,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058684,
+        "ended": 1798058802
+       },
+       {
+        "run": 214,
+        "label": "internal/presence/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 10,
+        "tokens": 30623,
+        "last": "read middleware.go",
+        "started": 1798058687,
+        "ended": 1798058818
+       },
+       {
+        "run": 215,
+        "label": "internal/prices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 17,
+        "tokens": 38542,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058690,
+        "ended": 1798058834
+       },
+       {
+        "run": 216,
+        "label": "internal/projects/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 24,
+        "tokens": 46461,
+        "last": "go build ./...",
+        "started": 1798058693,
+        "ended": 1798058850
+       },
+       {
+        "run": 217,
+        "label": "internal/quotas/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 8,
+        "tokens": 54380,
+        "last": "read handler_test.go",
+        "started": 1798058696,
+        "ended": 1798058866
+       },
+       {
+        "run": 218,
+        "label": "internal/reports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 15,
+        "tokens": 62299,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058889,
+        "ended": 1798059072
+       },
+       {
+        "run": 219,
+        "label": "internal/roles/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 22,
+        "tokens": 70218,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058892,
+        "ended": 1798059088
+       },
+       {
+        "run": 220,
+        "label": "internal/routes/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 6,
+        "tokens": 78137,
+        "last": "read middleware.go",
+        "started": 1798058895,
+        "ended": 1798059104
+       },
+       {
+        "run": 221,
+        "label": "internal/search/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 13,
+        "tokens": 25056,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058898,
+        "ended": 1798058970
+       },
+       {
+        "run": 222,
+        "label": "internal/sessions/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 20,
+        "tokens": 32975,
+        "last": "go build ./...",
+        "started": 1798058901,
+        "ended": 1798058986
+       },
+       {
+        "run": 223,
+        "label": "internal/settings/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 27,
+        "tokens": 40894,
+        "last": "read handler_test.go",
+        "started": 1798058904,
+        "ended": 1798059002
+       },
+       {
+        "run": 224,
+        "label": "internal/shares/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 11,
+        "tokens": 48813,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059399,
+        "ended": 1798059500
+       },
+       {
+        "run": 225,
+        "label": "internal/storage/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 18,
+        "tokens": 56732,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059396,
+        "ended": 1798059500
+       },
+       {
+        "run": 226,
+        "label": "internal/tasks/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 25,
+        "tokens": 64651,
+        "last": "read middleware.go",
+        "started": 1798059393,
+        "ended": 1798059500
+       },
+       {
+        "run": 227,
+        "label": "internal/tokens/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 9,
+        "tokens": 72570,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059390,
+        "ended": 1798059500
+       },
+       {
+        "run": 228,
+        "label": "internal/traces/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 16,
+        "tokens": 19489,
+        "last": "go build ./...",
+        "started": 1798059387,
+        "ended": 1798059500
+       },
+       {
+        "run": 229,
+        "label": "internal/uploads/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 23,
+        "tokens": 27408,
+        "last": "read handler_test.go",
+        "started": 1798059384,
+        "ended": 1798059500
+       },
+       {
+        "run": 230,
+        "label": "internal/usage/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 7,
+        "tokens": 35327,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059381,
+        "ended": 1798059500
+       },
+       {
+        "run": 231,
+        "label": "internal/users/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 14,
+        "tokens": 43246,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059378,
+        "ended": 1798059500
+       },
+       {
+        "run": 0,
+        "label": "internal/webhooks/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/widgets/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/zones/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Verify",
+      "detail": "build and test each package",
+      "agents": [
+       {
+        "run": 233,
+        "label": "accounts",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 9000,
+        "last": "go test ./internal/accounts/...",
+        "started": 1798059200,
+        "ended": 1798059240
+       },
+       {
+        "run": 234,
+        "label": "billing",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 9811,
+        "last": "go test ./internal/billing/...",
+        "started": 1798059220,
+        "ended": 1798059260
+       },
+       {
+        "run": 235,
+        "label": "calendar",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 10622,
+        "last": "go test ./internal/calendar/...",
+        "started": 1798059240,
+        "ended": 1798059280
+       },
+       {
+        "run": 236,
+        "label": "channels",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 11433,
+        "last": "go test ./internal/channels/...",
+        "started": 1798059260,
+        "ended": 1798059300
+       },
+       {
+        "run": 237,
+        "label": "exports",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 12244,
+        "last": "go test ./internal/exports/...",
+        "started": 1798059280,
+        "ended": 1798059320
+       },
+       {
+        "run": 238,
+        "label": "grants",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 13055,
+        "last": "go test ./internal/grants/...",
+        "started": 1798059300,
+        "ended": 1798059340
+       },
+       {
+        "run": 239,
+        "label": "health",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 13866,
+        "last": "go test ./internal/health/...",
+        "started": 1798059320,
+        "ended": 1798059360
+       },
+       {
+        "run": 240,
+        "label": "imports",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 14677,
+        "last": "go test ./internal/imports/...",
+        "started": 1798059340,
+        "ended": 1798059380
+       },
+       {
+        "run": 241,
+        "label": "invoices",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 15488,
+        "last": "go test ./internal/invoices/...",
+        "started": 1798059360,
+        "ended": 1798059400
+       },
+       {
+        "run": 242,
+        "label": "keys",
+        "state": "failed",
+        "fork": false,
+        "steps": 4,
+        "tokens": 16299,
+        "last": "go test ./internal/keys/...",
+        "started": 1798059380,
+        "ended": 1798059420
+       },
+       {
+        "run": 243,
+        "label": "links",
+        "state": "canceled",
+        "fork": false,
+        "steps": 5,
+        "tokens": 17110,
+        "last": "go test ./internal/links/...",
+        "started": 1798059400,
+        "ended": 1798059500
+       },
+       {
+        "run": 244,
+        "label": "mail",
+        "state": "canceled",
+        "fork": false,
+        "steps": 6,
+        "tokens": 17921,
+        "last": "go test ./internal/mail/...",
+        "started": 1798059420,
+        "ended": 1798059500
+       },
+       {
+        "run": 0,
+        "label": "members",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "notes",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orders",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orgs",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "policies",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "presence",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "prices",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "projects",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "quotas",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Report",
+      "detail": "",
+      "agents": []
+     }
+    ],
+    "log": [
+     {
+      "at": 1798058217,
+      "text": "resumes workflow #27: its first 4 answers are reused"
+     },
+     {
+      "at": 1798058255,
+      "text": "38 handlers in 38 packages"
+     },
+     {
+      "at": 1798058836,
+      "text": "internal/mail/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798058996,
+      "text": "internal/projects/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059076,
+      "text": "internal/routes/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059410,
+      "text": "keys: no answer (TestPolicies/default fails: want 403, got 404.)"
+     },
+     {
+      "at": 1798059459,
+      "text": "24 moved, 11 to go"
+     },
+     {
+      "at": 1798059500,
+      "text": "stopped by you"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798058216,
+    "ended": 1798059500,
+    "result": "",
+    "error": "",
+    "agents": 60,
+    "queued": 0,
+    "running": 0,
+    "done": 34,
+    "failed": 4,
+    "tokens": 1759217
+   },
+   "detail": {
+    "id": 14,
+    "name": "migrate-handlers",
+    "description": "Move every handler to the new router",
+    "state": "canceled",
+    "phases": [
+     {
+      "title": "Inventory",
+      "detail": "",
+      "agents": [
+       {
+        "run": 232,
+        "label": "list the handlers",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 96400,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058217,
+        "ended": 1798058255,
+        "answer": "{\"items\":[\"internal/accounts/handler.go\",\"internal/billing/handler.go\"],\"total\":38}"
+       }
+      ]
+     },
+     {
+      "title": "Move",
+      "detail": "",
+      "agents": [
+       {
+        "run": 0,
+        "label": "internal/accounts/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 0,
+        "label": "internal/billing/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 0,
+        "label": "internal/calendar/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 0,
+        "label": "internal/channels/handler.go",
+        "state": "reused",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 201,
+        "label": "internal/exports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 11,
+        "tokens": 49676,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058268,
+        "ended": 1798058380,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 202,
+        "label": "internal/grants/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 18,
+        "tokens": 57595,
+        "last": "read middleware.go",
+        "started": 1798058271,
+        "ended": 1798058396,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 203,
+        "label": "internal/health/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 25,
+        "tokens": 65514,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058274,
+        "ended": 1798058412,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 204,
+        "label": "internal/imports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 9,
+        "tokens": 73433,
+        "last": "go build ./...",
+        "started": 1798058467,
+        "ended": 1798058618,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 205,
+        "label": "internal/invoices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 16,
+        "tokens": 20352,
+        "last": "read handler_test.go",
+        "started": 1798058470,
+        "ended": 1798058634,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 206,
+        "label": "internal/keys/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 23,
+        "tokens": 28271,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058473,
+        "ended": 1798058650,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 207,
+        "label": "internal/links/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 7,
+        "tokens": 36190,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058476,
+        "ended": 1798058666,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 208,
+        "label": "internal/mail/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 14,
+        "tokens": 44109,
+        "last": "read middleware.go",
+        "started": 1798058479,
+        "ended": 1798058682,
+        "answer": "It ran out of steps before its tests passed."
+       },
+       {
+        "run": 209,
+        "label": "internal/members/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 21,
+        "tokens": 52028,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058482,
+        "ended": 1798058548,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 210,
+        "label": "internal/notes/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 28,
+        "tokens": 59947,
+        "last": "go build ./...",
+        "started": 1798058485,
+        "ended": 1798058564,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 211,
+        "label": "internal/orders/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 12,
+        "tokens": 67866,
+        "last": "read handler_test.go",
+        "started": 1798058678,
+        "ended": 1798058770,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 212,
+        "label": "internal/orgs/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 19,
+        "tokens": 75785,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058681,
+        "ended": 1798058786,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 213,
+        "label": "internal/policies/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 26,
+        "tokens": 22704,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058684,
+        "ended": 1798058802,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 214,
+        "label": "internal/presence/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 10,
+        "tokens": 30623,
+        "last": "read middleware.go",
+        "started": 1798058687,
+        "ended": 1798058818,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 215,
+        "label": "internal/prices/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 17,
+        "tokens": 38542,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058690,
+        "ended": 1798058834,
+        "answer": "Moved 4 routes. Tests pass."
+       },
+       {
+        "run": 216,
+        "label": "internal/projects/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 24,
+        "tokens": 46461,
+        "last": "go build ./...",
+        "started": 1798058693,
+        "ended": 1798058850,
+        "answer": "It ran out of steps before its tests passed."
+       },
+       {
+        "run": 217,
+        "label": "internal/quotas/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 8,
+        "tokens": 54380,
+        "last": "read handler_test.go",
+        "started": 1798058696,
+        "ended": 1798058866,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 218,
+        "label": "internal/reports/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 15,
+        "tokens": 62299,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798058889,
+        "ended": 1798059072,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 219,
+        "label": "internal/roles/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 22,
+        "tokens": 70218,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798058892,
+        "ended": 1798059088,
+        "answer": "Moved 3 routes. Tests pass."
+       },
+       {
+        "run": 220,
+        "label": "internal/routes/handler.go",
+        "state": "failed",
+        "fork": false,
+        "steps": 6,
+        "tokens": 78137,
+        "last": "read middleware.go",
+        "started": 1798058895,
+        "ended": 1798059104,
+        "answer": "It ran out of steps before its tests passed."
+       },
+       {
+        "run": 221,
+        "label": "internal/search/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 13,
+        "tokens": 25056,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798058898,
+        "ended": 1798058970,
+        "answer": "Moved 5 routes. Tests pass."
+       },
+       {
+        "run": 222,
+        "label": "internal/sessions/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 20,
+        "tokens": 32975,
+        "last": "go build ./...",
+        "started": 1798058901,
+        "ended": 1798058986,
+        "answer": "Moved 1 routes. Tests pass."
+       },
+       {
+        "run": 223,
+        "label": "internal/settings/handler.go",
+        "state": "done",
+        "fork": false,
+        "steps": 27,
+        "tokens": 40894,
+        "last": "read handler_test.go",
+        "started": 1798058904,
+        "ended": 1798059002,
+        "answer": "Moved 2 routes. Tests pass."
+       },
+       {
+        "run": 224,
+        "label": "internal/shares/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 11,
+        "tokens": 48813,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059399,
+        "ended": 1798059500
+       },
+       {
+        "run": 225,
+        "label": "internal/storage/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 18,
+        "tokens": 56732,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059396,
+        "ended": 1798059500
+       },
+       {
+        "run": 226,
+        "label": "internal/tasks/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 25,
+        "tokens": 64651,
+        "last": "read middleware.go",
+        "started": 1798059393,
+        "ended": 1798059500
+       },
+       {
+        "run": 227,
+        "label": "internal/tokens/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 9,
+        "tokens": 72570,
+        "last": "edit handler.go: mux.HandleFunc → router.Handle",
+        "started": 1798059390,
+        "ended": 1798059500
+       },
+       {
+        "run": 228,
+        "label": "internal/traces/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 16,
+        "tokens": 19489,
+        "last": "go build ./...",
+        "started": 1798059387,
+        "ended": 1798059500
+       },
+       {
+        "run": 229,
+        "label": "internal/uploads/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 23,
+        "tokens": 27408,
+        "last": "read handler_test.go",
+        "started": 1798059384,
+        "ended": 1798059500
+       },
+       {
+        "run": 230,
+        "label": "internal/usage/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 7,
+        "tokens": 35327,
+        "last": "go test ./... -run TestRoutes",
+        "started": 1798059381,
+        "ended": 1798059500
+       },
+       {
+        "run": 231,
+        "label": "internal/users/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 14,
+        "tokens": 43246,
+        "last": "grep \"HandleFunc(\"",
+        "started": 1798059378,
+        "ended": 1798059500
+       },
+       {
+        "run": 0,
+        "label": "internal/webhooks/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/widgets/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "internal/zones/handler.go",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Verify",
+      "detail": "build and test each package",
+      "agents": [
+       {
+        "run": 233,
+        "label": "accounts",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 9000,
+        "last": "go test ./internal/accounts/...",
+        "started": 1798059200,
+        "ended": 1798059240,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 234,
+        "label": "billing",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 9811,
+        "last": "go test ./internal/billing/...",
+        "started": 1798059220,
+        "ended": 1798059260,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 235,
+        "label": "calendar",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 10622,
+        "last": "go test ./internal/calendar/...",
+        "started": 1798059240,
+        "ended": 1798059280,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 236,
+        "label": "channels",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 11433,
+        "last": "go test ./internal/channels/...",
+        "started": 1798059260,
+        "ended": 1798059300,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 237,
+        "label": "exports",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 12244,
+        "last": "go test ./internal/exports/...",
+        "started": 1798059280,
+        "ended": 1798059320,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 238,
+        "label": "grants",
+        "state": "done",
+        "fork": false,
+        "steps": 4,
+        "tokens": 13055,
+        "last": "go test ./internal/grants/...",
+        "started": 1798059300,
+        "ended": 1798059340,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 239,
+        "label": "health",
+        "state": "done",
+        "fork": false,
+        "steps": 5,
+        "tokens": 13866,
+        "last": "go test ./internal/health/...",
+        "started": 1798059320,
+        "ended": 1798059360,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 240,
+        "label": "imports",
+        "state": "done",
+        "fork": false,
+        "steps": 6,
+        "tokens": 14677,
+        "last": "go test ./internal/imports/...",
+        "started": 1798059340,
+        "ended": 1798059380,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 241,
+        "label": "invoices",
+        "state": "done",
+        "fork": false,
+        "steps": 3,
+        "tokens": 15488,
+        "last": "go test ./internal/invoices/...",
+        "started": 1798059360,
+        "ended": 1798059400,
+        "answer": "Builds. 41 tests pass."
+       },
+       {
+        "run": 242,
+        "label": "keys",
+        "state": "failed",
+        "fork": false,
+        "steps": 4,
+        "tokens": 16299,
+        "last": "go test ./internal/keys/...",
+        "started": 1798059380,
+        "ended": 1798059420,
+        "answer": "TestPolicies/default fails: want 403, got 404."
+       },
+       {
+        "run": 243,
+        "label": "links",
+        "state": "canceled",
+        "fork": false,
+        "steps": 5,
+        "tokens": 17110,
+        "last": "go test ./internal/links/...",
+        "started": 1798059400,
+        "ended": 1798059500
+       },
+       {
+        "run": 244,
+        "label": "mail",
+        "state": "canceled",
+        "fork": false,
+        "steps": 6,
+        "tokens": 17921,
+        "last": "go test ./internal/mail/...",
+        "started": 1798059420,
+        "ended": 1798059500
+       },
+       {
+        "run": 0,
+        "label": "members",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "notes",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orders",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "orgs",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "policies",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "presence",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "prices",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "projects",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       },
+       {
+        "run": 0,
+        "label": "quotas",
+        "state": "canceled",
+        "fork": false,
+        "steps": 0,
+        "tokens": 0,
+        "last": "",
+        "started": 0,
+        "ended": 0
+       }
+      ]
+     },
+     {
+      "title": "Report",
+      "detail": "",
+      "agents": []
+     }
+    ],
+    "log": [
+     {
+      "at": 1798058217,
+      "text": "resumes workflow #27: its first 4 answers are reused"
+     },
+     {
+      "at": 1798058255,
+      "text": "38 handlers in 38 packages"
+     },
+     {
+      "at": 1798058836,
+      "text": "internal/mail/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798058996,
+      "text": "internal/projects/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059076,
+      "text": "internal/routes/handler.go: no answer (It ran out of steps before its tests passed.)"
+     },
+     {
+      "at": 1798059410,
+      "text": "keys: no answer (TestPolicies/default fails: want 403, got 404.)"
+     },
+     {
+      "at": 1798059459,
+      "text": "24 moved, 11 to go"
+     },
+     {
+      "at": 1798059500,
+      "text": "stopped by you"
+     }
+    ],
+    "budget": 3000000,
+    "started": 1798058216,
+    "ended": 1798059500,
+    "result": "",
+    "error": "",
+    "script": "export const meta = {\n  name: 'migrate-handlers',\n  description: 'Move every handler to the new router',\n  phases: [{ title: 'Inventory' }, { title: 'Move' }, { title: 'Verify', detail: 'build and test each package' }, { title: 'Report' }],\n}\n\nphase('Inventory')\nconst list = await agent('List the handlers…', { schema: HANDLERS })\nphase('Move')\nconst moved = await parallel(list.items.map((h) => () => agent(`Move ${h.path}…`, { label: h.path })))\nphase('Verify')\nawait parallel(PACKAGES.map((p) => () => agent(`Build and test ${p}…`, { label: p })))\nphase('Report')\nreturn agent('Summarise…')\n",
+    "args": "",
+    "agents": 60,
+    "queued": 0,
+    "running": 0,
+    "done": 34,
+    "failed": 4,
+    "tokens": 1759217
+   },
+   "spent": "21:24",
+   "out": {
+    "id": 14,
+    "name": "migrate-handlers",
+    "state": "canceled",
+    "facts": [
+     {
+      "id": "done",
+      "text": "34 of 60 agents",
+      "tone": "",
+      "title": "34 of 60 agents have answered"
+     },
+     {
+      "id": "failed",
+      "text": "4 failed",
+      "tone": "bad",
+      "title": "the script went on without what they were asked for"
+     },
+     {
+      "id": "tokens",
+      "text": "1.8M of 3M tokens",
+      "tone": "",
+      "title": "1 759 217 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+     }
+    ],
+    "phases": [
+     {
+      "title": "Inventory",
+      "detail": "",
+      "state": "done",
+      "count": "1 of 1",
+      "failed": "",
+      "waiting": "",
+      "said": "Inventory: 1 agent, 1 done",
+      "steps": 18,
+      "tokens": 96400,
+      "started": 1798058217,
+      "ended": 1798058255,
+      "agents": [
+       {
+        "key": "r232",
+        "label": "list the handlers",
+        "state": "done",
+        "said": "list the handlers: done, 18 steps, 96k tokens"
+       }
+      ]
+     },
+     {
+      "title": "Move",
+      "detail": "",
+      "state": "done",
+      "count": "24 of 38",
+      "failed": "3 failed",
+      "waiting": "",
+      "said": "Move: 38 agents, 3 failed, 20 done, 4 reused, 11 stopped",
+      "steps": 514,
+      "tokens": 1501291,
+      "started": 1798058268,
+      "ended": 1798059500,
+      "agents": [
+       {
+        "key": "p1-0",
+        "label": "internal/accounts/handler.go",
+        "state": "reused",
+        "said": "internal/accounts/handler.go: reused"
+       },
+       {
+        "key": "p1-1",
+        "label": "internal/billing/handler.go",
+        "state": "reused",
+        "said": "internal/billing/handler.go: reused"
+       },
+       {
+        "key": "p1-2",
+        "label": "internal/calendar/handler.go",
+        "state": "reused",
+        "said": "internal/calendar/handler.go: reused"
+       },
+       {
+        "key": "p1-3",
+        "label": "internal/channels/handler.go",
+        "state": "reused",
+        "said": "internal/channels/handler.go: reused"
+       },
+       {
+        "key": "r201",
+        "label": "internal/exports/handler.go",
+        "state": "done",
+        "said": "internal/exports/handler.go: done, 11 steps, 50k tokens"
+       },
+       {
+        "key": "r202",
+        "label": "internal/grants/handler.go",
+        "state": "done",
+        "said": "internal/grants/handler.go: done, 18 steps, 58k tokens"
+       },
+       {
+        "key": "r203",
+        "label": "internal/health/handler.go",
+        "state": "done",
+        "said": "internal/health/handler.go: done, 25 steps, 66k tokens"
+       },
+       {
+        "key": "r204",
+        "label": "internal/imports/handler.go",
+        "state": "done",
+        "said": "internal/imports/handler.go: done, 9 steps, 73k tokens"
+       },
+       {
+        "key": "r205",
+        "label": "internal/invoices/handler.go",
+        "state": "done",
+        "said": "internal/invoices/handler.go: done, 16 steps, 20k tokens"
+       },
+       {
+        "key": "r206",
+        "label": "internal/keys/handler.go",
+        "state": "done",
+        "said": "internal/keys/handler.go: done, 23 steps, 28k tokens"
+       },
+       {
+        "key": "r207",
+        "label": "internal/links/handler.go",
+        "state": "done",
+        "said": "internal/links/handler.go: done, 7 steps, 36k tokens"
+       },
+       {
+        "key": "r208",
+        "label": "internal/mail/handler.go",
+        "state": "failed",
+        "said": "internal/mail/handler.go: failed, 14 steps, 44k tokens"
+       },
+       {
+        "key": "r209",
+        "label": "internal/members/handler.go",
+        "state": "done",
+        "said": "internal/members/handler.go: done, 21 steps, 52k tokens"
+       },
+       {
+        "key": "r210",
+        "label": "internal/notes/handler.go",
+        "state": "done",
+        "said": "internal/notes/handler.go: done, 28 steps, 60k tokens"
+       },
+       {
+        "key": "r211",
+        "label": "internal/orders/handler.go",
+        "state": "done",
+        "said": "internal/orders/handler.go: done, 12 steps, 68k tokens"
+       },
+       {
+        "key": "r212",
+        "label": "internal/orgs/handler.go",
+        "state": "done",
+        "said": "internal/orgs/handler.go: done, 19 steps, 76k tokens"
+       },
+       {
+        "key": "r213",
+        "label": "internal/policies/handler.go",
+        "state": "done",
+        "said": "internal/policies/handler.go: done, 26 steps, 23k tokens"
+       },
+       {
+        "key": "r214",
+        "label": "internal/presence/handler.go",
+        "state": "done",
+        "said": "internal/presence/handler.go: done, 10 steps, 31k tokens"
+       },
+       {
+        "key": "r215",
+        "label": "internal/prices/handler.go",
+        "state": "done",
+        "said": "internal/prices/handler.go: done, 17 steps, 39k tokens"
+       },
+       {
+        "key": "r216",
+        "label": "internal/projects/handler.go",
+        "state": "failed",
+        "said": "internal/projects/handler.go: failed, 24 steps, 46k tokens"
+       },
+       {
+        "key": "r217",
+        "label": "internal/quotas/handler.go",
+        "state": "done",
+        "said": "internal/quotas/handler.go: done, 8 steps, 54k tokens"
+       },
+       {
+        "key": "r218",
+        "label": "internal/reports/handler.go",
+        "state": "done",
+        "said": "internal/reports/handler.go: done, 15 steps, 62k tokens"
+       },
+       {
+        "key": "r219",
+        "label": "internal/roles/handler.go",
+        "state": "done",
+        "said": "internal/roles/handler.go: done, 22 steps, 70k tokens"
+       },
+       {
+        "key": "r220",
+        "label": "internal/routes/handler.go",
+        "state": "failed",
+        "said": "internal/routes/handler.go: failed, 6 steps, 78k tokens"
+       },
+       {
+        "key": "r221",
+        "label": "internal/search/handler.go",
+        "state": "done",
+        "said": "internal/search/handler.go: done, 13 steps, 25k tokens"
+       },
+       {
+        "key": "r222",
+        "label": "internal/sessions/handler.go",
+        "state": "done",
+        "said": "internal/sessions/handler.go: done, 20 steps, 33k tokens"
+       },
+       {
+        "key": "r223",
+        "label": "internal/settings/handler.go",
+        "state": "done",
+        "said": "internal/settings/handler.go: done, 27 steps, 41k tokens"
+       },
+       {
+        "key": "r224",
+        "label": "internal/shares/handler.go",
+        "state": "canceled",
+        "said": "internal/shares/handler.go: stopped, 11 steps, 49k tokens"
+       },
+       {
+        "key": "r225",
+        "label": "internal/storage/handler.go",
+        "state": "canceled",
+        "said": "internal/storage/handler.go: stopped, 18 steps, 57k tokens"
+       },
+       {
+        "key": "r226",
+        "label": "internal/tasks/handler.go",
+        "state": "canceled",
+        "said": "internal/tasks/handler.go: stopped, 25 steps, 65k tokens"
+       },
+       {
+        "key": "r227",
+        "label": "internal/tokens/handler.go",
+        "state": "canceled",
+        "said": "internal/tokens/handler.go: stopped, 9 steps, 73k tokens"
+       },
+       {
+        "key": "r228",
+        "label": "internal/traces/handler.go",
+        "state": "canceled",
+        "said": "internal/traces/handler.go: stopped, 16 steps, 19k tokens"
+       },
+       {
+        "key": "r229",
+        "label": "internal/uploads/handler.go",
+        "state": "canceled",
+        "said": "internal/uploads/handler.go: stopped, 23 steps, 27k tokens"
+       },
+       {
+        "key": "r230",
+        "label": "internal/usage/handler.go",
+        "state": "canceled",
+        "said": "internal/usage/handler.go: stopped, 7 steps, 35k tokens"
+       },
+       {
+        "key": "r231",
+        "label": "internal/users/handler.go",
+        "state": "canceled",
+        "said": "internal/users/handler.go: stopped, 14 steps, 43k tokens"
+       },
+       {
+        "key": "p1-35",
+        "label": "internal/webhooks/handler.go",
+        "state": "canceled",
+        "said": "internal/webhooks/handler.go: stopped"
+       },
+       {
+        "key": "p1-36",
+        "label": "internal/widgets/handler.go",
+        "state": "canceled",
+        "said": "internal/widgets/handler.go: stopped"
+       },
+       {
+        "key": "p1-37",
+        "label": "internal/zones/handler.go",
+        "state": "canceled",
+        "said": "internal/zones/handler.go: stopped"
+       }
+      ]
+     },
+     {
+      "title": "Verify",
+      "detail": "build and test each package",
+      "state": "done",
+      "count": "9 of 21",
+      "failed": "1 failed",
+      "waiting": "",
+      "said": "Verify: 21 agents, 1 failed, 9 done, 11 stopped",
+      "steps": 54,
+      "tokens": 161526,
+      "started": 1798059200,
+      "ended": 1798059500,
+      "agents": [
+       {
+        "key": "r233",
+        "label": "accounts",
+        "state": "done",
+        "said": "accounts: done, 3 steps, 9k tokens"
+       },
+       {
+        "key": "r234",
+        "label": "billing",
+        "state": "done",
+        "said": "billing: done, 4 steps, 9.8k tokens"
+       },
+       {
+        "key": "r235",
+        "label": "calendar",
+        "state": "done",
+        "said": "calendar: done, 5 steps, 11k tokens"
+       },
+       {
+        "key": "r236",
+        "label": "channels",
+        "state": "done",
+        "said": "channels: done, 6 steps, 11k tokens"
+       },
+       {
+        "key": "r237",
+        "label": "exports",
+        "state": "done",
+        "said": "exports: done, 3 steps, 12k tokens"
+       },
+       {
+        "key": "r238",
+        "label": "grants",
+        "state": "done",
+        "said": "grants: done, 4 steps, 13k tokens"
+       },
+       {
+        "key": "r239",
+        "label": "health",
+        "state": "done",
+        "said": "health: done, 5 steps, 14k tokens"
+       },
+       {
+        "key": "r240",
+        "label": "imports",
+        "state": "done",
+        "said": "imports: done, 6 steps, 15k tokens"
+       },
+       {
+        "key": "r241",
+        "label": "invoices",
+        "state": "done",
+        "said": "invoices: done, 3 steps, 15k tokens"
+       },
+       {
+        "key": "r242",
+        "label": "keys",
+        "state": "failed",
+        "said": "keys: failed, 4 steps, 16k tokens"
+       },
+       {
+        "key": "r243",
+        "label": "links",
+        "state": "canceled",
+        "said": "links: stopped, 5 steps, 17k tokens"
+       },
+       {
+        "key": "r244",
+        "label": "mail",
+        "state": "canceled",
+        "said": "mail: stopped, 6 steps, 18k tokens"
+       },
+       {
+        "key": "p2-12",
+        "label": "members",
+        "state": "canceled",
+        "said": "members: stopped"
+       },
+       {
+        "key": "p2-13",
+        "label": "notes",
+        "state": "canceled",
+        "said": "notes: stopped"
+       },
+       {
+        "key": "p2-14",
+        "label": "orders",
+        "state": "canceled",
+        "said": "orders: stopped"
+       },
+       {
+        "key": "p2-15",
+        "label": "orgs",
+        "state": "canceled",
+        "said": "orgs: stopped"
+       },
+       {
+        "key": "p2-16",
+        "label": "policies",
+        "state": "canceled",
+        "said": "policies: stopped"
+       },
+       {
+        "key": "p2-17",
+        "label": "presence",
+        "state": "canceled",
+        "said": "presence: stopped"
+       },
+       {
+        "key": "p2-18",
+        "label": "prices",
+        "state": "canceled",
+        "said": "prices: stopped"
+       },
+       {
+        "key": "p2-19",
+        "label": "projects",
+        "state": "canceled",
+        "said": "projects: stopped"
+       },
+       {
+        "key": "p2-20",
+        "label": "quotas",
+        "state": "canceled",
+        "said": "quotas: stopped"
+       }
+      ]
+     },
+     {
+      "title": "Report",
+      "detail": "",
+      "state": "none",
+      "count": "not reached",
+      "failed": "",
+      "waiting": "",
+      "said": "Report: not reached",
+      "steps": 0,
+      "tokens": 0,
+      "started": 0,
+      "ended": 0,
+      "agents": []
+     }
+    ],
+    "result": ""
+   }
+  }
+ },
+ "tokens": [
+  [
+   0,
+   ""
+  ],
+  [
+   1,
+   "1"
+  ],
+  [
+   840,
+   "840"
+  ],
+  [
+   1234,
+   "1.2k"
+  ],
+  [
+   9949,
+   "9.9k"
+  ],
+  [
+   9950,
+   "10k"
+  ],
+  [
+   48210,
+   "48k"
+  ],
+  [
+   999499,
+   "999k"
+  ],
+  [
+   999500,
+   "1M"
+  ],
+  [
+   1234567,
+   "1.2M"
+  ],
+  [
+   12400000,
+   "12M"
+  ]
+ ],
+ "clocks": [
+  [
+   0,
+   "0:00"
+  ],
+  [
+   8,
+   "0:08"
+  ],
+  [
+   59,
+   "0:59"
+  ],
+  [
+   60,
+   "1:00"
+  ],
+  [
+   161,
+   "2:41"
+  ],
+  [
+   3599,
+   "59:59"
+  ],
+  [
+   3600,
+   "1:00:00"
+  ],
+  [
+   3729,
+   "1:02:09"
+  ],
+  [
+   90061,
+   "25:01:01"
+  ]
+ ],
+ "lanes": [
+  {
+   "prev": [],
+   "live": [
+    "a",
+    "b",
+    "c"
+   ],
+   "out": [
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "prev": [
+    "a",
+    "b",
+    "c"
+   ],
+   "live": [
+    "a",
+    "c",
+    "d"
+   ],
+   "out": [
+    "a",
+    "d",
+    "c"
+   ]
+  },
+  {
+   "prev": [
+    "a",
+    "b",
+    "c"
+   ],
+   "live": [
+    "c"
+   ],
+   "out": [
+    "c"
+   ]
+  },
+  {
+   "prev": [
+    "a",
+    "b"
+   ],
+   "live": [
+    "b",
+    "c",
+    "d"
+   ],
+   "out": [
+    "c",
+    "b",
+    "d"
+   ]
+  }
+ ],
+ "gists": [
+  {
+   "in": "# Done\n\nAll **38** moved.",
+   "out": "Done All 38 moved."
+  },
+  {
+   "in": [
+    "a.go",
+    "b.go"
+   ],
+   "out": "2 items: a.go, b.go"
+  },
+  {
+   "in": [],
+   "out": "an empty list"
+  },
+  {
+   "in": [
+    {
+     "a": 1
+    }
+   ],
+   "out": "1 item"
+  },
+  {
+   "in": {
+    "holds": [
+     "x",
+     "y"
+    ],
+    "refuted": 1,
+    "more": {
+     "a": 1
+    },
+    "none": null
+   },
+   "out": "holds: 2, refuted: 1, more: 1 fields"
+  },
+  {
+   "in": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+   "out": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word…"
+  }
+ ],
+ "names": [
+  {
+   "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
+   "out": "review"
+  },
+  {
+   "script": "export const meta = {\n  name: 'migrate-handlers',\n  description: 'Move every handler to the new router',\n  phases: [{ title: 'Inventory' }, { title: 'Move' }, { title: 'Verify', detail: 'build and test each package' }, { title: 'Report' }],\n}\n\nphase('Inventory')\nconst list = await agent('List the handlers…', { schema: HANDLERS })\nphase('Move')\nconst moved = await parallel(list.items.map((h) => () => agent(`Move ${h.path}…`, { label: h.path })))\nphase('Verify')\nawait parallel(PACKAGES.map((p) => () => agent(`Build and test ${p}…`, { label: p })))\nphase('Report')\nreturn agent('Summarise…')\n",
+   "out": "migrate-handlers"
+  },
+  {
+   "script": "const x = 1",
+   "out": ""
+  },
+  {
+   "script": "export const meta = { description: \"d\", name: `the \\`one\\`` }",
+   "out": "the `one`"
+  }
+ ]
+}

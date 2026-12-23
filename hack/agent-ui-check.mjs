@@ -50,6 +50,7 @@ export const NOT_SCRIPTS = {
   'native-stub': 'the stubbed backend for the native view in node (hack/agent-template-native*.test.mjs)',
   'native-projects-stub': 'the same, with Projects',
   'native-ext-probe': 'a feature module for hack/agent-template-harness.test.mjs',
+  'workflow-fixtures': 'workflows as the engine says them, for whoever draws one',
   'native-shots': 'draws screenshots to look at; it asserts nothing',
   'ws-stub': 'the workspace agent\'s page served against a stubbed backend in workspace mode, and its fixtures',
   'ws-native-stub': 'the same stubbed backend for the workspace agent\'s native view in node (hack/agent-template-native-ws.test.mjs)',

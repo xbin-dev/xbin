@@ -23,6 +23,8 @@ export function agentTestApi(a) {
         ...(b.kind === 'msg' ? { k: b.key, mid: b.mid || '' } : {}), // a message's key (its row's data-k) and the agent's own id for it (D355: what the debugger names it by)
         ...(b.kind === 'tool' ? { id: b.id, name: b.name, tk: b.tk, headline: headline(b), output: b.output, exitCode: b.exitCode, files: b.files ? b.files.changes.map((c) => c.path) : null,
           state: blockOf(b).state, // the card's state (the chat kit's: `approval` while a request about the call waits)
+          ...(b.rec && b.rec.stats ? { stats: b.rec.stats } : {}), // a sub-agent's steps and tokens (D409)
+          ...(b.rec && b.rec.workflow ? { workflow: (({ id, name, state, agents, done, failed }) => ({ id, name, state, agents, done, failed }))(b.rec.workflow) } : {}), // the workflow it started (D411)
           children: b.children ? b.children.map((c) => ({ kind: c.kind, text: c.text, id: c.id, done: c.done })) : null } : {}),
         ...(b.kind === 'changes' ? { turn: b.turn, files: b.changes.map((c) => c.path) } : {}),
         ...(b.kind === 'msg' && b.files ? { files: b.files } : {}),

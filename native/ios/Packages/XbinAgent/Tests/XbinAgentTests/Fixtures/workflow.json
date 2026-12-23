@@ -1,0 +1,619 @@
+{
+ "about": "D409-D411, from docs/protocol/agents.md: three sub-agents at once (one a fork, one failed) with their stats, and a workflow whose call carries its view at each update (generated: native/tools/agent-parity.mjs, builtin-templates/agent/test/workflow-fixtures.mjs sessionEvents)",
+ "name": "workflow",
+ "events": [
+  {
+   "seq": 1,
+   "ts": 1798059600900,
+   "type": "status",
+   "data": {
+    "status": "running",
+    "agent": {
+     "name": "xbin Agent"
+    },
+    "currentMode": "auto"
+   }
+  },
+  {
+   "seq": 2,
+   "ts": 1798059601800,
+   "type": "message.delta",
+   "data": {
+    "role": "user",
+    "text": "Review my change, thoroughly."
+   }
+  },
+  {
+   "seq": 3,
+   "ts": 1798059602700,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "messageId": "m1",
+    "text": "Three things to know first."
+   }
+  },
+  {
+   "seq": 4,
+   "ts": 1798059602720,
+   "type": "tool.call",
+   "data": {
+    "id": "a",
+    "kind": "other",
+    "name": "subagent_spawn",
+    "title": "Read the diff",
+    "label": "Read the diff",
+    "status": "in_progress",
+    "subagent": true,
+    "rawInput": {
+     "description": "Read the diff",
+     "prompt": "Read the diff."
+    }
+   }
+  },
+  {
+   "seq": 5,
+   "ts": 1798059602740,
+   "type": "tool.call",
+   "data": {
+    "id": "b",
+    "kind": "other",
+    "name": "subagent_spawn",
+    "title": "What did we agree on limits?",
+    "label": "What did we agree on limits?",
+    "status": "in_progress",
+    "subagent": true,
+    "rawInput": {
+     "description": "What did we agree on limits?",
+     "prompt": "What did we agree on limits?.",
+     "fork": true
+    }
+   }
+  },
+  {
+   "seq": 6,
+   "ts": 1798059602760,
+   "type": "tool.call",
+   "data": {
+    "id": "c",
+    "kind": "other",
+    "name": "subagent_spawn",
+    "title": "Run the slow tests",
+    "label": "Run the slow tests",
+    "status": "in_progress",
+    "subagent": true,
+    "rawInput": {
+     "description": "Run the slow tests",
+     "prompt": "Run the slow tests."
+    }
+   }
+  },
+  {
+   "seq": 7,
+   "ts": 1798059603660,
+   "type": "tool.call",
+   "data": {
+    "id": "21-1",
+    "parent": "a",
+    "kind": "read",
+    "title": "Read main.go",
+    "status": "completed",
+    "locations": [
+     {
+      "path": "main.go"
+     }
+    ]
+   }
+  },
+  {
+   "seq": 8,
+   "ts": 1798059604560,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "messageId": "21-m",
+    "parent": "a",
+    "text": "Three files change."
+   }
+  },
+  {
+   "seq": 9,
+   "ts": 1798059605460,
+   "type": "tool.update",
+   "data": {
+    "id": "a",
+    "stats": {
+     "steps": 2,
+     "tokens": 9120
+    }
+   }
+  },
+  {
+   "seq": 10,
+   "ts": 1798059606360,
+   "type": "tool.update",
+   "data": {
+    "id": "b",
+    "status": "completed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "At most 8 at once."
+      }
+     }
+    ],
+    "stats": {
+     "steps": 1,
+     "tokens": 410
+    }
+   }
+  },
+  {
+   "seq": 11,
+   "ts": 1798059607260,
+   "type": "tool.call",
+   "data": {
+    "id": "23-1",
+    "parent": "c",
+    "kind": "execute",
+    "name": "bash",
+    "title": "go test -tags slow ./...",
+    "status": "failed",
+    "rawInput": {
+     "command": "go test -tags slow ./..."
+    },
+    "exitCode": 1
+   }
+  },
+  {
+   "seq": 12,
+   "ts": 1798059608160,
+   "type": "tool.update",
+   "data": {
+    "id": "c",
+    "status": "failed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "The build fails: undefined: Settle."
+      }
+     }
+    ],
+    "stats": {
+     "steps": 4,
+     "tokens": 15800
+    }
+   }
+  },
+  {
+   "seq": 13,
+   "ts": 1798059609060,
+   "type": "tool.update",
+   "data": {
+    "id": "a",
+    "status": "completed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "main.go, router.go and store/migrate.go."
+      }
+     }
+    ],
+    "stats": {
+     "steps": 3,
+     "tokens": 12040
+    }
+   }
+  },
+  {
+   "seq": 14,
+   "ts": 1798059609960,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "messageId": "m2",
+    "text": "I will review each file, then try to refute what comes up."
+   }
+  },
+  {
+   "seq": 15,
+   "ts": 1798059610860,
+   "type": "tool.call",
+   "data": {
+    "id": "w",
+    "kind": "other",
+    "name": "workflow",
+    "title": "Workflow review",
+    "label": "Review each file, then try to refute what comes up",
+    "status": "in_progress",
+    "rawInput": {
+     "summary": "Review each file, then try to refute what comes up",
+     "script": "export const meta = {\n  name: 'review',\n  description: 'Review the change',\n  phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }],\n}\n\nconst FINDINGS = {\n  type: 'object',\n  required: ['items'],\n  properties: { items: { type: 'array', items: { type: 'object', required: ['claim', 'line'] } } },\n}\n\nphase('Find')\nconst found = await parallel(args.files.map((f) => () =>\n  agent(`Review ${f} for faults that change what it does.`, { label: f, schema: FINDINGS })))\n\nconst claims = found.filter(Boolean).flatMap((r) => r.items)\nlog(`${claims.length} findings`)\n\nphase('Check')\nreturn pipeline(claims, (c) => agent(`Try to refute: ${c.claim}`, { label: c.claim, phase: 'Check', fork: true }))\n",
+     "args": {
+      "files": [
+       "main.go",
+       "router.go",
+       "store/migrate.go"
+      ]
+     }
+    },
+    "workflow": {
+     "id": 12,
+     "name": "review",
+     "description": "Review the change",
+     "state": "running",
+     "phases": [
+      {
+       "title": "Find",
+       "detail": "",
+       "agents": [
+        {
+         "run": 0,
+         "label": "main.go",
+         "state": "queued",
+         "fork": false,
+         "steps": 9,
+         "tokens": 48210,
+         "last": "read main.go",
+         "started": 0,
+         "ended": 0
+        },
+        {
+         "run": 102,
+         "label": "router.go",
+         "state": "running",
+         "fork": false,
+         "steps": 6,
+         "tokens": 31090,
+         "last": "read router.go",
+         "started": 1798059841,
+         "ended": 0
+        },
+        {
+         "run": 103,
+         "label": "store/migrate.go",
+         "state": "running",
+         "fork": false,
+         "steps": 14,
+         "tokens": 72400,
+         "last": "grep \"ALTER TABLE\"",
+         "started": 1798059841,
+         "ended": 0
+        }
+       ]
+      },
+      {
+       "title": "Check",
+       "detail": "refute each finding",
+       "agents": []
+      }
+     ],
+     "log": [
+      {
+       "at": 1798059840,
+       "text": "3 files"
+      }
+     ],
+     "budget": 3000000,
+     "started": 1798059839,
+     "ended": 0,
+     "result": "",
+     "error": "",
+     "agents": 3,
+     "queued": 1,
+     "running": 2,
+     "done": 0,
+     "failed": 0,
+     "tokens": 2100
+    },
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "Workflow review: 0 of 3 agents, Find"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "seq": 16,
+   "ts": 1798059611760,
+   "type": "tool.update",
+   "data": {
+    "id": "w",
+    "workflow": {
+     "id": 12,
+     "name": "review",
+     "description": "Review the change",
+     "state": "running",
+     "phases": [
+      {
+       "title": "Find",
+       "detail": "",
+       "agents": [
+        {
+         "run": 101,
+         "label": "main.go",
+         "state": "done",
+         "fork": false,
+         "steps": 9,
+         "tokens": 48210,
+         "last": "read main.go",
+         "started": 1798059841,
+         "ended": 1798059882
+        },
+        {
+         "run": 102,
+         "label": "router.go",
+         "state": "done",
+         "fork": false,
+         "steps": 6,
+         "tokens": 31090,
+         "last": "read router.go",
+         "started": 1798059841,
+         "ended": 1798059876
+        },
+        {
+         "run": 103,
+         "label": "store/migrate.go",
+         "state": "failed",
+         "fork": false,
+         "steps": 14,
+         "tokens": 72400,
+         "last": "grep \"ALTER TABLE\"",
+         "started": 1798059841,
+         "ended": 1798059935
+        }
+       ]
+      },
+      {
+       "title": "Check",
+       "detail": "refute each finding",
+       "agents": [
+        {
+         "run": 104,
+         "label": "The timeout is never cleared when the caller goes away",
+         "state": "running",
+         "fork": true,
+         "steps": 5,
+         "tokens": 21870,
+         "last": "go test ./internal/proxy -run TestTimeout -count=20",
+         "started": 1798059937,
+         "ended": 0
+        },
+        {
+         "run": 105,
+         "label": "A second start reuses the first one's buffer",
+         "state": "waiting",
+         "fork": true,
+         "steps": 3,
+         "tokens": 14020,
+         "last": "bash: go test -race ./...",
+         "started": 1798059937,
+         "ended": 0
+        },
+        {
+         "run": 106,
+         "label": "A path with an encoded slash reaches the wrong handler",
+         "state": "running",
+         "fork": true,
+         "steps": 2,
+         "tokens": 9300,
+         "last": "read internal/router/match.go",
+         "started": 1798059938,
+         "ended": 0
+        }
+       ]
+      }
+     ],
+     "log": [
+      {
+       "at": 1798059840,
+       "text": "3 files"
+      },
+      {
+       "at": 1798059935,
+       "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+      },
+      {
+       "at": 1798059936,
+       "text": "3 findings"
+      }
+     ],
+     "budget": 3000000,
+     "started": 1798059839,
+     "ended": 0,
+     "result": "",
+     "error": "",
+     "agents": 6,
+     "queued": 0,
+     "running": 3,
+     "done": 2,
+     "failed": 1,
+     "tokens": 196890
+    },
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "Workflow review: 2 of 6 agents, 1 failed, Check"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "seq": 17,
+   "ts": 1798059612660,
+   "type": "tool.update",
+   "data": {
+    "id": "w",
+    "status": "completed",
+    "workflow": {
+     "id": 12,
+     "name": "review",
+     "description": "Review the change",
+     "state": "done",
+     "phases": [
+      {
+       "title": "Find",
+       "detail": "",
+       "agents": [
+        {
+         "run": 101,
+         "label": "main.go",
+         "state": "done",
+         "fork": false,
+         "steps": 9,
+         "tokens": 48210,
+         "last": "read main.go",
+         "started": 1798058102,
+         "ended": 1798058143
+        },
+        {
+         "run": 102,
+         "label": "router.go",
+         "state": "done",
+         "fork": false,
+         "steps": 6,
+         "tokens": 31090,
+         "last": "read router.go",
+         "started": 1798058102,
+         "ended": 1798058137
+        },
+        {
+         "run": 103,
+         "label": "store/migrate.go",
+         "state": "failed",
+         "fork": false,
+         "steps": 14,
+         "tokens": 72400,
+         "last": "grep \"ALTER TABLE\"",
+         "started": 1798058102,
+         "ended": 1798058196
+        }
+       ]
+      },
+      {
+       "title": "Check",
+       "detail": "refute each finding",
+       "agents": [
+        {
+         "run": 104,
+         "label": "The timeout is never cleared when the caller goes away",
+         "state": "done",
+         "fork": true,
+         "steps": 5,
+         "tokens": 21870,
+         "last": "go test ./internal/proxy -run TestTimeout -count=20",
+         "started": 1798058198,
+         "ended": 1798058272
+        },
+        {
+         "run": 105,
+         "label": "A second start reuses the first one's buffer",
+         "state": "done",
+         "fork": true,
+         "steps": 3,
+         "tokens": 14020,
+         "last": "bash: go test -race ./...",
+         "started": 1798058198,
+         "ended": 1798058272
+        },
+        {
+         "run": 106,
+         "label": "A path with an encoded slash reaches the wrong handler",
+         "state": "done",
+         "fork": true,
+         "steps": 2,
+         "tokens": 9300,
+         "last": "read internal/router/match.go",
+         "started": 1798058199,
+         "ended": 1798058273
+        }
+       ]
+      }
+     ],
+     "log": [
+      {
+       "at": 1798058101,
+       "text": "3 files"
+      },
+      {
+       "at": 1798058196,
+       "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
+      },
+      {
+       "at": 1798058197,
+       "text": "3 findings"
+      },
+      {
+       "at": 1798058314,
+       "text": "2 of 3 findings hold"
+      }
+     ],
+     "budget": 3000000,
+     "started": 1798058100,
+     "ended": 1798058315,
+     "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",
+     "error": "",
+     "agents": 6,
+     "queued": 0,
+     "running": 0,
+     "done": 5,
+     "failed": 1,
+     "tokens": 196890
+    },
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "Workflow review: done, 5 of 6 agents, 1 failed"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "seq": 18,
+   "ts": 1798059613560,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "messageId": "m3",
+    "text": "Two findings hold; store/migrate.go still needs a reviewer."
+   }
+  },
+  {
+   "seq": 19,
+   "ts": 1798059614460,
+   "type": "turn.end",
+   "data": {
+    "turn": 1,
+    "stopReason": "end_turn",
+    "usage": {
+     "used": 41200,
+     "size": 200000
+    }
+   }
+  },
+  {
+   "seq": 20,
+   "ts": 1798059615360,
+   "type": "status",
+   "data": {
+    "status": "idle"
+   }
+  }
+ ]
+}
