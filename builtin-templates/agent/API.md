@@ -876,7 +876,8 @@ background tab doesn't keep a partition running.
 | `PUT /runs/{id}/memory` | `{key, value}` | set a memory block (one of the agent's notes) |
 | `DELETE /runs/{id}/memory?key=` | — | delete a memory block |
 | `POST /runs/{id}/cancel` | `{scope?, reason?}` | durable cancel; `scope` defaults to `subtree` |
-| `GET /runs/{id}/tree` | — | the whole workflow this run belongs to: nodes (each with its `link` and `phase`, `engine`, `fork: true` on a fork — §Forks —, and a coding agent's compact `harness` — §Coding agents), statuses, blockers, cost. Metadata only |
+| `GET /runs/{id}/tree` | — | the whole tree this run belongs to: nodes (each with its `link` and `phase`, `engine`, `fork: true` on a fork — §Forks —, a coding agent's compact `harness` — §Coding agents —, and a workflow's `workflow: {name, state, agents, queued, running, done, failed}`), statuses, blockers, cost. Metadata only |
+| `GET /runs/{id}/workflow` | — | a workflow's view, with its script, its args and its agents' answers — see **Workflows**. **404** for a run that is none |
 | `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns. `GET` also answers `pending: true` in a person's partition that hasn't read `conf` yet: the brake reads as on there, but nobody put it on ("The halt switch in a partition") — a page doesn't show that as halted, and asks again |
 | `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?}]`, no content |
 | `GET /runs/{id}/file?path=` | — | one file with its content — a binary-stored text file up to 2 MiB too (a report over the text cap that `render_html` shows), still `binary: true` |
@@ -959,6 +960,7 @@ The stream is Server-Sent Events, `data:` a JSON `{type, run, root, seq, data}`:
 | `step` | a journal step |
 | `inbox` | `{queued}` — the run's undelivered messages |
 | `link` | a subagent link changed (spawned, phase, settled, delivered) |
+| `workflow` | `{run, view}`: a workflow as it stands (**Workflows**). At most two a second for each, its last state always; to a client that connects, the present one of each that works |
 | `thinking` · `text` · `tool` | a model call in flight: the ACCUMULATED reasoning, answer text, or `{index, id, name, args}` of a tool call being written |
 | `thinking.delta` · `text.delta` · `tool.delta` | only with `deltas=1`: `{delta, at}` — text appended to that draft; `tool.delta` is `{index, delta, at}`, appended to that tool call's `args` (see **Deltas** below) |
 | `draft.end` | that call finished (its message follows as `message`) |
@@ -1441,7 +1443,8 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
   "features": { "recall": true, "skills": true, "streaming": true,
                 "vision": true, "parallelTools": true, "watcher": true,
                 "files": true, "repl": true, "workflow": true, "titles": true,
-                "threads": true, "judge": true, "docs": true, "forks": true },
+                "threads": true, "judge": true, "docs": true,
+                "forks": true, "scripts": true },
   "replTimeoutMs": 5000,       // REPL budget per statement (max 60000)
   "replMemMB": 256,            // REPL heap watchdog
   // workflow limits (0 = default): delegation depth, lifetime runs per tree,
@@ -1451,6 +1454,10 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
   // it moves to the background. The ⚙ Config tab edits them
   "maxDepth": 3, "maxSpawn": 32, "maxSpawnPerTurn": 8, "maxActiveRuns": 8,
   "maxActiveRunsPerUser": 6, "subagentTimeout": 900,
+  // a workflow (§Workflows; 0 = default): the agents one may start (at most
+  // 1000), how many of them work at once (at most 16), and the tokens they
+  // may spend together (output and uncached input)
+  "maxWorkflowAgents": 200, "maxWorkflowParallel": 8, "maxWorkflowTokens": 3000000,
   // coding agents (§Coding agents): an idle one is stopped after
   // harnessIdleMin minutes (absent = 15, 0 = never), and at most maxHarness
   // run at once per conversation tree (0 = 3)
@@ -1930,13 +1937,15 @@ start a new turn on the next message. A background subagent's answer wakes an
 there and rides along with the next message. `queued` and `blocked` are
 pre-D81 values, rewritten on upgrade.
 
-## Workflows (the run graph)
+## Subagents (the run graph)
 
-A workflow **is a root run**: `runs.root_id`/`depth` place every run in a tree,
+A tree of subagents **is a root run**: `runs.root_id`/`depth` place every run in a tree,
 `links` records each parent→child delegation, `link_deps` the `after`
 dependencies, and `run_trees` the per-tree lifetime spawn budget. **A node id
 is a run id**, so the journal, `recall`, session files and the tile's
-click-through all work on a node. Feature key `workflow`.
+click-through all work on a node. The feature key `workflow` is older than
+**Workflows** below and isn't theirs: it is subagents in the background
+(`wait: false`, `after`, `subagent_message`).
 
 Tools (all need `subagents` on and depth below `maxDepth`):
 
@@ -1969,7 +1978,9 @@ The rules that keep a tree from hanging:
   canceled or interrupted. A child parked on approval shows the approval in its parent's
   chat. A child's turn end cancels its own descendants still running.
 - **A top-level error does not cancel its children**; their answers arrive when
-  the chat resumes.
+  the chat resumes. Nor does a plain answer. `finish` cancels them, except a
+  workflow: its result starts the next turn, however the one that started it
+  ended.
 
 Limits, all in `Config`: `maxDepth` 3, `maxSpawn` 32 per tree (lifetime, so
 spawn→finish→spawn cannot loop forever), `maxSpawnPerTurn` 8, `maxHarness` 3
@@ -2102,6 +2113,158 @@ gives it some (D358, `files_give.go`, `files_grant.go`). `files` is a list of
   draw it beside the subagent's card ("3 files copied", "docs/ read-only",
   "out/ read-write"). Older templates ignore it; a spawn without `files` is
   unchanged.
+
+## Workflows
+
+A workflow is a script the agent writes that starts and combines many
+subagents (D411): review each of forty files and check every finding, draft
+three ways and judge them, look until nothing new turns up. The tool:
+
+`workflow {script, args?, path?, resume?, wait?, budget_tokens?}`
+
+| | |
+|---|---|
+| `script` | the JavaScript, at most 64 KiB |
+| `path` | instead of `script`: a session file that holds it (a tile agent: a file of the tile) |
+| `args` | the script's `args`: an object as a rule, any JSON value is taken; at most 256 KiB |
+| `resume` | an earlier workflow's id: see **Resuming** |
+| `wait` | `true` waits for the result in the call, as `subagent_spawn` does (past `subagentTimeout` it moves to the background). By default the call answers at once with the id and the result comes as a message |
+| `budget_tokens` | what its agents may spend together, output and uncached input; at most `maxWorkflowTokens`, which is the default |
+
+It is offered to the conversation itself, never to a subagent, where
+`subagents` and the feature `scripts` are on and `subagent_spawn` isn't
+denied. Two workflows of a conversation
+run at once. A workflow has no other tool: its id works with
+`subagent_status` (its phases and counts), `subagent_wait`, `subagent_result`
+and `subagent_cancel`. It reads no messages.
+
+### The script
+
+The body of an async function in plain JavaScript (no TypeScript, `import`,
+network or files), after its `meta`:
+
+```js
+export const meta = {
+  name: 'review', description: 'Review the change',
+  phases: [{ title: 'Find', detail: 'one agent a file' }, { title: 'Check' }],
+}
+const FINDINGS = {
+  type: 'object', required: ['bugs'],
+  properties: { bugs: { type: 'array', items: { type: 'object', required: ['claim', 'line'],
+    properties: { claim: { type: 'string' }, line: { type: 'integer' } } } } },
+}
+const VERDICT = { type: 'object', required: ['real'], properties: { real: { type: 'boolean' }, why: { type: 'string' } } }
+
+const perFile = await pipeline(args.files,
+  (file) => agent(`Read ${file} and look for bugs. Report each with its line.`, { label: file, phase: 'Find', schema: FINDINGS }),
+  (found, file) => found && parallel(found.bugs.map((b) => () =>
+    agent(`${file}:${b.line}: "${b.claim}". Try to refute it by reading the code.`, { label: `${file}:${b.line}`, phase: 'Check', schema: VERDICT })
+      .then((v) => v?.real && { file, ...b, why: v.why }))))
+const real = perFile.flat().filter(Boolean)
+log(`${real.length} confirmed`)
+return real
+```
+
+`meta` is read before anything runs, so it is a plain literal: no names,
+calls or `${…}`. `name` is needed.
+
+| | |
+|---|---|
+| `agent(prompt, {label, phase, schema, fork, model, effort})` | a promise of the agent's answer: its text, or with `schema` an object that fits it. `null` when it failed, was stopped, ran out of steps or asked a question; why is in the log. It starts blank, with none of the conversation's session files, so the prompt carries everything; `fork: true` starts it with the conversation as it stood at the call, its files too (§Forks), without `model` or `effort`. `model` where the conversation picks its own (not in tile and workspace mode) |
+| `parallel(functions)` | calls all at once and waits for all; a list of their values, `null` for one that threw. Never rejects |
+| `pipeline(items, …stages)` | each item through every stage by itself, without waiting for the others; a stage is called with `(previous, item, index)`. `null` for an item a stage threw for |
+| `phase(title)`, `log(text)` | what the person sees: agents without a `phase` of their own go under the current one; the last 50 lines are kept. `console.log` is `log` |
+| `args`, `budget` | the call's args; `{total, spent(), remaining()}` in tokens, `spent()` counting the agents that have answered |
+
+A loop until nothing new is found:
+
+```js
+export const meta = { name: 'hunt', description: 'Look until two rounds find nothing new' }
+const seen = new Set()
+for (let dry = 0; dry < 2 && budget.remaining() > 100000;) {
+  const rounds = await parallel(['by name', 'by content', 'by history'].map((how) => () =>
+    agent(`Find places that … Search ${how}. Known already: ${[...seen].join(', ') || 'none'}. Answer with paths.`,
+      { label: how, schema: { type: 'array', items: { type: 'string' } } })))
+  const fresh = rounds.filter(Boolean).flat().filter((x) => !seen.has(x))
+  dry = fresh.length ? 0 : dry + 1
+  fresh.forEach((x) => seen.add(x))
+}
+return [...seen]
+```
+
+- **The script runs again** from its top after a restart, answered from its
+  journal, so it must ask for the same things: `Date.now()`, `new Date()`
+  without arguments and `Math.random()` throw. Pass times in `args`.
+- **Its return value** (JSON, at most 256 KiB) is the result. An error it
+  doesn't catch ends it, with the script's line. What still works when it
+  ends is stopped.
+- **Limits**: 1000 entries a `parallel` or `pipeline`, `maxWorkflowAgents`
+  agents (200), `maxWorkflowParallel` at once (8; the rest are queued in
+  order), 5 s of script between two waits, the REPL's memory. Past the budget
+  `agent()` throws. Model calls go through the same gate as every subagent's.
+- **Schemas** are checked by the engine: `type`, `properties`, `required`,
+  `enum`, `const`, `items`, `additionalProperties`, `minItems`/`maxItems`,
+  `minimum`/`maximum` (and the exclusive ones), `minLength`/`maxLength`,
+  `pattern` (RE2), `anyOf`. Any other keyword is refused at `agent()`. The
+  agent answers with a `finish` whose `result` is the schema; one that
+  doesn't fit is sent back twice with what is wrong. A fork is asked for JSON
+  in its reply, since its tools are the conversation's.
+
+### Resuming
+
+`workflow {resume: 12}` runs workflow 12's script again and doesn't ask again
+what it answered: the first call, the second and so on, each the same prompt
+with the same options, up to the first that differs; from there on every
+agent is new. One that failed is tried again. With `script` (or `args`) it
+runs that instead, which is how a script is corrected after an hour of
+work: edit what comes late, keep what comes early. The earlier one must be
+over and of the same conversation.
+
+### How it runs
+
+A workflow is a run with `engine: "workflow"`, a child of the conversation,
+and its agents are children of it, so cancelling, cost, the tree and
+recovery are every subagent's. Its row is in `workflows`, its journal in
+`workflow_calls`: a call's row gets its child in the transaction that makes
+the child, and its answer in the one that reads the child's link. After a
+crash, a restart or a hand-over the script runs again from its top: what was
+answered is answered at once and in the same order, what is at work is waited
+for, and nothing is started twice.
+
+- **A Stop** of the conversation, `subagent_cancel`, a Stop on it
+  (`POST /runs/{id}/cancel`) or the halt stops it and its agents. A Stop of
+  the conversation starts no turn: the model hears of it with the next message.
+- **The conversation's answer, and its `finish`, leave it working.**
+- `POST /runs/{id}/message` to it is **409**.
+- An older binary on the same database leaves it at rest (parked
+  `awaiting`, never a model turn of it); the next one goes on where it was.
+- A copy of the conversation (publish, move, host) carries its transcript,
+  results included, and no workflow.
+
+### The view
+
+`GET /runs/{id}/workflow` and the stream's `workflow` event:
+
+```json
+{"id": 12, "name": "review", "description": "Review the change", "state": "running",
+ "phases": [{"title": "Find", "detail": "one agent a file", "agents": [
+   {"run": 13, "label": "main.go", "state": "done", "fork": false, "steps": 9, "tokens": 48210,
+    "last": "read main.go", "started": 1798060000, "ended": 1798060040, "answer": "No bugs: …"}]}],
+ "log": [{"at": 1798060001, "text": "12 files"}],
+ "agents": 14, "queued": 2, "running": 4, "done": 7, "failed": 1,
+ "tokens": 512000, "budget": 3000000, "started": 1798060000, "ended": 0,
+ "result": "", "error": ""}
+```
+
+`state` is `running`, `done`, `failed` or `canceled`; an agent's `queued`,
+`running`, `waiting` (for a person: an approval), `done`, `failed`,
+`canceled` (also: not started, past the budget) or `reused`. `done` counts
+the reused, `failed` the canceled, `running` the waiting. `run` is 0 for an
+agent that has none (queued, reused, never started). `steps` are model calls,
+`tokens` output and uncached input. Times are unix seconds. Clipped: `last`
+120 characters, `result` 4 KiB (`subagent_result` has it all). Only the route
+has `script`, `args` and `answer`: the text, or with a schema the answer as
+JSON (2 KiB; for an agent without one, why).
 
 ## Loop & tools
 
@@ -5429,7 +5592,8 @@ and holds no partition, schedule, trigger, channel or hosting: it speaks
 ACP as an agent on its stdin and stdout (JSON-RPC 2.0, one frame per line,
 nothing else on stdout) and logs on stderr. The files are `tile_*.go`.
 
-**Environment.** `HOME` (the sessions live in `~/.local/state/xbin-agent/`,
+**Environment.** `XBIN_AGENT_WORKFLOWS=off`: its person switched workflows off.
+`HOME` (the sessions live in `~/.local/state/xbin-agent/`,
 or `$XDG_STATE_HOME/xbin-agent/`); the LLM connector — `XBIN_LLM_URL` (the
 OpenAI base, ending in `/v1`), `XBIN_LLM_KEY` (sent as a bearer token to
 that URL and nowhere else), `XBIN_LLM_MODEL` (the default model's id;
@@ -5459,10 +5623,32 @@ the agent runs in, from the session's cwd (§Coding sandboxes for the tools;
 a `read` of an image shows it to a model that takes images, else says in a
 sentence what the file is) — the internal toolset for MCP tools (`xbin_call`
 denied), and the web toolset unless the network is `none`; `yield` waits for
-a job within the turn. Left out: session files, the REPL, document tools,
-threads, schedules, skills, subagents (sub-agents are xbind sessions:
-D345), Projects, coding agents, workspace tools and `note`. Parallel tool
+a job within the turn. The subagents toolset is in (next paragraph). Left
+out: session files, the REPL, document tools, threads, schedules, skills,
+Projects, coding agents, workspace tools and `note`. Parallel tool
 calls on; the step cap is the engine's default.
+
+**Sub-agents** (D409; `tile_kids*.go`, `tile_turn.go`). The conversation
+alone starts them (`maxDepth` 1), at most 500 in the session's life, 8 model
+calls at once in all; forks (D410) and workflows (D411) as in any instance,
+workflows unless `XBIN_AGENT_WORKFLOWS=off`, their `path` a file here. A
+`finish` of the conversation leaves all of them at work. A child has the tile prompt,
+its instruction files and a contract of its own (a `system` its caller gives
+comes after them, never instead), and every tool but the todo list, questions,
+sub-agents, and what the door offers the conversation alone (other coding
+agents, scheduled jobs, notifying the person: `tileNotAKids`) — a fork is
+offered those and refused. They work on one tree of files with the conversation:
+
+- a `write` over a file another run changed with `write` or `edit` since this
+  one last read, wrote or edited it is refused, saying whose change it would
+  undo; over one that another run's command changed, it is made and its
+  result says the file had changed;
+- a write's and an edit's `diff` is what that call replaced and with what;
+- each run has the job limit (8) to itself, 32 in all, and reads a job's
+  output from where it got to itself; a sub-agent can't stop another run's
+  job, and what it leaves running is stopped as it ends, which its answer
+  says;
+- an image is shown to the run that read it.
 
 **MCP servers.** `session/new` and `session/load` register the client's
 `mcpServers` — stdio `{name, command, args, env}` (xbind's door, `xbin`) and
@@ -5476,9 +5662,9 @@ the system prompt, under the server's name, from the next turn on.
 |---|---|
 | `initialize` | → `{protocolVersion: 1, agentCapabilities: {loadSession: true, promptCapabilities: {image: true, audio: false, embeddedContext: true}, mcpCapabilities: {http: true, sse: false}}, authMethods: [], agentInfo: {name: "xbin-agent", title: "xbin Agent", version}, _meta: {steering: {supported: true}, trace: {v: 1}}}` |
 | `session/new` | `{cwd, mcpServers}` → `{sessionId, modes, configOptions}`; no model connected: an error whose message says so and where an admin connects one |
-| `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first; what waited in its inbox is dropped. Unknown id: `-32002` with a sentence |
-| `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
-| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn → `stopReason: "cancelled"`. The next prompt reaches the model with xbin's line before it: the person stopped the previous turn, not to be carried on unless asked again, and jobs started in the background still run (the transcript shows the person's words alone) |
+| `session/load` | `{sessionId, cwd, mcpServers}`: the stored conversation streamed back as the updates a live turn produced (below; a prompt's text as `user_message_chunk`), then `{modes, configOptions}`. A turn the earlier process was in the middle of is cancelled first, with everything below it; what waited in an inbox is dropped, and nothing goes on before the next prompt. Unknown id: `-32002` with a sentence |
+| `session/prompt` | `{sessionId, prompt}` → `{stopReason}` once the turn is over — the conversation at rest, nothing below it at work and no answer owed to it: a background sub-agent's answer starts the conversation again inside the same prompt (`stopReason` is the last turn's). Where the conversation stopped on an error or at its step cap, what works below it finishes first and its answers come with the next prompt. Text; an embedded resource as its text under its path; a resource link as the file's name and path; an image as a file of the conversation, shown to a model that sees images |
+| `session/cancel` | notification: the engine's interrupt (every tool still running answered "interrupted"); queued steers dropped; open questions and permission requests withdrawn; everything below the conversation stopped → `stopReason: "cancelled"`. The next prompt reaches the model with xbin's line before it: the person stopped the previous turn, not to be carried on unless asked again, and jobs started in the background still run; which sub-agents were stopped, and which had finished with their answer unread (the transcript shows the person's words alone) |
 | `_session/steering` | `{sessionId, prompt}` → `{outcome: "injected"}` (queued for the turn's next step boundary, or answered in the same turn when it came as the turn ended), or `{outcome: "promptRequired", reason: "noRunningTurn"}` with no turn running |
 | `_xbin/trace/<read>` | `{sessionId, …the read's request}` → the read's answer (§The trace (D354), below) |
 | `session/set_mode` | `auto` — "Work without asking" (the default, D312) — or `ask` — "Ask before changes" |
@@ -5513,6 +5699,22 @@ of kind `other`; a turn that stopped on an error says so in an
 session goes on. What a turn says as it ends — those words, the step cap's
 note — comes before its `session/prompt` answer, never after it.
 
+A **sub-agent's** card is its `subagent_spawn` call, `_meta.xbin.subagent:
+true` (and `fork: true` on a fork's), its label as `rawInput.description`
+and its task as `rawInput.prompt`. What it does carries `_meta.xbin.parentToolUseId`, the
+card's id, and its own calls' ids are `<run>-<id>`; its compactions and
+notes too. The card says `_meta.xbin.stats {steps, tokens}` (model calls;
+tokens written and read uncached) after each step, `pending` while the
+sub-agent waits for the person, and ends last: `completed`, `failed` (an
+error, blocked, out of steps) or `cancelled` (stopped), its answer as
+`content` — however long after the call itself was answered. A finished
+sub-agent set to work again (`subagent_message`) works under the card of
+that message. A **workflow's** card is its `workflow` call:
+`_meta.xbin.workflow` is its view, at most once a second and at each change
+of its state, the same in words as `content`; its agents have no cards. A
+sub-agent's tokens are never in `usage_update`. `session/load` tells each
+card whole where its call stands.
+
 **Stop reasons.** `end_turn`; `cancelled`; `max_turn_requests` (the step
 cap); `refusal` (the model's content filter); `max_tokens` (the model ran
 out of output tokens).
@@ -5529,6 +5731,11 @@ approval (the engine's own park), and each writing call is asked with
 tool by its name; kept with the session) and `reject` (reject_once). The
 rejected calls are answered with a refusal the model reads; the rest of the
 step runs. A person's message instead of an answer denies the step, as ever.
+A sub-agent's calls ask the same way, several runs at once:
+`_meta.permission.title` starts with its label (`icon: Write icon.svg`; the
+call's own title, which an "always" remembers, doesn't), and an "always"
+holds for every run of the session. A person's message withdraws what the
+conversation asks, never what a sub-agent does.
 
 **Questions.** `ask_user {question, options?, multiple?}` is asked as
 `elicitation/create` (form mode, `toolCallId` the call's): a free answer, or
@@ -5708,12 +5915,13 @@ home sends the draft (`POST /ask {draft, files}`).
 | `native.js` | the entry the app loads: it decides which view this instance has, as `boot.js` does for the page — `native/main.js`, or for a person's workspace agent `native/ws.js` (`model/mode.js` `pageMode()`: asked only on a sealed component's path) — and loads that one alone |
 | `native/main.js` | the template's own view: the conversation list (the root) and the stack's screens — conversations (a subagent's over its parent: back goes up), the new chat screen, the Automations screens, Projects, the tools pushed over any of them — plus the sheets; `layout()`: where the app has the collapsing `split` of rev 2 (`nav.rev2('split')`) the list is its primary column and the stack a `nav` in its detail one (iPad, Duo: side by side, the new chat screen while nothing is open; a phone: the list with the stack pushed over it), else one `nav` of the list and the stack On a compact width (`xbin.native.width`, an iPhone; D190) the bar keeps its title and at most two items — the list New chat and ⋯, a conversation New chat and ⋯ with the model, sandbox and other modules' items folded into ⋯ as submenus (`native/pick.js`, `ext.toolbar(v, {fold})`), New chat ⋯ alone — and the list's subtitle heads the list; a regular width keeps the full bar. |
 | `native/nav.js` | the navigation stack (D190): route entries in `ui.stack` — places (`{kind: 'chat', run}`, `new`, `auto`, `projects`, `project` {pid}) and tool screens over them; `open` (back to a place on the stack, else pushed), `cut`, `follow` (the model's single selection follows the top place), `wire` (a conversation the model opens anywhere is pushed; one deleted or revoked leaves), `link` (deep links `#c=`, `#auto`, `#proj`, `#join=` build the stack through `model/router.js`), `saved`/`restore` (a restarted runtime, `xbin.native.state.nav`) |
-| `native/blocks.js`, `native/win.js` | what both native views draw a conversation with: a block as its row (thinking, the answer and the one being written, a tool call, a subagent's card, a folded notice), and the window of rows a transcript shows (D130) |
+| `native/blocks.js`, `native/win.js` | what both native views draw a conversation with: a block as its row (thinking, the answer and the one being written, a tool call, a subagent's card, a folded notice), and the window of rows a transcript shows (D130). Three or more subagents started together (`model/crowd.js`) start folded |
+| `native/flow.js` | a workflow (`model/flows.js`): the card of the call that started it — its figures as chips, its phases as a `plan`, the agents at work and those that failed as `step`s — and what it pushes: every agent by phase with Stop, one agent (its answer, its steps, its conversation), the script. For both native views |
 | `native/ws.js`, `native/ws-chat.js`, `native/ws-panels.js` | a workspace agent's view (§Workspace mode → The native view) |
 | `native/chat.js` | the conversation: `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), the top bar as the toolbar's menu |
 | `native/convs.js`, `native/home.js`, `native/share.js` | the conversation list, the stack's root: search, Needs you, the scope, pinned, by date, a row's swipe actions and menu; New chat and the main ⋯ (Automations, Projects, Coding agents, Settings, the brake) in its bar; the new chat screen (greeting, Try, the class, model and sandbox pickers, the composer); new chat with options, rename; the share sheet |
 | `native/homes.js` | a person's partition (two homes): the Share a copy sheet (`POST /runs/{id}/publish`), the share sheet's Copy to my own space (`POST /copy`), Use my private resources… (the warning's sheet, `POST /hosting`; its host's Take them back), Add a copy of my files… (`POST /copyin`), and Who can see it in new chat with options — the web's `homes-ui.js` and `hosted-ui.js` in sheets |
-| `native/tools.js`, `native/settings.js` | memory, files (+ editor, share/export), skills, the workflow tree, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port); settings for managers |
+| `native/tools.js`, `native/settings.js` | memory, files (+ editor, share/export), skills, the run tree, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port); settings for managers |
 | `native/classes.js` | agent classes: the Class picker in the new chat screen's toolbar, the new-chat sheet's class, Settings → Classes (the list, one class's form), an automation's class row and picker |
 | `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the chat and new chat toolbars, the sandbox in the subtitle and the broken-binding notice, the Sandbox screen (⋯ → Sandbox; its Ports), the Sandboxes screen and the create form |
 | `native/terminal.js` | the Terminals screen — the shells as a tabs bar (`model/terminals.js` `termsOf`, the web dock's model), each the app's `terminal` on the tile's relay with `tab=<name>` (a tab not shown keeps its shell; New shell, Close tab; Terminals (N) in the ⋯ menus) — a sign-in terminal, and a coding agent's sign-in: the notice, Sign in in the composer and ⋯, the Sign in screen |

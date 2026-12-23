@@ -1,0 +1,4 @@
+const NAME = 'x'
+export const meta = { name: NAME }
+return 1
+// fails: not a module

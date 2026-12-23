@@ -177,6 +177,9 @@ func gateLimit(cfg Config) int {
 	if wsMode() {
 		return wsResearchMax + 1
 	}
+	if tileMode() {
+		return tileModelCalls
+	}
 	n := cfg.maxActiveRuns()
 	if userMode() {
 		n = min(n, cfg.maxActiveRunsPerUser())

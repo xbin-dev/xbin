@@ -1,0 +1,10 @@
+export const meta = { name: 'syntax' }
+const { a: { b = 2, ...rest } = {}, ...others } = args
+let n = null
+n ??= rest?.c?.[0] ?? 7
+const byKey = Object.fromEntries(Object.entries(others).map(([k, v]) => [k.toUpperCase(), v]))
+const words = 'x-y-z'.replaceAll('-', ' ').split(' ').flatMap((w) => [w, w]).at(-1)
+label: for (const i of [1, 2, 3]) { for (const j of [1, 2]) { if (j === 2) continue label } }
+return { b, n, byKey, words, digits: /(\d+)/.exec('a12')[1], big: 1_000 }
+// args: {"a": {"c": [9]}, "z": 1}
+// result: {"b":2,"big":1000,"byKey":{"Z":1},"digits":"12","n":9,"words":"z"}

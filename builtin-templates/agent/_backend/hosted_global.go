@@ -188,6 +188,10 @@ func publishHostedEvent(tv *Agent, ev fwdEvent) bool {
 			return false
 		}
 		out.Data = e.linkView(l)
+	case evWorkflow: // its view as team has it (workflow_view.go)
+		if out = e.workflowEvent(ev.Root, ev.Run); out == nil {
+			return false
+		}
 	case evText, evThinking, evToolArgs, evDraftEnd: // a model call in flight: only its host has it
 		if !noteHostedDraft(e, ev) {
 			return false

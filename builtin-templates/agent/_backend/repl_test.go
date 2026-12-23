@@ -44,7 +44,7 @@ func (s *replSession) testRun(t *testing.T, code string) replResult {
 		t.Fatalf("acquire: %v", err)
 	}
 	defer s.release()
-	return s.exec(context.Background(), "t.js", code, s.timeout)
+	return s.exec(context.Background(), "t.js", code, s.budget())
 }
 
 // --- sandbox isolation ---------------------------------------------------
@@ -129,7 +129,7 @@ func TestReplFilesAreNotHostFiles(t *testing.T) {
 // interrupt flag set and kills the NEXT statement instead.
 func TestReplTimeoutThenReuse(t *testing.T) {
 	s, _ := newTestSession(t, 1)
-	s.timeout = 200 * time.Millisecond
+	s.timeout.Store(int64(200 * time.Millisecond))
 	start := time.Now()
 	r := s.testRun(t, `while (true) {}`)
 	if r.interrupt == nil {
@@ -146,7 +146,7 @@ func TestReplTimeoutThenReuse(t *testing.T) {
 
 func TestReplInterruptUncatchable(t *testing.T) {
 	s, _ := newTestSession(t, 1)
-	s.timeout = 200 * time.Millisecond
+	s.timeout.Store(int64(200 * time.Millisecond))
 	r := s.testRun(t, `try { while (true) {} } catch (e) { 'caught' }`)
 	if r.interrupt == nil {
 		t.Fatalf("JS must not be able to catch the watchdog interrupt; got value=%v err=%v", r.value, r.err)
@@ -186,7 +186,7 @@ func TestReplStringBombCapped(t *testing.T) {
 
 func TestReplOutputCapped(t *testing.T) {
 	s, _ := newTestSession(t, 1)
-	s.timeout = 3 * time.Second
+	s.timeout.Store(int64(3 * time.Second))
 	r := s.testRun(t, `for (var i = 0; i < 200000; i++) console.log('spam line ' + i); 'done'`)
 	if len(r.output) > replMaxOutBytes*2 {
 		t.Fatalf("output not capped: %d bytes", len(r.output))
@@ -212,12 +212,43 @@ func TestReplSerializedEvals(t *testing.T) {
 				return
 			}
 			defer s.release()
-			s.exec(context.Background(), "t.js", `n = n + 1`, s.timeout)
+			s.exec(context.Background(), "t.js", `n = n + 1`, s.budget())
 		}()
 	}
 	wg.Wait()
 	if got := s.testRun(t, `n`).value.ToInteger(); got != 6 {
 		t.Fatalf("6 concurrent increments should serialize to 6, got %d", got)
+	}
+}
+
+// Two js_eval calls in one step: each gets the session (and notes its use)
+// while the other's statement runs. Run with -race.
+func TestReplCallsSideBySide(t *testing.T) {
+	_, db := newTestSession(t, 1)
+	reg := newReplRegistry()
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s := reg.get(1, db, testIO(db), Config{})
+			if err := s.acquire(context.Background()); err != nil {
+				return
+			}
+			defer s.release()
+			if s.vm == nil {
+				if _, err := s.ensure(); err != nil {
+					t.Errorf("ensure: %v", err)
+					return
+				}
+			}
+			s.exec(context.Background(), "t.js", `n = (typeof n === 'number' ? n : 0) + 1`, s.budget())
+			reg.sweep()
+		}()
+	}
+	wg.Wait()
+	if got := reg.get(1, db, testIO(db), Config{}).testRun(t, `n`).value.ToInteger(); got != 8 {
+		t.Fatalf("8 calls beside each other counted to %d", got)
 	}
 }
 

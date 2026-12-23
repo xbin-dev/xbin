@@ -508,7 +508,9 @@ func (s *traceSource) runView(t *traceTraj, r *Run) map[string]any {
 				state = "delivered"
 			}
 			v["link"] = map[string]any{"mode": mode, "state": state, "label": label}
-			v["spawnedBy"] = call
+			if v["spawnedBy"] = call; call == "" {
+				v["spawnedBy"] = s.spawnCall(r) // a background start: the link answers no call
+			}
 		}
 	}
 	var n, first, last int64

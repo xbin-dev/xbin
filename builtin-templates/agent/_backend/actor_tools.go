@@ -145,6 +145,11 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 		case cfg.Analysis != nil && isSubagentTool(name): // an analyst starts no subagent of its own
 			e.settleResult(ts, calls[i], "error: "+name+" is not available to the analyst")
 			i++
+		case name == "finish" && structuredFinish(cfg, calls[i]): // its result has a form (answer_turn.go)
+			if e.finishAnswer(ts, calls[i], calls[i+1:]) {
+				return true
+			}
+			i = len(calls)
 		case isControlTool(name):
 			e.controlTool(ctx, ts, calls[i], calls[i+1:])
 			return true

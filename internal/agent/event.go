@@ -80,6 +80,9 @@ type Log struct {
 	hold    bool
 	durable uint64
 	kick    func()
+	// views is, by its call, the seq of each running workflow's newest view
+	// (flowview.go)
+	views map[string]uint64
 }
 
 // The ring's bounds (D130). An event costs its data and eventCost — the
@@ -124,12 +127,16 @@ func NewLog(maxCount, maxBytes int) *Log {
 // journal: an unwritten event stays in the ring instead.
 func (l *Log) Append(e Event) Event {
 	e.Wire = nil // where on the wire it came from is the driver's business, never the log's
+	flow, flowDone, isView := flowViewOf(e)
 	l.mu.Lock()
 	e.Seq = l.next
 	l.next++
 	e.TS = l.now().UnixMilli()
 	l.events = append(l.events, e)
 	l.bytes += len(e.Data) + eventCost
+	if isView {
+		l.keepView(flow, e.Seq, flowDone) // only a workflow's newest view stays whole
+	}
 	l.trimLocked()
 	ws, kick := l.waiters, l.kick
 	l.waiters = nil

@@ -11,6 +11,7 @@
 // a block their way, the transcript's end, the toolbar, the menu, the composer.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ui, ctx, fail, guard, push, clip, base, thumb, raw, IMAGE, draftKey, draftOf, setDraft, clearer } from './ui.js';
+import { markCrowd } from '../model/crowd.js';
 import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl } from './blocks.js'; // the rows both native views draw
 import { KEEP, winOf, more, anchors, scrolled, edge, pillOf, jump, chatDrawn } from './win.js'; // the window of rows it draws (D130)
 export { chatDrawn };
@@ -41,7 +42,7 @@ function builtInTpl(b, depth) {
     case 'think': return thinkTpl(b);
     case 'assistant': return assistantTpl(b, depth ? undefined : { why: true }); // (a subagent's message is its own run's)
     case 'draft': return draftTpl(b);
-    case 'tool': return toolTpl(b, depth, blockTpl);
+    case 'tool': return toolTpl(b, depth, blockTpl, { approval: approvalTpl });
     case 'agent': return agentTpl(b, depth, blockTpl, { approval: approvalTpl, open: openChild });
     case 'step': return stepTpl(b);
   }
@@ -51,13 +52,13 @@ function builtInTpl(b, depth) {
 // rowTpl: a transcript row, built again only when its block (the fold hands
 // back the same object until it changes) or its open state changed. A
 // subagent's card and a call with a harness subagent's blocks inside (their
-// own rows open and close inside them), a user's message (its files come and
+// own rows open and close inside them), a workflow's (its times move), a user's message (its files come and
 // go) and a row a seam draws (ext.block keeps its own memo) are built every time.
 const rowMemo = new WeakMap();
 function rowTpl(b) {
   const x = ctx.ext.block(b, 0);
   if (x) return x;
-  const stamp = b.k === 'think' ? isOpen(b.id, b.live) : (b.k === 'tool' && !b.kids) || b.k === 'notice' ? isOpen(b.id, false)
+  const stamp = b.k === 'think' ? isOpen(b.id, b.live) : (b.k === 'tool' && !b.kids && !b.workflow) || b.k === 'notice' ? isOpen(b.id, false)
     : b.k === 'assistant' || b.k === 'step' ? true : null;
   if (stamp == null) return builtInTpl(b, 0);
   const m = rowMemo.get(b);
@@ -210,7 +211,7 @@ export function chatScreen(v) {
         @scrolled=${anchors() ? nothing : scrolled} @edge=${anchors() ? edge : nothing}>
       ${hostedNoticeTpl(v)}
       ${s.olderHidden && !w.start && !s.hasOlder ? html`<notice tone="muted" text="earlier turns were compacted into the summary"/>` : nothing}
-      ${repeat(w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks, (b) => b.id, rowTpl)}
+      ${repeat(markCrowd(w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks), (b) => b.id, rowTpl)}
       ${tail || nothing}
       ${parked && ps.kind === 'approval' ? approvalTpl(ps.toolCalls, r.id, undefined, rules.grantAsk(r, app.me), ps.park) : nothing}
       ${parked && ps.kind !== 'approval' && r.result ? questionTpl(r) : nothing}

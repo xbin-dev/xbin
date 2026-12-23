@@ -271,7 +271,7 @@ func TestIconDocsNameNoPlate(t *testing.T) {
 
 // iconRule is the paragraph every place a coding agent learns how to build
 // a tile says, in the same words (D369; the owner: "very clear").
-const iconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). If your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first."
+const iconRule = "Every tile has an icon. A tile is not finished without icon.svg at its root. When the tile has none, start with it, before you build: start a sub-agent of your own in the background, which draws while you work — hand it the text of /docs/tile-icon-brief.md, the tile's title and one line on what the tile does. Then check its work with bx icon <tile> until it exits 0, and look at the picture it writes (look-16.png). Only when you have no tool that starts a sub-agent, say so and do the brief yourself as a separate, focused step, first. A sub-agent given another job leaves the icon alone."
 
 // plainWords is text as the rule is compared: no Markdown emphasis or code
 // marks, spaces collapsed.
@@ -303,7 +303,7 @@ func TestIconRuleEverywhere(t *testing.T) {
 		if !strings.Contains(plainWords(string(b)), rule) {
 			t.Errorf("%s doesn't say the icon rule in its words", f)
 		}
-		if strings.HasSuffix(f, "tile_prompt.go") && (!bytes.Contains(b, []byte("agent_spawn")) || !bytes.Contains(b, []byte("xbin_docs")) || !bytes.Contains(b, []byte("look-16.png with read"))) {
+		if strings.HasSuffix(f, "tile_prompt.go") && (!bytes.Contains(b, []byte("subagent_spawn with wait:false and the label \"icon\"")) || !bytes.Contains(b, []byte("xbin_docs")) || !bytes.Contains(b, []byte("look-16.png with read"))) {
 			t.Errorf("%s doesn't say how xbin Agent spawns the icon's sub-agent", f)
 		}
 		if f == "docs/tile-icons.md" {

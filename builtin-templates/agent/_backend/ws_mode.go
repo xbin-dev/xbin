@@ -86,7 +86,7 @@ var wsClasses = &classState{list: []agentClass{wsClass()}, def: classWorkspace, 
 // wsDeny are the core tools the workspace agent never has: it schedules
 // nothing and yields to no sandbox job. Its sub-agents look and never act
 // (ws_kids.go).
-var wsDeny = []string{"subagent_spawn_many", "yield", "schedule", "unschedule", "skill_manage", "attach_to_reply"}
+var wsDeny = []string{"workflow", "subagent_spawn_many", "yield", "schedule", "unschedule", "skill_manage", "attach_to_reply"}
 
 // wsMay is every route of a workspace agent, by its pattern as registered
 // — a closed list; wsRoutes' own are added as they register. Of the

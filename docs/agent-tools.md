@@ -313,6 +313,32 @@ The changing actions take `dry_run` and `wait_seconds`.
 entries (log), more, impact, diff:{from, to, files:[{path, status, added,
 removed, binary}], truncated}, jobStatus}`.
 
+## xbin Agent's own sub-agents, forks and workflows
+
+These aren't the door's tools: xbin Agent brings them itself, always
+(D409–D411), and no switch is needed. They work in the session's own
+process and sandbox, on the same files, on the same model:
+
+| Tool | Does |
+|---|---|
+| `subagent_spawn` | a **sub-agent**: starts blank, on a task that says everything — in the background with `wait: false`, its answer then comes as a message. With `fork: true` a **fork**: it starts with the whole conversation (D410) |
+| `subagent_wait`, `subagent_status`, `subagent_result`, `subagent_message`, `subagent_cancel` | wait for some, look in, read an answer whole, write to one (a finished one works again), stop some |
+| `workflow` | a **workflow**: a script that starts many of either and combines their answers (D411) — while its person has it on ([harnesses.md](/docs/harnesses.md)) |
+
+Only the conversation starts them, not one another: at most 500 in a
+session's life, 8 model calls at once in all. What one does shows under the
+call that started it, with its steps and tokens, in the tile window and in
+the app; a workflow is one card. **A turn lasts until they are done** — the
+person can write meanwhile — so Stop stops them all, and the tile's reloads
+and builds wait for them (D344). In "Ask before changes" each asks for its
+own changes, and the request says whose it is.
+
+They share the files. A sub-agent's `write` over a file another of them
+changed since it last read it is refused, saying who changed it; an `edit`
+is made against the file as it is. What a command changed can't be told
+apart, so xbin Agent is told never to give two of them one file. Commands a
+sub-agent leaves running are stopped when it ends, which its answer says.
+
 ## Sub-agents: agent_spawn, agent_message, agent_status, agent_cancel
 
 xbin Agent can start other coding agents — Claude Code, Codex, Gemini

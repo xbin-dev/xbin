@@ -148,7 +148,7 @@ func (ag *Agent) replExecLogged(ctx context.Context, s *replSession, run *Run,
 	s.nowFn = func() time.Time { return time.UnixMilli(created) }
 	defer func() { s.nowFn = prevNow }()
 
-	r := s.exec(ctx, name, code, s.timeout)
+	r := s.exec(ctx, name, code, s.budget())
 	s.stmt++
 
 	// Top-level await is something models write by reflex; goja rejects it
@@ -156,7 +156,7 @@ func (ag *Agent) replExecLogged(ctx context.Context, s *replSession, run *Run,
 	// replay reproduces exactly what ran.
 	if r.err != nil && isAwaitSyntaxError(r.err) && kind == "eval" {
 		wrapped := "(async () => {\n" + code + "\n})()"
-		r2 := s.exec(ctx, name, wrapped, s.timeout)
+		r2 := s.exec(ctx, name, wrapped, s.budget())
 		if r2.err == nil {
 			ag.db.replFinish(run.ID, seq, replOK, r2.ms)
 			_, _ = ag.db.q.Exec(`UPDATE repl_log SET code=? WHERE run_id=? AND seq=?`, wrapped, run.ID, seq)

@@ -660,3 +660,23 @@ func TestSubagentExactlyOnce(t *testing.T) {
 		t.Fatalf("by the tool %v, and %d message(s)", byTool, n)
 	}
 }
+
+// covers D409 — a sub-agent session is drawn as the door's agent_spawn call
+// that started it, never as one of xbin Agent's own subagent_spawn calls,
+// which stay open for as long as their sub-agents work.
+func TestSubagentCallIsTheDoors(t *testing.T) {
+	s := &Session{agent: &agentState{log: agent.NewLog(0, 0)}}
+	m := &Manager{}
+	call := func(id, name, title, task string) {
+		s.agent.log.Append(agent.New(agent.EvToolCall, map[string]any{"id": id, "name": name, "title": title, "status": "in_progress", "rawInput": map[string]any{"task": task}}))
+	}
+	call("own", "subagent_spawn", "Sub-agent: icon", "draw it")
+	if got := m.subToolCall(s, "draw it"); got != "" {
+		t.Fatalf("its own sub-agent's card taken: %q", got)
+	}
+	call("door", "mcp:xbin:agent_spawn", "xbin: agent_spawn", "something else")
+	call("own2", "subagent_spawn", "Sub-agent: tests", "draw it")
+	if got := m.subToolCall(s, "draw it"); got != "door" {
+		t.Fatalf("the door's call: %q", got)
+	}
+}

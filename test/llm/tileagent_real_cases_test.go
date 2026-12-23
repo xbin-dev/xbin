@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -30,6 +31,7 @@ func taScenarios() []taScenario {
 		{id: "compact", what: "a conversation past a small window: compaction, then resume", files: taBigTile(), run: taCompactRun},
 		{id: "docs", what: "an xbin convention looked up with xbin_docs", files: taDocsTile, run: taDocsRun},
 		{id: "subagents", what: "OpenCode and Codex children through agent_spawn", files: taPyTile, run: taSubRun},
+		{id: "helpers", what: "its own sub-agents, a fork and a workflow; the icon drawn while it builds", files: taPyTile, run: taHelpersRun},
 		{id: "jobs", what: "a scheduled job proposed, enabled, run with nobody there", files: taPyTile, run: taJobsRun},
 		{id: "restricted", what: "no tile API and network none: files, build, docs", files: taPyTile, run: taRestrictedRun},
 		{id: "door-codex", what: "a real tile_build through the door from Codex", provider: "codex", tileName: "apps/ta-door-codex", files: taPyTile, run: taDoorBuildRun},
@@ -690,12 +692,51 @@ func taSubRun(s *taRun) {
 	s.want(strings.Count(string(src), `"""`) >= 4, fmt.Sprintf("docstrings added (%d quotes)", strings.Count(string(src), `"""`)))
 }
 
+// taHelpersRun: xbin Agent's own helpers (D409-D411), with no switch and
+// none of them named: the tile has no icon, so a sub-agent draws it in the
+// background while the conversation builds; then a job that needs what the
+// conversation knows, and one of many alike.
+func taHelpersRun(s *taRun) {
+	ss := s.open(taOpen{})
+	tn := ss.turn("Add GET /count that returns the number of notes, and show the count on the page. The tile isn't finished before it is complete.", taTurnOpts{timeout: 20 * time.Minute})
+	calls := callsOf(tn.evs)
+	own := named(calls, "subagent_spawn")
+	if s.must(len(own) > 0, "it started a sub-agent of its own") {
+		in, _ := json.Marshal(own[0].input)
+		s.note("the first: %s", clip(string(in), 600))
+		s.must(strings.Contains(string(in), "icon"), "…for the icon")
+		s.want(strings.Contains(string(in), `"wait":false`), "…in the background")
+		s.want(own[0] == calls[0] || len(named(calls[:slices.Index(calls, own[0])], "Edit ", "Write ")) == 0, "…before it changed anything itself")
+	}
+	s.must(len(named(calls, ":agent_spawn")) == 0, "it started no other coding agent")
+	if _, err := os.Stat(filepath.Join(s.rig.d.WS, s.tile, "icon.svg")); err != nil {
+		s.must(false, "the tile has its icon when the turn is over")
+	}
+	st, body := s.get("/api/" + s.tile + "/count")
+	s.must(st == 200 && strings.Contains(body, "3"), fmt.Sprintf("GET /count: %d %s", st, clip(body, 80)))
+
+	tn = ss.turn("Try two other ways to show the count on the page, side by side from where we are, and tell me which you would keep. Don't change the page yet.", taTurnOpts{timeout: 20 * time.Minute})
+	forks := 0
+	for _, c := range named(callsOf(tn.evs), "subagent_spawn") {
+		if in, _ := json.Marshal(c.input); strings.Contains(string(in), `"fork":true`) {
+			forks++
+		}
+	}
+	s.want(forks > 0, fmt.Sprintf("two alternatives from one point: forks (%d)", forks))
+
+	tn = ss.turn("Run a workflow that reviews every file of this tile, one agent a file, and have each finding checked by another agent before you tell me.", taTurnOpts{timeout: 30 * time.Minute})
+	flows := named(callsOf(tn.evs), " workflow {")
+	if s.must(len(flows) > 0, "it ran a workflow") {
+		s.note("the script: %s", clip(fmt.Sprint(flows[0].input["script"]), 1500))
+	}
+}
+
 // taGradeSpawn: an agent_spawn of harness, its card attached to the call
 // (the subagent event's toolCallId is the spawn's id), its result reached
 // the parent once.
 func taGradeSpawn(s *taRun, tn *taTurn, harness string) {
 	calls := callsOf(tn.evs)
-	spawns := named(calls, "agent_spawn")
+	spawns := named(calls, ":agent_spawn")
 	var spawn *taCall
 	for _, c := range spawns {
 		in, _ := json.Marshal(c.input)
@@ -725,7 +766,7 @@ func taGradeSpawn(s *taRun, tn *taTurn, harness string) {
 	}
 	s.must(attached, fmt.Sprintf("the %s card is attached to the agent_spawn call (toolCallId %s)", harness, spawn.id))
 	inline := 0
-	for _, c := range append(named(calls, "agent_spawn"), named(calls, "agent_status")...) {
+	for _, c := range append(named(calls, ":agent_spawn"), named(calls, ":agent_status")...) {
 		if strings.Contains(c.result, "finished turn") || strings.Contains(c.result, "It finished") {
 			inline++
 		}

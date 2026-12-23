@@ -291,6 +291,10 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 404, "no such run")
 		return
 	}
+	if run.Engine == engineWorkflow { // a script reads no messages (workflow_pass.go)
+		xbin.WriteError(w, http.StatusConflict, "a workflow runs its script and takes no messages: write to the conversation it belongs to")
+		return
+	}
 	// Check attachments BEFORE writing anything, so a bad path fails the
 	// request instead of leaving half a message behind.
 	if _, err := agent.checkAttachments(id, body.Files); err != nil {
@@ -445,7 +449,7 @@ func handleInterrupt(w http.ResponseWriter, r *http.Request) {
 				return err
 			}
 		}
-		stopped = agent.cancelBelow(t, id, "parent interrupted by the owner")
+		stopped = agent.cancelBelow(t, id, stoppedWithParent)
 		if agent.eng != nil {
 			agent.eng.emitInbox(t, rootOf(run), id)
 		}
@@ -619,12 +623,33 @@ func (ag *Agent) cancelRuns(t *DB, id int64, subtree bool, reason string) []int6
 	return stopped
 }
 
+// disown: run ended, or a person stopped it, and the sub-agents it has
+// working in the background are cancelled with it. A background result
+// wakes the run it is for, which would begin a turn of its own to read
+// "cancelled", right after it finished or was stopped: it is told with its
+// next message instead. (A workflow says so itself.)
+func (d *DB) disown(run int64, reason string) {
+	var told []string
+	for _, l := range d.queryLinks(`WHERE parent_id=? AND mode='bg' AND state='running' AND delivered=0
+		AND child_id NOT IN (SELECT id FROM runs WHERE engine=?) ORDER BY id`, run, engineWorkflow) {
+		if _, err := d.q.Exec(`UPDATE links SET delivered=1 WHERE id=?`, l.ID); err != nil {
+			continue
+		}
+		l.State, l.Result = linkCanceled, reason
+		told = append(told, formatLinkResult(d, l, 512))
+	}
+	if len(told) > 0 {
+		_ = d.addHarnessNote(run, inboxBody{Text: "[stopped with your turn]\n" + strings.Join(told, "\n"), Source: "parent"})
+	}
+}
+
 // cancelBelow cancels a run's live descendants (not the run itself).
 func (ag *Agent) cancelBelow(t *DB, id int64, reason string) int {
 	kids, err := t.descendants(id)
 	if err != nil {
 		return 0
 	}
+	t.disown(id, reason)
 	n := 0
 	for _, k := range kids {
 		n += len(ag.cancelRuns(t, k, false, reason))

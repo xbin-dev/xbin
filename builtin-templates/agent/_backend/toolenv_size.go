@@ -34,7 +34,7 @@ const (
 	tileResultSlack = 8 // lines a tool's own footer and markers may add to its 2,000 (read's "[… offset=2001]")
 
 	spillDir  = "tool-output"
-	spillKeep = 64 // cut results kept per session, the newest
+	spillKeep = 256 // cut results kept per session, the newest: its sub-agents' too
 )
 
 // readBudgetNow is what one read returns at most.

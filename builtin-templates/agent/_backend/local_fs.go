@@ -145,7 +145,13 @@ func (e *localEnv) ReadFile(_ context.Context, _, path string, offset, length, m
 // between the edit's read and its write.
 var localBeforeWrite func(path string)
 
-func (e *localEnv) WriteFile(_ context.Context, _, path string, body io.Reader, w sbxWrite) (*sbxStat, error) {
+// localWrote, when set, is told what a write replaced and with what, each
+// text read under the lock the file was replaced under (tile mode: a card's
+// diff is its own call's, whoever else writes: tile_kids_files.go). Not for
+// a file a diff can't show.
+var localWrote func(ctx context.Context, path string, c tileChange)
+
+func (e *localEnv) WriteFile(ctx context.Context, _, path string, body io.Reader, w sbxWrite) (*sbxStat, error) {
 	mode := fs.FileMode(0o644)
 	if w.Mode != "" {
 		v, err := strconv.ParseUint(w.Mode, 8, 32)
@@ -213,6 +219,10 @@ func (e *localEnv) WriteFile(_ context.Context, _, path string, body io.Reader, 
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return nil, localFileErr(path, err)
 	}
+	var was tileChange
+	if localWrote != nil {
+		was.old, was.had = textOf(path, cur)
+	}
 	if err := os.Rename(tmp.Name(), path); err != nil {
 		return nil, localFileErr(path, err)
 	}
@@ -220,6 +230,11 @@ func (e *localEnv) WriteFile(_ context.Context, _, path string, body io.Reader, 
 	fi, err := os.Lstat(path)
 	if err != nil {
 		return nil, localFileErr(path, err)
+	}
+	if localWrote != nil {
+		was.now, was.text = textOf(path, fi)
+		was.text = was.text && (was.had || cur == nil)
+		localWrote(ctx, path, was)
 	}
 	return localStatOf(path, fi), nil
 }

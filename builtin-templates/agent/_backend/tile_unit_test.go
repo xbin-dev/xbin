@@ -176,7 +176,7 @@ func TestTileToolShapes(t *testing.T) {
 	ss.tr.s = ss
 	ss.db = newTestDB(t)
 	args := map[string]any{"path": "a.go", "old_string": "return 1", "new_string": "return 2", "summary": "Return two"}
-	f := ss.tr.toolCallFields("c1", "edit", args, true)
+	f := ss.tr.toolCallFields(0, "c1", "edit", args, true)
 	if f["kind"] != "edit" || f["title"] != "Edit a.go" || f["rawInput"].(map[string]any)["description"] != "Return two" {
 		t.Fatalf("fields %v", f)
 	}
@@ -187,7 +187,7 @@ func TestTileToolShapes(t *testing.T) {
 	if d["type"] != "diff" || d["oldText"] != "package a\n\nfunc A() int { return 1 }\n" || d["newText"] != "package a\n\nfunc A() int { return 2 }\n" {
 		t.Fatalf("an edit's diff %v", d)
 	}
-	f = ss.tr.toolCallFields("c2", "write", map[string]any{"path": "new.txt", "content": "hi"}, true)
+	f = ss.tr.toolCallFields(0, "c2", "write", map[string]any{"path": "new.txt", "content": "hi"}, true)
 	if d := f["content"].([]any)[0].(map[string]any); d["oldText"] != nil || d["newText"] != "hi" {
 		t.Fatalf("a new file's diff %v", d)
 	}

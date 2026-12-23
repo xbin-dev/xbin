@@ -11,7 +11,9 @@
 // every process but one.
 //
 // A prompt is a message queued in the run's inbox; its ACP turn lasts
-// until the run rests (idle, done, error, cancelled) with nothing queued.
+// until the run rests (idle, done, error, cancelled) with nothing queued
+// and nothing works below it (tile_turn.go; the sub-agents' side of the
+// protocol is tile_kids.go, and of the files tile_kids_files.go).
 // Meanwhile a park for the person is answered through the client: an
 // approval in "Ask before changes" by session/request_permission, a
 // question (ask_user) by elicitation/create (tile_perm.go). A cancel is
@@ -95,15 +97,18 @@ type tileSession struct {
 	mu        sync.Mutex
 	turnOpen  bool
 	cancelled bool
-	stopped   bool               // the person stopped the last turn: the next prompt says so (tileStoppedNote)
-	cancelCh  chan struct{}      // closed by cancel() (one per turn)
-	waiting   map[*tileCall]bool // requests waiting on the person
-	rules     map[string]bool    // allowed for this session (tile_perm.go)
+	stopNote  string              // the last turn was stopped: what the next prompt says of it (tileStoppedNote)
+	cancelCh  chan struct{}       // closed by cancel() (one per turn)
+	waiting   map[*tileCall]int64 // requests waiting on the person, and the run each is for
+	rules     map[string]bool     // allowed for this session (tile_perm.go)
 	models    []tileModel
 	closed    bool
 	// the system prompt as rendered for this process (tileSystemPrompt) and
 	// the MCP servers' section it carries now (refreshMCP)
 	basePrompt, mcpBlock string
+
+	files tileFiles      // who read and changed which file (tile_kids_files.go)
+	tidy  sync.WaitGroup // commands of an ended sub-agent being stopped
 }
 
 func newTileSessionID() string {
@@ -139,7 +144,7 @@ func (s *tileServer) sessionNew(ctx context.Context, params json.RawMessage) (an
 	}
 	ss.models = models
 	ss.basePrompt = tileSystemPrompt(s.env, cwd)
-	cfg := tileConfig(ss.basePrompt, def)
+	cfg := tileConfig(s.env, ss.basePrompt, def)
 	run, err := ss.ag.startRunOpts(runOpts{Title: "New session", Hold: true, Cfg: cfg,
 		Stamp: runStamp{Visibility: visPrivate, TeamRole: roleViewer, Origin: originTile, TitleSrc: "clip"}})
 	if err == nil {
@@ -261,7 +266,7 @@ func (s *tileServer) open(id, cwd string, fresh bool) (*tileSession, error) {
 		blobs: tileBlobs{dir: tileSessionDir(dir, id)}, blobCache: newBlobCache(8 << 20), noGateway: true}
 	eng := newEngine(db, ag, newTileLLM(), "") // the lock above is its lock
 	ss := &tileSession{srv: s, id: id, cwd: cwd, lock: lock, db: db, ag: ag, eng: eng,
-		kick: make(chan struct{}, 1), waiting: map[*tileCall]bool{}, rules: map[string]bool{}}
+		kick: make(chan struct{}, 1), waiting: map[*tileCall]int64{}, rules: map[string]bool{}}
 	ss.tr.s = ss
 	ss.mode.Store(tileModeAuto)
 	eng.base = context.WithValue(eng.base, tileSessKey{}, ss)
@@ -273,8 +278,9 @@ func (s *tileServer) open(id, cwd string, fresh bool) (*tileSession, error) {
 }
 
 // reopen readies a session another process left: its conversation at
-// rest (a turn that process was in the middle of is cancelled, and what
-// waited in its inbox dropped — nobody's prompt is open for it), its
+// rest, with everything below it (a turn that process was in the middle of
+// is cancelled, and what waited in an inbox dropped — nobody's prompt is
+// open for it, so nothing goes on before the next one), its
 // config renewed for this process (the prompt for this environment, this
 // build's profile, the client's MCP servers), its mode and session rules.
 func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) error {
@@ -290,10 +296,16 @@ func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) er
 	if _, err := ss.db.q.Exec(`DELETE FROM inbox WHERE run_id=? AND delivered_at=0 AND kind IN ('user','wake','watch','compact','approve','interrupt')`, root); err != nil {
 		return err
 	}
+	const ended = "the agent's process ended before this turn finished"
 	if active(run.Status) {
-		if _, _, err := ss.db.enqueue(root, inboxCancel, inboxBody{Reason: "the agent's process ended before this turn finished"}, ""); err != nil {
+		if _, _, err := ss.db.enqueue(root, inboxCancel, inboxBody{Reason: ended}, ""); err != nil {
 			return err
 		}
+	}
+	ss.stopNote = ss.db.getSetting(setTileStopped)
+	if words := ss.stopBelowFor(ended); words != "" {
+		ss.stopNote = fmt.Sprintf(tileEndedNote, words)
+		_ = ss.db.putSetting(setTileStopped, ss.stopNote)
 	}
 	cfg, err := ss.db.runConfig(root)
 	if err != nil {
@@ -301,7 +313,7 @@ func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) er
 	}
 	model := cfg.Pick
 	ss.basePrompt = tileSystemPrompt(env, cwd)
-	cfg = tileConfig(ss.basePrompt, model)
+	cfg = tileConfig(env, ss.basePrompt, model)
 	if old, _ := ss.db.runConfig(root); old.Effort != "" {
 		cfg.Effort = old.Effort
 	}
@@ -315,25 +327,6 @@ func (ss *tileSession) reopen(env tileEnv, cwd string, mcp []json.RawMessage) er
 	ss.loadRules()
 	ss.mcpServers(mcp)
 	return nil
-}
-
-// settle waits (at most d) until the conversation rests — the cancel of
-// a turn left behind applied — before a replay reads it.
-func (ss *tileSession) settle(ctx context.Context, d time.Duration) {
-	deadline := time.NewTimer(d)
-	defer deadline.Stop()
-	for {
-		if run, err := ss.db.getRun(ss.root); err != nil || (resting(run.Status) && !ss.queued()) {
-			return
-		}
-		select {
-		case <-ss.kick:
-		case <-deadline.C:
-			return
-		case <-ctx.Done():
-			return
-		}
-	}
 }
 
 // close stops the session's engine and lets go of its database.
@@ -370,13 +363,6 @@ func (ss *tileSession) kickTurn() {
 	}
 }
 
-// queued: a message waits in the run's inbox for the engine.
-func (ss *tileSession) queued() bool {
-	var n int
-	_ = ss.db.q.QueryRow(`SELECT count(*) FROM inbox WHERE run_id=? AND delivered_at=0 AND kind='user'`, ss.root).Scan(&n)
-	return n > 0
-}
-
 func (ss *tileSession) prompt(ctx context.Context, params json.RawMessage) (any, *acp.Error) {
 	var p struct {
 		Prompt []acp.ContentBlock `json:"prompt"`
@@ -401,9 +387,7 @@ func (ss *tileSession) prompt(ctx context.Context, params json.RawMessage) (any,
 	ss.cancelCh = make(chan struct{})
 	cancelCh := ss.cancelCh
 	body := inboxBody{Text: text, Files: files, Source: "human"}
-	if ss.stopped {
-		body.Stopped, ss.stopped = tileStoppedNote, false
-	}
+	body.Stopped = ss.takeStopNote()
 	ss.mu.Unlock()
 	ss.firstTitle(text)
 	ss.refreshMCP(ctx)
@@ -456,171 +440,11 @@ func (ss *tileSession) firstTitle(text string) {
 	}
 }
 
-// runTurn follows the run until its turn is over, answering what it parks
-// on for the person; the ACP stop reason.
-func (ss *tileSession) runTurn(ctx context.Context, cancelCh chan struct{}) string {
-	tctx, tcancel := context.WithCancel(ctx)
-	defer tcancel()
-	go func() {
-		select {
-		case <-cancelCh:
-			tcancel()
-		case <-tctx.Done():
-		}
-	}()
-	asked := ""
-	for {
-		select {
-		case <-ss.kick:
-		case <-ctx.Done():
-			ss.endTurn()
-			return "cancelled"
-		}
-		// The inbox before the run: the engine writes a turn's start (running)
-		// before it delivers the message that woke it, so with the message
-		// found delivered here the run read next is that turn's or later. Read
-		// the other way round, the run could be resting from before the turn
-		// while its message was delivered in between: the prompt ended at once,
-		// its turn running on with no prompt open.
-		waiting := ss.queued()
-		run, err := ss.db.getRun(ss.root)
-		if err != nil {
-			ss.endTurn()
-			return "end_turn"
-		}
-		if tileTurnRead != nil {
-			tileTurnRead(ss, run, waiting)
-		}
-		switch {
-		case resting(run.Status):
-			// read maybe between the commit that put it to rest and that
-			// commit's hooks: the turn's last words (its error, the cap's
-			// note) go out in those — before the prompt's answer, not after
-			ss.db.statusSettled(ss.root)
-			ss.mu.Lock()
-			if waiting || ss.queued() {
-				ss.mu.Unlock()
-				continue // its message still to be delivered, or a steer that came as the turn ended: the engine answers it now
-			}
-			ss.turnOpen = false
-			cancelled := ss.cancelled
-			ss.mu.Unlock()
-			if cancelled {
-				return "cancelled"
-			}
-			return ss.stopReason(run)
-		case run.Status == statusWaiting && tctx.Err() == nil:
-			p := parsePending(run.Pending)
-			switch {
-			case p.Kind == "approval" && p.Grant == "":
-				if key := "p:" + p.Park; key != asked {
-					asked = key
-					ss.askPermissions(tctx, run, p)
-				}
-			case p.Kind == "approval": // a grant only a conversation's owner allows: none here — refused, never waited on
-				if key := "g:" + p.Park; key != asked {
-					asked = key
-					_, _, _ = ss.ag.queue(ss.root, inboxApprove, inboxBody{Approve: false, Park: p.Park}, "")
-				}
-			case p.Kind == "":
-				call := ss.askCall()
-				if key := "q:" + call.ID; key != asked {
-					asked = key
-					if !ss.askQuestion(tctx, run, call, cancelCh) {
-						ss.endTurn()
-						return "end_turn" // declined: the run waits for their next message, which answers it
-					}
-				}
-			}
-		}
-	}
-}
-
-func (ss *tileSession) endTurn() {
-	ss.mu.Lock()
-	ss.turnOpen = false
-	ss.mu.Unlock()
-}
-
-// stopReason is the ACP stop reason of a turn that ended on its own.
-func (ss *tileSession) stopReason(run *Run) string {
-	if run.Status == statusIdle {
-		if cfg, err := ss.db.runConfig(run.ID); err == nil && run.TurnSteps >= cfg.maxTurnSteps() {
-			return "max_turn_requests"
-		}
-	}
-	if run.Status == statusError {
-		return "end_turn" // said in words (tile_updates.go): the session goes on
-	}
-	var meta string
-	_ = ss.db.q.QueryRow(`SELECT meta FROM messages WHERE run_id=? AND role='assistant' ORDER BY seq DESC, id DESC LIMIT 1`, run.ID).Scan(&meta)
-	var m msgMeta
-	if json.Unmarshal([]byte(meta), &m) == nil {
-		switch m.Finish {
-		case "content_filter":
-			return "refusal"
-		case "length":
-			return "max_tokens"
-		}
-	}
-	return "end_turn"
-}
-
-// cancel is session/cancel: the turn's queued steers are dropped, the
-// requests waiting on the person withdrawn, and the engine interrupted —
-// the run rests, every tool still running answered "interrupted".
-func (ss *tileSession) cancel() {
-	ss.mu.Lock()
-	if !ss.turnOpen || ss.cancelled {
-		ss.mu.Unlock()
-		return
-	}
-	ss.cancelled, ss.stopped = true, true
-	close(ss.cancelCh)
-	asks := ss.pendingAsks()
-	ss.mu.Unlock()
-	for _, c := range asks {
-		c.withdraw()
-	}
-	_, _ = ss.db.q.Exec(`DELETE FROM inbox WHERE run_id=? AND kind='user' AND delivered_at=0`, ss.root)
-	if _, _, err := ss.ag.queue(ss.root, inboxInterrupt, inboxBody{}, ""); err != nil {
-		log.Printf("xbin agent: cancel: %v", err)
-	}
-	ss.eng.Signal(ss.root, errInterrupt)
-	ss.kickTurn()
-}
-
-// tileStoppedNote is what the model reads before the person's next message
-// once they stopped a turn: the stopped work isn't theirs to carry on with
-// (a real model, told nothing, finished the cancelled task in the next turn —
-// it waited two minutes on a job the cancelled turn had started), and jobs
-// started in the background outlive the turn.
-const tileStoppedNote = "[xbin: the person stopped your previous turn before it finished. Don't carry on with what it was doing unless this message asks for it again. Commands you started in the background are still running: jobs lists them, bash_kill stops one.]"
-
-// tileStoppedLine is a user message's stopped note ("" none).
-func tileStoppedLine(m *Message) string {
-	if m == nil || m.Role != "user" || len(m.Meta) == 0 || !strings.Contains(string(m.Meta), `"stopped"`) {
-		return ""
-	}
-	var meta msgMeta
-	if json.Unmarshal(m.Meta, &meta) != nil {
-		return ""
-	}
-	return meta.Stopped
-}
-
-func (ss *tileSession) pendingAsks() []*tileCall {
-	out := make([]*tileCall, 0, len(ss.waiting))
-	for c := range ss.waiting {
-		out = append(out, c)
-	}
-	return out
-}
-
 // steer is _session/steering: a message for the running turn, queued for
 // its next step boundary. With no turn running it is handed back
 // (promptRequired: the client sends it as the next prompt). A question or
-// permission request still open is withdrawn: the message answers it.
+// permission request of the conversation's still open is withdrawn: the
+// message answers it. A sub-agent's stays: the message isn't for it.
 func (ss *tileSession) steer(params json.RawMessage) (any, *acp.Error) {
 	var p acp.SteerParams
 	if err := json.Unmarshal(params, &p); err != nil {
@@ -638,8 +462,10 @@ func (ss *tileSession) steer(params json.RawMessage) (any, *acp.Error) {
 	if _, _, err := ss.ag.queue(ss.root, inboxUser, inboxBody{Text: text, Files: files, Source: "human"}, ""); err != nil {
 		return nil, &acp.Error{Code: acp.CodeInternal, Message: "queueing the message: " + err.Error()}
 	}
-	for _, c := range ss.pendingAsks() {
-		c.withdraw()
+	for c, run := range ss.waiting {
+		if run == ss.root {
+			c.withdraw()
+		}
 	}
 	return map[string]any{"outcome": acp.SteerInjected}, nil
 }

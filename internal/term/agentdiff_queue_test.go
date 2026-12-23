@@ -263,3 +263,67 @@ func TestSnapperQueueBounds(t *testing.T) {
 		t.Fatalf("past queueMax: off %v, %d marks left, %d queued", off, pend, r.s.queued())
 	}
 }
+
+// covers D409 — sub-agents at work at once: a command that ran while
+// another thread's did reports no changes (they could be either's), nor
+// does the card of one that ended while another worked; a command that ran
+// alone reports its own, and the turn's summary has everything.
+func TestAgentDiffSharedCallsClaimNothing(t *testing.T) {
+	r := newQueueRig(t)
+	r.s.enqueue(diffJob{what: "base"})
+	r.drain()
+	step := func(id string, d map[string]any, files ...string) {
+		for _, f := range files {
+			r.write(f)
+		}
+		typ := agent.EvToolUpdate
+		if d["kind"] != nil {
+			typ = agent.EvToolCall
+		}
+		d["id"] = id
+		e := ev(typ, d)
+		r.s.expect(e)
+		r.s.observe(e)
+		r.drain()
+	}
+	run := func(id, parent string) {
+		step(id, map[string]any{"kind": "execute", "status": "in_progress", "parent": parent})
+	}
+	done := func(id string, files ...string) { step(id, map[string]any{"status": "completed"}, files...) }
+	card := func(id string) {
+		step(id, map[string]any{"kind": "other", "status": "in_progress", "subagent": true})
+	}
+	card("A")
+	card("B")
+	run("a1", "A")
+	done("a1", "alone.txt") // only A works: its own
+	run("a2", "A")
+	run("b1", "B")
+	done("a2", "a2.txt", "maybe-b.txt")
+	done("b1", "b1.txt")
+	done("A", "b-between.txt")
+	run("own", "")
+	done("own", "own.txt") // B's card is open, but nothing of B runs
+	run("b2", "B")
+	done("b2", "b2.txt")
+	done("B")
+	r.s.observe(ev(agent.EvTurnEnd, map[string]any{"turn": 1}))
+	r.drain()
+	var got []string
+	for _, d := range r.got {
+		var files []string
+		for _, c := range d["changes"].([]any) {
+			files = append(files, c.(map[string]any)["path"].(string))
+		}
+		sort.Strings(files)
+		who := "turn"
+		if id, ok := d["toolCallId"].(string); ok {
+			who = id
+		}
+		got = append(got, who+": "+strings.Join(files, " "))
+	}
+	want := []string{"a1: alone.txt", "own: own.txt", "b2: b2.txt", "turn: a2.txt alone.txt b-between.txt b1.txt b2.txt maybe-b.txt own.txt"}
+	if fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Fatalf("reported\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

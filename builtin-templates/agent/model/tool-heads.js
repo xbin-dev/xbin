@@ -19,7 +19,7 @@ const FAMILY = {
   threads_list: 'thread', thread_inspect: 'thread',
   subagent_spawn: 'agent', spawn_subagent: 'agent', workflow_spawn: 'agent', subagent_wait: 'agent',
   subagent_status: 'agent', workflow_status: 'agent', subagent_result: 'agent', workflow_result: 'agent',
-  subagent_message: 'agent', subagent_cancel: 'agent', workflow_cancel: 'agent',
+  subagent_message: 'agent', subagent_cancel: 'agent', workflow_cancel: 'agent', workflow: 'agent', research: 'agent',
   finish: 'done', ask_user: 'ask', state_changed: 'note', notify_user: 'notify',
   // the coding sandbox (D115): commands, its files, moving files in and out
   bash: 'box', bash_output: 'box', bash_kill: 'box', jobs: 'box', read: 'box', write: 'box', edit: 'box', ls: 'box', glob: 'box', grep: 'box',
@@ -40,8 +40,20 @@ export function family(name) {
   return FAMILY[name] || 'other';
 }
 
-const SPAWN = new Set(['subagent_spawn', 'spawn_subagent', 'workflow_spawn']);
+// (`workflow_spawn` is an old name of subagent_spawn, not a workflow's; research starts one reader: a workspace
+// agent's, a project coordinator's)
+const SPAWN = new Set(['subagent_spawn', 'spawn_subagent', 'workflow_spawn', 'research']);
 export const isSpawn = (name) => SPAWN.has(name);
+
+/** isFlow(name): the call starts a workflow — a script that runs many agents (D411). */
+export const isFlow = (name) => name === 'workflow';
+
+// scriptName: the name in a script's `export const meta = {name: '…'}`, '' when it has none yet (it is still being written)
+function scriptName(script) {
+  const s = String(script || ''), at = s.search(/\bmeta\s*=\s*\{/);
+  const m = at < 0 ? null : /\bname\s*:\s*(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/.exec(s.slice(at, at + 4000));
+  return m ? m[2].replace(/\\(.)/g, '$1').trim() : '';
+}
 
 // parseArgs reads a call's JSON arguments; a stream in flight hands us a
 // PREFIX of the JSON, so a failed parse falls back to picking out the string
@@ -106,6 +118,7 @@ function reading(name, a) {
     case 'notify_user': return `Notify${a.level && a.level !== 'normal' ? ` (${a.level})` : ''}: ${one(a.title, 80)}`;
     case 'subagent_spawn': case 'spawn_subagent': case 'workflow_spawn':
       return one(a.label || a.task, 80) || 'Start a subagent';
+    case 'workflow': return [a.resume ? 'Resume workflow' : 'Run workflow', scriptName(a.script) || a.path || (a.resume ? '#' + String(a.resume).replace(/^#/, '') : '')].filter(Boolean).join(' ');
     case 'subagent_wait': return `Wait for ${ids(a.ids)}${a.mode === 'any' ? ' (first)' : ''}`;
     case 'subagent_status': case 'workflow_status': return a.ids ? `Check on ${ids(a.ids)}` : 'Check on subagents';
     case 'subagent_result': case 'workflow_result': return `Read #${a.id ?? '?'}'s answer`;

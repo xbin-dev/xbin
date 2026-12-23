@@ -126,9 +126,22 @@ step — and its **saved sign-ins**: Make default, Rename, Remove, Add a
 sign-in ([agent-signins.md](agent-signins.md)). The coding agents the
 workspace switched off are listed last, dimmed, with why.
 
+## Workflows
+
+Under the table, **Let xbin Agent run workflows** (D411) is xbin Agent's
+own switch, on by default. A workflow is a script xbin Agent writes for a
+large task: it starts many agents of xbin Agent's own, in phases, and
+combines their answers — at most 200 a workflow, 8 of them at once, 3
+million tokens (output and uncached input) between them. Its card in the
+conversation shows every agent, what it does and what it costs, and Stop
+ends all of them. Off, the `workflow` tool isn't offered; its sub-agents
+and forks are. The same switch is for your workspace agent. It is
+`workflows` in your agent preferences (`GET/PUT /agent/prefs`:
+[protocol/agents.md](/docs/protocol/agents.md#agent-preferences)).
+
 ## Sub-agents
 
-Under the table, **Let xbin Agent start other coding agents** (D345) —
+Below it, **Let xbin Agent start other coding agents** (D345) —
 off by default, one click to switch on — lets xbin Agent, in the sessions
 you open, start the other coding agents as sub-agents: sessions of their
 own on the same tile, for you ([agent-tools.md](agent-tools.md#sub-agents-agent_spawn-agent_message-agent_status-agent_cancel)).
@@ -152,6 +165,10 @@ shows off, with why.
 
 The same is `subagents` in your agent preferences (`GET/PUT
 /agent/prefs`: [protocol/agents.md](/docs/protocol/agents.md#agent-preferences)).
+
+xbin Agent's **own** sub-agents and forks (D409, D410) are another thing and
+need no switch: helpers inside its session, on its model, shown under the
+call that started them ([agent-tools.md](agent-tools.md#xbin-agents-own-sub-agents-forks-and-workflows)).
 
 ## Keeping your sessions' model requests
 

@@ -1,0 +1,12 @@
+export const meta = { name: 'drops' }
+const out = await pipeline(['a', 'b', 'c'], (x) => agent(x), (r, x) => {
+  if (x === 'b') throw new Error('b is bad')
+  return r ? agent(`more ${r}`) : r
+})
+return out
+// agent: a => "A"
+// agent: b => "B"
+// agent: c => null
+// agent: more A => "AA"
+// result: ["AA",null,null]
+// log: pipeline() item 2 failed and is null: Error: b is bad (line 3)

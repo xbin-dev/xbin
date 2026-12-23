@@ -44,6 +44,8 @@ export const startsNewCall = (rec, type, sameTurn = true) => !rec || (type === '
  *     what is one);
  *   - `output` replaces what was gathered, then `outputDelta` appends;
  *     opts.cap keeps the newest OUTPUT_MAX bytes;
+ *   - `workflow` (a workflow's view) and `stats` (a sub-agent's steps and
+ *     tokens) replace what there was: each event carries the whole of it;
  *   - `files` is the paths of the locations, then of the diffs, each once.
  */
 export function mergeTool(rec, d, opts = {}) {
@@ -56,6 +58,8 @@ export function mergeTool(rec, d, opts = {}) {
   if (d.subagent) rec.subagent = true;
   if (d.planReview) rec.planReview = true;
   if (d.rawInput != null) rec.rawInput = d.rawInput;
+  if (d.workflow && typeof d.workflow === 'object') rec.workflow = d.workflow;
+  if (d.stats && typeof d.stats === 'object') rec.stats = { ...(rec.stats || {}), ...d.stats };
   if (Array.isArray(d.locations)) rec.locations = d.locations.filter((l) => l && l.path).map((l) => (l.line != null ? { path: l.path, line: l.line } : { path: l.path }));
   if (Array.isArray(d.content)) {
     const text = [], diffs = [];

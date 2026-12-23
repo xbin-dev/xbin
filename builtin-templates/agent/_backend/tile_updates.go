@@ -13,6 +13,9 @@
 //	session_info_update {title}                  once the conversation is named
 //	user_message_chunk                           on replay only (live, the client echoes its own prompt)
 //
+// What a sub-agent does goes out the same way, tagged with the card of the
+// call that started it (tile_kids.go).
+//
 // The engine's events come from its hub's tap — synchronously, in the
 // order it publishes them — never from a subscriber queue, whose drafts
 // are coalesced. session/load replays the stored transcript through the
@@ -34,9 +37,8 @@ import (
 type tileTranslator struct {
 	s     *tileSession
 	mu    sync.Mutex
-	text  string // what the draft in flight streamed of the answer
-	think string // and of the thinking
-	calls map[string]*tileCallState
+	runs  map[int64]*tileRunView // the conversation's, and each of its sub-agents'
+	kids  map[string]*tileKid    // while a stored conversation is replayed: its delegations, by their call
 	title string
 	used  int // the last call's tokens (prompt and completion)
 	in    int // …its prompt tokens (said to xbind in analyst mode: tile_analyst.go)
@@ -44,26 +46,81 @@ type tileTranslator struct {
 	quiet bool // a session being reopened: nothing is said until its replay
 }
 
+// tileRunView is one run as the session tells it: what its draft streamed,
+// its calls, and — a sub-agent's — the card it works under (tile_kids.go).
+type tileRunView struct {
+	run   int64
+	kid   *tileKid // nil: the conversation itself
+	text  string   // what the draft in flight streamed of the answer
+	think string   // and of the thinking
+	calls map[string]*tileCallState
+}
+
 // tileCallState is a tool call as the session told it.
 type tileCallState struct {
-	name   string
-	args   map[string]any
-	status string
-	old    string // a write's or an edit's file before it
-	hasOld bool
+	name    string
+	args    map[string]any
+	status  string
+	old     string // a write's or an edit's file before it
+	hasOld  bool
+	changed *tileChange // what the call itself wrote (tile_kids_files.go)
+	kid     *tileKid    // the sub-agent (or workflow) the call started: its card ends with that one's work
+}
+
+// view is run's view (t.mu held); nil: a run whose words the session
+// doesn't tell (a workflow, whose card is its view, and its agents; one
+// whose card isn't known).
+func (t *tileTranslator) view(run int64) *tileRunView {
+	if v := t.runs[run]; v != nil {
+		if v.kid != nil && v.kid.flow != nil {
+			return nil
+		}
+		return v
+	}
+	if run != t.s.root {
+		return nil
+	}
+	v := &tileRunView{run: run, calls: map[string]*tileCallState{}}
+	if t.runs == nil {
+		t.runs = map[int64]*tileRunView{}
+	}
+	t.runs[run] = v
+	return v
+}
+
+// wire is a call's id on the wire, the session's own: a sub-agent's call is
+// named with its run, since two runs may use one id.
+func (v *tileRunView) wire(id string) string {
+	if v.kid == nil {
+		return id
+	}
+	return fmt.Sprintf("%d-%s", v.run, id)
 }
 
 // onEvent is the session engine's hub tap.
 func (ss *tileSession) onEvent(ev *Event) {
-	if ss.root == 0 || ev.Run != ss.root {
+	if ss.root == 0 || ev.Root != ss.root {
 		return
 	}
 	switch ev.Type {
 	case evRun:
 		ss.kickTurn()
-		ss.tr.runChanged(ev.Data)
+		if ev.Run == ss.root {
+			ss.tr.runChanged(ev.Data)
+		} else {
+			ss.tr.kidMoved(ev.Run)
+		}
 	case evInbox:
 		ss.kickTurn()
+	case evLink:
+		ss.kickTurn()
+		v, _ := ev.Data.(map[string]any)
+		id, _ := v["id"].(int64)
+		if l, err := ss.db.getLink(id); err == nil {
+			ss.tr.linkMoved(l)
+		}
+	case evWorkflow:
+		ss.tr.workflowMoved(ev)
 	case evText, evThinking:
 		ss.tr.draft(ev)
 	case evMessage:
@@ -74,9 +131,33 @@ func (ss *tileSession) onEvent(ev *Event) {
 		}
 	case evStep:
 		if st, ok := ev.Data.(*Step); ok {
-			ss.tr.step(st, false)
+			ss.tr.step(st)
 		}
 	}
+}
+
+// send is one session/update of v's (t.mu held): a sub-agent's says whose
+// card it belongs under.
+func (t *tileTranslator) sendOf(v *tileRunView, u map[string]any) {
+	if v.kid != nil {
+		xbinMeta(u)["parentToolUseId"] = v.kid.card
+	}
+	t.send(u)
+}
+
+// xbinMeta is u's _meta.xbin, made when it has none.
+func xbinMeta(u map[string]any) map[string]any {
+	meta, _ := u["_meta"].(map[string]any)
+	if meta == nil {
+		meta = map[string]any{}
+		u["_meta"] = meta
+	}
+	x, _ := meta["xbin"].(map[string]any)
+	if x == nil {
+		x = map[string]any{}
+		meta["xbin"] = x
+	}
+	return x
 }
 
 // send is one session/update (t.mu held).
@@ -110,12 +191,16 @@ func (t *tileTranslator) draft(ev *Event) {
 	msgID, _ := d["msgId"].(string)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	cur, kind := &t.text, acp.UpAgentChunk
+	v := t.view(ev.Run)
+	if v == nil {
+		return
+	}
+	cur, kind := &v.text, acp.UpAgentChunk
 	if ev.Type == evThinking {
-		cur, kind = &t.think, acp.UpThoughtChunk
+		cur, kind = &v.think, acp.UpThoughtChunk
 	}
 	if text == "" {
-		t.text, t.think = "", "" // a call begins (draftStart); what the last one streamed is its message's
+		v.text, v.think = "", "" // a call begins (draftStart); what the last one streamed is its message's
 		return
 	}
 	if !strings.HasPrefix(text, *cur) {
@@ -124,7 +209,7 @@ func (t *tileTranslator) draft(ev *Event) {
 	}
 	if delta := text[len(*cur):]; delta != "" {
 		*cur = text
-		t.send(msgChunk(kind, delta, msgID))
+		t.sendOf(v, msgChunk(kind, delta, msgID))
 	}
 }
 
@@ -144,24 +229,29 @@ func rest(final, streamed string) string {
 func (t *tileTranslator) message(m *Message, replay bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.calls == nil {
-		t.calls = map[string]*tileCallState{}
+	t.messageLocked(m, replay)
+}
+
+func (t *tileTranslator) messageLocked(m *Message, replay bool) {
+	v := t.view(m.RunID)
+	if v == nil || v.kid != nil && (v.kid.ended || m.Seq <= v.kid.from) {
+		return
 	}
 	switch m.Role {
-	case "user":
-		if replay && strings.TrimSpace(m.Content) != "" {
+	case "user": // a sub-agent's: its task and its messages are on its card already
+		if replay && v.kid == nil && strings.TrimSpace(m.Content) != "" {
 			t.send(msgChunk(acp.UpUserChunk, userText(m.Content), traceMsgID(m)))
 		}
 	case "assistant":
 		var meta msgMeta
 		_ = json.Unmarshal(m.Meta, &meta)
-		if r := rest(meta.Reasoning, t.think); r != "" {
-			t.send(msgChunk(acp.UpThoughtChunk, r, traceMsgID(m)))
+		if r := rest(meta.Reasoning, v.think); r != "" {
+			t.sendOf(v, msgChunk(acp.UpThoughtChunk, r, traceMsgID(m)))
 		}
-		if r := rest(m.Content, t.text); strings.TrimSpace(r) != "" {
-			t.send(msgChunk(acp.UpAgentChunk, r, traceMsgID(m)))
+		if r := rest(m.Content, v.text); strings.TrimSpace(r) != "" {
+			t.sendOf(v, msgChunk(acp.UpAgentChunk, r, traceMsgID(m)))
 		}
-		t.text, t.think = "", ""
+		v.text, v.think = "", ""
 		var calls []toolCall
 		_ = json.Unmarshal([]byte(m.ToolCalls), &calls)
 		for _, tc := range calls {
@@ -170,19 +260,26 @@ func (t *tileTranslator) message(m *Message, replay bool) {
 			if !replay && (st.name == "write" || st.name == "edit") {
 				st.old, st.hasOld = tileOldText(tileAbs(t.s.cwd, t.s.srv.env.Home, argStr(args, "path")))
 			}
-			t.calls[tc.ID] = st
-			f := t.toolCallFieldsLocked(tc.ID, st.name, args, false)
+			v.calls[tc.ID] = st
+			f := t.toolCallFieldsLocked(v, tc.ID, st.name, args, false)
 			f["sessionUpdate"], f["status"] = acp.UpToolCall, "pending"
-			t.send(f)
+			t.sendOf(v, f)
+			if replay && v.kid == nil {
+				t.replayKid(v, tc.ID)
+			}
 		}
-		if meta.Usage != nil {
+		if v.kid != nil {
+			if !replay {
+				t.kidStats(v.kid) // its tokens are its card's, never the session's context figure
+			}
+		} else if meta.Usage != nil {
 			t.used, t.in, t.model = meta.Usage.PromptTokens+meta.Usage.CompletionTokens, meta.Usage.PromptTokens, meta.Model
 			if !replay {
 				t.sendUsage()
 			}
 		}
 	case "tool":
-		t.toolResult(m, replay)
+		t.toolResult(v, m, replay)
 	}
 }
 
@@ -217,13 +314,21 @@ func (t *tileTranslator) sendUsage() {
 
 // toolCallFields is a call's ACP fields (a tool_call's, a permission
 // request's toolCall); withDiff adds the change it would make.
-func (t *tileTranslator) toolCallFields(id, name string, args map[string]any, withDiff bool) map[string]any {
+func (t *tileTranslator) toolCallFields(run int64, id, name string, args map[string]any, withDiff bool) map[string]any {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.toolCallFieldsLocked(id, name, args, withDiff)
+	v := t.view(run)
+	if v == nil { // a workflow's agent: no card of its own, but what it asks is asked (tile_perm.go)
+		v = &tileRunView{run: run, kid: &tileKid{run: run, card: t.cardAbove(run)}, calls: map[string]*tileCallState{}}
+	}
+	f := t.toolCallFieldsLocked(v, id, name, args, withDiff)
+	if v.kid != nil && v.kid.card != "" {
+		xbinMeta(f)["parentToolUseId"] = v.kid.card
+	}
+	return f
 }
 
-func (t *tileTranslator) toolCallFieldsLocked(id, name string, args map[string]any, withDiff bool) map[string]any {
+func (t *tileTranslator) toolCallFieldsLocked(v *tileRunView, id, name string, args map[string]any, withDiff bool) map[string]any {
 	raw := map[string]any{}
 	for k, v := range args {
 		if k != summaryParam {
@@ -233,17 +338,23 @@ func (t *tileTranslator) toolCallFieldsLocked(id, name string, args map[string]a
 	if s := strings.TrimSpace(argStr(args, summaryParam)); s != "" && raw["description"] == nil {
 		raw["description"] = s // the call's one line for the person: the clients' headline
 	}
-	f := map[string]any{"toolCallId": id, "title": tileToolTitle(name, args), "kind": tileToolKind(name), "rawInput": raw, "name": name}
+	f := map[string]any{"toolCallId": v.wire(id), "title": tileToolTitle(name, args), "kind": tileToolKind(name), "rawInput": raw, "name": name}
+	switch {
+	case name == "subagent_spawn":
+		kidCard(f, raw)
+	case name == "workflow" && raw["description"] == nil:
+		raw["description"] = "Run a workflow" // never without one: a client would head the card with the script
+	}
 	if locs := tileLocations(name, args, t.s.cwd, t.s.srv.env.Home); locs != nil {
 		f["locations"] = locs
 	}
 	if withDiff {
-		st := t.calls[id]
+		st := v.calls[id]
 		if st == nil {
 			st = &tileCallState{name: name, args: args}
 			st.old, st.hasOld = tileOldText(tileAbs(t.s.cwd, t.s.srv.env.Home, argStr(args, "path")))
 		}
-		if d := t.diff(id, st, false); d != nil {
+		if d := t.diff(v.wire(id), st, false); d != nil {
 			f["content"] = []any{d}
 		}
 	}
@@ -252,7 +363,9 @@ func (t *tileTranslator) toolCallFieldsLocked(id, name string, args map[string]a
 
 // diff is a write's or an edit's change as an ACP diff block: the whole
 // file before and after where the session read it, else the edit's own
-// two texts. done: the call ran (the file is as it left it).
+// two texts. done: the call ran — what it wrote is what the call itself
+// said it replaced and with what (tileWrote), never the file as it is now:
+// another run may have changed it since.
 func (t *tileTranslator) diff(id string, st *tileCallState, done bool) map[string]any {
 	if st.name != "write" && st.name != "edit" {
 		return nil
@@ -264,6 +377,11 @@ func (t *tileTranslator) diff(id string, st *tileCallState, done bool) map[strin
 	d := map[string]any{"type": "diff", "path": path}
 	oldS, newS := argStr(st.args, "old_string"), argStr(st.args, "new_string")
 	switch {
+	case done && st.changed != nil:
+		d["oldText"], d["newText"] = nil, clipDiff(st.changed.now)
+		if st.changed.had {
+			d["oldText"] = clipDiff(st.changed.old)
+		}
 	case st.name == "write" && st.hasOld:
 		d["oldText"], d["newText"] = clipDiff(st.old), clipDiff(argStr(st.args, "content"))
 	case st.name == "write":
@@ -323,13 +441,19 @@ func (t *tileTranslator) keptDiff(id string) map[string]any {
 
 // toolResult is a tool row as an update: the call running, waiting for an
 // approval, or done.
-func (t *tileTranslator) toolResult(m *Message, replay bool) {
-	id := m.ToolCallID
-	st := t.calls[id]
+func (t *tileTranslator) toolResult(v *tileRunView, m *Message, replay bool) {
+	st := v.calls[m.ToolCallID]
+	if st == nil && v.kid != nil {
+		return // no call this card told of: a fork's copy of the conversation's
+	}
 	if st == nil {
 		st = &tileCallState{name: m.Name, args: map[string]any{}}
-		t.calls[id] = st
+		v.calls[m.ToolCallID] = st
 	}
+	if st.kid != nil {
+		return // what the model is told of the start, or of the answer: the card follows the sub-agent (tile_kids.go)
+	}
+	id := v.wire(m.ToolCallID)
 	if isPlaceholder(m.Content) {
 		status := "in_progress"
 		if m.Content == toolAwaitingApproval {
@@ -340,7 +464,7 @@ func (t *tileTranslator) toolResult(m *Message, replay bool) {
 		}
 		if status != st.status {
 			st.status = status
-			t.send(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": id, "status": status})
+			t.sendOf(v, map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": id, "status": status})
 		}
 		return
 	}
@@ -374,7 +498,7 @@ func (t *tileTranslator) toolResult(m *Message, replay bool) {
 		}
 		u["_meta"] = meta
 	}
-	t.send(u)
+	t.sendOf(v, u)
 	if st.name == "todo" && status == "completed" {
 		if items, err := parsePlan(st.args); err == nil {
 			t.send(map[string]any{"sessionUpdate": acp.UpPlan, "entries": planEntries(items)})
@@ -390,10 +514,14 @@ func (t *tileTranslator) say(text string) {
 }
 
 // output is a running call's output, live (tileToolOutput).
-func (t *tileTranslator) output(id, chunk string) {
+func (t *tileTranslator) output(run int64, id, chunk string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.send(map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": id,
+	v := t.view(run)
+	if v == nil || v.kid != nil && v.kid.ended {
+		return
+	}
+	t.sendOf(v, map[string]any{"sessionUpdate": acp.UpToolCallUpdate, "toolCallId": v.wire(id),
 		"_meta": map[string]any{"terminal_output_delta": map[string]any{"data": chunk}}})
 }
 
@@ -404,33 +532,51 @@ var tileQuietNotes = []string{"tool call(s) approved", "pending tool call(s) den
 
 // step is one journal step as an update: a compaction or a note as a
 // finished card, a turn's error in words.
-func (t *tileTranslator) step(st *Step, replay bool) {
-	var d map[string]any
-	_ = json.Unmarshal([]byte(st.Detail), &d)
+func (t *tileTranslator) step(st *Step) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.stepLocked(st)
+}
+
+func (t *tileTranslator) stepLocked(st *Step) {
+	var d map[string]any
+	_ = json.Unmarshal([]byte(st.Detail), &d)
+	if st.Kind == "spawn" {
+		t.kidSpawned(st.RunID, d)
+		return
+	}
+	v := t.view(st.RunID)
+	if v == nil {
+		return
+	}
 	switch st.Kind {
 	case "compaction":
-		t.noticeCard(fmt.Sprintf("xa-compact-%d", st.ID), "Compacted the conversation", compactionText(d))
+		t.noticeCard(v, fmt.Sprintf("xa-compact-%d", st.ID), "Compacted the conversation", compactionText(d))
 	case "note":
 		text, _ := d["text"].(string)
+		if t.quietKidNote(v, text) {
+			return
+		}
 		for _, q := range tileQuietNotes {
 			if text == q {
 				return
 			}
 		}
 		if text != "" {
-			t.noticeCard(fmt.Sprintf("xa-note-%d", st.ID), firstLineOf(text), text)
+			t.noticeCard(v, fmt.Sprintf("xa-note-%d", st.ID), firstLineOf(text), text)
 		}
 	case "error":
+		if v.kid != nil {
+			return // its card ends with it
+		}
 		msg, _ := d["error"].(string)
 		t.send(chunkUpdate(acp.UpAgentChunk, "\n\n**The turn stopped.** "+tileWords(msg)))
 	}
 }
 
 // noticeCard is something xbin says (not the model) as a finished card.
-func (t *tileTranslator) noticeCard(id, title, text string) {
-	t.send(map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": id, "title": title, "kind": "other", "status": "completed",
+func (t *tileTranslator) noticeCard(v *tileRunView, id, title, text string) {
+	t.sendOf(v, map[string]any{"sessionUpdate": acp.UpToolCall, "toolCallId": id, "title": title, "kind": "other", "status": "completed",
 		"content": []any{map[string]any{"type": "content", "content": map[string]any{"type": "text", "text": text}}}})
 }
 
@@ -482,37 +628,6 @@ func (t *tileTranslator) runChanged(data any) {
 	if title != t.title {
 		t.title = title
 		t.send(map[string]any{"sessionUpdate": acp.UpSessionInfo, "title": title})
-	}
-}
-
-// replay streams the stored conversation back (session/load): its
-// messages and the steps a person saw, in the order they were made, then
-// its plan, usage and name as they stand.
-func (ss *tileSession) replay() {
-	msgs, _ := ss.db.messages(ss.root, false)
-	steps, _ := ss.db.steps(ss.root)
-	ss.tr.mu.Lock()
-	ss.tr.text, ss.tr.think, ss.tr.calls, ss.tr.quiet = "", "", map[string]*tileCallState{}, false
-	ss.tr.mu.Unlock()
-	i, j := 0, 0
-	for i < len(msgs) || j < len(steps) {
-		if j >= len(steps) || (i < len(msgs) && msgs[i].Created <= steps[j].Created) {
-			if msgs[i].Role != "system" {
-				ss.tr.message(msgs[i], true)
-			}
-			i++
-			continue
-		}
-		ss.tr.step(steps[j], true)
-		j++
-	}
-	ss.tr.mu.Lock()
-	if ss.tr.used > 0 {
-		ss.tr.sendUsage()
-	}
-	ss.tr.mu.Unlock()
-	if run, err := ss.db.getRun(ss.root); err == nil {
-		ss.tr.runChanged(map[string]any{"title": run.Title, "titleSrc": run.TitleSrc})
 	}
 }
 

@@ -127,10 +127,14 @@ both themes (Settings → Appearance → Theme: Light, then Dark) before you cal
     tile's letter, which reads as not finished.
 
 **Every tile has an icon.** A tile is not finished without `icon.svg` at
-its root. When the tile has none, start with it, before you build: give the job to a sub-agent of your own, which draws while you work — hand it the text of `/docs/tile-icon-brief.md`, the tile's title and
-one line on what the tile does. Then check its work with `bx icon <tile>`
-until it exits 0, and look at the picture it writes (`look-16.png`). If
-your harness has no sub-agents, say so and do the brief yourself as a separate, focused step, first.
+its root. When the tile has none, start with it, before you build: start a
+sub-agent of your own in the background, which draws while you work — hand
+it the text of `/docs/tile-icon-brief.md`, the tile's title and one line on
+what the tile does. Then check its work with `bx icon <tile>` until it exits
+0, and look at the picture it writes (`look-16.png`). Only when you have no
+tool that starts a sub-agent, say so and do the brief yourself as a
+separate, focused step, first. A sub-agent given another job leaves the icon
+alone.
 
 **One exception, the welcome tile's** (D278, D328). Its showcase is the
 workspace's one teaching animation: an abstract workspace drawn from

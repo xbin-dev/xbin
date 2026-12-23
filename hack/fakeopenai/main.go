@@ -398,7 +398,7 @@ func script(conv []turn, system string) plan {
 	if p, ok := wsPhrasebook(conv, system); ok { // a workspace agent's natural turn (wsphrases.go)
 		return p
 	}
-	sub := strings.Contains(system, "You are a subagent")
+	sub := strings.Contains(system, "You are a subagent") || strings.Contains(system, "# You are a sub-agent\n") // the agent template's, a tile agent's (D409)
 	last := conv[len(conv)-1]
 	// images a tool showed (file_view, browser_check) ride a user message
 	// after the tool results: the turn still answers the tool

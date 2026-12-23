@@ -285,6 +285,9 @@ func streamWith(w http.ResponseWriter, r *http.Request, ag *Agent) {
 			}
 		}
 	}
+	for _, ev := range e.workflowsNow(root) { // the workflows at work, as they stand (workflow_view.go)
+		send(ev)
+	}
 	fl.Flush()
 	for {
 		select {

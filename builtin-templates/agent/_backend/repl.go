@@ -22,6 +22,7 @@ import (
 	"runtime/metrics"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -121,8 +122,10 @@ type replSession struct {
 	nowFn   func() time.Time
 	loaded  map[string]bool
 	stmt    int // statements executed in this session's lifetime
-	lastUse time.Time
-	idle    *time.Timer // drops the session after replIdleTTL unused
+	// lastUse, timeout and memCap are atomic: a call beside this one in the
+	// step gets the session, and sets them, while this one's statement runs.
+	lastUse atomic.Int64 // unix nanoseconds
+	idle    *time.Timer  // drops the session after replIdleTTL unused
 
 	db *DB
 	// io reaches the bytes of blob-backed files and writes files too large
@@ -132,8 +135,8 @@ type replSession struct {
 	io         replIO
 	ctx        context.Context
 	u8         *goja.Object // the VM's own Uint8Array, before model code can replace it
-	timeout    time.Duration
-	memCap     uint64
+	timeout    atomic.Int64 // a time.Duration
+	memCap     atomic.Uint64
 	rejections []string
 }
 
@@ -149,31 +152,39 @@ func (r *replRegistry) get(runID int64, db *DB, io replIO, cfg Config) *replSess
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if s, ok := r.byID[runID]; ok {
-		s.lastUse = time.Now()
-		s.timeout = cfg.replTimeout()
-		s.memCap = uint64(cfg.replMemMB()) << 20
+		s.used(cfg)
 		r.armIdle(runID, s)
 		return s
 	}
 	if len(r.byID) >= maxReplSessions {
 		var oldestID int64
-		var oldest time.Time
+		var oldest int64
 		for id, s := range r.byID {
-			if oldest.IsZero() || s.lastUse.Before(oldest) {
-				oldestID, oldest = id, s.lastUse
+			if at := s.lastUse.Load(); oldest == 0 || at < oldest {
+				oldestID, oldest = id, at
 			}
 		}
 		delete(r.byID, oldestID)
 	}
 	s := &replSession{
 		runID: runID, gate: make(chan struct{}, 1), db: db, io: io,
-		loaded: map[string]bool{}, lastUse: time.Now(),
-		timeout: cfg.replTimeout(), memCap: uint64(cfg.replMemMB()) << 20,
+		loaded: map[string]bool{},
 	}
+	s.used(cfg)
 	r.byID[runID] = s
 	r.armIdle(runID, s)
 	return s
 }
+
+// used notes a call's use of the session, and the limits it is held to.
+func (s *replSession) used(cfg Config) {
+	s.lastUse.Store(time.Now().UnixNano())
+	s.timeout.Store(int64(cfg.replTimeout()))
+	s.memCap.Store(uint64(cfg.replMemMB()) << 20)
+}
+
+// budget is how long a statement may run.
+func (s *replSession) budget() time.Duration { return time.Duration(s.timeout.Load()) }
 
 func (r *replRegistry) drop(runID int64) {
 	r.mu.Lock()
@@ -201,11 +212,11 @@ func (r *replRegistry) leaks() int {
 }
 
 func (r *replRegistry) sweep() {
-	cut := time.Now().Add(-replIdleTTL)
+	cut := time.Now().Add(-replIdleTTL).UnixNano()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for id, s := range r.byID {
-		if s.lastUse.Before(cut) {
+		if s.lastUse.Load() < cut {
 			delete(r.byID, id)
 		}
 	}
@@ -214,7 +225,7 @@ func (r *replRegistry) sweep() {
 func (s *replSession) acquire(ctx context.Context) error {
 	select {
 	case s.gate <- struct{}{}:
-		s.lastUse = time.Now()
+		s.lastUse.Store(time.Now().UnixNano())
 		return nil
 	case <-ctx.Done():
 		return fmt.Errorf("another sandbox statement for this run is still executing")
@@ -606,6 +617,14 @@ func (s *replSession) exec(ctx context.Context, name, code string, budget time.D
 // watchdog firing between "check stop" and "return" leaves the interrupt flag
 // set and kills the NEXT statement instead.
 func (s *replSession) watchdog(ctx context.Context, budget time.Duration, stop <-chan struct{}, wdDone chan<- struct{}) {
+	watchVM(ctx, s.vm, budget, s.memCap.Load(), s.out.overflowed, stop, wdDone)
+}
+
+// watchVM is the watchdog of one stretch of JavaScript in vm, a REPL
+// statement or a workflow's script between two answers (workflow_vm.go): it
+// interrupts it when ctx ends, past budget, past memCap more heap than when
+// it began, or when flooded says it writes without end.
+func watchVM(ctx context.Context, vm *goja.Runtime, budget time.Duration, memCap uint64, flooded func() bool, stop <-chan struct{}, wdDone chan<- struct{}) {
 	defer close(wdDone)
 	deadline := time.NewTimer(budget)
 	defer deadline.Stop()
@@ -628,14 +647,14 @@ func (s *replSession) watchdog(ctx context.Context, budget time.Duration, stop <
 		case <-stop:
 			return
 		case <-ctx.Done():
-			s.vm.Interrupt(errReplCancelled)
+			vm.Interrupt(errReplCancelled)
 			return
 		case <-deadline.C:
-			s.vm.Interrupt(errReplTimeout)
+			vm.Interrupt(errReplTimeout)
 			return
 		case <-tick.C:
-			if s.out.overflowed() {
-				s.vm.Interrupt(errReplOutput)
+			if flooded() {
+				vm.Interrupt(errReplOutput)
 				return
 			}
 			metrics.Read(sample[:])
@@ -643,10 +662,10 @@ func (s *replSession) watchdog(ctx context.Context, budget time.Duration, stop <
 			// Three guards against tripping on someone else's allocation (an
 			// LLM response, a sqlite read): an absolute floor, a ratio, and
 			// two consecutive breaching samples.
-			if cur > base+s.memCap && cur > 64<<20 && cur > base+base/2 {
+			if cur > base+memCap && cur > 64<<20 && cur > base+base/2 {
 				breaches++
 				if breaches >= 2 {
-					s.vm.Interrupt(errReplMemory)
+					vm.Interrupt(errReplMemory)
 					return
 				}
 			} else {
@@ -771,7 +790,7 @@ func (r *replRegistry) armIdle(runID int64, s *replSession) {
 	}
 	s.idle = time.AfterFunc(replIdleTTL, func() {
 		r.mu.Lock()
-		if cur := r.byID[runID]; cur == s && time.Since(cur.lastUse) >= replIdleTTL {
+		if cur := r.byID[runID]; cur == s && time.Since(time.Unix(0, cur.lastUse.Load())) >= replIdleTTL {
 			delete(r.byID, runID)
 		}
 		r.mu.Unlock()

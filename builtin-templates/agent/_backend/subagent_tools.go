@@ -45,7 +45,7 @@ var subagentAliases = map[string]string{
 
 func isSubagentTool(name string) bool {
 	switch name {
-	case "subagent_spawn", "subagent_wait", "subagent_status", "subagent_result", "subagent_message", "subagent_cancel":
+	case "subagent_spawn", "subagent_wait", "subagent_status", "subagent_result", "subagent_message", "subagent_cancel", workflowToolName:
 		return true
 	}
 	_, ok := subagentAliases[name]
@@ -131,6 +131,9 @@ func subagentToolSpecs(cfg Config, depth int) []toolSpec {
 			}),
 		}})
 	}
+	if workflowOffered(cfg, depth) {
+		specs = append(specs, workflowToolSpec(cfg))
+	}
 	return specs
 }
 
@@ -172,6 +175,8 @@ func (e *Engine) subagentTool(ctx context.Context, ts *turnState, tc toolCall) {
 			out, err = e.messageTool(ts, tc, args)
 		case "subagent_cancel":
 			out, err = e.cancelTool(ctx, ts, args)
+		case workflowToolName: // a script that starts many (workflow_tool.go)
+			out, err = e.workflowTool(ctx, ts, tc)
 		}
 	}
 	if err != nil {
@@ -458,6 +463,9 @@ func (e *Engine) messageTool(ts *turnState, tc toolCall, args map[string]any) (s
 	if err != nil {
 		return "", err
 	}
+	if n.Engine == engineWorkflow {
+		return "", errWorkflowMessage
+	}
 	text := strings.TrimSpace(str(args["text"]))
 	if text == "" {
 		return "", fmt.Errorf("text is required")
@@ -506,6 +514,7 @@ func (e *Engine) messageTool(ts *turnState, tc toolCall, args map[string]any) (s
 				VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, ts.run.ID, n.ID, tcID, mode, deadline, n.Title, e.unix()).Scan(&linkID); err != nil {
 				return err
 			}
+			e.tileWorksAgain(t, ts, tc.ID, n.ID, linkID) // a tile agent: under this call's card (tile_kids.go)
 			e.emitLink(t, ts.root, linkID)
 			if wait {
 				_, _ = t.setToolPlaceholder(ts.run.ID, tc.ID, fmt.Sprintf("(waiting for subagent #%d…)", n.ID))

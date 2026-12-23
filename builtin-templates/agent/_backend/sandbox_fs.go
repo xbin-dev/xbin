@@ -176,6 +176,7 @@ func sbxRead(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		if err != nil {
 			return "", err
 		}
+		tileSaw(ctx, at) // a write of this run may replace it now (tile_kids_files.go)
 		if looksBinary(data) {
 			if s, ok := tileReadImage(ctx, use, p, at, int64(len(data)), data); ok { // a tile agent shows its model an image (tile_local.go)
 				return s, nil
@@ -189,6 +190,7 @@ func sbxRead(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		end := min(len(lines), offset-1+limit)
 		return numbered(lines[offset-1:end], offset, len(lines)), nil
 	}
+	tileSaw(ctx, at)
 	// a large file: a ranged read says whether it is text, sed cuts the lines
 	head, _, err := use.env().ReadFile(ctx, use.ID, at, 0, 8192, 8192)
 	if err != nil {
@@ -280,10 +282,14 @@ func sbxWriteTool(ctx context.Context, use *sbxUse, args map[string]any) (string
 	if err != nil {
 		return "", err
 	}
-	if _, err := use.env().WriteFile(ctx, use.ID, p, strings.NewReader(content), sbxWrite{Mkdirs: true}); err != nil {
+	note, err := tileWriteOver(ctx, p, func(w sbxWrite) error { // never over another run's change it hasn't seen (tile_kids_files.go)
+		_, err := use.env().WriteFile(ctx, use.ID, p, strings.NewReader(content), w)
+		return err
+	})
+	if err != nil {
 		return "", err
 	}
-	return fmt.Sprintf("wrote %s (%s)", p, humanBytes(len(content))), nil
+	return fmt.Sprintf("wrote %s (%s)", p, humanBytes(len(content))) + note, nil
 }
 
 func sbxEdit(ctx context.Context, use *sbxUse, args map[string]any) (string, error) {

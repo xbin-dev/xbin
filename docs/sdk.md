@@ -665,8 +665,8 @@ provider (`XBIN_AGENT_FAKE`) run. It answers the handshake the way
 claude-agent-acp and codex-acp do and plays a script chosen by words in the
 prompt: `echo` by default, `perm` and `perm-edit` (a permission request),
 `perm2…` (two at once), `plan…` (a plan approval), `ask…` (a form
-question), `subagent…`, `think…`, `todo` (plan updates), `cards` (one tool
-call of every kind), `run: <cmd>` (a `terminal/*` round trip), `slow`,
+question), `subagent…`, `workflow…` (xbin Agent's, with its view), `think…`,
+`todo` (plan updates), `cards` (one tool call of every kind), `run: <cmd>` (a `terminal/*` round trip), `slow`,
 `stall` (nothing until `session/cancel`), `fail` (signed out), `crash`,
 `llm-call <text>` (one call to the LLM connector its environment names),
 and more — the package doc lists every script and what it sends.

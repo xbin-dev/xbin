@@ -1,0 +1,7 @@
+const meta = { name: 'text' }
+phase('Only')
+console.log('a line', { of: ['json'] })
+return await agent('say hi')
+// agent: say hi => "hi there"
+// result: hi there
+// log: a line {"of":["json"]}

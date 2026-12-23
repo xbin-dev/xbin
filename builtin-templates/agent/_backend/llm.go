@@ -88,6 +88,13 @@ type Config struct {
 	// foreground subagent is waited for before it moves to the background.
 	MaxTurnSteps    int `json:"maxTurnSteps,omitempty"`
 	SubagentTimeout int `json:"subagentTimeout,omitempty"`
+	// A workflow's limits (D411, workflow_tool.go; 0 = default): the agents
+	// one may start over its life (200, at most 1000), how many work at once
+	// (8, at most 16), and what they may spend together, in tokens of output
+	// and uncached input (3,000,000).
+	MaxWorkflowAgents   int `json:"maxWorkflowAgents,omitempty"`
+	MaxWorkflowParallel int `json:"maxWorkflowParallel,omitempty"`
+	MaxWorkflowTokens   int `json:"maxWorkflowTokens,omitempty"`
 	// Wire picks the model API: "auto" (Responses for gpt-5*/o-series, else
 	// Chat Completions), "chat" or "responses". ReasoningEffort is the tile's
 	// default effort, copied into each run ("" = the model's default); Effort

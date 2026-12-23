@@ -250,8 +250,11 @@ func handleDeleteRun(w http.ResponseWriter, r *http.Request) {
 	// Who could see it, for the list event: once it's gone there is no ACL
 	// left to load.
 	var acl *rootACL
-	if run, err := agent.db.getRun(id); err == nil && run.ParentID == 0 {
-		acl, _ = agent.db.loadACL(id)
+	parent := int64(0)
+	if run, err := agent.db.getRun(id); err == nil {
+		if parent = run.ParentID; parent == 0 {
+			acl, _ = agent.db.loadACL(id)
+		}
 	}
 	// Stop the subtree before removing it: a live turn must not keep
 	// spending on rows that are gone.
@@ -272,6 +275,7 @@ func handleDeleteRun(w http.ResponseWriter, r *http.Request) {
 	_, _ = agent.db.q.Exec(`DELETE FROM run_user_state WHERE run_id=?`, id)
 	if agent.eng != nil {
 		agent.eng.hub.publish(&Event{Type: evRun, Run: id, Root: id, Data: map[string]any{"id": id, "deleted": true}, acl: acl})
+		agent.eng.Poke(parent) // it may have been waiting for that one, whose link went with it (workflowGone)
 	}
 	xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 }
@@ -307,7 +311,7 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 		compTok += n.CompletionTokens
 		calls += n.LLMCalls
 		var blockedOn []int64
-		if parsePending(n.Pending).Kind == "deps" {
+		if parsePending(n.Pending).Kind == "deps" && n.Engine != engineWorkflow {
 			blockedOn = scanIDs(e.db.q.Query(`SELECT ld.dep_run FROM link_deps ld JOIN links l ON l.id=ld.dep_link
 				WHERE ld.child_id=? AND l.state='running'`, n.ID))
 		}
@@ -320,7 +324,7 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 			"detached": n.Detached, "blockedOn": blockedOn, "blockReason": blockReason(n, blockedOn),
 			"created": n.Created, "updated": n.Updated, "settledAt": n.SettledAt,
 			"result": clip(n.Result, 160), "lastStep": last[n.ID],
-			"llmCalls": n.LLMCalls, "promptTokens": n.PromptTokens, "completionTokens": n.CompletionTokens,
+			"llmCalls": n.LLMCalls, "promptTokens": n.PromptTokens, "completionTokens": n.CompletionTokens, "cachedTokens": n.CachedTokens,
 		}
 		if n.ParentID != 0 && e.db.forkOf(n.ID) != nil { // it started with the conversation (fork.go, D410)
 			node["fork"] = true
@@ -328,6 +332,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 		node["engine"] = n.Engine // a coding agent's: its compact summary (D147 §4.3.6)
 		if h := harnessSummaryOf(n); h != nil {
 			node["harness"] = harnessNodeView(h)
+		}
+		if n.Engine == engineWorkflow { // its name and counts (workflow_view.go)
+			node["blockReason"], node["workflow"] = "", e.db.workflowNode(n.ID)
 		}
 		if l != nil {
 			node["link"] = map[string]any{"id": l.ID, "mode": l.Mode, "state": l.State, "outcome": l.Outcome,
@@ -350,6 +357,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 
 // nodeWord maps a run onto the tree view's small vocabulary.
 func nodeWord(n *Run, l *Link) string {
+	if n.Engine == engineWorkflow && n.Status == statusAwait {
+		return "running"
+	}
 	switch n.Status {
 	case statusRunning, statusQueued:
 		return "running"

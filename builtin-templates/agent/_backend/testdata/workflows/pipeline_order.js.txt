@@ -1,0 +1,9 @@
+export const meta = { name: 'order', phases: [{ title: 'One' }, { title: 'Two' }] }
+// each item goes on by itself, and the answers come back in the items' order
+return pipeline(args, (x) => agent(`first ${x}`), (r, item, i) => agent(`second ${r} of ${item} at ${i}`))
+// args: ["a", "b"]
+// agent: first a => "A"
+// agent: first b => "B"
+// agent: second A of a at 0 => "AA"
+// agent: second B of b at 1 => {"n": 2}
+// result: ["AA",{"n":2}]

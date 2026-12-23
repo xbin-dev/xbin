@@ -1,12 +1,14 @@
-// workflow.js — the workflow pane (#workflow; split out of agent.js, which is
-// at its size budget): the tree of a conversation's runs — its root, their
+// workflow.js — the run tree (#workflow, as the pane has been called since
+// before there were workflows; those are a card in the chat: chat-kit.js,
+// model/flows.js): the tree of a conversation's runs — its root, their
 // subagents and theirs (GET /runs/{root}/tree) — a row per run with its
 // status, its spend and what it waits on; a click opens that run, Stop
 // cancels the whole subtree. makeWorkflow({selectRun}) wires the pane and
-// answers open(rootId) (the top bar's ⑂ chip), close(), dirty() (re-read
+// answers open(rootId) (the top bar's runs chip), close(), dirty() (re-read
 // after the stream reported a change: agent.js paint), load() and shown.
 import { esc } from '/vendor/bx-kit.js';
 import * as actions from './model/actions.js';
+import { flowKit } from './model/flows.js'; // a workflow's node in a line (D411)
 import { debugMenu } from './debug-open.js'; // a row's right-click: Diagnose context on that run (D355)
 
 const $ = (id) => document.getElementById(id);
@@ -18,7 +20,7 @@ const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!
 const WF_WORDS = { dep: 'waiting on', slot: 'queued — at the concurrency limit',
                    human: 'waiting on you', sleeping: 'sleeping', cancelling: 'cancelling…' };
 
-// A run with no relatives gets no chip at all, so the workflow layer costs a
+// A run with no relatives gets no chip at all, so the tree costs a
 // plain single run nothing: no extra element in an already-crowded top bar,
 // and no /tree request.
 function wfCostOf(n) { return num(n.promptTokens) + num(n.completionTokens); }
@@ -30,12 +32,13 @@ function nodeRow(n, maxCost, wfSel) {
   const blocked = n.blockReason === 'dep' && (n.blockedOn || []).length;
   // the second line: what holds it, or what it last did — with its glyph (D184)
   let sub = '', cls = '', ic = '';
-  if (blocked) { sub = `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`; cls = 'blk'; ic = 'error'; }
+  if (n.workflow && flowKit()) sub = flowKit().countWords(n.workflow);
+  else if (blocked) { sub = `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`; cls = 'blk'; ic = 'error'; }
   else if (n.blockReason) { sub = WF_WORDS[n.blockReason] || n.blockReason; cls = 'blk'; ic = 'wait'; }
   else if (n.status === 'error') { sub = n.result || 'failed'; cls = 'bad'; ic = 'warning'; }
   else if (n.lastStep) { sub = n.lastStep; }
   return `<div class="wfn${wfSel === n.id ? ' on' : ''}" data-n="${num(n.id)}" style="--d:${Math.min(num(n.depth), 4)}">
-    <span class="nm"><span class="dot ${esc(n.status)}"></span><span class="tt">${esc(n.title || 'run ' + n.id)}</span></span>
+    <span class="nm"><span class="dot ${esc(n.status)}"></span>${n.engine === 'workflow' ? '<span class="muted">workflow</span>' : ''}<span class="tt">${esc(n.title || 'run ' + n.id)}</span></span>
     <span class="cost">${cost ? fmtN(cost) : ''}${cost ? `<i class="share"><i style="width:${pct}%"></i></i>` : ''}</span>
     <span class="sub ${cls}">${ic ? `<bx-icon name="${ic}"></bx-icon>` : ''}${esc(clip(sub, 160))}</span>
   </div>`;
@@ -85,7 +88,7 @@ export function makeWorkflow({ selectRun }) {
   function renderWorkflow(t) {
     const nodes = t.nodes || [];
     const setKey = nodes.map((n) => n.id).join(',');
-    const valKey = JSON.stringify(nodes.map((n) => [n.status, n.updated, n.promptTokens, n.blockReason]));
+    const valKey = JSON.stringify(nodes.map((n) => [n.status, n.updated, n.promptTokens, n.blockReason, n.workflow]));
     paintWorkflowHeader(t);
     if (setKey !== wfSetKey) { wfSetKey = setKey; wfValKey = valKey; return buildWorkflow(t); }
     if (valKey === wfValKey) return;
@@ -96,7 +99,7 @@ export function makeWorkflow({ selectRun }) {
   function paintWorkflowHeader(t) {
     const by = (t.totals && t.totals.byStatus) || {};
     const root = (t.nodes || []).find((n) => n.id === t.root);
-    $('wf-title').textContent = root ? (root.title || 'run ' + t.root) : 'workflow';
+    $('wf-title').textContent = root ? (root.title || 'run ' + t.root) : 'runs';
     $('wf-title').title = $('wf-title').textContent;
     const parts = [];
     for (const k of ['running', 'queued', 'blocked', 'done', 'error', 'cancelled']) {
@@ -158,7 +161,7 @@ export function makeWorkflow({ selectRun }) {
   // The pane's header: ✕ closes it; Stop cancels the whole subtree, after a confirm.
   $('wf-close').onclick = () => closeWorkflow();
   $('wf-stop').onclick = async () => {
-    if (wfRoot == null || !confirm('Cancel this workflow and every run below it?')) return;
+    if (wfRoot == null || !confirm('Stop this conversation and every run below it?')) return;
     try { await actions.cancelTree(wfRoot); }
     catch (e) { return alert(e.message); }
     loadTree();

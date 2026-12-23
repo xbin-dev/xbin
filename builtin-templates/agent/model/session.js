@@ -12,6 +12,7 @@ import { homeOf, twoHomes } from './homes.js';
 import { runApi as api, homeFetch } from './home-api.js';
 import { fold, activity, busy, FoldCache, splitAttachments } from './fold.js';
 import { Live } from './stream.js';
+import { Flows } from './flows.js'; // the workflows of what is held (D411)
 
 const cid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 // nextFrame batches repaints: one per display frame in a browser, ~60 Hz
@@ -55,6 +56,7 @@ export class Session {
     this.loading = new Set();
     this.rereads = new Map(); // run id → the events the stream brought while its view was read again (reread)
     this.failed = new Failures(); // a card's child whose view read failed: not read again at every paint
+    this.flows = new Flows(this); // the workflows the conversations held started: their views
     this.version = 0;        // moves on every change: a view drawing a window knows it is stale
     this.following = true;   // the reader is at the open conversation's end (the view says: follow())
     this.conn = 'live';
@@ -375,12 +377,13 @@ export class Session {
   loadChild(id) {
     if (!id || this.views.has(id) || this.loading.has(id) || !this.failed.due(id)) return;
     this.loading.add(id);
-    this.fetchView(id, { paged: false }).catch((e) => this.failed.fail(id, e)).finally(() => { this.loading.delete(id); this.changed(); });
+    this.fetchView(id, { paged: false }).catch((e) => this.failed.fail(id, e)).finally(() => { this.loading.delete(id); this.flows.rev++; this.changed(); });
   }
 
   // retryRead: a card's Retry — its child is read again at the next paint.
   retryRead(id) {
     this.failed.clear(id);
+    this.flows.rev++;
     this.changed();
   }
 
@@ -390,6 +393,7 @@ export class Session {
   reload() {
     this.failed.clear();
     this.on.reset?.();
+    this.flows.reload();
     for (const id of [...this.views.keys()]) this.reread(id).then(() => this.changed()).catch(() => {});
   }
 
@@ -402,12 +406,16 @@ export class Session {
     // the run moved (and the backend answers): a child whose read failed is tried again soon
     if (ev.type === 'run' || ev.type === 'harness' || ev.type === 'link') this.failed.soon(ev.type === 'link' ? d.childId : ev.run);
     this.rereads.get(ev.type === 'link' ? d.parentId : ev.run)?.push(ev); // its view is being read again (reread)
+    this.flows.touch(ev);
+    // what a run nobody looks at streams (eight subagents at once do) changes nothing on the screen: held, not drawn
+    if (!v && DRAFTS.has(ev.type)) { if (ev.type === 'draft.end') this.drafts.delete(ev.run); else if (ev.type.endsWith('.delta')) this.delta(ev); else this.draft(ev); return; }
     switch (ev.type) {
       case 'run':
         if (d.deleted) {
           const was = this.runs.get(ev.run);
           this.runs.delete(ev.run);
           this.views.delete(ev.run);
+          this.flows.drop(ev.run);
           if (this.sel === ev.run) this.on.gone?.(ev.run, d.movedTo, was); // movedTo: it moved to its owner's own space (model/moves.js)
           this.on.runs?.();
           break;
@@ -419,6 +427,9 @@ export class Session {
       case 'message': case 'step':
         if (v) this.take(v, ev);
         if (v && ev.type === 'step' && this.keepCompacted && folded(d)) this.reread(ev.run).then(() => this.changed()).catch(() => {}); // (D322)
+        break;
+      case 'workflow':
+        this.flows.event(ev);
         break;
       case 'inbox':
         if (v) v.queued = d.queued || [];
@@ -557,7 +568,7 @@ export class Session {
   merged(id) {
     const v = this.views.get(id);
     if (!v) return null;
-    return { ...v, run: { ...v.run, ...(this.runs.get(id) || {}) }, draft: (!v.detached && this.drafts.get(id)) || null };
+    return { ...v, flows: this.flows, run: { ...v.run, ...(this.runs.get(id) || {}) }, draft: (!v.detached && this.drafts.get(id)) || null };
   }
 
   current() { return this.sel == null ? null : this.merged(this.sel); }
@@ -571,7 +582,9 @@ export class Session {
     this.folds.delete(id); // most recently used last
     this.folds.set(id, c);
     if (this.folds.size > 8) this.folds.delete(this.folds.keys().next().value);
-    return fold(v, (x) => this.merged(x), 0, c);
+    const out = fold(v, (x) => this.merged(x), 0, c);
+    this.flows.want(out);
+    return out;
   }
 
   // shown is what the chat of the selected run shows: its run, the breadcrumb
@@ -630,6 +643,8 @@ export class Session {
   async stop() {
     const v = this.current();
     if (!v) return [];
+    // a workflow has no turn to interrupt: it is stopped, and its agents with it
+    if (v.run.engine === 'workflow') { await api(`/runs/${v.run.id}/cancel`, jbody({ scope: 'subtree', reason: 'stopped from the tile' }, 'POST')); return []; }
     const r = await api(`/runs/${v.run.id}/interrupt`, { method: 'POST' });
     return (r && r.returned) || [];
   }
@@ -716,6 +731,9 @@ export class Failures {
   // clear forgets id's failure (no id: every one's).
   clear(id) { if (id === undefined) this.m.clear(); else this.m.delete(id); }
 }
+
+// what the stream says of a model call in flight
+const DRAFTS = new Set(['text', 'thinking', 'tool', 'text.delta', 'thinking.delta', 'tool.delta', 'draft.end']);
 
 function upsert(list, item) {
   const i = list.findIndex((x) => x.id === item.id);

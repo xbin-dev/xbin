@@ -17,7 +17,7 @@ export const agentCss = css`
     box-shadow: var(--bx-focus-halo, 0 0 0 2px #0B0C12); }
   /* overflow-anchor: none — the element anchors itself, the same on every
      engine (Safari has no native scroll anchoring) */
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; overflow-anchor: none; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px; --bxc-top: -12px; overflow-anchor: none; }
   .foot { flex: none; border-top: 1px solid var(--bx-border, #33353F); padding: 8px 12px; position: relative; }
   /* the status line: a part that doesn't fit goes under the others whole, never squeezed into a column beside
      them; an error's long path breaks anywhere */
