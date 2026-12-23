@@ -75,6 +75,13 @@ export const frameCss = css`
      tab is active, magenta while an agent session's is */
   .pop::before { content: ''; flex: none; height: var(--bx-part-tab-h, 3px); background: var(--bx-part-tab-terminal, #00A86B); }
   .pop.agent::before { background: var(--bx-part-tab-agent, #DB0072); }
+  /* docked (D407): the window is the element */
+  :host([docked]) { height: 100%; }
+  :host([docked]) .frame-wrap { display: none; }
+  :host([docked]) .pop { position: absolute; left: 0 !important; top: 0 !important; width: 100% !important; height: 100% !important; z-index: 0 !important;
+    min-width: 0; min-height: 0; border: 0; border-radius: 0; box-shadow: none; }
+  :host([docked]) .pop .titlebar { cursor: default; }
+  :host([docked]) .pop .rsz { display: none; }
   /* On phones the draggable pop-up becomes a full-screen sheet. */
   @media (max-width: 820px) {
     .pop { inset: 0 !important; width: auto !important; height: auto !important;

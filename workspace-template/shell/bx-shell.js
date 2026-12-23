@@ -77,7 +77,7 @@ import { framedTile } from './partition-mode.js';
 import { followAppearance, paneFallback } from './shell-appearance.js';
 import { alertsTpl, loadDismissals } from './shell-alerts.js'; // banners, dismissals (D188)
 import { followSettings, settingsChip, settingsLayer, shareToOrg, settingsTestApi } from './shell-settings.js'; // the settings window (xbind's) and the shell's sections in it (D341)
-import { tabStrip, revealActiveTab, addScreen, closeScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
+import { tabStrip, revealActiveTab, addScreen, closeScreen, deleteScreen, hideOrgTab, screenMode, setScreenMode, layoutItems, orgMeta } from './shell-tabs.js'; // the screen tabs, in the top bar (D187)
 import { writeRich } from '/vendor/copy-rich.js'; // a tile's selection copied with its HTML (D199)
 import { layoutFields, splitScreens, joinScreens } from './modes.js'; // a screen's mode and arrange travel with its copies (D193); the app's screens kept aside (D348)
 import { tiledToggle, tiledMenu, tiledTestApi } from './shell-tiled.js'; // the Tiled mode's tree, from the shell's ends (D193)
@@ -91,7 +91,8 @@ import { followRoute, routeUpdated, routeBar } from './shell-route.js'; // the p
 import { followAgent, agentChip, agentDock, agentTileItems, shownAlert } from './shell-agent.js'; // the workspace agent: its chip, and xbind's dock beside the canvas (D232)
 import { firstRun, afterFirstRun } from './shell-first-run.js'; // the first-run sheet: xbind's, over the shell (D237)
 import { newTileDialog } from './shell-import.js'; // the create dialog's tabs: a blank tile, or Import from git (D290)
-import { mobileSide, openMobile, newMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar group and the editor (D348)
+import { create, sectionMenu, folderMenu, screenMenu } from './side-menus.js'; // the sidebar's menus (D405)
+import { mobileSide, openMobile, mobileView, mobileUpdated, mobileToggle, mobileTestApi } from './shell-mobile.js'; // the xbin app's mobile screens: the sidebar's section, their tabs, the editor (D348, D405)
 import { followInbox, inboxChip, inboxLayer, inboxTestApi, shownAlert as shownInboxAlert } from './shell-inbox.js'; // the notification inbox: xbind's chip, panel and popups (D347)
 import { followDeletes, openDelete, goneOf, deleteUpdated, deleteBar, deleteLayer, deleteTestApi } from './shell-delete.js'; // Admin ▸ Delete…, the card gone, Undo (D351)
 
@@ -1082,11 +1083,12 @@ export class BxShell extends LitElement {
 
   // Every folder operation takes a context (see _folderCtx): the user's own
   // top-level folders, or a shared set being curated through a draft.
-  _addFolder(ctx = this._folderCtx('top')) {
+  // more: {parent} inside another, {for} the section an empty one shows in (side-model.js)
+  _addFolder(ctx = this._folderCtx('top'), more = {}) {
     if (!ctx.canEdit) return;
     const name = prompt('Folder name');
     if (!name?.trim()) return;
-    const f = { id: uid(), name: name.trim(), items: [] };
+    const f = { id: uid(), name: name.trim(), items: [], ...more };
     if (!ctx.shared) f.open = true;
     ctx.mutate((fs) => [...fs, f]);
   }
@@ -1125,19 +1127,10 @@ export class BxShell extends LitElement {
 
   _deleteFolder(f, ctx) {
     if (!ctx.canEdit) return;
-    // Components return to their section root; child folders re-parent up so
-    // they aren't hidden; any screen parked only here re-opens as a tab.
+    // What it holds returns to its place in the tree; child folders re-parent up.
     const parent = f.parent ?? null;
     ctx.mutate((fs) => fs.filter((x) => x.id !== f.id)
       .map((x) => (x.parent ?? null) === f.id ? { ...x, parent } : x));
-    if (ctx.shared) return;
-    const refs = f.items.filter((it) => isScreenItem(it)).map((it) => screenIdOf(it));
-    if (refs.length) {
-      const stillTracked = (id) => this._isTracked(id);
-      this._screens = this._screens.map((s) =>
-        (refs.includes(s.id) && s.parked && !stillTracked(s.id)) ? { ...s, parked: false } : s);
-      this._save();
-    }
   }
   _toggleFolder(f, ctx, open = !!f.open) {
     if (ctx.shared) { // open/closed is personal even for a shared folder
@@ -1167,10 +1160,10 @@ export class BxShell extends LitElement {
       return;
     }
     const sid = e.dataTransfer.getData('application/bx-screen');
-    if (sid) { // tab → park in the tree (an org tab files as a reference)
-      if (ctx.shared) { note('tabs park only in your own folders'); return; }
-      const org = e.dataTransfer.types.includes('application/bx-orgscreen');
-      this._fileInto(f.id, (org ? '#orgscreen:' : '#screen:') + sid, ctx);
+    if (sid) { // a tab or a screen's row (an org's files as a reference)
+      if (ctx.shared) { note('screens go in your own folders only'); return; }
+      const has = (t) => e.dataTransfer.types.includes(t);
+      this._fileInto(f.id, (has('application/bx-orgscreen') ? '#orgscreen:' : has('application/bx-mobile') ? '#mobile:' : '#screen:') + sid, ctx);
       return;
     }
     const path = e.dataTransfer.getData('application/bx-comp') || e.dataTransfer.getData('text/plain');
@@ -1205,7 +1198,7 @@ export class BxShell extends LitElement {
     ctx.mutate((fs) => fs.map((f) => f.id === dragId ? { ...f, parent: null } : f));
   }
 
-  // ---- screens: visible tabs vs. parked-in-tree ----
+  // ---- screens: the tabs shown, and the others, which the sidebar lists (D405) ----
   _isTracked(id) { return (this._side.folders ?? []).some((f) => f.items.includes('#screen:' + id)); }
   // Every tab, personal and org, in the user's order (D55): ids in _tabOrder
   // first, then the rest (personal in _screens order, org in server order).
@@ -1243,16 +1236,6 @@ export class BxShell extends LitElement {
     if (this._mobile) this._drawer = false;
     this._save();
   }
-  // Drop a screen's tree ref; if it was only reachable via the tree (parked),
-  // re-open it as a tab so it isn't stranded.
-  _removeScreenFromTree(id) {
-    const wasParked = this._screens.find((s) => s.id === id)?.parked;
-    this._side = { ...this._side, folders: this._side.folders.map((f) =>
-      ({ ...f, items: f.items.filter((it) => it !== '#screen:' + id) })) };
-    if (wasParked) this._screens = this._screens.map((s) => s.id === id ? { ...s, parked: false } : s);
-    this._save();
-  }
-
   // ---- sidebar: system status footer (admin-only; polls /status every 5s) ----
   async _loadAlerts(dismiss) { // dismiss: an alert's dismiss route, POSTed first
     if (document.hidden) return;
@@ -1419,7 +1402,7 @@ export class BxShell extends LitElement {
       components: this._components, screens: this._screens, orgScreens: this._orgScreens ?? [], active: this._active,
       side: this._side, hiddenOrg: this._hiddenOrg ?? {}, orgDrafts: this._orgDrafts ?? {}, folderDrafts: this._folderDrafts ?? {},
       who: this._who, myId: this._myId, status: this._status, prs: this._prs, showHidden: this._showHidden,
-      hiddenCount: this._hiddenCount, sys: this._sys, mobile: this._mobile, menuOpen: !!this._menu,
+      hiddenCount: this._hiddenCount, sys: this._sys, phone: this._mobile, menuOpen: !!this._menu,
       openPaths: new Set(this._shownTiles.map((o) => o.path)), activePath: activePath(this), orgButton: !!(this._orgish || this._adminOrgs?.size), pendingN: this._pendingN,
       prompts: this._prompts, metaOf: (p) => this._canvas?.frameFor(p)?.tileMeta ?? null, // D195 flags; D194 a page's title
       buildOf: (p) => buildPhaseOf(this._canvas?.frameFor(p), this._components.find((c) => c.path === p)), // D196
@@ -1431,15 +1414,15 @@ export class BxShell extends LitElement {
       folderCtx: (k) => this._folderCtx(k), saveSide: (p) => this._saveSide(p), toggleOwnerSec: (k) => this._toggleOwnerSec(k),
       enterFolderEdit: (s) => this._enterFolderEdit(s), dropFolderDraft: (k) => this._dropFolderDraft(k),
       discardFolderDraft: (k) => this._discardFolderDraft(k), saveFolderDraft: (k) => this._saveFolderDraft(k),
-      addFolder: (ctx) => this._addFolder(ctx), folderDialog: (f, ctx) => this._folderDialog(f, ctx),
-      deleteFolder: (f, ctx) => this._deleteFolder(f, ctx), toggleFolder: (f, ctx, open) => this._toggleFolder(f, ctx, open),
+      addFolder: (ctx) => this._addFolder(ctx), toggleFolder: (f, ctx, open) => this._toggleFolder(f, ctx, open),
       fileInto: (id, p, ctx) => this._fileInto(id, p, ctx), moveInto: (id, p, before, ctx) => this._moveInto(id, p, before, ctx),
       unnestFolder: (id, ctx) => this._unnestFolder(id, ctx), dropOnFolder: (e, f, ctx) => this._dropOnFolder(e, f, ctx),
       toggle: (p) => mobileToggle(this, p) || pickInSide(this, p) || this._toggle(p), tileMenu: (e, p, anchor) => this._openTileMenu(e, p, anchor),
       openOrgScreen: (id) => this._openOrgScreen(id), openScreen: (id) => this._openScreen(id),
-      removeScreenFromTree: (id) => this._removeScreenFromTree(id), toggleShowHidden: () => { this._showHidden = !this._showHidden; },
+      create: (sec) => create(this, sec), sectionMenu: (sec, anchor, curated) => sectionMenu(this, sec, anchor, curated),
+      folderMenu: (e, f, ctx, sec, anchor) => folderMenu(this, e, f, ctx, sec, anchor), screenMenu: (e, sc, o) => screenMenu(this, e, sc, o),
       openOrganisations: () => { if (!this._isOpen('tiles/organisations')) this._toggle('tiles/organisations'); },
-      openMobile: (id) => openMobile(this, id), newMobile: () => newMobile(this), // D348
+      openMobile: (id) => openMobile(this, id), // D348
     };
   }
 
@@ -1575,7 +1558,8 @@ export class BxShell extends LitElement {
       // Document mode (D187): the active screen's mode, its rows
       get screenMode() { return screenMode(s._screen); },
       addScreen(mode) { addScreen(s, mode); return s._active; }, // Tiled unless a mode is given (D205)
-      closeScreen: (id) => closeScreen(s, id), // as its tab's × does (an empty screen goes without a question)
+      closeScreen: (id) => closeScreen(s, id), // as its tab's × does: the screen stays in the sidebar (D405)
+      deleteScreen: (id) => deleteScreen(s, id, false), // for good, unasked
       tileMenuItems: (path) => s._tileMenuItems(path),
       setScreenMode: (id, mode) => setScreenMode(s, id ?? s._active, mode),
       docRows: () => docRows(itemsOf(s._tiles, s._screen?.blocks)).map((r) => ({ cols: r.cols, paths: r.tiles.map((t) => t.path) })),

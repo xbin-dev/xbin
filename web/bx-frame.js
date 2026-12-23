@@ -20,6 +20,10 @@
  *             switches the mode in place, without reloading the tile; a
  *             frame turning auto takes the height its document last said
  *   no-edit — hide the edit button
+ *   docked  — the tile window alone (D407): no page, the window filling the
+ *             element, where an embedder keeps it beside something else (the
+ *             mobile screen editor). Its tabs are the tile window's; its
+ *             place, size and being open are not remembered for the tile
  *
  * Browser-plane isolation (docs/auth.md §Who is calling): non-chrome components load in a
  * SANDBOXED iframe (opaque origin: no DOM access either way, no storage, no
@@ -251,7 +255,9 @@ export class BxFrame extends LitElement {
   // Resolve how this frame must load (sandboxed? credentialless? its own
   // tile origin?) before the iframe exists — frame-info.js.
   get _page() { return this.deployment ? `${this.src}+${this.deployment}` : this.src; }
+  get _docked() { return this.hasAttribute('docked'); }
   async _prepareFrame() {
+    if (this._docked) return;
     const page = this._page;
     const info = await infoFor(page);
     const next = await frameSource(page, info);
@@ -334,7 +340,7 @@ export class BxFrame extends LitElement {
       // (16 px on: a drag doesn't redraw it at every pixel); one that is full is measured again
       if (this._barFold && w >= this._barFold + 16) this._barFold = 0;
       else fitStatus(this);
-      if (this._pop && !SHEET.matches && (Math.abs(this._pop.w - w) > 1 || Math.abs(this._pop.h - h) > 1)) { this._pop.w = w; this._pop.h = h; this._saveTerm(); }
+      if (this._pop && !SHEET.matches && !this._docked && (Math.abs(this._pop.w - w) > 1 || Math.abs(this._pop.h - h) > 1)) { this._pop.w = w; this._pop.h = h; this._saveTerm(); }
     });
     this._ro.observe(el);
   }
@@ -374,7 +380,7 @@ export class BxFrame extends LitElement {
   _flushWindow() {
     clearTimeout(this._winTimer); this._winTimer = null;
     const w = this._termOpen || this._sessions.length
-      ? { open: !!this._termOpen, active: this._active, activeId: this._sessions[this._active]?.id ?? null, pop: this._pop, ...idePref(this) }
+      ? { ...(this._docked ? this._place : { open: !!this._termOpen, pop: this._pop }), active: this._active, activeId: this._sessions[this._active]?.id ?? null, ...idePref(this) }
       : null;
     if (w || this._hadWindow) sessions.saveWindow(this.src, w);
     this._hadWindow = !!w;
@@ -394,6 +400,7 @@ export class BxFrame extends LitElement {
     for (const r of rows) if (legacy?.names?.[r.id] && !r.name) { r.name = legacy.names[r.id]; sessions.rename(r.id, r.name); }
     listed(this, rows);
     const w = win ?? legacy?.window;
+    this._place = { open: !!w?.open, pop: w?.pop ?? null }; // (docked: the tile's own window stays as it was)
     if (w) {
       this._hadWindow = !!win;
       const byId = w.activeId ? this._sessions.findIndex((t) => t.id === w.activeId) : -1;
@@ -793,6 +800,7 @@ export class BxFrame extends LitElement {
   // Title-bar drag (kit dragWindow, fenced inside the canvas — D66); the
   // corner (win-resize.js) owns width/height, read back into _pop on release.
   _dragStart(ev) {
+    if (this._docked) return;
     const el = this._popEl, r0 = this.getBoundingClientRect(); // fixed for the drag (the shield blocks scrolling)
     dragWindow(ev, el, {
       bounds: this._bounds(),
@@ -804,7 +812,7 @@ export class BxFrame extends LitElement {
   _popDown() {
     this._front();
     const el = this._popEl; // capture size after native resizes too
-    if (!el || !this._pop || (Math.abs(this._pop.w - el.offsetWidth) <= 1 && Math.abs(this._pop.h - el.offsetHeight) <= 1)) return;
+    if (!el || !this._pop || this._docked || (Math.abs(this._pop.w - el.offsetWidth) <= 1 && Math.abs(this._pop.h - el.offsetHeight) <= 1)) return;
     this._pop.w = el.offsetWidth; this._pop.h = el.offsetHeight; this._saveTerm(); this._popChanged();
   }
 

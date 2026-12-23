@@ -433,11 +433,11 @@ async function stale(browser, check) {
     const kept = await K.screenOf(page, id);
     check(kept && !kept.tiles.some((t) => t.path === c) && kept.tiles.length === 2, `the tile the line added, removed by the person ${Math.round((Date.now() - t0) / 1000)} s after the Apply, stays gone after a reload (${kept && kept.tiles.map((t) => t.path).join(',')})`);
     await sh(page, (t, i) => t.setScreen(i), id);
-    await sh(page, (t, i) => t.closeScreen(i), id);
+    await sh(page, (t, i) => t.deleteScreen(i), id);
     await sh(page, (t) => t.flushSave());
     await page.reload();
     await waitFor(page, (t) => t.screens.length > 0, null, { timeout: 15000, label: 'the shell is back' });
-    check(!(await K.screenOf(page, id)) && !((await layoutOf(call)).screens || []).some((x) => x.id === id), 'the screen the line made, closed by the person, stays gone after a reload');
+    check(!(await K.screenOf(page, id)) && !((await layoutOf(call)).screens || []).some((x) => x.id === id), 'the screen the line made, deleted by the person, stays gone after a reload');
 
     // ---- 3. an older shell's D281 race: no writer id on its reads; it opens the plan's new tile on the screen in view and saves
     //      its whole layout in the moment of the Apply. Its requests, in its order, each sent as the one before answered ----

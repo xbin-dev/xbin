@@ -110,8 +110,8 @@ async function mobileEditor(browser) {
   const homeId = await sh(page, (t) => t.activeScreen);
 
   // ---- 1. a new mobile screen from the sidebar's group; its name and emoji ----
-  check(await page.locator('bx-side .group.mobile').count() === 1, 'the sidebar has a Mobile screens group');
-  await page.locator('bx-side .group.mobile .pen.new').click();
+  check(await page.locator('bx-side .sec[data-sec="mobile"]').count() === 1, 'the sidebar has a Mobile screens section');
+  await page.locator('bx-side .sec[data-sec="mobile"] .new').click();
   await waitFor(page, (t) => !!t.mobileOpen && !!t.mobileEditor(), null, { label: 'the new mobile screen opens in the editor' });
   const id = await sh(page, (t) => t.mobileOpen);
   check(await page.locator(`${ED} .name`).evaluate((el) => el === el.getRootNode().activeElement), 'the name field has the keyboard, its text selected for typing');
@@ -128,7 +128,7 @@ async function mobileEditor(browser) {
   check(m?.mode === 'mobile' && m.parked === true && m.name === 'Ops Q9' && m.icon === '🚦', `in the layout pref: mode mobile, parked, the name and the emoji (${JSON.stringify(m && { mode: m.mode, parked: m.parked, name: m.name, icon: m.icon })})`);
   check(l.active !== id && (l.screens ?? []).some((s) => s.mode !== 'mobile'), 'never active, never alone');
   check(await page.locator(`bx-side .item.mobile[data-mobile="${id}"] .emo`).textContent() === '🚦', 'the group\'s row shows the emoji');
-  check(await page.locator('.tabs .tab[aria-selected="true"]').count() === 0, 'no tab is selected while the editor shows');
+  check(await page.locator('.tabs .tab[aria-selected="true"]').evaluateAll((l) => l.map((e) => e.dataset.mobile).join()) === id, 'its tab is the one selected while the editor shows (D405)');
   await snap(page, 'mobile-editor-empty');
 
   // ---- 2. tiles: the shell's picker, the sidebar; a live card, the default card ----

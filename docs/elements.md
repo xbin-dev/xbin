@@ -750,6 +750,11 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   shell's window sets it from its deploy button
   ([tile-deployments.md](/docs/tile-deployments.md)). (The window's buttons
   draw `/vendor/bx-icons.js` glyphs, D184; this section names them.)
+- **`docked`** (D407): the tile's window alone, filling the element — no
+  page is loaded and no button drawn. Open it with `open(layout)`; `bx-pop`
+  with `popBox()` null says it was closed. Its tabs are the tile window's,
+  and the place, size and open state the person left that window in are not
+  touched. For chrome that keeps a tile's terminals beside something else.
 
 - **Place** (#7): `hash` is the page's fragment as it last reported it
   (without `#`; `''` for none), announced as a `bx-location` event
@@ -1858,6 +1863,41 @@ html`<bx-harness-prefs></bx-harness-prefs>`         // xbin's own documents only
 | writes | `PUT /agent/prefs` (`harness`, `harnesses.<id>.{hidden, mode, model, credentials, options}`), the sign-in routes; after each write it refreshes the page's preferences store (`/vendor/agent-prefs.js`) and fires the window event `bx-agent-prefs` `{prefs}`, on which the page's launchers draw again |
 | `testApi()` | `rows()` (each coding agent's `hidden`, `isDefault`, `off`, `version`, `signin`), `prefs`, `message`, `open(id)`, `reload()` |
 
+## The sidebar (shell chrome, D405)
+
+Sections, stacked as an IDE stacks them: a header each, always in view,
+over a body that scrolls by itself.
+
+- **Tiles**: every tile the person can use.
+- **Screens**: their screens and their organisations', whether or not they
+  are open as a tab.
+- **Mobile screens**: the xbin app's, theirs and their organisations' (below).
+- **System**, for an admin: one line (processor, memory; a sealed vault
+  instead, in the danger colour) that unfolds to the machine, the services,
+  the vault and xbind's build.
+
+The first three are trees: the person's own folders, then a group for each
+owner — **Mine**, each organisation, **Workspace** — with its shared,
+curated folders in Tiles (D55). **A–Z** in a header turns that section into
+one alphabetical list of everything in it, filed or not, each row saying
+whose it is. The filter narrows all of them by a tile's name and path or a
+screen's name, and opens what is folded. The person's folders are one list
+for the three sections: a folder holds tiles, screens and mobile screens
+(drag a row, or a tab, onto it) and shows in every section it holds
+something of. A header's `+` makes a new one; its `⋯` has New folder, the
+shared folders to edit, Show switched-off tiles, and a mobile screen from a
+web one. A section's edge drags; folds, A–Z and heights are kept with the
+person's layout.
+
+A row has one look: open (a window on the screen shown, a tab) is strong
+with a rule, in front is the selection, the rest is muted; then its marks,
+then `⋯`, which is also the right click and the long press. **Closing a tab
+never loses a screen**: it stays in Screens, and a click opens it as it was;
+**Delete…** in its menu is what removes it. (A new screen nobody named or
+put anything on goes with its tab.) The keyboard: one Tab stop a section,
+the arrow keys walk its rows, right and left unfold and fold, Enter opens,
+Shift + F10 is the menu.
+
 ## The mobile screen editor (shell chrome, D348)
 
 The xbin app's screens are **mobile screens**, built on the web
@@ -1867,18 +1907,19 @@ data and the writer's rules). Their editor is one element,
 `<bx-mobile-screen>`: xbind's own chrome, served at
 `/vendor/bx-mobile-screen.js`, in two places —
 
-- **the shell**: the sidebar's **Mobile screens** group (the first in the
-  tree, folded per person) lists the person's mobile screens and their
-  organisations', each with its emoji (else the phone glyph); a click shows
-  the screen in the editor in place of the canvas (no tab is selected; a
-  tab's click goes back), `+` makes one, and a tile's row clicked while the
+- **the shell**: the sidebar's **Mobile screens** section (§The sidebar)
+  lists the person's mobile screens and their organisations', each with its
+  emoji (else the phone glyph). A click opens one as a tab among the screens'
+  (D405), the editor in place of the canvas; closing the tab leaves the
+  screen in the sidebar. `+` makes one, and a tile's row clicked while the
   editor shows adds its card. A web screen's Layout menu (its tab's menu,
   the canvas menu) has **Mobile copy**: a new mobile screen with that
   screen's tiles in reading order — kinds never convert, the web screen
   stays as it is. A screen's tab menu has **Emoji…** for web screens too:
-  the emoji shows before its name in the tabs and the sidebar. The open
-  mobile screen is in the page's URL as `?mobile=<id>`. A shell on an xbind
-  without the editor lists the screens and says so when one is opened.
+  the emoji shows before its name in the tabs and the sidebar. The mobile
+  screen in front is in the page's URL as `?mobile=<id>`, a history entry
+  of its own, so Back walks the tabs. A shell on an xbind without the editor
+  lists the screens and says so when one is opened.
 - **`/xbin/mobile#<id>`**, xbind's page
   ([protocol/core.md](/docs/protocol/core.md)): the person's mobile screens
   and their organisations' in a list (a menu under 720 px), New screen,
@@ -1897,6 +1938,18 @@ app's title bar over its body; and the inspector beside it — the selected
 card (what its body is, its size with steppers within the tile's range,
 "Height follows its content", its place, Open the tile, Remove) or the
 screen (its grid's measures, Share with an organisation, the keys).
+
+**The tile behind a card** (D407). The selected card has its tile's
+controls over its title bar — **Terminal**, **Source**, **Reload the card**
+and, where the host has one, the tile's own menu — and the inspector has
+them in words. Terminal and Source (and the menu's panels) open the tile's
+own window **docked beside the phone**: the same terminals, coding agents,
+files, changes and logs as on a web screen, with the same rights, so a
+person changes a widget with an agent and watches its card, which reloads
+at each save. Its edge drags (the width is this browser's); it stays on its
+tile while another card is selected, and closes with its ✕, its sessions
+running on. In a narrow window it covers the editor, and the inspector goes
+under the phone wherever there is no room beside it.
 
 A **live card** — a tile with native code — is the tile's own runtime
 document in a sandboxed frame,

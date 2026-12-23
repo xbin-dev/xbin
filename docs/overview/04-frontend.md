@@ -199,15 +199,16 @@ What the shell provides:
   which the server already filters to the caller's *readable* tiles (chrome
   excepted) — visibility is enforced server-side, the shell just renders
   it. Templates (blueprints) and offloaded tiles are hidden; offloaded
-  tiles are also auto-closed from open screens. Tiles sit under their
-  **owner section** (mine · each org · workspace), and each section is one
-  tree (D55): the section's **shared folders** — curated by the org's
+  tiles are also auto-closed from open screens. It is in sections (D405):
+  **Tiles**, **Screens** and **Mobile screens**, each a tree or, with A–Z, one
+  alphabetical list, and **System** for an admin
+  ([elements.md](/docs/elements.md) §The sidebar). In Tiles each **owner**
+  (mine, each org, the workspace) is one tree (D55): the owner's **shared folders** — curated by the org's
   admins, or by ws-admins for workspace-owned tiles, through the same
   draft / *Save for everyone* flow as org screens, read-only for everyone
-  else — then every remaining tile flat at the root, then the org's
-  screens. No directory headers. Your own top-level folders still group
-  anything (tiles from any owner, parked tabs, org screens) without moving
-  a thing on disk.
+  else — then every remaining tile flat at the root. No directory headers.
+  Your own folders, above the owners, group anything (tiles from any owner,
+  screens, mobile screens) without moving a thing on disk.
 - **Context menus** (`<bx-menu>`, D56) — right-click the empty canvas for
   **open tile** (the five most recently opened tiles not already on this
   screen, plus a find box over every readable tile), **create a new tile**

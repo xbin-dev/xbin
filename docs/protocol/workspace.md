@@ -248,7 +248,8 @@ in `hack/mobile-screens.test.mjs` (`web/mobile-screens.js`
   new one: `PUT /screens/org {org, name, icon?, mode: "mobile", tiles,
   arrange}`.
 - The shell keeps whether its Mobile screens group is folded in the
-  layout's `side.mobileFolded` (inside `side`, which every shell keeps
+  layout's `side.sec` (before D405: `side.mobileFolded`), the mobile screens open
+  as tabs in `side.mobileTabs`, a list of ids (both inside `side`, which every shell keeps
   whole).
 
 ### Screens a plan writes (D362, D363)

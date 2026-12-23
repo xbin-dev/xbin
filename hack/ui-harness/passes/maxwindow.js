@@ -193,7 +193,7 @@ async function maxWindow(browser) {
   // the sidebar: the active window's row filled, the open ones ruled (D400)
   await page.mouse.move(700, 10); // off the row clicked last: its hover is a fill too
   await settle(page);
-  const side = await page.locator('bx-side .item.open').evaluateAll((l) => l.map((e) => ({ p: e.dataset.path, on: e.classList.contains('active'), bg: getComputedStyle(e).backgroundColor, rule: getComputedStyle(e, '::before').width })));
+  const side = await page.locator('bx-side .item.open[data-path]').evaluateAll((l) => l.map((e) => ({ p: e.dataset.path, on: e.classList.contains('active'), bg: getComputedStyle(e).backgroundColor, rule: getComputedStyle(e, '::before').width })));
   const filled = [...new Set(side.filter((r) => r.bg !== 'rgba(0, 0, 0, 0)').map((r) => r.p))];
   check(filled.join() === C && side.every((r) => r.rule === '2px') && side.length >= 3, `the sidebar fills the active window's tile alone, the open ones have a rule (${JSON.stringify(side)})`);
   check(await page.locator('bx-canvas .lsq').count() === 0, 'no live square on tiles that are live');

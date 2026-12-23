@@ -1,0 +1,55 @@
+// hack/side-model.test.mjs — what the sidebar's sections list (D405):
+// workspace-template/shell/side-model.js, pure (`make js-test`).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { sectionOfItem, itemsFor, itemId, folderSections, screenGroups, byName, matches, secState, withSec, filler, mobileTabIds, orderTabs, ownerLabel } from '../workspace-template/shell/side-model.js';
+
+test('a folder shows in the sections it holds something of, an empty one where it was made', () => {
+  const fs = [
+    { id: 'a', items: ['apps/x', '#screen:s1'] },
+    { id: 'b', items: [] , for: 'mobile' },
+    { id: 'c', items: [] },
+    { id: 'd', items: [] }, { id: 'e', parent: 'd', items: ['#mobile:m1'] },
+    { id: 'f', items: ['#later:z'] }, // an item of a kind this shell doesn't know
+  ];
+  const got = Object.fromEntries([...folderSections(fs)].map(([k, v]) => [k, [...v].sort().join()]));
+  assert.deepEqual(got, { a: 'screens,tiles', b: 'mobile', c: 'tiles', d: 'mobile', e: 'mobile', f: 'tiles' });
+  assert.deepEqual(itemsFor(fs[0], 'tiles'), ['apps/x']);
+  assert.deepEqual(itemsFor(fs[0], 'screens'), ['#screen:s1']);
+  assert.deepEqual(['apps/a', '#orgscreen:o', '#mobile:m'].map(sectionOfItem), ['tiles', 'screens', 'mobile']);
+  assert.equal(itemId('#screen:a:b'), 'a:b');
+  assert.equal(itemId('apps/a'), 'apps/a');
+});
+test('folders that name each other as parents end', () => {
+  const m = folderSections([{ id: 'a', parent: 'b', items: [] }, { id: 'b', parent: 'a', items: ['#screen:s'] }]);
+  assert.equal(m.size, 2);
+});
+test('screens: mine outside my folders, then each organisation, in the order of the memberships', () => {
+  const g = screenGroups([{ id: '1' }, { id: '2' }], [{ id: '3', org: 'zeta' }, { id: '4', org: 'alpha' }, { id: '5', org: 'gone' }], new Set(['2']), ['alpha', 'zeta', 'empty']);
+  assert.deepEqual(g.map((x) => [x.key, x.items.map((i) => i.s.id).join()]), [['mine', '1'], ['org:alpha', '4'], ['org:zeta', '3'], ['org:gone', '5']]);
+  assert.deepEqual(['mine', 'workspace', 'org:alpha'].map(ownerLabel), ['Mine', 'Workspace', 'alpha']);
+});
+test('names: case and accents aside, 2 before 10', () => {
+  assert.deepEqual(byName(['b10', 'B2', 'Éa', 'ea', 'a'], (x) => x), ['a', 'B2', 'b10', 'Éa', 'ea']);
+});
+test('the filter: every word, in any of a row\'s texts', () => {
+  assert.ok(matches('', 'x'));
+  assert.ok(matches('ops crm', 'apps/crm', 'Ops board'));
+  assert.ok(!matches('ops zzz', 'apps/crm', 'Ops board'));
+  assert.ok(!matches('a', undefined, ''));
+});
+test('how the sections were left; the old shell\'s fold of the mobile group counts until this one is used', () => {
+  assert.deepEqual(secState({}, 'tiles'), { closed: false, az: false, h: 0 });
+  assert.equal(secState({}, 'sys').closed, true);
+  assert.equal(secState({ mobileFolded: true }, 'mobile').closed, true);
+  assert.equal(secState({ mobileFolded: true, sec: { mobile: { closed: false } } }, 'mobile').closed, false);
+  const side = { width: 224, ...withSec({ sec: { tiles: { az: true } } }, 'tiles', { closed: true }) };
+  assert.deepEqual(side.sec.tiles, { az: true, closed: true });
+  assert.equal(filler(side), 'screens');
+  assert.equal(filler({ sec: { tiles: { closed: true }, screens: { closed: true }, mobile: { closed: true } } }), '');
+});
+test('tabs: the mobile ones that exist, once; the person\'s order, the rest after', () => {
+  assert.deepEqual(mobileTabIds({ mobileTabs: ['a', 'gone', 'a', 'b'] }, [{ id: 'a' }, { id: 'b' }]), ['a', 'b']);
+  assert.deepEqual(mobileTabIds({ mobileTabs: 'junk' }, [{ id: 'a' }]), []);
+  assert.deepEqual(orderTabs([{ id: 'x' }, { id: 'y' }, { id: 'z' }], ['z', 'nope', 'x', 'z']).map((t) => t.id), ['z', 'x', 'y']);
+});

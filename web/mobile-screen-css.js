@@ -82,9 +82,20 @@ ${controls}
 .org .newer { color: ${F.warn}; }
 
 /* ---- the stage, the device, the inspector ---- */
-.main { flex: 1 1 auto; min-height: 0; overflow: auto; }
+.work { flex: 1 1 auto; min-height: 0; display: flex; position: relative; }
+.main { flex: 1 1 0; min-width: 0; min-height: 0; overflow: auto; }
+/* the selected card's tile, in its own window beside the phone (mobile-tile-dock.js) */
+.dock { flex: none; width: 50%; min-width: 0; position: relative; overflow: hidden; background: ${F.panel}; }
+.dockgrip { flex: none; width: 5px; cursor: col-resize; touch-action: none; background: ${F.border}; }
+.dockgrip:hover { background: ${F.accent}; }
+/* its controls: over the card's title bar, at its right */
+.ctools { position: absolute; right: -1px; bottom: calc(100% + 3px); z-index: 6; display: flex; background: ${F.panel2}; border: 1px solid ${F.accent}; border-radius: ${F.r}; box-shadow: ${F.pop}; }
+.ctools button { width: 28px; min-height: 26px; padding: 0; border: 0; border-radius: 0; background: none; color: ${F.muted}; }
+.ctools button:hover { color: ${F.text}; }
 /* the device and its inspector side by side, centred together: the selected card's details beside it on any width */
 .stage { display: flex; justify-content: center; align-items: flex-start; gap: 16px; padding: 16px; }
+.stage.stack { flex-direction: column; align-items: center; }
+.stage.stack .insp { position: static; width: 100%; max-width: 480px; }
 .devcol { flex: none; display: flex; flex-direction: column; align-items: center; gap: 8px; }
 .scaled { flex: none; position: relative; }
 .device { position: relative; transform-origin: 0 0; background: ${F.bg}; border: 1px solid ${F.strong}; border-radius: ${F.r}; }
@@ -145,6 +156,7 @@ ${controls}
 /* ---- the inspector: the selected card, else the screen ---- */
 .insp { flex: none; width: 296px; position: sticky; top: 0; box-sizing: border-box; border: 1px solid ${F.border}; border-radius: ${F.r}; background: ${F.panel};
   padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+button.on { border-color: ${F.accent}; }
 .insp h3 { margin: 0; ${F.title} overflow-wrap: anywhere; }
 .insp h3 bx-tile-icon { margin-right: 8px; }
 .insp .path { color: ${F.muted}; overflow-wrap: anywhere; }
@@ -177,8 +189,8 @@ ${controls}
 .scrim { position: fixed; inset: 0; z-index: 29; }
 
 @media (max-width: 760px) {
-  .stage { flex-direction: column; align-items: center; padding: 8px; }
-  .insp { position: static; width: 100%; }
+  .dock { position: absolute; inset: 0; width: auto !important; z-index: 20; }
+  .dockgrip { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
 `;

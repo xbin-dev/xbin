@@ -1763,10 +1763,10 @@ with the sidebar rows). A `.pop`, `.card` or `.float` locator in the
 harness still resolves: Playwright's CSS engine pierces open shadow
 roots.
 
-The sidebar is `bx-side.js`: the owner-sectioned tree (personal folders,
-each section's shared curated folders, tiles, org screens), the filter
-and owner filter, the show-hidden toggle, the organisations button and
-the admin footers. It is coupled to more of the shell's state than props
+The sidebar is `bx-side.js` (D405): the sections Tiles, Screens, Mobile
+screens and System, the filter and the organisations button. What each
+section lists is `side-model.js` (pure: `hack/side-model.test.mjs`), its
+menus are `side-menus.js`, and the pass `sidebar` drives it. It is coupled to more of the shell's state than props
 and events would carry cleanly, so it renders from one `state` view the
 shell builds in `_sideState()` and acts through one `actions` object
 from `_sideActions()` — every mutation (filing, folders, drafts,
@@ -1774,7 +1774,7 @@ screens, opening a tile or a menu) stays the shell's, which keeps one
 owner for layout persistence and the draft flows. Its own state is the
 filter text and the drag-hover highlights. The host element is the
 aside: the shell sizes it and marks it `drawer`/`open` on phones; its
-stylesheet is `sideCss`, with `statusCss` (the level colours a status
+stylesheet is `side-css.js`, with `statusCss` (the level colours a status
 glyph and a tinted row inherit) shared with the screen tabs. `shell-kit.js` also carries the pure tree
 helpers both sides use (`isScreenItem`, `screenIdOf`, `scopeOf`,
 `sectionOf`, `ownerKeyOf`, `worstStatus`). Next: `bx-screens`,

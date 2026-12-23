@@ -12,6 +12,26 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-23
 
+- shell: **the sidebar is rebuilt in sections** (D405), as in an IDE: Tiles,
+  Screens, Mobile screens and, for an admin, System, each with a header that
+  stays in view, its own scroll and a height you can drag. Each list is a
+  tree (your folders, then Mine, your organisations, Workspace) or, with
+  **A–Z**, everything in it in alphabetical order. Screens lists every
+  screen, open or not. Every row has one `⋯` menu, the arrow keys walk the
+  rows, and the filter covers all sections. The owner menu and the status
+  block's seven rows are gone: groups fold, System is one line until opened.
+  **Closing a tab no longer deletes the screen**: it stays in the sidebar,
+  and Delete… is a menu line of its own. Tiles can be dragged into folders
+  again (since D348 a desktop's sidebar rows did not drag).
+- shell: **mobile screens open as tabs** beside the web ones (D406), with
+  Back and Forward, and can be filed in your folders.
+- mobile screens: **a card's tile is at hand in the editor** (D407): the
+  selected card has Terminal, Source, Reload and the tile's menu, and the
+  tile's window opens beside the phone, so an agent can work on a widget
+  while you watch its card. `<bx-frame docked>` is that window alone
+  ([elements.md](/docs/elements.md) §The sidebar, §The mobile screen
+  editor). In a workspace of yours: `bx builtin update scaffold:shell`; the
+  editor's part comes with xbind.
 - app: the header no longer moves while the app connects or signs in (D402).
   The mark is under the workspace's or the screen's name, which keeps its
   place and its width whatever the mark says. **Signing in** shows only once

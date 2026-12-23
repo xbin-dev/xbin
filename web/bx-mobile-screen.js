@@ -44,6 +44,8 @@
  *         enterDraft() discardDraft() publish() copy() share(org) → Promise<{ok, message}>
  *         pickTile(anchorRect, onScreen) → Promise<path|null>   (optional: the host's own picker)
  *         openTile(path)  (optional; default: the tile's page in a new tab)
+ *         tileMenu(path, anchorRect)  (optional: the host's own tile menu, from a card's controls;
+ *                      its panels come back through openWindow(path, layout))
  * Events: none — the host re-renders the element with the next data.
  * testApi(): the UI harness's handle (hack/ui-harness/passes/mobileeditor.js).
  */
@@ -57,6 +59,7 @@ import { GRID, colsFor, colWidth, flow, cellBox, screenHeight, snapSpan, snapRow
 import { cardsOf, cardRange, clampCard, moveCard, resizeCard, removeCard, addCard, withCards, validIcon, screenIcon, cleanName, switchedOff, deletedRecord, cardKind, cardWords } from '/vendor/mobile-screens.js';
 import { mobileCssText } from '/vendor/mobile-screen-css.js';
 import { pickerTpl, pickerKey, pickerRows } from '/vendor/mobile-picker.js';
+import { openDock, dockTpl, dockWidth, cardTools, tileRow } from '/vendor/mobile-tile-dock.js'; // a card's tile: its controls, its window beside the phone (D407)
 
 const WIDTHS = { phone: GRID.phone, ipad: GRID.ipad };
 const WIDTH_KEY = 'xbin-mobile-width'; // this browser's choice of the two
@@ -80,6 +83,9 @@ export class BxMobileScreen extends LitElement {
     _say: { state: true },        // the bar's line {text, undo?, error?}
     _iconBad: { state: true },    // the emoji field holds what isn't one emoji
     _shareOrg: { state: true },
+    _dock: { state: true },       // the tile whose window is docked beside the phone ('' none)
+    _dockW: { state: true },
+    _stack: { state: true },      // the inspector under the device: a narrow window, or a docked tile window's rest
   };
   static styles = [unsafeCSS(liveCssText), unsafeCSS(mobileCssText)];
 
@@ -88,7 +94,7 @@ export class BxMobileScreen extends LitElement {
     this.data = null; this.ops = {};
     this.width = remembered();
     this._sel = ''; this._drag = null; this._size = null; this._scale = 1; this._confirm = false; this._pick = null; this._say = null;
-    this._iconBad = false; this._shareOrg = '';
+    this._iconBad = false; this._shareOrg = ''; this._dock = ''; this._dockW = dockWidth();
     this._frames = new Map(); // path → {key, f: frameSource result | null, state, height}
     this._onMessage = (e) => this._message(e);
   }
@@ -151,7 +157,8 @@ export class BxMobileScreen extends LitElement {
     const m = this.renderRoot?.querySelector('.main');
     if (!m) return;
     // the device and the inspector side by side (the inspector under it in a narrow window)
-    const avail = m.clientWidth - (matchMedia('(max-width: 760px)').matches ? 16 : 32 + 16 + 296);
+    this._stack = m.clientWidth < 700;
+    const avail = m.clientWidth - (this._stack ? 32 : 32 + 16 + 296);
     const k = Math.min(1, Math.max(0.5, avail / (this._W + 2)));
     if (Math.abs(k - this._scale) > 0.005) this._scale = k;
   }
@@ -166,6 +173,7 @@ export class BxMobileScreen extends LitElement {
   _frameKey(c) { return `${cardParam({ span: this._spanNow(c), rows: c.rows })}|${this._W}|${this._frames.get(c.path)?.nonce ?? 0}`; }
   _wantFrames() {
     const cards = this._cards;
+    if (this._dock && !cards.some((c) => c.path === this._dock && this._kindOf(c.path).kind === 'tile')) this._dock = ''; // its card left, or the tile did
     // a card that left the screen forgets its frame: one coming back loads anew, and says so anew
     for (const p of [...this._frames.keys()]) if (!cards.some((c) => c.path === p && this._liveOf(c))) this._frames.delete(p);
     for (const c of cards) {
@@ -211,6 +219,8 @@ export class BxMobileScreen extends LitElement {
     if (!this._editable) { this._sayLine({ text: this.data?.kind === 'org' ? 'A shared screen: Edit layout first.' : 'Not editable.' }, 4000); return; }
     this._addPath(path);
   }
+  /** openWindow(path, layout): the tile's window docked beside the phone (a host's menu asks for it). */
+  openWindow(path, layout) { this._sel = path; return openDock(this, path, layout); }
   /** reload(path): the card's frame loads again (the tile's code changed). */
   reload(path) { const cur = this._frames.get(path); if (cur && this._liveOf({ path })) { this._frames.set(path, { ...cur, nonce: (cur.nonce ?? 0) + 1 }); this.requestUpdate(); } }
 
@@ -437,6 +447,7 @@ export class BxMobileScreen extends LitElement {
         @focus=${() => { this._sel = c.path; }} @keydown=${(e) => this._cardKey(e, c.path)}>
       ${this._titleBar(c, comp, kind)}
       <div class="cb">${this._body(c, comp, kind, b.h)}</div>
+      ${sel && kind.kind === 'tile' && !lifted && !sizing ? cardTools(this, c.path) : nothing}
       ${this._editable ? html`
         <button class="rm" tabindex="-1" title="remove from this screen" aria-label=${`remove ${tileTitle(c.path, comp)}`} @click=${() => this._remove(c.path)}><bx-icon name="xmark"></bx-icon></button>
         <div class="rs" title="drag to resize" @pointerdown=${(e) => this._resizeStart(e, c.path)}></div>` : nothing}
@@ -512,6 +523,7 @@ export class BxMobileScreen extends LitElement {
     const set = (size) => this._resize(c.path, clampCard({ ...c, ...size }, range));
     return html`
       <div><h3><bx-tile-icon tile=${c.path} size="20"></bx-tile-icon>${tileTitle(c.path, comp)}</h3><div class="path mono">${c.path}</div></div>
+      ${tileRow(this, c.path, dead)}
       <div><div class="lbl">Card</div><div class="note" data-card-note=${k.kind}>${kind}</div></div>
       <div><div class="lbl">Size</div>
         <div class="row step"><button aria-label="narrower" title="narrower (Shift+Left)" ?disabled=${!ed || c.span <= range.minSpan} @click=${() => set({ span: Math.min(c.span, cols) - 1 })}><bx-icon name="minus"></bx-icon></button>
@@ -567,8 +579,8 @@ export class BxMobileScreen extends LitElement {
     return html`<div class="root ${ed ? 'edit' : ''}" style="display:contents" @keydown=${(e) => this._rootKey(e)}>
       ${this._bar()}
       ${this._orgStrip()}
-      <div class="main">
-        <div class="stage"><div class="devcol">
+      <div class="work"><div class="main">
+        <div class="stage ${this._stack ? 'stack' : ''}"><div class="devcol" style="max-width:${Math.max((W + 2) * k, 280)}px">
           <div class="scaled" style="width:${(W + 2) * k}px;height:${devH * k}px">
             <div class="device ${ed ? 'edit' : ''}" style="width:${W + 2}px;height:${devH}px;transform:scale(${k});--m-title:${GRID.title}px;--m-inset:${GRID.inset}px">
               <div class="nav"><span class="back"><bx-icon name="chevron-left"></bx-icon></span>${screenIcon(s) ? html`<span>${screenIcon(s)}</span>` : nothing}<span class="nm">${s.name}</span></div>
@@ -585,7 +597,7 @@ export class BxMobileScreen extends LitElement {
           <p class="caption">${W === GRID.phone ? 'A phone' : 'An iPad'}, ${W} pt wide: ${cols} columns. ${ed ? 'Drag a card by its title bar; its corner resizes it.' : ''}</p>
         </div>
         ${this._inspector(drawn)}</div>
-      </div>
+      </div>${dockTpl(this)}</div>
       ${this._pick ? pickerTpl(this) : nothing}
     </div>`;
   }
@@ -616,6 +628,9 @@ export class BxMobileScreen extends LitElement {
       pickerRows: () => pickerRows(el).map((r) => ({ path: r.path, on: r.on })),
       get scale() { return el._scale; },
       get line() { return el._say?.text ?? ''; },
+      get docked() { return el._dock; },
+      openWindow: (path, layout) => el.openWindow(path, layout),
+      window: () => el.renderRoot.querySelector('.dock bx-frame')?.testApi() ?? null, // the docked tile window's own
     };
   }
 }

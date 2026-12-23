@@ -281,7 +281,17 @@ in `hack/mobile-screens.test.mjs`:
   `bx-side.js` and `shell-tabs.js`, which keep their names and exports.
   The editor is xbind's (`/vendor/bx-mobile-screen.js` and what it loads),
   imported when a mobile screen is first opened. The shell's group fold
-  state is `side.mobileFolded`, inside `side`, which every shell keeps.
+  state is `side.mobileFolded` (from D405 on in `side.sec`, and the open tabs in
+  `side.mobileTabs`), inside `side`, which every shell keeps.
+- **The sidebar's rework (D405).** `side.sec`, `side.mobileTabs` and a
+  folder's `for` are new keys inside `side`: an older shell keeps and ignores
+  them. A screen whose tab was closed is `parked` without being in a folder;
+  a shell from before D405 lists parked screens only in folders, so after a
+  return to one such a screen is kept but shown nowhere until the person
+  updates the shell again. New files `shell/side-model.js`, `side-css.js` and
+  `side-menus.js` are siblings (rule 4). A current shell on an older xbind has
+  the sidebar and the tabs; the docked window comes with xbind's editor, which
+  also gives an older shell's editor its Terminal and Source (no tile menu)
 - **A current shell on an older xbind** (a downgrade) finds no
   `/vendor/bx-mobile-screen.js`: the group still lists the mobile screens
   (they are in the layout), and opening one says the editor needs a newer

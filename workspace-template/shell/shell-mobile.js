@@ -1,7 +1,9 @@
 /**
  * shell-mobile.js — the xbin app's mobile screens in the shell (D348): the
- * sidebar's Mobile screens group (shell/bx-side.js draws it from
- * mobileSide), the editor shown in place of the canvas while one is open,
+ * sidebar's Mobile screens section (shell/bx-side.js draws it from
+ * mobileSide), their tabs among the screens' (D405: shell-tabs.js draws them;
+ * which are open is the layout's side.mobileTabs, a key every shell keeps),
+ * the editor shown in place of the canvas while one is in front,
  * New mobile screen, and the Layout menu's "Mobile copy" of a web screen
  * (kinds never convert: the web screen stays as it is).
  *
@@ -23,7 +25,8 @@
  * tile manager), read only while the open screen holds such a tile
  * (deletedList, which the inbox's hook shares).
  *
- *   mobileSide(s)        the sidebar group's state: {mine, org, open, dirty}
+ *   mobileSide(s)        the sidebar section's state: {mine, org, tabs, open, dirty}
+ *   mobileTabs(s) / closeMobileTab(s, id) / mobileMenu(s, sc)   its tabs, and their menu
  *   openMobile(s, id) / closeMobile(s) / newMobile(s) / mobileCopy(s, id)
  *   mobileView(s)        the editor, for <main> (nothing while none is open)
  *   mobileToggle(s, path) a sidebar tile's click while it is open: the tile's card added
@@ -32,9 +35,11 @@
  *   deletedList(s, who, missing)  GET /tiles/deleted's records for the tiles `missing` names
  */
 import { html, nothing } from 'lit';
-import { isMobileScreen } from './modes.js';
+import { isMobileScreen, screenIcon } from './modes.js';
 import { readingOrder } from './mobile-order.js';
-import { openTileItems } from './menus.js';
+import { mobileTabIds } from './side-model.js';
+import { openTileItems, tileMenuItems } from './menus.js';
+import { agentTileItems } from './shell-agent.js';
 import { buildPhaseOf } from './shell-kit.js';
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -49,16 +54,54 @@ function load(s) {
 const say = (s, level, message) => s._pushToast('mobile screens', { level, message });
 const fetcher = () => window.xbin?.fetch ?? fetch;
 
-function setParam(id) {
+// the URL's ?mobile=: another tab brought to the front is a new history entry, as for a web screen (shell-route.js)
+function setParam(id, push = false) {
   const u = new URL(location.href);
   if ((u.searchParams.get('mobile') ?? '') === id) return;
   if (id) u.searchParams.set('mobile', id); else u.searchParams.delete('mobile');
-  history.replaceState(history.state, '', u);
+  if (push) history.pushState(null, '', u); else history.replaceState(history.state, '', u);
+}
+const allMobile = (s) => [...(s._mobileScreens ?? []), ...(s._orgMobile ?? [])];
+
+// ---- as tabs (D405): the ids open are the person's, in the layout's side.mobileTabs ----
+/** mobileTabs(s) → [{kind: 'mobile', id, s}] in the strip: the open ones, and always the one shown. */
+export function mobileTabs(s) {
+  const all = allMobile(s), ids = mobileTabIds(s._side, all);
+  if (s._mobileOpen && !ids.includes(s._mobileOpen)) ids.push(s._mobileOpen);
+  return ids.map((id) => ({ kind: 'mobile', id, s: all.find((x) => x.id === id) })).filter((t) => t.s);
+}
+const setTabs = (s, ids) => { s._side = { ...s._side, mobileTabs: ids }; s._save(); };
+/** closeMobileTab(s, id): the tab goes, the screen stays in the sidebar; shown, the web screen before it comes back. */
+export function closeMobileTab(s, id) {
+  setTabs(s, mobileTabIds(s._side, allMobile(s)).filter((x) => x !== id));
+  if (s._mobileOpen === id) closeMobile(s);
+}
+/** mobileMenu(s, sc, {folder}) → the items of a mobile screen's tab and sidebar row. */
+export function mobileMenu(s, sc, { folder = null } = {}) {
+  const may = !sc.org || !!(s._isAdmin || s._adminOrgs?.has(sc.org)), hint = may ? '' : 'org admins';
+  const open = mobileTabIds(s._side, allMobile(s)).includes(sc.id);
+  const run = async (fn) => {
+    const m = await load(s);
+    if (!m) { say(s, 'warn', OLD_XBIND); return; }
+    const v = sc.org ? org(s, m, sc.id) : own(s, m, sc.id), r = await fn(v.ops);
+    if (r && r.ok === false) say(s, 'error', r.message || 'Not saved.');
+  };
+  const ask = (what, now, key) => { const v = prompt(what, now); if (v != null && (v.trim() || key === 'icon') && v.trim() !== now) run((ops) => ops.meta({ [key]: v.trim() })); };
+  return [
+    ...(s._mobileOpen === sc.id ? [] : [{ icon: 'device', label: 'Open', action: () => openMobile(s, sc.id) }]),
+    { icon: 'pencil', label: 'Rename…', disabled: !may, hint, action: () => ask('Mobile screen name:', sc.name ?? '', 'name') },
+    { icon: 'tag', label: 'Emoji…', disabled: !may, hint: hint || screenIcon(sc), action: () => ask('One emoji, or nothing:', screenIcon(sc), 'icon') },
+    { kind: 'sep' },
+    ...(folder ? [{ icon: 'folder', label: 'Take out of its folder', action: folder }] : []),
+    ...(open ? [{ icon: 'xmark', label: 'Close', title: 'closes the tab; the screen stays in the sidebar', action: () => closeMobileTab(s, sc.id) }] : []),
+    { icon: 'trash', label: sc.org ? `Delete for everyone in ${sc.org}…` : 'Delete…', danger: true, disabled: !may, hint,
+      action: () => { if (confirm(`Delete the mobile screen "${sc.name}"${sc.org ? ` for everyone in ${sc.org}` : ''}? Its tiles stay.`)) run((ops) => ops.remove()); } },
+  ];
 }
 
-/** mobileSide(s) → the sidebar group: the person's mobile screens, their orgs', the open one, the dirty drafts. */
+/** mobileSide(s) → the sidebar's section: the person's mobile screens, their orgs', the open tabs, the one shown, the dirty drafts. */
 export function mobileSide(s) {
-  return { mine: s._mobileScreens ?? [], org: s._orgMobile ?? [], open: s._mobileOpen ?? '',
+  return { mine: s._mobileScreens ?? [], org: s._orgMobile ?? [], open: s._mobileOpen ?? '', tabs: new Set(mobileTabs(s).map((t) => t.id)),
     dirty: new Set(Object.entries(s._mobileDrafts ?? {}).filter(([, d]) => d.dirty).map(([id]) => id)) };
 }
 
@@ -96,7 +139,7 @@ export function deletedList(s, who, missing) {
   return d.list;
 }
 
-export async function openMobile(s, id) {
+export async function openMobile(s, id, { push = true } = {}) {
   const m = await load(s);
   if (!m) { say(s, 'warn', OLD_XBIND); return false; }
   s._mobileReady = m;
@@ -108,14 +151,17 @@ export async function openMobile(s, id) {
   s._mobileOpen = id;
   s._mobileFrom = s._active;
   if (s._mobile) s._drawer = false;
-  setParam(id);
+  const ids = mobileTabIds(s._side, allMobile(s));
+  if (!ids.includes(id)) setTabs(s, [...ids, id]);
+  setParam(id, push);
   s.requestUpdate();
   return true;
 }
-export function closeMobile(s) {
+/** closeMobile(s): the web screen shows again; the tab stays (closeMobileTab takes it away). */
+export function closeMobile(s, { push = s._active === s._mobileFrom } = {}) { // (another web screen now: that is its own entry)
   if (!s._mobileOpen) return;
   s._mobileOpen = '';
-  setParam('');
+  setParam('', push);
   s.requestUpdate();
 }
 
@@ -178,6 +224,19 @@ function pickTile(s, screen, anchor) {
   });
 }
 
+// the tile on the web screen behind the editor, which comes back to the front
+function openOnWeb(s, p) { closeMobile(s); window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: p } })); }
+
+// the tile's own menu (menus.js) from its card here (D407): its panels open in the window docked beside the phone,
+// and what would place it on the web screen behind the editor is left out
+function tileMenu(s, path, anchor) {
+  const ed = () => s.renderRoot.querySelector('bx-mobile-screen');
+  const st = { ...s._menuState(), tiles: [], orgScreen: null, draft: null };
+  const items = tileMenuItems(path, st, { ...s._menuActions(), frameOpen: (p, layout) => ed()?.openWindow?.(p, layout), openTile: (p) => openOnWeb(s, p) })
+    .map((it) => (it.label === 'Open on this screen' ? { ...it, icon: 'window', label: 'Open on the web screen' } : it));
+  s._menu = { items: agentTileItems(s, path, items), x: anchor?.left ?? 0, y: anchor?.bottom ?? 0, anchor: anchor ?? null, sheet: s._mobile, title: path, tile: path };
+}
+
 function own(s, m, id) {
   const cur = () => (s._mobileScreens ?? []).find((x) => x.id === id);
   // (the layout's mobile screens aren't a reactive property of the shell's: each write asks for its render)
@@ -194,8 +253,8 @@ function own(s, m, id) {
         return { ok: true };
       },
       share: async (org) => { const r = await m.store.orgShare(cur(), org); if (r.ok) { s._loadShared(); return { ok: true, message: `Shared with ${org}: its members have it now.` }; } return r; },
-      pickTile: (anchor) => pickTile(s, cur(), anchor),
-      openTile: (p) => { closeMobile(s); window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: p } })); },
+      pickTile: (anchor) => pickTile(s, cur(), anchor), tileMenu: (path, anchor) => tileMenu(s, path, anchor),
+      openTile: (p) => openOnWeb(s, p),
     },
   };
 }
@@ -223,8 +282,8 @@ function org(s, m, id) {
         return { ok: true, message: `Saved: everyone in ${oo.org} sees rev ${r.body.rev}.` };
       },
       copy: async () => { const oo = os(), dd = draftOf(s, id); await addOwn(s, (lib) => lib.newMobileScreen({ id: uid(), name: `${oo.name} (copy)`, icon: oo.icon, cards: lib.cardsOf(st.orgScreenOf(oo, dd), compOf(s)) })); return { ok: true }; },
-      pickTile: (anchor) => pickTile(s, st.orgScreenOf(os(), draftOf(s, id)), anchor),
-      openTile: (p) => { closeMobile(s); window.dispatchEvent(new CustomEvent('bx-open-tile', { cancelable: true, detail: { tile: p } })); },
+      pickTile: (anchor) => pickTile(s, st.orgScreenOf(os(), draftOf(s, id)), anchor), tileMenu: (path, anchor) => tileMenu(s, path, anchor),
+      openTile: (p) => openOnWeb(s, p),
     },
   };
 }
@@ -249,14 +308,21 @@ export function mobileView(s) {
   return html`<bx-mobile-screen class="medit" .data=${v.data} .ops=${v.ops}></bx-mobile-screen>`;
 }
 
-/** mobileUpdated(s): after each update — open the URL's ?mobile= once the layout is in; a web screen made active closes the editor. */
+/** mobileUpdated(s): after each update — open the URL's ?mobile= once the layout is in (and after back and forward); a web screen made active closes the editor. */
 export function mobileUpdated(s) {
-  if (s._mobileOpen && s._active !== s._mobileFrom) closeMobile(s);
-  if (s._mobileWant === undefined) s._mobileWant = new URLSearchParams(location.search).get('mobile') ?? '';
-  if (!s._mobileWant || !s._layoutLoaded) return;
+  if (s._mobileWant === undefined) {
+    s._mobileWant = new URLSearchParams(location.search).get('mobile') ?? '';
+    addEventListener('popstate', () => { // (after shell-route.js took the screen the entry names)
+      const id = new URLSearchParams(location.search).get('mobile') ?? '';
+      if (id) s._mobileWant = id; else closeMobile(s, { push: false });
+      s.requestUpdate();
+    });
+  }
+  if (s._mobileOpen && s._active !== s._mobileFrom && !s._mobileWant) closeMobile(s);
+  if (!s._mobileWant || !s._layoutLoaded || s._routeWant) return;
   const id = s._mobileWant;
   s._mobileWant = '';
-  if ((s._mobileScreens ?? []).some((x) => x.id === id) || (s._orgMobile ?? []).some((x) => x.id === id)) openMobile(s, id);
+  if ((s._mobileScreens ?? []).some((x) => x.id === id) || (s._orgMobile ?? []).some((x) => x.id === id)) openMobile(s, id, { push: false });
   else setParam('');
 }
 
@@ -267,6 +333,8 @@ export function mobileTestApi(s) {
     get mobileOpen() { return s._mobileOpen ?? ''; },
     openMobile: (id) => openMobile(s, id),
     closeMobile: () => closeMobile(s),
+    closeMobileTab: (id) => closeMobileTab(s, id),
+    get mobileTabs() { return mobileTabs(s).map((t) => t.id); },
     newMobileScreen: () => newMobile(s),
     mobileCopy: (id) => mobileCopy(s, id),
     mobileDraft: (id) => draftOf(s, id),
