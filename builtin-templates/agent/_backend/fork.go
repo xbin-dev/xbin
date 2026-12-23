@@ -1,5 +1,5 @@
 // fork.go — a sub-agent that starts with its parent's whole conversation
-// (D410, plans/agent-fanout.md §3): subagent_spawn {fork: true}, and a
+// (D410; API.md "Forks"): subagent_spawn {fork: true}, and a
 // workflow's agent(prompt, {fork: true}).
 //
 // It is made for the provider's prompt cache, which knows a request by its

@@ -217,7 +217,7 @@ func TestForkArguments(t *testing.T) {
 	if n := len(children(ag.db, run)); n != 0 {
 		t.Fatalf("%d runs made", n)
 	}
-	f.on(forRun(run, lastUser("now")), callTools(forkCall("y", "JOB", `,"system":"","files":[],"harness":""`))).once()
+	f.on(forRun(run, lastUser("now")), callTools(forkCall("y", "JOB", `,"system":" ","files":[],"harness":""`))).once()
 	send(t, ag, run, "now")
 	waitQuiet(t, ag)
 	if len(forksOf(t, ag.db, run)) != 1 {

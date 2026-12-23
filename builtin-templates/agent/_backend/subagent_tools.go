@@ -303,6 +303,9 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 	}
 	spec := childSpec{Task: task, Label: label, Title: title, Fork: fork, System: str(args["system"]), Sandbox: onSandbox, Coder: coder, Files: plan,
 		After: after, Mode: "bg", Counted: true}
+	if fork {
+		spec.System = "" // (blank at most: forkAsked)
+	}
 	if wait {
 		spec.Mode, spec.ToolCall, spec.Deadline = "fg", tc.ID, e.unix()+int64(timeout)
 	}
