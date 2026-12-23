@@ -1,5 +1,5 @@
-// workflow_view.go — a workflow as people see it (D411, plans/agent-fanout.md
-// §4): one JSON for the template's page, the workspace agent's dock, the Agent
+// workflow_view.go — a workflow as people see it (D411; API.md
+// "Workflows"): one JSON for the template's page, the workspace agent's dock, the Agent
 // tab (over ACP) and the app.
 package main
 
