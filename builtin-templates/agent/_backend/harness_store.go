@@ -182,6 +182,10 @@ type HarnessConfig struct {
 
 const engineHarness = "harness"
 
+// engineWorkflow is a workflow's own run: its script answers it, no model
+// (workflow_*.go, D411).
+const engineWorkflow = "workflow"
+
 // harnessIdle is how long a coding agent with no turn is kept (0 = until
 // its conversation stops it).
 func (c Config) harnessIdle() time.Duration {

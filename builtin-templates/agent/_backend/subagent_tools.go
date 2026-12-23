@@ -295,101 +295,26 @@ func (e *Engine) spawn(ctx context.Context, ts *turnState, tc toolCall, args map
 			title = coder.prov.Name + ": " + clip(task, 60)
 		}
 	}
+	spec := childSpec{Task: task, Label: label, Title: title, System: str(args["system"]), Sandbox: onSandbox, Coder: coder, Files: plan,
+		After: after, Mode: "bg", Counted: true}
+	if wait {
+		spec.Mode, spec.ToolCall, spec.Deadline = "fg", tc.ID, e.unix()+int64(timeout)
+	}
+	spec.StepCall = tc.ID
 	var childID int64
 	err = e.fenced(func(t *DB) error {
-		root := ts.root
-		if coder != nil && t.runningHarnesses(root) >= cfg.maxHarness() {
-			return errMaxHarness(cfg)
-		}
-		ok, spawned, max := t.reserveSpawn(root, cfg.maxSpawn())
-		if !ok {
-			return fmt.Errorf("this workflow has already created %d runs (its lifetime budget of %d) — finish with what you have, or ask the owner to raise maxSpawn", spawned, max)
-		}
-		child := childConfig(cfg, str(args["system"]))
-		if onSandbox != nil {
-			child.Sandbox = onSandbox
-		}
-		var stamp runStamp
-		if coder != nil {
-			coder.apply(&child, cfg)
-			stamp.Engine = engineHarness
-		}
-		cfgJSON, _ := json.Marshal(child)
-		status, pending := statusRunning, ""
-		var depLinks []*Link
-		for _, d := range after {
-			if l := t.latestLink(d.ID); l != nil {
-				depLinks = append(depLinks, l)
-				if l.State == linkRunning {
-					status, pending = statusAwait, `{"kind":"deps"}`
-				}
-			}
-		}
-		var err error
-		childID, err = t.createRunStamped(title, string(cfgJSON), run.ID, status, stamp)
+		made, err := e.makeChild(t, run, ts.root, cfg, spec)
 		if err != nil {
 			return err
 		}
-		if pending != "" {
-			_, _ = t.q.Exec(`UPDATE runs SET pending=? WHERE id=?`, pending, childID)
-		}
-		if _, err := t.addMessage(&Message{RunID: childID, Role: "system", Content: child.System}); err != nil {
-			return err
-		}
-		if err := plan.apply(t, childID); err != nil {
-			return err
-		}
-		if coder != nil {
-			// a coding agent's task is its first prompt: its user row and the
-			// ledger's entry are written as it is delivered (harness_pass.go)
-			if _, _, err := t.enqueue(childID, inboxHPrompt, inboxBody{Text: task, Source: "parent", From: run.ID}, ""); err != nil {
-				return err
-			}
-			e.emitInbox(t, root, childID)
-		} else {
-			tm := &Message{RunID: childID, Role: "user", Content: task + plan.words(true)}
-			if _, err := t.addMessage(tm); err != nil {
-				return err
-			}
-			if err := t.recordAsk(tm, "parent", fmt.Sprintf("#%d", run.ID)); err != nil { // its task, pinned (D133)
-				return err
-			}
-		}
-		mode, tcID, deadline := "bg", "", int64(0)
-		if wait {
-			mode, tcID, deadline = "fg", tc.ID, e.unix()+int64(timeout)
-		}
-		var linkID int64
-		if err := t.q.QueryRow(`INSERT INTO links (parent_id, child_id, tool_call_id, mode, deadline, label, created)
-			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`, run.ID, childID, tcID, mode, deadline, label, e.unix()).Scan(&linkID); err != nil {
-			return err
-		}
-		for _, l := range depLinks {
-			_, _ = t.q.Exec(`INSERT OR IGNORE INTO link_deps (child_id, dep_link, dep_run) VALUES (?, ?, ?)`, childID, l.ID, l.ChildID)
-		}
-		if status == statusRunning && len(depLinks) > 0 {
-			// Every dependency already finished: hand over their results now.
-			_, _ = t.q.Exec(`UPDATE runs SET status=?, pending='{"kind":"deps"}' WHERE id=?`, statusAwait, childID)
-		}
-		step := map[string]any{"runId": childID, "linkId": linkID, "toolCallId": tc.ID, "task": clip(task, 200),
-			"mode": mode, "after": idsOf(after)}
-		if coder != nil {
-			step["harness"] = coder.prov.ID
-		}
-		if plan != nil {
-			step["files"] = plan.grants
-		}
-		e.emitStep(t, root, t.journal(run.ID, "spawn", step))
+		childID = made.Run
 		if wait {
 			if ok, _ := t.setToolPlaceholder(run.ID, tc.ID, fmt.Sprintf("(waiting for subagent #%d…)", childID)); ok {
 				if id, _, err := t.toolResultRow(run.ID, tc.ID); err == nil {
-					e.emitMessageID(t, root, run.ID, id)
+					e.emitMessageID(t, ts.root, run.ID, id)
 				}
 			}
 		}
-		e.emitRun(t, childID)
-		e.emitLink(t, root, linkID)
-		t.AfterCommit(func() { e.Poke(childID) })
 		return nil
 	})
 	if err != nil {

@@ -164,6 +164,15 @@ type Config struct {
 	// Set when it is made, never changed; the global defaults never hold one.
 	Analysis *AnalysisBinding `json:"analysis,omitempty"`
 
+	// Fork: the run is a fork (D410) — whose conversation it starts with, and
+	// whose prompt it is rendered with (fork.go). Set when it is made, never
+	// changed, never inherited; the global defaults never hold one.
+	Fork *forkOrigin `json:"fork,omitempty"`
+
+	// Answer: the JSON schema the run's answer must fit (D411,
+	// answer_schema.go). Set when it is made, never inherited.
+	Answer json.RawMessage `json:"answer,omitempty"`
+
 	// noHarness: no coding agent may start in this turn's run — the global
 	// instance's, a hosted conversation's (harness_partition.go):
 	// subagent_spawn offers none. Set per turn (runToolSpecs), never stored.
@@ -171,7 +180,7 @@ type Config struct {
 }
 
 // featureKeys are the toggleable capabilities shown in the tile's Features menu.
-var featureKeys = []string{"recall", "skills", "streaming", "vision", "parallelTools", "watcher", "files", "repl", "workflow", "titles", "threads", "judge", "docs"}
+var featureKeys = []string{"recall", "skills", "streaming", "vision", "parallelTools", "watcher", "files", "repl", "workflow", "titles", "threads", "judge", "docs", "forks", "scripts"}
 
 // toolset is the capability lane, from the run's class (classes.go): "web"
 // when it reaches outside and has no internal reach, else "private". Since

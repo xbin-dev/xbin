@@ -8464,3 +8464,21 @@ here: cut from the old end, never reword.
   paths as they are and adding a check to each (one was always missed: D275
   fixed this for a removed device alone); reusing one LAContext for all
   workspaces (one touch would open keys the person didn't mean).
+- **D409 — xbin Agent has sub-agents of its own in every mode** (2026-12-23; amends D342 and D345).
+  The owner saw the tile agent say that it has none: D345 gave it only the
+  door's `agent_spawn`, for other coding agents, off by default. The engine's
+  own sub-agents run in the same process and sandbox, on the workspace's
+  models, so they need no switch. A tile agent's turn is over when its children
+  are; the workspace agent's look and never act. Contracts:
+  `plans/agent-fanout.md`.
+- **D410 — A fork is a sub-agent that starts with the whole conversation, rendered as its parent** (2026-12-23).
+  Our wires cache by prefix alone, and the tool list and system prompt depend
+  on a run's depth and parent, so a fork is rendered with its parent's place and
+  held to its own. Rejected: the usual child with the history pasted in (nothing
+  cached, the history as one message).
+- **D411 — A workflow is a script the model writes, run as a run of its own** (2026-12-23).
+  JavaScript in the REPL's VM, with `agent()`, `parallel()`, `pipeline()`; its
+  calls are journaled and the script runs again from its top after a restart.
+  Rejected: a graph in JSON (loops and what depends on an answer don't fit), a
+  tool for each step (that is `after:`), a script in the sandbox (it would hold
+  a credential, and dies with it).
