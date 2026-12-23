@@ -251,8 +251,12 @@ func trajOverview(ctx context.Context, read TraceReader, env *TraceAnalystEnv, _
 				fmt.Fprintf(&b, "… and %d more\n", len(h.Runs)-30)
 				break
 			}
-			fmt.Fprintf(&b, "- run %v: depth %v, class %v, origin %q, status %v, calls %v (%v–%v), spawned by tool call %q\n",
-				r["id"], r["depth"], r["class"], r["origin"], r["status"], r["calls"], r["first"], r["last"], r["spawnedBy"])
+			fork := ""
+			if f, _ := r["fork"].(string); f != "" {
+				fork = fmt.Sprintf(", a fork of run %s: its requests begin with that run's messages, which it did not write", f)
+			}
+			fmt.Fprintf(&b, "- run %v: depth %v, class %v, origin %q, status %v, calls %v (%v–%v), spawned by tool call %q%s\n",
+				r["id"], r["depth"], r["class"], r["origin"], r["status"], r["calls"], r["first"], r["last"], r["spawnedBy"], fork)
 		}
 	}
 	for i, s := range h.Sessions {

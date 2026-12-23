@@ -58,9 +58,23 @@ func (e *Engine) makeChild(t *DB, parent *Run, root int64, cfg Config, s childSp
 	if title == "" {
 		if title = strings.TrimSpace(s.Label); title == "" {
 			title = "subagent: " + clip(s.Task, 60)
+			if s.Fork {
+				title = "fork: " + clip(s.Task, 60)
+			}
 		}
 	}
 	child := childConfig(cfg, s.System)
+	var fork *forkStart
+	if s.Fork {
+		if s.System != "" || s.Sandbox != nil || s.Coder != nil || s.Files != nil {
+			return made, fmt.Errorf("a fork works with its parent's prompt, sandbox and files")
+		}
+		var err error
+		if fork, err = e.forkFrom(t, parent, cfg, s.StepCall); err != nil { // (fork_make.go)
+			return made, err
+		}
+		child = fork.cfg
+	}
 	if s.Sandbox != nil {
 		child.Sandbox = s.Sandbox
 	}
@@ -88,20 +102,28 @@ func (e *Engine) makeChild(t *DB, parent *Run, root int64, cfg Config, s childSp
 	if pending != "" {
 		_, _ = t.q.Exec(`UPDATE runs SET pending=? WHERE id=?`, pending, childID)
 	}
-	if _, err := t.addMessage(&Message{RunID: childID, Role: "system", Content: child.System}); err != nil {
-		return made, err
+	if fork == nil {
+		if _, err := t.addMessage(&Message{RunID: childID, Role: "system", Content: child.System}); err != nil {
+			return made, err
+		}
 	}
 	if err := s.Files.apply(t, childID); err != nil {
 		return made, err
 	}
-	if s.Coder != nil {
+	switch {
+	case fork != nil:
+		// the conversation as it stands, then its job (fork_make.go)
+		if err := fork.write(e, t, childID, parent.ID, s.Task); err != nil {
+			return made, err
+		}
+	case s.Coder != nil:
 		// a coding agent's task is its first prompt: its user row and the
 		// ledger's entry are written as it is delivered (harness_pass.go)
 		if _, _, err := t.enqueue(childID, inboxHPrompt, inboxBody{Text: s.Task, Source: "parent", From: parent.ID}, ""); err != nil {
 			return made, err
 		}
 		e.emitInbox(t, root, childID)
-	} else {
+	default:
 		tm := &Message{RunID: childID, Role: "user", Content: s.Task + s.Files.words(true)}
 		if _, err := t.addMessage(tm); err != nil {
 			return made, err
@@ -128,6 +150,9 @@ func (e *Engine) makeChild(t *DB, parent *Run, root int64, cfg Config, s childSp
 	}
 	if s.Files != nil {
 		step["files"] = s.Files.grants
+	}
+	if s.Fork {
+		step["fork"] = true
 	}
 	e.emitStep(t, root, t.journal(parent.ID, "spawn", step))
 	e.emitRun(t, childID)

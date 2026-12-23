@@ -106,6 +106,7 @@ func (e *Engine) execTools(ctx context.Context, ts *turnState, calls []toolCall,
 		ts.sbx = &sbxTurn{}
 	}
 	ts.waits, ts.spawnedThisStep = nil, 0
+	calls = e.forkRefuse(ts, calls) // what a fork is offered and may not do is answered here (fork.go, D410)
 	if !approved {
 		// A call that needs the owner's grant parks the whole step for them
 		// (grants.go); allowing it also approves the step's other calls.
@@ -335,6 +336,7 @@ func (e *Engine) controlTool(ctx context.Context, ts *turnState, tc toolCall, re
 	switch tc.Function.Name {
 	case "finish":
 		result, _ := args["result"].(string)
+		result = e.db.forkFinish(run, ts.cfg, result) // its finish is worded as its parent's (fork.go)
 		_ = e.fenced(func(t *DB) error {
 			e.settleCall(t, ts, tc, "finished")
 			e.notExecuted(t, ts, rest, "the run finished")
