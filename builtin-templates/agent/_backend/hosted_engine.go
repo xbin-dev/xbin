@@ -208,7 +208,7 @@ func (d *DB) hostedWake(roots []int64, now time.Time) userWakeAt {
 				(l.mode='fg' AND p.status IN ('running','queued','awaiting'))
 				OR (l.mode='bg' AND p.parent_id=0 AND p.status IN ('running','queued','sleeping','idle','done','canceled'))))`,
 		append(append(append([]any{}, args...), args...), args...)...).Scan(&n)
-	if n > 0 {
+	if n > 0 || d.workflowsReady(" AND "+tree("r"), args...) {
 		return userWakeAt{runnable: true}
 	}
 	rows, err := d.q.Query(`SELECT r.pending FROM runs r WHERE r.status='sleeping' AND r.pending<>'' AND `+tree("r"), args...)
@@ -281,6 +281,9 @@ func (f *hostedForwarder) add(ev *Event) {
 		return
 	}
 	fe := fwdEvent{Type: ev.Type, Run: ev.Run, Root: ev.Root, Key: ev.key, Data: ev.Data}
+	if ev.Type == evWorkflow {
+		fe.Data = nil // global reads the view from team
+	}
 	f.mu.Lock()
 	if i, ok := f.pos[ev.key]; ok && ev.key != "" {
 		f.q[i] = fe

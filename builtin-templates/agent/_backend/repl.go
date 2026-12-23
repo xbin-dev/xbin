@@ -606,6 +606,14 @@ func (s *replSession) exec(ctx context.Context, name, code string, budget time.D
 // watchdog firing between "check stop" and "return" leaves the interrupt flag
 // set and kills the NEXT statement instead.
 func (s *replSession) watchdog(ctx context.Context, budget time.Duration, stop <-chan struct{}, wdDone chan<- struct{}) {
+	watchVM(ctx, s.vm, budget, s.memCap, s.out.overflowed, stop, wdDone)
+}
+
+// watchVM is the watchdog of one stretch of JavaScript in vm, a REPL
+// statement or a workflow's script between two answers (workflow_vm.go): it
+// interrupts it when ctx ends, past budget, past memCap more heap than when
+// it began, or when flooded says it writes without end.
+func watchVM(ctx context.Context, vm *goja.Runtime, budget time.Duration, memCap uint64, flooded func() bool, stop <-chan struct{}, wdDone chan<- struct{}) {
 	defer close(wdDone)
 	deadline := time.NewTimer(budget)
 	defer deadline.Stop()
@@ -628,14 +636,14 @@ func (s *replSession) watchdog(ctx context.Context, budget time.Duration, stop <
 		case <-stop:
 			return
 		case <-ctx.Done():
-			s.vm.Interrupt(errReplCancelled)
+			vm.Interrupt(errReplCancelled)
 			return
 		case <-deadline.C:
-			s.vm.Interrupt(errReplTimeout)
+			vm.Interrupt(errReplTimeout)
 			return
 		case <-tick.C:
-			if s.out.overflowed() {
-				s.vm.Interrupt(errReplOutput)
+			if flooded() {
+				vm.Interrupt(errReplOutput)
 				return
 			}
 			metrics.Read(sample[:])
@@ -643,10 +651,10 @@ func (s *replSession) watchdog(ctx context.Context, budget time.Duration, stop <
 			// Three guards against tripping on someone else's allocation (an
 			// LLM response, a sqlite read): an absolute floor, a ratio, and
 			// two consecutive breaching samples.
-			if cur > base+s.memCap && cur > 64<<20 && cur > base+base/2 {
+			if cur > base+memCap && cur > 64<<20 && cur > base+base/2 {
 				breaches++
 				if breaches >= 2 {
-					s.vm.Interrupt(errReplMemory)
+					vm.Interrupt(errReplMemory)
 					return
 				}
 			} else {

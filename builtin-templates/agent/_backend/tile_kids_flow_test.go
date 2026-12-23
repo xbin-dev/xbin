@@ -89,7 +89,7 @@ func TestTileFlowCard(t *testing.T) {
 	h.said(from, "It runs.")
 	ss := open()
 	publish := func(v *workflowView) {
-		ss.eng.hub.publish(&Event{Type: tileEvWorkflow, Run: run, Root: ss.root, Data: map[string]any{"run": run, "view": v}})
+		ss.eng.hub.publish(&Event{Type: evWorkflow, Run: run, Root: ss.root, Data: map[string]any{"run": run, "view": v}})
 	}
 	publish(flowOf(0, "running")) // the state is new: at once
 	publish(flowOf(1, "running")) // held

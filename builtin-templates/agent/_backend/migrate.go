@@ -39,6 +39,7 @@ func (d *DB) migrate() error {
 		`ALTER TABLE runs ADD COLUMN llm_calls INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE runs ADD COLUMN prompt_tokens INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE runs ADD COLUMN completion_tokens INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE runs ADD COLUMN cached_tokens INTEGER NOT NULL DEFAULT 0`, // D411: of prompt_tokens, what the provider's cache answered
 		`ALTER TABLE repl_files ADD COLUMN mime TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE repl_files ADD COLUMN blob TEXT NOT NULL DEFAULT ''`,
 		// The engine rewrite (engine=2).
@@ -77,6 +78,9 @@ func (d *DB) migrate() error {
 		return err
 	}
 	if err := d.addFileGrantSchema(); err != nil { // D358: the files a subagent was given (files_grant.go)
+		return err
+	}
+	if err := d.addWorkflowSchema(); err != nil { // D411: a workflow's row and its journal (workflow_store.go)
 		return err
 	}
 	if err := d.addTraceSchema(); err != nil { // D354: the trace of model calls (trace_store.go)

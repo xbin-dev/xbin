@@ -81,6 +81,9 @@ type Run struct {
 	LLMCalls         int `json:"llmCalls"`
 	PromptTokens     int `json:"promptTokens"`
 	CompletionTokens int `json:"completionTokens"`
+	// CachedTokens is what of PromptTokens came from the provider's cache,
+	// where it says so (0 for calls made before D411).
+	CachedTokens int `json:"cachedTokens"`
 	// TurnSteps counts model calls in the current turn (the step cap);
 	// TurnStarted is when the turn began (unix seconds).
 	TurnSteps   int   `json:"turnSteps"`
@@ -307,7 +310,7 @@ func (d *DB) createRunStamped(title, config string, parentID int64, status strin
 	return id, nil
 }
 
-const runCols = `id, title, kind, status, wake_at, parent_id, summary, result, pending, last_prompt_tokens, created, updated, root_id, depth, detached, outcome, settled_at, cancel_req, llm_calls, prompt_tokens, completion_tokens, turn_steps, turn_started, owner, visibility, team_role, origin, origin_id, session_key, title_src, activity_ms, compact_note, engine`
+const runCols = `id, title, kind, status, wake_at, parent_id, summary, result, pending, last_prompt_tokens, created, updated, root_id, depth, detached, outcome, settled_at, cancel_req, llm_calls, prompt_tokens, completion_tokens, turn_steps, turn_started, owner, visibility, team_role, origin, origin_id, session_key, title_src, activity_ms, compact_note, engine, cached_tokens`
 
 func scanRun(scan func(dest ...any) error) (*Run, error) {
 	r := &Run{}
@@ -315,7 +318,7 @@ func scanRun(scan func(dest ...any) error) (*Run, error) {
 	if err := scan(&r.ID, &r.Title, &r.Kind, &r.Status, &r.WakeAt, &r.ParentID, &r.Summary, &r.Result, &r.Pending,
 		&r.LastPromptTokens, &r.Created, &r.Updated, &r.RootID, &r.Depth, &detached, &r.Outcome, &r.SettledAt,
 		&r.CancelReq, &r.LLMCalls, &r.PromptTokens, &r.CompletionTokens, &r.TurnSteps, &r.TurnStarted,
-		&r.Owner, &r.Visibility, &r.TeamRole, &r.Origin, &r.OriginID, &r.SessionKey, &r.TitleSrc, &r.ActivityMs, &note, &r.Engine); err != nil {
+		&r.Owner, &r.Visibility, &r.TeamRole, &r.Origin, &r.OriginID, &r.SessionKey, &r.TitleSrc, &r.ActivityMs, &note, &r.Engine, &r.CachedTokens); err != nil {
 		return nil, err
 	}
 	r.Detached, r.CompactNote = detached != 0, note != 0
@@ -492,6 +495,8 @@ func (d *DB) deleteOneRun(id int64) error {
 			`DELETE FROM sandbox_creates WHERE root_id=?`,
 			`DELETE FROM harness_sessions WHERE run_id=?`,
 			`DELETE FROM harness_notes WHERE run_id=?`,
+			`DELETE FROM workflows WHERE run_id=?`,
+			`DELETE FROM workflow_calls WHERE workflow=?`,
 			`DELETE FROM trace_req WHERE run_id=?`,    // its model calls' trace (trace_store.go)
 			`DELETE FROM trace_chunk WHERE root_id=?`, // a root's: the trajectory's parts
 			`DELETE FROM runs WHERE id=?`,

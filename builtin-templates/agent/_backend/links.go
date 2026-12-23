@@ -479,6 +479,9 @@ func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
 	if err != nil {
 		return fmt.Sprintf("#%d: gone", childID)
 	}
+	if r.Engine == engineWorkflow { // its phases and counts (workflow_view.go)
+		return t.workflowDigest(r)
+	}
 	l := t.latestLink(childID)
 	since := r.Created
 	if l != nil {
@@ -549,6 +552,9 @@ func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
 
 // phaseWord maps a run onto a small vocabulary a model can act on.
 func phaseWord(r *Run, l *Link) string {
+	if r.Engine == engineWorkflow && r.Status == statusAwait {
+		return "working" // (its park is an older binary's: workflowPark)
+	}
 	switch r.Status {
 	case statusRunning:
 		return "working"

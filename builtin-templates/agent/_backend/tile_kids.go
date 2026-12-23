@@ -337,15 +337,23 @@ func kidTitle(name string, args map[string]any) string {
 }
 
 // kidLabel is what the person knows a run below the conversation by: its
-// link's label, else its title.
+// link's label, else its title; a workflow's agent by the workflow's name
+// too ("review, main.go").
 func (ss *tileSession) kidLabel(run int64) string {
+	r, err := ss.db.getRun(run)
+	name := fmt.Sprintf("Sub-agent #%d", run)
+	if err == nil && r.Title != "" {
+		name = r.Title
+	}
 	if l := ss.db.latestLink(run); l != nil && strings.TrimSpace(l.Label) != "" {
-		return strings.TrimSpace(l.Label)
+		name = strings.TrimSpace(l.Label)
 	}
-	if r, err := ss.db.getRun(run); err == nil && r.Title != "" {
-		return r.Title
+	if err == nil {
+		if p, err := ss.db.getRun(r.ParentID); err == nil && p.Engine == engineWorkflow {
+			return p.Title + ", " + name
+		}
 	}
-	return fmt.Sprintf("Sub-agent #%d", run)
+	return name
 }
 
 // --- a reopened session -----------------------------------------------------------

@@ -119,7 +119,7 @@ func (ss *tileSession) onEvent(ev *Event) {
 		if l, err := ss.db.getLink(id); err == nil {
 			ss.tr.linkMoved(l)
 		}
-	case tileEvWorkflow:
+	case evWorkflow:
 		ss.tr.workflowMoved(ev)
 	case evText, evThinking:
 		ss.tr.draft(ev)

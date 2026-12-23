@@ -11,28 +11,62 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
 
-// tileEvWorkflow is the engine's event of a workflow's view: Run is the
-// workflow, Data {run, view} (workflow_view.go).
-const tileEvWorkflow = "workflow"
-
 // tileFlowEvery is the least time between two views on a card. A var for
 // the tests.
 var tileFlowEvery = time.Second
 
-// The view's producer and its words: the workflow engine's
-// ((*DB).workflowViewOf, workflowWords). nil: a card says what the events
-// said, and no words.
+// The view's producer and its words (workflow_view.go). Vars for the tests.
 var (
-	tileFlowView  func(d *DB, run int64, detail bool) (*workflowView, error)
-	tileFlowWords func(v *workflowView) string
+	tileFlowView  = (*DB).workflowViewOf
+	tileFlowWords = workflowWords
 )
+
+// A script named by path is a file here, resolved as read resolves one; the
+// other modes keep their session files.
+func init() {
+	session := workflowFile
+	workflowFile = func(ctx context.Context, ag *Agent, run *Run, cfg Config, path string) (string, error) {
+		if !tileMode() {
+			return session(ctx, ag, run, cfg, path)
+		}
+		return ag.tileScript(ctx, run, cfg, path)
+	}
+}
+
+func (ag *Agent) tileScript(ctx context.Context, run *Run, cfg Config, path string) (string, error) {
+	use, err := ag.sandboxUse(withSbxCall(ctx, sbxCall{run: run.ID, name: "read"}), rootOf(run), cfg, "")
+	if err != nil {
+		return "", err
+	}
+	p, err := use.path(path)
+	if err != nil {
+		return "", err
+	}
+	at, st, err := statFollow(ctx, use, p)
+	switch {
+	case err != nil:
+		return "", err
+	case st.Type != "file" || st.Size > maxWorkflowScript:
+		return "", fmt.Errorf("%s is no script: at most %d KiB of text", p, maxWorkflowScript>>10)
+	}
+	data, _, err := use.env().ReadFile(ctx, use.ID, at, 0, 0, maxWorkflowScript)
+	if err != nil {
+		return "", err
+	}
+	if looksBinary(data) {
+		return "", fmt.Errorf("%s is no script: it isn't text", p)
+	}
+	return string(data), nil
+}
 
 // tileFlow is a workflow's card (the translator's lock guards it).
 type tileFlow struct {
