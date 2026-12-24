@@ -447,7 +447,7 @@ async function real(browser, check, skip) {
     check(await footState(page) === 'strip', `[real] "Or tell your agent what to do instead…": the caret in the page's composer, the approval a strip`);
     const said = await f.$$eval('.wsp-main .bxc-row[data-kind="assistant"]', (els) => els.length);
     const armed = { ph: await f.$eval(R.TA, (t) => t.placeholder).catch(() => ''), ids: await f.evaluate(() => globalThis.wsAgentPage.testApi().instead).catch(() => null) };
-    check(armed.ph === 'Say what to do instead — sending withdraws what waits' && JSON.stringify(armed.ids) === JSON.stringify([req2 && req2.id]),
+    check(armed.ph === 'Say what to do instead: this withdraws what waits' && JSON.stringify(armed.ids) === JSON.stringify([req2 && req2.id]),
       `[real] …the page is armed with what waits here, and its box says what sending does (D335: ${JSON.stringify(armed)})`);
     await keep(page, 'approval-dock-real-instead');
     await f.fill(R.TA, 'Never mind that one for now.');

@@ -120,7 +120,7 @@ async function xbinAgent(browser) {
     await page.locator(`${P} tbody[data-harness="xbin"] button.x`).click();
     await settle(page);
     const none = await page.locator(`${P} tbody[data-harness="xbin"] [data-signins-none]`).innerText().catch(() => '');
-    check(/^xbin Agent has no sign-in: it runs on the workspace's language models/.test(none), `its details: no sign-in (${none})`);
+    check(/^Runs on the workspace's models, metered to you$/.test(none), `its details: no sign-in (${none})`);
     await shot(page, `xbin-agent-prefs-open-${THEME}-1440`, { fullPage: false });
     await sh(page, (t) => t.openSettings('workspace-coding-agents'));
     const W = 'bx-shell bx-settings bx-harness-admin';

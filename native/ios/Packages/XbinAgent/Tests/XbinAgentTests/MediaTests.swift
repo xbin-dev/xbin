@@ -189,9 +189,15 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         s.put(items(2..<4), live: true)
         #expect(s.items.map(\.call) == ["tool7", "tool5", "tool3", "tool1"], "newest first, the ones let go kept")
         s.put(items(2..<6), live: true)
-        #expect(s.items.map(\.call) == ["tool11", "tool9", "tool7", "tool5"], "past the limit the oldest not in the transcript go")
+        #expect(s.items.count == 6, "what the transcript holds takes none of the shelf's room")
         s.put(items(0..<8), live: true)
-        #expect(s.items.count == 8, "what the transcript holds stays")
+        #expect(s.items.count == 8, "…and stays past the limit")
+        s.put(items(8..<10), live: true)
+        #expect(s.items.map(\.call) == ["tool19", "tool17", "tool15", "tool13", "tool11", "tool9"], "past the limit the oldest not in the transcript go")
+        var t = MediaShelf(max: 450_000)
+        t.put(items(0..<6), live: true)
+        t.put(items(6..<7))
+        #expect(t.items.count == 7, "one read back beside a transcript larger than the limit stays")
     }
 }
 

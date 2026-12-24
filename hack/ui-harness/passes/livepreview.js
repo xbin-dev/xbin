@@ -52,7 +52,7 @@ async function livePreview(browser) {
     });
     check(pane.sandbox === 'allow-scripts allow-forms', `the live frame is sandboxed allow-scripts allow-forms, never same-origin (${pane.sandbox})`);
     check(/^\/api\/~p1\.[^/]+\/index\.html$/.test(pane.src || ''), `the frame loads below a path ticket (${(pane.src || '').replace(/~p1\.[^/]+/, '~p1.…')})`);
-    check(/live from the sandbox/.test(pane.label) && pane.reload && pane.staticHidden, `the pane says it is live, offers Reload, hides the static frame (${pane.label})`);
+    check(/^Live: \S+:\d+\//.test(pane.label) && pane.reload && pane.staticHidden, `the pane says it is live, offers Reload, hides the static frame (${pane.label})`);
     const frame = () => a.frames().find((f) => /\/api\/~p1\./.test(f.url()));
     await until(a, () => true, null, 1000);
     let seen = null;
