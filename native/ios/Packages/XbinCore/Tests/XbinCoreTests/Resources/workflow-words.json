@@ -1,0 +1,181 @@
+{
+ "words": {
+  "name": "Let xbin Agent run workflows",
+  "about": "For a large task it can write a script that runs many agents of its own, 8 at a time and at most 200, and combines their answers. That spends more tokens than one agent does alone, up to 3M a workflow. You see every agent and can stop them all. Your workspace agent follows this too.",
+  "off": "Off: they work alone or with a few sub-agents."
+ },
+ "on": [
+  {
+   "prefs": {},
+   "on": true
+  },
+  {
+   "prefs": {
+    "workflows": "on"
+   },
+   "on": true
+  },
+  {
+   "prefs": {
+    "workflows": "off"
+   },
+   "on": false
+  },
+  {
+   "prefs": {
+    "workflows": null
+   },
+   "on": true
+  },
+  {
+   "prefs": {
+    "workflows": false
+   },
+   "on": false
+  },
+  {
+   "prefs": {
+    "workflows": true
+   },
+   "on": true
+  },
+  {
+   "prefs": {
+    "workflows": "sometimes"
+   },
+   "on": true
+  },
+  {
+   "prefs": {
+    "nudge": false
+   },
+   "on": true
+  }
+ ],
+ "patches": [
+  {
+   "prefs": {},
+   "on": true,
+   "patch": null
+  },
+  {
+   "prefs": {},
+   "on": false,
+   "patch": {
+    "workflows": "off"
+   }
+  },
+  {
+   "prefs": {
+    "workflows": "on"
+   },
+   "on": true,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflows": "on"
+   },
+   "on": false,
+   "patch": {
+    "workflows": "off"
+   }
+  },
+  {
+   "prefs": {
+    "workflows": "off"
+   },
+   "on": true,
+   "patch": {
+    "workflows": null
+   }
+  },
+  {
+   "prefs": {
+    "workflows": "off"
+   },
+   "on": false,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflows": null
+   },
+   "on": true,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflows": null
+   },
+   "on": false,
+   "patch": {
+    "workflows": "off"
+   }
+  },
+  {
+   "prefs": {
+    "workflows": false
+   },
+   "on": true,
+   "patch": {
+    "workflows": null
+   }
+  },
+  {
+   "prefs": {
+    "workflows": false
+   },
+   "on": false,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflows": true
+   },
+   "on": true,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflows": true
+   },
+   "on": false,
+   "patch": {
+    "workflows": "off"
+   }
+  },
+  {
+   "prefs": {
+    "workflows": "sometimes"
+   },
+   "on": true,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflows": "sometimes"
+   },
+   "on": false,
+   "patch": {
+    "workflows": "off"
+   }
+  },
+  {
+   "prefs": {
+    "nudge": false
+   },
+   "on": true,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "nudge": false
+   },
+   "on": false,
+   "patch": {
+    "workflows": "off"
+   }
+  }
+ ]
+}

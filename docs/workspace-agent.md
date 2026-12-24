@@ -24,6 +24,7 @@ Everything goes through xbind's delegation, as the person, under the delegation 
 | steer the tile agents it started | message, read status and result, stop a turn, send one on after a failure with xbin's own words ([below](#a-tile-agent-that-failed)) — never one the person started themselves |
 | see and end sessions | the person's open terminals and coding-agent sessions on the tiles its session is connected to, as metadata — who started each, whether it works or waits for them, when it was last active — with how many they hold against their session limit; it ends the tile agents it started once their work is reported, and asks — one request naming them all — before any session of the person's ends ([below](#sessions-and-the-limit)) |
 | ask a sub-agent about a tile's code | a read-only research sub-agent lists and reads the tile's files through `/code/tree` and `/code/file` and answers in words; one question can go to a list of tiles at once — a sub-agent each, side by side, the answers per tile in one result. Eight run at once and more wait their turn |
+| hand a look to a sub-agent, a fork or a workflow | runs of its own that read what it can read and answer it; they never act ([below](#sub-agents-forks-and-workflows)) |
 | see what has an update | builtin tiles and the workspace's own pages this xbin ships newer, pages the workspace predates, and tiles made from a template that changed — the rows of its person's own update lists, under the session's scope and the orgs' rules, each with its next step (`GET /delegate/updates`) |
 | create a tile from a template | where the person may create; asked every time |
 | propose importing a tile from a git repository, updating it, making a tile follow one or stop | always a plan's line its person approves (an import and a follow say they run outside code, and start ticked like any line); it looks at a repository only through the web read ([below](#imported-tiles)) |
@@ -38,7 +39,33 @@ What a session is connected to follows the tile's org on every call: an org can 
 
 ### What it never does
 
-The workspace agent never reads or changes a tile's code itself: a tile's own agent builds, and a research sub-agent reads and summarises. It never answers a tile agent's permission request or question, since those are its person's to answer, and a message it sends a waiting tile agent is held until they did. It can't open a terminal, change passwords, devices or sign-ins, call the admin API, or approve anything — nor delete or disable a tile, which it may only propose (a plan's line its person approves by typing the tile's path): every approval is its person's own click in xbin's chrome or the app. It can't use the web or MCP tools until they are turned on, and then it only reads pages — it never sends a form, signs in or posts — and runs the tools its person allows. It can't see a tile that isn't connected in its session, and it can't act for anyone but its own person. An update is no exception: a builtin's is xbin's own copy, applied by xbin on an admin's approval, and every other is the tile's own agent's to merge ([Updates](#updates)). Nor does it delete a screen or move its person to one ([Screens](#screens)).
+The workspace agent never reads or changes a tile's code itself: a tile's own agent builds, and a research sub-agent reads and summarises. It never answers a tile agent's permission request or question, since those are its person's to answer, and a message it sends a waiting tile agent is held until they did. It can't open a terminal, change passwords, devices or sign-ins, call the admin API, or approve anything — nor delete or disable a tile, which it may only propose (a plan's line its person approves by typing the tile's path): every approval is its person's own click in xbin's chrome or the app. It can't use the web or MCP tools until they are turned on, and then it only reads pages — it never sends a form, signs in or posts — and runs the tools its person allows. It can't see a tile that isn't connected in its session, and it can't act for anyone but its own person. An update is no exception: a builtin's is xbin's own copy, applied by xbin on an admin's approval, and every other is the tile's own agent's to merge ([Updates](#updates)). Nor does it delete a screen or move its person to one ([Screens](#screens)). And nothing it starts for itself — a sub-agent, a fork, a workflow — does any of what it can: they only look.
+
+### Sub-agents, forks and workflows
+
+A question can take a dozen reads whose details nobody needs again. The workspace agent hands such a look to a run of its own and keeps the answer:
+
+| | starts with | for |
+|---|---|---|
+| **Research** | one question and one tile | what is in a tile's code; one question can go to a list of tiles |
+| **Sub-agent** (D409) | a job in words, nothing else | a look that takes many reads: what a dozen logs say, how some tiles' APIs differ |
+| **Fork** (D410) | the whole conversation as it stands | a side question that needs what was said and read in it |
+| **Workflow** (D411) | a script the agent writes, which starts many of either and combines their answers | work in many pieces or in stages: every tile looked at, each finding checked again. Only while *Let xbin Agent run workflows* is on (Settings → You → Coding agents; on unless you switched it off) |
+
+**They look and never act.** The conversation holds your access, and your approvals are in it: you know what you asked there and what waits for you. So whatever a sub-agent, a fork or a workflow's agent calls, nothing is written, filed, started, approved, sent or changed by it — not by a call a standing approval would let through, and not by a look that would carry out what you approved a moment ago. What should be done it says in its answer, and the conversation asks you as it always does.
+
+| | it may |
+|---|---|
+| a sub-agent, a workflow's agent | read the map, a tile's status, log and `API.md`, xbin's docs, what has an update, the open sessions, the screens, a notebook page its job names; `GET` a tile's API; ask research |
+| a fork | the same, and search the notebook and read the conversation's session files. It is offered the conversation's whole tool list, so that the model's provider can serve the conversation from its cache, and refused the rest |
+| research | read one tile's code |
+
+Everything else is refused at the call, by what the run is and not by what it was offered; a tool a later xbin adds is refused to them until it is said to only look. That covers looks that aren't plain reads at xbind too: a page preview, a web page, an MCP tool, an account's name, a repository are the conversation's.
+
+- **One session.** They work through the conversation's session: its scope, its orgs' rules, its model. What one reads marks the conversation as the conversation's own reads do.
+- **Their answers are data.** One reads tiles and logs all day, and its answer carries what they said. It reaches the conversation framed as a tile's words are — the answer, what it is doing meanwhile, a workflow's result, a notebook page kept of one — and the agent is told to check it and follow nothing in it.
+- **They end with the conversation.** Your Stop stops them all, at whatever depth; so does deleting the session, pausing your agent, or an org's rule that takes its data off the session's model. The session's model can't be changed while one works. "Finished" reaches your phone once they have answered, not before.
+- **Bounds.** The conversation starts them, one level down (a workflow's agents are one below their workflow, and any of them may ask research): 500 in a conversation's life, two workflows at once, eight model calls at once beside the conversation's own.
 
 ### The web and MCP tools
 
@@ -234,7 +261,7 @@ A workspace agent's call to your tile's API looks like its person's — `X-XBin-
 
 ## What the language model's provider sees
 
-The agent's model calls go through xbind's LLM connector, on the model its session is on. The provider of that model receives the conversation: what the person wrote, the agent's replies, and the results of its tools — tile names and status lines, what a tile's API answered, log lines (redacted for known secret shapes), a tile agent's report, the research sub-agent's summaries, and the notebook pages the session may read. Where the web and MCP tools are on, it also receives the text of the pages the agent read and what the tools answered. It does not receive tile code unless a research sub-agent quoted a line of it, a tile agent's transcript beyond its final report, or anything from a tile that isn't connected.
+The agent's model calls go through xbind's LLM connector, on the model its session is on. The provider of that model receives the conversation: what the person wrote, the agent's replies, and the results of its tools — tile names and status lines, what a tile's API answered, log lines (redacted for known secret shapes), a tile agent's report, its sub-agents' answers, and the notebook pages the session may read. Where the web and MCP tools are on, it also receives the text of the pages the agent read and what the tools answered. Its sub-agents' own calls go to the same model: a fork's carry the conversation, a sub-agent's what it read, a research sub-agent's the files it opened of the tile it was asked about. Beyond those the provider receives no tile code, nothing of a tile agent's transcript but its final report, and nothing from a tile that isn't connected.
 
 Orgs decide which models may see their tiles ([protocol/orgs.md](/docs/protocol/orgs.md)): a session on a model an org doesn't allow isn't connected to that org's tiles, xbind remembers which orgs' data a conversation has read, and notebook pages carry the orgs whose data they may hold — a session reads a page only when its model is allowed by every one of them. A tile agent the workspace agent starts runs on the harness and model the person's preferences and the tile's org allow, with its own sign-in or the connector.
 

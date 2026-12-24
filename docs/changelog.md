@@ -10,6 +10,53 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-24
+
+- xbin Agent has **sub-agents of its own in every place it works** (D409). In a
+  tile it had none unless you let it start other coding agents: it said so, and
+  did the icon itself. Now it starts them in its own session, on the same files,
+  with no switch. Each one's steps, tokens and answer show under the call that
+  started it, a turn lasts until they are done, and Stop stops them all. In
+  "Ask before changes" each asks for its own changes and the request says whose
+  it is ([agent-tools.md](/docs/agent-tools.md)).
+- **Forks** (D410): `subagent_spawn {fork: true}` starts a sub-agent with the
+  whole conversation instead of blank, for a side job that needs it or several
+  alternatives from one point. Its request begins as the conversation's own, so
+  a provider's prompt cache is reused.
+- **Workflows** (D411): the agent writes a script that starts and combines many
+  sub-agents, `agent()`, `parallel()`, `pipeline()`, with phases, answers held
+  to a JSON schema and a token budget. It runs in the background, survives a
+  restart and can be resumed. On the web and in the app it is one card: a cell
+  for each agent, who is at work and on what, what failed, what it cost, Stop.
+  **Settings → You → Coding agents: Let xbin Agent run workflows**, on by
+  default; `workflows: "on" | "off"` in the agent preferences.
+- app: a workflow is a card in the Agent tab too, a table on an iPad; an agent
+  that waits for you leads to its request. Sub-agents' cards say their steps and
+  tokens, whether they are a fork, and when one waits for you; one is open while
+  it works, three or more started together are a line each.
+- workspace agent: its sub-agents, forks and workflows **look and never act**.
+  They read what it can read; what should be done they say in their answer, and
+  the conversation asks you as before. What they answer, research included,
+  reaches it marked as data. "Finished" waits for them.
+- agent template: the features `forks` and `scripts` and the limits
+  `maxWorkflowAgents` (200), `maxWorkflowParallel` (8) and `maxWorkflowTokens`
+  (3,000,000) in its settings; tool `workflow`, `GET /runs/{id}/workflow`, stream
+  event `workflow`; `cachedTokens` on a run (its API.md, "Forks", "Workflows"). More
+  model calls run at once by default: 8 (was 4), and 6 for a person in a
+  partitioned agent (was 2); a limit you set stays. The run tree is called
+  "runs".
+- session events: a tool call may carry `stats`, `workflow` and `fork`, a
+  permission's `toolCall` a `parent`
+  ([protocol/agents.md](/docs/protocol/agents.md)). Chat kit revision 13
+  ([frontend-kit.md](/docs/frontend-kit.md)).
+- every tile's icon rule now says: a sub-agent of your own, in the background.
+- fixed: a conversation that finished or was stopped started a turn only to read
+  that its background sub-agents were cancelled; deleting a sub-agent left its
+  parent waiting; two `js_eval` calls in one step shared state unguarded; a
+  regular expression that backtracks without end now gives up after 2 s;
+  "Diagnose context" said of a delivered answer that it never arrived; an
+  analysis and research could run more at once than their limits.
+
 ## 2026-12-23
 
 - app: **one Face ID or Touch ID prompt at a time, and only for the workspace

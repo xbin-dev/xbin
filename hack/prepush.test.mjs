@@ -278,10 +278,10 @@ test('the real table: the whole pre-push set, the duplicates gone', { skip }, ()
   const names = p.stdout.split('\n').slice(1).filter((l) => /^[a-z]/.test(l)).map((l) => l.split(/\s+/)[0]);
   assert.deepEqual(names.sort(), ['agentui', 'appcheck', 'cargodeny', 'check', 'cilocal', 'harness', 'iconcheck', 'icondeny',
     'integration', 'kdf_go126', 'swiftstub', 'swifttest', 'test_go126', 'tileall', 'tileall_go126', 'twocore_agentui',
-    'twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'vulncheck']);
+    'twocore_broker1', 'twocore_broker2', 'twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'vulncheck']);
   const row = (s) => p.stdout.split('\n').find((l) => l.startsWith(`${s} `));
   assert.match(row('integration'), /^\S+\s+quiet\s/);
-  for (const s of ['twocore_go1', 'twocore_go2', 'twocore_sdk', 'twocore_tiles', 'twocore_agentui']) assert.match(row(s), /^\S+\s+pair beside-quiet\s/);
+  for (const s of ['twocore_go1', 'twocore_go2', 'twocore_broker1', 'twocore_broker2', 'twocore_sdk', 'twocore_tiles', 'twocore_agentui']) assert.match(row(s), /^\S+\s+pair beside-quiet\s/);
   for (const s of ['check', 'test_go126', 'tileall', 'tileall_go126', 'agentui', 'swifttest', 'appcheck', 'vulncheck']) assert.match(row(s), /^\S+\s+beside-quiet heavy\s/);
   assert.match(row('harness'), /^\S+\s+quiet heavy\s/);
   for (const s of ['cargodeny', 'icondeny', 'iconcheck', 'swiftstub']) assert.match(row(s), /^\S+\s+beside-quiet build\s/);
@@ -299,14 +299,33 @@ test("the docker steps' engine: every build on the host's network, the rest as i
 
 test("pkgshare: n shares of the main module's packages, each once", { skip }, () => {
   const f = fixture(['s1 | | pkgshare 1 3 > "$EVDIR/s1" | a share', 's2 | | pkgshare 2 3 > "$EVDIR/s2" | a share', 's3 | | pkgshare 3 3 > "$EVDIR/s3" | a share', ''].join('\n'));
-  const pkgs = ['a', 'b', 'boot', 'broker', 'c', 'd', 'e'].map((x) => `example.com/x/${x}`);
+  const pkgs = ['a', 'b', 'boot', 'c', 'd', 'e', 'f'].map((x) => `example.com/x/${x}`), broker = 'example.com/x/internal/broker';
   const bin = join(f.dir, 'bin');
-  writeFileSync(join(bin, 'go'), `#!/bin/sh\n[ "$1 $2" = "list ./..." ] && printf '%s\\n' ${pkgs.join(' ')} && exit 0\necho go1.27; exit 0\n`);
+  writeFileSync(join(bin, 'go'), `#!/bin/sh\n[ "$1 $2" = "list ./..." ] && printf '%s\\n' ${[...pkgs, broker].join(' ')} && exit 0\necho go1.27; exit 0\n`);
   chmodSync(join(bin, 'go'), 0o755);
   const r = f.run();
   assert.equal(r.code, 0, r.out + r.err);
   const share = (k) => readFileSync(join(f.env.EVDIR, `s${k}`), 'utf8').trim().split('\n');
   assert.deepEqual([1, 2, 3].flatMap(share).sort(), pkgs.slice().sort());
-  assert.deepEqual(share(1), ['example.com/x/a', 'example.com/x/broker', 'example.com/x/e']);
-  assert.ok(!share(1).includes('example.com/x/boot'), 'boot and broker in different shares');
+  assert.deepEqual(share(1), ['example.com/x/a', 'example.com/x/c', 'example.com/x/f']);
+  assert.ok(![1, 2, 3].flatMap(share).includes(broker), 'internal/broker is testshare\'s');
+});
+
+test("testshare: n shares of a package's tests, each once; a package that doesn't build fails", { skip }, () => {
+  const f = fixture(['s1 | | testshare 1 2 ./p > "$EVDIR/s1" | half', 's2 | | testshare 2 2 ./p > "$EVDIR/s2" | half', 's3 | | testshare 1 2 ./broken | fails', ''].join('\n'));
+  const bin = join(f.dir, 'bin');
+  writeFileSync(join(bin, 'go'), `#!/bin/sh
+case "$*" in
+  "test -list . ./p") printf '%s\\n' TestA TestB BenchmarkX TestC ExampleD "ok p 0.1s" ;;
+  "test -list . ./broken") echo "build failed"; exit 1 ;;
+  "test -count=1 -run "*) echo "$4 $5" ;;
+  *) echo go1.27 ;;
+esac
+`);
+  chmodSync(join(bin, 'go'), 0o755);
+  const r = f.run();
+  assert.equal(r.code, 1, 'the broken package fails its step');
+  const share = (k) => readFileSync(join(f.env.EVDIR, `s${k}`), 'utf8').trim();
+  assert.equal(share(1), '^(TestA|TestC)$ ./p');
+  assert.equal(share(2), '^(TestB|ExampleD)$ ./p');
 });

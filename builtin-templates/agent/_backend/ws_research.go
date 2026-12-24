@@ -506,10 +506,14 @@ func wsResearchStart(ctx context.Context, ag *Agent, s *wsSession, t wsTile, q, 
 }
 
 // wsResearchOpen is what research of the session's conversation run is
-// open: how many run, which wait their turn (queued: a quiet "deps" park),
-// and every open one, oldest first.
+// open, the conversation's own and its sub-agents': how many run, which
+// wait their turn (queued: a quiet "deps" park), and every open one, oldest
+// first. One whose turn has come — what it was behind has ended — is
+// running, though its own pass hasn't said so yet: counted as queued, the
+// next one took its place too (as an analysis's windows, analystWindowOpen).
 func wsResearchOpen(t *DB, run int64) (running int, queued, open []int64) {
-	rows, err := t.q.Query(`SELECT id, status, pending FROM runs WHERE parent_id=? AND status IN ('running','queued','awaiting','sleeping','blocked')
+	rows, err := t.q.Query(`SELECT id, status, pending, EXISTS(SELECT 1 FROM link_deps d JOIN links l ON l.id=d.dep_link WHERE d.child_id=runs.id AND l.state='running')
+		FROM runs WHERE root_id=? AND parent_id<>0 AND status IN ('running','queued','awaiting','sleeping','blocked')
 		AND json_extract(CASE WHEN json_valid(config) THEN config ELSE '{}' END, '$.codeRead.kind')=? ORDER BY id`, run, wsReaderKind)
 	if err != nil {
 		return 0, nil, nil
@@ -518,11 +522,12 @@ func wsResearchOpen(t *DB, run int64) (running int, queued, open []int64) {
 	for rows.Next() {
 		var id int64
 		var status, pending string
-		if rows.Scan(&id, &status, &pending) != nil {
+		var behind bool
+		if rows.Scan(&id, &status, &pending, &behind) != nil {
 			continue
 		}
 		open = append(open, id)
-		if p := parsePending(pending); status == statusAwait && p.Kind == "deps" && p.Quiet {
+		if p := parsePending(pending); behind && status == statusAwait && p.Kind == "deps" && p.Quiet {
 			queued = append(queued, id)
 		} else {
 			running++
@@ -553,7 +558,7 @@ func wsResearchPlace(t *DB, run int64, limit, queueMax int) (*Link, error) {
 	}
 	for _, id := range open {
 		if !behind[id] {
-			if l := t.latestLink(id); l != nil && l.ParentID == run {
+			if l := t.latestLink(id); l != nil && l.State == linkRunning {
 				return l, nil
 			}
 		}
@@ -590,6 +595,9 @@ func wsResearchEnded(t *DB, run *Run, why, outcome, result string) {
 	}
 	if (outcome != outcomeDone && outcome != outcomeAnswered) || strings.TrimSpace(result) == "" {
 		return
+	}
+	if t.wsOne(`SELECT count(*) FROM links WHERE child_id=?`, run.ID) > 1 {
+		return // asked more since (subagent_message): the page is the first question's answer
 	}
 	b := cfg.CodeRead
 	s, err := t.wsSession(rootOf(run))

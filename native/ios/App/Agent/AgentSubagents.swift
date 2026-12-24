@@ -27,6 +27,68 @@ enum AgentSubagentWords {
     static let historyTitle = "Past session"
 }
 
+/// A sub-agent of the conversation's own harness: a call with what it did
+/// nested in it (Claude Code's Task; xbin Agent's `subagent_spawn`, D409).
+/// Its line says that it is a fork, how many steps it took and what it
+/// spent; folded while it works, what it does now; and when something of it
+/// waits for the person. It is open while it works — but one of three or
+/// more started together is a line (XbinAgent `SubagentCrowd`).
+struct SubagentCallCard: View {
+    let model: AgentScreenModel
+    let tool: ToolCall
+    let isOpen: Binding<Bool>
+
+    var body: some View {
+        let t = tool, waits = model.rows.row(t.id)?.waits ?? false
+        var card = AgentChat.toolCard(t)
+        card.live = waits ? "needs" : t.isRunning ? "agent" : nil
+        if waits { card.state = nil } // (it waits for the person: its word says so)
+        return ToolCardView(card: card, isOpen: isOpen, hasContent: AgentChat.hasContent(t),
+                            under: AnyView(SubagentWork(tool: t, waits: waits, doing: t.isRunning && !isOpen.wrappedValue ? t.lastStep : "").equatable()),
+                            onOpen: { model.detail = t }) {
+            ToolContentView(tool: t, model: model)
+        }
+    }
+}
+
+/// The line under a sub-agent's name.
+struct SubagentWork: View, Equatable {
+    let kind: String
+    let fork: Bool
+    let waits: Bool
+    let work: [String]
+    let doing: String
+
+    init(tool: ToolCall, waits: Bool, doing: String) {
+        kind = tool.subagentType
+        fork = tool.isFork
+        self.waits = waits
+        work = tool.workWords
+        self.doing = doing
+    }
+
+    nonisolated static func == (a: SubagentWork, b: SubagentWork) -> Bool {
+        a.kind == b.kind && a.fork == b.fork && a.waits == b.waits && a.work == b.work && a.doing == b.doing
+    }
+
+    var body: some View {
+        let waiting = waits ? [WorkflowWords.agent(.waiting)] : []
+        let said = [kind, fork ? WorkflowWords.fork : ""].filter { !$0.isEmpty }
+        VStack(alignment: .leading, spacing: 2) {
+            if !doing.isEmpty {
+                Text(verbatim: doing).font(XbinFont.mono(.caption)).foregroundStyle(XbinColor.muted).lineLimit(1).truncationMode(.tail)
+                    .accessibilityIdentifier("subagent-doing")
+            }
+            if !(said + waiting + work).isEmpty {
+                FlowFacts(said.map { Text(verbatim: $0) } + waiting.map { Text(verbatim: $0).fontWeight(.semibold).foregroundStyle(XbinColor.warn) }
+                    + work.map { Text(verbatim: $0).monospacedDigit() }, spoken: said + waiting + work)
+                    .font(.caption).foregroundStyle(XbinColor.muted)
+                    .accessibilityIdentifier("subagent-work")
+            }
+        }
+    }
+}
+
 /// One sub-agent's card in the parent's transcript.
 struct SubagentCardView: View {
     let model: AgentScreenModel

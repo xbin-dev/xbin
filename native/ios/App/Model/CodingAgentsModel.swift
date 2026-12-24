@@ -18,6 +18,11 @@ final class CodingAgentsModel {
     /// `GET /agent/prefs` answered (an xbind or a credential without it:
     /// what is hidden is the provider rows').
     private(set) var prefsKnown = false
+    /// The answer as it came, for the switches kept beside the agents' own
+    /// (workflows, D411), and whether this xbind has that one: it said so
+    /// once (an answer after "on" was saved may leave it out).
+    private(set) var prefsSaid: JSONValue?
+    private(set) var hasWorkflows = false
     /// `GET /agent/signins` (nil: not read, or refused).
     private(set) var signins: SignInsList?
     private(set) var loaded = false
@@ -83,10 +88,7 @@ final class CodingAgentsModel {
         } else if agents.isEmpty {
             loadProblem = "The coding agents could not be read. Pull to try again."
         }
-        if let fj, fj.objectValue != nil {
-            prefs = CodingAgentPrefs(json: fj)
-            prefsKnown = true
-        }
+        if let fj, fj.objectValue != nil { take(prefs: fj) }
         if let sj { signins = SignInsList(json: sj) }
         loaded = true
     }
@@ -104,6 +106,13 @@ final class CodingAgentsModel {
 
     // MARK: Preferences
 
+    private func take(prefs j: JSONValue?) {
+        prefs = CodingAgentPrefs(json: j)
+        prefsKnown = true
+        prefsSaid = j
+        if AgentWorkflowsWords.known(j) { hasWorkflows = true }
+    }
+
     /// One merge patch for row `id`: the answer is the state; a refusal is
     /// shown on the row. Returns the preferences now (nil: not saved).
     @discardableResult
@@ -119,9 +128,8 @@ final class CodingAgentsModel {
                 Haptics.failed()
                 return nil
             }
-            let now = CodingAgentPrefs(json: try? r.json())
-            prefs = now
-            prefsKnown = true
+            take(prefs: try? r.json())
+            let now = prefs
             workspace.codingAgentsChanged += 1 // (open launchers read their offer again)
             // what the provider rows say of `hidden` follows the answer
             agents = agents.map { a in var a = a; a.hidden = now.of(a.id).hidden; return a }
@@ -155,6 +163,16 @@ final class CodingAgentsModel {
     func setCredentials(_ id: String, _ value: String) async {
         guard let patch = CodingAgents.credentialsPatch(id, value) else { return }
         await put(id, patch)
+    }
+
+    // MARK: Workflows (D411)
+
+    /// The switch as it stands; nil: none to show (an xbind without it, xbin Agent not offered here).
+    var workflows: Bool? { hasWorkflows && row("xbin") != nil ? AgentWorkflowsWords.on(prefsSaid) : nil }
+
+    func setWorkflows(_ on: Bool) async {
+        guard let patch = AgentWorkflowsWords.patch(prefsSaid, on: on) else { return }
+        await put("workflows", patch)
     }
 
     // MARK: Sub-agents (D345)

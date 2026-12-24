@@ -60,6 +60,7 @@ export class Transcript {
     this.statusSeq = 0; // the seq of the last status event with a status
     this.lastSeq = 0; // the newest seq applied (the follow cursor)
     this.seen = new Set();
+    this._views = new Map(); // a workflow's call → the event that has its newest view
     this.hasOlder = false; // the server holds events before the first segment
     this.truncated = false; // …and the events before those are not there
     this.truncatedBy = ''; // why: ring | cap | reader | disk ('' while not truncated)
@@ -197,6 +198,7 @@ export class Transcript {
           const n = tail.fold.blocks.length;
           tail.events.push(e);
           tail.fold.push(e);
+          this._newestView(e);
           if (!this.follow) this.fresh += tail.fold.blocks.length - n;
         }
         this._last = e;
@@ -215,6 +217,16 @@ export class Transcript {
     for (const seg of late || []) this._refold(seg);
     if (truncated && !this.paged) this._truncated(true, {});
     return changed ? !!this._changed() : false;
+  }
+
+  // a running workflow says its whole view about once a second (D411): only the newest is worth keeping, as in
+  // xbind's log — an earlier event of the call keeps everything else it said
+  _newestView(e) {
+    const d = e.data;
+    if (!d || !d.workflow || !d.id) return;
+    const old = this._views.get(d.id);
+    if (old && old !== e && old.data && old.data.workflow) { const { workflow, ...rest } = old.data; old.data = rest; }
+    this._views.set(d.id, e);
   }
 
   // the reader reached the bottom: nothing is new any more

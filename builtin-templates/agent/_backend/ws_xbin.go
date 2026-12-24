@@ -434,6 +434,9 @@ type wsState struct {
 	// Admin: the person is a workspace admin (nx-fix-b B3; ws_role.go) —
 	// absent from an xbind before it: the prompt then says no role.
 	Admin *bool `json:"admin,omitempty"`
+	// Workflows is "off" while the person switched workflows off (D411;
+	// ws_kids_flow.go) — absent: on, and from an xbind before it.
+	Workflows string `json:"workflows,omitempty"`
 }
 
 // wsNudged is what xbind answered a preset: sent (with the turn it began)

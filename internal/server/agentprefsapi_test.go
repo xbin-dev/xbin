@@ -37,7 +37,7 @@ func TestAgentPrefsRoutes(t *testing.T) {
 		h.ServeHTTP(w, withCookie(method, "/api/xbin/agent/prefs", body, sid))
 		return w.Code, strings.TrimSpace(w.Body.String())
 	}
-	const defaults = `{"harness":"","lastKind":"","harnesses":{},"agentSessions":{"start":"ask"},"subagents":{"on":false}}`
+	const defaults = `{"harness":"","lastKind":"","harnesses":{},"agentSessions":{"start":"ask"},"subagents":{"on":false},"workflows":"on"}`
 	if c, b := do(alice, "GET", ""); c != 200 || b != defaults {
 		t.Fatalf("defaults: %d %s", c, b)
 	}

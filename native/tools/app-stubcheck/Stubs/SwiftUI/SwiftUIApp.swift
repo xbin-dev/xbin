@@ -145,15 +145,15 @@ extension Color {
     public init(red: Double, green: Double, blue: Double, opacity: Double = 1) { self.init(white: 0) }
 }
 public struct Path: Shape {
-    public init() {}
-    public mutating func move(to point: CGPoint) {}
-    public mutating func addLine(to point: CGPoint) {}
-    public mutating func addArc(center: CGPoint, radius: CGFloat, startAngle: Angle, endAngle: Angle, clockwise: Bool) {}
-    public mutating func addEllipse(in rect: CGRect) {}
-    public mutating func addRect(_ rect: CGRect) {}
-    public mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint) {}
-    public mutating func addQuadCurve(to end: CGPoint, control: CGPoint) {}
-    public mutating func closeSubpath() {}
+    nonisolated public init() {}
+    nonisolated public mutating func move(to point: CGPoint) {}
+    nonisolated public mutating func addLine(to point: CGPoint) {}
+    nonisolated public mutating func addArc(center: CGPoint, radius: CGFloat, startAngle: Angle, endAngle: Angle, clockwise: Bool) {}
+    nonisolated public mutating func addEllipse(in rect: CGRect) {}
+    nonisolated public mutating func addRect(_ rect: CGRect) {}
+    nonisolated public mutating func addCurve(to end: CGPoint, control1: CGPoint, control2: CGPoint) {}
+    nonisolated public mutating func addQuadCurve(to end: CGPoint, control: CGPoint) {}
+    nonisolated public mutating func closeSubpath() {}
 }
 // The brand mark (Shell/BrandMark.swift): an even-odd fill, a fixed aspect.
 extension Shape {
@@ -389,4 +389,20 @@ extension EdgeInsets {
     public var leading: CGFloat { 0 }
     public var bottom: CGFloat { 0 }
     public var trailing: CGFloat { 0 }
+}
+
+// A workflow's card (Agent/AgentFlow*.swift): an agent's mark stands on the
+// line of its name, a part is drawn again when its values changed, a glyph
+// inside a line of text.
+extension View {
+    public func alignmentGuide(_ g: VerticalAlignment, computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View { _V(self) }
+}
+extension View where Self: Equatable {
+    public func equatable() -> some View { _V(self) }
+}
+extension View {
+    public func padding(_ insets: EdgeInsets) -> some View { _V(self) }
+}
+extension Text {
+    public init(_ image: Image) {}
 }

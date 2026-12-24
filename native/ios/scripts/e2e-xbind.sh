@@ -80,6 +80,12 @@
 #                       takes it (mac-remote.sh hands each file to the
 #                       simulator); the env file gains XBIN_E2E_PUSH_RELAY
 #                       (the app's relay: -pushRelay). 0 (default): none
+#   XBIN_E2E_XBIN_AGENT 1: xbin Agent (D342) is itself, its program compiled by
+#                       this --dev xbind from the checkout the first time a
+#                       session starts one, on hack/fakeopenai through the LLM
+#                       connector (so with XBIN_E2E_WSAGENT=1): its sub-agents
+#                       and workflows (D409-D411; XbinAgentWorkflowEngineTests
+#                       test04). 0 (default): the scripted agent in its place
 #   XBIN_E2E_CARDS      1: the shipped examples whose cards a mobile screen
 #                       shows (D350; XbinCardsGalleryTests): examples/calendar
 #                       and examples/email as apps/calendar and apps/email
@@ -341,7 +347,8 @@ start)
   # does the same). xbin Agent is offered only where the LLM connector
   # serves the person: with XBIN_E2E_WSAGENT=1 (fakeopenai), else it is
   # listed as unavailable with xbind's reason.
-  envs=(XBIN_AGENT_FAKE="$fakeacp${XBIN_E2E_FAKE_ARGS:+ $XBIN_E2E_FAKE_ARGS}" XBIN_AGENT_PROGRAM="$fakeacp" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
+  envs=(XBIN_AGENT_FAKE="$fakeacp${XBIN_E2E_FAKE_ARGS:+ $XBIN_E2E_FAKE_ARGS}" XBIN_BIN="$bin" XBIN_SDK_PATH="$repo/sdk")
+  [ "${XBIN_E2E_XBIN_AGENT:-0}" = 1 ] || envs+=(XBIN_AGENT_PROGRAM="$fakeacp")
   # XBIN_AGENT_JOBS_MIN_EVERY (D346, tests only): scheduled jobs' runs may come
   # 1 minute apart (15 in a workspace), so a test can schedule one
   envs+=(XBIN_AGENT_JOBS_MIN_EVERY="${XBIN_E2E_JOBS_MIN_EVERY:-1m}")

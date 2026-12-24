@@ -843,7 +843,7 @@ What a person's agent sessions start with, kept by xbind per person
  "keepRequests": false,                // "Keep my agent sessions' model requests for Diagnose context" (D354);
                                       //   absent: yes
  "screens": false,                    // "Let my agent see and arrange my screens" (D362); absent: yes
- "workflows": "off"}                  // "Let xbin Agent run workflows" (D411): "on" | "off"; absent: on
+ "workflows": "off"}                  // "Let xbin Agent run workflows" (D411): "on" | "off"; always said
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -907,9 +907,10 @@ screens (an org's, the default) are not the person's to hide
 offered to xbin Agent in the person's tile sessions started from then on
 (told at their start: `XBIN_AGENT_WORKFLOWS=off` in its environment), nor to
 their workspace agent, whose `GET /delegate/state` says `workflows: "off"`.
-Its sub-agents and forks stay. Absent (never set, or `null` in a `PUT`) and
-`"on"` are on, and so is a word a newer xbind left there, which is kept; a
-`PUT` of anything else is 400.
+Its sub-agents and forks stay. Never set, or `null` in a `PUT`, is `"on"`,
+and so is a word a newer xbind left there, which is kept; a `PUT` of anything
+else is 400. The answers always say it, so a client can tell an xbind that
+doesn't know the switch.
 
 **`keepRequests`** (D354) is *Keep my agent sessions' model requests for
 Diagnose context* (Settings, You, Coding agents): absent (never set, or

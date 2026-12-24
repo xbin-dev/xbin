@@ -168,6 +168,11 @@ targets:
     platform: iOS
     sources:
       - path: UITests
+      # The logs XbinAgentWorkflowTests plays: the parity fixtures themselves.
+      - path: Packages/XbinAgent/Tests/XbinAgentTests/Fixtures/workflow.json
+        buildPhase: resources
+      - path: Packages/XbinAgent/Tests/XbinAgentTests/Fixtures/workflow-views.json
+        buildPhase: resources
     dependencies:
       - target: Xbin
     settings:

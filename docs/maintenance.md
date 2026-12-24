@@ -154,7 +154,9 @@ command and what it is there to catch —
 - `tileall`, `tileall_go126` (`hack/tile-check.sh` on both Go versions);
 - `integration` and `harness` (`hack/ui-harness/run.sh --all`);
 - the two-core pass: `twocore_go1`/`twocore_go2` (plain `go test` of the
-  main module's packages in two round-robin halves), `twocore_sdk`,
+  main module's packages in two round-robin halves),
+  `twocore_broker1`/`twocore_broker2` (`internal/broker`, whose tests take
+  nine minutes on two cores, in two halves by name), `twocore_sdk`,
   `twocore_tiles` (`TILE_TEST_FLAGS=-count=1 hack/tile-check.sh`: one
   process below four CPUs), `twocore_agentui`;
 - `agentui` (`make agent-ui-check`); the native client's Linux half:

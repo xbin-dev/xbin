@@ -401,30 +401,35 @@ func inlineBudget(n int) int {
 // ran the whole workflow again).
 const maxWorkflowInline = 12 << 10
 
-func (d *DB) isWorkflow(run int64) bool {
-	r, err := d.getRun(run)
-	return err == nil && r.Engine == engineWorkflow
+// cutResult is a child's answer cut to budget (a workflow's to its own),
+// and what says how to read the rest.
+func (d *DB) cutResult(l *Link, budget int) (body, more string) {
+	if body = strings.TrimSpace(l.Result); body == "" {
+		return "(no result)", ""
+	}
+	if len(body) > budget && budget < maxWorkflowInline {
+		if r, err := d.getRun(l.ChildID); err == nil && r.Engine == engineWorkflow {
+			budget = maxWorkflowInline
+		}
+	}
+	if len(body) <= budget {
+		return body, ""
+	}
+	return strings.ToValidUTF8(body[:budget], ""), fmt.Sprintf("\n…[%d bytes left out here: subagent_result {\"id\": %d} reads all of it]", len(body)-budget, l.ChildID)
 }
 
 func formatLinkResult(t *DB, l *Link, budget int) string {
-	body := strings.TrimSpace(l.Result)
-	if body == "" {
-		body = "(no result)"
+	if r := t.wsChild(l.ChildID); r != nil { // a workspace agent's: data to it (ws_kids_frame.go)
+		return t.wsLinkResult(r, l, budget)
 	}
-	if len(body) > budget && budget < maxWorkflowInline && t.isWorkflow(l.ChildID) {
-		budget = maxWorkflowInline
-	}
-	if len(body) > budget {
-		body = strings.ToValidUTF8(body[:budget], "") +
-			fmt.Sprintf("\n…[%d bytes left out here: subagent_result {\"id\": %d} reads all of it]", len(body)-budget, l.ChildID)
-	}
+	body, more := t.cutResult(l, budget)
 	label := l.Label
 	if label == "" {
 		if r, err := t.getRun(l.ChildID); err == nil {
 			label = r.Title
 		}
 	}
-	return fmt.Sprintf("--- #%d %s (%s) ---\n%s", l.ChildID, label, outcomeWord(l), body)
+	return fmt.Sprintf("--- #%d %s (%s) ---\n%s%s", l.ChildID, label, outcomeWord(l), body, more)
 }
 
 func outcomeWord(l *Link) string {
@@ -489,6 +494,10 @@ func (e *Engine) waitResultIn(t *DB, ls []*Link, budget int) string {
 // its subagents: phase, time, cost, its last few tool calls (by their
 // summaries) and its latest text.
 func (e *Engine) childDigest(t *DB, childID int64, detail bool) string {
+	return t.wsChildDigest(childID, e.childDigestText(t, childID, detail)) // a workspace agent's child: data to it (ws_kids_frame.go)
+}
+
+func (e *Engine) childDigestText(t *DB, childID int64, detail bool) string {
 	r, err := t.getRun(childID)
 	if err != nil {
 		return fmt.Sprintf("#%d: gone", childID)

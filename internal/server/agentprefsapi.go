@@ -65,7 +65,7 @@ func (s *Server) agentPrefsPerson(w http.ResponseWriter, r *http.Request) string
 
 func (s *Server) apiAgentPrefsGet(w http.ResponseWriter, r *http.Request) {
 	if id := s.agentPrefsPerson(w, r); id != "" {
-		WriteJSON(w, http.StatusOK, s.AgentPrefs.Get(id))
+		WriteJSON(w, http.StatusOK, saidPrefs(s.AgentPrefs.Get(id)))
 	}
 }
 
@@ -90,7 +90,16 @@ func (s *Server) apiAgentPrefsPut(w http.ResponseWriter, r *http.Request) {
 	if s.Term != nil { // their running sessions keep their model requests, or stop, at once (D354)
 		s.Term.KeepRequestsChanged(id, out.KeepRequests == nil || *out.KeepRequests)
 	}
-	WriteJSON(w, http.StatusOK, out)
+	WriteJSON(w, http.StatusOK, saidPrefs(out))
+}
+
+// saidPrefs is p as the routes answer it: the switch for workflows is always
+// said, on too — the app shows it only where xbind knows it (D411).
+func saidPrefs(p agentprefs.Prefs) agentprefs.Prefs {
+	if p.Workflows == "" {
+		p.Workflows = agentprefs.WorkflowsOn
+	}
+	return p
 }
 
 // agentPrefsState adds to a person's delegation state (GET /delegate/state)

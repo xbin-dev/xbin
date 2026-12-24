@@ -34,6 +34,8 @@ public struct AgentTranscript: Sendable, Hashable {
     private var seen: Set<UInt64> = []
     private var gapsSeen: Set<UInt64> = []
     private var allowJump = false
+    // the seq of the newest view of each workflow in the log, by its call (keepView)
+    private var views: [String: UInt64] = [:]
     private var r = Reducer()
     // what the fold starts from (a page's state header; D130)
     private var seedState = AgentSessionState()
@@ -82,6 +84,7 @@ public struct AgentTranscript: Sendable, Hashable {
     /// Adds a logged event (or gap marker) as is — `rebuild()` folds it.
     private mutating func take(_ e: AgentEvent) {
         log.append(e)
+        if let id = e.viewOf { views[id] = e.seq }
         if e.type == AgentEventType.gap.rawValue {
             gapsSeen.insert(e.data["before"]?.uint64 ?? 0)
         } else {
@@ -175,6 +178,7 @@ public struct AgentTranscript: Sendable, Hashable {
 
     private mutating func append(_ event: AgentEvent) {
         let e = event.lifted() // (a picture's bytes are kept aside, never in the log: Pictures.swift)
+        keepView(e)
         log.append(e)
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
@@ -188,6 +192,15 @@ public struct AgentTranscript: Sendable, Hashable {
         let k = orderKey(e)
         let at = log.firstIndex { orderKey($0) > k } ?? log.count
         log.insert(e, at: at)
+    }
+
+    /// Of a workflow's views only the newest stays in the log (D411; what
+    /// xbind's own log does): each is the whole of it, tens of KB once a
+    /// second for as long as it runs, and a refold ends at the newest anyway.
+    private mutating func keepView(_ e: AgentEvent) {
+        guard let id = e.viewOf else { return }
+        if let old = views[id], let i = log.lastIndex(where: { $0.seq == old }) { log[i] = log[i].withoutView() }
+        views[id] = e.seq
     }
 
     private mutating func addGap(before: UInt64, by: String = "") {
@@ -256,7 +269,10 @@ public struct AgentTranscript: Sendable, Hashable {
         guard !ended, status == .running else { return nil }
         if case .thought(let t)? = items.last, !t.done { return nil }
         for it in items.reversed() {
-            if case .tool(let t) = it, t.status == .inProgress { return "Running \(t.headline)…" }
+            if case .tool(let t) = it, t.status == .inProgress {
+                if let w = t.workflow { return "Running workflow \(w.name)…" } // (its script is no headline)
+                return "Running \(t.headline)…"
+            }
         }
         return "Working…"
     }

@@ -219,11 +219,13 @@ func (d *DB) researchQueueDepth(run int64) int {
 
 // researchStartedAt is when run began its research (unix seconds): when it
 // was made, or — queued behind another — when the last one ahead of it
-// ended. Its time to answer counts from then (runCodeReadTool).
+// ended, or when it was asked more after it had answered (a new link,
+// subagent_message). Its time to answer counts from then (runCodeReadTool).
 func (d *DB) researchStartedAt(run *Run) int64 {
-	var settled int64
+	var settled, asked int64
+	_ = d.q.QueryRow(`SELECT COALESCE(MAX(created), 0) FROM links WHERE child_id=?`, run.ID).Scan(&asked)
 	_ = d.q.QueryRow(`SELECT COALESCE(MAX(l.settled), 0) FROM link_deps ld JOIN links l ON l.id=ld.dep_link WHERE ld.child_id=?`, run.ID).Scan(&settled)
-	return max(run.Created, settled)
+	return max(run.Created, settled, asked)
 }
 
 // researchTool is a profile's research tool as execTools runs it
