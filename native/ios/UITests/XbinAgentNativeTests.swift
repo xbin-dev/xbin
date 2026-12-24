@@ -707,7 +707,7 @@ extension E2E {
     /// Back to the conversation list (a relaunch restores the stack it
     /// left, the settings over it too), until `row` shows.
     func backToList(_ row: XCUIElement) {
-        if row.waitForExistence(timeout: 10), !row.isHittable, app.navigationBars["Settings"].exists { app.navigationBars["Settings"].buttons["Close"].tap() }
+        if row.waitForExistence(timeout: 10), !row.isHittable, app.navigationBars["Settings"].exists { firstHittable(app.buttons.matching(NSPredicate(format: "label == %@", "Close")), timeout: 5)?.tap() }
         for _ in 0..<5 {
             if row.waitForExistence(timeout: 10), row.isHittable { return }
             guard let back = navBack(timeout: 1) else { return }

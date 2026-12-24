@@ -103,7 +103,7 @@ final class XbinAgentHeadTests: XCTestCase {
         XCTAssertTrue(e.app.buttons["Reload"].exists, "the app's items at its end")
         XCTAssertEqual(e.app.buttons.matching(NSPredicate(format: "label == %@", "Automations")).count, 1, "Automations once")
         e.shot("head-list-menu")
-        e.app.buttons["Settings"].tap()
+        e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Settings")), timeout: 5)?.tap() // (Home has one, behind)
         let bar = e.app.navigationBars["Settings"]
         e.expect(bar, 20, "Settings, a sheet")
         e.shot("head-settings")
@@ -188,9 +188,9 @@ final class XbinAgentHeadTests: XCTestCase {
                 e.navBack()?.tap()
             }
             // (left open they come back with the app: a restarted view shows the screens it had)
-            let close = e.app.navigationBars["Settings"].buttons["Close"]
-            e.expect(close, 10, "the settings' Close")
-            close.tap()
+            let close = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Close")), timeout: 10) // (beside the bar on a Duo)
+            XCTAssertNotNil(close, "the settings' Close")
+            close?.tap()
             XCTAssertTrue(e.until(10) { !e.app.navigationBars["Settings"].exists }, "closed")
             e.app.terminate()
         }
