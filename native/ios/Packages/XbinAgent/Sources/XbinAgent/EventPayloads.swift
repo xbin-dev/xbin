@@ -225,6 +225,8 @@ public struct ToolCallUpdate: Sendable, Hashable {
     public var parent: String?
     /// A subagent (Task/Agent) call itself.
     public var subagent: Bool
+    /// …and it started with the whole conversation (D410).
+    public var fork: Bool
     /// Codex's plan approval.
     public var planReview: Bool
     /// The command's whole output (replaces).
@@ -232,11 +234,15 @@ public struct ToolCallUpdate: Sendable, Hashable {
     /// A chunk of the command's output (appends).
     public var outputDelta: String?
     public var exitCode: Int?
+    /// What the sub-agent it started used so far (D409).
+    public var stats: ToolStats?
+    /// The workflow it started, as it stands: the whole of its view (D411).
+    public var workflow: Workflow?
 
     public init(id: String, title: String? = nil, kind: ToolKind? = nil, status: ToolStatus? = nil, content: [ToolContent]? = nil,
                 locations: [ToolLocation]? = nil, rawInput: JSONValue? = nil, rawOutput: JSONValue? = nil, name: String? = nil,
-                label: String? = nil, parent: String? = nil, subagent: Bool = false, planReview: Bool = false,
-                output: String? = nil, outputDelta: String? = nil, exitCode: Int? = nil)
+                label: String? = nil, parent: String? = nil, subagent: Bool = false, fork: Bool = false, planReview: Bool = false,
+                output: String? = nil, outputDelta: String? = nil, exitCode: Int? = nil, stats: ToolStats? = nil, workflow: Workflow? = nil)
     {
         self.id = id
         self.title = title
@@ -250,10 +256,13 @@ public struct ToolCallUpdate: Sendable, Hashable {
         self.label = label
         self.parent = parent
         self.subagent = subagent
+        self.fork = fork
         self.planReview = planReview
         self.output = output
         self.outputDelta = outputDelta
         self.exitCode = exitCode
+        self.stats = stats
+        self.workflow = workflow
     }
 
     /// The pictures kept aside, back in their places.
@@ -277,10 +286,13 @@ public struct ToolCallUpdate: Sendable, Hashable {
         label = d["label"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         parent = d["parent"]?.string.flatMap { $0.isEmpty ? nil : $0 }
         subagent = d["subagent"]?.truthy ?? false
+        fork = d["fork"]?.truthy ?? false
         planReview = d["planReview"]?.truthy ?? false
         output = d["output"]?.string
         outputDelta = d["outputDelta"]?.string
         exitCode = d["exitCode"]?.int
+        stats = ToolStats(json: d["stats"])
+        workflow = Workflow(json: d["workflow"])
     }
 }
 
@@ -292,8 +304,11 @@ public struct ToolCallRef: JSONReadable, Sendable, Hashable {
     public var kind: String
     public var rawInput: JSONValue?
     public var content: [ToolContent]
+    /// The sub-agent's or the workflow's call it was made under ("" the conversation's own).
+    public var parent: String = ""
 
-    public init(id: String, name: String = "", title: String = "", kind: String = "", rawInput: JSONValue? = nil, content: [ToolContent] = []) {
+    public init(id: String, name: String = "", title: String = "", kind: String = "", rawInput: JSONValue? = nil, content: [ToolContent] = [], parent: String = "") {
+        self.parent = parent
         self.id = id
         self.name = name
         self.title = title
@@ -310,6 +325,7 @@ public struct ToolCallRef: JSONReadable, Sendable, Hashable {
         kind = json["kind"]?.string ?? ""
         rawInput = json["rawInput"].flatMap { $0.isNull ? nil : $0 }
         content = (json["content"]?.array ?? []).map(ToolContent.init(json:))
+        parent = json["parent"]?.string ?? ""
     }
 
     /// Whether "allow for the session" can be scoped to this call — the

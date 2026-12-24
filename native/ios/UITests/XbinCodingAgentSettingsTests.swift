@@ -14,7 +14,7 @@ import XCTest
 /// mode offered), a model and a setting cleared back to the agent's own;
 /// the fake's saved sign-ins — a pasted key added, a second one, Make
 /// default, Rename, Remove through its confirmation — each checked on the
-/// server. `test05Gallery` shoots every new screen light and dark
+/// server; workflows switched on (test06). `test05Gallery` shoots every new screen light and dark
 /// (`agents-<light|dark>-NN-<screen>.png`). Every test puts the e2e
 /// account's agent preferences back and removes the sign-ins it saved.
 final class XbinCodingAgentSettingsTests: XCTestCase {
@@ -307,6 +307,39 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
             return !left.contains { $0["id"] as? String == firstID }
         }
         XCTAssertTrue(e.until(10) { !e.app.otherElements.matching(identifier: "signin:\(firstID)").firstMatch.exists }, "its row is gone")
+    }
+
+    /// "Let xbin Agent run workflows" (D411): off as the server has it, with
+    /// what that means; turned on there by one tap, and shown so after a
+    /// relaunch.
+    @MainActor
+    func test06Workflows() async throws {
+        let s = try await prepare()
+        do { try await s.putAgentPrefs(["workflows": "off"]) } catch { throw XCTSkip("this xbind has no switch for workflows: \(error)") }
+        addTeardownBlock { try? await s.putAgentPrefs(["workflows": NSNull()]) }
+        let e = try launch()
+        openCodingAgents(e)
+        let sw = toggle(e, "workflows-on"), about = e.app.descendants(matching: .any).matching(identifier: "workflows-about").firstMatch
+        XCTAssertTrue(e.revealSwitch(sw), "Let xbin Agent run workflows")
+        reveal(e, sw)
+        XCTAssertEqual(sw.value as? String, "0", "off, as the server has it")
+        XCTAssertTrue(sw.label.contains("8 at a time and at most 200") && sw.label.contains("Off: they work alone or with a few sub-agents."), "what it is and what off means: \(sw.label) \(about.exists)")
+        e.shot("agents-60-workflows-off")
+        e.setSwitch(sw, true)
+        await e.eventually("workflows on, on the server", timeout: 15) { (try await s.agentPrefs()["workflows"] as? String ?? "on") == "on" }
+        XCTAssertFalse(sw.label.contains("Off:"), sw.label)
+        e.shot("agents-61-workflows-on")
+
+        // the app shows the switch where xbind says it: an answer without the key reads as an xbind that has none
+        let said = try await s.agentPrefs()["workflows"] as? String
+        XCTAssertEqual(said, "on", "GET /agent/prefs says the switch as it stands, on too: without it the app has no switch to show")
+        e.app.terminate()
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        openCodingAgents(e)
+        XCTAssertTrue(e.revealSwitch(sw), "still there after a relaunch")
+        XCTAssertEqual(sw.value as? String, "1")
     }
 
     /// Every new screen, light and dark: Settings, Coding agents (one

@@ -76,7 +76,6 @@ enum AgentChat {
         if let code = t.failedExit { chips.append(ChatChip(text: "exit \(code)", tone: .danger)) }
         let stat = t.diffStat
         if !stat.isEmpty { chips.append(ChatChip(text: "+\(stat.added) −\(stat.removed)", tone: nil)) }
-        if t.isSubagent, t.subagentSteps > 0 { chips.append(ChatChip(text: "\(t.subagentSteps) steps", tone: .muted)) }
         return ChatToolCard(id: t.id, title: t.headline, icon: t.isSubagent ? "agent" : icon(t.kind),
                             family: t.isSubagent ? "agent" : t.kind.rawValue, state: toolState(t.status), chips: chips)
     }

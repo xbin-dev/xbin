@@ -32,12 +32,16 @@ public struct ToolCardView<Content: View>: View {
     /// showed, D398): the app's own, never a tree's. At the accessibility
     /// text sizes it is under the title, which needs the line.
     public var trailing: AnyView?
+    /// A line of the app's own under the title and its chips (what a
+    /// sub-agent does and what it used, D409): never a tree's.
+    public var under: AnyView?
     @Environment(\.dynamicTypeSize) private var typeSize
     let content: Content
 
-    public init(card: ChatToolCard, isOpen: Binding<Bool>, hasContent: Bool = true, trailing: AnyView? = nil,
+    public init(card: ChatToolCard, isOpen: Binding<Bool>, hasContent: Bool = true, trailing: AnyView? = nil, under: AnyView? = nil,
                 onOpen: (@MainActor () -> Void)? = nil, @ViewBuilder content: () -> Content) {
         self.trailing = trailing
+        self.under = under
         self.card = card
         _isOpen = isOpen
         self.hasContent = hasContent
@@ -123,6 +127,7 @@ public struct ToolCardView<Content: View>: View {
                         chips(wrapping: true)
                     }
                 }
+                under
                 if typeSize.isAccessibilitySize { trailing }
             }
             Spacer(minLength: 4)

@@ -100,6 +100,8 @@ struct CodingAgentsView: View {
             }
             // this device's choice for the rows' account words (D360)
             if usage.served, !rows.isEmpty { ShowEmailSection(usage: usage) }
+            // xbin Agent's own agents (D411), then the coding agents it may start (D345)
+            if let on = model.workflows { WorkflowsSection(model: model, on: on) }
             if !rows.isEmpty { SubagentsSection(model: model) }
             // what coding agents send their models, kept for Diagnose context (D354)
             KeepRequestsSection(model: model.keep)
@@ -242,6 +244,7 @@ struct CodingAgentSignInLabel: View {
                 }
                 if !state.name.isEmpty { AgentTag(text: state.name, symbol: "key") }
             }
+            .multilineTextAlignment(.leading) // (a button's label centres its lines)
             .padding(.horizontal, state.needsYou ? 6 : 0)
             .padding(.vertical, state.needsYou ? 3 : 0)
             .liveMark(state.needsYou ? .needs : nil)

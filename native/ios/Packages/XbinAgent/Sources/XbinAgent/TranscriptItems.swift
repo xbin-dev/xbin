@@ -109,6 +109,8 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     public var parent = ""
     /// A subagent (Task/Agent) call: `children` holds what it did.
     public var isSubagent = false
+    /// …that began with the whole conversation, as the event says it (``isFork`` also reads the call's own input).
+    public var fork = false
     public var planReview = false
     /// A shell command's output (ANSI included): deltas appended, a whole output replacing.
     public var output = ""
@@ -120,6 +122,11 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
     /// The sub-agent this call started (xbin Agent's agent_spawn, D345): the
     /// call is drawn as its card. nil: none.
     public var sub: SubagentInfo?
+    /// What the sub-agent it started used so far, by its harness's count (D409).
+    public var stats: ToolStats?
+    /// The workflow it started, as its newest event says it (D411): the call
+    /// is drawn as that workflow's card. nil: none.
+    public var workflow: Workflow?
     /// Unix ms of its first and latest event.
     public var startedAt: Int64 = 0
     public var updatedAt: Int64 = 0
@@ -158,6 +165,10 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         if let v = u.label { label = v }
         if let v = u.parent { parent = v }
         if u.subagent { isSubagent = true }
+        if u.fork { fork = true }
+        // each event carries the whole of a workflow's view; a sub-agent's figures it names
+        if let v = u.workflow { workflow = v }
+        if let v = u.stats { if stats == nil { stats = v } else { stats?.merge(v) } }
         if u.planReview { planReview = true }
         // a whole output replaces what was gathered, then a delta appends (an update may carry both)
         if let v = u.output { output = v }
