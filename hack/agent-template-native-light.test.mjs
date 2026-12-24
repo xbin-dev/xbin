@@ -57,9 +57,9 @@ test('opening a conversation: one page, by its weight, and not a byte of a pictu
 
 test('a picture\'s box: its size with it, so nothing moves; not known (a WebP nobody measured): not said', async () => {
   const images = all(top((await run([])).tree), 'image');
-  assert.ok(images.slice(0, -1).every((i) => i.p.w === 2880 && i.p.h === 1800));
-  const { w, h, src } = images.at(-1).p;
-  assert.deepEqual([w, h], [undefined, undefined]);
+  assert.ok(images.slice(0, -1).every((i) => i.p.w === 2880 && i.p.h === 1800 && !i.p.height), 'a wide one\'s box is of its own shape');
+  const { w, h, src, height } = images.at(-1).p;
+  assert.deepEqual([w, h, height], [undefined, undefined, 'l']);
   assert.match(src, /last\.webp.*fmt=auto$/, 'the backend answers a light one as it is');
 });
 
@@ -84,6 +84,7 @@ test('an app from before a picture\'s size: nothing it doesn\'t know, previews a
   const r = await run([{ tap: { t: 'button', has: 'Recent media' } }, { tap: { t: 'image', in: { t: 'grid' } } }], OLD);
   const said = JSON.stringify(r.tree);
   assert.ok(!/"low":|"w":2880/.test(said));
+  assert.ok(/"height":"xl"/.test(said) && /"height":"m"/.test(said));
   assert.ok(/fmt=auto/.test(said));
 });
 

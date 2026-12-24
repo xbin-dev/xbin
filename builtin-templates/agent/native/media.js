@@ -36,8 +36,15 @@ const small = () => native.width === 'compact';
 const cellWidth = () => (small() ? 256 : PREVIEW), step = () => (small() ? 40 : 15);
 /** side(n): one side of a picture as its `image` is told it — left out where it isn't known, or the app wouldn't take it. */
 export const side = (n) => (n > 0 && can('image', 2) ? n : nothing);
+/**
+ * tall(img, height): the height an `image` is asked at — none for a picture
+ * at least as wide as it is high whose size the app takes: its box is then of
+ * the picture's own shape, as wide as there is room, with no bars around it.
+ * (A card's, on a wide screen, stays as low as it was.)
+ */
+export const tall = (img, height) => (side(img.w) !== nothing && img.w >= img.h && img.h > 0 && (small() || height !== 'l') ? nothing : height);
 /** largeTpl(img, w, alt): the picture itself, over the preview it was opened from (w: that one's width). */
-const largeTpl = (img, w, alt) => html`<image src=${picture(img)} low=${can('image', 2) ? picture(img, w) : nothing} w=${side(img.w)} h=${side(img.h)} alt=${alt} height="xl" preview/>`;
+const largeTpl = (img, w, alt) => html`<image src=${picture(img)} low=${can('image', 2) ? picture(img, w) : nothing} w=${side(img.w)} h=${side(img.h)} alt=${alt} height=${tall(img, 'xl')} preview/>`;
 
 /** sizeChip(b): what the card's line says of its pictures. */
 export function sizeChip(b) {
@@ -52,7 +59,7 @@ const facts = (list) => html`<stack axis="h" gap="m" wrap>${list.filter(Boolean)
 /** shotsTpl(b): an opened card's pictures, each with its facts; a tap shows it large. */
 export function shotsTpl(b) {
   return imagesOf(b).map((img, i) => (img.standing === 'path' ? html`<text style="footnote" tone="muted">${PATH_ONLY}</text>`
-    : html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${img.path} height="l" @tap=${img.standing === 'unseen' ? nothing : () => push({ kind: 'shot', run: ctx.app.sel, key: `${b.id}:${i}`, w: CARD })}/>
+    : html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${img.path} height=${tall(img, 'l')} @tap=${img.standing === 'unseen' ? nothing : () => push({ kind: 'shot', run: ctx.app.sel, key: `${b.id}:${i}`, w: CARD })}/>
       <text style="caption" tone="muted">${[...factsOf(img), standingWords(img.standing)].join(', ')}</text>`));
 }
 
@@ -90,7 +97,7 @@ function mediaTpl(s) {
   const v = ctx.app.session.current(), older = !!(v && v.run.id === s.run && v.hasOlder);
   const cell = (it) => html`<stack gap="xs">
     ${it.img.standing === 'path' ? html`<text style="footnote" tone="muted">${PATH_ONLY}</text>`
-      : html`<image src=${picture(it.img, cellWidth())} w=${side(it.img.w)} h=${side(it.img.h)} alt=${said(it)} height="m" @tap=${() => push({ kind: 'shot', run: s.run, key: it.key, w: cellWidth() })}/>`}
+      : html`<image src=${picture(it.img, cellWidth())} w=${side(it.img.w)} h=${side(it.img.h)} alt=${said(it)} height=${tall(it.img, 'm')} @tap=${() => push({ kind: 'shot', run: s.run, key: it.key, w: cellWidth() })}/>`}
     <text style="footnote" lines=${2}>${it.name}</text>
     ${facts([it.who, time(it.at), it.img.standing === 'now' ? WORDS.now : ''])}
   </stack>`;

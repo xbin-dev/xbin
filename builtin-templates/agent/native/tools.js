@@ -19,7 +19,7 @@ import { traceScreens } from './debug.js'; // Diagnose context: the instance's d
 import { flowKit } from '../model/flows.js';
 import { flowScreens } from './flow.js'; // a workflow's agents, one of them, its script (D411)
 import { whyScreens } from './why.js'; // an agent message's Why? (D356)
-import { mediaScreens, openPicture, side, CARD } from './media.js'; // the images its agents looked at (D398)
+import { mediaScreens, openPicture, side, tall, CARD } from './media.js'; // the images its agents looked at (D398)
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
 
@@ -190,7 +190,7 @@ function fileTpl(s) {
     const img = IMAGE.test(m.mime || '') ? { run: s.run, path: s.path, version: m.version || 0, sha: (m.sha256 || '').slice(0, 12), mime: m.mime, bytes: m.bytes || 0, w: m.w || 0, h: m.h || 0 } : null;
     return html`<screen title=${base(s.path)} subtitle="attachment" style="scroll">
       ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
-      ${img ? html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${base(s.path)} height="xl" @tap=${() => openPicture(img)}/>` : nothing}
+      ${img ? html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${base(s.path)} height=${tall(img, 'xl')} @tap=${() => openPicture(img)}/>` : nothing}
       <text tone="muted">${`${m.mime || 'binary'}, ${fmtN(m.bytes)} B — the agent ${whoReads(s.path, m.mime, !!img)}.`}</text>
       <button icon="share" role="primary" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share / export</button>
     </screen>`;
