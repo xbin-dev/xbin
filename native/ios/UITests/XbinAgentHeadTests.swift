@@ -109,10 +109,9 @@ final class XbinAgentHeadTests: XCTestCase {
             e.agentRow("Limits").tap()
             let field = e.app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Depth")).firstMatch
             e.expect(field, 20, "a limit with its value on its line")
-            // at its trailing end: the figure is there, and the caret goes where the tap was
-            field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-            let old = field.value as? String ?? ""
-            field.typeText(String(repeating: "\u{8}", count: old.count) + value) // (backspaces first)
+            // a figure that is there is selected first (a tap puts the caret before it as well as after), and typed over
+            if field.value as? String == field.placeholderValue { field.tap() } else { field.doubleTap() }
+            field.typeText(value)
             XCTAssertEqual(field.value as? String, value, "the limit, typed over what it was")
         }
         type("5") // (not the default, 3: that is what an unset one says)
