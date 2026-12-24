@@ -13,7 +13,9 @@ import XbinRenderer
 @Observable
 final class AgentScreenModel {
     let workspace: WorkspaceModel
-    var cwd: String?
+    /// The tile it works on. A link to a session names none, and the first
+    /// words may be there before it is known: a picture's file is named from it.
+    var cwd: String? { didSet { if cwd != oldValue, rows.loaded { media.take(rows.window.items) } } }
     var sessionID: String?
     /// A past session shown read-only (its transcript from history, D345:
     /// a sub-agent that ended): nothing to follow, no composer.

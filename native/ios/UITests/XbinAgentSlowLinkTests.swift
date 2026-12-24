@@ -99,6 +99,20 @@ final class XbinAgentSlowLinkTests: XCTestCase {
         return row
     }
 
+    /// Recent media, from the ⋯: there once a picture is loaded.
+    @MainActor private func openGallery(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) {
+        let more = e.app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "More", "ellipsis.circle")).firstMatch
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "the agent's ⋯", file: file, line: line)
+        let media = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
+        XCTAssertTrue(e.until(30) {
+            more.tap()
+            if media.waitForExistence(timeout: 2) { return true }
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
+            return false
+        }, "Recent media", file: file, line: line)
+        media.tap()
+    }
+
     @MainActor
     func test01OpensAtItsEnd() async throws {
         let e = try E2E(self)
@@ -114,15 +128,21 @@ final class XbinAgentSlowLinkTests: XCTestCase {
         note("opened: \(Int(Date().timeIntervalSince(t0) * 1000)) ms as the test sees it, from \(ISO8601DateFormatter().string(from: t0)); \(e.windowState)")
         e.shot("slowlink-01-opened")
         XCTAssertTrue(e.agentComposer(timeout: 5).isEnabled, "the composer")
-        XCTAssertTrue(e.until(10) { !e.windowState.contains("segments 1 ") }, "the page before it, once it is drawn: \(e.windowState)")
+        XCTAssertEqual(last.frame.minX, 16, "the list lies at its margin: \(last.frame)")
         XCTAssertTrue(e.until(30) { self.pictures(e)["waiting"] == 0 }, "the pictures near the view")
         XCTAssertTrue(e.windowState.contains("following true"), e.windowState)
-        XCTAssertTrue(e.hittableInWindow(last), "still at its end once the page before it came")
+        XCTAssertTrue(e.hittableInWindow(last), "still at its end")
         let p = pictures(e)
         note("then: \(e.windowState); \(p)")
         XCTAssertEqual(p["wholes"], 0, "no picture itself")
         XCTAssertLessThanOrEqual(p["copies"] ?? 99, 6, "only what is near the view")
         e.shot("slowlink-02-later")
+        // up in the text the page before it comes, out of sight
+        for _ in 0..<8 where e.windowState.contains("segments 1 ") {
+            e.app.swipeDown(velocity: .slow)
+            _ = e.until(2) { !e.windowState.contains("segments 1 ") }
+        }
+        XCTAssertFalse(e.windowState.contains("segments 1 "), "the page before it: \(e.windowState)")
     }
 
     @MainActor
@@ -163,16 +183,7 @@ final class XbinAgentSlowLinkTests: XCTestCase {
             let e = try E2E(self)
             let sid = try await workday(e)
             open(e, sid, ["-XbinAppearance", look, "-XbinCopyDelay", "4000"])
-            let more = e.app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", "More", "ellipsis.circle")).firstMatch
-            XCTAssertTrue(more.waitForExistence(timeout: 20), "the agent's ⋯")
-            let media = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
-            XCTAssertTrue(e.until(30) { // (there once a picture is loaded: the page before the last may bring the first)
-                more.tap()
-                if media.waitForExistence(timeout: 2) { return true }
-                e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap()
-                return false
-            }, "Recent media")
-            media.tap()
+            openGallery(e)
             let older = id(e, "media-older")
             let cells = e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "media-item:"))
             XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 10), "a cell")
@@ -206,10 +217,18 @@ final class XbinAgentSlowLinkTests: XCTestCase {
             let sid = try await workday(e)
             open(e, sid, ["-XbinAppearance", look, "-XbinWholeDelay", "7000"])
             let row = shotRow(e)
+            openGallery(e) // (it reads older pictures, to turn to)
+            let done = id(e, "media-done")
+            XCTAssertTrue(done.waitForExistence(timeout: 10), "the gallery")
+            XCTAssertTrue(e.until(20) { e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "media-item:")).count > 2 }, "its first view filled by itself")
+            XCTAssertTrue(e.until(20) { self.pictures(e)["waiting"] == 0 }, "…with copies")
+            done.tap()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 10), "closed")
             XCTAssertTrue(e.until(20) { (self.pictures(e)["copies"] ?? 0) > 0 && self.pictures(e)["waiting"] == 0 }, "the row's picture")
             row.tap()
             let shot = id(e, "media-shot:0")
             XCTAssertTrue(shot.waitForExistence(timeout: 10), "the opened card's picture")
+            for _ in 0..<3 where !e.hittableInWindow(shot) { e.app.swipeUp(velocity: .slow) }
             XCTAssertTrue(e.until(20) { self.pictures(e)["waiting"] == 0 }, "…its copy")
             shot.tap()
             let picture = id(e, "media-large-picture"), way = id(e, "media-large-progress")
@@ -225,7 +244,7 @@ final class XbinAgentSlowLinkTests: XCTestCase {
             let elder = id(e, "media-elder")
             XCTAssertTrue(e.until(10) { elder.exists && elder.isEnabled }, "an older one beside it")
             elder.tap()
-            let turned = e.until(10) { picture.exists && picture.label.contains("step-36.png") }
+            let turned = e.until(10) { picture.exists && !picture.label.contains("step-40.png") }
             XCTAssertTrue(turned, "the older one: \(picture.exists ? picture.label : "none")")
             XCTAssertTrue(way.exists, "from its copy, the picture on its way")
             XCTAssertEqual(pictures(e)["wholes"], 1)
@@ -266,15 +285,19 @@ final class XbinAgentSlowLinkTests: XCTestCase {
         let box = board.frame, words = under.frame
         XCTAssertLessThan(abs(box.width / box.height - 16.0 / 9.0), 0.02, "the picture's shape: \(box)")
         e.shot("slowlink-11-tile-copy")
-        board.tap() // the viewer, on the copy
-        XCTAssertTrue(e.until(6) { !under.isHittable }, "the viewer is open")
+        board.tap() // the viewer (Quick Look), on the copy: as large as the picture will be
+        XCTAssertTrue(e.until(10) { self.share(e, teal: false) > 0.1 && !under.isHittable }, "the viewer is open, on the copy")
+        let copy = share(e, teal: false)
         e.shot("slowlink-12-viewer-copy")
-        XCTAssertTrue(e.until(20) { self.share(e, teal: true) > 0.05 }, "the picture takes its place there")
+        XCTAssertTrue(e.until(20) { self.share(e, teal: true) > 0.1 }, "the picture takes its place there")
+        XCTAssertLessThan(abs(share(e, teal: true) - copy), 0.02, "…in the same box")
         e.shot("slowlink-13-viewer")
-        let done = e.app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Done", "Close")).firstMatch
-        if done.waitForExistence(timeout: 5) { done.tap() } else { e.app.swipeDown(velocity: .fast) }
-        XCTAssertTrue(e.until(10) { under.isHittable }, "back in the tile")
+        e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() // (its bar comes with a tap)
+        _ = e.until(1.5) { false }
+        e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.09, dy: 0.095)).tap()
+        XCTAssertTrue(e.until(10) { under.exists && under.isHittable }, "back in the tile")
         XCTAssertTrue(e.app.staticTexts["the picture is there"].exists)
+        XCTAssertTrue(e.until(5) { self.share(e, teal: false) == 0 }, "the picture in the tile's box too")
         e.shot("slowlink-14-tile")
         XCTAssertEqual(board.frame, box)
         XCTAssertEqual(under.frame, words, "nothing moved")

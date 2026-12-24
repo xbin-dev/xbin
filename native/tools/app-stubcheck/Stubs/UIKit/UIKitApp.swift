@@ -12,7 +12,6 @@ extension UIImage {
     public convenience init(cgImage: CGImage) { self.init(data: Data())! }
     public func jpegData(compressionQuality: CGFloat) -> Data? { nil }
     public var scale: CGFloat { 1 }
-    public func draw(in rect: CGRect) {}
 }
 extension UIGraphicsImageRendererFormat {
     public static func `default`() -> UIGraphicsImageRendererFormat { UIGraphicsImageRendererFormat() }

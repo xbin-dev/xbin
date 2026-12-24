@@ -35,7 +35,7 @@ struct ImageNodeView: View {
             .contentShape(Rectangle())
             .onTapGesture {
                 guard tappable else { return }
-                if previews, let drawn { preview = QuickLookFile.write(drawn.loaded.data, name: alt) }
+                if previews, let drawn { preview = QuickLookFile.write(drawn.src == src ? drawn.loaded.data : Self.enlarged(drawn.loaded, p.number("w"), p.number("h")), name: alt) }
                 if node.listens(to: "tap") { cx?.emit(node, "tap") }
             }
             .accessibilityElement()
@@ -43,6 +43,17 @@ struct ImageNodeView: View {
             .accessibilityAddTraits(tappable ? [.isImage, .isButton] : .isImage)
             .task(id: [src, low]) { await load(src, low, alt) }
             .modifier(QuickLookModifier(url: $preview))
+    }
+
+    /// A small copy at the size of the picture it stands for (1600 points
+    /// at most): Quick Look shows one as small as it is, and the picture that
+    /// takes its place would jump.
+    private static func enlarged(_ l: XbinImages.Loaded, _ w: Double?, _ h: Double?) -> Data {
+        guard let w, let h, w > Double(l.image.size.width), h >= 1 else { return l.data }
+        let k = min(1, 1600 / max(w, h)), size = CGSize(width: w * k, height: h * k)
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: f).jpegData(withCompressionQuality: 0.8) { _ in l.image.draw(in: CGRect(origin: .zero, size: size)) }
     }
 
     /// The picture, the small copy first where there is one and the picture

@@ -138,6 +138,12 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true
                 switch jump?.target {
+                case .start?, .row?: // away from the end, whatever the geometry last said: what lays out on the way must not hold it
+                    atBottom = false
+                    scrolled?(false)
+                case .end?, nil: break
+                }
+                switch jump?.target {
                 case .start?: withAnimation { position.scrollTo(edge: .top) }
                 case .end?: withAnimation { position.scrollTo(edge: .bottom) }
                 case .row(let id)?: withAnimation { position.scrollTo(id: id, anchor: .center) }
