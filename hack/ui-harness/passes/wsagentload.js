@@ -43,9 +43,9 @@ const PAGE_TA = '#ws-page bx-chat-composer textarea';
 // the words of ws/loading.js (WORDS), as a person reads them
 const SAYS = {
   starting: /^Starting your workspace agent…$/,
-  slow: /^Still starting your workspace agent\. .*This page keeps trying\.$/,
-  offline: /^No connection to xbind\. What you type stays here; this page keeps trying\.$/,
-  refused: /^xbind could not start your workspace agent: partition caps reached\. What you type stays here; this page keeps trying\.$/,
+  slow: /^Still starting your workspace agent…$/,
+  offline: /^No connection to xbind\. Trying again…$/,
+  refused: /^xbind could not start your workspace agent: partition caps reached\. Trying again…$/,
 };
 
 /**
@@ -92,7 +92,7 @@ const loadingNow = (f) => f.evaluate(() => {
   return {
     visible: !!box(root) && box(root)[3] > 0, status: st ? st.querySelector('.wsp-bt').textContent.trim() : '', working: !!(st && st.classList.contains('bx-working')),
     action: btn && !btn.hidden ? btn.textContent.trim() : '', inert: inert.length, focusable: focusable.length,
-    send: (root.querySelector('.bxc-send') || {}).disabled === true, hint: (root.querySelector('#wsl-hint') || {}).textContent || '',
+    send: (root.querySelector('.bxc-send') || {}).disabled === true,
     strip: box(root.querySelector('.wsp-strip')), ta: box(root.querySelector('textarea')), font: getComputedStyle(root.querySelector('textarea')).font,
   };
 });
@@ -178,8 +178,8 @@ async function held(browser, check) {
       return;
     }
     check(SAYS.starting.test(drawn.status) && drawn.working, `[held] its status line says what happens, the live line on it (${drawn.status}; bx-working ${drawn.working})`);
-    check(drawn.inert >= 2 && drawn.focusable === 0 && drawn.send && drawn.hint === 'Your message stays here while the agent starts.',
-      `[held] the strip and the conversation are inert placeholders (${drawn.inert} regions, ${drawn.focusable} focusable), Send waits, the hint says the message stays`);
+    check(drawn.inert >= 2 && drawn.focusable === 0 && drawn.send,
+      `[held] the strip and the conversation are inert placeholders (${drawn.inert} regions, ${drawn.focusable} focusable), Send waits`);
     await f.click(LOADING_TA);
     await page.keyboard.type(TEXT);
     const typed = await f.$eval(LOADING_TA, (t) => [t.value, t.selectionStart, document.activeElement === t]);
@@ -241,7 +241,7 @@ async function late(browser, check) {
     await until(async () => n >= 7, 'the seventh try (held)', 20000);
     await page.clock.fastForward(21000);
     const slow = await until(async () => { const s = await status(); return SAYS.slow.test(s.status) ? s : null; }, 'taking longer', 10000);
-    check(!!slow && slow.working && !slow.action, `[late] a try held past 20 s: it says it takes longer than usual and why, the live line on (${slow ? slow.status : JSON.stringify(await status())})`);
+    check(!!slow && slow.working && !slow.action, `[late] a try held past 20 s: it says it takes longer than usual, the live line on (${slow ? slow.status : JSON.stringify(await status())})`);
     if (slow) await shot(page, 'wsagent-load-slow', { fullPage: false });
     release();
     const after = await until(async () => { const p = await pageNow(page); return p.ws && !p.loading ? p : null; }, 'the page', 60000);

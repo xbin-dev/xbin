@@ -26,6 +26,7 @@
 // out/agent-danger-*.png.
 const { URL, login, shot, checker, log, THEME } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
+const { toggleApprovals } = require('./dockpanel');
 
 const NOW = Date.now();
 const iso = (ms) => new Date(NOW + ms).toISOString();
@@ -106,14 +107,15 @@ async function agentDanger(browser) {
     // ---- the Needs-you row says what is asked, in the danger tone ----
     await page.waitForSelector(`${DOCK} [data-needs] [data-count]`);
     if (size.full) {
-      await page.click(`${DOCK} [data-needs]`);
+      const mark = (await page.getAttribute(`${DOCK} [data-needs]`, 'class') || '').includes('bx-needs-you');
+      await toggleApprovals(page);
       await page.waitForSelector(`${DOCK} bx-agent-needs li[data-id="dg1"]`);
       const row = await text(`${DOCK} bx-agent-needs li[data-id="dg1"]`);
       check(/Your agent wants to delete the tile apps\/old-export/.test(row) && (await page.getAttribute(`${DOCK} bx-agent-needs li[data-id="dg1"] [data-row-danger]`, 'data-row-danger')) === 'delete'
-        && !(await page.$(`${DOCK} bx-agent-needs li[data-id="dg1"] button[data-allow]`)) && (await page.getAttribute(`${DOCK} [data-needs]`, 'class') || '').includes('bx-needs-you'),
+        && !(await page.$(`${DOCK} bx-agent-needs li[data-id="dg1"] button[data-allow]`)) && mark,
       `${at} the row: what is asked, the danger tag, no Allow of its own; the header wears the needs-you mark (${row.slice(0, 90)})`);
       await shot(page, `agent-danger-row${tag}`, { fullPage: false });
-      await page.click(`${DOCK} [data-needs]`);
+      await toggleApprovals(page);
     }
 
     // ---- the review: framed, the headline, the facts, the reason; nothing ticked of the danger line ----

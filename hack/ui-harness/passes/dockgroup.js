@@ -49,6 +49,7 @@
 'use strict';
 const { URL, THEME, login, shot, checker, log, settle } = require('../lib');
 const R = require('./wsagentpage');
+const { toggleApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock';
 const G = 'bx-agent-group'; // (Playwright's CSS pierces the shadow roots: the page holds one group)
@@ -166,7 +167,7 @@ async function webPart({ check, page, f, call, sent, answers, waitG, byId, feed,
     ['dw1', P(D, 'POST', '/tasks', '{"task":"read the feed"}', 'Add the feed task')], ['dw2', P(D, 'PATCH', '/tasks/2', '{"done":true}', 'Close a task')]];
   const script = [...BEFORE.map(([, a]) => j('tile_call', a)), j('mcp_tools', { server: 'ext:dg-feed' }), ...AFTER.map(([, a]) => j('tile_call', a))].join(' ;; ');
   // the tray over the foot while the turn files (as in the first part): the group is drawn once xbind lists them all
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.waitForSelector(`${DOCK} bx-agent-needs`);
   const said = await R.say(f, `Sort the inbox and the tasks, with what the feed says.\nws: ${script}`, 180000);
   const key = (a) => `${a.tile}|${a.method}|/api/${a.tile}${a.path}|${a.body || ''}`;
@@ -180,7 +181,7 @@ async function webPart({ check, page, f, call, sent, answers, waitG, byId, feed,
     `xbind marks exactly the four asked after the server was read preview.readWeb (${[...BEFORE, ...AFTER].map(([k]) => `${k}:${web(ids[k])}`).join(' ')})`);
   const order = [...BEFORE, ...AFTER].map(([k]) => ids[k]);
   await R.until(async () => { const rows = await page.$$eval(`${DOCK} bx-agent-needs li[data-id]`, (ls) => ls.map((l) => l.dataset.id)); return order.every((id) => rows.includes(id)); }, 'the dock lists the eight', 30000, 100);
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
 
   // ---- (a) the mixed group: the sheet's banner, exactly the later lines marked ----
   const g0 = await waitG((g) => g.count === 8 && g.allow.aria === 'false', 'the mixed group, armed', 30000);
@@ -216,7 +217,7 @@ async function webPart({ check, page, f, call, sent, answers, waitG, byId, feed,
   check(['dp1', 'dp2', 'dw1', 'dw2'].every((k) => x[ids[k]].state === 'pending') && !!g1 && g1.count === 4, `${D}'s four still wait, the group's lines (${g1 && g1.count})`);
 
   // ---- (c) a single plain sheet: D's first plain request, "every change" on its own sheet — its readWeb ones stay ----
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.locator(`${DOCK} bx-agent-needs li[data-id="${ids.dp1}"] button`, { hasText: 'Review…' }).click();
   await page.waitForSelector(`${SHEET} [role="dialog"]`);
   const sheet = () => page.evaluate(() => { const r = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve').shadowRoot; return { action: (r.querySelector('[data-row="action"]') || {}).textContent || '', text: r.textContent.replace(/\s+/g, ' '), wider: !!r.querySelector('[data-row="standing"]') }; });
@@ -319,7 +320,7 @@ async function dockGroup(browser) {
     const LATE = { tile: A, method: 'POST', path: '/late', body: '{"note":"filed after"}', why: 'One more, once the first were decided' };
     const script = [...CALLS.map(([, a]) => j('tile_call', a)), j('tile_agent_start', { brief: brief.id }), 'wait approved by your person', j('tile_call', LATE)].join(' ;; ');
     // the tray over the foot while the turn files (an overlay: the foot stays a strip) — the group is drawn once xbind lists them all
-    await page.click(`${DOCK} [data-needs]`);
+    await toggleApprovals(page);
     await page.waitForSelector(`${DOCK} bx-agent-needs`);
     await f.fill(R.TA, `Make the ledger and orders changes.\nws: ${script}`);
     await f.press(R.TA, 'Enter');
@@ -341,7 +342,7 @@ async function dockGroup(browser) {
 
     // ---- 2. the tray closed: the foot shows ONE group; Allow waits as it appears, then arms ----
     await page.evaluate(watchFirst);
-    await page.click(`${DOCK} [data-needs]`);
+    await toggleApprovals(page);
     const first = await (await page.waitForFunction(() => window.__dgFirst, null, { timeout: 15000, polling: 50 })).jsonValue();
     check(first.count === 9 && first.aria === 'true' && first.text === 'Allow 7' && first.armedLines === 0 && first.late === 0,
       `the first frame of the group: 9 lines, "Allow 7" aria-disabled, no line armed, none new (${JSON.stringify(first)})`);

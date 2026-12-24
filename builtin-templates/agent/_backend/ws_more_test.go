@@ -264,7 +264,7 @@ func TestWsEmptyState(t *testing.T) {
 	}
 	fx.json(t, fx.call(t, wsAlice, "GET", fmt.Sprintf("/ws/empty?session=%d", s.Run), nil), 200, &out)
 	if out.Heading != "Ask for an outcome" || out.Can[0] != "Look across your 4 connected tiles" || !hasStr(out.Cant, "See the 1 tile that isn't connected") ||
-		!hasStr(out.Cant, "Use the web — off for this workspace — an admin can turn it on") || !hasStr(out.Can, "Change a tile's code — by briefing that tile's own agent") {
+		!hasStr(out.Cant, "Use the web: off for this workspace, an admin can turn it on") || !hasStr(out.Can, "Change a tile's code, by briefing its own agent") {
 		t.Fatalf("the lists: %+v", out)
 	}
 	for _, c := range out.Cant { // nothing it can't do is a thing it can get done another way

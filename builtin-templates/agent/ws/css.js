@@ -57,7 +57,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-pop-h { display: flex; align-items: center; gap: 8px; min-height: 36px; box-sizing: border-box; padding: 3px 4px 3px 12px; border-bottom: 1px solid var(--bx-border); }
 .wsp-pop-h b { flex: 1; }
 .wsp-pop-f { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--bx-border); background: var(--bx-panel); }
-.bx .wsp-pop-f button, .bx .wsp-sacts button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.bx .wsp-pop-f button, .bx .wsp-sacts button, .bx .wsp-nb-h button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .wsp-pop-f.col { flex-direction: column; align-items: stretch; }
 .wsp-pad { padding: 8px 12px; }
 

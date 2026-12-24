@@ -344,7 +344,7 @@ export function sessionRows(req) {
     briefBy: !brief ? '' : s.briefBy === 'xbin' ? BRIEF_BY_XBIN : s.briefBy === 'agent+xbin' ? BRIEF_BY_AGENT_XBIN : BRIEF_BY_AGENT,
     // briefText, standing: the brief apart where xbind marked xbin's standing lines (briefParts; none: the brief is one text)
     ...(parts.standing ? { briefText: parts.text, standing: parts.standing } : {}),
-    comes: `Its questions and permission requests come to you, in ${t} and in Needs you. Your workspace agent can't answer them.`,
+    comes: `Its questions and permission requests come to you, in ${t} and in Approvals. Your workspace agent can't answer them.`,
     // a resume whose last mode was a bypass one resumes in its coding agent's work mode: said (D251 review M2)
     resumed: typeof s.resumeModeNotTaken === 'string' && s.resumeModeNotTaken
       ? `It was in ${s.resumeModeNotTaken}, which skips every check; it resumes in ${s.mode || 'its own default mode'}.` : '',

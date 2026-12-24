@@ -109,7 +109,7 @@ func wsOneOrMany(n int, one, many string) string {
 func wsCanCant(c wsConnection, reach wsReach) (can, cant []string) {
 	can = []string{
 		wsOneOrMany(c.Counts.Tiles, "Look across your 1 connected tile", "Look across your %d connected tiles"),
-		"Change a tile's code — by briefing that tile's own agent",
+		"Change a tile's code, by briefing its own agent",
 		"Do things in a tile for you, once you approve",
 		"Remember what you tell it",
 	}
@@ -129,15 +129,15 @@ func wsCanCant(c wsConnection, reach wsReach) (can, cant []string) {
 		}
 		can = append(can, line)
 	}
-	cant = []string{"Answer a tile agent's questions for you — those come to you", "Act without your approval where a change is involved"}
+	cant = []string{"Answer a tile agent's questions: those come to you", "Act without your approval where a change is involved"}
 	if not := c.Counts.NotConnected; not > 0 {
 		cant = append(cant, wsOneOrMany(not, "See the 1 tile that isn't connected", "See the %d tiles that aren't connected"))
 	}
 	if !reach.Web.on() {
-		cant = append(cant, "Use the web — "+wsWhoTurnsOn(reach.Web, "web-person"))
+		cant = append(cant, "Use the web: "+wsWhoTurnsOn(reach.Web, "web-person"))
 	}
 	if !reach.MCP.on() {
-		cant = append(cant, "Use MCP tools — "+wsWhoTurnsOn(reach.MCP, "mcp-person"))
+		cant = append(cant, "Use MCP tools: "+wsWhoTurnsOn(reach.MCP, "mcp-person"))
 	}
 	return can, cant
 }
@@ -150,9 +150,9 @@ func wsWhoTurnsOn(r wsReachOne, person string) string {
 	case r.Code == "web-org":
 		return "this conversation holds data of an org that keeps it off the web; a new session can"
 	case strings.Contains(r.Why, "set by your host"):
-		return "off for this workspace — set by your host"
+		return "off for this workspace, set by your host"
 	}
-	return "off for this workspace — an admin can turn it on"
+	return "off for this workspace, an admin can turn it on"
 }
 
 func handleWsEmpty(w http.ResponseWriter, r *http.Request) {
@@ -175,7 +175,7 @@ func handleWsEmpty(w http.ResponseWriter, r *http.Request) {
 		"can":     can, "cant": cant, "connected": c.Counts.Tiles, "notConnected": not, "summary": wsConnLine(c),
 		"placeholder":   "Ask for an outcome…",
 		"hint":          "Say what you want and how you'll know it's done. The agent works out the steps.",
-		"startersTitle": "Try one — from your tiles",
+		"startersTitle": "From your tiles",
 	}
 	// nobody — an admin included — has an agent that can act unless xbind
 	// says so: a switch that is off (or no agent given) is the empty state's

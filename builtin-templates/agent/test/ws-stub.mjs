@@ -249,10 +249,10 @@ export const SESSIONS = [
 
 export const EMPTY = {
   heading: 'Ask for an outcome', line: 'The workspace agent plans the work, hands building to each tile’s own agent, and asks you before anything changes.',
-  can: ['Look across your 3 connected tiles', 'Change a tile’s code — by briefing that tile’s own agent', 'Do things in a tile for you, once you approve', 'Remember what you tell it', 'Read web pages you approve, one by one'],
-  cant: ['Answer a tile agent’s questions for you — those come to you', 'Act without your approval where a change is involved', 'See the 3 tiles that aren’t connected', 'Use MCP tools — off for this workspace — an admin can turn it on'],
+  can: ['Look across your 3 connected tiles', 'Change a tile’s code, by briefing its own agent', 'Do things in a tile for you, once you approve', 'Remember what you tell it', 'Read web pages you approve, one by one'],
+  cant: ['Answer a tile agent’s questions: those come to you', 'Act without your approval where a change is involved', 'See the 3 tiles that aren’t connected', 'Use MCP tools: off for this workspace, an admin can turn it on'],
   connected: 3, notConnected: 3, placeholder: 'Ask for an outcome…', hint: 'Say what you want and how you’ll know it’s done. The agent works out the steps.',
-  startersTitle: 'Try one — from your tiles',
+  startersTitle: 'From your tiles',
   starters: [{ kind: 'Fix', tile: 'people/calendar', text: 'Team calendar isn’t running. Find out why.' }, { kind: 'Ask', tile: 'sales/orders', text: 'What does Orders do, and who can use it?' },
     { kind: 'Change', tile: 'sales/invoices', text: 'Add ___ to Invoices', blank: true }, { kind: 'New', text: 'Make a new tile for ___', blank: true }],
 };

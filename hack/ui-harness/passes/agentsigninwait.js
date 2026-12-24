@@ -25,6 +25,7 @@
 const { checker, log, shot, shotEl, OUT, sleep, fr, waitFor } = require('../lib');
 const J0 = require('./journey');
 const R = require('./wsagentpage');
+const { toggleApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock', TRAY = `${DOCK} bx-agent-needs`, SHEET = `${DOCK} bx-agent-approve`;
 const TILE = 'apps/eui';
@@ -111,7 +112,7 @@ async function agentSigninWait(browser) {
     check(!!waiting, `the session comes up signed out: its row says needsSignin (${JSON.stringify(waiting || (await all()))})`);
     if (!waiting) return;
     check(!JSON.stringify(waiting).includes('Personal') && !('signin' in waiting), `what the agent reads of it names no sign-in (${JSON.stringify(waiting)})`);
-    await page.click(`${DOCK} [data-needs]`);
+    await toggleApprovals(page);
     const ROW = `${TRAY} li[data-kind="session"][data-id="${waiting.id}"]`;
     await page.waitForSelector(ROW, { timeout: 30000 });
     const rowText = (await page.textContent(ROW)).replace(/\s+/g, ' ').trim();
@@ -171,7 +172,7 @@ async function agentSigninWait(browser) {
     check(!!gone, 'no session of the tile waits for a sign-in any more');
     await page.goto(`${X.url}/xbin/agent`);
     await page.waitForSelector(`${DOCK} header`);
-    await page.click(`${DOCK} [data-needs]`).catch(() => {});
+    await toggleApprovals(page).catch(() => {});
     await page.waitForSelector(`${TRAY} .hd`, { timeout: 15000 }).catch(() => {});
     const rows = await page.$$eval(`${TRAY} li[data-id]`, (ls) => ls.map((l) => `${l.dataset.kind}:${l.textContent.replace(/\s+/g, ' ').trim().slice(0, 80)}`)).catch(() => []);
     check(!rows.some((r) => /needs you to sign in/.test(r)), `Waiting for you no longer lists it (${JSON.stringify(rows)})`);

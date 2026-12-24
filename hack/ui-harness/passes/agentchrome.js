@@ -24,7 +24,7 @@
 // xbin:agent-open-request and from the tray, drawn from xbind's reading;
 // Allow reaching xbind, the ticket used, the tile changed, the log's rows; a
 // denial from elsewhere arriving live; a standing approval and Take back;
-// Pause and Resume; an admin change set proposed, reviewed, applied and
+// a paused agent's Resume; an admin change set proposed, reviewed, applied and
 // undone; the shell's chip and dock (the page told what it was opened
 // about); a person who is no admin, before and after they are given one, and
 // the alert that names /xbin/agent.
@@ -48,6 +48,7 @@ const { URL, login, closeCtx, unroutedAll, shot, checker, log, openShell, usePer
 const R = require('./wsagentpage'); // the real holder's plumbing: the scripted model, the note tile, the page's frame
 const { sheetChecks } = require('./agentchrome-sheets');
 const { planChecks, createdChecks, pickRoute, pickApply } = require('./agentchrome-plan');
+const { toggleApprovals } = require('./dockpanel');
 
 const NOW = Date.now();
 const iso = (ms) => new Date(NOW + ms).toISOString();
@@ -177,7 +178,7 @@ async function agentChrome(browser) {
     await open();
     await page.waitForSelector(`${DOCK} bx-agent-setup [data-state="setup"]`);
     check((await page.$$(`${DOCK} bx-agent-setup [data-step]`)).length === 3 && /Set up the workspace agent/.test(await text(`${DOCK} bx-agent-setup .st`)), `[${width}] an admin before setup: the three steps`);
-    check(!(await page.$(`${DOCK} [data-needs]`)), `[${width}] …and no Needs you, Pause or menu yet`);
+    check(!(await page.$(`${DOCK} [data-needs]`)) && !(await page.$(`${DOCK} [data-menu]`)), `[${width}] …and no Approvals or menu yet`);
     await shot(page, `agent-chrome-setup${tag}`, { fullPage: false });
     await page.click(`${DOCK} bx-agent-setup [data-step="on"] button`);
     await page.waitForSelector(`${DOCK} bx-agent-setup [data-state="soon"]`);
@@ -197,11 +198,10 @@ async function agentChrome(browser) {
     check(/Turned off for this workspace\./.test(await text(`${DOCK} bx-agent-setup .st`)), `[${width}] turned off by an admin (the switch was set once): it says so, not the setup steps`);
     S.state.workspace = true; delete S.state.workspaceAt; await refresh();
 
-    // ---- pause and resume ----
-    await page.waitForSelector(`${DOCK} [data-pause]`);
-    await page.click(`${DOCK} [data-pause]`);
+    // ---- a paused agent (from before Pause went, or by the API: D412): one banner, with Resume ----
+    S.state.paused = true; S.state.pausedAt = new Date().toISOString(); await refresh();
     await page.waitForSelector(`${DOCK} bx-agent-setup [data-state="paused"]`);
-    check(S.state.paused && /Paused by you at \d\d:\d\d\./.test(await text(`${DOCK} bx-agent-setup .st`)) && (await text(`${DOCK} [data-pause]`)) === 'Resume', `[${width}] Pause: at once, and the dock says so (${await text(`${DOCK} [data-pause]`)})`);
+    check(/Paused by you at \d\d:\d\d\./.test(await text(`${DOCK} bx-agent-setup .st`)) && (await page.$$(`${DOCK} bx-agent-setup .banner`)).length === 1 && !(await page.$(`${DOCK} [data-pause]`)), `[${width}] paused: the dock says so, once, and offers no Pause`);
     await page.click(`${DOCK} bx-agent-setup [data-resume]`);
     await page.waitForSelector(`${DOCK} bx-agent-setup [data-state="soon"]`);
     check(!S.state.paused, `[${width}] Resume resumes`);
@@ -211,9 +211,9 @@ async function agentChrome(browser) {
     S.changesets = [changeSet('c1')];
     await refresh();
     await page.waitForSelector(`${DOCK} [data-needs] [data-count]`);
-    check((await text(`${DOCK} [data-needs] [data-count]`)) === '4', `[${width}] Needs you counts what waits (${await text(`${DOCK} [data-needs] [data-count]`)})`);
+    check((await text(`${DOCK} [data-needs] [data-count]`)) === '4', `[${width}] Approvals counts what waits (${await text(`${DOCK} [data-needs] [data-count]`)})`);
     check(/^\(4\) /.test(await page.title()), `[${width}] …and the page's title carries it (${await page.title()})`);
-    await page.click(`${DOCK} [data-needs]`);
+    await toggleApprovals(page);
     await page.waitForSelector(`${DOCK} bx-agent-needs li`);
     const rows = await page.$$eval(`${DOCK} bx-agent-needs li`, (els) => els.map((e) => `${e.dataset.kind}:${e.dataset.id}`));
     check(rows.join(' ') === 'changeset:c1 request:r1 request:r2 request:s1', `[${width}] the tray lists them oldest first (${rows.join(' ')})`);
@@ -374,6 +374,7 @@ async function agentChrome(browser) {
     await page.waitForFunction(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-activity').shadowRoot.querySelectorAll('li').length === 1);
     check(n1 === 1 && /Was refused: Ledger/.test(await text(`${DOCK} bx-agent-activity li`)) && /Kept by xbin for 13 months/.test(await text(`${DOCK} bx-agent-activity .pf`)), `[${width}] What my agent did: sentences, three filters`);
     await shot(page, `agent-chrome-activity${tag}`, { fullPage: false });
+    await page.click(`${DOCK} [data-back]`);
     await page.click(`${DOCK} [data-menu]`); // Preferences: from the chrome's own menu (the agent's page can't open them)
     await page.click(`${DOCK} .menu [data-view="prefs"]`);
     await page.waitForSelector(`${DOCK} bx-agent-prefs [data-admin-changes]`);
@@ -483,8 +484,8 @@ async function agentChrome(browser) {
     await ctx.route('**/opens.html', (route) => route.fulfill({ contentType: 'text/html', body: `<!doctype html><body><script>
       parent.postMessage({ type: 'xbin:agent-open', view: 'prefs' }, '*'); setTimeout(() => parent.postMessage({ type: 'xbin:agent-open', view: 'needs' }, '*'), 150);</script>` }));
     await page.evaluate(() => { document.querySelector('bx-agent-dock').page = '/opens.html'; });
-    await page.waitForSelector(`${DOCK} [data-needs][aria-expanded="true"]`);
-    check(await page.evaluate(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-prefs')), `[${width}] …a page opens Needs you (xbin:agent-open {view: needs}), and still not Preferences`);
+    await page.waitForSelector(`${DOCK} bx-agent-needs`);
+    check(await page.evaluate(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-prefs')), `[${width}] …a page opens Approvals (xbin:agent-open {view: needs}), and still not Preferences`);
     await ctx.close();
   }
 
@@ -590,7 +591,7 @@ async function realHolderRun(browser, check, skip) {
   const note = async () => (await call('GET', `/api/${R.NOTE}/note`)).text;
   const agentAlert = async (c) => (((await c('GET', '/alerts')).data || {}).alerts || []).find((a) => a.kind === 'agent-page');
   const count = async () => { const e = await page.$(`${DOCK} [data-needs] [data-count]`); return e ? (await e.textContent()).trim() : ''; };
-  const waitCount = (n) => R.until(async () => (await count()) === (n ? String(n) : ''), `Needs you counts ${n || 'nothing'}`, 20000, 100);
+  const waitCount = (n) => R.until(async () => (await count()) === (n ? String(n) : ''), `Approvals counts ${n || 'nothing'}`, 20000, 100);
   const sheetId = () => page.evaluate(() => { const d = document.querySelector('bx-agent-dock').shadowRoot, f = d.querySelector('bx-agent-foot'), s = d.querySelector('bx-agent-approve') || f?.shadowRoot.querySelector('bx-agent-approve'); return s && s.request ? s.request.id : ''; });
   const noSheet = () => page.waitForFunction(() => { const d = document.querySelector('bx-agent-dock').shadowRoot; return !d.querySelector('bx-agent-approve') && !d.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-approve'); });
   const inFoot = () => page.evaluate(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return f?.getAttribute('state') === 'expanded' && !!f.shadowRoot.querySelector('bx-agent-approve, bx-agent-changes'); }); // (D302: the foot)
@@ -666,7 +667,7 @@ async function realHolderRun(browser, check, skip) {
   await page.keyboard.press('Escape');
   await noSheet();
   check((await pending()).length === 1 && (await count()) === '1', '[real] Escape is "not now": set aside, the request still waits at xbind');
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.waitForSelector(`${DOCK} bx-agent-needs li[data-id="${id1}"]`);
   const row = await text(`${DOCK} bx-agent-needs li[data-id="${id1}"]`);
   check(/Approve a change to Wsnote/.test(row) && /Review…/.test(row) && (await page.$$(`${DOCK} bx-agent-needs li`)).length === 1, `[real] the tray lists it (${row})`);
@@ -700,7 +701,7 @@ async function realHolderRun(browser, check, skip) {
   check(every.some((x) => /^Asked for your approval/.test(x.s)) && every.some((x) => /^Checked what a change would do in Wsnote/.test(x.s)) && !every.some((x) => /true|undefined|\[object|Changed (POST|DELETE) /.test(x.line)),
     `[real] …Everything adds what it asked and checked (${every.slice(0, 5).map((x) => x.line).join(' / ')})`);
   await shot(page, 'agent-chrome-real-activity', { fullPage: false });
-  await page.click(`${DOCK} bx-agent-activity [data-back]`);
+  await page.click(`${DOCK} [data-back]`);
   f = await R.agentFrame(page);
 
   // ---- a decision made elsewhere arrives live; a standing approval, used and taken back ----
@@ -715,7 +716,7 @@ async function realHolderRun(browser, check, skip) {
   await R.say(f, put(body3, 'a third change'));
   await waitCount(1);
   const id3 = (await pending())[0].id;
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.click(`${DOCK} bx-agent-needs li[data-id="${id3}"] button[data-act]`);
   await page.waitForSelector(`${SHEET} [role="dialog"]`);
   await page.click(`${SHEET} [data-choice="call"] input`);
@@ -742,7 +743,7 @@ async function realHolderRun(browser, check, skip) {
   await page.click(`${DOCK} bx-agent-approvals li button`);
   await page.waitForSelector(`${DOCK} bx-agent-approvals [data-empty]`);
   check((((await call('GET', '/delegate/approvals')).data || {}).approvals || []).length === 0, '[real] Take back ends it at xbind');
-  await page.click(`${DOCK} bx-agent-approvals [data-back]`);
+  await page.click(`${DOCK} [data-back]`);
   f = await R.agentFrame(page);
   const turn5 = await R.say(f, put(`asks again ${stamp}`, 'a fifth change'));
   await waitCount(1);
@@ -755,21 +756,21 @@ async function realHolderRun(browser, check, skip) {
   check(did2.some((x) => x.s === 'You denied a request' && x.facts[0] === 'Wsnote') && did2.some((x) => /^Changed Wsnote/.test(x.s) && x.facts.includes('under a standing approval of yours'))
     && did2.some((x) => x.s === 'You allowed a request' && x.facts[0] === 'Wsnote' && /^(until you take it back|for one hour), this action/.test(x.facts[1] || '')) && !did2.some((x) => /Changed (POST|PATCH|DELETE) |true|undefined/.test(x.line)),
   `[real] What my agent did tells a denial from an allowance, and a change under a standing approval (${did2.slice(0, 5).map((x) => x.line).join(' / ')})`);
-  await page.click(`${DOCK} bx-agent-activity [data-back]`);
+  await page.click(`${DOCK} [data-back]`);
   f = await R.agentFrame(page);
 
-  // ---- Pause in the header: at once, xbin's own state in place of the page; Resume ----
-  await page.click(`${DOCK} [data-pause]`);
+  // ---- paused by the API (the dock has no Pause: D412): xbin's own state in place of the page; Resume ----
+  await call('PUT', '/delegate/state', { paused: true });
   await page.waitForSelector(`${DOCK} bx-agent-setup [data-state="paused"]`);
   const ps = await state();
   const refused = (await call('GET', `/api/${R.AGENT}/ws/state`)).data || {};
-  check(ps.paused === true && !!ps.pausedAt && /Paused by you at \d\d:\d\d\./.test(await text(`${DOCK} bx-agent-setup .st`)) && !(await page.$(`${DOCK} iframe`)) && (await text(`${DOCK} [data-pause]`)) === 'Resume',
-    `[real] Pause: paused at xbind, and the dock says so in place of the page (${(await text(`${DOCK} bx-agent-setup .st`)).slice(0, 60)})`);
+  check(ps.paused === true && !!ps.pausedAt && /Paused by you at \d\d:\d\d\./.test(await text(`${DOCK} bx-agent-setup .st`)) && !(await page.$(`${DOCK} iframe`)),
+    `[real] paused at xbind: the dock says so in place of the page (${(await text(`${DOCK} bx-agent-setup .st`)).slice(0, 60)})`);
   check(!refused.delegation && /paused/.test(refused.delegationError || ''), `[real] …it stops the agent: xbind refuses its backend's calls (${String(refused.delegationError || '').slice(0, 70)})`);
   await shot(page, 'agent-chrome-real-paused', { fullPage: false });
   await page.click(`${DOCK} bx-agent-setup [data-resume]`);
   f = await R.agentFrame(page);
-  check((await state()).paused === false && (await text(`${DOCK} [data-pause]`)) === 'Pause', '[real] Resume: the person\'s own click, and the page is back');
+  check((await state()).paused === false, '[real] Resume: the person\'s own click, and the page is back');
 
   // ---- an admin's change set: proposed by the agent, reviewed, applied in xbin's dialog, undone ----
   await dock((d) => d.show('prefs'));
@@ -778,7 +779,7 @@ async function realHolderRun(browser, check, skip) {
   if (!(await state()).adminChanges) await page.click(`${DOCK} bx-agent-prefs [data-admin-changes]`);
   await R.until(async () => (await state()).adminChanges === true, 'adminChanges is on at xbind');
   check(true, '[real] Preferences: "Let my agent propose admin changes" is the admin\'s own switch at xbind');
-  await page.click(`${DOCK} bx-agent-prefs [data-back]`);
+  await page.click(`${DOCK} [data-back]`);
   f = await R.agentFrame(page);
   const grant = { from: 'apps/welcome', target: R.NOTE, role: 'reader' };
   const grants = async () => (((await call('GET', '/grants')).data || {}).grants || []).some((g) => g.from === grant.from && g.target === grant.target && g.role === grant.role);
@@ -800,7 +801,7 @@ async function realHolderRun(browser, check, skip) {
   await shot(page, 'agent-chrome-real-changes', { fullPage: false });
   await page.keyboard.press('Escape');
   await page.waitForFunction(() => { const f = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot'); return !(f && f.shadowRoot.querySelector('bx-agent-changes')); });
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.waitForSelector(`${DOCK} bx-agent-needs li[data-kind="changeset"][data-id="${cid}"]`);
   await page.click(`${DOCK} bx-agent-needs li[data-id="${cid}"] button[data-act]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"]`);

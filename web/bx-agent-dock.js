@@ -201,6 +201,13 @@ export class BxAgentDock extends LitElement {
     const at = this.shadowRoot.activeElement;
     if (at ? at.localName === 'iframe' : document.activeElement === document.body) this._focusRow();
   }
+  // a review that began in Approvals ended: with nothing else pending there, back to the conversation — one click less;
+  // what was set aside, or one more that waits, keeps the panel
+  async _reviewEnded(id = '') {
+    await this.updateComplete;
+    if (this._view === 'approvals' && !batch(this.store).some((x) => x.id !== id)) { this.back(); await this.updateComplete; }
+    this._focusRow();
+  }
   _focusRow() { this.renderRoot.querySelector(this._view === 'chat' ? '[data-needs], [data-menu]' : '[data-back]')?.focus(); }
 
   toggle() { this.open = !this.open; }
@@ -290,7 +297,7 @@ export class BxAgentDock extends LitElement {
       // in a Review all: one that went meanwhile (withdrawn, decided elsewhere) is said, and the walk goes on (D250 review L3)
       this._gone = (this._gone || 0) + 1;
       this._note = `${this._gone} request${this._gone === 1 ? ' was' : 's were'} withdrawn or decided meanwhile`;
-      if (!this._nextQueued()) this.updateComplete.then(() => this._focusRow());
+      if (!this._nextQueued()) this._reviewEnded(id);
       return;
     }
     if (!req) return; // (on its own: a failed start's Try again, or a decided one's settled sheet, opens as it is)
@@ -328,7 +335,7 @@ export class BxAgentDock extends LitElement {
         this._settled(e.detail); // (a plan of the conversation on screen: decided here, or set aside — D302)
         this._dialog?.remove(); this._dialog = null; this.requestUpdate();
         if (made.length || screens.length) this._opened(made, screens); // the review is closed: the tiles its Apply created open on the screen (D281), its screen shows (D362)
-        if (!this._nextQueued()) this._focusRow();
+        if (!this._nextQueued()) this._reviewEnded(e.detail && e.detail.verdict !== 'later' ? e.detail.id : '');
       });
       this._dialog.addEventListener('bx-agent-review', (e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id); });
       document.body.append(this._dialog);
@@ -363,12 +370,12 @@ export class BxAgentDock extends LitElement {
     this._settled(e.detail); // (one of the conversation on screen: decided here, or set aside — D302)
     if (v === 'allow') this._watchCreate(req);
     if (this._queue) { // Review all: the next in the batch, whatever was decided ("later" too: it stays in the batch)
-      if (!this._nextQueued()) this.updateComplete.then(() => this._focusRow());
+      if (!this._nextQueued()) this._reviewEnded(v === 'later' ? '' : e.detail.id);
       return;
     }
     // one at a time: after a decision the next one that waits is shown
     const next = v === 'later' ? null : this.store.requests.find((r) => r.state === 'pending' && r.id !== e.detail.id);
-    if (next) this.review('request', next.id); else this.updateComplete.then(() => this._focusRow());
+    if (next) this.review('request', next.id); else this._reviewEnded(v === 'later' ? '' : e.detail.id);
   }
 
   // a "Create the tile" the person allowed here (the sheet, the foot): the tile opens once the agent's call made it (D281)

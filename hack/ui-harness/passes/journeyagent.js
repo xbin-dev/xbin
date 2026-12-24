@@ -169,7 +169,7 @@ async function journeyAgent(browser) {
     J.section('the tile agent\'s permissions');
     // the coding agent asks before its first command: answered where the person is — the dock's Needs you — never in the agent's page
     await J.wait('the tile agent asks for a permission', () => page.waitForFunction(async () => { const r = await fetch('/api/xbin/term/sessions?origin=agent&compact=1'); return [].concat(await r.json()).some((s) => s && (s.pending > 0 || s.status === 'waiting_permission')); }, null, { timeout: 120000, polling: 500 }));
-    await J.click('the dock: "Needs you"', async () => { await page.click(`${DOCK} button[data-needs]`); await page.waitForSelector(`${DOCK} bx-agent-permits .bxc-perm button.bxc-primary`, { timeout: 30000 }); });
+    await J.click('the dock: Approvals', async () => { await page.click(`${DOCK} button[data-needs]`); await page.waitForSelector(`${DOCK} bx-agent-permits .bxc-perm button.bxc-primary`, { timeout: 30000 }); });
     const perm = (await page.locator(`${DOCK} bx-agent-permits .bxc-perm`).first().innerText()).replace(/\s+/g, ' ');
     const offered = await page.locator(`${DOCK} bx-agent-permits .bxc-btns button`).allInnerTexts();
     check(/curl -fsS/.test(perm) && /docs\/mcp\.md/.test(perm) && /asks to run a command/.test(perm) && offered.join('|') === 'Reject|Allow always|Allow once',

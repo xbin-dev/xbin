@@ -13,6 +13,7 @@
 'use strict';
 const { shotEl, shot } = require('../lib');
 const { afterDecision } = require('./agentchrome-settle');
+const { openApprovals, closeApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock', TRAY = `${DOCK} bx-agent-needs`, DLG = 'bx-agent-changes';
 const row = (id) => `${TRAY} li[data-id="${id}"]`;
@@ -39,8 +40,8 @@ const start = (iso, id, prompt, s) => ({ id, user: 'admin', agent: 'system/agent
 
 async function standingChecks({ page, S, check, refresh, sentTo, armed, text, width, tag, iso, SHEET }) {
   const L = `[${width}]`;
-  const open = async () => { if (!(await page.$(TRAY))) await page.click(`${DOCK} [data-needs]`); await page.waitForSelector(`${TRAY} .hd`); };
-  const close = async () => { if (await page.$(TRAY)) await page.click(`${DOCK} [data-needs]`); };
+  const open = async () => { await openApprovals(page); await page.waitForSelector(`${TRAY} .hd`); };
+  const close = () => closeApprovals(page);
   const settle = () => page.waitForTimeout(700); // (armed CHOICES.armMs after they show)
   const sent = (id) => (sentTo(new RegExp(`/${id}/approve$`))[0] || {}).body;
   const element = (sel) => page.$eval(`${sel} [data-brief-standing]`, (d) => ({ open: d.open, label: d.querySelector('summary').textContent.trim(),

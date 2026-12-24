@@ -48,7 +48,7 @@ func TestWsEvalWebOff(t *testing.T) {
 		t.Fatalf("a fetch was made: %v", fx.x.calls)
 	}
 	can, cant := wsCanCant(s.Conn.Connection, fx.x.reach(fx.x.handles[s.Handle]))
-	if hasStr(can, "Read web pages") || !hasStr(cant, "Use the web — off for this workspace — an admin can turn it on") || !hasStr(cant, "Use MCP tools — off for this workspace — an admin can turn it on") {
+	if hasStr(can, "Read web pages") || !hasStr(cant, "Use the web: off for this workspace, an admin can turn it on") || !hasStr(cant, "Use MCP tools: off for this workspace, an admin can turn it on") {
 		t.Fatalf("the lists: can %q, can't %q", can, cant)
 	}
 }

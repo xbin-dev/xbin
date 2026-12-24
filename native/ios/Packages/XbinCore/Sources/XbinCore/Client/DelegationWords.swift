@@ -579,7 +579,7 @@ public enum DelegationWords {
             network: net.isEmpty || net == "none" ? "Its model only. No internet." : "Network: \(net)",
             others: s["api"]?.boolValue == false ? "It can call no other tile." : "It can call the tile APIs this tile is granted.",
             brief: brief,
-            comes: "Its questions and permission requests come to you, in \(t) and in Needs you. Your workspace agent can't answer them.",
+            comes: "Its questions and permission requests come to you, in \(t) and in Approvals. Your workspace agent can't answer them.",
             briefBy: briefByWords(s["briefBy"]?.stringValue, brief: brief),
             briefText: parts.standing.isEmpty ? "" : parts.text, standing: parts.standing,
             signIn: offer ? runs : saved ? "Uses your saved \(who) sign-in"

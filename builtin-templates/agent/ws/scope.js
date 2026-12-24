@@ -57,7 +57,7 @@ function orgRow(o, i, s, act) {
         @click=${(e) => (e.target.closest('.wsp-box,.wsp-tick') ? act.tickOrg(o.id) : act.expand(o.id))}>
       <span class="wsp-tick" @click=${(e) => { e.stopPropagation(); if (o.box !== 'disabled') act.tickOrg(o.id); }}>${box(o.box)}</span>
       ${icon(open ? 'caret-down' : 'caret-right')}${icon(o.kind === 'workspace' ? 'grid' : 'org')}
-      <b>${o.name}</b>${o.kind === 'workspace' ? html`<span class="wsc-muted"> tiles in no org</span>` : nothing}
+      <b>${o.name}</b>${o.kind === 'workspace' && !/\borg\b/i.test(o.name) ? html`<span class="wsc-muted"> tiles in no org</span>` : nothing}
       <span class="grow"></span><span class="wsc-muted">${o.ticked} of ${o.of}</span>
       ${word && word.word ? html`<span class="wsp-state ${word.tone}">${icon(word.icon)}${word.word}</span>` : nothing}
     </div>
