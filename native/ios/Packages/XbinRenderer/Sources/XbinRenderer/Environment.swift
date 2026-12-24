@@ -24,6 +24,10 @@ public struct XbinServices {
     /// A tapped markdown link, after the tile's `link` event. The app opens
     /// it only when the tile has `cap:open-links` (§8.2); nil: never opened.
     public var openLink: (@MainActor (URL) -> Void)?
+    /// Learn more under a `tip` (D414): the app shows that page of xbin's
+    /// docs (`/docs/<page>.md#<section>`, checked: ``XbinTip/isDoc(_:)``)
+    /// over the tile. Nil: a tip has its words alone.
+    public var openDocs: (@MainActor (String) -> Void)?
     /// The bytes of a tile-relative image `src`, fetched with the tile's
     /// frame token (never through the bridge). `data:` sources are decoded by
     /// the renderer itself (≤ 256 KiB).
@@ -372,6 +376,8 @@ enum XbinPlacement: Sendable, Equatable {
     case inlineActions
     /// A composer's suggestion chips.
     case chips
+    /// A composer's own row of controls (composer rev 3).
+    case controls
 }
 
 /// Navigation context: whether a screen is already inside a navigation

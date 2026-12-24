@@ -502,6 +502,36 @@ test('message thumbnails open the image preview', { skip }, async () => {
   await ctx.close();
 });
 
+test('D414: a tip says its words on a tap, Learn more only to a page of the docs; a composer\'s own row keeps the ring at its end', { skip }, async () => {
+  const { p, ctx, errors } = await page();
+  await p.goto(`${base}/vendor/xb/fixture.html`);
+  await p.waitForFunction(() => window.xbnFixture);
+  const load = (name) => p.evaluate((t) => window.xbnFixture.load(t), JSON.parse(readFileSync(join(ROOT, `native/fixtures/${name}/expected.json`), 'utf8')));
+  await load('settings-form');
+  const root = p.locator('xb-view');
+  assert.deepEqual(await root.locator('.tipb').evaluateAll((l) => l.map((b) => b.getAttribute('aria-label'))),
+    ['About Conversation', 'About Model calls per turn', 'About Summarise after it has rested', 'About Forks', 'About Effort']);
+  assert.equal(await root.locator('.poptip').count(), 0, 'nothing is explained in the open');
+  await root.getByRole('button', { name: 'About Forks' }).click();
+  assert.match(await root.locator('.poptip').innerText(), /^A subagent that knows the whole conversation/);
+  assert.equal(await root.locator('.poptip a').getAttribute('href'), '/docs/agent-settings.md#features');
+  assert.deepEqual(await p.evaluate(() => window.xbnFixture.events), [], 'a tip is no change of the switch');
+  await root.locator('.ov-catch').click({ position: { x: 4, y: 4 } });
+  assert.equal(await root.locator('.poptip').count(), 0);
+  await p.evaluate((t) => window.xbnFixture.load(t), { v: 1, root: { k: 'r', t: 'screen', p: { title: 'T', style: 'form' }, c: [
+    { k: 'f', t: 'toggle', p: { label: 'X', value: true, tip: { text: 'Words.', doc: 'https://elsewhere.example/docs/x.md' } } }] } });
+  await root.getByRole('button', { name: 'About X' }).click();
+  assert.equal(await root.locator('.poptip a').count(), 0, 'no address but the docs');
+  await load('composer-controls');
+  const at = await root.locator('.cm-bar').evaluate((el) => [...el.children].map((c) => [c.textContent.trim(), Math.round(c.getBoundingClientRect().right)]));
+  assert.equal(at.length, 5);
+  assert.equal(at[4][0], '', 'the ring stands alone; its button is named');
+  assert.equal(await root.locator('.cm-bar .btn[aria-label="Context 62%"]').count(), 1);
+  assert.ok(at[4][1] > 370, `at the row's end (${at[4][1]})`);
+  assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
+  await ctx.close();
+});
+
 // Input methods (plans/native.md §24, tree.md §6): nothing is reported
 // while a composition is in progress, the commit is reported once, and a
 // value the tile sets meanwhile replaces the composed text at the end —

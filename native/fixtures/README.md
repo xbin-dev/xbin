@@ -179,6 +179,8 @@ the fixtures, `expected.json` and the renderers in one change
 | `structure-nav` | `nav`: a list root (large title, refresh, search, a toolbar `menu` with a divider) and a pushed form screen (`appear`) with an open `disclosure`, `code` and confirm buttons |
 | `sections-rows` | `section` (title, badge, footer, collapsible, collapsed) and `row` in every shape: icon, subtitle, detail, badge, each tone, each `mono`, `nav`, `selected`, `disabled`, swipe `actions`, content under a row |
 | `controls` | a form: all nine `field` kinds (hint, error, disabled, return-key label, typed values), `toggle`s, `picker` in segmented, menu and inline styles with icons and number values |
+| `settings-form` | an agent's settings page (D414): labels and values on one line (`field` `inline`), what a number or a switch means behind an info button (`tip` on a section, a field, a toggle, a picker) with its page of the docs, a refused number, a saved mark |
+| `settings-form-old-app` | the same page in an app released before it (`caps`): the soft props are left out, nothing is `unsupported` |
 | `buttons` | `button` in every role, with icons, disabled, busy (a request in flight), `confirm`, `copy`; a `toolbar` holding a picker, a badge, a menu and a button; row actions |
 | `text` | `text` in all twelve type roles and five tones, `mono`, `selectable`, `lines`; `Intl` times in a pinned zone and locale |
 | `markdown` | a runbook through `markdown`: headings 1–6, emphasis, strikethrough, code spans, links, breaks, bullet/ordered (from 3)/loose/task lists, code with and without a language, a quote, an aligned table, a rule |
@@ -187,6 +189,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `charts` | `chart`: line over time (percent) and numbers, area (bytes), bar (categories), sparklines in rows; every height; the source from `xbin.iface` |
 | `notices-empty-progress` | `notice` in every tone, `progress` with a value and indeterminate, `badge` in every tone (one pulsing), a `list` mixing progress, notice, rows and a section with load-more, `empty` states |
 | `chat-transcript` | an agent turn mid-stream: `message` roles (sender, time, files, actions, queued, streaming markdown over an open event stream), `thinking` (done and live), `step` in every tone, `activity`, a date divider, an image and markdown in the `transcript`, the `composer` (attachment, slash commands, chips) |
+| `composer-controls` | a chat whose composer holds its own controls (`composer` rev 3, a `toolbar` in it: pickers, a menu, a button), the context as a ring (`button` `gauge`) and as a bar; rings in every tone |
 | `chat-tools` | `plan`, `toolcard` in every state with chips and each body (code, text, streaming markdown, notice, image, diff, a subagent's nested `transcript`), `diff` with a patch, a settled and a pending `approval`, a settled `question` and a pending one inside a subagent, a progress line, the composer disabled |
 | `escape-hatches` | `terminal` on the tile's pty and `canvas` (a tile page, and static no-script html) inside a native screen |
 | `sheet-open` | a `fragment` root: a `nav` plus two `sheet`s and a drawer — one open (`edge` bottom, medium and large detents, its own toolbar, a validating field), one closed, and a closed `edge="leading"` drawer |

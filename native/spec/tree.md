@@ -323,7 +323,8 @@ calling it with nothing pending is cheap.
   `n` (rev 2, D189: `screen`, `toolbar`, `list`, `actions`, `sheet`,
   `split`, `menu`, `transcript`; D233: `transcript` rev 3, `question`,
   `plan` and `composer` rev 2, and the new `card`, `connection`, `request`
-  and `session` at rev 1).
+  and `session` at rev 1; D413: `composer` rev 3, a `toolbar` among its
+  children).
 - `features`: flags for capabilities within a primitive (`vocab.json`
   `features`); an enum value that needs one says so (`chart` `kind: area` →
   `chart.area`); `action.link` — the app runs an action of the kind `link`
@@ -341,7 +342,9 @@ calling it with nothing pending is cheap.
   `labelAt` into the `{time}` of `title` and `label`. The soft props:
   `row` rev 3 (`titleLines`, `subtitleLines`, `detailAt`, `detailFormat`,
   `titleAt`, `titleFormat`, `hour12`), `stat` rev 2 (`valueTone`), `time`
-  rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`).
+  rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`);
+  D414's: `button` rev 5 (`gauge`), `field` rev 2 (`tip`, `inline`), `toggle`
+  and `picker` rev 3 and `section` rev 2 (`tip`).
 - `widget` is a **wire** feature, not a vocabulary one (it is not in
   `vocab.json` `features`): the app shows widget trees (§13). Without it the
   runtime never sends one. `widgetSize` (optional, `"small"` | `"wide"`,

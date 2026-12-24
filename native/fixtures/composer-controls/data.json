@@ -1,0 +1,8 @@
+{
+  "about": "a chat whose composer holds its own controls (composer rev 3): the model, the effort, a menu, a button, the context as a ring (button gauge); rings in every tone, a bar",
+  "self": "apps/agent",
+  "interactions": [
+    {"select": "picker[label=Model]", "type": "change", "payload": {"value": "birch-k3"}},
+    {"select": "button[label=Context 62%]", "type": "tap"}
+  ]
+}

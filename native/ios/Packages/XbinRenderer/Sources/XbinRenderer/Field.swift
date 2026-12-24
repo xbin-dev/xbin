@@ -18,6 +18,7 @@ struct FieldNodeView: View {
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var focused = false
     @State private var atFocus: String?
 
@@ -28,9 +29,21 @@ struct FieldNodeView: View {
         VStack(alignment: .leading, spacing: 6) {
             if kind == "date" || kind == "time" {
                 DateField(kind: kind, label: label, text: text) { set($0, change: true) }
+            } else if p.bool("inline"), kind != "multiline", !label.isEmpty, !typeSize.isAccessibilitySize {
+                // rev 2 (D414): the label and the value on one line
+                HStack(spacing: 4) {
+                    Text(verbatim: label).foregroundStyle(XbinColor.text).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true) // the text field says it
+                    NodeTip(node: node, label: label)
+                    input(kind: kind, label: label, p: p, trailing: true)
+                        .frame(minWidth: 72, maxWidth: .infinity)
+                }
             } else {
                 if !label.isEmpty {
-                    Text(verbatim: label).font(.footnote).foregroundStyle(XbinColor.muted)
+                    HStack(spacing: 4) {
+                        Text(verbatim: label).font(.footnote).foregroundStyle(XbinColor.muted)
+                        NodeTip(node: node, label: label)
+                    }
                 }
                 input(kind: kind, label: label, p: p)
                     .padding(placement == .list ? 0 : 10)
@@ -75,10 +88,14 @@ struct FieldNodeView: View {
     }
 
     @ViewBuilder
-    private func input(kind: String, label: String, p: Props) -> some View {
+    private func input(kind: String, label: String, p: Props, trailing: Bool = false) -> some View {
         // No placeholder → none: iOS would show the label again in the
         // field, under the label already drawn above it.
-        let style = Self.style(kind: kind, label: label, p: p)
+        let style: TextInputStyle = {
+            var s = Self.style(kind: kind, label: label, p: p)
+            s.trailing = trailing
+            return s
+        }()
         let onInput: @MainActor (String) -> Void = { set($0) }
         let onFocus: @MainActor (Bool) -> Void = { focus($0) }
         let onReturn: @MainActor () -> Void = { submit() }

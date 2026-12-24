@@ -74,15 +74,18 @@ struct ButtonNodeView: View {
         // (one line, not filling), and labels never wrap.
         let hugs = compact != nil && inHStack
         let fill = (placement == .free || placement == .dock) && !hugs
-        let iconOnly = (placement == .toolbar || placement == .inlineActions) && symbol != nil
+        // rev 5 (D414): a ring in place of the icon; in a bar and a composer's row it stands alone
+        let gauge = XbinGauge(p.raw["gauge"])
+        let iconOnly = ((placement == .toolbar || placement == .inlineActions) && (symbol != nil || gauge != nil))
+            || (placement == .controls && gauge != nil)
         // Bars and chip rows keep a label on one line; elsewhere it wraps
         // (a long label at a large text size), as the reference's does.
-        let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || compact != nil
+        let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || placement == .controls || compact != nil
         let destructive = role == "destructive"
         let button = Button(role: destructive ? .destructive : nil) {
             ButtonPress.press(node, cx: cx, confirm: confirm, copied: { flashCopied() }, running: { running = $0 })
         } label: {
-            ButtonLabel(text: text, symbol: symbol, busy: busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine)
+            ButtonLabel(text: text, symbol: symbol, busy: busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine, gauge: copied ? nil : gauge)
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
         .disabled(p.bool("disabled") || busy)
@@ -131,6 +134,8 @@ struct ButtonNodeView: View {
             button.buttonStyle(.bordered).controlSize(.small).buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius)).modifier(danger)
         case .inlineActions:
             button.buttonStyle(.borderless).controlSize(.small).foregroundStyle(XbinColor.muted)
+        case .controls:
+            button.buttonStyle(.plain).modifier(ComposerControlLook())
         default:
             button.buttonStyle(.borderless).modifier(danger)
         }
@@ -163,19 +168,32 @@ struct ButtonLabel: View {
     var iconOnly = false
     var fill = false
     var oneLine = true
+    var gauge: XbinGauge?
 
     var body: some View {
         HStack(spacing: 6) {
             if busy {
                 ProgressView().controlSize(.small)
+            } else if let gauge {
+                XbinGaugeRing(gauge)
             } else if let symbol {
                 Image(systemName: symbol)
             }
-            if !(iconOnly && (symbol != nil || busy)) && !text.isEmpty {
+            if !(iconOnly && (symbol != nil || gauge != nil || busy)) && !text.isEmpty {
                 Text(verbatim: text).lineLimit(oneLine ? 1 : nil)
             }
         }
         .frame(maxWidth: fill ? .infinity : nil)
+    }
+}
+
+/// How a control of a composer's own row looks (composer rev 3): small and
+/// quiet, on one line, a 44 pt target.
+struct ComposerControlLook: ViewModifier {
+    func body(content: Content) -> some View {
+        content.font(.footnote.weight(.medium)).foregroundStyle(XbinColor.muted)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
     }
 }
 
@@ -207,6 +225,13 @@ struct MenuNodeView: View {
         } label: {
             if placement == .toolbar, let symbol {
                 Label(label.isEmpty ? "More" : label, systemImage: symbol).labelStyle(.iconOnly)
+            } else if placement == .controls {
+                HStack(spacing: 5) {
+                    if let symbol { Image(systemName: symbol) }
+                    Text(verbatim: label).lineLimit(1)
+                    Image(systemName: XbinIcons.UI.pickerChevrons).font(.caption2.weight(.semibold))
+                }
+                .modifier(ComposerControlLook())
             } else {
                 Label {
                     Text(verbatim: label)
@@ -263,7 +288,10 @@ struct ToggleNodeView: View {
             set: { cx?.act(node, "change", ["value": .bool($0)], confirm: confirm) { running = $0 } }
         )
         Toggle(isOn: isOn) {
-            Text(verbatim: node.props.string("label") ?? "")
+            HStack(spacing: 4) {
+                Text(verbatim: node.props.string("label") ?? "")
+                NodeTip(node: node, label: node.props.string("label") ?? "")
+            }
         }
         // A switch is on in green (the platform's, and the reference's
         // `ok`), not in the accent.
@@ -297,16 +325,22 @@ struct PickerNodeView: View {
                 PickerOptionLabel(option: o).tag(o.value)
             }
         } label: {
-            Text(verbatim: label)
+            HStack(spacing: 4) {
+                Text(verbatim: label)
+                NodeTip(node: node, label: label)
+            }
         }
         .disabled(p.bool("disabled"))
         switch style {
         case "segmented":
-            if placement == .toolbar || label.isEmpty {
+            if placement == .toolbar || placement == .controls || label.isEmpty {
                 picker.pickerStyle(.segmented).labelsHidden()
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(verbatim: label).font(.footnote).foregroundStyle(XbinColor.muted)
+                    HStack(spacing: 4) {
+                        Text(verbatim: label).font(.footnote).foregroundStyle(XbinColor.muted)
+                        NodeTip(node: node, label: label)
+                    }
                     picker.pickerStyle(.segmented).labelsHidden()
                 }
             }
@@ -315,8 +349,8 @@ struct PickerNodeView: View {
         case "inline":
             InlineChoices(options: options, selection: selection, label: label)
         default:
-            if placement == .toolbar {
-                BarPicker(options: options, selection: selection, label: label)
+            if placement == .toolbar || placement == .controls {
+                BarPicker(options: options, selection: selection, label: label, inComposer: placement == .controls)
                     .disabled(p.bool("disabled"))
             } else {
                 picker.pickerStyle(.menu)
@@ -333,7 +367,10 @@ private struct BarPicker: View {
     let options: [PickerOption]
     let selection: Binding<JSONValue>
     let label: String
+    /// In a composer's own row (rev 3): that row's look, and more of the name.
+    var inComposer = false
     @ScaledMetric(relativeTo: .subheadline) private var maxWidth: CGFloat = 150
+    @ScaledMetric(relativeTo: .footnote) private var maxWidthInComposer: CGFloat = 190
 
     var body: some View {
         let current = options.first { $0.value == selection.wrappedValue }
@@ -348,16 +385,16 @@ private struct BarPicker: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 4) {
+            let face = HStack(spacing: 4) {
                 Text(verbatim: shown)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: maxWidth)
+                    .frame(maxWidth: inComposer ? maxWidthInComposer : maxWidth)
                 Image(systemName: XbinIcons.UI.pickerChevrons)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(XbinColor.muted)
             }
-            .font(.subheadline.weight(.medium))
+            if inComposer { face.modifier(ComposerControlLook()) } else { face.font(.subheadline.weight(.medium)) }
         }
         .accessibilityLabel(Text(verbatim: label.isEmpty ? shown : "\(label): \(shown)"))
     }

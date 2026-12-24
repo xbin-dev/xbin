@@ -46,6 +46,7 @@ public struct XbinFixturePreview: View {
 #Preview("charts") { XbinFixturePreview("charts") }
 #Preview("chat-tools") { XbinFixturePreview("chat-tools") }
 #Preview("chat-transcript") { XbinFixturePreview("chat-transcript") }
+#Preview("composer-controls") { XbinFixturePreview("composer-controls") }
 #Preview("controls") { XbinFixturePreview("controls") }
 #Preview("doc-reader") { XbinFixturePreview("doc-reader") }
 #Preview("drawer") { XbinFixturePreview("drawer") }
@@ -61,6 +62,8 @@ public struct XbinFixturePreview: View {
 #Preview("notices-empty-progress") { XbinFixturePreview("notices-empty-progress") }
 #Preview("search-toolbars") { XbinFixturePreview("search-toolbars") }
 #Preview("sections-rows") { XbinFixturePreview("sections-rows") }
+#Preview("settings-form") { XbinFixturePreview("settings-form") }
+#Preview("settings-form-old-app") { XbinFixturePreview("settings-form-old-app") }
 #Preview("sheet-open") { XbinFixturePreview("sheet-open") }
 #Preview("sheet-stack") { XbinFixturePreview("sheet-stack") }
 #Preview("split") { XbinFixturePreview("split") }

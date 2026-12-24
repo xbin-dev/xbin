@@ -57,9 +57,7 @@ extension View {
     public func fullScreenCover<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                                   @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
     // (zIndex: the renderer's stubs declare it, Modifiers.swift)
-    /// (a popover on a regular width, a sheet on a compact one: the agent screen's sign-in menu, D361)
-    public func popover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge? = nil,
-                                       @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
+    // (popover, scrollBounceBehavior: the renderer's stubs declare them, Modifiers.swift)
     public func blur(radius: CGFloat, opaque: Bool = false) -> some View { _V(self) }
     // Deprecated in the SDK, so a Color (a view and a style) takes the style overload.
     @_disfavoredOverload public func background<V: View>(_ background: V, alignment: Alignment = .center) -> some View { _V(self) }
@@ -377,12 +375,6 @@ extension Gesture {
 // the safe-area insets it reads.
 extension PresentationDetent {
     public static func height(_ height: CGFloat) -> PresentationDetent { .medium }
-}
-public struct ScrollBounceBehavior: Sendable {
-    public static let automatic = ScrollBounceBehavior(), always = ScrollBounceBehavior(), basedOnSize = ScrollBounceBehavior()
-}
-extension View {
-    public func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = [.vertical]) -> some View { _V(self) }
 }
 extension EdgeInsets {
     public var top: CGFloat { 0 }

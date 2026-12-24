@@ -383,7 +383,7 @@
    }
   },
   "section": {
-   "rev": 1,
+   "rev": 2,
    "group": "structure",
    "doc": "a titled group of rows, controls or content",
    "props": {
@@ -401,6 +401,22 @@
     },
     "collapsed": {
      "type": "bool"
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -1230,7 +1246,7 @@
    }
   },
   "button": {
-   "rev": 4,
+   "rev": 5,
    "group": "control",
    "text": "label",
    "props": {
@@ -1419,6 +1435,23 @@
      "doc": "the clock `labelAt` reads on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's",
      "since": 4,
      "soft": true
+    },
+    "gauge": {
+     "type": "object",
+     "shape": {
+      "value": {
+       "type": "number",
+       "doc": "how full, 0 to 1"
+      },
+      "tone": {
+       "type": "string",
+       "token": "tone",
+       "doc": "its colour (absent: accent, warn from 0.7, danger from 0.9)"
+      }
+     },
+     "doc": "a ring in place of its icon, filled as far as what the button is about is used up (an agent's context); the label says what it measures and how much, and is read out: in a bar and a composer's row the ring stands alone",
+     "since": 5,
+     "soft": true
     }
    },
    "events": {
@@ -1438,7 +1471,7 @@
    }
   },
   "toggle": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "props": {
     "label": {
@@ -1505,6 +1538,22 @@
      },
      "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`",
      "since": 2
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -1531,7 +1580,7 @@
    }
   },
   "field": {
-   "rev": 1,
+   "rev": 2,
    "group": "control",
    "doc": "a text field; app-owned while focused",
    "props": {
@@ -1570,6 +1619,28 @@
     "submit": {
      "type": "string",
      "doc": "the return-key label (go, send, done, search, next)"
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 2,
+     "soft": true
+    },
+    "inline": {
+     "type": "bool",
+     "doc": "the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -1603,7 +1674,7 @@
    }
   },
   "picker": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "props": {
     "label": {
@@ -1701,6 +1772,22 @@
      },
      "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`",
      "since": 2
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -2320,7 +2407,7 @@
    }
   },
   "composer": {
-   "rev": 2,
+   "rev": 3,
    "group": "chat",
    "doc": "the message composer; attachments are uploaded by the app",
    "props": {
@@ -2483,8 +2570,12 @@
    },
    "children": {
     "only": [
-     "button"
-    ]
+     "button",
+     "toolbar"
+    ],
+    "since": {
+     "toolbar": 3
+    }
    }
   },
   "card": {

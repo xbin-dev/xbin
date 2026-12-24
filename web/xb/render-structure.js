@@ -13,6 +13,7 @@
 import { css, repeat, live } from '/vendor/lit-all.min.js';
 import { html, nothing, own, P, cls, tone, icon, str, spinner } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
+import { tipTpl } from '/vendor/xb/render-controls.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
 const lines = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(4, Math.max(1, Math.round(v))) : 0);
@@ -142,8 +143,8 @@ function section(n, cx) {
   return html`<xb-section data-k=${n.k} class=${cls('section', cx.place === 'group' && 'cell nested')}>
     ${head ? html`<div class="sec-head">
       ${collapsible
-        ? html`<button class="sec-title" aria-expanded=${!collapsed} @click=${toggle}>${title}${icon(collapsed ? 'forward' : 'expand', 'sec-chev')}</button>`
-        : html`<div class="sec-title">${title}</div>`}
+        ? html`<button class="sec-title" aria-expanded=${!collapsed} @click=${toggle}>${title}${icon(collapsed ? 'forward' : 'expand', 'sec-chev')}</button>${tipTpl(p.tip, str(p.title), cx)}`
+        : html`<div class="sec-title">${title}${tipTpl(p.tip, str(p.title), cx)}</div>`}
       ${p.badge ? html`<span class="sec-badge">${p.badge}</span>` : nothing}
     </div>` : nothing}
     ${!collapsed && has ? html`<div class="group">${cx.kids(n, 'group')}</div>` : nothing}

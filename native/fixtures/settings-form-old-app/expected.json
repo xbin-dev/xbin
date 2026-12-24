@@ -1,0 +1,12 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Limits","style":"form"},"c":[
+  {"k":"r.0","t":"section","p":{"title":"Conversation","badge":""},"c":[
+    {"k":"r.0.0","t":"field","p":{"label":"Model calls per turn","kind":"number","placeholder":"96","value":"900","error":"1 to 500"},"e":["change"]},
+    {"k":"r.0.1","t":"field","p":{"label":"Tool timeout, s","kind":"number","placeholder":"120","value":"180"},"e":["change"]},
+    {"k":"r.0.2","t":"field","p":{"label":"Summarise after it has rested","placeholder":"never","value":""},"e":["change"]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Subagents"},"c":[
+    {"k":"r.1.0","t":"toggle","p":{"label":"Forks","value":false},"e":["change"]},
+    {"k":"r.1.1","t":"toggle","p":{"label":"Files","value":true},"e":["change"]},
+    {"k":"r.1.2","t":"picker","p":{"label":"Effort","value":"","options":[{"value":"","label":"Model’s default"},{"value":"high","label":"High"}]},"e":["change"]}
+  ]}
+]}}

@@ -24,6 +24,8 @@ struct TextInputStyle {
     var returnKey: UIReturnKeyType = .default
     var secure = false
     var textStyle: UIFont.TextStyle = .body
+    /// The value at the field's end (a field `inline` with its label).
+    var trailing = false
 }
 
 /// Lets the SwiftUI side act on a text control: commit the composition in
@@ -64,6 +66,8 @@ private enum TextInputLook {
         if v.autocorrectionType != s.autocorrection { v.autocorrectionType = s.autocorrection }
         if v.returnKeyType != s.returnKey { v.returnKeyType = s.returnKey }
         if v.isSecureTextEntry != s.secure { v.isSecureTextEntry = s.secure }
+        let side: NSTextAlignment = !s.trailing ? .natural : v.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .left : .right
+        if v.textAlignment != side { v.textAlignment = side }
         (v as? TextInputWanting)?.wantsEnabled = enabled
         if v.isEnabled != enabled { disable(v, enabled) { v.isEnabled = $0 } isOn: { v.isEnabled } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }

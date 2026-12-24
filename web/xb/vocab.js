@@ -56,6 +56,16 @@
  * `labelAt`/`labelFormat`, `hour12`) — all soft; `agenda` (rev 1, a
  * schedule: a muted time, then a tappable title); the action kind `link`
  * (an https page outside the workspace) behind the feature `action.link`.
+ * D412-D414 (the agents' heads, settings and words; the app's half): what a
+ * screen used to say in a sentence. `composer` rev 3: a `toolbar` among its
+ * children — its own controls (the model, the effort, the sandbox, how full
+ * the context is) in a row at its foot, where they were bar items or lines
+ * above the transcript; an older app has no place for it, so a tile asks
+ * `supports('composer', 3)` and keeps its bar. All soft: `button` rev 5
+ * `gauge` (a ring in place of its icon), `tip` on `field` (rev 2), `toggle`
+ * and `picker` (rev 3) and `section` (rev 2) — an info button, for a meaning
+ * that is needed to decide —, `field` `inline` (its label and its value on
+ * one line).
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -180,6 +190,10 @@ const AT = { type: ['number', 'string'], doc: 'ms since the epoch, or an ISO 860
 const FORMATS = ['relative', 'time', 'date', 'datetime'];
 const H12 = (what) => ({ ...B, doc: `${what}: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's` });
 const HOUR12 = (rev, what) => soft(rev, H12(what));
+// D414: a word more, on demand — never what an approval allows, a refusal or an error, which stand in the open.
+const TIP = (rev) => soft(rev, { ...obj({ text: { ...S, doc: 'at most two short sentences' },
+  doc: { ...S, doc: 'a page of xbin\'s docs (`/docs/agent-settings.md#limits`): Learn more under the words' } }),
+doc: 'what it means, behind an info button after its label: only where a person can\'t choose without it' });
 
 const P = {
   // ── 8.1 structure and navigation ──────────────────────────────────────────
@@ -202,8 +216,8 @@ const P = {
   toolbar: { rev: 2, group: 'structure', doc: 'actions in the screen/sheet bar; a screen may have one per `place`',
     props: { place: since(2, { ...en('trailing', 'leading', 'bottom'), doc: 'where its items go: the bar\'s trailing end (the default), its leading end, or a bottom toolbar' }) },
     events: {}, children: only('button', 'menu', 'picker', 'badge') },
-  section: { rev: 1, group: 'structure', doc: 'a titled group of rows, controls or content',
-    props: { title: S, badge: S, footer: S, collapsible: B, collapsed: B },
+  section: { rev: 2, group: 'structure', doc: 'a titled group of rows, controls or content',
+    props: { title: S, badge: S, footer: S, collapsible: B, collapsed: B, tip: TIP(2) },
     events: { toggle: { payload: { collapsed: 'bool' }, ...reports('collapsed') } }, children: ANY },
   stack: { rev: 1, group: 'structure', doc: 'a vertical or horizontal stack',
     props: { axis: en('v', 'h'), gap: tok('gap'), align: en('start', 'center', 'end'), wrap: B },
@@ -284,7 +298,7 @@ const P = {
     props: { icon: tok('icon'), title: S, text: S }, events: {}, children: NONE },
 
   // ── 8.3 controls ──────────────────────────────────────────────────────────
-  button: { rev: 4, group: 'control', text: 'label',
+  button: { rev: 5, group: 'control', text: 'label',
     props: { label: S, icon: tok('icon'), role: en('primary', 'secondary', 'destructive', 'plain'),
       disabled: B, busy: B, confirm: obj({ title: S, message: S, label: S, destructive: B }),
       copy: { ...S, doc: 'copied natively on tap (no round trip)' },
@@ -294,22 +308,26 @@ const P = {
       action: since(3, ACTION),
       labelAt: soft(4, { ...AT, doc: 'the moment the label\'s `{time}` stands for, formatted by the app in the reader\'s locale ("Hold {time}" → "Hold 14:30"; an app before rev 4 shows the runtime\'s words for it, fixed when rendered)' }),
       labelFormat: soft(4, { ...en(...FORMATS), doc: 'how `labelAt` reads (default time)' }),
-      hour12: HOUR12(4, 'the clock `labelAt` reads on') },
+      hour12: HOUR12(4, 'the clock `labelAt` reads on'),
+      gauge: soft(5, { ...obj({ value: { ...N, doc: 'how full, 0 to 1' },
+        tone: { ...tok('tone'), doc: 'its colour (absent: accent, warn from 0.7, danger from 0.9)' } }),
+      doc: 'a ring in place of its icon, filled as far as what the button is about is used up (an agent\'s context); the label says what it measures and how much, and is read out: in a bar and a composer\'s row the ring stands alone' }) },
     events: { tap: {}, done: since(3, DONE) }, children: NONE },
-  toggle: { rev: 2, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION) },
+  toggle: { rev: 3, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION), tip: TIP(3) },
     events: { change: { payload: { value: 'bool' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
-  field: { rev: 1, group: 'control', doc: 'a text field; app-owned while focused',
+  field: { rev: 2, group: 'control', doc: 'a text field; app-owned while focused',
     props: { label: S, value: S,
       kind: en('text', 'secure', 'number', 'email', 'url', 'multiline', 'search', 'date', 'time'),
       placeholder: S, hint: S, error: S, disabled: B,
-      submit: { ...S, doc: 'the return-key label (go, send, done, search, next)' } },
+      submit: { ...S, doc: 'the return-key label (go, send, done, search, next)' }, tip: TIP(2),
+      inline: soft(2, { ...B, doc: 'the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`' }) },
     events: { input: { payload: { value: 'string' }, ...reports('value') },
       change: { payload: { value: 'string' }, ...reports('value') },
       submit: { payload: { value: 'string' }, ...reports('value') } },
     children: NONE },
-  picker: { rev: 2, group: 'control',
+  picker: { rev: 3, group: 'control',
     props: { label: S, value: scalar, options: arr(obj({ value: scalar, label: S, icon: tok('icon') })),
-      style: en('menu', 'segmented', 'inline'), action: since(2, VALUE_ACTION) },
+      style: en('menu', 'segmented', 'inline'), action: since(2, VALUE_ACTION), tip: TIP(3) },
     events: { change: { payload: { value: 'json' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
   menu: { rev: 2, group: 'control', doc: 'a pull-down; its buttons fire, a menu inside it is a submenu',
     props: { label: S, icon: tok('icon') }, events: {},
@@ -361,7 +379,7 @@ const P = {
     events: { 'open-file': { payload: { path: 'string' } } }, children: NONE },
   activity: { rev: 1, group: 'chat', props: { text: S, live: B }, events: {}, children: NONE },
   step: { rev: 1, group: 'chat', props: { glyph: S, text: S, tone: tok('tone') }, events: {}, children: NONE },
-  composer: { rev: 2, group: 'chat', doc: 'the message composer; attachments are uploaded by the app',
+  composer: { rev: 3, group: 'chat', doc: 'the message composer; attachments are uploaded by the app',
     props: { value: S, placeholder: S, busy: B, disabled: B,
       attachments: arr(obj({ id: S, name: S, mime: S, progress: N })), accept: S,
       upload: obj({ method: S, path: S }), slash: arr(obj({ name: S, hint: S, description: S })),
@@ -373,7 +391,7 @@ const P = {
       uploaded: { payload: { name: 'string', response: 'json' } }, remove: { payload: { id: 'string' } },
       context: since(2, { payload: { id: 'string' } }), 'remove-context': since(2, { payload: { id: 'string' } }),
       reply: since(2, { payload: { id: 'string' } }) },
-    children: only('button') },
+    children: { only: ['button', 'toolbar'], since: { toolbar: 3 } } },
   // D233 — the workspace agent's conversation (docs/native.md §The workspace agent's nodes)
   card: { rev: 2, group: 'chat', doc: 'a card of the tile\'s own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom',
     props: { title: S, subtitle: S, icon: tok('icon'), tone: tok('noticeTone'), badge: S,
