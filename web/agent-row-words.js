@@ -149,7 +149,7 @@ function startRow(req, p, base) {
   return { ...base, kind: 'start', title: base.title, label: 'Start', spoken: 'Start',
     chips: [h.name || h.id, pick.model ? `model ${pick.model}` : 'its default model', `mode ${mode.name || mode.id || 'its own default'}`, modeChip(es.asks === true)],
     line: String(s.tile || req.tile || ''),
-    parts: [r.network, r.others, ...(home && home.mode !== 'own' ? ['A fresh home here: nothing from your home is visible to this tile.'] : []), r.briefBy].filter(Boolean),
+    parts: [r.network, r.others, ...(home && home.mode !== 'own' ? ['A fresh home: nothing from yours is visible to this tile'] : []), r.briefBy].filter(Boolean),
     // (where xbind marked xbin's standing lines at the brief's end, the box is what is above them and the lines one
     // element under it, D270: only that text is measured against the row, and rowSeen counts the lines once it is whole)
     textLabel: 'What it will be told', text: r.standing ? r.briefText : r.brief, empty: '(nothing: it starts without a message)', byXbin: s.briefBy === 'xbin',

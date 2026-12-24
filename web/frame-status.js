@@ -98,7 +98,7 @@ export { aboutHome } from '/vendor/frame-home.js';
 function encChip(f, cur) {
   const w = encryptionWords(cur.home);
   if (!w.text) return nothing;
-  return html`<a class=${'home-enc' + (w.tone ? ' ' + w.tone : '')} data-encryption=${cur.home.encryption} href=${ENC_DOCS} target="_blank" rel="noopener" title=${w.title}
+  return html`<a class=${'home-enc' + (w.tone ? ' ' + w.tone : '')} data-encryption=${cur.home.encryption} href=${ENC_DOCS} target="_blank" rel="noopener" title=${w.tip}
       aria-label=${'home: ' + w.text}><bx-icon name=${w.icon}></bx-icon>${folded(f) ? nothing : html`<span class="lbl">${w.text}</span>`}</a>`;
 }
 const ENC_DOCS = '/docs/isolation.md#your-home-and-what-the-host-sees';

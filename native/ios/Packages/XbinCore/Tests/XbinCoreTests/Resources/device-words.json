@@ -5,9 +5,9 @@
   "page": "https://auth.openai.com/codex/device",
   "ttl": 900
  },
- "where": "Codex signs in in your home on this workspace: your sessions on your own tiles and on the tiles you trust share the login, and xbind keeps no copy.",
+ "where": "Kept in your home here, for your tiles and those you trust",
  "starting": "Starting Codex's sign-in…",
- "waiting": "Open the sign-in page, sign in, and enter the code there. This card finishes by itself.",
+ "waiting": "Sign in on that page and enter the code there",
  "open": "Open sign-in page",
  "copyLink": "Copy link",
  "copyCode": "Copy code",
@@ -39,8 +39,8 @@
    "words": "The code works for 15 minutes."
   }
  ],
- "notRecognised": "xbin doesn't recognise this address: it isn't the provider's own sign-in page (auth.openai.com/codex/device). Don't open it or enter the code there.",
- "done": "Signed in to Codex. The login is in your home: your sessions on your own tiles and on the tiles you trust use it.",
+ "notRecognised": "Not the provider's own sign-in page (auth.openai.com/codex/device). Don't open it or enter the code there.",
+ "done": "Signed in to Codex.",
  "failed": [
   {
    "why": "the code expired before the sign-in finished",
@@ -147,7 +147,7 @@
     "wins": true
    },
    "text": "ChatGPT, signed in in your home",
-   "title": "Codex's own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it. It comes before a saved sign-in there."
+   "title": "Codex's own login, in your home here: for your own tiles and those you trust. It comes before a saved sign-in."
   },
   {
    "own": {
@@ -155,7 +155,7 @@
     "wins": false
    },
    "text": "ChatGPT, signed in in your home",
-   "title": "Codex's own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it."
+   "title": "Codex's own login, in your home here: for your own tiles and those you trust."
   },
   {
    "own": {
@@ -163,8 +163,8 @@
     "wins": false
    },
    "text": "Signed in in your home",
-   "title": "Codex's own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it."
+   "title": "Codex's own login, in your home here: for your own tiles and those you trust."
   }
  ],
- "accessTokenWho": "An at-… token is a ChatGPT workspace access token, for ChatGPT Business and Enterprise: a member makes one on the workspace admin console's Access tokens page, once the workspace's owner allows them; it lasts as long as the owner's policy says. A Plus or Pro account signs in with ChatGPT instead."
+ "accessTokenWho": "An at-… token is for ChatGPT Business and Enterprise"
 }

@@ -43,11 +43,11 @@ const API = `${URL}/api/xbin/agent/signins`;
 const CODE = 'harness-code#harness-state'; // what fakebin's claude signs in with
 const TOKEN_MARK = 'sk-ant-oat01-harness';
 const BRIEF = 'Goal: export the crawl as CSV.\nDone when: the export test passes.';
-const ROW_HOLD = "Claude Code isn't signed in here — Review… to sign in";
-const SHEET_OUT = "Claude Code would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.";
-const START_OUT = 'Start signed out — it will wait for you to sign in';
-const SHEET_WITHOUT = "Without your sign-in Claude Code would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do."; // (SIGNED_OUT.without)
-const FACT = 'This session runs on your Claude Code sign-in.', RISK = 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.'; // (offerWords)
+const ROW_HOLD = "Claude Code isn't signed in here: Review… to sign in";
+const SHEET_OUT = 'Claude Code would start signed out: its brief waits until you sign in';
+const START_OUT = 'Start signed out';
+const SHEET_WITHOUT = 'Without your sign-in Claude Code starts signed out: its brief waits'; // (SIGNED_OUT.without)
+const FACT = 'This session runs on your Claude Code sign-in.', RISK = 'Your workspace agent directs it and reads what it prints: that could expose your sign-in.'; // (offerWords)
 const HARNESSES = [{ id: 'claude', name: 'Claude Code', defaultMode: 'auto', modelsKnown: false, net: 'none',
   modes: [{ id: 'default', name: 'Default', asks: true }, { id: 'auto', name: 'Auto', asks: false }], models: [{ id: '' }, { id: 'sonnet', from: 'connector' }] }];
 const NOW = Date.now();
@@ -115,7 +115,7 @@ async function agentSigninRows(browser) {
       && !(await page.$eval(`${SHEET} button[data-deny]`, (b) => b.classList.contains('primary'))),
       `${L} the sheet says it would start signed out, above its buttons; "${START_OUT}" is the secondary, Deny quiet (${JSON.stringify(a)})`);
     const cardButtons = await page.$$eval(`${CARD} button`, (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
-    check(cardButtons.includes('Sign in') && /Needs your Claude Code sign-in/.test(await text(`${SHEET} [data-row="signin"]`)), `${L} …and the sign-in card is right there (${cardButtons.join(' | ')})`);
+    check(cardButtons.includes('Sign in') && /Starts signed out without your Claude Code sign-in/.test(await text(`${SHEET} [data-row="signin"]`)), `${L} …and the sign-in card is right there (${cardButtons.join(' | ')})`);
     await shot(page, `signin-sheet-signed-out-card${tag}`, { fullPage: false });
     // signed in through the card: xbind's guided sign-in — the link, the code — saved, and named at once as what the session runs on
     await page.click(`${CARD} button.start`);
@@ -216,7 +216,7 @@ async function agentSigninRows(browser) {
     const names = await page.$$eval(`${TRAY} [data-bar-signin] bx-agent-signin[view="name"]`, (els) => els.map((e) => [e.getAttribute('sid'), e.shadowRoot.textContent.trim()]));
     const first = await page.$eval(`${TRAY} [data-bar]`, (b) => { const w = b.querySelector('[data-bar-signin]'), a = b.querySelector('[data-bar-allow]'); return (w.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; });
     check(/^YOUR SIGN-IN/.test(w6) && w6.includes('6 of these run on your sign-in') && JSON.stringify(names) === JSON.stringify([[sid, saved[0].name]])
-      && w6.includes('Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.') && first,
+      && w6.includes('Your workspace agent directs them and reads what they print: that could expose your sign-in.') && first,
       `${L} the bar's warning, before its Allow: YOUR SIGN-IN, the count, the sign-in's name once, the risk (${w6} / ${JSON.stringify(names)})`);
     check(!w6.includes('·') && (await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)), `${L} no "·" in the bar, no horizontal scroll`);
     await armed(['bx-agent-dock', 'bx-agent-needs', 'button[data-bar-allow]']);

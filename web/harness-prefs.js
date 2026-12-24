@@ -33,7 +33,7 @@ import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
 import { harnessCssText } from '/vendor/harness-css.js';
-import { personRows, signinChip, modeChoice, neverWords, OFF_WORDS } from '/vendor/harness-words.js';
+import { personRows, signinChip, modeChoice, neverWords, NEVER_TIP, OFF_WORDS } from '/vendor/harness-words.js';
 import { signinsApi, kindWords, dayWords, expiryWords, whyNot, nextStep } from '/vendor/agent-signins.js';
 import { emailRow, usageKeyOf } from '/vendor/agent-usage.js'; // <bx-agent-usage>: each sign-in's plan, account and usage (D360)
 import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
@@ -42,6 +42,7 @@ import { ownWords, signOutOwn } from '/vendor/agent-signin-own.js';
 import { SUB, subPrefsOf, subRows } from '/vendor/subagent-words.js';
 import { WORKFLOWS, workflowsOn, workflowsPatch } from '/vendor/workflow-words.js';
 import { KEEP, keepOn, keepPatch, wsKeep } from '/vendor/keep-requests.js';
+import { tipCss } from '/vendor/agent-tip.js'; // data-tip (D414)
 import '/vendor/bx-agent-jobs.js'; // every tile's scheduled jobs of yours, under the coding agents (D346)
 
 const API = '/api/xbin';
@@ -59,7 +60,7 @@ export class BxHarnessPrefs extends LitElement {
     _keepAsk: { state: true }, // keeping was just switched off: offer to delete what is kept
   };
 
-  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText), css`
+  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText), tipCss, css`
     .bxs-table.subs.dim tbody { opacity: 0.6; }
     .bxs-table.subs > tbody > tr > th { border-bottom: 0; border-top: 1px solid var(--bx-border, #33353F); padding: 6px 16px 6px 0; white-space: normal; }
     .bxs-table.subs > tbody > tr:first-child > th { border-top: 0; }
@@ -92,7 +93,7 @@ export class BxHarnessPrefs extends LitElement {
     const run = ++this._run, wrote = this._writes;
     const [pv, pf, sg, pol, llm] = await Promise.all([get('/agent/providers'), get('/agent/prefs'), get('/agent/signins'), get('/agents/policy'), get('/llm')]);
     if (run !== this._run) return;
-    if (!pv.ok) { this._err = pv.status ? `The coding agents could not be read (${pv.status}).` : 'xbind could not be reached. Check the connection and try again.'; return; }
+    if (!pv.ok) { this._err = pv.status ? `The coding agents could not be read (${pv.status}).` : 'xbind could not be reached. Try again.'; return; }
     this._err = '';
     this._provs = Array.isArray(pv.body) ? pv.body : [];
     if (wrote === this._writes) this._prefs = pf.ok ? pf.body : null; // null: this session keeps none (view-as, a preview); a write since answered newer
@@ -113,7 +114,7 @@ export class BxHarnessPrefs extends LitElement {
       announcePrefs(b);
       return true;
     } catch {
-      this._msg = { id, tone: 'bad', text: 'xbind could not be reached. Check the connection and try again.' };
+      this._msg = { id, tone: 'bad', text: 'xbind could not be reached. Try again.' };
       return false;
     } finally { this._busy = ''; }
   }
@@ -122,7 +123,7 @@ export class BxHarnessPrefs extends LitElement {
     const wasDefault = r.isDefault;
     const ok = await this._put(`hide:${r.id}`, { harnesses: { [r.id]: { hidden: shown ? null : true } } }, r.id);
     if (ok && !shown && wasDefault && !(this._prefs && this._prefs.harness)) {
-      this._msg = { id: r.id, tone: 'info', text: `${r.name} was your default: you have none now. Pick one in the Default column, or the launchers start with what you last picked.` };
+      this._msg = { id: r.id, tone: 'info', text: `${r.name} was your default: pick another` };
     }
   }
 
@@ -147,17 +148,17 @@ export class BxHarnessPrefs extends LitElement {
     if (!this._sig) return html`<p class="bxs-note">Your saved sign-ins could not be read here.</p>`;
     const not = whyNot(this._sig);
     if (!this._sig.available) return html`<p class="bxs-note" data-signins-why>${not}</p>`;
-    if (r.row.connectorOnly) return html`<p class="bxs-note" data-signins-none>${r.name} has no sign-in: it runs on the workspace's language models, metered to you.${r.row.unavailable ? html` Not available now: ${r.row.unavailable}` : ''}</p>`; // xbin Agent (D342)
-    if (!h) return html`<p class="bxs-note" data-signins-none>xbind keeps no sign-in for ${r.name}: it signs in on each tile${r.row.login ? html`, with <code>${r.row.login}</code> in a terminal there` : ''}.</p>
+    if (r.row.connectorOnly) return html`<p class="bxs-note" data-signins-none>Runs on the workspace's models, metered to you${r.row.unavailable ? html`. Not available now: ${r.row.unavailable}` : ''}</p>`; // xbin Agent (D342)
+    if (!h) return html`<p class="bxs-note" data-signins-none>Signs in on each tile${r.row.login ? html`: <code>${r.row.login}</code> in a terminal there` : ''}</p>
       <bx-agent-usage face="row" data-home-usage label="Your own login in your home" key=${`home:${r.id}`}></bx-agent-usage>`;
     const sm = this._sm, busy = !!this._busy, now = Date.now(), list = h.signins || [];
     const adding = sm.adding === r.id;
     const own = h.ownLogin, ow = own ? ownWords(own, r.name) : null;
     // the CLI's own login in the person's home (Codex's ChatGPT one): named, and signed out by the CLI's own logout in a session of theirs
-    const ownRow = own ? html`<p class="bxs-note" data-own-login><b>${ow.text}</b> <span>${ow.title}</span>
-      ${own.logout && own.tile ? html`<button class="quiet" data-own-logout ?disabled=${busy} title=${`runs ${own.logout} in a session of yours on ${own.tile}`}
+    const ownRow = own ? html`<p class="bxs-note" data-own-login><b data-tip=${ow.tip}>${ow.text}</b>
+      ${own.logout && own.tile ? html`<button class="quiet" data-own-logout ?disabled=${busy} data-tip=${`Runs ${own.logout} in a session of yours on ${own.tile}`}
         @click=${() => this._sigAct(`logout:${r.id}`, () => signOutOwn(own.tile, own.logout), r.id)}>Sign out</button>`
-        : own.logout ? html`<span>Sign out with <code>${own.logout}</code> in a terminal on one of your tiles.</span>` : nothing}</p>
+        : own.logout ? html`<span>Sign out: <code>${own.logout}</code> in a terminal on a tile of yours</span>` : nothing}</p>
       <bx-agent-usage face="row" data-home-usage key=${`home:${r.id}`}></bx-agent-usage>` : nothing; // its account, plan and meters (D360)
     return html`${not ? html`<p class="bxs-note">${not}</p>` : nothing}${ownRow}
       ${list.length ? html`<div class="scroll-x"><table class="bxs-table sg" aria-label=${`Your saved ${r.name} sign-ins`}>
@@ -172,17 +173,17 @@ export class BxHarnessPrefs extends LitElement {
           }
           if (sm.removing === s.id) {
             return html`<tr data-signin=${s.id}><td colspan="7"><div class="banner bad" role="alert"><bx-icon name="warning"></bx-icon>
-              <span>Remove <b>${s.name}</b>? Coding agents running on it are ended. The ${kindWords(s.kind)} itself stays valid at ${r.name}'s provider until it expires or you revoke it there.</span>
+              <span>Remove <b>${s.name}</b>? Coding agents running on it are ended. The ${kindWords(s.kind)} stays valid at ${r.name}'s provider.</span>
               <button class="danger" data-remove-yes ?disabled=${busy} @click=${() => this._sigAct(`rm:${s.id}`, () => this.api.remove(s.id), r.id)}>Remove</button>
               <button @click=${() => { this._sm = {}; }}>Cancel</button></div></td></tr>`;
           }
           return html`<tr data-signin=${s.id}>
             <th scope="row">${s.name}${s.default ? html` <span class="bxs-chip ok">Default</span>` : nothing}</th>
             <td>${kindWords(s.kind)}</td><td><bx-agent-usage face="row" key=${`saved:${s.id}`} kind=${s.kind}></bx-agent-usage></td><td>${dayWords(s.createdAt, now)}</td><td>${s.lastUsedAt ? dayWords(s.lastUsedAt, now) : 'not yet'}</td>
-            <td>${bad ? html`<span class="sw bad" title=${s.refused || nothing}><bx-icon name="warning"></bx-icon><span>${bad}</span></span>` : html`<span class="muted">usable</span>`}</td>
+            <td>${bad ? html`<span class="sw bad" data-tip=${s.refused || nothing}><bx-icon name="warning"></bx-icon><span>${bad}</span></span>` : html`<span class="muted">usable</span>`}</td>
             <td class="act">${s.default || not ? nothing : html`<button data-make-default ?disabled=${busy} @click=${() => this._sigAct(`def:${s.id}`, () => this.api.makeDefault(s.id), r.id)}>Make default</button>`}<button data-rename ?disabled=${busy}
               @click=${() => { this._sm = { renaming: s.id }; this.updateComplete.then(() => this.renderRoot.querySelector('input.rename')?.select()); }}>Rename</button><button data-remove ?disabled=${busy} @click=${() => { this._sm = { removing: s.id }; }}>Remove</button></td></tr>`;
-        })}</tbody></table></div>` : html`<p class="bxs-note" data-signins-none>None saved. ${h.guided ? `Sign in once and xbind uses it for your ${r.name} sessions.` : `${r.name} takes a pasted key (${(h.keys || []).map((k) => k.label).join(', or ')}).`}</p>`}
+        })}</tbody></table></div>` : html`<p class="bxs-note" data-signins-none>None saved${h.guided ? '' : `. Takes ${(h.keys || []).map((k) => k.label).join(', or ')}.`}</p>`}
       ${own ? nothing : html`<bx-agent-usage face="row" data-home-usage label="Your own login in your home" key=${`home:${r.id}`}></bx-agent-usage>`}
       ${adding ? html`<bx-agent-signin class="adding" harness=${r.id} provider=${r.name} data-add
           @bx-signin-done=${(e) => { e.stopPropagation(); this._sigAct('added', async () => {}, r.id); }}></bx-agent-signin>
@@ -200,30 +201,27 @@ export class BxHarnessPrefs extends LitElement {
     const ro = !this._prefs || !!this._busy;
     const id = (k) => `hp-${r.id}-${k}`;
     return html`<div class="bxs-rows dflt">
-      ${(r.row.modes || []).length ? html`<div class="bxs-row" data-default="mode">
+      ${(r.row.modes || []).length ? html`<div class="bxs-row" data-default="mode" data-tip=${m.never.length ? NEVER_TIP : nothing}>
         <div class="bxs-label"><span class="bxs-name" id=${id('mode')}>Mode</span>
-          <span class="bxs-about">${m.never.length ? neverWords(m.never, r.name) : 'The mode a new session starts in. You can change it in the session.'}</span></div>
+          ${m.never.length ? html`<span class="bxs-about">${neverWords(m.never)}</span>` : nothing}</div>
         <div class="bxs-ctl"><select class="bxs-field" data-mode aria-labelledby=${id('mode')} ?disabled=${ro}
           @change=${(e) => this._put(`mode:${r.id}`, { harnesses: { [r.id]: { mode: e.target.value || null } } }, r.id)}>
           ${m.options.map((o) => html`<option value=${o.value} ?selected=${o.value === m.value}>${o.name}</option>`)}</select></div></div>` : nothing}
-      <div class="bxs-row" data-default="model">
-        <div class="bxs-label"><span class="bxs-name" id=${id('model')}>Model</span>
-          <span class="bxs-about">The model option's value, as ${r.name} names it. Empty: the agent's own default.</span></div>
+      <div class="bxs-row" data-default="model" data-tip=${`As ${r.name} names it.`}>
+        <div class="bxs-label"><span class="bxs-name" id=${id('model')}>Model</span></div>
         <div class="bxs-ctl"><input class="bxs-field mono" data-model aria-labelledby=${id('model')} placeholder="The agent's own default" .value=${saved.model || ''} ?disabled=${ro} spellcheck="false"
             @change=${(e) => this._put(`model:${r.id}`, { harnesses: { [r.id]: { model: e.target.value.trim() || null } } }, r.id)}>
           ${saved.model ? html`<button class="quiet" data-clear="model" ?disabled=${ro} @click=${() => this._put(`model:${r.id}`, { harnesses: { [r.id]: { model: null } } }, r.id)}>Clear</button>` : nothing}</div></div>
-      ${cred ? html`<div class="bxs-row" data-default="credentials">
-        <div class="bxs-label"><span class="bxs-name" id=${id('cred')}>Runs on</span>
-          <span class="bxs-about">Whose model calls serve it, where both your sign-in and the workspace's LLM connector can.</span></div>
+      ${cred ? html`<div class="bxs-row" data-default="credentials" data-tip="Whose model calls serve it, where your sign-in and the workspace's models both can.">
+        <div class="bxs-label"><span class="bxs-name" id=${id('cred')}>Runs on</span></div>
         <div class="bxs-ctl"><select class="bxs-field" data-credentials aria-labelledby=${id('cred')} ?disabled=${ro}
           @change=${(e) => this._put(`cred:${r.id}`, { harnesses: { [r.id]: { credentials: e.target.value || null } } }, r.id)}>
           ${cred.options.map((o) => html`<option value=${o.value} ?selected=${o.value === cred.value}>${o.name}</option>`)}</select></div></div>` : nothing}
-      <div class="bxs-row bxs-start" data-default="options">
-        <div class="bxs-label"><span class="bxs-name">Other settings</span>
-          <span class="bxs-about">A setting you change in a session of ${r.name} (effort, reasoning…) is kept here for the next one.</span></div>
+      <div class="bxs-row bxs-start" data-default="options" data-tip="Those you changed in a session (effort, reasoning), kept for the next one.">
+        <div class="bxs-label"><span class="bxs-name">Other settings</span></div>
         <div class="bxs-ctl col">${opts.length ? opts.map(([k, val]) => html`<span class="st-cell" data-option=${k}><span class="mono">${k}</span><span class="bxs-chip">${val}</span>
             <button class="quiet" data-clear=${`option:${k}`} ?disabled=${ro} @click=${() => this._put(`opt:${r.id}`, { harnesses: { [r.id]: { options: { [k]: null } } } }, r.id)}>Clear</button></span>`)
-          : html`<span class="bxs-note">None kept: each starts at the agent's own default.</span>`}</div></div>
+          : html`<span class="bxs-note">None kept</span>`}</div></div>
     </div>`;
   }
 
@@ -243,14 +241,14 @@ export class BxHarnessPrefs extends LitElement {
         <th scope="row">${r.name}${r.hidden && !r.off ? html`<span class="bxs-chip nm-chip">Hidden from you</span>` : nothing}</th>
         ${withVer ? html`<td class="ver c-in ${r.version ? '' : 'none'}" data-label="Version">${r.version || 'unknown'}</td>` : nothing}
         ${r.off ? html`<td class="c-wide off-why" colspan=${withVer ? 3 : 3}><span class="muted" data-off>${OFF_WORDS}</span></td><td class="c-x"></td>` : html`
-        <td class="c-wide" data-label="Sign-in"><span class="bxs-chip ${chip.tone} ${chip.needs ? 'bx-needs-you' : ''}" data-signin-chip title=${chip.title || nothing}>${chip.tone === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : chip.tone === 'warn' ? html`<bx-icon name="warning"></bx-icon>` : nothing}${chip.text}</span><bx-agent-usage face="chip" key=${usageKeyOf(this._sig, r.id)}></bx-agent-usage></td>
+        <td class="c-wide" data-label="Sign-in"><span class="bxs-chip ${chip.tone} ${chip.needs ? 'bx-needs-you' : ''}" data-signin-chip data-tip=${chip.tip || nothing}>${chip.tone === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : chip.tone === 'warn' ? html`<bx-icon name="warning"></bx-icon>` : nothing}${chip.text}</span><bx-agent-usage face="chip" key=${usageKeyOf(this._sig, r.id)}></bx-agent-usage></td>
         <td class="c-dflt c-wide" data-label="Default"><input type="radio" name="hp-default" data-default-radio .checked=${r.isDefault} ?disabled=${ro || r.hidden}
-          aria-label=${`Start ${r.name} by default`} title=${r.hidden ? `Show ${r.name} to make it your default` : r.isDefault && !r.picked ? `New sessions start ${r.name}: xbin's default while you have picked none` : `New sessions start ${r.name} unless you pick another`}
+          aria-label=${`Start ${r.name} by default`} data-tip=${r.hidden ? `Show ${r.name} first` : r.isDefault && !r.picked ? 'xbin’s default, while you have picked none' : `New sessions start ${r.name}`}
           @change=${() => this._put(`dflt:${r.id}`, { harness: r.id }, r.id)}></td>
         <td class="c-mine c-wide" data-label="Shown to me"><label class="bxs-switch"><input type="checkbox" role="switch" data-mine .checked=${!r.hidden} ?disabled=${ro}
           aria-label=${`Offer ${r.name} to me`} @change=${(e) => this._hide(r, e.target.checked)}><span class="bxs-track"></span></label></td>
         <td class="c-x"><button class="quiet x" aria-expanded=${open ? 'true' : 'false'} aria-controls=${`hp-more-${r.id}`} aria-label=${`${open ? 'Hide' : 'Show'} how ${r.name} starts, and its sign-ins`}
-          title="Defaults and saved sign-ins" @click=${() => { const s = new Set(this._open); if (open) s.delete(r.id); else s.add(r.id); this._open = s; }}><bx-icon name="chevron-down"></bx-icon></button></td>`}
+          data-tip="Defaults and saved sign-ins" @click=${() => { const s = new Set(this._open); if (open) s.delete(r.id); else s.add(r.id); this._open = s; }}><bx-icon name="chevron-down"></bx-icon></button></td>`}
       </tr>
       ${msg ? html`<tr class="note"><td colspan=${span}><div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div></td></tr>` : nothing}
       ${open && !r.off ? html`<tr class="more"><td colspan=${span}>${this._details(r)}</td></tr>` : nothing}
@@ -265,13 +263,12 @@ export class BxHarnessPrefs extends LitElement {
     const withVer = rows.some((r) => r.version && !r.row.hostProgram), span = withVer ? 6 : 5;
     const top = this._msg && !this._msg.id ? this._msg : null;
     return html`<div class="bxs-rows"><div class="bxs-block" data-setting="harness-prefs">
-      ${this._prefs === null ? html`<div class="banner info" role="status"><bx-icon name="info"></bx-icon><span>Your coding agents are set in your own session only: not while you view the workspace as someone else.</span></div>` : nothing}
+      ${this._prefs === null ? html`<div class="banner info" role="status"><bx-icon name="info"></bx-icon><span>In your own session only, not while you view as someone else</span></div>` : nothing}
       ${top ? html`<div class="banner ${top.tone}" role="status"><bx-icon name=${ICON[top.tone] || 'info'}></bx-icon><span>${top.text}</span></div>` : nothing}
       ${rows.length ? html`<table class="bxs-table ht p" aria-label="Your coding agents">
-        <thead><tr><th>Coding agent</th>${withVer ? html`<th>Version</th>` : nothing}<th>Sign-in</th><th class="c-dflt">Default</th><th class="c-mine">Shown to me</th><th class="c-x"><span class="vh">Details</span></th></tr></thead>
+        <thead><tr><th>Coding agent</th>${withVer ? html`<th>Version</th>` : nothing}<th>Sign-in</th><th class="c-dflt">Default</th><th class="c-mine"><span class="tipped" data-tip="Hidden, your launchers fold it under Hidden by you. It can still be started, and running sessions go on.">Shown to me</span></th><th class="c-x"><span class="vh">Details</span></th></tr></thead>
         ${rows.map((r) => this._row(r, withVer, span))}
       </table>` : html`<p class="bxs-note">This workspace runs no coding agent.</p>`}
-      <p class="bxs-note">Hidden from you: your launchers leave it out, under Hidden by you. Starting it still works, and a session already running on it goes on.</p>
       ${rows.length && this._prefs !== null ? emailRow() : nothing}
     </div>${rows.length ? html`${this._workflows(rows)}${this._subagents(rows)}` : nothing}${this._keep()}${this._prefs === null ? nothing : html`<div class="bxs-block" data-setting="agent-jobs"><bx-agent-jobs all></bx-agent-jobs></div>`}</div>`;
   }
@@ -283,8 +280,8 @@ export class BxHarnessPrefs extends LitElement {
     const on = workflowsOn(this._prefs), ro = !this._prefs || !!this._busy, msg = this._msg && this._msg.id === 'workflows' ? this._msg : null;
     const set = (v) => { const p = workflowsPatch(this._prefs, v); if (p) this._put('workflows', p, 'workflows'); };
     return html`<div class="bxs-block" data-setting="workflows">
-      <div class="bxs-row">
-        <div class="bxs-label"><span class="bxs-name" id="hp-wf">${WORKFLOWS.name}</span><span class="bxs-about" data-wf-about>${WORKFLOWS.about}${on ? nothing : html` ${WORKFLOWS.off}`}</span></div>
+      <div class="bxs-row" data-tip=${WORKFLOWS.tip} data-tip-doc="/docs/harnesses.md#workflows">
+        <div class="bxs-label"><span class="bxs-name" id="hp-wf">${WORKFLOWS.name}</span><span class="bxs-about" data-wf-about>${WORKFLOWS.about}</span></div>
         <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-workflows aria-labelledby="hp-wf" .checked=${live(on) /* (a write xbind refused: back where it was) */} ?disabled=${ro}
           @change=${(e) => set(e.target.checked)}><span class="bxs-track"></span></label></div></div>
       ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
@@ -299,8 +296,8 @@ export class BxHarnessPrefs extends LitElement {
     const msg = this._msg && this._msg.id === 'subagents' ? this._msg : null;
     const put = (key, sub) => this._put(key, { subagents: sub }, 'subagents');
     return html`<div class="bxs-block" data-setting="subagents">
-      <div class="bxs-row">
-        <div class="bxs-label"><span class="bxs-name" id="hp-sub">${SUB.name}</span><span class="bxs-about" data-sub-about>${off ? SUB.off : SUB.about}</span></div>
+      <div class="bxs-row" data-tip=${SUB.tip} data-tip-doc="/docs/harnesses.md#sub-agents">
+        <div class="bxs-label"><span class="bxs-name" id="hp-sub">${SUB.name}</span>${off ? html`<span class="bxs-about" data-sub-about>${SUB.off}</span>` : nothing}</div>
         <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-sub-on aria-labelledby="hp-sub" .checked=${sp.on && !off} ?disabled=${ro || off}
           @change=${(e) => put('sub:on', { on: e.target.checked })}><span class="bxs-track"></span></label></div></div>
       ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
@@ -333,10 +330,10 @@ export class BxHarnessPrefs extends LitElement {
     try {
       const r = await fetch(`${API}/agent/requests`, { method: 'DELETE', credentials: 'same-origin' });
       const b = r.ok ? null : await r.json().catch(() => null);
-      this._msg = r.ok ? { id: 'keep', tone: 'ok', text: KEEP.deleted } : { id: 'keep', tone: 'bad', text: (b && b.error) || `They couldn't be deleted (${r.status}).` };
+      this._msg = r.ok ? { id: 'keep', tone: 'ok', text: KEEP.deleted } : { id: 'keep', tone: 'bad', text: (b && b.error) || `They couldn't be deleted (${r.status})` };
       if (r.ok) this._keepAsk = false;
     } catch {
-      this._msg = { id: 'keep', tone: 'bad', text: 'xbind could not be reached. Check the connection and try again.' };
+      this._msg = { id: 'keep', tone: 'bad', text: 'xbind could not be reached. Try again.' };
     } finally { this._busy = ''; }
   }
 
@@ -345,8 +342,8 @@ export class BxHarnessPrefs extends LitElement {
     const ws = wsKeep(this._llm), off = ws === false, on = keepOn(this._prefs), ro = !this._prefs || !!this._busy;
     const msg = this._msg && this._msg.id === 'keep' ? this._msg : null;
     return html`<div class="bxs-block" data-setting="keep-requests">
-      <div class="bxs-row">
-        <div class="bxs-label"><span class="bxs-name" id="hp-keep">${KEEP.name}</span><span class="bxs-about" data-keep-about>${off ? KEEP.offWorkspace : KEEP.about}</span></div>
+      <div class="bxs-row" data-tip=${KEEP.tip} data-tip-doc="/docs/llm.md#what-is-kept-of-an-agent-sessions-calls">
+        <div class="bxs-label"><span class="bxs-name" id="hp-keep">${KEEP.name}</span>${off ? html`<span class="bxs-about" data-keep-about>${KEEP.offWorkspace}</span>` : nothing}</div>
         <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-keep aria-labelledby="hp-keep" .checked=${on && !off} ?disabled=${ro || off}
           @change=${(e) => this._keepSet(e.target.checked)}><span class="bxs-track"></span></label></div></div>
       ${this._keepAsk && !on ? html`<div class="why info" role="status" data-keep-ask><bx-icon name="info"></bx-icon><span>${KEEP.offSaid} ${KEEP.ask}</span>

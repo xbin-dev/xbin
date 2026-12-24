@@ -49,11 +49,11 @@ import Testing
 
     @Test func words() {
         let k = v["KEEP"], w = v["KEEP_WS"]
-        #expect(KeepRequests.name == k?["name"]?.stringValue && KeepRequests.about == k?["about"]?.stringValue)
+        #expect(KeepRequests.name == k?["name"]?.stringValue && KeepRequests.about == k?["tip"]?.stringValue)
         #expect(KeepRequests.offWorkspace == k?["offWorkspace"]?.stringValue && KeepRequests.ask == k?["ask"]?.stringValue)
         #expect(KeepRequests.deleteWord == k?["deleteWord"]?.stringValue && KeepRequests.leaveWord == k?["leaveWord"]?.stringValue)
         #expect(KeepRequests.deleted == k?["deleted"]?.stringValue && KeepRequests.offSaid == k?["offSaid"]?.stringValue)
-        #expect(KeepRequests.wsName == w?["name"]?.stringValue && KeepRequests.wsAbout == w?["about"]?.stringValue)
+        #expect(KeepRequests.wsName == w?["name"]?.stringValue && KeepRequests.wsAbout == w?["tip"]?.stringValue)
         #expect(KeepRequests.wsLabel == w?["label"]?.stringValue && KeepRequests.wsHost == w?["host"]?.stringValue)
     }
 

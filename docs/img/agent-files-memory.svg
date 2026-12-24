@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="190" viewBox="0 0 760 190" role="img" aria-label="What a conversation keeps: its files with their versions, its memory, and the sandbox it may use">
+  <title>What a conversation keeps: its files with their versions, its memory, and the sandbox it may use</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="dash" x="0.5" y="0.5" width="758" height="188" rx="2"/>
+  <text class="b" x="14" y="24">One conversation</text>
+  <rect class="sel" x="14.5" y="40.5" width="232" height="132" rx="2"/>
+  <text class="b" x="26" y="62">Files</text>
+  <text x="26" y="84">report.html</text>
+  <text class="m end" x="234" y="84">v3</text>
+  <text x="26" y="106">orders.csv</text>
+  <text class="m end" x="234" y="106">v1</text>
+  <text class="m" x="26" y="140">Each save is a version:</text>
+  <text class="m" x="26" y="158">an earlier one can be opened.</text>
+  <rect class="box" x="262.5" y="40.5" width="232" height="132" rx="2"/>
+  <text class="b" x="274" y="62">Memory</text>
+  <text x="274" y="84">goal</text>
+  <text class="m end" x="482" y="84">ship by Friday</text>
+  <text x="274" y="106">style</text>
+  <text class="m end" x="482" y="106">short answers</text>
+  <text class="m" x="274" y="140">Notes it sends its model each</text>
+  <text class="m" x="274" y="158">time, also once summarised.</text>
+  <rect class="box" x="510.5" y="40.5" width="234" height="132" rx="2"/>
+  <text class="b" x="522" y="62">Sandbox</text>
+  <text x="522" y="84">/work</text>
+  <text class="m end" x="732" y="84">a coding class’s</text>
+  <text class="m" x="522" y="140">Its files are its own: one is</text>
+  <text class="m" x="522" y="158">copied to Files to be kept.</text>
+</svg>

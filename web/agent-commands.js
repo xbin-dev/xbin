@@ -68,8 +68,8 @@ export async function runXbin(a, d) {
     // its tab once the new one is there (`replace`), and says it took it by preventDefault. The new tab is the answer.
     const ev = new CustomEvent('bx-new-agent', { detail: { provider: a.provider || a._provider || a._tx.meta?.provider || '', replace: true }, bubbles: true, cancelable: true });
     a.dispatchEvent(ev);
-    if (ev.defaultPrevented) d.say(`Starting a new ${name} session; this one is ended and kept in History.`, 'ok');
-    else d.say('A new session can’t be started from here: start one with + in the window.', 'bad');
+    if (ev.defaultPrevented) d.say(`New ${name} session; this one is in History`, 'ok');
+    else d.say('Not from here: start one with + in the window', 'bad');
     return;
   }
   if (d.name === 'stop') { d.say(SAY.stopping); await stop(a); return; }

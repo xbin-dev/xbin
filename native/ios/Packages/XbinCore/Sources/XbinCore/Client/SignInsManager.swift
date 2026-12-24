@@ -123,11 +123,11 @@ public struct SignInsList: Sendable, Equatable {
     public var whyNot: String {
         if !available { return why.isEmpty ? "This workspace keeps no saved sign-ins." : why }
         if !policyEnabled {
-            return policyLocked ? "Saving sign-ins is switched off for this workspace by its host."
-                : "Saving sign-ins is switched off for this workspace — a workspace admin can switch it on."
+            return policyLocked ? "Your host switched saving sign-ins off"
+                : "Saving sign-ins is off here: a workspace admin can switch it on"
         }
-        if vault == "sealed" { return "The workspace vault is sealed: saved sign-ins can be used and changed again once an admin unseals it." }
-        if vault == "locked" { return "The workspace vault is not set up yet, and a sign-in is never kept unsealed — an admin sets the vault up first." }
+        if vault == "sealed" { return "The workspace vault is sealed: an admin has to unseal it first" }
+        if vault == "locked" { return "No workspace vault yet: an admin has to set it up" }
         return ""
     }
 
@@ -231,12 +231,12 @@ public enum SignInWords {
     public static let codeWaiting = "Waiting for the CLI to ask for the code…"
     public static let finish = "Finish"
     public static let checking = "Checking the code…"
-    public static let waiting = "Open the sign-in page and sign in there, then paste the code it shows and press Finish."
-    public static let notWhole = "That is not the whole code: copy it again from the sign-in page."
+    public static let waiting = "Sign in on that page, then paste the code it shows"
+    public static let notWhole = "That isn’t the whole code: copy it again"
     public static let pasteFirst = "Paste the key or token first."
     public static let tryAgain = "Try again"
     public static let renamePrompt = "The sign-in's name"
-    public static let unreachable = "xbind could not be reached — check the connection and try again."
+    public static let unreachable = "xbind could not be reached. Try again."
 
     public static func starting(_ name: String) -> String { "Starting \(name)'s sign-in…" }
     public static func saved(_ name: String) -> String { "Saved as \(name)." }
@@ -258,7 +258,7 @@ public enum SignInWords {
     public static func expiry(_ sg: SavedSignIn, now: Date = Date()) -> String {
         guard let e = sg.expiresAt else { return "" }
         let left = e.timeIntervalSince(now)
-        if left <= 0 { return "expired — sign in again" }
+        if left <= 0 { return "expired: sign in again" }
         let days = Int((left / 86_400).rounded(.up))
         if days > 30 { return "" }
         return days == 1 ? "expires tomorrow" : "expires in \(days) days"
@@ -288,9 +288,9 @@ public enum SignInWords {
 
     /// A coding agent with none saved (the web's words).
     public static func none(_ h: SignInsList.Harness) -> String {
-        if h.guided { return "None saved. Sign in once and xbind uses it for your \(h.name) sessions." }
+        if h.guided { return "None saved" }
         let keys = h.keys.map(\.label).joined(separator: ", or ")
-        return "None saved. \(h.name) takes a pasted key (\(keys)); its own subscription login stays on the tile — \(h.login)."
+        return "None saved. Takes \(keys)."
     }
 
     /// "your Claude subscription token (claude setup-token), or Anthropic API key".
@@ -300,7 +300,7 @@ public enum SignInWords {
     }
 
     public static func pasteLine(_ h: SignInsList.Harness?) -> String {
-        "Paste \(keyWords(h)). It is sealed with the workspace vault and never shown again."
+        "Paste \(keyWords(h))"
     }
 
     /// Remove's confirmation: what it does, first.
@@ -318,7 +318,7 @@ public enum SignInWords {
     public static func nextStep(_ status: Int) -> String {
         switch status {
         case 429: return "Wait a minute, then start again."
-        case 502: return "Start again; if it keeps failing, paste a key instead or sign in on the tile in a terminal."
+        case 502: return "Start again, paste a key, or use a terminal"
         case 503: return "Ask a workspace admin to unseal the vault."
         case 504: return "Start again."
         default: return ""

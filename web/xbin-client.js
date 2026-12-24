@@ -440,6 +440,18 @@ function openSession({ tile = self, session = '' } = {}) {
   });
 }
 
+// xbin.openDocs('/docs/<page>.md#<anchor>') (D414): a page of xbin's docs in
+// a tab of its own — the Learn more of a tip. A sandboxed tile opens no tabs:
+// the workspace does it for the person's click, and for a page of the docs
+// alone (/vendor/docs-link.js), so it needs no grant. Not there in the xbin
+// app, whose web views open none: ask `if (xbin.openDocs)`.
+function openDocs(href) {
+  const to = String(href);
+  if (!to.startsWith('/docs/')) return;
+  if (framed && sandboxTokens) window.parent.postMessage({ type: 'xbin:open-docs', href: to }, PARENT);
+  else window.open(to, '_blank', 'noopener');
+}
+
 // xbin.dialog(spec) → Promise<{button, values}>. Shell-rendered trusted modal
 // (title/message/fields/buttons — plain data, no markup). Resolves with the
 // clicked button's value (null on dismiss) and the field values. Falls back to
@@ -693,4 +705,4 @@ if (document.querySelector('link[rel~="stylesheet"][href*="/vendor/theme.css"]')
 // /vendor/xb-native.js adds the methods (docs/frontend-kit.md).
 const nativeApi = (window.xbin && typeof window.xbin.native === 'object' && window.xbin.native) || (meta('xbin-native') ? {} : null);
 
-window.xbin = Object.freeze({ self, iface, fetch: bfetch, ws: bws, url: burl, download, bus, events, dialog, window: openWindow, copy, openSession, status, clearStatus, notify, meta: setMeta, ready, ...(deployment ? { deployment } : {}), ...(partition ? { partition } : {}), ...(nativeApi ? { native: nativeApi } : {}) });
+window.xbin = Object.freeze({ self, iface, fetch: bfetch, ws: bws, url: burl, download, bus, events, dialog, window: openWindow, copy, openSession, ...(appBridge ? {} : { openDocs }), status, clearStatus, notify, meta: setMeta, ready, ...(deployment ? { deployment } : {}), ...(partition ? { partition } : {}), ...(nativeApi ? { native: nativeApi } : {}) });

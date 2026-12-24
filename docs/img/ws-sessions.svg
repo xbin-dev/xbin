@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="182" viewBox="0 0 760 182" role="img" aria-label="Sessions: each its own conversation, tiles and model; the notebook is shared by all">
+  <title>Sessions: each its own conversation, tiles and model; the notebook is shared by all</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="sel" x="0.5" y="0.5" width="246" height="112" rx="2"/>
+  <text class="b" x="12" y="22">Main</text>
+  <text class="m end" x="234" y="22">always there</text>
+  <text class="m" x="12" y="50">conversation</text>
+  <text class="end" x="234" y="50">its own</text>
+  <text class="m" x="12" y="70">tiles</text>
+  <text class="end" x="234" y="70">14 tiles</text>
+  <text class="m" x="12" y="90">model</text>
+  <text class="end" x="234" y="90">deepseek-v4.1</text>
+  <path class="ln" d="M123 114v30" marker-end="url(#h)"/>
+  <rect class="box" x="256.5" y="0.5" width="246" height="112" rx="2"/>
+  <text class="b" x="268" y="22">Billing move</text>
+  <text class="m end" x="490" y="22">can be archived</text>
+  <text class="m" x="268" y="50">conversation</text>
+  <text class="end" x="490" y="50">its own</text>
+  <text class="m" x="268" y="70">tiles</text>
+  <text class="end" x="490" y="70">3 tiles</text>
+  <text class="m" x="268" y="90">model</text>
+  <text class="end" x="490" y="90">qwen3-coder, private</text>
+  <path class="ln" d="M379 114v30" marker-end="url(#h)"/>
+  <rect class="dash" x="512.5" y="0.5" width="246" height="112" rx="2"/>
+  <text class="b" x="524" y="22">New session</text>
+  <text class="m end" x="746" y="22">starts empty</text>
+  <text class="m" x="524" y="50">conversation</text>
+  <text class="end" x="746" y="50">its own</text>
+  <text class="m" x="524" y="70">tiles</text>
+  <text class="end" x="746" y="70">as the one in view</text>
+  <text class="m" x="524" y="90">model</text>
+  <text class="end" x="746" y="90">as the one in view</text>
+  <path class="ln" d="M635 114v30" marker-end="url(#h)"/>
+  <rect class="box" x="0.5" y="146.5" width="758" height="34" rx="2"/>
+  <text class="b" x="12" y="168">Notebook</text>
+  <text class="m end" x="746" y="168">one for all of them, within each one’s tiles</text>
+</svg>

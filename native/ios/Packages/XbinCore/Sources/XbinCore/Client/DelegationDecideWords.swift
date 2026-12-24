@@ -73,7 +73,7 @@ public enum DecideWords {
     public enum Note {
         public static let ask = "Ask for changes…"
         public static let label = "What should change?"
-        public static let hint = "Your agent gets these words with the denial, as yours, and nothing is allowed. It can ask again with the change."
+        public static let hint = "Your agent gets these words, as yours, with the denial. It can ask again with the change."
         public static let deny = "Deny and tell my agent"
         public static let reject = "Reject and tell my agent"
         public static func long(_ n: Int) -> String { "\(StartWords.grouped(n)) of \(StartWords.grouped(noteMax)) bytes: make it shorter to send it" }
@@ -123,14 +123,14 @@ public enum DecideWords {
         public static func notAll(_ k: Int) -> String { "\(k == 1 ? "One selected is" : "\(k) selected are") not allowed from the list: Deny, or Review…" }
         public static func allowed(_ n: Int) -> String { "\(n) allowed" }
         public static func denied(_ n: Int) -> String { "\(n) denied" }
-        public static func changed(_ title: String, _ why: String) -> String { "Not decided: \(title)\(why.isEmpty ? "" : " — \(why)")" }
+        public static func changed(_ title: String, _ why: String) -> String { "Not decided: \(title)\(why.isEmpty ? "" : " (\(why))")" }
         public static func stopped(_ n: Int) -> String { "\(n) not decided: your agent is stopped" }
         public static func gone(_ n: Int) -> String { "\(n) already decided elsewhere or withdrawn" }
         /// The bar's warning (D268, D269): the selection's starts that run on the person's sign-in.
         public static func signin(_ n: Int) -> String { "\(n) of these \(n == 1 ? "runs" : "run") on your sign-in" }
         public static func risk(_ n: Int) -> String {
             n == 1 ? StartWords.offerWords(name: "", without: "").risk
-                : "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in."
+                : "Your workspace agent directs them and reads what they print: that could expose your sign-in."
         }
     }
 

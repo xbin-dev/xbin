@@ -20,6 +20,8 @@ own.
 
 ## Models
 
+![The order in which a model is chosen, and what the others do](img/agent-models.svg)
+
 | Field | What runs on it | Empty |
 |---|---|---|
 | Conversations | new conversations and their subagents | the provider's preferred model |
@@ -50,6 +52,13 @@ last save, whoever wrote it.
 
 ## Limits
 
+![Each limit, its default, and what happens past it](img/agent-limits.svg)
+
+A changed limit is for conversations started from then on. Two count for
+every conversation at once: *Model calls at once*, and how long one rests
+before it is summarised. None of them is a spending limit: that is the LLM
+connector's quota ([llm.md](/docs/llm.md)).
+
 **Conversation**
 
 - **Token budget**: the size of the prompt at which older turns are
@@ -76,12 +85,16 @@ uncached input). Past that the script starts no more.
 
 ## Features
 
-Each switch gives the agent something or takes it away, from the next turn
-on. Forks, workflows and work in the background need Subagents. *Ask before
+![What needs what, and what asking before side effects does](img/agent-features.svg)
+
+Each switch gives the agent something or takes it away, in conversations
+started from then on; one that exists keeps what it started with. Forks, workflows and work in the background need Subagents. *Ask before
 side effects* stops the agent before a tool that changes something until a
 person allows it. *Mark unfinished turns* needs a Memory model.
 
 ## Classes
+
+![Which tools and data each built-in class has](img/agent-classes.svg)
 
 A class says which tools a conversation gets. It is picked when the
 conversation starts and stays: that is what keeps a conversation that reads
@@ -112,6 +125,8 @@ composer remembers a pick.
 
 ## Coding agents
 
+![A coding agent works in a sandbox and answers in the conversation](img/agent-coding.svg)
+
 Claude Code, Codex, Gemini CLI and opencode can answer a conversation in
 place of the agent's own model. They run in a coding sandbox. One can be
 started when three things hold: the image of a bound sandbox manager has it,
@@ -128,6 +143,8 @@ coding agents that use it.
 
 ## Skills
 
+![A skill learned in one conversation and read by the next](img/agent-skills.svg)
+
 A skill is how to do something, written down: a name, a description the agent
 chooses it by, and the text it then reads. *Learn skill* in a conversation
 writes one from what was done there. One learned in a person's conversation
@@ -136,6 +153,8 @@ data never reaches a conversation that can reach the web, nor the other way
 round.
 
 ## MCP
+
+![A bound tile, a server in the config, and one connected by URL](img/agent-mcp.svg)
 
 Tools from MCP servers, which the model sees as `mcp:<server>:<tool>`, in
 conversations whose class has Internal systems.

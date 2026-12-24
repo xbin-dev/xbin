@@ -74,7 +74,7 @@
     "clipped": false,
     "note": "31 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -143,8 +143,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to this tile?",
-    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in this tile that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -231,7 +230,7 @@
     "clipped": false,
     "note": "20 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether Note can is up to Note.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -300,8 +299,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to Note?",
-    "means": "From now on your agent can create, change and delete anything in Note that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in Note that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -392,7 +390,7 @@
     "clipped": false,
     "note": "18 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether Orders can is up to Orders.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -461,8 +459,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to Orders?",
-    "means": "From now on your agent can create, change and delete anything in Orders that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in Orders that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -605,7 +602,7 @@
     "clipped": false,
     "note": "87 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -674,8 +671,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to this tile?",
-    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in this tile that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -777,7 +773,7 @@
     "clipped": false,
     "note": "31 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -846,8 +842,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to this tile?",
-    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in this tile that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -946,7 +941,7 @@
     "clipped": false,
     "note": "31 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -1015,8 +1010,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to this tile?",
-    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in this tile that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -1111,7 +1105,7 @@
     "clipped": false,
     "note": "31 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether the tile can is up to the tile.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -1180,8 +1174,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to this tile?",
-    "means": "From now on your agent can create, change and delete anything in this tile that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in this tile that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -1249,7 +1242,7 @@
     "clipped": false,
     "note": "20 bytes, shown in full"
    },
-   "undo": "xbin can't undo this. Whether Note can is up to Note.",
+   "undo": "xbin can't undo this",
    "choices": [],
    "allow": [
     [
@@ -1318,8 +1311,7 @@
    "net": null,
    "wider": {
     "heading": "Allow every change to Note?",
-    "means": "From now on your agent can create, change and delete anything in Note that you can, without asking.",
-    "ends": "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+    "means": "Your agent can then create, change and delete anything in Note that you can, without asking",
     "back": "Go back",
     "allow": "Allow every change"
    },
@@ -1395,8 +1387,8 @@
   "knows": "end",
   "words": {
    "group": "Sessions to end",
-   "fact": "Ended sessions stop for good, and their process with them. A coding agent’s transcript stays in your History. Untick any you want to keep.",
-   "none": "Tick at least one session, or deny the request."
+   "fact": "They stop for good, with their processes; transcripts stay in History",
+   "none": "Tick a session, or deny the request"
   },
   "labels": [
    [
@@ -3902,7 +3894,7 @@
      }
     ]
    },
-   "waitingWords": "5 lines wait: xbin applies them by itself once their tiles declare what you approved. Rejecting the plan from here cancels them.",
+   "waitingWords": "5 lines wait: xbin applies them once their tiles declare what you approved",
    "ticks": [],
    "items": [
     {
@@ -3912,7 +3904,7 @@
       "word": "waiting",
       "icon": "clock",
       "tone": "warn",
-      "text": "xbin applies it by itself once apps/bot declares the slot s1 and apps/p1 provides svc1; nothing is bound until then."
+      "text": "Applied once apps/bot declares the slot s1 and apps/p1 provides svc1"
      }
     },
     {
@@ -3922,7 +3914,7 @@
       "word": "waiting",
       "icon": "clock",
       "tone": "warn",
-      "text": "Not bound — apps/p2 declares another provide than you approved (it grants the role \"writer\"): what you approved is one http interface of the service svc2, for the role reader — nothing is bound. xbin applies it once apps/bot declares the slot s2 and apps/p2 provides svc2 as you approved it."
+      "text": "Not bound: apps/p2 declares another provide than you approved (it grants the role \"writer\"): what you approved is one http interface of the service svc2, for the role reader — nothing is bound. Applied once apps/bot declares the slot s2 and apps/p2 provides svc2"
      }
     },
     {
@@ -3932,7 +3924,7 @@
       "word": "waiting",
       "icon": "clock",
       "tone": "warn",
-      "text": "xbin applies it by itself once apps/bot declares the slot s3; nothing is bound until then."
+      "text": "Applied once apps/bot declares the slot s3"
      }
     },
     {
@@ -3942,7 +3934,7 @@
       "word": "waiting",
       "icon": "clock",
       "tone": "warn",
-      "text": "xbin applies it by itself once apps/p4 provides svc4; nothing is bound until then."
+      "text": "Applied once apps/p4 provides svc4"
      }
     },
     {
@@ -3952,7 +3944,7 @@
       "word": "waiting",
       "icon": "clock",
       "tone": "warn",
-      "text": "xbin applies it by itself once apps/p5 provides svc5; nothing is bound until then."
+      "text": "Applied once apps/p5 provides svc5"
      }
     },
     {
@@ -3969,7 +3961,7 @@
      "n": 7,
      "waitWhat": "apps/bot declares the slot s7 and apps/p7 provides svc7",
      "result": {
-      "word": "lapsed — never applied",
+      "word": "lapsed, never applied",
       "icon": "clock",
       "tone": "",
       "text": "apps/bot did not declare the slot s7, or apps/p7 did not provide svc7, within 24 hours of the plan being applied: nothing was bound"
@@ -4011,7 +4003,7 @@
      }
     ]
    },
-   "waitingWords": "1 line waits: xbin applies it by itself once both its tiles declare what you approved. Rejecting the plan from here cancels it.",
+   "waitingWords": "1 line waits: xbin applies it once both its tiles declare what you approved",
    "ticks": [],
    "items": [
     {
@@ -4031,7 +4023,7 @@
       "word": "waiting",
       "icon": "clock",
       "tone": "warn",
-      "text": "xbin applies it by itself once apps/bot declares the slot s2 and apps/p2 provides svc2; nothing is bound until then."
+      "text": "Applied once apps/bot declares the slot s2 and apps/p2 provides svc2"
      }
     }
    ]

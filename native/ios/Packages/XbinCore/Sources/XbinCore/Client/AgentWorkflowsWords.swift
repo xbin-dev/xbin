@@ -11,12 +11,9 @@ import Foundation
 /// differs).
 public enum AgentWorkflowsWords {
     public static let name = "Let xbin Agent run workflows"
-    public static let about = "For a large task it can write a script that runs many agents of its own, 8 at a time and at most 200, and combines their answers. That spends more tokens than one agent does alone, up to 3M a workflow. You see every agent and can stop them all. Your workspace agent follows this too."
-    /// Said after it while the switch is off.
-    public static let off = "Off: they work alone or with a few sub-agents."
-
-    /// What the switch says under its name.
-    public static func said(on: Bool) -> String { on ? about : "\(about) \(off)" }
+    public static let about = "Up to 200 agents and 3M tokens a workflow"
+    /// What a workflow is, on demand (the web's tip).
+    public static let tip = "For a large task it writes a script that runs many agents, 8 at a time. Your workspace agent follows this too."
 
     /// The xbind knows the switch: its answer has the key. One that doesn't
     /// say it has no such switch, and the app shows none.

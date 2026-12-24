@@ -93,7 +93,7 @@ final class XbinWorkspaceAgentEndTests: XCTestCase {
             e.wsScrollTo(l2)
             l2.tap()
             XCTAssertTrue(e.until(10) { allow.label == "End 0 sessions" }, allow.label)
-            XCTAssertTrue(e.containing("Tick at least one session, or deny the request.").exists, "why nothing can be allowed")
+            XCTAssertTrue(e.containing("Tick a session, or deny the request").exists, "why nothing can be allowed")
             sleep(4)
             XCTAssertFalse(allow.isEnabled, "nothing ticked: Allow never arms")
             l2.tap()

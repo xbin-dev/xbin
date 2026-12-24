@@ -45,7 +45,7 @@ const rows = (page) => page.locator(AG).evaluateAll((els) => {
     const n = r.querySelector('.bxc-notice');
     return { k: r.dataset.k, text: r.textContent.trim(), h: Math.round(q.height), lh: n ? Math.round(parseFloat(getComputedStyle(n).lineHeight)) : 0, top: Math.round(q.top - sc.getBoundingClientRect().top + sc.scrollTop),
       nextTop: next ? Math.round(next.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop) : null,
-      x: x ? { opacity: getComputedStyle(x).opacity, label: x.getAttribute('aria-label'), title: x.title, icon: x.firstElementChild?.getAttribute('name'),
+      x: x ? { opacity: getComputedStyle(x).opacity, label: x.getAttribute('aria-label'), title: x.dataset.tip, icon: x.firstElementChild?.getAttribute('name'),
         select: getComputedStyle(x.parentElement).userSelect,
         over: (() => { if (!text) return false; const b = x.getBoundingClientRect(), rg = document.createRange(); rg.selectNodeContents(text);
           return [...rg.getClientRects()].some((t) => t.width > 0 && t.left < b.right && t.right > b.left && t.top < b.bottom && t.bottom > b.top); })() } : null,
@@ -121,8 +121,8 @@ async function noticeDismiss(browser) {
     await A.page.mouse.move(2, 2);
     await settle(A.page);
     let r = await lineRow(A.page);
-    check(r && r.x && r.x.opacity === '0' && r.x.label === "Don't show this again" && r.x.icon === 'xmark' && r.x.select === 'none' && /every session that says the same/.test(r.x.title),
-      `the line has its ×, unseen until the pointer comes, never selectable, a title that says what it does (${JSON.stringify(r)})`);
+    check(r && r.x && r.x.opacity === '0' && r.x.label === "Don't show this again" && r.x.icon === 'xmark' && r.x.select === 'none' && /^Hidden in every session, on all your devices\./.test(r.x.title),
+      `the line has its ×, unseen until the pointer comes, never selectable, a tip that says what it does (${JSON.stringify(r)})`);
     check(r && r.x && r.lh > 0 && r.h === r.lh, `…and the line is no taller for its ×: one line of text high (${r?.h} px, the line height ${r?.lh} px)`);
     const textBefore = r && r.textBox;
     await A.page.locator(`${AG} .bxc-row[data-k="${r?.k}"] .bxc-notice > span:not(.bxc-acts)`).hover();

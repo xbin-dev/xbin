@@ -22,7 +22,7 @@ async function call(fetchFn, method, path, body) {
   try {
     res = await fetchFn(BASE + path, { method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined });
   } catch (e) {
-    throw new SigninsError(0, 'xbind could not be reached — check the connection and try again.');
+    throw new SigninsError(0, 'xbind could not be reached. Try again.');
   }
   let data = null;
   try { data = await res.json(); } catch { /* an empty body */ }
@@ -76,10 +76,10 @@ export function whyNot(view) {
   if (!view) return '';
   if (!view.available) return view.why || 'This workspace keeps no saved sign-ins.';
   if (view.policy && !view.policy.enabled) {
-    return view.policy.locked ? 'Saving sign-ins is switched off for this workspace by its host.' : 'Saving sign-ins is switched off for this workspace — a workspace admin can switch it on.';
+    return view.policy.locked ? 'Your host switched saving sign-ins off' : 'Saving sign-ins is off here: a workspace admin can switch it on';
   }
-  if (view.vault === 'sealed') return 'The workspace vault is sealed: saved sign-ins can be used and changed again once an admin unseals it.';
-  if (view.vault === 'locked') return 'The workspace vault is not set up yet, and a sign-in is never kept unsealed — an admin sets the vault up first.';
+  if (view.vault === 'sealed') return 'The workspace vault is sealed: an admin has to unseal it first';
+  if (view.vault === 'locked') return 'No workspace vault yet: an admin has to set it up';
   return '';
 }
 
@@ -87,7 +87,9 @@ export function whyNot(view) {
 export const kindWords = (kind) => ({ 'setup-token': 'subscription token', 'access-token': 'workspace access token' })[kind] || 'API key';
 
 /** ACCESS_TOKEN_WHO: who can have a ChatGPT workspace access token (Codex's access-token kind), said where one is pasted. */
-export const ACCESS_TOKEN_WHO = "An at-… token is a ChatGPT workspace access token, for ChatGPT Business and Enterprise: a member makes one on the workspace admin console's Access tokens page, once the workspace's owner allows them; it lasts as long as the owner's policy says. A Plus or Pro account signs in with ChatGPT instead.";
+export const ACCESS_TOKEN_WHO = "An at-… token is for ChatGPT Business and Enterprise";
+/** ACCESS_TOKEN_TIP: …and where one comes from, on demand (docs/agent-signins.md). */
+export const ACCESS_TOKEN_TIP = "Made in ChatGPT's admin console, under Access tokens, where the workspace's owner allows them. Plus and Pro sign in with ChatGPT instead.";
 
 const DAY = 86400000;
 
@@ -110,7 +112,7 @@ function startOfDay(ms) { const d = new Date(ms); d.setHours(0, 0, 0, 0); return
 export function expiryWords(sg, now = Date.now()) {
   if (!sg?.expiresAt) return '';
   const left = sg.expiresAt - now;
-  if (left <= 0) return 'expired — sign in again';
+  if (left <= 0) return 'expired: sign in again';
   const days = Math.ceil(left / DAY);
   if (days > 30) return '';
   return days === 1 ? 'expires tomorrow' : `expires in ${days} days`;
@@ -119,26 +121,26 @@ export function expiryWords(sg, now = Date.now()) {
 /**
  * signinChip(sn, provider): the header's word on what a session signs in
  * with, from its row's or its notice's `signin` ({source, name?, why?}) —
- * {text, title, tone} or null when there is nothing to say. tone: '' |
+ * {text, tip, tone} or null when there is nothing to say. tone: '' |
  * 'warn' (a saved sign-in that was left out).
  */
 export function signinChip(sn, provider = 'the agent') {
   if (!sn || !sn.source) return null;
-  const left = sn.why ? ` Your saved sign-in ${sn.name || ''} isn't used here: ${sn.why}.`.replace('  ', ' ') : '';
+  const left = sn.why ? ` Your saved sign-in ${sn.name || ''} isn't used here: ${sn.why}.`.replace('  ', ' ') : ''; // (tips, all of it)
   if (sn.trust && sn.source !== 'saved') { // it waits for "I trust this tile's source": said as that, not as a fault
-    return { text: 'saved sign-in waits for your trust', title: left.trim(), tone: 'warn' };
+    return { text: 'saved sign-in waits for your trust', tip: left.trim(), tone: 'warn' };
   }
   switch (sn.source) {
     case 'saved':
       // (a session the workspace agent started names none: it was ticked, and named, on that start's approval)
-      return sn.name ? { text: `your saved sign-in: ${sn.name}`, title: `${provider} runs on the sign-in you saved with xbind (${sn.name}).`, tone: '' }
-        : { text: 'your saved sign-in', title: `${provider} runs on the saved sign-in you ticked for this start.`, tone: '' };
+      return sn.name ? { text: `your saved sign-in: ${sn.name}`, tip: `${provider} runs on the sign-in you saved (${sn.name}).`, tone: '' }
+        : { text: 'your saved sign-in', tip: `${provider} runs on the sign-in you ticked for this start.`, tone: '' };
     case 'home':
-      return { text: "this tile's own login", title: `${provider} runs on the login it has in your home on this workspace.${left}`, tone: sn.why ? 'warn' : '' };
+      return { text: "this tile's own login", tip: `${provider} runs on the login it has in your home here.${left}`, tone: sn.why ? 'warn' : '' };
     case 'connector':
-      return sn.why ? { text: 'saved sign-in not used', title: left.trim(), tone: 'warn' } : null; // the connector's own chip says the rest
+      return sn.why ? { text: 'saved sign-in not used', tip: left.trim(), tone: 'warn' } : null; // the connector's own chip says the rest
     default:
-      return sn.why ? { text: 'saved sign-in not used', title: left.trim(), tone: 'warn' } : null;
+      return sn.why ? { text: 'saved sign-in not used', tip: left.trim(), tone: 'warn' } : null;
   }
 }
 
@@ -179,7 +181,7 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
   const beside = (id, name) => (name && name !== id ? `${id} (${name})` : `${id}`);
   const owner = beside(t.owner || '', t.ownerName);
   const whose = t.ownerKind === 'you' ? 'This tile is yours.' : t.ownerKind === 'person' ? `This tile belongs to ${owner}.`
-    : t.ownerKind === 'org' ? `This tile belongs to the org ${owner}.` : t.admin ? 'This tile belongs to the workspace, which you administer.' : 'This tile belongs to the workspace.';
+    : t.ownerKind === 'org' ? `This tile belongs to the org ${owner}.` : t.admin ? 'This tile belongs to the workspace you administer.' : 'This tile belongs to the workspace.';
   const everyone = (t.editors || []).map((id) => beside(id, (t.names || {})[id]));
   const shown = all ? everyone : everyone.slice(0, 3);
   const eds = namesWords(shown, everyone.length - shown.length);
@@ -194,29 +196,35 @@ export function trustWords(trust, harness = 'coding agent', without = '', all = 
   const beforeShown = all ? before : before.slice(0, 3);
   const until = t.pastUntil ? ` until ${new Date(t.pastUntil).toISOString().slice(0, 10)}` : ' before';
   const beforeNames = [namesWords(beforeShown, before.length - beforeShown.length), t.pastMore ? 'others' : ''].filter(Boolean).join(' and ');
-  const was = before.length || t.pastMore ? `${beforeNames} could change this tile's code${until}; trusting it means you trust what is in it.` : '';
+  const was = before.length || t.pastMore ? `${beforeNames} could change this tile's code${until}.` : '';
   return {
     title: `Use your ${harness} sign-in on this tile?`,
     whose: [whose, who, was].filter(Boolean).join(' '),
     more: everyone.length - shown.length + before.length - beforeShown.length,
     showAll: `Show all ${everyone.length + before.length}`,
-    risk: `Trusting means your sign-in is used here and this tile's code can read and change your home. People who can change this tile could read it and use your ${harness} account.`,
-    trust: 'Trust this tile — use my sign-in',
+    risk: `Your sign-in is used here, and this tile's code can read and change your home. Whoever can change the tile could use your ${harness} account.`,
+    trust: 'Trust this tile and use my sign-in',
     without: 'Start without my sign-in',
-    then: without === 'own' ? "Without it, the agent uses this tile's own login." : without === 'connector' ? "Without it, the agent runs on the workspace's model."
-      : 'Without it, the agent starts signed out — you can sign in on this tile.',
+    then: without === 'own' ? "Without it: this tile's own login" : without === 'connector' ? "Without it: the workspace's model"
+      : 'Without it: signed out, until you sign in here',
     line: "I trust this tile's source",
-    unticked: 'Tick both, or the session starts without your sign-in.',
-    untrusted: 'Without it, the session starts without your sign-in.', // (D268: its Start accepts the sign-in, trust is this line)
+    unticked: 'Tick both, or it starts without your sign-in',
+    untrusted: 'Without it, it starts without your sign-in', // (D268: its Start accepts the sign-in, trust is this line)
     forbidden: t.allowed === false ? `${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
   };
 }
 
+/** SHOW_FIRST: what holds a trust choice back while some of those who can change the tile are not shown. */
+export const SHOW_FIRST = 'Show everyone before you trust it';
+
 /** CONFINED: what an admin is told about a session on a tile's fresh home (D245, D255): it is a member's. */
-export const CONFINED = "This session is confined like a member's until you trust this tile: it sees the workspace read-only through the tiles you may read, can't mount or open new namespaces, and isn't given the host's network. Trusting the tile gives new sessions here an admin's sandbox again.";
+export const CONFINED = "Until you trust this tile, sessions here are confined like a member's: the workspace read-only, no mounts, not the host's network.";
 
 /** TRUST_SHOWN: what this page's trust card and home question say trusting means — sent with the answer (signins.TrustShown). */
 export const TRUST_SHOWN = 'signin+home';
+
+/** UNSANDBOXED: a sign-in's warning in a workspace without sandboxes (a development one). */
+export const UNSANDBOXED = 'This workspace runs without sandboxes: anything it runs could read a sign-in';
 
 /** HOME_DOCS: where the home rule is explained (D245, D255). */
 export const HOME_DOCS = '/docs/agent-signins.md#your-home-on-a-tile-that-isnt-only-yours';
@@ -242,7 +250,7 @@ export const isFresh = (home) => !!home && (home.mode === 'fresh' || home.mode =
  * is the person's own, a sign-in xbind saves is in the vault).
  */
 export function homeLoginNote(home) {
-  return isFresh(home) ? "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it." : '';
+  return isFresh(home) ? "This tile's code can read a login made here" : '';
 }
 
 /**
@@ -256,10 +264,9 @@ export function homeLoginNote(home) {
  *   text     "home: yours" | "home: fresh here"
  *   short    the narrow bar's: "home: fresh"
  *   long     the dialog's title
- *   title    the tooltip: what it is, in a sentence or two
+ *   tip      what it is, in a sentence or two, on demand
  *   tone     '' | 'warn' (a workspace without sandboxes)
  *   docs     the link to the explanation
- *   about    the dialog's paragraphs
  *   change   the dialog's choices: trust (warned, armed — '' when the
  *            person can't), toFresh ("Use a fresh home here" — a trusted
  *            tile's), forget ("Forget this tile's home")
@@ -271,32 +278,19 @@ export function homeWords(home) {
   if (!isFresh(h)) {
     return {
       text: 'home: yours', short: 'home: yours', long: 'Your home on this tile: yours', tone: h.unsandboxed ? 'warn' : '', docs,
-      title: h.unsandboxed ? 'This workspace runs without sandboxes: every session uses your real home, and nothing protects it from a tile\'s code.'
-        : h.trusted ? 'You trust this tile: sessions here have your real home, read and written, and xbin uses your saved sign-in here.'
-          : 'This session has your real home: what you write under ~ is in your home on every tile.',
-      about: h.trusted ? ['You trust this tile: sessions here have your real home, read and written, and xbin uses your saved sign-in here.',
-        'Use a fresh home here instead: nothing from your home is visible to this tile, and your sessions here that have your real home are ended — this one too.'] : [],
+      tip: h.unsandboxed ? 'This workspace runs without sandboxes: any tile\'s code can read your real home.'
+        : h.trusted ? 'You trust this tile: sessions here have your real home and your saved sign-in.'
+          : 'Your real home, the same on every tile that has it.',
       change: { trust: '', toFresh: h.trusted ? 'Use a fresh home here' : '', forget: '' },
       trusted: '',
     };
   }
   const t = h.trust;
-  const about = [
-    'This session has a fresh home for this tile: nothing from your home is visible to this tile, and what you set up here stays here.',
-    `Why: ${h.kept ? 'this session started on this tile\'s own home and stays on it — a new session is judged anew' : (h.why || 'this tile isn\'t only yours, and you haven\'t said you trust its source')}.`,
-  ];
-  if (h.confined) about.push(CONFINED + (h.netInstead ? ` This session asked for the host's network and runs on "${h.netInstead}" instead.` : ''));
-  if (t && t.allowed) {
-    about.push("Trusting this tile means two things: xbin uses your saved sign-in here, and this tile's code can read and change your home — your git identity, SSH keys, logins. New sessions on this tile then have your real home; this one stays on its fresh home.");
-  } else if (t) {
-    about.push(`${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.`);
-  }
   return {
     text: 'home: fresh here', short: 'home: fresh', long: 'Your home on this tile: fresh', tone: '', docs,
-    title: `Nothing from your home is visible to this tile; what you set up here stays here.${h.confined ? ` ${CONFINED}` : ''}`.trim(),
-    about,
+    tip: `Nothing from your home is visible to this tile; what you set up here stays here.${h.confined ? ' Sessions here are confined like a member\'s until you trust it.' : ''}`,
     change: { trust: t && t.allowed ? 'Trust this tile' : '', toFresh: '', forget: "Forget this tile's home" },
-    trusted: 'Trusted. New sessions on this tile have your real home; the ones already open stay on their fresh home until you start them again.',
+    trusted: 'Trusted. New sessions here have your real home; open ones keep theirs',
   };
 }
 
@@ -310,17 +304,17 @@ export function homeWords(home) {
  *   text   the words ("encrypted", "not encrypted yet", "not encrypted")
  *   icon   lock | unlock
  *   tone   '' | 'warn' (not encrypted)
- *   title  the tooltip: what it means, and why not when it is not
+ *   tip    what it means, on demand, and why not when it is not
  */
 export function encryptionWords(home) {
   const h = home || {};
-  if (!h.encryption) return { text: '', icon: '', tone: '', title: '' };
+  if (!h.encryption) return { text: '', icon: '', tone: '', tip: '' };
   if (h.encryption === 'encrypted') {
     return { text: 'encrypted', icon: 'lock', tone: '',
-      title: 'Your home is stored encrypted on this host, with the workspace\'s vault: it is mounted only inside your sessions.' };
+      tip: 'Your home is stored encrypted on this host. It is mounted only inside your sessions.' };
   }
   return { text: h.encryption, icon: 'unlock', tone: 'warn',
-    title: `Your home is stored unencrypted on this host${h.encryptionWhy ? `: ${h.encryptionWhy}` : ''}.` };
+    tip: `Your home is stored unencrypted on this host${h.encryptionWhy ? `: ${h.encryptionWhy}` : ''}.` };
 }
 
 /**
@@ -359,13 +353,13 @@ export function homeChoiceWords(q, all = false) {
   const more = editors.length - cut(editors).length + past.length - cut(past).length;
   return {
     title: 'Which home on this tile?',
-    intro: past.length || t.pastMore ? "This tile isn't only yours: someone else could change its code before. Choose what its code may see of your home."
-      : "This tile isn't only yours: someone else owns it or can change its code. Choose what its code may see of your home.",
+    intro: past.length || t.pastMore ? "Someone else could change this tile's code before. What may it see of your home?"
+      : "Someone else can change this tile's code. What may it see of your home?",
     facts, more, showAll: `Show all ${editors.length + past.length}`,
-    fresh: { label: 'Use a fresh home here', line: 'Nothing from your home is visible to this tile. What you set up here stays here.' },
+    fresh: { label: 'Use a fresh home here', line: 'Nothing from your home is visible to this tile' },
     trust: {
       label: t.allowed === false ? '' : 'Trust this tile',
-      risk: "Trusting means this tile's code can read and change your home — your git identity, SSH keys, logins — and xbin uses your saved sign-in here. People who can change this tile could read them.",
+      risk: "This tile's code, and whoever can change it, can read and change your home (git identity, SSH keys, logins) and use your saved sign-in.",
     },
     forbidden: t.allowed === false ? `${t.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
     cancel: 'Cancel',
@@ -393,21 +387,21 @@ export function homeAboutWords(home, was, tile, row) {
   const facts = q ? homeChoiceWords(q, true).facts : [{ key: 'tile', label: 'Tile', chips: [tile || ''] }];
   const lines = [];
   if (isFresh(h)) {
-    lines.push('This session sees a fresh home for this tile: nothing from your home. What you set up here stays here.');
-    if (h.kept) lines.push('It started on this tile\'s own home and stays on it: a new session is judged anew.');
-    if (h.confined) lines.push("You're an admin: until you trust this tile, sessions here are confined like a member's — the workspace read-only, no mounts, not the host's network.");
-    if (h.netInstead) lines.push(`It asked for the host's network and runs on "${h.netInstead}" instead.`);
+    lines.push('Fresh: nothing from your home is visible here');
+    if (h.kept) lines.push('It started on this tile\'s own home and stays on it');
+    if (h.confined) lines.push(CONFINED);
+    if (h.netInstead) lines.push(`It runs on "${h.netInstead}", not the host's network`);
   } else if (h.trusted) {
-    lines.push('This session sees your real home, read and written: you trust this tile. xbin uses your saved sign-in here.');
+    lines.push('You trust this tile: your real home, and your saved sign-in');
   }
-  if (was && isFresh(was) && !isFresh(h)) lines.push('This session started on the fresh home and stays on it; new sessions here have your real home.');
-  if (was && !isFresh(was) && isFresh(h)) lines.push('This session has your real home: it started before. New sessions here have the fresh home.');
+  if (was && isFresh(was) && !isFresh(h)) lines.push('This session keeps the fresh home; new ones have your real home');
+  if (was && !isFresh(was) && isFresh(h)) lines.push('This session keeps your real home; new ones have the fresh home');
   const canTrust = isFresh(h) && q && q.allowed;
   return {
     title: w.long, facts, lines,
-    trust: canTrust ? { label: 'Trust this tile', risk: homeChoiceWords(q).trust.risk, then: 'New sessions here then have your real home; this one stays on its fresh home.' } : null,
+    trust: canTrust ? { label: 'Trust this tile', risk: homeChoiceWords(q).trust.risk, then: 'For new sessions here; this one stays on its fresh home' } : null,
     forbidden: isFresh(h) && q && !q.allowed ? `${q.forbidden || "Trusting a tile's source is switched off for this workspace"}.` : '',
-    toFresh: w.change.toFresh ? { label: w.change.toFresh, line: 'Nothing from your home is visible to this tile again; your sessions here with your real home are ended.' } : null,
+    toFresh: w.change.toFresh ? { label: w.change.toFresh, line: 'Your sessions here with your real home are ended' } : null,
     forget: row ? (w.change.forget || "Forget this tile's home") : '',
     docs: w.docs,
   };
@@ -460,33 +454,33 @@ export function homeCopyWords(copy) {
   const tile = c.tile || 'this tile';
   if (c.kept) {
     return {
-      what: `Kept unencrypted${size ? ` — ${size}` : ''}`,
-      state: c.gone ? 'its tile is gone — kept until you forget it' : 'kept as it was, not used',
-      before: "Kept unencrypted: this tile's home from before your home was encrypted — not carried over; its files are on this host unencrypted, kept until you forget it. Your sessions on this tile have a new home, kept in your encrypted home.",
+      what: `Kept unencrypted${size ? `, ${size}` : ''}`,
+      state: c.gone ? 'its tile is gone: kept until you forget it' : 'kept as it was, not used',
+      before: "From before your home was encrypted: still unencrypted on this host",
       forget: 'Forget this copy',
-      confirm: `Delete the unencrypted copy of ${tile}'s home kept on this host${size ? ` (${size})` : ''}? It can't be brought back. Your real home, and this tile's home in your encrypted home, are not touched.`,
+      confirm: `Delete the unencrypted copy of ${tile}'s home kept on this host${size ? ` (${size})` : ''}? It can't be brought back. Your real home isn't touched.`,
       enc: '', sizeAt: '',
     };
   }
   if (c.before) {
     return {
-      what: `Kept from before${size ? ` — ${size}` : ''}`,
-      state: c.gone ? 'its tile is gone — kept until you forget it' : 'kept as it was, not used',
-      before: "Kept from before: this tile's copy of your home from an earlier version — it may hold copies of files from your real home that were changed here (keys, logins, history).",
+      what: `Kept from before${size ? `, ${size}` : ''}`,
+      state: c.gone ? 'its tile is gone: kept until you forget it' : 'kept as it was, not used',
+      before: "An old copy of your home: it may hold keys and logins",
       forget: 'Forget this copy',
-      confirm: `Delete the copy of your home kept from before for ${tile}${size ? ` (${size})` : ''}? It can't be brought back. Your real home, and this tile's fresh home, are not touched.`,
+      confirm: `Delete the copy of your home kept from before for ${tile}${size ? ` (${size})` : ''}? It can't be brought back. Your real home isn't touched.`,
       enc: '', sizeAt: '',
     };
   }
-  const state = c.gone ? 'its tile is gone — kept until you forget it'
+  const state = c.gone ? 'its tile is gone: kept until you forget it'
     : c.unused ? 'kept, not used while you trust this tile'
       : c.sessions > 0 ? `in use by ${c.sessions} session${c.sessions === 1 ? '' : 's'}` : 'used by your sessions on this tile';
   return {
-    what: `${c.tile || 'This tile'}'s home for you${size ? ` — ${size}` : ''}`,
+    what: `${c.tile || 'This tile'}'s home for you${size ? `, ${size}` : ''}`,
     state,
     before: '',
     forget: "Forget this tile's home",
-    confirm: `Delete ${c.tile || 'this tile'}'s home for you${size ? ` (${size})` : ''} — what you set up there? Your real home is not touched.${c.sessions > 0 ? ` Your ${c.sessions} session${c.sessions === 1 ? '' : 's'} on it will be ended.` : ''}`,
+    confirm: `Delete ${c.tile || 'this tile'}'s home for you${size ? ` (${size})` : ''}, with what you set up there? Your real home isn't touched.${c.sessions > 0 ? ` Your ${c.sessions} session${c.sessions === 1 ? '' : 's'} on it will be ended.` : ''}`,
     // kept in your encrypted home (D254): a chip of its own; a size as last
     // measured says when (the vault is sealed, or it was not measured now)
     enc: c.encrypted ? 'encrypted' : '',
@@ -516,13 +510,13 @@ export function offerWords(signin) {
   const name = (signin && signin.name) || 'coding agent';
   const w = signin && signin.without;
   const runs = w === 'connector' ? "Runs on the workspace's model." : w === 'own' ? `Runs on this tile's own ${name} login.`
-    : w === 'needed' ? `Starts signed out: ${name} isn't served by the workspace's model here.` : "Runs without your saved sign-in.";
+    : w === 'needed' ? `Starts signed out: the workspace's model doesn't serve ${name} here` : "Runs without your saved sign-in.";
   return {
     runs,
     line: `Use my ${name} sign-in for this session`,
-    warn: 'Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.',
+    warn: 'Your workspace agent directs this session: that could expose your sign-in',
     fact: `This session runs on your ${name} sign-in.`,
-    risk: 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.',
+    risk: 'Your workspace agent directs it and reads what it prints: that could expose your sign-in.',
     optOut: 'Start without my sign-in',
     optedOut: `Starts without your sign-in. ${runs}`,
     optIn: 'Use my sign-in',
@@ -538,7 +532,7 @@ export function savedHint(prov) {
   const s = prov?.saved;
   if (!s) return '';
   if (s.inject) return `your saved sign-in: ${s.name}`;
-  return s.trust ? `saved sign-in ${s.name} — xbin asks first whether you trust this tile's source` : `saved sign-in ${s.name} not used here — ${s.why}`;
+  return s.trust ? `saved sign-in ${s.name}: xbin asks first whether you trust this tile` : `saved sign-in ${s.name} not used here: ${s.why}`;
 }
 
 /**
@@ -550,7 +544,7 @@ export function startSignInWords(h) {
   const name = h?.name || 'the coding agent';
   switch (h?.signIn) {
     case 'saved': return { text: h.needsTicket === false ? `your saved ${name} sign-in` : `your saved ${name} sign-in, once you approve the start`, needs: false };
-    case 'connector': return { text: "the workspace's model — no sign-in needed", needs: false };
+    case 'connector': return { text: "the workspace's model, no sign-in needed", needs: false };
     case 'own': return { text: `the ${name} login on this workspace`, needs: false };
     case 'needed': return { text: `needs your ${name} sign-in`, needs: true };
     default: return { text: '', needs: false };
@@ -566,7 +560,7 @@ export function nextStep(err) {
     case 0: return '';
     case 409: return '';
     case 429: return 'Wait a minute, then start again.';
-    case 502: return 'Start again; if it keeps failing, paste a key instead or sign in on the tile in a terminal.';
+    case 502: return 'Start again, paste a key, or use a terminal';
     case 503: return 'Ask a workspace admin to unseal the vault.';
     case 504: return 'Start again.';
     default: return '';

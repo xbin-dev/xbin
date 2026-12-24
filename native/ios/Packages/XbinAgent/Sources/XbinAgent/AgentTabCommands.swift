@@ -65,8 +65,8 @@ public enum AgentTabCommands {
     public enum Say {
         public static let turnRuns = "a turn is running: /stop it first"
         public static let notYet = "the session has not started"
-        public static func clearing(_ name: String) -> String { "Starting a new \(name) session; this one is ended and kept in History." }
-        public static let cantClear = "A new session can’t be started from here: start one with + in the window."
+        public static func clearing(_ name: String) -> String { "New \(name) session; this one is in History" }
+        public static let cantClear = "Not from here: start one with + in the window"
         /// The confirmation of a mode that stops the agent asking (chat kit's modeConfirm; the dialog's words).
         public static func modeConfirm(_ name: String, _ mode: String) -> String {
             "Switch \(name) to \(mode)? It stops asking before it edits files or runs commands in this conversation."

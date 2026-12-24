@@ -212,7 +212,7 @@ test('idle: a value of the API is shown as it is, in its place by length, and ke
   const c = idleChoice({ idleCompact: '90m' });
   assert.equal(c.value, '90m');
   assert.equal(c.custom, true);
-  assert.deepEqual(c.options.map((o) => o.name), ['1 hour', '90 minutes — set through the API', '6 hours (default)', '1 day', '1 week', 'Never']);
+  assert.deepEqual(c.options.map((o) => o.name), ['1 hour', '90 minutes (set through the API)', '6 hours (default)', '1 day', '1 week', 'Never']);
   assert.equal(idlePatch({ idleCompact: '90m' }, '90m'), null, 'the same pick saves nothing');
   assert.deepEqual(idlePatch({ idleCompact: '90m' }, '1d'), { idleCompact: '1d' });
   assert.equal(idleChoice({ idleCompact: '24h' }).value, '1d', 'the same length as a choice is that choice');
@@ -221,7 +221,7 @@ test('idle: a value of the API is shown as it is, in its place by length, and ke
   assert.deepEqual(idlePatch({}, 'off'), { idleCompact: 'off' });
   assert.equal(idlePatch({}, '5h'), null, 'not an option of the control');
   assert.deepEqual(['14d', '36h', '45m'].map((v) => idleChoice({ idleCompact: v }).options.find((o) => o.custom).name),
-    ['14 days — set through the API', '36 hours — set through the API', '45 minutes — set through the API']);
+    ['14 days (set through the API)', '36 hours (set through the API)', '45 minutes (set through the API)']);
   assert.equal(idleSpan(60000), '1 minute');
 });
 
@@ -241,7 +241,7 @@ test('nudge: on by default, off kept as false, on as never set', async () => {
   assert.deepEqual(nudgePatch({ nudge: false }, true), { nudge: null });
   assert.equal(nudgePatch({}, true), null);
   assert.equal(nudgePatch({ nudge: false }, false), null);
-  for (const w of [NUDGE.title, NUDGE.label, NUDGE.line]) assert.ok(!w.includes('·'), w);
+  for (const w of [NUDGE.title, NUDGE.label, NUDGE.tip]) assert.ok(!w.includes('·'), w);
 });
 
 test('screens (D362): on by default, off kept as false, on as never set; the switch in Preferences', async () => {
@@ -252,7 +252,7 @@ test('screens (D362): on by default, off kept as false, on as never set; the swi
   assert.equal(screensPatch({}, true), null);
   assert.equal(screensPatch({ screens: false }, false), null);
   assert.equal(SCREENS.label, 'Let my agent see and arrange my screens');
-  assert.ok(!/·/.test(SCREENS.line) && SCREENS.line.split(/(?<=\.) /).length <= 2, 'one line of explanation, no middots');
+  assert.ok(!/·/.test(SCREENS.tip) && SCREENS.tip.split(/(?<=\.) /).length <= 2, 'a tip of two sentences, no middots');
   const { readFile } = await import('node:fs/promises');
   const src = await readFile(new URL('../web/bx-agent-panels.js', import.meta.url), 'utf8');
   assert.match(src, /data-screens-pref data-widen="on"/, 'turning it on widens what the agent reads: a deliberate click, as the other switches that widen');

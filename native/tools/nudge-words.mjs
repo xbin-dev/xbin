@@ -39,7 +39,7 @@ const row = (preset, o = {}) => ({ ts: new Date(NOW).toISOString(), method: 'POS
 
 export const nudgeWords = {
   prefs: {
-    title: P.NUDGE.title, label: P.NUDGE.label, line: P.NUDGE.line,
+    title: P.NUDGE.title, label: P.NUDGE.label, line: P.NUDGE.tip,
     on: [{}, { nudge: true }, { nudge: false }, { nudge: null }, { idleCompact: '1d' }].map((prefs) => ({ prefs, on: P.nudgeOn(prefs) })),
     patches: [[{}, true], [{}, false], [{ nudge: false }, true], [{ nudge: false }, false], [{ nudge: true }, false], [{ nudge: true }, true]]
       .map(([prefs, on]) => ({ prefs, on, patch: P.nudgePatch(prefs, on) })),

@@ -137,8 +137,8 @@ export class BxAgentSwitch extends LitElement {
   }
 
   render() {
-    const chip = signinChip(this.sn, this.provider) || { text: this.sn?.source === 'connector' ? SWITCH.connector : 'sign-in', title: '', tone: '' };
-    return html`<button class="chip ${chip.tone}" aria-haspopup="menu" data-switch title=${chip.title || 'switch what this session signs in with'}
+    const chip = signinChip(this.sn, this.provider) || { text: this.sn?.source === 'connector' ? SWITCH.connector : 'sign-in', tip: '', tone: '' };
+    return html`<button class="chip ${chip.tone}" aria-haspopup="menu" data-switch data-tip=${chip.tip || 'Switch what this session signs in with'}
         @click=${(e) => this._open(e)}>${chip.text}<bx-icon name="chevron-down"></bx-icon></button>
       ${this._pending ? html`<span class="pending" data-switch-pending><span class="bx-working"></span><span>${SWITCH.pending(this._pending.label)}</span>
         <button class="link" @click=${() => { this._pending = null; }}>${SWITCH.cancel}</button>

@@ -18,7 +18,7 @@ test('a tile call: its heading, what it sends, the three choices and what each a
   assert.deepEqual(W.sends(r), { text: '{"all":true}', binary: false, clipped: false, note: '12 bytes, shown in full' });
   assert.equal(W.sends(call({ bodySize: 14336, bodyShown: 2048 })).note, 'showing the first 2 KiB of 14 KiB');
   assert.equal(W.levelWords('write'), 'you can write here');
-  assert.equal(W.undoWords(r), "xbin can't undo this. Whether Invoices can is up to Invoices.");
+  assert.equal(W.undoWords(r), "xbin can't undo this");
   assert.deepEqual(W.asked(r, NOW), [`asked ${W.clock(Date.parse(r.created))}`, 'expires in 23 h 58 min']);
   const ch = W.grantChoices(r);
   assert.deepEqual(ch.map((c) => [c.id, c.wider]), [['once', false], ['call', false], ['tile', true]]);
@@ -36,7 +36,7 @@ test('a tile call: its heading, what it sends, the three choices and what each a
 
 test('a body nobody can read says so, and is approved only as unseen', () => {
   const r = call({ body: undefined, bodyBinary: true, bodySize: 3355443, bodySha256: 'ab12', preview: { tile: 'apps/invoices', body: { binary: true, size: 3355443, sha256: 'ab12' } } });
-  assert.deepEqual(W.sends(r), { text: '', binary: true, clipped: false, note: 'not text — 3.2 MiB, sha256 ab12' });
+  assert.deepEqual(W.sends(r), { text: '', binary: true, clipped: false, note: 'not text: 3.2 MiB, sha256 ab12' });
   assert.deepEqual(W.approveBody(r, 'once'), { grant: 'once', unseen: true });
 });
 
@@ -74,7 +74,7 @@ test('a tile agent start: the mode is a chip and a plain line — acting without
   assert.deepEqual(W.pageMessage({ type: 'xbin:agent-open-signin', harness: 'claude', trust: true, tile: 'apps/invoices' }), { type: 'signin', harness: 'claude' });
   for (const type of ['xbin:agent-trust', 'xbin:agent-signin-trust', 'xbin:agent-trust-tile']) assert.equal(W.pageMessage({ type, tile: 'apps/invoices', trust: true }), null, type);
   assert.equal(W.sessionRows(s({ model: '', provider: 'claude', signIn: 'connector' })).signin, null, 'nothing offered: nothing drawn');
-  assert.deepEqual(W.sessionRows(s({ model: '', provider: 'claude', signIn: 'needed' })).signin, { harness: 'claude', name: 'Claude Code', text: 'Needs your Claude Code sign-in: without it the tile agent starts signed out.' });
+  assert.deepEqual(W.sessionRows(s({ model: '', provider: 'claude', signIn: 'needed' })).signin, { harness: 'claude', name: 'Claude Code', text: 'Starts signed out without your Claude Code sign-in' });
   assert.equal(W.sessionRows(s({ model: '', provider: 'claude', signIn: 'needed' })).agent, 'Claude Code');
   assert.equal(asks.brief, 'Fix the export');
   assert.deepEqual(W.heading(s({})), { before: 'Start a tile agent in ', strong: 'Invoices', after: '?' });
@@ -83,7 +83,8 @@ test('a tile agent start: the mode is a chip and a plain line — acting without
   const never = s({ asks: false, mode: 'bypassPermissions' });
   assert.deepEqual([W.sessionRows(never).mode.tag, W.sessionRows(never).mode.tone, W.sessionRows(never).danger], ['acts without asking', '', undefined]);
   assert.equal(W.sessionRows(never).mode.text, W.MODE_FACT);
-  assert.equal(W.MODE_FACT, "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.");
+  assert.equal(W.MODE_FACT, "Edits files and runs commands in this tile's sandbox");
+  assert.equal(W.sessionRows(never).tip, "Its questions come to you. Your workspace agent can't answer them.");
   assert.equal(W.allowLabel(never), 'Start', 'the ordinary primary, whatever the mode');
   assert.deepEqual(W.grantChoices(never), [], 'asked every time: no standing choice');
   assert.deepEqual(W.approveBody(never, 'tile', 'always'), { grant: 'once' });
@@ -103,7 +104,9 @@ test('a change set: a warned item starts unticked, a blocked one cannot be ticke
   assert.equal(w.heading, 'Your agent proposes 3 admin changes');
   assert.equal(w.apply, 'Apply 1 change…');
   assert.equal(W.reviewWords(cs, []).apply, 'Apply none');
-  assert.match(w.footer, /^1 of 3 ticked, applied in order as you\. /);
+  assert.equal(w.footer, '1 of 3 ticked, applied in order as you');
+  assert.match(w.footTip, /If one fails, the later ones are skipped and the earlier ones stay/);
+  assert.deepEqual([w.intro, w.tip], ['Nothing is applied yet', W.LINES_TIP]);
   assert.deepEqual(W.needChangeTitle(cs), { title: '3 admin changes proposed', parts: ['1 has a warning', "1 can't be applied"] });
 });
 
@@ -178,13 +181,13 @@ test('the dock\'s states and the chip', () => {
   assert.deepEqual(third({ everyone: false, entries: 0, chosen: false }).choices.map((c) => c.who), ['everyone', 'me']);
   assert.equal(third({ everyone: false, entries: 0, chosen: false }).done, false);
   assert.equal(third({ everyone: true, entries: 0, chosen: true }).done, true);
-  assert.match(third({ everyone: true, entries: 0, chosen: true }).text, /^Everyone in this workspace\./);
-  assert.match(third({ everyone: false, entries: 2, chosen: true }).text, /^2 people and orgs so far\./);
+  assert.match(third({ everyone: true, entries: 0, chosen: true }).text, /^Everyone in this workspace$/);
+  assert.match(third({ everyone: false, entries: 2, chosen: true }).text, /^2 people and orgs so far$/);
   assert.deepEqual(third({ everyone: false, entries: 1, chosen: true }).choices, []);
   assert.deepEqual(W.setupSteps({ llm: { configured: true }, state: { workspace: false } })[2].choices, [], 'no choice before the switch is on');
   const other = W.stateWords('held', { held: 'unavailable', why: 'this install has no build of its backend.' });
   assert.equal(other.title, 'Not available on this xbin.');
-  assert.match(other.text, /right now: this install has no build of its backend\. Your conversations/);
+  assert.match(other.text, /here now: this install has no build of its backend\. Your conversations/);
   assert.equal(W.dockState({ state: on, error: 'offline' }), 'offline');
   assert.deepEqual(W.chip({ state: { workspace: false }, me: {} }), { shown: false, label: '', spoken: '', count: 0, paused: false });
   assert.equal(W.chip({ state: { workspace: false }, me: admin }).label, 'set up workspace agent');
@@ -228,9 +231,9 @@ test('what the dock takes from the agent\'s page: a word and an id, nothing else
   assert.equal(W.clampDock(100, 1400), W.CHOICES.dockMin);
   // a new session of the tile's own agent: a draft the page suggests — plain text, capped, never a command,
   // and labelled as the page's, never as the person's own words
-  assert.match(W.DRAFT_FROM.label, /^Suggested by your agent’s page — not your words$/);
+  assert.match(W.DRAFT_FROM.label, /^Suggested by your agent’s page, not your words$/);
   assert.doesNotMatch(`${W.DRAFT_FROM.text} ${W.DRAFT_FROM.copy} ${W.DRAFT_FROM.paste}`, /your (own )?words/i);
-  assert.match(W.DRAFT_FROM.text, /nothing is sent until you press Send/);
+  assert.match(W.DRAFT_FROM.text, /Nothing is sent until you press Send/);
   assert.deepEqual(W.pageMessage({ type: 'xbin:open-session', session: 'new', tile: 'apps/notes/', draft: '  change line 40\r\n<b>x</b>\u202e\u0007 ', send: true, grant: 'always' }),
     { type: 'new-session', tile: 'apps/notes', draft: 'change line 40\n<b>x</b>' });
   assert.deepEqual(W.pageMessage({ type: 'xbin:open-session', session: 'new', tile: 'apps/notes' }), { type: 'new-session', tile: 'apps/notes', draft: '' });
@@ -258,7 +261,7 @@ test('preferences: the modes a started tile agent may get — any but a bypass o
   assert.equal(W.sessionModes(provs, { claude: 'bypassPermissions' })[0].value, '', 'a bypass mode is never the picked one');
   assert.deepEqual(W.sessionModes(null, null), []);
   assert.equal(W.MODE_DEFAULT, 'Its default, which acts without asking');
-  assert.match(W.notOffered(['Bypass permissions']), /^Not offered here: Bypass permissions — it skips every check of the coding agent's own\. You can pick it on an approval/);
+  assert.equal(W.notOffered(['Bypass permissions']), 'Not offered: Bypass permissions');
 });
 
 test('while the agent is stopped nothing can be allowed: the reason in the place of Allow, Deny and Reject stay', () => {
@@ -273,15 +276,15 @@ test('while the agent is stopped nothing can be allowed: the reason in the place
   assert.equal(W.stopRefusal({ ...on, workspace: false, paused: true }), 'workspace-off');
   assert.equal(W.stopWords(''), null);
   const p = W.stopWords('paused');
-  assert.match(p.text, /Resume it first/);
+  assert.match(p.text, /resume it first/);
   assert.equal(p.still, 'You can still deny it.');
   assert.equal(W.stopWords('workspace-off', 'changeset').still, 'You can still reject it.');
   assert.equal(W.stopWords('workspace-off', 'changeset').title, "Can't be applied now");
   // a refusal this page doesn't know is still a refusal: said in general words, never taken for "allowed"
-  assert.match(W.stopWords('no-sandbox').text, /can't act on this xbin/);
+  assert.match(W.stopWords('no-sandbox').text, /can't act on this xbin now/);
   // withdrawn by xbin, not by the agent
   assert.equal(W.settled({ state: 'withdrawn', withdrawnBy: 'xbin' }), 'Withdrawn by xbin when your agent was stopped');
-  assert.equal(W.endedWords({ state: 'withdrawn', withdrawnBy: 'xbin' }), 'Withdrawn by xbin when your agent was stopped. Nothing was applied.');
+  assert.equal(W.endedWords({ state: 'withdrawn', withdrawnBy: 'xbin' }), 'Withdrawn: your agent was stopped. Nothing was applied.');
   assert.equal(W.endedWords({ state: 'applied' }), '');
 });
 
@@ -292,7 +295,7 @@ test('the agent\'s text in a sheet: every hidden character a visible escape, not
   }
   assert.equal(W.reveal('a\nb\tc é 中 😀').hidden, 0);
   assert.equal(W.revealed('x\u202Ey'), 'x⟨U+202E⟩y');
-  assert.equal(W.HIDDEN_NOTE, 'contains hidden characters — shown as ⟨U+…⟩');
+  assert.equal(W.HIDDEN_NOTE, 'contains hidden characters, shown as ⟨U+…⟩');
 });
 
 test('a long body: the note says how much is shown — "shown in full" only when it is; one clip length, in characters', () => {
@@ -367,7 +370,7 @@ test('the web and MCP tools: a page is read once, a tool once or always; the log
   assert.deepEqual(W.approveBody(mcp, 'tool'), { grant: 'always', scope: 'tool' });
   assert.deepEqual(W.approveBody(mcp, 'tool', 'hour'), { grant: 'hour', scope: 'tool' });
   assert.deepEqual(W.approveBody(mcp, 'once'), { grant: 'once' });
-  assert.match(W.mcpRows(mcp).marked, /doesn’t mark it read-only/);
+  assert.equal(W.mcpRows(mcp).marked, 'Not marked read-only: it may change things');
   assert.equal(W.standingRow({ tile: 'apps/dice', scope: 'tool', method: 'MCP', path: 'wipe' }).text, 'Always, for this tool: wipe');
   assert.equal(W.did({ class: 'web', path: 'https://status.example.com/x?…', bytes: 2048, status: 200, method: 'POST', ts: '2026-11-16T10:00:00Z' }).strong, 'status.example.com');
   assert.equal(W.did({ class: 'web', path: 'http://10.0.0.1/', refused: '10.0.0.1 isn’t a public address', method: 'POST' }).group, 'refused');
@@ -382,7 +385,9 @@ test('the web and MCP tools: a page is read once, a tool once or always; the log
   assert.equal(off[0].why, 'Reading the web is off for this workspace — an admin can change it');
   const on = W.netPrefs({ web: true, mcp: true, mcpReadOnly: false, net: { web: { policy: 'read', only: ['docs.example.com'] }, mcp: { policy: 'tiles' } } });
   assert.deepEqual(on.map((x) => [x.id, x.on, x.allowed]), [['web', true, true], ['mcp', true, true], ['mcpReadOnly', false, true]]);
-  assert.match(on[0].note, /Only docs\.example\.com\./);
+  assert.equal(on[0].note, 'Only docs.example.com', 'what narrows it is in the open');
+  assert.match(on[0].tip, /nothing else is sent/);
+  assert.match(on[2].note, /the word of whoever can change that tile’s code/, 'whose word the mark is, before it is switched on');
   // a setting kept on while the policy is off reads as off
   assert.equal(W.netPrefs({ web: true, net: { web: { policy: 'off' } } })[0].on, false);
 });
@@ -393,20 +398,20 @@ test('an outside MCP server (D240): the sheet says outside and the host; from a 
       standing: { tool: 'lookup on Tracker (outside this workspace: mcp.tracker.example) — this tool again' } } };
   const r = W.mcpRows(req);
   assert.equal(r.outsideLine, 'Outside this workspace: mcp.tracker.example');
-  assert.match(r.marked, /an outside server’s word, which your “read-only tools don’t ask me” doesn’t take/);
+  assert.equal(r.marked, 'Read-only, says its outside server: it still asks you');
   assert.equal(r.eachLine, '');
   assert.deepEqual(W.grantChoices(req).map((c) => c.id), ['once', 'tool']);
   assert.equal(W.heading(req).after, ' on Tracker, outside this workspace');
   const each = { ...req, preview: { ...req.preview, each: true, why: 'This conversation holds data of Sales: what is sent leaves the workspace', standing: undefined } };
   assert.deepEqual(W.grantChoices(each).map((c) => c.id), ['once']);
   assert.equal(W.mcpRows(each).eachLine, 'This conversation holds data of Sales: what is sent leaves the workspace.');
-  assert.match(W.mcpRows({ ...each, preview: { ...each.preview, why: '' } }).eachLine, /each call is asked every time\.$/);
+  assert.match(W.mcpRows({ ...each, preview: { ...each.preview, why: '' } }).eachLine, /what is sent leaves the workspace$/);
   const trusted = { ...req, preview: { ...req.preview, readOnlyTrusted: true } };
-  assert.match(W.mcpRows(trusted).marked, /the server’s word, not xbin’s/);
+  assert.equal(W.mcpRows(trusted).marked, 'Read-only, says its server');
   const prefs = W.netPrefs({ mcp: true, net: { web: { policy: 'off' }, mcp: { policy: 'listed', servers: [{ server: 'ext:tracker', name: 'Tracker', host: 'mcp.tracker.example' }] } } });
   assert.deepEqual(prefs[1].servers, [{ name: 'Tracker', host: 'mcp.tracker.example' }]);
   assert.match(prefs[1].note, /leaves the workspace/);
-  assert.match(prefs[2].note, /An outside server’s marks count only where an admin trusts them/);
+  assert.match(prefs[2].tip, /an outside server’s marks count only where an admin trusts them/);
   assert.deepEqual(W.netPrefs({ net: { mcp: { policy: 'tiles' } } })[1].servers, []);
   const row = W.did({ ts: '2026-11-16T10:00:00Z', method: 'POST', path: 'https://mcp.tracker.example:443', class: 'mcp', server: 'ext:tracker', tool: 'post', status: 200, effect: true, ticket: 'r1' });
   assert.equal(row.text, 'Ran post on ');
@@ -431,7 +436,7 @@ test("a start's brief: xbin's, the agent's, the agent's ending with xbin's stand
   const req = (briefBy) => ({ kind: 'session', tile: 'apps/crm', preview: { tile: 'apps/crm', session: { briefBy, asks: true, prompt: 'Goal: x' } } });
   assert.deepEqual(['xbin', 'agent', 'agent+xbin', 'xbin+agent', undefined].map((b) => W.sessionRows(req(b)).briefBy),
     [W.BRIEF_BY_XBIN, W.BRIEF_BY_AGENT, W.BRIEF_BY_AGENT_XBIN, W.BRIEF_BY_AGENT, W.BRIEF_BY_AGENT]);
-  assert.equal(W.BRIEF_BY_XBIN, "xbin's update brief — written by xbin for this tile's update, not by your agent");
+  assert.equal(W.BRIEF_BY_XBIN, "Written by xbin for this tile's update");
   assert.equal(W.BRIEF_BY_AGENT, 'Written by your agent');
   assert.equal(W.BRIEF_BY_AGENT_XBIN, "Written by your agent, ending with xbin's standing lines");
   // the row says it too, and moves nothing of the text: only xbin's own update brief leads with its goal (byXbin)

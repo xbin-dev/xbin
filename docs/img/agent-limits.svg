@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="238" viewBox="0 0 760 238" role="img" aria-label="What each limit stops">
+  <title>What each limit stops</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <text class="m" x="0" y="16">Limit</text>
+  <text class="m" x="170" y="16">unless changed</text>
+  <text class="m" x="548" y="16">past it</text>
+  <path class="ln" d="M0 24.5H758"/>
+  <text class="b" x="0" y="47">Token budget</text>
+  <text x="170" y="47">60% of the window</text>
+  <rect class="box" x="384.5" y="36.5" width="140" height="12" rx="2"/>
+  <rect class="fa" x="384.5" y="36.5" width="100" height="12"/>
+  <path class="la" d="M484.5 31v22"/>
+  <text x="548" y="47">older turns are summarised</text>
+  <path class="ln" d="M0 59.5H758"/>
+  <text class="b" x="0" y="82">Model calls per turn</text>
+  <text x="170" y="82">96</text>
+  <rect class="box" x="384.5" y="71.5" width="140" height="12" rx="2"/>
+  <rect class="fw" x="384.5" y="71.5" width="100" height="12"/>
+  <path class="lw" d="M484.5 66v22"/>
+  <text class="w" x="548" y="82">the turn stops as incomplete</text>
+  <path class="ln" d="M0 94.5H758"/>
+  <text class="b" x="0" y="117">Tool timeout</text>
+  <text x="170" y="117">120 s</text>
+  <rect class="box" x="384.5" y="106.5" width="140" height="12" rx="2"/>
+  <rect class="fw" x="384.5" y="106.5" width="100" height="12"/>
+  <path class="lw" d="M484.5 101v22"/>
+  <text class="w" x="548" y="117">that call fails</text>
+  <path class="ln" d="M0 129.5H758"/>
+  <text class="b" x="0" y="152">Model calls at once</text>
+  <text x="170" y="152">8</text>
+  <rect class="box" x="384.5" y="141.5" width="140" height="12" rx="2"/>
+  <rect class="fa" x="384.5" y="141.5" width="100" height="12"/>
+  <path class="la" d="M484.5 136v22"/>
+  <text x="548" y="152">the rest wait their turn</text>
+  <path class="ln" d="M0 164.5H758"/>
+  <text class="b" x="0" y="187">Sub-agents</text>
+  <text x="170" y="187">3 deep, 32 in all, 8 a turn</text>
+  <rect class="box" x="384.5" y="176.5" width="140" height="12" rx="2"/>
+  <rect class="fw" x="384.5" y="176.5" width="100" height="12"/>
+  <path class="lw" d="M484.5 171v22"/>
+  <text class="w" x="548" y="187">no more start</text>
+  <path class="ln" d="M0 199.5H758"/>
+  <text class="b" x="0" y="222">A workflow</text>
+  <text x="170" y="222">200 agents, 3M tokens</text>
+  <rect class="box" x="384.5" y="211.5" width="140" height="12" rx="2"/>
+  <rect class="fw" x="384.5" y="211.5" width="100" height="12"/>
+  <path class="lw" d="M484.5 206v22"/>
+  <text class="w" x="548" y="222">it starts no more</text>
+</svg>

@@ -22,13 +22,13 @@ test('rows: per coding agent, never one switched off or hidden; xbin Agent has n
   const out = subRows({ rows, prefs: { subagents: { on: true, harness: 'claude', use: { claude: 'signin', codex: 'signin', xbin: 'signin' } } }, signins });
   assert.deepEqual(out.map((r) => r.id), ['xbin', 'claude', 'codex']);
   const [x, c, k] = out;
-  assert.deepEqual([x.fixed, x.use, x.note], [true, 'connector', 'Runs on the workspace\'s models only.']);
+  assert.deepEqual([x.fixed, x.use, x.note], [true, 'connector', 'The workspace\'s models only']);
   assert.deepEqual([c.use, c.isDefault, c.note], ['signin', true, '']);
   assert.equal(k.use, 'signin');
-  assert.match(k.note, /No saved sign-in, and the workspace's models can't serve it/);
+  assert.match(k.note, /^Can't start: save a sign-in first$/);
   const none = subRows({ rows: [row('codex', { llm: { connector: false } })], prefs: {}, signins: null });
   assert.deepEqual([none[0].use, none[0].isDefault], ['connector', false]);
-  assert.match(none[0].note, /starts only on your sign-in/);
+  assert.match(none[0].note, /^Can't start here but on your sign-in$/);
 });
 
 test('a saved sign-in serves unless refused or expired', () => {

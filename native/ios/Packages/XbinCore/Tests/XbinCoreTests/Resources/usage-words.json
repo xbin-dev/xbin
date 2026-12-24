@@ -8,7 +8,7 @@
   "signedOut": "not signed in",
   "exceeded": "Plan limit reached",
   "showEmail": "Show my account's email",
-  "showEmailAbout": "On this device: your coding agents' sign-ins show the account's email (else its name). Off, they show the plan alone — for a shared screen.",
+  "showEmailTip": "On this device, beside each sign-in. Off, only the plan shows: for a shared screen.",
   "usageTitle": "Plan usage, as the coding agent last reported it"
  },
  "snaps": {

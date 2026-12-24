@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="262" viewBox="0 0 760 262" role="img" aria-label="Who sees a conversation, and what a shared copy carries">
+  <title>Who sees a conversation, and what a shared copy carries</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="sel" x="0.5" y="0.5" width="242" height="74" rx="2"/>
+  <text class="b mid" x="121" y="22">Private</text>
+  <text class="m mid" x="121" y="44">only you</text>
+  <rect class="box" x="258.5" y="0.5" width="242" height="74" rx="2"/>
+  <text class="b mid" x="379" y="22">People</text>
+  <text class="m mid" x="379" y="44">a viewer reads,</text>
+  <text class="m mid" x="379" y="62">a participant writes too</text>
+  <rect class="box" x="516.5" y="0.5" width="242" height="74" rx="2"/>
+  <text class="b mid" x="637" y="22">Team</text>
+  <text class="m mid" x="637" y="44">everybody who</text>
+  <text class="m mid" x="637" y="62">can open the agent</text>
+  <text class="b" x="0" y="108">Where each person has a space of their own, a copy is shared</text>
+  <rect class="sel" x="0.5" y="122.5" width="240" height="138" rx="2"/>
+  <text class="b" x="12" y="144">Your space</text>
+  <text x="12" y="166">the conversation stays here,</text>
+  <text x="12" y="184">or is moved: your choice</text>
+  <path class="ln" d="M242 190.5h94" marker-end="url(#h)"/>
+  <text class="a mid" x="289" y="180">a copy</text>
+  <rect class="box" x="340.5" y="122.5" width="418" height="138" rx="2"/>
+  <text class="b" x="352" y="144">The shared space</text>
+  <path class="lo" d="M352 165l4 5l8 -10"/>
+  <text x="374" y="170">what was said, and what tools answered</text>
+  <path class="lo" d="M352 187l4 5l8 -10"/>
+  <text x="374" y="192">its files, if you say so</text>
+  <path class="ln" d="M353 209h10"/>
+  <text class="m" x="374" y="214">its memory, its sandbox</text>
+  <path class="ln" d="M353 231h10"/>
+  <text class="m" x="374" y="236">its sub-agents’ own transcripts</text>
+</svg>

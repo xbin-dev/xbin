@@ -261,7 +261,7 @@ public enum DelegationWords {
         if r.bodyBinary || pb?["binary"]?.boolValue == true {
             let sha = pb?["sha256"]?.stringValue ?? r.bodySha256
             let size = Int(pb?["size"]?.intValue ?? 0)
-            return ("", "not text — \(bytes(size > 0 ? size : r.bodySize))\(sha.isEmpty ? "" : ", sha256 \(sha)")", true, false)
+            return ("", "not text: \(bytes(size > 0 ? size : r.bodySize))\(sha.isEmpty ? "" : ", sha256 \(sha)")", true, false)
         }
         if r.bodySize == 0, r.body.isEmpty { return ("", "nothing: the call has no body", false, false) }
         // (xbind's bodyShown is a boolean: `body` is the whole body, as text)
@@ -279,7 +279,7 @@ public enum DelegationWords {
     }
 
     /// The line above text that holds a hidden character.
-    public static let hiddenNote = "contains hidden characters — shown as ⟨U+…⟩"
+    public static let hiddenNote = "contains hidden characters, shown as ⟨U+…⟩"
 
     /// Whether `c` is never drawn as it is in the agent's text: a control
     /// character but newline and tab, or any format character (Cf) — the
@@ -322,9 +322,10 @@ public enum DelegationWords {
         }.joined()
     }
 
+    /// What xbin can say about undoing it (the web's UNDO).
+    public static let undo = "xbin can't undo this"
     public static func undoWords(_ r: DelegateRequest) -> String {
-        let t = tile(r).name.isEmpty ? "the tile" : tile(r).name
-        return "xbin can't undo this. Whether \(t) can is up to \(t)."
+        undo
     }
 
     /// The three ways to allow a tile call; a session start and a tile
@@ -337,11 +338,11 @@ public enum DelegationWords {
         let call = st?["call"]?.stringValue ?? ""
         let whole = st?["tile"]?.stringValue ?? ""
         return [
-            GrantChoice(id: .once, label: "Once", text: "This request only. The agent has 15 minutes to use it.", wider: false),
+            GrantChoice(id: .once, label: "Once", text: "This request, within 15 minutes", wider: false),
             GrantChoice(id: .call, label: "Always, this exact action",
-                        text: call.isEmpty ? "\(r.method) to this path on \(t), whatever it sends, without asking again." : call, wider: false),
+                        text: call.isEmpty ? "\(r.method) to this path on \(t), whatever it sends" : call, wider: false),
             GrantChoice(id: .tile, label: "Always, every change to \(t)",
-                        text: whole.isEmpty ? "Any create, change or delete in \(t) that you could do yourself, without asking again." : whole, wider: true),
+                        text: whole.isEmpty ? "Any create, change or delete in \(t) that you could do yourself" : whole, wider: true),
         ]
     }
 
@@ -430,17 +431,16 @@ public enum DelegationWords {
     }
 
     /// The second step of the wider grant.
-    public static func widerWords(_ r: DelegateRequest) -> (heading: String, means: String, ends: String, back: String, allow: String) {
+    public static func widerWords(_ r: DelegateRequest) -> (heading: String, means: String, back: String, allow: String) {
         let t = tile(r).name.isEmpty ? "this tile" : tile(r).name
         return ("Allow every change to \(t)?",
-                "From now on your agent can create, change and delete anything in \(t) that you can, without asking.",
-                "It ends by itself after the time you pick. You can take it back sooner in Approvals.",
+                "Your agent can then create, change and delete anything in \(t) that you can, without asking",
                 "Go back", "Allow every change")
     }
 
     /// What a mode that acts without asking means, said plainly where it
     /// is shown (the web's MODE_FACT, D251) — a fact, never a warning.
-    public static let modeFact = "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it."
+    public static let modeFact = "Edits files and runs commands in this tile's sandbox"
 
     /// A tile agent's start as the sheet's rows: the mode leads, as a
     /// neutral tag and one plain line — acting without asking is the
@@ -524,7 +524,7 @@ public enum DelegationWords {
         let owner = beside(t["owner"]?.stringValue ?? "", t["ownerName"]?.stringValue)
         let whose = kind == "you" ? "This tile is yours." : kind == "person" ? "This tile belongs to \(owner)."
             : kind == "org" ? "This tile belongs to the org \(owner)."
-            : admin ? "This tile belongs to the workspace, which you administer." : "This tile belongs to the workspace."
+            : admin ? "This tile belongs to the workspace you administer." : "This tile belongs to the workspace."
         let names = (t["editors"]?.arrayValue ?? []).compactMap(\.stringValue).map { beside($0, t["names"]?[$0]?.stringValue) }
         guard let last = names.last else { return whose }
         let list = names.count == 1 ? last : names.dropLast().joined(separator: ", ") + " and " + last
@@ -532,7 +532,7 @@ public enum DelegationWords {
     }
 
     /// Who wrote what a tile agent is told first (the web's BRIEF_BY_*).
-    public static let briefByXbin = "xbin's update brief — written by xbin for this tile's update, not by your agent"
+    public static let briefByXbin = "Written by xbin for this tile's update"
     public static let briefByAgent = "Written by your agent"
     /// …the agent's own text, ending with the standing lines xbin adds to
     /// every brief (xbind's `briefBy: "agent+xbin"`, D270).
@@ -560,7 +560,7 @@ public enum DelegationWords {
         let offer = offered && !saved
         let whose = offer ? trustWhose(s["signInTrust"]) : ""
         let runs = signIn == "connector" ? "Runs on the workspace's model." : signIn == "own" ? "Runs on this tile's own \(who) login."
-            : signIn == "needed" ? "Starts signed out: \(who) isn't served by the workspace's model here." : "Runs without your saved sign-in."
+            : signIn == "needed" ? "Starts signed out: the workspace's model doesn't serve \(who) here" : "Runs without your saved sign-in."
         let cred = signIn == "saved" || signIn == "needed" ? ""
             : credentials == "own" ? ", on your own sign-in"
             : credentials == "connector" || !modelName.isEmpty ? ", through the workspace's connector" : ""
@@ -574,16 +574,16 @@ public enum DelegationWords {
         return SessionRows(
             agent: "\(who)\(model)\(cred)",
             modeTag: asks ? "asks before acting" : "acts without asking", modeAsks: asks,
-            modeText: asks ? "It asks you before it edits a file or runs a command." : modeFact,
+            modeText: asks ? "Asks you before each edit and command" : modeFact,
             modeName: s["mode"]?.stringValue ?? "",
             network: net.isEmpty || net == "none" ? "Its model only. No internet." : "Network: \(net)",
-            others: s["api"]?.boolValue == false ? "It can call no other tile." : "It can call the tile APIs this tile is granted.",
+            others: s["api"]?.boolValue == false ? "It can call no other tile." : "It can call the tile APIs this tile is granted",
             brief: brief,
-            comes: "Its questions and permission requests come to you, in \(t) and in Needs you. Your workspace agent can't answer them.",
+            comes: "Its questions come to you. Your workspace agent can't answer them.",
             briefBy: briefByWords(s["briefBy"]?.stringValue, brief: brief),
             briefText: parts.standing.isEmpty ? "" : parts.text, standing: parts.standing,
             signIn: offer ? runs : saved ? "Uses your saved \(who) sign-in"
-                : signIn == "needed" && s["provider"]?.stringValue != nil ? "Needs your \(who) sign-in: without it the tile agent starts signed out." : "",
+                : signIn == "needed" && s["provider"]?.stringValue != nil ? "Starts signed out without your \(who) sign-in" : "",
             signInHolds: saved ? "The tile's coding agent will hold that sign-in: it, and anything it runs in \(t), can read it." : "",
             signInTrustWhose: whose,
             // (D268: where approving the start accepts the sign-in, the web's sheet has the tile's trust line beside its warning)
@@ -592,7 +592,7 @@ public enum DelegationWords {
                 : "To use your saved \(who) sign-in for this session, allow it on the web: it is a line you tick there, with the tile's trust line under it. Allowed here, the session has no saved sign-in.",
             picks: s["choices"]?.objectValue != nil ? picksOnWeb : "",
             resumed: (s["resumeModeNotTaken"]?.stringValue ?? "").isEmpty ? ""
-                : "It was in \(s["resumeModeNotTaken"]?.stringValue ?? ""), which skips every check; it resumes in \(nonEmpty(s["mode"]?.stringValue) ?? "its own default mode").",
+                : "Resumes in \(nonEmpty(s["mode"]?.stringValue) ?? "its own default mode"), not \(s["resumeModeNotTaken"]?.stringValue ?? "") (skips every check)",
             home: homeFact(s["home"]))
     }
 
@@ -602,7 +602,7 @@ public enum DelegationWords {
     /// one element, closed until its person opens it (the web's STANDING).
     public enum Standing {
         public static let label = "xbin's standing lines"
-        public static let note = "The same lines end every brief: xbin's, not your agent's."
+        public static let note = "The same lines end every brief. They are xbin's, not your agent's."
     }
 
     /// A brief as xbind marked it (`briefStanding: {at, len}`, UTF-8 bytes):
@@ -673,7 +673,7 @@ public enum DelegationWords {
         case .approved: return "Allowed\(r.grant == "once" || r.grant.isEmpty ? " once" : "") by you\(at)"
         case .used: return "Allowed by you, and used\(at)"
         case .denied: return "Denied by you\(r.note.isEmpty ? "" : ", with a note for your agent")\(at)" // (D269: the words are theirs, not repeated)
-        case .expired: return "Expired — not approved within 24 hours."
+        case .expired: return "Expired after 24 hours"
         case .withdrawn:
             return r.withdrawnBy == "xbin" ? "Withdrawn by xbin when your agent was stopped"
                 : !r.replacedBy.isEmpty ? "Replaced by your agent with a newer request" : "Withdrawn by the agent" // (D265)
@@ -693,7 +693,7 @@ public enum DelegationWords {
     /// xbind's): never read as one that can be decided — no Allow, no
     /// Apply, and this line.
     public static let unknownState = (title: "A state this app doesn't know",
-                                      text: "This app is older than the workspace — open it on the web.")
+                                      text: "This app is out of date: open it on the web")
 
     /// A pending request of a kind this app can't show — a message to a
     /// tile agent: nothing of it is drawn here, so it is never allowed here
@@ -722,11 +722,11 @@ public enum DelegationWords {
         guard !refusal.isEmpty else { return nil }
         let text: String
         switch refusal {
-        case "workspace-off": text = "Workspace agents are turned off for this workspace, so nothing can be allowed until an admin turns them on again."
-        case "paused": text = "Your agent is paused. Resume it first; then this can be allowed."
-        case "held": text = "Your agent is held on this xbin right now, so nothing can be allowed."
-        case "no-agent": text = "You no longer have a workspace agent, so nothing can be allowed for it."
-        default: text = "Your agent can't act on this xbin right now, so nothing can be allowed."
+        case "workspace-off": text = "An admin turned workspace agents off."
+        case "paused": text = "Your agent is paused: resume it first."
+        case "held": text = "Your agent is held on this xbin."
+        case "no-agent": text = "You no longer have a workspace agent."
+        default: text = "Your agent can't act on this xbin now."
         }
         return (changeset ? "Can't be applied now" : "Can't be allowed now", text, changeset ? "You can still reject it." : "You can still deny it.")
     }
@@ -796,7 +796,7 @@ public enum DelegationWords {
             return RequestCard(head: resultsWords(c).title, what: "", line: "", glyph: c.state == .applied ? "check" : "warning",
                                tone: c.state == .applied ? "ok" : "warn", waits: false, button: "Results")
         case .rejected: return RequestCard(head: "Rejected by you", what: "", line: "", glyph: "xmark", tone: "", waits: false, button: "")
-        case .expired: return RequestCard(head: "Expired — not approved within 7 days.", what: "", line: "", glyph: "clock", tone: "", waits: false, button: "")
+        case .expired: return RequestCard(head: "Expired after 7 days", what: "", line: "", glyph: "clock", tone: "", waits: false, button: "")
         case .withdrawn:
             return RequestCard(head: c.withdrawnBy == "xbin" ? "Withdrawn by xbin when your agent was stopped" : "Withdrawn by the agent",
                                what: "", line: "", glyph: "xmark", tone: "", waits: false, button: "")
@@ -815,7 +815,7 @@ public enum DelegationWords {
     }
 
     public static func standingRow(_ a: StandingApproval, now: Date = Date()) -> StandingRow {
-        let name = a.serverName.isEmpty ? lastOf(a.tile) : a.serverName, outside = a.serverName.isEmpty ? "" : " — outside this workspace (\(a.serverHost))"
+        let name = a.serverName.isEmpty ? lastOf(a.tile) : a.serverName, outside = a.serverName.isEmpty ? "" : ", outside this workspace (\(a.serverHost))"
         return StandingRow(
             tile: name.isEmpty ? a.tile : name,
             text: a.scope == "tile" ? "Always, for every change" : a.scope == "tool" ? "Always, for this tool: \(a.path)\(outside)"
@@ -824,7 +824,7 @@ public enum DelegationWords {
             until: a.until.map { $0 > now ? "ends in \(left($0.timeIntervalSince(now)))" : "ended" } ?? "until you take it back")
     }
 
-    public static let standingNote = "Starting a tile agent, creating a tile and reading a web page are asked every time. Taking an approval back stops a change that is running under it."
+    public static let standingNote = "Tile agents, new tiles and web pages always ask"
 
     // MARK: Change sets
 
@@ -878,11 +878,12 @@ public enum DelegationWords {
         c.items.filter { tickable($0) && !(AgentChoices.warnedStartUnticked && !$0.warnings.isEmpty) }.map(\.n)
     }
 
+    /// A review's line under its heading (the web's NOT_YET).
+    public static let notYet = "Nothing is applied yet"
     public static func reviewWords(_ c: AdminChangeSet, ticked: Int) -> (heading: String, intro: String, footer: String, apply: String) {
         let total = c.items.count
         return ("Your agent proposes \(plural(total, "admin change"))",
-                "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
-                "\(ticked) of \(total) ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+                notYet, "\(ticked) of \(total) ticked, applied in order as you",
                 ticked > 0 ? "Apply \(plural(ticked, "change"))…" : "Apply none")
     }
 
@@ -909,14 +910,14 @@ public enum DelegationWords {
         case "skipped": return ("skipped", "minus", "", "")
         case "stale":
             return ("out of date", "refresh", "warn",
-                    "Someone changed this after the agent proposed it. What you ticked no longer matches, so xbin left it alone.")
+                    "Changed since the agent proposed it: xbin left it alone")
         case "rejected": return ("left out by you", "minus", "", "")
         case "blocked": return ("couldn't be applied", "lock", "warn", item.blocked.isEmpty ? item.error : item.blocked)
         case "asked": return ("sent to an admin", "clock", "", "")
         // a plan's line that waits: approved, applied by xbin once its tile declares what was approved — or never
         case "waiting": return ("waiting", "clock", "warn", waitText(item))
-        case "lapsed": return ("lapsed — never applied", "clock", "", item.error)
-        case "cancelled": return ("cancelled — never applied", "minus", "", item.error)
+        case "lapsed": return ("lapsed, never applied", "clock", "", item.error)
+        case "cancelled": return ("cancelled, never applied", "minus", "", item.error)
         default: return item.needsAdmin && item.result.isEmpty ? ("needs an admin", "lock", "", "") : (item.result, "", "", "")
         }
     }
@@ -930,7 +931,7 @@ public enum DelegationWords {
         let f = "\(o.files) file\(o.files == 1 ? "" : "s")"
         switch o.update {
         case "proposed":
-            return "It conflicts with changes made in \(tile), so xbin filed it there as change proposal #\(o.proposal) instead: nothing in the tile changed. The tile's coding agent applies it in the tile — your agent can start one on xbin's brief — and its changes show in the tile's Agent tab and history."
+            return "Conflicts with changes in \(tile): filed there as change proposal #\(o.proposal) instead"
         case "installed": return "Installed in \(tile): \(f)."
         case "updated": return "Updated \(tile): \(f), keeping its own changes."
         default: return ""
@@ -955,8 +956,8 @@ public enum DelegationWords {
     public static func waitText(_ item: AdminChangeSet.Item) -> String {
         guard item.result == "waiting", !item.waitTile.isEmpty else { return "" }
         let what = waitWhat(item)
-        return item.waitHeld.isEmpty ? "xbin applies it by itself once \(what); nothing is bound until then."
-            : "Not bound — \(item.waitHeld). xbin applies it once \(what) as you approved it."
+        return item.waitHeld.isEmpty ? "Applied once \(what)"
+            : "Not bound: \(item.waitHeld). Applied once \(what)"
     }
 
     private static let numbers = ["none", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]
@@ -995,7 +996,7 @@ public enum DelegationWords {
         case .rejected: return "Rejected by you. Nothing was applied."
         case .expired: return "Expired. Nothing was applied."
         case .withdrawn:
-            return c.withdrawnBy == "xbin" ? "Withdrawn by xbin when your agent was stopped. Nothing was applied." : "Withdrawn by the agent. Nothing was applied."
+            return c.withdrawnBy == "xbin" ? "Withdrawn: your agent was stopped. Nothing was applied." : "Withdrawn by the agent. Nothing was applied."
         case .unknown: return unknownState.text
         default: return ""
         }
@@ -1004,8 +1005,8 @@ public enum DelegationWords {
     /// The recent-sign-in step, as the server asked for it.
     public static func stepUp(_ kind: String) -> (heading: String, text: String, action: String, password: Bool) {
         kind == "signin"
-            ? ("Sign in again first.", "Applying admin changes needs a sign-in from the last ten minutes.", "Sign in again", false)
-            : ("Confirm it's you", "Applying admin changes needs your password, or a sign-in from the last ten minutes.", "Continue", true)
+            ? ("Sign in again first.", "Admin changes need a sign-in from the last ten minutes", "Sign in again", false)
+            : ("Confirm it's you", "Admin changes need your password, or a new sign-in", "Continue", true)
     }
 
     // MARK: What my agent did
@@ -1120,7 +1121,7 @@ public enum DelegationWords {
     }
 
     public static let didFilters: [(id: String, label: String)] = [("change", "Changes"), ("refused", "Refused"), ("all", "Everything")]
-    public static let didNote = "Kept by xbin for 13 months. Your agent and its page can't read or change this list. It never holds what was sent, only what was called."
+    public static let didNote = "Kept by xbin: your agent can't read or change it. It holds what was called, never what was sent."
 
     // MARK: The agent's own state
 
@@ -1200,32 +1201,32 @@ public enum DelegationWords {
         switch dock {
         case .unavailable:
             return ("Not available right now.",
-                    "The workspace agent needs a language model, and this workspace has none connected at the moment. Your earlier conversations and the notebook are kept.", fix)
+                    "No language model is connected. Your conversations and notebook are kept.", fix)
         case .off:
-            return ("Turned off for this workspace.",
-                    "An admin turned workspace agents off\(at(state?.workspaceAt)). Nothing an agent started is running on your behalf. Your conversations and notebook are kept for when it is turned on again.", "")
+            return ("Turned off by an admin\(at(state?.workspaceAt)).",
+                    "Nothing runs for you; your conversations and notebook are kept.", "")
         case .paused:
             return ("Paused by you\(at(state?.pausedAt)).",
-                    "Your agent can't read or change anything in the workspace until you resume. Tile agents that are already running keep going; their questions still come to you.", "")
+                    "It can't read or change anything until you resume. Tile agents already running go on.", "")
         case .held:
             switch state?.held ?? "" {
             case "older":
                 return ("Waiting for a newer xbin.",
-                        "This workspace is running an older xbin than the one that last saved your agent's data. To keep that data safe the agent stays off until xbin is updated again. Nothing has been changed or removed.", "")
+                        "A newer xbin saved your agent's data: it stays off until this one is updated. Nothing is lost.", "")
             case "unavailable":
                 var why = state?.heldWhy ?? ""
                 if why.hasSuffix(".") { why.removeLast() }
                 return ("Not available on this xbin.",
-                        "The workspace agent can't run here right now\(why.isEmpty ? "" : ": \(why)"). Your conversations and notebook are kept.", fix)
+                        "It can't run here now\(why.isEmpty ? "" : ": \(why)"). Your conversations and notebook are kept.", fix)
             default:
                 return ("Locked after a restart.",
-                        "Your agent's conversations and notebook are encrypted, and the workspace was restarted. They stay locked until an admin unlocks the workspace. Nothing is lost.", fix)
+                        "Its conversations and notebook stay encrypted until an admin unlocks the workspace. Nothing is lost.", fix)
             }
         case .offline:
-            return ("Can't reach xbin.", "Showing what was loaded before. Approvals need a connection.", "")
+            return ("Can't reach xbin.", "Showing what was loaded before.", "")
         case .soon:
             return ("Workspace agents are on.",
-                    "Approvals, what your agent did and your preferences work here already. The agent's own conversation is not part of this xbin yet: it arrives with an update.", "")
+                    "Its conversation arrives with an xbin update.", "")
         case .hidden, .setup, .page:
             return nil
         }
@@ -1259,21 +1260,20 @@ public enum DelegationWords {
         let n = who?.entries ?? 0
         return [
             ("Connect a language model",
-             llmConfigured ? (hosted ? "Your host provides the models and sets the limits; those can't be changed here." : "Connected.")
-                           : "None is connected. Use a provider key, or a model your organisation runs itself.",
+             llmConfigured ? (hosted ? "Your host sets the models and their limits" : "Connected") : "None is connected",
              llmConfigured, hosted ? "Set by your host" : ""),
             ("Turn workspace agents on",
-             on ? "On. You can turn it off again at any time; every agent stops at once." : "Off. You can turn it off again at any time; every agent stops at once.",
+             on ? "On" : "Off",
              on, ""),
             ("Choose who gets one",
-             chosen ? ((who?.everyone ?? false) ? "Everyone in this workspace." : "\(n) \(n == 1 ? "person or org" : "people and orgs") so far.")
-                    : "Nobody has one yet. Everyone, or the people and orgs you pick. Orgs can add their own rules.",
+             chosen ? ((who?.everyone ?? false) ? "Everyone in this workspace" : "\(n) \(n == 1 ? "person or org" : "people and orgs") so far")
+                    : "Nobody has one yet",
              chosen, ""),
         ]
     }
 
     public static let setupIntro = (title: "Set up the workspace agent",
-                                    text: "One agent per person that plans work across tiles and asks before anything changes. It is off until you finish these three steps. Nobody else sees it yet.")
+                                    text: "One agent per person, which asks before anything changes")
 
     // MARK: A tile agent's card (a `session` node)
 
@@ -1309,7 +1309,7 @@ public enum DelegationWords {
         // it came up signed out (the row's needsSignin, D267): its brief is held, and only its person signs it in
         if s.needsSignin, s.status != "ended", s.status != "exited" {
             c.glyph = "bell"; c.word = "waiting for your sign-in"; c.tone = "warn"; c.waits = true
-            c.line = "\(harness) isn’t signed in here. Its brief is held and goes in once you sign in."
+            c.line = "Not signed in. Its brief waits for you."
             c.note = "Only you can sign it in."
             c.button = "Sign in…"
             return c
@@ -1322,7 +1322,7 @@ public enum DelegationWords {
         case "ended", "exited":
             if s.endedBy == "restart" {
                 c.glyph = "pause"; c.word = "stopped for the update"; c.tone = "warn"
-                c.line = "It didn't finish, and it can't be continued: xbin has no transcript of it. Brief a new one."
+                c.line = "It can't be continued: brief a new one"
             } else {
                 c.glyph = "check"; c.word = "finished"; c.tone = "ok"
             }

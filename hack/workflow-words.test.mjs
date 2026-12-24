@@ -19,10 +19,9 @@ test('the patch says the word, and nothing when nothing moves', () => {
   assert.equal(workflowsPatch({ workflows: 'off' }, false), null);
 });
 
-test('the words: what it is, its limits as the engine has them, how to stop it', async () => {
-  assert.match(WORKFLOWS.about, /8 at a time and at most 200/);
-  assert.match(WORKFLOWS.about, /up to 3M a workflow/);
-  assert.match(WORKFLOWS.about, /stop them all/);
+test('the words: what it is, its limits as the engine has them, its tip', async () => {
+  assert.equal(WORKFLOWS.about, 'Up to 200 agents and 3M tokens a workflow', 'what the switch may cost, in the open');
+  assert.match(WORKFLOWS.tip, /many agents, 8 at a time/);
   for (const w of Object.values(WORKFLOWS)) assert.doesNotMatch(w, /[·!—]/, w);
   // the limits said are the ones the template's settings name as defaults
   const { FIELDS } = await import('../builtin-templates/agent/model/settings.js');

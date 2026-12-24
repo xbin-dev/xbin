@@ -60,7 +60,7 @@ async function termHome(browser) {
     await fr(page, TILE, (f) => { if (!f.tabs.length) f.newTerm(); });
     await waitHome('own', 'the status bar says which home the terminal has');
     const h = await homeOf();
-    check(h.text === 'home: yours' && /without sandboxes/.test(h.title) && /nothing protects/.test(h.title) && /agent-signins\.md#your-home/.test(h.link),
+    check(h.text === 'home: yours' && /without sandboxes: any tile's code can read your real home/.test(h.title) && /agent-signins\.md#your-home/.test(h.link),
       `without sandboxes the bar says "home: yours", links the explanation and claims no protection (${JSON.stringify(h)})`);
     check(!(await fr(page, TILE, (f) => f.homeChoice)), 'without sandboxes nothing is asked');
     await clean();
@@ -89,9 +89,9 @@ async function termHome(browser) {
   const facts = Object.fromEntries(dlg.facts.map((x) => [x.key, x.chips]));
   check(dlg.title === 'Your home on this tile: fresh' && facts.tile && facts.tile.includes(TILE) && facts.owner && /org sales/.test(facts.owner[0]) && (facts.editors || []).some((c) => /^dev1/.test(c)),
     `the dialog: the tile's facts, a labelled row each (${JSON.stringify(dlg.facts)})`);
-  check(dlg.lines[0] === 'This session sees a fresh home for this tile: nothing from your home. What you set up here stays here.' && dlg.lines.length <= 3,
+  check(dlg.lines[0] === 'Fresh: nothing from your home is visible here' && dlg.lines.length <= 3,
     `then one short line per fact (${JSON.stringify(dlg.lines)})`);
-  check(row.home.confined === true && dlg.lines.some((l) => /^You're an admin: until you trust this tile, sessions here are confined like a member's/.test(l)), `an admin's session on a fresh home is a member's, and says so (${row.home.confined})`);
+  check(row.home.confined === true && dlg.lines.some((l) => /^Until you trust this tile, sessions here are confined like a member's/.test(l)), `an admin's session on a fresh home is a member's, and says so (${row.home.confined})`);
   check(!!dlg.trust && dlg.trust.label === 'Trust this tile' && /can read and change your home/.test(dlg.trust.risk) && !dlg.lines.some((l) => /read and change your home/.test(l)) && dlg.forget === "Forget this tile's home" && !dlg.toFresh,
     `the warning is on the trust action alone; Forget is there (${JSON.stringify({ trust: dlg.trust, forget: dlg.forget })})`);
   const sheetText = await page.locator(SHEET).evaluate((el) => el.shadowRoot.textContent);
@@ -116,7 +116,7 @@ async function termHome(browser) {
   dlg = await fr(page, TILE, (f) => f.homeAbout);
   check(!!dlg && /fresh/.test(dlg.title || '') && !(await here()).trusted, 'a script\'s click and Enter on the armed button trust nothing: the dialog is still asking');
   await page.locator(TRUST).click(); // the person's
-  await waitFor(page, (t, tile) => { const d = t.frameFor(tile)?.testApi().dialog; return !!d && /New sessions on this tile have your real home/.test(d.message || ''); }, TILE, { timeout: 15000, label: 'trusted: xbin says what happens now' });
+  await waitFor(page, (t, tile) => { const d = t.frameFor(tile)?.testApi().dialog; return !!d && /New sessions here have your real home/.test(d.message || ''); }, TILE, { timeout: 15000, label: 'trusted: xbin says what happens now' });
   await fr(page, TILE, (f) => f.answerDialog('ok'));
   let v = await here();
   check(v.mode === 'own' && v.trusted && v.choice === 'trust', `trusted: a new session would have the real home (${JSON.stringify(v)})`);
@@ -133,7 +133,7 @@ async function termHome(browser) {
   await fr(page, TILE, (f) => { f.aboutHome(); });
   await about('the trusted chip opens its dialog');
   dlg = await fr(page, TILE, (f) => f.homeAbout);
-  check(dlg.title === 'Your home on this tile: yours' && dlg.toFresh && dlg.toFresh.label === 'Use a fresh home here' && !dlg.trust && /^This session sees your real home/.test(dlg.lines[0] || ''),
+  check(dlg.title === 'Your home on this tile: yours' && dlg.toFresh && dlg.toFresh.label === 'Use a fresh home here' && !dlg.trust && /^You trust this tile: your real home/.test(dlg.lines[0] || ''),
     `the trusted chip's dialog: ${JSON.stringify({ lines: dlg.lines, toFresh: dlg.toFresh, trust: dlg.trust })}`);
   await shotEl(page, `${SHEET} .box`, 'term-home-trusted-dialog');
   await fr(page, TILE, (f) => f.answerHomeAbout('fresh'));

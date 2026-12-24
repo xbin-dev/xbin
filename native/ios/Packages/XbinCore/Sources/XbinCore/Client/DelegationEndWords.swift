@@ -73,8 +73,8 @@ public enum EndWords {
 
     /// The sheet's fixed words.
     public static let group = "Sessions to end"
-    public static let fact = "Ended sessions stop for good, and their process with them. A coding agent’s transcript stays in your History. Untick any you want to keep."
-    public static let none = "Tick at least one session, or deny the request."
+    public static let fact = "They stop for good, with their processes; transcripts stay in History"
+    public static let none = "Tick a session, or deny the request"
 
     /// The ids still ticked, in the request's order: every session but the
     /// ones in `kept` (the person unticked them).

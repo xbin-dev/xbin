@@ -42,7 +42,7 @@ import Testing
         #expect(AgentUsageWords.signedOut == w?["signedOut"]?.stringValue)
         #expect(AgentUsageWords.exceeded == w?["exceeded"]?.stringValue)
         #expect(AgentUsageWords.showEmail == w?["showEmail"]?.stringValue)
-        #expect(AgentUsageWords.showEmailAbout == w?["showEmailAbout"]?.stringValue)
+        #expect(AgentUsageWords.showEmailAbout == w?["showEmailTip"]?.stringValue)
         #expect(AgentUsageWords.usageTitle == w?["usageTitle"]?.stringValue)
     }
 

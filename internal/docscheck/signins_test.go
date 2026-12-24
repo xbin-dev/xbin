@@ -25,7 +25,7 @@ func TestSigninDocsSayTheLimits(t *testing.T) {
 		"masking is not a guarantee":                  "**not guaranteed**",
 		"…nor a boundary":                             "it is not a boundary",
 		"the workspace agent can get it":              "**it can**",
-		"the approval's line says why it is warned":   "what it tells the coding agent could expose your sign-in",
+		"the approval's line says why it is warned":   "reads what it prints: that could expose your sign-in",
 		"the harness's own transcripts are unmasked":  "~/.claude/projects/",
 		"…and what a person does about it":            "revoke it at its vendor, and delete that transcript",
 		"the rule is on the tile, not the directory":  "is judged on `apps/crm`",

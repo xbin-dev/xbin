@@ -39,6 +39,7 @@ import { tileIcon } from './tile-icon.js'; // the context chip's tile, named wit
 import { createStore } from './store.js';
 import * as commands from './commands.js'; // xbin's own slash commands (D316)
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
+import('/vendor/chat/tip.js').then((t) => { if (window.xbin.openDocs) t.tipDocs(window.xbin.openDocs); }).catch(() => { /* an older xbind: no tips */ }); // a tip's Learn more, through the dock (D414)
 
 const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></bx-icon>` : nothing);
 

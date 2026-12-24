@@ -19,7 +19,7 @@ import { html, nothing, css } from '/vendor/lit-all.min.js';
 /** KEPT_WORDS: the line above the oldest page, by why it is the oldest (the page's truncatedBy). */
 export const KEPT_WORDS = Object.freeze({
   ring: '… earlier events dropped (log limit)',
-  cap: '… earlier messages are not kept: this conversation passed its 64 MiB limit',
+  cap: '… earlier messages are not kept (over 64 MiB)',
   reader: '… earlier messages are kept for this session’s person alone',
   disk: '… earlier messages are not kept: the disk refused them',
   loading: 'loading earlier messages…',

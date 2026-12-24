@@ -296,7 +296,7 @@ async function planWordsCheck(f, check) {
     [slotGo, `"${F.effect}"`], [slotGo, 'pv.AfterText = prov + ", once " + body.Component + " declares " + body.Slot'], [planToolGo, 'return w.Component + " to declare its " + w.Slot + " slot"'],
     [changes, "${outlined(stateText(it, 'after')) ?? '—'}${change}</div>"], // (outlined: a one-line state is drawn as it is; an outline a line a block, D362)
     [changes, '<dt>Mode</dt>'], [changes, '<dt>Coding agent</dt>'], [changes, '<dt>Network</dt>'], [changes, '<dt>What it will be told</dt>'], [changes, 'sent exactly like this'],
-    [changes, '<span class="lb">Before</span>'], [changes, '<span class="lb">After</span>'], [changes, "Agent's reason — not checked by xbin"], [changes, "The agent's title — not checked by xbin"],
+    [changes, '<span class="lb">Before</span>'], [changes, '<span class="lb">After</span>'], [changes, "The agent's reason, not checked by xbin"], [changes, "The agent's title, not checked by xbin"],
     [changes, '${it.undoByHand}.'], [cards, '<b>${W.marker}</b>'], [cards, '>${W.markerShow}</button>']];
   const missing = lits.filter(([src, l]) => !src.includes(l)).map(([, l]) => l);
   check(!missing.length, `the review's and the cards' fixed words and xbind's format strings the tour draws are in the product's sources (${JSON.stringify(missing)} missing)`);
@@ -305,7 +305,7 @@ async function planWordsCheck(f, check) {
     bind: (c, sl, to) => go(F.bind, `${c}'s ${sl}`, to, '') };
   const PLANS = {
     p1: [['tile.create', line.create('apps/new-users'), null, 'apps/new-users'], ['agent.start', line.start('apps/new-users'), [1]]],
-    // (the binding lines' needs, [1, 2], are D279's: "Needs line 1 and 2 — checked again once that exists")
+    // (the binding lines' needs, [1, 2], are D279's: "Needs line 1 and 2, checked again once that exists")
     p2: [['tile.create', line.create('apps/wbr-bot'), null, 'apps/wbr-bot'], ['agent.start', line.start('apps/wbr-bot'), [1]],
       ['binding.set', line.bind('apps/wbr-bot', 'crm', 'apps/new-users'), [1, 2]], ['binding.set', line.bind('apps/wbr-bot', 'slack', 'apps/slack-bridge'), [1, 2]]],
   };
@@ -323,13 +323,13 @@ async function planWordsCheck(f, check) {
     const done = { plan: true, items: items.map((x) => ({ ...x, result: x.kind === 'binding.set' ? 'waiting' : 'applied' })) };
     eq(`${id} plan`, d.id, id);
     eq(`${id} bar`, JSON.stringify(d.bar), JSON.stringify([w.bar])); eq(`${id} heading`, d.heading, w.heading); eq(`${id} intro`, d.intro, w.intro);
-    eq(`${id} title label`, d.title, "The agent's title — not checked by xbin");
+    eq(`${id} title label`, d.title, "The agent's title, not checked by xbin");
     eq(`${id} footer`, d.foot, w.footer.slice(0, w.footer.indexOf(', applied'))); // (the stage says the count, the review's first words) eq(`${id} buttons`, d.buttons.join('|'), [w.reject, DW.NOTE.ask, w.apply].join('|'));
     eq(`${id} lines`, d.items.length, items.length); eq(`${id} results' lines`, d.rItems.length, items.length);
     eq(`${id} results' heading`, d.rHeading, CW.resultsWords(done).title); eq(`${id} closing`, d.closing, PW.closingWords);
     items.forEach((x, i) => {
       const it = d.items[i] || {}, r = d.rItems[i] || {}, notes = PW.lineNotes(cs, x), L = `${id} line ${x.n}`;
-      for (const v of [it, r]) { eq(`${L} sentence`, v.sen, x.line); eq(`${L} tag`, (v.tags || []).join('|'), CW.kindTag(x.kind)); eq(`${L} reason's label`, v.ql, "Agent's reason — not checked by xbin"); }
+      for (const v of [it, r]) { eq(`${L} sentence`, v.sen, x.line); eq(`${L} tag`, (v.tags || []).join('|'), CW.kindTag(x.kind)); eq(`${L} reason's label`, v.ql, "The agent's reason, not checked by xbin"); }
       eq(`${L} notes`, (it.notes || []).join(' · '), [notes.needs, notes.neededBy].filter(Boolean).join(' · '));
       if (x.kind === 'agent.start') for (const v of [it, r]) {
         eq(`${L} rows`, (v.dts || []).join('|'), 'Mode|Coding agent|Network|What it will be told'); eq(`${L} mode`, v.mode, rows.mode.tag); eq(`${L} mode's name`, v.modeName, 'auto');

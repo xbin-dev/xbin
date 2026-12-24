@@ -93,7 +93,7 @@ test('a long text above the lines still needs Show all, and until then only its 
   assert.equal(a.text, long);
   const t = S.rowText(a.text);
   assert.equal(t.whole, false, 'Show all: the text above the lines is longer than a row');
-  assert.match(t.note, /^14 lines, [\d,]+ characters: show all of it to send it$/, 'its length is the text\'s, not the block\'s');
+  assert.match(t.note, /^14 lines, [\d,]+ characters$/, 'its length is the text\'s, not the block\'s');
   assert.equal(S.rowSeen(a), t.shown, 'the first lines, without the lines under them');
   assert.equal(S.rowSeen(a, true), `${long}\n\n${BLOCK}`, 'shown whole: all of the brief');
   // 1,200 characters is the text's: a text of 1,150 with the block under it fits
@@ -146,5 +146,5 @@ test('the sheet: the box shows the text above the lines (clipped as ever), the a
 test('a plan\'s start line: the same split from xbind\'s start', () => {
   const r = startRows({ kind: 'agent.start', start: { tile: 'apps/eui', provider: 'claude', providerName: 'Claude Code', mode: 'auto', asks: false, prompt: WITH, briefBy: 'agent+xbin', briefStanding: mark(ABOVE) } });
   assert.deepEqual([r.briefText, r.standing], [ABOVE, `\n\n${BLOCK}`]);
-  assert.ok(!W.STANDING.label.includes('·') && !W.STANDING.note.includes('·'));
+  assert.ok(!W.STANDING.label.includes('·') && !W.STANDING.tip.includes('·'));
 });

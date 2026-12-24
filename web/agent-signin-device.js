@@ -23,7 +23,7 @@ export function deviceApi(session, fetchFn = (...a) => fetch(...a)) {
   const url = `${BASE}${encodeURIComponent(session)}/signin/device`;
   const call = async (method) => {
     let res;
-    try { res = await fetchFn(url, { method }); } catch { throw Object.assign(new Error('xbind could not be reached — check the connection and try again.'), { status: 0 }); }
+    try { res = await fetchFn(url, { method }); } catch { throw Object.assign(new Error('xbind could not be reached. Try again.'), { status: 0 }); }
     let data = null;
     try { data = await res.json(); } catch { /* empty */ }
     if (!res.ok) throw Object.assign(new Error((data && data.error) || `the request failed (${res.status})`), { status: res.status });
@@ -56,17 +56,17 @@ export function deviceCodeOf(message) {
 
 /** the words — the app's are the same (device-words.json) */
 export const DEVICE = {
-  where: (name) => `${name} signs in in your home on this workspace: your sessions on your own tiles and on the tiles you trust share the login, and xbind keeps no copy.`,
+  where: () => 'Kept in your home here, for your tiles and those you trust',
   starting: (name) => `Starting ${name}'s sign-in…`,
-  waiting: 'Open the sign-in page, sign in, and enter the code there. This card finishes by itself.',
+  waiting: 'Sign in on that page and enter the code there',
   open: 'Open sign-in page',
   copyLink: 'Copy link',
   copyCode: 'Copy code',
   copied: 'Copied',
   codeLabel: 'One-time code',
   lifetime: (ttl) => `The code works for ${Math.max(1, Math.round((ttl || 900) / 60))} minutes.`,
-  notRecognised: (page) => `xbin doesn't recognise this address: it isn't the provider's own sign-in page (${String(page || '').replace(/^https:\/\//, '')}). Don't open it or enter the code there.`,
-  done: (name) => `Signed in to ${name}. The login is in your home: your sessions on your own tiles and on the tiles you trust use it.`,
+  notRecognised: (page) => `Not the provider's own sign-in page (${String(page || '').replace(/^https:\/\//, '')}). Don't open it or enter the code there.`,
+  done: (name) => `Signed in to ${name}.`,
   failed: (why) => `The sign-in didn't finish${why ? `: ${why}` : '.'}`,
   cancelled: 'The sign-in was cancelled.',
 };

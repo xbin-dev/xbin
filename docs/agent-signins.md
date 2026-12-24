@@ -166,7 +166,7 @@ So xbind decides, itself, at every start:
      lost it. What they left in the tile is still there. xbind keeps, per
      tile, who it has seen able to change the code; such a tile asks each
      person once, and the card names them ("bob could change this tile's
-     code until 2026-11-18; trusting it means you trust what is in it").
+     code until 2026-11-18").
      A tile you made and never shared has no such record and asks nothing.
      For a workspace admin a workspace-owned tile stays "theirs" only
      while no non-admin has been able to change it since the record
@@ -191,14 +191,15 @@ So xbind decides, itself, at every start:
 **The card.** In the tile's Agent tab: whose tile it is and who can
 change it — by **account id**, the display name beside it (a display name
 is its bearer's to set; the id is what xbind checks) — two sentences —
-"Trusting means your sign-in is used here and this tile's code can read
-and change your home. People who can change this tile could read it and
-use your Claude Code account." — trusting is those two things, and
-nothing in the tile's fresh home is ever copied into your home
+"Your sign-in is used here, and this tile's code can read and change
+your home. Whoever can change the tile could use your Claude Code
+account." — trusting is those two things, and nothing in the tile's fresh
+home is ever copied into your home
 ([below](#your-home-on-a-tile-that-isnt-only-yours)) — and two
-choices of equal weight: **Trust this tile — use my sign-in**, or **Start
-without my sign-in** (it says what the agent then runs on). Neither is pre-selected; "Trust this tile" answers only your own
-click, a moment after it appears, never Enter. With more than three people
+choices of equal weight: **Trust this tile and use my sign-in**, or **Start
+without my sign-in** (it says what the agent then runs on). Neither is
+pre-selected; "Trust this tile" answers only your own click, a moment
+after it appears, never Enter. With more than three people
 able to change the tile the card lists three and offers **Show all**: you
 see every one of them before the button can be used. A page can open the
 card (`xbin:agent-open-signin`); nothing but you answers it — not an
@@ -242,8 +243,7 @@ time.
   xbin's own sheet, as a red warning and no tick: **YOUR SIGN-IN** "This
   session runs on your Claude Code sign-in." with the sign-in's name from
   your own list as a chip of its own, and "Your workspace agent directs it
-  and reads what it prints, so what it tells the coding agent could expose
-  your sign-in." Its **Start** is the ordinary Start, and it puts that
+  and reads what it prints: that could expose your sign-in." Its **Start** is the ordinary Start, and it puts that
   sign-in, and no other, into that one session. The next start asks
   again. The approval names the sign-in the sheet showed: if another is
   offered by the time you click (you saved a new default, the old one was
@@ -253,8 +253,7 @@ time.
   instead ("Starts without your sign-in. Runs on the workspace's model."),
   **Use my sign-in** takes it back, and Start waits a moment again either
   way. Where the coding agent would then start signed out, the sheet says
-  so above its buttons and Start is **Start signed out — it will wait for
-  you to sign in**.
+  so above its buttons and Start is **Start signed out**.
 - Its row in the dock's **Waiting for you** offers **Start** like any
   other start, with the same warning and the sign-in's name on the row;
   starting without it is the sheet's (Review…).
@@ -515,11 +514,10 @@ name and path, who owns it, who else can change its code, who could
 before — each its own line, and two choices:
 
 - **Use a fresh home here** — "Nothing from your home is visible to this
-  tile. What you set up here stays here." The default.
-- **Trust this tile** — "Trusting means this tile's code can read and
-  change your home — your git identity, SSH keys, logins — and xbin uses
-  your saved sign-in here. People who can change this tile could read
-  them." It answers a moment after it appears, to your own click — not
+  tile" The default.
+- **Trust this tile** — "This tile's code, and whoever can change it,
+  can read and change your home (git identity, SSH keys, logins) and use
+  your saved sign-in." It answers a moment after it appears, to your own click — not
   Enter, not a script — and only once you have seen everyone who can
   change the tile.
 
@@ -617,9 +615,10 @@ and says so once.
   its tile's by the tile's identity, not its path);
 - a tile that is **deleted**, or made again at its path — which is also
   what a workspace **restored from a backup** looks like: every tile gets
-  another identity — leaves its homes in your list as "its tile is gone —
-  kept until you forget it". They are never shown to a session again; your sessions
-  on the new tile start a new one, and your answers are asked again;
+  another identity — leaves its homes in your list as "its tile is gone:
+  kept until you forget it". They are never shown to a session again; your
+  sessions on the new tile start a new one, and your answers are asked
+  again;
 - when an **account is deleted**, its homes are kept. Workspace admins
   see them under *Coding-agent sign-ins → Kept from deleted accounts*,
   with their sizes, and forget them there.
@@ -628,10 +627,9 @@ and says so once.
 it changed in a copy-on-write layer for the tile — including copies of
 files of your real home it changed there (keys, logins, history). That
 copy is **kept exactly as it was and never used**: the tile's fresh home
-is a new one beside it. Your homes list shows it as "Kept from before:
-this tile's copy of your home from an earlier version — it may hold
-copies of files from your real home that were changed here (keys,
-logins, history)", with its size and its own **Forget**. There is no way
+is a new one beside it. Your homes list shows it as *Kept from before*,
+"An old copy of your home: it may hold keys and logins", with its size
+and its own **Forget**. There is no way
 to bring it into the fresh home: copy what you need by hand (see the
 [migration note](changes/2026-11-27-fresh-home-on-untrusted-tiles.md)).
 **A tile's code could read those copied files under v0.3.82–85 — rotate

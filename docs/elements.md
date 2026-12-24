@@ -1595,6 +1595,13 @@ inputs and editable text keep the native menu.)
   request reveals and grants nothing: a session that isn't theirs simply
   isn't found.
 
+- **`xbin.openDocs('/docs/<page>.md#<anchor>')`** — open a page of xbin's
+  documentation in a tab of its own (D414): what a tip's **Learn more** does
+  from a tile, whose frame opens no tabs. From a click only, and for pages
+  under `/docs/` only, so it needs no grant. It isn't there on an older
+  xbind nor in the xbin app: `if (xbin.openDocs) tipDocs(xbin.openDocs)`
+  ([frontend-kit.md](/docs/frontend-kit.md) §Tips, gauges, a model's name).
+
 **Permissions & trust.** Spawning UI is a tile affordance, not a privileged
 capability — no grant is required — but four things bound it:
 

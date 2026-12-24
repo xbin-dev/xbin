@@ -2,7 +2,7 @@
  "prefs": {
   "title": "Tile agents after a failure",
   "label": "Let my agent send its tile agents on after a failure",
-  "line": "With xbin’s own words, never its own: continue after an error that passed, or say where it stands. At most twice in a row; if the error comes back, it tells you.",
+  "line": "In xbin’s own words: continue after an error that passed, or say where it stands. At most twice in a row; then it tells you.",
   "on": [
    {
     "prefs": {},

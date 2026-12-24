@@ -83,7 +83,7 @@ test('history or an ended session: no request, what the event holds', () => {
   assert.equal(d.get({ session: '', live: false }, owner, fs, fs.changes[1], { turn: 1 }).cut, true);
   const none = d.get({ session: 's', live: false }, owner, fs, fs.changes[2], { turn: 1 });
   assert.equal(none.state, 'none');
-  assert.match(none.note, /no longer has it/);
+  assert.match(none.note, /didn’t keep this file’s change/);
   assert.equal(f.asked.length, 0);
 });
 

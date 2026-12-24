@@ -234,8 +234,8 @@ export const llmHint = (p) => {
 // connector is only the CLI's default, which its own or the project's config
 // can leave out (opencode without the rule); null when it doesn't serve.
 export const llmLabel = (st) => (st?.llm !== 'connector' ? null : st.llmOffered
-  ? { text: 'offered: workspace connector', title: "this workspace's LLM connector is offered to the agent as its default model, metered to you — its own or the project's configuration can still pick another provider" }
-  : { text: 'on the workspace connector', title: "model calls go through this workspace's LLM connector, metered to you" });
+  ? { text: 'offered: workspace connector', tip: "Offered this workspace's models as its default, metered to you. Its own or the project's configuration can pick another provider." }
+  : { text: 'on the workspace connector', tip: "Its model calls go through this workspace's LLM connector, metered to you." });
 
 // the status digest: status/currentMode/why/options/modes/commands each from
 // the last status that carried it (why: xbind's words for a session whose

@@ -16,7 +16,7 @@
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
-import { homeChoiceWords, homeOf, homeQuestion } from '/vendor/agent-signins.js';
+import { homeChoiceWords, homeOf, homeQuestion, SHOW_FIRST } from '/vendor/agent-signins.js';
 
 export { homeQuestion, homeBody } from '/vendor/agent-signins.js';
 
@@ -25,7 +25,7 @@ export function homeRow(req, ticks = null) {
   const h = homeOf(req);
   if (!h || h.mode === 'own') return nothing; // their own home, as ever: nothing to say
   const q = homeQuestion(req);
-  if (!q) return html`<dt>Home</dt><dd data-row="home" data-home="fresh"><span class="small">A fresh home here: nothing from your home is visible to this tile.</span></dd>`;
+  if (!q) return html`<dt>Home</dt><dd data-row="home" data-home="fresh"><span class="small">Fresh: nothing from your home is visible to this tile</span></dd>`;
   const t = ticks || {};
   const w = homeChoiceWords(q, !!t.all);
   const trust = t.home === 'trust';
@@ -40,7 +40,7 @@ export function homeRow(req, ticks = null) {
               @click=${t.guard.click} @keydown=${t.guard.key} @change=${pick('trust')}><span><b>${w.trust.label}</b>
               <div class="small" data-home-warning><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <span data-risk>${w.trust.risk}</span></div></span></label>`
             : html`<div class="small" data-home-warning><span class="tag bad"><bx-icon name="warning"></bx-icon>NOT ONLY YOURS</span> <span data-risk>${w.trust.risk}</span></div>`}
-          ${w.more > 0 ? html`<div class="small muted">Show everyone who can change this tile before you trust it.</div>` : nothing}
+          ${w.more > 0 ? html`<div class="small muted">${SHOW_FIRST}</div>` : nothing}
         </div>` : html`<div class="small muted" data-forbidden>${w.forbidden}</div>`}
     </dd>`;
 }

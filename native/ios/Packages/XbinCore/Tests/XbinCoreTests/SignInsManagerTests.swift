@@ -61,10 +61,10 @@ import Testing
     @Test func whyNot() throws {
         func w(_ s: String) throws -> String { SignInsList(json: try parse(s)).whyNot }
         #expect(try w(#"{"available":false,"why":"saved sign-ins need sandboxes"}"#) == "saved sign-ins need sandboxes")
-        #expect(try w(#"{"available":true,"policy":{"enabled":false}}"#) == "Saving sign-ins is switched off for this workspace — a workspace admin can switch it on.")
-        #expect(try w(#"{"available":true,"policy":{"enabled":false,"locked":true}}"#) == "Saving sign-ins is switched off for this workspace by its host.")
-        #expect(try w(#"{"available":true,"vault":"sealed","policy":{"enabled":true}}"#) == "The workspace vault is sealed: saved sign-ins can be used and changed again once an admin unseals it.")
-        #expect(try w(#"{"available":true,"vault":"locked"}"#) == "The workspace vault is not set up yet, and a sign-in is never kept unsealed — an admin sets the vault up first.")
+        #expect(try w(#"{"available":true,"policy":{"enabled":false}}"#) == "Saving sign-ins is off here: a workspace admin can switch it on")
+        #expect(try w(#"{"available":true,"policy":{"enabled":false,"locked":true}}"#) == "Your host switched saving sign-ins off")
+        #expect(try w(#"{"available":true,"vault":"sealed","policy":{"enabled":true}}"#) == "The workspace vault is sealed: an admin has to unseal it first")
+        #expect(try w(#"{"available":true,"vault":"locked"}"#) == "No workspace vault yet: an admin has to set it up")
         #expect(try w(#"{"available":true,"vault":"plaintext","policy":{"enabled":true}}"#) == "")
     }
 
@@ -73,7 +73,7 @@ import Testing
         let d = 86_400.0
         func exp(_ secs: Double?) -> String { SignInWords.expiry(SavedSignIn(id: "a", harness: "c", name: "n", expiresAt: secs.map { now.addingTimeInterval($0) }), now: now) }
         #expect(exp(40 * d) == "" && exp(12 * d) == "expires in 12 days" && exp(d) == "expires tomorrow" && exp(0.5 * d) == "expires tomorrow")
-        #expect(exp(-1) == "expired — sign in again" && exp(nil) == "")
+        #expect(exp(-1) == "expired: sign in again" && exp(nil) == "")
 
         let sg = SavedSignIn(id: "si_1", harness: "claude", name: "Work", kind: "setup-token", isDefault: true,
                              expiresAt: now.addingTimeInterval(12 * d), createdAt: now.addingTimeInterval(-10 * d), lastUsedAt: now.addingTimeInterval(-d))
@@ -87,7 +87,7 @@ import Testing
         #expect(!SignInWords.needsYou(refused, now: now))
         var expired = sg
         expired.expiresAt = now.addingTimeInterval(-1)
-        #expect(SignInWords.needsYou(expired, now: now) && SignInWords.facts(expired, now: now, zone: utc).last == .init(text: "expired — sign in again", tone: "bad"))
+        #expect(SignInWords.needsYou(expired, now: now) && SignInWords.facts(expired, now: now, zone: utc).last == .init(text: "expired: sign in again", tone: "bad"))
         for f in SignInWords.facts(sg, now: now, zone: utc) { #expect(!f.text.contains("·")) }
     }
 
@@ -96,9 +96,9 @@ import Testing
         {"available":true,"harnesses":[{"id":"claude","name":"Claude Code","guided":true,"keys":[{"label":"Claude subscription token (claude setup-token)"},{"label":"Anthropic API key"}]},
                                        {"id":"codex","name":"Codex","login":"codex login","keys":[{"label":"OpenAI API key"}]}]}
         """))
-        #expect(SignInWords.none(l.harnesses[0]) == "None saved. Sign in once and xbind uses it for your Claude Code sessions.")
-        #expect(SignInWords.none(l.harnesses[1]) == "None saved. Codex takes a pasted key (OpenAI API key); its own subscription login stays on the tile — codex login.")
-        #expect(SignInWords.pasteLine(l.harnesses[0]) == "Paste your Claude subscription token (claude setup-token), or Anthropic API key. It is sealed with the workspace vault and never shown again.")
+        #expect(SignInWords.none(l.harnesses[0]) == "None saved")
+        #expect(SignInWords.none(l.harnesses[1]) == "None saved. Takes OpenAI API key.")
+        #expect(SignInWords.pasteLine(l.harnesses[0]) == "Paste your Claude subscription token (claude setup-token), or Anthropic API key")
         #expect(SignInWords.keyWords(nil) == "the key")
         let sg = SavedSignIn(id: "si_1", harness: "claude", name: "Work", kind: "setup-token")
         #expect(SignInWords.removeTitle(sg) == "Remove Work?")
@@ -147,7 +147,7 @@ import Testing
         #expect(SignInOutcome.read(resp(400, #"{"error":"the secret is one line of printable ASCII"}"#)) == .failed("the secret is one line of printable ASCII"))
         #expect(SignInOutcome.read(resp(503, #"{"error":"the vault is sealed"}"#)) == .failed("the vault is sealed Ask a workspace admin to unseal the vault."))
         #expect(SignInOutcome.read(resp(502, #"{"error":"the CLI refused the sign-in"}"#), code: true)
-                == .failed("the CLI refused the sign-in Start again; if it keeps failing, paste a key instead or sign in on the tile in a terminal."))
+                == .failed("the CLI refused the sign-in Start again, paste a key, or use a terminal"))
         #expect(SignInOutcome.read(resp(500, "")) == .failed("the request failed (500)"))
 
         switch SignInOutcome.flow(resp(202, #"{"flow":{"id":"sf_1","harness":"claude","url":"https://claude.com/cai/oauth/authorize?a=b","paste":false}}"#)) {

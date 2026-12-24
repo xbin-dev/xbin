@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="196" viewBox="0 0 760 196" role="img" aria-label="The runs under a conversation: sub-agents, a fork, a workflow and its agents">
+  <title>The runs under a conversation: sub-agents, a fork, a workflow and its agents</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="sel" x="0.5" y="74.5" width="150" height="48" rx="2"/>
+  <text class="b mid" x="75" y="94">The conversation</text>
+  <text class="m mid" x="75" y="112">waits, or goes on</text>
+  <rect class="box" x="214.5" y="0.5" width="236" height="46" rx="2"/>
+  <text class="b" x="226" y="20">Sub-agent</text>
+  <text class="m" x="226" y="38">starts with its task alone</text>
+  <path class="ln" d="M152 98.5C190 98.5 178 23.5 210 23.5" marker-end="url(#h)"/>
+  <rect class="box" x="214.5" y="74.5" width="236" height="46" rx="2"/>
+  <text class="b" x="226" y="94">Fork</text>
+  <text class="m" x="226" y="112">starts with all that was said</text>
+  <path class="ln" d="M152 98.5C190 98.5 178 97.5 210 97.5" marker-end="url(#h)"/>
+  <rect class="box" x="214.5" y="148.5" width="236" height="46" rx="2"/>
+  <text class="b" x="226" y="168">Workflow</text>
+  <text class="m" x="226" y="186">a script that starts many</text>
+  <path class="ln" d="M152 98.5C190 98.5 178 171.5 210 171.5" marker-end="url(#h)"/>
+  <rect class="box" x="510.5" y="0.5" width="248" height="46" rx="2"/>
+  <text class="b" x="522" y="20">Its own sub-agent</text>
+  <text class="m" x="522" y="38">at most 3 deep</text>
+  <path class="ln" d="M452 23.5h54" marker-end="url(#h)"/>
+  <rect class="sel" x="510.5" y="154.5" width="36" height="34" rx="2"/>
+  <rect class="sel" x="552.5" y="154.5" width="36" height="34" rx="2"/>
+  <rect class="sel" x="594.5" y="154.5" width="36" height="34" rx="2"/>
+  <rect class="dash" x="636.5" y="154.5" width="36" height="34" rx="2"/>
+  <rect class="dash" x="678.5" y="154.5" width="36" height="34" rx="2"/>
+  <rect class="dash" x="720.5" y="154.5" width="36" height="34" rx="2"/>
+  <path class="ln" d="M452 171.5h54" marker-end="url(#h)"/>
+  <text class="m" x="510" y="92">Each answer goes back to who</text>
+  <text class="m" x="510" y="110">asked. Stop ends all under it.</text>
+</svg>

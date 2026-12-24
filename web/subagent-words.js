@@ -10,8 +10,8 @@
 /** The switch, as Settings shows it. */
 export const SUB = Object.freeze({
   name: 'Let xbin Agent start other coding agents',
-  about: 'xbin Agent can start Claude Code, Codex and the others as sub-agents on the tile it works on: sessions of their own, for you, that show beside it. Their questions come to you, never to xbin Agent.',
-  off: 'Your workspace doesn\'t let coding agents start sub-agents. A workspace admin can change that.',
+  tip: 'As sub-agents on the tile it works on: sessions of yours, shown beside it. Their questions come to you.',
+  off: 'Off for this workspace: an admin can change it',
   signinWord: 'My sign-in',
   modelsWord: 'Workspace models',
   firstWord: 'The first that can run',
@@ -47,9 +47,9 @@ export function subRows({ rows, prefs, signins }) {
     const use = !fixed && sp.use[r.id] === 'signin' ? 'signin' : 'connector';
     const connector = !(r.row && r.row.llm && r.row.llm.connector === false);
     let note = '';
-    if (fixed) note = 'Runs on the workspace\'s models only.';
-    else if (use === 'signin' && !savedOf(signins, r.id)) note = connector ? 'No saved sign-in: it runs on the workspace\'s models until you save one.' : 'No saved sign-in, and the workspace\'s models can\'t serve it: save one.';
-    else if (use === 'connector' && !connector) note = 'The workspace\'s models can\'t serve it here: it starts only on your sign-in.';
+    if (fixed) note = 'The workspace\'s models only';
+    else if (use === 'signin' && !savedOf(signins, r.id)) note = connector ? 'No saved sign-in: the workspace\'s models until you save one' : 'Can\'t start: save a sign-in first';
+    else if (use === 'connector' && !connector) note = 'Can\'t start here but on your sign-in';
     return { id: r.id, name: r.name, use, fixed, isDefault: sp.harness === r.id, note };
   });
 }

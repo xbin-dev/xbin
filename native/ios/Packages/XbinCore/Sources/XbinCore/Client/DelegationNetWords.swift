@@ -48,7 +48,10 @@ public struct NetPref: Sendable, Equatable, Identifiable {
     /// "web" | "mcp" | "mcpReadOnly" — the field of `PUT /delegate/state`.
     public var id: String
     public var label: String
+    /// A line in the open: what narrows it, or a warning ("" none).
     public var note: String
+    /// What it lets the agent do, on demand.
+    public var tip: String
     public var on: Bool
     /// Whether the person may turn it on now; `why` says why not.
     public var allowed: Bool
@@ -62,7 +65,7 @@ public struct NetPref: Sendable, Equatable, Identifiable {
 extension DelegationWords {
     /// What a sheet says when the conversation that asks has read the web
     /// (`preview.readWeb`).
-    public static let readWeb = "This conversation has read the web or an outside server: what your agent asks may come from what it read there."
+    public static let readWeb = "This conversation read the web or an outside server: this may come from there"
 
     /// The host of a URL ("" when none) — the web's `webHost`.
     public static func webHost(_ url: String) -> String {
@@ -98,10 +101,9 @@ extension DelegationWords {
                                       "outputSchema": "its answer’s form", "annotations": "its marks (read-only and the like)"]
 
     /// A web request as the sheet's rows.
-    public static func webRows(_ r: DelegateRequest) -> (url: String, host: String, why: String, once: String) {
+    public static func webRows(_ r: DelegateRequest) -> (url: String, host: String, why: String) {
         let w = webOf(r)
-        return (w.url, w.host, w.why.isEmpty ? "This conversation holds data of an organisation: the address itself can carry it out of the workspace." : w.why,
-                "Reading a page is asked every time: the address is the data.")
+        return (w.url, w.host, w.why.isEmpty ? "The conversation holds an organisation’s data, which an address can carry out" : w.why)
     }
 
     /// An MCP request as the sheet's rows: the tool, its mark in words, who
@@ -110,13 +112,11 @@ extension DelegationWords {
     /// and, while each call asks, why.
     public static func mcpRows(_ r: DelegateRequest) -> (call: MCPToolCall, marked: String, undo: String, changedLine: String, outsideLine: String, eachLine: String) {
         let m = mcpOf(r)
-        let changed = m.changed.isEmpty ? "" : "Changed since you last allowed it or first met it: \(m.changed.map { changedPart[$0] ?? $0 }.joined(separator: ", "))."
-        let ro = m.outside && !m.trusted ? "Its server marks it read-only — an outside server’s word, which your “read-only tools don’t ask me” doesn’t take."
-            : "Its server marks it read-only — the server’s word, not xbin’s."
-        return (m, m.readOnly ? ro : "Its server doesn’t mark it read-only: it may change things.",
-                "xbin can't undo this. Whether \(m.server) can is up to \(m.server).", changed,
+        let changed = m.changed.isEmpty ? "" : "Changed since you last saw it: \(m.changed.map { changedPart[$0] ?? $0 }.joined(separator: ", "))"
+        let ro = m.outside && !m.trusted ? "Read-only, says its outside server: it still asks you" : "Read-only, says its server"
+        return (m, m.readOnly ? ro : "Not marked read-only: it may change things", undo, changed,
                 m.outside ? "Outside this workspace: \(nonEmpty(m.host, "an outside server"))" : "",
-                m.each ? (m.why.isEmpty ? "This conversation holds an organisation’s data: what is sent leaves the workspace, so each call is asked every time." : "\(m.why).") : "")
+                m.each ? (m.why.isEmpty ? "The conversation holds an organisation’s data, and what is sent leaves the workspace" : "\(m.why).") : "")
     }
 
     /// A request of a kind this app doesn't know (a newer xbind's): said
@@ -142,10 +142,10 @@ extension DelegationWords {
     /// organisation's data (D240): once only.
     static func mcpChoices(_ r: DelegateRequest) -> [GrantChoice] {
         let m = mcpOf(r)
-        let once = GrantChoice(id: .once, label: "Once", text: "This call only. The agent has 15 minutes to make it.", wider: false)
+        let once = GrantChoice(id: .once, label: "Once", text: "This call, within 15 minutes", wider: false)
         return m.each ? [once] : [once,
             GrantChoice(id: .tool, label: "Always, this tool",
-                        text: m.standing.isEmpty ? "\(m.tool) on \(m.server), as it is described now, with any arguments, without asking again." : m.standing, wider: false),
+                        text: m.standing.isEmpty ? "\(m.tool) on \(m.server), as described now, with any arguments" : m.standing, wider: false),
         ]
     }
 
@@ -187,19 +187,21 @@ extension DelegationWords {
         let web = state?.netWeb ?? DelegateState.NetReach(), mcp = state?.netMCP ?? DelegateState.NetReach()
         let webOk = !web.policy.isEmpty && web.policy != "off", mcpOk = !mcp.policy.isEmpty && mcp.policy != "off"
         let person = (web: state?.web ?? false, mcp: state?.mcp ?? false, readOnly: state?.mcpReadOnly ?? false)
-        let only = web.only.isEmpty ? "" : " Only \(web.only.joined(separator: ", "))."
-        let off = "Off for this workspace — an admin can change it."
+        let only = web.only.isEmpty ? "" : "Only \(web.only.joined(separator: ", "))"
+        let off = "Off for this workspace: an admin can change it"
         let servers = mcp.servers // the outside ones (D240)
         return [
             NetPref(id: "web", label: "Let my agent read web pages",
-                    note: "It reads public pages by their address, through xbin: nothing is sent but the address. Once a conversation holds your organisation’s data, each page is one you approve.\(only)",
+                    note: only,
+                    tip: "Public pages by their address: nothing else is sent. Once a conversation holds your organisation’s data, you approve each page.",
                     on: person.web && webOk, allowed: webOk, why: webOk ? "" : nonEmpty(web.why, off), sub: false),
             NetPref(id: "mcp", label: servers.isEmpty ? "Let my agent use MCP tools from this workspace’s tiles" : "Let my agent use MCP tools",
-                    note: servers.isEmpty ? "As you, on the tiles you can reach. Each tool asks you the first time."
-                        : "From this workspace’s tiles, as you, and from the servers outside it listed below: what it sends one leaves the workspace. Each tool asks you the first time.",
+                    note: servers.isEmpty ? "" : "What it sends the servers below leaves the workspace",
+                    tip: "As you, on the tiles you can reach. Each tool asks you the first time.",
                     on: person.mcp && mcpOk, allowed: mcpOk, why: mcpOk ? "" : nonEmpty(mcp.why, off), sub: false, servers: servers),
             NetPref(id: "mcpReadOnly", label: "MCP tools marked read-only don’t ask me",
-                    note: "“Read-only” is what the tool’s author says of it — anyone who can change that tile’s code, which here means whoever has a terminal on it — not something xbin checks. A tool that changes, or newly says it is read-only, asks you once; tools that aren’t marked always ask.\(servers.isEmpty ? "" : " An outside server’s marks count only where an admin trusts them.")",
+                    note: "The mark is the word of whoever can change that tile’s code",
+                    tip: "xbin doesn’t check it. A tool that changes asks you once more; an outside server’s marks count only where an admin trusts them.",
                     on: person.readOnly && mcpOk && person.mcp, allowed: mcpOk && person.mcp,
                     why: !mcpOk || person.mcp ? "" : "Turn on MCP tools first.", sub: true),
         ]

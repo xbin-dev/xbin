@@ -133,7 +133,7 @@ export class BxAgentPermits extends LitElement {
   render() {
     const perms = this._perms;
     if (perms === null) return nothing;
-    if (!perms.length) return html`<div class="none" data-none>Nothing waits for you in this session right now.</div>`;
+    if (!perms.length) return html`<div class="none" data-none>Nothing waits for you in this session</div>`;
     const ctx = this._ctx;
     this._blocks = perms.map((p) => {
       const tool = p.toolCall || {}, meta = p.meta || {};
@@ -147,7 +147,7 @@ export class BxAgentPermits extends LitElement {
     return html`${this._blocks.filter((b) => !inGroup.has(b.pid)).map((b) => {
       const tool = b.tool;
       try { return permView(b, ctx); } catch (e) { // a card the kit can't draw is still a request: its title, and the way to the tile's window
-        return html`<div class="err" data-undrawn>${tool.title || 'A permission request'} — open the tile's window to answer it.</div>`;
+        return html`<div class="err" data-undrawn>${tool.title || 'A permission request'}: answer it in the tile's window</div>`;
       }
     })}${this._err ? html`<div class="err" role="alert">${this._err}</div>` : nothing}`;
   }

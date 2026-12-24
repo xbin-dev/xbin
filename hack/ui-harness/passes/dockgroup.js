@@ -127,7 +127,7 @@ const scrollList = (page, to) => page.evaluate((t) => {
 
 // the harness's block keeps a port for a fake MCP server on 127.0.0.2 (all.js: PORT+7, MCP_FAKE_PORT)
 const FEED_PORT = Number(process.env.MCP_FAKE_PORT || Number(process.env.PORT || 0) + 7);
-const READ_WEB = 'This conversation has read the web or an outside server: what your agent asks may come from what it read there.'; // web/agent-chrome-words.js READ_WEB
+const READ_WEB = 'This conversation read the web or an outside server: this may come from there'; // web/agent-chrome-words.js READ_WEB
 
 /** fakeMcp(port): an outside MCP server (streamable HTTP, JSON answers): initialize and tools/list — what xbind asks for mcp_tools. */
 function fakeMcp(port) {
@@ -198,7 +198,7 @@ async function webPart({ check, page, f, call, sent, answers, waitG, byId, feed,
   let s0 = sent.length;
   await page.locator(`${G} button[data-always-tile="${C}"]`).click();
   const st = await waitG((g) => g.wider && g.wider.allow.aria === 'false', '"Allow every change" arms');
-  check(/It also allows the 3 other requests for this tile waiting here\./.test(st.wider.text) && sent.length === s0, `its second step: "It also allows the 3 other requests for this tile waiting here", nothing sent yet (${st.wider.heading})`);
+  check(/Also the 3 other requests for this tile waiting here/.test(st.wider.text) && sent.length === s0, `its second step: "It also allows the 3 other requests for this tile waiting here", nothing sent yet (${st.wider.heading})`);
   await page.locator(`${G} button[data-wider-allow]`).click();
   // (its approve and xbind's answer, then the line it went through out of the group: what is read below is decided)
   const via = await R.until(async () => { const y = sent.slice(s0).find((q) => q.verb === 'approve'); return y && answers[y.id] ? y.id : ''; }, 'the approve answered', 30000, 50);
@@ -352,13 +352,13 @@ async function dockGroup(browser) {
     check(g0.heading === 'Your agent asks for 9 changes in 2 tiles', `its heading (${g0.heading})`);
     check(!g0.lines.some((l) => l.id === start.id) && !(await page.$(`${G} li[data-id="${start.id}"]`)), 'the tile agent\'s start is not a line of the group (a guarded kind keeps its own sheet)');
     const H = line(g0, ids.h), Wl = line(g0, ids.w);
-    check(H.held && !H.ticked && !H.checked && H.boxOff && H.heldNote === 'Open it to read what it sends — then it can be allowed' && !H.inline,
+    check(H.held && !H.ticked && !H.checked && H.boxOff && H.heldNote === 'Open it to read what it sends first' && !H.inline,
       `the several-line body is held: unticked, its box off, "open it" (${JSON.stringify(H)})`);
     check(Wl.caution && !Wl.ticked && !Wl.held && !Wl.boxOff && /hidden characters/.test(Wl.warn || ''), `the body with a hidden character is warned and starts unticked (${JSON.stringify({ caution: Wl.caution, ticked: Wl.ticked, warn: Wl.warn })})`);
     check(['n1', 'n2', 'n3', 'd', 'b1', 'b2', 'b3'].every((k) => line(g0, ids[k]).ticked && line(g0, ids[k]).checked) && g0.lines.every((l) => l.armed === 'yes' && !l.late),
       'every other line ticked; all armed, none new');
     check(line(g0, ids.n1).inline === '{"note":"standup at 10"}' && line(g0, ids.n1).what === `PUT /api/${A}/note`, `a short body on the line itself, the exact call beside its tile (${line(g0, ids.n1).what} ${line(g0, ids.n1).inline})`);
-    check(g0.allow.text === 'Allow 7' && g0.deny.text === 'Deny all' && g0.unticked === '2 requests not ticked stay waiting: they are not allowed or denied.',
+    check(g0.allow.text === 'Allow 7' && g0.deny.text === 'Deny all' && g0.unticked === '2 not ticked: still waiting',
       `Allow 7 (nine lines, the held and the warned unticked), Deny all, and the unticked said (${g0.allow.text} / ${g0.deny.text} / ${g0.unticked})`);
     const nameA = line(g0, ids.n1).name, nameB = line(g0, ids.b1).name;
     check(JSON.stringify(g0.always.map((a) => a.text)) === '["Always, this exact action (3)"]', `"Always, this exact action" once, for the three same calls (${JSON.stringify(g0.always.map((a) => a.text))})`);
@@ -400,7 +400,7 @@ async function dockGroup(browser) {
     check(un.length === 2 && un[0].after.allowText === 'Allow 6' && un[0].after.allow === 'true' && un[1].after.allowText === 'Allow 5' && un[1].after.allow === 'true',
       `each untick: Allow counts down and waits again at once (${JSON.stringify(un.map((x) => x.after))})`);
     const g1 = await waitG((g) => g.allow.aria === 'false', 'Allow arms again');
-    check(g1.allow.text === 'Allow 5' && !line(g1, ids.n2).ticked && !line(g1, ids.n3).ticked && g1.count === 9 && g1.unticked === '4 requests not ticked stay waiting: they are not allowed or denied.',
+    check(g1.allow.text === 'Allow 5' && !line(g1, ids.n2).ticked && !line(g1, ids.n3).ticked && g1.count === 9 && g1.unticked === '4 not ticked: still waiting',
       `re-armed: Allow 5, the two unticked still lines (${g1.allow.text}; ${g1.unticked})`);
 
     // ---- 8. Enter on the focused, armed Allow answers nothing ----
@@ -420,7 +420,7 @@ async function dockGroup(browser) {
     await settle(page);
     const step = await group();
     const wc = (await clicksFrom(c0)).pop() || {};
-    check(!!step.wider && step.wider.heading === `Allow every change to ${nameB}?` && /It also allows the 2 other requests for this tile waiting here\./.test(step.wider.text) && step.wider.back.text === 'Go back'
+    check(!!step.wider && step.wider.heading === `Allow every change to ${nameB}?` && /Also the 2 other requests for this tile waiting here/.test(step.wider.text) && step.wider.back.text === 'Go back'
       && step.wider.allow.text === 'Allow every change' && JSON.stringify(step.wider.dur) === '[true,false]' && (wc.after || {}).wider === 'true' && sent.length === s0,
       `its second step: what it means, "It also allows the 2 other requests for this tile waiting here", For one hour picked, Go back, "Allow every change" waiting — and nothing sent (${step.wider && step.wider.heading}; ${JSON.stringify(wc.after)})`);
     await keep(page, 'dock-group-wider');

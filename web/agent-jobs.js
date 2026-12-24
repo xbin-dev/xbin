@@ -59,8 +59,10 @@ export const outcomeOf = (o) => OUTCOME[o] || { word: o || '', tone: '' };
 /** The states, in words. */
 export const STATE = Object.freeze({ proposed: 'Proposed', on: 'On', off: 'Off' });
 
-/** WHO_RUNS: what a job is, in one line (the form's and the card's). */
-export const WHO_RUNS = 'Runs as a new xbin Agent session of yours on this tile, with nobody watching: on the workspace’s models, never with a saved sign-in. Its changes build when its turn ends.';
+/** WHO_RUNS: what a job does once it is on, in one line (the form's and the card's); WHO_TIP: the rest, on demand (docs/agent-jobs.md). */
+export const WHO_RUNS = 'Runs unattended, as a session of yours; its changes build';
+export const WHO_TIP = 'A new xbin Agent session each time, on the workspace’s models and never a saved sign-in. Its changes build when its turn ends.';
+export const JOBS_DOC = '/docs/agent-jobs.md';
 
 /** liveOf(job): the job's live mark — 'needs' (it waits for its person), 'agent' (a run works), '' none. */
 export function liveOf(j) {

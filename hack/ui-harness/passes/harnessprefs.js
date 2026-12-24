@@ -90,7 +90,7 @@ async function harnessPrefs(browser) {
     const chips = await page.locator(`${EL} [data-signin-chip]`).allInnerTexts();
     // xbin Agent has no sign-in: on this workspace (no model connected) it isn't available, and says so
     check(chips.length === 6 && chips[0] === 'Not available' && chips.slice(1).every((c) => c === 'No saved sign-in'), `each with its sign-in as a chip (${chips})`);
-    const xTitle = await page.locator(`${ROW('xbin')} [data-signin-chip]`).getAttribute('title');
+    const xTitle = await page.locator(`${ROW('xbin')} [data-signin-chip]`).getAttribute('data-tip');
     check(/^xbin Agent runs on the workspace's language models, and none is connected: an admin connects one/.test(xTitle || ''), `its chip says why (${xTitle})`);
     // nothing picked: the Default radio shows what xbind starts — xbin Agent unavailable here, so the first offered
     check(await page.locator(`${ROW('claude')} input[data-default-radio]`).isChecked() && await page.locator(`${EL} input[data-default-radio]:checked`).count() === 1,
@@ -125,7 +125,7 @@ async function harnessPrefs(browser) {
     await settle(page);
     const msg = await page.locator(`${ROW('fake')} tr.note`).innerText().catch(() => '');
     check(!!p2 && !p2.harness && !(await page.locator(`${ROW('fake')} input[data-default-radio]`).isChecked()) && await page.locator(`${ROW('fake')} input[data-default-radio]`).isDisabled()
-      && /Fake agent \(tests\) was your default: you have none now\./.test(msg) && (await page.locator(`${ROW('fake')} .nm-chip`).innerText()) === 'Hidden from you',
+      && /Fake agent \(tests\) was your default: pick another/.test(msg) && (await page.locator(`${ROW('fake')} .nm-chip`).innerText()) === 'Hidden from you',
     `hiding the default: hidden saved, the default cleared as xbind answered, said so (${JSON.stringify(p2 && { harness: p2.harness, fake: p2.harnesses.fake })}; ${msg})`);
     await shot(page, `harness-prefs-hidden-${THEME}-1440`, { fullPage: false });
     await sh(page, (t) => t.closeSettings());
@@ -182,7 +182,7 @@ async function harnessPrefs(browser) {
     const mode = page.locator(`${ROW('fake')} select[data-mode]`);
     const modes = await mode.locator('option').evaluateAll((os) => os.map((o) => o.value));
     const never = await page.locator(`${ROW('fake')} [data-default="mode"] .bxs-about`).innerText();
-    check(JSON.stringify(modes) === JSON.stringify(['', 'ask', 'auto']) && /^Not offered as a default: Yolo\./.test(never),
+    check(JSON.stringify(modes) === JSON.stringify(['', 'ask', 'auto']) && /^Not offered as a default: Yolo$/.test(never),
       `Mode: the agent's own default, then its modes; the bypass one named, not offered (${modes}; ${never})`);
     await mode.selectOption('auto');
     await until(async () => (await prefs())?.harnesses?.fake?.mode === 'auto', 'mode saved').catch(() => {});

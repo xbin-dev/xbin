@@ -17,7 +17,7 @@ const VALUES = [undefined, '', '1h', '6h', '1d', '7d', 'off', 'never', '0', ' 1D
 
 export const idleWords = {
   title: P.IDLE.title,
-  line: P.IDLE.line,
+  line: P.IDLE.tip, // (the web's tip; the app's line)
   unset: P.IDLE.unset,
   choices: P.IDLE.choices,
   customExample: P.IDLE.custom('90 minutes'),

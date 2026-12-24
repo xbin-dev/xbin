@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="300" viewBox="0 0 760 300" role="img" aria-label="A request’s life: asked, allowed once or always, denied, withdrawn or expired">
+  <title>A request’s life: asked, allowed once or always, denied, withdrawn or expired</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="warn" x="0.5" y="112.5" width="120" height="48" rx="2"/>
+  <text class="b mid" x="60" y="133">Asked</text>
+  <text class="w mid" x="60" y="151">waits for you</text>
+  <path class="ln" d="M120 136C170 136 170 24 228 24" marker-end="url(#h)"/>
+  <rect class="sel" x="230.5" y="0.5" width="528" height="48" rx="2"/>
+  <text class="b" x="242" y="20">Allow once</text>
+  <text class="m" x="242" y="38">this exact call, within 15 minutes</text>
+  <text class="a end" x="746" y="20">a ticket, used once</text>
+  <path class="ln" d="M120 136C170 136 170 84 228 84" marker-end="url(#h)"/>
+  <rect class="sel" x="230.5" y="60.5" width="528" height="48" rx="2"/>
+  <text class="b" x="242" y="80">Always</text>
+  <text class="m" x="242" y="98">this action, this tool, or every change to the tile</text>
+  <text class="a end" x="746" y="80">until you take it back, or an hour</text>
+  <path class="ln" d="M120 136C170 136 170 144 228 144" marker-end="url(#h)"/>
+  <rect class="box" x="230.5" y="120.5" width="528" height="48" rx="2"/>
+  <text class="b" x="242" y="140">Deny</text>
+  <text class="m" x="242" y="158">nothing runs; your words for the agent go with it</text>
+  <text class="m end" x="746" y="140">told to the agent</text>
+  <path class="ln" d="M120 136C170 136 170 204 228 204" marker-end="url(#h)"/>
+  <rect class="box" x="230.5" y="180.5" width="528" height="48" rx="2"/>
+  <text class="b" x="242" y="200">Withdrawn</text>
+  <text class="m" x="242" y="218">you told the agent something else, or it asks anew</text>
+  <text class="m end" x="746" y="200">gone from the list</text>
+  <path class="ln" d="M120 136C170 136 170 264 228 264" marker-end="url(#h)"/>
+  <rect class="box" x="230.5" y="240.5" width="528" height="48" rx="2"/>
+  <text class="b" x="242" y="260">Expired</text>
+  <text class="m" x="242" y="278">24 hours without an answer (a plan: 7 days)</text>
+  <text class="m end" x="746" y="260">told to the agent</text>
+</svg>

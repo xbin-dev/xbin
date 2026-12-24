@@ -34,8 +34,8 @@ public enum AgentSwitchWords {
         "unavailable": "not available here",
     ]
     /// Said before a switch that can't keep the conversation (`conversation` "new").
-    public static let fresh = "Switching starts a new conversation; this one stays in Recent sessions."
-    public static let busy = "A turn is at work: the switch waits for it to end."
+    public static let fresh = "Starts a new conversation; this one stays in Recent sessions"
+    public static let busy = "Switches when the running turn ends"
     public static let add = "Add a sign-in…"
     public static let list = "Sign-ins…"
     /// The line while a chosen switch waits for the turn to end (with the working mark).
@@ -44,7 +44,7 @@ public enum AgentSwitchWords {
     /// The web's `now`: stop the turn and switch, after asking.
     public static let switchNow = "Switch now"
     public static func confirmTitle(_ label: String) -> String { "Stop the turn and switch to \(label)?" }
-    public static let confirmBody = "The running turn stops now: what it already did stays, the rest of it is lost. The session then restarts on the other sign-in."
+    public static let confirmBody = "What the turn already did stays; the rest of it is lost"
     public static let confirmOk = "Stop and switch"
     /// The app's own: a sign-in that waits for the tile's trust is chosen
     /// on the web, where the trust question is asked (the app asks none).

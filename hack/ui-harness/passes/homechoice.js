@@ -83,7 +83,7 @@ async function homeChoice(browser) {
   check(q.title === 'Which home on this tile?' && facts.tile && facts.tile.includes(TILE) && facts.owner && /org sales/.test(facts.owner[0])
     && facts.editors && facts.editors.some((c) => /^dev1/.test(c)) && facts.editors.some((c) => /^sales1/.test(c)),
   `the sheet's facts, each its own row: ${JSON.stringify(q.facts)}`);
-  check(q.fresh.label === 'Use a fresh home here' && q.fresh.line === 'Nothing from your home is visible to this tile. What you set up here stays here.'
+  check(q.fresh.label === 'Use a fresh home here' && q.fresh.line === 'Nothing from your home is visible to this tile'
     && q.trust.label === 'Trust this tile' && /can read and change your home/.test(q.trust.risk), `the two choices: ${JSON.stringify({ fresh: q.fresh, trust: q.trust })}`);
   const text = await page.locator(sheetSel).evaluate((el) => el.shadowRoot.textContent);
   check(!/·/.test(text), 'no "·" anywhere in the sheet');

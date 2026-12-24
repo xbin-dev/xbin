@@ -107,7 +107,7 @@ struct AgentTrustedBar: View {
                     }
                         .buttonStyle(.plain)
                         // (the web's ×, D266: exactly "later" — it waits in the list; a swipe down does the same)
-                        .accessibilityLabel("Close — decide later")
+                        .accessibilityLabel("Close, decide later")
                         .accessibilityHint("Leaves it waiting. Nothing is allowed or denied.")
                         .accessibilityIdentifier("approval-later")
                 }
@@ -635,7 +635,7 @@ struct AgentApprovalSheet: View {
         case .end: endRows(r)
         case .unknown: EmptyView() // a newer xbind's kind: said above, never decided here
         }
-        if !r.summary.isEmpty { AgentQuote(label: "The agent's own words — not checked by xbin", text: r.summary) }
+        if !r.summary.isEmpty { AgentQuote(label: "The agent's own words, not checked by xbin", text: r.summary) }
         if r.kind == .call || r.kind == .mcp, r.isPending { choices(r) }
         if let problem {
             Label { Text(verbatim: problem) } icon: { Image(systemName: "exclamationmark.octagon") }
@@ -649,7 +649,7 @@ struct AgentApprovalSheet: View {
     private func footer(_ r: DelegateRequest) -> [String] {
         let asked = DelegationWords.asked(created: r.created, expires: r.isPending ? r.expires : nil)
         if r.kind == .call || r.kind == .mcp { return asked }
-        return asked + ["asked every time"] + (r.kind == .web || r.kind == .message || r.kind == .end ? [] : ["change in Preferences"])
+        return asked + ["asked every time"]
     }
 
     // MARK: A tile call, a tile's creation
@@ -1224,7 +1224,6 @@ struct AgentWiderSheet: View {
                         .accessibilityIdentifier("wider-heading")
                     Text(AgentReveal.attributed(w.means, font: .body))
                     AgentDurationPicker(duration: $duration, armed: widen.armed, id: "wider-duration")
-                    Text(verbatim: w.ends).font(.callout).foregroundStyle(XbinColor.muted)
                     if refused {
                         Label("It wasn't you, so nothing was allowed.", systemImage: "faceid").font(.callout).foregroundStyle(XbinColor.danger)
                     }

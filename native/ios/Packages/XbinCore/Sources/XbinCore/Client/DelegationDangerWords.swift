@@ -77,21 +77,21 @@ public enum DangerWords {
     /// The word the hazard bands repeat.
     public static let band = "DANGER"
     public static let facts = "What xbin says this does"
-    public static let reason = "The agent’s reason — not checked by xbin"
+    public static let reason = "The agent’s reason, not checked by xbin"
     /// The default, at the bar's primary place.
     public static let decline = "Decline"
     /// The web's line about its keyboard (the app says ``tap``).
-    public static let enter = "Enter declines. Nothing is deleted or switched off until you confirm the line and press its red button."
+    public static let enter = "Enter declines"
     /// The app's line under the lines: what decides here.
     public static let tap = "Nothing is deleted or switched off until you confirm the line and press its red button."
-    public static let stale = "What this line does changed since your agent proposed it: xbin shows it as it is now. Read it again, and confirm it again."
+    public static let stale = "Changed since your agent proposed it: read and confirm it again"
 
     /// The plain headline: "The workspace agent wants to DELETE the tile apps/x".
     public static func heading(_ c: AdminChangeSet) -> String {
         let lines = of(c)
         guard let first = lines.first else { return "" }
         let more = lines.count - 1, t = tile(first)
-        return "The workspace agent wants to \(verbOf(first.kind).uppercased()) the tile \(t.isEmpty ? "(unnamed)" : t)\(more > 0 ? " — and \(plural(more, "more tile"))" : "")"
+        return "The workspace agent wants to \(verbOf(first.kind).uppercased()) the tile \(t.isEmpty ? "(unnamed)" : t)\(more > 0 ? " and \(plural(more, "more tile"))" : "")"
     }
 
     /// DELETE | DISABLE ("" another kind).
@@ -103,8 +103,8 @@ public enum DangerWords {
     /// What stays, and how it comes back.
     public static func stays(_ item: AdminChangeSet.Item?) -> String {
         item?.kind == "tile.delete"
-            ? "It is held for 7 days after you delete it: until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore."
-            : "Nothing is deleted or unbound: a workspace admin turns it back on in the admin console."
+            ? "Held 7 days in Deleted tiles, where its managers can restore it"
+            : "Nothing is deleted or unbound; an admin can turn it back on"
     }
 
     /// The red button, by what is confirmed (the first line's words while
@@ -120,7 +120,7 @@ public enum DangerWords {
     }
 
     /// The quiet Apply of the other ticked lines, which never takes a danger line.
-    public static func others(_ n: Int) -> String { "Apply \(plural(n, "other change")) — not this" }
+    public static func others(_ n: Int) -> String { "Apply \(plural(n, "other change")), not this" }
 
     /// The Needs row's title: what is asked ("" none).
     public static func need(_ c: AdminChangeSet) -> String {
@@ -137,7 +137,7 @@ public enum DangerWords {
     /// and how it comes back ("" for another line, or one not applied).
     public static func text(_ item: AdminChangeSet.Item) -> String {
         guard item.result == "applied", isDanger(item) else { return "" }
-        if item.kind == "tile.disable" { return "Switched off: a workspace admin turns it back on in the admin console." }
+        if item.kind == "tile.disable" { return "Switched off: a workspace admin can turn it back on" }
         let o = item.out
         var when = "for 7 days"
         if let at = DelegateTime.date(o?["wipesAt"].flatMap { $0.stringValue != nil ? $0 : nil }) {
@@ -148,7 +148,7 @@ public enum DangerWords {
             when = "until \(f.string(from: at)) UTC"
         }
         let id = o?["id"]?.stringValue ?? ""
-        return "Deleted. It is held \(when); until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore\(id.isEmpty ? "" : " \(id)")."
+        return "Held in Deleted tiles \(when): its managers can restore it there\(id.isEmpty ? "" : ", or with bx tile restore \(id)")"
     }
 
     /// The lines a 409 `{changed: [n…], danger: true}` named, as

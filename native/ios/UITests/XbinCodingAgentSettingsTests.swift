@@ -323,11 +323,10 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
         XCTAssertTrue(e.revealSwitch(sw), "Let xbin Agent run workflows")
         reveal(e, sw)
         XCTAssertEqual(sw.value as? String, "0", "off, as the server has it")
-        XCTAssertTrue(sw.label.contains("8 at a time and at most 200") && sw.label.contains("Off: they work alone or with a few sub-agents."), "what it is and what off means: \(sw.label) \(about.exists)")
+        XCTAssertTrue(sw.label.contains("Up to 200 agents and 3M tokens a workflow"), "what it may cost: \(sw.label) \(about.exists)")
         e.shot("agents-60-workflows-off")
         e.setSwitch(sw, true)
         await e.eventually("workflows on, on the server", timeout: 15) { (try await s.agentPrefs()["workflows"] as? String ?? "on") == "on" }
-        XCTAssertFalse(sw.label.contains("Off:"), sw.label)
         e.shot("agents-61-workflows-on")
 
         // the app shows the switch where xbind says it: an answer without the key reads as an xbind that has none

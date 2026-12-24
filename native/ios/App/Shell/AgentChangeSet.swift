@@ -183,7 +183,7 @@ struct AgentChangeSetSheet: View {
             VStack(alignment: .leading, spacing: 12) {
                 AgentDangerHeadline(set: s)
                 if let line = s.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
-                if !s.title.isEmpty { AgentQuote(label: "The agent's title — not checked by xbin", text: s.title) }
+                if !s.title.isEmpty { AgentQuote(label: "The agent's title, not checked by xbin", text: s.title) }
                 if stale {
                     Label { Text(verbatim: DangerWords.stale) } icon: { Image(systemName: "arrow.clockwise") }
                         .font(.callout.weight(.semibold)).foregroundStyle(XbinColor.danger)
@@ -234,7 +234,7 @@ struct AgentChangeSetSheet: View {
                 // it replaced an earlier proposal in one step (D265): xbind's sentence, as it is
                 if let line = s.replaces?.line, !line.isEmpty { AgentReplacesBanner(line: line) }
                 if !s.title.isEmpty {
-                    AgentQuote(label: asked(s) ? "Their agent's title — not checked by xbin" : "The agent's title — not checked by xbin", text: s.title)
+                    AgentQuote(label: asked(s) ? "Their agent's title, not checked by xbin" : "The agent's title, not checked by xbin", text: s.title)
                 }
                 Text(verbatim: plan?.intro ?? w.intro).font(.callout).foregroundStyle(XbinColor.muted)
                 ForEach(s.items) { item in itemCard(item, in: s) }

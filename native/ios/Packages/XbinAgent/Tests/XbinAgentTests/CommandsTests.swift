@@ -289,7 +289,7 @@ private func runJSON(_ o: AgentTabCommands.Outcome) -> JSONValue {
         // idle: the same agent in this one's place
         #expect(AgentTabCommands.offer(facts("idle")).first { $0.name == "clear" }?.disabled == "")
         #expect(AgentTabCommands.decide("clear", args: "", facts: facts("idle"))
-            == .clear(provider: "fake", say: "Starting a new Fake agent session; this one is ended and kept in History."))
+            == .clear(provider: "fake", say: "New Fake agent session; this one is in History"))
     }
 
     @Test func modelByNameNoneOneOrSeveral() {

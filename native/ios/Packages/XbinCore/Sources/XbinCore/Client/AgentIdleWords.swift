@@ -11,7 +11,7 @@ import Foundation
 /// differs). Same words, same choices, same order on the web and here.
 public enum AgentIdleWords {
     public static let title = "Summarise a conversation after it has rested"
-    public static let line = "The older turns are folded into a summary your agent works from. They stay readable on the page, dimmed. It happens when you next open or message the conversation."
+    public static let line = "Your agent then works from a summary of the older turns; they stay readable, dimmed. It happens when you next open or message the conversation."
 
     public struct Option: Sendable, Equatable, Identifiable {
         public let value: String
@@ -39,7 +39,7 @@ public enum AgentIdleWords {
     /// What an absent preference means.
     public static let unset = "6h"
 
-    public static func custom(_ span: String) -> String { "\(span) — set through the API" }
+    public static func custom(_ span: String) -> String { "\(span) (set through the API)" }
 
     private static let minute: Int64 = 60_000, hour: Int64 = 3_600_000, day: Int64 = 86_400_000
     private static let units: [(String, Double)] = [("ns", 1e-6), ("us", 1e-3), ("µs", 1e-3), ("ms", 1), ("s", 1000), ("m", 60_000), ("h", 3_600_000)]

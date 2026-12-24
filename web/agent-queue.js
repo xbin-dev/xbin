@@ -50,10 +50,10 @@ export function queueChips(a) {
   const q = a._tx.st.queue || [];
   if (!q.length || a.ended || a.history) return nothing;
   return html`<div class="queued" role="list" aria-label="messages waiting for the turn to end">
-    ${q.map((m) => html`<span class="qchip" role="listitem" title=${m.text}>
+    ${q.map((m) => html`<span class="qchip" role="listitem" data-tip-title="" data-tip=${m.text}>
       <span class="qt">${m.text || (m.files || []).join(', ')}</span>
       ${m.files?.length ? html`<span class="qf">+${m.files.length} ${m.files.length === 1 ? 'file' : 'files'}</span>` : nothing}
-      <button class="qx" title="take it back into the message box" aria-label="take it back" @click=${() => takeBack(a, m.id)}><bx-icon name="xmark"></bx-icon></button>
+      <button class="qx" data-tip="Take it back into the message box" aria-label="take it back" @click=${() => takeBack(a, m.id)}><bx-icon name="xmark"></bx-icon></button>
     </span>`)}
     <span class="qhint">${q.length === 1 ? 'goes in' : 'go in together'} when the turn ends</span>
   </div>`;

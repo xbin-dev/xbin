@@ -1,6 +1,6 @@
 {
  "title": "Summarise a conversation after it has rested",
- "line": "The older turns are folded into a summary your agent works from. They stay readable on the page, dimmed. It happens when you next open or message the conversation.",
+ "line": "Your agent then works from a summary of the older turns; they stay readable, dimmed. It happens when you next open or message the conversation.",
  "unset": "6h",
  "choices": [
   {
@@ -24,7 +24,7 @@
    "name": "Never"
   }
  ],
- "customExample": "90 minutes — set through the API",
+ "customExample": "90 minutes (set through the API)",
  "values": [
   {
    "idleCompact": null,
@@ -488,7 +488,7 @@
      },
      {
       "value": "90m",
-      "name": "90 minutes — set through the API",
+      "name": "90 minutes (set through the API)",
       "custom": true
      },
      {
@@ -523,7 +523,7 @@
      },
      {
       "value": "1h30m",
-      "name": "90 minutes — set through the API",
+      "name": "90 minutes (set through the API)",
       "custom": true
      },
      {
@@ -562,7 +562,7 @@
      },
      {
       "value": "12h",
-      "name": "12 hours — set through the API",
+      "name": "12 hours (set through the API)",
       "custom": true
      },
      {
@@ -601,7 +601,7 @@
      },
      {
       "value": "36h",
-      "name": "36 hours — set through the API",
+      "name": "36 hours (set through the API)",
       "custom": true
      },
      {
@@ -636,7 +636,7 @@
      },
      {
       "value": "1.5d",
-      "name": "36 hours — set through the API",
+      "name": "36 hours (set through the API)",
       "custom": true
      },
      {
@@ -671,7 +671,7 @@
      },
      {
       "value": "2d",
-      "name": "2 days — set through the API",
+      "name": "2 days (set through the API)",
       "custom": true
      },
      {
@@ -710,7 +710,7 @@
      },
      {
       "value": "14d",
-      "name": "14 days — set through the API",
+      "name": "14 days (set through the API)",
       "custom": true
      },
      {
@@ -729,7 +729,7 @@
     "options": [
      {
       "value": "45m",
-      "name": "45 minutes — set through the API",
+      "name": "45 minutes (set through the API)",
       "custom": true
      },
      {
@@ -764,7 +764,7 @@
     "options": [
      {
       "value": "1m",
-      "name": "1 minute — set through the API",
+      "name": "1 minute (set through the API)",
       "custom": true
      },
      {
@@ -815,7 +815,7 @@
      },
      {
       "value": "366d",
-      "name": "366 days — set through the API",
+      "name": "366 days (set through the API)",
       "custom": true
      },
      {
@@ -838,7 +838,7 @@
      },
      {
       "value": "61m",
-      "name": "61 minutes — set through the API",
+      "name": "61 minutes (set through the API)",
       "custom": true
      },
      {
@@ -873,7 +873,7 @@
      },
      {
       "value": "+2h",
-      "name": "2 hours — set through the API",
+      "name": "2 hours (set through the API)",
       "custom": true
      },
      {
@@ -920,7 +920,7 @@
      },
      {
       "value": "30s",
-      "name": "30s — set through the API",
+      "name": "30s (set through the API)",
       "custom": true
      },
      {
@@ -955,7 +955,7 @@
      },
      {
       "value": "367d",
-      "name": "367d — set through the API",
+      "name": "367d (set through the API)",
       "custom": true
      },
      {
@@ -990,7 +990,7 @@
      },
      {
       "value": "1w",
-      "name": "1w — set through the API",
+      "name": "1w (set through the API)",
       "custom": true
      },
      {
@@ -1025,7 +1025,7 @@
      },
      {
       "value": "soon",
-      "name": "soon — set through the API",
+      "name": "soon (set through the API)",
       "custom": true
      },
      {
@@ -1060,7 +1060,7 @@
      },
      {
       "value": "-1h",
-      "name": "-1h — set through the API",
+      "name": "-1h (set through the API)",
       "custom": true
      },
      {
@@ -1095,7 +1095,7 @@
      },
      {
       "value": "d",
-      "name": "d — set through the API",
+      "name": "d (set through the API)",
       "custom": true
      },
      {
@@ -1130,7 +1130,7 @@
      },
      {
       "value": "1.5.5h",
-      "name": "1.5.5h — set through the API",
+      "name": "1.5.5h (set through the API)",
       "custom": true
      },
      {
@@ -1165,7 +1165,7 @@
      },
      {
       "value": "0s",
-      "name": "0s — set through the API",
+      "name": "0s (set through the API)",
       "custom": true
      },
      {

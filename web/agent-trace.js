@@ -141,6 +141,6 @@ export function agentKey(a, e) {
 export function diagnoseButton(a) {
   const st = agentTrace(a);
   if (!st) return nothing;
-  return html`<button class="diagnose" data-diagnose aria-label=${WORDS.item} title=${`${WORDS.itemTitle} (${shortcutWord()})`}
+  return html`<button class="diagnose" data-diagnose aria-label=${WORDS.item} data-tip=${`${WORDS.itemTitle} (${shortcutWord()})`}
     @click=${() => openSessionTrace(st, { title: a.chatCtx?.agentName || '', show: agentShow(a) })}><bx-icon name="chart"></bx-icon>${WORDS.diagnose}</button>`;
 }

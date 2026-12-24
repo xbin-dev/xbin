@@ -18,7 +18,7 @@ public enum NoticeDismiss {
 
     /// The × (web/agent-notices.js `NOTICE_WORDS`).
     public static let label = "Don't show this again"
-    public static let title = "Don't show this again: hide this line here and in every session that says the same, on all your devices (Settings, Notifications brings it back)"
+    public static let title = "Hidden in every session, on all your devices. Settings, Notifications brings it back."
 
     /// `noticeKey`: the line's words, white space runs as one space, trimmed.
     public static func key(_ text: String) -> String {

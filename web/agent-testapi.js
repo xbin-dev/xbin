@@ -123,7 +123,7 @@ export function agentTestApi(a) {
     setDraft(text) { a._draft = text; },
     // ---- what the chat kit's views added (D224) ----
     // the usage badge under the transcript: its words, its share of the context, its tint
-    get usage() { const u = usageBadge(a._tx.st.usage); return u ? { text: a.renderRoot?.querySelector('.bxc-usage')?.textContent.trim() || '', pct: u.pct, tone: u.tone, title: u.title } : null; },
+    get usage() { const u = usageBadge(a._tx.st.usage); const el = a.renderRoot?.querySelector('.status .bxc-usage'); return u ? { text: el?.dataset.tip || '', ring: Number(el?.querySelector('[role=meter]')?.getAttribute('aria-valuenow') ?? -1), pct: u.pct, tone: u.tone, title: u.title } : null; },
     // the harnesses the tile's rules keep out of the chooser, each with why (D229), as the chooser lists them
     get notOffered() { return [...(a.renderRoot?.querySelectorAll('.bxc-unavailable li') || [])].map((li) => ({ id: li.dataset.unavailable, text: li.textContent.replace(/\s+/g, ' ').trim() })); },
     // the coding agents the person hid (D340): the chooser's own (its provider picker's values) and its "Hidden by you" line's
