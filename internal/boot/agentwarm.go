@@ -64,14 +64,16 @@ func (st *State) warmGiven(srv *server.Server, all bool) {
 }
 
 // warmAgent is Server.AgentWarm.
-func (st *State) warmAgent(user string) {
+func (st *State) warmAgent(user string) bool {
 	c, ok := st.Reg.Component(st.Sealed.Agent())
 	if !ok || st.LLM == nil || !st.LLM.Configured() || !st.startsAhead(user) {
-		return // (no model: the dock shows what is missing, not the agent)
+		return false // (no model: the dock shows what is missing, not the agent)
 	}
-	if _, on := c.Partitioned(); on {
-		st.Run.WarmPartition(c, "user:"+user)
+	if _, on := c.Partitioned(); !on {
+		return false
 	}
+	st.Run.WarmPartition(c, "user:"+user)
+	return true
 }
 
 // startsAhead: user is one of the two sorts of people whose agent does.

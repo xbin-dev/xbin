@@ -123,6 +123,7 @@ async function boot(name, o = {}) {
   if (o.llm === false) delete env.XBIN_LLM_CONFIG;
   delete env.XBIN_VAULT_PASSPHRASE; // manual unseal, the installer's default: the vault boots unconfigured
   if (o.vault) env.XBIN_VAULT_PASSPHRASE = o.vault; // …or the host unseals it
+  for (const k of ['GOFLAGS', 'GOAMD64', 'GOARM64', 'GOEXPERIMENT', 'GOTOOLCHAIN']) delete env[k]; // this checkout's, not an install's: with one a stock builtin is compiled (D415)
   delete env.XBIN_TEMP_DEMO;
   if (o.demo) env.XBIN_TEMP_DEMO = 'on'; // a temporary demo: xbind keeps the vault's passphrase, the link signs in as the account it makes
   const rootfs = process.env.ROOTFS || process.env.XBIN_TEST_ROOTFS || path.join(REPO, '.rootfs');

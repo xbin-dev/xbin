@@ -29,7 +29,7 @@ func TestWhoseAgentStartsAhead(t *testing.T) {
 	var asked []string
 	held := ""
 	d.st.Server.AgentHeld = func() (string, string) { mu.Lock(); defer mu.Unlock(); return held, "" } // (this install has no build of it)
-	d.st.Server.AgentWarm = func(u string) { mu.Lock(); asked = append(asked, u); mu.Unlock() }
+	d.st.Server.AgentWarm = func(u string) bool { mu.Lock(); defer mu.Unlock(); asked = append(asked, u); return true }
 	since := func() []string { mu.Lock(); defer mu.Unlock(); out := asked; asked = nil; return out }
 	// comes: user is asked for, now or as soon as the event that says so is handled
 	comes := func(when, user string) {

@@ -10,19 +10,21 @@ package server
 // AgentWarmHooks are boot's part, each optional.
 type AgentWarmHooks struct {
 	// AgentWarm starts user's workspace agent in the background, when theirs
-	// is one to start ahead.
-	AgentWarm func(user string)
+	// is one to start ahead; it answers whether it is.
+	AgentWarm func(user string) bool
 	// AgentSwitched is told that agents were turned on in the workspace.
 	AgentSwitched func()
 }
 
 // WarmAgent starts user's workspace agent ahead of their first request, if
-// they have one that is on, not paused and not held. It returns at once.
-func (s *Server) WarmAgent(user string) {
+// they have one that is on, not paused and not held, and it is one to start
+// ahead: true then, and their shell makes the dock ready too (GET
+// /delegate/state's ahead). It returns at once.
+func (s *Server) WarmAgent(user string) bool {
 	h := s.agentHolder()
 	if s.AgentWarm == nil || user == "" || h == "" || s.Delegation == nil || !s.Delegation.Workspace().Enabled ||
 		s.Delegation.State(user).Paused || !s.userHasAgent(user, h) || s.agentHeldKind(h) != "" {
-		return
+		return false
 	}
-	s.AgentWarm(user)
+	return s.AgentWarm(user)
 }

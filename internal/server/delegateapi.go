@@ -261,10 +261,11 @@ func (s *Server) apiDelegateState(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if a.own { // their shell loading, or the dock opening: their agent is asked for next (agentwarm.go)
-		s.WarmAgent(a.user)
+	out := s.delegateStateView(a)
+	if a.own && s.WarmAgent(a.user) { // their shell loading, or the dock opening: their agent is asked for next (agentwarm.go)
+		out["ahead"] = true
 	}
-	WriteJSON(w, http.StatusOK, s.delegateStateView(a))
+	WriteJSON(w, http.StatusOK, out)
 }
 
 // apiDelegateStatePut — PUT /delegate/state {paused?, adminChanges?}: the
