@@ -96,7 +96,8 @@ export function openMenu(at, items, { label = 'Actions', from = null } = {}) {
   const anchor = typeof at.getBoundingClientRect === 'function' ? at : null;
   const el = document.createElement('div');
   el.dataset.menu = '';
-  document.body.append(el);
+  // (over an open dialog the rest of the page is inert, and under it: the menu goes in the dialog)
+  ((at.closest ? at : at.target)?.closest?.('dialog[open]') || document.body).append(el);
   open = { el, back: from || anchor || (document.activeElement !== document.body ? document.activeElement : null) };
   const beside = (e) => { e.preventDefault(); closeMenu(); };
   render(html`<div class="mback" @click=${beside} @contextmenu=${beside}></div>

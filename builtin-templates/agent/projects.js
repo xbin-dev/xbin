@@ -252,7 +252,7 @@ function overviewTpl(p, pv, c) {
 // the board's bar: New task, From issues…, find, mine, the slots, and the ⋯ with what is done to the sandbox
 // (ov: the overview's, headed Tasks)
 function taskBarTpl(p, pv, c, ov) {
-  const fork = () => { if (confirm('Snapshot the project\'s sandbox for big tasks now? It stops while the snapshot is taken; running tasks wait.')) p.act(() => forkBase(pv.id), pv.id).then((r) => { if (r) { p.flash = 'The fork base is being taken.'; p.changed(); } }); };
+  const fork = () => { if (confirm('Snapshot the sandbox now? It stops meanwhile, and running tasks wait.')) p.act(() => forkBase(pv.id), pv.id).then((r) => { if (r) { p.flash = 'The fork base is being taken.'; p.changed(); } }); };
   const more = (e) => openMenu(e.currentTarget, [
     { label: 'Warm the sandbox', icon: 'bolt', action: 'warm', tip: TIPS.warm, run: () => p.warm(pv.id) },
     forkBaseOffer(pv) && { label: 'Fork base now', icon: 'branch', action: 'fork-base', tip: TIPS.forkBase, run: fork },

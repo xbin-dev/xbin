@@ -99,7 +99,7 @@ const compactRoute = () => {
   ok('/clear: a new session from the one in view (its scope and model), opened at once', made.length === 1 && after.sel !== 1 && after.sessions.includes(after.sel), JSON.stringify({ made, after }));
   ok('…the earlier one kept', before.every((id) => after.sessions.includes(id)) && (await calls(page, 'DELETE', /./)).length === 0 && (await calls(page, 'PATCH', /\/ws\/sessions\/1$/)).length === 0);
   await until(async () => (await said(page)).startsWith('A new session'));
-  ok('…said', (await said(page)) === 'A new session was started; the earlier one is in Sessions.', await said(page));
+  ok('…said', (await said(page)) === 'A new session is open', await said(page));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }

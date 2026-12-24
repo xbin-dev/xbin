@@ -117,7 +117,8 @@ async function sandboxTerminal(browser) {
     const otherRef = await createInDialog(a, OTHER, { bind: false });
     check(boxRef.startsWith('apps/fakesbx|') && otherRef.startsWith('apps/fakesbx|'), `created ${BOX} and ${OTHER} in the agent's dialog`);
     const patched = a.waitForResponse((r) => r.request().method() === 'PATCH' && r.url().includes('/api/apps/agent/sandboxes/'), { timeout: 15000 });
-    await a.click(`#sbxdlg .sbxrow[data-ref="${boxRef}"] [data-act="shareTerm"]`);
+    await a.click(`#sbxdlg .sbxrow[data-ref="${boxRef}"] [data-more]`);
+    await a.click('#sbxdlg .rowmenu [data-action="shareTerm"]');
     await a.waitForSelector('#sbx-share');
     const tile = await a.$eval('#sbxs-tile', (e) => e.value);
     const who = (await a.textContent('#sbxs-who')).trim();

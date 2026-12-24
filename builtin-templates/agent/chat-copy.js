@@ -157,7 +157,7 @@ export async function copyAnswer(e, text) {
   const btn = e && e.currentTarget;
   const ok = await copyText(text);
   if (!btn) return ok;
-  btn.title = ok ? 'Copied' : 'Copy refused — select the text and press Ctrl+C';
+  btn.title = ok ? 'Copied' : 'Copy refused: select the text and press Ctrl+C';
   btn.classList.toggle('done', ok);
   setTimeout(() => { btn.title = 'Copy as Markdown'; btn.classList.remove('done'); }, 1500);
   return ok;

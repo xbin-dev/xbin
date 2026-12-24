@@ -116,11 +116,11 @@ ok('the coding class: the picker shows', true);
 await page.waitForFunction(() => [...document.querySelectorAll('#ssel option')].some((o) => o.value.endsWith('|web')));
 const groups = await page.$$eval('#ssel optgroup', (els) => els.map((e) => e.label));
 ok('grouped: Yours · Team, then the actions', groups.join('|') === 'Yours|Team|Sandboxes', groups.join('|'));
-const opt = (id) => page.$eval(`#ssel option[value="${MGR}|${id}"]`, (o) => ({ disabled: o.disabled, title: o.title }));
+const opt = (id) => page.$eval(`#ssel option[value="${MGR}|${id}"]`, (o) => ({ disabled: o.disabled, text: o.textContent }));
 const vault = await opt('vault');
-ok('one that held internal data: disabled for a class that reaches outside', vault.disabled && vault.title.includes('internal-reach'), JSON.stringify(vault));
+ok('one that held internal data: disabled for a class that reaches outside', vault.disabled && vault.text.includes('it has held internal data'), JSON.stringify(vault));
 const pend = await opt('pending');
-ok('one whose network opens at its next start: counted as open', pend.disabled && pend.title.includes('open network'), JSON.stringify(pend));
+ok('one whose network opens at its next start: counted as open', pend.disabled && pend.text.includes('open network'), JSON.stringify(pend));
 
 // a stale pick (review): its manager no longer has it — once the list is
 // read again the picker says why; the ask is refused, the typed message
@@ -130,14 +130,14 @@ await page.evaluate((ref) => { window.__sbx.sandboxes = window.__sbx.sandboxes.f
 await page.selectOption('#ssel', '+manage');
 await page.waitForFunction(() => document.querySelector('#sbxdlg[open] .sbxrow') && !document.querySelector('#sbxdlg .sbxrow[data-ref$="|old-box"]'));
 await page.click('#sbx-close');
-const stale = await page.$eval('#ssel', (el) => ({ value: el.value, text: el.selectedOptions[0].textContent.trim(), why: el.selectedOptions[0].title, title: el.dataset.tip }));
+const stale = await page.$eval('#ssel', (el) => ({ value: el.value, text: el.selectedOptions[0].textContent.trim(), title: el.dataset.tip }));
 ok('a pick the list no longer has says why in the picker', stale.value === `${MGR}|old-box` && stale.text.endsWith('old-box (unavailable)')
-  && /^gone/.test(stale.why) && stale.title.includes('old-box: gone'), JSON.stringify(stale));
+  && stale.title.includes('old-box: gone'), JSON.stringify(stale));
 await page.fill('#msg', 'a long first message');
 await page.click('#send');
 await page.waitForFunction(() => (document.getElementById('ssel') || {}).value === '');
 ok('a refused pick keeps the typed message', (await page.$eval('#msg', (e) => e.value)) === 'a long first message', await page.$eval('#msg', (e) => e.value));
-ok('…drops the pick and says why', /The sandbox old-box can't be used: .*no such sandbox\. Your next new chat starts without one/.test(dialogs.at(-1) || ''), dialogs.at(-1));
+ok('…drops the pick and says why', /^old-box can't be used: .*no such sandbox\. Pick another, or send again without one/.test(dialogs.at(-1) || ''), dialogs.at(-1));
 ok('…and stays home', !(await page.evaluate(() => location.hash)).startsWith('#c='));
 await page.selectOption('#ssel', `${MGR}|web`);
 await page.fill('#msg', 'build it');
@@ -170,12 +170,12 @@ await page.waitForSelector('#sbx-ports .prow');
 const prows = await page.$$eval('#sbx-ports .prow', (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ').trim()));
 ok('Ports lists the live previews, each probed now', prows.length === 2 && prows[0].includes('api:8000/') && prows[0].includes('HTTP 200 text/html 12 ms')
   && JSON.stringify(await page.$$eval('#sbx-ports .prow[data-port="8000"] .pres .fact', (els) => els.map((e) => e.textContent))) === JSON.stringify(['HTTP 200', 'text/html', '12 ms'])
-  && prows[1].includes('api:5173/app/') && prows[1].includes('its server isn\'t running'), prows.join(' | '));
+  && prows[1].includes('api:5173/app/') && prows[1].includes('no server runs on that port'), prows.join(' | '));
 await page.fill('#ports-port', '9000');
 await page.fill('#ports-path', '/x');
 await page.click('#ports-probe');
 await page.waitForSelector('#ports-result');
-ok('…and probes a port, saying what to do', (await page.textContent('#ports-result')).includes('restart it'), await page.textContent('#ports-result'));
+ok('…and probes a port, saying what to do', (await page.textContent('#ports-result')).includes('needs a restart'), await page.textContent('#ports-result'));
 await page.fill('#sbx-cwd', 'relative');
 await page.click('#sbx-cwd-set');
 await page.waitForSelector('#sbx-err');
@@ -296,9 +296,19 @@ ok('on a phone: the actions under it, right-aligned, inside the row', !bad(lay, 
 ok('…and the dialog never scrolls sideways', await page.$eval('#sbxdlg .dlg-bd', (el) => el.scrollWidth <= el.clientWidth));
 if (process.env.SBX_SHOTS) await page.locator('#sbxdlg').screenshot({ path: `${process.env.SBX_SHOTS}/dialog-phone.png` });
 await page.setViewportSize(wide);
-const rowActs = (ref) => page.$$eval(`#sbxdlg .sbxrow[data-ref="${ref}"] [data-act]`, (els) => els.map((e) => e.dataset.act));
+// a row's actions: its buttons, then its ⋯ (which opens over the dialog, D414)
+const rowMore = async (ref, action) => { await page.click(`#sbxdlg .sbxrow[data-ref="${ref}"] [data-more]`); await page.waitForSelector('#sbxdlg .rowmenu'); if (action) await page.click(`.rowmenu [data-action="${action}"]`); };
+const rowActs = async (ref) => {
+  const acts = await page.$$eval(`#sbxdlg .sbxrow[data-ref="${ref}"] [data-act]`, (els) => els.map((e) => e.dataset.act));
+  if (!(await page.$(`#sbxdlg .sbxrow[data-ref="${ref}"] [data-more]`))) return acts;
+  await rowMore(ref);
+  acts.push(...await page.$$eval('.rowmenu [data-action]', (els) => els.map((e) => e.dataset.action)));
+  await page.keyboard.press('Escape');
+  return acts;
+};
 ok('a stopped one of yours (active here: no "use"): start, archive, share, share with a terminal tile, delete', (await rowActs(`${MGR}|web`)).join(',') === 'start,archive,team,shareTerm,delete',
   (await rowActs(`${MGR}|web`)).join(','));
+ok('…Escape closed its ⋯ and not the dialog', !!(await page.$('#sbxdlg[open]')) && !(await page.$('.rowmenu')));
 ok('the team one: use it, stop it — no delete', (await rowActs(`${MGR}|team-box`)).join(',') === 'use,stop', (await rowActs(`${MGR}|team-box`)).join(','));
 const order = () => page.$$eval('#sbxdlg .sbxrow', (els) => els.map((e) => e.dataset.ref.split('|').pop()).join(','));
 const shown = await order();
@@ -308,11 +318,12 @@ const life = (await calls('POST', /\/sandboxes\/.+\/start\?/)).pop();
 ok('Start: POST …/start, the ref encoded', life.url === '/api/apps/agent/sandboxes/apps/coding-sandbox%7Cweb/start?wait=20', life.url);
 // it was active just now — but no row moves under the cursor (review: the rows re-sorted)
 ok('the rows keep their order while it is open', (await order()) === shown && shown === 'api,web,vault,pending,team-box', `${shown} → ${await order()}`);
-await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|api"] [data-act="team"]`);
-await page.waitForFunction((r) => [...document.querySelectorAll(`#sbxdlg .sbxrow[data-ref="${r}"] [data-act]`)].some((b) => b.dataset.act === 'private'), `${MGR}|api`);
+await rowMore(`${MGR}|api`, 'team');
+await page.waitForFunction((r) => /team/.test(document.querySelector(`#sbxdlg .sbxrow[data-ref="${r}"] .hd`).textContent), `${MGR}|api`);
+ok('…then Make private', (await rowActs(`${MGR}|api`)).includes('private'));
 ok('Share with the team: PATCH {visibility}', (await lastBody('PATCH', /\/sandboxes\//)).visibility === 'team');
 // Share with a terminal tile… (D121): the builtin's path, for you; the shares PATCHed; Stop sharing
-await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|web"] [data-act="shareTerm"]`);
+await rowMore(`${MGR}|web`, 'shareTerm');
 await page.waitForSelector('#sbx-share');
 ok('Share with a terminal tile…: the form, the builtin\'s path, for you',
   (await page.$eval('#sbxs-tile', (e) => e.value)) === 'apps/sandbox-terminal' && (await page.textContent('#sbxs-who')).trim() === 'you',
@@ -334,11 +345,11 @@ ok('…said, and the row says it', /^web is shared with apps\/sandbox-terminal/.
   && /shared with apps\/other, apps\/sandbox-terminal/.test(await page.textContent(`#sbxdlg .sbxrow[data-ref="${MGR}|web"] .l2`)),
   await page.textContent(`#sbxdlg .sbxrow[data-ref="${MGR}|web"] .l2`));
 if (process.env.SBX_SHOTS) {
-  await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|web"] [data-act="shareTerm"]`);
+  await rowMore(`${MGR}|web`, 'shareTerm');
   await page.locator('#sbxdlg').screenshot({ path: `${process.env.SBX_SHOTS}/dialog-share.png` });
   await page.click('#sbxs-cancel');
 }
-await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|web"] [data-act="shareTerm"]`);
+await rowMore(`${MGR}|web`, 'shareTerm');
 await page.click('#sbx-share [data-unshare="apps/sandbox-terminal"]');
 await page.waitForFunction(() => !document.querySelector('#sbx-share [data-unshare="apps/sandbox-terminal"]'));
 ok('Stop sharing (confirmed): PATCH {shares, version} without it, the other kept', /^Stop sharing “web” with apps\/sandbox-terminal\?/.test(dialogs.at(-1))
@@ -346,7 +357,7 @@ ok('Stop sharing (confirmed): PATCH {shares, version} without it, the other kept
   `${dialogs.at(-1)} ${JSON.stringify(await lastBody('PATCH', /\/sandboxes\//))}`);
 await page.click('#sbxs-cancel');
 ok('Cancel closes the form', !(await page.$('#sbx-share')));
-await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|api"] [data-act="delete"]`);
+await rowMore(`${MGR}|api`, 'delete');
 await page.waitForFunction((r) => !document.querySelector(`#sbxdlg .sbxrow[data-ref="${r}"]`), `${MGR}|api`);
 ok('Delete (confirmed): DELETE, the row goes', (await calls('DELETE', /\/sandboxes\//)).length === 1);
 // create for this conversation
@@ -409,7 +420,7 @@ const toSix = () => calls('PATCH', /\/runs\/6$/);
 dismissNext = true;
 await page.selectOption('#ssel', `${MGR}|web`);
 await page.waitForFunction(() => document.getElementById('ssel').value === '');
-ok('a private one in a team conversation asks first', /^“web” is private. People in this conversation will be able to work in it/.test(dialogs.at(-1)), dialogs.at(-1));
+ok('a private one in a team conversation asks first', /^Let everyone in this conversation work in “web”\? It is private/.test(dialogs.at(-1)), dialogs.at(-1));
 ok('…declined: nothing is bound', (await toSix()).length === 0);
 await page.selectOption('#ssel', `${MGR}|web`);
 await page.waitForSelector('#sbxbadge');
@@ -418,7 +429,7 @@ await page.selectOption('#ssel', '+manage');
 await page.waitForSelector(`#sbxdlg[open] .sbxrow[data-ref="${MGR}|sb-fresh"] [data-act="use"]`);
 await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|sb-fresh"] [data-act="use"]`);
 await page.waitForSelector('#sbx-msg');
-ok('"Use here" asks too', /^“fresh” is private. People in this conversation/.test(dialogs.at(-1)), dialogs.at(-1));
+ok('"Use here" asks too', /^Let everyone in this conversation work in “fresh”\?/.test(dialogs.at(-1)), dialogs.at(-1));
 ok('…then binds it', JSON.parse((await toSix()).pop().body).sandbox.ref === `${MGR}|sb-fresh`);
 await page.click('#sbx-close');
 

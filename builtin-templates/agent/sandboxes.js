@@ -18,6 +18,11 @@ import * as S from './model/sandboxes.js';
 import { termDock } from './terminals.js';
 import { ext } from './web-ext.js';
 import { facts, factsLine } from './facts.js';
+import { openMenu, SEP } from './menu.js';
+
+// a dialog row's actions worth a button; the others are in its ⋯, with these icons
+const ROW = new Set(['use', 'start', 'stop', 'thaw', 'terminal']);
+const ICON = { archive: 'archive', team: 'people', private: 'lock', shareTerm: 'terminal', delete: 'trash' };
 
 const NEW = '+new';
 const MANAGE = '+manage';
@@ -118,13 +123,13 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
       <div class="sbxpop" id="sbxpop" role="dialog" aria-label="This conversation's sandbox" style=${popAt()}>
         <div class="sbxhd"><b><bx-icon name="box"></bx-icon>${b.name}</b><span class="muted">${b.detail}</span></div>
         ${b.broken ? html`<div class="err" id="sbx-broken"><bx-icon name="warning"></bx-icon><span>${S.sentence(b.broken)} ${S.sentence(b.advice)}</span></div>` : nothing}
-        ${b.fixed ? html`<div class="field"><label data-tip="Fixed for this conversation. A coding agent keeps the sandbox and directory it started in.">Working directory</label>
+        ${b.fixed ? html`<div class="field"><label data-tip="Fixed for this conversation. A coding agent keeps the sandbox and directory it started in." data-tip-doc="/docs/agent-chat.md#sandbox">Working directory</label>
           <div class="mono" id="sbx-cwd-fixed">${b.cwd || 'its workdir'}</div></div>`
         : html`<div class="field"><label for="sbx-cwd" data-tip="Where the tools work. From the agent's next turn.">Working directory</label>
           <div class="sbxcwd"><input id="sbx-cwd" class="mono" .value=${pop.cwd} placeholder="the sandbox's workdir" ?disabled=${!b.canChange}
               @input=${(e) => { pop.cwd = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') setCwd(b); }}>
             <button class="btn btnsm" id="sbx-cwd-set" ?disabled=${!b.canChange} @click=${() => setCwd(b)}>Set</button></div></div>`}
-        ${b.attached.length > 1 && !b.fixed ? html`<div class="field"><label data-tip="Attached to this conversation. The agent works in one at a time.">Attached</label>
+        ${b.attached.length > 1 && !b.fixed ? html`<div class="field"><label data-tip="Attached to this conversation. The agent works in one at a time." data-tip-doc="/docs/agent-chat.md#sandbox">Attached</label>
           ${b.attached.map((a) => html`<div class="sbxatt ${a.on ? 'on' : ''}" data-ref=${a.ref} role="button" tabindex="0" aria-pressed=${a.on ? 'true' : 'false'} aria-label=${`Work in ${a.name}`} data-tip=${a.broken || nothing}
               @click=${() => choose(a)} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(a); } }}>
             <span class="dot ${a.on ? 'on' : ''}"></span>${a.name}${a.cwd ? html` <span class="mono muted cwd">${a.cwd}</span>` : nothing}${a.broken
@@ -211,6 +216,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
   function rowTpl(r) {
     const said = [r.manager, r.image, r.size, r.egressLabel, `owner: ${r.owner}`, r.lastLabel && `active ${r.lastLabel}`,
       r.bound ? `in ${r.bound} conversation${r.bound === 1 ? '' : 's'}` : '', r.sharedWith.length ? `shared with ${r.sharedWith.join(', ')}` : ''];
+    const rest = r.actions.filter((a) => !ROW.has(a.id)); // in the row's ⋯
     // the name and its badges on the left; the actions one group on the
     // right, wrapping within itself (under it on a phone); the facts below
     return html`<div class="sbxrow ${r.active ? 'on' : ''}" data-ref=${r.ref}>
@@ -219,8 +225,9 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
           <span class="badge sbxst ${r.state}" data-tip=${r.stateDetail || nothing}>${r.stateLabel}</span>
           <span class="badge">${r.visLabel}</span>
           ${r.where ? html`<span class="badge ${r.active ? 'sbxon' : ''}">${r.where}</span>` : nothing}</div>
-        ${r.actions.length ? html`<div class="acts">${r.actions.map((a) => html`<button class="btn btnsm ${a.danger ? 'rm' : 'ghost'}"
-          data-act=${a.id} ?disabled=${!!dl.busy} @click=${() => act(r, a)}>${a.label}</button>`)}</div>` : nothing}
+        ${r.actions.length ? html`<div class="acts">${r.actions.filter((a) => ROW.has(a.id)).map((a) => html`<button class="btn btnsm ghost"
+          data-act=${a.id} ?disabled=${!!dl.busy} @click=${() => act(r, a)}>${a.label}</button>`)}${rest.length ? html`<button class="btn btnsm ghost icon" data-more aria-label=${`More for ${r.name}`} aria-haspopup="menu"
+          aria-expanded="false" ?disabled=${!!dl.busy} @click=${(e) => openMenu(e.currentTarget, rest.flatMap((a) => [a.danger && SEP, { label: a.label, icon: ICON[a.id], action: a.id, danger: a.danger, run: () => act(r, a) }]), { label: r.name })}><bx-icon name="ellipsis"></bx-icon></button>` : nothing}</div>` : nothing}
       </div>
       <div class="l2 muted">${facts(said)}</div>
     </div>`;
@@ -231,8 +238,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     const f = vm.f;
     const here = !!app.session.current();
     const set = (k, redraw = true) => (e) => { dl.form = { ...vm.f, ...dl.form, [k]: e.target.value }; if (redraw) draw(); };
-    const opts = (list, value) => list.map((o) => html`<option value=${o.value} ?selected=${o.value === value} ?disabled=${o.disabled}
-      title=${o.why || ''}>${o.label}${o.disabled ? ' (not in this class)' : ''}</option>`);
+    const opts = (list, value) => list.map((o) => html`<option value=${o.value} ?selected=${o.value === value} ?disabled=${o.disabled}>${o.label}${o.disabled ? ' (not in this class)' : ''}</option>`);
     return html`<div class="sec sbxform" id="sbx-form"><h4>New sandbox${here ? ' for this conversation' : ''}</h4>
       ${vm.managers.length > 1 ? html`<div class="field"><label>Manager</label>
         <select id="sbxf-provider" @change=${set('provider')}>${opts(vm.managers, f.provider)}</select></div>` : nothing}
@@ -246,7 +252,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
         ${vm.sizes.length ? html`<div class="field"><label>Size</label><select id="sbxf-size" @change=${set('size')}>${opts(vm.sizes, f.size)}</select></div>` : nothing}
         <div class="field"><label>Network</label><select id="sbxf-egress" @change=${set('egress')}>${opts(vm.egress, f.egress)}</select></div>
         <div class="field"><label>Who may use it</label><select id="sbxf-vis" @change=${set('visibility')}>
-          <option value="private" ?selected=${f.visibility !== 'team'}>you (and people you add)</option>
+          <option value="private" ?selected=${f.visibility !== 'team'}>you, and people you add</option>
           <option value="team" ?selected=${f.visibility === 'team'}>the team</option></select></div>
       </div>
       <label class="chk"><input type="checkbox" id="sbxf-bind" .checked=${dl.bind} @change=${(e) => { dl.bind = e.target.checked; }}>
@@ -269,7 +275,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
       dl.busy = ''; draw();
     };
     const stop = async (c) => {
-      if (!confirm(`Stop sharing “${(row && row.name) || ref}” with ${c.consumer}? Its terminals there can't be opened again.`)) return;
+      if (!confirm(`Stop sharing “${(row && row.name) || ref}” with ${c.consumer}?`)) return;
       dl.busy = 'share'; dl.err = ''; draw();
       try { await app.sbx.unshare(ref, c.consumer); } catch (e) { dl.err = e.message; }
       dl.busy = ''; draw();
@@ -302,8 +308,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
 function optionsTpl(p) {
   return html`<option value="" ?selected=${!p.value}>${p.none.label}</option>
     ${p.groups.map((g) => html`<optgroup label=${g.label}>${g.rows.map((r) => html`<option value=${r.value} ?selected=${r.on}
-      ?disabled=${r.disabled} title=${r.why || r.detail}>${r.label}</option>`)}</optgroup>`)}
+      ?disabled=${r.disabled}>${r.label}${r.disabled && r.why ? `: ${r.why}` : ''}</option>`)}</optgroup>`)}
     ${p.loading ? html`<option disabled value="+loading">loading…</option>` : nothing}
-    <optgroup label="Sandboxes">${p.actions.map((a) => html`<option value=${a.id === 'new' ? NEW : MANAGE} ?disabled=${a.disabled}
-      title=${a.why}>${a.label}</option>`)}</optgroup>`;
+    <optgroup label="Sandboxes">${p.actions.map((a) => html`<option value=${a.id === 'new' ? NEW : MANAGE} ?disabled=${a.disabled}>${a.label}</option>`)}</optgroup>`;
 }

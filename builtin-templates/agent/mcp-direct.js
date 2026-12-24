@@ -89,7 +89,7 @@ async function startSignin(s) {
 }
 
 async function act(sec, s, what) {
-  if (what === 'remove' && !confirm(`Remove the MCP server ${s.name}${s.scope === 'global' ? ' for everyone' : ''}? Its sign-in is forgotten.`)) return;
+  if (what === 'remove' && !confirm(`Remove ${s.name}${s.scope === 'global' ? ' for everyone' : ''}, and its sign-in?`)) return;
   err = '';
   busy = s.id;
   draw(sec);

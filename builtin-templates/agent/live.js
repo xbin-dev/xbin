@@ -26,7 +26,7 @@ export function liveFrame(src) {
   f.setAttribute('allow', '');
   f.className = 'prevframe livefr';
   f.id = 'livefr';
-  f.title = 'live from the sandbox — its scripts run, isolated from this workspace';
+  f.title = 'live from the sandbox, isolated from this workspace';
   f.src = src;
   return f;
 }

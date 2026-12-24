@@ -65,14 +65,14 @@ export function sessionTpl(s, ui, win) {
       <a @click=${() => ui.act.select(c.id)}>${c.title || '#' + c.id}</a> ›`)} <b>${r.title || '#' + r.id}</b></div>` : nothing}
     ${start || s.hasOlder ? html`<div class="muted small center earlier">… earlier messages${win && win.older
       ? html` <button class="lnk" @click=${() => win.older()}>Load earlier</button>` : nothing}</div>`
-      : s.olderHidden ? html`<div class="muted small center">— earlier turns were compacted into the summary —</div>` : nothing}
+      : s.olderHidden ? html`<div class="muted small center">Earlier turns are in the summary</div>` : nothing}
     ${(markRows(rows), blocksTpl(rows, ui))}
     ${tail || nothing}
     ${atEnd && parked ? kitPark(r, ui, s.blocks) || nothing : nothing}
     ${atEnd ? approveNoteTpl(ui, r.id) : nothing}
     ${atEnd && s.activity ? (activityStill(r) ? html`<div class="activity still">${s.activity}</div>`
       : html`<div class="activity"><span class="spin"></span> ${s.activity}</div>`) : nothing}
-    ${s.conn === 'reconnecting' ? html`<div class="activity warn">${icon('warning')}live updates lost — reconnecting…</div>` : nothing}
+    ${s.conn === 'reconnecting' ? html`<div class="activity warn">${icon('warning')}live updates lost, reconnecting…</div>` : nothing}
     ${win && win.pill ? html`<div class="jumpw"><button class="jump" @click=${() => win.latest()}>${win.pill}</button></div>` : nothing}
   `;
 }
@@ -82,7 +82,7 @@ export function sessionTpl(s, ui, win) {
 // model/harness-ask.js steerWords).
 export function queueTpl(queued, remove, words = null) {
   if (!queued || !queued.length) return nothing;
-  return html`${queued.map((q) => html`<span class="qchip" title=${(words && words.title) || "queued — delivered at the agent's next step"}>
+  return html`${queued.map((q) => html`<span class="qchip" data-tip=${(words && words.title) || "Delivered at the agent's next step"}>
     <span class="ql">${(words && words.label) || 'queued'}</span><span class="qt">${q.text || '(files)'}</span>
-    <button title="take it back" aria-label="take it back" @click=${() => remove(q.id)}>${icon('xmark')}</button></span>`)}`;
+    <button data-tip="Take it back" aria-label="Take it back" @click=${() => remove(q.id)}>${icon('xmark')}</button></span>`)}`;
 }

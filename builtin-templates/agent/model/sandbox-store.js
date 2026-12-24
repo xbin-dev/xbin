@@ -292,7 +292,7 @@ export function createSandboxStore(app) {
     },
     // created: what to say once create() made s (bind: as it was asked).
     created(s, bind) {
-      return `created ${s.name}${bind ? (conv() ? ': this conversation works in it from its next turn' : ': your next new chat starts in it') : ''}`;
+      return `Created ${s.name}${bind ? (conv() ? ', used here from the next turn' : ', used by your next chat') : ''}`;
     },
     // remove deletes it; every conversation that had it loses it.
     async remove(ref) {
@@ -313,7 +313,7 @@ export function createSandboxStore(app) {
       if (!why || !sbx.pick) return false;
       const name = sbx.pick.name || S.splitRef(sbx.pick.ref).id;
       sbx.pick = null;
-      e.message = `The sandbox ${name} can't be used: ${why}. Your next new chat starts without one: pick another, or send again.`;
+      e.message = `${name} can't be used: ${why}. Pick another, or send again without one.`;
       emit();
       return true;
     },

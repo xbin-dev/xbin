@@ -95,7 +95,7 @@ test('the picker: only where the class has the sandbox toolset; grouped; the rea
   const h = S.sandboxPicker(L, null, {}, { cls: coding, pick: { ref: `${MGR}|team`, name: 'team' } });
   assert.equal(h.value, `${MGR}|team`);
   assert.deepEqual(h.groups.map((g) => g.id), ['mine', 'shared', 'team']);
-  assert.match(h.title, /next new chat/);
+  assert.match(h.title, /next chat/);
   // a pick not listed (not read yet) still says itself; a manager down is a note
   const cold = S.sandboxPicker(S.listOf(null), null, {}, { cls: coding, pick: { ref: `${MGR}|x`, name: 'x' } });
   assert.equal(cold.loading, true);
@@ -135,7 +135,7 @@ test('who may make one here; binding a private one into a shared conversation; w
   assert.equal(S.sharedConv(team), true);
   assert.equal(S.sharedConv(conv({}, { acl: { visibility: 'private', members: [{ user: 'bob', role: 'participant' }] } })), true, 'shared with people');
   assert.equal(S.sharedConv(conv({})), false);
-  assert.match(S.bindConfirm(L, team, `${MGR}|priv`), /^“priv” is private. People in this conversation will be able to work in it/);
+  assert.match(S.bindConfirm(L, team, `${MGR}|priv`), /^Let everyone in this conversation work in “priv”\? It is private/);
   assert.equal(S.bindConfirm(L, team, `${MGR}|team`), '', 'a team one: nothing to ask');
   assert.equal(S.bindConfirm(L, team, `${MGR}|held`), '', 'one it already holds: nothing to ask');
   assert.equal(S.bindConfirm(L, conv({}), `${MGR}|priv`), '', 'a private conversation: nothing to ask');
@@ -165,20 +165,20 @@ test('the firewall\'s egress: the less restrictive of now and the next start; wh
   const held = sb('vault', { labels: { [S.INTERNAL_LABEL]: '1' } });
   const intsbx = { id: 'intsbx', name: 'Internal coding', toolsets: ['internal', 'sandbox'], sandboxEgress: ['none'] };
   const quiet = { id: 'quiet', name: 'Quiet', toolsets: ['sandbox'], sandboxEgress: ['none'] };
-  assert.match(S.taintWhy(coding, held), /held data from an internal-reach conversation/);
+  assert.match(S.taintWhy(coding, held), /it has held internal data/);
   assert.equal(S.taintWhy(intsbx, held), '', 'internal reach may');
   assert.equal(S.taintWhy(quiet, held), '', 'no egress may');
   assert.equal(S.taintWhy(coding, sb('clean')), '');
   // the picker disables them, the dialog offers no "use", the badge says why
   const p = S.sandboxPicker(list([held, sb('pending', { egressNext: 'open' }), sb('ok')]), conv({}), { user: 'alice' });
   const rows = Object.fromEntries(p.groups.flatMap((g) => g.rows).map((r) => [r.name, r]));
-  assert.ok(rows.vault.disabled && /internal-reach/.test(rows.vault.why), JSON.stringify(rows.vault));
+  assert.ok(rows.vault.disabled && /held internal data/.test(rows.vault.why), JSON.stringify(rows.vault));
   assert.ok(rows.pending.disabled && /open network/.test(rows.pending.why) && /at the next start/.test(rows.pending.detail), JSON.stringify(rows.pending));
   assert.equal(rows.ok.disabled, false);
   const acts = Object.fromEntries(S.sandboxRows(list([held, sb('ok')]), { user: 'alice' }, { conv: conv({}) }).map((r) => [r.name, r.actions.map((a) => a.id)]));
   assert.ok(!acts.vault.includes('use') && acts.ok.includes('use'), JSON.stringify(acts));
   const v = conv({ sandbox: bind('vault') });
-  assert.match(S.sandboxBadge(v, list([held])).broken, /^not allowed: .*internal-reach/);
+  assert.match(S.sandboxBadge(v, list([held])).broken, /^not allowed: it has held internal data/);
   assert.match(S.sandboxBadge(v, list([sb('vault', { egressNext: 'open' })])).broken, /^not allowed: .*open network/);
 });
 
@@ -206,7 +206,7 @@ test('the badge: name and cwd, the attached ones, and why a binding no longer re
   assert.deepEqual([f.talk, b.talk, S.sandboxBadge({ ...v, access: 'viewer' }, list([sb('api')]), undefined, { fixed: 'Codex' }).talk], [true, true, false],
     'a participant still talks there (the sandbox badge\'s popover: Ports, D135) — a viewer does not');
   assert.match(f.broken, /^gone/);
-  assert.match(S.sandboxBadge(v, list([sb('api')]), undefined, { fixed: 'Codex' }).title, /— fixed for this conversation$/);
+  assert.match(S.sandboxBadge(v, list([sb('api')]), undefined, { fixed: 'Codex' }).title, /^works in api at \/work\/api \(/);
 });
 
 test('the dialog\'s rows: state, owner, the actions your rights allow', () => {
@@ -232,7 +232,7 @@ test('the dialog\'s rows: state, owner, the actions your rights allow', () => {
   assert.match(by.theirs.actions[0].label, /Use here/);
   const del = by.run.actions.find((a) => a.id === 'delete');
   assert.equal(del.danger, true);
-  assert.match(del.confirm, /Delete the sandbox “run”\? Everything in it is gone for good/);
+  assert.match(del.confirm, /^Delete “run” and everything in it\?/);
   assert.deepEqual(S.sandboxRows(L, {}, {}).find((r) => r.name === 'theirs').actions.map((a) => a.id), ['stop'], 'at home: no "use"');
   assert.ok(!S.sandboxRows(L, {}, {}).some((r) => r.actions.some((a) => a.id === 'use')), 'at home without a sandbox class: no "use"');
   assert.match(S.sandboxRows(L, {}, { cls: coding }).find((r) => r.name === 'stop').actions[0].label, /new chat/);
@@ -259,7 +259,7 @@ test('the dialog\'s rows: state, owner, the actions your rights allow', () => {
   // "Use here" of a private one in a conversation other people are in asks first
   const team = conv({ sandbox: bind('run') }, { run: { id: 5, rootId: 5, status: 'idle', visibility: 'team' } });
   const tr = Object.fromEntries(S.sandboxRows(L, {}, { conv: team }).map((r) => [r.name, r.actions.find((a) => a.id === 'use')]));
-  assert.match(tr.stop.confirm, /^“stop” is private. People in this conversation will be able to work in it/);
+  assert.match(tr.stop.confirm, /^Let everyone in this conversation work in “stop”\? It is private/);
   assert.equal(tr.theirs.confirm, undefined, 'a team one: no question');
 
   // the order a view shows them in is kept; the ones it hasn't shown come after
@@ -285,7 +285,7 @@ test('the create form: the class filters managers and egress; defaults; checks; 
   assert.equal(S.createForm(managers(), null, {}, { team: true }).f.visibility, 'team', 'a team conversation\'s default');
   assert.equal(S.createForm(managers(), null, { egress: 'open' }).f.egress, 'open', 'no class: anything the manager offers');
   assert.match(S.createForm(managers(), { ...coding, managers: ['apps/other'] }, { name: 'x' }).error, /No manager the Coding class allows/);
-  assert.match(S.createForm([], coding, { name: 'x' }).error, /No sandbox manager is bound/);
+  assert.match(S.createForm([], coding, { name: 'x' }).error, /No sandbox manager bound/);
   assert.match(S.createForm(managers(), coding, { name: 'x'.repeat(65) }).error, /64/);
   assert.equal(S.cwdCheck(''), '');
   assert.equal(S.ago(0), '');
@@ -552,7 +552,7 @@ test('the store: pick at home, bind, cwd, detach, create, lifecycle, run events'
   await app.send('a long first message', () => { cleared++; });
   assert.equal(cleared, 0, 'the composer keeps the text');
   assert.equal(app.sbx.pick, null, 'the pick is dropped');
-  assert.match(failed.message, /^The sandbox gone can't be used: sandbox gone: no such sandbox\. Your next new chat starts without one/);
+  assert.match(failed.message, /^gone can't be used: sandbox gone: no such sandbox\. Pick another, or send again without one/);
   await app.send('a long first message', () => { cleared++; });
   ask = JSON.parse(calls.filter((c) => c.url.endsWith('/ask')).pop().body);
   assert.equal(ask.sandbox, undefined, 'the next ask names none');
@@ -678,7 +678,7 @@ test('sharing with a terminal tile (D121): who may, for whom, the body; stop sha
   assert.match(S.shareForm(mine, { user: 'alice' }, { tile: 'apps/x y' }).error, /path is like/);
   assert.match(S.shareForm(mine, { user: 'alice' }, { tile: 'apps/agent' }, 'apps/agent').error, /That is this agent/);
   assert.match(S.shareForm(theirs, { user: 'alice' }).error, /only its owner/);
-  assert.match(S.shareForm(passed, { user: 'alice' }).error, /only its home can share it on/);
+  assert.match(S.shareForm(passed, { user: 'alice' }).error, /only the agent it was made in can share it/);
   assert.match(S.shareForm(null, { user: 'alice' }).error, /^gone/);
   assert.match(S.shareForm(mine, {}).error, /Who you are/);
   assert.deepEqual(S.unshareBody(mine, 'apps/other'), { shares: [] });

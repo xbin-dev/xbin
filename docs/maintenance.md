@@ -1438,8 +1438,10 @@ the strings of the agents' web files (comments, styles and what only a
 screen reader hears aside) and finds a string of over 12 words, or of over 8
 that ends in a full stop; a tip of over two sentences or 30 words; and a
 `title=` where `data-tip` belongs. To satisfy it: say it shorter, or make it
-a tip (`data-tip`, or a constant whose name ends in *tip*), with
-`data-tip-doc` for a page of the docs with a picture. A sentence that has to
+a tip (`data-tip`, a constant whose name ends in *tip*, what a `TIPS = {…}`
+holds), with `data-tip-doc` for a page of the docs with a picture. A file
+whose tips have another name says so in a comment of its own: `// tips: hint,
+n()` (a key, a constant, a function's arguments). A sentence that has to
 stay in the open — what an approval does, why something failed, what is lost,
 what stops the agent — has a line in `hack/words-allow.txt` with that word;
 `node hack/words-lint.mjs --lines` prints the lines to choose from, and a

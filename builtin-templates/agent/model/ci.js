@@ -109,14 +109,14 @@ export function chipWords(summary, now = Date.now(), failed = '') {
     case 'pending': {
       const t = summary.startedAt ? elapsed(now - summary.startedAt) : '';
       const parts = [`CI running ${j.done || 0}/${j.total || 0} jobs`, t].filter(Boolean);
-      return { parts, text: parts.join(', '), short: `${j.done || 0}/${j.total || 0}`, now: summary.current || '', tone: 'run', title: summary.current ? `running: ${summary.current}` : 'CI is running — open it' };
+      return { parts, text: parts.join(', '), short: `${j.done || 0}/${j.total || 0}`, now: summary.current || '', tone: 'run', title: summary.current ? `Running: ${summary.current}` : 'CI is running' };
     }
     case 'success':
-      return { parts: ['CI passed'], text: 'CI passed', tone: 'ok', title: `CI passed${j.total ? ` (${j.total} job${j.total === 1 ? '' : 's'})` : ''} — open it` };
+      return { parts: ['CI passed'], text: 'CI passed', tone: 'ok', title: `CI passed${j.total ? ` (${j.total} job${j.total === 1 ? '' : 's'})` : ''}` };
     case 'failure':
-      return { parts: [failed ? `CI failed: ${failed}` : 'CI failed'], text: failed ? `CI failed: ${failed}` : 'CI failed', tone: 'bad', title: `CI failed${j.failed ? `: ${j.failed} of ${j.total}` : ''} — open it` };
+      return { parts: [failed ? `CI failed: ${failed}` : 'CI failed'], text: failed ? `CI failed: ${failed}` : 'CI failed', tone: 'bad', title: `CI failed${j.failed ? `: ${j.failed} of ${j.total}` : ''}` };
   }
-  return { parts: ['CI —'], text: 'CI —', tone: 'idle', title: 'nothing reported yet — open CI' };
+  return { parts: ['CI —'], text: 'CI —', tone: 'idle', title: 'Nothing reported yet' };
 }
 
 // the snapshot's job and step that failed first: {job, step, name}
@@ -185,7 +185,7 @@ export function cardOf(w) {
   const where = w.ref || w.repo || 'its branch';
   if (state === 'success') return { key: `${w.id}:${out}`, tone: 'ok', text: `CI passed on ${where}`, watch: w.id, job: '' };
   const f = (w.checks && w.checks.sha === sha) ? firstFailure(w.checks) : null;
-  return { key: `${w.id}:${out}`, tone: 'bad', text: `CI failed on ${where}${f ? ' — ' + f.name : ''}`, watch: w.id, job: (f && f.job) || '' };
+  return { key: `${w.id}:${out}`, tone: 'bad', text: `CI failed on ${where}${f ? ': ' + f.name : ''}`, watch: w.id, job: (f && f.job) || '' };
 }
 
 // the person's prefs (xbind's per-person store: a tile frame keeps no

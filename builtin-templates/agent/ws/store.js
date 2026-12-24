@@ -434,13 +434,13 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   /** openNeeds(): ask the chrome to show the one batch of what waits (D250: a start to try again is there). */
   function openNeeds() {
     const ok = post(dock.openView('needs'));
-    announce(ok ? 'xbin shows what waits for you.' : 'Open the workspace agent in xbin to see what waits.');
+    announce(ok ? 'xbin shows what waits for you.' : 'Open the workspace agent to see what waits');
     return ok;
   }
   /** signIn(harness): ask the chrome for a coding agent's sign-in; the chrome draws it and tells us when the sign-ins changed. */
   function signIn(harness) {
     const ok = post(dock.openSignin(harness));
-    announce(ok ? 'xbin shows the sign-in.' : 'Open the workspace agent in xbin to sign in.');
+    announce(ok ? 'xbin shows the sign-in.' : 'Open the workspace agent to sign in');
     return ok;
   }
   /** signinsChanged(): the chrome says the person's saved sign-ins changed — what a start would run on is read again. */
@@ -638,7 +638,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
       const slug = n.open === '+' ? slugOf(title) : n.open;
       const r = await ws.putPage(slug, { title, body, base: p ? p.version : 0 });
       n.busy = false;
-      if (r.status === 409) { n.err = 'The page changed since you opened it. Your text is still here: read the page again before you save.'; paint(); return; }
+      if (r.status === 409) { n.err = 'It changed meanwhile: read the page again before you save'; paint(); return; }
       if (!r.ok) { n.err = errOf(r, 'The page was not saved.'); paint(); return; }
       await notebook.read(slug);
     },

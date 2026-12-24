@@ -23,11 +23,11 @@ export const WHY_WORDS = Object.freeze({
   about: 'About this message',
   answer: 'The answer',
   loading: 'loading…',
-  empty: 'Say what you want to know: the question is what the analyst answers.',
+  empty: 'Ask a question first',
   noRequests: 'Nothing to analyse: no request of this trajectory was seen.',
   notSupported: 'not supported by the request',
   nothing: 'It wrote nothing.',
-  predates: 'This agent\'s backend predates the debugger: update the template to ask why.',
+  predates: 'This agent\'s backend is older: update the template',
   notStarted: 'It didn\'t start.',
   rejected: 'Citations the host rejected',
 });

@@ -144,7 +144,7 @@ ok('her own has no Share in the head: only a copy can be', !(await page.$('#head
 await headAct(page, 'publish');
 await page.waitForSelector('#pubdlg #pub-go');
 const note = (await page.$eval('#pubnote', (e) => e.textContent)).replace(/\s+/g, ' ');
-ok('the copy\'s dialog says who can read what: the whole transcript, what its tools returned too', /the agent's managers, can read the whole transcript/.test(note) &&
+ok('the copy\'s dialog says who can read what: the whole transcript, what its tools returned too', /the agent's managers, can read all of it/.test(note) &&
   /its tools returned from your private files/.test(note), note);
 await page.click('#pubdlg #pub-go');
 await page.waitForFunction(() => location.hash === '#c=7');
@@ -205,13 +205,13 @@ await page.waitForSelector('#apick:not([hidden]) #abtn');
 await page.click('#abtn');
 await page.click('#apick .mi[data-agent="claude"]');
 await page.waitForFunction((ref) => document.getElementById('ssel')?.value === ref, OWN_REF);
-const hopts = await page.$$eval('#ssel option', (els) => els.map((e) => ({ v: e.value, off: e.disabled, t: e.title })));
+const hopts = await page.$$eval('#ssel option', (els) => els.map((e) => ({ v: e.value, off: e.disabled, t: e.textContent })));
 ok('at home: her own sandbox is the next chat\'s; the team\'s is disabled, in the backend\'s words (`homed`, `why`)',
   hopts.some((o) => o.v === TEAM_REF && o.off && o.t.includes('the backend\'s words')), JSON.stringify(hopts));
 await page.evaluate((id) => { location.hash = 'c=' + id; }, MINE_H);
 await page.waitForSelector('#top #hchip');
 ok('…nor Share in its head; its mark says it stays in her own space', !(await page.$('#head-share')) &&
-  /stays in your own space/.test(await page.getAttribute('#top #hchip', 'data-tip')));
+  /can't be shared, copied or moved/.test(await page.getAttribute('#top #hchip', 'data-tip')));
 await page.evaluate((id) => { location.hash = 'c=' + id; }, TEAM_H);
 await page.waitForSelector('.hask [data-option="allow"]');
 await page.click('.hask [data-option="allow"]');
@@ -232,7 +232,7 @@ await page.waitForSelector('#sharedlg #sh-stays');
 const privOff = () => page.$eval('#sharedlg input[name="vis"]', (e) => e.disabled);
 const radios = () => page.$$eval('#sharedlg input[name="vis"]', (els) => els.map((e) => e.disabled));
 ok('her coding agent\'s in the shared space: "Only you…" with no one below is disabled, saying why — the team\'s choices aren\'t',
-  JSON.stringify(await radios()) === '[true,false,false]' && /would move to your own space/.test(await page.textContent('#sharedlg #sh-stays')), JSON.stringify(await radios()));
+  JSON.stringify(await radios()) === '[true,false,false]' && /can't move, so it stays shared/.test(await page.textContent('#sharedlg #sh-stays')), JSON.stringify(await radios()));
 await page.click('#sharedlg .dlg-ft .btn');
 await page.evaluate(() => { window.__acl4 = { ...window.__acl4, visibility: 'private', members: [{ user: 'carol', role: 'participant' }] }; });
 await page.click('#head-share');
@@ -247,7 +247,7 @@ await page.selectOption('#n-share', 'mine');
 await page.selectOption('#n-agent', 'claude');
 await page.waitForSelector('#newdlg #n-sandbox');
 ok('a new chat of her own: a coding agent may answer', !(await page.$eval('#n-agent', (e) => e.disabled)));
-const nopts = await page.$$eval('#n-sandbox option', (els) => els.map((e) => ({ v: e.value, off: e.disabled, t: e.title })));
+const nopts = await page.$$eval('#n-sandbox option', (els) => els.map((e) => ({ v: e.value, off: e.disabled, t: e.textContent })));
 ok('…opened from a shared conversation, its sandbox is one of her own (her partition\'s list, not the shared space\'s)',
   (await page.$eval('#n-sandbox', (e) => e.value)) === OWN_REF && nopts.some((o) => o.v === OWN_REF && !o.off) &&
   nopts.some((o) => o.v === TEAM_REF && o.off && o.t.includes('the backend\'s words')), JSON.stringify(nopts));

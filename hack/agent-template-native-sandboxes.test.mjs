@@ -92,7 +92,7 @@ test('coding sandboxes (D115): a re-pick keeps its cwd; a private one into a tea
   // a private one into a team conversation: the sheet asks, Cancel binds nothing, Use it here binds it
   const ask = find(r.snapshots.ask, sheet);
   assert.equal(ask.p.title, 'Use “private-box” here?');
-  assert.match(find(ask, { t: 'notice' }).p.text, /^“private-box” is private. People in this conversation will be able to work in it/);
+  assert.match(find(ask, { t: 'notice' }).p.text, /^Let everyone in this conversation work in “private-box”\? It is private/);
   assert.equal(find(r.snapshots.cancelled, sheet), null, 'Cancel closes it');
   assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|private-box` } }], 'only Use it here bound it');
   assert.equal(find(r.snapshots.used, sheet), null);
@@ -302,7 +302,7 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   assert.deepEqual(acts(r.snapshots.list, 'team-box'), ['Use for a new chat', 'Stop'], 'another\'s team sandbox: use it, no managing');
   assert.deepEqual(acts(r.snapshots.list, 'wide'), ['Stop', 'Archive', 'Share with the team', 'Share with a terminal tile…', 'Delete'], 'one the class does not allow is not offered for use');
   const del = find(find(r.snapshots.list, row('web')), { t: 'button', p: { label: 'Delete' } });
-  assert.match(del.p.confirm.title, /^Delete the sandbox “web”\?/);
+  assert.match(del.p.confirm.title, /^Delete “web” and everything in it\?/);
   assert.equal(del.p.role, 'destructive');
   assert.match(find(r.snapshots.list, row('web')).p.subtitle, /^stopped, private, Debian, no network, owner: you, active 1 h ago$/);
   assert.equal(find(r.snapshots.list, row('api')).p.subtitle.split(', ')[0], 'running');
@@ -320,7 +320,7 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   const made = bodies(r, 'POST', /\/sandboxes$/);
   assert.deepEqual({ ...made[0], clientId: 'x' }, { name: 'scratch', provider: MGR, egress: 'internet', visibility: 'private', image: 'base', size: 'small', clientId: 'x' });
   assert.equal(topScreen(r.snapshots.created).p.title, 'Sandboxes');
-  assert.ok(texts(r.snapshots.created, 'notice', 'text').includes('created scratch: your next new chat starts in it'));
+  assert.ok(texts(r.snapshots.created, 'notice', 'text').includes('Created scratch, used by your next chat'));
   assert.equal(find(r.snapshots.created, { t: 'picker', p: { label: 'Sandbox' } }).p.value, `${MGR}|sb-scratch`, 'the picker has it');
   // the new chat starts in it
   const ask = bodies(r, 'POST', /\/ask$/)[0];

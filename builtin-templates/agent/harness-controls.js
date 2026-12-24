@@ -88,7 +88,7 @@ const who = (v) => ({ owner: ownerOf(v, ctx.app.me), talk: access(v).talk && !ba
 // --- #hctl ------------------------------------------------------------------------------
 
 // acct: the account its coding agent uses, an element of its own (D361: no "·")
-const buttonTpl = (label, explicit = false, acct = '') => html`<button class="btn ghost hctlb" type="button" title="the coding agent's mode, options and your setting"
+const buttonTpl = (label, explicit = false, acct = '') => html`<button class="btn ghost hctlb" type="button" data-tip="Its mode, options and account"
   @click=${(e) => { e.stopPropagation(); st.open = !st.open; st.err = ''; repaint(); }}>${explicit ? html`<bx-icon name="warning" label="a bypass mode"></bx-icon>` : nothing}<span class="hctlt">${Array.isArray(label) ? factsLine(label) : label}</span>${
     acct ? html`<span class="hctla" id="hctl-acct">${acct}</span>` : nothing}<bx-icon name="caret-down"></bx-icon></button>`;
 
@@ -110,20 +110,19 @@ function drawPop(v, h, home) {
   render(html`
     <div class="hsec">Mode</div>
     ${c.modes.length ? c.modes.map((m) => html`<label class="hmode ${m.explicit ? 'hwarn' : ''} ${m.allowed ? '' : 'off'}" data-mode=${m.id}
-        title=${!m.allowed && m.explicit ? 'only the owner can switch to a bypass mode' : m.description || nothing}>
+        data-tip=${!m.allowed && m.explicit ? 'Only the owner can switch to a bypass mode' : m.description || nothing}>
       <input type="radio" name="hctl-mode" .checked=${live(m.current)} ?disabled=${!m.allowed || st.busy} @change=${() => pickMode(runId, c, m)}>
-      <span><span class="hmn">${m.explicit ? html`<bx-icon name="warning"></bx-icon>` : nothing}${m.name}</span>${m.description ? html`<span class="muted small"> — ${m.description}</span>` : nothing}</span></label>`)
+      <span><span class="hmn">${m.explicit ? html`<bx-icon name="warning"></bx-icon>` : nothing}${m.name}</span></span></label>`)
       : html`<div class="muted small">${c.name} advertises no modes</div>`}
-    ${c.options.map((o) => html`<div class="hsec" title=${o.description || nothing}>${o.name}</div>
+    ${c.options.map((o) => html`<div class="hsec"><span data-tip=${o.description || nothing}>${o.name}</span></div>
       <select class="hsel" data-opt=${o.id} ?disabled=${!c.talk || st.busy} .value=${live(String(o.value))}
         @change=${(e) => pickOption(runId, o, e.target.value)}>
-        ${o.choices.map((ch) => html`<option value=${String(ch.value)} ?selected=${String(ch.value) === String(o.value)}
-          title=${ch.description || nothing}>${ch.name}</option>`)}</select>`)}
+        ${o.choices.map((ch) => html`<option value=${String(ch.value)} ?selected=${String(ch.value) === String(o.value)}>${ch.name}</option>`)}</select>`)}
     ${accountTpl(runId, h, c)}
     ${st.busy ? html`<div class="muted small">switching…</div>` : nothing}
     ${st.err ? html`<div class="err small">${st.err}</div>` : nothing}
     ${st.note && !st.err ? html`<div class="muted small" id="hctl-note">${st.note}</div>` : nothing}
-    ${settingTpl(app.harness.find(h.provider), true)}`, pop);
+    ${settingTpl(app.harness.find(h.provider))}`, pop);
 }
 
 // the account its coding agent uses (D179): the default, another saved
@@ -146,9 +145,9 @@ function accountTpl(runId, h, c) {
     ${u.shown ? html`<div class="hacct-usage small" id="hctl-usage">${u.plan ? html`<span class="hu-plan">${u.plan}</span>` : nothing}${u.account ? html`<span class="muted">${u.account}</span>` : nothing}${
       u.exceeded ? html`<span class="err">${u.exceeded.text}</span>${u.exceeded.reset ? html`<span class="muted">${u.exceeded.reset}</span>` : nothing}` : u.meter ? html`<span class=${u.meter.tone === 'ok' ? '' : u.meter.tone === 'warn' ? 'warn' : 'err'}>${u.meter.label} ${u.meter.amount}</span>${u.meter.reset ? html`<span class="muted">${u.meter.reset}</span>` : nothing}` : nothing}${
       u.note ? html`<span class="muted">${u.note}</span>` : nothing}</div>` : nothing}
-    ${acct.choices.map((ch) => html`<label class="hmode hacct ${ch.disabled ? 'off' : ''}" data-signin=${ch.value} title=${ch.why || nothing}>
+    ${acct.choices.map((ch) => html`<label class="hmode hacct ${ch.disabled ? 'off' : ''}" data-signin=${ch.value}>
       <input type="radio" name="hctl-acct" .checked=${live(ch.current)} ?disabled=${ch.disabled || st.busy || !c.talk} @change=${() => pick(ch)}>
-      <span>${ch.label}${ch.why ? html`<span class="muted small"> — ${ch.why}</span>` : nothing}</span>${
+      <span>${ch.label}${ch.why ? html`<span class="muted small"> ${ch.why}</span>` : nothing}</span>${
         ch.inUse ? html`<span class="hacct-use small">in use</span>` : nothing}</label>`)}
     ${acct.busy ? html`<div class="muted small" id="hctl-acctbusy">${acct.busy}</div>` : nothing}
     ${acct.savedWhy ? html`<div class="muted small" id="hctl-savedwhy">No saved sign-in goes in here: ${acct.savedWhy}</div>` : nothing}
@@ -175,14 +174,13 @@ function pickOption(runId, o, value) {
 }
 
 // Auto / Always approve, the person's own for this harness
-function settingTpl(entry, inConv = false) {
+function settingTpl(entry) {
   if (!entry) return nothing;
   const s = settingOf(entry, ctx.app.harness.setting(entry.id));
-  return html`<div class="hsec">Your setting for ${s.name}</div>
+  return html`<div class="hsec"><span data-tip=${s.note}>Your setting for ${s.name}</span></div>
     <div class="hseg">${s.choices.map((c) => html`<button class="btn btnsm ${s.value === c.value ? 'on' : 'ghost'}" type="button" data-setting=${c.value}
-      aria-pressed=${s.value === c.value ? 'true' : 'false'} title=${c.title} ?disabled=${c.disabled || st.busy}
-      @click=${() => setSetting(s, c.value)}>${s.value === c.value ? html`<bx-icon name="check"></bx-icon>` : nothing}${c.label}</button>`)}</div>
-    <div class="muted small">${s.note}${inConv ? ' This conversation\'s own mode is switched above.' : ''}</div>`;
+      aria-pressed=${s.value === c.value ? 'true' : 'false'} data-tip=${c.title} ?disabled=${c.disabled || st.busy}
+      @click=${() => setSetting(s, c.value)}>${s.value === c.value ? html`<bx-icon name="check"></bx-icon>` : nothing}${c.label}</button>`)}</div>`;
 }
 function setSetting(s, mode) {
   if (mode === s.value) return;

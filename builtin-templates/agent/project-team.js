@@ -93,7 +93,7 @@ function securityTpl(accepted, pending, title) {
     <div class="small"><b>${title}</b> ${prettyBtn(() => policyValue(d, two), title)}</div>
     <table class="psect"><thead><tr><th></th>${two ? html`<th>you accepted</th><th>the team has now</th>` : html`<th></th>`}</tr></thead><tbody>
       ${d.repos.map((r) => html`<tr data-repo=${r.repo} data-kind=${r.kind} class=${r.kind !== 'same' ? 'chg' : ''}><th>setup of ${r.repo}${r.kind !== 'same' ? html` <span class="badge">${r.kind}</span>` : nothing}</th>
-        ${two ? html`<td><pre>${r.accepted ?? '–'}</pre></td><td><pre>${r.pending ?? '–'}</pre></td>` : html`<td><pre>${(r.pending ?? r.accepted) || '(no setup script)'}</pre></td>`}</tr>`)}
+        ${two ? html`<td><pre>${r.accepted ?? '—'}</pre></td><td><pre>${r.pending ?? '—'}</pre></td>` : html`<td><pre>${(r.pending ?? r.accepted) || '(no setup script)'}</pre></td>`}</tr>`)}
       ${d.keys.map((k) => html`<tr data-key=${k.key} class=${k.changed ? 'chg' : ''}><th>${k.key}${k.changed ? html` <span class="badge">changed</span>` : nothing}</th>
         ${two ? html`<td><pre>${k.accepted || '—'}</pre></td><td><pre>${k.pending || '—'}</pre></td>` : html`<td><pre>${(k.pending || k.accepted) || '—'}</pre></td>`}</tr>`)}
     </tbody></table></div>`;

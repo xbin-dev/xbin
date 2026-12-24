@@ -33,8 +33,7 @@ export function mountLive(pane, frame, src) {
   unmountLive();
   const strip = Object.assign(document.createElement('div'), { className: 'lstrip', id: 'live-strip' });
   const out = Object.assign(document.createElement('span'), { className: 'lsout', textContent: 'checking…' });
-  const btn = Object.assign(document.createElement('button'), { className: 'btn ghost btnsm', id: 'live-check', textContent: 'Check',
-    title: 'Ask the page\'s URL what it answers now (status, type, refusal)' });
+  const btn = Object.assign(document.createElement('button'), { className: 'btn ghost btnsm', id: 'live-check', textContent: 'Check' });
   const msg = Object.assign(document.createElement('div'), { className: 'lsmsg', hidden: true });
   strip.append(out, btn);
   pane.querySelector('.phd').after(strip);
@@ -49,12 +48,12 @@ export function mountLive(pane, frame, src) {
     const w = probeWords(p);
     strip.dataset.tone = w.tone;
     // each fact its own element, as facts.js's factsLine draws them (the strip is one line that ellipsizes)
-    out.title = w.text;
+    out.dataset.tip = w.text;
     const el = (className, textContent) => Object.assign(document.createElement('span'), { className, textContent });
     const row = el('facts line', '');
     row.append(...w.parts.flatMap((t, i) => [...(i ? [el('fsep', ' ')] : []), el('fact', t)]));
     out.replaceChildren(row, ...(w.tail ? [w.tail] : []));
-    msg.textContent = w.hint ? `This page didn't load: ${w.hint}.` : '';
+    msg.textContent = w.hint ? `It didn't load: ${w.hint}.` : '';
     msg.hidden = p.ok;
     if (frame.hidden && p.ok) frame.src = src; // it came back: load it again
     frame.hidden = !p.ok;

@@ -594,9 +594,9 @@ function signinSeed(save, extra = {}) {
   const { page: sp, errors: se } = await open(signinSeed({ ok: true }), { hash: `#c=${B + 103}`, init: user });
   ok('a big task\'s sign-in: once for every big task first', await sp.waitForSelector('#hl-task[data-primary="mint"]', { timeout: 5000 }).then(() => true, () => false)
     && (await sp.textContent('#hl-all')).trim() === 'Sign in once for every big task'
-    && (await sp.textContent('#hl-all-hint')).includes('a long-lived sign-in (Claude Code: setup-token) in your partition'), await sp.textContent('#hlogin').catch(() => ''));
+    && (await sp.textContent('#hl-all-hint')).includes('A long-lived sign-in (setup-token), kept in your vault'), await sp.textContent('#hlogin').catch(() => ''));
   ok('…then this task only, with its caveat', (await sp.textContent('#hl-once')).trim() === 'Sign in for this task only'
-    && (await sp.getAttribute('#hl-once', 'class')).includes('ghost') && (await sp.textContent('#hl-once-hint')).includes('the next big task asks again'));
+    && (await sp.getAttribute('#hl-once', 'class')).includes('ghost') && (await sp.textContent('#hl-once-hint')).includes('Only in this task\'s sandbox'));
   await sp.click('#hl-all');
   ok('…the guided sign-in with Remember', await waitCall(sp, 'POST', `/runs/${B + 103}/harness/authenticate$`)
     && (await calls(sp, 'POST', '/harness/authenticate$'))[0].body.remember === true, JSON.stringify(await calls(sp, 'POST', '/harness/authenticate$')));
@@ -618,7 +618,7 @@ function signinSeed(save, extra = {}) {
   // an agent without partitions: each big task asks — saved sign-ins need partitions on
   const { page: lp, errors: le } = await open(signinSeed({ ok: false, why: 'saved sign-ins need a partitioned agent' }), { hash: `#c=${B + 103}` });
   ok('no partitions: why, and what changes it', await lp.waitForSelector('#hl-task[data-primary="once"]', { timeout: 5000 }).then(() => true, () => false)
-    && (await lp.textContent('#hl-task-why')).includes('with partitions on, one saved sign-in serves every big task'), await lp.textContent('#hlogin').catch(() => ''));
+    && (await lp.textContent('#hl-task-why')).includes('needs partitions on this agent'), await lp.textContent('#hlogin').catch(() => ''));
   ok('no page errors (no partitions)', le.length === 0, le.join(' | '));
 }
 

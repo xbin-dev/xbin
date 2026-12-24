@@ -49,7 +49,7 @@ const open = (e, get, title) => { e.preventDefault(); e.stopPropagation(); mod.o
 /** prettyBtn(get, title, cls): the lit button, or nothing (not ready: asked for, and the caller painted again when known). */
 export function prettyBtn(get, title, cls = 'btn ghost btnsm') {
   if (!mod) { if (mod === null) loadPretty(); return nothing; }
-  return html`<button type="button" class=${cls} data-pretty title=${tip()} @click=${(e) => open(e, get, title)}>${label()}</button>`;
+  return html`<button type="button" class=${cls} data-pretty data-tip=${tip()} @click=${(e) => open(e, get, title)}>${label()}</button>`;
 }
 
 /** prettyEl(get, title, cls, doc): the button as an element, or null. */
@@ -59,7 +59,7 @@ export function prettyEl(get, title, cls = 'btn ghost btnsm', doc = globalThis.d
   b.type = 'button';
   b.className = cls;
   b.dataset.pretty = '';
-  b.title = tip();
+  b.dataset.tip = tip();
   b.textContent = label();
   b.addEventListener('click', (e) => open(e, get, title));
   return b;

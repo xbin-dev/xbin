@@ -94,7 +94,7 @@ function statusLine(key, run, park, name, answer) {
     case 'canceled': return 'canceled';
     case 'failed': return firstLine(h.error || run.error || (run.result && !String(run.result).startsWith('(') ? run.result : '')) || `${name} failed`;
     case 'approval': case 'question': case 'login': return pendingWords(park, name);
-    case 'lost': return `${name} stopped (${h.error || 'cut off'}) — its next message resumes it`;
+    case 'lost': return `${name} stopped (${h.error || 'cut off'}): its next message resumes it`;
     case 'starting': return `Starting ${name}…`;
     case 'working':
       if (a.kind === 'tool' && a.title) return `Running: ${a.title}`;
@@ -192,15 +192,13 @@ export function tailError(session, id) {
 }
 
 // stopWords / cancelWords: what Stop and Cancel say (Cancel asks first).
-export const stopWords = (c) => `Stop ${c.name}'s turn — the task stays open; message it to go on`;
-// A coding agent's own conversation (no parent: a row of the home board) has
-// no agent to tell.
-export const cancelWords = (c) => `Cancel ${c.name}'s task (#${c.id})? It stops for good${c.parent ? ', and the agent that started it is told it was canceled' : ''}.`;
+export const stopWords = (c) => `Stop ${c.name}'s turn. The task stays open.`;
+export const cancelWords = (c) => `Cancel ${c.name}'s task (#${c.id})? It stops for good.`;
 // messageWords: the Message box's placeholder and what it says once sent.
 export const messageWords = (c) => ({
-  placeholder: c.parent ? `Message ${c.name} directly — the agent is told` : `Message ${c.name}`,
+  placeholder: `Message ${c.name}`,
   hint: `Enter sends it (${c.state.key === 'working' ? 'it steers or waits for the running turn' : 'its next prompt'}); ⌘/Ctrl+Enter interrupts its turn first`,
-  sent: (interrupt) => `Sent to ${c.name}${interrupt ? ', its turn interrupted' : ''}${c.parent ? ` — #${c.parent}'s agent is told` : ''}.`,
+  sent: (interrupt) => `Sent to ${c.name}${interrupt ? ', its turn interrupted' : ''}${c.parent ? `, #${c.parent}'s agent is told` : ''}.`,
 });
 
 // kidsWords: a conversation row's coding agents at work below it (§4.3.8
@@ -211,8 +209,8 @@ export function kidsWords(r) {
   const k = r && r.kids;
   if (!k || !(k.harness > 0)) return null;
   const n = k.harness;
-  const w = k.waiting > 0 ? ` — ${k.waiting === 1 ? 'one run' : k.waiting + ' runs'} below ${k.waiting === 1 ? 'waits' : 'wait'} for you` : '';
-  return { text: `${n}`, icon: 'agent', label: `${n} coding agent${n === 1 ? '' : 's'}`, title: `${n} coding agent${n === 1 ? '' : 's'} at work in this conversation${w}` };
+  const w = k.waiting > 0 ? `, ${k.waiting === 1 ? 'one waits' : k.waiting + ' wait'} for you` : '';
+  return { text: `${n}`, icon: 'agent', label: `${n} coding agent${n === 1 ? '' : 's'}`, title: `${n} coding agent${n === 1 ? '' : 's'} at work${w}` };
 }
 
 // isChildRun: a run a harness drives that an agent started (the child's own chat).

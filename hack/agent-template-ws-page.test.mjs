@@ -193,9 +193,9 @@ test('a decided plan\'s card keeps each line\'s outcome, stays open on a failure
   assert.deepEqual([ok.head, ok.button, ok.settled, ok.todo], ['4 of 4 changes applied', 'Open', true, undefined]);
   const bad = plan([{ n: 1, kind: 'tile.create', line: 'Create the tile apps/dice', result: 'applied' }, { n: 2, kind: 'tile.create', line: 'Create apps/a', result: 'failed', error: 'a tile is there' },
     { n: 3, kind: 'binding.set', line: 'Bind mcp', result: 'skipped', error: 'never shown' }, { n: 4, kind: 'agent.start', line: 'Start', result: 'stale', error: 'it changed' }], { state: 'partial', result: '1 of 4 changes applied' });
-  assert.deepEqual(bad.lines.map((l) => [l.word, l.tone, l.note, l.open]), [['applied', 'ok', '', false], ['failed', 'bad', 'a tile is there', true], ['skipped', 'warn', '', true], ['not applied — it changed after you saw it', 'bad', 'it changed', true]]);
+  assert.deepEqual(bad.lines.map((l) => [l.word, l.tone, l.note, l.open]), [['applied', 'ok', '', false], ['failed', 'bad', 'a tile is there', true], ['skipped', 'warn', '', true], ['not applied: it changed after you saw it', 'bad', 'it changed', true]]);
   assert.deepEqual([bad.settled, bad.tone, bad.button], [false, 'bad', 'Open']);
-  assert.match(bad.todo, /Open it to read why in xbin’s words/);
+  assert.match(bad.todo, /open it to see why/);
   assert.deepEqual([bad.dismiss, bad.dismissed], [true, undefined], 'a failure mark the person can dismiss');
   assert.equal(ok.dismiss, undefined, 'nothing to dismiss where every line came to an end');
   // dismissed (the backend's dismissedMs): the quiet record — the head, the time, every line's outcome, Open — no todo, no red, no Dismiss
@@ -210,7 +210,7 @@ test('a decided plan\'s card keeps each line\'s outcome, stays open on a failure
   assert.deepEqual(waits.lines.map((l) => [l.word, l.tone, l.open]), [['applied', 'ok', false], ['waits for apps/dice to provide mcp', 'warn', false]]);
   assert.deepEqual([waits.head, waits.button, waits.settled, waits.todo], ['1 of 2 changes applied', 'Open', true, undefined]);
   assert.deepEqual(W.planLines({ lines: [{ n: 1, line: 'Bind mcp', result: 'lapsed', error: 'apps/dice did not provide mcp within 24 hours' }, { n: 2, line: 'b', result: 'cancelled', error: 'you cancelled it' }] }).map((l) => [l.word, l.note]),
-    [['lapsed — never applied', 'apps/dice did not provide mcp within 24 hours'], ['cancelled — never applied', 'you cancelled it']]);
+    [['lapsed, never applied', 'apps/dice did not provide mcp within 24 hours'], ['cancelled, never applied', 'you cancelled it']]);
   // a line whose provider the person changed on the review (D280): its text the binding as applied, marked
   assert.deepEqual(W.planLines({ lines: [{ n: 3, line: 'Bind apps/bot\'s crm to apps/crm2', result: 'waiting', waits: 'apps/bot to declare its crm slot', picked: true }, { n: 4, line: 'b', result: 'applied' }] }).map((l) => [l.text, l.picked]),
     [['Bind apps/bot\'s crm to apps/crm2', 'changed by your person'], ['b', '']]);
@@ -229,7 +229,7 @@ test('refusals from their fields: each kind its words and ways forward; the two 
   assert.deepEqual(card('taint').ways, ['model']);
   // what xbind refuses the agent tells tile agents: what happened and what to do instead, in plain words
   assert.match(card('brief-taint', 'this conversation holds data of finance').title, /Ledger’s agent can’t be told this/);
-  assert.match(card('brief-taint').note, /Start it on a model the org allows, or ask from a new session/);
+  assert.match(card('brief-taint').note, /Start it on an allowed model, or ask from a new session/);
   assert.match(card('mode').note, /Switch it back to a mode that asks/);
   assert.match(card('command').text, /yours to give/);
   assert.match(card('command').title, /began with “\/”/);
@@ -276,25 +276,23 @@ test('the brief: the backend\'s button, what it runs on, the coding agents to pi
   assert.deepEqual(w.harnesses.map((h) => h.id), ['claude', 'codex']);
   // xbind's noSignIn: the picker names the coding agents that run on the workspace's model with no sign-in
   const sd2 = { ...sd, defaults: { harnesses: [{ id: 'claude', name: 'Claude Code' }, { id: 'codex', name: 'Codex', noSignIn: true }] } };
-  assert.deepEqual(W.briefCard(b, undefined, sd2).harnesses.map((h) => h.name), ['Claude Code', 'Codex — no sign-in']);
+  assert.deepEqual(W.briefCard(b, undefined, sd2).harnesses.map((h) => h.name), ['Claude Code', 'Codex, no sign-in']);
   // xbind's signIn (D230): a saved sign-in is named; one that is needed is said, with the harness to sign in to
   const sd3 = { ...sd, needsSignIn: true, defaults: { harnesses: [{ id: 'claude', name: 'Claude Code', signIn: 'needed' }, { id: 'codex', name: 'Codex', noSignIn: true, signIn: 'connector' }] } };
   const needs = W.briefCard(b, undefined, sd3);
-  assert.deepEqual(needs.harnesses.map((h) => h.name), ['Claude Code — needs your sign-in', 'Codex — no sign-in']);
+  assert.deepEqual(needs.harnesses.map((h) => h.name), ['Claude Code, needs your sign-in', 'Codex, no sign-in']);
   assert.deepEqual([needs.signin.harness, needs.signin.name, needs.signin.button], ['claude', 'Claude Code', 'Sign in to Claude Code…']);
-  assert.match(needs.signin.elsewhere, /Needs your Claude Code sign-in — set it up on the web/, 'the app\'s native view has no sign-in card: it says where to go');
+  assert.match(needs.signin.elsewhere, /^Sign in to Claude Code on the web first$/, 'the app\'s native view has no sign-in card: it says where to go');
   const sd4 = { ...sd, defaults: { harnesses: [{ id: 'claude', name: 'Claude Code', signIn: 'saved' }] } };
-  assert.deepEqual(W.briefCard(b, undefined, sd4).harnesses.map((h) => h.name), ['Claude Code — your saved sign-in']);
+  assert.deepEqual(W.briefCard(b, undefined, sd4).harnesses.map((h) => h.name), ['Claude Code, your saved sign-in']);
   assert.equal(W.briefCard(b, undefined, sd4).signin, null);
   assert.equal(w.signin, null, 'nothing said about a sign-in: no button');
   assert.equal(W.briefCard({ ...b, state: 'started' }, undefined, sd3).signin, null, 'a started brief asks for nothing');
-  assert.match(w.note, /told first/);
   // "asks before acting" only where xbind says the mode asks (ask or plan); not before it said
-  assert.match(w.note, /It asks you before it acts, so what your agent sends it later goes straight to it/);
-  assert.match(W.briefCard(b, undefined, null).note, /Whether it asks you before it acts shows once xbin says/);
-  assert.doesNotMatch(W.briefCard(b, undefined, null).note, /It asks you before it acts/);
+  assert.match(w.note, /^It asks you before it acts$/);
+  assert.equal(W.briefCard(b, undefined, null).note, '');
   assert.equal(W.briefCard(b, undefined, { ...sd, ticket: false }).button, 'Start', 'the person\'s preference lets it through: the click is the confirmation');
-  assert.match(W.briefCard(b, undefined, { ...sd, asks: false }).note, /It acts without asking you, in this tile’s sandbox\. What your agent sends it later comes to you first\./);
+  assert.match(W.briefCard(b, undefined, { ...sd, asks: false }).note, /^It acts without asking, in this tile’s sandbox$/);
   assert.equal(W.briefCard(b, undefined, null).button, 'Review and start…', 'before the defaults are read: the asking button');
   assert.equal(W.briefCard({ ...b, state: 'asked' }).button, 'Review…');
   assert.equal(W.briefCard({ ...b, state: 'started' }).button, '');
@@ -649,7 +647,7 @@ test('composer: while xbin\'s chrome docks an approval, the box asks for somethi
 });
 
 test('written instead of deciding (D335): the box says what sending does; the cards say what became of it', () => {
-  assert.equal(W.composerState({ empty: false, waits: true, instead: true }).placeholder, 'Say what to do instead — sending withdraws what waits');
+  assert.equal(W.composerState({ empty: false, waits: true, instead: true }).placeholder, 'Say what to do instead: this withdraws what waits');
   assert.equal(W.composerState({ empty: false, waits: true, instead: true, asking: true }).placeholder, W.W.placeholderInstead, 'the person chose to write: that, over the question');
   assert.equal(W.composerState({ empty: false, instead: true, paused: true }).placeholder, W.W.paused, 'paused: nothing sends');
   assert.ok(!/·/.test(W.W.placeholderInstead + W.W.insteadWithdrawn + W.W.insteadNotStarted), 'no middot in new UI words');
@@ -821,23 +819,23 @@ test('a compaction\'s line says why, with the numbers; an old step reads as it d
   assert.equal(W.compactedLine(budget), 'Earlier turns were summarised when the conversation reached its context budget');
   assert.deepEqual(W.compactedFigures(budget), ['985k in use', 'budget 985k']);
   assert.equal(W.compactedFrom(budget), 'Budget: the workspace\'s setting (1000000), under flash\'s 1048576-token window less 64000.');
-  assert.equal(W.summarisedLine(budget), 'Earlier turns were summarised when the conversation reached its context budget. Your agent now works from a summary of the dimmed turns above.');
-  assert.equal(W.summarisedLine(budget, { figures: true }), 'Earlier turns were summarised when the conversation reached its context budget (985k in use, budget 985k). Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(budget), 'Earlier turns were summarised when the conversation reached its context budget. The dimmed turns are in a summary now.');
+  assert.equal(W.summarisedLine(budget, { figures: true }), 'Earlier turns were summarised when the conversation reached its context budget (985k in use, budget 985k). The dimmed turns are in a summary now.');
   assert.equal(W.summarisedLine(budget, { figures: true, note: false }), 'Earlier turns were summarised when the conversation reached its context budget (985k in use, budget 985k)');
   const tight = { ...budget, tight: true, budget: 26214, promptTokens: 33027, window: 32768 };
-  assert.equal(W.summarisedLine(tight), 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is. Switch this session to a model with a larger window. Your agent now works from a summary of the dimmed turns above.');
-  assert.match(W.summarisedLine({ ...tight, windowFrom: 'admin' }), /larger window, or ask an admin to correct this model’s window in the LLM connector\./);
+  assert.equal(W.summarisedLine(tight), 'Earlier turns were summarised: this model’s window is too small. Switch this session to a model with a larger window. The dimmed turns are in a summary now.');
+  assert.match(W.summarisedLine({ ...tight, windowFrom: 'admin' }), /larger window, or ask an admin to correct its window\./);
   assert.deepEqual(W.compactedFigures(tight), ['33k in use', 'budget 26k']);
   const asked = { reason: 'asked', budget: 0, messages: 12 };
-  assert.equal(W.summarisedLine(asked), 'Earlier turns were summarised because you asked. Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(asked), 'Earlier turns were summarised because you asked. The dimmed turns are in a summary now.');
   assert.deepEqual(W.compactedFigures(asked), [], 'a person\'s request shows no budget');
   assert.equal(W.compactedFrom(asked), '');
   const idle = { reason: 'idle', idleMs: 9 * 3600e3, messages: 40, budget: 32000, budgetFrom: 'x' };
-  assert.equal(W.summarisedLine(idle), 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(idle), 'Earlier turns were summarised after 9 hours without activity. Set in Preferences: Summarise a conversation after it has rested. The dimmed turns are in a summary now.');
   assert.deepEqual(W.compactedFigures(idle), []);
   // a step from before D332: no reason, no window — the words it had
   const old = { messages: 40, budget: 32000, budgetFrom: 'default', promptTokens: 40000 };
-  assert.equal(W.summarisedLine(old), 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(W.summarisedLine(old), 'Earlier turns were summarised. The dimmed turns are in a summary now.');
   assert.equal(W.summarisedLine(old, { figures: true }), W.summarisedLine(old));
   assert.deepEqual(W.compactedFigures(old), []);
   assert.equal(W.compactedFrom(old), '');
@@ -845,9 +843,9 @@ test('a compaction\'s line says why, with the numbers; an old step reads as it d
   for (const d of [budget, tight, asked, idle, old]) assert.ok(!W.summarisedLine(d, { figures: true }).includes('·'), 'no middot in the new words');
   // the template's own page (and its native view): the same reasons, in its line
   assert.equal(R.compactionWords(budget), 'compacted 30 message(s) into the summary, when the conversation reached its context budget (985k in use, budget 985k)');
-  assert.equal(R.compactionWords(tight), 'compacted 30 message(s) into the summary: the model\'s window leaves no room beyond the agent\'s own instructions (33k in use, budget 26k), so nearly every turn is — pick a model with a larger window');
+  assert.equal(R.compactionWords(tight), 'compacted 30 message(s) into the summary: the model\'s window is too small (33k in use, budget 26k), pick a larger one');
   assert.equal(R.compactionWords(asked), 'compacted 12 message(s) into the summary, because you asked');
-  assert.equal(R.compactionWords(idle), 'compacted 40 message(s) into the summary, after 9 hours without activity (set in Config: Summarise after it has rested)');
+  assert.equal(R.compactionWords(idle), 'compacted 40 message(s) into the summary, after 9 hours without activity');
   assert.equal(R.compactionWords(old), 'compacted 40 message(s) into the summary', 'an old step: as it was');
 });
 
@@ -857,19 +855,19 @@ test('the strip\'s context and the window\'s words', () => {
   const listed = { tokens: 984576, inUse: 31234, window: 1048576, windowFrom: 'listed', setting: 1000000 };
   assert.equal(W.windowWords(listed), '1,048,576 tokens, as its provider lists it');
   assert.equal(W.windowWords({ window: 200000, windowFrom: 'admin' }), '200,000 tokens, set by an admin');
-  assert.equal(W.windowWords({ tokens: 55000, windowFrom: 'assumed' }), 'not listed by its provider: xbin works within 55,000; an admin can set this model’s window in the LLM connector');
+  assert.equal(W.windowWords({ tokens: 55000, windowFrom: 'assumed' }), 'not listed by its provider: xbin works within 55,000; an admin can set it');
   assert.equal(W.windowWords({ windowFrom: 'unknown' }), 'not known yet');
   assert.equal(W.windowWords({ window: 1048576 }), '', 'a backend before D332 says no source: nothing');
   const c = W.contextChip(listed);
   assert.equal(c.text, '31k of 985k');
-  assert.equal(c.title, 'Context: 31,234 tokens in use of a 984,576-token budget. This model’s window: 1,048,576 tokens, as its provider lists it.');
+  assert.equal(c.title, 'Context: 31,234 of 984,576 tokens. This model’s window: 1,048,576 tokens, as its provider lists it.');
   assert.equal(W.contextChip({ tokens: 0, inUse: 40100, known: false, windowFrom: 'unknown' }).text, '40k in use');
   assert.equal(W.contextChip({ tokens: 0, inUse: 40100, known: false, windowFrom: 'unknown' }).tone, 'unknown');
   assert.equal(W.contextChip({ tokens: 55000, inUse: 31000, windowFrom: 'assumed', assumed: true }).tone, 'assumed');
   assert.equal(W.contextChip({ tokens: 198144, window: 262144, setting: 1000000 }), null, 'a backend before D332 (no inUse): no element');
   assert.equal(W.contextChip(null), null);
-  assert.match(W.budgetWords({ tokens: 55000, windowFrom: 'assumed', assumed: true, setting: 1000000 }), /^Keeps up to 55,000 tokens of this conversation — an assumption: this model's provider doesn't list its window/);
-  assert.equal(W.budgetWords({ tokens: 198144, window: 262144, setting: 1000000 }), 'Keeps up to 198,144 tokens of this conversation — the workspace\'s setting is 1,000,000, and this model\'s window is 262,144 tokens. Older parts are folded away past that.', 'as before D332');
+  assert.match(W.budgetWords({ tokens: 55000, windowFrom: 'assumed', assumed: true, setting: 1000000 }), /^Keeps up to 55,000 tokens, assumed: its window isn't listed/);
+  assert.equal(W.budgetWords({ tokens: 198144, window: 262144, setting: 1000000 }), 'Keeps up to 198,144 tokens: the workspace\'s setting is 1,000,000, and this model\'s window is 262,144 tokens.', 'as before D332');
   assert.match(W.budgetWords({ tokens: 120000, window: 200000, windowFrom: 'admin' }), /this model's window is 200,000 tokens, set by an admin\./);
 });
 

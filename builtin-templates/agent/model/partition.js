@@ -38,7 +38,7 @@ export const pausesHidden = (state = partitionState()) => state !== 'legacy';
 /** MCP_GLOBAL_ONLY: what a partitioned instance says of a static MCP server
  * with `headers` — they can carry tokens, so the settings people's
  * partitions read (conf) never carry it (API.md "Partitioned instances"). */
-export const MCP_GLOBAL_ONLY = 'works in shared (global) conversations only — to use it in your own conversations, bind it as a tile or a personal bind';
+export const MCP_GLOBAL_ONLY = 'works in shared conversations only: bind it as a tile for yours';
 
 /**
  * staticMcp: the config's static MCP servers (GET /config's `mcp`, as a
@@ -88,17 +88,15 @@ export function appNotices(app, state = partitionState()) {
  */
 export function notices(state, list) {
   if (state === 'global') {
-    return [{ kind: 'global', text: 'This is the agent’s shared instance: sign in as a person for your private conversations.' }];
+    return [{ kind: 'global', text: 'The shared instance: sign in as a person for private conversations' }];
   }
   if (state !== 'user') return [];
   const old = oldManagers(list && list.managers);
   if (!old.length) return [];
   const names = old.map((m) => m.provider).join(', ');
-  const which = old.length === 1 ? 'isn’t' : 'aren’t';
   return [{
     kind: 'sandbox',
-    text: `Sandboxes from ${names} ${which} available in your conversations: ${old.length === 1 ? 'it can’t' : 'they can’t'} keep each person’s sandboxes apart yet. ` +
-      `Update ${old.length === 1 ? 'it' : 'them'} (the Tile Manager’s Updates, or bx template updates), or ask a workspace admin to.`,
+    text: `${names} can’t keep people’s sandboxes apart: update ${old.length === 1 ? 'it' : 'them'}, or ask an admin`,
     title: old.map((m) => `${m.provider}: ${m.error || 'no "partitions" capability'}`).join('\n'),
   }];
 }

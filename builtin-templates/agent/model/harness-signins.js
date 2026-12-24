@@ -41,11 +41,11 @@ const fmtDate = (ms) => new Date(ms).toISOString().slice(0, 10);
 // refused, tone: ok | warn | bad, text} (now: ms).
 export function statusOf(s, now = Date.now(), warnDays = WARN_DAYS) {
   if (!s) return { state: 'ok', tone: 'ok', text: '' };
-  if (s.refusedAt) return { state: 'refused', tone: 'bad', text: 'refused — sign in again' };
-  if (s.expiresAt && now >= s.expiresAt) return { state: 'expired', tone: 'bad', text: 'expired — sign in again' };
+  if (s.refusedAt) return { state: 'refused', tone: 'bad', text: 'refused: sign in again' };
+  if (s.expiresAt && now >= s.expiresAt) return { state: 'expired', tone: 'bad', text: 'expired: sign in again' };
   if (s.expiresAt && now + warnDays * DAY >= s.expiresAt) {
     const d = Math.max(1, Math.ceil((s.expiresAt - now) / DAY));
-    return { state: 'expiring', tone: 'warn', text: `expires in ${d} day${d === 1 ? '' : 's'} — sign in again soon` };
+    return { state: 'expiring', tone: 'warn', text: `expires in ${d} day${d === 1 ? '' : 's'}` };
   }
   return { state: 'ok', tone: 'ok', text: s.expiresAt ? `valid until ${fmtDate(s.expiresAt)}` : 'saved' };
 }
@@ -135,7 +135,7 @@ export function accountOf(h, st, now = Date.now()) {
   const pick = sg.pick || 'default';
   const savedWhy = String(sg.savedWhy || '');
   const live = liveOf(h);
-  const busy = h.state === 'working' ? `${h.name || 'it'} is at work — switch once its turn is over` : '';
+  const busy = h.state === 'working' ? `${h.name || 'it'} is at work: switch after its turn` : '';
   let label = '';
   if (using && live) label = using.name ? `using ${using.name}` : 'using a forgotten sign-in';
   else if (live) label = 'this sandbox\'s sign-in';
@@ -162,7 +162,7 @@ export function accountOf(h, st, now = Date.now()) {
 }
 
 // switchWords: what a switch says while it goes, and once the backend took it.
-export const switchWords = (name, choice) => `Switched to ${choice ? choice.label : 'it'} — ${name} resumes this conversation with it at your next message.`;
+export const switchWords = (_name, choice) => `Switched to ${choice ? choice.label : 'it'}, from your next message`;
 
 // --- the guided sign-in ------------------------------------------------------------------
 
@@ -174,9 +174,9 @@ export function rememberOf(c, { entry = null, row = null, me = '', state = parti
   const who = typeof me === 'string' ? me : (me && me.user) || '';
   if (state !== 'user') return { offered: false, why: '' };
   if (!entry || !entry.login || !entry.login.mint) return { offered: false, why: '' };
-  if (c.shared) return { offered: false, why: `Remember works only in a sandbox of your own that no one else uses — ${c.sandbox.name} is shared.` };
+  if (c.shared) return { offered: false, why: `Can't be remembered: ${c.sandbox.name} is shared` };
   const owner = (row && row.owner && row.owner.user) || '';
-  if (row && owner && who && owner !== who) return { offered: false, why: `Remember works only in a sandbox of your own — ${c.sandbox.name} is ${owner}'s.` };
+  if (row && owner && who && owner !== who) return { offered: false, why: `Can't be remembered: ${c.sandbox.name} is ${owner}'s` };
   return { offered: true, why: '' };
 }
 
@@ -184,7 +184,7 @@ export function rememberOf(c, { entry = null, row = null, me = '', state = parti
 const MINT = { claude: 'setup-token' };
 
 // NO_PARTITIONS: why an agent without a person's partition saves no sign-in, and what changes that.
-export const NO_PARTITIONS = 'Saved sign-ins live only in a person\'s own partition, which this agent doesn\'t give — with partitions on, one saved sign-in serves every big task.';
+export const NO_PARTITIONS = 'A sign-in for every task needs partitions on this agent';
 
 /**
  * taskSigninOf: a project task's sign-in card (D221) — its first offer, where
@@ -197,7 +197,7 @@ export const NO_PARTITIONS = 'Saved sign-ins live only in a person\'s own partit
  * keys, once: {title, hint}}. c: signIn(); entry: the catalog's; st: signinsOf.
  */
 export function taskSigninOf(c, { entry = null, st = null, state = partitionState() } = {}) {
-  const once = { title: 'Sign in for this task only', hint: 'It stays in this task\'s sandbox — the next big task asks again.' };
+  const once = { title: 'Sign in for this task only', hint: 'Only in this task\'s sandbox.' };
   const out = { primary: 'once', title: '', hint: '', why: '', keys: [], once };
   if (!c) return out;
   if (state !== 'user') return { ...out, why: NO_PARTITIONS };
@@ -205,14 +205,13 @@ export function taskSigninOf(c, { entry = null, st = null, state = partitionStat
   const mint = !!(entry && entry.login && entry.login.mint);
   if (mint && c.guided) {
     if (!c.remember.offered) return { ...out, why: c.remember.why };
-    const how = MINT[c.provider] ? `${c.name}: ${MINT[c.provider]}` : c.name;
     return { ...out, primary: 'mint', title: 'Sign in once for every big task',
-      hint: `Saves a long-lived sign-in (${how}) in your partition — this task and every later big task start signed in with it.` };
+      hint: `A long-lived sign-in${MINT[c.provider] ? ` (${MINT[c.provider]})` : ''}, kept in your vault.` };
   }
   const keys = ((st && st.harnesses && st.harnesses[c.provider]) || {}).keys || [];
   if (keys.length && !c.shared) {
     return { ...out, primary: 'paste', keys, title: 'Save a key for every big task',
-      hint: `Kept in your partition (never in a sandbox) — this task and every later big task start signed in with it.` };
+      hint: 'Kept in your vault, never in a sandbox.' };
   }
   return out;
 }
@@ -241,7 +240,7 @@ export function guidedFailed(g, e) {
 export function guidedFinished(g, r, name) {
   const saved = r && r.saved;
   return { ...g, phase: 'done', err: '', url: '',
-    msg: saved ? `Signed in to ${name} — saved as ${saved.name} for your other sandboxes. Sending your message again…` : `Signed in to ${name}. Sending your message again…` };
+    msg: saved ? `Signed in to ${name}, saved as ${saved.name}. Sending your message again…` : `Signed in to ${name}. Sending your message again…` };
 }
 
 // guidedWords: what the card says in a phase — {status, start, finish, busy}.
@@ -249,7 +248,7 @@ export function guidedWords(g, c) {
   const name = c.name;
   switch (g.phase) {
     case 'starting': return { status: `Starting ${name}'s sign-in in ${c.sandbox.name}…`, busy: true };
-    case 'waiting': return { status: g.err || (g.paste ? 'Open the sign-in page, sign in, then paste the code it shows here.' : 'Open the sign-in page and sign in.'), busy: false };
+    case 'waiting': return { status: g.err || (g.paste ? 'Paste the code the sign-in page shows.' : 'Open the sign-in page and sign in.'), busy: false };
     case 'finishing': return { status: `Checking the code with ${name}…`, busy: true };
     case 'done': return { status: g.msg, busy: false };
   }

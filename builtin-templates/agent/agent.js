@@ -253,7 +253,7 @@ function paint() {
 // its short name, the whole reference in its tip (D414).
 loadNames().then(() => paint());
 function modelOptsTpl(p) {
-  const opt = (o) => html`<option value=${o.value} title=${o.value ? rules.modelName(o.value) : nothing} ?selected=${o.value === p.value}>${o.short}</option>`;
+  const opt = (o) => html`<option value=${o.value} ?selected=${o.value === p.value}>${o.short}</option>`;
   if (!p.groups.length) return html`${p.options.map(opt)}`;
   return html`${p.options.filter((o) => !o.group).map(opt)}${p.groups.map((g) => html`<optgroup label=${g.label}>
     ${p.options.filter((o) => o.group === g.path).map(opt)}</optgroup>`)}`;
@@ -469,7 +469,7 @@ async function paintPreview() {
   const warns = [];
   if (blocked) warns.push(`${blocked} external resource${blocked > 1 ? 's' : ''} blocked`);
   if (stale) warns.push(`showing v${f.version} (chip was v${p.ver})`);
-  if (fl.note || p.away) warns.push(p.away ? 'that file didn\'t download — try again' : fl.note);
+  if (fl.note || p.away) warns.push(p.away ? 'that file didn\'t download: try again' : fl.note);
   $('prev-warn').hidden = !warns.length;
   $('prev-warn-t').textContent = warns.join(', ');
 }

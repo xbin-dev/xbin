@@ -225,11 +225,11 @@ test('a coding agent\'s card: Send, Send now, Stop and Cancel task (confirmed) f
   assert.equal(steer.p.title, 'Steer Claude Code');
   assert.equal(steer.p.feedback, true, 'with a message field');
   assert.deepEqual(steer.p.options.map((o) => o.label), ['Send', 'Send now', 'Stop', 'Cancel task…']);
-  assert.match(steer.p.text, /^Message Claude Code directly — the agent is told\nStop Claude Code's turn/);
+  assert.match(steer.p.text, /^Message Claude Code\nStop Claude Code's turn/);
   assert.equal(find(r.snapshots.empty, STEER).p.text.split('\n')[0], 'Write the message first.');
   const sent = called(r, 'POST', /\/runs\/26\/message$/).map(bodyOf);
   assert.deepEqual(sent.map((b) => [b.text, !!b.interrupt]), [['use chi for the router', false], ['stop and run the tests', true]], 'straight to the child, Send now interrupting');
-  assert.match(find(r.snapshots.sent, STEER).p.text, /^Sent to Claude Code — #25's agent is told\./);
+  assert.match(find(r.snapshots.sent, STEER).p.text, /^Sent to Claude Code, #25's agent is told\./);
   assert.equal(called(r, 'POST', /\/runs\/26\/interrupt$/).length, 1, 'Stop: its turn');
   const conf = find(r.snapshots.confirm, { t: 'approval', p: { title: 'Cancel task' } });
   assert.match(conf.p.text, /^Cancel Claude Code's task \(#26\)\? It stops for good/);
@@ -310,8 +310,8 @@ test('Ports: the conversation\'s live previews, probed, with Open; a probe of an
   assert.ok(find(row, { t: 'button', p: { label: 'Open' } }), 'Open beside it');
   const probed = topScreen(r.snapshots.probed);
   const said = all(find(probed, { t: 'section', p: { title: 'Probe a port' } }), { t: 'text' }).map((x) => x.p.text);
-  assert.equal(said[0], 'not-listening — connection refused');
-  assert.match(said[1], /^nothing listens on that port in the sandbox/);
+  assert.equal(said[0], 'not-listening: connection refused');
+  assert.match(said[1], /^no server runs on that port/);
   assert.equal(topScreen(r.snapshots.live).p.title, 'Live preview', 'a preview row opens it');
 });
 

@@ -144,6 +144,7 @@ export function controls(h, entry = null, { owner = false, talk = true } = {}) {
 
 // settingOf: the person's setting for a harness (a catalog entry) — its value
 // and the two choices; Auto is off for a harness without an auto mode.
+// tips: note
 export function settingOf(entry, setting = 'approve') {
   const name = nameOf(entry);
   const canAuto = !!(entry && entry.autoMode);
@@ -155,9 +156,9 @@ export function settingOf(entry, setting = 'approve') {
     choices: [
       { value: 'approve', label: 'Always approve', title: `${name} asks you before it edits or runs anything${ask ? ` (${ask})` : ''}` },
       { value: 'auto', label: 'Auto', disabled: !canAuto,
-        title: canAuto ? `${name} goes ahead on its own (${mode(entry.autoMode)}) — it may still ask now and then` : `${name} has no auto mode — it asks as its own settings say` },
+        title: canAuto ? `${name} goes ahead on its own (${mode(entry.autoMode)})` : `${name} has no auto mode` },
     ],
-    note: `How ${name} starts for you — your new conversations and the coding agents started for you (a project's tasks start in a mode of their own: the project's settings say what a request of theirs does).`,
+    note: `How ${name} starts in your new conversations. A project's tasks have a setting of their own.`, // (a tip on the web)
   };
 }
 

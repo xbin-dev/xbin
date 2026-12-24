@@ -97,7 +97,7 @@ ok('the dock\'s badge says the state', (await page.textContent('.hbtab[data-tab=
 // --- the log viewer ----------------------------------------------------------------------------------
 await page.click('.cijob[data-job="88001"] .cilog');
 await page.waitForSelector('#cilogwait');
-ok('a running job (logs once it finishes): its steps, the log is ready when it finishes', (await page.textContent('#cilogwait')).includes('the log is ready when the job finishes')
+ok('a running job (logs once it finishes): its steps, the log is ready when it finishes', (await page.textContent('#cilogwait')).includes('The log is ready when the job finishes')
   && (await page.$$('#cilogwait .cistep')).length === 3);
 ok('…Open live log ↗', (await page.getAttribute('#cilogwait a.cilink', 'href')) === 'https://github.com/acme/web/actions/runs/7001/job/88001');
 ok('…the dock wider while the viewer is shown', await page.evaluate(() => document.querySelector('.wrap').classList.contains('ciwide')
@@ -118,7 +118,7 @@ await page.evaluate(() => {
   window.__push({ type: 'ci', run: 25, root: 25, data: { root: 25, watch: 4, state: 'failure', outcome: w.outcome, summary: S.views[25].summary,
     watches: [{ id: 4, state: 'failure', outcome: w.outcome, run: 26, repo: 'acme/web', ref: 'feature' }] } });
 });
-ok('the outcome card arrives with the event', await waitText(page, '.cicard-out', 'CI failed on feature — test (ubuntu) › go test ./...'), await page.textContent('.cicards').catch(() => ''));
+ok('the outcome card arrives with the event', await waitText(page, '.cicard-out', 'CI failed on feature: test (ubuntu) › go test ./...'), await page.textContent('.cicards').catch(() => ''));
 ok('Re-run failed on the failed run', await page.waitForSelector('.cirerun', { timeout: 5000 }).then(() => true, () => false));
 await page.click('.cicard-out [data-act="logs"]');
 await page.waitForSelector('#cilog');

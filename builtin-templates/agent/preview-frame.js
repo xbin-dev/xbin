@@ -16,7 +16,7 @@ export function makeZoom($) {
     if (z === 1) s.width = s.height = s.transform = s.transformOrigin = '';
     else Object.assign(s, { width: `${100 / z}%`, height: `${100 / z}%`, transform: `scale(${z})`, transformOrigin: '0 0' });
     $('prev-zreset').textContent = zoomLabel(z);
-    $('prev-zreset').title = z === 1 ? 'The report at its own size' : 'Back to 100%';
+    $('prev-zreset').dataset.tip = z === 1 ? 'Its own size' : 'Back to 100%';
     $('prev-zout').disabled = z <= ZOOMS[0];
     $('prev-zin').disabled = z >= ZOOMS[ZOOMS.length - 1];
   };

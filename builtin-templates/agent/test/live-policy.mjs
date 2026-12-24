@@ -218,9 +218,9 @@ if (tile) {
   ok('the strip: a page that answers is ok, with its status and type', st.tone === 'ok' && st.text.startsWith('HTTP 200 text/html') && st.facts[0] === 'HTTP 200' && st.facts[1] === 'text/html' && /^\d+ ms$/.test(st.facts[2]) && st.facts.length === 3 && !st.hidden && !st.msg, JSON.stringify(st));
   st = await strip(TICKET + 'down/');
   ok('the strip: nothing listening is said, with what to do, and the frame hidden', st.tone === 'bad' && st.text.includes('HTTP 502')
-    && st.text.includes('nothing accepts connections') && st.msg.includes('its server isn\'t running') && st.hidden, JSON.stringify(st));
+    && st.text.includes('nothing accepts connections') && st.msg.includes('no server runs on that port') && st.hidden, JSON.stringify(st));
   st = await strip('/api/~expired/index.html');
-  ok('the strip: an expired link says Reload mints a new one', st.tone === 'bad' && st.text.includes('HTTP 401') && st.msg.includes('Reload mints a new one'), JSON.stringify(st));
+  ok('the strip: an expired link says Reload', st.tone === 'bad' && st.text.includes('HTTP 401') && st.msg.includes('the link expired: Reload'), JSON.stringify(st));
   await tile.click('#live-check');
   await tile.waitForFunction(() => !document.getElementById('live-check').disabled);
   ok('Check asks again', (await tile.textContent('#live-strip .lsout')).includes('HTTP 401'));

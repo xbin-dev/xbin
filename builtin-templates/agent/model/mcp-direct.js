@@ -61,7 +61,7 @@ export function stateOf(s) {
   const n = (s.tools || []).length;
   const tools = `${n} tool${n === 1 ? '' : 's'}`;
   const out = (parts, tone) => ({ parts, text: parts.join(', '), tone });
-  if (s.state === 'signin') return out([s.error ? `needs a sign-in — ${s.error}` : 'needs a sign-in'], 'warn');
+  if (s.state === 'signin') return out([s.error ? `needs a sign-in: ${s.error}` : 'needs a sign-in'], 'warn');
   if (s.auth === 'oauth') return out(['signed in', tools], 'ok');
   if (s.auth === 'bearer') return out(['token', tools], 'ok');
   return out([tools], 'ok');

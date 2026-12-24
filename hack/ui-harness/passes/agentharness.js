@@ -270,7 +270,7 @@ async function signIn(a, check, stamp) {
   await a.waitForSelector('#hlogin', { timeout: 30000 });
   const methods = await a.$$eval('#hlogin .hlm [data-method]', (els) => els.map((e) => `${e.dataset.method}:${e.dataset.kind}`));
   check(['fake-login:terminal', 'fake-api-key:api-key', 'fake-device:device-code'].every((m) => methods.includes(m)), `a signed-out agent: the sign-in card offers its methods (${methods.join(', ')})`);
-  check(/credentials land in .*'s home/.test(await a.textContent('#hl-warn')), `…warning where the credentials go (${(await a.textContent('#hl-warn')).trim().slice(0, 100)})`);
+  check(/Kept in .*'s home/.test(await a.textContent('#hl-warn')), `…warning where the credentials go (${(await a.textContent('#hl-warn')).trim().slice(0, 100)})`);
   const r0 = await runOf(a, id);
   check(r0.status === 'waiting_input' && r0.pendingState?.kind === 'login' && r0.harness?.state === 'login', `the run waits on a sign-in (${r0.status} · ${r0.pendingState?.kind} · ${r0.harness?.state})`);
   await shots(a, 'signin');
@@ -333,7 +333,7 @@ async function signIn(a, check, stamp) {
   await a.waitForSelector('#hl-gopen', { timeout: 30000 });
   const href = await a.getAttribute('#hl-gopen', 'href');
   check(href === GUIDED_URL, `"Open sign-in page ↗" carries the whole URL, joined from the CLI's 60-column OSC 8 rows (${href})`);
-  check(!!(await a.$('#hl-gcopy')) && /Open the sign-in page, sign in, then paste the code/.test(await a.textContent('#hl-gstatus')), 'Copy link, and the status asks for the code');
+  check(!!(await a.$('#hl-gcopy')) && /Paste the code the sign-in page shows/.test(await a.textContent('#hl-gstatus')), 'Copy link, and the status asks for the code');
   await shots(a, 'guided-link');
   await a.fill('#hl-gcode input', 'garbage');
   await a.press('#hl-gcode input', 'Enter');

@@ -134,7 +134,7 @@ test('the editor\'s checks', () => {
   assert.match(C.check(f({ id: 'web' }), st), /There is a class “web” already/);
   assert.equal(C.check({ ...C.formOf(st.classes[1]) }, st), '', 'editing a class keeps its id');
   assert.match(C.check(f({ name: 'x'.repeat(61) }), st), /name is up to 60/);
-  assert.match(C.check(f({ icon: '🌉🌉🌉🌉🌉🌉🌉🌉🌉' }), st), /icon is a short symbol/, '32 bytes, as the backend counts');
+  assert.match(C.check(f({ icon: '🌉🌉🌉🌉🌉🌉🌉🌉🌉' }), st), /icon is one emoji or symbol/, '32 bytes, as the backend counts');
   assert.match(C.check(f({ description: 'x'.repeat(401) }), st), /description is up to 400/);
 });
 

@@ -90,8 +90,32 @@ agents, as a tree: each with its state, what it waits for and what it
 costs. A click opens one; **Stop** stops the conversation and every run
 below it.
 
+## Sandbox
+
+A conversation of a class with a coding sandbox works in one that a sandbox
+manager made: pick it in the message box, or **New sandbox…** there. The
+head's button says which, and where in it the tools work.
+
+- **Working directory** is where the tools start, from the agent's next turn.
+- Several can be **attached**; the agent works in one at a time. **Detach**
+  takes one off the conversation, and the sandbox stays.
+- A private sandbox in a shared conversation is one its people can work in:
+  you are asked first. One that held internal data can't be used by a class
+  that reaches outside.
+- **Ports** lists the pages that programs in it serve (the agent's live
+  previews), and what a port answers now. Only people who take part in the
+  conversation can open them.
+- **Terminal** is a shell in it, as you. It goes on while it is hidden.
+
+A coding agent keeps the sandbox and the directory it started in, and its
+sign-in is kept in that sandbox's home. Whoever may use the sandbox, a clone
+or a snapshot of it is signed in as you there. A saved sign-in
+([agent-settings.md](/docs/agent-settings.md#coding-agents)) is not: it stays
+in your vault, and goes only into sandboxes of your own.
+
 ## Projects
 
 A project is a coding sandbox, its repos, and a conversation per task, each
-on a branch of its own. A task's conversation has its project before the
-title, and its branch, pull requests and settling in the second row.
+on a branch of its own: [agent-projects.md](/docs/agent-projects.md). A
+task's conversation has its project before the title, and its branch, pull
+requests and settling in the second row.

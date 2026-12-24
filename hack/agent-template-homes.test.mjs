@@ -396,7 +396,7 @@ test('a person\'s partition: the sandbox a coding agent starts in is her own; it
   const card = HS.setupOf(claude, onlyTeam, API_DEV, null);
   assert.equal(card.kind, 'create', 'none of her own: the setup card offers Create');
   assert.equal(card.title, 'Claude Code needs a coding sandbox of your own');
-  assert.match(card.text, /The team's sandboxes, and ones shared with you, are for shared chats/);
+  assert.match(card.tip, /A sign-in in a team sandbox would serve everyone who uses it/);
   assert.equal(card.create.label, 'Create claude-dev');
   assert.doesNotMatch(HS.setupOf(claude, S.listOf({ sandboxes: [], managers: [MGR] }), '', null).text, /team's/, 'no team sandbox: not said');
   as('');
@@ -424,7 +424,7 @@ test('a person\'s partition: the sandbox a coding agent starts in is her own; it
   const hv = { run: { ...hrow, rootId: B + 21, status: 'idle', harness: seed.views[21].run.harness }, access: 'owner', config: {}, files: [], memory: {}, links: [] };
   const t = R.topBar(hv, null, { user: 'alice' });
   assert.deepEqual([t.sharing, t.publish, t.shareRun], [false, false, { id: B + 21, title: 'fix it', engine: 'harness' }], 'no Share a copy in its top bar');
-  assert.match(HS.topChip(hv).title, /stays in your own space/);
+  assert.match(HS.topChip(hv).title, /can't be shared, copied or moved/);
   const kid = { ...hv, run: { ...hv.run, id: B + 26, rootId: B + 25, parentId: B + 25 } };
   assert.deepEqual([R.topBar(kid, null, { user: 'alice' }).publish, R.topBar(kid, null, { user: 'alice' }).shareRun.engine], [true, undefined],
     'a coding agent the agent started: its root (the agent\'s) is shared by a copy');
