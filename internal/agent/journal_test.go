@@ -118,7 +118,7 @@ func TestJournalKeepsWhatTheRingDrops(t *testing.T) {
 	}
 	want := wire(t, logged)
 	for _, lim := range []int{7, 30, 200} {
-		got, oldest := walk(t, logged, func(b uint64) Page { return l.PageKept(j, b, lim, Open{}) }, lim)
+		got, oldest := walk(t, logged, func(b uint64) Page { return l.PageKept(j, PageAsk{Before: b, Limit: lim}, Open{}) }, lim)
 		if g := wire(t, got); strings.Join(g, "\n") != strings.Join(want, "\n") {
 			t.Fatalf("limit %d, live: %d events paged, %d logged", lim, len(g), len(want))
 		}
@@ -127,13 +127,13 @@ func TestJournalKeepsWhatTheRingDrops(t *testing.T) {
 		}
 	}
 	// a reader the kept log is not for gets the ring, truncated as before
-	if p := l.Page(0, 1000, Open{}); p.HasOlder || !p.Truncated || p.TruncatedBy != CutRing {
+	if p := l.Page(PageAsk{Limit: 1000}, Open{}); p.HasOlder || !p.Truncated || p.TruncatedBy != CutRing {
 		t.Fatalf("the ring alone: %+v", p)
 	}
 	j.Close()
 	for _, lim := range []int{7, 200} {
 		got, _ := walk(t, logged, func(b uint64) Page {
-			p, ok := KeptPage(dir, b, lim)
+			p, ok := KeptPage(dir, PageAsk{Before: b, Limit: lim})
 			if !ok {
 				t.Fatal("no kept log")
 			}
@@ -143,10 +143,10 @@ func TestJournalKeepsWhatTheRingDrops(t *testing.T) {
 			t.Fatalf("limit %d, ended: %d events paged, %d logged", lim, len(g), len(want))
 		}
 	}
-	if p, _ := KeptPage(dir, 0, 10); p.Last != logged[len(logged)-1].Seq || p.Next != p.Last {
+	if p, _ := KeptPage(dir, PageAsk{Limit: 10}); p.Last != logged[len(logged)-1].Seq || p.Next != p.Last {
 		t.Fatalf("the ended tail page: next %d last %d", p.Next, p.Last)
 	}
-	if _, ok := KeptPage(filepath.Join(t.TempDir(), "none"), 0, 10); ok {
+	if _, ok := KeptPage(filepath.Join(t.TempDir(), "none"), PageAsk{Limit: 10}); ok {
 		t.Fatal("a page of no kept log")
 	}
 }
@@ -169,7 +169,7 @@ func TestJournalCapAndLateStart(t *testing.T) {
 	j.Close()
 	p := Page{HasOlder: true}
 	for before := uint64(0); p.HasOlder; before = p.NextBefore {
-		if p, _ = KeptPage(dir, before, 50); !p.HasOlder && (!p.Truncated || p.TruncatedBy != CutCap || p.Events[0].Seq == 1) {
+		if p, _ = KeptPage(dir, PageAsk{Before: before, Limit: 50}); !p.HasOlder && (!p.Truncated || p.TruncatedBy != CutCap || p.Events[0].Seq == 1) {
 			t.Fatalf("the oldest page past the cap: %+v", p)
 		}
 	}
@@ -184,7 +184,7 @@ func TestJournalCapAndLateStart(t *testing.T) {
 	}
 	late.Append(ev(EvStatus, map[string]any{"status": "idle"}))
 	j2.Close()
-	if p, _ := KeptPage(dir2, 0, 1000); p.HasOlder || !p.Truncated || p.TruncatedBy != CutRing {
+	if p, _ := KeptPage(dir2, PageAsk{Limit: 1000}); p.HasOlder || !p.Truncated || p.TruncatedBy != CutRing {
 		t.Fatalf("a journal begun late: %+v", p)
 	}
 	if _, err := StartJournal(dir2, late, JournalOptions{}); err != ErrJournalExists {
@@ -214,7 +214,7 @@ func TestJournalTornLines(t *testing.T) {
 	}
 	_, _ = f.WriteString("\x00\x00not json\n{\"seq\":9999,\"type\":\"status\",\"da")
 	_ = f.Close()
-	p, _ := KeptPage(dir, 0, 1000)
+	p, _ := KeptPage(dir, PageAsk{Limit: 1000})
 	if g, w := wire(t, p.Events), wire(t, logged); strings.Join(g, "\n") != strings.Join(w, "\n") || p.Last != logged[len(logged)-1].Seq {
 		t.Fatalf("a torn tail: %d events, last %d", len(p.Events), p.Last)
 	}
@@ -263,7 +263,7 @@ func TestJournalBackPressure(t *testing.T) {
 	var got []Event
 	p := Page{HasOlder: true}
 	for before := uint64(0); p.HasOlder; before = p.NextBefore {
-		p = l.PageKept(j, before, 30, Open{})
+		p = l.PageKept(j, PageAsk{Before: before, Limit: 30}, Open{})
 		got = append(append([]Event{}, p.Events...), got...)
 	}
 	var gaps []string
@@ -330,7 +330,7 @@ func TestJournalDiskRefused(t *testing.T) {
 	if ring, _ := l.Since(0); len(ring) != 10 {
 		t.Fatalf("a stopped journal still holds the ring: %d events", len(ring))
 	}
-	if p := l.PageKept(j, 0, 1000, Open{}); !p.Truncated || p.TruncatedBy != CutDisk {
+	if p := l.PageKept(j, PageAsk{Limit: 1000}, Open{}); !p.Truncated || p.TruncatedBy != CutDisk {
 		t.Fatalf("the disk refused: %+v", p)
 	}
 	j.Close()
@@ -396,7 +396,7 @@ func TestJournalConcurrentReads(t *testing.T) {
 				began := step.Load()
 				before := uint64(0)
 				for k := 0; k < 8; k++ { // the ring and the journal's newest segments: where the writer is
-					p := l.PageKept(j, before, 25, Open{})
+					p := l.PageKept(j, PageAsk{Before: before, Limit: 25}, Open{})
 					if !pageOK(p, before) {
 						bad.Store(true)
 						signal()
@@ -452,7 +452,7 @@ func TestJournalReadsAtEveryStep(t *testing.T) {
 	// walkTo walks the live session's pages and wants the first n events logged
 	walkTo := func(what string, lim, n int) {
 		t.Helper()
-		got, _ := walk(t, logged, func(b uint64) Page { return l.PageKept(j, b, lim, Open{}) }, lim)
+		got, _ := walk(t, logged, func(b uint64) Page { return l.PageKept(j, PageAsk{Before: b, Limit: lim}, Open{}) }, lim)
 		if g, w := wire(t, got), wire(t, logged[:n]); strings.Join(g, "\n") != strings.Join(w, "\n") {
 			t.Fatalf("%s, limit %d: %d events paged, %d appended", what, lim, len(g), len(w))
 		}

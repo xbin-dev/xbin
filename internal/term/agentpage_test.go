@@ -214,17 +214,17 @@ func TestSnapperSilentSnapshotsHoldNoCut(t *testing.T) {
 	o := s.Open()
 	if len(o.Tools) != 1 || !o.Tools["long50"] || !o.Turns[1] {
 		t.Fatalf("open: only the snapshots that may report (the shell call's, the turn's), not %d calls; the tail page of 30 is %d events",
-			len(o.Tools), len(agent.PageOf(evs, nil, 0, 30, o).Events))
+			len(o.Tools), len(agent.PageOf(evs, nil, agent.PageAsk{Limit: 30}, o).Events))
 	}
 	// the shell call's snapshot is still to come: the page holds its card
-	p := agent.PageOf(evs, nil, 0, 30, o)
+	p := agent.PageOf(evs, nil, agent.PageAsk{Limit: 30}, o)
 	if len(p.Events) == 0 || p.Events[0].Seq > shell || p.Events[0].Seq < unit[48] {
 		t.Fatalf("tail page with the shell call's snapshot queued: %d events from seq %d; want from its call (seq %d) or just before",
 			len(p.Events), p.Events[0].Seq, shell)
 	}
 	// that one reported (the worker reached it), the edit calls' still queued: the page is its limit
 	s.settle("tool:long50")
-	p = agent.PageOf(evs, nil, 0, 30, s.Open())
+	p = agent.PageOf(evs, nil, agent.PageAsk{Limit: 30}, s.Open())
 	if n := len(p.Events); n == 0 || n > 30 || !p.HasOlder || p.NextBefore != p.Events[0].Seq {
 		t.Fatalf("tail page of 30 with %d silent snapshots queued: %d events from seq %d (of %d)", s.queued(), n, p.Events[0].Seq, len(evs))
 	}

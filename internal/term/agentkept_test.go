@@ -115,7 +115,9 @@ func TestAgentKeptLog(t *testing.T) {
 	if filepath.Dir(m.keptDir(s)) != m.historyDir("carol", "apps/x") {
 		t.Fatalf("the kept log is at %s, not beside the history entry", m.keptDir(s))
 	}
-	got, oldest := pagesOf(t, func(b uint64) (agent.Page, error) { return m.AgentPageFor(keptCarol, id, b, 25) })
+	got, oldest := pagesOf(t, func(b uint64) (agent.Page, error) {
+		return m.AgentPageFor(keptCarol, id, agent.PageAsk{Before: b, Limit: 25})
+	})
 	// the session goes on logging after the idle the test stopped at (the
 	// fake agent's command list follows its turn): what was logged is the
 	// pages' start, byte for byte, and only later events follow it
@@ -134,7 +136,9 @@ func TestAgentKeptLog(t *testing.T) {
 
 	// the readers history refuses: the ring, its oldest page "reader"
 	admin := auth.Principal{UserID: "admin", Via: "session", User: &users.User{ID: "admin", Role: "admin"}}
-	_, p := pagesOf(t, func(b uint64) (agent.Page, error) { return m.AgentPageFor(admin, id, b, 25) })
+	_, p := pagesOf(t, func(b uint64) (agent.Page, error) {
+		return m.AgentPageFor(admin, id, agent.PageAsk{Before: b, Limit: 25})
+	})
 	if !p.Truncated || p.TruncatedBy != agent.CutReader || p.Events[0].Seq == 1 {
 		t.Fatalf("an admin: %+v", p)
 	}
@@ -170,7 +174,7 @@ func TestAgentKeptLog(t *testing.T) {
 	<-s.agent.gone
 	h := OwnHistory("carol")
 	got, oldest = pagesOf(t, func(b uint64) (agent.Page, error) {
-		_, p, err := m.HistoryPage(h, id, b, 40)
+		_, p, err := m.HistoryPage(h, id, agent.PageAsk{Before: b, Limit: 40})
 		return p, err
 	})
 	if n := len(got); n < len(logged) || oldest.Truncated {
@@ -209,7 +213,10 @@ func TestAgentKeptCompatAndSweep(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := OwnHistory("carol")
-	got, p := pagesOf(t, func(b uint64) (agent.Page, error) { _, p, err := m.HistoryPage(h, "old1", b, 7); return p, err })
+	got, p := pagesOf(t, func(b uint64) (agent.Page, error) {
+		_, p, err := m.HistoryPage(h, "old1", agent.PageAsk{Before: b, Limit: 7})
+		return p, err
+	})
 	sameEvents(t, "an old entry", got, evs)
 	if !p.Truncated || p.TruncatedBy != agent.CutRing {
 		t.Fatalf("an old entry's oldest page: %+v", p)
@@ -286,7 +293,7 @@ func TestAgentKeptResume(t *testing.T) {
 	// xbind stops (an update, a restart): the entry is saved with its kept log complete
 	m.FlushAgents()
 	_, p := pagesOf(t, func(b uint64) (agent.Page, error) {
-		_, p, err := m.HistoryPage(OwnHistory("carol"), first, b, 15)
+		_, p, err := m.HistoryPage(OwnHistory("carol"), first, agent.PageAsk{Before: b, Limit: 15})
 		return p, err
 	})
 	if p.Truncated || p.Events[0].Seq != 1 {
@@ -308,7 +315,9 @@ func TestAgentKeptResume(t *testing.T) {
 	<-ready
 	j, _ := ss.agent.keptOf()
 	j.Sync()
-	_, p = pagesOf(t, func(b uint64) (agent.Page, error) { return m.AgentPageFor(keptCarol, second, b, 15) })
+	_, p = pagesOf(t, func(b uint64) (agent.Page, error) {
+		return m.AgentPageFor(keptCarol, second, agent.PageAsk{Before: b, Limit: 15})
+	})
 	if p.Truncated || p.Events[0].Seq != 1 {
 		t.Fatalf("the resumed session's oldest page: %+v", p)
 	}

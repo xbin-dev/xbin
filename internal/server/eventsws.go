@@ -2,10 +2,13 @@ package server
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
 	"time"
 
 	"github.com/gorilla/websocket"
 
+	"github.com/xbin-dev/xbin/internal/agent"
 	"github.com/xbin-dev/xbin/internal/events"
 )
 
@@ -14,14 +17,55 @@ var eventsUpgrader = websocket.Upgrader{
 	CheckOrigin: func(*http.Request) bool { return true }, // auth middleware ran
 }
 
+// eventsAsk is what a subscriber asked to be spared (docs/protocol/events.md
+// §Fewer and lighter events): whole types of events, a session's pictures.
+type eventsAsk struct {
+	skip map[string]bool
+	refs bool
+}
+
+func parseEventsAsk(q url.Values) eventsAsk {
+	a := eventsAsk{refs: agent.AsksRefs(q)}
+	for _, list := range q["skip"] {
+		for t := range strings.SplitSeq(list, ",") {
+			if t = strings.TrimSpace(t); t != "" {
+				if a.skip == nil {
+					a.skip = map[string]bool{}
+				}
+				a.skip[t] = true
+			}
+		}
+	}
+	return a
+}
+
+// filter is f less what the subscriber skips.
+func (a eventsAsk) filter(f events.Filter) events.Filter {
+	if a.skip == nil {
+		return f
+	}
+	return func(e events.Event) bool { return !a.skip[e.Type] && (f == nil || f(e)) }
+}
+
+// send writes e to the subscriber.
+func (a eventsAsk) send(conn *websocket.Conn, e events.Event) error {
+	if a.refs && e.Light != nil {
+		if b := e.Light.Frame(); b != nil {
+			return conn.WriteMessage(websocket.TextMessage, b)
+		}
+	}
+	return conn.WriteJSON(e)
+}
+
 // serveEventsWS streams hub events (JSON text frames) to one subscriber.
 // Client → server frames are ignored except pings keeping the socket alive.
 func serveEventsWS(w http.ResponseWriter, r *http.Request, hub *events.Hub, filter events.Filter) {
+	ask := parseEventsAsk(r.URL.Query())
 	conn, err := eventsUpgrader.Upgrade(w, r, nil)
 	if err != nil {
 		return
 	}
-	ch, cancel := hub.Subscribe(filter)
+	ch, cancel := hub.Subscribe(ask.filter(filter))
 	defer cancel()
 
 	done := make(chan struct{})
@@ -44,7 +88,7 @@ func serveEventsWS(w http.ResponseWriter, r *http.Request, hub *events.Hub, filt
 				return // evicted as slow client
 			}
 			conn.SetWriteDeadline(time.Now().Add(10 * time.Second))
-			if err := conn.WriteJSON(e); err != nil {
+			if err := ask.send(conn, e); err != nil {
 				return
 			}
 		case <-ping.C:

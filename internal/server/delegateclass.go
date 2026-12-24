@@ -274,10 +274,12 @@ var delegateClasses = map[string]delegateRow{
 	"GET /term/sessions":             dRead(),
 	"GET /term/sessions/{id}":        dRead().on(bySession),
 	"GET /term/sessions/{id}/events": dRead().on(bySession),
+	"GET /term/sessions/{id}/image":  dRead().on(bySession), // a picture of one of those events
 	"GET /term/sessions/{id}/log":    dRead().on(bySession).logged(),
 	"GET /term/sessions/{id}/diff":   dRead().on(bySession).logged(), // code: where the person may read the tile's
 	"GET /agent/history":             dRead(),
 	"GET /agent/history/{id}/events": dRead().on(byHistory),
+	"GET /agent/history/{id}/image":  dRead().on(byHistory),
 	// a session's trace (traceapi.go, D354): the person's own
 	"GET /term/sessions/{id}/trace/{read}":               dNo(noTrace),
 	"GET /term/sessions/{id}/trace/call/{n}":             dNo(noTrace),

@@ -36,18 +36,18 @@ func TestJournalPageAtTheCapsEdge(t *testing.T) {
 		}
 	}
 	for _, before := range []uint64{first, first - 1, 2} {
-		check("a live page before "+itoa(before), l.PageKept(j, before, 50, Open{}))
+		check("a live page before "+itoa(before), l.PageKept(j, PageAsk{Before: before, Limit: 50}, Open{}))
 	}
 	j.Close()
 	for _, before := range []uint64{first, first - 1, 2} {
-		p, ok := KeptPage(dir, before, 50)
+		p, ok := KeptPage(dir, PageAsk{Before: before, Limit: 50})
 		if !ok {
 			t.Fatal("no kept log")
 		}
 		check("a kept page before "+itoa(before), p)
 	}
 	// the page that reaches the first kept event says it too, as before
-	if p, _ := KeptPage(dir, first+1, 50); p.HasOlder || !p.Truncated || p.TruncatedBy != CutCap || len(p.Events) == 0 {
+	if p, _ := KeptPage(dir, PageAsk{Before: first + 1, Limit: 50}); p.HasOlder || !p.Truncated || p.TruncatedBy != CutCap || len(p.Events) == 0 {
 		t.Errorf("the page reaching the first kept event: %+v", p)
 	}
 
@@ -66,7 +66,7 @@ func TestJournalPageAtTheCapsEdge(t *testing.T) {
 	if len(segs2) == 0 || segs2[0].first <= 1 {
 		t.Fatalf("premise: the late journal starts past seq 1 (%+v)", segs2)
 	}
-	if p, _ := KeptPage(dir2, segs2[0].first, 50); len(p.Events) != 0 || p.HasOlder || !p.Truncated || p.TruncatedBy != CutRing {
+	if p, _ := KeptPage(dir2, PageAsk{Before: segs2[0].first, Limit: 50}); len(p.Events) != 0 || p.HasOlder || !p.Truncated || p.TruncatedBy != CutRing {
 		t.Errorf("a page before a late journal's first event: %d events, hasOlder %v, truncated %v by %q", len(p.Events), p.HasOlder, p.Truncated, p.TruncatedBy)
 	}
 }
