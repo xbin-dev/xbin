@@ -55,6 +55,19 @@
 //   - pageMode is patient: asked again, at most 4 s apart, until an answer
 //     decides — a 404 or a 200 — never "normal" because it was slow; the
 //     loading state says what each try that didn't decide met.
+//   - each try is POST /ws/boot (D415): the mode with everything ws/page.js
+//     opens with, in one answer, which its store takes over
+//     (globalThis.wsBooted) — a round trip where there were four. A backend
+//     without the route is asked GET /ws/state, as before;
+//   - meanwhile the page's own modules are fetched, all at once
+//     (ws/modules.js), not each when the one that imports it has come.
+//
+// Framed but not on screen. xbin's shell frames this page before its person
+// opens the dock (shell-agent.js), and a frame in a closed dock has no size.
+// Until it gets one (onScreen) everything above is done but the asking: the
+// loading state drawn, the modules there, nothing asked of the backend and
+// no stream open, so a person who never opens their agent costs no backend.
+// Opened, the page is one answer away.
 // At any other path none of this happens: nothing is hidden, nothing more
 // is loaded, and the shell is the page as before.
 export const NEEDS = Object.freeze({ kit: 4, ws: 7, xbind: 'v0.3.80' });
@@ -73,7 +86,30 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 
 // pageMode(fetch, self): 'workspace' | 'normal' — model/mode.js, which the native view (native.js) asks the same way.
 export { pageMode } from './model/mode.js';
-import { pageMode, SEALED } from './model/mode.js';
+import { pageMode, askBoot, SEALED } from './model/mode.js';
+
+/** onScreen(win): resolves once this document has a size — at once in a window or an open dock. */
+export function onScreen(win = globalThis.window) {
+  const sized = () => win.innerWidth > 0 && win.innerHeight > 0;
+  if (sized()) return Promise.resolve();
+  return new Promise((resolve) => {
+    let ro = null;
+    const look = () => { if (!sized()) return; win.removeEventListener('resize', look); if (ro) ro.disconnect(); resolve(); };
+    win.addEventListener('resize', look);
+    if (win.ResizeObserver) { ro = new win.ResizeObserver(look); ro.observe(win.document.documentElement); }
+  });
+}
+
+/** fetchAhead(doc, urls): the modules at urls (relative: this document's), fetched and parsed, not run — after what is asked for meanwhile. */
+export function fetchAhead(doc, urls) {
+  for (const href of urls) {
+    const l = doc.createElement('link');
+    l.rel = 'modulepreload';
+    l.fetchPriority = 'low';
+    l.href = href;
+    doc.head.append(l);
+  }
+}
 
 /**
  * sealedSelf(doc): this page's component path when it is a sealed
@@ -131,6 +167,11 @@ async function boot() {
   const drawing = sealed
     ? import('./ws/loading.js').then((m) => m.show(document)).catch((e) => { console.warn('[agent] the loading state did not draw', e); return null; })
     : null;
+  // the page's modules, and — once the frame is on screen — its first answer, beside each other and the kit's revision
+  if (sealed) import('./ws/modules.js').then((m) => fetchAhead(document, m.MODULES)).catch(() => { /* they come as they are imported */ });
+  const ask = async (u) => { drawing.then((l) => l && l.asking()); return askBoot(sealed, u); };
+  const wait = async (ms) => { const l = await drawing; return l ? l.wait(ms) : new Promise((r) => { setTimeout(r, ms); }); };
+  const mode = sealed && onScreen().then(() => pageMode(ask, sealed, wait, { patient: true, onWait: (w) => { drawing.then((l) => l && l.waiting(w)); } }));
   const kit = await kitRevision();
   const loading = await drawing;
   const notThis = () => { if (loading) loading.remove(true); if (sealed) normalShell(document); };
@@ -142,8 +183,7 @@ async function boot() {
   }
   // a workspace agent's page (ws/page.js), or the normal one; their own failure is said the way a failing
   // <script type="module"> says it (and, on the loading state, in its words)
-  const ask = (u) => { if (loading) loading.asking(); return globalThis.xbin.fetch(u); };
-  const ws = sealed && (await pageMode(ask, sealed, loading ? (ms) => loading.wait(ms) : undefined, { patient: true, onWait: loading ? (w) => loading.waiting(w) : null })) === 'workspace';
+  const ws = sealed && (await mode) === 'workspace';
   if (ws && kit < NEEDS.ws) {
     console.warn(`[agent] the workspace agent's page needs chat kit revision ${NEEDS.ws}; this xbind serves ${kit}`);
     notThis();

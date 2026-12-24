@@ -4688,7 +4688,8 @@ orgs, reason, offer: {newSession: {model}}}`.
 
 | Route | |
 |---|---|
-| `GET /ws/state` | `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?, workflows?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
+| `POST /ws/boot` | everything the page opens with, in one answer (D415): `{session, state?, sessions?, prefs?, view?, cards?, empty?}` — `session` the conversation to show (the one last shown, else Main, which a person's first call makes), `state`, `sessions` and `prefs` the answers of the routes of those names, `view`, `cards` and `empty` those of `GET /runs/{session}/view?limit=50&compacted=1`, `/ws/sessions/{session}/cards` and `/ws/empty?session=` (`empty` only where nothing was said yet). Each part is that route's own, gates included; one that was refused is left out, and is asked for by itself. It waits for no model list: `state.models` is there only when it is known already. No body, `{}` |
+| `GET /ws/state` | `?models=known`: `models` only when they are known without asking the connector, which asks each provider. `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?, workflows?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
 | `GET /ws/sessions` | `{sessions: [{id, name, main, model, scope, handle, connection, summary, tainted, web, reach, status, waiting?, ask?, held?, archivedAt, agents, requests}]}`, Main first. `web`: the conversation has read the web; `reach`: `{web, search, mcp}`, each `{state: on \| asks \| off, why?, code?, orgs?}` — xbind's answer for the session's handle (§The web, below). `connection.model` is the session's model as xbind names it: `{upstream, model, private}`. `ask` is the question it waits on, in fields (below). `tainted` is the conversation's own record of the orgs whose data it holds. `held` — `{code, model, orgs, reason, atMs, offer: {model?, newSession: {model}}}` — says the session can't go on on its model; `offer.model` is the model it was on, where its model is a name (the agent role's) that now resolves to another. `id` is the conversation: its transcript is `GET /runs/{id}/view` and `/stream` |
 | `POST /ws/sessions` | `{main: true}`, or `{name?, scope?, model?, from?}` (`from`: copy that session's scope and model; no name: named from its first request) → `{session}` |
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
@@ -5430,9 +5431,17 @@ only what the writing session holds.
 
 **The page** (`ws/`; D235). In workspace mode the tile's page is another
 one: `boot.js` — on a sealed component's path (`xbin/<name>`) only, once the
-kit is there — asks `GET /ws/state` and, when it answers `mode:
-"workspace"`, loads `ws/page.js` in place of `agent.js`; anywhere else
-nothing more is asked and the normal page loads as before. **While it
+kit is there — asks the backend (`POST /ws/boot`, and `GET /ws/state` of
+one without it) and, when its state says `mode: "workspace"`, loads
+`ws/page.js` in place of `agent.js`; anywhere else nothing more is asked
+and the normal page loads as before. That answer is all the page needs to
+take text and send (`ws/store.js` boot): which tiles and models are
+connected is asked beside it and drawn when it comes. The page's modules
+are fetched meanwhile, all at once (`ws/modules.js`, written by
+`hack/agent-template-ws-modules.test.mjs --write`). **Framed in a closed
+dock** — xbin's shell makes the dock before its person opens it, D415 — the
+page has no size: it draws its loading state, has its modules fetched and
+asks nothing until it is on screen (`onScreen`). **While it
 starts** (a first start builds and starts the person's backend, and xbind
 holds that request meanwhile — seconds), the page on a sealed path is
 already the workspace agent's: `index.html` hides its normal shell there
@@ -5525,7 +5534,7 @@ A message in is taken only from the framing window, and read strictly (a
 path, a short name). Paused, the composer takes nothing ("Resume to send a
 message"); resuming is the chrome's. `globalThis.wsAgentPage.testApi()` is
 what the browser scripts read (`test/ws-page.mjs`, `ws-scope.mjs`,
-`ws-states.mjs`, `ws-loading.mjs`, against `test/ws-stub.mjs`; its
+`ws-states.mjs`, `ws-loading.mjs`, `ws-boot.mjs`, against `test/ws-stub.mjs`; its
 `loading` is true until the page took over from the loading state, and
 its `sel` — the session in view — is null until then).
 

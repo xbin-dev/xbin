@@ -196,7 +196,7 @@ func (h wsHTTP) Connection(ctx context.Context, sid, whatIf string) (wsConnectio
 // not a delegate route — the catalog and the agent role's default are read
 // as the component (llm_providers.go).
 func (wsHTTP) Models(ctx context.Context) (wsModels, error) {
-	out := wsModels{Default: orStr(preferredModel(ctx, "agent"), wsRoleModel)}
+	out := wsModels{Default: wsHTTP{}.DefaultModel(ctx)}
 	cat := fullCatalog(ctx)
 	if cat == nil {
 		return out, nil
@@ -215,6 +215,11 @@ func (wsHTTP) Models(ctx context.Context) (wsModels, error) {
 		out.Models = append(out.Models, wm)
 	}
 	return out, nil
+}
+
+// DefaultModel is Models' Default alone (wsDefaultModel, ws_boot.go).
+func (wsHTTP) DefaultModel(ctx context.Context) string {
+	return orStr(preferredModel(ctx, "agent"), wsRoleModel)
 }
 
 func (h wsHTTP) State(ctx context.Context) (wsState, error) {

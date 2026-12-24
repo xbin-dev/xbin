@@ -3,6 +3,7 @@
 // beside the conversation itself, which it reads and writes through the
 // template's run routes (the transcript, the stream, a message, stop).
 //
+//	POST   /ws/boot                          everything the page opens with, in one answer (ws_boot.go)
 //	GET    /ws/state                         who, the switches (read-only: pausing is xbind's), the models
 //	GET    /ws/sessions                      the person's sessions, Main first
 //	POST   /ws/sessions                      {main: true} Main, made on first use | {name?, scope?, model?, from?}
@@ -79,6 +80,8 @@ func wsRoutes(mux *http.ServeMux) {
 		wsMay[rt.pattern] = true
 		mux.Handle(rt.pattern, agentRole(guard(rt.need, rt.h)))
 	}
+	wsMay[wsBootPath] = true
+	mux.Handle(wsBootPath, agentRole(guard(needAny, wsBootHandler(mux))))
 	wsMay[wsNotifyPath] = true
 	mux.Handle(wsNotifyPath, agentRuled(nil, http.HandlerFunc(handleWsNotify)))
 }
@@ -160,7 +163,9 @@ func handleWsState(w http.ResponseWriter, r *http.Request) {
 	} else {
 		out["delegationError"] = wsRefusal(err)
 	}
-	if ms, err := wsX.Models(r.Context()); err == nil {
+	if r.URL.Query().Get("models") == "known" && !wsModelsKnown() {
+		// (the page that opens asks for them once it is on screen: ws_boot.go)
+	} else if ms, err := wsX.Models(r.Context()); err == nil {
 		// each with private and where it runs, when the connector's list says;
 		// else, for a model one of their sessions is on, as xbind's connection
 		// view of that session says

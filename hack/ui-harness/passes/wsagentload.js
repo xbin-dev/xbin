@@ -3,7 +3,7 @@
 // ws/page.js takeOver; docs/workspace-agent.md §The agent's page), against
 // the REAL sealed component xbin/wsagent: xbind's own injection, the page's
 // own files, the person's own backend. What it holds back is the page's
-// GET /api/xbin/wsagent/ws/state — a route that waits, the honest
+// POST /api/xbin/wsagent/ws/boot — a route that waits, the honest
 // equivalent of xbind holding the request while it builds and starts the
 // backend — or answers it as a start that failed.
 //
@@ -35,7 +35,8 @@ const { URL, login, shot, checker, log, sleep } = require('../lib');
 const W = require('./wsagentpage');
 
 const AGENT = W.AGENT;
-const STATE = `**/api/${AGENT}/ws/state*`;
+// what the page asks first: POST /ws/boot, whose answer holds its state (D415)
+const STATE = `**/api/${AGENT}/ws/boot`;
 const TEXT = 'plan a crm';
 const LOADING_TA = '#ws-loading textarea';
 const PAGE_TA = '#ws-page bx-chat-composer textarea';
@@ -121,7 +122,7 @@ async function until(fn, label, timeout = 30000, every = 100) {
   }
 }
 
-/** hold(page): GET /ws/state from the agent's frame waits until release(); → {release, held()} */
+/** hold(page): POST /ws/boot from the agent's frame waits until release(); → {release, held()} */
 async function hold(page) {
   let release, n = 0;
   const gate = new Promise((r) => { release = r; });
@@ -170,7 +171,7 @@ async function held(browser, check) {
     const el = await page.waitForSelector(`${W.DOCK} iframe`, { state: 'attached', timeout: 60000 });
     const f = await el.contentFrame();
     const drawn = await until(async () => h.held() > 0 && (await loadingNow(f)), 'the loading state, the request held', 20000);
-    check(!!drawn && drawn.visible, `[held] while GET /ws/state is held, the loading state is on screen (${h.held()} request held)`);
+    check(!!drawn && drawn.visible, `[held] while POST /ws/boot is held, the loading state is on screen (${h.held()} request held)`);
     if (!drawn) {
       const shell = await f.evaluate(() => window.__shell || null).catch(() => null);
       check(!!shell && shell.seen.length === 0, `[held] the normal page's shell was never on screen (${shell ? `seen ${JSON.stringify(shell.seen.slice(0, 3))}` : 'no recorder'})`);

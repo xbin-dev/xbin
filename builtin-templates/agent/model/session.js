@@ -95,7 +95,8 @@ export class Session {
     this.stream(null, '');
   }
 
-  async select(id) {
+  // view: the answer of its GET /runs/{id}/view, when the caller has it already (ws/store.js boot).
+  async select(id, view = null) {
     this.sel = id;
     this.following = true;
     if (id == null) {
@@ -105,7 +106,7 @@ export class Session {
     }
     let v;
     // a read that fails once another select took over (a move followed meanwhile) leaves that one's place alone
-    try { v = await this.fetchView(id); } catch (e) { if (this.sel === id) this.sel = null; throw e; }
+    try { v = await this.fetchView(id, view ? { view } : {}); } catch (e) { if (this.sel === id) this.sel = null; throw e; }
     if (this.sel !== id) return;
     this.stream(id, v.cursor);
     this.changed();
@@ -143,8 +144,9 @@ export class Session {
   // held, older pages included (opening a conversation, "jump to latest");
   // a reset or resync re-reads what is held instead (reread). limit: a page
   // of another size (a coding agent's card reads its child's newest few).
-  async fetchView(id, { paged = !!this.pageSize && id === this.sel, limit = this.pageSize } = {}) {
-    const v = await api(`/runs/${id}/view${paged ? `?limit=${limit || 50}${this.cq()}` : ''}`);
+  // view: that answer, read already.
+  async fetchView(id, { paged = !!this.pageSize && id === this.sel, limit = this.pageSize, view = null } = {}) {
+    const v = view || await api(`/runs/${id}/view${paged ? `?limit=${limit || 50}${this.cq()}` : ''}`);
     v.messages = v.messages || [];
     v.steps = v.steps || [];
     v.links = v.links || [];
