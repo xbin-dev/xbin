@@ -27,7 +27,7 @@ package llm
 // opens, a model call fails; the probe shows whether their MCP client
 // connected at the session's start, or at the first prompt.
 //
-// With TestHarnessReal's XBIN_HARNESS_REAL_BASE, _MODEL and _KEYFILE, the
+// With an endpoint named (realllm_test.go), the
 // connector's upstream is that model, and codex and opencode are asked in
 // words to call xbin_docs: the coordinator's real-model run.
 //
@@ -88,20 +88,10 @@ func TestDoorProbe(t *testing.T) {
 	if netScope == "" {
 		netScope = "none"
 	}
-	base, model, keyFile := os.Getenv("XBIN_HARNESS_REAL_BASE"), os.Getenv("XBIN_HARNESS_REAL_MODEL"), os.Getenv("XBIN_HARNESS_REAL_KEYFILE")
+	u := realUpstream(t, "door", out)
+	base, model, keyFile, key := u.base, u.model, u.keyFile, u.key
 	real := base != ""
-	key := ""
-	if real {
-		if model == "" || keyFile == "" {
-			t.Fatal("XBIN_HARNESS_REAL_MODEL and XBIN_HARNESS_REAL_KEYFILE are needed with XBIN_HARNESS_REAL_BASE")
-		}
-		keyFile, _ = filepath.Abs(keyFile)
-		kb, err := os.ReadFile(keyFile)
-		if err != nil {
-			t.Fatalf("the key file: %v", err)
-		}
-		key = strings.TrimSpace(string(kb))
-	} else {
+	if !real {
 		base, model = doorProbeFake(t, a, addr, filepath.Join(out, "upstream"), os.Getenv("XBIN_DOOR_PROBE_CHAT_ONLY") == "1")+"/v1", "fake-chat"
 	}
 	dir, err := os.MkdirTemp("", "xbindtest-door-probe-*")

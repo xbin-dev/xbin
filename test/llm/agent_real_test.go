@@ -11,7 +11,7 @@ package llm
 // answers (the tree, a workflow's view); kept: the conversation, each
 // script, the tree. Manual, as TestTileAgentReal, whose variables it takes:
 //
-//	XBIN_HARNESS_REAL_BASE, XBIN_HARNESS_REAL_MODEL, XBIN_HARNESS_REAL_KEYFILE
+//	XBIN_HARNESS_REAL_MODEL, …  the model: realllm_test.go
 //	XBIN_AGENT_REAL_OUT    where the transcripts and rows.jsonl go
 //	XBIN_AGENT_REAL_WIRES  a comma list of chat, responses (default both: an
 //	                       upstream without the Responses API is translated
@@ -38,15 +38,8 @@ func TestAgentReal(t *testing.T) {
 	if out == "" {
 		t.Skip("no XBIN_AGENT_REAL_OUT: the real-model run of the agent template is manual")
 	}
-	base, model, keyFile := os.Getenv("XBIN_HARNESS_REAL_BASE"), os.Getenv("XBIN_HARNESS_REAL_MODEL"), os.Getenv("XBIN_HARNESS_REAL_KEYFILE")
-	if base == "" || model == "" || keyFile == "" {
-		t.Fatal("XBIN_HARNESS_REAL_BASE, XBIN_HARNESS_REAL_MODEL and XBIN_HARNESS_REAL_KEYFILE are needed")
-	}
-	keyFile, _ = filepath.Abs(keyFile)
-	kb, err := os.ReadFile(keyFile)
-	if err != nil {
-		t.Fatalf("the key file: %v", err)
-	}
+	u := realUpstream(t, "agent", out).needed(t)
+	base, model, keyFile := u.base, u.model, u.keyFile
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +72,7 @@ func TestAgentReal(t *testing.T) {
 		}
 		return cfg["system"] != nil, fmt.Sprint(r.Status, " ", clip(string(r.Body), 300))
 	})
-	rig := &taRig{t: t, d: d, out: out, key: strings.TrimSpace(string(kb)), model: "real/" + model}
+	rig := &taRig{t: t, d: d, out: out, key: u.key, model: "real/" + model}
 	wires := splitList(os.Getenv("XBIN_AGENT_REAL_WIRES"))
 	if len(wires) == 0 {
 		wires = []string{"chat", "responses"}
