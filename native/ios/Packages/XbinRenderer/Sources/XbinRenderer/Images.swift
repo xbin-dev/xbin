@@ -38,6 +38,9 @@ public final class XbinImages {
         cache.totalCostLimit = 64 << 20 // (an agent's screenshots are megabytes each, D398)
     }
 
+    /// The image at `src` when it is here already.
+    func kept(_ src: String) -> Loaded? { Self.decode(src) ?? cache.object(forKey: src as NSString)?.loaded }
+
     /// The image at `src`, or nil when there is none or it can't be
     /// loaded or decoded.
     public func image(_ src: String) async -> Loaded? {
@@ -98,12 +101,16 @@ enum QuickLookFile {
 /// markup) while `url` is set, and removes the temporary file afterwards.
 struct QuickLookModifier: ViewModifier {
     @Binding var url: URL?
+    /// The files shown since it opened: a better one may take the first's place.
+    @State private var shown: [URL] = []
 
     func body(content: Content) -> some View {
         content
             .quickLookPreview($url)
-            .onChange(of: url) { old, new in
-                if new == nil, let old { QuickLookFile.remove(old) }
+            .onChange(of: url) { _, new in
+                if let new { return shown.append(new) }
+                shown.forEach(QuickLookFile.remove)
+                shown = []
             }
     }
 }
@@ -132,39 +139,26 @@ struct FileThumbnail: View {
         .modifier(QuickLookModifier(url: $preview))
     }
 
-    /// The image at most `maxHeight` tall and 220 points wide, keeping its
-    /// aspect ratio (a panorama is cropped to 2:1); a grey box before.
-    @ViewBuilder
+    /// The box is the same before the image is there and after
+    /// (``PictureBox/thumbnail(w:h:maxHeight:)``): from the size the message
+    /// tells (rev 3), which the image then covers; else a grey one, the image
+    /// whole in it.
     private var thumb: some View {
         let shape = RoundedRectangle.xbinPlate
-        if let loaded {
-            let size = Self.fit(loaded.image.size, maxHeight: maxHeight)
-            Image(uiImage: loaded.image)
-                .resizable()
-                .scaledToFill()
-                .frame(width: size.width, height: size.height)
-                .clipShape(shape)
-                .overlay { shape.strokeBorder(XbinColor.border, lineWidth: 0.5) }
-        } else {
-            shape
-                .fill(XbinColor.fill)
-                .frame(width: maxHeight * 4 / 3, height: maxHeight * 3 / 4)
-                .overlay {
+        let known = file.width > 0 && file.height > 0
+        let size = PictureBox.thumbnail(w: file.width, h: file.height, maxHeight: Double(maxHeight))
+        return Rectangle()
+            .fill(XbinColor.fill)
+            .frame(width: size.width, height: size.height)
+            .overlay {
+                if let loaded {
+                    if known { Image(uiImage: loaded.image).resizable().scaledToFill() } else { Image(uiImage: loaded.image).resizable().scaledToFit() }
+                } else {
                     Image(systemName: XbinIcons.UI.image).foregroundStyle(XbinColor.muted)
                 }
-        }
-    }
-
-    static func fit(_ size: CGSize, maxHeight: CGFloat) -> CGSize {
-        guard size.width > 0, size.height > 0 else { return CGSize(width: maxHeight, height: maxHeight) }
-        let maxWidth: CGFloat = 220
-        var h = min(maxHeight, size.height)
-        var w = h * size.width / size.height
-        if w > maxWidth {
-            w = maxWidth
-            h = max(w / 2, min(h, w * size.height / size.width))
-        }
-        return CGSize(width: max(44, w), height: max(44, h))
+            }
+            .clipShape(shape)
+            .overlay { if loaded != nil { shape.strokeBorder(XbinColor.border, lineWidth: 0.5) } }
     }
 }
 

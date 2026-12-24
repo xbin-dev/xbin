@@ -88,7 +88,7 @@ struct NoKeys: DeviceKeyStore {
         events.setWanted(true)
         await until("a socket") { sockets.opened.count == 1 }
         let s = sockets.opened[0]
-        #expect(s.url.absoluteString == "wss://ws.example.com/ws/events")
+        #expect(s.url.absoluteString == "wss://ws.example.com/ws/events?skip=session&images=ref")
         #expect(s.bearer == "tok-1")
         s.signal(.opened)
         #expect(events.isConnected)
@@ -286,9 +286,10 @@ struct NoKeys: DeviceKeyStore {
         #expect(switches == 2 && others == 0)
     }
 
-    /// `session` frames reach the open screen's feed; a reconnect makes it
-    /// catch up. Frames are XbinAgent's captured `ask` session wrapped as
-    /// the hub sends them.
+    /// The socket asks for no `session` frames (D416); an older xbind's reach
+    /// the open screen's feed all the same, and a reconnect makes it catch
+    /// up. Frames are XbinAgent's captured `ask` session wrapped as the hub
+    /// sends them.
     @Test func sessionFramesReachTheFeed() async throws {
         let (events, sockets, _, _) = await makeEvents()
         let fixture = try XbinAgent.JSONValue.parse(Data(contentsOf: repo.appendingPathComponent(
@@ -326,10 +327,10 @@ struct NoKeys: DeviceKeyStore {
         await until("socket 2") { sockets.opened.count == 2 }
         sockets.opened[1].signal(.opened)
         for _ in 0..<500 {
-            if await agent.catchUps.contains("since=4") { break }
+            if await agent.catchUps.contains("since=4&images=ref") { break }
             try? await Task.sleep(nanoseconds: 2_000_000)
         }
-        #expect(await agent.catchUps.contains("since=4"))
+        #expect(await agent.catchUps.contains("since=4&images=ref"))
         delivery.cancel()
         events.setWanted(false)
     }

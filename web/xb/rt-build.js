@@ -32,8 +32,10 @@ const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
 const describe = (v) => (v === null ? 'null' : Array.isArray(v) ? 'an array' : typeof v === 'object' ? 'an object' : `${typeof v} ${JSON.stringify(v)}`);
 
-// checkValue(v, schema, warn) → {v} (possibly coerced) | {bad: reason}
-export function checkValue(v, schema, warn = () => {}) {
+// checkValue(v, schema, warn, rev) → {v} (possibly coerced) | {bad: reason}.
+// `rev`: the app's revision of the primitive; a soft field of a shape that is
+// newer is left out of the value, as a soft prop is of the node (tree.md §8).
+export function checkValue(v, schema, warn = () => {}, rev = Infinity) {
   const types = [].concat(schema.type);
   const scalar = (s) => {
     if (schema.enum && !schema.enum.includes(s)) return { bad: `${JSON.stringify(s)} is not one of ${schema.enum.join(', ')}` };
@@ -57,7 +59,7 @@ export function checkValue(v, schema, warn = () => {}) {
           if (!schema.of) return { v: cloneJSON(v) };
           const out = [];
           for (let i = 0; i < v.length; i++) {
-            const r = checkValue(v[i], schema.of, warn);
+            const r = checkValue(v[i], schema.of, warn, rev);
             if (r.bad) return { bad: `[${i}]: ${r.bad}` };
             out.push(r.v);
           }
@@ -71,7 +73,8 @@ export function checkValue(v, schema, warn = () => {}) {
           for (const f of Object.keys(v)) {
             if (v[f] === undefined || v[f] === null) continue;
             if (!own(schema.shape, f)) { warn(`unknown field ${f}`); const c = cloneJSON(v[f]); if (c !== undefined) out[f] = c; continue; }
-            const r = checkValue(v[f], schema.shape[f], warn);
+            if (schema.shape[f].soft && schema.shape[f].since > rev) continue; // the app does without it
+            const r = checkValue(v[f], schema.shape[f], warn, rev);
             if (r.bad) return { bad: `.${f}: ${r.bad}` };
             out[f] = r.v;
           }
@@ -199,7 +202,7 @@ class Builder {
       if (!schema) { env.diag('warn', 'unknown-prop', `<${tag}> has no prop ${name} — dropped`, where); return; }
       if (schema.runtime) { env.diag('warn', 'runtime-prop', `<${tag}> ${name} is set by the runtime — dropped`, where); return; }
       const r = checkValue(isStatic ? fromStatic(v, schema) : v, schema,
-        (msg) => env.diag('warn', 'bad-value', `<${tag}> ${name}: ${msg}`, where));
+        (msg) => env.diag('warn', 'bad-value', `<${tag}> ${name}: ${msg}`, where), capsRev ?? Infinity);
       if (r.bad) { env.diag('warn', schema.token ? 'bad-token' : 'bad-type', `<${tag}> ${name}: ${r.bad} — dropped`, where); return; }
       if (schema.since && capsRev != null && schema.since > capsRev) {
         if (schema.soft) { soft[name] = r.v; return; } // the app does without it

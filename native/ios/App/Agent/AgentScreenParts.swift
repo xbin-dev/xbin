@@ -244,3 +244,36 @@ struct QueuedChip: View {
         .accessibilityIdentifier("queued-chip")
     }
 }
+
+/// A conversation before its last words are there (D416): the house's grey
+/// layout (D313) where they will be, at the list's end — a message's lines,
+/// two calls, the closing line. Still, no spinner and no working mark.
+struct AgentFirstWords: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Spacer(minLength: 0)
+            VStack(alignment: .leading, spacing: 8) {
+                line(0.3, 8)
+                line(1, 10)
+                line(0.92, 10)
+                line(0.62, 10)
+            }
+            ForEach(0..<2, id: \.self) { _ in
+                RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1).frame(height: 42)
+                    .overlay(alignment: .leading) { line(0.4, 10).padding(.horizontal, 14) }
+            }
+            line(0.5, 10)
+        }
+        .padding(.horizontal, 16)
+        .padding(.bottom, 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: MediaWords.loading))
+        .accessibilityIdentifier("agent-first-words")
+    }
+
+    private func line(_ share: CGFloat, _ height: CGFloat) -> some View {
+        GeometryReader { g in Rectangle().fill(XbinColor.fill).frame(width: g.size.width * share) }.frame(height: height)
+    }
+}

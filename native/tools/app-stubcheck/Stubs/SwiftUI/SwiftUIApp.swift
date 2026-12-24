@@ -157,9 +157,7 @@ public struct Path: Shape {
 extension Shape {
     public func fill<S: ShapeStyle>(_ content: S, style: FillStyle) -> some View { _V(self) }
 }
-public enum ContentMode: Sendable { case fit, fill }
 extension View {
-    public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> some View { _V(self) }
     // A window's appearance (Shell/RootView.swift, D185).
     public func preferredColorScheme(_ colorScheme: ColorScheme?) -> some View { _V(self) }
 }

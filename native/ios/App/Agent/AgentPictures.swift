@@ -12,14 +12,24 @@ import ImageIO
 // thread, two at a time, and only what a transcript's or a gallery's small
 // boxes show is kept, in a cache of 32 MB. A large box lets its pixels go
 // when it leaves the screen.
+//
+// Where the bytes are not here (D416), a box asks XbinAgent's PictureLoader
+// for a copy as wide as it draws the picture, when it comes near the view (a
+// lazy list makes it then) and until it leaves it. The box is the caller's,
+// made from the picture's own size; the picture lies in it and never gives it one.
 
-/// Why a picture isn't drawn, in the web's words.
-enum PictureProblem: Error {
-    /// Its bytes went: the store passed its limit.
-    case gone
-    case bad
+extension PictureProblem {
+    /// Why, in words (the web's, where it has them).
+    var words: String {
+        switch self {
+        case .gone: return MediaWords.goneVersion
+        case .bad: return MediaWords.bad
+        case .noCopy: return "" // (the box keeps its plate: opened large it is read)
+        case .unreached: return "The picture did not load"
+        }
+    }
 
-    var words: String { self == .gone ? MediaWords.goneVersion : MediaWords.bad }
+    var glyph: String { self == .noCopy ? "photo" : "exclamationmark.triangle" }
 }
 
 final class PictureDecoder: @unchecked Sendable {
@@ -44,23 +54,23 @@ final class PictureDecoder: @unchecked Sendable {
         return c
     }()
 
-    private static func key(_ i: ToolImage, _ side: Int) -> NSString { "\(i.source.name)@\(side)" as NSString }
+    private static func key(_ b: PictureBytes, _ side: Int) -> NSString { "\(b.name)@\(side)" as NSString }
 
     /// One decoded before at this size, still kept.
-    func kept(_ image: ToolImage, side: Int) -> UIImage? { cache.object(forKey: Self.key(image, side)) }
+    func kept(_ bytes: PictureBytes, side: Int) -> UIImage? { cache.object(forKey: Self.key(bytes, side)) }
 
     /// The picture with its longest side at most `side` pixels (never
     /// enlarged), turned as it says; `keep`: in the cache for the next box.
-    func image(_ image: ToolImage, side: Int, keep: Bool) async throws -> UIImage {
-        if let hit = kept(image, side: side) { return hit }
-        let op = Decode(image.source, side: min(side, Self.largest))
+    func image(_ bytes: PictureBytes, side: Int, keep: Bool) async throws -> UIImage {
+        if let hit = kept(bytes, side: side) { return hit }
+        let op = Decode(bytes, side: min(side, Self.largest))
         let out: UIImage = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { c in
                 op.done = { c.resume(with: $0) }
                 queue.addOperation(op)
             }
         } onCancel: { op.cancel() } // scrolled away before its turn: never decoded
-        if keep, let cg = out.cgImage { cache.setObject(out, forKey: Self.key(image, side), cost: cg.bytesPerRow * cg.height) }
+        if keep, let cg = out.cgImage { cache.setObject(out, forKey: Self.key(bytes, side), cost: cg.bytesPerRow * cg.height) }
         return out
     }
 
@@ -106,47 +116,58 @@ final class PictureDecoder: @unchecked Sendable {
     }
 }
 
-/// A picture in a box: its pixels once decoded, a grey plate before, its
-/// problem's words (a glyph in a small box) when it can't be drawn.
+/// A picture in a box: a grey plate until its pixels are there, its
+/// problem's words (a glyph in a small box) when it can't be drawn. It takes
+/// the box it is given, whatever the picture's shape turns out to be.
 struct PictureView: View {
     let image: ToolImage
-    /// The box's longest side in points.
-    let side: CGFloat
+    let from: PictureLoader
+    /// It covers the box (a thumbnail); else it lies whole in it.
     var fill = false
     /// A row's thumbnail: kept, and its problem is only a glyph.
     var small = false
 
-    @State private var drawn: UIImage?
+    @State private var box = CGSize.zero
+    @State private var drawn: (name: String, image: UIImage)?
     @State private var problem: PictureProblem?
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let px = Int((side * max(1, scale)).rounded(.up))
-        ZStack {
-            if let drawn {
-                if fill { Image(uiImage: drawn).resizable().scaledToFill() } else { Image(uiImage: drawn).resizable().scaledToFit() }
-            } else if let problem {
-                if small {
-                    Image(systemName: "exclamationmark.triangle").font(.caption).foregroundStyle(XbinColor.muted)
+        let need = box.width > 0 && box.height > 0
+            ? PictureLoader.need(image, box: (Double(box.width), Double(box.height)), fill: fill, scale: Double(scale)) : nil
+        let pixels = drawn?.name == image.name ? drawn?.image : need.flatMap { n in // (here already: drawn with its box)
+            from.kept(image, width: n.copy).flatMap { PictureDecoder.shared.kept($0, side: n.side) }
+        }
+        Color.clear
+            .overlay {
+                if let pixels {
+                    if fill { Image(uiImage: pixels).resizable().scaledToFill() } else { Image(uiImage: pixels).resizable().scaledToFit() }
                 } else {
-                    Text(verbatim: problem.words).font(.footnote).foregroundStyle(XbinColor.muted)
-                        .multilineTextAlignment(.center).padding(8)
+                    Rectangle().fill(XbinColor.fill).overlay { if let problem { said(problem) } }
                 }
-            } else {
-                Rectangle().fill(XbinColor.fill)
             }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { box = $0 }
+            .task(id: need.map { "\(image.name)@\($0.copy)@\($0.side)" } ?? "") {
+                guard let need else { return }
+                problem = nil
+                do {
+                    let bytes = try await from.copy(image, width: need.copy)
+                    drawn = (image.name, try await PictureDecoder.shared.image(bytes, side: need.side, keep: true))
+                } catch let p as PictureProblem {
+                    problem = p
+                } catch {}
+            }
+            .onDisappear { if !small { drawn = nil } } // (the cache has it, while there is room)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private func said(_ p: PictureProblem) -> some View {
+        if small || p.words.isEmpty {
+            Image(systemName: p.glyph).font(small ? .caption : .body).foregroundStyle(XbinColor.muted)
+        } else {
+            Text(verbatim: p.words).font(.footnote).foregroundStyle(XbinColor.muted)
+                .multilineTextAlignment(.center).padding(8)
         }
-        .task(id: "\(image.source.name)@\(px)") {
-            if drawn != nil { drawn = nil }
-            problem = nil
-            do {
-                drawn = try await PictureDecoder.shared.image(image, side: px, keep: true)
-            } catch let p as PictureProblem {
-                problem = p
-            } catch {}
-        }
-        .onDisappear { if !small { drawn = nil } } // (the cache has it, while there is room)
-        .accessibilityHidden(true)
     }
 }
 

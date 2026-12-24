@@ -1080,7 +1080,7 @@ primitive; *text → `label`* means the element's text content becomes that
 prop). Every primitive has a revision (1 unless shown); an app lists the
 revisions it renders in `caps`. A **soft** prop (D350's second round —
 `row`'s line limits, moments and tree (`level`, `open`), `stat` `valueTone`, `time` and `button`
-`hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`) is one an older app does without: the
+`hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`, an `image`'s `w`, `h` and `low`, a message file's `w` and `h`) is one an older app does without: the
 runtime leaves it out of that app's tree (§Older apps) instead of falling
 back. The machine-readable vocabulary is
 `/vendor/xb/vocab.js`. A prop of the wrong type, a raw colour or size where a
@@ -1193,7 +1193,7 @@ diagnostic (§Checking it) — the render goes on.
 |---|---|---|---|---|
 | `text` | verbatim text (never parsed as markup) | `text`, `style` *type*, `tone` *tone*, `mono` bool, `selectable` bool, `lines` number | — | text → `text` |
 | `markdown` | markdown; the runtime lexes `source` into `tokens` | `source`, `streaming` bool | `link` {href} | — |
-| `image` | a tile-relative or data: (≤ 256 KiB) image, loaded by the app | `src`, `alt`, `aspect` fit·fill, `height` *height*, `preview` bool | `tap` | — |
+| `image` (rev 2) | a tile-relative or data: (≤ 256 KiB) image, loaded by the app | `src`, `alt`, `aspect` fit·fill, `height` *height*, `preview` bool, `w` number (rev 2+), `h` number (rev 2+), `low` (rev 2+) | `tap` | — |
 | `icon` | a named icon (Icons below) | `name` *icon*, `tone` *tone* | — | — |
 | `badge` | a small square label on its tone's tint | `text`, `tone` *tone*, `pulse` bool | — | text → `text` |
 | `notice` | an inset banner | `tone` *noticeTone*, `title`, `text` | — | — |
@@ -1204,6 +1204,9 @@ diagnostic (§Checking it) — the render goes on.
 
 - `markdown` `source`: lexed by the runtime; the wire carries tokens instead.
 - `markdown` `tokens` is set by the runtime, never by a tile.
+- `image` `w`: the picture's own width in pixels, with `h`: without a `height` its box is of that shape before it loads, as wide as there is room and never wider than `w` points.
+- `image` `h`: the picture's own height in pixels.
+- `image` `low`: a small copy, by `src`'s rules: drawn in the box, enlarged, until `src` is there and takes its place; it stays when `src` can't be loaded.
 - `chart` `kind`: `donut`: the first series' points are its slices, `[label, value]`; `stackedBar`: a bar per x (category), one segment per series.
 - `chart` `kind="area"` needs the app feature `chart.area`.
 - `chart` `kind="donut"` needs the app feature `chart.donut`.
@@ -1391,9 +1394,10 @@ given.)
 - **`message`**: `role` is `user` (a bubble), `assistant` or `system`;
   `markdown` makes `text` markdown (§Markdown); set `streaming` while it
   grows; `time` is ms since the epoch or a string; `files` are
-  `[{name, mime, src}]` — an image with a `src` shows as a thumbnail the
-  app loads like an `image` (tap: a full-screen preview), anything else
-  as a chip with its name; `queued` marks a message not yet sent. An
+  `[{name, mime, src, w, h}]` — an image with a `src` shows as a thumbnail
+  the app loads like an `image` (tap: a full-screen preview), in a box made
+  from its size in pixels, `w` and `h` (§Images), anything else as a chip
+  with its name; `queued` marks a message not yet sent. An
   `actions` child folds behind a ⋯ under the message (and its context
   menu on the web preview), however many buttons it holds — except its
   copy: the first `button` with a `copy` (a message's Copy as Markdown) is
@@ -1470,7 +1474,7 @@ given.)
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
 | `transcript` (rev 3) | a chat transcript (stick to bottom with follow) | `follow` bool, `older` bool, `anchor` (rev 2+), `scrollTo` (rev 2+), `empty` {title, text, lists, suggestionsTitle, suggestions} (rev 3+) | `more`, `scrolled` {atBottom}, `edge` {edge, at} (rev 2+), `suggestion` {id} (rev 3+) | `message`, `thinking`, `toolcard`, `approval`, `question`, `plan`, `diff`, `activity`, `step`, `notice`, `text`, `markdown`, `image`, `progress`, `card` (rev 3+), `request` (rev 3+), `session` (rev 3+) |
-| `message` (rev 2) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `files` [{name, mime, src}], `queued` bool, `muted` bool (rev 2+) | `tap`, `link` {href} | `actions` |
+| `message` (rev 3) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `queued` bool, `files` [{name, mime, src, w, h}], `muted` bool (rev 2+) | `tap`, `link` {href} | `actions` |
 | `thinking` (rev 2) | the model's reasoning, folded to "Thought for Ns" | `text`, `live` bool, `seconds` number, `open` bool, `muted` bool (rev 2+) | `toggle` {open} | — |
 | `toolcard` (rev 2) | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice` |
 | `approval` | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id} | `choose` {id, feedback} | — |
@@ -1967,6 +1971,22 @@ renders natively — web and iOS agree on what a document is:
 - `aspect` `fit`·`fill`, `height` a token; `preview` opens a full-screen
   view on tap (Quick Look on iOS: zoom, share, save), and `@tap` fires as
   well when you listen.
+- **Its box is there before the picture is**, and stays as it was when it
+  comes, so nothing on the screen moves. With a `height` it is that tall and
+  as wide as there is room. Without one, say the picture's own size, `w` and
+  `h` in pixels: the box has its shape, as wide as there is room and never
+  wider than `w` points. Without either it is a plate of 160 points, the
+  picture fitted into it. A message's file takes `w` and `h` too; without
+  them its thumbnail stays the size of its placeholder.
+- **`low`** is a small copy of the picture, by `src`'s rules: it is drawn in
+  the box, enlarged, until `src` is there and takes its place, and the
+  `preview` opens with it. When `src` can't be loaded it stays, and says so.
+  Give a phone small pictures: `src` a copy as wide as the box (at most 512
+  pixels but for a picture opened large), and for one opened large `low` that
+  copy and `src` the picture.
+- `w`, `h` and `low` need `image` rev 2 (`native.supports('image', 2)`), a
+  file's `w` and `h` `message` rev 3. They are soft: an older app does
+  without them.
 
 ## Security rules
 

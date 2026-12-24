@@ -3,30 +3,53 @@ import Foundation
 // AgentSessionFeed keeps one session's transcript current (plans/native.md
 // §13: "applies by seq, refetches on gaps, reconnect and foreground"). It
 // holds a WINDOW of the log (D130, AgentWindow): it opens on the tail page
-// (an xbind that does not page answers the whole replay instead), follows
-// the log from there (`?follow=1`, reconnecting with backoff), takes
-// `/ws/events` `session` frames as they come, and re-reads `?since=`
-// whenever a seq is skipped, a stream drops, or the app returns to the
-// foreground; a resume's `replayed` frame re-reads the tail. Older pages
-// load as the reader nears the top (`loadOlder`), whole pages far from what
-// the reader sees unload (`keep`), and those below come back (`loadNewer`)
-// or the tail is read again (`jumpToLatest`). The live tail grown past a
-// few pages is split where the server cuts its tail page, so its top can go.
+// (an xbind that does not page answers the whole replay instead), a small
+// one, so a phone on a slow link reads the end within a second (D416), and
+// follows the log from there (`?follow=1`, reconnecting with backoff). Older
+// pages load as the reader nears the top (`loadOlder`), whole pages far from
+// what the reader sees unload (`keep`), and those below come back
+// (`loadNewer`) or the tail is read again (`jumpToLatest`). The live tail
+// grown past a few pages is split where the server cuts its tail page, so
+// its top can go.
 //
-// The screen observes `updates()` — published only when the window changed
-// (the follow stream and `/ws/events` deliver every event twice); the
-// actions answer through the client and then catch up at once (the web does
-// the same), so the answer shows even before the live stream carries it.
-// `followStates()` says whether the live stream is open.
+// The follow stream is what a conversation reads, and all it reads: the
+// app's `/ws/events` socket asks for no `session` events (`skip=session`),
+// so each event comes to the phone once, and no other conversation's comes
+// at all. What the socket is still good for is to say that something was
+// missed: it reopened after a gap, or the session's status it tells of is
+// not the one the stream brought (`told`): then, as when the app returns to
+// the foreground, the stream is opened anew from the cursor (`reconnect`).
+// When more was missed than a page weighs (a night's work, a resume's
+// replay), the stream is let go and the tail page read instead (`Flood`).
+// (An xbind that knows no `skip=` sends the frames too: `receive` takes them,
+// and one the stream brought already changes nothing.)
+//
+// The screen observes `updates()` — published only when the window changed;
+// the actions answer through the client and then catch up at once (the web
+// does the same), so the answer shows even before the live stream carries
+// it. `followStates()` says whether the live stream is open.
+//
+// A past session (`past`) is read the same way, a page at a time, with
+// nothing to follow.
 
 public actor AgentSessionFeed {
     public nonisolated let client: AgentClient
     public nonisolated let sessionID: String
-    /// Events per page asked for.
-    public nonisolated let pageLimit: Int
-    /// Events the tail page (the first read, a re-read of the tail) asks for: `pageLimit` but where a test makes the
-    /// first page larger than the older ones — the shape an xbind that lengthens its tail page gives.
-    public nonisolated let tailLimit: Int
+    /// What a page is asked for at most: its events, and their weight.
+    public struct PageSize: Sendable, Hashable {
+        public var events: Int
+        public var bytes: Int
+        public init(events: Int, bytes: Int) { (self.events, self.bytes) = (events, bytes) }
+    }
+
+    /// A past session's log, by its history entry: read-only.
+    public nonisolated let past: Bool
+    /// An older page.
+    public nonisolated let olderPage: PageSize
+    /// The tail page: the first read, a re-read of the tail.
+    public nonisolated let tailPage: PageSize
+    /// The older pages' event limit.
+    public nonisolated var pageLimit: Int { olderPage.events }
     /// What is loaded of the log, and the session's digest.
     public private(set) var window = AgentWindow()
     /// The session is gone server-side (404) or reported exited/error: no
@@ -65,6 +88,11 @@ public actor AgentSessionFeed {
     private var followSubscribers: [Int: AsyncStream<FollowState>.Continuation] = [:]
     private var nextSub = 0
     private var attempt = 0
+    /// The stream's turn now (one opening of it, or the wait before the next), while `run()` runs.
+    private var turn: Task<Next, Never>?
+    private var again = false
+    /// The status the workspace last told of (`told`).
+    private var lastTold: SessionStatus?
     private var loadingOlder = false
     private var loadingNewer = false
     private var splitting = false
@@ -75,13 +103,16 @@ public actor AgentSessionFeed {
     /// `sleep` is injectable for tests (reconnect backoff); `stallAfter` is
     /// how long an attempt to open the stream may go unanswered before it
     /// counts as failing (it keeps waiting).
-    public init(client: AgentClient, sessionID: String, pageLimit: Int = AgentWindow.pageLimit, tailLimit: Int? = nil,
+    public init(client: AgentClient, sessionID: String, past: Bool = false,
+                pageLimit: Int = AgentWindow.pageLimit, pageBytes: Int = AgentWindow.pageBytes,
+                tailLimit: Int = AgentWindow.tailLimit, tailBytes: Int = AgentWindow.tailBytes,
                 stallAfter: Duration = .seconds(10),
                 sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }) {
         self.client = client
         self.sessionID = sessionID
-        self.pageLimit = pageLimit
-        self.tailLimit = tailLimit ?? pageLimit
+        self.past = past
+        olderPage = PageSize(events: pageLimit, bytes: pageBytes)
+        tailPage = PageSize(events: tailLimit, bytes: tailBytes)
         self.stallAfter = stallAfter
         self.sleep = sleep
     }
@@ -145,11 +176,32 @@ public actor AgentSessionFeed {
     }
 
     private func readTailOnce() async throws {
-        let p = try await client.page(sessionID, limit: tailLimit)
+        await start(at: try await page(tailPage))
+    }
+
+    /// Starts over from a tail page. By weight it can end up with nothing
+    /// to read in it — a status, the card before it heavier than a page —
+    /// so the page before it is asked for at once.
+    private func start(at p: EventsPage) async {
         window.open(tail: p)
         lastError = nil
         afterApply(changed: true)
+        for _ in 0..<4 where window.items.isEmpty && window.hasOlder {
+            guard await loadOlder() else { return }
+        }
     }
+
+    private func page(_ size: PageSize, before: UInt64 = 0) async throws -> EventsPage {
+        if past {
+            let t = try await client.historyPage(sessionID, before: before, limit: size.events, bytes: size.bytes)
+            meta = t.meta
+            return t.page
+        }
+        return try await client.page(sessionID, before: before, limit: size.events, bytes: size.bytes)
+    }
+
+    /// A past session's entry, once a page of it was read.
+    public private(set) var meta: HistoryEntry?
 
     /// Re-reads the tail page and starts over from it (a resume's replay,
     /// the jump to latest). A 404 ends the feed.
@@ -169,6 +221,7 @@ public actor AgentSessionFeed {
     /// ends the feed.
     public func catchUp() async {
         guard window.isOpen else { return await openTail() }
+        if past { return }
         let v = window.version, hadError = lastError != nil
         do {
             let since = window.lastSeq
@@ -201,7 +254,8 @@ public actor AgentSessionFeed {
     /// Follows the log until the session ends or the task is cancelled:
     /// the tail page first, then the stream from its cursor; on a drop
     /// re-read and reconnect with backoff (0.5 s doubling to 15 s; reset
-    /// once events flow).
+    /// once events flow, and by ``reconnect()``). A past session: its tail
+    /// page, and that is all.
     ///
     /// It asks from one event before the cursor: the answer then starts with
     /// an event it already has (skipped by seq), so the stream opens at once
@@ -210,53 +264,174 @@ public actor AgentSessionFeed {
     /// waiting for it hung until its request timed out.
     public func run() async {
         var backoff = Duration.milliseconds(500)
-        while !Task.isCancelled, !ended {
-            if case .failing = followState {} else { setFollow(.connecting) }
-            let stream: AsyncThrowingStream<AgentEvent, any Error>
-            do {
-                stream = try await open()
-            } catch let e as AgentAPIError where e.isNotFound {
+        while past, !Task.isCancelled, !ended {
+            if !window.isOpen { await openTail() }
+            if window.isOpen || ended {
                 markEnded()
-                publish()
-                return
-            } catch {
-                if Task.isCancelled { return }
-                // Not opened: the screen says why while it retries.
-                setFollow(.failing((error as? AgentAPIError)?.description ?? error.localizedDescription))
-                try? await sleep(backoff)
-                backoff = min(backoff * 2, .seconds(15))
-                continue
+                return publish()
             }
-            setFollow(.live)
-            do {
-                for try await e in stream {
-                    backoff = .milliseconds(500)
-                    let v = window.version
-                    if case .refetch = window.receiveStream(e) {
-                        await catchUp()
-                    } else {
-                        afterApply(changed: window.version != v)
-                    }
-                }
-                // the server ends the stream when the session goes; a proxy may cut it too
-                await catchUp()
-                if window.state.isEnded { markEnded(); publish() }
-            } catch {
-                // A drop (an idle stream timing out included): reconnect
-                // quietly — the stream was open, and the next one replays
-                // from the cursor.
-                if Task.isCancelled { return }
-            }
-            if ended || Task.isCancelled { return }
+            setFollow(.failing(lastError?.description ?? "no answer from the server"))
             try? await sleep(backoff)
             backoff = min(backoff * 2, .seconds(15))
         }
+        while !Task.isCancelled, !ended {
+            let wait = backoff
+            let t = Task { await self.follow(thenWait: wait) }
+            turn = t
+            let next = await withTaskCancellationHandler { await t.value } onCancel: { t.cancel() }
+            turn = nil
+            if again {
+                again = false
+                backoff = .milliseconds(500)
+                continue
+            }
+            switch next {
+            case .now: backoff = .milliseconds(500)
+            case .flowed: backoff = .seconds(1)
+            case .nothing: backoff = min(backoff * 2, .seconds(15))
+            }
+        }
+    }
+
+    /// How a turn of the stream ended.
+    private enum Next {
+        /// Open it again at once (a page took the place of what it was bringing).
+        case now
+        /// It had brought events, and the wait after it is over.
+        case flowed
+        case nothing
+    }
+
+    /// One turn: the stream opened and read to its end, then the wait before
+    /// the next (`wait`; half a second once events flowed).
+    private func follow(thenWait wait: Duration) async -> Next {
+        if case .failing = followState {} else { setFollow(.connecting) }
+        var flowed = false
+        do {
+            switch try await read(try await open()) {
+            case .overtaken:
+                if await rejoin() { return .now }
+            case .ended(let some):
+                flowed = some
+                if Task.isCancelled { return .nothing }
+                // the server ends the stream when the session goes; a proxy may cut it too
+                await catchUp()
+                if window.state.isEnded, !ended { markEnded(); publish() }
+            case .dropped(let some):
+                // A drop (an idle stream timing out included): reconnect
+                // quietly — the stream was open, and the next one replays
+                // from the cursor.
+                flowed = some
+            }
+        } catch let e as AgentAPIError where e.isNotFound {
+            markEnded()
+            publish()
+        } catch {
+            // Not opened: the screen says why while it retries.
+            if !Task.isCancelled { setFollow(.failing((error as? AgentAPIError)?.description ?? error.localizedDescription)) }
+        }
+        if ended || Task.isCancelled { return .nothing }
+        try? await sleep(flowed ? .milliseconds(500) : wait)
+        return flowed ? .flowed : .nothing
+    }
+
+    private enum Read {
+        case ended(flowed: Bool)
+        case dropped(flowed: Bool)
+        /// It was bringing more than a page weighs: let go.
+        case overtaken
+    }
+
+    private func read(_ stream: AsyncThrowingStream<AgentClient.Followed, any Error>) async throws -> Read {
+        setFollow(.live)
+        var flowed = false
+        var flood = Flood(limit: olderPage.bytes)
+        do {
+            for try await l in stream {
+                if flowed { flood.took(l.bytes) } // (the first is the one asked from: it is here already)
+                flowed = true
+                let v = window.version
+                if case .refetch = window.receiveStream(l.event) {
+                    await catchUp()
+                } else {
+                    afterApply(changed: window.version != v)
+                }
+                if window.paged, window.following, flood.over { return .overtaken }
+            }
+            return .ended(flowed: flowed)
+        } catch {
+            return .dropped(flowed: flowed)
+        }
+    }
+
+    /// Says when a stream brings more than a page weighs, faster than an
+    /// agent works: what it brings then is what was missed.
+    struct Flood {
+        /// Bytes it may bring at once; `perSecond` more each second.
+        let limit: Int
+        var perSecond = 16 << 10
+        private var room: Double
+        private var at: ContinuousClock.Instant
+
+        init(limit: Int, at: ContinuousClock.Instant = .now) {
+            self.limit = limit
+            room = Double(limit)
+            self.at = at
+        }
+
+        /// It brought an event of `bytes`.
+        mutating func took(_ bytes: Int, at now: ContinuousClock.Instant = .now) {
+            let d = (now - at).components
+            let secs = Double(d.seconds) + Double(d.attoseconds) / 1e18
+            room = min(Double(limit), room + secs * Double(perSecond)) - Double(bytes)
+            at = now
+        }
+
+        var over: Bool { limit > 0 && room < 0 }
+    }
+
+    /// The tail page in place of what was missed: the events after the
+    /// cursor when it reaches back to it, else the window starts over from
+    /// it, its older pages read as the reader goes up. False: it could not be read.
+    private func rejoin() async -> Bool {
+        guard let p = try? await page(tailPage) else { return false }
+        if p.isPage, let first = p.events.first?.seq, first > window.lastSeq + 1, window.following {
+            await start(at: p)
+        } else {
+            window.apply(events: p.events, since: window.lastSeq)
+            lastError = nil
+            afterApply(changed: true)
+        }
+        return true
+    }
+
+    /// Opens the stream anew, at once: the app is in front again, or the
+    /// workspace's socket reopened after a gap. A stream the network let go
+    /// of can look open for a minute; the new one starts at the cursor, so
+    /// nothing is lost and nothing comes twice.
+    public func reconnect() async {
+        guard !ended, !past else { return }
+        guard let turn else { return await catchUp() }
+        again = true
+        turn.cancel()
+    }
+
+    /// The workspace says the session's status is `s` (the directory's
+    /// `term` event). When the stream has not brought it two seconds later,
+    /// and nothing else either, it is held up on the way: it is opened anew.
+    public func told(status s: SessionStatus) async {
+        lastTold = s
+        guard !ended, window.isOpen, window.state.status != s else { return }
+        let seen = window.lastSeq
+        try? await sleep(.seconds(2))
+        guard !ended, lastTold == s, window.state.status != s, window.lastSeq == seen else { return }
+        await reconnect()
     }
 
     /// Reads the tail when nothing is loaded yet, then opens the stream from
     /// one event before the cursor. An attempt with no answer after
     /// `stallAfter` counts as failing while it keeps waiting.
-    private func open() async throws -> AsyncThrowingStream<AgentEvent, any Error> {
+    private func open() async throws -> AsyncThrowingStream<AgentClient.Followed, any Error> {
         attempt += 1
         let n = attempt, stallAfter = self.stallAfter
         let watchdog = Task { [weak self] in
@@ -267,7 +442,7 @@ public actor AgentSessionFeed {
         defer { watchdog.cancel() }
         if !window.isOpen { try await readTail() }
         let last = window.lastSeq
-        return try await client.follow(sessionID, since: last > 0 ? last - 1 : 0)
+        return try await client.followed(sessionID, since: last > 0 ? last - 1 : 0)
     }
 
     // MARK: the reader's window
@@ -281,7 +456,7 @@ public actor AgentSessionFeed {
         defer { loadingOlder = false }
         let before = window.firstSeq
         do {
-            let p = try await client.page(sessionID, before: before, limit: pageLimit)
+            let p = try await page(olderPage, before: before)
             let v = window.version
             window.prepend(p, before: before)
             if window.version != v { publish() }
@@ -305,8 +480,8 @@ public actor AgentSessionFeed {
         do {
             let evs: [AgentEvent]
             switch req {
-            case .page(let before, let limit): evs = try await client.page(sessionID, before: before, limit: limit).events
-            case .since(let s): evs = try await client.events(sessionID, since: s).events
+            case .page(let before, let limit): evs = try await page(PageSize(events: limit, bytes: 0), before: before).events
+            case .since(let s): evs = past ? try await page(tailPage).events : try await client.events(sessionID, since: s).events
             }
             let v = window.version
             window.appendNewer(evs, for: req)
@@ -342,14 +517,6 @@ public actor AgentSessionFeed {
         let v = window.version
         window.keep(visible: first, last, margin: margin, canDetach: !window.following)
         if window.version != v { publish() }
-    }
-
-    /// Loads a past session (read-only; nothing to follow).
-    public func load(history: HistoryTranscript) {
-        window = AgentWindow(events: history.events)
-        ended = true
-        setFollow(.ended)
-        publish()
     }
 
     private func markEnded() {
@@ -391,7 +558,7 @@ public actor AgentSessionFeed {
 
     private func splitTail() async {
         defer { splitting = false }
-        guard let p = try? await client.page(sessionID, limit: pageLimit), p.hasOlder == true else { return }
+        guard let p = try? await page(tailPage), p.hasOlder == true else { return }
         let v = window.version
         window.split(at: p.nextBefore, state: p.state)
         if window.version != v { publish() }

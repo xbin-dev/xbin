@@ -1040,7 +1040,7 @@
    }
   },
   "image": {
-   "rev": 1,
+   "rev": 2,
    "group": "content",
    "doc": "a tile-relative or data: (≤ 256 KiB) image, loaded by the app",
    "props": {
@@ -1063,6 +1063,24 @@
     },
     "preview": {
      "type": "bool"
+    },
+    "w": {
+     "type": "number",
+     "doc": "the picture's own width in pixels, with `h`: without a `height` its box is of that shape before it loads, as wide as there is room and never wider than `w` points",
+     "since": 2,
+     "soft": true
+    },
+    "h": {
+     "type": "number",
+     "doc": "the picture's own height in pixels",
+     "since": 2,
+     "soft": true
+    },
+    "low": {
+     "type": "string",
+     "doc": "a small copy, by `src`'s rules: drawn in the box, enlarged, until `src` is there and takes its place; it stays when `src` can't be loaded",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -1981,7 +1999,7 @@
    }
   },
   "message": {
-   "rev": 2,
+   "rev": 3,
    "group": "chat",
    "props": {
     "role": {
@@ -2010,6 +2028,9 @@
       "number"
      ]
     },
+    "queued": {
+     "type": "bool"
+    },
     "files": {
      "type": "array",
      "of": {
@@ -2023,12 +2044,21 @@
        },
        "src": {
         "type": "string"
+       },
+       "w": {
+        "type": "number",
+        "doc": "an image's own width in pixels, with `h`: its thumbnail's box is made from them before it loads",
+        "since": 3,
+        "soft": true
+       },
+       "h": {
+        "type": "number",
+        "doc": "an image's own height in pixels",
+        "since": 3,
+        "soft": true
        }
       }
      }
-    },
-    "queued": {
-     "type": "bool"
     },
     "tokens": {
      "type": "array",

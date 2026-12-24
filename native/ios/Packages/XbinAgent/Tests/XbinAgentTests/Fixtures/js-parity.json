@@ -31620,6 +31620,182 @@
     "s2/2:0",
     "2:0"
    ]
-  }
+  },
+  "refs": [
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/png",
+      "ref": "7.0",
+      "bytes": 1427991,
+      "w": 2880,
+      "h": 1800
+     }
+    },
+    "facts": [
+     {
+      "ref": "7.0",
+      "mime": "image/png",
+      "facts": [
+       "PNG",
+       "2880 × 1800",
+       "1.4 MB"
+      ]
+     }
+    ],
+    "other": 0
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/webp",
+      "ref": "7.1",
+      "bytes": 900,
+      "w": 0,
+      "h": 0
+     }
+    },
+    "facts": [
+     {
+      "ref": "7.1",
+      "mime": "image/webp",
+      "facts": [
+       "WebP",
+       "900 B"
+      ]
+     }
+    ],
+    "other": 0
+   },
+   {
+    "item": {
+     "type": "image",
+     "mimeType": "image/jpeg",
+     "ref": "8.0",
+     "bytes": 20480,
+     "w": 640,
+     "h": 480
+    },
+    "facts": [
+     {
+      "ref": "8.0",
+      "mime": "image/jpeg",
+      "facts": [
+       "JPEG",
+       "640 × 480",
+       "20 KB"
+      ]
+     }
+    ],
+    "other": 0
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/gif",
+      "ref": "9.0",
+      "bytes": -4,
+      "w": 12.9,
+      "h": 7
+     }
+    },
+    "facts": [
+     {
+      "ref": "9.0",
+      "mime": "image/gif",
+      "facts": [
+       "GIF",
+       "12 × 7"
+      ]
+     }
+    ],
+    "other": 0
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/png",
+      "ref": "9.1"
+     }
+    },
+    "facts": [
+     {
+      "ref": "9.1",
+      "mime": "image/png",
+      "facts": [
+       "PNG"
+      ]
+     }
+    ],
+    "other": 0
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "",
+      "other": true
+     }
+    },
+    "facts": [],
+    "other": 1
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/svg+xml",
+      "ref": "9.2",
+      "bytes": 10
+     }
+    },
+    "facts": [],
+    "other": 1
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/png",
+      "ref": ""
+     }
+    },
+    "facts": [],
+    "other": 1
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "image",
+      "mimeType": "image/png"
+     }
+    },
+    "facts": [],
+    "other": 1
+   },
+   {
+    "item": {
+     "type": "content",
+     "content": {
+      "type": "text",
+      "text": "(40960 bytes not sent)"
+     }
+    },
+    "facts": [],
+    "other": 0
+   }
+  ]
  }
 }

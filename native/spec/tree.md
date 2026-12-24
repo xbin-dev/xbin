@@ -344,7 +344,18 @@ calling it with nothing pending is cheap.
   `titleAt`, `titleFormat`, `hour12`), `stat` rev 2 (`valueTone`), `time`
   rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`);
   D414's: `button` rev 5 (`gauge`, `spoken`), `row` rev 4 (`level`, `open`), `meter` rev 2 (`marks`), `field` rev 2 (`tip`, `inline`), `toggle`
-  and `picker` rev 3 and `section` rev 2 (`tip`).
+  and `picker` rev 3 and `section` rev 2 (`tip`);
+  D416's: `image` rev 2 (`w`, `h`, `low`) and `message` rev 3.
+- **Soft fields** (D416): a field of an object prop's shape may carry
+  `since` and `soft: true` as a prop does; for an app below the revision the
+  runtime leaves the field out of the value and sends the rest. The soft
+  fields: `w` and `h` of an entry of `message` `files` (rev 3).
+- **An image's box** (`image`; a `message`'s image files) is made before the
+  image is loaded, from `height`, else from `w` and `h`, else the app's own
+  plate, and the image never changes it. `low` is loaded as `src` is — the
+  same resolution, the same refusals, the same size limits — and drawn in the
+  box, and in the app's own viewer (`preview`), until `src` is there; when
+  `src` fails it stays.
 - `widget` is a **wire** feature, not a vocabulary one (it is not in
   `vocab.json` `features`): the app shows widget trees (§13). Without it the
   runtime never sends one. `widgetSize` (optional, `"small"` | `"wide"`,

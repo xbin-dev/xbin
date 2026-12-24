@@ -79,6 +79,7 @@ extension View {
     public func accessibilityHint(_ hint: Text) -> some View { _V(self) }
     public func hidden() -> some View { _V(self) }
     public func gridCellUnsizedAxes(_ axes: Axis.Set) -> some View { _V(self) }
+    public func aspectRatio(_ aspectRatio: CGFloat? = nil, contentMode: ContentMode) -> some View { _V(self) }
     public func onGeometryChange<T: Equatable>(for type: T.Type, of transform: @escaping (GeometryProxy) -> T,
                                                action: @escaping (T) -> Void) -> some View { _V(self) }
     public func accessibilityAction(_ actionKind: AccessibilityActionKind = .default, _ handler: @escaping () -> Void) -> some View { _V(self) }
@@ -185,3 +186,5 @@ public struct _ToolbarPriority<C>: _ToolbarLeaf {}
 extension ToolbarContent {
     @MainActor public func visibilityPriority(_ priority: ToolbarItemVisibilityPriority) -> some ToolbarContent { _ToolbarPriority<Self>() }
 }
+
+public enum ContentMode: Sendable { case fit, fill }

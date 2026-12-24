@@ -247,7 +247,7 @@ final class WorkspaceModel: Identifiable {
     var agents: AgentClient {
         let t = AgentSessionTransport(auth: auth, transport: transport)
         #if DEBUG
-        return AgentClient(transport: AgentPlay.over(t)) // (-XbinAgentPlay: a session's log from a file)
+        return AgentClient(transport: SlowPictures.over(AgentPlay.over(t))) // (-XbinAgentPlay: a session's log from a file)
         #else
         return AgentClient(transport: t)
         #endif

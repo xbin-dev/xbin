@@ -2211,16 +2211,30 @@ The app's half of docs/protocol/notifications.md and native/spec/push.md
   token of `apps/agent` or `apps/welcome`, `POST /api/xbin/notify`) and read
   as the web reads them.
 
-### The images an agent read (D398)
+### The images an agent read (D398, D416)
 
 docs/protocol/agents.md §Images a call answered with, the app's part:
 
-- **XbinAgent `Pictures.swift`** — a picture never stays in the log. As the
-  transcript folds an event it takes the base64 out (`AgentEvent.lifted`):
-  the bytes go to a file in the process's temporary directory
-  (`PictureStore`: 256 MB at most, the oldest go first; swept at launch), and
-  the items hold a `ToolImage` — type and size read from the bytes, never
-  from `mimeType` — whose file goes with its last reference. **`Media.swift`**
+- **XbinAgent `Pictures.swift`** — a picture never stays in the log. Every
+  read asks `images=ref`, so an event names it: a `ToolImage` is its facts and
+  a `PictureRef`. An older xbind sends the base64: as the transcript folds the
+  event it is taken out (`AgentEvent.lifted`), type and size read from the
+  bytes, never from `mimeType`.
+- **`PictureLoader.swift`** — what is drawn is fetched: a box asks for a copy
+  as wide as it draws the picture (`need`; 512 pixels at most, which is about
+  35 KB of a large screenshot), three at a time, when a lazy list makes it
+  near the view, and gives it up when it leaves. The picture itself is read
+  for the large view alone. A session that ended meanwhile is read from its
+  history. A loader belongs to one conversation's screen
+  (`AgentMediaModel.pictures`) and everything it fetched goes with it.
+- **What lies on the phone**: bytes over 32 KB are files in the process's
+  temporary directory (`PictureStore`: 256 MB at most, the oldest go first,
+  protected while the phone is locked), deleted with their last reference and
+  swept at launch. No URL cache, nothing in `WorkspaceCacheDir`.
+- **Boxes first**: a picture's box is made from the size its event tells, and
+  `PictureView` takes the box it is given: nothing moves when it comes. A size
+  that isn't known is a fixed box that stays.
+- **`Media.swift`**
   — the port of web/chat/media-model.js (the words, `pathOf`, `tileFile`,
   `mediaOf`, `Shelf`), held to it by js-parity.json's `media` section:
   regenerate it when that module changes.
@@ -2231,7 +2245,10 @@ docs/protocol/agents.md §Images a call answered with, the app's part:
   `ZoomPicture` is the zooming scroll view. **`AgentMedia.swift`** — the
   session's images (`AgentMediaModel`: the shelf, Load older, the sub-agents'
   own sessions, the file as it is now), the row's thumbnail (`ToolCardView`'s
-  `trailing`), the card, Recent media, the large view, Go to the call.
+  `trailing`), the card, Recent media, Go to the call. **`AgentLargeMedia.swift`**
+  — the large view: the best copy there is, enlarged, at once; the picture in
+  its place when it came, its progress a line along the top; the copies of the
+  two beside it meanwhile.
 - **The agent template's native view** draws a call's `images` with the
   vocabulary there is (`builtin-templates/agent/native/media.js`).
 - **UI tests**: `XbinAgentMediaTests` over the fake agent's `media` scripts
@@ -2239,6 +2256,29 @@ docs/protocol/agents.md §Images a call answered with, the app's part:
   `-XbinMediaMemory YES` puts the app's `phys_footprint` and its peak in a
   1 pt element (`media-memory`), which test03 reads over thirty 2 MB
   pictures. Shots `media-<light|dark>-NN-*.png`.
+
+### A long conversation on a slow link (D416)
+
+plans/agent-light-loading.md §4, the app's part:
+
+- **`App/Agent/AgentScreenLoad.swift`** — what the agent screen asks for, and
+  in which order: the conversation's last page (60 events or 128 KB) alone,
+  the rest of the screen once it is drawn, together. Put nothing before it.
+- **One live source**: a conversation reads its own follow stream
+  (`AgentSessionFeed`); the app's `/ws/events` asks `skip=session`
+  (`EventsRoute.query`) and only says that something may have been missed.
+- **`XbinAgentSlowLinkTests`** — over the fake agent's `workday 40`
+  (sdk/acp/acptest/workday.go). Debug's `-XbinCopyDelay <ms>` and
+  `-XbinWholeDelay <ms>` (`AgentProbes.swift`) keep a picture's copy, or the
+  picture itself, on its way, so a test compares the screen before and after;
+  `agent-pictures` says what was fetched, `agent-window` ends with the ms from
+  the screen to its last row. No test holds a time.
+- **To measure**: `e2e-xbind.sh start --port P` with `--external-url
+  http://127.0.0.1:Q` in `XBIN_E2E_XBIND_ARGS`, `go run ./hack/demo/latency
+  -listen 127.0.0.1:Q -to 127.0.0.1:P -delay 60ms -kbit 1500`, then
+  `mac-remote.sh e2e --only XbinUITests/XbinAgentSlowLinkTests` with
+  `XBIN_E2E_URL=http://127.0.0.1:Q` and the account of `<dir>/env`. test01
+  writes what it took to `slowlink.txt` beside its pictures.
 
 ### The notification diagnostics (D394)
 

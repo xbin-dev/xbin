@@ -10,7 +10,10 @@ import Foundation
 //   most specific open tile covering it reloads (live reload, §7.7), and the
 //   catalog is read again (`rereadsCatalog`): it is also the event of a tile
 //   switched off or on, deleted or restored;
-// - `session` (the caller's agent sessions, D74/D97) → that session's feed;
+// - `session` (the caller's agent sessions, D74/D97): not asked for — a
+//   conversation on screen reads its own stream, and the others' words and
+//   pictures would only take a phone's line (D416). An xbind that knows no
+//   `skip=` sends them: that session's feed takes them;
 // - `term` → the session directory: `status` carries the session's summary
 //   inline (the Needs-you inbox), `open`/`close`/`rename` mean re-list;
 // - `branding` → re-read the workspace's title and icon;
@@ -278,8 +281,12 @@ public enum ReloadTargets {
 public enum EventsRoute {
     public static let path = "/ws/events"
 
-    /// `ws(s)://host[:port]/ws/events`.
-    public static func url(on origin: ServerOrigin) -> URL? { URL(string: origin.webSocketOrigin + path) }
+    /// The types the app has no use for, and pictures by reference in case
+    /// one of them comes all the same (docs/protocol/events.md).
+    public static let query = "skip=session&images=ref"
+
+    /// `ws(s)://host[:port]/ws/events?…`.
+    public static func url(on origin: ServerOrigin) -> URL? { URL(string: origin.webSocketOrigin + path + "?" + query) }
 }
 
 /// When the events socket connects, reconnects and gives up. A value type

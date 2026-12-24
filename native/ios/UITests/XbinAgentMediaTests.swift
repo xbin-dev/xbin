@@ -281,17 +281,22 @@ final class XbinAgentMediaTests: XCTestCase {
         openMenu(e, "Recent media")
         let filter = id(e, "media-filter"), older = id(e, "media-older")
         XCTAssertTrue(filter.buttons["All 6"].waitForExistence(timeout: 15), "the newest look's")
+        // (one query for both: the button goes with its last page, and one asked after it went fails the test)
+        let ready = e.app.buttons.matching(NSPredicate(format: "identifier == %@ AND enabled == YES", "media-older")).firstMatch
         for _ in 0..<4 where !older.exists || !e.hittableInWindow(older) { e.app.swipeUp() }
         XCTAssertTrue(e.containing("Older events are not loaded.").exists, "said, with Load older")
         e.shot("media-50-older")
-        var pages = 0
-        while older.exists, pages < 30 {
-            if older.isEnabled { older.tap(); pages += 1 }
-            _ = e.until(20) { !older.exists || older.isEnabled }
+        // it has read a few pages by itself, to fill its first view; a press reads on until there are more pictures
+        var presses = 0
+        while presses < 30, e.until(20, { ready.exists || !older.exists }), ready.exists {
             for _ in 0..<4 where older.exists && !e.hittableInWindow(older) { e.app.swipeUp() }
+            guard ready.exists else { break }
+            ready.tap()
+            presses += 1
+            _ = e.until(1) { false }
         }
-        print("xbin-e2e: \(pages) older pages; \(e.windowState)")
-        XCTAssertGreaterThan(pages, 1, "page by page")
+        print("xbin-e2e: \(presses) presses; \(e.windowState)")
+        XCTAssertGreaterThan(presses, 0, "Load older reads on")
         for _ in 0..<6 where !filter.exists || !e.hittableInWindow(filter) { e.app.swipeDown(velocity: .slow) }
         XCTAssertTrue(filter.buttons["All 12"].exists, "both looks: \(filter.buttons.allElementsBoundByIndex.map(\.label))")
         // the oldest's call: its page is read back into the transcript
@@ -418,7 +423,7 @@ final class XbinAgentMediaTests: XCTestCase {
             more?.tap()
             let item = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
             e.expect(item, 10, "Recent media in the conversation's ⋯")
-            XCTAssertEqual(item.label, "Recent media (2)")
+            XCTAssertEqual(item.label, "Recent media 2") // (the menu says how many after the words since D413)
             item.tap()
             let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "480 × 300, read", "As the agent saw it"))
             e.expect(pics.firstMatch, 20, "its pictures")

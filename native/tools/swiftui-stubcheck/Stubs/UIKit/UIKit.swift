@@ -369,4 +369,8 @@ public final class UIGraphicsImageRendererContext { public var cgContext: CGCont
 public final class UIGraphicsImageRenderer {
     public init(size: CGSize, format: UIGraphicsImageRendererFormat) {}
     public func image(actions: (UIGraphicsImageRendererContext) -> Void) -> UIImage { UIImage(data: Data())! }
+    public func jpegData(withCompressionQuality: CGFloat, actions: (UIGraphicsImageRendererContext) -> Void) -> Data { Data() }
+}
+extension UIImage {
+    public func draw(in rect: CGRect) {}
 }

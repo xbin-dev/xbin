@@ -341,10 +341,14 @@ public struct EventsPage: JSONBacked, Sendable, Hashable {
     /// A page: what a fold holds before its first event.
     public let state: PageState?
 
-    public init?(json: JSONValue) {
+    public init?(json: JSONValue) { self.init(json: json, session: "") }
+
+    /// `session`: whose log it is, for the pictures its events name (`past`: read from history).
+    init?(json: JSONValue, session: String, past: Bool = false) {
         guard json.object != nil else { return nil }
         self.json = json
-        events = json["events"]?.list(AgentEvent.self) ?? []
+        let list = json["events"]?.list(AgentEvent.self) ?? []
+        events = session.isEmpty ? list : list.map { $0.named(session: session, past: past) }
         next = json["next"]?.uint64 ?? events.last?.seq ?? 0
         truncated = json["truncated"]?.bool ?? false
         truncatedBy = json["truncatedBy"]?.string ?? ""
@@ -462,8 +466,10 @@ public struct HistoryTranscript: JSONBacked, Sendable, Hashable {
     /// The answer as a page (`{meta, …page}` with `?limit=`/`?before=`).
     public let page: EventsPage
 
-    public init?(json: JSONValue) {
-        guard let m = json["meta"].flatMap(HistoryEntry.init(json:)), let p = EventsPage(json: json) else { return nil }
+    public init?(json: JSONValue) { self.init(json: json, session: "") }
+
+    init?(json: JSONValue, session: String) {
+        guard let m = json["meta"].flatMap(HistoryEntry.init(json:)), let p = EventsPage(json: json, session: session, past: true) else { return nil }
         self.json = json
         meta = m
         page = p

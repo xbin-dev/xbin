@@ -294,17 +294,18 @@ final class PagedLog: @unchecked Sendable {
     }
 
     /// Opens on the tail page, loads older pages on demand, publishes
-    /// nothing for an event the other channel already delivered.
+    /// nothing for an event that comes again (an xbind that knows no `skip=`
+    /// sends it on the socket too).
     @Test func opensOnTheTailAndLoadsOlder() async throws {
         let log = PagedLog(longLog(turns: 30))
         let t = log.transport()
-        let feed = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "s", pageLimit: 40)
+        let feed = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "s", pageLimit: 90, tailLimit: 40)
         await feed.catchUp()
         #expect(t.requests.map { $0.q("limit") } == ["40"])
         let w0 = await feed.window
         #expect(w0.paged && w0.hasOlder && w0.events.count < 60)
         #expect(await feed.loadOlder())
-        #expect(t.requests.last?.q("before") == String(w0.firstSeq))
+        #expect(t.requests.last?.q("before") == String(w0.firstSeq) && t.requests.last?.q("limit") == "90")
         #expect(await feed.window.items.count > w0.items.count)
         // a live event, then the same one again (follow + /ws/events)
         let e = ev(log.all.last!.seq + 1, "message.delta", j(#"{"role":"user","text":"hi"}"#))
@@ -337,7 +338,7 @@ final class PagedLog: @unchecked Sendable {
     @Test func jumpToLatestReadsTheTail() async throws {
         let log = PagedLog(longLog(turns: 30))
         let t = log.transport()
-        let feed = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "s", pageLimit: 30)
+        let feed = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "s", pageLimit: 30, tailLimit: 30)
         await feed.catchUp()
         await feed.loadOlder()
         await feed.loadOlder()

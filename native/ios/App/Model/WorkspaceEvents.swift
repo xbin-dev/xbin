@@ -16,7 +16,7 @@ import XbinCore
 //
 //   // a tile screen (native runtime or web page) — live reload:
 //   .task { await workspace.events.onReload(of: tile.path) { runtime?.reload() } }
-//   // an agent screen's feed — live session events, catch-up after a gap:
+//   // an agent screen's feed — its status and the gaps: it reads its events itself, on its own stream (D416):
 //   tasks.append(workspace.events.deliver(to: feed))
 //
 // Foundation only (no UIKit/WebKit): native/tools/app-check compiles this
@@ -24,8 +24,11 @@ import XbinCore
 
 /// What an agent screen's feed gets from the socket.
 enum SessionSignal: Sendable {
+    /// The event itself, from an xbind that knows no `skip=` (D416).
     case event(SessionHubEvent)
-    /// The socket reopened after a gap: re-read the log (`?since=`).
+    /// The session's status, as the directory tells it.
+    case status(SessionStatus)
+    /// The socket reopened after a gap: the stream may have one too.
     case resync
 }
 
@@ -173,7 +176,9 @@ final class WorkspaceEvents {
         }
     }
 
-    /// The live events of agent session `id`, and a `.resync` after a gap.
+    /// What the socket has to say of agent session `id`: its status as it
+    /// changes, and a `.resync` after a gap. Its events come only from an
+    /// xbind that doesn't know they were not asked for (``EventsRoute``).
     func sessionSignals(_ id: String) -> AsyncStream<SessionSignal> {
         let (stream, cont) = AsyncStream<SessionSignal>.makeStream(bufferingPolicy: .bufferingNewest(256))
         let key = UUID()
@@ -184,15 +189,17 @@ final class WorkspaceEvents {
         return stream
     }
 
-    /// Feeds `feed` from the socket until the returned task is cancelled:
-    /// its session's frames go to `receive`, a reconnect to `catchUp`.
+    /// Tells `feed` what the socket knows until the returned task is
+    /// cancelled: its session's status, a reconnect (its stream is opened
+    /// anew), and the frames an older xbind sends.
     func deliver(to feed: AgentSessionFeed) -> Task<Void, Never> {
         let stream = sessionSignals(feed.sessionID)
         return Task {
             for await s in stream {
                 switch s {
                 case .event(let e): await feed.receive(e)
-                case .resync: await feed.catchUp()
+                case .status(let s): Task { await feed.told(status: s) } // (it waits a moment for the stream)
+                case .resync: await feed.reconnect()
                 }
             }
         }
@@ -428,6 +435,9 @@ final class WorkspaceEvents {
         case .term(let t):
             guard t.isFor(userID: userID()) else { return }
             onTerm?(t)
+            if let s = t.status.map(SessionStatus.init(rawValue:)) {
+                for sub in sessionSubs.values where sub.id == t.id { sub.cont.yield(.status(s)) }
+            }
             for c in termSubs.values { c.yield(t) }
         case .session(let id, _, let frame):
             let subs = sessionSubs.values.filter { $0.id == id }

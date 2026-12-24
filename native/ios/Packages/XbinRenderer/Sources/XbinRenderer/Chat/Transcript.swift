@@ -47,6 +47,18 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
 
     @State private var position: ScrollPosition
     @State private var atBottom = true
+    /// Something moved the list (a finger, VoiceOver, a jump). Until then a
+    /// transcript that follows IS at its bottom: a small first page lands in
+    /// an empty list, and what a frame of that layout says — estimated
+    /// heights, an offset not caught up — is no reader who left (2026-12-24:
+    /// it then stopped following). Nothing scrolls it there: the anchors
+    /// hold it, and a scroll of ours would re-anchor the reader's first drag.
+    @State private var moved = false
+    /// The geometry's last word on the bottom, taken once the list is at rest after a move.
+    @State private var said = Said()
+
+    private final class Said { var bottom = true }
+
     /// The pill was tapped while rows below were unloaded: scroll to the
     /// bottom again once the host brought them back.
     @State private var jumping = false
@@ -63,6 +75,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     struct Near: Equatable {
         var top = false
         var bottom = false
+        /// What is loaded doesn't fill the view: the next page is wanted at once.
+        var short = false
     }
 
     public init(follow: Bool = true, older: Bool = false, newer: Bool = false, nested: Bool = false, fresh: Int = 0,
@@ -122,6 +136,13 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .defaultScrollAnchor(follow && atBottom && anchor == nil ? .bottom : nil, for: .sizeChanges)
             .onAppear { if let anchor { position.scrollTo(id: anchor, anchor: .top) } }
             .onChange(of: jump?.token ?? "") { _, _ in
+                moved = true
+                switch jump?.target {
+                case .start?, .row?: // away from the end, whatever the geometry last said: what lays out on the way must not hold it
+                    atBottom = false
+                    scrolled?(false)
+                case .end?, nil: break
+                }
                 switch jump?.target {
                 case .start?: withAnimation { position.scrollTo(edge: .top) }
                 case .end?: withAnimation { position.scrollTo(edge: .bottom) }
@@ -150,28 +171,32 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 32
             } action: { _, bottom in
+                said.bottom = bottom
+                if !bottom, follow, anchor == nil, !moved { return }
                 atBottom = bottom
                 scrolled?(bottom)
             }
             .onScrollGeometryChange(for: Near.self) { geo in
                 let reach = geo.containerSize.height * 1.5
                 return Near(top: geo.contentOffset.y < reach,
-                            bottom: geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height < reach)
+                            bottom: geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height < reach,
+                            short: geo.contentSize.height < geo.containerSize.height)
             } action: { _, n in
                 near = n
             }
             // asks again every half second while it stays so (the host
             // ignores a request while one runs; a short page asks for the next)
-            .task(id: Near(top: loadTop, bottom: loadBottom)) {
+            .task(id: Near(top: loadTop, bottom: loadBottom, short: near.short)) {
                 // …once it has held for a moment: while a long first page lays out against the bottom anchor, the
                 // lazy stack's estimates read the content as short and the top as near for a frame or two; a page
                 // asked for then landed above mid-layout and left the list blank at its bottom (a phone, a first
                 // page of ~470 rows with more above, 2026-12-20). A list that really is short still asks.
-                try? await Task.sleep(for: .milliseconds(400))
+                let hold = Duration.milliseconds(near.short ? 150 : 400)
+                try? await Task.sleep(for: hold)
                 while !Task.isCancelled, loadTop || loadBottom {
                     if loadTop { more?() }
                     if loadBottom { newerRows?() }
-                    try? await Task.sleep(for: .milliseconds(500))
+                    try? await Task.sleep(for: hold)
                 }
             }
             .onScrollTargetVisibilityChange(idType: ID.self, threshold: 0.01) { ids in
@@ -180,6 +205,11 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             }
             .onScrollPhaseChange { _, phase in
                 idle = phase == .idle
+                if !idle { moved = true }
+                if idle, moved, atBottom != said.bottom {
+                    atBottom = said.bottom
+                    scrolled?(atBottom)
+                }
                 if idle { visible?(seen) } // unloading waits for rest too
             }
             .onChange(of: newer) { _, more in

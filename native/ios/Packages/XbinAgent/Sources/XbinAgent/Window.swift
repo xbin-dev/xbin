@@ -24,8 +24,13 @@ import Foundation
 // publishes it; `AgentRows` turns it into observable rows on the main actor.
 
 public struct AgentWindow: Sendable {
-    /// Events per page asked for (xbind's default).
+    /// The tail page asked for: small, so that a conversation's end is there
+    /// at once on a slow link (D416).
+    public static let tailLimit = 60
+    public static let tailBytes = 128 << 10
+    /// An older page: xbind's default, or a few screens' weight.
     public static let pageLimit = 200
+    public static let pageBytes = 256 << 10
     /// Items kept loaded beyond the visible rows in either direction (whole
     /// segments beyond it go).
     public static let keepMargin = 100

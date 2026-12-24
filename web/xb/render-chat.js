@@ -44,6 +44,14 @@ function transcript(n, cx) {
 }
 
 const thumbFailed = (e) => e.currentTarget.setAttribute('data-failed', '');
+const thumbThere = (e) => e.currentTarget.setAttribute('data-there', '');
+// at most 220 wide and 150 tall, a panorama cropped to 2:1, never enlarged: the app's FileThumbnail.fit
+function thumbBox(f) {
+  if (!(f.w > 0 && f.h > 0)) return nothing;
+  let h = Math.min(150, f.h), w = h * f.w / f.h;
+  if (w > 220) { w = 220; h = Math.max(110, Math.min(h, 220 * f.h / f.w)); }
+  return `width:${Math.max(44, w)}px;height:${Math.max(44, h)}px`;
+}
 
 function message(n, cx) {
   const p = P(n);
@@ -61,10 +69,12 @@ function message(n, cx) {
       return html`<span class="m-file">${icon(/^image\//.test(str(f?.mime)) ? 'photo' : 'paperclip')}<span>${str(f?.name)}</span></span>`;
     }
     const url = cx.v.image(f.src);
-    const open = (e) => { e.stopPropagation(); if (url) cx.v.showImage(url, str(f?.name)); };
+    const open = (e) => { e.stopPropagation(); if (url) cx.v.showImage(f.src, str(f?.name)); };
     // one that fails to load keeps the placeholder (as the app's does)
-    return html`<button class="m-thumb" aria-label=${str(f?.name)} @click=${open}>${url
-      ? html`<img src=${url} alt=${str(f?.name)} @error=${thumbFailed}>` : nothing}<span class="m-ph">${icon('photo')}</span></button>`;
+    // its box is there before it loads: its own shape from w and h, else the placeholder's, which stays (D416)
+    return html`<button class="m-thumb" style=${thumbBox(f)} aria-label=${str(f?.name)} @click=${open}>${url
+      ? html`<img src=${url} alt=${str(f?.name)} style=${f.w > 0 && f.h > 0 ? 'object-fit:cover' : nothing} @load=${thumbThere} @error=${thumbFailed}>`
+      : nothing}<span class="m-ph">${icon('photo')}</span></button>`;
   })}</div>` : nothing;
   const meta = p.sender || p.time != null ? html`<div class="m-meta">${p.sender ? html`<span class="m-sender">${p.sender}</span>` : nothing}${
     p.time != null ? html`<span>${fmtTime(p.time)}</span>` : nothing}</div>` : nothing;
@@ -372,11 +382,10 @@ export const CHAT_CSS = css`
   .m-files { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .m-file { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: var(--xb-radius); background: var(--xb-surface2); font: var(--xb-font-footnote); max-width: 100%; }
   .m-file .ic { width: 16px; height: 16px; color: var(--xb-muted); }
-  .m-thumb { display: block; border-radius: var(--xb-radius); overflow: hidden; background: var(--xb-surface2); max-width: 100%; }
-  .m-thumb img { display: block; max-width: min(100%, 220px); max-height: 150px; object-fit: cover; }
-  .m-ph { display: flex; align-items: center; justify-content: center; width: 200px; height: 112px; color: var(--xb-muted); }
-  .m-thumb img + .m-ph, .m-thumb img[data-failed] { display: none; }
-  .m-thumb img[data-failed] + .m-ph { display: flex; }
+  .m-thumb { display: block; position: relative; width: 200px; height: 112px; border-radius: var(--xb-radius); overflow: hidden; background: var(--xb-surface2); max-width: 100%; }
+  .m-thumb img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; }
+  .m-ph { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--xb-muted); }
+  .m-thumb img[data-there] + .m-ph, .m-thumb img[data-failed] { display: none; }
   .m-more { align-self: flex-start; display: flex; align-items: center; justify-content: center; width: 30px; height: 24px; margin: -2px -4px 0; border-radius: 12px; color: var(--xb-muted); }
   .m-user > .m-more { align-self: flex-end; }
   .m-more .ic { width: calc(var(--xb-icon) - 4px); height: calc(var(--xb-icon) - 4px); }

@@ -164,7 +164,7 @@ public struct SessionHubEvent: Sendable, Hashable {
         guard !sessionID.isEmpty else { return nil }
         user = d["user"]?.string ?? ""
         component = json["component"]?.string ?? ""
-        event = ev
+        event = ev.named(session: sessionID)
     }
 }
 

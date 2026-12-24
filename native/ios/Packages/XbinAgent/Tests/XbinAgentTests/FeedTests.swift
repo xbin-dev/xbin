@@ -36,7 +36,7 @@ final class Log: @unchecked Sendable {
         await feed.receive(SessionHubEvent(json: ["type": "session", "topic": "session.s", "data": evs[13].json])!)
         #expect(await feed.window.lastSeq == 14)
         // an xbind that does not page answers the tail read with everything
-        #expect(t.requests.map { $0.q("since") ?? "limit=" + ($0.q("limit") ?? "") } == ["limit=200", "11"])
+        #expect(t.requests.map { $0.q("since") ?? "limit=" + ($0.q("limit") ?? "") } == ["limit=60", "11"])
         // another session's frame is not ours
         await feed.receive(SessionHubEvent(json: ["type": "session", "topic": "session.other", "data": evs[20].json])!)
         #expect(await feed.window.lastSeq == 14)
@@ -62,7 +62,7 @@ final class Log: @unchecked Sendable {
         let feed = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "s", sleep: { _ in })
         await feed.run()
         #expect(t.requests.map { "\($0.method) \($0.q("since") ?? "limit=" + ($0.q("limit") ?? ""))\($0.q("follow") == "1" ? " follow" : "")" } ==
-            ["GET limit=200", "GET 3 follow", "GET 4", "GET 3 follow", "GET 20"])
+            ["GET limit=60", "GET 3 follow", "GET 4", "GET 3 follow", "GET 20"])
         #expect(await feed.ended)
         #expect(await feed.window.items == AgentTranscript(events: evs).items)
     }

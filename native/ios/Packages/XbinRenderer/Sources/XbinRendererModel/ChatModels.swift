@@ -17,11 +17,16 @@ public struct ChatFile: Sendable, Hashable {
     public var mime: String
     /// Tile-relative (tree) or app-resolved (agent screen) source.
     public var src: String?
+    /// Rev 3: the image's own size in pixels (0: not told), for its thumbnail's box.
+    public var width: Double
+    public var height: Double
 
-    public init(name: String, mime: String = "", src: String? = nil) {
+    public init(name: String, mime: String = "", src: String? = nil, width: Double = 0, height: Double = 0) {
         self.name = name
         self.mime = mime
         self.src = src
+        self.width = width
+        self.height = height
     }
 
     public var isImage: Bool { mime.hasPrefix("image/") }
@@ -79,7 +84,8 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
             id: id, role: ChatRole(rawValue: p.string("role") ?? "") ?? .assistant, sender: p.nonEmpty("sender"),
             text: p.string("text") ?? "", markdown: blocks.isEmpty ? nil : blocks,
             streaming: p.bool("streaming"), time: ChatFormat.time(p["time"]),
-            files: p.objects("files").map { ChatFile(name: Props.text($0["name"]) ?? "", mime: Props.text($0["mime"]) ?? "", src: Props.text($0["src"])) },
+            files: p.objects("files").map { ChatFile(name: Props.text($0["name"]) ?? "", mime: Props.text($0["mime"]) ?? "", src: Props.text($0["src"]),
+                                                   width: $0["w"]?.doubleValue ?? 0, height: $0["h"]?.doubleValue ?? 0) },
             queued: p.bool("queued"), muted: p.bool("muted"))
     }
 }
