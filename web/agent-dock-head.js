@@ -85,13 +85,14 @@ export class HeadRoom {
   }
   /** tell(again): the page, once its frame has loaded; again: a frame loaded anew hears it whether or not it moved. */
   tell(again = false) {
+    if (again) this.said = ''; // (loaded while it was covered, or the dock closed: said once the row is there)
     const root = this.host.renderRoot, row = root.querySelector('header.atop'), frame = root.querySelector('iframe');
     if (!row || !frame || !frame.contentWindow || !this.host._frameLoaded) return;
     const r = row.getBoundingClientRect();
     if (!r.width) return; // (the dock is closed: nothing is measured)
     const m = chromeMessage(row.querySelector('.hl').getBoundingClientRect().right - r.left, r.right - row.querySelector('.hr').getBoundingClientRect().left);
     const key = `${m.left} ${m.right}`;
-    if (key === this.said && !again) return;
+    if (key === this.said) return;
     this.said = key;
     frame.contentWindow.postMessage(m, '*');
   }

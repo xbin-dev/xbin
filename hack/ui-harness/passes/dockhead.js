@@ -380,6 +380,13 @@ async function frame(browser, check) {
     await page.locator(`${DOCK} bx-agent-needs [data-send]`).first().click();
     for (let i = 0; i < 40 && !S.sent.some((x) => /approve$/.test(x.p)); i++) await sleep(50);
     check(S.sent.filter((x) => /approve$/.test(x.p) && x.top).length === 1, '[arming] …once in view for its time, the same click allows');
+    // the page loaded anew while a view covers it (its agent was updated, say): it hears the row's room once it is back
+    await f.evaluate(() => location.reload());
+    for (let i = 0; i < 100 && !(await f.evaluate(() => !!(window.wsAgentPage && window.wsAgentPage.testApi().sel != null)).catch(() => false)); i++) await sleep(50);
+    await page.click(`${DOCK} [data-back]`); await settle(page); await sleep(150);
+    const again = await rowOf(page, f), room = again.row[2] - again.parts[1][0];
+    check(Math.abs(parseFloat(again.own.right) - room) < 1.3, `[row] loaded anew under a view, and back: the page has the room’s measure (${again.own.right}, the chrome takes ${room}px)`);
+    await inDock(page, (root, d) => { d.show('approvals'); }); await settle(page);
     // closed and opened again: the conversation, whatever covered it
     await page.click(`${DOCK} [data-close]`); await inDock(page, (root, d) => { d.open = true; }); await settle(page);
     check(await inDock(page, (root, d) => d.testApi().view === 'chat'), '[frame] closed and opened again: the conversation');

@@ -37,7 +37,7 @@ export const W = Object.freeze({
   keptOffline: 'Kept here, unsent, until it reconnects',
   keptPaused: 'Kept here, unsent. Resume your agent to send it.',
   answer: 'Answer',
-  skip: 'Skip — let the agent look around first',
+  skip: 'Skip, look around first',
   skipSent: '(Skipped the question: look around first, and ask again only if you still need to.)',
   somethingElse: 'Something else',
   somethingElseHint: 'Say what you mean…',
@@ -418,9 +418,9 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
     case 'used':
       return { ...out, head: grantWords(r, tile), glyph: 'check', tone: 'ok', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
     case 'failed':
-      return { ...out, head: `${grantWords(r, tile)} — it failed`, glyph: 'error', tone: 'bad', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
+      return { ...out, head: `${grantWords(r, tile)}: it failed`, glyph: 'error', tone: 'bad', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
     case 'denied': return { ...out, head: r.by === 'agent' ? 'Withdrawn by the agent' : 'Denied by you', glyph: 'xmark', ...said(when(r.decidedMs)) };
-    case 'expired': return { ...out, head: 'Expired — not approved within 24 hours.', glyph: 'clock', button: 'Ask again' };
+    case 'expired': return { ...out, head: 'Expired: not approved within 24 hours', glyph: 'clock', button: 'Ask again' };
     // (D265; withdrawn because its person wrote instead of deciding it: D335)
     case 'withdrawn': return { ...out, head: r.by === 'person' ? W.insteadWithdrawn : r.replacedBy ? 'Replaced by the agent with a newer request' : 'Withdrawn by the agent', glyph: 'xmark' };
   }
@@ -431,7 +431,7 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   const lines = planLines(r);
   const open = lines.some((l) => l.open);
   const dismissed = open && r.dismissedMs ? { dismissed: W.dismissed, dismissedAt: clock(r.dismissedMs) } : null;
-  return { ...out, head: r.result || (r.state ? `Decided — ${r.state}` : 'Decided'), ...said(when(r.decidedMs)), lines,
+  return { ...out, head: r.result || (r.state ? `Decided: ${r.state}` : 'Decided'), ...said(when(r.decidedMs)), lines,
     ...(lines.length && r.ref ? { button: W.open } : {}),
     ...(open && !dismissed ? { settled: false, tone: 'bad', glyph: 'error', dismiss: true, todo: 'A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.' } : {}),
     ...(dismissed || {}) };
@@ -530,12 +530,12 @@ export function briefCard(b, tileName = (p) => p, sd = null) {
     // Try again; decided — what came of it
     request: q, waiting: !!(rc && rc.waits && rc.button === W.review), parts: rc ? rc.parts : [],
     retry: !!(rc && q.state === 'retry'),
-    outcome: rc && !rc.waits ? `Its start: ${[rc.head.charAt(0).toLowerCase() + rc.head.slice(1), rc.result].filter(Boolean).join(' — ')}` : rc && q.state === 'retry' ? `Its start: approved, and the tile agent didn’t start — ${rc.result}` : '',
+    outcome: rc && !rc.waits ? `Its start: ${[rc.head.charAt(0).toLowerCase() + rc.head.slice(1), rc.result].filter(Boolean).join(': ')}` : rc && q.state === 'retry' ? `Its start: approved, and the tile agent didn’t start: ${rc.result}` : '',
   };
 }
 
 /** briefCard's word for a brief xbind wrote: its start names it, and xbind sends the text. */
-export const BRIEF_BY_XBIN = "xbin's update brief — written by xbin for this tile's update, not by your agent";
+export const BRIEF_BY_XBIN = "Written by xbin, for this tile's update";
 
 // ---- the plan ---------------------------------------------------------------------------
 

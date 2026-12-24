@@ -169,9 +169,9 @@ test('a request\'s card from its fields: waiting with Review… and its expiry; 
   assert.equal(r({ state: 'used', grant: 'call' }).head, 'Allowed always, this exact action, by you');
   assert.equal(r({ state: 'used', grant: 'tile', grantUntilMs: 0 }).head, 'Allowed every change to Invoices, by you');
   assert.match(r({ state: 'used', grant: 'tile', grantUntilMs: t0 + 3_600_000 }).head, /^Allowed every change to Invoices until \d\d:\d\d, by you$/);
-  assert.equal(r({ state: 'failed', grant: 'once', result: 'the tile answered 500' }).head, 'Allowed once by you — it failed');
+  assert.equal(r({ state: 'failed', grant: 'once', result: 'the tile answered 500' }).head, 'Allowed once by you: it failed');
   assert.equal(r({ state: 'denied', by: 'person' }).head, 'Denied by you');
-  assert.equal(r({ state: 'expired', by: 'xbin' }).head, 'Expired — not approved within 24 hours.');
+  assert.equal(r({ state: 'expired', by: 'xbin' }).head, 'Expired: not approved within 24 hours');
   assert.equal(r({ state: 'expired' }).button, 'Ask again');
   assert.equal(r({ state: 'withdrawn', by: 'agent' }).head, 'Withdrawn by the agent');
   // the agent changed what waited (D265): the old card says it was replaced, the new one that it replaces
@@ -667,7 +667,7 @@ test('written instead of deciding (D335): the box says what sending does; the ca
 test('a question: choices with something else, answered by the next message', () => {
   const b = tool('a1', 'ask_user', '', { args: JSON.stringify({ question: 'Which?', choices: ['A', 'B'] }) });
   const live = askBlock(b, null, true, W.W);
-  assert.deepEqual([live.mode, live.submit, live.skip, live.schema.properties.answer.enum, live.schema.properties.other._meta._askUserQuestionCustomAnswer.questionId], ['form', 'Answer', 'Skip — let the agent look around first', ['A', 'B'], 'answer']);
+  assert.deepEqual([live.mode, live.submit, live.skip, live.schema.properties.answer.enum, live.schema.properties.other._meta._askUserQuestionCustomAnswer.questionId], ['form', 'Answer', 'Skip, look around first', ['A', 'B'], 'answer']);
   assert.deepEqual([askBlock(b, 'A', false, W.W).action, askBlock(b, 'A', false, W.W).content], ['accept', { answer: 'A' }]);
   assert.deepEqual(askBlock(b, 'something else', false, W.W).content, { other: 'something else' });
   assert.equal(askBlock(tool('a2', 'ask_user', '', { args: JSON.stringify({ question: 'Why?' }) }), null, true, W.W).mode, 'text');

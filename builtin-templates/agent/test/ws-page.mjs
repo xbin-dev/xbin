@@ -104,7 +104,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('a tile agent sits right after the request that started it (its request id): its brief\'s card, which carries that start', tail[tail.indexOf('ws:brief:4') + 1] === 'ws:agent:7', JSON.stringify(tail));
   ok('…and the start is never a second card beside the brief (D250)', (await page.$$('.wsc-req[data-req="11"]')).length === 0);
   const ask = await page.$eval('.bxc-ask', (e) => ({ opts: [...e.querySelectorAll('.bxc-opt')].map((o) => o.innerText.trim()), other: !!e.querySelector('.bxc-other'), btns: [...e.querySelectorAll('button')].map((b) => b.innerText.trim()) })).catch(() => null);
-  ok('the agent\'s question: its choices as rows, "something else", Answer and Skip', ask && ask.opts.length === 2 && ask.other && ask.btns.join('|') === 'Answer|Skip — let the agent look around first', JSON.stringify(ask));
+  ok('the agent\'s question: its choices as rows, "something else", Answer and Skip', ask && ask.opts.length === 2 && ask.other && ask.btns.join('|') === 'Answer|Skip, look around first', JSON.stringify(ask));
   ok('…the journal\'s "asked: …" line is not drawn beside it', !(await page.$$eval('.bxc-notice', (n) => n.some((x) => /^asked:/.test(x.innerText.trim())))));
   const about = await page.$eval('.bxc-user .wsp-about', (e) => e.innerText).catch(() => '');
   ok('a message sent about a tile shows its chip above the words', about.includes('About') && about.includes('Orders'), about);
@@ -151,7 +151,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await page.evaluate(() => { Object.assign(window.__seed.cards[1].requests.find((x) => x.id === 12), { grant: 'tile', grantUntilMs: 0 }); window.__push({ type: 'run', run: 1, data: { id: 1 } }); });
   ok('a standing approval says how wide: every change to the tile', await until(async () => (await text(page, '.wsc-req[data-req="12"]')).includes('Allowed every change to Invoices, by you')));
   // denied, expired, withdrawn — by the agent, or because its person wrote instead of deciding it (D335)
-  for (const [state, by, words] of [['denied', 'person', 'Denied by you'], ['expired', 'xbin', 'Expired — not approved within 24 hours.'], ['withdrawn', 'agent', 'Withdrawn by the agent'],
+  for (const [state, by, words] of [['denied', 'person', 'Denied by you'], ['expired', 'xbin', 'Expired: not approved within 24 hours'], ['withdrawn', 'agent', 'Withdrawn by the agent'],
     ['withdrawn', 'person', 'Withdrawn: you told your agent what to do instead']]) {
     await page.evaluate(([st, who]) => { Object.assign(window.__seed.cards[1].requests.find((x) => x.id === 12), { state: st, by: who }); window.__push({ type: 'run', run: 1, data: { id: 1 } }); }, [state, by]);
     ok(`settled ${state} (by ${by}): "${words}"`, await until(async () => (await text(page, '.wsc-req[data-req="12"]')).includes(words)));
