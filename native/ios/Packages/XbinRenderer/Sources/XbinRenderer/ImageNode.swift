@@ -53,6 +53,7 @@ struct ImageNodeView: View {
             guard !Task.isCancelled else { return }
             drawn = Drawn(src: low, loaded: l)
         }
+        guard !src.isEmpty else { return } // (the tile doesn't know it yet)
         let l = await XbinImages.load(src, with: images)
         guard !Task.isCancelled else { return }
         if let l {

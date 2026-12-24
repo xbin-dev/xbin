@@ -1,0 +1,6 @@
+{
+  // A static tile with a native view for the UI tests (XbinAgentSlowLinkTests
+  // test05, D416): a picture whose small copy stands in for it a few seconds
+  // (image rev 2), and a message with a picture whose size is told (message
+  // rev 3). The copy is orange and the picture teal: a test tells them apart.
+}

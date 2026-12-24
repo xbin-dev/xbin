@@ -12,6 +12,8 @@ import XCTest
 /// - test04: one large: the copy at once, enlarged, a line saying the picture
 ///   is on its way, then the picture in the same place; the next one starts
 ///   from its copy.
+/// - test05: a tile's own picture (image rev 2): its small copy in its box,
+///   and in the viewer a tap opens, until the picture takes its place in both.
 /// The pictures are slow by the app's own hand (Debug's -XbinCopyDelay and
 /// -XbinWholeDelay). `hack/demo/latency` in front of the xbind makes the whole
 /// link slow, to measure: what test01 took is written beside its pictures
@@ -222,5 +224,53 @@ final class XbinAgentSlowLinkTests: XCTestCase {
             XCTAssertEqual(pictures(e)["wholes"], 1)
             e.app.terminate()
         }
+    }
+
+    /// How much of the screen is of a colour: the board's teal (the picture) or orange (its small copy).
+    @MainActor private func share(_ e: E2E, teal: Bool) -> Double {
+        #if canImport(UIKit)
+        guard let cg = XCUIScreen.main.screenshot().image.cgImage else { return 0 }
+        let n = 60
+        var px = [UInt8](repeating: 0, count: n * n * 4)
+        CGContext(data: &px, width: n, height: n, bitsPerComponent: 8, bytesPerRow: n * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(cg, in: CGRect(x: 0, y: 0, width: n, height: n))
+        let hits = stride(from: 0, to: px.count, by: 4).count { i in
+            let (r, g, b) = (Int(px[i]), Int(px[i + 1]), Int(px[i + 2]))
+            return teal ? r < 90 && g > 80 && b > 80 && abs(g - b) < 50 : r > 150 && g > 70 && g < 150 && b < 90
+        }
+        return Double(hits) / Double(n * n)
+        #else
+        return 0
+        #endif
+    }
+
+    @MainActor
+    func test05ATilesPictureTakesItsCopysPlace() async throws {
+        let e = try E2E(self)
+        guard try await e.server.components().contains("apps/pictures") else { throw XCTSkip("no apps/pictures on this xbind (e2e-xbind.sh start)") }
+        e.app.launchArguments += ["-XbinAppearance", "light"]
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/pictures")!)
+        let under = e.app.staticTexts["Under the board"], board = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "The board")).firstMatch
+        XCTAssertTrue(under.waitForExistence(timeout: 30), "the tile's view")
+        XCTAssertTrue(e.app.staticTexts["image 2, message 3"].exists, "this app has both revisions")
+        XCTAssertTrue(e.until(5) { self.share(e, teal: false) > 0.03 }, "the small copy in the box")
+        let box = board.frame, words = under.frame
+        XCTAssertLessThan(abs(box.width / box.height - 16.0 / 9.0), 0.02, "the picture's shape: \(box)")
+        e.shot("slowlink-11-tile-copy")
+        board.tap() // the viewer, on the copy
+        XCTAssertTrue(e.until(6) { !under.isHittable }, "the viewer is open")
+        e.shot("slowlink-12-viewer-copy")
+        XCTAssertTrue(e.until(20) { self.share(e, teal: true) > 0.05 }, "the picture takes its place there")
+        e.shot("slowlink-13-viewer")
+        let done = e.app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Done", "Close")).firstMatch
+        if done.waitForExistence(timeout: 5) { done.tap() } else { e.app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(e.until(10) { under.isHittable }, "back in the tile")
+        XCTAssertTrue(e.app.staticTexts["the picture is there"].exists)
+        e.shot("slowlink-14-tile")
+        XCTAssertEqual(board.frame, box)
+        XCTAssertEqual(under.frame, words, "nothing moved")
+        e.app.terminate()
     }
 }
