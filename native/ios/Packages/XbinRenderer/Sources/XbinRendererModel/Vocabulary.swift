@@ -20,7 +20,7 @@ public enum XbinVocabulary {
         // 8.1 structure and navigation (rev 2, D189: screen, toolbar, list,
         // actions, sheet, split — and menu and transcript below; split rev 3,
         // D208: halves)
-        "fragment": 1, "nav": 1, "screen": 2, "toolbar": 2, "section": 2, "stack": 1, "list": 2,
+        "fragment": 1, "nav": 1, "screen": 3, "toolbar": 2, "section": 2, "stack": 1, "list": 2,
         // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
         // a live trailing time, a time in the title, hour12; rev 4 (D414): a
         // row of a tree — level, open

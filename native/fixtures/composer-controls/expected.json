@@ -1,4 +1,4 @@
-{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Plan the quarter","subtitle":"waiting","style":"scroll"},"c":[
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Hire a designer","subtitle":"waiting","style":"scroll"},"e":["title"],"c":[
   {"k":"r.0","t":"toolbar","c":[
     {"k":"r.0.0","t":"button","p":{"icon":"people","label":"Share"}},
     {"k":"r.0.1","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
@@ -32,7 +32,7 @@
         {"k":"r.3.0.2.0","t":"button","p":{"icon":"check","label":"api-dev"}},
         {"k":"r.3.0.2.1","t":"button","p":{"label":"scratch"}}
       ]},
-      {"k":"r.3.0.3","t":"button","p":{"icon":"plug","label":"14"},"e":["tap"]},
+      {"k":"r.3.0.3","t":"button","p":{"icon":"plug","spoken":"Scope: 14 tiles connected","label":"14"},"e":["tap"]},
       {"k":"r.3.0.4","t":"button","p":{"icon":"chart","gauge":{"value":0.6213197969543147},"label":"Context 62%"},"e":["tap"]}
     ]},
     {"k":"r.3.1","t":"button","p":{"icon":"refresh","label":"Retry"}}

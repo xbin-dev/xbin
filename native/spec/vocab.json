@@ -244,7 +244,7 @@
    }
   },
   "screen": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "one screen: a list, a form or a scroll view with a title",
    "props": {
@@ -350,6 +350,10 @@
       "from": "value"
      },
      "since": 2
+    },
+    "title": {
+     "doc": "the title is a control (it switches what the screen shows): a chevron after it, and a tap on it",
+     "since": 3
     }
    },
    "children": {
@@ -1462,6 +1466,12 @@
       }
      },
      "doc": "a ring in place of its icon, filled as far as what the button is about is used up (an agent's context); the label says what it measures and how much, and is read out: in a bar and a composer's row the ring stands alone",
+     "since": 5,
+     "soft": true
+    },
+    "spoken": {
+     "type": "string",
+     "doc": "what VoiceOver says in place of the label, where the label is a value beside an icon (\"14\" with a plug: \"Scope: 14 tiles connected\")",
      "since": 5,
      "soft": true
     }

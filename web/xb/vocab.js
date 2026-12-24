@@ -62,10 +62,12 @@
  * the context is) in a row at its foot, where they were bar items or lines
  * above the transcript; an older app has no place for it, so a tile asks
  * `supports('composer', 3)` and keeps its bar. All soft: `button` rev 5
- * `gauge` (a ring in place of its icon), `tip` on `field` (rev 2), `toggle`
+ * `gauge` (a ring in place of its icon) and `spoken` (its words for
+ * VoiceOver where the label is a value beside an icon), `tip` on `field` (rev 2), `toggle`
  * and `picker` (rev 3) and `section` (rev 2) — an info button, for a meaning
  * that is needed to decide —, `field` `inline` (its label and its value on
- * one line), `row` rev 4 `level` and `open` (a tree: an agent's files).
+ * one line), `row` rev 4 `level` and `open` (a tree: an agent's files). And
+ * `screen` rev 3's event `title`: the title is the switcher of what is shown.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -202,7 +204,7 @@ const P = {
     props: {}, events: {}, children: ANY },
   nav: { rev: 1, group: 'structure', doc: 'a navigation stack; the first screen is the root',
     props: {}, events: { pop: { payload: { depth: 'number' } } }, children: { only: ['screen'], min: 1 } },
-  screen: { rev: 2, group: 'structure', doc: 'one screen: a list, a form or a scroll view with a title',
+  screen: { rev: 3, group: 'structure', doc: 'one screen: a list, a form or a scroll view with a title',
     props: { title: S, subtitle: S, style: en('list', 'form', 'scroll'), large: B, refreshable: B,
       search: { ...S, doc: 'the search query; present (even "") shows the search field' },
       refreshing: since(2, { ...B, doc: 'a refresh is under way: after `refresh` the app keeps its spinner until the tile sets this false (at most 60 s); without it the spinner ends after a moment' }),
@@ -211,7 +213,8 @@ const P = {
       suggestions: since(2, { ...arr(obj({ value: S, label: S, icon: tok('icon') })), doc: 'search suggestions under the field while it is focused; choosing one sets the query to its value and submits it' }) },
     events: { refresh: {}, search: { payload: { value: 'string' }, ...reports('search', 'value') }, appear: {},
       submit: since(2, { payload: { value: 'string' }, ...reports('search', 'value') }),
-      scope: since(2, { payload: { value: 'string' }, ...reports('scope', 'value') }) },
+      scope: since(2, { payload: { value: 'string' }, ...reports('scope', 'value') }),
+      title: since(3, { doc: 'the title is a control (it switches what the screen shows): a chevron after it, and a tap on it' }) },
     children: ANY },
   toolbar: { rev: 2, group: 'structure', doc: 'actions in the screen/sheet bar; a screen may have one per `place`',
     props: { place: since(2, { ...en('trailing', 'leading', 'bottom'), doc: 'where its items go: the bar\'s trailing end (the default), its leading end, or a bottom toolbar' }) },
@@ -313,7 +316,8 @@ const P = {
       hour12: HOUR12(4, 'the clock `labelAt` reads on'),
       gauge: soft(5, { ...obj({ value: { ...N, doc: 'how full, 0 to 1' },
         tone: { ...tok('tone'), doc: 'its colour (absent: accent, warn from 0.7, danger from 0.9)' } }),
-      doc: 'a ring in place of its icon, filled as far as what the button is about is used up (an agent\'s context); the label says what it measures and how much, and is read out: in a bar and a composer\'s row the ring stands alone' }) },
+      doc: 'a ring in place of its icon, filled as far as what the button is about is used up (an agent\'s context); the label says what it measures and how much, and is read out: in a bar and a composer\'s row the ring stands alone' }),
+      spoken: soft(5, { ...S, doc: 'what VoiceOver says in place of the label, where the label is a value beside an icon ("14" with a plug: "Scope: 14 tiles connected")' }) },
     events: { tap: {}, done: since(3, DONE) }, children: NONE },
   toggle: { rev: 3, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION), tip: TIP(3) },
     events: { change: { payload: { value: 'bool' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },

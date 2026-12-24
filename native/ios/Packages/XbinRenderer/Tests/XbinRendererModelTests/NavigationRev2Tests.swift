@@ -170,8 +170,8 @@ import XbinCore
                          "row", "toggle", "picker", "stat", "time", "section", "field"])
         // split's halves (D208), the transcript's empty slot (D233), a decided request muted in a summarised turn (D324),
         // a button's style, size and action (D350), a row's line limits and moments (its second round), a composer's own
-        // controls, a toggle's and a picker's tip (D413, D414)
-        #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker"])
+        // controls, a toggle's and a picker's tip, a screen's title that switches it (D412-D414)
+        #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker", "screen"])
         // a button's time in its label (D350's second round), its gauge (D414); a row of a tree (D414)
         for (rev, names) in [(4, ["button", "row"]), (5, ["button"])] as [(Int, Set<String>)] {
             var at: Set<String> = []

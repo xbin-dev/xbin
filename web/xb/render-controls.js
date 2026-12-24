@@ -82,7 +82,7 @@ function button(n, cx) {
   const look = ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && place !== 'menu' ? `s-${p.style}` : '';
   return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small', gauge && 'gauged')}>
     <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
-      aria-label=${host ? `${label}, opens ${host} outside the app` : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
+      aria-label=${host ? `${label}, opens ${host} outside the app` : p.spoken && !copied ? str(p.spoken) : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
       title=${host || nothing} data-ticks=${at ? '' : nothing}
       @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>
   </xb-button>`;

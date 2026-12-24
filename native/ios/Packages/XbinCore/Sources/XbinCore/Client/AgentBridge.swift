@@ -89,6 +89,7 @@ public enum AgentBridge {
     public static let openViewType = "xbin:agent-open"
     public static let contextType = "xbin:agent-context"
     public static let dockedType = "xbin:agent-docked"
+    public static let showType = "xbin:agent-show"
     public static let waitsType = "xbin:agent-waits"
     public static let traceType = "xbin:agent-trace"
 
@@ -173,6 +174,18 @@ public enum AgentBridge {
             return ["type": .string(contextType), "screen": .string(s)]
         }
         return ["type": .string(contextType)]
+    }
+
+    /// The views of the agent's own the app's menu asks its view for (D412),
+    /// as the web dock's ⋯ does (web/agent-page-words.js `showMessage`).
+    public enum PageView: String, Sendable, Equatable, CaseIterable {
+        case notebook, can
+    }
+
+    /// `{type: "xbin:agent-show", view}`: the app's menu was tapped. It shows
+    /// one of the view's own screens, and changes nothing.
+    public static func show(_ view: PageView) -> JSONValue {
+        ["type": .string(showType), "view": .string(view.rawValue)]
     }
 
     /// What the chrome tells the agent's view of its docked approval, as

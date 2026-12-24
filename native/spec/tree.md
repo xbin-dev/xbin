@@ -343,7 +343,7 @@ calling it with nothing pending is cheap.
   `row` rev 3 (`titleLines`, `subtitleLines`, `detailAt`, `detailFormat`,
   `titleAt`, `titleFormat`, `hour12`), `stat` rev 2 (`valueTone`), `time`
   rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`);
-  D414's: `button` rev 5 (`gauge`), `row` rev 4 (`level`, `open`), `field` rev 2 (`tip`, `inline`), `toggle`
+  D414's: `button` rev 5 (`gauge`, `spoken`), `row` rev 4 (`level`, `open`), `field` rev 2 (`tip`, `inline`), `toggle`
   and `picker` rev 3 and `section` rev 2 (`tip`).
 - `widget` is a **wire** feature, not a vocabulary one (it is not in
   `vocab.json` `features`): the app shows widget trees (§13). Without it the
@@ -352,7 +352,10 @@ calling it with nothing pending is cheap.
 - `agent` is a **wire** feature too (D233), listed **only for the one tile
   the app shows as the person's workspace agent**: the runtime then sends
   `{op:"call", what:"agent"}` (§5) and delivers `xbn.agent` (§4). Every
-  other tile's caps lack it, whatever the app can do.
+  other tile's caps lack it, whatever the app can do. With it an app since
+  D412 lists `agent.menu`: its own bar holds the agent's one ⋯ and Approvals,
+  so the view draws no menu, and hears `{"type": "xbin:agent-show", "view":
+  "notebook"|"can"}` through `xbn.agent` when that menu asks for a view of it.
 - **`request` and `session` are drawn by the app, not from the tree.** A
   node carries an id (`request`: `id`, `kind`; `session`: `id`, `tile`) and
   nothing else; the app reads the request or change set

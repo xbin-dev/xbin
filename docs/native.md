@@ -1094,7 +1094,9 @@ diagnostic (§Checking it) — the render goes on.
 - **`screen style`**: `list` and `form` screens hold `section`s (plus one
   `toolbar`); `scroll` holds anything. `refreshable` with `@refresh` is
   pull-to-refresh, a `search` prop (even `""`) shows a search field, and
-  `@appear` fires each time the screen comes on screen.
+  `@appear` fires each time the screen comes on screen. A title that switches
+  what the screen shows (rev 3): listen to `@title` and the title is a button with
+  a chevron; open your list on it (`supports('screen', 3)`, else a bar button).
 - **`row`** in a tree: `level` steps it in (0 to 8), `open` draws a caret and says
   "expanded" or "collapsed" to VoiceOver; draw the rows under it while it is open,
   and turn it on `@tap`. An app before rev 4 draws a plain list: put a space or the
@@ -1124,7 +1126,7 @@ diagnostic (§Checking it) — the render goes on.
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
 | `nav` | a navigation stack; the first screen is the root | — | `pop` {depth} | `screen`, at least 1 |
-| `screen` (rev 2) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+) | any |
+| `screen` (rev 3) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+), `title` (rev 3+) | any |
 | `toolbar` (rev 2) | actions in the screen/sheet bar; a screen may have one per `place` | `place` trailing·leading·bottom (rev 2+) | — | `button`, `menu`, `picker`, `badge` |
 | `section` (rev 2) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+) | `toggle` {collapsed} | any |
 | `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
@@ -1236,7 +1238,7 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-control (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `button` (rev 5) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+), `gauge` {value, tone} (rev 5+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
+| `button` (rev 5) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+), `gauge` {value, tone} (rev 5+), `spoken` (rev 5+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
 | `toggle` (rev 3) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
 | `field` (rev 2) | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit`, `tip` {text, doc} (rev 2+), `inline` bool (rev 2+) | `input` {value}, `change` {value}, `submit` {value} | — |
 | `picker` (rev 3) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
@@ -1251,6 +1253,7 @@ diagnostic (§Checking it) — the render goes on.
 - `button` `labelFormat`: how `labelAt` reads (default time).
 - `button` `hour12`: the clock `labelAt` reads on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `button` `gauge`: a ring in place of its icon, filled as far as what the button is about is used up (an agent's context); the label says what it measures and how much, and is read out: in a bar and a composer's row the ring stands alone.
+- `button` `spoken`: what VoiceOver says in place of the label, where the label is a value beside an icon ("14" with a plug: "Scope: 14 tiles connected").
 - `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `toggle` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
 - `field` `submit`: the return-key label (go, send, done, search, next).

@@ -89,7 +89,7 @@ struct ButtonNodeView: View {
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
         .disabled(p.bool("disabled") || busy)
-        .accessibilityLabel(Text(verbatim: text))
+        .accessibilityLabel(Text(verbatim: copied ? text : p.nonEmpty("spoken") ?? text)) // (spoken: rev 5)
         .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive
         // role's red outside a list (bordered buttons, bar items).
@@ -135,7 +135,7 @@ struct ButtonNodeView: View {
         case .inlineActions:
             button.buttonStyle(.borderless).controlSize(.small).foregroundStyle(XbinColor.muted)
         case .controls:
-            button.buttonStyle(.plain).modifier(ComposerControlLook())
+            button.buttonStyle(.plain).modifier(ComposerControlLook(strong: role == "primary"))
         default:
             button.buttonStyle(.borderless).modifier(danger)
         }
@@ -190,8 +190,11 @@ struct ButtonLabel: View {
 /// How a control of a composer's own row looks (composer rev 3): small and
 /// quiet, on one line, a 44 pt target.
 struct ComposerControlLook: ViewModifier {
+    /// A `primary` one: what waits for the person.
+    var strong = false
+
     func body(content: Content) -> some View {
-        content.font(.footnote.weight(.medium)).foregroundStyle(XbinColor.muted)
+        content.font(.footnote.weight(strong ? .semibold : .medium)).foregroundStyle(strong ? XbinColor.warn : XbinColor.muted)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
     }

@@ -647,10 +647,16 @@ public struct NativeCaps: Sendable, Equatable {
     /// runtime rejects the one and ignores the other.
     public static let agentFeature = "agent"
 
+    /// Beside ``agentFeature``: the app's bar has the agent's one menu and
+    /// its Approvals (D412) — the view draws no menu of its own, and hears
+    /// `xbin:agent-show {view}` when the menu asks for one of its views. An
+    /// app before it has the view keep a menu.
+    public static let agentMenuFeature = "agent.menu"
+
     /// These caps for the tile shown as the person's workspace agent.
     public func withAgent() -> NativeCaps {
         var c = self
-        if !c.features.contains(Self.agentFeature) { c.features.append(Self.agentFeature) }
+        for f in [Self.agentFeature, Self.agentMenuFeature] where !c.features.contains(f) { c.features.append(f) }
         return c
     }
 

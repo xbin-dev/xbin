@@ -111,7 +111,7 @@ function screen(n, cx) {
         ${split?.columns ? html`<button class="tb-btn split-cols" aria-label="Sidebar" @click=${split.columns}>${icon('list')}</button>` : nothing}
         ${repeat(lead, (c) => c.k, (c) => tcx.node(c))}</div>
       <div class=${cls('bar-title', large && !u.scrolled && 'away')}>
-        <div class="bt">${title}</div>${p.subtitle && !large ? html`<div class="bs">${p.subtitle}</div>` : nothing}
+        ${cx.on(n, 'title') ? html`<button class="bt" aria-haspopup="dialog" @click=${() => cx.emit(n, 'title', {})}><span>${title}</span>${icon('expand')}</button>` : html`<div class="bt">${title}</div>`}${p.subtitle && !large ? html`<div class="bs">${p.subtitle}</div>` : nothing}
       </div>
       <div class="bar-trail">
         ${refresh ? html`<button class="tb-btn" aria-label="Refresh" ?disabled=${p.refreshing === true} @click=${() => cx.emit(n, 'refresh', {})}>${p.refreshing === true ? spinner() : icon('refresh')}</button>` : nothing}
@@ -383,6 +383,8 @@ export const STRUCTURE_CSS = css`
   .bar-title { flex: 0 1 auto; text-align: center; min-width: 0; padding: 4px 0; transition: opacity 0.15s; }
   .bar-title.away { opacity: 0; }
   .bt { font: var(--xb-font-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.bt { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 36px; padding: 0 4px; color: inherit; }
+  button.bt > span { overflow: hidden; text-overflow: ellipsis; } button.bt .ic { flex: none; width: 12px; height: 12px; color: var(--xb-muted); }
   .bs { font: var(--xb-font-caption); color: var(--xb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .back { display: flex; align-items: center; gap: 2px; color: var(--xb-accent-text); padding: 8px 8px 8px 0; font: var(--xb-font-body); min-width: 0; }
   .back .ic { width: calc(var(--xb-icon) + 6px); height: calc(var(--xb-icon) + 6px); stroke-width: 2.4; margin-right: -2px; }
