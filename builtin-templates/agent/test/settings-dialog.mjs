@@ -319,7 +319,15 @@ for (const [id] of nav) {
   if (id === 'mcp') await shot('mcp');
 }
 ok('labels, values, states, errors and actions, and nothing that explains', said.length === 0, said.join('\n'));
-ok('fits: no page scrolls sideways', await page.$eval('#setdlg main', (m) => m.scrollWidth <= m.clientWidth));
+// each page in a narrow tile's dialog: nothing past its edge
+await page.setViewportSize({ width: 700, height: 640 });
+const wide = [];
+for (const [id] of nav) {
+  await to(page, id);
+  if (!(await page.$eval('#setdlg .spbody', (m) => m.scrollWidth <= m.clientWidth))) wide.push(id);
+}
+await page.setViewportSize({ width: 1200, height: 800 });
+ok('fits: no page scrolls sideways', !wide.length && await page.$eval('#setdlg main', (m) => m.scrollWidth <= m.clientWidth), wide.join());
 
 // --- home's MCP button, where no server is bound -------------------------------------------
 await page.click('#set-close');

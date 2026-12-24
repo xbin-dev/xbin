@@ -122,7 +122,7 @@ const CSS = `
   .sprov > span { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
   .sprov .ok { color: var(--bx-ok); }
   /* a list of things (classes, skills, servers, coding agents): one line each, its actions at its end */
-  .srow { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: calc(var(--bx-row) + 4px); padding: 2px 0; border-bottom: 1px solid var(--bx-border); }
+  .srow { box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: calc(var(--bx-row) + 4px); padding: 2px 0; border-bottom: 1px solid var(--bx-border); }
   .srow:hover { background: var(--bx-hover); }
   .srow .nm { flex: none; min-width: 128px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
   .srow .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
@@ -157,7 +157,7 @@ const CSS = `
     /* the page's title is in the dialog's head */
     .sphead { flex-wrap: wrap; } .sphead:not(:has([data-back])) h2, .sphead:not(:has(button, select)) { display: none; } .sphead:not(:has(button, select)) + .spbody { padding-top: 12px; }
     .sf { min-height: 40px; }
-    .srow { flex-wrap: wrap; padding: 6px 0; } .srow .nm { min-width: 0; } .srow .grow { flex-basis: 96px; }
+    .srow { padding: 6px 0; } .srow .nm { min-width: 0; } .srow .grow { flex-basis: 96px; }
   }
 `;
 if (!document.getElementById('settings-css')) document.head.append(Object.assign(document.createElement('style'), { id: 'settings-css', textContent: CSS }));
