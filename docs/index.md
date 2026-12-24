@@ -91,6 +91,9 @@ overview is the map that puts them in context.
   what runs (built in, or a release installed here), checking and updating
   to the latest, switching back, auto-update, and what leaves the host;
   its routes are in [protocol/harnesses.md](/docs/protocol/harnesses.md)
+- [agent.md](/docs/agent.md) — an agent made from the agent template, in
+  pictures: classes, models, limits, features, coding agents, skills, MCP,
+  sharing, files and memory, runs (what the tips' Learn more open)
 - [agent-tools.md](/docs/agent-tools.md) — xbind's tools for coding agents
   (D343): the one MCP server, `xbin`, every agent session on a tile is
   given — what its tools do, as the session, in every network scope

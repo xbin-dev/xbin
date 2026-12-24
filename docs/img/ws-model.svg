@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="214" viewBox="0 0 760 214" role="img" aria-label="A private and another model: which orgs’ tiles a switch connects and disconnects">
+  <title>A private and another model: which orgs’ tiles a switch connects and disconnects</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="box" x="0.5" y="0.5" width="358" height="212" rx="2"/>
+  <path class="lo" d="M18 17v-2.5a3.5 3.5 0 0 1 7 0v2.5"/><rect class="fo" x="16" y="17" width="11" height="8" rx="1"/>
+  <text class="b" x="38" y="24">qwen3-coder</text>
+  <text class="ok end" x="344" y="24">private: prompts stay with you</text>
+  <path class="ln" d="M14 38.5H344"/>
+  <rect class="sel" x="14.5" y="52.5" width="14" height="14" rx="2"/>
+  <path class="la" d="M17.5 59.5l3 3.5l5 -7"/>
+  <text x="38" y="64">Sales</text>
+  <text class="m end" x="344" y="64">any model</text>
+  <rect class="sel" x="14.5" y="80.5" width="14" height="14" rx="2"/>
+  <path class="la" d="M17.5 87.5l3 3.5l5 -7"/>
+  <text x="38" y="92">Finance</text>
+  <text class="m end" x="344" y="92">private models only</text>
+  <path class="ln" d="M14 108.5H344"/>
+  <rect class="box" x="400.5" y="0.5" width="358" height="212" rx="2"/>
+  <text class="b" x="414" y="24">gpt-5.2</text>
+  <text class="m end" x="744" y="24">a provider outside</text>
+  <path class="ln" d="M414 38.5H744"/>
+  <rect class="sel" x="414.5" y="52.5" width="14" height="14" rx="2"/>
+  <path class="la" d="M417.5 59.5l3 3.5l5 -7"/>
+  <text x="438" y="64">Sales</text>
+  <text class="m end" x="744" y="64">any model</text>
+  <path class="lw" d="M417 85v-2.5a3.5 3.5 0 0 1 7 0v2.5"/><rect class="fw" x="415" y="85" width="11" height="8" rx="1"/>
+  <text class="m" x="438" y="92">Finance</text>
+  <text class="w end" x="744" y="92">private models only: disconnected</text>
+  <path class="ln" d="M414 108.5H744"/>
+  <text class="m" x="14" y="130">Both orgs’ tiles are connected.</text>
+  <text class="m" x="414" y="130">Switching here disconnects Finance.</text>
+  <text x="14" y="162">Once the conversation has read Finance’s</text>
+  <text x="14" y="180">data, it can’t be moved to a model that</text>
+  <text x="14" y="198">Finance doesn’t allow: open a new session.</text>
+  <text class="m" x="414" y="162">The picker says what a switch would</text>
+  <text class="m" x="414" y="180">connect and disconnect before you make it.</text>
+  <path class="ln" d="M362 60h34" marker-end="url(#h)"/>
+</svg>

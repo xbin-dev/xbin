@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="232" viewBox="0 0 760 232" role="img" aria-label="A conversation’s context: what is sent with each message, the budget and the model’s window, and what summarising does">
+  <title>A conversation’s context: what is sent with each message, the budget and the model’s window, and what summarising does</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <text class="b" x="0" y="14">Sent with every message</text>
+  <rect class="box" x="0.5" y="26.5" width="120" height="30" rx="2"/>
+  <text class="mid m" x="60.0" y="46">instructions</text>
+  <rect class="sel" x="120.5" y="26.5" width="390" height="30" rx="2"/>
+  <text class="mid " x="315.0" y="46">the conversation</text>
+  <rect class="dash" x="510.5" y="26.5" width="249" height="30" rx="2"/>
+  <path class="lw" d="M570.5 18v52"/>
+  <text class="w mid" x="570" y="86">budget</text>
+  <path class="ln" d="M759.5 18v52"/>
+  <text class="m end" x="759" y="86">the model’s window</text>
+  <path class="ln" d="M380 98v26" marker-end="url(#h)"/>
+  <text class="m" x="392" y="116">the budget is reached, it rested long enough, or you ask</text>
+  <rect class="box" x="0.5" y="140.5" width="120" height="30" rx="2"/>
+  <text class="mid m" x="60.0" y="160">instructions</text>
+  <rect class="sel" x="120.5" y="140.5" width="100" height="30" rx="2"/>
+  <text class="mid b" x="170.0" y="160">summary</text>
+  <rect class="sel" x="220.5" y="140.5" width="110" height="30" rx="2"/>
+  <text class="mid " x="275.0" y="160">newest turns</text>
+  <rect class="dash" x="330.5" y="140.5" width="429" height="30" rx="2"/>
+  <text class="m mid" x="545" y="160">room again</text>
+  <text class="m" x="0" y="200">The older turns stay on the page, dimmed: you can read them and the agent can search them.</text>
+  <text class="m" x="0" y="222">It no longer has them word for word. Show the summary says what it still knows.</text>
+</svg>

@@ -877,7 +877,7 @@ in the workspace agent's Preferences: the dock's choices are `"1h"`,
 `"6h"`, `"1d"`, `"7d"` and `"off"` (never); a `PUT` may also say any
 duration the agent's engine takes, from a minute to a year (`"90m"`,
 `"12h"`, `"1.5d"`; `"never"` and `"0"` are kept as `"off"`), and the
-dock shows such a value as it is ("90 minutes — set through the API").
+dock shows such a value as it is ("90 minutes (set through the API)").
 Anything else is 400, naming the choices. Absent (never set, or `null` in
 a `PUT`) means six hours. The person's agent reads it as `idleCompact` of
 its `GET /delegate/state` ([delegation.md](/docs/protocol/delegation.md)

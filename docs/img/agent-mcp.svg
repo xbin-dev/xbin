@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="178" viewBox="0 0 760 178" role="img" aria-label="Three ways an MCP server reaches the agent; what is sent to one connected by URL leaves the workspace">
+  <title>Three ways an MCP server reaches the agent; what is sent to one connected by URL leaves the workspace</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="dash" x="0.5" y="0.5" width="480" height="176" rx="2"/>
+  <text class="b" x="14" y="24">This workspace</text>
+  <rect class="box" x="20.5" y="46.5" width="150" height="44" rx="2"/>
+  <text class="b mid" x="95" y="64">A tile</text>
+  <text class="m mid" x="95" y="82">bound to it</text>
+  <rect class="box" x="20.5" y="110.5" width="150" height="44" rx="2"/>
+  <text class="b mid" x="95" y="128">In the config</text>
+  <text class="m mid" x="95" y="146">set by a manager</text>
+  <rect class="sel" x="290.5" y="72.5" width="170" height="60" rx="2"/>
+  <text class="b mid" x="375" y="96">The agent</text>
+  <text class="m mid" x="375" y="116">classes with your tiles</text>
+  <path class="ln" d="M172 68C230 68 230 94 286 94" marker-end="url(#h)"/>
+  <path class="ln" d="M172 132C230 132 230 110 286 110" marker-end="url(#h)"/>
+  <rect class="warn" x="580.5" y="72.5" width="178" height="60" rx="2"/>
+  <text class="b mid" x="669" y="96">By URL</text>
+  <text class="m mid" x="669" y="116">for you, or for everybody</text>
+  <path class="ln" d="M578 94.5H464" marker-end="url(#h)"/>
+  <path class="lw" d="M462 112.5H576"/>
+  <text class="w mid" x="530" y="150">what is sent</text>
+  <text class="w mid" x="530" y="168">leaves</text>
+</svg>
