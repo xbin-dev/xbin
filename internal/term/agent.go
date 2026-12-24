@@ -828,10 +828,7 @@ func (m *Manager) ReservePrompt(id string) (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	st.mu.Lock()
-	running := st.busyLocked()
-	st.mu.Unlock()
-	if running || !st.prompting.CompareAndSwap(false, true) {
+	if st.busy() || !st.prompting.CompareAndSwap(false, true) {
 		return nil, agent.ErrBusy
 	}
 	return func() { st.prompting.Store(false) }, nil
@@ -857,10 +854,7 @@ func (m *Manager) AgentPromptWith(ctx context.Context, id string, p agent.Prompt
 	if startErr != nil {
 		return 0, fmt.Errorf("the agent did not start: %w", startErr)
 	}
-	st.mu.Lock()
-	busy := st.busyLocked()
-	st.mu.Unlock()
-	if !busy { // (a refused prompt must not move a running turn's base)
+	if !st.busy() { // (a refused prompt must not move a running turn's base)
 		st.snap.turnStart(2 * time.Second) // the turn's base: edits made between turns are not the agent's
 	}
 	if err := s.takePrompt(m, func() error { return st.drv.Prompt(ctx, p) }); err != nil { // it works on its tile from here (agenthold.go, D344)

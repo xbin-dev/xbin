@@ -207,6 +207,18 @@ type queueData struct {
 // busyLocked: a turn runs (or waits for an answer, or is being cancelled).
 func (st *agentState) busyLocked() bool { return sdkacp.Busy(st.status) }
 
+// busy is busyLocked for a caller that may have read the log: a status is
+// in the log, and who follows it woken, a moment before st.status says it
+// (logOne), and a prompt sent on an "idle" just read must not be refused
+// for the turn that ended with it.
+func (st *agentState) busy() bool {
+	st.statusMu.Lock()
+	defer st.statusMu.Unlock()
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.busyLocked()
+}
+
 // ReserveQueue takes the session's one queueing slot before the request's
 // body is read (like ReservePrompt: a message's files are tens of MiB
 // decoded), so concurrent messages wait their turn instead of buffering.

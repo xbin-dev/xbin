@@ -408,3 +408,37 @@ func TestAgentMessageHeldIsJudgedWhileASwitchIsInFlight(t *testing.T) {
 		t.Fatalf("still in flight once reported: %q", m.AgentPendingMode(id))
 	}
 }
+
+// A status is in the log, and who follows it woken, a moment before the
+// session's own state says it: a prompt sent on the "idle" just read waits
+// for that moment and is taken. The order is forced: the test stands where
+// logOne does between the two.
+func TestAgentPromptOnTheIdleJustLogged(t *testing.T) {
+	r := newAgentRig(t)
+	id := openFake(t, r, "")
+	_, st, err := r.m.agentOf(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := func(s string) { st.mu.Lock(); st.status = s; st.mu.Unlock() }
+	st.statusMu.Lock()
+	status(agent.StatusRunning) // the turn's; its idle is logged by now
+	got := make(chan error, 1)
+	go func() {
+		release, err := r.m.ReservePrompt(id)
+		if err == nil {
+			release()
+		}
+		got <- err
+	}()
+	select {
+	case err := <-got:
+		t.Fatalf("answered before the status landed: %v", err)
+	case <-time.After(50 * time.Millisecond): // (it waits: only a wrong answer comes in this time)
+	}
+	status(agent.StatusIdle)
+	st.statusMu.Unlock()
+	if err := <-got; err != nil {
+		t.Fatalf("a prompt on the idle just logged: %v", err)
+	}
+}
