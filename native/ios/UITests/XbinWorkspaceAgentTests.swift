@@ -27,12 +27,13 @@ import XCTest
 /// - test03: Deny → "Denied by you", nothing changed.
 /// - test04: the wider grant's second sheet — Go back approves nothing; the
 ///   Face ID gate refusing approves nothing; allowing makes a standing
-///   approval, listed under the shield → Approvals, taken back there.
+///   approval, listed in Approvals under Always allowed, taken back there.
 /// - test05: a tile agent's start: the mode leads, Start → the session's
 ///   card → Open → the app's own agent screen for that session.
 /// - test06: Needs you counts the request and lists it with Review….
-/// - test07: the connection line → the scope panel.
-/// - test08: Pause from the shield menu → the paused bar with Resume, no
+/// - test07: the scope, the model and the context by the message box, each
+///   with its sheet; a tip and the docs behind it.
+/// - test08: paused by the API → the paused bar with Resume, no
 ///   composer, the button says paused → Resume.
 /// - test09: an iPad: the agent as a trailing column beside the panels, an
 ///   approval over it.
@@ -77,7 +78,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.expect(e.wsComposer, 60, "the agent's conversation with its composer")
         let window = e.app.windows.firstMatch.frame
         if !e.isPad {
-            XCTAssertLessThan(e.wsClose.frame.minY, window.height * 0.2, "the sheet opens large")
+            XCTAssertLessThan(e.wsTitle.frame.minY, window.height * 0.2, "the sheet opens large") // (its Close is on the side bar of a closed Duo, under the clock)
         }
         XCTAssertFalse(e.containing("About ").exists, "opened from Home: no context chip")
         e.shot("wsagent-02-sheet-large")
@@ -228,7 +229,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
             e.expect(review, 90, "the request's card with Review…")
             review.tap()
             let wider = e.wsChooseWider()
-            XCTAssertTrue(e.containing("WIDER").exists, "the choice is marked wider")
+            XCTAssertTrue(wider.choice.label.contains(", wider. "), "the choice is marked wider: \(wider.choice.label)")
             e.shot("wsagent-08-wider-choice")
             wider.allow.tap()
             let second = e.element("wider-heading")
@@ -284,12 +285,12 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         }
         await e.eventually("the note changed under it", timeout: 30) { try await server.wsNote().contains("note=\"under a standing approval\"") }
 
-        // the shield's Approvals lists it, with Take back
+        // Approvals lists it under Always allowed, with Take back
         e.wsChromeMenu("Approvals")
         let takeBack = e.app.buttons.matching(identifier: "approval-takeback:\(approval)").firstMatch
         e.expect(takeBack, 30, "the standing approval with Take back")
         XCTAssertTrue(e.containing("Always, for every change").exists, "what it allows")
-        XCTAssertTrue(e.containing("WIDER").exists, "…marked wider")
+        XCTAssertTrue(e.containing("Wider").exists, "…marked wider")
         e.shot("wsagent-10-approvals")
         takeBack.tap()
         await e.eventually("taken back at xbind", timeout: 15) { try await server.wsApprovals().isEmpty }
@@ -347,9 +348,10 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         XCTAssertTrue(["Open Note's tile agent", "Answer Note's tile agent"].contains(open.label), "the button says what it opens: \(open.label)")
         e.shot("wsagent-12-session-card")
         open.tap()
-        // the app's own agent screen for that session, behind the sheet (now at medium) or beside the column
-        let screen = e.app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", "Agent")).firstMatch
-        XCTAssertTrue(e.until(30) { screen.exists || e.containing("Agent — Note").exists }, "the app's agent screen for the session")
+        // the app's own agent screen for that session, behind the sheet (now at medium) or beside the column: its bar
+        // reads the tile's name (the fake agent gives its session no title)
+        let screen = e.app.navigationBars.matching(NSPredicate(format: "identifier == %@", "Note")).firstMatch
+        XCTAssertTrue(e.until(30) { screen.exists }, "the app's agent screen for the session")
         if !e.isPad {
             XCTAssertTrue(e.until(10) { e.wsClose.exists && e.wsClose.frame.minY > e.app.windows.firstMatch.frame.height * 0.3 },
                           "the sheet drops to medium so both show")
@@ -398,10 +400,15 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         let state = try await e.server.wsRequestState(ref)
         XCTAssertEqual(state, "pending", "…still waiting")
 
-        // the same list from the agent's own chrome (the shield), over its sheet
+        // the agent's own Approvals, from its bar while something is pending, over its sheet: Pending over Always allowed
         e.wsOpen()
-        e.wsChromeMenu("Needs you (1)")
-        e.expect(row, 30, "the shield's Needs you lists it, over the agent's sheet")
+        let approvals = e.app.buttons.matching(identifier: "agent-approvals").firstMatch
+        e.expect(approvals, 30, "Approvals in the bar while one is pending")
+        XCTAssertEqual(approvals.label, "Approvals, 1 pending")
+        approvals.tap()
+        e.expect(row, 30, "Approvals lists it, over the agent's sheet")
+        XCTAssertTrue(e.element("approvals-none-standing").exists, "Always allowed under it: nothing")
+        e.shot("wsagent-14-approvals")
         row.tap()
         e.expect(e.element("approval-heading"), 30, "…and Review… opens the approval there too")
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
@@ -417,24 +424,39 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.wsOpen()
-        // the connection line: xbind's sentence, one element, a button
-        let chip = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "tiles", "connected")).firstMatch
-        e.expect(chip, 90, "the connection line under the bar")
-        e.shot("wsagent-15-connection")
-        chip.tap()
-        e.expect(e.containing("Hidden by you"), 30, "the scope panel's totals")
-        for word in ["Connected", "Blocked", "No access", "Model"] {
-            XCTAssertTrue(e.containing(word).exists, "the panel's \(word)")
-        }
+        // what the session uses, by the message box: its scope, its model, its context, each a button with its sheet
+        let scope = e.wsUses("Scope: ")
+        e.expect(scope, 90, "the scope by the message box")
+        XCTAssertTrue(scope.label.contains("connected"), "in words for VoiceOver: \(scope.label)")
+        e.shot("wsagent-15-uses")
+        scope.tap()
+        e.expect(e.app.navigationBars["Scope"], 30, "the scope's sheet")
+        e.expect(e.containing("Select all allowed"), 30, "…with the tiles")
         XCTAssertTrue(e.app.buttons["Apply"].exists && !e.app.buttons["Apply"].isEnabled, "Apply waits for a staged change")
-        e.shot("wsagent-16-scope-panel")
-        // the foot is the list's last row, under the model's context rows (D332) and every tile: a list draws its
-        // rows as they come near, so it is read down to — it is not there to find from the top
-        let foot = e.containing("It is not a permission")
-        for _ in 0..<12 where !foot.exists { e.app.swipeUp() }
-        e.expect(foot, 10, "the sentence that scope is focus, not permission")
+        e.shot("wsagent-16-scope")
         e.app.buttons["Cancel"].tap()
-        XCTAssertTrue(e.until(10) { !e.containing("Hidden by you").exists }, "Cancel closes it")
+        XCTAssertTrue(e.until(10) { !e.app.navigationBars["Scope"].exists }, "Cancel closes it")
+        e.wsUses("Model: ").tap()
+        e.expect(e.app.navigationBars["Model"], 30, "the model's sheet")
+        e.shot("wsagent-16-model")
+        e.app.buttons["Cancel"].tap()
+        XCTAssertTrue(e.until(10) { !e.app.navigationBars["Model"].exists })
+        let context = e.wsUses("Context ")
+        e.expect(context, 30, "the context, a ring")
+        context.tap()
+        e.expect(e.app.navigationBars["Context"], 30, "the context's sheet")
+        XCTAssertTrue(e.containing("Instructions and tools").waitForExistence(timeout: 10), "the agent's own part")
+        e.shot("wsagent-16-context")
+        // its tip, and the docs behind it
+        e.app.buttons["About Used"].tap()
+        e.expect(e.app.buttons["Learn more"], 10, "the tip")
+        e.shot("wsagent-16-tip")
+        e.app.buttons["Learn more"].tap()
+        e.expect(e.app.navigationBars["Docs"], 20, "a page of the docs over it")
+        _ = e.until(6) { false } // the page draws
+        e.shot("wsagent-16-docs")
+        e.app.navigationBars["Docs"].buttons["Done"].tap()
+        XCTAssertTrue(e.until(10) { !e.app.navigationBars["Docs"].exists && e.app.navigationBars["Context"].exists }, "Done: the sheet it was opened from")
     }
 
     @MainActor
@@ -446,12 +468,12 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.goHome()
         e.wsOpen()
         e.expect(e.wsComposer, 90, "the composer, before pausing")
-        e.wsChromeMenu("Pause my agent")
+        try await e.server.wsPause(true) // (no control pauses: D412)
         let resume = e.app.buttons.matching(identifier: "agent-resume").firstMatch
         e.expect(resume, 30, "the paused bar's Resume")
         XCTAssertEqual(resume.label, "Resume my agent", "the button says what it resumes")
         XCTAssertTrue(e.containing("Paused by you").exists, "what happened")
-        XCTAssertTrue(e.containing("read or change anything in the workspace").exists, "…and the conversation's banner says what it means")
+        XCTAssertTrue(e.containing("It can't read or change anything until you resume").exists, "…and what it means")
         XCTAssertTrue(e.until(20) { !e.wsComposer.exists }, "no composer while paused")
         let paused = try await e.server.wsPaused()
         XCTAssertTrue(paused, "paused at xbind")
@@ -564,8 +586,8 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.wsOpen()
         let review = e.wsReview(ref)
         e.expect(review, 90, "the request's card")
-        e.agentMenu("Notebook")
-        e.expect(e.containing("What the agent remembers"), 30, "the notebook, pushed over the conversation")
+        e.wsChromeMenu("Notebook")
+        e.expect(e.app.navigationBars["Notebook"], 30, "the notebook, pushed over the conversation")
         XCTAssertTrue(e.until(5) { !review.isHittable }, "…covering it")
         e.shot("wsagent-20-notebook")
         let back = try XCTUnwrap(e.navBack(), "Back from the notebook")
@@ -615,9 +637,8 @@ final class XbinWorkspaceAgentTests: XCTestCase {
             e.expect(e.app.buttons["+1"], 60, "the counter")
             e.wsButton.tap()
             e.expect(e.wsClose, 30, "the agent over the tile")
-            let sessions = e.app.buttons.matching(NSPredicate(format: "label == %@", "Sessions")).firstMatch
-            e.expect(sessions, 30, "the view's Sessions button")
-            sessions.tap()
+            e.expect(e.wsTitle, 30, "the session's name, the switcher")
+            e.wsTitle.tap()
             let other = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "E2E gallery \(mode)")).firstMatch
             e.expect(other, 30, "the sessions, the conversation's among them")
             shot("sessions")
@@ -670,31 +691,33 @@ final class XbinWorkspaceAgentTests: XCTestCase {
             XCTAssertTrue(e.until(10) { !e.element("approval-heading").exists })
 
             // the scope panel
-            let chip = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "tiles", "connected")).firstMatch
-            if chip.waitForExistence(timeout: 20) {
-                chip.tap()
-                e.expect(e.containing("Hidden by you"), 30, "the scope panel")
-                shot("scope")
-                e.app.buttons["Cancel"].tap()
-                XCTAssertTrue(e.until(10) { !e.containing("Hidden by you").exists })
+            for (name, title) in [("Scope: ", "Scope"), ("Model: ", "Model"), ("Context ", "Context")] {
+                let use = e.wsUses(name)
+                e.expect(use, 20, "\(title) by the message box")
+                use.tap()
+                e.expect(e.app.navigationBars[title], 30, "the \(title) sheet")
+                _ = e.until(2) { false }
+                shot(title.lowercased())
+                if title == "Context" { e.wsDismissSheet(e.app.navigationBars[title]) } else { e.app.buttons["Cancel"].tap() }
+                XCTAssertTrue(e.until(10) { !e.app.navigationBars[title].exists })
             }
 
             // paused
-            e.wsChromeMenu("Pause my agent")
+            try await server.wsPause(true)
             e.expect(e.app.buttons.matching(identifier: "agent-resume").firstMatch, 30, "paused")
             shot("paused")
             e.app.buttons.matching(identifier: "agent-resume").firstMatch.tap()
             XCTAssertTrue(e.until(20) { !e.app.buttons.matching(identifier: "agent-resume").firstMatch.exists })
 
-            // the inbox, from the shield (Home is in its search here)
+            // the one menu, and Approvals from it
             let menu = e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
             menu.tap()
-            let needs = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Needs you (")).firstMatch
-            e.expect(needs, 10, "Needs you in the shield menu")
-            shot("shield-menu")
-            needs.tap()
-            e.expect(e.app.buttons.matching(identifier: "inbox-request:\(pending)").firstMatch, 30, "the inbox")
-            shot("inbox")
+            let approvals = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Approvals (")).firstMatch
+            e.expect(approvals, 10, "Approvals in the menu, with its count")
+            shot("menu")
+            approvals.tap()
+            e.expect(e.app.buttons.matching(identifier: "inbox-request:\(pending)").firstMatch, 30, "Approvals: what is pending")
+            shot("approvals")
             e.app.buttons["Done"].tap()
             e.wsClose.tap()
             e.app.terminate()
@@ -880,6 +903,11 @@ extension E2EServer {
         }
     }
 
+    /// Paused (or resumed) from elsewhere, by the API: nothing on a screen pauses (D412).
+    func wsPause(_ on: Bool) async throws {
+        _ = try await send("PUT", "/api/xbin/delegate/state", json: ["paused": on])
+    }
+
     func wsPaused() async throws -> Bool {
         (try await wsJSON("GET", "/api/xbin/delegate/state") as? [String: Any])?["paused"] as? Bool ?? false
     }
@@ -925,7 +953,7 @@ extension E2E {
         // (while an approval waits, docked above it, D302: "Or ask for something else…"; once the person chose to tell
         // their agent what to do instead, D335: what sending does)
         let first = "Ask for an outcome…", later = "Reply, or ask for something else…", waits = "Or ask for something else…"
-        let instead = "Say what to do instead — sending withdraws what waits"
+        let instead = "Say what to do instead: this withdraws what waits"
         return app.descendants(matching: .any).matching(NSPredicate(
             format: "placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR label == %@ OR label == %@ OR label == %@ OR label == %@",
             first, later, waits, instead, first, later, waits, instead)).firstMatch
@@ -989,13 +1017,49 @@ extension E2E {
         XCTAssertTrue(others.isEmpty, "the agent's button \(where_) is the bar's trailing-most item (\(mine)); after it: \(others)", file: file, line: line)
     }
 
-    /// The shield menu's `item` (xbin's own controls for the agent).
+    /// The session's name in the bar: the switcher (Sessions).
+    var wsTitle: XCUIElement { app.buttons.matching(identifier: "screen-title").firstMatch }
+
+    /// One of the controls by the message box, by what VoiceOver says first ("Scope: ", "Model: ", "Context ").
+    func wsUses(_ name: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+    }
+
+    /// The info button after `label` (D414): what it says, then closed again.
+    func wsTip(_ label: String, says words: String, shot name: String, file: StaticString = #filePath, line: UInt = #line) {
+        let tip = app.buttons["About \(label)"]
+        for _ in 0..<6 where !(tip.exists && tip.isHittable) { app.swipeUp() }
+        expect(tip, 10, "the info button after \(label)", file: file, line: line)
+        tip.tap()
+        expect(containing(words), 10, "what it says", file: file, line: line)
+        shot(name)
+        closeTip()
+        XCTAssertTrue(until(10) { !self.containing(words).exists }, "the tip goes", file: file, line: line)
+    }
+
+    /// A tap outside a tip's popover closes it, and nothing under it hears it (the top of the screen is the status bar's).
+    func closeTip() {
+        let outside = app.buttons["PopoverDismissRegion"]
+        // (at the largest text sizes the tip covers most of a phone, the region's middle too: beside it, where it is not)
+        for at in [CGVector(dx: 0.5, dy: 0.97), CGVector(dx: 0.97, dy: 0.5), CGVector(dx: 0.03, dy: 0.5)] {
+            (outside.exists ? outside : app).coordinate(withNormalizedOffset: at).tap()
+            if until(2, { !outside.exists }) { break }
+        }
+        _ = until(1) { false }
+    }
+
+    /// A sheet without a button of its own goes with a pull down from its bar.
+    func wsDismissSheet(_ bar: XCUIElement) {
+        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.3)).press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)))
+    }
+
+    /// The agent's one menu (xbin's own): `item`.
     func wsChromeMenu(_ item: String, file: StaticString = #filePath, line: UInt = #line) {
         let menu = app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
-        expect(menu, 30, "the shield menu", file: file, line: line)
+        expect(menu, 30, "the agent's menu", file: file, line: line)
         menu.tap()
         let entry = app.buttons[item]
-        expect(entry, 10, "\(item) in the shield menu", file: file, line: line)
+        expect(entry, 10, "\(item) in the agent's menu", file: file, line: line)
         entry.tap()
     }
 

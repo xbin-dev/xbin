@@ -23,12 +23,12 @@ import Testing
 
     @Test func words() {
         #expect(AgentIdleWords.title == v["title"]?.stringValue)
-        #expect(AgentIdleWords.line == v["line"]?.stringValue)
+        #expect(AgentIdleWords.tip == v["line"]?.stringValue)
         #expect(AgentIdleWords.unset == v["unset"]?.stringValue)
         #expect(AgentIdleWords.choices == options(v["choices"]))
         #expect(AgentIdleWords.custom("90 minutes") == v["customExample"]?.stringValue)
         #expect(AgentIdleWords.choices.map(\.name) == ["1 hour", "6 hours (default)", "1 day", "1 week", "Never"])
-        #expect(!AgentIdleWords.line.contains("·") && !AgentIdleWords.title.contains("·"))
+        #expect(!AgentIdleWords.tip.contains("·") && !AgentIdleWords.title.contains("·"))
     }
 
     /// Every value: what the engine reads it as, and the control it makes.

@@ -244,7 +244,7 @@
    }
   },
   "screen": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "one screen: a list, a form or a scroll view with a title",
    "props": {
@@ -350,6 +350,10 @@
       "from": "value"
      },
      "since": 2
+    },
+    "title": {
+     "doc": "the title is a control (it switches what the screen shows): a chevron after it, and a tap on it",
+     "since": 3
     }
    },
    "children": {
@@ -383,7 +387,7 @@
    }
   },
   "section": {
-   "rev": 1,
+   "rev": 2,
    "group": "structure",
    "doc": "a titled group of rows, controls or content",
    "props": {
@@ -401,6 +405,22 @@
     },
     "collapsed": {
      "type": "bool"
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -495,7 +515,7 @@
    }
   },
   "row": {
-   "rev": 3,
+   "rev": 4,
    "group": "structure",
    "doc": "a list row; optional swipe/context actions and content",
    "props": {
@@ -682,6 +702,18 @@
      "type": "bool",
      "doc": "the clock `detailAt` and `titleAt` read on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's",
      "since": 3,
+     "soft": true
+    },
+    "level": {
+     "type": "number",
+     "doc": "how deep it stands in a tree, 0 to 8: stepped in under the rows above it",
+     "since": 4,
+     "soft": true
+    },
+    "open": {
+     "type": "bool",
+     "doc": "a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile's to answer: it adds or leaves out the rows",
+     "since": 4,
      "soft": true
     }
    },
@@ -1230,7 +1262,7 @@
    }
   },
   "button": {
-   "rev": 4,
+   "rev": 5,
    "group": "control",
    "text": "label",
    "props": {
@@ -1419,6 +1451,29 @@
      "doc": "the clock `labelAt` reads on: true a 12-hour clock (\"2:30 PM\"), false a 24-hour one (\"14:30\"); absent, the reader's locale's",
      "since": 4,
      "soft": true
+    },
+    "gauge": {
+     "type": "object",
+     "shape": {
+      "value": {
+       "type": "number",
+       "doc": "how full, 0 to 1"
+      },
+      "tone": {
+       "type": "string",
+       "token": "tone",
+       "doc": "its colour (absent: accent, warn from 0.7, danger from 0.9)"
+      }
+     },
+     "doc": "a ring in place of its icon, filled as far as what the button is about is used up (an agent's context); the label says what it measures and how much, and is read out: in a bar and a composer's row the ring stands alone",
+     "since": 5,
+     "soft": true
+    },
+    "spoken": {
+     "type": "string",
+     "doc": "what VoiceOver says in place of the label, where the label is a value beside an icon (\"14\" with a plug: \"Scope: 14 tiles connected\")",
+     "since": 5,
+     "soft": true
     }
    },
    "events": {
@@ -1438,7 +1493,7 @@
    }
   },
   "toggle": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "props": {
     "label": {
@@ -1505,6 +1560,22 @@
      },
      "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`",
      "since": 2
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -1531,7 +1602,7 @@
    }
   },
   "field": {
-   "rev": 1,
+   "rev": 2,
    "group": "control",
    "doc": "a text field; app-owned while focused",
    "props": {
@@ -1570,6 +1641,28 @@
     "submit": {
      "type": "string",
      "doc": "the return-key label (go, send, done, search, next)"
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 2,
+     "soft": true
+    },
+    "inline": {
+     "type": "bool",
+     "doc": "the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -1603,7 +1696,7 @@
    }
   },
   "picker": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "props": {
     "label": {
@@ -1701,6 +1794,22 @@
      },
      "doc": "what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`",
      "since": 2
+    },
+    "tip": {
+     "type": "object",
+     "shape": {
+      "text": {
+       "type": "string",
+       "doc": "at most two short sentences"
+      },
+      "doc": {
+       "type": "string",
+       "doc": "a page of xbin's docs (`/docs/agent-settings.md#limits`): Learn more under the words"
+      }
+     },
+     "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -2320,7 +2429,7 @@
    }
   },
   "composer": {
-   "rev": 2,
+   "rev": 3,
    "group": "chat",
    "doc": "the message composer; attachments are uploaded by the app",
    "props": {
@@ -2483,8 +2592,12 @@
    },
    "children": {
     "only": [
-     "button"
-    ]
+     "button",
+     "toolbar"
+    ],
+    "since": {
+     "toolbar": 3
+    }
    }
   },
   "card": {
@@ -3129,7 +3242,7 @@
    }
   },
   "meter": {
-   "rev": 1,
+   "rev": 2,
    "group": "kit",
    "doc": "how full: a bar or a ring with its label and figure",
    "props": {
@@ -3159,6 +3272,23 @@
      "type": "string",
      "token": "tone",
      "doc": "the fill (default accent)"
+    },
+    "marks": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "at": {
+        "type": "number"
+       },
+       "label": {
+        "type": "string"
+       }
+      }
+     },
+     "doc": "a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {},

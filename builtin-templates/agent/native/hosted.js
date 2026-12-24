@@ -87,7 +87,7 @@ export function hostedWarnSheet() {
   return html`<sheet open title=${title} @dismiss=${close}>
     <screen title="Not private" subtitle=${(v.run && v.run.title) || nothing} style="form">
       <toolbar><button role="plain" @tap=${close}>Open without sending</button><button role="primary" @tap=${start}>Start anyway</button></toolbar>
-      <section><notice tone="warn" title="Not private" text=${`This conversation uses ${exposed(h)}: the agent acts with them here, and what it reads or writes with them goes into a transcript all of the people below can read.`}/></section>
+      <section><notice tone="warn" title="Not private" text=${`The agent acts with ${exposed(h)} here. What it reads or writes with them goes into a transcript these people can read.`}/></section>
       <section title="Who can read it">${readers(v.acl).map((r) => html`<row title=${r}/>`)}</section>
     </screen>
   </sheet>`;

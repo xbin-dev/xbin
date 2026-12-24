@@ -133,7 +133,7 @@ export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
     ${b.sub ? html`<text mono selectable>${b.sub}</text>` : nothing}
     ${argRows(b)}
     ${done ? html`<code text=${long ? b.result.slice(0, CUT) + '…' : b.result}/>` : nothing}
-    ${done && long ? html`<text style="footnote" tone="muted">${`cut at ${CUT} of ${b.result.length} characters — ↗ shows all`}</text>` : nothing}
+    ${done && long ? html`<text style="footnote" tone="muted">${`first ${CUT} of ${b.result.length} characters`}</text>` : nothing}
     ${b.kids ? html`<transcript>${repeat(b.kids, (x) => x.id, (x) => draw(x, depth + 1))}</transcript>` : nothing}
   </toolcard>`;
 }
@@ -167,8 +167,8 @@ export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open:
     ${b.task ? html`<text style="footnote" tone="muted" lines=${isOpen(b.id + ':task', false) ? nothing : 3}>${'task: ' + b.task}</text>` : nothing}
     <transcript>
       ${b.blocks ? repeat(b.blocks, (x) => x.id, (x) => draw(x, depth + 1))
-        : readErr ? html`<notice tone="danger" text=${`Couldn't read its steps: ${readErr} — fold the card and open it again to retry.`}/>`
-        : html`<progress label="loading…"/>`}
+        : readErr ? html`<notice tone="danger" text=${`Couldn't read its steps: ${readErr}. Fold the card and open it again to retry.`}/>`
+        : html`<progress label="Loading…"/>`}
       ${b.pendingApproval && approval ? approval(b.pendingApproval, b.childId, 'The subagent wants to run') : nothing}
     </transcript>
     ${answer ? html`<text style="caption" tone="muted">answer</text><markdown source=${answer}/>` : nothing}

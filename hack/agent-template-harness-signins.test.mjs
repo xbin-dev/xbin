@@ -392,26 +392,26 @@ test('native: a conversation\'s Account — "using Personal", the switch, a refu
     s.views[21].run.harness = { ...s.views[21].run.harness, signin: { pick: 'default', using: { id: 'hs1', name: 'Personal' } } };
     return s;
   };
-  const MENU = { t: 'menu', has: 'Account: ' };
+  const MENU = { t: 'menu', p: { icon: 'key' } };
   const r = await run([
     { wait: 80 },
     { snapshot: 'chat' },
-    { tap: { t: 'button', p: { label: 'Work — expires in 5 days' }, in: MENU } },
+    { tap: { t: 'button', p: { label: 'Work (expires in 5 days)' }, in: MENU } },
     { wait: 50 },
     { snapshot: 'switched' },
   ], 'c=21', acct);
   const menu = find(r.snapshots.chat, MENU);
-  assert.ok(menu, 'the Account menu in the toolbar');
-  assert.equal(menu.p.label, 'Account: using Personal');
+  assert.ok(menu, 'the Account menu, in the composer\'s row');
+  assert.equal(menu.p.label, 'using Personal');
   const labels = all(menu, { t: 'button' }).map((b) => [b.p.label, b.p.icon || '', !!b.p.disabled]);
-  assert.deepEqual(labels.slice(0, 5), [['Default (Personal)', 'check', false], ['Personal — in use', '', false],
-    ['Work — expires in 5 days', '', false], ['Old — refused: sign in again', '', true],
+  assert.deepEqual(labels.slice(0, 5), [['Default (Personal)', 'check', false], ['Personal (in use)', '', false],
+    ['Work (expires in 5 days)', '', false], ['Old (refused: sign in again)', '', true],
     ['This sandbox\'s own sign-in', '', false]], 'the one in use said; the refused one shown, not selectable (D361)');
   assert.ok(labels.some(([l]) => l === 'Saved sign-ins…'));
   assert.deepEqual(sent(r, 'PUT', /\/runs\/21\/harness\/signin$/), [{ signin: 'hs2' }]);
-  assert.equal(find(r.snapshots.switched, MENU).p.label, 'Account: Work', 'the adapter at rest stopped for it: what its next start takes');
+  assert.equal(find(r.snapshots.switched, MENU).p.label, 'Work', 'the adapter at rest stopped for it: what its next start takes');
   const picked = all(find(r.snapshots.switched, MENU), { t: 'button', p: { icon: 'check' } }).map((b) => b.p.label);
-  assert.deepEqual(picked, ['Work — expires in 5 days'], 'the pick is Work now');
+  assert.deepEqual(picked, ['Work (expires in 5 days)'], 'the pick is Work now');
   // where none may go in (the summary's savedWhy) and while a turn runs: said first, the choices not selectable
   for (const [over, lead] of [[{ state: 'ready', signin: { pick: 'default', using: null, savedWhy: 'a saved sign-in goes only into a sandbox of your own that no one else uses' } },
     'No saved sign-in goes in here: a saved sign-in goes only into a sandbox of your own that no one else uses'],

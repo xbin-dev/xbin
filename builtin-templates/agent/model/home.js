@@ -4,7 +4,7 @@
 // both views (agent.js on the web, a native view) read it from here.
 export const HOME = {
   title: 'Agent',
-  tagline: 'conversations and cron-agents',
+  tagline: '', // a line at the app's list, an instance's own
   hi: 'What do you need?',
   sub: '', // a line under it, an instance's own
   examples: [

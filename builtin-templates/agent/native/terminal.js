@@ -136,7 +136,7 @@ function termsTpl(s) {
 // termsItem: Terminals (N) in a ⋯ menu while tabs are open (Back left them running).
 function termsItem() {
   const n = termsOf(ctx.app).tabs.length;
-  return n ? html`<button icon="terminal" @tap=${openTerms}>${`Terminals (${n})`}</button>` : null;
+  return n ? html`<button icon="terminal" @tap=${openTerms}>${`Terminals ${n}`}</button>` : null;
 }
 
 // what a view's run is, for a harness conversation: its sign-in card (or
@@ -179,7 +179,7 @@ ext.register({
     const c = x.c;
     const dev = devOf(c);
     return html`<notice tone="warn" title=${`Sign in to ${c.name}`} text=${`${c.title} ${c.view || c.goneText || c.ask || 'Tap Sign in below.'}`}/>
-      ${dev && isHttps(dev.url) ? html`<markdown source=${`Open [${dev.url}](${dev.url}) — ${dev.message}`}
+      ${dev && isHttps(dev.url) ? html`<markdown source=${`Open [${dev.url}](${dev.url}). ${dev.message}`}
         @link=${(e) => openLink(e.href)}/>` : nothing}`;
   },
   composer(v) {
@@ -194,9 +194,8 @@ ext.register({
     const si = !!(x && x.c && x.c.talk); // a sign-in this page offers (not signIn's away: its notice says why)
     const tabs = termsItem();
     if (!tabs && (!x || !(si || term))) return null;
-    return html`${si ? html`<button icon="key" @tap=${() => push({ kind: 'signin', run: v.run.id })}>Sign in…</button>` : nothing}
-      ${term ? html`<button icon="terminal" @tap=${() => openRunTerminal(v, x)}>Terminal</button>` : nothing}
-      ${tabs || nothing}`;
+    return { act: si ? html`<button icon="key" @tap=${() => push({ kind: 'signin', run: v.run.id })}>Sign in…</button>` : null,
+      open: [term ? html`<button icon="terminal" @tap=${() => openRunTerminal(v, x)}>Terminal</button>` : null, tabs || null] };
   },
   main: () => termsItem(),
   screen(s) {
@@ -268,7 +267,7 @@ function signInTpl(s) {
   const why = app.sbx.list.loaded ? tt.why : ''; // no "why not" while the sandboxes are still being read
   // with the guided sign-in above, the terminal is the other way: "Use a terminal instead"
   const term = (m) => html`<section title=${c.guided ? 'Use a terminal instead' : m.name} footer=${why ? `No terminal here (${why}): run ${c.command} in a terminal on ${c.sandbox.name}, then Retry.`
-      : `Runs ${c.command} in ${c.sandbox.name}, as you — then Retry.`}>
+      : nothing}>
     <row title=${c.guided ? 'Use a terminal instead' : 'Open a login terminal'} icon="terminal" nav ?disabled=${blocked || !!tt.why}
       @tap=${blocked || tt.why ? nothing : () => push({ kind: 'term', src: runTerminalSrc(c.run, { login: true }), login: true, run: c.run, harness: c.name,
         title: `Sign in to ${c.name}`, subtitle: `in ${c.sandbox.name}` })}/>
@@ -280,13 +279,13 @@ function signInTpl(s) {
     await app.harness.authenticate(c.run, m.id, { apiKey, ...opts() });
     s.msg = `Signed in to ${c.name}.`;
   });
-  const key = (m) => html`<section title=${m.name} footer="Sent once to the agent in the sandbox — kept nowhere.">
-    <field kind="secure" label=${m.name} placeholder="paste it here" value="" ?disabled=${blocked} submit="go"
+  const key = (m) => html`<section title=${m.name} footer="Sent once to the agent in the sandbox, kept nowhere.">
+    <field kind="secure" label=${m.name} value="" ?disabled=${blocked} submit="go"
       @input=${(e) => keys.set(s, e.value)} @submit=${sendKey(m)}/>
     <button role="primary" ?disabled=${blocked} ?busy=${s.busy === 'key'} @tap=${sendKey(m)}>Sign in</button>
   </section>`;
   const dev = devOf(c) || s.device;
-  const device = (m) => html`<section title=${m.name} footer=${dev ? 'This finishes by itself once you are done on that page.' : 'You get a page to open and a code to enter there.'}>
+  const device = (m) => html`<section title=${m.name} footer=${dev ? 'This finishes by itself once you are done on that page.' : nothing}>
     ${dev && isHttps(dev.url) ? html`<row title="Open the sign-in page" subtitle=${dev.url} icon="external" @tap=${() => openLink(dev.url)}/>
       ${dev.message ? html`<text selectable text=${dev.message}/>` : nothing}
       ${codeOf(dev.message) ? html`<button icon="copy" copy=${codeOf(dev.message)}>Copy the code</button>` : nothing}`
@@ -340,13 +339,13 @@ function signInTpl(s) {
   const guidedTpl = () => {
     const waiting = g.phase === 'waiting' || g.phase === 'finishing';
     const foot = [gw.status, !c.remember.offered && g.phase === 'idle' ? c.remember.why : ''].filter(Boolean).join(' ')
-      || (g.remember && c.remember.offered ? 'Claude Code makes a one-year token for you; it is kept in your own space, never in a sandbox, and used for your coding agents in sandboxes of your own.' : 'Opens the sign-in page; you paste back the code it shows.');
-    return html`<section title=${`Sign in to ${c.name}`} footer=${foot}>
+      || (g.remember && c.remember.offered ? 'Claude Code makes a one-year token. It is kept in your own space, never in a sandbox.' : '');
+    return html`<section title=${`Sign in to ${c.name}`} footer=${foot || nothing}>
       ${g.phase === 'idle' || g.phase === 'starting' ? html`${rememberTpl()}
         <button role="primary" icon="key" ?disabled=${startBlocked} ?busy=${g.phase === 'starting'} @tap=${startBlocked ? nothing : gstart}>${gw.start || `Sign in to ${c.name}`}</button>` : nothing}
       ${waiting && isHttps(g.url) ? html`<row title="Open the sign-in page" subtitle=${g.url} icon="external" @tap=${() => openLink(g.url)}/>
         <button icon="copy" copy=${g.url}>Copy link</button>
-        ${g.paste ? html`<field kind="text" label="Code" placeholder="the code the sign-in page shows" value="" submit="go" ?disabled=${g.phase === 'finishing'}
+        ${g.paste ? html`<field kind="text" label="Code" value="" submit="go" ?disabled=${g.phase === 'finishing'}
           @input=${(e) => codes.set(s, e.value)} @submit=${gfinish}/>
         <button role="primary" ?busy=${g.phase === 'finishing'} @tap=${gfinish}>Finish</button>` : nothing}` : nothing}
       ${g.phase === 'done' ? html`<notice tone="ok" text=${g.msg}/>` : nothing}
@@ -366,14 +365,14 @@ function signInTpl(s) {
       if (!secret) throw new Error(`Paste the ${t.keys[0].label} first.`);
       await app.harness.saveSignin({ harness: c.provider, secret, isDefault: true });
       await app.harness.retry(c.run);
-      s.msg = `Saved — ${c.name} starts again with it, and so will every later big task.`;
+      s.msg = `Saved. ${c.name} starts again with it, and so will every later big task.`;
     });
     return html`
       ${t.primary === 'mint' ? html`<section title=${t.title} footer=${t.hint}>
         <button role="primary" icon="key" ?disabled=${!!s.busy} ?busy=${g.phase === 'starting' && g.remember} @tap=${s.busy ? nothing : () => go(true)}>${t.title}</button>
       </section>` : nothing}
       ${t.primary === 'paste' ? html`<section title=${t.title} footer=${t.hint}>
-        <field kind="secure" label=${t.keys[0].label} placeholder="paste it here" value="" ?disabled=${!!s.busy} submit="go"
+        <field kind="secure" label=${t.keys[0].label} value="" ?disabled=${!!s.busy} submit="go"
           @input=${(e) => keys.set(s, e.value)} @submit=${saveKey}/>
         <button role="primary" ?disabled=${!!s.busy} ?busy=${s.busy === 'save'} @tap=${saveKey}>${t.title}</button>
       </section>` : nothing}
@@ -386,7 +385,6 @@ function signInTpl(s) {
   };
   const METHOD = { terminal: term, 'api-key': key, 'device-code': device };
   return html`<screen title=${`Sign in to ${c.name}`} subtitle=${`in ${c.sandbox.name}`} style="form">
-    <toolbar><button icon="refresh" ?busy=${s.busy === 'retry'} @tap=${retry}>Retry</button></toolbar>
     ${c.task && !c.gone ? nothing : html`<section><notice tone="warn" text=${c.goneText || c.warn}/></section>`}
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
     ${s.msg ? html`<section><notice tone="ok" text=${s.msg}/></section>` : nothing}
@@ -395,7 +393,7 @@ function signInTpl(s) {
         <toggle label=${c.confirmLabel} value=${!!s.confirm} @change=${(e) => { s.confirm = !!e.value; ctx.paint(); }}/></section>` : nothing}
       ${c.task ? taskTpl() : c.guided ? guidedTpl() : nothing}
       ${shownMethods(c).map((m) => METHOD[m.kind](m))}`}
-    <section footer="Signed in in a terminal, or somewhere else? Retry starts it afresh: it reads the new credentials, and your message is sent again.">
+    <section footer="It starts afresh with the new credentials, and your message is sent again.">
       <button role="primary" ?busy=${s.busy === 'retry'} @tap=${retry}>Signed in? Retry</button>
     </section>
   </screen>`;

@@ -47,7 +47,7 @@ test('paging: a long conversation loads older pages as you scroll up', async () 
     { event: [TRANSCRIPT, 'more', {}] },
     { snapshot: 'all' },
   ], { state: { hash: 'c=9' } });
-  const notice = { t: 'notice', p: { text: 'earlier turns were compacted into the summary' } };
+  const notice = { t: 'notice', p: { text: 'Earlier turns were compacted into the summary.' } };
   const tr = find(r.snapshots.newest, TRANSCRIPT);
   assert.equal(tr.p.older, true);
   assert.ok(tr.e.includes('more') && tr.e.includes('scrolled'), 'it loads more, and hears whether the reader is at the bottom');

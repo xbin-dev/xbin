@@ -99,7 +99,7 @@ const rowOf = (K, v, r, run) => {
 // every agent: those at work first, then the phases in order, a finished one folded
 function flowScreen(s) {
   const K = flowKit(), v = flows().view(s.run);
-  if (!K || !v) { flows().load(s.run); const why = flows().why(s.run); return why ? html`<screen title="Workflow"><section><notice tone="danger" text=${`Couldn't read it: ${why}`}/></section></screen>` : html`<screen title="Workflow"><progress label="loading…"/></screen>`; }
+  if (!K || !v) { flows().load(s.run); const why = flows().why(s.run); return why ? html`<screen title="Workflow"><section><notice tone="danger" text=${`Couldn't read it: ${why}`}/></section></screen>` : html`<screen title="Workflow"><progress label="Loading…"/></screen>`; }
   const all = agentsOf(K, v), work = all.filter((r) => r.s === 'waiting' || r.s === 'running');
   const live = K.stateOf(v) === 'running', res = live ? null : K.resultOf(v);
   let n = 0;
@@ -139,7 +139,7 @@ function flowAgentScreen(s) {
       : why ? html`<notice tone="danger" text=${`Couldn't read its answer: ${why}`}/>` : html`<text tone="muted">${answer === '' ? K.WF.noAnswer : K.WF.reading}</text>`) : nothing}
     ${a.run && ctx.app.select ? html`<button icon="chat" @tap=${() => ctx.app.select(a.run)}>Open its conversation</button>` : nothing}
     ${a.run ? html`<button icon="list" @tap=${() => { s.steps = !s.steps; ctx.paint(); }}>${s.steps ? 'Hide its steps' : 'Show its steps'}</button>` : nothing}
-    ${s.steps ? (blocks ? html`<transcript>${repeat(blocks, (x) => x.id, (x) => stepTpl(x))}</transcript>` : err ? html`<notice tone="danger" text=${`Couldn't read its steps: ${err}`}/>` : html`<progress label="loading…"/>`) : nothing}
+    ${s.steps ? (blocks ? html`<transcript>${repeat(blocks, (x) => x.id, (x) => stepTpl(x))}</transcript>` : err ? html`<notice tone="danger" text=${`Couldn't read its steps: ${err}`}/>` : html`<progress label="Loading…"/>`) : nothing}
   </screen>`;
 }
 
@@ -148,7 +148,7 @@ function flowScriptScreen(s) {
   if (!v) return gone('Script');
   const args = flowKit().argsText(v.args);
   return html`<screen title="Script" subtitle=${nameOf(v)} style="scroll">
-    ${v.script ? html`<code text=${v.script} copy/>` : html`<progress label="loading…"/>`}
+    ${v.script ? html`<code text=${v.script} copy/>` : html`<progress label="Loading…"/>`}
     ${args ? html`<text style="caption" tone="muted">arguments</text><code text=${args} copy wrap/>` : nothing}
   </screen>`;
 }

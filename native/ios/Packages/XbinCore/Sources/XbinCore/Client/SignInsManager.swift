@@ -211,10 +211,12 @@ public struct SignInFailure: Error, Sendable, Equatable {
 /// web/agent-signin.js, web/agent-signins.js).
 public enum SignInWords {
     public static let title = "Coding-agent sign-ins"
-    public static let lead = "Sign in to a coding agent once. xbind keeps the sign-in sealed with the workspace vault — it is never shown again, to you or anyone — and uses it for the coding agents you start. On a tile that isn't only yours — someone else owns it or can change it — xbin asks first whether you trust its source."
+    /// The page's tip: how it is kept, and where it goes.
+    public static let lead = "Sealed with the workspace vault and never shown again. On a tile someone else can change, xbin asks you first."
     public static let unisolated = "This workspace runs without sandboxes (a development workspace): everything it runs could read a coding agent's sign-in."
     public static let unreadable = "The saved sign-ins could not be read. Reload, or sign in to this workspace again."
-    public static let trustOnWeb = "Which tiles you trust, and your homes on tiles you haven't trusted, are on the web: Settings → Sign-ins."
+    public static let trustOnWeb = "Tiles you trust: on the web, in Settings"
+    public static let trustTip = "Your sign-in goes only to tiles you own or trust. The list of them, and your homes on the others, are in the web's Settings, Sign-ins."
     public static let defaultBadge = "default"
     public static let makeDefault = "Make default"
     public static let rename = "Rename"

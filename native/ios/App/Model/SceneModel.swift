@@ -19,10 +19,6 @@ final class SceneModel: Identifiable {
     /// The page Settings opens on (a launcher's "Hidden by you" line opens
     /// Settings → Coding agents, D340); Settings takes it and clears it.
     var settingsPage: SettingsPage?
-    /// The inbox asked for from the agent's own chrome (its shield menu):
-    /// presented where that chrome presents — over the agent's sheet when
-    /// that is up, where the window's own inbox could not show.
-    var showAgentInbox = false
     /// The workspace agent's container is open (D233): a sheet on a
     /// compact width, a trailing column on a regular one.
     var showAgent = false
@@ -34,7 +30,8 @@ final class SceneModel: Identifiable {
     /// The approval in front — the app's own sheet, drawn from xbind's
     /// reading of the id.
     var agentReview: AgentReview?
-    /// One of the chrome's panels (Approvals, What my agent did, …).
+    /// One of the chrome's panels (Approvals, What my agent did, …): over
+    /// the agent's sheet when that is up, else the window's.
     var agentPanel: AgentPanel?
     /// A review asked for while another sheet is up (the inbox): shown
     /// once that sheet has gone.
@@ -238,7 +235,7 @@ final class SceneModel: Identifiable {
             case .needs:
                 openAgent()
                 try? await Task.sleep(nanoseconds: 600_000_000)
-                showAgentInbox = true
+                agentPanel = .approvals
             case .first:
                 await w.agent.refresh()
                 if let n = w.agent.needs.first {
@@ -264,12 +261,12 @@ final class SceneModel: Identifiable {
     }
 
     /// Shows the approval of one request or change set. `afterInbox`: the
-    /// inbox is up and goes first.
+    /// inbox (or the agent's Approvals) is up and goes first.
     func review(_ r: AgentReview, afterInbox: Bool = false) {
-        if afterInbox, showInbox || showAgentInbox {
+        if afterInbox, showInbox || agentPanel == .approvals {
             pendingReview = r
             showInbox = false
-            showAgentInbox = false
+            if agentPanel == .approvals { agentPanel = nil }
         } else {
             agentReview = r
         }

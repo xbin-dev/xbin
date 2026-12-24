@@ -26,7 +26,7 @@ public enum TraceWords {
     public static let done = "Done"
     /// The compact sheet where the source runs no detectors (`caps.findings`
     /// false): they are JavaScript and run in the web debugger.
-    public static let findingsInFull = "Findings: open the full debugger for findings — its detectors run there."
+    public static let findingsInFull = "Findings: open the full debugger, whose detectors run there."
     public static let noFindings = "No findings: the detectors found nothing to point at."
     public static let noCalls = "No model calls were seen: xbind has only what the agent reported over ACP."
 }

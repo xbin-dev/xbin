@@ -14,8 +14,8 @@ import Testing
     /// sign-in for every tile is saved in the app's Settings → Sign-ins.
     @Test func signInWordsSayTheTruth() {
         #expect(AgentSignInWords.tileOnly.contains("on this tile") && AgentSignInWords.tileOnly.contains("Settings → Sign-ins"))
-        #expect(AgentSignInWords.needed("Claude Code") == "Needs your Claude Code sign-in — set it up in Settings → Sign-ins.")
-        #expect(AgentSignInWords.needed("") == "Needs your sign-in to the coding agent — set it up in Settings → Sign-ins.")
+        #expect(AgentSignInWords.needed("Claude Code") == "Needs your Claude Code sign-in: set it up in Settings, Sign-ins.")
+        #expect(AgentSignInWords.needed("") == "Needs your sign-in to the coding agent: set it up in Settings, Sign-ins.")
         // D255: on the tile's fresh home the banner says where a login goes (the web's homeLoginNote, word for word)
         #expect(AgentSignInWords.freshHome == "This tile's code can read a login made here")
     }

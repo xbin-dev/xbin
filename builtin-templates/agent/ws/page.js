@@ -83,7 +83,7 @@ const store = createStore({
     whatCan: () => requestAnimationFrame(() => root.querySelector('.wsp-whatcan')?.scrollIntoView({ block: 'nearest' })),
   },
 });
-const { S, session, bag, current, send, fill, offline, tileName, banners, composerNow, hasUserMessage } = store;
+const { S, session, bag, current, send, fill, offline, tileName, banners, composerNow } = store;
 win = new ChatWindow(session);
 let layout = { at: new Map(), head: [], tail: [], live: {}, plan: null };
 
@@ -445,7 +445,7 @@ function pageTpl() {
       ${S.pop === 'sessions' ? sessionsView({ list: S.sessions, current: S.sel, renaming: S.ses.renaming, err: S.ses.err }, sessAct) : nothing}
       ${usesOpen() === 'scope' ? scopeView({ ...S.scope, full: S.full, counts, reach: s && s.reach, err: S.scope.err || (S.full ? '' : S.fullErr) }, scopeAct) : nothing}
       ${usesOpen() === 'model' ? modelView({ ...S.scope, model: s && s.model, models: store.models() }, scopeAct) : nothing}
-      ${usesOpen() === 'context' ? contextView({ budget: store.budget(), can: hasUserMessage() && !cs.disabled, ...S.ctx }, contextAct) : nothing}
+      ${usesOpen() === 'context' ? contextView({ budget: store.budget(), can: store.canSummarise(), ...S.ctx }, contextAct) : nothing}
     </div>
     ${bannersView(banners())}
     ${S.err ? html`<div class="wsp-banner bad" role="alert">${icon('warning')}<div class="wsp-bt">${S.err}</div><button @click=${() => { S.err = ''; store.boot(); }}>Try again</button></div>` : nothing}

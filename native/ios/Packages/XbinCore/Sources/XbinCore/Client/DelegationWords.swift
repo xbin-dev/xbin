@@ -698,7 +698,7 @@ public enum DelegationWords {
     /// A pending request of a kind this app can't show — a message to a
     /// tile agent: nothing of it is drawn here, so it is never allowed here
     /// (xbind refuses an app's Allow of a message too, D252).
-    public static let unknownKindOnWeb = "This app can't show this request — decide this one on the web."
+    public static let unknownKindOnWeb = "This app can't show this request: decide it on the web."
 
     // MARK: When nothing can be allowed
 
@@ -823,8 +823,6 @@ public enum DelegationWords {
             wider: a.scope == "tile",
             until: a.until.map { $0 > now ? "ends in \(left($0.timeIntervalSince(now)))" : "ended" } ?? "until you take it back")
     }
-
-    public static let standingNote = "Tile agents, new tiles and web pages always ask"
 
     // MARK: Change sets
 
@@ -1121,7 +1119,6 @@ public enum DelegationWords {
     }
 
     public static let didFilters: [(id: String, label: String)] = [("change", "Changes"), ("refused", "Refused"), ("all", "Everything")]
-    public static let didNote = "Kept by xbin: your agent can't read or change it. It holds what was called, never what was sent."
 
     // MARK: The agent's own state
 

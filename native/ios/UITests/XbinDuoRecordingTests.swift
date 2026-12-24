@@ -30,7 +30,7 @@ final class XbinDuoRecordingTests: XCTestCase {
 
     /// (a) Home → the agent's button → the agent → a typed request → its
     /// answer with the request's card; (b) Review… → the approval →
-    /// Allow once → the card settles; (e) Pause and Resume from the shield.
+    /// Allow once → the card settles; (e) paused from elsewhere, and Resume.
     @MainActor
     func test01LiveAskApprovePause() async throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1", "XBIN_E2E_WSAGENT unset: no workspace agent")
@@ -72,9 +72,8 @@ final class XbinDuoRecordingTests: XCTestCase {
                 e.hold(3)
             }
 
-            e.clip("pause-\(theme)", "Pause and resume the agent") {
-                e.hold(1)
-                e.wsChromeMenu("Pause my agent")
+            try await e.server.wsPause(true)
+            e.clip("pause-\(theme)", "Resume a paused agent") {
                 let resume = e.app.buttons.matching(identifier: "agent-resume").firstMatch
                 e.expect(resume, 30, "paused")
                 e.hold(3)

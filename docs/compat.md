@@ -1664,6 +1664,16 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
 - **Pause:** the button is gone from the web; `PUT /delegate/state
   {paused}` and what it enforces are as they were. An agent paused
   before the upgrade stays paused, and the dock offers Resume.
+- **The xbin app:** an app from before the upgrade keeps its shield menu;
+  its caps list no `agent.menu`, `composer` rev 2 and `screen` rev 2, so the
+  agent's native view gives it a short ⋯, a Sessions button and the
+  `connection` line. The vocabulary's additions (`screen` rev 3 `@title`,
+  `composer` rev 3 `toolbar`) are asked for with `supports()`, the rest
+  (`gauge`, `spoken`, `tip`, `inline`, `level`, `open`, `marks`) are soft
+  props the runtime leaves out for it. An agent template instance keeps the
+  files it has until its owner upgrades it; a module of its own that
+  registers `toolbar` or `menu` on `native/ext.js` still draws in an open
+  conversation's bar and ⋯ (the new chat screen asks `controls`).
 
 ## What this does *not* promise
 

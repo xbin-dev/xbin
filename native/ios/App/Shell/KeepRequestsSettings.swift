@@ -13,14 +13,8 @@ struct KeepRequestsSection: View {
     var body: some View {
         let off = model.workspaceOff
         Section {
-            Toggle(isOn: Binding(get: { model.on && !off }, set: { v in Task { await model.set(v) } })) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: KeepRequests.name).font(.body.weight(.semibold))
-                    Text(verbatim: off ? KeepRequests.offWorkspace : KeepRequests.about).font(.footnote).foregroundStyle(XbinColor.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("keep-requests-about")
-                }
-            }
+            TipToggle(name: KeepRequests.name, tip: KeepRequests.about, strong: true, state: off ? KeepRequests.offWorkspace : "",
+                      isOn: Binding(get: { model.on && !off }, set: { v in Task { await model.set(v) } }))
             .disabled(off || model.prefs == nil || !model.busy.isEmpty)
             .accessibilityIdentifier("keep-requests")
             if model.asking, !model.on {
@@ -63,7 +57,7 @@ struct KeepRequestsWorkspaceRow: View {
         if let keep = model.adminKeep {
             Toggle(isOn: Binding(get: { keep }, set: { v in Task { await model.setWorkspace(v) } })) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: KeepRequests.wsName).font(.body.weight(.semibold))
+                    TipLabel(name: KeepRequests.wsName, tip: KeepRequests.wsAbout, strong: true)
                     HStack(spacing: 6) {
                         Text(verbatim: KeepRequests.wsLabel).font(.subheadline)
                         if model.hostLocked {
@@ -73,8 +67,6 @@ struct KeepRequestsWorkspaceRow: View {
                                 .accessibilityIdentifier("keep-requests-host")
                         }
                     }
-                    Text(verbatim: KeepRequests.wsAbout).font(.footnote).foregroundStyle(XbinColor.muted)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .disabled(model.hostLocked || model.busy == "ws")

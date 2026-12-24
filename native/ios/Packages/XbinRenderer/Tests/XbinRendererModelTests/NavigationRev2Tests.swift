@@ -34,6 +34,23 @@ import XbinCore
         #expect(sent.events.map(\.type) == ["close", "columns"])
     }
 
+    /// The host's own items go into one ⋯ of a split's two: the list's,
+    /// where it has one.
+    @Test func aColumnWithAMenuTakesTheHostsItems() throws {
+        let menu = #"{"k":"m","t":"menu","p":{"icon":"more"},"c":[]}"#
+        let (_, m, _) = mounted(try Node(parsing: #"""
+        {"k":"r","t":"split","p":{"detail":true},"c":[
+          {"k":"a","t":"screen","p":{"title":"List"},"c":[{"k":"a.0","t":"toolbar","c":[\#(menu)]}]},
+          {"k":"b","t":"nav","c":[{"k":"b.0","t":"screen","p":{"title":"One"},"c":[{"k":"b.1","t":"toolbar","c":[{"k":"x","t":"button","p":{"label":"Share"},"c":[]}]}]}]}]}
+        """#))
+        let split = try #require(m.root)
+        #expect(ToolbarGroups.hasMenu(column: split.children[0]))
+        #expect(!ToolbarGroups.hasMenu(column: split.children[1]))
+        // (a menu in a bottom toolbar takes no host's items)
+        let (old, _) = try model("old-app")
+        #expect(!ToolbarGroups.hasMenu(column: try #require(old.root).children[0]))
+    }
+
     /// A value the person set lives on in the store: a second model of the
     /// same runtime (another screen) starts from it.
     @Test func aReportedValueReachesTheNextModel() throws {
@@ -155,6 +172,7 @@ import XbinCore
             if p["children"]?["since"] != nil { rev2.insert(name) }
             for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == 3 { rev3.insert(name) }
             for (_, s) in p["events"]?.objectValue ?? [:] where s["since"]?.intValue == 3 { rev3.insert(name) }
+            for (_, s) in p["children"]?["since"]?.objectValue ?? [:] where s.intValue == 3 { rev3.insert(name) }
         }
         #expect(rev2 == Set(XbinVocabulary.primitives.filter { $0.value >= 2 }.keys))
         #expect(rev3 == Set(XbinVocabulary.primitives.filter { $0.value >= 3 }.keys))
@@ -162,17 +180,21 @@ import XbinCore
         // document reader's canvas (D208), the workspace agent's question,
         // plan and composer (D233), the docked request (D302), a summarised
         // turn's muted rows and the live marks (D324), the app's own tile agent card muted there too, the
-        // actions of a row, a toggle and a picker (D350), and a stat's valueTone and a time's hour12 (its second round)
+        // actions of a row, a toggle and a picker (D350), and a stat's valueTone and a time's hour12 (its second round),
+        // a section's and a field's tip, a meter's ticks (D414)
         #expect(rev2 == ["screen", "toolbar", "list", "actions", "sheet", "split", "menu", "transcript", "button", "canvas",
                          "question", "plan", "composer", "request", "message", "thinking", "toolcard", "card", "session",
-                         "row", "toggle", "picker", "stat", "time"])
+                         "row", "toggle", "picker", "stat", "time", "section", "field", "meter"])
         // split's halves (D208), the transcript's empty slot (D233), a decided request muted in a summarised turn (D324),
-        // a button's style, size and action (D350), a row's line limits and moments (its second round)
-        #expect(rev3 == ["split", "transcript", "request", "button", "row"])
-        // a button's time in its label (D350's second round)
-        var rev4: Set<String> = []
-        for (name, p) in prims { for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == 4 { rev4.insert(name) } }
-        #expect(rev4 == ["button"] && rev4 == Set(XbinVocabulary.primitives.filter { $0.value >= 4 }.keys))
+        // a button's style, size and action (D350), a row's line limits and moments (its second round), a composer's own
+        // controls, a toggle's and a picker's tip, a screen's title that switches it (D412-D414)
+        #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker", "screen"])
+        // a button's time in its label (D350's second round), its gauge (D414); a row of a tree (D414)
+        for (rev, names) in [(4, ["button", "row"]), (5, ["button"])] as [(Int, Set<String>)] {
+            var at: Set<String> = []
+            for (name, p) in prims { for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == Int64(rev) { at.insert(name) } }
+            #expect(at == names && at == Set(XbinVocabulary.primitives.filter { $0.value >= rev }.keys))
+        }
     }
 
     /// D208: a report beside its conversation — a halves split, columns on

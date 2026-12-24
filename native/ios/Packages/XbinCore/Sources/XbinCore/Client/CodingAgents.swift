@@ -433,12 +433,11 @@ public enum CodingAgents {
 
     public enum Words {
         public static let title = "Coding agents"
-        public static let lead = "The coding agents this workspace offers you: the one a new session starts with, the ones you are offered, and what each starts with."
         public static let defaultMark = "Default"
         public static let makeDefault = "Make default"
         public static let shown = "Shown to me"
         public static let hiddenWord = "Hidden"
-        public static let shownFooter = "Hidden: left out when you start a session. Sessions that run keep running, and a start that names it still works."
+        public static let shownTip = "A hidden one isn't offered when you start a session. Sessions that run go on."
         public static let none = "This workspace offers you no coding agent."
         public static let noneDefault = "No default yet: a new session starts with the one you pick."
         /// The default while the person picked none (D342): xbind's.
@@ -465,8 +464,8 @@ public enum CodingAgents {
         public static let options = "Other settings"
         public static let clear = "Clear"
         public static let credentials = "Model calls on"
-        public static let startsFooter = "A model or setting you pick in a session on the web is kept here, and your next sessions start with it, in the app too. Clear one to go back to the agent's own default."
-        public static let bypassFooter = "Modes that bypass permissions are never a default: a session takes one only when you pick it there."
+        public static let startsTip = "What you pick in a session on the web is kept for your next ones, here too. Clear it for the agent's own default."
+        public static let bypassTip = "A mode that bypasses permissions is never kept."
         public static let olderXbind = "This workspace's xbind is older and doesn't keep this setting."
         public static let unsavedChange = "That couldn't be saved."
         public static let signinsTitle = "Sign-ins"

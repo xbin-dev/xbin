@@ -118,7 +118,9 @@ function meter(n, cx) {
   const f = fraction(p.value, p.max);
   const fig = p.detail ?? percent(f);
   const col = toneVar(TONES.has(p.tone) ? p.tone : 'accent');
-  const aria = { role: 'meter', min: 0, max: 100, now: Math.round(f * 100), label: [p.label, fig].filter(Boolean).join(', ') };
+  // rev 2: ticks on the bar, each read out with the figure
+  const marks = (Array.isArray(p.marks) ? p.marks : []).filter((k) => k && k.at > 0 && fraction(k.at, p.max) < 1);
+  const aria = { role: 'meter', min: 0, max: 100, now: Math.round(f * 100), label: [p.label, fig, ...marks.map((k) => k.label)].filter(Boolean).join(', ') };
   if (p.kind === 'ring') {
     const r = 18, c = 2 * Math.PI * r;
     return html`<xb-meter data-k=${n.k} class="m-ring" role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
@@ -130,7 +132,7 @@ function meter(n, cx) {
   }
   return html`<xb-meter data-k=${n.k} class="m-bar" role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
     <div class="mt-head">${p.label ? html`<span class="mt-label">${p.label}</span>` : nothing}<span class="mt-fig">${fig}</span></div>
-    <div class="mt-track"><div class="mt-fill" style=${`width:${(f * 100).toFixed(1)}%;background:${col}`}></div></div>
+    <div class="mt-track"><div class="mt-fill" style=${`width:${(f * 100).toFixed(1)}%;background:${col}`}></div>${marks.map((k) => html`<i style=${`left:${(fraction(k.at, p.max) * 100).toFixed(1)}%`}></i>`)}</div>
   </xb-meter>`;
 }
 
@@ -249,8 +251,9 @@ export const KIT_CSS = css`
   .mt-head { display: flex; justify-content: space-between; gap: 8px; font: var(--xb-font-footnote); }
   .mt-label { color: var(--xb-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .mt-fig { color: var(--xb-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .mt-track { height: 6px; border-radius: 1px; background: var(--xb-fill); overflow: hidden; }
+  .mt-track { position: relative; height: 6px; border-radius: 1px; background: var(--xb-fill); overflow: hidden; }
   .mt-fill { height: 100%; border-radius: 1px; }
+  .mt-track > i { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--xb-text); }
   xb-meter.m-ring { align-items: center; gap: 8px; }
   .mt-ring { width: 44px; height: 44px; flex: none; }
   .mt-text { display: flex; flex-direction: column; min-width: 0; font: var(--xb-font-footnote); }

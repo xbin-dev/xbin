@@ -153,7 +153,7 @@ final class XbinWorkspaceAgentDockTests: XCTestCase {
         instead.tap()
 
         // set aside, the caret in the message box, the box saying what sending does — nothing declined yet
-        let armed = "Say what to do instead — sending withdraws what waits"
+        let armed = "Say what to do instead: this withdraws what waits"
         let composer = e.app.descendants(matching: .any).matching(NSPredicate(format: "placeholderValue == %@ OR label == %@", armed, armed)).firstMatch
         e.expect(composer, 20, "the box says what sending does")
         XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 10), "the caret is in the message box: the keyboard is up")

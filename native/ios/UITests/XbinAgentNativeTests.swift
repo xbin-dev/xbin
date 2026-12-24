@@ -133,7 +133,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.expect(hi, 20, "the new chat screen")
         if !e.isPad { e.expectBarTitle("New chat", "the new chat screen's title in a phone's bar") }
         e.shot("agent-06-new-chat")
-        let input = e.composer("ask anything…")
+        let input = e.composer("Ask anything…")
         XCTAssertTrue(input.exists, "the new chat's composer")
         input.tap()
         input.typeText("quick")
@@ -176,7 +176,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.backToList(newChat)
         e.expect(newChat, 60, "the list's New chat")
         newChat.tap()
-        let input = e.composer("ask anything…")
+        let input = e.composer("Ask anything…")
         XCTAssertTrue(input.exists, "the new chat's composer")
         input.tap()
         input.typeText("a draft")
@@ -389,7 +389,7 @@ final class XbinAgentNativeTests: XCTestCase {
         let answer = e.containing("Hello from the fake model.")
         e.expect(answer, 60, "the conversation")
         e.agentMenu("Delete")
-        let ask = e.app.staticTexts["Delete this run and its history?"]
+        let ask = e.app.staticTexts["Delete this conversation and its history?"]
         e.expect(ask, 10, "the Delete confirmation shows over the conversation")
         e.shot("agent-15-confirm-pushed")
         // iOS 27 draws it on an iPhone as a popover over the bar's More,
@@ -705,8 +705,9 @@ extension E2E {
     }
 
     /// Back to the conversation list (a relaunch restores the stack it
-    /// left), until `row` shows.
+    /// left, the settings over it too), until `row` shows.
     func backToList(_ row: XCUIElement) {
+        if row.waitForExistence(timeout: 10), !row.isHittable, app.navigationBars["Settings"].exists { firstHittable(app.buttons.matching(NSPredicate(format: "label == %@", "Close")), timeout: 5)?.tap() }
         for _ in 0..<5 {
             if row.waitForExistence(timeout: 10), row.isHittable { return }
             guard let back = navBack(timeout: 1) else { return }

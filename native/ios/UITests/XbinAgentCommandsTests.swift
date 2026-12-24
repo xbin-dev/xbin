@@ -118,7 +118,7 @@ final class XbinAgentCommandsTests: XCTestCase {
             let old = try await Self.agentSession(e.server)
 
             send(e, input, "/clear")
-            XCTAssertTrue(e.containing("this one is ended and kept in History").waitForExistence(timeout: 10), "/clear says what it does")
+            XCTAssertTrue(e.containing("session; this one is in History").waitForExistence(timeout: 10), "/clear says what it does")
             var new = ""
             await e.eventually("a new fake session in the old one's place", timeout: 60) {
                 let agents = try await e.server.sessions(cwd: Self.tile).filter { $0.kind == "agent" }
@@ -208,7 +208,7 @@ final class XbinAgentCommandsTests: XCTestCase {
         XCTAssertTrue(e.containing("run: armed").waitForExistence(timeout: 60), "the next start will fail")
         let first = try await Self.agentSession(e.server)
         send(e, input, "/clear")
-        XCTAssertTrue(e.containing("this one is ended and kept in History").waitForExistence(timeout: 10), "/clear starts the next one")
+        XCTAssertTrue(e.containing("session; this one is in History").waitForExistence(timeout: 10), "/clear starts the next one")
         await e.eventually("the new session", timeout: 10) {
             try await e.server.sessions(cwd: Self.tile).contains { $0.kind == "agent" && $0.id != first }
         }

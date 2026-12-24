@@ -12,14 +12,14 @@ import XCTest
 ///   agent's own route, as the view's command sends it): the summarised
 ///   turns stay in the conversation (D322 — drawn `muted`; before, the view
 ///   showed them not), the compaction's line says why ("because you
-///   asked", D332) and the web's second sentence, the connection line the
-///   context (in use of the budget, the window and its source),
-///   "Show the summary" folds the summary under it; the composer's "/" shows
+///   asked", D332), the context by the message box what is in use of the
+///   budget, "Show the summary" folds what the dimmed turns are and the
+///   summary under it; the composer's "/" shows
 ///   xbin's commands, and /help is drawn here, nothing sent to the model.
 ///   Light and dark: `parity-<light|dark>-NN-<what>.png`.
 /// - test02: a tile agent at work (a start the person allows; its coding
-///   agent's script sleeps through its one step): the bar's
-///   control ("1 needs you" or "1 working"), its sheet with the agent's card
+///   agent's script sleeps through its one step): the
+///   control by the message box ("1 needs you" or "1 working"), its sheet with the agent's card
 ///   and Show in conversation, which brings the conversation back to the
 ///   card. Light and dark: `parity-<light|dark>-NN-<what>.png`.
 /// - test03: the app's own cards in a summarised turn (`muted` on `request`
@@ -36,7 +36,8 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
                       "XBIN_E2E_WSAGENT unset: the e2e xbind has no workspace agent (e2e-xbind.sh)")
     }
 
-    static let line = "Your agent now works from a summary of the dimmed turns above."
+    static let line = "Earlier turns were summarised because you asked"
+    static let note = "The dimmed turns are in a summary now."
     static let ask = "What tiles do I have?"
 
     @MainActor
@@ -62,20 +63,20 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             e.ensureWorkspace()
             e.goHome()
             e.wsOpen()
-            // the line: why (D332: a person's /compact — "because you asked"), then the web's second sentence
+            // the line: why (D332: a person's /compact — "because you asked")
             let line = e.containing(Self.line)
             e.expect(line, 90, "the compaction's line")
-            XCTAssertTrue(line.label.hasPrefix("Earlier turns were summarised because you asked."), "its first sentence says why: \(line.label)")
-            // the context beside the model on the connection line (D332): in use of the budget, the window and its source
-            let context = e.containing("tokens in use of a")
-            e.expect(context, 30, "the connection line's context")
-            XCTAssertTrue(context.label.contains("as its provider lists it"), "the window and where xbin has it from: \(context.label)")
+            // the context by the message box (D332, D412): what is in use of the budget
+            let context = e.wsUses("Context ")
+            e.expect(context, 30, "the context")
+            XCTAssertTrue(context.label.contains(" / "), "in use of the budget: \(context.label)")
             shot("context")
             // the summary the agent works from, folded under it
             let show = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Show the summary")).firstMatch
             e.expect(show, 30, "Show the summary")
             show.tap()
             e.expect(e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Hide the summary")).firstMatch, 15, "Hide the summary")
+            XCTAssertTrue(e.containing(Self.note).waitForExistence(timeout: 5), "what the dimmed turns are, with it")
             shot("summary-open")
             // every asking turn is in the conversation — the summarised ones too (before D324 the view showed them not:
             // one of the four). Counted as the conversation is read up, each by its place in the conversation's content:
@@ -160,9 +161,9 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
             e.wsOpen()
             // the bar's control: what waits first, then what works
             // (by its whole words: the agent's own bar button says "Workspace agent, working · 1 tile agent" too)
-            let control = e.app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "1 needs you", "1 working")).firstMatch
+            let control = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tile agents: ")).firstMatch
             e.expect(control, 90, "the bar's control for the session's tile agents")
-            XCTAssertTrue(["1 needs you", "1 working"].contains(control.label), "it says what waits or works: \(control.label)")
+            XCTAssertTrue(["Tile agents: 1 needs you", "Tile agents: 1 working"].contains(control.label), "it says what waits or works: \(control.label)")
             let card = e.app.descendants(matching: .any).matching(identifier: "agent-session:\(session)").firstMatch
             e.expect(card, 60, "the tile agent's card in the conversation")
             shot("control-and-card")

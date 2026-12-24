@@ -12,11 +12,12 @@
 //   └─ pushed: a conversation (a subagent's over its parent: back goes up),
 //      the new chat screen, the Automations screens, Projects (a project's
 //      board, a task's conversation over it), and tools over any of them:
-//      memory, files (+ editor), skills, the workflow tree, settings, one
-//      tool call in full, the render preview, the coding sandboxes, the
-//      Coding agents board…
-//   + the sheets: new chat with options, rename, share, a person's
-//     partition forms (native/homes.js)
+//      its memory, its files (+ editor), the workflow tree, one tool call in
+//      full, the render preview, the coding sandboxes, the Coding agents
+//      board…
+//   + the sheets: the settings (their own stack: native/settings.js), new
+//     chat with options, rename, share, a person's partition forms
+//     (native/homes.js)
 //
 // On an iPad or a Duo (an app with the rev-2 split) the list and the stack
 // sit side by side (layout()) — a render preview and its conversation half
@@ -34,7 +35,7 @@
 //
 // Streaming uses GET /stream?deltas=1 and the open conversation is read in
 // pages (API.md); images come as sized thumbnails the app loads itself.
-import { html, render, repeat, native } from '/vendor/xb-native.js';
+import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
 import { createApp } from '../model/app.js';
 import { VIEW_PAGE } from '../model/session.js';
 import { RELAY } from '../model/sandboxes.js';
@@ -47,6 +48,7 @@ import { sandboxAskSheet } from './sandboxes.js';
 import { hostedWarnSheet } from './hosted.js';
 import { partitionSheets } from './homes.js';
 import { toolScreen, treeDirty, openRender, openLive } from './tools.js';
+import { settingsAt, closeSettings, settle } from './settings.js';
 import { autoScreens } from './auto.js';
 import * as nav from './nav.js';
 import './harness-all.js'; // the coding harnesses' modules (their hooks on ctx.ext, native/ext.js)
@@ -94,9 +96,10 @@ function draw() {
   syncPreview();
   // the list, then each entry of the stack as its screen(s)
   const list = { key: 'list', tpl: listScreen };
-  const stack = ui.stack.flatMap(screensOf);
+  const at = settingsAt();
+  const stack = (at < 0 ? ui.stack : ui.stack.slice(0, at)).flatMap(screensOf);
   screens = [list, ...stack];
-  render(html`${layout(list, stack)}
+  render(html`${layout(list, stack)}${at < 0 ? nothing : settingsSheet(ui.stack.slice(at))}
     ${newChatSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}`);
   // the tile's title and badge in the app's navigator and switcher — the open
   // conversation's on a phone; beside the split (an iPad) the tile's own, as
@@ -108,6 +111,15 @@ function draw() {
   save();
   chatDrawn();
   ctx.ext.drawn(); // the seams' modules see what is on top now (native/ext.js)
+}
+
+// settingsSheet: the settings and what was pushed over them (native/settings.js), in a sheet over the page: it stays
+// where it was, and is there again when the sheet goes (D413).
+function settingsSheet(entries) {
+  const sets = entries.flatMap(screensOf);
+  return html`<sheet open title="Settings" @dismiss=${closeSettings}>
+    <nav @pop=${(e) => { settle(); sets.slice(Math.max(1, Number(e.depth) || 1)).reverse().forEach((x) => x.leave?.()); paint(); }}>${repeat(sets, (x) => x.key, (x) => x.tpl())}</nav>
+  </sheet>`;
 }
 
 // layout: how the screens are drawn. Where the app has the collapsing split
@@ -173,7 +185,7 @@ function halves(stack) {
 let seq = 0;
 function screensOf(s) {
   if (!s.id) s.id = ++seq;
-  const leave = () => { const i = ui.stack.indexOf(s); if (i >= 0) nav.cut(i); };
+  const leave = () => { s.flush?.(); const i = ui.stack.indexOf(s); if (i >= 0) nav.cut(i); }; // flush: what was being typed
   switch (s.kind) {
     case 'chat': return [{ key: `chat:${s.id}`, entry: s, tpl: () => chatRouteScreen(s), leave }];
     case 'new': return [{ key: `new:${s.id}`, entry: s, tpl: newScreen, leave }];

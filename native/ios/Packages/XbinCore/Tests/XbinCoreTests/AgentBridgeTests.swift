@@ -63,13 +63,14 @@ import Testing
         #expect(!base.isAgent && !base.supports("agent"))
         #expect(base.json["features"] == ["chart.area"])
         let agent = base.withAgent()
-        #expect(agent.isAgent && agent.supports("agent"))
-        #expect(agent.json["features"] == ["agent", "chart.area"])
-        #expect(agent.withAgent().features == ["chart.area", "agent"]) // not twice
+        #expect(agent.isAgent && agent.supports("agent") && agent.supports("agent.menu")) // the chrome has the one menu (D412)
+        #expect(!base.supports("agent.menu"))
+        #expect(agent.json["features"] == ["agent", "agent.menu", "chart.area"])
+        #expect(agent.withAgent().features == ["chart.area", "agent", "agent.menu"]) // not twice
         #expect(try NativeCaps(json: agent.json).isAgent)
         // beside the widget: both wire features
-        #expect(agent.withWidget(size: .small).json["features"] == ["agent", "chart.area", "widget"])
-        #expect(RuntimeScript.documentStart(caps: agent, state: nil).contains(#""features":["agent","chart.area"]"#))
+        #expect(agent.withWidget(size: .small).json["features"] == ["agent", "agent.menu", "chart.area", "widget"])
+        #expect(RuntimeScript.documentStart(caps: agent, state: nil).contains(#""features":["agent","agent.menu","chart.area"]"#))
     }
 
     // MARK: Every message

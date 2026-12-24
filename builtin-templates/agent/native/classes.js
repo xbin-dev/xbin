@@ -1,6 +1,6 @@
 // native/classes.js — agent classes (D116) in the native view: the Class
-// picker in the home toolbar (the app's composer holds buttons only; a
-// conversation's class is fixed, its subtitle says it), the class section of
+// picker of the new chat screen's composer (a conversation's class is fixed,
+// its ⋯ says it), the class section of
 // the new-chat sheet, and the managers' Classes screens — the list (the
 // default for new chats; a built-in resets, another deletes) and one class's
 // form (saving one that can move internal data out is confirmed). The web
@@ -10,6 +10,13 @@ import * as C from '../model/classes.js';
 import * as actions from '../model/actions.js';
 import { ctx, push, ui } from './ui.js';
 import { pickTpl } from './pick.js';
+import { rev3 } from './nav.js';
+import { docOf } from '../model/settings.js';
+import { LADDER, word as effortWord } from '../model/effort.js';
+
+const ALL = [{ value: 'all', label: 'All' }, { value: 'only', label: 'Only these' }];
+const EFFORTS = ['', 'default', ...LADDER].map((w) => ({ value: w, label: !w ? 'Agent’s default' : w === 'default' ? 'Model’s default' : effortWord(w) }));
+const lines = () => (rev3('row') ? 1 : nothing); // a class's tools: a line of them
 
 // classPickerTpl: the class for your next new chats (model/classes.js classPicker).
 export function classPickerTpl(fold = false) {
@@ -17,7 +24,7 @@ export function classPickerTpl(fold = false) {
   const p = C.classPicker(null, app.classes, app.classId);
   if (!p.shown || app.harness.picked()) return nothing; // a coding agent resolves its class (D147; model/app.js newClassId)
   return pickTpl({ label: 'Class', icon: 'lock', fold, value: p.value,
-    options: p.rows.map((r) => ({ value: r.value, label: r.mixed ? `${r.name} — ${C.MIXED}` : r.name, icon: r.nativeIcon })),
+    options: p.rows.map((r) => ({ value: r.value, label: r.name, icon: r.mixed ? 'warning' : r.nativeIcon })),
     change: (e) => app.pickClass(e.value) });
 }
 
@@ -28,9 +35,9 @@ export function classSectionTpl(f) {
   if (f.agent && f.agent !== 'agent' && ctx.app.harness.find(f.agent)?.available) return nothing;
   const rows = C.pickerRows(ctx.app.classes, f.class);
   const cur = rows.find((r) => r.on);
-  const footer = [cur && cur.description, cur && cur.mixed ? `It ${C.MIXED}.` : '', 'Fixed for the conversation once it starts.'].filter(Boolean).join(' ');
+  const footer = [cur && cur.description, cur && cur.mixed ? `It ${C.MIXED}.` : ''].filter(Boolean).join(' ');
   const short = rows.length <= 3 && rows.every((r) => r.name.length <= 10);
-  return html`<section title="Class" footer=${footer}>
+  return html`<section title="Class" footer=${footer || nothing}>
     <picker style=${short ? 'segmented' : 'menu'} label="Class" value=${f.class || ''}
       options=${rows.map((r) => ({ value: r.value, label: r.name, icon: r.nativeIcon }))} @change=${(e) => { f.class = e.value; ctx.paint(); }}/>
   </section>`;
@@ -43,7 +50,7 @@ export const classRow = (c) => html`<row title="Class" detail=${c.label} icon=${
 
 // classPicker: an automation form's class select (model/classes.js choices rows).
 export const classPicker = (label, rows, value, pick) => html`<picker label=${label} style="menu" value=${value}
-  options=${rows.map((r) => ({ value: r.value, label: r.mixed ? `${r.name} — ${C.MIXED}` : r.name, icon: r.nativeIcon }))} @change=${(e) => pick(e.value)}/>`;
+  options=${rows.map((r) => ({ value: r.value, label: r.mixed ? `${r.name} (${C.MIXED})` : r.name, icon: r.nativeIcon }))} @change=${(e) => pick(e.value)}/>`;
 
 // --- the managers' screens -----------------------------------------------------------
 
@@ -69,23 +76,24 @@ function classesTpl(s) {
   load(s, async () => { app.setClasses(await actions.classes()); s.state = app.classes; });
   app.harness.ensure(); // the coding agents' names (a class's checklist)
   const st = s.state;
-  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><progress label="loading…"/></section></screen>`;
-  const save = (body) => act(s, async () => { s.state = await app.saveClasses(body); });
+  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><progress label="Loading…"/></section></screen>`;
+  // PUT /classes replaces the whole set: it is read again right before each change, so another window's stay
+  const save = (plan) => act(s, async () => { s.state = await app.saveClasses(plan(C.listOf(await actions.classes())).body); });
   return html`<screen title="Classes" style="list">
     <toolbar><button icon="plus" @tap=${() => push({ kind: 'classForm', form: C.blankForm() })}>New class</button></toolbar>
     ${errTpl(s)}
-    <section title="New chats get" footer="…when the person has picked none — their pick is remembered.">
-      <picker label="Default class" style="menu" value=${st.default}
+    <section>
+      <picker label="New chats start as" style="menu" value=${st.default}
         options=${st.classes.map((c) => ({ value: c.id, label: c.name || c.id, icon: C.nativeIcon(c) }))}
-        @change=${(e) => save(C.defaultPlan(st, e.value).body)()}/>
+        @change=${(e) => save((now) => C.defaultPlan(now, e.value))()}/>
     </section>
-    <section footer=${`A conversation's class says which tools it gets, fixed when it starts. A class holding internal systems together with the web or a networked sandbox ${C.MIXED} — saving one asks first.`}>
-      ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.label} subtitle=${r.description || r.toolsets} detail=${r.tags.join(', ') || nothing}
+    <section title="Classes" tip=${{ text: 'Which tools a conversation gets. It is fixed when the conversation starts.', doc: docOf('classes') }}>
+      ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.name} subtitle=${r.toolsets} subtitleLines=${lines()} detail=${r.tags.join(', ') || nothing}
           icon=${r.nativeIcon} tone=${r.mixed ? 'warn' : nothing} nav
           @tap=${() => push({ kind: 'classForm', form: C.formOf(st.classes.find((c) => c.id === r.id)) })}>
         ${r.del ? html`<actions><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
           confirm=${{ title: r.del.confirm, label: r.del.label, destructive: true }}
-          @tap=${save(C.removePlan(st, r.id).body)}>${r.del.label}</button></actions>` : nothing}
+          @tap=${save((now) => C.removePlan(now, r.id))}>${r.del.label}</button></actions>` : nothing}
       </row>`)}
     </section>
   </screen>`;
@@ -102,21 +110,22 @@ function classFormTpl(s) {
   const save = act(s, async () => {
     const err = C.check(f, state);
     if (err) throw new Error(err);
-    const plan = C.savePlan(state, f);
+    const now = C.listOf(await actions.classes()); // another window's changes stay
+    const plan = C.savePlan(now, f.orig && !C.find(now, f.orig) ? { ...f, orig: '' } : f); // deleted meanwhile: it is made again
     if (plan.mixed) plan.body.confirmMixed = true; // the Save button asked
     listed(await app.saveClasses(plan.body));
     ui.stack.pop();
   });
   const models = app.rules.modelPicker(null, f.model, app.catalog).options
-    .map((o) => ({ value: o.value, label: o.value ? o.label : 'none — the person\'s pick or the default' }));
+    .map((o) => ({ value: o.value, label: o.value ? o.short || o.label : 'Agent’s default' }));
   const namesTpl = (key, modeKey, bound, title) => html`<section title=${title}>
-    <picker label=${title} style="segmented" value=${f[modeKey]} options=${[{ value: 'all', label: 'all' }, { value: 'only', label: 'only these' }]}
+    <picker label=${title} style="segmented" value=${f[modeKey]} options=${ALL}
       @change=${set(modeKey, true)}/>
     ${f[modeKey] === 'only' ? html`${repeat(C.names(f[key], bound), (n) => n.name, (n) => html`<toggle label=${n.name} value=${n.on}
         @change=${() => { f[key] = C.toggleName(f[key], n.name); ctx.paint(); }}/>`)}
       <field label="Names" placeholder="comma-separated" value=${f[key]} @change=${set(key, true)}/>` : nothing}
   </section>`;
-  return html`<screen title=${f.orig ? f.name || f.orig : 'New class'} subtitle=${f.builtin ? 'built in' : nothing} style="form">
+  return html`<screen title=${f.orig ? f.name || f.orig : 'New class'} style="form">
     <toolbar><button role="primary" confirm=${mixed ? { title: `Save a class that ${C.MIXED}?`, message: C.MIXED_WHY, label: 'Save', destructive: true } : nothing}
       @tap=${save}>Save</button></toolbar>
     ${errTpl(s)}
@@ -124,31 +133,32 @@ function classFormTpl(s) {
     <section>
       ${f.orig ? html`<row title=${f.orig} mono="title" subtitle="id"/>` : html`<field label="Id" placeholder="research" value=${f.id} @input=${set('id')}/>`}
       <field label="Name" value=${f.name} @input=${set('name')}/>
-      <field label="Icon" placeholder="an emoji" value=${f.icon} @input=${set('icon')}/>
-      <field label="Description" hint="shown where a class is picked" value=${f.description} @input=${set('description')}/>
+      <field label="Icon" placeholder="one emoji or symbol" value=${f.icon} @input=${set('icon')}/>
+      <field label="Description" value=${f.description} @input=${set('description')}/>
       <picker label="Who may use it" style="menu" value=${f.who}
-        options=${[{ value: 'everyone', label: 'everyone' }, { value: 'managers', label: 'the agent\'s managers' }]} @change=${set('who', true)}/>
+        options=${[{ value: 'everyone', label: 'Everyone' }, { value: 'managers', label: 'Managers' }]} @change=${set('who', true)}/>
     </section>
-    <section title="Toolsets" footer="The core tools (memory, notes, finish, asking you, notifying you) are in every class.">
-      ${repeat(C.TOOLSETS, (t) => t.id, (t) => html`<toggle label=${`${t.label} — ${t.hint}`} value=${has(t.id)}
+    <section title="Tools" tip=${{ text: 'Memory, notes, asking and notifying are in every class.', doc: docOf('classes') }}>
+      ${repeat(C.TOOLSETS, (t) => t.id, (t) => html`<toggle label=${t.label} tip=${t.hint ? { text: t.hint } : nothing} value=${has(t.id)}
         @change=${(e) => { f.toolsets = C.toggle(f.toolsets, t.id, e.value); ctx.paint(); }}/>`)}
     </section>
     ${has('internal') ? namesTpl('mcp', 'mcpMode', C.ifaceNames(globalThis.xbin?.iface?.('mcp')), 'MCP servers') : nothing}
-    ${has('sandbox') ? html`<section title="A bound sandbox may reach">
-        ${repeat(C.EGRESS, (e) => e.id, (e) => html`<toggle label=${`${e.label} — ${e.hint}`} value=${f.egress.includes(e.id)}
+    ${has('sandbox') ? html`<section title="Sandbox network" tip=${{ text: 'The networks a sandbox bound to one of its conversations may have.', doc: docOf('classes') }}>
+        ${repeat(C.EGRESS, (e) => e.id, (e) => html`<toggle label=${e.label} tip=${e.hint ? { text: e.hint } : nothing} value=${f.egress.includes(e.id)}
           @change=${(ev) => { f.egress = C.toggle(f.egress, e.id, ev.value); ctx.paint(); }}/>`)}
       </section>
       ${namesTpl('managers', 'managersMode', C.ifaceNames(globalThis.xbin?.iface?.('sandboxes')), 'Sandbox managers')}` : nothing}
-    ${has('harness') ? html`<section title="Coding agents it may start or spawn" footer=${C.harnessWhy(f) ? `${C.harnessWhy(f)}: untick Coding agents, or turn on Coding sandbox and an egress other than none.` : 'Which coding agents a conversation of this class may start, and its agent spawn.'}>
+    ${has('harness') ? html`<section title="Coding agents" footer=${C.harnessWhy(f) ? C.HARNESS_WHY : nothing}>
       <picker label="Coding agents" style="segmented" value=${f.harnessesMode === 'only' ? 'only' : 'all'}
-        options=${[{ value: 'all', label: 'all' }, { value: 'only', label: 'only these' }]} @change=${set('harnessesMode', true)}/>
+        options=${ALL} @change=${set('harnessesMode', true)}/>
       ${f.harnessesMode === 'only' ? repeat(C.harnessNames(f.harnesses, app.harness.catalog), (n) => n.id, (n) => html`<toggle label=${n.name} value=${n.on}
         @change=${() => { f.harnesses = C.toggleName(f.harnesses, n.id); ctx.paint(); }}/>`) : nothing}
     </section>` : nothing}
-    <section title="Model" footer="Used when the person picked no model for the conversation.">
+    <section title="Model">
       <picker label="Model" style="menu" value=${f.model} options=${models} @change=${set('model', true)}/>
+      <picker label="Reasoning effort" style="menu" value=${f.effort || ''} options=${EFFORTS} @change=${set('effort', true)}/>
     </section>
-    <section title="System addendum" footer="Added to the system prompt when a conversation of this class starts without instructions of its own.">
+    <section title="Instructions" tip=${{ text: 'Added to the base system prompt. Not where a conversation has instructions of its own.', doc: docOf('classes') }}>
       <field kind="multiline" value=${f.system} @input=${set('system')}/>
     </section>
   </screen>`;

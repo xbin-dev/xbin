@@ -326,6 +326,13 @@ export class XbView extends LitElement {
     this.requestUpdate();
   }
 
+  // openTip(tip, anchor): a `tip`'s words under its info button.
+  openTip(tip, anchor) {
+    const r = anchor.getBoundingClientRect(), me = this.getBoundingClientRect();
+    this._overlay = { kind: 'tip', tip, at: { top: r.bottom - me.top + 4, left: r.left - me.left - 16, width: me.width } };
+    this.requestUpdate();
+  }
+
   closeOverlay(result) {
     const o = this._overlay;
     this._overlay = null;

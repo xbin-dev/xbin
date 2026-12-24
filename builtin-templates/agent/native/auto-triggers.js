@@ -57,7 +57,7 @@ export function triggerDetail(p, it) {
       ${c.mode === 'conversation' && c.targetRun ? html`<row title="Its conversation" icon="chat" nav @tap=${() => p.on.select(c.targetRun)}/>` : nothing}
       ${st.note ? html`<notice tone="ok" text=${st.note}/>` : nothing}
       ${w === 'grant' ? html`<notice tone="warn" title=${`This agent may not read ${c.sourceRef} yet`}
-        text=${`Add to its xbin.json uses: { "target": "${c.sourceRef}", "role": "reader" }, and approve it (the grants panel, or bx grant). ${it.lastStatus || ''}`}/>` : nothing}
+        text=${`Add to its xbin.json uses: { "target": "${c.sourceRef}", "role": "reader" }, and approve it. ${it.lastStatus || ''}`}/>` : nothing}
       ${w === 'push' ? html`<notice tone="info" text=${`Pushes come from ${c.sourceRef} once it is bound to this agent: bx bind ${c.sourceRef} agents=${self()}`}/>` : nothing}
       ${c.goal ? html`<text selectable>${c.goal}</text>` : nothing}
     </section>
@@ -66,7 +66,7 @@ export function triggerDetail(p, it) {
       <row title=${e.topic || e.eventId || 'event'} mono="title" subtitle=${ago(e.at)}
         detail=${e.accepted ? (e.runId ? `ran #${e.runId}` : 'ran') : REASONS[e.reason] || e.reason || 'seen'}
         tone=${e.accepted ? 'ok' : 'muted'} nav=${!!(e.accepted && e.runId)} @tap=${e.accepted && e.runId ? () => p.on.select(e.runId) : nothing}/>`)
-      : html`<empty text="none yet"/>`}</section>`;
+      : html`<empty title="None yet"/>`}</section>`;
 }
 
 const O = (pairs) => pairs.map(([value, label]) => ({ value, label }));
@@ -76,7 +76,7 @@ export function triggerForm(p) {
   if (!f) return html`<screen title="Trigger"/>`;
   const set = (k, paint = false) => (e) => { f[k] = e.value; if (paint) p.changed(); };
   const { clash, why } = firewall(f, p.classes());
-  const sessions = [{ value: '', label: 'nobody — read them here' }, ...st.sessions.map((s) => ({ value: s.key, label: s.label })),
+  const sessions = [{ value: '', label: 'Nobody' }, ...st.sessions.map((s) => ({ value: s.key, label: s.label })),
     ...(f.deliver && !st.sessions.some((s) => s.key === f.deliver) ? [{ value: f.deliver, label: f.deliver }] : [])];
   const modes = O([['isolated', MODES.isolated], ['persistent', MODES.persistent], ...(f.mode === 'conversation' ? [['conversation', MODES.conversation]] : [])]);
   return html`<screen title=${f.id ? 'Edit trigger' : 'New trigger'} style="form">
@@ -86,24 +86,24 @@ export function triggerForm(p) {
     <section>
       <field label="Name" placeholder="deploys" value=${f.name} @input=${set('name')}/>
       <picker label="When" style="menu" value=${f.source} @change=${set('source', true)}
-        options=${O([['push', 'a tile bound to this agent pushes (e.g. webhooks)'], ['bus', 'an event appears on a bus']])}/>
+        options=${O([['push', 'A tile bound to this agent pushes'], ['bus', 'An event appears on a bus']])}/>
       <field label=${f.source === 'bus' ? 'The bus' : 'The tile'} placeholder=${f.source === 'bus' ? 'res:apps/calendar/bus' : 'apps/webhooks'}
         value=${f.sourceRef} @input=${set('sourceRef')}/>
-      <field label="Topics starting with (empty: all)" placeholder="deploy" value=${f.match} @input=${set('match')}/>
+      <field label="Topics starting with" placeholder="all" value=${f.match} @input=${set('match')}/>
     </section>
-    <section title="What to do with each event" footer="{{topic}} and {{text}} are the event's; its data comes after, marked as data.">
+    <section title="What to do with each event" tip=${{ text: '{{topic}} and {{text}} are the event\'s. Its data comes after, marked as data.' }}>
       <field kind="multiline" placeholder="Check the {{topic}} deploy and summarise what changed" value=${f.goal} @input=${set('goal')}/>
     </section>
     <section>
       <picker label="Where each event goes" style="menu" value=${f.mode} options=${modes} @change=${set('mode', true)}/>
-      <field label="At most, per hour" kind="number" value=${String(f.maxPerHour)} @input=${set('maxPerHour')}/>
+      <field label="At most, per hour" kind="number" inline value=${String(f.maxPerHour)} @input=${set('maxPerHour')}/>
       ${classPicker('Class', choices(p.classes(), f.class), f.class, (v) => { f.class = v; p.changed(); })}
-      ${f.source === 'bus' ? html`<row title="The data it takes" detail="private (from inside the workspace)"/>`
+      ${f.source === 'bus' ? html`<row title="The data it takes" detail="Private"/>`
         : html`<picker label="The data it takes" style="menu" value=${f.dataClass} @change=${set('dataClass', true)}
-          options=${O([['private', 'private (from inside the workspace)'], ['public', 'public (e.g. webhooks from outside)']])}/>`}
+          options=${O([['private', 'Private, from inside the workspace'], ['public', 'Public']])}/>`}
       <picker label="Announce its answers to" style="menu" value=${f.deliver} options=${sessions} @change=${set('deliver', true)}/>
       <picker label="Who can see its runs" style="menu" value=${f.visibility} @change=${set('visibility', true)}
-        options=${O([['private', 'only you'], ['team', 'everyone who can open this agent']])}/>
+        options=${O([['private', 'Only you'], ['team', 'Everyone who can open this agent']])}/>
     </section>
   </screen>`;
 }

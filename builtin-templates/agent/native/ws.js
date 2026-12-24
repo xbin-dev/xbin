@@ -6,19 +6,26 @@
 // run's rows through model/session.js and model/fold.js) with the app's
 // platform controls:
 //
-//   the session in view — its name in the bar, Sessions and ⋯ beside it
-//   ├─ the connection line (what it is connected to, the model): the scope panel
-//   ├─ what stops it: paused, a used-up quota, turned off, xbin updating, no connection
+//   the session in view — its name in the bar, a control: Sessions
+//   ├─ what stops it: a used-up quota, turned off, xbin updating, no connection
 //   ├─ the conversation, the agent's cards set where it made them (native/ws-chat.js)
-//   └─ the composer: the context chip, quick replies, the hint
+//   └─ the composer: the context chip, quick replies, a state's note, and in
+//      its own row the tile agents at work, the scope, the model and the
+//      context (native/ws-uses.js)
 //   pushed: the notebook, one tool call in full
-//   sheets: Sessions, the scope panel, "What can it do?", the tile agents at
-//           work (native/ws-panels.js)
+//   sheets: Sessions, "What can it do?", the tile agents (native/ws-panels.js);
+//           Scope, Model, Context (native/ws-uses.js)
+//
+// The bar's one ⋯ and its Approvals are the app's (D412; its caps list
+// `agent.menu`), as the web dock's are the chrome's: it holds Notebook and
+// What can it do?, and asks this view for them (xbin:agent-show). An app from
+// before draws its own menu behind a shield; this view keeps a ⋯ there with
+// those two, and Sessions as a button where a title is no control.
 //
 // Level with the web page (D324): the turns a compaction summarised stay in
 // the conversation, quieter (`muted`, where the app draws it — the store's
 // `summarised`), the compaction's line says what that means and folds the
-// summary; the live marks on the cards (D313); the bar's control for the
+// summary; the live marks on the cards (D313); the control for the
 // session's tile agents, what waits first; xbin's own slash commands in the
 // composer (D316, native/ws-commands.js); and the "opened" signal: when the
 // app shows the view again, the backend is told as a pick tells it (D317).
@@ -40,16 +47,17 @@
 //                       again when it began since, the switcher saying it is gone
 //   #about=<tile path>  the composer's context chip (as xbin:agent-context {tile})
 //   #screen=<name>      …about a screen
-//   #scope · #models    the scope panel, or its models
-//   #sessions · #notebook · #can
+//   #scope, #models, #context   the scope, the models, the context
+//   #sessions, #notebook, #can
 import { html, render, nothing, native } from '/vendor/xb-native.js';
 import { createStore } from '../ws/store.js';
 import * as dock from '../ws/dock.js';
-import { W, chipWords, short, agentsSaid, contextChip } from '../ws/words.js';
+import { W } from '../ws/words.js';
 import { ui, ctx, fail, nextFrame } from './ui.js';
 import { chatDrawn } from './win.js';
 import * as chat from './ws-chat.js';
 import * as panels from './ws-panels.js';
+import * as uses from './ws-uses.js';
 import * as cmds from './ws-commands.js';
 import * as start from './ws-start.js';
 import { wsFlowScreens } from './flow.js'; // a workflow's agents (D411), pushed likewise
@@ -87,6 +95,7 @@ ctx.app = { session: store.session, get sel() { return store.S.sel; } };
 ctx.paint = paint;
 chat.bind(store);
 panels.bind(store);
+uses.bind(store);
 
 let screens = [];
 let meta = '';
@@ -94,7 +103,7 @@ function draw() {
   // the last tile agent stopped: its sheet goes with the bar's control (as the web's pop-over does)
   if (store.S.pop === 'agents' && !store.activeAgents().list.length) store.S.pop = '';
   screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens(), ...wsFlowScreens(), ...wsWhyScreens()];
-  render(start.frame(screens, pop, html`${panels.sessionsSheet()}${panels.scopeSheet()}${panels.whatCanSheet()}${panels.agentsSheet()}`));
+  render(start.frame(screens, pop, html`${panels.sessionsSheet()}${uses.scopeSheet()}${uses.modelSheet()}${uses.contextSheet(store.canSummarise())}${panels.whatCanSheet()}${panels.agentsSheet()}`));
   // the tile's name and how many things wait for the person, for the app's own button
   const n = store.needs();
   const m = JSON.stringify({ title: W.title, badge: n ? String(n) : null });
@@ -103,7 +112,7 @@ function draw() {
   chatDrawn();
 }
 
-// the conversation on screen, told to the app's chrome when it moves (D355: xbin:agent-waits' run — its shield's
+// the conversation on screen, told to the app's chrome when it moves (D355: xbin:agent-waits' run — its menu's
 // Diagnose context opens this agent's own page in debug mode on it); the app reads nothing else of the message. One
 // the app refused or didn't show (false: its chrome wasn't ready, or it didn't know yet whose agent this is) is told
 // again a second later, at most TELL_TRIES times — an app that doesn't know the message refuses it each time, which
@@ -148,36 +157,27 @@ function mainScreen() {
   const s = store.current();
   const name = s ? s.name || (s.main ? 'Main' : 'New session') : W.title;
   const { tpl, pill } = chat.transcriptTpl(); // first: it places the cards the composer's replies come from
-  const composer = chat.composerTpl(pill);
-  const ask = (view) => () => chrome(dock.openView(view));
-  const open = (name2) => () => { S.pop = name2; paint(); };
-  const ag = store.activeAgents();
-  // the session's tile agents at work, in the bar whatever the scroll (D313): what waits first, then what works;
-  // nothing when none is active. It opens their sheet. Words, no glyph: a bar draws a button with an icon as the icon
-  // alone, and the words are what the control says
-  const agents = ag.needs || ag.working
-    ? html`<button role=${ag.needs ? 'primary' : nothing} @tap=${open('agents')}>${agentsSaid(ag)}</button>` : nothing;
+  const composer = chat.composerTpl(pill, uses.usesTpl());
+  const sessions = () => { S.pop = 'sessions'; paint(); };
+  const old = uses.lineTpl(); // (an app whose composer has no row of its own)
+  // what the bar holds of this view's: nothing in an app whose title opens the sessions and whose own menu asks for
+  // the notebook and what it can do
+  const title = has('screen', 3), menu = has('agent.menu');
+  const agents = uses.inComposer() ? nothing : uses.agentsTpl();
+  const items = [...(old.badges !== nothing ? [old.badges] : []), ...(agents !== nothing ? [agents] : []),
+    ...(title ? [] : [html`<button icon="list" @tap=${sessions}>Sessions</button>`]),
+    ...(menu ? [] : [html`<menu icon="ellipsis" label="More">
+        ${uses.inComposer() || has('connection') ? nothing : html`<button icon="plug" @tap=${() => store.openScope({})}>Scope</button>`}
+        <button icon="doc" @tap=${() => store.openNotebook()}>Notebook</button>
+        <button icon="question" @tap=${() => store.showWhatCan()}>${W.whatCanItDo}</button>
+      </menu>`])];
   // (the screen's slots are native/ws-start.js shell's: the starting screen draws the same, and the message box keeps its key)
   return start.shell({
     title: name,
+    titleTap: title ? sessions : nothing,
     appear: retell,
-    toolbar: html`<toolbar>
-      ${s && !has('connection') ? (({ summary, net }) => html`<badge>${summary}</badge>${(net || []).map((n) => html`<badge>${n}</badge>`)}`)(connWords(s)) : nothing}
-      ${agents}
-      <button icon="list" @tap=${open('sessions')}>Sessions</button>
-      <menu icon="ellipsis" label="More">
-        <button icon="list" @tap=${open('sessions')}>Sessions</button>
-        <button icon="plus" @tap=${() => store.sessions.create()}>New session…</button>
-        <button icon="filter" @tap=${() => store.openScope({})}>Scope…</button>
-        <button icon="doc" @tap=${() => store.openNotebook()}>Notebook</button>
-        <button icon="question" @tap=${() => store.showWhatCan()}>${W.whatCanItDo}</button>
-        <divider/>
-        <button icon="bell" @tap=${ask('needs')}>${W.needsYou}</button>
-        <button icon="shield" @tap=${ask('approvals')}>Approvals</button>
-        <button icon="clock" @tap=${ask('activity')}>What my agent did</button>
-      </menu>
-    </toolbar>`,
-    connection: s && has('connection') ? connectionTpl(s) : nothing,
+    toolbar: items.length ? html`<toolbar>${items}</toolbar>` : nothing,
+    connection: old.line,
     top: [...store.banners().filter(appSays), ...switchBanner()].map(bannerTpl),
     err: S.err ? html`<notice tone="danger" text=${S.err}/><button @tap=${() => { S.err = ''; store.boot(); }}>Try again</button>` : nothing,
     note: ui.err ? html`<notice tone="danger" text=${ui.err}/>` : nothing,
@@ -185,24 +185,6 @@ function mainScreen() {
     after: S.sendErr ? html`<notice tone="warn" text=${S.sendErr}/>` : nothing,
     composer,
   });
-}
-
-// connWords: the chip's segments in xbind's own numbers (ws/words.js chipWords): summary, what is connected as one
-// sentence (xbind's own, or its parts with a comma), and net, the tools that reach out (web, MCP) — each a fact of its own
-function connWords(s) {
-  const w = chipWords(store.counts(), s.model, chat.compact(), store.isPrivate(), s.reach);
-  return { ...w, summary: w.summary || [w.conn, w.not].filter(Boolean).join(', ') };
-}
-// the connection line: a tap opens the scope panel, its model part the models; the web and MCP tools, when on,
-// ride the connected part ("14 tiles in 3 orgs, web"); the context — tokens in use of the budget (D332) — leads the
-// model's part ("31k of 984k, flash": where the app runs out of room it is the model's name that is cut, as on the
-// web), and the label says it whole
-function connectionTpl(s) {
-  const w = connWords(s);
-  const ctx = contextChip(store.budget());
-  const model = short(s.model);
-  return html`<connection connected=${[w.conn, ...w.net].filter(Boolean).join(', ')} not=${w.not || nothing} model=${model ? (ctx ? `${ctx.text}, ${model}` : model) : nothing} ?private=${store.isPrivate()}
-    label=${ctx ? `${w.label} ${ctx.title}` : w.label} @tap=${() => store.openScope({})} @model=${() => store.openScope({ models: true })}/>`;
 }
 
 // what the app's own chrome says itself, in one place: paused is its bar under the composer, with Resume (a grant,
@@ -240,6 +222,9 @@ try {
     if (c) { store.onContext(c); return; }
     const v = dock.conversationOf(m); // a notification's conversation (xbin:agent-conversation, D347)
     if (v != null) { store.showConversation(v); return; }
+    const view = dock.showOf(m); // the app's menu asks for a view of this one's (D412)
+    if (view === 'notebook') { store.S.pop = ''; store.openNotebook(); return; }
+    if (view === 'can') { store.S.pop = ''; store.showWhatCan(); return; }
     const d = dock.dockedOf(m);
     if (d) store.onInstead(d);
   });
@@ -274,6 +259,7 @@ async function link(hash) {
   if (q.has('screen')) { const c = dock.contextOf({ type: dock.MSG.context, screen: q.get('screen') }); if (c) store.onContext(c); }
   if (q.has('scope')) await store.openScope({});
   if (q.has('models')) await store.openScope({ models: true });
+  if (q.has('context')) store.openContext();
   if (q.has('sessions')) { S.pop = 'sessions'; paint(); }
   if (q.has('notebook')) await store.openNotebook();
   if (q.has('can')) store.showWhatCan();

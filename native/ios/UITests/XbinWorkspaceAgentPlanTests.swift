@@ -54,7 +54,7 @@ final class XbinWorkspaceAgentPlanTests: XCTestCase {
             XCTAssertTrue(tick(e, 1).label.contains("Needed by line 4 and 5") && tick(e, 1).label.contains("Before: nothing at apps/dice"), tick(e, 1).label)
             // an admin's line: unticked, the admin's own to tick, "applied as you" — the review asks for no switch
             XCTAssertTrue(tick(e, 3).label.hasPrefix("Change 3 of 5, not selected."), "an admin's line starts unticked: \(tick(e, 3).label)")
-            XCTAssertTrue(tick(e, 3).label.contains("An admin change — applied as you") && tick(e, 3).label.contains("Warning, spend"), tick(e, 3).label)
+            XCTAssertTrue(tick(e, 3).label.contains("An admin change, applied as you") && tick(e, 3).label.contains("Warning, spend"), tick(e, 3).label)
             XCTAssertTrue(tick(e, 3).isEnabled, "…and is theirs to tick")
             let apply = e.app.buttons.matching(identifier: "changeset-allow").firstMatch
             XCTAssertEqual(apply.label, "Apply 4 changes…")
@@ -101,7 +101,7 @@ final class XbinWorkspaceAgentPlanTests: XCTestCase {
             e = try launch("plan-user")
             e.wsInbox("inbox-changeset:pl_user")
             e.expect(e.element("changeset-heading"), 30, "the plan's review")
-            XCTAssertTrue(tick(e, 3).label.contains("needs an admin") && tick(e, 3).label.contains("Not yours to apply"), tick(e, 3).label)
+            XCTAssertTrue(tick(e, 3).label.contains("needs an admin") && tick(e, 3).label.contains("Takes an admin’s rights"), tick(e, 3).label)
             XCTAssertFalse(tick(e, 3).label.contains("Before:") || tick(e, 3).label.contains("Warning"), "xbind's line and nothing of the state behind it: \(tick(e, 3).label)")
             XCTAssertFalse(tick(e, 3).isEnabled)
             e.wsScrollTo(tick(e, 3))
@@ -110,13 +110,13 @@ final class XbinWorkspaceAgentPlanTests: XCTestCase {
             XCTAssertTrue(e.until(15) { go.isEnabled })
             go.tap() // personal lines: no password step
             e.expect(e.element("changeset-results"), 30, "the results, with no sign-in step")
-            XCTAssertTrue(e.containing("1 line needs an admin and was not applied.").exists)
+            XCTAssertTrue(e.containing("1 line not applied: it needs an admin.").exists)
             XCTAssertTrue(e.app.buttons.matching(identifier: "changeset-done").firstMatch.exists && !e.element("changeset-closing").exists, "a line still to send to an admin: the results stay until the person closes them")
             let ask = e.app.buttons.matching(identifier: "changeset-ask-admin").firstMatch
             e.wsScrollTo(ask)
             XCTAssertTrue(e.until(15) { ask.isEnabled })
             ask.tap()
-            XCTAssertTrue(e.until(15) { e.containing("1 line was sent to the workspace's admins.").exists }, "Ask an admin: the line says it was sent")
+            XCTAssertTrue(e.until(15) { e.containing("1 line sent to the workspace's admins.").exists }, "Ask an admin: the line says it was sent")
             shot(e, "plan-asked")
             e.app.terminate()
 

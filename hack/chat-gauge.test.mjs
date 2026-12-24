@@ -3,6 +3,7 @@
 // The tip and the drawn gauges are the browser's: hack/ui-harness/passes/tips.js.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { amount, figures, share, toneOf } from '../web/chat/gauge-model.js';
 import { modelName } from '../web/chat/model-name.js';
 
@@ -19,6 +20,13 @@ test('its share and tone: warn from 70 %, bad from 90 %, the caller may say', ()
   assert.equal(share({ used: 5 }), 0);
   assert.deepEqual([0.69, 0.7, 0.89, 0.9, 2].map((used) => toneOf({ used, of: 1 })), ['', 'warn', 'warn', 'bad', 'bad']);
   assert.equal(toneOf({ used: 1, of: 1, tone: '' }), '');
+});
+
+test('the app\'s gauge answers the same (native/spec/gauge-vectors.json, GaugeTests)', () => {
+  const v = JSON.parse(readFileSync(new URL('../native/spec/gauge-vectors.json', import.meta.url), 'utf8'));
+  for (const [n, said] of v.amounts) assert.equal(amount(n), said);
+  for (const [used, of, said] of v.figures) assert.equal(figures({ used, of }), said);
+  for (const [used, of, tone] of v.tones) assert.equal(toneOf({ used, of }), tone, `${used} of ${of}`);
 });
 
 test('a model by its short name, and told from its neighbours', () => {

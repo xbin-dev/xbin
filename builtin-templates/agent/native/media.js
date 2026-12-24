@@ -140,10 +140,9 @@ function shotTpl(s) {
 
 /** openPicture(img): a session file's picture, large. */
 export const openPicture = (img) => push({ kind: 'pic', run: img.run, path: img.path, img });
-const picTpl = (s) => html`<screen title=${base(s.path)} style="scroll">
+const picTpl = (s) => html`<screen title=${base(s.path)} subtitle=${factsOf(s.img).join(', ')} style="scroll">
+  <toolbar><button icon="share" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share</button></toolbar>
   ${largeTpl(s.img, CARD, s.path)}
-  ${facts(factsOf(s.img))}
-  <button icon="share" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share / export</button>
 </screen>`;
 
 export const mediaScreens = { media: mediaTpl, shot: shotTpl, pic: picTpl };

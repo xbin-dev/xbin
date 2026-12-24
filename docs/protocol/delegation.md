@@ -3859,7 +3859,8 @@ cover from each edge, once the frame has loaded and whenever it changes (a
 count appears, the dock is resized); a page that hasn't been told keeps a
 safe default (40 and 152) — and `{type: "xbin:agent-show", view}` when the
 person picks one of the page's own views in ⋯: `notebook` | `can` (What can
-it do?). A page before D412 ignores both. `/xbin/agent` takes a notification's link as it is —
+it do?). A page before D412 ignores both. The iOS app's bar
+asks the agent's native view the same way (`xbin.native.on('agent', …)`). `/xbin/agent` takes a notification's link as it is —
 `#r=<id>`, `#cs=<id>`, `#needs`, `#c=<id>` — beside its query forms. A shell opens it about a tile
 from the chip (the window in front) and from a tile's menu, **Ask my agent
 about this tile** — shown where the chip is, and not before setup or while

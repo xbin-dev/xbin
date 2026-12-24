@@ -76,7 +76,7 @@ struct AgentSigninWait: View {
                 }
                 if let stale = m.staleSignIn {
                     // the default that can't serve any more: said, never offered (the web's card's words)
-                    Text(verbatim: stale.refusedAt != nil ? "\(name) refused your saved sign-in \(stale.name) when a session last used it: sign in again — the new one becomes your default."
+                    Text(verbatim: stale.refusedAt != nil ? "\(name) refused your saved sign-in \(stale.name) when a session last used it: sign in again. The new one becomes your default."
                          : "Your saved sign-in \(stale.name) expired: sign in again.").font(.footnote)
                         .accessibilityIdentifier("agent-signin-stale")
                 }

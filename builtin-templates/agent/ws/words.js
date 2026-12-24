@@ -31,7 +31,6 @@ export const W = Object.freeze({
   // a request that waited, withdrawn because its person wrote instead of deciding it (D335)
   insteadWithdrawn: 'Withdrawn: you told your agent what to do instead',
   insteadNotStarted: 'Not started: you told your agent what to do instead',
-  hint: 'Say what you want and how you’ll know it’s done', // (the app's; the web's box has none)
   paused: 'Resume to send a message',
   reconnecting: 'Reconnecting…',
   keptOffline: 'Kept here, unsent, until it reconnects',
@@ -41,12 +40,9 @@ export const W = Object.freeze({
   skipSent: '(Skipped the question: look around first, and ask again only if you still need to.)',
   somethingElse: 'Something else',
   somethingElseHint: 'Say what you mean…',
-  goAhead: 'Go ahead',
-  changePlan: 'Change the plan',
   review: 'Review…',
   // the conversation's marker for what waits (D250): it opens the one item in xbin's chrome — never an Allow of its own
   marker: 'Waiting for your approval',
-  markerOpen: 'open it',
   // …a quiet line and one button, at the end of the turn that filed it (D302): xbin shows it where the input is (or,
   // in an older chrome, in its sheet) — the words point nowhere
   markerShow: 'Show it',
@@ -61,17 +57,9 @@ export const W = Object.freeze({
   start: 'Start',
   onlyYou: 'Only you can answer.',
   needsConnection: 'Approvals need a connection.',
-  // (the app's sheets: the web has these on demand, ws/head-words.js TIPS)
-  scopeFoot: 'A blocked tile stays blocked',
-  sessionsFoot: 'All sessions share the notebook',
   // a notification named a conversation that isn't in the list (xbin:agent-conversation, D347)
   conversationGone: 'That conversation is gone: deleted, or not yours.',
-  notebookFoot: 'A page you delete is forgotten',
-  // a page's org marks, in the app: nothing takes them off (API.md §Workspace mode)
-  marksNote: (orgs) => `Marked ${orgs.join(', ')}: not readable on a model they keep out`,
   whatCanItDo: 'What can it do?',
-  diagnose: 'Diagnose context', // the context debugger on this conversation (D355): the chrome opens it
-  diagnoseShort: 'Diagnose',
   // the app's native view (native/ws.js; D233)
   itCan: 'It can',
   itCant: 'It can’t',
@@ -101,7 +89,6 @@ export const W = Object.freeze({
   readyToStart: 'Ready to start',
   askAgain: 'Ask again',
   updates: 'Updates from xbin and your tile agents',
-  needsYou: 'Needs you',
   // the agent's switch, where xbind says it can't act (GET /ws/empty → off) and no other banner says so: a
   // notice's title above the backend's sentence (which switch, who changes it, where); offWhy when it gave none
   offTitle: Object.freeze({ 'no-agent': 'No workspace agent for you yet', held: 'Your agent is held on this xbin', 'no-sandbox': 'Your agent can’t act on this xbin' }),
@@ -164,96 +151,8 @@ export function compactedNext(d) {
   return '';
 }
 
-/**
- * compactedFigures(detail): what the budget's line shows of it, each its own
- * element — ["33k in use", "budget 32k"] (the prompt's size the compaction
- * saw, the budget) — for a compaction the budget did (reason "budget", or
- * tight); [] for any other, and for a step without the numbers.
- */
-export function compactedFigures(d) {
-  if (!d || !(d.reason === 'budget' || d.tight) || !(Number(d.budget) > 0)) return [];
-  return [Number(d.promptTokens) > 0 ? `${tok(d.promptTokens)} in use` : '', `budget ${tok(d.budget)}`].filter(Boolean);
-}
-
 /** compactedFrom(detail): where the budget came from, as the backend says it (budgetFrom), for the line's fold — '' when the step doesn't say. */
 export const compactedFrom = (d) => (d && (d.reason === 'budget' || d.tight) && d.budgetFrom ? `Budget: ${d.budgetFrom}.` : '');
-
-/**
- * summarisedLine(detail): the line on a page that keeps the summarised turns
- * (D322) — compactedLine's sentence and the one after it (compactedNext),
- * and, where the step folded messages into a summary (detail.messages),
- * what that means for the reader: "… without activity. Set when this
- * happens in Preferences: … . Your agent now works from a summary of the
- * dimmed turns above."
- * figures: the budget's figures in the first sentence, for a view that
- * draws text alone ("… context budget (33k in use, budget 32k)"); note
- * false leaves the reader's sentence out (a view that keeps no summarised
- * turns).
- */
-export function summarisedLine(d, { figures = false, note = true } = {}) {
-  const figs = figures ? compactedFigures(d) : [];
-  const line = [compactedLine(d) + (figs.length ? ` (${figs.join(', ')})` : ''), compactedNext(d)].filter(Boolean).join('. ');
-  return note && d && d.messages > 0 ? `${line}. ${W.summarisedNote}` : line;
-}
-
-// ---- the context: what a conversation keeps, and the model's window (D246, D332) ---------------
-// (the app's: the web page shows it as a gauge and values, ws/head-words.js contextSaid, D414)
-
-/** tok(n): a token count in short — "980", "31k", "985k", "1.05M". */
-export function tok(n) {
-  const v = Math.max(0, Math.round(Number(n) || 0));
-  if (v < 1000) return String(v);
-  if (v < 999500) return `${Math.round(v / 1000)}k`;
-  const m = v / 1e6;
-  return `${m >= 10 ? Math.round(m) : Math.round(m * 100) / 100}M`;
-}
-const num = (n) => Number(n || 0).toLocaleString('en-US');
-
-/**
- * windowWords(w): where xbin has a model's window from — w the connection's
- * budget, or a picker's model ({window, windowFrom}, and the budget's tokens
- * where there is one): "1,048,576 tokens, as its provider lists it",
- * "200,000 tokens, set by an admin", "not listed by its provider: xbin works
- * within 55,000; an admin can set this model's window in the LLM connector",
- * "not known yet". '' when nothing says (a backend before D332).
- */
-export function windowWords(w) {
-  switch (w && w.windowFrom) {
-    case 'listed': return `${num(w.window)} tokens, as its provider lists it`;
-    case 'admin': return `${num(w.window)} tokens, set by an admin`;
-    case 'assumed': return `not listed by its provider${Number(w.tokens) > 0 ? `: xbin works within ${num(w.tokens)}` : ''}; an admin can set it`;
-    case 'unknown': return 'not known yet';
-  }
-  return '';
-}
-
-/** budgetWords(b): what the conversation keeps, from the backend's {tokens, window, windowFrom?, setting?, known?, assumed?} (D246, D332) — never a spend limit. */
-export function budgetWords(b) {
-  const n = (x) => Number(x || 0).toLocaleString('en-US');
-  const set = b.setting ? ` The workspace's setting is ${n(b.setting)}.` : '';
-  // known: false — the model's window isn't learned yet (its provider's list couldn't be read): nothing is folded for size meanwhile (D329)
-  if (b.known === false) return `Keeps all of it until this model's window is known.${set}`;
-  // assumed (D332): the window isn't listed — the budget is xbin's assumption, at least the agent's own instructions and 24,000 tokens of conversation
-  if (b.windowFrom === 'assumed') return `Keeps up to ${n(b.tokens)} tokens, assumed: its window isn't listed.${set}`;
-  const win = b.window ? `this model's window is ${n(b.window)} tokens${b.windowFrom === 'admin' ? ', set by an admin' : ''}` : 'its provider doesn’t say this model’s window';
-  return `Keeps up to ${n(b.tokens)} tokens: ${b.setting ? `the workspace's setting is ${n(b.setting)}, and ` : ''}${win}.`;
-}
-
-/**
- * contextChip(b): the strip's context element, from the connection's budget
- * {tokens, inUse, window, windowFrom, known, …}: {text: "31k of 984k", title,
- * tone} — tokens in use and the budget; the title says both in full and the
- * model's window with where xbin has it from. null without one (no budget,
- * or a backend before D332, which doesn't say what is in use).
- */
-export function contextChip(b) {
-  if (!b || b.inUse == null) return null;
-  const win = windowWords(b);
-  const known = b.known !== false && Number(b.tokens) > 0;
-  const text = known ? `${tok(b.inUse)} of ${tok(b.tokens)}` : `${tok(b.inUse)} in use`;
-  const head = known ? `Context: ${num(b.inUse)} of ${num(b.tokens)} tokens.` : `Context: ${num(b.inUse)} tokens.`;
-  return { text, title: win ? `${head} This model’s window: ${win}.` : head, tone: b.windowFrom === 'assumed' ? 'assumed' : known ? '' : 'unknown' };
-}
 
 /** needsWords(n): how the strip says what waits for the person — "needs you", "need you" (D313). */
 export const needsWords = (n) => `${n === 1 ? 'needs' : 'need'} you`;
@@ -519,9 +418,6 @@ export function briefCard(b, tileName = (p) => p, sd = null) {
     signin: needs ? { harness: needs.id, name: needs.name || harness(needs.id), button: `Sign in to ${needs.name || harness(needs.id)}…`,
       // where no chrome can draw the sign-in (the app's native view): the truth, and where to go
       elsewhere: `Sign in to ${needs.name || harness(needs.id)} on the web first` } : null,
-    // only xbind's word that the mode asks (a harness's ask or plan mode) says it asks — unknown is not "asks"; acting
-    // without asking is the ordinary default (D251), said as a fact, and so is who sees what the agent sends it later
-    note: sd && sd.asks === true ? 'It asks you before it acts' : sd && sd.asks === false ? 'It acts without asking, in this tile’s sandbox' : '',
     edited: !!b.edited,
     // who wrote it (D248 review): xbind's update brief, word for word, or the agent's (a person's edit makes it theirs)
     by: b.xbin ? BRIEF_BY_XBIN : 'Written by your agent',
@@ -657,47 +553,6 @@ export function sessionRow(s, now = Date.now(), name = short) {
   else if (s.agents) status = { glyph: 'clock', word: `${s.agents} tile agent${s.agents === 1 ? '' : 's'} working`, tone: '' };
   else status = { glyph: '', word: `idle${s.activityMs ? ' since ' + day(s.activityMs) : ''}`, tone: '' };
   return { name: s.name || (s.main ? 'Main' : 'New session'), scope, status, main: !!s.main, archived: !!s.archivedAt };
-}
-
-// ---- the scope chip -------------------------------------------------------------------------
-// (the app's: the web page's scope, model and context are three controls, ws/head-words.js, D412)
-
-/**
- * chipWords(counts, model, narrow): the chip's segments — connected ("14
- * tiles in 3 orgs", "18 tiles" with none), not connected ("6 not connected", absent at zero), the
- * model ("big", "big (private)") — xbin's own sentence where it gave one,
- * shortened when narrow ("14 connected", "6 not"); net, the web and MCP
- * tools (netWords' parts); and the screen reader's one sentence.
- */
-export function chipWords(counts, model, narrow = false, priv = false, reach = null) {
-  const c = counts || {};
-  const t = c.tiles || 0, o = c.orgs || 0, n = c.notConnected || 0;
-  const m = short(model) + (priv && model ? ' (private)' : priv ? 'private' : '');
-  // as xbind's own sentence does (agentpolicy summary): tiles in no org are "18 tiles", never "18 tiles in 0 orgs"
-  const tiles = `${t} tile${t === 1 ? '' : 's'}${o ? ` in ${o} org${o === 1 ? '' : 's'}` : ''}`;
-  const conn = narrow ? `${t} connected` : tiles;
-  const not = n ? (narrow ? `${n} not` : `${n} not connected`) : '';
-  const nw = netWords(reach);
-  const label = `Scope: ${tiles} connected${n ? `, ${n} not connected` : ''}. Model ${m || 'not set'}.${nw.said ? ` ${nw.said}` : ''}`;
-  return { conn, not, model: m, label, summary: c.summary || '', net: nw.seg, netTitle: nw.said };
-}
-
-/**
- * netWords(reach): the web and MCP tools in the connection line (the
- * session's `reach`, xbind's: {web, mcp: {state: on | asks | off, why}}) —
- * {seg: its parts, each its own element — ["web", "MCP"], ["web"],
- * ["MCP (2 outside)"], [] —, said: the sentence a screen reader and the
- * title say}. Off says nothing in the line: the empty state and "What can
- * it do?" say why.
- */
-export function netWords(reach) {
-  const on = (x) => !!x && (x.state === 'on' || x.state === 'asks');
-  const web = on(reach && reach.web), mcp = on(reach && reach.mcp);
-  const out = mcp ? Number(reach.mcp.listed) || 0 : 0; // the outside servers it may use (D240)
-  const seg = [web ? 'web' : '', mcp ? `MCP${out ? ` (${out} outside)` : ''}` : ''].filter(Boolean);
-  const said = [web ? (reach.web.state === 'asks' ? 'Reads web pages you approve.' : 'Reads the web.') : '',
-    mcp ? `Uses MCP tools you approve${out ? `, ${out === 1 ? 'one server' : `${out} servers`} of them outside this workspace` : ''}.` : ''].filter(Boolean).join(' ');
-  return { seg, said };
 }
 
 // ---- the page's states (docs/workspace-agent.md §The agent's page) ------------------------------------------

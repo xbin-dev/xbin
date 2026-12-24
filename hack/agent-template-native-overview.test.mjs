@@ -64,7 +64,7 @@ const sub = (screen, title) => find(screen, { t: 'row', p: { title } }).p.subtit
 test('the overview (D214): the status first — its rows and charts — the board with each task\'s agent, the coordinator last with its goal; read once', async () => {
   const r = await run(seedOf(), [{ snapshot: 'board' }, { tap: inStatus('acme/web') }, { wait: 20 }]);
   const s = topScreen(r.snapshots.board);
-  assert.deepEqual(sections(s), ['Status', 'Queued (1)', 'Working (1)', 'Needs you (3)', 'PR (1)', 'Done (1)', 'Activity', 'Coordinator'], 'the status, the board, the coordinator');
+  assert.deepEqual(sections(s), ['Status', 'Queued', 'Working', 'Needs you', 'PR', 'Done', 'Activity', 'Coordinator'], 'the status, the board, the coordinator');
   const status = find(s, STATUS);
   assert.equal(status.p.collapsible, true);
   assert.equal(status.p.footer, 'Tap a part for what it counts.');
@@ -224,7 +224,7 @@ test('the overview is read again every minute while its screen is on top and on 
 test('a backend without the overview (404): the screen as before — the coordinator first, no status, no agent words; not read again', async () => {
   const r = await run(seedOf({ noOverview: true }), [{ snapshot: 'board' }, { wait: 61000 }]);
   const s = topScreen(r.snapshots.board);
-  assert.deepEqual(sections(s), ['Coordinator', 'Queued (1)', 'Working (1)', 'Needs you (3)', 'PR (1)', 'Done (1)', 'Activity']);
+  assert.deepEqual(sections(s), ['Coordinator', 'Queued', 'Working', 'Needs you', 'PR', 'Done', 'Activity']);
   assert.equal(sub(s, '#2 Add dark mode'), 'working, branch xbin/k3x9qa/2-task-2');
   assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator…', 'as before (D212)');
   assert.equal(called(r, 'GET', /\/projects\/7\/overview/).length, 1, 'asked once');

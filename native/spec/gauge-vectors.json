@@ -1,0 +1,42 @@
+{
+ "about": "how full: the figures and the tone of a gauge, as web/chat/gauge-model.js answers them (hack/chat-gauge.test.mjs) and XbinRendererModel's XbinGauge (GaugeTests)",
+ "amounts": [
+  [0, "0"],
+  [980, "980"],
+  [999, "999"],
+  [1000, "1k"],
+  [1240, "1.2k"],
+  [9949, "9.9k"],
+  [9950, "10k"],
+  [16000, "16k"],
+  [984999, "985k"],
+  [999499, "999k"],
+  [999500, "1M"],
+  [1048576, "1.05M"],
+  [2000000, "2M"],
+  [12600000, "13M"]
+ ],
+ "figures": [
+  [16000, 985000, "16k / 985k"],
+  [16000, 0, "16k"]
+ ],
+ "tones": [
+  [0, 985000, ""],
+  [690, 1000, ""],
+  [700, 1000, "warn"],
+  [899, 1000, "warn"],
+  [900, 1000, "bad"],
+  [2000, 1000, "bad"]
+ ],
+ "docs": [
+  ["/docs/agent-settings.md#limits", true],
+  ["/docs/native.md", true],
+  ["/docs/protocol/agents.md#a-b_c", true],
+  ["/docs/../api/xbin/whoami", false],
+  ["/docs/x.html", false],
+  ["https://evil.example/docs/x.md", false],
+  ["/docs/x.md?frame=1", false],
+  ["/docs//x.md", false],
+  ["", false]
+ ]
+}

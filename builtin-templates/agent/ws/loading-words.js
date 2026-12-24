@@ -16,10 +16,9 @@ export const WORDS = Object.freeze({
   broken: (error) => `The workspace agent’s page did not load${error ? `: ${String(error).replace(/[.\s]+$/, '')}` : ''}`,
   tryAgain: 'Try again',
   reload: 'Reload',
-  hint: 'Your message stays here while the agent starts.', // (the app's; so is sendTitle)
   placeholder: 'Ask for an outcome…',
   label: 'Message to your workspace agent',
-  sendTitle: 'Send waits until the agent has started',
+  sendTitle: 'Send waits until the agent has started', // (the app's, once Send was tried)
 });
 
 /**

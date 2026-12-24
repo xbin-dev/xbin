@@ -1,0 +1,18 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Files","subtitle":"Plan the quarter","style":"list"},"c":[
+  {"k":"r.0","t":"section","c":[
+    {"k":"r.0.0:reports","t":"row","p":{"title":"reports","icon":"folder","level":0,"open":true},"e":["tap"],"c":[
+      {"k":"r.0.0:reports.0","t":"actions","c":[
+        {"k":"r.0.0:reports.0.0","t":"button","p":{"icon":"share","label":"Share as zip"}},
+        {"k":"r.0.0:reports.0.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"}}
+      ]}
+    ]},
+    {"k":"r.0.0:reports/2026","t":"row","p":{"title":"2026","icon":"folder","level":1,"open":false,"detail":"2 files"},"e":["tap"],"c":[
+      {"k":"r.0.0:reports/2026.0","t":"actions","c":[
+        {"k":"r.0.0:reports/2026.0.0","t":"button","p":{"icon":"share","label":"Share as zip"}},
+        {"k":"r.0.0:reports/2026.0.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"}}
+      ]}
+    ]},
+    {"k":"r.0.0:reports/index.md","t":"row","p":{"title":"index.md","icon":"doc","level":1,"detail":"2 KB","nav":true},"e":["tap"]},
+    {"k":"r.0.0:notes.md","t":"row","p":{"title":"notes.md","icon":"doc","level":0,"detail":"640 B","nav":true},"e":["tap"]}
+  ]}
+]}}

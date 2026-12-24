@@ -216,22 +216,23 @@ const sent = (r, method, re) => r.calls.filter((c) => c.method === method && re.
 const BOARD = { t: 'screen', p: { title: 'Coding agents' } };
 const ROW = (title) => ({ t: 'row', p: { title }, in: BOARD });
 const btn = (label, inRow) => ({ t: 'button', p: { label }, ...(inRow ? { in: ROW(inRow) } : {}) });
+const BOARD_BTN = (n) => ({ t: 'button', has: `${n} waiting for you` });
 
 test('native: the toolbar button and ⋯ item open the board — its sections, rows and a park answered on the child', async () => {
   const r = await runSeed([
     { snapshot: 'chat' },
-    { tap: btn('Coding agents (2 waiting)') }, { wait: 50 },
+    { tap: BOARD_BTN(2) }, { wait: 50 },
     { snapshot: 'board' },
     { event: [{ t: 'approval', in: ROW('Plan the users migration') }, 'choose', { id: 'approved' }] }, { wait: 50 },
     { snapshot: 'after' },
   ], 'c=25');
   const chat = r.snapshots.chat.root;
-  const bar = find(chat, { t: 'button', p: { label: '2 coding agents need you' } });
+  const bar = find(chat, BOARD_BTN(2));
   assert.equal(bar.p.icon, 'bell', 'the toolbar: while any needs you');
   const b = find(r.snapshots.board.root, BOARD);
   assert.equal(b.p.subtitle, 'in Refactor the API');
   const secs = all(b, { t: 'section' }).map((s) => [s.p.title, all(s, { t: 'row' }).map((x) => x.p.title)]);
-  assert.deepEqual(secs, [['Needs you (2)', ['Plan the users migration', 'Write the changelog']], ['Running (1)', ['Split the router']]]);
+  assert.deepEqual(secs, [['Needs you', ['Plan the users migration', 'Write the changelog']], ['Running', ['Split the router']]]);
   const r26 = find(b, ROW('Split the router'));
   assert.equal(r26.p.subtitle, 'Running: Run go vet ./... (7 tool calls, 2 files +31 −4, 19m)');
   assert.deepEqual([r26.p.detail, r26.p.badge], ['CC', 'working']);
@@ -241,20 +242,21 @@ test('native: the toolbar button and ⋯ item open the board — its sections, r
   assert.match(JSON.stringify(find(b, ROW('Write the changelog'))), /needs you to sign in/, 'a sign-in says so');
   assert.deepEqual(sent(r, 'POST', /\/runs\/27\/approve$/), [{ park: 'Xq3kid', option: 'approved' }], 'answered on the child');
   const after = all(find(r.snapshots.after.root, BOARD), { t: 'section' }).map((s) => [s.p.title, all(s, { t: 'row' }).map((x) => x.p.title)]);
-  assert.deepEqual(after, [['Needs you (1)', ['Write the changelog']], ['Running (2)', ['Split the router', 'Plan the users migration']]],
+  assert.deepEqual(after, [['Needs you', ['Write the changelog']], ['Running', ['Split the router', 'Plan the users migration']]],
     'answered: it moves to Running, in the order they started');
 });
 
 test('native: a coding agent\'s own chat has no toolbar button (its bar is full) — ⋯ → Coding agents', async () => {
   const r = await runSeed([{ snapshot: 'chat' }], 'c=26');
   const chat = r.snapshots.chat.root;
-  assert.equal(find(chat, { t: 'button', p: { label: '2 coding agents need you' } }), null);
-  assert.ok(find(chat, btn('Coding agents (2 waiting)')), 'the ⋯ item');
+  const b = all(chat, BOARD_BTN(2));
+  assert.equal(b.length, 1);
+  assert.ok(find(chat, { ...BOARD_BTN(2), in: { t: 'menu' } }), 'the ⋯ item');
 });
 
 test('native: Message (Send, Send now) and Cancel task from a row', async () => {
   const r = await runSeed([
-    { tap: btn('Coding agents (2 waiting)') }, { wait: 50 },
+    { tap: BOARD_BTN(2) }, { wait: 50 },
     { tap: btn('Message', 'Split the router') }, { wait: 50 },
     { snapshot: 'msg' },
     { input: [{ t: 'field', in: { t: 'screen', p: { title: 'Message Claude Code' } } }, 'keep the old routes'] }, { wait: 20 },
@@ -262,7 +264,7 @@ test('native: Message (Send, Send now) and Cancel task from a row', async () => 
     { snapshot: 'sent' },
     { tap: btn('Message', 'Split the router') }, { wait: 50 },
     { input: [{ t: 'field', in: { t: 'screen', p: { title: 'Message Claude Code' } } }, 'stop, run the tests'] }, { wait: 20 },
-    { tap: btn('Send now') }, { wait: 50 },
+    { tap: btn('Interrupt and send') }, { wait: 50 },
     { tap: btn('Cancel task', 'Split the router') }, { wait: 50 },
   ], 'c=25');
   const m = find(r.snapshots.msg.root, { t: 'screen', p: { title: 'Message Claude Code' } });
@@ -276,7 +278,7 @@ test('native: Message (Send, Send now) and Cancel task from a row', async () => 
 
 test('native: the Task screen\'s Delegated section; at home, yours at work and Needs you\'s sign-in', async () => {
   const r = await runSeed([
-    { tap: btn('Task') }, { wait: 50 },
+    { tap: { t: 'row', p: { icon: 'pin' } } }, { wait: 50 },
     { snapshot: 'task' },
   ], 'c=25');
   const d = find(r.snapshots.task.root, { t: 'section', p: { title: 'Delegated' } });
@@ -286,17 +288,17 @@ test('native: the Task screen\'s Delegated section; at home, yours at work and N
     ['#28 Write the changelog', 'needs sign-in: Add the changelog entry', 'CC']]);
   const h = await runSeed([
     { snapshot: 'home' },
-    { tap: btn('Coding agents (5 waiting)') }, { wait: 50 },
+    { tap: BOARD_BTN(5) }, { wait: 50 },
     { snapshot: 'board' },
   ], '');
-  assert.equal(find(h.snapshots.home.root, btn('5 coding agents need you')), null, 'not on home\'s bar: Needs you is on the page, the board in ⋯');
+  assert.equal(all(h.snapshots.home.root, BOARD_BTN(5)).length, 1, 'on the list, in its ⋯ alone: Needs you is on the page');
   const need = find(h.snapshots.home.root, { t: 'row', p: { title: 'Port the CLI' }, in: { t: 'section', p: { title: 'Needs you' } } });
   assert.deepEqual([need.p.subtitle, need.p.icon], ['needs you to sign in to Codex', 'key']);
   const b = find(h.snapshots.board.root, BOARD);
-  assert.equal(b.p.subtitle, 'yours — running or waiting for you');
+  assert.equal(b.p.subtitle, undefined);
   const secs = all(b, { t: 'section' }).map((s) => [s.p.title, all(s, { t: 'row' }).map((x) => x.p.title)]);
-  assert.deepEqual(secs, [['Needs you (5)', ['Add retries to the client', 'Pick a JSON library', 'Port the CLI', 'Plan the users migration', 'Write the changelog']],
-    ['Running (1)', ['Split the router']]]);
+  assert.deepEqual(secs, [['Needs you', ['Add retries to the client', 'Pick a JSON library', 'Port the CLI', 'Plan the users migration', 'Write the changelog']],
+    ['Running', ['Split the router']]]);
   assert.match(find(b, ROW('Split the router')).p.subtitle, /^in Refactor the API, /, 'a child says which conversation');
 });
 
@@ -304,7 +306,7 @@ test('native: a board row\'s chat is pushed over the board; back returns to it (
   const titles = (snap) => find(snap.root, { t: 'nav' }).c.map((x) => x.p.title);
   const pop = (depth) => ({ event: [{ t: 'nav' }, 'pop', { depth }] });
   const h = await runSeed([
-    { tap: btn('Coding agents (5 waiting)') }, { wait: 50 },
+    { tap: BOARD_BTN(5) }, { wait: 50 },
     { tap: ROW('Split the router') }, { wait: 50 },
     { snapshot: 'child' },
     pop(2), { wait: 50 },
@@ -313,7 +315,7 @@ test('native: a board row\'s chat is pushed over the board; back returns to it (
   assert.deepEqual(titles(h.snapshots.child), ['Agent', 'Coding agents', 'Split the router'], 'from the list\'s board: over the board');
   assert.deepEqual(titles(h.snapshots.board), ['Agent', 'Coding agents'], 'back: the board');
   const c = await runSeed([
-    { tap: btn('Coding agents (2 waiting)') }, { wait: 50 },
+    { tap: BOARD_BTN(2) }, { wait: 50 },
     { tap: ROW('Split the router') }, { wait: 50 },
     { snapshot: 'child' },
     pop(3), { wait: 50 },
@@ -331,11 +333,11 @@ test('native: at home, a parked row whose child can\'t be read is read once — 
   const s = kidsSeed();
   s.routes = [['GET', '/runs/(26|27|28)/view', { error: 'bad gateway' }, 502]];
   const r = await runSeed([
-    { tap: btn('Coding agents (5 waiting)') }, { wait: 2000 },
+    { tap: BOARD_BTN(5) }, { wait: 2000 },
     { snapshot: 'board' },
   ], '', s);
   const n = (id) => r.calls.filter((c) => c.method === 'GET' && c.url.includes(`/runs/${id}/view`)).length;
   assert.deepEqual([n(27), n(28)], [1, 1], 'one read each in 2 s (their parks in full, to answer here)');
   const park = find(find(r.snapshots.board.root, ROW('Plan the users migration')), { t: 'notice' });
-  assert.match(park.p.text, /open it \(↗\) to answer\.$/, 'the compact park: its own chat answers it');
+  assert.match(park.p.text, /open it to answer\.$/, 'the compact park: its own chat answers it');
 });

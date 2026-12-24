@@ -1,0 +1,12 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Limits","style":"form"},"c":[
+  {"k":"r.0","t":"section","p":{"title":"Conversation","badge":"","tip":{"text":"What one conversation may use. An empty field is its default.","doc":"/docs/agent-settings.md#limits"}},"c":[
+    {"k":"r.0.0","t":"field","p":{"label":"Model calls per turn","kind":"number","inline":true,"placeholder":"96","value":"900","error":"1 to 500","tip":{"text":"A turn that needs more stops as incomplete.","doc":"/docs/agent-settings.md#limits"}},"e":["change"]},
+    {"k":"r.0.1","t":"field","p":{"label":"Tool timeout, s","kind":"number","inline":true,"placeholder":"120","value":"180"},"e":["change"]},
+    {"k":"r.0.2","t":"field","p":{"label":"Summarise after it has rested","inline":true,"placeholder":"never","value":"","tip":{"text":"Older turns become a summary when a conversation goes on after this long. For example 90m, 6h or 2d."}},"e":["change"]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Subagents"},"c":[
+    {"k":"r.1.0","t":"toggle","p":{"label":"Forks","value":false,"tip":{"text":"A subagent that knows the whole conversation, not only its task.","doc":"/docs/agent-settings.md#features"}},"e":["change"]},
+    {"k":"r.1.1","t":"toggle","p":{"label":"Files","value":true},"e":["change"]},
+    {"k":"r.1.2","t":"picker","p":{"label":"Effort","value":"","options":[{"value":"","label":"Model’s default"},{"value":"high","label":"High"}],"tip":{"text":"What new conversations ask of a model that reasons.","doc":"/docs/agent-settings.md#models"}},"e":["change"]}
+  ]}
+]}}

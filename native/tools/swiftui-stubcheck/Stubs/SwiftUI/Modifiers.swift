@@ -170,6 +170,11 @@ extension View {
     public func sheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
     public func fullScreenCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
     public func presentationDetents(_ detents: Set<PresentationDetent>) -> some View { _V(self) }
+    /// (a popover on a regular width, a sheet on a compact one unless adapted: a tip, D414; the agent screen's sign-in menu, D361)
+    public func popover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge? = nil,
+                                       @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
+    public func presentationCompactAdaptation(_ adaptation: PresentationAdaptation) -> some View { _V(self) }
+    public func scrollBounceBehavior(_ behavior: ScrollBounceBehavior, axes: Axis.Set = [.vertical]) -> some View { _V(self) }
     public func confirmationDialog<S: StringProtocol, A: View, M: View, T>(_ title: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, presenting data: T?, @ViewBuilder actions: (T) -> A, @ViewBuilder message: (T) -> M) -> some View { _V(self) }
     public func swipeActions<T: View>(edge: HorizontalEdge = .trailing, allowsFullSwipe: Bool = true, @ViewBuilder content: () -> T) -> some View { _V(self) }
     public func contextMenu<MenuItems: View>(@ViewBuilder menuItems: () -> MenuItems) -> some View { _V(self) }
@@ -256,7 +261,8 @@ public struct LayoutSubviews: RandomAccessCollection {
     public var uiImage: UIImage? { nil }
 }
 @MainActor open class UIHostingController<Content: View>: UIViewController {
-    public init(rootView: Content) { super.init() }
+    public init(rootView: Content) { self.rootView = rootView; super.init() }
+    public var rootView: Content
     public var safeAreaRegions: SafeAreaRegions = .all
 }
 extension UIContentSizeCategory { public init(_ size: DynamicTypeSize) { self.init() } }
@@ -285,3 +291,10 @@ public struct ScrollDismissesKeyboardMode: Sendable {
 
 // The control kit's stepper (D350): VoiceOver's swipe up and down.
 public enum AccessibilityAdjustmentDirection: Sendable { case increment, decrement }
+
+public struct PresentationAdaptation: Sendable {
+    public static let automatic = PresentationAdaptation(), none = PresentationAdaptation(), popover = PresentationAdaptation(), sheet = PresentationAdaptation()
+}
+public struct ScrollBounceBehavior: Sendable {
+    public static let automatic = ScrollBounceBehavior(), always = ScrollBounceBehavior(), basedOnSize = ScrollBounceBehavior()
+}

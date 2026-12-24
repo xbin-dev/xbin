@@ -508,7 +508,7 @@ function all(root, m, out = []) {
 }
 const texts = (tree) => JSON.stringify(tree);
 
-test('native: a harness conversation — its cards, a seam\'s block, end, toolbar, subtitle, menu, composer', async () => {
+test('native: a harness conversation — its cards, a seam\'s block, end, toolbar, controls, gauge, pins, subtitle, menu, composer', async () => {
   const r = await runNativeSeed([{ snapshot: 'chat' }], 'c=21');
   const t = r.snapshots.chat.root;
   const cards = all(t, { t: 'toolcard' });
@@ -520,9 +520,16 @@ test('native: a harness conversation — its cards, a seam\'s block, end, toolba
   assert.match(texts(t), /probe block: Run the flaky test 20 times/);
   assert.match(texts(t), /probe end: ready/);
   assert.ok(all(t, { t: 'button', has: 'probe toolbar' }).length, 'the toolbar hook');
-  assert.ok(all(t, { t: 'button', has: 'probe menu #21' }).length, 'the menu hook');
-  assert.match(all(t, { t: 'screen' })[1].p.subtitle, /^probe subtitle, CC ready, shared, plan 3\/3, ctx 26%, idle, /, 'the subtitle hooks (in the order they registered), after the chain, before the status');
+  const [menu] = all(t, { t: 'menu', has: '"label":"More"' }).filter((m) => all(m, { t: 'button', has: 'probe menu #21' }).length);
+  const items = all(menu, { t: 'button' }).map((b) => b.p.label);
+  assert.ok(items.indexOf('probe place') >= 0 && items.indexOf('probe place') < items.indexOf('probe menu #21') && items.indexOf('probe menu #21') < items.indexOf('probe last')
+    && items.indexOf('probe last') === items.indexOf('Delete') - 1, `the menu hook: with the places, the acts and what ends something (${items.join(', ')})`);
+  assert.equal(all(t, { t: 'screen' })[1].p.subtitle, 'probe subtitle, Claude Code, shared sandbox', 'the subtitle hooks (in the order they registered), after the chain; at rest no state');
+  const [chat] = all(t, { t: 'screen', has: '"subtitle":"probe subtitle' });
+  assert.ok(chat.c.findIndex((x) => x.t === 'row' && x.p.title === 'probe pin') < chat.c.findIndex((x) => x.t === 'transcript'), 'a pin lies over the transcript');
   const composer = all(t, { t: 'composer' })[0];
+  const own = composer.c.find((x) => x.t === 'toolbar').c.filter((b) => b.t === 'button').map((b) => b.p.label);
+  assert.ok(own.indexOf('probe control') >= 0 && own.indexOf('probe control') < own.indexOf('probe gauge'), `its own row: the controls, then the gauge (${own.join(', ')})`);
   assert.equal(composer.p.placeholder, 'message Claude Code…', 'the last placeholder given (U4\'s, registered after the probe)');
   assert.deepEqual(composer.p.slash.find((x) => x.name === 'probe'), { name: 'probe', description: 'a probe command' }, 'slash commands add up (beside xbin\'s own, D316)');
 });
@@ -558,7 +565,7 @@ test('native: a harness park of a kind no module answers falls back to the built
   assert.doesNotMatch(all(plain.snapshots.p.root, { t: 'approval' })[0].p.text || '', /acp:execute/, '…nor the built-in approval');
 });
 
-test('native: the new chat screen\'s toolbar, the list\'s menu, a pushed screen and the new-chat sheet through the seams', async () => {
+test('native: the new chat screen\'s own row, the list\'s menu, a pushed screen and the new-chat sheet through the seams', async () => {
   const r = await runNativeSeed([
     { snapshot: 'list' },
     { tap: { t: 'button', p: { label: 'New chat' } } }, { wait: 20 },
@@ -567,7 +574,9 @@ test('native: the new chat screen\'s toolbar, the list\'s menu, a pushed screen 
     { call: ['newChat', 'hello'] }, { snapshot: 'sheet' },
     { tap: { t: 'button', p: { label: 'Start' } } }, { wait: 50 },
   ]);
-  assert.ok(all(r.snapshots.home.root, { t: 'button', has: 'probe home toolbar' }).length);
+  const home = all(r.snapshots.home.root, { t: 'composer' })[0];
+  assert.ok(all(home, { t: 'button', has: 'probe home control' }).length, 'v is null at home');
+  assert.equal(all(home, { t: 'button', has: 'probe gauge' }).length, 0, 'nothing open: no gauge');
   assert.ok(all(r.snapshots.list.root, { t: 'menu', has: '"label":"More"' }).some((m) => JSON.stringify(m).includes('probe main')), 'the main hook: the list\'s ⋯');
   assert.ok(all(r.snapshots.screen.root, { t: 'screen', has: 'probe screen' }).length);
   assert.ok(all(r.snapshots.sheet.root, { t: 'section', has: 'probe section' }).length);

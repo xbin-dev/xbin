@@ -323,7 +323,8 @@ calling it with nothing pending is cheap.
   `n` (rev 2, D189: `screen`, `toolbar`, `list`, `actions`, `sheet`,
   `split`, `menu`, `transcript`; D233: `transcript` rev 3, `question`,
   `plan` and `composer` rev 2, and the new `card`, `connection`, `request`
-  and `session` at rev 1).
+  and `session` at rev 1; D413: `composer` rev 3, a `toolbar` among its
+  children).
 - `features`: flags for capabilities within a primitive (`vocab.json`
   `features`); an enum value that needs one says so (`chart` `kind: area` →
   `chart.area`); `action.link` — the app runs an action of the kind `link`
@@ -341,7 +342,9 @@ calling it with nothing pending is cheap.
   `labelAt` into the `{time}` of `title` and `label`. The soft props:
   `row` rev 3 (`titleLines`, `subtitleLines`, `detailAt`, `detailFormat`,
   `titleAt`, `titleFormat`, `hour12`), `stat` rev 2 (`valueTone`), `time`
-  rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`).
+  rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`);
+  D414's: `button` rev 5 (`gauge`, `spoken`), `row` rev 4 (`level`, `open`), `meter` rev 2 (`marks`), `field` rev 2 (`tip`, `inline`), `toggle`
+  and `picker` rev 3 and `section` rev 2 (`tip`).
 - `widget` is a **wire** feature, not a vocabulary one (it is not in
   `vocab.json` `features`): the app shows widget trees (§13). Without it the
   runtime never sends one. `widgetSize` (optional, `"small"` | `"wide"`,
@@ -349,7 +352,10 @@ calling it with nothing pending is cheap.
 - `agent` is a **wire** feature too (D233), listed **only for the one tile
   the app shows as the person's workspace agent**: the runtime then sends
   `{op:"call", what:"agent"}` (§5) and delivers `xbn.agent` (§4). Every
-  other tile's caps lack it, whatever the app can do.
+  other tile's caps lack it, whatever the app can do. With it an app since
+  D412 lists `agent.menu`: its own bar holds the agent's one ⋯ and Approvals,
+  so the view draws no menu, and hears `{"type": "xbin:agent-show", "view":
+  "notebook"|"can"}` through `xbn.agent` when that menu asks for a view of it.
 - **`request` and `session` are drawn by the app, not from the tree.** A
   node carries an id (`request`: `id`, `kind`; `session`: `id`, `tile`) and
   nothing else; the app reads the request or change set

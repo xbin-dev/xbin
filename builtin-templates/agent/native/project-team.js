@@ -32,7 +32,7 @@ function teamTpl(s) {
   const p = app.projects;
   const pv = p.find(s.pid);
   follow(s); // the stack went back to this one: the model has it open again
-  if (!pv) return html`<screen title="Team project" style="list"><section><progress label="loading…"/></section></screen>`;
+  if (!pv) return html`<screen title="Team project" style="list"><section><progress label="Loading…"/></section></screen>`;
   return pv.kind === 'membership' ? reviewTpl(pv) : boardTpl(pv);
 }
 
@@ -42,15 +42,14 @@ function boardTpl(pv) {
   const b = t.ensureBoard(pv.id);
   const cols = boardColumns(t.rows(pv.id));
   const mine = t.membershipOf(pv.id);
-  return html`<screen title=${pv.name} subtitle="the team board" style="list" refreshable @refresh=${() => t.load(pv.id)}>
+  return html`<screen title=${pv.name} style="list" refreshable @refresh=${() => t.load(pv.id)}>
     <toolbar><button icon="gear" @tap=${() => { app.projects.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button></toolbar>
     ${b.err ? html`<section><notice tone="danger" text=${b.err}/></section>` : nothing}
     ${mine ? html`<section><row title="Your half of it" subtitle=${mine.name} icon="folder" nav @tap=${() => openProject(mine.id)}/></section>`
       : t.canWork(pv) ? workTpl(pv) : nothing}
     ${seedTpl(pv)}
-    <section footer="Each member's tasks run in their own space; only a task's own member opens its conversation."/>
-    ${repeat(cols, (c) => c.key, (c) => html`<section title=${`${c.title}${c.rows.length ? ` (${c.rows.length})` : ''}`}>
-      ${c.rows.length ? repeat(c.rows, (w) => w.key, (w) => rowTpl(pv, w)) : html`<empty text="none"/>`}
+    ${repeat(cols, (c) => c.key, (c) => html`<section title=${c.title} badge=${c.rows.length ? String(c.rows.length) : nothing}>
+      ${c.rows.length ? repeat(c.rows, (w) => w.key, (w) => rowTpl(pv, w)) : html`<text tone="muted">None</text>`}
     </section>`)}
   </screen>`;
 }
@@ -60,15 +59,14 @@ function boardTpl(pv) {
 function seedTpl(pv) {
   const t = projectTeam(ctx.app);
   if (pv.kind === 'team' && pv.level === 'owner' && pv.sandboxRef) {
-    return html`<section title="Seed sandbox" footer=${t.seed(pv.id).note || 'Members\' sandboxes fork from it; it holds no sign-in.'}>
-      <row title=${pv.sandboxRef} subtitle="the seed" icon="box" mono="title"/></section>`;
+    return html`<section title="Seed sandbox" footer=${t.seed(pv.id).note || nothing}>
+      <row title=${pv.sandboxRef} icon="box" mono="title"/></section>`;
   }
   const mine = t.seedChoices(pv);
   if (!mine) return nothing;
   const sd = t.seed(pv.id);
-  return html`<section title="Seed sandbox" footer=${sd.err || sd.note || 'Members\' sandboxes fork from it; it holds no sign-in. Only one shared with the team can be forked.'}>
-    <row title="none" subtitle="the seed now" icon="box"/>
-    <picker label="Seed" value=${sd.ref || ''} options=${[{ value: '', label: mine.length ? 'one of yours shared with the team…' : '(none shared with the team)' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
+  return html`<section title="Seed sandbox" footer=${sd.err || sd.note || nothing} tip=${{ text: 'Members\' sandboxes fork from it. It holds no sign-in, and only one shared with the team can be forked.' }}>
+    <picker label="Seed" value=${sd.ref || ''} options=${[{ value: '', label: mine.length ? 'None' : 'None shared with the team' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
       @change=${(e) => t.setSeedRef(pv.id, e.value)}/>
     <button icon="box" ?busy=${sd.busy} ?disabled=${!sd.ref} @tap=${() => t.setSeed(pv.id)}>Set the seed</button>
   </section>`;
@@ -94,24 +92,24 @@ function workTpl(pv) {
   const w = t.work(pv.id);
   if (!w) {
     const former = t.formerOf(pv.id);
-    return html`<section footer=${former ? `Your half (${former.name}) is archived: it is taken up again, with the definition as it is now.` : 'Your own half, in your own space: your sandbox, your tasks, your sign-in.'}>
+    return html`<section footer=${former ? `${former.name} is taken up again.` : nothing}>
       <button icon="play" role="primary" @tap=${() => t.startWork(pv.id)}>${former ? 'Work on this again' : 'Work on this'}</button></section>`;
   }
   app.sbx.ensure('', '');
   const mine = (app.sbx.listAt('').sandboxes || []).filter((x) => x.mine && x.visibility !== 'team' && !['deleting', 'archived', 'error'].includes(x.state));
-  const modes = [{ value: 'auto', label: 'a new one' }, ...(mine.length ? [{ value: 'pick', label: 'one of yours' }] : [])];
+  const modes = [{ value: 'auto', label: 'A new one' }, ...(mine.length ? [{ value: 'pick', label: 'One of yours' }] : [])];
   const former = !!t.formerOf(pv.id); // taken up again: it keeps its own sandbox, so there is nothing to choose
   const loading = !former && t.workLoading();
   const seeded = !!t.seedProvider(pv);
   const managers = seeded || former ? [] : t.workManagers();
   const foot = w.err || w.note || (w.defHash ? 'What you accept runs in your sandbox, with your sign-in.'
-    : former ? 'Your half keeps its own sandbox.' : loading ? 'Loading your sandbox managers…'
-      : seeded ? 'A new sandbox is forked from the team\'s seed where that works for you.' : managers.length ? 'A new sandbox, from the manager picked.' : 'No sandbox manager is bound in your space: pick one of your own sandboxes.');
-  return html`<section title=${`Work on ${pv.name}`} footer=${foot}>
+    : former ? '' : loading ? 'Loading your sandbox managers…'
+      : seeded || managers.length ? '' : 'No sandbox manager is bound in your space: pick one of your own sandboxes.');
+  return html`<section title=${`Work on ${pv.name}`} footer=${foot || nothing}>
       ${former ? nothing : html`<picker label="Its sandbox" style="segmented" value=${w.sandbox.mode === 'pick' ? 'pick' : 'auto'} options=${modes} @change=${(e) => t.setWork(pv.id, 'mode', e.value)}/>`}
       ${w.sandbox.mode !== 'pick' && managers.length ? html`<picker label="Manager" value=${w.sandbox.provider || managers[0].provider} options=${managers.map((m) => ({ value: m.provider, label: m.title || m.provider }))}
         @change=${(e) => t.setWork(pv.id, 'provider', e.value)}/>` : nothing}
-      ${w.sandbox.mode === 'pick' && !former ? html`<picker label="Sandbox" value=${w.sandbox.ref} options=${[{ value: '', label: 'pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
+      ${w.sandbox.mode === 'pick' && !former ? html`<picker label="Sandbox" value=${w.sandbox.ref} options=${[{ value: '', label: 'Pick one…' }, ...mine.map((x) => ({ value: x.ref, label: `${x.name} (${x.state})` }))]}
         @change=${(e) => t.setWork(pv.id, 'ref', e.value)}/>` : nothing}
       <button role="primary" ?busy=${w.busy} ?disabled=${loading} @tap=${async () => { const r = await t.submitWork(pv.id); if (r && r.project) openProject(r.project.id); }}>${w.defHash ? 'Accept and start' : 'Continue'}</button>
       <button role="plain" @tap=${() => t.closeWork(pv.id)}>Cancel</button>
@@ -123,12 +121,12 @@ function workTpl(pv) {
 function securityTpl(accepted, pending, title) {
   const d = securityDiff(accepted, pending);
   const two = !!accepted && !!pending;
-  const pair = (a, b) => (two ? `you accepted: ${a || '—'}\nthe team has now: ${b || '—'}` : (b || a) || '—');
-  return html`<section title=${`${title} — setup scripts`}>
+  const pair = (a, b) => (two ? `You accepted: ${a || '—'}\nThe team has now: ${b || '—'}` : (b || a) || '—');
+  return html`<section title=${`${title}: setup scripts`}>
       ${repeat(d.repos, (r) => r.repo, (r) => html`<row title=${r.repo} subtitle=${r.kind !== 'same' ? r.kind : nothing} icon="terminal" tone=${r.kind !== 'same' ? 'warn' : nothing}/>
         <code text=${pair(r.accepted, r.pending) || '(no setup script)'} wrap/>`)}
     </section>
-    <section title=${`${title} — policy`}>
+    <section title=${`${title}: policy`}>
       ${repeat(d.keys, (k) => k.key, (k) => html`<row title=${k.key} subtitle=${k.changed ? 'changed' : nothing} icon="gear" tone=${k.changed ? 'warn' : nothing}/>
         <code text=${pair(k.accepted, k.pending)} wrap/>`)}
     </section>`;
@@ -144,9 +142,9 @@ function reviewTpl(pv) {
     ${app.projects.flash ? html`<section><notice tone="ok" text=${app.projects.flash}/></section>` : nothing}
     ${r && r.err ? html`<section><notice tone="danger" text=${r.err}/></section>` : nothing}
     ${r && r.note ? html`<section><notice tone="warn" text=${r.note}/></section>` : nothing}
-    <section footer="The team changed what runs in your half — setup scripts, instructions, checks, who it works as. Until you accept, your tasks run what you accepted before.">
+    <section footer="Until you accept, your tasks run what you accepted before.">
       ${def ? html`<row title="The team's board" subtitle=${def.name} icon="people" nav @tap=${() => openProject(def.id)}/>` : nothing}
-      ${!r ? html`<empty title="Nothing waits now"/>` : r.loading && !r.hash ? html`<progress label="loading…"/>` : !r.pending ? html`<empty title="Nothing waits now"/>` : nothing}
+      ${!r ? html`<empty title="Nothing waits now"/>` : r.loading && !r.hash ? html`<progress label="Loading…"/>` : !r.pending ? html`<empty title="Nothing waits now"/>` : nothing}
     </section>
     ${r && r.pending ? securityTpl(r.accepted, r.pending, 'Changes') : nothing}
   </screen>`;

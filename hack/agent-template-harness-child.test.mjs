@@ -336,7 +336,7 @@ test('native: a card whose child can\'t be read says why — read once, not at e
   for (const k of ['failed', 'later']) {
     const card = find(r.snapshots[k].root, CARD('Plan the users migration'));
     const why = find(card, { t: 'notice', p: { tone: 'danger' } });
-    assert.equal(why && why.p.text, "Couldn't read its latest steps: bad gateway — fold the card and open it again to retry.", `${k}: it says why`);
+    assert.equal(why && why.p.text, "Couldn't read its latest steps: bad gateway. Fold the card and open it again to retry.", `${k}: it says why`);
     assert.equal(find(card, { t: 'progress' }), null, `${k}: not "loading…" for ever`);
   }
   assert.ok(find(find(r.snapshots.retried.root, CARD('Plan the users migration')), { t: 'notice', p: { tone: 'danger' } }), 'still failing: said again');
@@ -356,7 +356,7 @@ test('native: a harness child\'s own chat offers Cancel task (confirmed); the li
   // the conversation's own row (not what needs you, which heads the list)
   const row = all(r.snapshots.drawer.root, { t: 'row', p: { title: 'Refactor the API' } }).find((x) => x.p.subtitle !== 'wants your approval');
   assert.equal(row.p.subtitle, '3 coding agents');
-  assert.equal(row.p.badge, 'waiting for you', 'a run below it waits: ?');
+  assert.equal(row.p.badge, 'waiting', 'a run below it waits: ?');
   const own = await runSeed([{ snapshot: 'chat' }], 'c=21', harnessSeed());
   assert.equal(find(own.snapshots.chat.root, { t: 'button', p: { label: 'Cancel task' } }), null, 'not a child: none');
 });

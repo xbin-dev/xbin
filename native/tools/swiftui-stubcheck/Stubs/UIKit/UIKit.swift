@@ -67,7 +67,9 @@ public struct UILayoutPriority: Sendable { public static let defaultLow = UILayo
     public var isActive = false
     public class func activate(_ constraints: [NSLayoutConstraint]) {}
 }
+public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, rightToLeft }
 @MainActor open class UIView: UIResponder {
+    public var effectiveUserInterfaceLayoutDirection: UIUserInterfaceLayoutDirection { .leftToRight }
     public init(frame: CGRect) { self.frame = frame; super.init() }
     public required init?(coder: NSCoder) { super.init() }
     public convenience override init() { self.init(frame: .zero) }
@@ -226,6 +228,7 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     public var placeholder: String?
     public var font: UIFont?
     public var textColor: UIColor?
+    public var textAlignment: NSTextAlignment = .natural
     public var borderStyle: BorderStyle = .none
     public weak var delegate: (any UITextFieldDelegate)?
     public var keyboardType: UIKeyboardType = .default

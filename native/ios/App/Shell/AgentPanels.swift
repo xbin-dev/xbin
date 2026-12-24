@@ -1,11 +1,13 @@
 import SwiftUI
 import XbinCore
 import XbinRenderer
+import XbinRendererModel
 
-// The chrome's own panels for the workspace agent (D233): the standing
-// approvals with Take back, "What my agent did" — the person's log, which
-// the agent and its view can't read — and Preferences. All three read and
-// write with the device's session; none is the agent's to draw.
+// The chrome's own panels for the workspace agent (D233): "What my agent
+// did" — the person's log, which the agent and its view can't read — and
+// Preferences; and what is always allowed, with Take back, the second part
+// of Approvals (InboxView, D412). All of it reads and writes with the
+// device's session; none is the agent's to draw.
 
 struct AgentPanelSheet: View {
     let workspace: WorkspaceModel
@@ -16,7 +18,7 @@ struct AgentPanelSheet: View {
         NavigationStack {
             Group {
                 switch panel {
-                case .approvals: AgentApprovalsView(workspace: workspace)
+                case .approvals: EmptyView() // (InboxView: AgentChromeSheets)
                 case .activity: AgentActivityView(workspace: workspace)
                 case .prefs: AgentPrefsView(workspace: workspace)
                 case .setup: AgentSetupView(workspace: workspace)
@@ -39,43 +41,31 @@ struct AgentPanelSheet: View {
     }
 }
 
-/// A panel's closing note, as a row of its own on the canvas (a List draws
-/// no footer for a section without rows).
-struct AgentPanelNote: View {
-    let text: String
-
-    var body: some View {
-        Section {
-            Text(verbatim: text).font(.footnote).foregroundStyle(XbinColor.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
-        }
-    }
-}
-
-/// The standing approvals: one row each, **Take back** on every one.
-struct AgentApprovalsView: View {
+/// **Always allowed**: the standing approvals, the second part of Approvals
+/// (InboxView `approvals`, D412) — one row each, **Take back** on every one.
+struct AgentStandingSection: View {
     let workspace: WorkspaceModel
     @State private var problem: String?
     @State private var working: String?
 
     var body: some View {
         let agent = workspace.agent
-        List {
+        Section {
             if agent.approvals.isEmpty {
-                ContentUnavailableView("No standing approvals", systemImage: "checkmark.shield",
-                                       description: Text("Everything your agent changes is asked each time."))
+                Text("Nothing: it asks each time").foregroundStyle(XbinColor.muted).accessibilityIdentifier("approvals-none-standing")
             }
             ForEach(agent.approvals) { a in
                 let row = DelegationWords.standingRow(a)
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack(spacing: 6) {
-                        Text(verbatim: row.tile).font(.body.weight(.semibold))
-                        if row.wider { AgentTag(text: "WIDER", symbol: "exclamationmark.triangle", tone: "warn") }
+                HStack(alignment: .center, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(verbatim: row.tile).font(.body.weight(.semibold))
+                            if row.wider { AgentTag(text: "Wider", symbol: "exclamationmark.triangle", tone: "warn") }
+                        }
+                        Text(verbatim: row.text).font(XbinFont.code)
+                        Text(verbatim: row.until).font(.caption).foregroundStyle(XbinColor.muted)
                     }
-                    Text(verbatim: row.text).font(XbinFont.code)
-                    Text(verbatim: row.until).font(.caption).foregroundStyle(XbinColor.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     Button {
                         working = a.id
                         Task {
@@ -84,16 +74,16 @@ struct AgentApprovalsView: View {
                         }
                     } label: { Text("Take back").frame(minHeight: 30) }
                     .xbinSecondary()
+                    .fixedSize()
                     .disabled(working != nil)
                     .accessibilityIdentifier("approval-takeback:\(a.id)")
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 2)
             }
             if let problem { Text(verbatim: problem).foregroundStyle(XbinColor.danger) }
-            AgentPanelNote(text: DelegationWords.standingNote)
+        } header: {
+            Text(agent.approvals.isEmpty ? "Always allowed" : "Always allowed \(agent.approvals.count)")
         }
-        .task { await agent.readApprovals() }
-        .refreshable { await agent.readApprovals() }
     }
 }
 
@@ -134,7 +124,6 @@ struct AgentActivityView: View {
             } else {
                 HStack { Spacer(); ProgressView(); Spacer() }
             }
-            AgentPanelNote(text: DelegationWords.didNote)
         }
         .task { rows = await workspace.agent.audit() ?? [] }
         .refreshable { rows = await workspace.agent.audit() ?? [] }
@@ -158,7 +147,7 @@ struct AgentActivityView: View {
 /// (xbind lets that through only in a mode it says asks before acting),
 /// whether it sees and arranges the person's own screens (D362), and — for
 /// an admin — whether it may propose admin changes. Opened from the
-/// shield's menu alone: the agent's view can't ask for it (AgentBridge).
+/// app's own menu alone: the agent's view can't ask for it (AgentBridge).
 ///
 /// Both controls WIDEN what the agent may do, so both are armed like Allow
 /// (`widens(armed:)`): "Start without asking" and turning the admin opt-in
@@ -171,9 +160,11 @@ struct AgentActivityView: View {
 /// may call other tiles' APIs; the app has no such control. One added here
 /// is a widening control and gets the same gate.) "Summarise a conversation
 /// after it has rested" (D327) is the web's choice, in its words and order
-/// (AgentIdleWords): it gives the agent nothing, so it isn't held.
+/// (AgentIdleWords): it gives the agent nothing, so it isn't held. What a
+/// switch lets the agent do is its tip (D414).
 struct AgentPrefsView: View {
     let workspace: WorkspaceModel
+    @Environment(SceneModel.self) private var scene
     @Environment(\.scenePhase) private var phase
     @State private var start = "ask"
     @State private var prefs: JSONValue? // the preferences as xbind answered them (the idle choice reads them, D327)
@@ -186,11 +177,12 @@ struct AgentPrefsView: View {
         Form {
             Section {
                 startRow("ask", "Ask me each time")
-                startRow("allow", "Start without asking")
+                startRow("allow", "Start without asking", "Only in a mode that asks before acting")
             } header: {
-                Text("When my agent wants to start a tile agent")
-            } footer: {
-                Text("Without asking: xbin lets a start through only in a mode it says asks you before acting, with its model as its only network. You are told in the chat. Modes that never ask can't be saved here.")
+                HStack(spacing: 4) {
+                    Text("When my agent wants to start a tile agent")
+                    tip("In a mode that doesn't ask, each start still comes to you. You are told of every start in the chat.", about: "starting without asking", "#approvals")
+                }
             }
             Section {
                 ForEach(DelegationWords.netPrefs(agent.state)) { p in netRow(p) }
@@ -203,15 +195,17 @@ struct AgentPrefsView: View {
             if agent.state?.canAdminChanges == true {
                 let on = agent.state?.adminChanges ?? false
                 Section {
-                    Toggle("Let my agent propose admin changes", isOn: Binding(get: { on }, set: { next in
+                    Toggle(isOn: Binding(get: { on }, set: { next in
                         // turning it on widens: only armed; off is never held
                         guard AgentWidening.takes(widening: AgentWidening.widens(from: on, to: next), armed: widen.armed) else { return }
                         Task { problem = await agent.setAdminChanges(next) }
-                    }))
+                    })) {
+                        named("Let my agent propose admin changes", "It reads grants, bindings, org shares and limits, and proposes changes in batches. You approve each batch.", "#approvals")
+                    }
                     .widens(armed: on || widen.armed)
                     .accessibilityIdentifier("prefs-admin-changes")
-                } footer: {
-                    Text("It can read grants, bindings, org shares and limits, and propose changes in a batch. Nothing is applied until you approve the batch here.")
+                } header: {
+                    Text("Admin changes")
                 }
             }
             if let problem { Section { Text(verbatim: problem).foregroundStyle(XbinColor.danger) } }
@@ -224,7 +218,17 @@ struct AgentPrefsView: View {
             } header: {
                 Text("On this \(UIDevice.current.model)")
             }
-            AgentPanelNote(text: "Which coding agent a started tile agent uses, its mode, its network and whether it may call other tiles are set on the web: workspace agent → Preferences.")
+            // (what the web's Preferences have beside these)
+            Section {
+                Button {
+                    scene.agentPanel = nil
+                    scene.showAgent = false
+                    workspace.openPage(.agent, in: scene.nav(for: workspace))
+                } label: {
+                    Label("Coding agent, mode and network, on the web", systemImage: "globe")
+                }
+                .accessibilityIdentifier("prefs-web")
+            }
         }
         .task {
             widen.arm(settle: 0.4) // the sheet's own slide comes first
@@ -237,6 +241,19 @@ struct AgentPrefsView: View {
         .onChange(of: phase) { _, p in if p == .active { widen.arm() } else { widen.disarm() } }
     }
 
+    /// An info button with what a switch does, and the docs behind it.
+    private func tip(_ text: String, about: String, _ anchor: String = "") -> XbinTipButton {
+        XbinTipButton(XbinTip(text: text, doc: "/docs/workspace-agent.md\(anchor)"), label: about, openDocs: Docs.opener(workspace))
+    }
+
+    /// A switch's name with its tip.
+    private func named(_ label: String, _ words: String, _ anchor: String = "") -> some View {
+        HStack(spacing: 2) {
+            Text(verbatim: label)
+            tip(words, about: label, anchor)
+        }
+    }
+
     /// One of the web and MCP settings (D239): the person's own, turned on
     /// only armed (it widens); one the workspace policy has off can't be
     /// turned on and says why.
@@ -246,11 +263,12 @@ struct AgentPrefsView: View {
                 guard p.allowed || !next else { return }
                 guard AgentWidening.takes(widening: AgentWidening.widens(from: p.on, to: next), armed: widen.armed) else { return }
                 Task { problem = await workspace.agent.setNet(p.id, next) }
-            })) { Text(verbatim: p.label) }
+            })) { named(p.label, p.tip, "#the-web-and-mcp-tools") }
             .disabled(!p.allowed && !p.on)
             .widens(armed: p.on || widen.armed)
             .accessibilityIdentifier("prefs-net-\(p.id)")
-            Text(verbatim: p.why.isEmpty ? p.note : p.why).font(.caption).foregroundStyle(XbinColor.muted)
+            let line = p.why.isEmpty ? p.note : p.why
+            if !line.isEmpty { Text(verbatim: line).font(.caption).foregroundStyle(XbinColor.muted) }
             if p.allowed, !p.servers.isEmpty { // the outside MCP servers the agent may use (D240), by name and host
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(Array(p.servers.enumerated()), id: \.offset) { _, s in
@@ -270,7 +288,7 @@ struct AgentPrefsView: View {
 
     /// One of the two answers, as a radio row. "Start without asking"
     /// widens "Ask me each time" and is armed like Allow.
-    private func startRow(_ id: String, _ label: String) -> some View {
+    private func startRow(_ id: String, _ label: String, _ line: String = "") -> some View {
         let on = start == id
         let widening = AgentWidening.widens(fromStart: start, toStart: id)
         return Button {
@@ -278,13 +296,17 @@ struct AgentPrefsView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: on ? "smallcircle.filled.circle" : "circle").foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
-                Text(verbatim: label).foregroundStyle(XbinColor.text)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: label).foregroundStyle(XbinColor.text)
+                    if !line.isEmpty { Text(verbatim: line).font(.caption).foregroundStyle(XbinColor.muted) }
+                }
                 Spacer(minLength: 0)
             }
             .frame(minHeight: 30)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label))
+        .accessibilityHint(Text(verbatim: line))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("prefs-start-\(id)")
         // (outermost: the element made above is the one that is dimmed)
@@ -301,14 +323,12 @@ struct AgentPrefsView: View {
             Toggle(isOn: Binding(get: { on }, set: { next in
                 guard AgentWidening.takes(widening: AgentWidening.widens(from: on, to: next), armed: widen.armed) else { return }
                 save(nudge: next)
-            })) { Text(verbatim: AgentNudgeWords.label) }
+            })) { named(AgentNudgeWords.label, AgentNudgeWords.tip) }
             .disabled(!loaded)
             .widens(armed: on || widen.armed)
             .accessibilityIdentifier("prefs-nudge")
         } header: {
             Text(verbatim: AgentNudgeWords.title)
-        } footer: {
-            Text(verbatim: AgentNudgeWords.line)
         }
     }
 
@@ -322,14 +342,12 @@ struct AgentPrefsView: View {
             Toggle(isOn: Binding(get: { on }, set: { next in
                 guard AgentWidening.takes(widening: AgentWidening.widens(from: on, to: next), armed: widen.armed) else { return }
                 save(key: "screens", on: next, patch: AgentScreensWords.patch(prefs, on: next))
-            })) { Text(verbatim: AgentScreensWords.label) }
+            })) { named(AgentScreensWords.label, AgentScreensWords.tip) }
             .disabled(!loaded)
             .widens(armed: on || widen.armed)
             .accessibilityIdentifier("prefs-screens")
         } header: {
             Text(verbatim: AgentScreensWords.title)
-        } footer: {
-            Text(verbatim: AgentScreensWords.line)
         }
     }
 
@@ -367,12 +385,10 @@ struct AgentPrefsView: View {
             Picker(selection: Binding(get: { c.value }, set: { save(idle: $0) })) {
                 ForEach(c.options) { o in Text(verbatim: o.name).tag(o.value) }
             } label: {
-                Text(verbatim: AgentIdleWords.title)
+                named(AgentIdleWords.title, AgentIdleWords.tip, "#context")
             }
             .disabled(!loaded)
             .accessibilityIdentifier("prefs-idle-compact")
-        } footer: {
-            Text(verbatim: AgentIdleWords.line)
         }
     }
 

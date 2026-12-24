@@ -50,7 +50,7 @@ struct AgentNetRows: View {
                     .textSelection(.enabled)
                     .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                     .background(XbinColor.surface2, in: .xbinPlate)
-                Text("fetched exactly like this — a GET, nothing else sent, no sign-in").font(.caption).foregroundStyle(XbinColor.muted)
+                Text("fetched exactly like this: a GET, nothing else sent, no sign-in").font(.caption).foregroundStyle(XbinColor.muted)
             }
             .accessibilityIdentifier("approval-url")
             ApprovalRow(label: "Site") { Text(AgentReveal.attributed(w.host, font: XbinFont.code)) }
@@ -101,6 +101,6 @@ struct AgentNetRows: View {
             }
             ApprovalRow(label: "Undo") { Text(AgentReveal.attributed(m.undo, font: .callout)) }
         }
-        if !m.call.description.isEmpty { AgentQuote(label: "The server's own words — not checked by xbin", text: m.call.description) }
+        if !m.call.description.isEmpty { AgentQuote(label: "The server's own words, not checked by xbin", text: m.call.description) }
     }
 }

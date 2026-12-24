@@ -343,46 +343,47 @@ test('native: a question — the schema, Submit, Skip; url mode', async () => {
   assert.deepEqual(sent(u, 'POST', /\/harness\/answer$/), [{ park: 'U1', action: 'accept', content: {} }]);
 });
 
-test('native: the toolbar — Mode (bypass confirmed, the other options, your setting), the Model picker', async () => {
+test('native: the composer\'s row — Mode (bypass confirmed, the other options, your setting), the Model picker', async () => {
   const r = await runSeed([
     { snapshot: 'c' },
     { tap: { t: 'button', has: '"Plan"' } }, { wait: 50 },
-    { tap: { t: 'button', has: 'Always approve — your setting' } }, { wait: 50 },
+    { tap: { t: 'button', has: 'New ones: Always approve' } }, { wait: 50 },
     { event: [{ t: 'picker', p: { label: 'Model' } }, 'change', { value: 'haiku' }] }, { wait: 50 },
     { tap: { t: 'button', has: 'Reasoning effort: High' } }, { wait: 50 },
   ], 'c=21');
   const t = r.snapshots.c.root;
-  const [menu] = all(t, { t: 'menu', has: 'Mode: Accept edits' });
+  const [menu] = all(t, { t: 'menu', has: 'Accept edits' });
   assert.ok(menu, 'the Mode menu');
   const bypass = all(menu, { t: 'button', has: 'Bypass permissions' })[0];
   assert.ok(bypass.p.confirm && bypass.p.confirm.destructive, 'marked and confirmed');
   assert.ok(all(menu, { t: 'button', has: 'check' }).length >= 2, 'the current mode and setting are checked');
   assert.deepEqual(all(t, { t: 'picker' }).filter((p) => ['Model', 'Reasoning effort'].includes(p.p.label)).map((p) => p.p.value), ['default'],
-    'the model a picker in the bar; the other options in the menu — a phone\'s bar holds only so much');
+    'the model a picker of its own, the other options in the menu');
   assert.deepEqual(all(menu, { t: 'button', has: 'Reasoning effort:' }).map((b) => [b.p.label, b.p.icon || '']),
     [['Reasoning effort: Low', ''], ['Reasoning effort: Medium', 'check'], ['Reasoning effort: High', '']]);
-  const [bar] = all(t, { t: 'toolbar', has: '' }).filter((b) => all(b, { t: 'menu', has: 'Mode:' }).length);
-  assert.ok(bar.c.length <= 6, `the conversation's bar: ${bar.c.map((c) => c.t + ':' + (c.p.label || c.p.icon)).join(', ')}`);
+  const [bar] = all(t, { t: 'toolbar', has: '' }).filter((b) => all(b, { t: 'menu', has: 'Accept edits' }).length);
+  assert.deepEqual(bar.c.map((c) => c.t).slice(0, 2), ['picker', 'menu'], 'in the composer\'s own row, as the built-in\'s model is');
+  assert.ok(all(all(t, { t: 'composer' })[0], { t: 'toolbar', has: '' }).includes(bar));
   assert.equal(all(t, { t: 'picker', has: '"label":"Model"' }).filter((p) => JSON.stringify(p.p.options).includes('opus')).length, 0,
     'the built-in model picker hides (a coding agent\'s model is an option)');
   assert.deepEqual(sent(r, 'PATCH', /\/runs\/21\/harness$/), [{ mode: 'plan' }, { option: { id: 'model', value: 'haiku' } }, { option: { id: 'effort', value: 'high' } }]);
   assert.deepEqual(sent(r, 'PUT', /\/prefs\/harness-mode\/claude$/), [{ mode: 'approve' }]);
 });
 
-test('native: the composer — slash commands, the steering words, Send now interrupts', async () => {
+test('native: the composer — slash commands, the steering words, Interrupt and send', async () => {
   const s = harnessSeed();
   s.views[21].run.status = 'running';
   s.views[21].run.harness.state = 'working';
   const r = await runSeed([
     { snapshot: 'c' },
     { event: [{ t: 'composer' }, 'input', { value: 'use tabs' }] },
-    { tap: { t: 'button', has: 'Send now' } }, { wait: 50 },
+    { tap: { t: 'button', has: 'Interrupt and send' } }, { wait: 50 },
   ], 'c=21', s);
   const [c] = all(r.snapshots.c.root, { t: 'composer' });
   // its own beside xbin's (D316): its /compact in xbin's place, xbin's marked in their words
   assert.deepEqual(c.p.slash.filter((x) => !x.description.startsWith('xbin: ')).map((x) => x.name), ['compact', 'review']);
   assert.ok(c.p.slash.some((x) => x.name === 'clear' && x.description.startsWith('xbin: ')), JSON.stringify(c.p.slash));
-  assert.equal(c.p.placeholder, 'steer Claude Code — sent into its running turn (Send now interrupts)');
+  assert.equal(c.p.placeholder, 'steer Claude Code — sent into its running turn');
   const [msg] = sent(r, 'POST', /\/runs\/21\/message$/);
   assert.equal(msg.text, 'use tabs');
   assert.equal(msg.interrupt, true);

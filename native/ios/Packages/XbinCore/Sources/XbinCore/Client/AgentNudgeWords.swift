@@ -18,7 +18,8 @@ public enum AgentNudgeWords {
 
     public static let title = "Tile agents after a failure"
     public static let label = "Let my agent send its tile agents on after a failure"
-    public static let line = "In xbin’s own words: continue after an error that passed, or say where it stands. At most twice in a row; then it tells you."
+    /// On demand, beside its name.
+    public static let tip = "In xbin’s own words: continue after an error that passed, or say where it stands. At most twice in a row; then it tells you."
 
     /// Whether the switch is on: absent (never set) and true are on.
     public static func on(_ prefs: JSONValue?) -> Bool {

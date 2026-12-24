@@ -39,7 +39,7 @@ extension XbinWorkspaceAgentStatesTests {
             // an MCP tool: the server, the tool, its mark, the arguments as sent; once or always this tool
             e.wsInbox("inbox-request:rq_mcp")
             e.expect(e.element("approval-tool"), 30, "the tool")
-            XCTAssertTrue(e.containing("doesn’t mark it read-only").exists, "its server's mark, in words")
+            XCTAssertTrue(e.containing("Not marked read-only: it may change things").exists, "its server's mark, in words")
             let tool = e.app.buttons.matching(identifier: "approval-choice-tool").firstMatch
             e.wsScrollTo(tool)
             if mode == "light" {

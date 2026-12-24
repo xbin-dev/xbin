@@ -56,6 +56,19 @@
  * `labelAt`/`labelFormat`, `hour12`) — all soft; `agenda` (rev 1, a
  * schedule: a muted time, then a tappable title); the action kind `link`
  * (an https page outside the workspace) behind the feature `action.link`.
+ * D412-D414 (the agents' heads, settings and words; the app's half): what a
+ * screen used to say in a sentence. `composer` rev 3: a `toolbar` among its
+ * children — its own controls (the model, the effort, the sandbox, how full
+ * the context is) in a row at its foot, where they were bar items or lines
+ * above the transcript; an older app has no place for it, so a tile asks
+ * `supports('composer', 3)` and keeps its bar. All soft: `button` rev 5
+ * `gauge` (a ring in place of its icon) and `spoken` (its words for
+ * VoiceOver where the label is a value beside an icon), `tip` on `field` (rev 2), `toggle`
+ * and `picker` (rev 3) and `section` (rev 2) — an info button, for a meaning
+ * that is needed to decide —, `field` `inline` (its label and its value on
+ * one line), `row` rev 4 `level` and `open` (a tree: an agent's files),
+ * `meter` rev 2 `marks` (a tick on the bar). And
+ * `screen` rev 3's event `title`: the title is the switcher of what is shown.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -180,6 +193,10 @@ const AT = { type: ['number', 'string'], doc: 'ms since the epoch, or an ISO 860
 const FORMATS = ['relative', 'time', 'date', 'datetime'];
 const H12 = (what) => ({ ...B, doc: `${what}: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's` });
 const HOUR12 = (rev, what) => soft(rev, H12(what));
+// D414: a word more, on demand — never what an approval allows, a refusal or an error, which stand in the open.
+const TIP = (rev) => soft(rev, { ...obj({ text: { ...S, doc: 'at most two short sentences' },
+  doc: { ...S, doc: 'a page of xbin\'s docs (`/docs/agent-settings.md#limits`): Learn more under the words' } }),
+doc: 'what it means, behind an info button after its label: only where a person can\'t choose without it' });
 
 const P = {
   // ── 8.1 structure and navigation ──────────────────────────────────────────
@@ -188,7 +205,7 @@ const P = {
     props: {}, events: {}, children: ANY },
   nav: { rev: 1, group: 'structure', doc: 'a navigation stack; the first screen is the root',
     props: {}, events: { pop: { payload: { depth: 'number' } } }, children: { only: ['screen'], min: 1 } },
-  screen: { rev: 2, group: 'structure', doc: 'one screen: a list, a form or a scroll view with a title',
+  screen: { rev: 3, group: 'structure', doc: 'one screen: a list, a form or a scroll view with a title',
     props: { title: S, subtitle: S, style: en('list', 'form', 'scroll'), large: B, refreshable: B,
       search: { ...S, doc: 'the search query; present (even "") shows the search field' },
       refreshing: since(2, { ...B, doc: 'a refresh is under way: after `refresh` the app keeps its spinner until the tile sets this false (at most 60 s); without it the spinner ends after a moment' }),
@@ -197,13 +214,14 @@ const P = {
       suggestions: since(2, { ...arr(obj({ value: S, label: S, icon: tok('icon') })), doc: 'search suggestions under the field while it is focused; choosing one sets the query to its value and submits it' }) },
     events: { refresh: {}, search: { payload: { value: 'string' }, ...reports('search', 'value') }, appear: {},
       submit: since(2, { payload: { value: 'string' }, ...reports('search', 'value') }),
-      scope: since(2, { payload: { value: 'string' }, ...reports('scope', 'value') }) },
+      scope: since(2, { payload: { value: 'string' }, ...reports('scope', 'value') }),
+      title: since(3, { doc: 'the title is a control (it switches what the screen shows): a chevron after it, and a tap on it' }) },
     children: ANY },
   toolbar: { rev: 2, group: 'structure', doc: 'actions in the screen/sheet bar; a screen may have one per `place`',
     props: { place: since(2, { ...en('trailing', 'leading', 'bottom'), doc: 'where its items go: the bar\'s trailing end (the default), its leading end, or a bottom toolbar' }) },
     events: {}, children: only('button', 'menu', 'picker', 'badge') },
-  section: { rev: 1, group: 'structure', doc: 'a titled group of rows, controls or content',
-    props: { title: S, badge: S, footer: S, collapsible: B, collapsed: B },
+  section: { rev: 2, group: 'structure', doc: 'a titled group of rows, controls or content',
+    props: { title: S, badge: S, footer: S, collapsible: B, collapsed: B, tip: TIP(2) },
     events: { toggle: { payload: { collapsed: 'bool' }, ...reports('collapsed') } }, children: ANY },
   stack: { rev: 1, group: 'structure', doc: 'a vertical or horizontal stack',
     props: { axis: en('v', 'h'), gap: tok('gap'), align: en('start', 'center', 'end'), wrap: B },
@@ -211,7 +229,7 @@ const P = {
   list: { rev: 2, group: 'structure', doc: 'a lazy list',
     props: { style: en('plain', 'inset', 'grouped'), ...SCROLL }, events: { more: {}, ...EDGE },
     children: only('row', 'section', 'empty', 'progress', 'notice') },
-  row: { rev: 3, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
+  row: { rev: 4, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
     props: { title: S, subtitle: S, detail: S, icon: tok('icon'), badge: S, tone: tok('tone'),
       mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B, action: since(2, ACTION),
       titleLines: soft(3, { ...N, doc: 'the title\'s lines at most, 1 to 4, the last ending in "…" (absent: it wraps)' }),
@@ -220,7 +238,9 @@ const P = {
       detailFormat: soft(3, { ...en(...FORMATS), doc: 'how `detailAt` reads (default relative)' }),
       titleAt: soft(3, { ...AT, doc: 'the moment the title\'s `{time}` stands for, formatted by the app ("Standup at {time}")' }),
       titleFormat: soft(3, { ...en(...FORMATS), doc: 'how `titleAt` reads (default time)' }),
-      hour12: HOUR12(3, 'the clock `detailAt` and `titleAt` read on') },
+      hour12: HOUR12(3, 'the clock `detailAt` and `titleAt` read on'),
+      level: soft(4, { ...N, doc: 'how deep it stands in a tree, 0 to 8: stepped in under the rows above it' }),
+      open: soft(4, { ...B, doc: 'a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile\'s to answer: it adds or leaves out the rows' }) },
     events: { tap: {}, done: since(2, DONE) }, children: ANY },
   actions: { rev: 2, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),
@@ -284,7 +304,7 @@ const P = {
     props: { icon: tok('icon'), title: S, text: S }, events: {}, children: NONE },
 
   // ── 8.3 controls ──────────────────────────────────────────────────────────
-  button: { rev: 4, group: 'control', text: 'label',
+  button: { rev: 5, group: 'control', text: 'label',
     props: { label: S, icon: tok('icon'), role: en('primary', 'secondary', 'destructive', 'plain'),
       disabled: B, busy: B, confirm: obj({ title: S, message: S, label: S, destructive: B }),
       copy: { ...S, doc: 'copied natively on tap (no round trip)' },
@@ -294,22 +314,27 @@ const P = {
       action: since(3, ACTION),
       labelAt: soft(4, { ...AT, doc: 'the moment the label\'s `{time}` stands for, formatted by the app in the reader\'s locale ("Hold {time}" → "Hold 14:30"; an app before rev 4 shows the runtime\'s words for it, fixed when rendered)' }),
       labelFormat: soft(4, { ...en(...FORMATS), doc: 'how `labelAt` reads (default time)' }),
-      hour12: HOUR12(4, 'the clock `labelAt` reads on') },
+      hour12: HOUR12(4, 'the clock `labelAt` reads on'),
+      gauge: soft(5, { ...obj({ value: { ...N, doc: 'how full, 0 to 1' },
+        tone: { ...tok('tone'), doc: 'its colour (absent: accent, warn from 0.7, danger from 0.9)' } }),
+      doc: 'a ring in place of its icon, filled as far as what the button is about is used up (an agent\'s context); the label says what it measures and how much, and is read out: in a bar and a composer\'s row the ring stands alone' }),
+      spoken: soft(5, { ...S, doc: 'what VoiceOver says in place of the label, where the label is a value beside an icon ("14" with a plug: "Scope: 14 tiles connected")' }) },
     events: { tap: {}, done: since(3, DONE) }, children: NONE },
-  toggle: { rev: 2, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION) },
+  toggle: { rev: 3, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION), tip: TIP(3) },
     events: { change: { payload: { value: 'bool' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
-  field: { rev: 1, group: 'control', doc: 'a text field; app-owned while focused',
+  field: { rev: 2, group: 'control', doc: 'a text field; app-owned while focused',
     props: { label: S, value: S,
       kind: en('text', 'secure', 'number', 'email', 'url', 'multiline', 'search', 'date', 'time'),
       placeholder: S, hint: S, error: S, disabled: B,
-      submit: { ...S, doc: 'the return-key label (go, send, done, search, next)' } },
+      submit: { ...S, doc: 'the return-key label (go, send, done, search, next)' }, tip: TIP(2),
+      inline: soft(2, { ...B, doc: 'the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`' }) },
     events: { input: { payload: { value: 'string' }, ...reports('value') },
       change: { payload: { value: 'string' }, ...reports('value') },
       submit: { payload: { value: 'string' }, ...reports('value') } },
     children: NONE },
-  picker: { rev: 2, group: 'control',
+  picker: { rev: 3, group: 'control',
     props: { label: S, value: scalar, options: arr(obj({ value: scalar, label: S, icon: tok('icon') })),
-      style: en('menu', 'segmented', 'inline'), action: since(2, VALUE_ACTION) },
+      style: en('menu', 'segmented', 'inline'), action: since(2, VALUE_ACTION), tip: TIP(3) },
     events: { change: { payload: { value: 'json' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
   menu: { rev: 2, group: 'control', doc: 'a pull-down; its buttons fire, a menu inside it is a submenu',
     props: { label: S, icon: tok('icon') }, events: {},
@@ -361,7 +386,7 @@ const P = {
     events: { 'open-file': { payload: { path: 'string' } } }, children: NONE },
   activity: { rev: 1, group: 'chat', props: { text: S, live: B }, events: {}, children: NONE },
   step: { rev: 1, group: 'chat', props: { glyph: S, text: S, tone: tok('tone') }, events: {}, children: NONE },
-  composer: { rev: 2, group: 'chat', doc: 'the message composer; attachments are uploaded by the app',
+  composer: { rev: 3, group: 'chat', doc: 'the message composer; attachments are uploaded by the app',
     props: { value: S, placeholder: S, busy: B, disabled: B,
       attachments: arr(obj({ id: S, name: S, mime: S, progress: N })), accept: S,
       upload: obj({ method: S, path: S }), slash: arr(obj({ name: S, hint: S, description: S })),
@@ -373,7 +398,7 @@ const P = {
       uploaded: { payload: { name: 'string', response: 'json' } }, remove: { payload: { id: 'string' } },
       context: since(2, { payload: { id: 'string' } }), 'remove-context': since(2, { payload: { id: 'string' } }),
       reply: since(2, { payload: { id: 'string' } }) },
-    children: only('button') },
+    children: { only: ['button', 'toolbar'], since: { toolbar: 3 } } },
   // D233 — the workspace agent's conversation (docs/native.md §The workspace agent's nodes)
   card: { rev: 2, group: 'chat', doc: 'a card of the tile\'s own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom',
     props: { title: S, subtitle: S, icon: tok('icon'), tone: tok('noticeTone'), badge: S,
@@ -425,9 +450,10 @@ const P = {
       hour12: H12('the clock the times read on') },
     events: { tap: { payload: { index: 'number' } }, done: { payload: { index: 'number', status: 'number', ok: 'bool', body: 'json' } } },
     children: NONE },
-  meter: { rev: 1, group: 'kit', doc: 'how full: a bar or a ring with its label and figure',
+  meter: { rev: 2, group: 'kit', doc: 'how full: a bar or a ring with its label and figure',
     props: { value: N, max: { ...N, doc: 'default 1' }, kind: { ...en('bar', 'ring'), doc: 'default bar' }, label: S,
-      detail: { ...S, doc: 'the figure beside it (default: the percentage)' }, tone: { ...tok('tone'), doc: 'the fill (default accent)' } },
+      detail: { ...S, doc: 'the figure beside it (default: the percentage)' }, tone: { ...tok('tone'), doc: 'the fill (default accent)' },
+      marks: soft(2, { ...arr(obj({ at: N, label: S })), doc: 'a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit' }) },
     events: {}, children: NONE },
   time: { rev: 2, group: 'kit', doc: 'a moment, formatted by the app in the reader\'s locale and kept current by it ("3 min ago" ticks without a render)',
     props: { at: AT,

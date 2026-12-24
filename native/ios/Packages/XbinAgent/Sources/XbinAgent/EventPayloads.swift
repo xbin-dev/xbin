@@ -685,7 +685,7 @@ public enum AgentSignInWords {
     /// A card whose coding agent would start signed out (the workspace
     /// agent's brief or plan): the truth, and where to go.
     public static func needed(_ agent: String) -> String {
-        agent.isEmpty ? "Needs your sign-in to the coding agent — set it up in Settings → Sign-ins." : "Needs your \(agent) sign-in — set it up in Settings → Sign-ins."
+        agent.isEmpty ? "Needs your sign-in to the coding agent: set it up in Settings, Sign-ins." : "Needs your \(agent) sign-in: set it up in Settings, Sign-ins."
     }
 }
 

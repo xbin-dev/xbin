@@ -1,8 +1,8 @@
 // native/sandboxes.js — coding sandboxes (D115) in the native view: the
-// Sandbox picker in the chat and home toolbars (the app's composer holds
-// buttons only; shown where the class — the open conversation's, or the
-// next new chat's — has the sandbox toolset), the sandbox badge (the header's
-// subtitle, a notice when the binding no longer resolves, and ⋯ → Sandbox:
+// Sandbox picker in the composer's own row (native/head.js controlsTpl; an
+// older app's bar; shown where the class — the open conversation's, or the
+// next new chat's — has the sandbox toolset), the sandbox badge (a notice
+// when the binding no longer resolves, and ⋯ → Sandbox:
 // the working directory, switching among the attached ones, Detach,
 // Manage… — a coding agent's conversation keeps its sandbox: its cwd
 // read-only, no switch, no Detach), and the pushed Sandboxes screens: the list with the lifecycle
@@ -46,7 +46,7 @@ export function sandboxPickerTpl(fold = false) {
   }));
   const options = [
     { value: '', label: p.none.label, icon: 'minus' },
-    ...rows.map((r) => ({ value: r.value, label: r.disabled || r.why ? `${r.label} — unavailable` : r.label,
+    ...rows.map((r) => ({ value: r.value, label: r.disabled || r.why ? `${r.label} (unavailable)` : r.label,
       icon: r.disabled ? 'lock' : r.why ? 'warning' : 'box' })),
     ...p.actions.map((a) => ({ value: a.id === 'new' ? NEW : MANAGE, label: a.label, icon: a.id === 'new' ? 'plus' : 'list' })),
   ];
@@ -82,28 +82,19 @@ export function sandboxAskSheet() {
   </sheet>`;
 }
 
-// badgeWords: the open conversation's sandbox for its header's subtitle, in
-// words (a subtitle holds no icon: D184) ('' = none).
-export function badgeWords(v) {
-  const b = ctx.app.sbx.badge(v);
-  if (!b) return '';
-  ctx.app.sbx.ensure();
-  return `sandbox ${b.name}${b.cwd ? ` at ${b.cwd}` : ''}${b.broken ? ' (broken)' : ''}`;
-}
-
 // brokenTpl: why the binding no longer resolves, said in the transcript.
 export function brokenTpl(v) {
   const b = ctx.app.sbx.badge(v);
   if (!b || !b.broken) return nothing;
-  const fix = b.fixed ? b.advice : 'pick another sandbox, or detach it (More → Sandbox)';
-  return html`<notice tone="warn" title=${`Sandbox ${b.name}`} text=${`${b.broken} — ${fix}`}/>`;
+  return html`<notice tone="warn" title=${`Sandbox ${b.name}`} text=${`${b.broken}: ${b.advice}.`}/>`;
 }
 
 // sandboxMenuTpl: the run menu's way to the badge's screen.
 export function sandboxMenuTpl(v) {
   const b = ctx.app.sbx.badge(v);
   if (!b) return nothing;
-  return html`<button icon="box" @tap=${() => push({ kind: 'sandbox' })}>${`Sandbox: ${b.name}${b.broken ? ' (broken)' : ''}`}</button>`;
+  ctx.app.sbx.ensure();
+  return html`<button icon=${b.broken ? 'warning' : 'box'} @tap=${() => push({ kind: 'sandbox' })}>${`Sandbox ${b.name}${b.broken ? ' (broken)' : ''}`}</button>`;
 }
 
 // --- the screens ---------------------------------------------------------------------
@@ -122,7 +113,7 @@ function boxTpl(s) {
   const b = app.sbx.badge();
   if (!b) {
     return html`<screen title="Sandbox" style="form"><section>
-      <empty icon="box" title="No sandbox" text="This conversation works in none — pick one with the Sandbox picker."/>
+      <empty icon="box" title="No sandbox"/>
     </section></screen>`;
   }
   if (s.ref !== b.ref) { s.ref = b.ref; s.cwd = b.cwd; }
@@ -134,28 +125,28 @@ function boxTpl(s) {
   const setCwd = run(async () => { await app.sbx.setCwd(s.cwd); s.cwd = S.bindingOf(app.session.current())?.cwd ?? s.cwd; });
   const tt = app.sbx.terminal(b.ref, b.cwd);
   return html`<screen title=${b.name} subtitle=${b.detail} style="form">
-    ${b.broken ? html`<section><notice tone="warn" title="The binding no longer resolves" text=${`${b.broken} — ${b.advice}.`}/></section>` : nothing}
+    ${b.broken ? html`<section><notice tone="warn" text=${`${b.broken}: ${b.advice}.`}/></section>` : nothing}
     ${errTpl(s)}
-    ${b.fixed ? html`<section footer="Fixed for this conversation: a coding agent keeps the sandbox and directory it started in.">
+    ${b.fixed ? html`<section>
       <row title="Working directory" subtitle=${b.cwd || 'its workdir'} mono="subtitle" icon="folder"/>
-    </section>` : html`<section footer="The tools work there from the agent's next turn; empty is the sandbox's workdir.">
+    </section>` : html`<section>
       <field label="Working directory" placeholder="the sandbox's workdir" value=${s.cwd} ?disabled=${!b.canChange} submit="done"
         @input=${(e) => { s.cwd = e.value; }} @submit=${setCwd}/>
       <button ?disabled=${!b.canChange} @tap=${setCwd}>Set</button>
     </section>`}
-    ${b.attached.length > 1 && !b.fixed ? html`<section title="Attached" footer="The agent works in one at a time.">
+    ${b.attached.length > 1 && !b.fixed ? html`<section title="Attached">
       ${repeat(b.attached, (a) => a.ref, (a) => html`<row title=${a.name} subtitle=${a.broken || a.cwd || nothing} mono=${a.broken ? nothing : 'subtitle'}
         icon="box" ?selected=${a.on} detail=${a.on ? 'active' : nothing} tone=${a.broken ? 'warn' : nothing}
         @tap=${a.on || !b.canChange ? nothing : run(() => app.sbx.choose(a.ref, a.cwd))}/>`)}
     </section>` : nothing}
-    ${tt.shown ? html`<section footer=${tt.why ? `No terminal: ${tt.why}.` : `A shell in ${b.name} at ${b.cwd || 'its workdir'}, as you.`}>
+    ${tt.shown ? html`<section footer=${tt.why ? `No terminal: ${tt.why}.` : nothing}>
       <row title="Open terminal" icon="terminal" nav ?disabled=${!!tt.why} @tap=${tt.why ? nothing : () => openSandboxTerminal(b.ref, b.cwd)}/>
     </section>` : nothing}
-    ${b.talk && app.sel != null ? html`<section footer="Its live previews, and what a port answers now.">
+    ${b.talk && app.sel != null ? html`<section>
       <row title="Ports" icon="network" nav @tap=${() => push({ kind: 'ports', run: app.sel, ref: b.ref, name: b.name })}/>
     </section>` : nothing}
     ${b.fixed ? html`<section><row title="Manage sandboxes…" icon="list" nav @tap=${() => push({ kind: 'sandboxes' })}/></section>`
-    : html`<section footer="Detaching takes it off this conversation; the sandbox stays.">
+    : html`<section>
       <button role="destructive" ?disabled=${!b.canChange} @tap=${run(() => app.sbx.detach(b.ref), true)}>Detach</button>
       <row title="Manage sandboxes…" icon="list" nav @tap=${() => push({ kind: 'sandboxes' })}/>
     </section>`}
@@ -191,11 +182,10 @@ function listTpl(s) {
     ${repeat(L.managers.filter((m) => m.ok === false), (m) => m.provider, (m) => html`<section><notice tone="warn"
       title=${m.title || m.provider} text=${m.error || 'unavailable'}/></section>`)}
     ${L.loaded && !L.managers.length ? html`<section><notice tone="info" title="No sandbox manager is bound"
-      text="Bind one to this agent's sandboxes slot (the binding panel, or bx bind)."/></section>` : nothing}
+      text="Bind one to this agent's sandboxes slot."/></section>` : nothing}
     ${s.msg ? html`<section><notice tone="ok" text=${s.msg}/></section>` : nothing}
     ${errTpl(s)}
-    ${!L.loaded && !app.sbx.error ? html`<section><progress label="loading…"/></section>` : rows.length ? html`<section
-        footer="Swipe a sandbox, or open its menu, for what you may do with it.">${repeat(rows, (r) => r.ref, (r) => rowTpl(r, s.busy, act, L.managers.length > 1))}</section>`
+    ${!L.loaded && !app.sbx.error ? html`<section><progress label="Loading…"/></section>` : rows.length ? html`<section>${repeat(rows, (r) => r.ref, (r) => rowTpl(r, s.busy, act, L.managers.length > 1))}</section>`
       : L.loaded ? html`<section><empty icon="box" title="No sandboxes yet"/></section>` : nothing}
   </screen>`;
 }
@@ -231,7 +221,7 @@ function newTpl(s) {
     s.err = '';
     set(k)(e);
   };
-  const opts = (list) => list.map((o) => ({ value: o.value, label: o.disabled ? `${o.label} — not in this class` : o.label }));
+  const opts = (list) => list.map((o) => ({ value: o.value, label: o.disabled ? `${o.label} (not in this class)` : o.label }));
   const create = async () => {
     const now = app.sbx.form(s.f);
     s.err = now.error;
@@ -254,17 +244,17 @@ function newTpl(s) {
     <section>
       ${vm.many ? html`<picker label="Manager" style="menu" value=${f.provider} options=${opts(vm.managers)} @change=${pick('provider', vm.managers)}/>` : nothing}
       <field label="Name" placeholder="api-dev" value=${f.name} @input=${set('name')}/>
-      <field label="Working directory" placeholder="its workdir" hint="optional — an absolute path" value=${f.cwd} @input=${set('cwd')}/>
+      <field label="Working directory" placeholder="its workdir" value=${f.cwd} @input=${set('cwd')}/>
     </section>
     <section title="The machine">
       ${vm.images.length ? html`<picker label="Image" style="menu" value=${f.image} options=${opts(vm.images)} @change=${pick('image', vm.images)}/>` : nothing}
       ${vm.sizes.length ? html`<picker label="Size" style="menu" value=${f.size} options=${opts(vm.sizes)} @change=${pick('size', vm.sizes)}/>` : nothing}
       <picker label="Network" style="menu" value=${f.egress} options=${opts(vm.egress)} @change=${pick('egress', vm.egress)}/>
     </section>
-    <section title="Who may use it" footer="A private sandbox is yours and the people you add; a team one is everyone's on the team.">
+    <section title="Who may use it">
       <picker label="Who may use it" style="segmented" value=${f.visibility}
         options=${[{ value: 'private', label: 'Private' }, { value: 'team', label: 'The team' }]} @change=${set('visibility')}/>
-      <toggle label=${here ? 'Work in it in this conversation, from its next turn' : 'Start your next new chat in it'} value=${s.bind !== false}
+      <toggle label=${here ? 'Use it in this conversation' : 'Start your next new chat in it'} value=${s.bind !== false}
         @change=${(e) => { s.bind = e.value; ctx.paint(); }}/>
     </section>
   </screen>`;
@@ -295,7 +285,7 @@ function shareTpl(s) {
   return html`<screen title="Share with a terminal tile" subtitle=${`Sandbox ${name}`} style="form">
     <toolbar><button role="primary" ?busy=${!!s.busy} ?disabled=${!vm.ok} @tap=${share}>Share</button></toolbar>
     ${s.err || (vm.error && vm.tile) ? html`<section><notice tone="danger" text=${s.err || vm.error}/></section>` : nothing}
-    <section footer="A terminal tile — the builtin sandbox-terminal — gives people terminals onto it in a browser and over SSH. It checks who may use the sandbox as well: a share never widens that.">
+    <section>
       <field label="The terminal tile's path" placeholder=${S.TERMINAL_TILE} value=${vm.tile} @input=${(e) => { s.f = { tile: e.value }; ctx.paint(); }}/>
       <row title="For" detail=${vm.usersLabel}/>
     </section>

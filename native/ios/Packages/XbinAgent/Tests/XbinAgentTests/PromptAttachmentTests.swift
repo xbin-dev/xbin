@@ -45,7 +45,7 @@ import Testing
             _ = try await c.prompt("s", text: "x", attachments: Array(repeating: one, count: 11))
         }
         let big = PromptAttachment(name: "big.mov", data: Data(count: PromptAttachment.maxFileBytes + 1))
-        await #expect(throws: AgentAPIError(status: 413, message: "big.mov is 10.0 MiB — the limit for a file is 10 MiB")) {
+        await #expect(throws: AgentAPIError(status: 413, message: "big.mov is 10.0 MiB, the limit for a file is 10 MiB")) {
             _ = try await c.prompt("s", text: "x", attachments: [big])
         }
         let nine = PromptAttachment(name: "n.bin", data: Data(count: 9 << 20))
@@ -158,7 +158,7 @@ import Testing
         #expect(PromptAttachment.readLimit(image: false) == PromptAttachment.maxFileBytes && fifteen > PromptAttachment.readLimit(image: false))
         let unread = PromptAttachment.refusal(name: "log.pdf", bytes: fifteen, read: false)
         #expect(unread == .tooLargeToRead(name: "log.pdf", bytes: fifteen) && unread?.status == 413)
-        #expect(unread?.description == "log.pdf is 15 MiB — too large to attach (a photo up to 64 MiB, another file up to 10 MiB)")
+        #expect(unread?.description == "log.pdf is 15 MiB, too large to attach (a photo up to 64 MiB, another file up to 10 MiB)")
         #expect(PromptAttachment.refusal(name: "ok.txt", bytes: PromptAttachment.maxFileBytes) == nil)
     }
 }

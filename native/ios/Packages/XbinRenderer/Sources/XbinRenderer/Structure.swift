@@ -117,6 +117,7 @@ private struct SectionHeader: View {
         let p = node.props
         let row = HStack(spacing: 6) {
             if let t = p.nonEmpty("title") { Text(verbatim: t) }
+            if !collapsible { NodeTip(node: node, label: p.string("title") ?? "") }
             if let b = p.nonEmpty("badge") { Pill(text: b, tone: nil, small: true) }
             Spacer(minLength: 0)
             if collapsible {
@@ -125,13 +126,16 @@ private struct SectionHeader: View {
             }
         }
         if collapsible {
-            Button {
-                cx?.emit(node, "toggle", ["collapsed": .bool(!collapsed)])
-            } label: {
-                row.contentShape(Rectangle())
+            HStack(spacing: 6) {
+                Button {
+                    cx?.emit(node, "toggle", ["collapsed": .bool(!collapsed)])
+                } label: {
+                    row.contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(.isHeader)
+                NodeTip(node: node, label: p.string("title") ?? "")
             }
-            .buttonStyle(.plain)
-            .accessibilityAddTraits(.isHeader)
         } else {
             row.accessibilityAddTraits(.isHeader)
         }

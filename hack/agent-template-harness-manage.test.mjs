@@ -99,10 +99,11 @@ function all(root, m, out = [], inside = !m.in) {
   return out;
 }
 const find = (tree, m) => all(tree.root || tree, m)[0] || null;
-const topScreen = (tree) => { const nav = find(tree, { t: 'nav' }); return nav.c[nav.c.length - 1]; };
+// the settings' own stack, in their sheet (D413)
+const setScreen = (tree) => { const nav = find(tree, { t: 'nav', in: { t: 'sheet' } }); return nav.c[nav.c.length - 1]; };
 
 test('native: a class\'s Coding agents — the toggle, the checklist, what it needs, the refusal said', async () => {
-  const toggle = (label) => ({ t: 'toggle', has: label });
+  const toggle = (label) => ({ t: 'toggle', p: { label } });
   const r = await run([
     { wait: 50 },
     { tap: { t: 'button', p: { label: 'Settings' } } },
@@ -112,19 +113,19 @@ test('native: a class\'s Coding agents — the toggle, the checklist, what it ne
     { event: [{ t: 'picker', p: { label: 'Coding agents' } }, 'change', { value: 'only' }] },
     { event: [{ t: 'toggle', p: { label: 'Claude Code' } }, 'change', { value: true }] },
     { snapshot: 'only' },
-    { event: [toggle('Coding sandbox —'), 'change', { value: false }] },
+    { event: [toggle('Coding sandbox'), 'change', { value: false }] },
     { snapshot: 'lame' },
     { tap: { t: 'button', p: { label: 'Save' } } }, { wait: 50 },
     { snapshot: 'refused' },
   ]);
-  const form = topScreen(r.snapshots.form);
-  assert.equal(find(form, { t: 'toggle', has: 'Coding agents —' }).p.value, true, 'the toolset, on for the built-in coding class');
+  const form = setScreen(r.snapshots.form);
+  assert.equal(find(form, { t: 'toggle', p: { label: 'Coding agents' } }).p.value, true, 'the toolset, on for the built-in coding class');
   assert.equal(find(form, { t: 'picker', p: { label: 'Coding agents' } }).p.value, 'all');
-  const only = topScreen(r.snapshots.only);
-  assert.deepEqual(all(only, { t: 'toggle', in: { t: 'section', p: { title: 'Coding agents it may start or spawn' } } }).map((t) => [t.p.label, t.p.value]),
+  const only = setScreen(r.snapshots.only);
+  assert.deepEqual(all(only, { t: 'toggle', in: { t: 'section', p: { title: 'Coding agents' } } }).map((t) => [t.p.label, t.p.value]),
     [['Claude Code', true], ['Codex', false], ['Gemini CLI', false], ['opencode', false]]);
-  assert.match(find(topScreen(r.snapshots.lame), { t: 'section', p: { title: 'Coding agents it may start or spawn' } }).p.footer, /^the harness toolset needs sandbox/);
-  assert.match(JSON.stringify(topScreen(r.snapshots.refused)), /class coding: the harness toolset needs sandbox and an egress other than none/, 'the backend\'s refusal, said');
+  assert.match(find(setScreen(r.snapshots.lame), { t: 'section', p: { title: 'Coding agents' } }).p.footer, /^Coding agents need Coding sandbox, with a network\.$/);
+  assert.match(JSON.stringify(setScreen(r.snapshots.refused)), /class coding: the harness toolset needs sandbox and an egress other than none/, 'the backend\'s refusal, said');
 });
 
 test('native: Settings → Coding agents — each one, and checking a running sandbox', async () => {
@@ -133,19 +134,22 @@ test('native: Settings → Coding agents — each one, and checking a running sa
     { tap: { t: 'button', p: { label: 'Settings' } } },
     { tap: { t: 'row', p: { title: 'Coding agents' } } }, { wait: 50 },
     { snapshot: 'cat' },
-    { tap: { t: 'row', p: { title: 'scratch' }, in: { t: 'section', p: { title: 'Check a running sandbox now' } } } }, { wait: 50 },
+    { tap: { t: 'button', p: { label: 'scratch' }, in: { t: 'section', p: { title: 'Check a running sandbox' } } } }, { wait: 50 },
     { snapshot: 'checked' },
   ]);
-  const s = topScreen(r.snapshots.cat);
+  const s = setScreen(r.snapshots.cat);
   assert.equal(s.p.title, 'Coding agents');
-  const secs = all(s, { t: 'section' }).filter((x) => x.p.title).map((x) => [x.p.title, x.p.badge || '']);
-  assert.deepEqual(secs, [['Claude Code', 'CC'], ['Codex', 'CX'], ['Gemini CLI', 'GM'], ['opencode', 'OC'], ['Check a running sandbox now', '']]);
-  const claude = find(s, { t: 'section', p: { title: 'Claude Code' } });
-  assert.equal(claude.p.footer, 'default Ask before acting; Auto: Accept edits; plan: Plan; the owner only: Bypass permissions');
-  assert.deepEqual(all(claude, { t: 'row' }).map((x) => x.p.title), ['Available', 'Coding sandboxes: base (internet, open network)', 'api-dev', 'Classes', 'Sign-in']);
-  assert.match(JSON.stringify(find(s, { t: 'section', p: { title: 'Gemini CLI' } })), /needs internet access/);
+  const names = all(s, { t: 'disclosure' }).map((x) => x.p.title);
+  assert.deepEqual(names, ['Claude Code', 'Codex', 'Gemini CLI', 'opencode']);
+  const claude = find(s, { t: 'disclosure', p: { title: 'Claude Code' } });
+  assert.deepEqual(all(claude, { t: 'row' }).map((x) => x.p.title), ['Images', 'Sandboxes', 'Classes', 'Modes', 'Sign-in', 'Options']);
+  assert.match(JSON.stringify(find(claude, { t: 'row', p: { title: 'Modes' } })), /Ask before acting/);
+  const avail = find(s, { t: 'section', p: { title: 'Available' } });
+  assert.equal(all(avail, { t: 'row', p: { title: 'available' } }).length, 2);
+  assert.ok(find(avail, { t: 'row', p: { icon: 'warning' }, has: '' }), 'one that can\'t be started says why');
+  assert.match(JSON.stringify(avail), /needs internet access/);
   assert.ok(r.calls.some((c) => c.url.endsWith('/harnesses?probe=' + encodeURIComponent(`${SBX}|sb-9c1d`))), 'checked now');
-  const after = topScreen(r.snapshots.checked);
-  assert.equal(find(after, { t: 'section', p: { title: 'Check a running sandbox now' } }).p.footer, 'checked scratch');
-  assert.ok(find(after, { t: 'row', p: { title: 'scratch' }, in: { t: 'section', p: { title: 'Claude Code' } } }), 'what it found is listed');
+  const after = setScreen(r.snapshots.checked);
+  assert.equal(find(after, { t: 'section', p: { title: 'Check a running sandbox' } }).p.badge, 'checked scratch');
+  assert.match(find(find(after, { t: 'disclosure', p: { title: 'Claude Code' } }), { t: 'row', p: { title: 'Sandboxes' } }).p.subtitle, /scratch/, 'what it found is listed');
 });

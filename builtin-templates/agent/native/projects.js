@@ -98,7 +98,7 @@ ext.register({
     const p = ctx.app.projects;
     const pin = p.pinned(PINNED);
     if (!pin.shown) return null;
-    if (pin.none) return html`<section><row title="Projects" subtitle="a sandbox, its repos and a conversation per task" icon="folder" nav @tap=${() => openProjects()}/></section>`; // none yet: one row to the page
+    if (pin.none) return html`<section><row title="Projects" icon="folder" nav @tap=${() => openProjects()}/></section>`; // none yet: one row to the page
     const all = html`<row title="All projects" subtitle=${pin.more && !p.folded ? `${pin.more} more` : nothing} detail=${pin.total ? String(pin.total) : nothing}
       icon="list" nav @tap=${() => openProjects()}/>`;
     return html`<section title="Projects" collapsible ?collapsed=${p.folded} badge=${p.folded && pin.need ? String((pin.split && pin.asks) || pin.need) : nothing}
@@ -112,7 +112,7 @@ ext.register({
     const p = ctx.app.projects;
     if (!p.supported) return null;
     const n = p.needsYou();
-    return html`<button icon="folder" @tap=${() => openProjects()}>${n ? `Projects (${n} need you)` : 'Projects'}</button>`;
+    return html`<button icon="folder" @tap=${() => openProjects()}>${n ? `Projects, ${n} need you` : 'Projects'}</button>`;
   },
   screen(s) {
     switch (s.kind) {
@@ -134,13 +134,13 @@ function listTpl(s) {
   const p = pj();
   follow(s);
   if (!p.loaded && !s.loading) { s.loading = true; p.load().catch(() => {}); }
-  return html`<screen title="Projects" subtitle="a sandbox, its repos and task conversations" style="list" refreshable @refresh=${() => p.load()}>
+  return html`<screen title="Projects" style="list" refreshable @refresh=${() => p.load()}>
     ${p.supported ? html`<toolbar><button icon="plus" @tap=${() => { p.newProject(); push({ kind: 'project-new', step: 'code' }); }}>New project</button></toolbar>` : nothing}
     ${errTpl(p)}
     ${!p.supported ? html`<section><empty icon="folder" title="This agent has no Projects yet"/></section>`
       : repeat(p.sections(), (x) => x.key, (x) => html`<section title=${x.title}>
         ${x.items.length ? repeat(x.items, (pv) => pv.id, (pv) => projRow(pv))
-          : html`<empty title=${p.loaded ? 'none yet — a project groups tasks around one sandbox and its repos' : 'loading…'}/>`}
+          : html`<empty title=${p.loaded ? 'None yet' : 'Loading…'}/>`}
       </section>`)}
   </screen>`;
 }
@@ -160,7 +160,7 @@ function projRow(pv) {
   const counts = [...(s.split && s.asks ? [`${s.asks} waiting for you`] : []), ...COUNTS.filter(([k]) => (pv.counts || {})[k]).map(([k, w]) => `${pv.counts[k]} ${w}`)];
   const need = s.asks || s.ready;
   const kind = pv.kind === 'team' ? 'team' : pv.kind === 'membership' ? 'team (yours)' : '';
-  const sub = [(pv.repos || []).map((r) => r.repo).join(', ') || 'no repos yet', pv.slots ? `${pv.slots.used}/${pv.slots.max} at work` : '', ...counts,
+  const sub = [(pv.repos || []).map((r) => r.repo).join(', ') || 'No repos yet', pv.slots ? `${pv.slots.used}/${pv.slots.max} at work` : '', ...counts,
     pv.owner && pv.level !== 'owner' ? `${pv.owner}'s` : ''].filter(Boolean).join(', ');
   return html`<row title=${pv.name} subtitle=${sub} detail=${[kind, pv.state !== 'active' ? pv.state : ''].filter(Boolean).join(', ') || nothing}
     icon="folder" badge=${need ? String(need) : nothing} tone=${s.asks && s.split ? 'danger' : need ? 'warn' : nothing} nav @tap=${() => openProject(pv.id)}/>`;
@@ -173,7 +173,7 @@ function projectTpl(s) {
   const p = pj();
   follow(s);
   const pv = p.find(s.pid);
-  if (!pv) return html`<screen title="Project" style="list">${errTpl(p)}<section><progress label="loading…"/></section></screen>`;
+  if (!pv) return html`<screen title="Project" style="list">${errTpl(p)}<section><progress label="Loading…"/></section></screen>`;
   if (pv.kind === 'team') { s.kind = 'project-team'; ctx.paint(); } // a team project's definition (known once read): the team board
   if (top() === s && p.tab !== 'board') p.tab = 'board'; // back from its settings: the board's reads only
   const c = can(pv);
@@ -200,7 +200,7 @@ function projectTpl(s) {
     ${needsSectionTpl(pv)}
     ${pv.kind === 'membership' ? html`<section title="Team project">
       ${def ? html`<row title="The team's board" subtitle=${def.name} icon="people" nav @tap=${() => openProject(def.id)}/>` : nothing}
-      ${review ? html`<row title="Review the team project's changes" subtitle="until you accept, your tasks run what you accepted before" icon="warning" tone="warn" nav
+      ${review ? html`<row title="Review the team project's changes" icon="warning" tone="warn" nav
         @tap=${() => push({ kind: 'project-team', pid: pv.id })}/>` : nothing}
     </section>` : nothing}
     ${ov ? statusTpl(pv, s, ov) : coordTpl(pv, c, s, null)}
@@ -210,14 +210,14 @@ function projectTpl(s) {
         @change=${(e) => { if ((e.value || '') !== p.filter.q) p.setFilter({ q: e.value || '' }); }}/></section>
     ${list.err ? html`<section><notice tone="danger" text=${list.err}/></section>` : nothing}
     ${workspaceRow(pv)}
-    ${repeat(p.board(pv.id), (col) => col.key, (col) => html`<section title=${`${col.title}${col.tasks.length ? ` (${col.tasks.length})` : ''}`}>
-      ${col.tasks.length ? repeat(col.tasks, (t) => t.n, (t) => taskRow(pv, t, c, ov)) : html`<empty text="none"/>`}
+    ${repeat(p.board(pv.id), (col) => col.key, (col) => html`<section title=${col.title} badge=${col.tasks.length ? String(col.tasks.length) : nothing}>
+      ${col.tasks.length ? repeat(col.tasks, (t) => t.n, (t) => taskRow(pv, t, c, ov)) : html`<text tone="muted">None</text>`}
     </section>`)}
     ${list.next ? html`<section><row title="More tasks" icon="expand" @tap=${() => p.tasks(pv.id, p.filter, true)}/></section>` : nothing}
-    <section title="Activity" footer="Text from the scm provider is shown as it came, plain.">
+    <section title="Activity">
       ${recent.length ? repeat(recent, (ev) => ev.id, (ev) => eventRow(pv, ev)) : nothing}
       <row title="All activity" icon="clock" nav @tap=${() => push({ kind: 'project-events', pid: pv.id })}/>
-      <row title="Wiki" subtitle="the project's shared notes" icon="doc" nav @tap=${() => push({ kind: 'project-wiki', pid: pv.id })}/>
+      <row title="Wiki" icon="doc" nav @tap=${() => push({ kind: 'project-wiki', pid: pv.id })}/>
     </section>
     ${ov ? coordTpl(pv, c, s, ov) : nothing}
     ${ov ? aboutSheet(s, ov) : nothing}
@@ -234,7 +234,7 @@ function workspaceRow(pv) {
 // a task's row: a tap opens its conversation (whose More menu comes back here);
 // its agent from the overview (ov), else a coding agent's name. D272: the badge says "to settle"
 // while its coordinator decides, or what it is blocked on; a done task's line of what it delivered
-// (or what it needs from you) leads its subtitle; Done and Back to work are your own settling —
+// (or what it needs from you) leads its subtitle; Mark done and Back to work are your own settling —
 // Back to work on one whose workspace is gone is New task from it (its follow-up's form, followUpTask)
 function taskRow(pv, t, c, ov) {
   const w = cardWords(t);
@@ -245,7 +245,7 @@ function taskRow(pv, t, c, ov) {
   const badge = w.settle.marker || (w.blocked && w.blocked.words) || '';
   return html`<row title=${`${w.n} ${w.title}`.trim()} subtitle=${sub} badge=${badge || nothing} tone=${TONE[w.state.tone] || nothing} ?disabled=${!t.run} nav @tap=${() => { if (t.run) ctx.app.select(t.run); }}>
     ${c.act && (open || acts.open || acts.followUp) ? html`<actions>
-      ${acts.done ? html`<button icon="check" @tap=${() => pj().settleTask(pv.id, t.run, 'done')}>Done</button>` : nothing}
+      ${acts.done ? html`<button icon="check" @tap=${() => pj().settleTask(pv.id, t.run, 'done')}>Mark done</button>` : nothing}
       ${acts.open ? html`<button icon="refresh" @tap=${() => backToWork(pv.id, t.run)}>Back to work</button>` : nothing}
       ${acts.followUp ? html`<button icon="plus" @tap=${() => backToWork(pv.id, t.run)}>New task from it</button>` : nothing}
       ${open ? html`<button icon="stop" role="destructive" confirm=${{ title: `Cancel task ${w.n}?`, message: 'It stops, with everything it started; its conversation, worktree and branch stay.', label: 'Cancel task', destructive: true }}
@@ -272,7 +272,6 @@ export function followUpTask(pid, fu) {
 // does now, its last messages (the screen's composer writes to it, D212).
 // With the overview (ov, D214) it ends the screen, its state as the badge: its
 // goal (idle: what wakes it), its newest COORD_MORE messages, then Open.
-const ABOUT = 'Your agent for this project: it makes tasks, follows them and tells you what needs you — it never merges or answers a task\'s question for you.';
 const COORD_MORE = 8;
 function coordTpl(pv, c, s, ov) {
   if (pv.kind === 'team' || !c.act) return nothing;
@@ -287,7 +286,7 @@ function coordTpl(pv, c, s, ov) {
     subtitle=${[pr.shown && pr.line, d && d.model, d && d.tokensToday && `${fmtTokens(d.tokensToday)} tokens today`].filter(Boolean).join(', ') || nothing}
     tone=${st && st.tone === 'warn' ? 'warn' : st && st.tone === 'bad' ? 'danger' : nothing}/>`;
   const badge = ov ? coordBadge(pr, ov) : st && st.word;
-  return html`<section title="Coordinator" badge=${badge || nothing} footer=${k.err || k.note || ABOUT}>
+  return html`<section title="Coordinator" badge=${badge || nothing} footer=${k.err || k.note || nothing}>
     ${ov ? goalTpl(s, ov) : row}
     ${pr.shown ? coordPreviewTpl(pv, pr, f) : nothing}
     ${ov ? row : nothing}
@@ -313,13 +312,12 @@ const saidTpl = (b) => (b.k === 'user' ? html`<message role="user" text=${b.text
 
 // its last messages, or why there are none
 function coordPreviewTpl(pv, pr, f) {
-  if (!pr.run) return pr.err ? html`<notice tone="danger" text=${pr.err}/>` : pr.loading ? html`<progress label="loading…"/>` : html`<text tone="muted">${COORD_EMPTY}</text>`;
+  if (!pr.run) return pr.err ? html`<notice tone="danger" text=${pr.err}/>` : pr.loading ? html`<progress label="Loading…"/>` : html`<text tone="muted">${COORD_EMPTY}</text>`;
   if (!pr.tail) {
     return pr.err ? html`<notice tone="danger" text=${`Couldn't read its latest messages: ${pr.err}`}/>
-      <button icon="refresh" @tap=${() => f.readTail(pv.id)}>Read them again</button>` : html`<progress label="loading…"/>`;
+      <button icon="refresh" @tap=${() => f.readTail(pv.id)}>Read them again</button>` : html`<progress label="Loading…"/>`;
   }
-  return html`${pr.more ? html`<text style="footnote" tone="muted">… earlier messages are in its chat</text>` : nothing}
-    ${pr.tail.length ? repeat(pr.tail, (b) => b.id, saidTpl) : html`<text tone="muted">Nothing said yet.</text>`}`;
+  return html`${pr.tail.length ? repeat(pr.tail, (b) => b.id, saidTpl) : html`<text tone="muted">Nothing said yet.</text>`}`;
 }
 
 function eventRow(pv, ev) {
@@ -339,9 +337,9 @@ function eventsTpl(s) {
   const items = f.items(s.pid);
   return html`<screen title="Activity" subtitle=${pv ? pv.name : ''} style="list" refreshable @refresh=${() => f.load(s.pid)}>
     ${st.err ? html`<section><notice tone="danger" text=${st.err}/></section>` : nothing}
-    ${st.more ? html`<section footer="The oldest of this project's events are shown — newer ones wait."><row title="Read newer" icon="refresh" ?disabled=${st.loading} @tap=${() => f.load(s.pid)}/></section>` : nothing}
-    <section footer="Tasks, workspaces, pull requests, CI and reviews, newest first. Text from the scm provider is shown as it came, plain.">
-      ${items.length ? repeat(items, (ev) => ev.id, (ev) => eventRow(pv || { id: s.pid }, ev)) : html`<empty title=${st.loading ? 'loading…' : 'Nothing has happened yet'}/>`}
+    ${st.more ? html`<section><row title="Read newer" icon="refresh" ?disabled=${st.loading} @tap=${() => f.load(s.pid)}/></section>` : nothing}
+    <section>
+      ${items.length ? repeat(items, (ev) => ev.id, (ev) => eventRow(pv || { id: s.pid }, ev)) : html`<empty title=${st.loading ? 'Loading…' : 'Nothing has happened yet'}/>`}
     </section>
   </screen>`;
 }
@@ -353,13 +351,13 @@ function agentOptions(pv) {
   app.harness.ensure();
   return agentChoices(pv, app.harness.catalog.harnesses || []).filter((c) => !c.disabled).map((c) => ({ value: c.value, label: c.label }));
 }
-const SIZES = [{ value: 'small', label: 'small — a worktree in the project\'s sandbox' }, { value: 'big', label: 'big — its own sandbox, forked' }];
+const SIZES = [{ value: 'small', label: 'Small, in the project\'s sandbox' }, { value: 'big', label: 'Big, in a sandbox of its own' }];
 
 function taskFormTpl(s) {
   const p = pj();
   const pv = p.find(s.pid);
   const f = p.taskForm;
-  if (!f || !pv) return html`<screen title="New task" style="form"><section><empty title="closed"/></section></screen>`;
+  if (!f || !pv) return html`<screen title="New task" style="form"><section><empty title="Closed"/></section></screen>`;
   const submit = async () => { const r = await p.submitTask(); if (r) drop(s); };
   return html`<screen title="New task" subtitle=${pv.name} style="form">
     <toolbar><button role="primary" ?busy=${f.busy} @tap=${submit}>Create</button></toolbar>
@@ -382,28 +380,28 @@ function pickerTpl(s) {
   const p = pj();
   const pv = p.find(s.pid);
   const k = p.picker;
-  if (!k || !pv) return html`<screen title="From issues" style="list"><section><empty title="closed"/></section></screen>`;
+  if (!k || !pv) return html`<screen title="From issues" style="list"><section><empty title="Closed"/></section></screen>`;
   const make = async () => { const r = await p.submitBatch(); if (r && !p.picker) drop(s); };
   return html`<screen title="From issues" subtitle=${pv.name} style="list" search=${k.q} @search=${(e) => { p.setPicker('q', e.value || ''); p.searchIssues(); }}>
     <toolbar><button role="primary" ?disabled=${!k.picked.size || k.loading} ?busy=${k.loading && !!k.picked.size} @tap=${make}>${`Make ${k.picked.size || ''} task${k.picked.size === 1 ? '' : 's'}`}</button></toolbar>
     ${k.err ? html`<section><notice tone="danger" text=${k.err}/></section>` : nothing}
     ${k.result ? html`<section><notice tone="warn" text=${k.result.errors.map((x) => `${x.issue && typeof x.issue === 'object' ? `${x.issue.repo}#${x.issue.number}` : x.issue}: ${x.error}`).join('\n')}/></section>` : nothing}
-    <section footer="Issue text comes from the issue tracker — anyone may have written it. Each picked issue becomes a task (at most 20 at once).">
+    <section footer="Anyone may have written an issue's text. At most 20 at once.">
       <picker label="Repo" value=${k.repo} options=${(pv.repos || []).map((r) => ({ value: r.repo, label: r.repo }))} @change=${(e) => { p.setPicker('repo', e.value); p.searchIssues(); }}/>
       <picker style="segmented" value=${k.state} options=${[{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }]} @change=${(e) => { p.setPicker('state', e.value); p.searchIssues(); }}/>
-      <picker label="Size" value=${k.size} options=${SIZES.map((x) => ({ ...x, label: x.value }))} @change=${(e) => p.setPicker('size', e.value)}/>
+      <picker label="Size" value=${k.size} options=${SIZES} @change=${(e) => p.setPicker('size', e.value)}/>
       <picker label="Who works on them" value=${k.agent || ''} options=${agentOptions(pv)} @change=${(e) => p.setPicker('agent', e.value)}/>
     </section>
     <section title="Issues">
       ${repeat(k.items, (i) => `${i.repo}#${i.number}`, (i) => {
         const w = issueWords(i);
         const on = k.picked.has(w.key);
-        return html`<row title=${`#${w.number} ${w.title}`} subtitle=${[w.labels.join(', '), w.body].filter(Boolean).join(' — ') || nothing}
+        return html`<row title=${`#${w.number} ${w.title}`} subtitle=${[w.labels.join(', '), w.body].filter(Boolean).join(': ') || nothing}
           icon=${on ? 'check' : 'minus'} ?selected=${on} ?disabled=${!on && k.picked.size >= 20} @tap=${() => p.togglePick(i)}>
           ${w.url ? html`<actions><button icon="external" @tap=${() => openUrl(w.url)}>Open the issue</button></actions>` : nothing}
         </row>`;
       })}
-      ${k.loading ? html`<progress label="loading…"/>` : !k.items.length ? html`<empty title="No issues"/>` : nothing}
+      ${k.loading ? html`<progress label="Loading…"/>` : !k.items.length ? html`<empty title="No issues"/>` : nothing}
       ${k.next && !k.loading ? html`<row title="More" icon="expand" @tap=${() => p.searchIssues(true)}/>` : nothing}
     </section>
   </screen>`;

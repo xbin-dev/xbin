@@ -14,7 +14,8 @@ import Foundation
 public enum AgentScreensWords {
     public static let title = "Screens"
     public static let label = "Let my agent see and arrange my screens"
-    public static let line = "New screens and arrangements are plan lines you approve. Off, it sees only shared screens."
+    /// On demand, beside its name.
+    public static let tip = "New screens and arrangements are plan lines you approve. Off, it sees only shared screens."
 
     /// Whether the switch is on: absent (never set) and true are on.
     public static func on(_ prefs: JSONValue?) -> Bool {

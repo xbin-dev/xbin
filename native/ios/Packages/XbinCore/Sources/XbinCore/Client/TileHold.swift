@@ -125,7 +125,7 @@ public enum TileHoldWords {
     /// The admin's setting (`agentTurnHold`, the web's harness-admin.js row).
     public enum Setting {
         public static let name = "Builds while an agent works"
-        public static let about = "Hold: while a coding agent works on a tile, its saves and people's wait for the end of its turn, and the tile then reloads and rebuilds once; the tile window offers Reload now. Off: every save reloads and rebuilds at once."
+        public static let about = "A tile then reloads and rebuilds once, when its coding agent's turn ends. Its window offers Reload now."
         public static let toggle = "Hold until the turn ends"
         /// The section it sits in, in the app's Settings → Coding agents (admins only).
         public static let section = "This workspace"

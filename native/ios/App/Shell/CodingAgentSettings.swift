@@ -1,6 +1,7 @@
 import SwiftUI
 import XbinCore
 import XbinRenderer
+import XbinRendererModel
 
 // Settings → Coding agents and Sign-ins (D340, the app's half of the web's
 // "You → Coding agents" and "You → Sign-ins"): per coding agent the
@@ -87,16 +88,11 @@ struct CodingAgentsView: View {
                                        open: { router.open(.agent(r.id)) })
                 }
             } header: {
-                CodingAgentsColumns()
+                CodingAgentsColumns(workspace: model.workspace)
             } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    // none picked: xbind's default, said as xbin's (D342); nothing can start: none
-                    let footer = CodingAgents.defaultFooter(rows, prefs: model.prefs, prefsKnown: model.prefsKnown)
-                    if !footer.isEmpty {
-                        Text(verbatim: footer).accessibilityIdentifier("coding-agents-no-default")
-                    }
-                    Text(verbatim: CodingAgents.Words.shownFooter)
-                }
+                // none picked: xbind's default, said as xbin's (D342); nothing can start: none
+                let footer = CodingAgents.defaultFooter(rows, prefs: model.prefs, prefsKnown: model.prefsKnown)
+                if !footer.isEmpty { Text(verbatim: footer).accessibilityIdentifier("coding-agents-no-default") }
             }
             // this device's choice for the rows' account words (D360)
             if usage.served, !rows.isEmpty { ShowEmailSection(usage: usage) }
@@ -133,15 +129,17 @@ struct CodingAgentsView: View {
 /// The table's column heads over the rows: each column an element, aligned
 /// with the rows' controls.
 private struct CodingAgentsColumns: View {
+    let workspace: WorkspaceModel
+
     var body: some View {
+        // (each row says its columns: VoiceOver reads the controls' own labels, and here the tip alone)
         HStack(spacing: 10) {
-            Text(verbatim: CodingAgents.Words.defaultMark).frame(width: CodingAgentRowView.defaultWidth, alignment: .leading)
-            Text(verbatim: "Coding agent").frame(maxWidth: .infinity, alignment: .leading)
-            Text(verbatim: CodingAgents.Words.shown)
+            Text(verbatim: CodingAgents.Words.defaultMark).frame(width: CodingAgentRowView.defaultWidth, alignment: .leading).accessibilityHidden(true)
+            Text(verbatim: "Coding agent").frame(maxWidth: .infinity, alignment: .leading).accessibilityHidden(true)
+            TipLabel(name: CodingAgents.Words.shown, tip: CodingAgents.Words.shownTip)
         }
         .font(.caption)
         .textCase(nil)
-        .accessibilityHidden(true) // (each row says it: VoiceOver reads the controls' own labels)
     }
 }
 
@@ -328,6 +326,11 @@ struct CodingAgentDetailView: View {
         .concreteBackground()
         .navigationTitle(Text(verbatim: model.row(id)?.agent.name ?? id))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                XbinTipButton(XbinTip(text: SignInWords.lead, doc: "/docs/agent-signins.md"), label: CodingAgents.Words.signinsTitle, openDocs: Docs.opener(model.workspace))
+            }
+        }
         .refreshable { await model.load() }
         .task { if !model.loaded { await model.load() } }
         .modifier(UsageFollow(usage: model.workspace.usage))
@@ -346,11 +349,10 @@ struct CodingAgentDetailView: View {
             if r.signIn.kind != .unknown {
                 LabeledContent("Signs in with") { CodingAgentSignInLabel(state: r.signIn) }
             }
-            Toggle(isOn: Binding(get: { !r.hidden }, set: { on in Task { await model.setHidden(r.id, !on) } })) {
-                Text(verbatim: CodingAgents.Words.shown)
-            }
-            .disabled(model.busy == r.id)
-            .accessibilityIdentifier("agent-detail-shown")
+            TipToggle(name: CodingAgents.Words.shown, tip: CodingAgents.Words.shownTip,
+                      isOn: Binding(get: { !r.hidden }, set: { on in Task { await model.setHidden(r.id, !on) } }))
+                .disabled(model.busy == r.id)
+                .accessibilityIdentifier("agent-detail-shown")
             if r.isDefault {
                 Label { Text(verbatim: CodingAgents.Words.defaultMark) } icon: { Image(systemName: "smallcircle.filled.circle").foregroundStyle(XbinColor.accent) }
                     .accessibilityIdentifier("agent-detail-is-default")
@@ -363,8 +365,6 @@ struct CodingAgentDetailView: View {
                 Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger)
                     .accessibilityIdentifier("agent-detail-problem")
             }
-        } footer: {
-            Text(verbatim: CodingAgents.Words.shownFooter)
         }
     }
 
@@ -418,12 +418,8 @@ struct CodingAgentDetailView: View {
                 .accessibilityIdentifier("agent-detail-credentials")
             }
         } header: {
-            Text(verbatim: CodingAgents.Words.startsTitle)
-        } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(verbatim: CodingAgents.Words.startsFooter)
-                if a.modes.contains(where: \.explicit) { Text(verbatim: CodingAgents.Words.bypassFooter) }
-            }
+            TipLabel(name: CodingAgents.Words.startsTitle,
+                     tip: CodingAgents.Words.startsTip + (a.modes.contains(where: \.explicit) ? " " + CodingAgents.Words.bypassTip : ""))
         }
     }
 
@@ -460,17 +456,14 @@ struct SignInsView: View {
 
     var body: some View {
         Form {
-            Section {
-                Text(verbatim: SignInWords.lead).font(.footnote).foregroundStyle(XbinColor.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
             if let l = model.signins {
                 banners(l)
                 ForEach(l.harnesses.filter { harness == nil || $0.id == harness }) { h in
                     SignInsSection(model: model, harness: h, canChange: l.whyNot.isEmpty) { adding = $0 }
                 }
                 Section {
-                    Text(verbatim: SignInWords.trustOnWeb).font(.footnote).foregroundStyle(XbinColor.muted)
+                    TipLabel(name: SignInWords.trustOnWeb, tip: SignInWords.trustTip, doc: "/docs/agent-signins.md", workspace: model.workspace)
+                        .font(.footnote).foregroundStyle(XbinColor.muted)
                 }
             } else if model.loaded {
                 Section {
@@ -484,6 +477,11 @@ struct SignInsView: View {
         .concreteBackground()
         .navigationTitle(Text(verbatim: harness.flatMap { model.signins?.harness($0)?.name } ?? CodingAgents.Words.signinsTitle))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                XbinTipButton(XbinTip(text: SignInWords.lead, doc: "/docs/agent-signins.md"), label: CodingAgents.Words.signinsTitle, openDocs: Docs.opener(model.workspace))
+            }
+        }
         .refreshable { await model.load() }
         .task { if !model.loaded { await model.load() } }
         .modifier(UsageFollow(usage: model.workspace.usage))

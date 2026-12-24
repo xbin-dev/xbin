@@ -108,7 +108,7 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         XCTAssertFalse(warning.exists)
         XCTAssertTrue(e.until(10) { allow.label == "Start signed out" }, allow.label)
         let out = e.element("approval-signed-out")
-        XCTAssertTrue(out.exists && out.label.hasPrefix("Without your sign-in Gemini CLI would start signed out"), out.label)
+        XCTAssertTrue(out.exists && out.label.hasPrefix("Without your sign-in Gemini CLI starts signed out: its brief waits"), out.label)
         e.shot("signin-03-sheet-trust-on-web")
         // back to Claude Code, and Start: decided (the demo refuses a Start that doesn't name the sign-in shown)
         scrollUp(e, e.fuPick("harness"))
