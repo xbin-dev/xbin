@@ -40,12 +40,9 @@ export const W = Object.freeze({
   skipSent: '(Skipped the question: look around first, and ask again only if you still need to.)',
   somethingElse: 'Something else',
   somethingElseHint: 'Say what you mean…',
-  goAhead: 'Go ahead',
-  changePlan: 'Change the plan',
   review: 'Review…',
   // the conversation's marker for what waits (D250): it opens the one item in xbin's chrome — never an Allow of its own
   marker: 'Waiting for your approval',
-  markerOpen: 'open it',
   // …a quiet line and one button, at the end of the turn that filed it (D302): xbin shows it where the input is (or,
   // in an older chrome, in its sheet) — the words point nowhere
   markerShow: 'Show it',
@@ -63,8 +60,6 @@ export const W = Object.freeze({
   // a notification named a conversation that isn't in the list (xbin:agent-conversation, D347)
   conversationGone: 'That conversation is gone: deleted, or not yours.',
   whatCanItDo: 'What can it do?',
-  diagnose: 'Diagnose context', // the context debugger on this conversation (D355): the chrome opens it
-  diagnoseShort: 'Diagnose',
   // the app's native view (native/ws.js; D233)
   itCan: 'It can',
   itCant: 'It can’t',
@@ -94,7 +89,6 @@ export const W = Object.freeze({
   readyToStart: 'Ready to start',
   askAgain: 'Ask again',
   updates: 'Updates from xbin and your tile agents',
-  needsYou: 'Needs you',
   // the agent's switch, where xbind says it can't act (GET /ws/empty → off) and no other banner says so: a
   // notice's title above the backend's sentence (which switch, who changes it, where); offWhy when it gave none
   offTitle: Object.freeze({ 'no-agent': 'No workspace agent for you yet', held: 'Your agent is held on this xbin', 'no-sandbox': 'Your agent can’t act on this xbin' }),
