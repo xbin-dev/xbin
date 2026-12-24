@@ -325,6 +325,14 @@ public struct ToolbarGroups {
         status = items.filter { $0.type == "picker" || $0.type == "badge" }
         actions = items.filter { $0.type != "picker" && $0.type != "badge" }
     }
+
+    /// Whether the screen a split's column `node` starts on has a ⋯ of its
+    /// own: the host's items then go into that one (XbinHostMenu).
+    @MainActor
+    public static func hasMenu(column node: XbinNode) -> Bool {
+        guard let screen = node.type == "nav" ? node.children.first : node, screen.type == "screen" else { return false }
+        return ToolbarGroups(ScreenLayout(screen).toolbar).actions.contains { $0.type == "menu" }
+    }
 }
 
 /// `tabs` state: the tabs in order and the selected key (the shown

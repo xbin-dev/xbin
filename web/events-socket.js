@@ -1,6 +1,8 @@
 /**
  * events-socket.js — shared /ws/events connection for the main document
- * (bx-frame and friends). One socket per page, auto-reconnecting.
+ * (bx-frame and friends). One socket per page, auto-reconnecting. An agent's
+ * pictures come over it by reference (`images=ref`, D416): it carries every
+ * session's events, whichever of them the page shows.
  *
  * Also keeps the registry of mounted <bx-frame> elements used for
  * longest-prefix reload targeting: a change inside apps/calendar/widgets/x
@@ -16,7 +18,7 @@ let opened = false;
 function connect() {
   if (ws) return;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-  ws = new WebSocket(`${proto}//${location.host}/ws/events`);
+  ws = new WebSocket(`${proto}//${location.host}/ws/events?images=ref`);
   ws.onmessage = (m) => {
     let e; try { e = JSON.parse(m.data); } catch { return; }
     for (const h of handlers) { try { h(e); } catch (err) { console.error('bx event handler', err); } }

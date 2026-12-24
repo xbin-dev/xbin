@@ -34,6 +34,23 @@ import XbinCore
         #expect(sent.events.map(\.type) == ["close", "columns"])
     }
 
+    /// The host's own items go into one ⋯ of a split's two: the list's,
+    /// where it has one.
+    @Test func aColumnWithAMenuTakesTheHostsItems() throws {
+        let menu = #"{"k":"m","t":"menu","p":{"icon":"more"},"c":[]}"#
+        let (_, m, _) = mounted(try Node(parsing: #"""
+        {"k":"r","t":"split","p":{"detail":true},"c":[
+          {"k":"a","t":"screen","p":{"title":"List"},"c":[{"k":"a.0","t":"toolbar","c":[\#(menu)]}]},
+          {"k":"b","t":"nav","c":[{"k":"b.0","t":"screen","p":{"title":"One"},"c":[{"k":"b.1","t":"toolbar","c":[{"k":"x","t":"button","p":{"label":"Share"},"c":[]}]}]}]}]}
+        """#))
+        let split = try #require(m.root)
+        #expect(ToolbarGroups.hasMenu(column: split.children[0]))
+        #expect(!ToolbarGroups.hasMenu(column: split.children[1]))
+        // (a menu in a bottom toolbar takes no host's items)
+        let (old, _) = try model("old-app")
+        #expect(!ToolbarGroups.hasMenu(column: try #require(old.root).children[0]))
+    }
+
     /// A value the person set lives on in the store: a second model of the
     /// same runtime (another screen) starts from it.
     @Test func aReportedValueReachesTheNextModel() throws {

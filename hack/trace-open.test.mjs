@@ -125,7 +125,8 @@ test('xbind serves this session no trace (501, or no trace routes at all): the e
     const paged = async (u, o) => {
       if (u.startsWith('/api/xbin/term/sessions/s1/events?since=')) {
         log.push(['GET', u]);
-        const since = +u.split('=')[1];
+        assert.match(u, /&images=ref$/, 'a log\'s pictures by reference: the debugger reads none');
+        const since = +/since=(\d+)/.exec(u)[1];
         const got = page++ === 0 ? events.slice(0, 2) : since === 2 ? events.slice(2) : [];
         return { ok: true, status: 200, json: async () => ({ events: got, next: since + got.length }) };
       }
@@ -193,7 +194,7 @@ test('the event-log path end to end: the real reducer, a live session\'s row and
   // a live session: no trace routes (a plain 404), its log in one page, its row says which agent it is
   const live = async (u) => {
     if (u.endsWith('/trace/head')) return answer(null, 404);
-    if (u.includes('/term/sessions/s1/events')) return answer(u.endsWith('since=0') ? { events, next: events.length } : { events: [], next: events.length });
+    if (u.includes('/term/sessions/s1/events')) return answer(/since=0&/.test(u) ? { events, next: events.length } : { events: [], next: events.length });
     if (u === '/api/xbin/term/sessions/s1') return answer({ id: 's1', provider: 'codex', name: 'Fix the build', cwd: 'apps/x' });
     return answer(null, 404);
   };
@@ -211,7 +212,7 @@ test('the event-log path end to end: the real reducer, a live session\'s row and
   // a past session: its history entry carries the facts
   const past = async (u) => {
     if (u.endsWith('/trace/head')) return answer({ error: 'x', code: 'unsupported' }, 501);
-    if (u === '/api/xbin/agent/history/h1/events') return answer({ meta: { id: 'h1', provider: 'claude', name: 'Yesterday', cwd: 'apps/y', created: '2026-12-15T10:00:00Z', ended: '2026-12-15T11:00:00Z' }, events });
+    if (u === '/api/xbin/agent/history/h1/events?images=ref') return answer({ meta: { id: 'h1', provider: 'claude', name: 'Yesterday', cwd: 'apps/y', created: '2026-12-15T10:00:00Z', ended: '2026-12-15T11:00:00Z' }, events });
     return answer(null, 404);
   };
   const old = await sessionSource({ kind: 'history', id: 'h1' }, past, real);

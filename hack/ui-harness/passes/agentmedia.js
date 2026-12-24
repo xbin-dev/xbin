@@ -15,7 +15,9 @@
 //          is never markdown.
 //   phone  430 px by touch: the gallery and the large view fit.
 //   big    thirty screenshots of 2 MB: what is decoded, how long the page
-//          is blocked, what the ring and the kept log hold, Load older.
+//          is blocked, what it holds of them (references), what the ring and
+//          the kept log hold, Load older. (What it costs on a slow link, and
+//          that nothing moves: agentSlowLink.)
 // Screenshots: OUT/agentmedia/.
 const fs = require('fs');
 const path = require('path');
@@ -107,7 +109,7 @@ async function desk(browser, check, dir) {
     await keep('lines');
 
     // ---- the log: said once ----
-    const evs = (await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events`)).json()).events;
+    const evs = (await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events`)).json()).events; // (as it is kept: without images=ref)
     const up = evs.find((e) => e.type === 'tool.update' && e.data.id === 'm-claude').data;
     const again = up.rawOutput?.[0]?.source;
     check(up.content[0].content.data.length > 1000 && again?.data === '(the bytes in content)' && again.media_type === 'image/png', `the picture is in the log once; the rest of rawOutput stays (${JSON.stringify(up.rawOutput).slice(0, 120)})`);
@@ -150,7 +152,8 @@ async function desk(browser, check, dir) {
     // ---- the large view from the card ----
     await shot.click();
     await h.big.waitFor();
-    await until(() => painted(h.big.locator('.stage img')), 'the large picture');
+    const itself = () => until(() => h.big.locator('.stage img[data-whole="true"]').count(), 'the picture itself, in the place of its copy');
+    await itself();
     const nw = await h.big.locator('.stage img').evaluate((i) => [i.naturalWidth, i.naturalHeight, Math.round(i.getBoundingClientRect().width), i.src.slice(0, 22)]);
     check(nw[0] === 1600 && nw[1] === 900 && nw[3] === 'data:image/png;base64,', `the picture itself, whole, as a data: URL (${nw})`);
     const place = () => h.big.locator('[data-place]').innerText();
@@ -163,8 +166,9 @@ async function desk(browser, check, dir) {
     await page.keyboard.press('ArrowRight');
     check(await title() === 'shots/board-before.png', '→ is older');
     await h.big.locator('[data-actual]').click();
+    await itself();
     const aw = await h.big.locator('.stage img').evaluate((i) => Math.round(i.getBoundingClientRect().width));
-    check(Math.abs(aw - 1602) <= 2, `actual size: a pixel a pixel (${aw})`);
+    check(Math.abs(aw - 1600) <= 1, `actual size: a pixel a pixel (${aw})`);
     await page.keyboard.press('Escape');
     await h.big.waitFor({ state: 'detached' });
 
@@ -349,6 +353,7 @@ async function big(browser, check, dir) {
     // what must not be is a picture missing with nothing said)
     const gap = await h.ag((g) => g.blocks.some((b) => b.kind === 'gap'));
     check(live.n === N || (gap && live.n < N), `the page that watched it live has all ${N}, but for what a gap in its transcript says it missed (${live.n}${gap ? ', a gap' : ''})`);
+    check(live.heap < 200, `…and holds references: ${live.heap} MB of heap, not ${N} × 2.8 MB`);
     check(live.drawn < 4e6, `the transcript's thumbnails hold ${Math.round(live.drawn / 1024)} KB of pixels (${live.pics} drawn, ${live.decodes} decodes)`);
     // what the ring and the kept log still hold
     const tail = await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events?limit=200`)).body();
@@ -370,7 +375,8 @@ async function big(browser, check, dir) {
     const long = await page.evaluate(() => window.__long.splice(0));
     // what the kept log holds of them, read as a client pages it: with Load older, the gallery has every one
     const press = () => h.gal.evaluate((d) => { const b = d.querySelector('[data-older]:not([disabled])'); b?.click(); return !!b; });
-    const readAll = async () => { let k = 0; while (k < 40 && await press()) { k++; await until(async () => !(await h.gal.locator('[data-older][disabled]').count()), 'older read', 30000); } return k; };
+    const still = () => until(async () => !(await h.gal.locator('[data-older][disabled]').count()), 'older read', 30000); // (it reads some by itself as it opens)
+    const readAll = async () => { let k = 0; await still(); while (k < 40 && await press()) { k++; await still(); } return k; };
     const kept = new Set();
     for (let before = 0, k = 0; k < 40; k++) {
       const q = JSON.parse(await (await ctx.request.get(`${API}/term/sessions/${enc(sid)}/events?limit=200${before ? `&before=${before}` : ''}`)).body());
@@ -380,17 +386,24 @@ async function big(browser, check, dir) {
     }
     await readAll();
     const has = new Set(await h.gal.locator('.it .nm').allInnerTexts());
-    // (more than those only while the transcript holds them: past 64 MB the gallery's shelf lets the oldest go)
     const lost = [...kept].filter((x) => !has.has(x));
     check(kept.size >= 20 && !lost.length, `every picture the kept log holds is in the gallery, a gap's too (${kept.size} kept, ${has.size} shown${lost.length ? `, without ${lost}` : ''})`);
     await h.gal.locator('.it').last().scrollIntoViewIfNeeded();
-    // an image whose event the ring dropped is still the page's: the oldest, large
-    await h.gal.locator('.it .pic').last().click();
-    await h.big.waitFor();
-    await until(() => painted(h.big.locator('.stage img')), 'the oldest, large', 20000);
-    const oldest = (await h.gal.locator('.it .nm').allInnerTexts()).at(-1);
-    check((await h.big.locator('.ti').innerText()) === oldest, `the oldest (${oldest}) opens large though the ring let it go`);
-    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    // an image whose event the ring dropped is read from the kept log: the oldest it has, large; one that log let go too
+    // (over 64 MiB) keeps the copy the page has, and says so
+    const large = async (name) => { await h.gal.locator(`.it:has(.nm:text-is("${name}")) .pic`).click(); await h.big.waitFor(); };
+    const shown = await h.gal.locator('.it .nm').allInnerTexts(), oldest = shown.filter((x) => kept.has(x)).at(-1);
+    await large(oldest);
+    await until(() => h.big.locator('.stage img[data-whole="true"]').count(), 'the oldest that is kept, large', 20000);
+    check((await h.big.locator('.ti').innerText()) === oldest, `the oldest kept (${oldest}) opens large though the ring let it go`);
+    await page.keyboard.press('Escape');
+    if (!kept.has(shown.at(-1))) {
+      await large(shown.at(-1));
+      await until(() => h.big.locator('[data-bad]').count(), 'a picture that is gone says so', 20000);
+      check(/no longer kept/.test(await h.big.locator('[data-bad]').innerText()) && await painted(h.big.locator('.stage img')), `one that is no longer kept (${shown.at(-1)}) says so, under the copy the page has`);
+      await page.keyboard.press('Escape');
+    }
+    await page.keyboard.press('Escape');
 
     // a page opened later: the tail, then Load older (its live events can be held back: the burst below)
     let away = false;

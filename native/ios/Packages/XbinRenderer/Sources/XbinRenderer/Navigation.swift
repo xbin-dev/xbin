@@ -184,6 +184,7 @@ private struct ColumnsSplit: View {
     let flags: XbinNavFlags
     @Environment(\.xbin) private var cx
     @Environment(\.scenePhase) private var phase
+    @Environment(\.xbinHostMenu) private var hostMenu
     /// A halves split's leading column (rev 3, ``SplitView``): half, and
     /// how far the bar drags (D213); nil: a list column.
     var halves: SplitLayout.ColumnWidths? = nil
@@ -270,10 +271,18 @@ private struct ColumnsSplit: View {
     @ViewBuilder private var detail: some View {
         if let w = halvesDetail {
             detailContent
+                .environment(\.xbinHostMenu, detailHostMenu)
                 .navigationSplitViewColumnWidth(min: CGFloat(w.min), ideal: CGFloat(w.ideal), max: CGFloat(w.max))
         } else {
-            detailContent
+            detailContent.environment(\.xbinHostMenu, detailHostMenu)
         }
+    }
+
+    /// The host's items go into one ⋯: the list's, while it shows and has
+    /// one; else the detail's (both said Reload and the rest, 2026-12-24).
+    private var detailHostMenu: XbinHostMenu? {
+        let hidden = node.binds("columns") && SplitState(node).columns == .detail
+        return !hidden && ToolbarGroups.hasMenu(column: primary) ? nil : hostMenu
     }
 
     /// The detail. A `nav` there, in the app's own stack
@@ -599,6 +608,7 @@ private struct DuoSplit: View {
     let primary: XbinNode
     let secondary: XbinNode
     let flags: XbinNavFlags
+    @Environment(\.xbinHostMenu) private var hostMenu
 
     var body: some View {
         let side = CGFloat(SplitLayout.halvesSideMin)
@@ -609,6 +619,7 @@ private struct DuoSplit: View {
         } secondary: {
             NavigationStack { NodeView(node: secondary) }
                 .environment(\.xbinNav, flags)
+                .environment(\.xbinHostMenu, ToolbarGroups.hasMenu(column: primary) ? nil : hostMenu) // (in one ⋯ of the two)
                 .splitArrangementLayoutSize(minWidth: side)
         }
     }

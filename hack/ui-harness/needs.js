@@ -235,6 +235,7 @@ const PASSES = {
   agentNotify: { on: ['plain'] }, // D347: notify_user through the real stack and xbind's inbox (the scripted model on llm-gw)
   traceTile: { on: ['plain', 'light'] },
   agentMedia: { parts: { plain: ['desk', 'phone', 'big'] } }, // D398, D399: the images an agent read, in each adapter's shape; [big] thirty screenshots of 2 MB
+  agentSlowLink: { parts: { plain: ['phone', 'desk'] } }, // D416, D417: a day's conversation on a phone's link, in bytes, requests and pixels moved
   agentKept: { on: ['smallring'], parts: { smallring: ['desk', 'phone'] } }, // the Agent tab back to the first message from the kept log (a ring of 80 events)
   traceAgtt: { on: ['plain', 'light'] },
   traceAnalyse: { on: ['plain', 'light'] }, // D356: the analyst on the seeded apps/agent (fakeopenai), the real kit in its debug page

@@ -467,7 +467,8 @@ struct PushedChrome: ViewModifier {
 /// screen's own button and the workspace agent's, left a phone's bar no
 /// room and it dropped the screen's title (the agent template's list,
 /// 2026-12-01). Only the screen at the root of the host's stack — not one
-/// pushed over it, not one in a sheet — and only its first toolbar menu.
+/// pushed over it, not one in a sheet — and only its first toolbar menu;
+/// of a split's two columns the list's, while it shows and has a ⋯.
 /// Set it on the ``XbinTreeView``; a host that keeps its ⋯ sets none.
 public struct XbinHostMenu: @unchecked Sendable {
     public struct Item: Identifiable {

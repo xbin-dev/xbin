@@ -844,9 +844,15 @@ Horizontal scroll on a tile is a bug — avoid it at all cost.
   go to the call). An agent that reports a file's path and no picture (Codex,
   xbin Agent) gets those words instead, and "Open the file as it is now" when
   the file lies in the tile. **Recent media**, beside Diagnose once there is
-  one (without a number while only a sub-agent's own session may have some), is the gallery of them, newest first, with its sub-agents' (All, This
-  agent, Sub-agents) and Load older for events the page has not read. A long transcript
-  shows its recent part; scrolling up loads earlier entries in place (D124).
+  one (without a number while only events not read yet, or a sub-agent's own
+  session, may have some), is the gallery of them, newest first, with its
+  sub-agents' (All, This agent, Sub-agents); it fills its first view from the
+  log, and Load older reads on. Everywhere but large a picture is a small
+  copy, asked for when it is near the view (D417): the picture itself is read
+  when it is opened large, over its copy, enlarged. A long transcript opens
+  with a screen or two of its end, so it is there at once on a slow link too;
+  scrolling up loads earlier entries in place (D124), and nothing moves as
+  they or the pictures come.
   **Slash commands** (D316): typing `/` lists xbin's own commands beside
   the ones the coding agent advertises, xbin's with an "xbin" chip —
   `/compact`, `/clear` (also `/new`), `/stop`, `/model`, `/mode`, `/effort`,

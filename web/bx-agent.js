@@ -6,8 +6,10 @@
  * through the agent API and renders its typed event log.
  *
  * Source of truth is the session's event log: on mount the element reads its
- * tail page (`GET …/events?limit=`; the whole log from an xbind that does not
- * page), then applies live `session` events for its topic. Because the events
+ * tail page (`GET …/events?limit=&bytes=`, small, its pictures by reference;
+ * the whole log from an xbind that does not page) before anything else it
+ * asks for, a hidden tab after the one in view (agent-first.js), then applies
+ * live `session` events for its topic. Because the events
  * hub drops a slow subscriber and reconnects silently, the element never
  * trusts the live stream alone — it re-fetches `?since=<last>` whenever a
  * live seq skips, when the tab becomes visible, and every 2 s while a turn
@@ -45,7 +47,7 @@ import '/vendor/bx-icons.js';
 import '/vendor/bx-md.js'; // the markdown highlighter up front: the kit's renderer colours code from its first paint here
 import { diffHTML, langFor } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
-import { Transcript, PAGE_LIMIT } from '/vendor/agent-pages.js';
+import { Transcript, PAGE_LIMIT, REFS } from '/vendor/agent-pages.js'; import { readFirst, shownNow, leaveFirst, catalog, savable } from '/vendor/agent-first.js';
 import { blockOf, llmHint, llmLabel, messageText, waitingGroup } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
 import { rowsView, activityView } from '/vendor/chat/views.js'; import { contextView } from '/vendor/agent-context.js';
@@ -71,7 +73,7 @@ import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled jo
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
 import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
 import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'; // the context debugger (D355): the status row's Diagnose, the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
-import { topRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
+import { topRows, readingRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
 import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
 import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
 
@@ -166,23 +168,23 @@ export class BxAgent extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    if (this.history) this._loadHistory(); else if (this.session) this._open(); // the conversation before all else: what follows waits for a place on a slow link
     this._off = onEvent((e) => this._live(e));
     this._offPrefs = onPrefsChanged(() => this.requestUpdate()); // the person changed what they are offered (D340)
     this._notices.connect(); // the lines the person hid (agent-notices.js)
     document.addEventListener('visibilitychange', this._onVisible);
     // a hidden tab folds but does not render (shouldUpdate); shown, it catches up
-    this._hostRO = new ResizeObserver(() => { if (this._stale && !this._hidden()) this.requestUpdate(); });
+    this._hostRO = new ResizeObserver(() => { if (this._hidden()) return; shownNow(this); if (this._stale) this.requestUpdate(); });
     this._hostRO.observe(this);
     // the transcript on screen: the session's notifications are read (D347; xbind can't know what a tab shows) —
     // xbind's rows about it, the tile's own that it sent through the door (notify_user: the tile's, grouped by the
     // session), and a scheduled run's that link here
     this._offSeen = seenWhile(this, () => { const id = this.session || this.history; return id ? [{ source: 'xbin', group: `agent/${id}` },
       ...(this.component ? [{ source: this.component, group: `agent/${id}` }] : []), { link: `agent/${id}` }] : null; });
-    if (this.history) { this._loadHistory(); return; }
+    if (this.history) return;
     this._syncDraft(); // what was typed here and not sent comes back (agent-draft.js)
     this._providersP = this._loadProviders(); // for the sign-in (D178) and mode names, every path
-    if (this.session) { this._open(); return; }
-    this._maybeEager();
+    if (!this.session) this._maybeEager();
   }
 
   disconnectedCallback() {
@@ -191,7 +193,7 @@ export class BxAgent extends LitElement {
     this._off?.(); this._offPrefs?.(); this._offSeen?.(); this._notices.disconnect();
     document.removeEventListener('visibilitychange', this._onVisible);
     clearInterval(this._poll); this._poll = null;
-    this._win.detach();
+    this._win.detach(); leaveFirst(this);
     this._hostRO?.disconnect(); this._hostRO = null;
   }
 
@@ -304,9 +306,8 @@ export class BxAgent extends LitElement {
     try {
       const fresh = !this.session && !this.resume;
       // &all=1: the harnesses this tile's rules keep out come along, each with why (`unavailable`) — the chooser says it
-      const r = await fetch('/api/xbin/agent/providers' + (fresh && this.component ? `?cwd=${encodeURIComponent(this.component)}&all=1` : ''));
-      if (!r.ok) return;
-      const rows = await r.json();
+      const rows = await catalog('/api/xbin/agent/providers' + (fresh && this.component ? `?cwd=${encodeURIComponent(this.component)}&all=1` : ''));
+      if (!rows) return;
       const ps = rows.filter((p) => !p.unavailable);
       this._notOffered = rows.filter((p) => p.unavailable);
       this._providers = ps;
@@ -354,7 +355,7 @@ export class BxAgent extends LitElement {
   // Resume where the agent can reopen it, else a fresh start on this tile.
   async _loadHistory() {
     try {
-      await this._tx.openTail();
+      await readFirst(this, this._hidden(), () => this._tx.openTail());
       this._historyMeta = this._tx.meta;
       this.requestUpdate();
     } catch (e) { this._error = e.status === 404 ? 'this past session is gone' : e.status ? `could not load it (${e.status})` : String(e.message || e); }
@@ -364,11 +365,11 @@ export class BxAgent extends LitElement {
   _doResume() { if (this._historyMeta) this.dispatchEvent(new CustomEvent('bx-resume', { detail: this._historyMeta, bubbles: true })); }
   _doNewHere() { if (this._historyMeta) this.dispatchEvent(new CustomEvent('bx-new-agent', { detail: { provider: this._historyMeta.provider }, bubbles: true })); }
 
-  // the events route of this session (or past session), with a query
+  // the events route of this session (or past session), with a query; pictures by reference, always
   async _get(q) {
     this._fetches.push(q);
-    const r = await fetch(this.history ? `/api/xbin/agent/history/${encodeURIComponent(this.history)}/events?${q}`
-      : `/api/xbin/term/sessions/${encodeURIComponent(this.session)}/events?${q}`);
+    const r = await fetch(this.history ? `/api/xbin/agent/history/${encodeURIComponent(this.history)}/events?${q}&${REFS}`
+      : `/api/xbin/term/sessions/${encodeURIComponent(this.session)}/events?${q}&${REFS}`);
     if (!r.ok) throw Object.assign(new Error(`${r.status}`), { status: r.status });
     return r.json();
   }
@@ -377,7 +378,7 @@ export class BxAgent extends LitElement {
   // latest"); then catch up with whatever the live stream said meanwhile
   _open() {
     if (!this.session) return null;
-    return (this._opening ||= this._openTail().finally(() => { this._opening = null; }));
+    return (this._opening ||= readFirst(this, this._hidden(), () => this._openTail()).finally(() => { this._opening = null; }));
   }
 
   async _openTail() {
@@ -388,7 +389,10 @@ export class BxAgent extends LitElement {
       this.requestUpdate();
       this._maybePoll();
       this._refetch();
-    } catch (e) { if (e.status === 404) this._gone(); /* else transient: the live stream or the next poll recovers */ }
+    } catch (e) {
+      if (e.status === 404) this._gone(); // else transient: the live stream or the next poll recovers — but a first page has neither yet
+      else if (!this._tx.segs.length) setTimeout(() => { if (this.isConnected && !this._tx.segs.length) this._open(); }, 2000);
+    }
   }
 
   async _refetch() {
@@ -657,7 +661,7 @@ export class BxAgent extends LitElement {
 
   // xbind keeps sign-ins for this tab's coding agent, and the person may save one (D230)
   _savable() {
-    return !this.history && !!(this._providers || []).find((x) => x.id === (this.provider || this._provider))?.savable;
+    return !this.history && savable(this._providers, this.provider || this._provider);
   }
 
   // the guided sign-in worked: the prompt goes, the person sends again. A
@@ -803,7 +807,7 @@ export class BxAgent extends LitElement {
       fileDiff: (b, set, c) => a._fileDiff(b, set, c),
       openAgent: (b) => a.dispatchEvent(new CustomEvent('bx-agent-open', { detail: { id: String(b.ref) }, bubbles: true })), // a sub-agent's card: its session (D345)
       diagnose: (b, o) => agentDiagnose(a, b, o), // kit revision 8: a sub-agent's Diagnose, a message's Inspect request and Why? (agent-trace.js)
-      openImage: (b, img) => a._media.openImage(b, img),
+      openImage: (b, img) => a._media.openImage(b, img), loadImage: (img, b, want) => a._media.loadImage(img, want),
       imageNow: (b, path) => a._media.now(path, () => a._touch(b)),
       signin: () => (a._signinFill ? a._signinFill() : null),
       // a message's Copy as Markdown: the whole message, its parts a call split included (the kit writes the clipboard)
@@ -868,7 +872,7 @@ export class BxAgent extends LitElement {
         ${this.restarting ? html`<div class="hint">Restarting in a new sandbox…</div>` : nothing}
         ${!this.session && !this.provider && !this.history && !this.restarting && !blocks.length ? html`<div class="hint">Pick a coding agent, then send a message</div>` : nothing}
         ${!this.session && this.provider && !this.history && !lg ? html`<div class="hint">Starting ${this._provName()}…</div>` : nothing}
-        ${rowsView(rows, this._ctx)}
+        ${readingRows(this)}${rowsView(rows, this._ctx)}
         ${end >= blocks.length && !tx.hasNewer ? activityView(rows, this._ctx) : nothing}
       </div>
       <div class="foot">
