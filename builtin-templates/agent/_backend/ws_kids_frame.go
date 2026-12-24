@@ -58,14 +58,7 @@ func wsFrameWhole(from, what, s string) string {
 // same head, on one line and defused (a label may be a tile's name), its
 // words framed, what was cut said outside the frame.
 func (d *DB) wsLinkResult(r *Run, l *Link, budget int) string {
-	body, more := strings.TrimSpace(l.Result), ""
-	if body == "" {
-		body = "(no result)"
-	}
-	if len(body) > budget {
-		more = fmt.Sprintf("\n…[%d bytes elided — subagent_result %d for the whole thing]", len(body)-budget, l.ChildID)
-		body = strings.ToValidUTF8(body[:budget], "")
-	}
+	body, more := d.cutResult(l, budget)
 	what := wsSaidAnswer
 	if l.State != linkDone {
 		what = wsSaidEnd

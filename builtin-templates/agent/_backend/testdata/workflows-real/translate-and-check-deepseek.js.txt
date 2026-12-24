@@ -1,0 +1,63 @@
+// deepseek-v4.1-flash, asked: Use a workflow to translate the page's texts to German, Polish and French in separate files; check each translation with a second agent.
+// args: {"langs": [["de", "German", "i18n/de.json"], ["pl", "Polish", "i18n/pl.json"], ["fr", "French", "i18n/fr.json"]]}
+export const meta = {
+  name: 'translate-expenses',
+  description: 'Translate the Expenses page texts to German, Polish and French; check each with a second agent',
+  phases: [{ title: 'Translate' }, { title: 'Check' }, { title: 'Fix' }]
+}
+
+const TILE = '/srv/xbin/ws/apps/tile'
+
+const TEXT_SPEC = `The page's texts, as keys of a flat JSON object (English source -> where it is used):
+- "title": "Expenses"   (index.html <title> and the <h1>)
+- "what": "What"        (placeholder of the text input for what was bought)
+- "amount": "Amount"    (placeholder of the amount input)
+- "add": "Add"          (label of the button that adds an expense)
+- "thisMonth": "This month:"  (label before the month's total; keep the trailing colon as is natural in the target language)
+- "exportCsv": "Export CSV"   (label of the export button; keep "CSV" untranslated, it is the file format)
+- "exported": "Exported"      (alert shown after the CSV export succeeded)
+The delete button shows "x" and the CSV header "day,what,amount" is data, not page text: leave both out.`
+
+const FILE_SPEC = `Write the translation as a flat JSON object with exactly those 7 keys (sorted alphabetically), 2-space indentation, valid UTF-8 JSON, nothing else in the file. Write ONLY your own file; do not touch index.html, app.js, lib/, backend/ or any other file.`
+
+const CHECK_SCHEMA = {
+  type: 'object',
+  required: ['ok', 'issues'],
+  properties: {
+    ok: { type: 'boolean' },
+    issues: { type: 'array', items: { type: 'string' } }
+  }
+}
+
+return await pipeline(args.langs,
+  ([code, name, file]) => agent(
+    `Translate the page texts of the Expenses tile (directory ${TILE}) into ${name}.\n\n` +
+    `Read index.html and app.js there for context (the tile is a small expense tracker: form with what/amount/day, this month's total, a table, CSV export).\n\n` +
+    `${TEXT_SPEC}\n\n${FILE_SPEC}\n\nWrite the file ${TILE}/${file}. Use natural, idiomatic ${name} as a native UI would use it. ` +
+    `Answer with the JSON content you wrote.`,
+    { label: `translate-${code}`, phase: 'Translate' }
+  ),
+  (content, [code, name, file]) => agent(
+    `Check a translation of the Expenses page texts (tile directory ${TILE}).\n\n` +
+    `The English source files are index.html and app.js there. The translation file is ${TILE}/${file}.\n\n` +
+    `${TEXT_SPEC}\n\n` +
+    `Read the source files and the translation file. Verify: (1) the file is valid JSON with exactly these 7 keys, no extra or missing keys, nothing else in the file; ` +
+    `(2) each ${name} text is a faithful, natural translation of the English used in that place (placeholders, button labels, alert text); ` +
+    `(3) spelling, grammar, diacritics and capitalization are correct in ${name}; (4) "CSV" stays untranslated; (5) no English text was left behind and no meaning was invented. ` +
+    `Do not edit any file. Answer with ok=true and an empty issues list when everything is right, otherwise ok=false and one concrete, actionable issue per item (name the key and say what is wrong and what it should be).`,
+    { label: `check-${code}`, phase: 'Check', schema: CHECK_SCHEMA }
+  ).then((r) => ({ check: r, content })),
+  async (prev, [code, name, file]) => {
+    if (!prev || !prev.check) return { code, file, ok: false, issues: ['checker failed'], translation: prev && prev.content }
+    if (prev.check.ok) return { code, file, ok: true, issues: [], translation: prev.content }
+    const fixed = await agent(
+      `Fix the ${name} translation file ${TILE}/${file} of the Expenses tile (${TILE}).\n\n` +
+      `The current content is:\n${prev.content}\n\n` +
+      `A reviewer found these issues:\n- ${prev.check.issues.join('\n- ')}\n\n` +
+      `${TEXT_SPEC}\n\n${FILE_SPEC} Rewrite the file with the issues fixed, keeping what was already correct. Answer with the final JSON content.`,
+      { label: `fix-${code}`, phase: 'Fix' }
+    )
+    if (!fixed) return { code, file, ok: false, issues: prev.check.issues, translation: prev.content }
+    return { code, file, ok: true, fixed: true, issues: prev.check.issues, translation: fixed }
+  }
+)

@@ -156,7 +156,7 @@ func TestWsWorkflowTool(t *testing.T) {
 			continue
 		}
 		d := sp.Function.Description + mustJSON(sp.Function.Parameters)
-		for _, w := range []string{"Its agents look and never act", "${f}: is anything failing?", "a session file that holds it"} {
+		for _, w := range []string{"Its agents look and never act", "${f}: is anything failing?", "pipeline(['apps/a','apps/b'],", "a session file that holds it"} {
 			if !strings.Contains(d, w) {
 				t.Errorf("the tool lacks %q", w)
 			}

@@ -1,0 +1,58 @@
+// deepseek-v4.1-flash, asked: Use a workflow to find bugs in every file here and have a second agent try to refute each one.
+// args: {"files": ["app.js", "index.html", "backend/server.py", "lib/csv.js", "lib/dates.js", "lib/money.js", "lib/store.js", "xbin.json"]}
+export const meta = { name: 'bug-audit', description: 'Find bugs in every file, then refute each claim' }
+
+const ROOT = '/srv/xbin/ws/apps/tile'
+
+const FIND = {
+  type: 'object',
+  required: ['bugs'],
+  properties: {
+    bugs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'location', 'detail'],
+        properties: {
+          title: { type: 'string' },
+          location: { type: 'string', description: 'line number(s) or function name' },
+          detail: { type: 'string', description: 'what is wrong and how it manifests' },
+        },
+      },
+    },
+  },
+}
+
+const REFUTE = {
+  type: 'object',
+  required: ['refuted', 'reason'],
+  properties: {
+    refuted: { type: 'boolean' },
+    reason: { type: 'string' },
+  },
+}
+
+const findPrompt = (file) => `You are auditing a small water-tracking tile whose files live in ${ROOT}.
+Read the file ${ROOT}/${file} (and any other files in that directory you need for context).
+Find genuine bugs in ${file}: logic errors, wrong calculations, edge cases, broken API calls, crashes, mismatches with callers, etc. Do not report style nits or speculative issues.
+If there are no real bugs, return an empty bugs array. For each bug give a short title, its location (line numbers), and a concrete explanation of how it manifests.`
+
+const refutePrompt = (file, bug) => `A bug-finding agent claims the following bug in ${ROOT}/${file}:
+Title: ${bug.title}
+Location: ${bug.location}
+Detail: ${bug.detail}
+
+Read the actual file ${ROOT}/${file} (and any neighbouring files needed to verify callers/contracts). Try hard to REFUTE this claim: check the exact code and line numbers, whether the described behavior actually happens, and whether it is intended or a false positive. Set refuted=true if the claim is wrong, inaccurate in its mechanism, or not actually a bug; set refuted=false if the bug is real. Explain your verdict concisely.`
+
+return await pipeline(
+  args.files,
+  (file) => agent(findPrompt(file), { label: `find:${file}`, phase: 'Find', schema: FIND }),
+  async (found, file) => {
+    if (!found || !found.bugs || found.bugs.length === 0) return { file, bugs: [] }
+    const verdicts = await parallel(found.bugs.map((b) => () => agent(refutePrompt(file, b), { label: `refute:${file}`, phase: 'Refute', schema: REFUTE })))
+    return {
+      file,
+      bugs: found.bugs.map((b, i) => ({ ...b, verdict: verdicts[i] || { refuted: null, reason: 'refuter failed' } })),
+    }
+  },
+)

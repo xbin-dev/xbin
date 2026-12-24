@@ -23,6 +23,7 @@ type taScenario struct {
 	coding   bool   // one of the coding scenarios: run with every XBIN_TILEAGENT_REAL_WITH agent
 	provider string // the coding agent ("": none named — xbin Agent)
 	tileName string // its tile ("apps/ta-<id>" by default)
+	rep      int    // which of its repetitions this is, from 0 (XBIN_TILEAGENT_REAL_TIMES)
 	files    map[string]string
 	run      func(s *taRun)
 }
@@ -361,7 +362,7 @@ func (ss *taSess) follow(tn *taTurn, u0 taUsage, o taTurnOpts) *taTurn {
 			}
 			switch e.Type {
 			case "message.delta":
-				if e.Data["role"] == "agent" && e.Data["from"] == nil {
+				if e.Data["role"] == "agent" && e.Data["from"] == nil && e.Data["parent"] == nil {
 					t, _ := e.Data["text"].(string)
 					said.WriteString(t)
 				}
@@ -536,11 +537,15 @@ func (s *taRun) get(path string) (int, string) {
 // taCall is one tool call of a transcript, its updates folded in.
 type taCall struct {
 	id, title, kind, name, status string
+	label                         string // a sub-agent's, a command's headline
 	input                         map[string]any
 	result                        string // its text content
 	output                        string // a command's output
 	diff                          bool
 	sub                           bool
+	fork                          bool           // … that starts with the conversation (D410)
+	parent                        string         // the sub-agent's call it runs under
+	stats                         map[string]any // a sub-agent's {steps, tokens}
 	seq                           uint64
 }
 
@@ -570,11 +575,23 @@ func callsOf(evs []sessionEvent) []*taCall {
 		if v, ok := e.Data["status"].(string); ok && v != "" {
 			c.status = v
 		}
+		if v, ok := e.Data["label"].(string); ok && v != "" {
+			c.label = v
+		}
 		if v, ok := e.Data["rawInput"].(map[string]any); ok {
 			c.input = v
 		}
 		if v, ok := e.Data["subagent"].(bool); ok && v {
 			c.sub = true
+		}
+		if v, ok := e.Data["fork"].(bool); ok && v {
+			c.fork = true
+		}
+		if v, ok := e.Data["parent"].(string); ok && v != "" {
+			c.parent = v
+		}
+		if v, ok := e.Data["stats"].(map[string]any); ok {
+			c.stats = v
 		}
 		if v, ok := e.Data["outputDelta"].(string); ok {
 			c.output += v
@@ -643,6 +660,14 @@ func clip(s string, n int) string {
 	return s
 }
 
+// kidName is a sub-agent's label, by its call's id.
+func kidName(calls map[string]*taCall, id string) string {
+	if c := calls[id]; c != nil {
+		return clip(orDefault(c.label, c.title), 40)
+	}
+	return id
+}
+
 // renderTranscript is a session as a person reads it: prompts, answers,
 // tool calls with their result's start, xbin's notices.
 func renderTranscript(ss *taSess) string {
@@ -668,6 +693,9 @@ func renderTranscript(ss *taSess) string {
 			if from, ok := e.Data["from"].(string); ok {
 				r += " (from " + from + ")"
 			}
+			if p, ok := e.Data["parent"].(string); ok && p != "" {
+				r = "under " + kidName(calls, p)
+			}
 			if r != role {
 				flush()
 				role = r
@@ -683,12 +711,19 @@ func renderTranscript(ss *taSess) string {
 			shown[id] = true
 			c := calls[id]
 			in, _ := json.Marshal(c.input)
-			fmt.Fprintf(&b, "- `%s` [%s, %s] %s\n", clip(c.title, 160), c.kind, c.status, clip(string(in), 300))
+			pad, most := "", 500
+			if c.parent != "" {
+				pad = "    [" + kidName(calls, c.parent) + "] "
+			}
+			if c.sub || c.name == "workflow" { // what it was asked and what it answered, whole
+				most = 6000
+			}
+			fmt.Fprintf(&b, "%s- `%s` [%s, %s] %s\n", pad, clip(c.title, 160), c.kind, c.status, clip(string(in), max(300, most-500)))
 			if r := strings.TrimSpace(c.output + "\n" + c.result); r != "" {
-				fmt.Fprintf(&b, "  ↳ %s\n", clip(r, 500))
+				fmt.Fprintf(&b, "%s  ↳ %s\n", pad, clip(r, most))
 			}
 			if c.diff {
-				b.WriteString("  ↳ (diff)\n")
+				b.WriteString(pad + "  ↳ (diff)\n")
 			}
 		case "plan":
 			flush()

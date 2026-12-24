@@ -1,0 +1,107 @@
+// deepseek-v4.1-flash, asked: Run a workflow that finds duplicated logic between the files, groups the duplicates, and for each group has an agent propose one refactoring; drop the ones a second agent says are not worth it.
+// args: 
+export const meta = {
+  name: 'dup-refactor',
+  description: 'Find duplicated logic across the tile files, group it, propose one refactoring per group, and drop proposals a second agent judges not worth it',
+  phases: [{ title: 'Find' }, { title: 'Group' }, { title: 'Propose' }, { title: 'Judge' }]
+}
+
+const DIR = '/srv/xbin/ws/apps/tile'
+const FILES = ['app.js', 'index.html', 'lib/csv.js', 'lib/dates.js', 'lib/money.js', 'lib/store.js', 'backend/server.py']
+
+const FIND = {
+  type: 'object', required: ['duplicates'],
+  properties: { duplicates: { type: 'array', items: {
+    type: 'object', required: ['files', 'description'],
+    properties: {
+      files: { type: 'array', items: { type: 'string' } },
+      lines: { type: 'string' },
+      description: { type: 'string' }
+    }
+  } } }
+}
+
+const GROUP = {
+  type: 'object', required: ['groups'],
+  properties: { groups: { type: 'array', items: {
+    type: 'object', required: ['title', 'files', 'description'],
+    properties: {
+      title: { type: 'string' },
+      files: { type: 'array', items: { type: 'string' } },
+      lines: { type: 'string' },
+      description: { type: 'string' }
+    }
+  } } }
+}
+
+const PROPOSE = {
+  type: 'object', required: ['summary', 'files', 'change'],
+  properties: {
+    summary: { type: 'string' },
+    files: { type: 'array', items: { type: 'string' } },
+    change: { type: 'string' },
+    risk: { type: 'string' }
+  }
+}
+
+const JUDGE = {
+  type: 'object', required: ['worthIt', 'reason'],
+  properties: { worthIt: { type: 'boolean' }, reason: { type: 'string' } }
+}
+
+phase('Find')
+const files = FILES
+const perFile = await parallel(files.map((f) => () => agent(
+  `You are scanning the small tile at ${DIR} for duplicated logic between files.\n` +
+  `Read ${f} and any other files there you need (the other files are: ${FILES.filter((x) => x !== f).join(', ')}).\n` +
+  `Report every piece of logic in ${f} that is duplicated (wholly or in substance) in another file: repeated computations, repeated formatting rules, repeated boilerplate, two functions re-deriving the same thing, etc. Do not report mere similar-looking syntax; only genuine duplicated logic.\n` +
+  `For each duplicate give the files involved, the line numbers/ranges, and a plain-English description of what is duplicated. If there is none, return an empty duplicates list.`,
+  { label: f, phase: 'Find', schema: FIND }
+)))
+
+const rawDuplicates = []
+perFile.forEach((r, i) => {
+  if (!r) return
+  for (const d of r.duplicates) rawDuplicates.push({ ...d, seenIn: files[i] })
+})
+log(`Found ${rawDuplicates.length} duplicate reports across ${files.length} files`)
+
+phase('Group')
+const grouped = await agent(
+  `These are duplicate-logic reports gathered independently from files in ${DIR} (some overlap: the same duplication was reported from both sides, or two reports describe the same underlying repetition). Read the files in ${DIR} if you need to check.\n\n` +
+  JSON.stringify(rawDuplicates, null, 2) +
+  `\n\nCluster them into distinct groups of duplicated logic. Merge reports of the same underlying duplication into one group. Drop anything that is not actually duplicated logic. Give each group a short title, the files it spans, the relevant lines, and a clear description of what is duplicated.`,
+  { label: 'grouping', phase: 'Group', schema: GROUP }
+)
+const groups = grouped ? grouped.groups : []
+log(`Grouped into ${groups.length} duplicate groups: ${groups.map((g) => g.title).join('; ')}`)
+
+phase('Propose')
+const dropped = []
+const pipelineResult = await pipeline(groups,
+  (g) => agent(
+    `In the tile at ${DIR}, this duplicated-logic group was found:\n` +
+    `${JSON.stringify(g, null, 2)}\n\n` +
+    `Read the files involved and propose exactly ONE concrete refactoring that removes this duplication: what to extract/merge, where it should live, and what each call site becomes. Keep it minimal and in the style of the existing code. Quote the proposed code shape briefly.`,
+    { label: g.title, phase: 'Propose', schema: PROPOSE }
+  ),
+  async (proposal, g) => {
+    if (!proposal) return null
+    const verdict = await agent(
+      `You are a skeptical reviewer. In the tiny tile at ${DIR}, a group of duplicated logic was found:\n` +
+      `${JSON.stringify(g, null, 2)}\n\n` +
+      `A proposal to refactor it away was made:\n` +
+      `${JSON.stringify(proposal, null, 2)}\n\n` +
+      `Read the relevant files in ${DIR}. Decide whether doing this refactoring is actually worth it: does it remove real duplication, does it stay simple, does it avoid churn/risk/inappropriate abstraction outweighing the benefit? Answer worthIt true or false with a one-line reason.`,
+      { label: `${g.title} (judge)`, phase: 'Judge', schema: JUDGE }
+    )
+    if (!verdict || !verdict.worthIt) {
+      dropped.push({ group: g.title, proposal, reason: verdict ? verdict.reason : 'judge failed' })
+      return null
+    }
+    return { group: g.title, files: g.files, proposal, reason: verdict.reason }
+  }
+)
+const kept = (pipelineResult || []).filter(Boolean)
+
+return { foundReports: rawDuplicates, groups, kept, dropped }

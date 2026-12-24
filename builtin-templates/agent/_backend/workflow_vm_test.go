@@ -257,6 +257,29 @@ func TestParseWorkflow(t *testing.T) {
 	}
 }
 
+func TestWorkflowArgsLeftOut(t *testing.T) {
+	for script, want := range map[string]bool{
+		"return parallel(args.modules.map((m) => () => agent(m)))": true, // deepseek-v4.1-flash, 2026-12-24
+		"const { files } = args\nreturn files":                     true,
+		"const files = args\nreturn files.length":                  true,
+		"return args['files']":                                     true,
+		"return args?.files ?? []":                                 false,
+		"const files = (args && args.files) || ['a']":              false,
+		"if (args) log(args.x)":                                    false,
+		"const args = { a: 1 }\nreturn args.a":                     false,
+		"const f = (args) => args.a\nreturn f({ a: 1 })":           false,
+		"return agent('say what process.args.x is')":               false,
+		"return 1": false,
+	} {
+		if got := argsLeftOut(script, ""); got != want {
+			t.Errorf("%s: %v", script, got)
+		}
+		if argsLeftOut(script, "{}") {
+			t.Errorf("%s: with args", script)
+		}
+	}
+}
+
 // A built-in that heeds no interrupt is given up on: the workflow fails, and
 // is counted until it comes back.
 func TestWorkflowStuckBuiltin(t *testing.T) {

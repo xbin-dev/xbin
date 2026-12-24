@@ -1,0 +1,34 @@
+// kimi-k3, asked: Review every file in lib/ thoroughly for bugs, and check each finding before you tell me: I only want what is really wrong. Don't change anything.
+// args: {"files": ["lib/agent-chrome-store.js", "lib/bx-chart-model.js", "lib/bx-dismiss.js", "lib/bx-kit.js", "lib/bx-netrules.js", "lib/code-buffers.js", "lib/devices-page.js", "lib/frame-status.js", "lib/import-canonical.js", "lib/limits-table.js", "lib/llm-admin.js", "lib/llm-quotas.js", "lib/mobile-screen-css.js", "lib/mobile-screens.js", "lib/partitions-page.js", "lib/partitions-sections.js", "lib/settings-css.js", "lib/tile-runtime-words.js"]}
+export const meta = {
+  name: 'lib-bug-review',
+  description: 'Review every lib module and independently check candidates',
+  phases: [{ title: 'Review each file' }, { title: 'Falsify each candidate' }]
+};
+const REVIEW = {
+  type: 'object', required: ['file', 'coverage', 'candidates'],
+  properties: {
+    file: { type: 'string' },
+    coverage: { type: 'string', description: 'What was inspected and how thoroughly' },
+    candidates: { type: 'array', items: {
+      type: 'object', required: ['title', 'lines', 'scenario', 'evidence'],
+      properties: {
+        title: { type: 'string' }, lines: { type: 'string' },
+        scenario: { type: 'string' }, evidence: { type: 'string' },
+        confidence: { type: 'string' }
+      }
+    } }
+  }
+};
+const CHECK = {
+  type: 'object', required: ['verdict', 'reason'],
+  properties: {
+    verdict: { type: 'string', enum: ['confirmed', 'rejected', 'uncertain'] },
+    reason: { type: 'string' }, repro: { type: 'string' }, correctedLines: { type: 'string' }
+  }
+};
+const results = await pipeline(args.files,
+  (file) => agent(`You are reviewing exactly one JavaScript module for real correctness bugs. Workspace/tile directory: /srv/xbin/ws/apps/tile. Your assigned file is ${file}. Read the ENTIRE file line by line, plus any imports, references, callers, tests, docs or sibling modules needed to understand it. Do not edit or create any project file. Do not report style, speculative hardening, preferences, or issues outside the assigned file. Look for reachable wrong behavior: logic errors, bad state transitions, DOM/event bugs, parsing/validation errors, race conditions, security/capability mistakes, broken rendering/export behavior. For every candidate include exact line(s), a concrete triggering scenario, and code evidence. Be skeptical of your own candidates and inspect enough context to avoid false positives. Return JSON only through the schema. If none, return an empty candidates array and explain your coverage.`, { label: file.replace('lib/', ''), phase: 'Review each file', schema: REVIEW }),
+  (review, file) => review && parallel(review.candidates.map((candidate, i) => () => agent(`Independently verify or falsify a suspected bug; your default should be rejection unless concrete evidence proves real wrong behavior. Tile: /srv/xbin/ws/apps/tile. Assigned source file: ${file}. Candidate ${i + 1}: ${JSON.stringify(candidate)}. Read the full relevant source and integration context. You may run non-mutating or temporary /tmp Node/browser-less harnesses, but do not edit or create project files. Check reachability, actual API semantics, exact line numbers, and whether expected behavior is documented. Return verdict confirmed only if there is a concrete failure scenario and evidence; rejected if the suspected behavior is actually correct or unreachable; uncertain only if decisive semantics genuinely cannot be established. Include a minimal reproduction or the decisive code trace, and corrected line locations.`, { label: `${file.replace('lib/', '')} #${i + 1}`, phase: 'Falsify each candidate', schema: CHECK })))
+);
+return results.map((checks, i) => ({ file: args.files[i], checks }));

@@ -27,6 +27,17 @@ package llm
 //	XBIN_TILEAGENT_REAL_WITH   a comma list of coding agents for the three coding
 //	                           scenarios (go, python, frontend): xbin (the default),
 //	                           opencode, codex — the comparison of D342
+//	XBIN_TILEAGENT_REAL_TIMES  how often each scenario runs, on a tile of its own
+//	                           each time (default 1): a rate, not an anecdote
+//	XBIN_TILEAGENT_REAL_FROM   … counted from this one (default 0): a repetition may
+//	                           be asked in other words
+//	XBIN_TILEAGENT_REAL_QUOTA  the person's tokens a day on the connector (default
+//	                           12 M), which counts what the provider had cached:
+//	                           one new tile, built and tried in a browser, was
+//	                           6 M and 12 M here
+//	XBIN_TILEAGENT_REAL_SHORT  any value: the workspace's AGENTS.md cut to its start,
+//	                           for scenarios that are about how sub-agents run and
+//	                           not about what they are told (a third of the tokens)
 //
 // Run it with the tool sandbox off, XBIN_TEST_ROOTFS naming the base image
 // whose coding agents you want, and — for the memory figures to be the
@@ -37,11 +48,15 @@ package llm
 //	go test -c -tags integration -o /tmp/llm.test ./test/llm/ && cd test/llm && \
 //	  systemd-run --user --scope -p Delegate=yes /tmp/llm.test \
 //	  -test.run '^TestTileAgentReal$' -test.v -test.count=1 -test.timeout 300m
+// Set TMPDIR to a short folder that is neither /tmp nor in it: the
+// workspace is made there, and a session can't read what it writes beside
+// its workspace (docs/isolation.md, the read guard) — with one under /tmp,
+// nothing a command leaves in /tmp, `bx icon`'s pictures first.
 //
 // The grades are mechanical (which tools the model called, what xbind
 // built, what the tile's API answers): read the transcript before quoting
-// one. Each scenario runs once; a person's daily quota on the connector
-// (6 M tokens, the tests' own cap) stops a loop.
+// one. Each scenario runs once unless told otherwise; a person's daily quota on the connector
+// (12 M tokens, the tests' own cap) stops a loop.
 
 import (
 	"bytes"
@@ -59,6 +74,14 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
+
+// taDayQuota is the person's tokens a day on the connector.
+func taDayQuota() int64 {
+	if n, err := strconv.ParseInt(os.Getenv("XBIN_TILEAGENT_REAL_QUOTA"), 10, 64); err == nil && n > 0 {
+		return n
+	}
+	return taQuota
+}
 
 // taRig is one xbind for a run of scenarios.
 type taRig struct {
@@ -86,10 +109,12 @@ type taFrame struct {
 }
 
 const (
-	taUser    = "alice"
-	taPass    = "pw-tileagent-real-7"
-	taWindow  = 64000 // the tiny model's window
-	taJobsMin = "45s" // XBIN_AGENT_JOBS_MIN_EVERY: a scheduled run within the test
+	taUser      = "alice"
+	taPass      = "pw-tileagent-real-7"
+	taWindow    = 64000      // the tiny model's window
+	taQuota     = 12_000_000 // the person's tokens a day on the connector: what stops a loop
+	taShortDocs = 6 << 10    // bytes of the workspace's AGENTS.md with XBIN_TILEAGENT_REAL_SHORT
+	taJobsMin   = "45s"      // XBIN_AGENT_JOBS_MIN_EVERY: a scheduled run within the test
 )
 
 func TestTileAgentReal(t *testing.T) {
@@ -134,6 +159,19 @@ func TestTileAgentReal(t *testing.T) {
 	}
 	if len(run) == 0 {
 		t.Fatalf("no scenario matches %q", only)
+	}
+	first, _ := strconv.Atoi(os.Getenv("XBIN_TILEAGENT_REAL_FROM"))
+	if n, _ := strconv.Atoi(os.Getenv("XBIN_TILEAGENT_REAL_TIMES")); n > 1 || first > 0 {
+		var all []taScenario
+		for i := first; i < first+max(n, 1); i++ {
+			for _, sc := range run {
+				sc.rep = i
+				sc.tileName = fmt.Sprintf("%s-r%d", sc.tile(), i+1)
+				sc.id = fmt.Sprintf("%s.%d", sc.id, i+1)
+				all = append(all, sc)
+			}
+		}
+		run = all
 	}
 	r := startTARig(t, base, model, keyFile, strings.TrimSpace(string(kb)), out, run)
 	for _, sc := range run {
@@ -193,7 +231,7 @@ func startTARig(t *testing.T, base, model, keyFile, key, out string, run []taSce
 	host, _ := json.Marshal(map[string]any{
 		"upstreams": map[string]any{"real": up(nil), "tiny": up(map[string]any{model: taWindow})},
 		"defaults":  map[string]any{"model": "real/" + model},
-		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": 6_000_000}},
+		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": taDayQuota()}},
 	})
 	hostFile := filepath.Join(dir, "llm.json")
 	if err := os.WriteFile(hostFile, host, 0o600); err != nil {
@@ -217,6 +255,16 @@ func startTARig(t *testing.T, base, model, keyFile, key, out string, run []taSce
 	}
 	d.AddUser(t, taUser, taPass, "user", tiles, map[string]any{"termNet": true, "termApi": true})
 	r := &taRig{t: t, d: d, who: bearer(d.Login(t, taUser, taPass)), out: out, key: key, model: "real/" + model, tiny: "tiny/" + model, cgroup: cg}
+	if os.Getenv("XBIN_TILEAGENT_REAL_SHORT") != "" {
+		p := filepath.Join(d.WS, "AGENTS.md")
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, append(b[:min(len(b), taShortDocs)], "\n"...), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	r.follow()
 	// the connector's models as a session's start sees them: their windows
 	// size xbin Agent's compaction budget (D332)

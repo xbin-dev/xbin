@@ -302,6 +302,11 @@ func sbxEdit(ctx context.Context, use *sbxUse, args map[string]any) (string, err
 		return "", err
 	}
 	all, _ := args["replace_all"].(bool)
+	unlock, err := editLocks.lock(ctx, use.ID+"\x00"+p) // (sandbox_edit_lock.go)
+	if err != nil {
+		return "", err
+	}
+	defer unlock()
 	for attempt := 0; ; attempt++ {
 		// a symlink is edited where it points: the link stays a link, and the
 		// write's precondition is the etag of the content that was read

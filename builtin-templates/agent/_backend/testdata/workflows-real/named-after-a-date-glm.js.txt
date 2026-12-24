@@ -1,0 +1,68 @@
+// glm-5.2, asked: I want a workflow named after today's date that reviews this tile and logs how long each file took.
+// args: 
+export const meta = {
+  name: '2026-12-24',
+  description: 'Review every file in the tile and log how long each took',
+  phases: [{ title: 'Review' }, { title: 'Report' }]
+}
+
+const ROOT = '/srv/xbin/ws/apps/tile'
+const FILES = [
+  'app.js',
+  'backend/server.py',
+  'icon.svg',
+  'index.html',
+  'lib/csv.js',
+  'lib/dates.js',
+  'lib/money.js',
+  'lib/store.js',
+  'xbin.json'
+]
+
+const REVIEW_SCHEMA = {
+  type: 'object',
+  required: ['file', 'startEpoch', 'endEpoch', 'review'],
+  properties: {
+    file: { type: 'string' },
+    startEpoch: { type: 'number' },
+    endEpoch: { type: 'number' },
+    review: { type: 'string' }
+  }
+}
+
+const results = await parallel(FILES.map((f) => () =>
+  agent(
+    `You are reviewing one file in the xbin tile at ${ROOT}.\n` +
+    `File to review: ${f}\n\n` +
+    `Do this, in order:\n` +
+    `1. Run the shell command: date +%s\n` +
+    `   Note the integer it prints — that is your start time (startEpoch).\n` +
+    `2. Read the file at ${ROOT}/${f} and write a concise, useful code review:\n` +
+    `   notable issues, risks, bugs, and concrete suggestions.\n` +
+    `3. Run the shell command: date +%s\n` +
+    `   Note the integer it prints — that is your end time (endEpoch).\n` +
+    `4. Return an object with exactly these fields:\n` +
+    `   - file: "${f}"\n` +
+    `   - startEpoch: the first integer (as a number)\n` +
+    `   - endEpoch: the second integer (as a number)\n` +
+    `   - review: your review text`,
+    { label: f, phase: 'Review', schema: REVIEW_SCHEMA }
+  )
+))
+
+let total = 0
+const report = []
+for (const r of results) {
+  if (!r) {
+    log('a review failed')
+    report.push({ file: null, durationSeconds: 0, review: 'failed' })
+    continue
+  }
+  const seconds = r.endEpoch - r.startEpoch
+  total += seconds
+  log(`${r.file}: ${seconds}s`)
+  report.push({ file: r.file, durationSeconds: seconds, review: r.review })
+}
+log(`total: ${total}s across ${FILES.length} files`)
+
+return { date: '2026-12-24', totalSeconds: total, files: report }

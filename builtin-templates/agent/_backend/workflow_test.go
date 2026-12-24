@@ -164,6 +164,7 @@ func TestWorkflowRefusals(t *testing.T) {
 	}{
 		{on, `{}`, "the script is empty"},
 		{on, `{"script": "return 1"}`, "needs its meta first"},
+		{on, `{"script": "const meta = { name: 'a' }\nreturn args.files.length"}`, "this call gives none: pass them beside the script"},
 		{on, jsonText(map[string]any{"script": wfMeta + "const x = {"}), "the script ends on line 2 inside something it never closes"},
 		{on, wfArgs("return 1", map[string]any{"path": "x.js"}), "script or path, not both"},
 		{on, `{"path": "x.js"}`, "path: "},

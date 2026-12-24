@@ -110,7 +110,9 @@
   const given = {
     agent, parallel, pipeline, phase, log,
     args: args === undefined ? undefined : parse(args),
-    budget: freeze({ total, spent: () => host.spent(), remaining: () => { const n = total - host.spent(); return n > 0 ? n : 0 } }),
+    // (with the last agent it may start the tokens are of no more use: a loop
+    // on remaining() ends then too, and doesn't turn without an agent for ever)
+    budget: freeze({ total, spent: () => host.spent(), remaining: () => { const n = total - host.spent(); return n > 0 && host.more() ? n : 0 } }),
     console: { log, info: log, warn: log, error: log, debug: log },
     Date: WDate,
   }

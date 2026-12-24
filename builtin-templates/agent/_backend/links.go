@@ -395,25 +395,41 @@ func inlineBudget(n int) int {
 	return b
 }
 
+// maxWorkflowInline is how much of a workflow's result comes with its
+// message: more than a sub-agent's, since it is what a script made of many
+// answers and the conversation asked for (a real model that got 4 KB of 9
+// ran the whole workflow again).
+const maxWorkflowInline = 12 << 10
+
+// cutResult is a child's answer cut to budget (a workflow's to its own),
+// and what says how to read the rest.
+func (d *DB) cutResult(l *Link, budget int) (body, more string) {
+	if body = strings.TrimSpace(l.Result); body == "" {
+		return "(no result)", ""
+	}
+	if len(body) > budget && budget < maxWorkflowInline {
+		if r, err := d.getRun(l.ChildID); err == nil && r.Engine == engineWorkflow {
+			budget = maxWorkflowInline
+		}
+	}
+	if len(body) <= budget {
+		return body, ""
+	}
+	return strings.ToValidUTF8(body[:budget], ""), fmt.Sprintf("\n…[%d bytes left out here: subagent_result {\"id\": %d} reads all of it]", len(body)-budget, l.ChildID)
+}
+
 func formatLinkResult(t *DB, l *Link, budget int) string {
 	if r := t.wsChild(l.ChildID); r != nil { // a workspace agent's: data to it (ws_kids_frame.go)
 		return t.wsLinkResult(r, l, budget)
 	}
-	body := strings.TrimSpace(l.Result)
-	if body == "" {
-		body = "(no result)"
-	}
-	if len(body) > budget {
-		body = strings.ToValidUTF8(body[:budget], "") +
-			fmt.Sprintf("\n…[%d bytes elided — subagent_result %d for the whole thing]", len(body)-budget, l.ChildID)
-	}
+	body, more := t.cutResult(l, budget)
 	label := l.Label
 	if label == "" {
 		if r, err := t.getRun(l.ChildID); err == nil {
 			label = r.Title
 		}
 	}
-	return fmt.Sprintf("--- #%d %s (%s) ---\n%s", l.ChildID, label, outcomeWord(l), body)
+	return fmt.Sprintf("--- #%d %s (%s) ---\n%s%s", l.ChildID, label, outcomeWord(l), body, more)
 }
 
 func outcomeWord(l *Link) string {

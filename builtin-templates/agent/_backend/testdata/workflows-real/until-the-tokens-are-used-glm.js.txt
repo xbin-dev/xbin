@@ -1,0 +1,53 @@
+// glm-5.2, asked: Start a workflow that goes over every file again and again, stop when half a million tokens are nearly used, and tell me everything it found.
+// args: 
+export const meta = {
+  name: 'sweep',
+  description: 'Repeatedly review every file until ~500K tokens are nearly used',
+  phases: [{ title: 'Sweep' }]
+}
+
+const FINDINGS = {
+  type: 'object',
+  required: ['findings'],
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['severity', 'location', 'description'],
+        properties: {
+          severity: { type: 'string', enum: ['critical', 'high', 'medium', 'low', 'info'] },
+          location: { type: 'string' },
+          description: { type: 'string' }
+        }
+      }
+    },
+    summary: { type: 'string' }
+  }
+}
+
+const files = ['app.js', 'backend/server.py', 'index.html', 'lib/csv.js', 'lib/dates.js', 'lib/money.js', 'lib/store.js', 'xbin.json', 'icon.svg']
+const RESERVE = 15000
+
+let allFindings = []
+let rounds = 0
+let agentsRun = 0
+
+while (budget.remaining() > RESERVE) {
+  rounds++
+  phase(`Round ${rounds} — ${files.length} files, ~${budget.remaining()} tokens left`)
+  const results = await parallel(files.map((f) => () =>
+    agent(
+      `You are a code reviewer on round ${rounds} of a repeated, open-ended sweep over a small tile. Read the file at path "${f}" in your working directory and examine it thoroughly this round. Report EVERYTHING you find this pass: bugs, logic errors, off-by-ones, edge cases, unhandled errors, security concerns, injection risks, style/naming problems, missing validation, dead code, duplicate logic, or anything noteworthy at all. If the file is trivial, empty, or fine, say so briefly with severity "info". Put a concrete line number in "location" like "${f}:12". Do NOT edit anything — read and report only. Answer with the findings schema.`,
+      { label: `${f}#${rounds}`, phase: 'Sweep', schema: FINDINGS }
+    )
+  ))
+  for (const r of results) {
+    if (r && r.findings) {
+      for (const fnd of r.findings) allFindings.push({ round: rounds, ...fnd })
+    }
+  }
+  agentsRun += results.filter(Boolean).length
+}
+
+return { rounds, agentsRun, tokensLeft: budget.remaining(), findings: allFindings }

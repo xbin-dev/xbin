@@ -1998,8 +1998,8 @@ A subagent starts blank; a **fork** starts with the whole conversation as it
 stands (D410, `fork.go`): `subagent_spawn {task, fork: true}`, where `task`
 says only what this fork is to do. It is for a side job that needs what was
 said and found here, or for several alternatives from the same point (one fork
-each, in one step); a job a short brief describes is a blank subagent's, whose
-calls don't carry the conversation. Its answer comes back as any subagent's,
+each, in one step) — instead of a long brief; a job a few lines describe is a
+blank subagent's, whose calls don't carry the conversation. Its answer comes back as any subagent's,
 and `label`, `wait`, `timeout_s`, `after` and the other `subagent_*` tools mean
 what they mean there. Not with `system`, `files`, `harness`, `sandbox` or
 `cwd`: a fork has the conversation's. Feature key `forks`.
@@ -2174,7 +2174,7 @@ calls or `${…}`. `name` is needed.
 | `parallel(functions)` | calls all at once and waits for all; a list of their values, `null` for one that threw. Never rejects |
 | `pipeline(items, …stages)` | each item through every stage by itself, without waiting for the others; a stage is called with `(previous, item, index)`. `null` for an item a stage threw for |
 | `phase(title)`, `log(text)` | what the person sees: agents without a `phase` of their own go under the current one; the last 50 lines are kept. `console.log` is `log` |
-| `args`, `budget` | the call's args; `{total, spent(), remaining()}` in tokens, `spent()` counting the agents that have answered |
+| `args`, `budget` | the call's args; `{total, spent(), remaining()}` in tokens, `spent()` counting the agents that have answered, `remaining()` 0 once it may start no more agents |
 
 A loop until nothing new is found:
 
@@ -2195,7 +2195,8 @@ return [...seen]
 - **The script runs again** from its top after a restart, answered from its
   journal, so it must ask for the same things: `Date.now()`, `new Date()`
   without arguments and `Math.random()` throw. Pass times in `args`.
-- **Its return value** (JSON, at most 256 KiB) is the result. An error it
+- **Its return value** (JSON, at most 256 KiB) is the result; its first
+  12 KiB come with the message, `subagent_result` reads all of it. An error it
   doesn't catch ends it, with the script's line. What still works when it
   ends is stopped.
 - **Limits**: 1000 entries a `parallel` or `pipeline`, `maxWorkflowAgents`

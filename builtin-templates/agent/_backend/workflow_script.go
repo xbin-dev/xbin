@@ -283,3 +283,16 @@ func workflowArgs(raw json.RawMessage) (string, error) {
 	}
 	return s, nil
 }
+
+// A model that writes args.files in its script now and then leaves args out
+// of the call: seen in a text, it is told at once, and no workflow is made
+// to fail. A script that looks whether there are any is left alone.
+var (
+	readsArgs   = regexp.MustCompile(`(?m)(?:^|[^.\w$'"/])args\s*(?:\.[A-Za-z_$]|\[)|=\s*args\s*(?:;|$)`)
+	weighsArgs  = regexp.MustCompile(`\b(?:const|let|var)\s+args\b|\btypeof\s+args\b|\bargs\s*(?:&&|\|\||\?|=[^=>])|!\s*args\b|\bif\s*\(\s*args\b|[(,]\s*args\s*[,)]\s*(?:=>|\{)`)
+	errArgsLeft = errors.New(`the script reads args, and this call gives none: pass them beside the script, e.g. "args": {"files": ["a.js", "b.js"]}`)
+)
+
+func argsLeftOut(script, args string) bool {
+	return args == "" && readsArgs.MatchString(script) && !weighsArgs.MatchString(script)
+}

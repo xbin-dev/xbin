@@ -171,8 +171,8 @@ func (d *DB) forkNotYours(caller *Run, id int64) error {
 // forkProp is subagent_spawn's argument, where forks are on.
 func forkProp() map[string]any {
 	return boolProp("true: fork yourself — the subagent starts with this whole conversation as it stands (what was said, read and found, your notes, your files) instead of blank, and does task alone; you read only its answer. " +
-		"Use it for a side job that needs what is in this conversation, or to try several alternatives from the same point (one fork each, all in one step). " +
-		"Not for a job a short brief can describe: each model call of a fork carries this whole conversation, a blank subagent's doesn't. " +
+		"Use it instead of a long brief, for a side job that needs what is in this conversation, or to try several alternatives from the same point (one fork each, all in one step). " +
+		"It starts at once and costs little: the provider usually has this conversation cached. Not for a job a few lines describe, nor a long one that needs none of this: every call of a fork carries the whole conversation. " +
 		"Not with system, files, harness, sandbox or cwd: a fork has yours")
 }
 
@@ -186,7 +186,7 @@ func forkSpawnProps(cfg Config, props map[string]any) string {
 	if t, ok := props["task"].(map[string]any); ok {
 		t["description"] = fmt.Sprint(t["description"]) + " (with fork:true it knows all of this conversation: say only what this fork is to do, and what its answer should hold)"
 	}
-	return " With fork:true it starts with this whole conversation instead of blank: for a side job that needs it, or several alternatives from this point."
+	return " With fork:true it starts with this whole conversation instead of blank: for a side job that needs what was said or found here (don't copy that into task: fork), or several views or attempts from this point, one fork each."
 }
 
 // forkAsked: a spawn's arguments ask for a fork. The error is what they

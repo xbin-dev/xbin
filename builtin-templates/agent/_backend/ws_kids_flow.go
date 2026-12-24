@@ -38,9 +38,9 @@ func wsFlowRefused(name string) error {
 // wsFlowWords are what the tool says of a workflow elsewhere and isn't so
 // here, and what is.
 var wsFlowWords = strings.NewReplacer(
-	"Never have two agents write the same file. ", "Its agents look and never act, as your sub-agents do: what should be done they say, and the result says it to you. ",
+	"No two agents write the same file. ", "Its agents look and never act, as your sub-agents do: what should be done they say, and the result says it to you. ",
 	"`Look for bugs in ${f}. Answer with …`", "`Look at the tile ${f}: is anything failing? Answer with …`",
-	"args.files", "args.tiles", "Review the change", "Check every tile")
+	"['a.js','b.js']", "['apps/a','apps/b']", "Review the change", "Check every tile")
 
 // wsFlowSpec is `workflow` as a workspace agent's conversation is offered it.
 func wsFlowSpec(s toolSpec) toolSpec {

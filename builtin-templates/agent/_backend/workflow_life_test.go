@@ -568,6 +568,22 @@ return [n, budget.total, budget.spent(), budget.remaining(), threw, await parall
 	}
 }
 
+// A result of some length comes whole with its message; a longer one says
+// how to read the rest.
+func TestWorkflowResultInline(t *testing.T) {
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	for n, cut := range map[int]string{900: "", 2000: `…[7715 bytes left out here: subagent_result {"id": %d} reads all of it]`} {
+		conv, wf := startWf(t, ag, Config{Subagents: true}, wfArgs(fmt.Sprintf(`return 'ten chars '.repeat(%d) + 'END'`, n), nil))
+		wfDone(t, ag, wf)
+		waitFor(t, "the conversation to hear", func() bool { return strings.Contains(transcript(db, conv), "A:heard") })
+		got := fullText(db, conv)
+		if whole := strings.Contains(got, "ten chars END"); whole != (cut == "") || cut != "" && !strings.Contains(got, fmt.Sprintf(cut, wf)) {
+			t.Errorf("%d: whole %v: …%s", n, whole, got[max(0, len(got)-300):])
+		}
+	}
+}
+
 func TestWorkflowAgentCap(t *testing.T) {
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
@@ -582,6 +598,15 @@ for (;;) { await agent('go ' + n); n++ }`, nil))
 	waitFor(t, "the conversation to hear", func() bool { return strings.Contains(transcript(db, conv), "A:heard") })
 	if got := fullText(db, conv); !strings.Contains(got, "t (failed) ---\nthe script failed: TypeError") || !strings.Contains(got, fmt.Sprintf("resume: %d", wf)) {
 		t.Fatal(got)
+	}
+	// "until the tokens are used up", as a model wrote it (glm-5.2): parallel()
+	// makes null of the agents past the cap, so only remaining() can end it
+	_, wf = startWf(t, ag, Config{Subagents: true, MaxWorkflowAgents: 3}, wfArgs(`
+let n = 0
+while (budget.remaining() > 1000) { await parallel([1, 2].map((i) => () => agent('go ' + n + i))); n++ }
+return n`, nil))
+	if v := wfDone(t, ag, wf); v.State != "done" || v.Result != "2" || len(runsBelow(db, wf)) != 3 {
+		t.Fatalf("%+v", v)
 	}
 }
 

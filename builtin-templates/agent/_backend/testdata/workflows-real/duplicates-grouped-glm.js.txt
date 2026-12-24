@@ -1,0 +1,109 @@
+// glm-5.2, asked: Run a workflow that finds duplicated logic between the files, groups the duplicates, and for each group has an agent propose one refactoring; drop the ones a second agent says are not worth it.
+// args: 
+export const meta = {
+  name: 'dedup',
+  description: 'Find duplicated logic between files, propose a refactoring per group, drop the ones a second agent rejects',
+  phases: [{ title: 'Find' }, { title: 'Propose' }, { title: 'Filter' }]
+}
+
+const FILES = ['app.js', 'lib/csv.js', 'lib/dates.js', 'lib/money.js', 'lib/store.js', 'backend/server.py']
+
+const GROUPS = {
+  type: 'object',
+  required: ['groups'],
+  properties: {
+    groups: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['name', 'description', 'occurrences'],
+        properties: {
+          name: { type: 'string', description: 'short name for this duplication' },
+          description: { type: 'string', description: 'what logic is duplicated' },
+          occurrences: {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: ['file', 'location', 'snippet'],
+              properties: {
+                file: { type: 'string' },
+                location: { type: 'string', description: 'function name or line range' },
+                snippet: { type: 'string', description: 'verbatim code that is duplicated' }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+const PROPOSAL = {
+  type: 'object',
+  required: ['name', 'refactor', 'reason'],
+  properties: {
+    name: { type: 'string' },
+    refactor: { type: 'string', description: 'concrete refactoring: what to extract, into which file, how each call site changes' },
+    reason: { type: 'string', description: 'why this is the right refactoring' }
+  }
+}
+
+const VERDICT = {
+  type: 'object',
+  required: ['worthIt', 'reason'],
+  properties: {
+    worthIt: { type: 'boolean', description: 'true if this refactoring is worth doing' },
+    reason: { type: 'string', description: 'why it should be kept or dropped' }
+  }
+}
+
+// Phase 1 — Find: one agent reads every file and groups the duplication.
+log('Scanning ' + FILES.length + ' files for duplicated logic')
+const found = await agent(
+  'You are looking for duplicated logic in a small "Expenses" app tile. Read these files by path: ' + FILES.join(', ') + '.\n' +
+  'Find logic that is duplicated across two or more files: the same computation or pattern implemented more than once, copy-pasted blocks, parallel helpers doing the same thing in different places, or a repeated shape/structure that should be shared. ' +
+  'Group the duplicates: each group is one piece of duplicated logic, with every place it occurs (file, location such as a function name or line range, and the verbatim code). ' +
+  'Do NOT report a single function merely being imported and used, and do not invent duplication that is not there. If there is no real cross-file duplication, return an empty groups array.',
+  { label: 'finder', phase: 'Find', schema: GROUPS }
+)
+
+if (!found || !found.groups || found.groups.length === 0) {
+  return { groupsFound: 0, kept: [], dropped: [], note: 'No duplicated logic found across the files.' }
+}
+
+// Phase 2 + 3 — Propose one refactoring per group, then a second agent judges each.
+log('Proposing + judging a refactoring for each of ' + found.groups.length + ' group(s)')
+const results = await parallel(
+  found.groups.map((g) => async () => {
+    const occ = g.occurrences.map((o) => '- ' + o.file + ' (' + o.location + '):\n' + o.snippet).join('\n\n')
+
+    const p = await agent(
+      'A group of duplicated logic was found in this tile.\n\nName: ' + g.name + '\nDescription: ' + g.description + '\nOccurrences:\n' + occ + '\n\n' +
+      'Propose ONE concrete refactoring that removes this duplication: exactly what to extract, into which file, and how each call site changes. Keep it minimal and in the style of the surrounding code (plain ES modules, no build step). You may read the files by path if it helps.',
+      { label: g.name, phase: 'Propose', schema: PROPOSAL }
+    )
+    if (!p) return { name: g.name, description: g.description, kept: false, reason: 'proposal failed' }
+
+    const v = await agent(
+      'Another agent proposed a refactoring to remove this duplicated logic. You are the second opinion: decide whether it is worth doing, or should be dropped.\n\n' +
+      'Duplicate group: ' + g.name + ' — ' + g.description + '\nOccurrences:\n' + occ + '\n\n' +
+      'Proposed refactoring: ' + p.refactor + '\nProposer reason: ' + p.reason + '\n\n' +
+      'Drop it if it is not real cross-file duplication, if it adds complexity or hurts readability more than it removes duplication, or if the risk outweighs the benefit. Keep it if it genuinely reduces duplication with little risk. You may read the files by path.',
+      { label: g.name, phase: 'Filter', schema: VERDICT }
+    )
+
+    return {
+      name: g.name,
+      description: g.description,
+      refactor: p.refactor,
+      kept: !!(v && v.worthIt),
+      reason: v ? v.reason : 'no verdict'
+    }
+  })
+)
+
+return {
+  groupsFound: found.groups.length,
+  kept: results.filter((r) => r && r.kept),
+  dropped: results.filter((r) => r && !r.kept)
+}

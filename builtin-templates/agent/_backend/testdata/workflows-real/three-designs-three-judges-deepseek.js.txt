@@ -1,0 +1,93 @@
+// deepseek-v4.1-flash, asked: With a workflow, have three agents each propose a design for an offline mode of this tile, score them with three judges, and give me the best with the reasons.
+// args: 
+export const meta = {
+  name: 'offline-mode-design',
+  description: 'Three proposals for offline mode of the Expenses tile, scored by three judges',
+  phases: [{ title: 'Propose' }, { title: 'Judge' }]
+}
+
+const TILE = '/srv/xbin/ws/apps/tile'
+const CONTEXT = `The tile is the "Expenses" tile at ${TILE} (read its files: xbin.json, index.html, app.js, lib/store.js, lib/dates.js, lib/money.js, lib/csv.js, backend/server.py).
+xbin tile facts: frontend is plain ES modules with NO build step, served at /c/apps/tile/ (iframe'd); backend is a Python HTTP server on a Unix socket, reached at /api/apps/tile/ via xbin.fetch; xbin.self is the tile name. Expenses are stored client-side in localStorage (lib/store.js); the backend (backend/server.py) only stores exported CSV files under exports/ and lists them on GET. Today the page itself is served by xbind and Export CSV POSTs to the backend — both fail if xbind/network is unreachable. Assume "offline mode" means: the user can keep adding/removing expenses and exporting data when xbind/the network is unreachable, and things reconcile when connectivity returns. Do NOT modify any files (read-only task).`
+
+const FOCUS = {
+  A: `Your focus: MINIMAL INCREMENTAL DESIGN — the smallest trustworthy change to the existing codebase. Prefer reusing localStorage and existing modules, a small outbox/queue module, graceful failure on export, and minimal UI. Avoid service workers unless truly necessary.`,
+  B: `Your focus: LOCAL-FIRST PWA — make the app itself installable and usable offline: service worker app-shell caching, IndexedDB or equivalent durable storage, offline export queue, backend export endpoint made idempotent, clear offline indicator.`,
+  C: `Your focus: ROBUST SYNC & RECONCILIATION — an outbox with retry/backoff and idempotency keys, careful handling of duplicate/colliding item ids, backend-side reconciliation of queued exports, conflict/merge rules, failure recovery after reload/crash, and offline/online status UX.`
+}
+
+const PROPOSAL_SCHEMA = {
+  type: 'object',
+  required: ['title', 'summary', 'design'],
+  properties: {
+    title: { type: 'string' },
+    summary: { type: 'string' },
+    design: { type: 'string' }
+  }
+}
+
+const JUDGE_SCHEMA = {
+  type: 'object',
+  required: ['scores', 'best', 'reasons'],
+  properties: {
+    scores: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['id', 'fit', 'offlineCorrectness', 'feasibility', 'ux', 'total', 'notes'],
+        properties: {
+          id: { type: 'string' },
+          fit: { type: 'number' },
+          offlineCorrectness: { type: 'number' },
+          feasibility: { type: 'number' },
+          ux: { type: 'number' },
+          total: { type: 'number' },
+          notes: { type: 'string' }
+        }
+      }
+    },
+    best: { type: 'string' },
+    reasons: { type: 'string' }
+  }
+}
+
+phase('Propose')
+const ids = ['A', 'B', 'C']
+const proposals = await parallel(ids.map((id) => () =>
+  agent(
+    `${CONTEXT}\n\nYou are proposal author ${id} of 3, proposing a design for adding offline mode to this tile.\n${FOCUS[id]}\n\nReturn: title; summary (1-2 sentences, <= 30 words); design (markdown, at most ~500 words) covering: scope of offline mode, storage/data model for pending state, sync/reconciliation with the backend, UI/UX for offline status, files touched and rough size, failure modes, and explicitly what you will NOT do. Be concrete and grounded in the existing code (name the actual files/functions), respecting no-build-step ES modules and the Python backend.`,
+    { label: `proposal ${id}`, phase: 'Propose', schema: PROPOSAL_SCHEMA }
+  ).then((r) => (r ? { id, ...r } : null))
+))
+const valid = proposals.filter(Boolean)
+if (valid.length < 3) return { error: 'not all proposals arrived', got: valid.length }
+
+const block = valid.map((p) => `========== PROPOSAL ${p.id} ==========\nTitle: ${p.title}\nSummary: ${p.summary}\n\n${p.design}`).join('\n\n')
+
+phase('Judge')
+const judges = await parallel([1, 2, 3].map((n) => () =>
+  agent(
+    `${CONTEXT}\n\nYou are judge ${n} of 3, scoring three offline-mode design proposals for this tile. Read the tile files yourself to verify claims and spot overreach or wrong assumptions (e.g. real bugs or constraints in app.js, lib/*.js, backend/server.py, xbin.json).\n\nScore each proposal (A, B, C) on a 1-10 integer scale for:\n- fit: fits this tiny codebase and xbin constraints (plain ES modules, no build step, Python backend), grounded in real files\n- offlineCorrectness: actually works offline and reconciles safely (durability, idempotency, retries, failure modes)\n- feasibility: implementable cleanly with right scope, no overreach\n- ux: clear offline/online experience for the user\n- total: sum of the four (0-40)\nPick the single best id and give concise, concrete reasons, including the winner's weaknesses and any fatal flaw in the others.\n\n${block}`,
+    { label: `judge ${n}`, phase: 'Judge', schema: JUDGE_SCHEMA }
+  )
+))
+
+const jvalid = judges.filter(Boolean)
+if (jvalid.length === 0) return { error: 'no judge answers', proposals: valid.map((p) => ({ id: p.id, title: p.title })) }
+
+const avg = {}
+for (const id of ids) {
+  const rows = jvalid.flatMap((j) => j.scores.filter((s) => s.id === id))
+  const mean = (k) => rows.length ? Math.round(rows.reduce((a, s) => a + Number(s[k] || 0), 0) / rows.length * 10) / 10 : null
+  avg[id] = { fit: mean('fit'), offlineCorrectness: mean('offlineCorrectness'), feasibility: mean('feasibility'), ux: mean('ux'), total: mean('total'), judgeVotes: jvalid.filter((j) => j.best === id).length }
+}
+const winnerId = ids.slice().sort((a, b) => (avg[b].total + avg[b].judgeVotes * 0.01) - (avg[a].total + avg[a].judgeVotes * 0.01))[0]
+const winner = valid.find((p) => p.id === winnerId)
+
+return {
+  winnerId,
+  averageScores: avg,
+  winner,
+  proposalSummaries: valid.map((p) => ({ id: p.id, title: p.title, summary: p.summary })),
+  judgeReports: jvalid.map((j, i) => ({ judge: i + 1, best: j.best, scores: j.scores, reasons: j.reasons }))
+}
