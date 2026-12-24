@@ -114,10 +114,15 @@ test('the shelf keeps what the page let go, newest first, up to its bytes; what 
   assert.equal(s.put(at(1, 2), true), true);
   s.put(at(2, 3), true); // the page with 1 went
   assert.deepEqual(s.items().map((x) => x.k), ['3', '2', '1']);
-  s.put(at(3, 4, 5), true); // five of three's room: the oldest not held go
-  assert.deepEqual(s.items().map((x) => x.k), ['5', '4', '3']);
-  s.put(at(3, 4, 5, 6, 7), true);
-  assert.equal(s.items().length, 5, 'held ones stay past the bound');
+  s.put(at(3, 4, 5), true); // two the shelf alone holds, of three's room
+  assert.deepEqual(s.items().map((x) => x.k), ['5', '4', '3', '2', '1']);
+  s.put(at(6, 7, 8, 9, 10), true); // five of three's room: the oldest go; those of the transcript stay, past the bound too
+  assert.deepEqual(s.items().map((x) => x.k), ['10', '9', '8', '7', '6', '5', '4', '3']);
+  const t = new M.Shelf(PIC.length * 3); // one read back beside a transcript that holds more than the bound (a gap's picture: it was let go at once)
+  t.put(at(1, 2, 3, 5, 6), true);
+  t.put(at(4));
+  assert.deepEqual(t.items().map((x) => x.k), ['6', '5', '4', '3', '2', '1']);
+  s.put(s.items().filter((x) => Number(x.k) > 5), true);
   const same = s.items();
   const held = same.map((x) => x);
   assert.equal(s.put(held, true), false);

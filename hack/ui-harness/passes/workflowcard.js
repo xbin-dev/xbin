@@ -180,7 +180,7 @@ async function tab(browser, c, F, W, X) {
   await page.locator(`${box} input[data-workflows]`).waitFor({ timeout: 15000 });
   await settle(page);
   const about = (await page.locator(`${box} [data-wf-about]`).innerText()).trim();
-  c.check(await page.locator(`${box} input[data-workflows]`).isChecked() && /at most 200/.test(about) && /3M/.test(about), `Settings: workflows are on by default, and say what they are and may cost (${about})`);
+  c.check(await page.locator(`${box} input[data-workflows]`).isChecked() && /200 agents/.test(about) && /3M tokens/.test(about), `Settings: workflows are on by default, and say what they are and may cost (${about})`);
   await page.locator(box).scrollIntoViewIfNeeded();
   await snap(page, `settings-${THEME}`, { el: page.locator(box) });
   await page.locator(`${box} input[data-workflows] + .bxs-track`).click();

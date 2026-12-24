@@ -5702,7 +5702,7 @@ whether the composer holds a draft — and hides its composer while the dock
 says `xbin:agent-docked {expanded: true}` (D302) — with `{expanded: false,
 focus: true}` the caret goes to its composer, and with `instead: true` too
 (the person chose "Or tell your agent what to do instead…", D335) the page
-is armed: its placeholder says "Say what to do instead — sending withdraws
+is armed: its placeholder says "Say what to do instead: this withdraws
 what waits", and the next message carries the ids that waited then as
 `instead` (above, §What waits is withdrawn…); any other
 `xbin:agent-docked`, another session, the message itself and nothing of

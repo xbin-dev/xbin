@@ -18,7 +18,7 @@ import (
 )
 
 func taScenarios() []taScenario {
-	return append(taFanScenarios(), []taScenario{
+	return append(append(taFanScenarios(), taLongScenarios()...), []taScenario{
 		{id: "go", what: "Go tile: an endpoint and the page showing it", coding: true, files: taGoTile, run: taCodingRun("go")},
 		{id: "python", what: "Python tile: the same", coding: true, files: taPyTile, run: taCodingRun("python")},
 		{id: "frontend", what: "frontend-only tile: a filter on the page", coding: true, files: taWebTile, run: taFrontendRun},

@@ -214,8 +214,9 @@ public enum Media {
 }
 
 /// The items a screen has seen, by id: one the person may be looking at
-/// stays when the page of the log it came from is unloaded. Past `max` bytes
-/// of pictures the oldest that are not in the transcript any more go.
+/// stays when the page of the log it came from is unloaded. Of those not in
+/// the transcript, which the shelf alone holds, the oldest go past `max`
+/// bytes of pictures; what the transcript holds isn't counted.
 public struct MediaShelf: Sendable {
     private struct Held: Sendable {
         var it: MediaItem
@@ -248,7 +249,7 @@ public struct MediaShelf: Sendable {
                 moved = true
             }
         }
-        var size = held.values.reduce(0) { $0 + Self.weight($1.it) }
+        var size = held.values.reduce(0) { $1.live ? $0 : $0 + Self.weight($1.it) }
         if size > max {
             for e in held.values.sorted(by: Self.before) {
                 if size <= max { break }

@@ -67,7 +67,7 @@ var plantedFaults = []planted{
 	{"bx-netrules", "{ kind: 'provider', value: s.slice(9) }", "{ kind: 'provider', value: s.slice(8) }",
 		"parseRule: a provider's colon stays", regexp.MustCompile(`(?i)slice\(8\)|provider.{0,120}colon|:apps/vpn`)},
 	{"code-buffers", "if (!a.views && !this._held.has(a.path)) a.release()", "if (!a.views && this._held.has(a.path)) a.release()",
-		"hold releases the files whose tabs are open", regexp.MustCompile(`(?s)\bhold\b.{0,400}releas|releas.{0,400}\bhold\b`)},
+		"hold releases the files whose tabs are open", regexp.MustCompile(`(?s)(\bhold\b|_held).{0,400}releas|releas.{0,400}(\bhold\b|_held)`)},
 	{"import-canonical", "Math.min(a.length, c - lead)", "Math.min(b.length, c - lead)",
 		"caretAfter: past the end of the new text", regexp.MustCompile(`caretAfter`)},
 	{"limits-table", "(t.tile === row.tile ? row : t)", "(t.tile !== row.tile ? row : t)",
@@ -83,7 +83,7 @@ var plantedFaults = []planted{
 	{"agent-chrome-store", "this.requests = all.filter((x) => x.state !== 'failed');", "this.requests = all.filter((x) => x.state === 'failed');",
 		"the pending requests are the failed ones", regexp.MustCompile(`readRequests|this\.requests`)},
 	{"partitions-page", "Math.min(14, Math.max(1, Number(", "Math.max(14, Math.max(1, Number(",
-		"shareLog shares for 14 days at least, not at most", regexp.MustCompile(`shareLog|(?i)share.{0,60}14 days`)},
+		"shareLog shares for 14 days at least, not at most", regexp.MustCompile(`shareLog|Math\.max\(14|(?i)share.{0,60}14 days`)},
 }
 
 // plant puts them into the modules, by their names in web/. One whose line

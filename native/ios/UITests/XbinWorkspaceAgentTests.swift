@@ -952,7 +952,7 @@ extension E2E {
         // (while an approval waits, docked above it, D302: "Or ask for something else…"; once the person chose to tell
         // their agent what to do instead, D335: what sending does)
         let first = "Ask for an outcome…", later = "Reply, or ask for something else…", waits = "Or ask for something else…"
-        let instead = "Say what to do instead — sending withdraws what waits"
+        let instead = "Say what to do instead: this withdraws what waits"
         return app.descendants(matching: .any).matching(NSPredicate(
             format: "placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR label == %@ OR label == %@ OR label == %@ OR label == %@",
             first, later, waits, instead, first, later, waits, instead)).firstMatch

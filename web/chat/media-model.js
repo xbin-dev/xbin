@@ -265,8 +265,11 @@ export function callMedia(rec, tile = '') {
 /**
  * Shelf keeps the items a page has seen, by key, so an image the person may
  * be looking at stays when the page of the log it came from is let go here
- * or dropped from the session's ring there. Bounded: past `max` bytes of
- * base64 the oldest items that are not in the transcript any more go.
+ * or dropped from the session's ring there. Bounded: of the items that are
+ * not in the transcript (any more), which the shelf alone holds, the oldest
+ * go past `max` bytes of base64. What the transcript holds isn't counted: it
+ * is there whatever the shelf does, and past `max` of it nothing read back
+ * would stay.
  *   put(items, live)   take items; live: they are what the transcript holds
  *                      now (its earlier ones are then only kept)
  *   items()            all of them, newest first (the same array until a put
@@ -283,7 +286,7 @@ export class Shelf {
       if (e) { if (live) e.live = 1; if (!same(e.it, it)) { e.it = it; moved = true; } } else { this.held.set(it.key, { it, live: live ? 1 : 0, n: this.n++ }); moved = true; }
     }
     let size = 0;
-    for (const e of this.held.values()) size += weight(e.it);
+    for (const e of this.held.values()) if (!e.live) size += weight(e.it);
     if (size > this.max) {
       for (const e of [...this.held.values()].sort((a, b) => order(a, b))) {
         if (size <= this.max) break;

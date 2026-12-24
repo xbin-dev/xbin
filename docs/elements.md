@@ -1699,7 +1699,7 @@ view opens it on the conversation in view.
 - **The iOS app** (where `GET /whoami` lists `trace/1`): a tile agent
   session's tab menu in a tile's sessions screen (a past session's too, and
   a recent session's row in the launcher), the agent screen's ⋯ and an agent
-  message's **Why?** open it on that session; the workspace agent's shield
+  message's **Why?** open it on that session; the workspace agent's ⋯
   on the conversation its native view says is on screen (the view's
   `xbin:agent-waits` `run`, [native.md](/docs/native.md) §The agent
   bridge); an agent template's conversation rows carry it in their actions

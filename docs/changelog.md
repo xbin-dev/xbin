@@ -12,6 +12,56 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-24
 
+- **The workspace agent opens at once** (D415): on a new workspace of eight
+  CPUs a quarter of a second after the click, where it took up to ten. xbind
+  starts it before its person clicks, for people who were given it by name or
+  have used it; its store is set up in one commit; its page waits for no model
+  list. **Builtin tiles nobody has changed** (the LLM Gateway, the agent and
+  the other Go builtins at their default path) run the release's own build
+  instead of compiling; change a byte and they compile as before
+  ([sealed.md](/docs/protocol/sealed.md), [isolation.md](/docs/isolation.md)).
+- workspace agent: **one row at the top, one menu** (D412). The conversation,
+  its tile agents, scope, model and context are in it; **Approvals**, ⋯ and ×
+  are xbin's, drawn over the agent's page. Approvals is one panel, *Pending*
+  over *Always allowed*, its button there only while something is pending; what
+  said "Waiting for you" of that list says Approvals. **Pause is gone**: Stop
+  ends a turn and what it started. An agent that is paused can be resumed, and
+  `PUT /delegate/state {paused}` is as it was. The context is a gauge with
+  **Summarise now** ([workspace-agent.md](/docs/workspace-agent.md)). Asked
+  where something waits for you, the agent can say so.
+- agent template: **a conversation's head is one row** at any width (D413). A
+  state shows when there is one, the model is the message box's, **Share** says
+  who sees the conversation, the rest is in one ⋯ menu. Its files and memory
+  are in **This conversation**, beside the chat; files are a **tree of their
+  directories**, one list a button away ([agent-chat.md](/docs/agent-chat.md)).
+- agent template: **the settings are a dialog over the conversation** (D413),
+  the whole agent's alone, with icons, each change saved as it is made
+  ([agent-settings.md](/docs/agent-settings.md)). `PATCH /config` changes what
+  it names; `PUT` replaces the whole. *Max iters* is *Model calls per turn*
+  (`maxTurnSteps`); a stored value still counts.
+- **The agents' pages explain nothing in the open** (D414): labels, values,
+  states, errors and actions. A word more is a tip once the pointer has rested
+  or the keyboard is there, with **Learn more** to a page of the docs with
+  pictures. Chat kit revision 14: `tip.js`, `gauge.js`, `model-name.js`
+  ([frontend-kit.md](/docs/frontend-kit.md)). A tile opens a page of the docs
+  with `xbin.openDocs('/docs/<page>.md#<section>')` on its person's click.
+- agent template: allowing a project's tasks without asking says beside the
+  pick that they can push to any branch the repo doesn't protect.
+- xbin Agent: a sub-agent, a fork or a workflow's agent keeps at most 100,000
+  tokens of its conversation (a fork 50,000 above what it began with); a
+  `tokenBudget` you set still wins. An answer of `xbin_docs` is at most 16 KiB
+  and names the sections that follow.
+- a turn that stops early says which sub-agents had answered, their answers a
+  click away, and "go on" continues from them. A refused model call says whose
+  allowance is used up, when it comes back and where to raise it.
+- for an agent's page: `xbin:agent-chrome {left, right}`, `xbin:agent-show
+  {view}` ([protocol/delegation.md](/docs/protocol/delegation.md)); keep the
+  top 36 px clear at both ends. `GET /delegate/state` may answer `ahead`.
+- fixed: the Agent tab lost the mark that events are missing, and put a
+  sub-agent's thoughts into the conversation, on a page that starts midway; a
+  notice dismissed while the list was read came back; some IPv6 addresses were
+  called DNS-pinned; "1000k"; a new-file proposal was accepted when the tile's
+  files couldn't be read.
 - xbin Agent has **sub-agents of its own in every place it works** (D409). In a
   tile it had none unless you let it start other coding agents: it said so, and
   did the icon itself. Now it starts them in its own session, on the same files,

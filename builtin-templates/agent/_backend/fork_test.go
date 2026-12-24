@@ -834,7 +834,9 @@ func TestForkInAPartition(t *testing.T) {
 	tr := tdb.runs
 	f := fakeOf(ag)
 	f.on(lastUser("Your job: JOB"), say("the fork's answer"))
-	f.on(lastUser("split it"), callTools(tc("n", "memory_set", `{"key":"k","value":"v"}`), forkCall("f1", "JOB", ""))).block("ready").times = 2
+	// (asked, not answered yet: by what the call holds, not the first two of them — one conversation's second call may come before the other's first)
+	asked := func(r LLMRequest) bool { return lastUser("split it")(r) && r.Msgs[len(r.Msgs)-1].Role == "user" }
+	f.on(asked, callTools(tc("n", "memory_set", `{"key":"k","value":"v"}`), forkCall("f1", "JOB", ""))).block("ready")
 	hosted := hostedRun(t, tr, "bob", map[string]string{"alice": roleParticipant}, "user:alice", "split it")
 	ag.hostSnapshot(t, tr, hosted)
 	ensureHostEngine()

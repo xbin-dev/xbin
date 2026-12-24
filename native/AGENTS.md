@@ -1707,7 +1707,7 @@ Sharing the Mac (learned 2026-09-26, several agents at once):
   Every screen on a closed Duo (2026-11-30, `XbinDuoBarTests`, shots
   `duo-NN-*`): the bar's items are where they belong on Home, a screen,
   web and native tiles, terminals and agent sessions, and the sheets keep
-  their own bars (the agent's sheet has Close and the shield in a vertical
+  their own bars (the agent's sheet has Close and its ⋯ in a vertical
   bar of its own). With the software keyboard up the vertical bar has room
   for three places (a terminal) or two (an agent session's composer), and
   the system folds the rest into its ⋯ — it took the agent's button too,
@@ -1824,13 +1824,19 @@ plans/wsagent/ux.md):
 - **`App/Shell/AgentChrome.swift`** — the bar button (`PanelBar` adds it
   last, `preferVerticalBar()`), Home's row, the container (`AgentSheet`
   with its detents on a compact width; `XbinTwoPanes` in `WorkspaceView` on
-  a regular one), the shield menu (leading, beside Close: the trailing end
-  is the view's own), the paused bar, the states. The bar button is added
+  a regular one) and its bar (D412): Close, Approvals while something is
+  pending, the one ⋯ — the view gives the bar its title alone, and is asked
+  for its notebook and what it can do (`AgentRuntimeBox.show`) —, the paused
+  bar, the states. The bar button is added
   from an overlay AFTER the panel's content, at `.primaryAction`: a bar
   lays its items out in the order their views come, and an ancestor's item
   would land before the panel's own Edit or ⋯.
   **`AgentApproval.swift`**, **`AgentChangeSet.swift`** — the grants;
-  **`AgentPanels.swift`** — Approvals, What my agent did, Preferences;
+  **`AgentPanels.swift`** — What my agent did, Preferences, and what is
+  always allowed: the second part of Approvals, whose first is Needs you's
+  own list held to this agent (`InboxView(approvals:)`);
+  **`DocsSheet.swift`**, **`TipLabels.swift`** — an info button's words and
+  the page of the docs behind them (D414);
   **`AgentCards.swift`** — the `request` and `session` nodes, drawn from
   xbind. **`App/Tiles/AgentTile.swift`** — the sealed component's native
   view in the container, with the `AgentHost` that answers its asks.
@@ -1874,7 +1880,7 @@ plans/wsagent/ux.md):
   the person's session.
 - **The view asks for views that change nothing**: `AgentBridge.View` is
   the web chrome's `PAGE_VIEWS` (needs, approvals, activity), pinned by the
-  vectors; Preferences opens from the shield alone. A draft the view hands
+  vectors; Preferences opens from the app's ⋯ alone. A draft the view hands
   a tile agent's launcher is labelled with `AgentBridge.draftLabel` until
   the person edits or sends it (`AgentSuggestedDraft`), and a launcher the
   view opened creates no session by itself, even with one coding agent
