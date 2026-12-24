@@ -55,7 +55,7 @@ final class AgentFlowModel {
     @ObservationIgnored var next: String?
     @ObservationIgnored private var cards: [String: FlowCardState] = [:]
 
-    nonisolated static func names(in width: CGFloat) -> CGFloat { width < 592 ? 0 : min(320, (width * 0.36 / 20).rounded(.down) * 20) }
+    nonisolated static func names(in width: CGFloat) -> CGFloat { width < 592 ? 0 : min(max(200, (width * 0.28 / 20).rounded(.down) * 20), 320) }
 
     func card(_ id: String) -> FlowCardState {
         if let c = cards[id] { return c }
