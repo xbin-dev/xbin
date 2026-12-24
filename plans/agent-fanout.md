@@ -90,10 +90,10 @@ return pipeline(found.filter(Boolean).flatMap((r) => r.items), (x) => agent(`Ref
 | `parallel(thunks)` | all at once; a thunk that throws is `null`; never rejects |
 | `pipeline(items, ...stages)` | each item through all stages by itself, `(previous, item, index)`; one that throws is `null` |
 | `phase(title)`, `log(text)` | what the person sees |
-| `args`, `budget {total, spent(), remaining()}` | |
+| `args`, `budget {total, spent(), remaining()}` | `remaining()` is 0 too once no more agents may start: a loop on it ends |
 
 `meta` is a pure literal, read before anything runs. The body runs as an async function; its return value (JSON, 256
-KiB) is the result. `Date.now()`, `new Date()` without arguments and `Math.random()` throw: a script is run again
+KiB) is the result. 12 KiB of it come with the message, `subagent_result` reads the rest. `Date.now()`, `new Date()` without arguments and `Math.random()` throw: a script is run again
 from its top after a restart, and must ask for the same things. No network, no files, no `eval` of the host.
 
 Limits: script 64 KiB, args 256 KiB, 200 agents a workflow (`maxWorkflowAgents`, at most 1000), 8 at once
