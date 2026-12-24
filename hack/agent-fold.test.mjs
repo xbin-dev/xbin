@@ -14,7 +14,9 @@ import { changeSet } from '../web/chat/tools.js';
 // the fold keeps since for the chat kit (D224): a call's change set on its
 // record too, a question's mode and url; and for sub-agents (D345): who sent a
 // message (from) and the sub-agent it is about (child), such a message never
-// merged, and the subagent events on their spawn call or a card of their own
+// merged, and the subagent events on their spawn call or a card of their own;
+// and for a log that starts in the middle of a sub-agent's work: its card, made
+// from what is known, and a gap's seqs
 function refFold(events) {
   const blocks = [];
   const tools = new Map();
@@ -23,12 +25,20 @@ function refFold(events) {
   const asks = new Map();
   const subs = new Map();
   let plan = null, cur = null, turn = 0;
+  const boxOf = (id) => {
+    if (id && !byId.has(id)) {
+      const t = newTool(id);
+      foldTool(t, { title: 'Sub-agent', status: 'in_progress', subagent: true });
+      tools.set(turn + '/' + id, t); byId.set(id, t); blocks.push(t);
+    }
+    return id ? byId.get(id) : null;
+  };
   for (const e of events) {
     const d = e.data || {};
     if (cur && cur.kind === 'thought' && e.type !== 'thought.delta' && e.type !== 'status' && e.type !== 'files.changed') { cur.t1 = e.ts || cur.t1; cur.done = true; }
     switch (e.type) {
       case 'message.delta': case 'thought.delta': {
-        const box = d.parent ? byId.get(d.parent) : null;
+        const box = boxOf(d.parent);
         const into = box && box.children ? box : null;
         const list = into ? into.children : blocks;
         let c = into ? into.cur : cur;
@@ -47,7 +57,7 @@ function refFold(events) {
       case 'tool.call': case 'tool.update': {
         const tkey = turn + '/' + d.id;
         let t = tools.get(tkey);
-        const box = d.parent ? byId.get(d.parent) : null;
+        const box = boxOf(d.parent);
         const into = box && box.children && box !== t ? box : null;
         if (into) { if (into.cur && into.cur.kind === 'thought') into.cur.done = true; into.cur = null; } else cur = null;
         if (!t) { t = newTool(d.id); t.t0 = e.ts || 0; tools.set(tkey, t); (into ? into.children : blocks).push(t); }

@@ -29638,6 +29638,121 @@
     "error": null
    }
   ],
+  "midcut": [
+   {
+    "kind": "tool",
+    "id": "2-s1",
+    "title": "Sub-agent",
+    "tk": "other",
+    "status": "failed",
+    "name": "",
+    "label": "",
+    "parent": "",
+    "subagent": true,
+    "output": "",
+    "exitCode": null,
+    "headline": "Sub-agent",
+    "command": "",
+    "plan": false,
+    "files": null,
+    "children": [
+     {
+      "kind": "thought",
+      "text": "the bound is wrong",
+      "done": true,
+      "ms": 1600
+     },
+     {
+      "kind": "msg",
+      "role": "agent",
+      "text": "done",
+      "mid": ""
+     }
+    ]
+   },
+   {
+    "kind": "tool",
+    "id": "2-s2",
+    "title": "Sub-agent",
+    "tk": "other",
+    "status": "completed",
+    "name": "",
+    "label": "",
+    "parent": "",
+    "subagent": true,
+    "output": "",
+    "exitCode": null,
+    "headline": "Sub-agent",
+    "command": "",
+    "plan": false,
+    "files": null,
+    "children": [
+     {
+      "kind": "thought",
+      "text": "load() then ",
+      "done": true,
+      "ms": 0
+     },
+     {
+      "kind": "tool",
+      "id": "3-c1",
+      "title": "node t.mjs",
+      "tk": "execute",
+      "status": "completed",
+      "name": "",
+      "label": "",
+      "parent": "2-s2",
+      "subagent": false,
+      "output": "ok\n",
+      "exitCode": 0,
+      "headline": "node t.mjs",
+      "command": "node t.mjs",
+      "plan": false,
+      "files": null,
+      "children": null
+     },
+     {
+      "kind": "thought",
+      "text": "settle()",
+      "done": true,
+      "ms": 0
+     }
+    ]
+   },
+   {
+    "kind": "msg",
+    "role": "agent",
+    "text": "Two are at work.",
+    "mid": "m1"
+   },
+   {
+    "kind": "tool",
+    "id": "2-old",
+    "title": "ls",
+    "tk": "execute",
+    "status": "completed",
+    "name": "",
+    "label": "",
+    "parent": "",
+    "subagent": false,
+    "output": "",
+    "exitCode": null,
+    "headline": "ls",
+    "command": "ls",
+    "plan": false,
+    "files": null,
+    "children": null
+   },
+   {
+    "kind": "gap"
+   },
+   {
+    "kind": "turn",
+    "turn": 2,
+    "stopReason": "end_turn",
+    "error": null
+   }
+  ],
   "permissions": [
    {
     "kind": "msg",

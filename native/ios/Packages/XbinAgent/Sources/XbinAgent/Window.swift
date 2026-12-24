@@ -14,7 +14,9 @@ import Foundation
 // fold into it. Once it is dropped (the reader is far up), live events only
 // move the session's digest (`state`, the pending requests) and the `fresh`
 // count, until the tail is read again. A late event (a seq below the newest
-// applied, never seen) refolds only the segment it belongs to.
+// applied, never seen) refolds only the segment it belongs to. The card of a
+// call that began in an earlier page (a sub-agent that worked for longer than
+// one page) is named from that page, or from what it said when it was let go.
 //
 // Against an xbind that does not page (it ignores the parameters and answers
 // the whole replay, without `hasOlder`), the window is one segment holding
@@ -74,6 +76,7 @@ public struct AgentWindow: Sendable {
     private var pendingEIDs: Set<String> = []
     private var allowJump = false
     private var lastLive: AgentEvent?
+    private var names: [String: ToolCall] = [:] // the sub-agents' calls of segments let go, without what they did
 
     public init() {}
 
@@ -333,6 +336,13 @@ public struct AgentWindow: Sendable {
             detached = true
         }
         if dropTop > 0 { hasOlder = true }
+        for s in segs[..<dropTop] {
+            for (id, call) in s.fold.subagentCalls {
+                var c = ToolCall(id: call.id, toolCallId: id)
+                c.name(from: call)
+                names[id] = c
+            }
+        }
         segs = Array(segs[dropTop..<dropBottom])
         changed()
         return true
@@ -423,7 +433,19 @@ public struct AgentWindow: Sendable {
         }
     }
 
+    /// Names the cards of calls that began in an earlier page.
+    private mutating func nameStrays() {
+        for i in segs.indices {
+            for id in segs[i].fold.strays {
+                if let from = segs[..<i].reversed().lazy.compactMap({ $0.fold.call(id) }).first ?? names[id] {
+                    _ = segs[i].fold.nameStray(id, from: from)
+                }
+            }
+        }
+    }
+
     private mutating func changed() {
+        nameStrays()
         items = segs.count == 1 ? segs[0].fold.items : segs.flatMap(\.fold.items)
         version &+= 1
     }

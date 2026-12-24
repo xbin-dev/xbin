@@ -32,7 +32,7 @@
  * true (onLoading() asks the host to draw it); `truncatedBy` says why the
  * oldest page has nothing before it (ring | cap | reader | disk).
  */
-import { Fold, foldStatus, newStatus } from './agent-fold.js';
+import { Fold, foldStatus, nameStray, newStatus } from './agent-fold.js';
 
 export const PAGE_LIMIT = 200; // events per page asked for
 export const LOADING_AFTER = 120; // ms: a page still on its way after this is drawn as loading
@@ -71,6 +71,7 @@ export class Transcript {
     this.lastSeq = 0; // the newest seq applied (the follow cursor)
     this.seen = new Set();
     this.lost = []; // {from, to}: seqs the server no longer had, ascending, apart from each other
+    this.names = new Map(); // a sub-agent's call let go of → what its card said (nameStray)
     this._views = new Map(); // a workflow's call → the event that has its newest view
     this.hasOlder = false; // the server holds events before the first segment
     this.truncated = false; // …and the events before those are not there
@@ -176,7 +177,7 @@ export class Transcript {
     const old = new Fold();
     old.blocks = tail.fold.blocks.filter(before);
     tail.fold.blocks = tail.fold.blocks.filter((b) => !before(b));
-    for (const m of [tail.fold.tools, tail.fold.byId, tail.fold.perms, tail.fold.asks]) for (const [k, b] of m) if (before(b)) m.delete(k);
+    for (const m of ['tools', 'byId', 'perms', 'asks', 'strays']) for (const [k, b] of tail.fold[m]) if (before(b)) { tail.fold[m].delete(k); old[m].set(k, b); }
     this.segs.splice(this.segs.length - 1, 0, { first: tail.first, events: tail.events.slice(0, i), fold: old, state: tail.state });
     tail.events = tail.events.slice(i);
     tail.first = cut;
@@ -270,7 +271,10 @@ export class Transcript {
     }
     if (dropTop) { this.hasOlder = true; this._truncated(false); }
     this.segs = this.segs.slice(dropTop, dropBottom);
-    for (const s of gone) for (const e of s.events) this.seen.delete(e.seq);
+    for (const s of gone) {
+      for (const e of s.events) this.seen.delete(e.seq);
+      for (const [id, t] of s.fold.byId) if (t.children && t.title) this.names.set(id, { title: t.title, tk: t.tk, name: t.name, label: t.label, rawInput: t.rawInput, subagent: t.subagent });
+    }
     const [lo0, hi0] = [this.segs[0].first, this.below.length ? this.below[0] : Infinity]; // (what was lost there is asked for again with its page)
     this.lost = this.lost.filter((g) => g.from >= lo0 && g.from < hi0);
     return !!this._changed();
@@ -346,6 +350,18 @@ export class Transcript {
   // the seq the loaded segment i ends before
   _endOf(i) { return i < this.segs.length - 1 ? this.segs[i + 1].first : this.below.length ? this.below[0] : Infinity; }
 
+  // name the cards of calls that began in an earlier page (agent-fold.js
+  // nameStray), from that page or what it said when it was let go
+  _name() {
+    this.segs.forEach((seg, i) => {
+      for (const [id, t] of seg.fold.strays) {
+        let from = null;
+        for (let j = i - 1; j >= 0 && !from; j--) from = this.segs[j].fold.byId.get(id) || null;
+        if (from ||= this.names.get(id)) nameStray(t, from);
+      }
+    });
+  }
+
   // the loaded segment a seq belongs to (null: before them, or in a
   // dropped one below)
   _segOf(seq) {
@@ -370,5 +386,5 @@ export class Transcript {
     if (e.type === 'status' && e.data && e.data.status && e.seq) this.statusSeq = e.seq;
   }
 
-  _changed() { this._blocks = null; this.version++; return true; }
+  _changed() { this._name(); this._blocks = null; this.version++; return true; }
 }

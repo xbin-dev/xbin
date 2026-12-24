@@ -104,3 +104,51 @@ import Testing
         }
     }
 }
+
+/// A page that starts in the middle of a sub-agent's work: hack/agent-strays.test.mjs on the web.
+@Suite struct StrayTests {
+    static let log: [AgentEvent] = [
+        ev(1, "message.delta", ["role": "user", "text": "audit"]),
+        ev(2, "tool.call", ["id": "a", "title": "Sub-agent: stores", "label": "stores", "kind": "other", "status": "in_progress", "subagent": true, "rawInput": ["prompt": "read them"]]),
+        ev(3, "thought.delta", ["parent": "a", "text": "a0 "]),
+        ev(4, "thought.delta", ["parent": "a", "text": "a1 "]),
+        ev(5, "message.delta", ["role": "agent", "text": "it works"]),
+        ev(6, "thought.delta", ["parent": "a", "text": "a2"]),
+    ]
+
+    static func page(_ evs: [AgentEvent], older: Bool) -> EventsPage {
+        EventsPage(json: .object(JSONObject([
+            ("events", .array(evs.map { .object(JSONObject([("seq", .number(Double($0.seq))), ("ts", .number(Double($0.ts))), ("type", .string($0.type)), ("data", $0.data)])) })),
+            ("next", .number(Double(evs.last!.seq))), ("last", 6), ("hasOlder", .bool(older)), ("truncated", false), ("state", .object(JSONObject()))])))!
+    }
+
+    static func card(_ w: AgentWindow) -> ToolCall? {
+        for it in w.items.reversed() { if case .tool(let t) = it, t.toolCallId == "a" { return t } }
+        return nil
+    }
+
+    @Test func theSubAgentHasACardAndItsNameOnceItsPageLoads() throws {
+        var w = AgentWindow()
+        w.open(tail: Self.page(Array(Self.log[3...]), older: true))
+        #expect(w.items.count == 2, "its thoughts are not the conversation's")
+        var c = try #require(Self.card(w))
+        let id = c.id
+        #expect(c.title == "Sub-agent" && c.isSubagent && c.status == .inProgress)
+        #expect(c.children.count == 1)
+        if case .thought(let t)? = c.children.first { #expect(t.text == "a1 a2") } else { Issue.record("no thought") }
+        #expect(w.receiveLive(ev(7, "tool.update", ["id": "a", "status": "completed"])) == .none)
+        #expect(Self.card(w)?.status == .completed)
+
+        let ok = w.prepend(Self.page(Array(Self.log[..<3]), older: false), before: 4)
+        #expect(ok)
+        c = try #require(Self.card(w))
+        #expect(c.id == id && c.title == "Sub-agent: stores" && c.label == "stores" && c.subagentPrompt == "read them")
+
+        // the page of its call is let go: it keeps its name, a late event's refold too
+        let went = w.keep(w.items.count - 1, w.items.count, canDetach: false)
+        #expect(went && w.segmentCount == 1)
+        w.apply(events: [ev(9, "tool.update", ["id": "a", "output": "x"])], since: 7)
+        w.apply(events: [ev(8, "status", ["status": "running"])], since: 7)
+        #expect(Self.card(w)?.title == "Sub-agent: stores")
+    }
+}

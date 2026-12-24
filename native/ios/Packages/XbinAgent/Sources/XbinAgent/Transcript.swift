@@ -17,6 +17,11 @@ import Foundation
 // log's or a follow stream's `gap` says is lost is kept as ranges of seqs, each
 // drawn as a GapMarker where its events are missing, until late events have
 // filled it; a number missing in the log by itself is no gap.
+//
+// A page that starts in the middle of a sub-agent's work (a card longer than
+// what xbind reads for one page): what it says goes into a card made from
+// what is known (`strays`), which the window names once the call's own page
+// is loaded (Window.swift) — never into the conversation.
 
 public enum SyncAction: Sendable, Hashable {
     case none
@@ -98,6 +103,28 @@ public struct AgentTranscript: Sendable, Hashable {
     public mutating func seal() {
         isSealed = true
         r.closeRuns(&items)
+    }
+
+    /// The calls whose cards here are made from what is known (they began
+    /// before this fold), and a call's newest card here.
+    var strays: Set<String> { r.strays }
+    func call(_ id: String) -> ToolCall? {
+        guard let p = r.byId[id], case .tool(let t)? = Reducer.get(items, p) else { return nil }
+        return t
+    }
+    /// The sub-agents' cards here, by their calls.
+    var subagentCalls: [(id: String, call: ToolCall)] {
+        r.byId.keys.compactMap { id in call(id).flatMap { $0.isSubagent ? (id, $0) : nil } }
+    }
+
+    /// The card of a call that began before this fold takes what the call's
+    /// own card says and it doesn't know. Whether that was something; kept
+    /// through a refold.
+    mutating func nameStray(_ id: String, from: ToolCall) -> Bool {
+        guard r.strays.contains(id), r.named[id] == nil, let p = r.byId[id], case .tool(var t)? = Reducer.get(items, p), t.name(from: from) else { return false }
+        r.named[id] = from
+        Reducer.update(&items, p) { $0 = .tool(t) }
+        return true
     }
 
     /// Every event applied, gap markers aside.
@@ -270,7 +297,9 @@ public struct AgentTranscript: Sendable, Hashable {
         }
         items = []
         state = seedState
+        let named = r.named
         r = Reducer()
+        r.named = named
         for e in log { r.fold(e, into: &items, state: &state) }
         if isSealed { r.closeRuns(&items) }
     }
@@ -424,6 +453,8 @@ private struct Reducer: Sendable, Hashable {
     var cur: Path? // the open top-level message/thought
     var boxCur: [String: Path] = [:] // a subagent's open message/thought, by the subagent's path
     var subs: [String: Path] = [:] // a sub-agent's own card (D345), by its id, where no tool call holds it
+    var strays: Set<String> = [] // the calls that began before this fold, by their ids
+    var named: [String: ToolCall] = [:] // … what their own cards say, once known (nameStray)
     var epoch = 0 // turns ended so far: scopes tool ids
 
     static func key(_ p: Path) -> String { p.map(String.init).joined(separator: ".") }
@@ -522,10 +553,33 @@ private struct Reducer: Sendable, Hashable {
         boxCur = bc
     }
 
-    /// The subagent call a parent id names, when it is one.
-    func box(_ items: [TranscriptItem], parent: String?) -> Path? {
-        guard let parent, !parent.isEmpty, let bp = byId[parent], case .tool(let t)? = Self.get(items, bp), t.isSubagent else { return nil }
+    /// The subagent call a parent id names, when it is one; a call this fold
+    /// never saw begin gets a card made from what is known (the web's `_box`).
+    mutating func box(_ items: inout [TranscriptItem], _ e: AgentEvent, parent: String?) -> Path? {
+        guard let parent, !parent.isEmpty else { return nil }
+        if byId[parent] == nil {
+            var t = ToolCall(id: e.seq > 0 ? "stray\(e.seq)" : "stray\(epoch):\(parent)", toolCallId: parent)
+            t.title = ToolCall.straySubagent
+            t.status = .inProgress
+            t.isSubagent = true
+            t.updatedAt = e.ts
+            let p = Self.append(&items, .tool(t), box: nil)
+            toolsByKey["\(epoch)/\(parent)"] = p
+            byId[parent] = p
+            stray(&items, parent, p)
+        }
+        guard let bp = byId[parent], case .tool(let t)? = Self.get(items, bp), t.isSubagent else { return nil }
         return bp
+    }
+
+    /// A card of a call that began before this fold: it takes what its own
+    /// card says, where that is known.
+    mutating func stray(_ items: inout [TranscriptItem], _ id: String, _ p: Path) {
+        strays.insert(id)
+        guard let from = named[id] else { return }
+        Self.update(&items, p) { it in
+            if case .tool(var t) = it { t.name(from: from); it = .tool(t) }
+        }
     }
 
     // MARK: fold
@@ -671,7 +725,7 @@ private struct Reducer: Sendable, Hashable {
     mutating func delta(_ items: inout [TranscriptItem], _ e: AgentEvent, parent: String, text: String,
                         make: (String) -> TranscriptItem, merge: (inout TranscriptItem) -> Bool)
     {
-        let bx = box(items, parent: parent)
+        let bx = box(&items, e, parent: parent)
         let c = bx.map { boxCur[Self.key($0)] } ?? cur
         if let c, e.type != "thought.delta", isThought(items, c) { endThought(&items, c, ts: e.ts) }
         var merged = false
@@ -685,7 +739,7 @@ private struct Reducer: Sendable, Hashable {
     mutating func tool(_ items: inout [TranscriptItem], _ e: AgentEvent, _ u: ToolCallUpdate) {
         let tkey = "\(epoch)/\(u.id)"
         var tp = toolsByKey[tkey]
-        var bx = box(items, parent: u.parent)
+        var bx = box(&items, e, parent: u.parent)
         if bx != nil, bx == tp { bx = nil }
         if let bx {
             let k = Self.key(bx)
@@ -694,7 +748,8 @@ private struct Reducer: Sendable, Hashable {
         } else {
             setCur(&items, box: nil, to: nil)
         }
-        if tp == nil {
+        let made = tp == nil
+        if made {
             // the id is the seq of the event that opened the card (D130): a
             // page folded on its own, or again, keeps it
             var t = ToolCall(id: e.seq > 0 ? "tool\(e.seq)" : "tool\(epoch):\(u.id)", toolCallId: u.id)
@@ -715,6 +770,8 @@ private struct Reducer: Sendable, Hashable {
             }
             it = .tool(t)
         }
+        let known = byId[u.id] != nil
         byId[u.id] = tp
+        if made, !known, e.type == AgentEventType.toolUpdate.rawValue { stray(&items, u.id, tp!) } // begun before this fold
     }
 }
