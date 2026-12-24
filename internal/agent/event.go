@@ -12,6 +12,7 @@ package agent
 
 import (
 	"os"
+	"sort"
 	"strconv"
 	"sync"
 	"time"
@@ -170,19 +171,45 @@ func (l *Log) over(f int) bool { return len(l.events) > f*l.maxCount || l.bytes 
 // Since returns the events with Seq > cursor, oldest first, and whether the
 // cursor predates the oldest kept event (the client should show a gap).
 // Never nil.
-func (l *Log) Since(cursor uint64) (out []Event, truncated bool) {
+func (l *Log) Since(cursor uint64) (out []Event, truncated bool) { return l.since(cursor, false) }
+
+// SinceByRef is Since, the events' pictures by reference (refs.go).
+func (l *Log) SinceByRef(cursor uint64) (out []Event, truncated bool) { return l.since(cursor, true) }
+
+func (l *Log) since(cursor uint64, refs bool) (out []Event, truncated bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	out = []Event{}
 	if len(l.events) > 0 && cursor+1 < l.events[0].Seq && cursor < l.events[0].Seq-1 {
 		truncated = true
 	}
-	for _, e := range l.events {
+	if refs {
+		l.metasLocked()
+	}
+	for i, e := range l.events {
 		if e.Seq > cursor {
+			if refs {
+				e.Data = l.metas[i].sent(e, true)
+			}
 			out = append(out, e)
 		}
 	}
 	return out, truncated
+}
+
+// ByRef is e, one of this log's, with its pictures by reference: read once,
+// whoever asks (a page, a follower, the events stream).
+func (l *Log) ByRef(e Event) Event {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.metasLocked()
+	i := sort.Search(len(l.events), func(i int) bool { return l.events[i].Seq >= e.Seq })
+	if i < len(l.events) && l.events[i].Seq == e.Seq {
+		e.Data = l.metas[i].sent(e, true)
+	} else { // the ring let it go already
+		e.Data = RefData(e)
+	}
+	return e
 }
 
 // Last is the newest Seq (0 when empty).

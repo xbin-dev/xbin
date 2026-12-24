@@ -103,8 +103,8 @@ func lastSeq(path string) uint64 {
 // HasJournal reports whether dir holds a kept log.
 func HasJournal(dir string) bool { return len(listSegments(dir)) > 0 }
 
-// storeWindowMax bounds what one page reads of a kept log while it looks
-// for a safe cut: past it, the page starts where the read did.
+// storeWindowMax bounds what one page reads of a kept log, pictures and all,
+// while it looks for a safe cut: past it, the page starts where the read did.
 const storeWindowMax = 16 << 20
 
 // storeSrc is a kept log as a page reads it: its segments and, for a live
@@ -118,17 +118,13 @@ type storeSrc struct {
 	last uint64      // the log's newest seq
 }
 
-// storePage cuts the page before `before` (0: the tail) out of a kept log
-// and the ring after it.
-func storePage(src storeSrc, before uint64, limit int, open Open) Page {
-	stop := before
+// storePage cuts the page a asks for out of a kept log and the ring after
+// it.
+func storePage(src storeSrc, a PageAsk, open Open) Page {
+	stop := a.Before
 	if stop == 0 {
 		stop = ^uint64(0)
 	}
-	if limit <= 0 {
-		limit = DefaultPageLimit
-	}
-	limit = min(limit, MaxPageLimit)
 	ringFirst := ^uint64(0)
 	var tail []Event
 	var tms []evMeta
@@ -144,8 +140,12 @@ func storePage(src storeSrc, before uint64, limit int, open Open) Page {
 	}
 	k := sort.Search(len(src.segs), func(i int) bool { return src.segs[i].first >= upTo }) - 1
 	var stored []Event
+	var sms []evMeta // theirs, read with them
 	var h segHeader
-	read := 0
+	read, sent := 0, 0 // what was read of the kept log; what the window's events weigh as they are sent
+	for i, e := range tail {
+		sent += sentLen(e, tms[i].sent(e, a.Refs))
+	}
 	start := k + 1 // the oldest segment read
 	for i := k; i >= 0; i-- {
 		hd, evs, err := readSegment(filepath.Join(src.dir, segName(src.segs[i].first)), upTo)
@@ -154,18 +154,21 @@ func storePage(src storeSrc, before uint64, limit int, open Open) Page {
 		}
 		upTo = 0
 		h, start = hd, i
-		stored = append(evs, stored...)
-		for _, e := range evs {
+		ms := metasOf(evs)
+		for i, e := range evs {
 			read += len(e.Data) + eventCost
+			evs[i].Data = ms[i].sent(e, a.Refs) // (by reference, its pictures are not held while more is read)
+			sent += sentLen(e, evs[i].Data)
 		}
-		if i > 0 && len(stored)+len(tail) < 2*limit && read < storeWindowMax {
+		stored, sms = append(evs, stored...), append(ms, sms...)
+		if i > 0 && len(stored)+len(tail) < 2*a.limit() && (a.Bytes <= 0 || sent < 2*a.bytes()) && read < storeWindowMax {
 			continue // more before a cut is looked for
 		}
-		w := joinWindow(stored, tail, tms, reach, digestOf(h.State), i > 0)
-		p, ok := pageIn(w, before, limit, open)
+		w := joinWindow(stored, sms, tail, tms, reach, digestOf(h.State), i > 0)
+		p, ok := pageIn(w, a, open)
 		if !ok && read >= storeWindowMax { // a card longer than what one page reads: start where the read did
 			w.mid = false
-			if p, ok = pageIn(w, before, limit, open); !p.HasOlder && len(p.Events) > 0 {
+			if p, ok = pageIn(w, a, open); !p.HasOlder && len(p.Events) > 0 {
 				p.HasOlder, p.NextBefore, p.Truncated, p.TruncatedBy = true, p.Events[0].Seq, false, ""
 			}
 		}
@@ -186,7 +189,7 @@ func storePage(src storeSrc, before uint64, limit int, open Open) Page {
 	if start <= k {
 		seed = digestOf(h.State)
 	}
-	p, _ := pageIn(joinWindow(stored, tail, tms, reach, seed, false), before, limit, open)
+	p, _ := pageIn(joinWindow(stored, sms, tail, tms, reach, seed, false), a, open)
 	p.Last = max(src.last, p.Next)
 	if p.Truncated && start <= k && !h.Segment.Start {
 		p.TruncatedBy = CutCap
@@ -207,48 +210,29 @@ func storePage(src storeSrc, before uint64, limit int, open Open) Page {
 	return p
 }
 
-// joinWindow is the kept events then the ring's, a gap event where seqs
-// skip (the ring trimmed what a lagging writer never wrote).
+// joinWindow is the kept events then the ring's, each with its meta, a gap
+// event where seqs skip (the ring trimmed what a lagging writer never wrote).
 // upTo: the seq the window reaches to (the page's before, or the ring's
 // oldest event when the ring has nothing before it).
-func joinWindow(stored, tail []Event, tms []evMeta, upTo uint64, seed stateDigest, mid bool) window {
+func joinWindow(stored []Event, sms []evMeta, tail []Event, tms []evMeta, upTo uint64, seed stateDigest, mid bool) window {
 	evs := make([]Event, 0, len(stored)+len(tail)+1)
-	var ms []evMeta
+	ms := make([]evMeta, 0, len(stored)+len(tail)+1)
 	prev := uint64(0)
-	add := func(e Event, m *evMeta) {
-		if prev > 0 && e.Seq > prev+1 {
-			g := Event{Seq: prev + 1, Type: EvGap, Data: json.RawMessage(`{"from":` + strconv.FormatUint(prev+1, 10) + `,"to":` + strconv.FormatUint(e.Seq-1, 10) + `}`)}
-			evs = append(evs, g)
-			if ms != nil {
-				ms = append(ms, metaOf(g))
-			}
-		}
-		evs = append(evs, e)
-		if ms != nil {
-			ms = append(ms, *m)
-		}
-		prev = e.Seq
-	}
-	if len(stored) == 0 && tms != nil {
-		ms = make([]evMeta, 0, len(tail))
-	}
-	for _, e := range stored {
-		add(e, nil)
-	}
-	for i, e := range tail {
-		var m *evMeta
-		if ms != nil {
-			m = &tms[i]
-		}
-		add(e, m)
-	}
-	if prev > 0 && upTo > prev+1 { // the window ends in a hole: say it there
-		add(Event{Seq: upTo}, &evMeta{})
-		evs, prev = evs[:len(evs)-1], upTo-1
-		if ms != nil {
-			ms = ms[:len(ms)-1]
+	gapTo := func(seq uint64) {
+		if prev > 0 && seq > prev+1 {
+			g := Event{Seq: prev + 1, Type: EvGap, Data: json.RawMessage(`{"from":` + strconv.FormatUint(prev+1, 10) + `,"to":` + strconv.FormatUint(seq-1, 10) + `}`)}
+			evs, ms = append(evs, g), append(ms, metaOf(g))
 		}
 	}
+	add := func(list []Event, metas []evMeta) {
+		for i, e := range list {
+			gapTo(e.Seq)
+			evs, ms, prev = append(evs, e), append(ms, metas[i]), e.Seq
+		}
+	}
+	add(stored, sms)
+	add(tail, tms)
+	gapTo(upTo) // the window ends in a hole: say it there
 	return window{evs: evs, ms: ms, seed: seed, mid: mid}
 }
 
@@ -261,32 +245,32 @@ var pageKeptHook func()
 // (or is a hole the page says), so the journal viewed after it — its
 // segments only ever added to, but by the cap — holds every event a page
 // needs from it, whatever the writer did in between.
-func (l *Log) PageKept(j *Journal, before uint64, limit int, open Open) Page {
+func (l *Log) PageKept(j *Journal, a PageAsk, open Open) Page {
 	evs, ms, gone, _, _ := l.view()
 	if pageKeptHook != nil {
 		pageKeptHook() // tests: the writer moves on between the ring's view and the journal's
 	}
 	segs, _ := j.view()
 	if len(evs) == 0 || evs[0].Seq == 1 || len(segs) == 0 {
-		p, _ := pageIn(window{evs: evs, ms: ms, seed: gone}, before, limit, open)
+		p, _ := pageIn(window{evs: evs, ms: ms, seed: gone}, a, open)
 		if p.Truncated && j.Err() != nil {
 			p.TruncatedBy = CutDisk
 		}
 		return p
 	}
-	if p, ok := pageIn(window{evs: evs, ms: ms, seed: gone, mid: true}, before, limit, open); ok {
+	if p, ok := pageIn(window{evs: evs, ms: ms, seed: gone, mid: true}, a, open); ok {
 		return p
 	}
-	return storePage(storeSrc{dir: j.dir, segs: segs, ring: evs, rms: ms, gone: gone, last: evs[len(evs)-1].Seq}, before, limit, open)
+	return storePage(storeSrc{dir: j.dir, segs: segs, ring: evs, rms: ms, gone: gone, last: evs[len(evs)-1].Seq}, a, open)
 }
 
 // KeptPage is a page of an ended session's kept log in dir; ok false
 // when dir holds none (an entry an older xbind saved).
-func KeptPage(dir string, before uint64, limit int) (Page, bool) {
+func KeptPage(dir string, a PageAsk) (Page, bool) {
 	segs := listSegments(dir)
 	if len(segs) == 0 {
 		return Page{}, false
 	}
 	last := lastSeq(filepath.Join(dir, segName(segs[len(segs)-1].first)))
-	return storePage(storeSrc{dir: dir, segs: segs, last: last}, before, limit, Open{}), true
+	return storePage(storeSrc{dir: dir, segs: segs, last: last}, a, Open{}), true
 }

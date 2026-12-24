@@ -47,7 +47,7 @@ func TestAgentKeptStartHeldBehindTheTurn(t *testing.T) {
 	close(let) // the disk answers: the journal starts now
 	m.FlushAgents()
 	_, p := pagesOf(t, func(b uint64) (agent.Page, error) {
-		_, p, err := m.HistoryPage(OwnHistory("carol"), id, b, 15)
+		_, p, err := m.HistoryPage(OwnHistory("carol"), id, agent.PageAsk{Before: b, Limit: 15})
 		return p, err
 	})
 	if p.Truncated || len(p.Events) == 0 || p.Events[0].Seq != 1 {

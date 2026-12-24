@@ -71,6 +71,10 @@ func (l *Log) keepView(id string, seq uint64, done bool) {
 			evs[i].Data = withoutView(evs[i].Data)
 			l.bytes += len(evs[i].Data) - was
 			l.events = evs
+			if i < len(l.metas) && l.metas[i].ref != nil { // its form by reference had the view too
+				l.metas = slices.Clone(l.metas)
+				l.metas[i] = metaOf(evs[i])
+			}
 		}
 		delete(l.views, id)
 	}

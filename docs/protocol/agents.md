@@ -628,7 +628,15 @@ GET    /term/sessions/<id>/events creator or admin. ?since=<seq> → {events,
                                    nextBefore, truncated, next, last, state}
                                    — the tail (no before) or the events
                                    before a seq, cut where a fold may start
-                                   (§Agent session events → Pages)
+                                   (§Agent session events → Pages);
+                                   &bytes=<n> bounds what its events weigh.
+                                   ?images=ref, on every form: pictures by
+                                   reference (§Images a call answered with)
+GET    /term/sessions/<id>/image  who may read the session's events: creator
+                                   or admin. ?ref=<seq>.<i>[&w=<px>] → a
+                                   picture one of them names, or a copy of
+                                   it at most w wide (§Images a call
+                                   answered with → Fetching one)
 POST   /term/sessions/<id>/options
                                    creator or admin. {id, value}: change a
                                    setting the agent advertised (model,
@@ -762,8 +770,13 @@ GET    /agent/history/<id>/events terminal-level (own). {meta, events} — the
                                    live session — from the session's kept
                                    log, the whole conversation (an entry
                                    an xbind before the kept log saved: its
-                                   events, truncatedBy "ring"). meta
-                                   carries resumeGone as the listing does
+                                   events, truncatedBy "ring"); &bytes=
+                                   and images=ref as there. meta carries
+                                   resumeGone as the listing does
+GET    /agent/history/<id>/image  who may read the entry's events, and with
+                                   their refusals. ?ref=<seq>.<i>[&w=<px>]
+                                   → a picture of one of them, as on a live
+                                   session
 DELETE /agent/history/<id>        terminal-level (own) → 204 (forget it,
                                    its kept log with it)
 GET    /agent/prefs               a person's own session, app or device

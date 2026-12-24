@@ -62,6 +62,7 @@ GET /agent-levels	refused
 GET /agent/harnesses	refused
 GET /agent/history	read
 GET /agent/history/{id}/events	read	tile:byHistory
+GET /agent/history/{id}/image	read	tile:byHistory
 GET /agent/history/{id}/trace/analyses/{aid}	refused
 GET /agent/history/{id}/trace/body/{n}	refused
 GET /agent/history/{id}/trace/call/{n}	refused
@@ -214,6 +215,7 @@ GET /term/sessions	read
 GET /term/sessions/{id}	read	tile:bySession
 GET /term/sessions/{id}/diff	read	audit	tile:bySession
 GET /term/sessions/{id}/events	read	tile:bySession
+GET /term/sessions/{id}/image	read	tile:bySession
 GET /term/sessions/{id}/log	read	audit	tile:bySession
 GET /term/sessions/{id}/signin/device	never
 GET /term/sessions/{id}/trace/analyses/{aid}	refused
