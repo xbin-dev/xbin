@@ -2218,8 +2218,11 @@ file. A provider's 429 or 5xx holds everybody for as long as it says, then
 one request goes first. A stream that waits gets a comment every 15 s, so
 that no agent takes it for dead (90 s). The connector's own quota per person
 is the rig's still: raise it (`XBIN_TILEAGENT_REAL_QUOTA`, `--quota`) where
-a scenario costs more. The gate's tests (`go test ./hack/llmgate`) run on a
-provider and a clock of their own.
+a scenario costs more: `fan-audit`, an audit of eighteen modules with faults
+planted in thirteen, had not ended at 18 M (2026-12-24). Changing `-budget`
+means a restart, which cuts the requests under way; the agents ask again.
+The gate's tests (`go test ./hack/llmgate`) run on a provider and a clock of
+their own.
 `firstRun` asserts that sheet (D237, D276) and a new workspace's first
 screen (D277) on xbinds of its own, booted the journeys' way
 (`boot(name, {llm, host, vault, insecure, fakeKey, prepare, demo,
