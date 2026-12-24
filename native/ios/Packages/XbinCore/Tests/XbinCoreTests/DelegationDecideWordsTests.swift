@@ -45,7 +45,7 @@ import Testing
         #expect(Int64(DecideWords.noteMax) == d["noteMax"]?.intValue)
         let n = d["note"]
         typealias N = DecideWords.Note
-        #expect(N.ask == s(n, "ask") && N.label == s(n, "label") && N.hint == s(n, "hint") && N.deny == s(n, "deny") && N.reject == s(n, "reject"))
+        #expect(N.ask == s(n, "ask") && N.label == s(n, "label") && N.hint == s(n, "tip") && N.deny == s(n, "deny") && N.reject == s(n, "reject"))
         #expect(N.long(2400) == s(n, "long"))
         let notes = try #require(d["notes"]?.arrayValue)
         #expect(notes.count >= 10)

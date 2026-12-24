@@ -7,7 +7,7 @@
   "home-first": "its own login in this home comes first",
   "unavailable": "not available here"
  },
- "fresh": "Switching starts a new conversation; this one stays in Recent sessions.",
+ "fresh": "Starts a new conversation; this one stays in Recent sessions",
  "cases": [
   {
    "name": "claude on a saved sign-in",
@@ -437,7 +437,7 @@
       "trust": null
      }
     ],
-    "note": "Switching starts a new conversation; this one stays in Recent sessions.",
+    "note": "Starts a new conversation; this one stays in Recent sessions",
     "busy": true,
     "fixed": ""
    }

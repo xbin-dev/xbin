@@ -24,7 +24,7 @@ export const clipNote = (c) => (c.clipped ? `first ${c.shown} of ${c.total} char
  * text (D270) — one element, closed until its person opens it: label, its
  * words; note, what the lines are, said when it is open.
  */
-export const STANDING = Object.freeze({ label: "xbin's standing lines", note: "The same lines end every brief: xbin's, not your agent's." });
+export const STANDING = Object.freeze({ label: "xbin's standing lines", tip: "The same lines end every brief. They are xbin's, not your agent's." });
 
 /**
  * briefParts(prompt, mark): a brief as xbind marked it (D270:

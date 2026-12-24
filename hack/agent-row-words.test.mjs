@@ -63,7 +63,7 @@ test('a tile agent\'s start: as its sheet preselects it — Start never ticks a 
   const r = start(), a = R.rowAllow(r);
   assert.deepEqual([a.kind, a.title, a.label, a.line, a.text], ['start', 'Start a tile agent in Eui', 'Start', 'apps/eui', 'Goal: tic tac toe']);
   assert.deepEqual(a.chips, ['Claude Code', 'model sonnet', 'mode Auto', 'acts without asking']);
-  assert.deepEqual(a.parts, ['Its model only. No internet.', 'It can call the tile APIs this tile is granted.', 'Written by your agent']);
+  assert.deepEqual(a.parts, ['Its model only. No internet.', 'It can call the tile APIs this tile is granted', 'Written by your agent']);
   const pick = S.pickOf(r);
   const sheet = S.sheetBody(r, pick, clipText('Goal: tic tac toe').text, approveBody(S.picked(r, pick), 'once'));
   assert.deepEqual(S.withSeenText(a.body, a.text), sheet, 'the row and the sheet: one body');
@@ -73,14 +73,14 @@ test('a tile agent\'s start: as its sheet preselects it — Start never ticks a 
   // xbin's own update brief: by xbind's word, its opening moved after the goal (rowText)
   assert.equal(R.rowAllow(start({ briefBy: 'xbin' })).byXbin, true);
   // a fresh home here, no question: said on the row
-  assert.ok(R.rowAllow(start({ home: { mode: 'fresh' } })).parts.includes('A fresh home here: nothing from your home is visible to this tile.'));
+  assert.ok(R.rowAllow(start({ home: { mode: 'fresh' } })).parts.includes('A fresh home: nothing from yours is visible to this tile'));
 });
 
 test('a start whose one sign-in decision is the saved sign-in\'s tick: the row draws that tick, unticked, and Start sends what the sheet sends with it either way (D267)', () => {
   const r = start({ signInId: 'si_1' }), a = R.rowAllow(r), pick = S.pickOf(r);
   assert.equal(a.kind, 'start');
   assert.deepEqual(a.tick && { id: a.tick.id, name: a.tick.name, line: a.tick.line, out: a.tick.out }, { id: 'si_1', name: 'Claude Code', line: 'Use my Claude Code sign-in for this session', out: '' });
-  assert.equal(a.tick.warn, 'Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.', "the sheet's own warning");
+  assert.equal(a.tick.warn, 'Your workspace agent directs this session: that could expose your sign-in', "the sheet's own warning");
   // the sheet's Allow, each tick state: allowBase, its Home answer (none here), the pick and the brief on screen
   const sheet = (ticks) => S.sheetBody(r, pick, clipText('Goal: tic tac toe').text, homeBody(r, ticks, S.allowBase(r, pick, 'once', '', ticks)));
   assert.deepEqual(S.withSeenText(a.body, a.text), sheet({}), 'unticked: the row and the sheet, one body');
@@ -91,7 +91,7 @@ test('a start whose one sign-in decision is the saved sign-in\'s tick: the row d
   // signed out without it: the row says so in one short line, and Start waits for the tick (start signed out: the sheet's)
   const out = R.rowAllow(start({ signIn: 'needed', signInId: 'si_1' }));
   assert.equal(out.tick.out, 'Claude Code');
-  assert.equal(S.SIGNED_OUT.row('Claude Code'), 'Claude Code would start signed out. Tick your sign-in to start it here.');
+  assert.equal(S.SIGNED_OUT.row('Claude Code'), 'Claude Code would start signed out: tick your sign-in to start it');
   assert.equal(S.signedOutStart(start({ signIn: 'needed', signInId: 'si_1' }), pick, { signin: true }), '', 'ticked, it starts signed in');
   noDot(S.SIGNED_OUT.row('Claude Code'), 'the row\'s signed-out line');
   // the tick names the pick's own sign-in: switched to a coding agent that offers none, no tick
@@ -103,11 +103,11 @@ test('a start whose one sign-in decision is the saved sign-in\'s tick: the row d
 test('a start that would begin signed out with no saved sign-in to tick: Deny and Review…, and the row says why', () => {
   const r = start({ signIn: 'needed' });
   assert.equal(R.rowAllow(r), null);
-  assert.equal(R.rowHold(r), "Claude Code isn't signed in here — Review… to sign in");
+  assert.equal(R.rowHold(r), "Claude Code isn't signed in here: Review… to sign in");
   assert.equal(R.rowHold(start()), '', 'runs on the connector: nothing to say');
   assert.equal(R.rowHold(start({ signIn: 'needed', signInId: 'si_1', signInTrust: { basis: 'b' } })), '', 'a sign-in to tick (with its trust line): the sheet asks');
   const [row] = R.rows({ state: { workspace: true }, requests: [r], failed: [], changesets: [], sessions: [] });
-  assert.deepEqual([row.deny, !!row.allow, row.hold], ['Deny', false, "Claude Code isn't signed in here — Review… to sign in"]);
+  assert.deepEqual([row.deny, !!row.allow, row.hold], ['Deny', false, "Claude Code isn't signed in here: Review… to sign in"]);
   noDot(row.hold, 'the hold line');
 });
 
@@ -152,7 +152,7 @@ test('a new tile, a web page, an MCP tool: Allow once where all of it shows; the
   assert.equal(R.rowAllow(web({ readWeb: true })), null, 'a conversation that read the web: its sheet says so');
   assert.equal(R.rowAllow(web({ url: 'https://a.example/‮x' })), null);
   const m = R.rowAllow(mcp());
-  assert.deepEqual([m.kind, m.label, m.chips, m.line, m.text, m.parts], ['mcp', 'Allow once', ['Dice', 'tool wipe'], 'apps/dice', '{\n  "table": "main"\n}', ['Its server doesn’t mark it read-only: it may change things.']]);
+  assert.deepEqual([m.kind, m.label, m.chips, m.line, m.text, m.parts], ['mcp', 'Allow once', ['Dice', 'tool wipe'], 'apps/dice', '{\n  "table": "main"\n}', ['Not marked read-only: it may change things']]);
   assert.deepEqual(S.withSeenText(m.body, m.text), { grant: 'once', knows: ['seen-text'], seen: { textLen: 21 } }, 'once — never "always, this tool" from a row');
   for (const [why, p] of [['an outside server', { outside: true, host: 'mcp.example' }], ['a tool that changed', { changed: ['description'] }], ['hidden characters in its name', { tool: 'wi​pe' }]]) assert.equal(R.rowAllow(mcp(p)), null, why);
   noDot([t, w, m], 'the rows');

@@ -85,21 +85,21 @@ const VERB = { 'tile.delete': 'delete', 'tile.disable': 'disable' };
 export const DANGER = Object.freeze({
   band: 'DANGER',
   facts: 'What xbin says this does',
-  reason: 'The agent’s reason — not checked by xbin',
+  reason: 'The agent’s reason, not checked by xbin',
   decline: 'Decline',
-  enter: 'Enter declines. Nothing is deleted or switched off until you confirm the line and press its red button.',
+  enter: 'Enter declines',
   heading(cs) {
     const lines = dangerOf(cs);
     if (!lines.length) return '';
     const first = lines[0], more = lines.length - 1;
-    return `The workspace agent wants to ${VERB[first.kind].toUpperCase()} the tile ${dangerTile(first) || '(unnamed)'}${more ? ` — and ${plural(more, 'more tile')}` : ''}`;
+    return `The workspace agent wants to ${VERB[first.kind].toUpperCase()} the tile ${dangerTile(first) || '(unnamed)'}${more ? ` and ${plural(more, 'more tile')}` : ''}`;
   },
   verb: (item) => (VERB[item && item.kind] || '').toUpperCase(),
   type: (item) => `Type ${dangerTile(item)} to delete it`,
   tick: (item) => `Yes, disable ${dangerTile(item)}`,
   stays: (item) => (item && item.kind === 'tile.delete'
-    ? 'It is held for 7 days after you delete it: until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore.'
-    : 'Nothing is deleted or unbound: a workspace admin turns it back on in the admin console.'),
+    ? 'Held 7 days in Deleted tiles, where its managers can restore it'
+    : 'Nothing is deleted or unbound; an admin can turn it back on'),
   button(cs, given = {}, others = 0) {
     const done = dangerOf(cs).filter((it) => dangerConfirmed(it, given[it.n]));
     const pick = done.length ? done : dangerOf(cs).slice(0, 1);
@@ -109,8 +109,8 @@ export const DANGER = Object.freeze({
     const head = [del.length ? `Delete ${list(del)}` : '', off.length ? `${del.length ? 'disable' : 'Disable'} ${list(off)}` : ''].filter(Boolean).join(' and ');
     return others ? `${head}, and apply ${plural(others, 'other change')}` : head;
   },
-  others: (n) => `Apply ${plural(n, 'other change')} — not this`,
-  stale: 'What this line does changed since your agent proposed it: xbin shows it as it is now. Read it again, and confirm it again.',
+  others: (n) => `Apply ${plural(n, 'other change')}, not this`,
+  stale: 'Changed since your agent proposed it: read and confirm it again',
   need: (cs) => {
     const lines = dangerOf(cs);
     return lines.length ? `Your agent wants to ${VERB[lines[0].kind]} the tile ${dangerTile(lines[0])}${lines.length > 1 ? ` (and ${plural(lines.length - 1, 'more tile')})` : ''}` : '';
@@ -123,10 +123,10 @@ export const DANGER = Object.freeze({
  */
 export function dangerText(item) {
   if (!item || item.result !== 'applied' || !isDanger(item)) return '';
-  if (item.kind === 'tile.disable') return 'Switched off: a workspace admin turns it back on in the admin console.';
+  if (item.kind === 'tile.disable') return 'Switched off: a workspace admin can turn it back on';
   const o = item.out || {};
   const at = typeof o.wipesAt === 'string' && !Number.isNaN(Date.parse(o.wipesAt)) ? new Date(o.wipesAt) : null;
   const when = at ? `until ${at.toISOString().slice(0, 16).replace('T', ' ')} UTC` : 'for 7 days';
   // (a place every reader can open: the deleted tiles page; the console is an admin's alone — nx-fix-b B2)
-  return `Deleted. It is held ${when}; until then its managers restore it from Deleted tiles (/xbin/deleted), a workspace admin also from the admin console, or with bx tile restore${o.id ? ` ${o.id}` : ''}.`;
+  return `Held in Deleted tiles ${when}: its managers can restore it there${o.id ? `, or with bx tile restore ${o.id}` : ''}`;
 }

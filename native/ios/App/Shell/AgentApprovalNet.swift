@@ -56,7 +56,6 @@ struct AgentNetRows: View {
             ApprovalRow(label: "Site") { Text(AgentReveal.attributed(w.host, font: XbinFont.code)) }
             ApprovalRow(label: "Why xbin asks") { Text(AgentReveal.attributed(w.why, font: .callout)) }
         }
-        Text(verbatim: w.once).font(.caption).foregroundStyle(XbinColor.muted)
     }
 
     @ViewBuilder private var mcp: some View {

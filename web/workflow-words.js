@@ -10,8 +10,8 @@
  */
 export const WORKFLOWS = Object.freeze({
   name: 'Let xbin Agent run workflows',
-  about: 'For a large task it can write a script that runs many agents of its own, 8 at a time and at most 200, and combines their answers. That spends more tokens than one agent does alone, up to 3M a workflow. You see every agent and can stop them all. Your workspace agent follows this too.',
-  off: 'Off: they work alone or with a few sub-agents.',
+  about: 'Up to 200 agents and 3M tokens a workflow',
+  tip: 'For a large task it writes a script that runs many agents, 8 at a time. Your workspace agent follows this too.',
 });
 
 /** workflowsOn(prefs): on, unless the person turned them off (an xbind before D411 says nothing: on). */

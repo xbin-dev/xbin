@@ -233,7 +233,7 @@ test('the host\'s locks in the setup steps: "Set by your host", no buttons; off 
   assert.equal(open[1].action, 'Turn on', 'no lock: as before');
   assert.equal(open[1].tag, '');
   assert.equal(W.stateWords('off', { host: true }).title, 'Turned off by your host.');
-  assert.equal(W.stateWords('off', {}).title, 'Turned off for this workspace.');
+  assert.equal(W.stateWords('off', {}).title, 'Turned off by an admin.');
 });
 
 test('a lost answer to POST /users: the account is looked for before anything is said', () => {

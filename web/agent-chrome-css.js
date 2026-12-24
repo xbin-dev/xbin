@@ -16,6 +16,8 @@ export const chromeCss = css`
   h3 { font: var(--bx-font-micro, 800 13px/14px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-micro, 0.09em);
     text-transform: uppercase; color: var(--bx-muted, #A3A6B6); }
   .muted { color: var(--bx-muted, #A3A6B6); }
+  /* a word with a tip (D414): what it means shows on hover, on its control's focus, on a tap */
+  dt[data-tip], h3[data-tip], b[data-tip], .sec[data-tip] > h3, .tipped { cursor: help; text-decoration: underline dotted var(--bx-border-strong, #666A7E); text-underline-offset: 3px; }
   .small { font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   .mono { font: var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace); letter-spacing: var(--bx-tracking-code, -0.025em); overflow-wrap: anywhere; }
   .err { color: var(--bx-danger, #FF7A7A); }
@@ -112,7 +114,7 @@ export const chromeCss = css`
   details.standing { margin-top: 4px; min-width: 0; } details.standing > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; min-height: 18px;
     border: 1px solid var(--bx-border, #33353F); border-radius: var(--bx-radius, 2px); cursor: pointer; color: var(--bx-muted, #A3A6B6); font: var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-meta, 0.03em); }
   details.standing > summary::-webkit-details-marker { display: none; } details.standing > summary::before { content: '+'; } details.standing[open] > summary::before { content: '−'; }
-  details.standing > pre.body { margin-top: 4px; max-height: none; } details.standing > .note { margin-top: 2px; }
+  details.standing > pre.body { margin-top: 4px; max-height: none; }
   .seg { display: inline-flex; }
   .seg button { border-radius: 0; margin-left: -1px; }
   .seg button[aria-pressed="true"] { background: var(--bx-selection, #262C5C); color: var(--bx-selection-text, #E9EAF0); border-color: var(--bx-accent, #8C9BFF); z-index: 1; }

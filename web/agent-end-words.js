@@ -51,6 +51,6 @@ export const endLabel = (n) => (n === 1 ? 'End 1 session' : `End ${n} sessions`)
 /** END: the sheet's fixed words for an end. */
 export const END = Object.freeze({
   group: 'Sessions to end',
-  fact: 'Ended sessions stop for good, and their process with them. A coding agent’s transcript stays in your History. Untick any you want to keep.',
-  none: 'Tick at least one session, or deny the request.',
+  fact: 'They stop for good, with their processes; transcripts stay in History',
+  none: 'Tick a session, or deny the request',
 });

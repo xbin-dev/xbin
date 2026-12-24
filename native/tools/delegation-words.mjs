@@ -704,7 +704,7 @@ out2.inPlace = [...startCases.map(([j]) => j), ...messageCases].map((json) => {
 });
 out2.rowDeny = [[{ kind: 'changeset', review: true }, null], [{ kind: 'changeset', review: false }, null], [{ kind: 'retry' }, null], [{ kind: 'session' }, null]]
   .map(([row, req]) => ({ row, deny: RW.rowDeny(row, req) }));
-out2.freshHome = 'A fresh home here: nothing from your home is visible to this tile.';
+out2.freshHome = 'A fresh home: nothing from yours is visible to this tile';
 
 // ---- deny with words; several of Waiting for you decided at once (D269; web/agent-decide-words.js) ----
 // The words of "Ask for changes…" and what a note may be (noteOf: xbind's bound and refusals), and the selection model
@@ -921,7 +921,7 @@ out.small = {
     { mcp: true, mcpReadOnly: true, net: { web: { policy: 'off' }, mcp: { policy: 'listed', servers: [{ server: 'ext:tracker', name: 'Tracker', host: 'mcp.tracker.example' }, { server: 'ext:wiki', host: 'wiki.example.org' }] } } },
     { mcp: true, net: { mcp: { policy: 'listed', servers: [] } } },
   ].map((state) => ({ state, prefs: W.netPrefs(state) })),
-  standingNote: W.STANDING_NOTE, didNote: W.DID_NOTE, arm: W.CHOICES.armMs, duration: W.CHOICES.duration,
+  standingNote: W.STANDING_NOTE, didNote: W.DID_TIP, arm: W.CHOICES.armMs, duration: W.CHOICES.duration,
 };
 // ---- an end of the person's sessions (D321; web/agent-end-words.js — EndWords, the app's since D325) ----
 // Each end as the web's sheet draws it — its sessions, its title and heading, Allow's words for what is still ticked — and

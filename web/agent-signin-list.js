@@ -10,7 +10,7 @@ import { html, css, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js'; // a trusted tile named with its icon (D369)
-import { whyNot, kindWords, dayWords, expiryWords, nextStep, homeCopyWords, fmtBytes, HOME_DOCS } from '/vendor/agent-signins.js';
+import { whyNot, kindWords, dayWords, expiryWords, nextStep, homeCopyWords, fmtBytes, HOME_DOCS, UNSANDBOXED } from '/vendor/agent-signins.js';
 import '/vendor/agent-usage.js'; // a sign-in's plan, account and usage (D360)
 
 /** manageInit(): the list's own state. */
@@ -133,7 +133,7 @@ function meta(sg, now) {
   const exp = expiryWords(sg, now);
   return html`<span>${kindWords(sg.kind)}</span><span>saved ${dayWords(sg.createdAt, now)}</span><span>${sg.lastUsedAt ? `used ${dayWords(sg.lastUsedAt, now)}` : 'not used yet'}</span>${
     exp ? html`<span class=${exp.startsWith('expired') ? 'bad' : 'warn'}>${exp}</span>` : nothing}${
-    sg.refusedAt ? html`<span class="bad" title=${sg.refused || ''}>refused ${dayWords(sg.refusedAt, now)}: sign in again</span>` : nothing}`;
+    sg.refusedAt ? html`<span class="bad" data-tip=${sg.refused || nothing}>refused ${dayWords(sg.refusedAt, now)}: sign in again</span>` : nothing}`;
 }
 
 function item(el, h, sg, now, canChange) {
@@ -147,14 +147,14 @@ function item(el, h, sg, now, canChange) {
   }
   if (m.removing === sg.id) {
     return html`<div class="confirm" data-id=${sg.id}>
-      <span>Remove <b>${sg.name}</b>? Coding agents running on it are ended. The ${kindWords(sg.kind)} itself stays valid at ${h.name}'s provider until it expires or you revoke it there.</span>
+      <span>Remove <b>${sg.name}</b>? Coding agents running on it are ended. The ${kindWords(sg.kind)} stays valid at ${h.name}'s provider.</span>
       <span class="acts"><button class="danger remove-yes" ?disabled=${busy} @click=${() => act(el, sg.id, () => el.api.remove(sg.id))}>Remove</button><button @click=${() => set(el, { removing: '' })}>Cancel</button></span>
     </div>`;
   }
   return html`<div class="item" data-id=${sg.id}>
     <span class="what"><span class="name">${sg.name}${sg.default ? html`<span class="badge">default</span>` : nothing}</span><span class="meta">${meta(sg, now)}</span><bx-agent-usage face="row" key=${`saved:${sg.id}`} kind=${sg.kind}></bx-agent-usage></span>
     <span class="acts">
-      ${sg.default || !canChange ? nothing : html`<button class="make-default" ?disabled=${busy} @click=${() => act(el, sg.id, () => el.api.makeDefault(sg.id))} title="new sessions of ${h.name} use this one">Make default</button>`}
+      ${sg.default || !canChange ? nothing : html`<button class="make-default" ?disabled=${busy} @click=${() => act(el, sg.id, () => el.api.makeDefault(sg.id))} data-tip="New sessions of ${h.name} use this one.">Make default</button>`}
       <button class="rename-it" ?disabled=${busy} @click=${() => { set(el, { renaming: sg.id, removing: '' }); el.updateComplete.then(() => el.renderRoot.querySelector('input.rename')?.select()); }}>Rename</button>
       <button class="remove-it" ?disabled=${busy} @click=${() => set(el, { removing: sg.id, renaming: '' })}>Remove</button>
     </span>
@@ -164,8 +164,7 @@ function item(el, h, sg, now, canChange) {
 function harnessSection(el, h, now, canChange) {
   const m = el._m, n = h.signins.length;
   const none = h.guided
-    ? `None saved. Sign in once and xbind uses it for your ${h.name} sessions.`
-    : `None saved. ${h.name} takes a pasted key (${h.keys.map((k) => k.label).join(', or ')}); its own subscription login stays on the tile — ${h.login}.`;
+    ? 'None saved' : `None saved. Takes ${h.keys.map((k) => k.label).join(', or ')}.`;
   return html`<section data-bxs-row data-harness=${h.id}>
     <div class="row"><h4>${h.name}</h4></div>
     ${n ? h.signins.map((sg) => item(el, h, sg, now, canChange)) : html`<p class="lead">${none}</p>`}
@@ -188,12 +187,11 @@ async function loadUses(el) {
 function trustedSection(el, d, now) {
   const rows = d.trusted || [];
   return html`<section data-bxs-row class="trusted">
-    <div class="row"><h4>Tiles you trust</h4></div>
-    <p class="lead">Your sign-in is used on your own tiles that nobody else can change, and your sessions there have your real home. On any other tile xbin asks first whether you trust its source — once per tile, and again when someone new can change it or it has another owner. Trusting a tile means two things: your sign-in is used there, and that tile's code can read and change your home. Stop trusting, and your sessions there get a fresh home of their own.</p>
-    ${!rows.length ? html`<p class="lead">You have trusted no tile.</p>` : html`<div class="items">${rows.map((t) => html`<div class="item" data-trust=${t.id} data-holds=${t.holds ? 'true' : 'false'}>
+    <div class="row"><h4 data-tip="Your sign-in is used there, and that tile's code can read and change your home. xbin asks again when someone new can change it." data-tip-doc=${HOME_DOCS}>Tiles you trust</h4></div>
+    ${!rows.length ? html`<p class="lead">None</p>` : html`<div class="items">${rows.map((t) => html`<div class="item" data-trust=${t.id} data-holds=${t.holds ? 'true' : 'false'}>
       <div class="what"><span class="name"><bx-tile-icon tile=${t.tile} size="16" style="margin-right:6px"></bx-tile-icon>${t.name && t.name !== t.tile ? html`${t.name} ` : nothing}<code>${t.tile}</code></span>
         <div class="meta"><span>trusted ${dayWords(t.at, now)}</span>${t.holds ? nothing : html`<span class="warn">xbin will ask again: ${t.why}</span>`}</div></div>
-      <button class="untrust" ?disabled=${!!el._m.busy} title="your sessions on this tile that run on a saved sign-in, or have your real home, are ended"
+      <button class="untrust" ?disabled=${!!el._m.busy} data-tip="Ends your sessions here that run on a saved sign-in or have your real home."
         @click=${() => act(el, t.id, () => el.api.untrust(t.id))}>Stop trusting</button>
     </div>`)}</div>`}
   </section>`;
@@ -211,8 +209,7 @@ function keptSection(el, d, now) {
   const rows = d.kept || [];
   if (!d.admin || !rows.length) return nothing;
   return html`<section data-bxs-row class="homes kept">
-    <div class="row"><h4>Kept from deleted accounts</h4></div>
-    <p class="lead">The homes kept on tiles for an account that was deleted. xbin removes none of them on its own.</p>
+    <div class="row"><h4 data-tip="Homes on tiles. xbin removes none of them on its own.">Kept from deleted accounts</h4></div>
     <div class="items">${rows.map((c) => { const key = `kept:${c.user}:${c.id}`; return html`<div class="item" data-kept-copy=${c.id} data-kept-user=${c.user}>
       <div class="what"><span class="name"><code>${c.user}</code> on <code>${c.tile}</code></span>
         <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span>${fmtBytes(c.bytes)}</span>` : nothing}<span class="muted" data-state>${c.gone ? 'its tile is gone' : 'kept from a deleted account'}</span></div></div>
@@ -229,11 +226,10 @@ function homesSection(el, d, now) {
   const rows = d.homes || [];
   if (!rows.length) return nothing;
   return html`<section data-bxs-row class="homes">
-    <div class="row"><h4>Your homes on tiles you haven't trusted</h4></div>
-    <p class="lead">On a tile that isn't only yours and that you haven't trusted, your sessions have a fresh home of their own: nothing from your home is visible to that tile, and what you set up there stays there. Trusting a tile copies nothing either way. <a href=${HOME_DOCS} target="_blank" rel="noopener">How this works</a></p>
+    <div class="row"><h4 data-tip="A fresh home for each: nothing from yours is visible there, and what you set up there stays there." data-tip-doc=${HOME_DOCS}>Your homes on tiles you haven't trusted</h4></div>
     <div class="items">${rows.map((c) => { const w = homeCopyWords(c); return html`<div class="item" data-home-copy=${c.id} data-unused=${c.unused ? 'true' : 'false'} data-kept-before=${c.before ? 'true' : 'false'} data-kept=${c.kept ? 'true' : 'false'}>
       <div class="what"><span class="name">${c.name && c.name !== c.tile ? html`${c.name} ` : nothing}<code>${c.tile}</code></span>
-        <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span title=${w.sizeAt}>${fmtBytes(c.bytes)}</span>` : nothing}${w.sizeAt ? html`<span class="muted" data-size-at>${w.sizeAt}</span>` : nothing}${w.enc ? html`<span data-encrypted><bx-icon name="lock"></bx-icon>${w.enc}</span>` : nothing}<span class=${c.unused || c.gone ? 'muted' : ''} data-state>${w.state}</span></div>
+        <div class="meta"><span>since ${dayWords(c.created, now)}</span>${fmtBytes(c.bytes) ? html`<span data-tip=${w.sizeAt || nothing}>${fmtBytes(c.bytes)}</span>` : nothing}${w.sizeAt ? html`<span class="muted" data-size-at>${w.sizeAt}</span>` : nothing}${w.enc ? html`<span data-encrypted><bx-icon name="lock"></bx-icon>${w.enc}</span>` : nothing}<span class=${c.unused || c.gone ? 'muted' : ''} data-state>${w.state}</span></div>
         ${c.before || c.kept ? html`<div class="meta" data-before>${w.before}</div>` : nothing}</div>
       ${el._m.forgetting === c.id
         ? html`<span class="confirm" data-confirm><span class="warn">${w.confirm}</span>
@@ -266,13 +262,11 @@ function adminSection(el, d, now) {
   const toggle = (e) => { const on = e.target.checked; act(el, 'policy', () => el.api.setPolicy(on)).then(() => loadPeople(el)); };
   return html`<section data-bxs-row class="admin">
     <div class="row"><h4>For this workspace</h4><span class="badge">admins</span></div>
-    <label class="switch"><input type="checkbox" class="policy" .checked=${!!pol.enabled} ?disabled=${!!pol.locked || m.busy === 'policy'} @change=${toggle}>
-      <span>People may save coding-agent sign-ins${pol.locked ? html` <span class="muted">— ${pol.reason || 'set by your host'}</span>` : nothing}</span></label>
-    <p class="lead">Off: none is used or saved; what people saved stays and works again when it is back on. You see that people have sign-ins — never their names for them, never a secret.</p>
-    <label class="switch"><input type="checkbox" class="policy-trust" .checked=${!!(pol.trust && pol.trust.allowed)} ?disabled=${!!(pol.trust && pol.trust.locked) || m.busy === 'policy'}
+    <label class="switch" data-tip="Off, none is used or saved; what people saved stays, for when it is on again. You never see a secret, nor the names people gave."><input type="checkbox" class="policy" .checked=${!!pol.enabled} ?disabled=${!!pol.locked || m.busy === 'policy'} @change=${toggle}>
+      <span>People may save coding-agent sign-ins${pol.locked ? html` <span class="muted">(${pol.reason || 'set by your host'})</span>` : nothing}</span></label>
+    <label class="switch" data-tip="Its code then runs with their sign-in. Off, a sign-in is never used on a tile someone else can change." data-tip-doc=${HOME_DOCS}><input type="checkbox" class="policy-trust" .checked=${!!(pol.trust && pol.trust.allowed)} ?disabled=${!!(pol.trust && pol.trust.locked) || m.busy === 'policy'}
       @change=${(e) => { const on = e.target.checked; act(el, 'policy', () => el.api.setTrustPolicy(on)).then(() => loadPeople(el)); }}>
-      <span>People may trust a tile that isn't only theirs${pol.trust && pol.trust.locked ? html` <span class="muted">— ${pol.trust.reason || 'set by your host'}</span>` : nothing}</span></label>
-    <p class="lead">Code in a tile runs with a person's sign-in while their coding agent works there. On a tile someone else owns or can change, the person is asked first; off, their sign-in is never used on such a tile.</p>
+      <span>People may trust a tile that isn't only theirs${pol.trust && pol.trust.locked ? html` <span class="muted">(${pol.trust.reason || 'set by your host'})</span>` : nothing}</span></label>
     ${m.peopleErr ? html`<div class="status bad">${m.peopleErr}</div>` : nothing}
     ${!rows.length ? html`<p class="lead">${m.people ? 'Nobody has saved a sign-in.' : 'Loading…'}</p>` : html`<div class="scroll-x"><table class="people">
       <tr><th>Person</th><th>Coding agent</th><th>Kind</th><th>Saved</th><th>Last used</th><th></th></tr>
@@ -280,7 +274,7 @@ function adminSection(el, d, now) {
         <td>${first ? html`<b>${p.user}</b> <span class="muted">(${p.total})</span>` : nothing}</td>
         <td>${(d.harnesses.find((h) => h.id === sg.harness) || {}).name || sg.harness}${sg.default ? html`<span class="badge">default</span>` : nothing}</td>
         <td>${kindWords(sg.kind)}</td><td>${dayWords(sg.createdAt, now)}</td><td>${dayWords(sg.lastUsedAt, now)}</td>
-        <td><button class="revoke" ?disabled=${!!m.busy} title="remove it, end their sessions running on it, and tell them who did"
+        <td><button class="revoke" ?disabled=${!!m.busy} data-tip="Removes it, ends their sessions running on it, and tells them who did."
           @click=${() => act(el, sg.id, () => el.api.revoke(p.user, sg.id)).then(() => loadPeople(el))}>Revoke</button></td>
       </tr>`)}
     </table></div>`}
@@ -295,15 +289,15 @@ export function manageView(el, onClose) {
   const d = el._data, m = el._m, now = Date.now();
   const head = el.bare ? nothing : html`<div class="row"><h3>Coding-agent sign-ins</h3>${onClose ? html`<button class="close" @click=${onClose}>Close</button>` : nothing}</div>`;
   if (d === null) return html`<div class="list">${head}<p class="lead">Loading…</p></div>`;
-  if (d === false) return html`<div class="list">${head}<div class="banner bad"><span>The saved sign-ins could not be read. Reload, or sign in to this workspace again.</span><button @click=${() => el.reload()}>Try again</button></div></div>`;
+  if (d === false) return html`<div class="list">${head}<div class="banner bad"><span>The saved sign-ins could not be read</span><button @click=${() => el.reload()}>Try again</button></div></div>`;
   const not = whyNot(d), canChange = !not;
   const hs = el.harness && el.view !== 'manage' ? d.harnesses.filter((h) => h.id === el.harness).concat(d.harnesses.filter((h) => h.id !== el.harness)) : d.harnesses;
   return html`<div class="list">
     ${head}
-    <p class="lead">Sign in to a coding agent once. xbind keeps the sign-in sealed with the workspace vault — it is never shown again, to you or anyone — and uses it for the coding agents you start. On a tile that isn't only yours — someone else owns it or can change it — xbin asks first whether you trust its source.</p>
+    <p class="lead"><span class="tipped" data-tip="Sealed with the workspace vault and never shown again. On a tile someone else can change, xbin asks you first." data-tip-doc="/docs/agent-signins.md">For the coding agents you start</span></p>
     ${d.notice ? html`<div class="banner notice"><span>${d.notice.text}</span><button class="dismiss" @click=${() => act(el, 'notice', () => el.api.dismissNotice())}>OK</button></div>` : nothing}
     ${not ? html`<div class="banner why-not"><span>${not}</span></div>` : nothing}
-    ${d.unisolated && !not ? html`<div class="banner"><span>This workspace runs without sandboxes (a development workspace): everything it runs could read a coding agent's sign-in.</span></div>` : nothing}
+    ${d.unisolated && !not ? html`<div class="banner"><span>${UNSANDBOXED}</span></div>` : nothing}
     ${m.err ? html`<div class="banner bad" role="alert"><span>${m.err}</span><button @click=${() => set(el, { err: '' })}>OK</button></div>` : nothing}
     ${d.available ? hs.map((h) => harnessSection(el, h, now, canChange)) : nothing}
     ${d.available ? trustedSection(el, d, now) : nothing}

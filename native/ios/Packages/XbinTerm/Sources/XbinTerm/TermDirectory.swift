@@ -409,7 +409,7 @@ public enum SessionHomeWords {
     /// The same, for a row's second line.
     public static let freshShort = "home: fresh here"
     /// Under a session on a fresh home: what it means, in one sentence.
-    public static let freshMeans = "Nothing from your home is visible to this tile. What you set up here stays here."
+    public static let freshMeans = "Nothing from your home is visible to this tile"
     /// Where the question is answered.
     public static let trustOnWeb = "To have your real home on this tile, trust this tile — xbin asks on the web, in the tile's window. Trusting means two things: your saved sign-in is used here, and this tile's code can read and change your home."
 

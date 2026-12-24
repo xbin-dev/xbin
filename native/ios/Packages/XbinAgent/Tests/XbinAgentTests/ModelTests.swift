@@ -17,7 +17,7 @@ import Testing
         #expect(AgentSignInWords.needed("Claude Code") == "Needs your Claude Code sign-in — set it up in Settings → Sign-ins.")
         #expect(AgentSignInWords.needed("") == "Needs your sign-in to the coding agent — set it up in Settings → Sign-ins.")
         // D255: on the tile's fresh home the banner says where a login goes (the web's homeLoginNote, word for word)
-        #expect(AgentSignInWords.freshHome == "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it.")
+        #expect(AgentSignInWords.freshHome == "This tile's code can read a login made here")
     }
 
     /// D255: a session row's home — "copy" (D245's word) reads as fresh; absent from an older xbind.

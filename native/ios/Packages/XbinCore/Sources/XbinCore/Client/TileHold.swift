@@ -99,7 +99,7 @@ public enum TileHoldWords {
     public static let label = "Reload held"
     public static let reloadNow = "Reload now"
     public static let reloading = "Reloading"
-    public static let unreachable = "xbind could not be reached. Check the connection and try again."
+    public static let unreachable = "xbind could not be reached. Try again."
 
     /// "1 file", "3 files".
     public static func files(_ n: Int) -> String { n == 1 ? "1 file" : "\(n) files" }

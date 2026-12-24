@@ -19,7 +19,8 @@ import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { toolView } from '/vendor/chat/cards.js';
 import { blockView } from '/vendor/chat/views.js';
-import { jobsApi, proposalOf, firstLines, when, full, liveClass } from '/vendor/agent-jobs.js';
+import { tipCss } from '/vendor/agent-tip.js'; // data-tip (D414)
+import { WHO_RUNS, WHO_TIP, JOBS_DOC, jobsApi, proposalOf, firstLines, when, full, liveClass } from '/vendor/agent-jobs.js';
 
 /** jobOther(b, ctx, depth): the ChatCtx `other` hook (bx-agent.js). */
 export function jobOther(b, ctx, depth) {
@@ -39,7 +40,7 @@ export class BxAgentJobCard extends LitElement {
     _err: { state: true },
   };
 
-  static styles = [unsafeCSS(liveCssText), css`
+  static styles = [unsafeCSS(liveCssText), tipCss, css`
     :host { display: block; margin: 4px 0 8px; }
     .card { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) max-content; gap: 4px 12px; align-items: start; padding: 8px 12px;
       border: 1px solid var(--bx-border-strong, #666A7E); border-radius: var(--bx-radius, 2px); background: var(--bx-panel, #1F2028);
@@ -95,7 +96,7 @@ export class BxAgentJobCard extends LitElement {
     const r = await jobsApi(this.fetcher).get(this.job);
     if (r.ok) { this._j = r.data; this._gone = ''; return; }
     this._j = null;
-    this._gone = r.status === 404 ? 'This proposal is no longer there, or isn’t yours to enable.' : r.error;
+    this._gone = r.status === 404 ? 'This proposal is gone, or isn’t yours' : r.error;
   }
 
   async _enable() {
@@ -121,17 +122,16 @@ export class BxAgentJobCard extends LitElement {
     const proposed = j.state === 'proposed';
     return html`<div class=${`card ${liveClass(j)}`} role="group" aria-label=${`Scheduled job ${j.name}`} data-job=${j.id} data-state=${j.state}
         @keydown=${(e) => { if (e.key === 'Enter' && proposed && e.target === e.currentTarget) this._enable(); }}>
-      <div class="head"><bx-icon name="clock"></bx-icon><span class="name" title=${j.name}>${j.name}</span>
+      <div class="head"><bx-icon name="clock"></bx-icon><span class="name" data-tip-title="" data-tip=${j.name}>${j.name}</span>
         ${proposed ? html`<span class="chip warn">Proposed</span>` : j.state === 'on' ? html`<span class="chip ok">On</span>` : html`<span class="chip">Off</span>`}</div>
       <div class="facts"><span><b>${j.every}</b></span>${j.timezone ? html`<span>${j.timezone}</span>` : nothing}
         ${j.deployment ? html`<span>on <b>${j.deployment}</b></span>` : nothing}<span>${j.limitMinutes} min limit</span>
-        ${j.next ? html`<span title=${full(j.next)}>next ${when(j.next)}</span>` : nothing}</div>
+        ${j.next ? html`<span data-tip=${full(j.next)}>next ${when(j.next)}</span>` : nothing}</div>
       <div class="acts">${proposed
         ? html`<button class="primary" data-enable ?disabled=${this._busy} @click=${() => this._enable()}>Enable</button>`
         : nothing}${j.prompt ? prettyLink(() => j.prompt, 'The job\'s prompt', '') : nothing}</div>
       <pre>${firstLines(j.prompt, 3)}</pre>
-      <div class="who">${proposed ? 'It runs nothing until you enable it: then as a new xbin Agent session of yours on this tile at each due time, with nobody watching, on the workspace’s models. Its changes build when its turn ends.'
-        : j.state === 'on' ? 'Enabled. It is in the tile’s Scheduled list, where you can change it, run it now or switch it off.' : 'Switched off. The tile’s Scheduled list switches it on again.'}</div>
+      <div class="who">${proposed ? html`<span class="tipped" data-tip=${WHO_TIP} data-tip-doc=${JOBS_DOC}>${WHO_RUNS}</span>` : 'In the tile’s Scheduled list'}</div>
       ${this._err ? html`<div class="err" role="alert">${this._err}</div>` : nothing}
     </div>`;
   }

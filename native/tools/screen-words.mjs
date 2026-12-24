@@ -113,7 +113,7 @@ export const screenWords = {
   card: { json: card, rows: PR.planRows(card) },
   // the workspace agent's Preferences: "Let my agent see and arrange my screens" (agentprefs `screens`, on by default)
   prefs: {
-    title: PF.SCREENS.title, label: PF.SCREENS.label, line: PF.SCREENS.line,
+    title: PF.SCREENS.title, label: PF.SCREENS.label, line: PF.SCREENS.tip,
     on: [{}, { screens: true }, { screens: false }, { screens: null }, { nudge: false }].map((prefs) => ({ prefs, on: PF.screensOn(prefs) })),
     patches: [[{}, true], [{}, false], [{ screens: false }, true], [{ screens: false }, false], [{ screens: true }, false], [{ screens: true }, true]]
       .map(([prefs, on]) => ({ prefs, on, patch: PF.screensPatch(prefs, on) })),

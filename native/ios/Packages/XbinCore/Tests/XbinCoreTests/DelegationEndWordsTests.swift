@@ -36,7 +36,7 @@ import Testing
             }
         }
         let one = try #require(cases.compactMap { AdminChangeSet(json: $0["json"]) }.first { $0.id == "pl_both_one" })
-        #expect(PlanWords.waitingWordsInApp(one) == "1 line waits: xbin applies it by itself once both its tiles declare what you approved. To cancel it, open this review on the web.")
+        #expect(PlanWords.waitingWordsInApp(one) == "1 line waits: xbin applies it once both its tiles declare what you approved. To cancel it, open this review on the web.")
     }
 
     private func request(_ id: String) throws -> DelegateRequest {

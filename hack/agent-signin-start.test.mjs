@@ -70,7 +70,7 @@ function withWords(name) {
 test('the words: a fact, the risk, the opt-out; no tick line', () => {
   const w = offerWords({ name: 'Claude Code', without: 'connector' });
   assert.equal(w.fact, 'This session runs on your Claude Code sign-in.');
-  assert.equal(w.risk, 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.');
+  assert.equal(w.risk, 'Your workspace agent directs it and reads what it prints: that could expose your sign-in.');
   assert.equal(w.optOut, 'Start without my sign-in');
   assert.equal(w.optedOut, "Starts without your sign-in. Runs on the workspace's model.");
   assert.equal(w.optIn, 'Use my sign-in');
@@ -85,7 +85,7 @@ test('opting out where the coding agent would then start signed out says so', ()
   assert.equal(R.rowAllow(r).signin.id, 'si_1', 'the row starts it on the sign-in');
   // nothing to name and nothing serves it: a sign-in first, as before
   assert.equal(R.rowAllow(start(needed({ signInId: '' }))), null);
-  assert.equal(S.SIGNED_OUT.without('Claude Code'), "Without your sign-in Claude Code would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do.");
+  assert.equal(S.SIGNED_OUT.without('Claude Code'), 'Without your sign-in Claude Code starts signed out: its brief waits');
 });
 
 test('a continue carries its session\'s own sign-in: no word, no warning', () => {

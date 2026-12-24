@@ -24,7 +24,7 @@ test('what starts ticked: never a warned line, an admin\'s line of one\'s own pl
   assert.equal(W.canTick(cs, [1, 2], cs.items[2]), true);
   assert.equal(W.canTick(cs, [1], cs.items[2]), false, 'not without the line it needs');
   assert.equal(W.lineNotes(cs, cs.items[2]).tag, 'admin');
-  assert.equal(W.lineNotes(cs, cs.items[2]).why, 'An admin change — applied as you.');
+  assert.equal(W.lineNotes(cs, cs.items[2]).why, 'An admin change, applied as you');
   assert.equal(W.lineNotes(cs, cs.items[0]).why, '');
   // …an admin's line of another kind than a binding starts unticked with no warning too, with what needs it
   const plain = dice();
@@ -36,7 +36,7 @@ test('what starts ticked: never a warned line, an admin\'s line of one\'s own pl
   bind.items[2].warnings = undefined;
   bind.items[3].needs = [1, 2, 3];
   assert.deepEqual(W.planTicks(bind), [1, 2, 3, 4, 5]);
-  assert.equal(W.lineNotes(bind, bind.items[2]).why, 'An admin change — applied as you.', 'it keeps its admin note');
+  assert.equal(W.lineNotes(bind, bind.items[2]).why, 'An admin change, applied as you', 'it keeps its admin note');
   // a warned creation: what needs it starts unticked with it
   const warned = dice();
   warned.items[0].warnings = ['PUBLIC: x'];
@@ -52,8 +52,8 @@ test('unticking a line unticks the lines that need it, and says so', () => {
   assert.deepEqual(W.setTick(cs, [1, 2, 3, 4, 5], 2, false), [1, 5]);
   assert.deepEqual(W.setTick(cs, [1, 2], 5, true), [1, 2, 5]);
   const n = W.lineNotes(cs, cs.items[0]);
-  assert.equal(n.neededBy, 'Needed by line 4 and 5 — unticking this unticks them');
-  assert.equal(W.lineNotes(cs, cs.items[3]).needs, 'Needs line 1 and 2 — checked again once that exists');
+  assert.equal(n.neededBy, 'Needed by line 4 and 5: unticking this unticks them');
+  assert.equal(W.lineNotes(cs, cs.items[3]).needs, 'Needs line 1 and 2, checked again once that exists');
   // through another line
   const chain = { items: [{ n: 1, kind: 'tile.create' }, { n: 2, kind: 'binding.set', needs: [1] }, { n: 3, kind: 'agent.start', needs: [2] }] };
   assert.deepEqual(W.neededBy(chain, 1), [2, 3]);
@@ -75,18 +75,18 @@ test('anyone who is no admin is offered to ask one', () => {
   assert.equal(W.lineState(mine.items[2]), 'needs-admin');
   assert.deepEqual(W.planTicks(mine), [1, 2, 4, 5]);
   assert.equal(W.lineNotes(mine, mine.items[2]).tag, 'needs an admin');
-  assert.match(W.lineNotes(mine, mine.items[2]).why, /Not yours to apply/);
+  assert.match(W.lineNotes(mine, mine.items[2]).why, /^Takes an admin’s rights$/);
   let a = W.planWords(mine, [1, 2, 4, 5]);
   assert.equal(a.ask.text, '1 line needs an admin.');
   assert.equal(a.ask.can, false);
-  assert.equal(a.ask.why, 'Apply line 2 first: what waits for an admin needs it.');
+  assert.equal(a.ask.why, 'Apply line 2 first: it needs that');
   mine.items[1].result = 'applied';
   a = W.planWords(mine, []);
   assert.equal(a.ask.can, true);
   assert.equal(a.ask.button, 'Ask an admin');
   mine.items[2].result = 'asked';
   assert.equal(W.planWords(mine, []).ask, null);
-  assert.equal(W.askedWords(mine), "1 line was sent to the workspace's admins. You are told here when one of them decides.");
+  assert.equal(W.askedWords(mine), "1 line sent to the workspace's admins.");
   assert.equal(C.resultOf(mine.items[2]).word, 'sent to an admin');
 });
 
@@ -99,7 +99,7 @@ test('a request from another person says who asks; its lines start as any line d
   assert.equal(W.lineState(cs.items[0]), 'ok');
   assert.deepEqual(W.planTicks(cs), [], 'a warned line starts unticked for the admin too');
   assert.deepEqual(W.planTicks({ ...cs, items: [{ ...cs.items[0], warnings: [] }] }), [1], 'an admin opened a request to apply it: its lines start ticked');
-  assert.equal(W.lineNotes(cs, cs.items[0]).why, 'An admin change — applied as you.');
+  assert.equal(W.lineNotes(cs, cs.items[0]).why, 'An admin change, applied as you');
   assert.equal(C.needChangeTitle(cs).title, 'bob asks for 1 admin change');
   assert.equal(C.needChangeTitle(dice()).title, 'A plan of 5 changes');
 });
@@ -111,7 +111,7 @@ test('a kind this page does not know is shown and never ticked', () => {
   assert.equal(W.canTick(cs, [1, 2], cs.items[5]), false);
   assert.ok(!W.planTicks(cs).includes(6));
   assert.deepEqual(W.keepTicks(cs, [6]), []);
-  assert.match(W.lineNotes(cs, cs.items[5]).why, /does not know this kind of change/);
+  assert.match(W.lineNotes(cs, cs.items[5]).why, /out of date: reload it/);
   // a blocked line, and one already decided
   cs.items[0].blocked = 'a tile is there';
   assert.equal(W.lineState(cs.items[0]), 'blocked');
@@ -157,9 +157,9 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   ['applied', 'applied', 'applied', 'waiting', 'applied'].forEach((r, i) => { cs.items[i].result = r; });
   cs.items[3].wait = { component: 'apps/assistant', slot: 'mcp', tile: 'apps/dice', kind: 'http', service: 'mcp', role: 'reader', until: '2026-11-17T10:00:00Z' };
   assert.equal(W.closesItself(cs, [1, 2, 3, 4, 5]), true, 'nothing is left for the person to do');
-  assert.equal(W.waitingWords(cs), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
+  assert.equal(W.waitingWords(cs), '1 line waits: xbin applies it once the tile declares what you approved');
   assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).tone], ['waiting', 'warn']);
-  assert.equal(C.resultOf(cs.items[3]).text, 'xbin applies it by itself once apps/dice provides mcp; nothing is bound until then.');
+  assert.equal(C.resultOf(cs.items[3]).text, 'Applied once apps/dice provides mcp');
   const now = Date.parse('2026-11-16T10:00:00Z');
   const row = C.needs({ changesets: [cs] }, now)[0];
   assert.deepEqual([row.kind, row.waits, row.action], ['changeset', true, 'Open']);
@@ -169,13 +169,13 @@ test('a line that waits: approved, xbin\'s to apply — the review closes itself
   assert.match(row.parts[1], /^lapses in /);
   // held: the tile declared something else than was approved
   cs.items[3].wait.held = 'apps/dice declares mcp for the role "writer": what you approved is the role reader';
-  assert.match(C.resultOf(cs.items[3]).text, /^Not bound — apps\/dice declares mcp for the role "writer"/);
+  assert.match(C.resultOf(cs.items[3]).text, /^Not bound: apps\/dice declares mcp for the role "writer"/);
   const held = C.needs({ changesets: [cs] }, now)[0].parts;
-  assert.equal(held[0], 'not bound — apps/dice declares mcp for the role "writer": what you approved is the role reader', 'the person reads the whole mismatch in Needs you');
+  assert.equal(held[0], 'not bound: apps/dice declares mcp for the role "writer": what you approved is the role reader', 'the person reads the whole mismatch in Needs you');
   assert.match(held[1], /^lapses in /);
   // ended
   Object.assign(cs.items[3], { result: 'lapsed', error: 'apps/dice did not provide mcp within 24 hours of the plan being applied: nothing was bound' });
-  assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).text], ['lapsed — never applied', cs.items[3].error]);
+  assert.deepEqual([C.resultOf(cs.items[3]).word, C.resultOf(cs.items[3]).text], ['lapsed, never applied', cs.items[3].error]);
   assert.equal(C.needs({ changesets: [cs] }, now).length, 0);
   assert.equal(W.waitingWords(cs), '');
 });
@@ -200,15 +200,15 @@ test('what a waiting line waits for: a provide, or a slot its tile is still to d
   const slot = { on: 'slot', component: 'apps/bot', slot: 'crm', tile: 'apps/crm', kind: 'http', service: '', role: 'reader', until };
   assert.equal(R.waitWhat(provide), 'apps/dice provides mcp');
   assert.equal(R.waitWhat(slot), 'apps/bot declares the slot crm');
-  assert.equal(R.waitText({ result: 'waiting', wait: slot }), 'xbin applies it by itself once apps/bot declares the slot crm; nothing is bound until then.');
+  assert.equal(R.waitText({ result: 'waiting', wait: slot }), 'Applied once apps/bot declares the slot crm');
   assert.equal(R.waitText({ result: 'waiting', wait: { ...slot, held: 'apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm' } }),
-    'Not bound — apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm. xbin applies it once apps/bot declares the slot crm as you approved it.');
-  assert.equal(R.waitText({ result: 'waiting', wait: provide }), 'xbin applies it by itself once apps/dice provides mcp; nothing is bound until then.', 'a provide wait reads as before');
+    'Not bound: apps/bot declares crm as a net slot: what you approved is an http slot bound to apps/crm. Applied once apps/bot declares the slot crm');
+  assert.equal(R.waitText({ result: 'waiting', wait: provide }), 'Applied once apps/dice provides mcp', 'a provide wait reads as before');
   const decided = { id: 'p', plan: true, state: 'applied', decided: '2026-12-05T10:00:00Z', created: '2026-12-05T09:00:00Z', items: [
     { n: 1, kind: 'binding.set', line: "Bind apps/assistant's mcp to apps/dice", result: 'waiting', wait: provide },
     { n: 2, kind: 'binding.set', line: "Bind apps/bot's crm to apps/crm", result: 'waiting', wait: slot }] };
-  assert.equal(W.waitingWords(decided), '2 lines wait: xbin applies them by itself once the tile declares what you approved. Rejecting the plan from here cancels them.');
-  assert.equal(W.waitingWords({ items: [decided.items[1]] }), '1 line waits: xbin applies it by itself once the tile declares what you approved. Rejecting the plan from here cancels it.');
+  assert.equal(W.waitingWords(decided), '2 lines wait: xbin applies them once the tile declares what you approved');
+  assert.equal(W.waitingWords({ items: [decided.items[1]] }), '1 line waits: xbin applies it once the tile declares what you approved');
   const now = Date.parse('2026-12-05T11:00:00Z');
   const rows = R.needs({ changesets: [decided] }, now);
   assert.deepEqual(rows.map((r) => [r.title, r.parts]), [
@@ -251,10 +251,10 @@ test('the person\'s pick of a binding\'s provider (D280): where it is offered, h
   assert.equal(W.proposedOf(done), 'apps/dice');
   assert.equal(W.proposedOf(pk()), 'apps/dice');
   assert.equal(W.proposedOf(pk({ args: { providers: ['apps/one'] } })), 'apps/one');
-  assert.equal(W.pickedLine(done), 'Changed by you — your agent proposed apps/dice');
+  assert.equal(W.pickedLine(done), 'Changed by you: your agent proposed apps/dice');
   assert.equal(W.pickedLine(pk()), '');
   assert.equal(W.appPickWord(done), 'changed on the web');
-  assert.equal(W.appPickFoot(cs), 'A binding can be changed on the web before you apply.');
+  assert.equal(W.appPickFoot(cs), 'A binding can be changed on the web');
   assert.equal(W.appPickFoot(dice()), '');
   assert.equal(W.PICK.change, 'Change…');
   assert.equal(W.PICK.use, 'Use the proposed one');
@@ -350,7 +350,7 @@ test('screens (D362): the three kinds are drawn and ticked like any line — a s
   // a page from before these kinds shows the line and can't tick it — and says why
   const old = { ...cs.items[1], kind: 'screen.move' };
   assert.equal(W.lineState(old), 'unknown');
-  assert.match(W.lineNotes(cs, old).why, /older than this xbin/);
+  assert.match(W.lineNotes(cs, old).why, /out of date: reload it/);
 });
 
 test('screens (D362): what an Apply here made or arranged goes to the shell — its own applied lines only', () => {
@@ -374,18 +374,18 @@ test('imported tiles (D291): what an applied line made, from xbind\'s out — an
   const imp = done(cs.items[0], { path: 'apps/calendar' });
   assert.equal(C.resultOf(imp).text, 'Imported as apps/calendar.');
   assert.equal(C.resultOf(done(cs.items[0], { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' }] })).text,
-    'Imported as apps/calendar. What its code asks for waits for an approval: apps/contacts as reader.');
+    'Imported as apps/calendar. It asks for apps/contacts as reader, which waits for an approval.');
   assert.equal(C.importText(done(cs.items[0], { path: 'apps/calendar', pendingGrants: [{ from: 'apps/calendar', target: 'apps/contacts', role: 'reader' },
     { from: 'apps/calendar', target: 'apps/mail', role: 'writer' }, { from: 'apps/calendar', target: 'apps/files', role: 'reader' }] })),
-  'Imported as apps/calendar. What its code asks for waits for 3 approvals: apps/contacts as reader, apps/mail as writer and apps/files as reader.');
-  assert.equal(C.resultOf(done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' })).text, 'Installing v1.3.0 in apps/crm (deploy 12): main moves to it once it is healthy.');
-  assert.equal(C.resultOf(done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: '3f2a1c9', held: true })).text, 'Rolling apps/crm back to 3f2a1c9 (deploy 12); updates are held there.');
+  'Imported as apps/calendar. It asks for apps/contacts as reader, apps/mail as writer and apps/files as reader, which wait for 3 approvals.');
+  assert.equal(C.resultOf(done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: 'v1.3.0' })).text, 'Installing v1.3.0 in apps/crm (deploy 12): live once it is healthy');
+  assert.equal(C.resultOf(done(cs.items[1], { tile: 'apps/crm', deploy: 12, version: '3f2a1c9', held: true })).text, 'Rolling apps/crm back to 3f2a1c9 (deploy 12), held there');
   assert.equal(C.resultOf(done(cs.items[2], { tile: 'apps/crm' })).text, 'Changed how apps/crm is updated.');
   assert.equal(C.resultOf(done(cs.items[2], { tile: 'apps/crm' })).word, 'applied');
   assert.equal(C.resultOf(done(cs.items[3], { tile: 'apps/notes', deploy: 4 })).text,
-    "apps/notes follows the repository now: its version is deploying to main (deploy 4), and apps/notes stays as it was if that deploy doesn't go through.");
+    'apps/notes follows the repository now, whose version is deploying (deploy 4)');
   assert.equal(C.resultOf(done(cs.items[3], { tile: 'apps/notes' })).text, 'apps/notes follows the repository now.');
-  assert.equal(C.resultOf(done(cs.items[4], { tile: 'apps/wiki' })).text, 'apps/wiki stopped following its repository: it keeps running the version it ran.');
+  assert.equal(C.resultOf(done(cs.items[4], { tile: 'apps/wiki' })).text, 'apps/wiki stopped following its repository and keeps its version');
   // nothing said that xbind didn't: no out, not applied, another kind, or an out that names nothing
   for (const it of [cs.items[0], { ...cs.items[1], result: 'failed', error: 'x', out: { tile: 'apps/crm', version: 'v1.3.0' } }, done(cs.items[2], null), done(cs.items[0], {}),
     done(cs.items[1], { tile: 'apps/crm' }), done({ n: 9, kind: 'tile.create' }, { path: 'apps/x' })]) assert.equal(C.importText(it), '', JSON.stringify(it));

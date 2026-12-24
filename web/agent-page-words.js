@@ -30,8 +30,8 @@ const UNSEEN = /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u20
  * waits, unsent, until they press Send.
  */
 export const DRAFT_FROM = Object.freeze({
-  label: 'Suggested by your agent’s page — not your words',
-  text: 'Read it and change it as you like. It waits in the new session’s message box: nothing is sent until you press Send.',
+  label: 'Suggested by your agent’s page, not your words',
+  text: 'Nothing is sent until you press Send',
   paste: 'paste the text your agent’s page suggests, once you have read it',
   copy: 'Copy the suggested text',
 });

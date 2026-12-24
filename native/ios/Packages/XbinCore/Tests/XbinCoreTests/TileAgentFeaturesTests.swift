@@ -78,9 +78,9 @@ import Testing
         let rows = CodingAgents.rows(a, prefs: prefs, signins: [], now: now)
         let subs = Subagents.rows(rows, prefs: prefs.subagents, signins: [], now: now)
         #expect(subs.map(\.id) == ["xbin", "claude", "opencode"], "never a hidden one")
-        #expect(subs[0].fixed && subs[0].use == .connector && subs[0].note == "Runs on the workspace's models only.")
-        #expect(subs[1].use == .signin && subs[1].isDefault && subs[1].note == "No saved sign-in: it runs on the workspace's models until you save one.")
-        #expect(subs[2].use == .signin && subs[2].note == "No saved sign-in, and the workspace's models can't serve it: save one.")
+        #expect(subs[0].fixed && subs[0].use == .connector && subs[0].note == "The workspace's models only")
+        #expect(subs[1].use == .signin && subs[1].isDefault && subs[1].note == "No saved sign-in: the workspace's models until you save one")
+        #expect(subs[2].use == .signin && subs[2].note == "Can't start: save a sign-in first")
         // a saved sign-in that serves: no note; a refused or expired one doesn't serve
         let ok = SavedSignIn(id: "s1", harness: "claude", name: "Work", kind: "setup-token", isDefault: true)
         #expect(Subagents.rows(rows, prefs: prefs.subagents, signins: [ok], now: now)[1].note.isEmpty)
@@ -92,7 +92,7 @@ import Testing
         #expect(!Subagents.saved([expired], "claude", now: now) && Subagents.saved([ok], "claude", now: now))
         // on the workspace's models where they can't serve it
         let plain = Subagents.rows(rows, prefs: SubagentPrefs(), signins: [], now: now)
-        #expect(plain[2].use == .connector && plain[2].note == "The workspace's models can't serve it here: it starts only on your sign-in.")
+        #expect(plain[2].use == .connector && plain[2].note == "Can't start here but on your sign-in")
         #expect(plain.allSatisfy { !$0.isDefault })
     }
 

@@ -184,7 +184,7 @@ final class XbinAgentJobsTests: XCTestCase {
         let always = e.app.buttons["Every run’s end"]
         XCTAssertTrue(always.waitForExistence(timeout: 10), "the choices")
         always.tap()
-        XCTAssertTrue(e.containing("one notification a run, however it ended").waitForExistence(timeout: 5), "its words under it")
+        XCTAssertTrue(e.containing("once a run").waitForExistence(timeout: 5), "its words under it")
         let save = button(e, "job-save")
         e.revealInList(save)
         XCTAssertTrue(save.isEnabled, "a change: Save")

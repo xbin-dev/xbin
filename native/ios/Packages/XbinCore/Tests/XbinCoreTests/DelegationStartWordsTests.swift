@@ -70,7 +70,7 @@ import Testing
                 #expect(view.continuing == w?["continuing"]?.boolValue && view.asks == w?["asks"]?.boolValue, "\(id)")
                 #expect(view.modeChip == s(w, "modeChip") && view.fact == s(w, "fact") && view.label == s(w, "label") && view.details == s(w, "details"), "\(id)")
                 let rem = w?["remember"]
-                #expect(view.remember.shown == rem?["shown"]?.boolValue && view.remember.label == s(rem, "label") && view.remember.note == s(rem, "note")
+                #expect(view.remember.shown == rem?["shown"]?.boolValue && view.remember.label == s(rem, "label") && view.remember.note == s(rem, "tip")
                     && view.remember.keepsMode == rem?["keepsMode"]?.boolValue, "\(id): \(view.remember)")
                 let h = StartWords.sheetHeading(r, view)
                 #expect(h.before == s(state["heading"], "before") && h.strong == s(state["heading"], "strong") && h.after == s(state["heading"], "after"), "\(id): \(h)")
@@ -145,7 +145,7 @@ import Testing
             #expect(m.heading.before == s(w?["heading"], "before") && m.heading.strong == s(w?["heading"], "strong") && m.heading.after == s(w?["heading"], "after"), "\(id)")
             #expect(m.title == s(w, "title") && m.agent == strings(w?["agent"]) && m.signInId == s(w, "signInId"), "\(id): \(m.agent)")
             #expect(m.text == (r.preview["message"]?["text"]?.stringValue ?? ""), "\(id): xbind's text")
-            #expect(m.why == s(w, "why") && m.label == s(w, "label"), "\(id)")
+            #expect(m.why == s(w, "tip") && m.label == s(w, "label"), "\(id)")
             let h = StartWords.sheetHeading(r)
             #expect(h == m.heading && h.plain == DelegationWords.heading(r).plain, "\(id)")
             #expect(DelegationWords.needTitle(r) == s(c, "title") && StartWords.signInIdOf(r) == s(c, "signInId"), "\(id)")
@@ -427,7 +427,7 @@ enum SessionRowsCheck {
         #expect(rows.modeTag == s(want?["mode"], "tag") && rows.modeText == s(want?["mode"], "text") && rows.modeName == s(want?["mode"], "name"), "\(id)")
         #expect(rows.network == s(want, "network") && rows.others == s(want, "others"), "\(id)")
         if brief { #expect(rows.brief == s(want, "brief"), "\(id)") }
-        #expect(rows.comes == s(want, "comes") && rows.resumed == s(want, "resumed"), "\(id)")
+        #expect(rows.comes == s(want, "tip") && rows.resumed == s(want, "resumed"), "\(id)")
         // where xbind marked xbin's standing lines at the brief's end (D270): the text above them and the lines, apart
         #expect(rows.briefText == s(want, "briefText") && rows.standing == s(want, "standing"), "\(id): \(rows.briefText.prefix(20)) | \(rows.standing.prefix(20))")
         let whose = s(want, "trustWhose")

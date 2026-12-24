@@ -94,7 +94,7 @@ public enum RowWords {
     static let create: Set<String> = ["template", "path", "owner", "partition"]
     static let textTypes: Set<String> = ["", "application/json", "text/plain"]
     /// A start's part on a tile's fresh home.
-    public static let freshHome = "A fresh home here: nothing from your home is visible to this tile."
+    public static let freshHome = "A fresh home: nothing from yours is visible to this tile"
 
     private static func hides(_ s: String) -> Bool { DelegationWords.reveal(s).hidden > 0 }
     private static func onlyKeys(_ o: JSONValue?, _ keys: Set<String>) -> Bool {

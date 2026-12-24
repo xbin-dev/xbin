@@ -52,17 +52,17 @@ public enum Subagents {
     /// The block's words, as Settings shows them (the web's `SUB`).
     public enum Words {
         public static let name = "Let xbin Agent start other coding agents"
-        public static let about = "xbin Agent can start Claude Code, Codex and the others as sub-agents on the tile it works on: sessions of their own, for you, that show beside it. Their questions come to you, never to xbin Agent."
-        public static let off = "Your workspace doesn't let coding agents start sub-agents. A workspace admin can change that."
+        public static let about = "As sub-agents on the tile it works on: sessions of yours, shown beside it. Their questions come to you."
+        public static let off = "Off for this workspace: an admin can change it"
         public static let signinWord = "My sign-in"
         public static let modelsWord = "Workspace models"
         public static let firstWord = "The first that can run"
         public static let runsOn = "Runs on"
         public static let defaultWord = "Default"
-        public static let fixedNote = "Runs on the workspace's models only."
-        public static let noSavedNote = "No saved sign-in: it runs on the workspace's models until you save one."
-        public static let noSavedNoConnector = "No saved sign-in, and the workspace's models can't serve it: save one."
-        public static let connectorCant = "The workspace's models can't serve it here: it starts only on your sign-in."
+        public static let fixedNote = "The workspace's models only"
+        public static let noSavedNote = "No saved sign-in: the workspace's models until you save one"
+        public static let noSavedNoConnector = "Can't start: save a sign-in first"
+        public static let connectorCant = "Can't start here but on your sign-in"
         /// The table's spoken name.
         public static let tableLabel = "What sub-agents run on"
     }

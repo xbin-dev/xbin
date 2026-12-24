@@ -54,8 +54,8 @@ public enum AgentBridge {
     /// wherever the app shows it (the web chrome's `DRAFT_FROM`): the view
     /// renders what a model wrote, so the text is what it SUGGESTS, for the
     /// person to read and edit — never presented as their own words.
-    public static let draftLabel = "Suggested by your agent’s page — not your words"
-    public static let draftNote = "Read it and change it as you like. It waits in the new session’s message box: nothing is sent until you press Send."
+    public static let draftLabel = "Suggested by your agent’s page, not your words"
+    public static let draftNote = "Nothing is sent until you press Send"
 
     public enum Action: Sendable, Equatable {
         /// Show the approval of one request (the app fetches it by id; an id

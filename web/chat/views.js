@@ -267,7 +267,7 @@ export const NOTICE_X = Object.freeze({ label: "Don't show this again" });
 // neither opens nor closes it
 function noticeX(off) {
   const label = off.label || NOTICE_X.label;
-  return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${off.title || label} aria-label=${label}
+  return html`<span class="bxc-acts"><button class="bxc-act" type="button" title=${off.tip ? nothing : off.title || label} data-tip=${off.tip || nothing} aria-label=${label}
     @click=${(e) => { e.preventDefault(); e.stopPropagation(); off.dismiss(); }}><bx-icon name="xmark"></bx-icon></button></span>`;
 }
 

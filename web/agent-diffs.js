@@ -35,7 +35,7 @@ export function diffURL(session, sel, path) {
   return `/api/xbin/term/sessions/${encodeURIComponent(session)}/diff?${q}`;
 }
 
-const NOT_KEPT = 'This file is past what the transcript keeps of the change, and the session no longer has it';
+const NOT_KEPT = 'The transcript didn’t keep this file’s change';
 
 /**
  * FileDiffs: the diffs a transcript's reader opened. get() answers at once —

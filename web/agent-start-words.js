@@ -98,7 +98,7 @@ export function picked(req, pick) {
  *             (none while it continues a session there: that session keeps its own)
  *   cont      {session, label, sub, chips} — the session the start would continue, or null
  *   continuing  the person continues it
- *   remember  {shown, label, note}
+ *   remember  {shown, label, tip}
  *   asks      the picked mode asks before acting
  *   modeChip  the mode as a fact: 'asks before acting' | 'acts without asking' (D251: never a warning)
  *   fact      the plain line under it — what a mode that acts without asking means ('' when it asks)
@@ -112,15 +112,15 @@ export function picked(req, pick) {
  */
 function rememberWords(continuing, hs, h, pick, agents) {
   const mode = h && (h.modes || []).find((m) => m.id === pick.mode);
-  const note = mode && mode.explicit ? 'Your next start here preselects the coding agent and model you changed. A mode that skips every check isn\'t remembered: you pick it each time.'
+  const tip = mode && mode.explicit ? 'Your next start here preselects the coding agent and model you changed. A mode that skips every check is picked each time.'
     : 'Your next start here preselects what you changed.';
   // (agents: the coding agent is the one the agent named, left as it came — never theirs to keep, nor what they changed on it: D380)
-  return { shown: !continuing && !agents && hs.length > 0 && !!h, label: 'Remember for this tile', note, keepsMode: !!(mode && !mode.explicit) };
+  return { shown: !continuing && !agents && hs.length > 0 && !!h, label: 'Remember for this tile', tip, keepsMode: !!(mode && !mode.explicit) };
 }
 
 /** agentsHarness(req, pick): the coding agent picked is the one the agent named, left as xbind preselected it (D380). */
 const agentsHarness = (req, pick) => { const s = sess(req); return !!s.from && s.from.harness === 'agent' && pick.harness === s.provider; };
-const NO_REMEMBER = Object.freeze({ shown: false, label: '', note: '', keepsMode: false });
+const NO_REMEMBER = Object.freeze({ shown: false, label: '', tip: '', keepsMode: false });
 
 /** modeChip(asks): a mode as the one fact the sheet, the batch and the app show of it (D251). */
 export const modeChip = (asks) => (asks ? 'asks before acting' : 'acts without asking');
@@ -173,8 +173,8 @@ export function startView(req, pick) {
     const m = (h.modes || []).find((x) => x.id === pick.mode);
     pickers.push({ id: 'mode', label: 'Mode', value: pick.mode, from: '',
       options: (h.modes || []).map((x) => ({ value: x.id, label: `${x.name || x.id || 'its own default'}, ${x.explicit ? 'skips every check' : modeChip(x.asks)}` })),
-      note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : '',
-      warn: s.resumeModeNotTaken ? `It was in ${s.resumeModeNotTaken}, which skips every check; it resumes in ${s.mode || 'its own default mode'}. Pick it yourself if you want it.` : '' });
+      note: m && m.explicit ? `${m.name || m.id} skips every check of ${h.name}'s own` : '',
+      warn: s.resumeModeNotTaken ? `Resumes in ${s.mode || 'its own default mode'}, not ${s.resumeModeNotTaken} (skips every check)` : '' });
   } else if (!continuing && hs.length) {
     // whose each coding agent is beside each one not picked — the person's own (remembered, preferred) one pick from the
     // agent's preselected one (D380: xbind's `from` on it; an older xbind's, the suggestion only)
@@ -187,7 +187,7 @@ export function startView(req, pick) {
       // xbind's line for a model the agent suggested that the start isn't on (D380): beside the coding agent it was said of
       const modelNotTaken = s.modelNotTaken && h.id === s.provider ? String(s.modelNotTaken) : '';
       pickers.push({ id: 'model', label: 'Model', value: pick.model, from: fromWords('model'), options: models,
-        note: h.modelsKnown ? '' : `${h.name}'s own list shows in its session once it runs: these are the models xbin knows of it.`, warn: modelNotTaken });
+        note: h.modelsKnown ? '' : `The models xbin knows of; ${h.name} lists its own once it runs`, warn: modelNotTaken });
       const notTaken = s.modeNotTaken && h.id === s.provider && pick.mode !== s.modeNotTaken ? s.modeNotTaken : '';
       // xbind's line for the agent's coding agent held to a mode that asks, as theirs asks (D380): while it and that mode are picked
       const held = s.modeHeld && h.id === s.provider && pick.mode === String(s.mode ?? '') ? String(s.modeHeld) : '';
@@ -195,11 +195,11 @@ export function startView(req, pick) {
       // the from words); one with no mode that asks keeps a mode that acts without asking — a warning
       const asking = !!held && (s.from || {}).mode === 'held';
       const m = (h.modes || []).find((x) => x.id === pick.mode);
-      const notTakenWords = notTaken ? `Your agent suggested ${notTaken}, which skips every check. It isn't picked for you: pick it yourself if you want it.` : '';
+      const notTakenWords = notTaken ? `Your agent suggested ${notTaken}, which skips every check: not picked.` : '';
       pickers.push({ id: 'mode', label: 'Mode', value: pick.mode, from: asking ? '' : fromWords('mode'),
         options: (h.modes || []).map((x) => ({ value: x.id, label: `${x.name || x.id || 'its own default'}, ${x.explicit ? 'skips every check' : modeChip(x.asks)}` })),
         // a bypass mode is the one still said as more than a fact: it skips the coding agent's own checks too
-        note: m && m.explicit ? `${m.name || m.id} skips every check ${h.name} has of its own, even the ones it keeps in its other modes.` : asking ? held : '',
+        note: m && m.explicit ? `${m.name || m.id} skips every check of ${h.name}'s own` : asking ? held : '',
         ...(asking && !(m && m.explicit) ? { held: true } : {}),
         // the agent's suggestion of a bypass mode, never preselected (only the person names one); the line for one with no
         // mode that asks
@@ -384,12 +384,12 @@ export function briefOf(req) {
  * sheet's); review, where there is no saved sign-in to tick.
  */
 export const SIGNED_OUT = Object.freeze({
-  line: (name) => `${name} would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.`,
-  start: 'Start signed out — it will wait for you to sign in',
-  row: (name) => `${name} would start signed out. Tick your sign-in to start it here.`,
-  review: (name) => `${name} isn't signed in here — Review… to sign in`,
+  line: (name) => `${name} would start signed out: its brief waits until you sign in`,
+  start: 'Start signed out',
+  row: (name) => `${name} would start signed out: tick your sign-in to start it`,
+  review: (name) => `${name} isn't signed in here: Review… to sign in`,
   // a start that names the sign-in, its person chose "Start without my sign-in" (D268)
-  without: (name) => `Without your sign-in ${name} would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do.`,
+  without: (name) => `Without your sign-in ${name} starts signed out: its brief waits`,
 });
 
 /**
@@ -521,7 +521,7 @@ export function messageOf(req) {
     signInId: String(m.signInId || '') };
 }
 
-/** messageView(req): the sheet's rows for a message — {heading, agent: [chips], text, why, label}. */
+/** messageView(req): the sheet's rows for a message — {heading, agent: [chips], text, tip, label}. */
 export function messageView(req) {
   const m = messageOf(req);
   return {
@@ -530,7 +530,7 @@ export function messageView(req) {
     agent: [m.provider, m.mode ? `mode ${m.mode}` : '', modeChip(false), m.model ? `model ${m.model}` : '', m.signInId ? `uses your ${m.provider} sign-in` : ''].filter(Boolean),
     signInId: m.signInId,
     text: m.text,
-    why: 'Send sends exactly this text to this session, once. It isn\'t sent if the session\'s mode or coding agent changed since.',
+    tip: 'Not sent if the session\'s mode or coding agent changed since.',
     label: 'Send',
   };
 }
@@ -578,7 +578,7 @@ export function rowText(text, all = false, byXbin = false) {
   if (all || (lines <= ROW_FIT_LINES && chars <= ROW_FIT_CHARS)) return { whole: true, lead, opening, note: all && (lines > ROW_FIT_LINES || chars > ROW_FIT_CHARS) ? size : '', shown: t };
   let head = [...lead.split('\n').slice(0, ROW_LINES).join('\n')];
   if (head.length > ROW_CHARS) head = head.slice(0, ROW_CHARS);
-  return { whole: false, lead: head.join(''), opening: '', note: `${size}: show all of it to send it`, shown: head.join('') };
+  return { whole: false, lead: head.join(''), opening: '', note: size, shown: head.join('') };
 }
 
 /**
@@ -701,7 +701,7 @@ export const SHEET = Object.freeze({
   details: 'Details',
   opensWith: 'It opens with: ', // (a row: xbin's own brief's opening paragraph, after the goal — rowText)
   // the app's, where its workspace's xbind is older than what it would have to say (GET /delegate/state takes)
-  olderXbind: "This workspace's xbin is older than this app: what this sheet shows can't be sent as it shows it. Update xbin, or decide this one on the web.",
+  olderXbind: "This xbin is out of date: update it, or decide on the web",
 });
 
 /**

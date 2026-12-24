@@ -55,7 +55,7 @@ final class XbinAgentDangerTests: XCTestCase {
             XCTAssertTrue(decline.exists && decline.isEnabled, "Decline: the bar's primary place")
             XCTAssertFalse(e.app.buttons.matching(identifier: "changeset-allow").firstMatch.exists, "no Apply where Apply stands")
             XCTAssertTrue(e.containing("unbinds apps/reports's slot export").exists, "xbind's facts")
-            XCTAssertTrue(e.containing("The agent’s reason — not checked by xbin").exists, "the agent's reason, labelled")
+            XCTAssertTrue(e.containing("The agent’s reason, not checked by xbin").exists, "the agent's reason, labelled")
             shot(e, "review")
             let field = e.app.textFields.matching(identifier: "danger-type-1").firstMatch
             e.wsScrollTo(field)

@@ -31,7 +31,7 @@ import { LitElement, html, css, nothing } from 'lit';
 import { scrollCss } from '/vendor/scroll-css.js';
 import '/vendor/bx-icons.js';
 import { ArmedButtons } from '/vendor/agent-armed.js';
-import { homeChoiceWords } from '/vendor/agent-signins.js';
+import { homeChoiceWords, SHOW_FIRST } from '/vendor/agent-signins.js';
 
 export class BxHomeChoice extends LitElement {
   static properties = {
@@ -165,7 +165,7 @@ export class BxHomeChoice extends LitElement {
           <button class="act warn" data-choice="trust" data-armed=${key} aria-disabled="true" ?disabled=${w.more > 0}
             @click=${(e) => { if (this.#armed.may(e)) this.#done('trust'); }} @keydown=${this.#armed.key}><bx-icon name="warning"></bx-icon>${w.trust.label}</button>
           <p class="risk">${w.trust.risk}</p>
-          ${w.more > 0 ? html`<p class="small">Show everyone who can change this tile before you trust it.</p>` : nothing}
+          ${w.more > 0 ? html`<p class="small">${SHOW_FIRST}</p>` : nothing}
         </div>` : html`<p class="forbidden" data-forbidden>${w.forbidden}</p>`}
         <div class="btns"><button class="act" data-choice="cancel" @click=${() => this.#done(null)}>${w.cancel}</button></div>
       </div>`;

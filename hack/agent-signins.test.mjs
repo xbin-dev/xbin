@@ -69,9 +69,9 @@ test('whyNot says what stands in the way, and what to do', () => {
   assert.equal(whyNot(null), '');
   assert.match(whyNot({ available: false, why: 'saved sign-ins need sandboxes (xbind --isolate)' }), /need sandboxes/);
   assert.match(whyNot({ ...ok, policy: { enabled: false } }), /workspace admin can switch it on/);
-  assert.match(whyNot({ ...ok, policy: { enabled: false, locked: true } }), /by its host/);
-  assert.match(whyNot({ ...ok, vault: 'sealed' }), /once an admin unseals/);
-  assert.match(whyNot({ ...ok, vault: 'locked' }), /sets the vault up first/);
+  assert.match(whyNot({ ...ok, policy: { enabled: false, locked: true } }), /Your host switched/);
+  assert.match(whyNot({ ...ok, vault: 'sealed' }), /an admin has to unseal it/);
+  assert.match(whyNot({ ...ok, vault: 'locked' }), /an admin has to set it up/);
   assert.equal(whyNot({ ...ok, vault: 'plaintext' }), '');
   assert.equal(harnessOf({ harnesses: [{ id: 'claude' }, { id: 'codex' }] }, 'codex').id, 'codex');
   assert.equal(harnessOf(null, 'codex'), null);
@@ -99,13 +99,13 @@ test('the header says what a session signs in with — and why a saved sign-in w
   assert.equal(signinChip(null), null);
   assert.equal(signinChip({ source: '' }), null);
   assert.deepEqual(signinChip({ source: 'saved', name: 'Personal' }, 'Claude Code'),
-    { text: 'your saved sign-in: Personal', title: 'Claude Code runs on the sign-in you saved with xbind (Personal).', tone: '' });
+    { text: 'your saved sign-in: Personal', tip: 'Claude Code runs on the sign-in you saved (Personal).', tone: '' });
   const home = signinChip({ source: 'home' }, 'Codex');
   assert.equal(home.text, "this tile's own login");
   assert.equal(home.tone, '');
   const left = signinChip({ source: 'home', name: 'Personal', why: 'bob can also open terminals on apps/crm' }, 'Claude Code');
   assert.equal(left.tone, 'warn');
-  assert.match(left.title, /Personal isn't used here: bob can also open terminals on apps\/crm\./);
+  assert.match(left.tip, /Personal isn't used here: bob can also open terminals on apps\/crm\./);
   assert.equal(signinChip({ source: 'connector' }), null); // the connector's own chip says it
   assert.equal(signinChip({ source: 'connector', name: 'P', why: 'you chose the connector' }).text, 'saved sign-in not used');
   assert.equal(signinChip({ source: 'none' }), null);
@@ -116,9 +116,9 @@ test('the launcher and a brief say it before anything starts', () => {
   assert.equal(savedHint({}), '');
   assert.equal(savedHint({ saved: { name: 'Personal', inject: true } }), 'your saved sign-in: Personal');
   assert.equal(savedHint({ saved: { name: 'Personal', inject: false, why: 'bob can also open terminals on apps/crm' } }),
-    'saved sign-in Personal not used here — bob can also open terminals on apps/crm');
+    'saved sign-in Personal not used here: bob can also open terminals on apps/crm');
   assert.deepEqual(startSignInWords({ name: 'Claude Code', signIn: 'saved' }), { text: 'your saved Claude Code sign-in, once you approve the start', needs: false });
-  assert.deepEqual(startSignInWords({ name: 'Codex', signIn: 'connector' }), { text: "the workspace's model — no sign-in needed", needs: false });
+  assert.deepEqual(startSignInWords({ name: 'Codex', signIn: 'connector' }), { text: "the workspace's model, no sign-in needed", needs: false });
   assert.deepEqual(startSignInWords({ name: 'Claude Code', signIn: 'needed' }), { text: 'needs your Claude Code sign-in', needs: true });
   assert.equal(startSignInWords({ name: 'Claude Code', signIn: 'own' }).needs, false);
   assert.deepEqual(startSignInWords({ name: 'Claude Code' }), { text: '', needs: false });
@@ -126,7 +126,7 @@ test('the launcher and a brief say it before anything starts', () => {
 
 test('an error says what to do next', () => {
   assert.match(nextStep({ status: 503 }), /unseal the vault/);
-  assert.match(nextStep({ status: 502 }), /paste a key instead/);
+  assert.match(nextStep({ status: 502 }), /paste a key/);
   assert.match(nextStep({ status: 429 }), /Wait a minute/);
   assert.equal(nextStep({ status: 409 }), '');
   assert.equal(nextStep(null), '');
@@ -141,10 +141,10 @@ test('"I trust this tile\'s source": the card\'s words — whose tile, who can c
   const w = trustWords({ tile: 'apps/crm', ownerKind: 'person', owner: 'bob', editors: ['carol', 'dave'], allowed: true }, 'Claude Code', 'own');
   assert.equal(w.title, 'Use your Claude Code sign-in on this tile?');
   assert.equal(w.whose, 'This tile belongs to bob. carol and dave can also change it.');
-  assert.equal(w.risk, "Trusting means your sign-in is used here and this tile's code can read and change your home. People who can change this tile could read it and use your Claude Code account.");
-  assert.equal(w.trust, 'Trust this tile — use my sign-in');
+  assert.equal(w.risk, "Your sign-in is used here, and this tile's code can read and change your home. Whoever can change the tile could use your Claude Code account.");
+  assert.equal(w.trust, 'Trust this tile and use my sign-in');
   assert.equal(w.without, 'Start without my sign-in');
-  assert.equal(w.then, "Without it, the agent uses this tile's own login.");
+  assert.equal(w.then, "Without it: this tile's own login");
   assert.equal(w.forbidden, '');
   assert.equal(w.more, 0);
   assert.ok(w.risk.split(/(?<=\.) /).length === 2 && w.risk.length < 180, 'the risk is two short sentences');
@@ -154,7 +154,7 @@ test('"I trust this tile\'s source": the card\'s words — whose tile, who can c
   assert.equal(trustWords({ ownerKind: 'you', owner: 'alice', editors: ['carol'], allowed: true }).whose, 'This tile is yours. carol can change it.');
   assert.equal(trustWords({ ownerKind: 'org', owner: 'sales', ownerName: 'Sales', allowed: true }).whose, 'This tile belongs to the org sales (Sales).');
   assert.equal(trustWords({ ownerKind: 'workspace', editors: ['carol'], allowed: true }).whose, 'This tile belongs to the workspace. carol can also change it.');
-  assert.equal(trustWords({ ownerKind: 'workspace', admin: true, editors: ['carol'], allowed: true }).whose, 'This tile belongs to the workspace, which you administer. carol can change it.');
+  assert.equal(trustWords({ ownerKind: 'workspace', admin: true, editors: ['carol'], allowed: true }).whose, 'This tile belongs to the workspace you administer. carol can change it.');
   // more than three: three and a count — and "show all" before it can be trusted (the person sees everyone they trust)
   const many = { ownerKind: 'workspace', editors: ['a', 'b', 'c', 'd', 'e', 'f', 'g'], allowed: true };
   const first = trustWords(many);
@@ -164,20 +164,20 @@ test('"I trust this tile\'s source": the card\'s words — whose tile, who can c
   const every = trustWords(many, 'Claude Code', '', true);
   assert.equal(every.whose, 'This tile belongs to the workspace. a, b, c, d, e, f and g can also change it.');
   assert.equal(every.more, 0);
-  assert.equal(trustWords({ ownerKind: 'you', allowed: true }, 'Codex', 'connector').then, "Without it, the agent runs on the workspace's model.");
-  assert.equal(trustWords({ ownerKind: 'you', allowed: true }, 'Codex', 'none').then, 'Without it, the agent starts signed out — you can sign in on this tile.');
+  assert.equal(trustWords({ ownerKind: 'you', allowed: true }, 'Codex', 'connector').then, "Without it: the workspace's model");
+  assert.equal(trustWords({ ownerKind: 'you', allowed: true }, 'Codex', 'none').then, 'Without it: signed out, until you sign in here');
   assert.equal(trustWords({ ownerKind: 'person', owner: 'bob', allowed: false, forbidden: "Trusting a tile's source is switched off for this workspace — a workspace admin can change it" }).forbidden,
     "Trusting a tile's source is switched off for this workspace — a workspace admin can change it.");
   // a start's "use my sign-in" line, on the approval: what the session runs on as it stands, the line, why it is warned
   const o = offerWords({ offer: true, name: 'Claude Code', without: 'connector' });
   assert.equal(o.runs, "Runs on the workspace's model.");
   assert.equal(o.line, 'Use my Claude Code sign-in for this session');
-  assert.equal(o.warn, 'Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.');
+  assert.equal(o.warn, 'Your workspace agent directs this session: that could expose your sign-in');
   assert.equal(offerWords({ name: 'Codex', without: 'own' }).runs, "Runs on this tile's own Codex login.");
-  assert.equal(offerWords({ name: 'Codex', without: 'needed' }).runs, "Starts signed out: Codex isn't served by the workspace's model here.");
+  assert.equal(offerWords({ name: 'Codex', without: 'needed' }).runs, "Starts signed out: the workspace's model doesn't serve Codex here");
   // a launcher's hint and a session's chip say it waits for trust — not that something is wrong
   const t = { tile: 'apps/crm', ownerKind: 'person', owner: 'bob', allowed: true };
-  assert.match(savedHint({ saved: { name: 'Personal', inject: false, why: 'x', trust: t } }), /xbin asks first whether you trust this tile's source/);
+  assert.match(savedHint({ saved: { name: 'Personal', inject: false, why: 'x', trust: t } }), /xbin asks first whether you trust this tile/);
   assert.deepEqual(signinChip({ source: 'home', name: 'Personal', why: "apps/crm isn't only yours", trust: t }).text, 'saved sign-in waits for your trust');
   assert.equal(signinChip({ source: 'saved', name: 'Personal' }).text, 'your saved sign-in: Personal');
   assert.equal(signinChip({ source: 'saved' }).text, 'your saved sign-in', 'a session the workspace agent started names none');
@@ -234,14 +234,12 @@ test('which home a session mounts (D255): "yours", "fresh here", what trusting m
   // a workspace without sandboxes protects nothing, and says so
   const bare = homeWords({ mode: 'own', unsandboxed: true });
   assert.equal(bare.tone, 'warn');
-  assert.match(bare.title, /without sandboxes/);
-  assert.match(bare.title, /nothing protects/);
+  assert.match(bare.tip, /without sandboxes: any tile's code can read your real home/);
   // a tile they trust: their real home, and the way back to a fresh one
   const trusted = homeWords({ mode: 'own', trusted: true, choice: 'trust' });
   assert.equal(trusted.text, 'home: yours');
   assert.equal(trusted.change.toFresh, 'Use a fresh home here');
-  assert.match(trusted.about.join(' '), /You trust this tile: sessions here have your real home, read and written/);
-  assert.match(trusted.about.join(' '), /your sessions here that have your real home are ended — this one too/);
+  assert.match(trusted.tip, /You trust this tile: sessions here have your real home and your saved sign-in/);
 
   const trust = { tile: 'apps/crm', basis: 'tb2_1', ownerKind: 'person', owner: 'bob', editors: ['carol', 'dave', 'erin', 'frank'], allowed: true };
   const fresh = homeWords({ mode: 'fresh', why: "apps/crm isn't only yours — it belongs to bob — and you haven't said you trust its source", trust });
@@ -250,11 +248,8 @@ test('which home a session mounts (D255): "yours", "fresh here", what trusting m
   assert.equal(fresh.tone, '', 'a fresh home is never warned');
   assert.equal(fresh.change.trust, 'Trust this tile');
   assert.equal(fresh.change.forget, "Forget this tile's home");
-  const all = fresh.about.join(' ');
-  assert.match(all, /nothing from your home is visible to this tile, and what you set up here stays here/);
-  assert.match(all, /it belongs to bob/);
-  assert.match(all, /means two things: xbin uses your saved sign-in here, and this tile's code can read and change your home/);
-  for (const w of [fresh.change.trust, fresh.change.forget, ...fresh.about]) assert.doesNotMatch(w, /copy (it|them) over|merge|bring .* along/i);
+  assert.match(fresh.tip, /^Nothing from your home is visible to this tile; what you set up here stays here\.$/);
+  for (const w of [fresh.change.trust, fresh.change.forget, fresh.tip]) assert.doesNotMatch(w, /copy (it|them) over|merge|bring .* along/i);
   // a row from before (D245's "copy") reads as the fresh home
   assert.equal(homeWords({ mode: 'copy', why: 'x' }).text, 'home: fresh here');
   assert.equal(isFresh({ mode: 'copy' }), true);
@@ -262,27 +257,20 @@ test('which home a session mounts (D255): "yours", "fresh here", what trusting m
   // trusting switched off: no button, and who can change that
   const off = homeWords({ mode: 'fresh', why: 'x', trust: { ...trust, allowed: false, forbidden: "Trusting a tile's source is switched off for this workspace — a workspace admin can change it" } });
   assert.equal(off.change.trust, '');
-  assert.match(off.about.join(' '), /a workspace admin can change it/);
   // nobody to ask (a session the workspace agent started): no button either
   assert.equal(homeWords({ mode: 'fresh', why: 'x' }).change.trust, '');
-  // a session that started on the fresh home and stays on it
-  assert.match(homeWords({ mode: 'fresh', kept: true, trust }).about.join(' '), /started on this tile's own home and stays on it/);
   // an admin's session on a fresh home is a member's, and is told so — a member is not
   const conf = homeWords({ mode: 'fresh', why: 'x', confined: true, trust });
-  assert.match(conf.about.join(' '), /This session is confined like a member's until you trust this tile/);
-  assert.match(conf.title, /confined like a member's until you trust this tile/);
-  assert.doesNotMatch(homeWords({ mode: 'fresh', why: 'x', trust }).about.join(' '), /confined/);
-  // a confined session that asked for the host's network says what it has instead
-  const net = homeWords({ mode: 'fresh', why: 'x', confined: true, netInstead: 'offline', trust });
-  assert.match(net.about.join(' '), /This session asked for the host's network and runs on "offline" instead/);
+  assert.match(conf.tip, /confined like a member's until you trust it/);
+  assert.doesNotMatch(fresh.tip, /confined/);
   // the sign-in card's words: trusting a tile lets its code read and change the home
   assert.match(trustWords(trust, 'Claude Code').risk, /this tile's code can read and change your home/);
   // a tile that is only theirs now, which someone else could change before: named, with the day
   const past = { tile: 'apps/mine', ownerKind: 'you', owner: 'alice', past: ['mallory', 'org:sales'], pastUntil: Date.UTC(2026, 10, 17, 12), names: { mallory: 'Mal' }, means: 2, basis: 'tb2_x', allowed: true };
-  assert.equal(trustWords(past).whose, "This tile is yours. mallory (Mal) and org:sales could change this tile's code until 2026-11-17; trusting it means you trust what is in it.");
+  assert.equal(trustWords(past).whose, "This tile is yours. mallory (Mal) and org:sales could change this tile's code until 2026-11-17.");
   assert.equal(trustWords({ ownerKind: 'you', editors: ['bob'], through: { bob: 'apps/crm' }, allowed: true }).whose, 'This tile is yours. bob (through apps/crm) can change it.');
   assert.equal(trustWords({ ownerKind: 'you', past: ['zed'], pastAdmins: ['zed'], pastUntil: Date.UTC(2026, 10, 17), allowed: true }).whose,
-    "This tile is yours. zed (was a workspace admin) could change this tile's code until 2026-11-17; trusting it means you trust what is in it.");
+    "This tile is yours. zed (was a workspace admin) could change this tile's code until 2026-11-17.");
   assert.match(trustWords({ ownerKind: 'you', past: ['p'], pastMore: true, pastUntil: 1, allowed: true }).whose, /p and others could change this tile's code/);
   const crowd = trustWords({ ownerKind: 'you', editors: ['a', 'b', 'c', 'd'], past: ['p', 'q', 'r', 's', 't'], pastUntil: 1, allowed: true });
   assert.equal(crowd.more, 3);
@@ -295,18 +283,18 @@ test('which home a session mounts (D255): "yours", "fresh here", what trusting m
   const kept = homeCopyWords({ id: 'hc_1', tile: 'apps/crm', bytes: 123456, sessions: 0, unused: true });
   assert.equal(kept.state, 'kept, not used while you trust this tile');
   assert.equal(kept.forget, "Forget this tile's home");
-  assert.match(kept.confirm, /Your real home is not touched/);
+  assert.match(kept.confirm, /Your real home isn't touched/);
   assert.equal(kept.before, '');
   // a copy of the home an earlier xbin kept for the tile (v0.3.82–85): its own row, kept as it was, never used — and what it may hold
   const before = homeCopyWords({ id: 'hc_1.before', tile: 'apps/crm', before: true, bytes: 2048 });
-  assert.equal(before.before, "Kept from before: this tile's copy of your home from an earlier version — it may hold copies of files from your real home that were changed here (keys, logins, history).");
+  assert.equal(before.before, "An old copy of your home: it may hold keys and logins");
   assert.equal(before.state, 'kept as it was, not used');
   assert.equal(before.forget, 'Forget this copy');
-  assert.match(before.confirm, /^Delete the copy of your home kept from before for apps\/crm \(2 KB\)\? It can't be brought back\. Your real home, and this tile's fresh home, are not touched\.$/);
+  assert.match(before.confirm, /^Delete the copy of your home kept from before for apps\/crm \(2 KB\)\? It can't be brought back\. Your real home isn't touched\.$/);
   assert.doesNotMatch(JSON.stringify(before), /bring|merge|copy it (in|over)|·/i, 'nothing offers to bring it over');
   assert.equal(homeCopyWords({ tile: 'apps/crm', bytes: 1, sessions: 2 }).state, 'in use by 2 sessions');
   assert.match(homeCopyWords({ tile: 'apps/crm', bytes: 1, sessions: 2 }).confirm, /Your 2 sessions on it will be ended/);
-  assert.match(homeCopyWords({ tile: 'apps/gone', gone: true }).state, /its tile is gone — kept until you forget it/); // xbind removes none on its own
+  assert.match(homeCopyWords({ tile: 'apps/gone', gone: true }).state, /its tile is gone: kept until you forget it/); // xbind removes none on its own
 });
 
 test('a tile\'s home kept in an encrypted home, and the unencrypted one kept beside it (D254 × D255)', () => {
@@ -321,9 +309,9 @@ test('a tile\'s home kept in an encrypted home, and the unencrypted one kept bes
   assert.equal(kept.state, 'kept as it was, not used');
   assert.match(kept.before, /unencrypted/);
   assert.equal(kept.forget, 'Forget this copy');
-  assert.match(kept.confirm, /this tile's home in your encrypted home, are not touched/);
+  assert.match(kept.confirm, /It can't be brought back\. Your real home isn't touched/);
   assert.equal(kept.enc, '');
-  assert.match(kept.before, /not carried over/);
+  assert.match(kept.before, /From before your home was encrypted/);
   for (const w of [enc, stale, kept]) assert.doesNotMatch(JSON.stringify(w), /·/);
 });
 
@@ -344,9 +332,9 @@ test('the question before the first session on a tile (D255): each fact its own 
   assert.equal(every.more, 0);
   for (const f of every.facts) for (const c of [f.label, ...f.chips]) assert.doesNotMatch(c, /·/, 'no middot in a new element');
   assert.equal(w.fresh.label, 'Use a fresh home here');
-  assert.equal(w.fresh.line, 'Nothing from your home is visible to this tile. What you set up here stays here.');
+  assert.equal(w.fresh.line, 'Nothing from your home is visible to this tile');
   assert.equal(w.trust.label, 'Trust this tile');
-  assert.match(w.trust.risk, /this tile's code can read and change your home — your git identity, SSH keys, logins — and xbin uses your saved sign-in here/);
+  assert.match(w.trust.risk, /^This tile's code, and whoever can change it, can read and change your home \(git identity, SSH keys, logins\) and use your saved sign-in\.$/);
   assert.equal(w.cancel, 'Cancel');
   assert.equal(w.forbidden, '');
   // the workspace doesn't let people trust: a fresh home or Cancel, and why
@@ -401,18 +389,18 @@ test('encryptionWords: how a home is kept on the host, an element of its own (D2
   assert.equal(enc.text, 'encrypted');
   assert.equal(enc.icon, 'lock');
   assert.equal(enc.tone, '');
-  assert.match(enc.title, /stored encrypted on this host/);
+  assert.match(enc.tip, /stored encrypted on this host/);
   const yet = encryptionWords({ mode: 'own', encryption: 'not encrypted yet', encryptionWhy: 'this workspace has no vault passphrase' });
   assert.equal(yet.text, 'not encrypted yet');
   assert.equal(yet.icon, 'unlock');
   assert.equal(yet.tone, 'warn');
-  assert.match(yet.title, /unencrypted on this host: this workspace has no vault passphrase\./);
+  assert.match(yet.tip, /unencrypted on this host: this workspace has no vault passphrase\./);
   const owner = encryptionWords({ mode: 'own', encryption: 'not encrypted', encryptionWhy: 'the owner key has no account' });
   assert.equal(owner.text, 'not encrypted');
   // nothing said: nothing shown — and never a separator joined to the home's words
   assert.equal(encryptionWords({ mode: 'own' }).text, '');
   assert.equal(encryptionWords(null).text, '');
-  for (const w of [enc, yet, owner]) assert.doesNotMatch(w.text + w.title, /·/);
+  for (const w of [enc, yet, owner]) assert.doesNotMatch(w.text + w.tip, /·/);
 });
 
 test('the home chip\'s dialog (D255): the question\'s rows, a line per fact, the warning on the trust action alone — and, on a fresh home, where a login goes', () => {
@@ -420,8 +408,8 @@ test('the home chip\'s dialog (D255): the question\'s rows, a line per fact, the
   const a = homeAboutWords({ mode: 'fresh', why: 'x', confined: true, trust }, { mode: 'fresh' }, 'apps/leads', { id: 'hc_1' });
   assert.equal(a.title, 'Your home on this tile: fresh');
   assert.deepEqual(a.facts.map((f) => [f.key, f.chips]), [['tile', ['apps/leads']], ['owner', ['org sales (Sales)']], ['editors', ['dev1']]]);
-  assert.deepEqual(a.lines, ['This session sees a fresh home for this tile: nothing from your home. What you set up here stays here.',
-    "You're an admin: until you trust this tile, sessions here are confined like a member's — the workspace read-only, no mounts, not the host's network."]);
+  assert.deepEqual(a.lines, ['Fresh: nothing from your home is visible here',
+    "Until you trust this tile, sessions here are confined like a member's: the workspace read-only, no mounts, not the host's network."]);
   assert.equal(a.trust.label, 'Trust this tile');
   assert.match(a.trust.risk, /can read and change your home/);
   assert.ok(!a.lines.some((l) => /read and change your home/.test(l)), 'the warning is on the trust action alone');
@@ -437,12 +425,12 @@ test('the home chip\'s dialog (D255): the question\'s rows, a line per fact, the
   // a tile they trust: their real home, and the way back
   const t = homeAboutWords({ mode: 'own', trusted: true }, { mode: 'own', trusted: true }, 'apps/leads', null);
   assert.equal(t.title, 'Your home on this tile: yours');
-  assert.match(t.lines[0], /^This session sees your real home, read and written: you trust this tile\./);
+  assert.match(t.lines[0], /^You trust this tile: your real home, and your saved sign-in$/);
   assert.equal(t.toFresh.label, 'Use a fresh home here');
   assert.equal(t.trust, null);
   assert.deepEqual(t.facts, [{ key: 'tile', label: 'Tile', chips: ['apps/leads'] }]);
   // where a login made on the tile goes
-  assert.equal(homeLoginNote({ mode: 'fresh' }), "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it.");
+  assert.equal(homeLoginNote({ mode: 'fresh' }), "This tile's code can read a login made here");
   assert.equal(homeLoginNote({ mode: 'copy' }), homeLoginNote({ mode: 'fresh' }));
   assert.equal(homeLoginNote({ mode: 'own' }), '');
   assert.equal(homeLoginNote(null), '');

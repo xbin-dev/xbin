@@ -23,6 +23,7 @@
  */
 import { LitElement, html } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
+import '/vendor/chat/tip.js';
 
 const get = (path) => fetch('/api/xbin' + path, { credentials: 'same-origin' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
@@ -97,9 +98,8 @@ class BxSettingsAdmin extends LitElement {
 
   render() {
     return html`<div class="bxs-rows">
-      <div class="bxs-row" data-setting="admin-console">
-        <div class="bxs-label"><span class="bxs-name" id="adm-console">Admin console</span>
-          <span class="bxs-about">Opens <code>${ADMIN_TILE}</code> on your screen: users, organisations, grants, bindings, tiles, limits and the workspace's settings.</span></div>
+      <div class="bxs-row" data-setting="admin-console" data-tip="Users, organisations, grants, bindings, tiles, limits and the workspace's settings.">
+        <div class="bxs-label"><span class="bxs-name" id="adm-console">Admin console</span></div>
         <div class="bxs-ctl"><a class="bxs-btn" data-open-admin href=${`/?tile=${ADMIN_TILE}`} aria-describedby="adm-console" @click=${(e) => this._open(e)}>
           <bx-icon name="arrow-right"></bx-icon>Open the admin console</a></div>
       </div>

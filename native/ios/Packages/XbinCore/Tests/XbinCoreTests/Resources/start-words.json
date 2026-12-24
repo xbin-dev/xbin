@@ -287,7 +287,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -318,12 +318,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -367,13 +367,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -522,7 +522,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -553,12 +553,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -603,13 +603,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -763,7 +763,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -794,7 +794,7 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -844,13 +844,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -1004,7 +1004,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -1035,7 +1035,7 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -1084,13 +1084,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -1269,12 +1269,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -1313,13 +1313,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -1488,7 +1488,7 @@
           "label": "Full access, skips every check"
          }
         ],
-        "note": "Full access skips every check Codex has of its own, even the ones it keeps in its other modes.",
+        "note": "Full access skips every check of Codex's own",
         "warn": ""
        }
       ],
@@ -1497,12 +1497,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects the coding agent and model you changed. A mode that skips every check isn't remembered: you pick it each time.",
+       "tip": "Your next start here preselects the coding agent and model you changed. A mode that skips every check is picked each time.",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -1541,13 +1541,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent-full-access"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -1690,7 +1690,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -1721,12 +1721,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -1781,16 +1781,16 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
-      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "runs": "Starts signed out: the workspace's model doesn't serve Gemini CLI here",
       "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
      },
      "allow": [
@@ -1966,12 +1966,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -2010,13 +2010,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": ""
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -2194,12 +2194,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -2238,13 +2238,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "plan"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -2638,7 +2638,7 @@
          }
         ],
         "note": "",
-        "warn": "Your agent suggested agent-full-access, which skips every check. It isn't picked for you: pick it yourself if you want it."
+        "warn": "Your agent suggested agent-full-access, which skips every check: not picked."
        }
       ],
       "cont": null,
@@ -2646,12 +2646,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -2689,13 +2689,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -2857,7 +2857,7 @@
           "label": "Full access, skips every check"
          }
         ],
-        "note": "Full access skips every check Codex has of its own, even the ones it keeps in its other modes.",
+        "note": "Full access skips every check of Codex's own",
         "warn": ""
        }
       ],
@@ -2866,12 +2866,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects the coding agent and model you changed. A mode that skips every check isn't remembered: you pick it each time.",
+       "tip": "Your next start here preselects the coding agent and model you changed. A mode that skips every check is picked each time.",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -2909,13 +2909,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent-full-access"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -3062,7 +3062,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -3093,12 +3093,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -3143,13 +3143,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -3526,7 +3526,7 @@
           "label": "sonnet"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -3557,12 +3557,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -3606,13 +3606,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -3761,7 +3761,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -3792,12 +3792,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -3842,13 +3842,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -4253,12 +4253,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -4296,13 +4296,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -4449,7 +4449,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -4480,12 +4480,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -4530,13 +4530,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -4842,7 +4842,7 @@
           "label": "sonnet"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -4873,12 +4873,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -4922,13 +4922,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -5099,12 +5099,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -5143,13 +5143,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -5319,12 +5319,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -5363,13 +5363,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -5538,12 +5538,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -5582,13 +5582,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": ""
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -5730,7 +5730,7 @@
           "label": "sonnet"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -5761,12 +5761,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -5810,13 +5810,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -6116,7 +6116,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -6148,7 +6148,7 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -6190,18 +6190,18 @@
       "signin": {
        "harness": "gemini",
        "name": "Gemini CLI",
-       "text": "Needs your Gemini CLI sign-in: without it the tile agent starts signed out."
+       "text": "Starts signed out without your Gemini CLI sign-in"
       },
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -6329,7 +6329,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -6360,12 +6360,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -6402,18 +6402,18 @@
       "signin": {
        "harness": "gemini",
        "name": "Gemini CLI",
-       "text": "Needs your Gemini CLI sign-in: without it the tile agent starts signed out."
+       "text": "Starts signed out without your Gemini CLI sign-in"
       },
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -6549,7 +6549,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -6580,7 +6580,7 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -6630,13 +6630,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -6775,7 +6775,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -6807,7 +6807,7 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -6849,18 +6849,18 @@
       "signin": {
        "harness": "gemini",
        "name": "Gemini CLI",
-       "text": "Needs your Gemini CLI sign-in: without it the tile agent starts signed out."
+       "text": "Starts signed out without your Gemini CLI sign-in"
       },
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -7025,12 +7025,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -7069,13 +7069,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -7469,7 +7469,7 @@
          }
         ],
         "note": "",
-        "warn": "Your agent suggested yolo, which skips every check. It isn't picked for you: pick it yourself if you want it. Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
+        "warn": "Your agent suggested yolo, which skips every check: not picked. Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
        }
       ],
       "cont": null,
@@ -7477,12 +7477,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -7520,13 +7520,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": ""
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -7689,7 +7689,7 @@
          }
         ],
         "note": "",
-        "warn": "Your agent suggested yolo, which skips every check. It isn't picked for you: pick it yourself if you want it."
+        "warn": "Your agent suggested yolo, which skips every check: not picked."
        }
       ],
       "cont": null,
@@ -7697,12 +7697,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -7740,13 +7740,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "build"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -7909,7 +7909,7 @@
          }
         ],
         "note": "",
-        "warn": "Your agent suggested yolo, which skips every check. It isn't picked for you: pick it yourself if you want it. Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
+        "warn": "Your agent suggested yolo, which skips every check: not picked. Your own choice asks before acting; OpenCode has no mode that does, so it opens in its own default, which acts without asking."
        }
       ],
       "cont": null,
@@ -7917,12 +7917,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -7960,13 +7960,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": ""
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -8318,12 +8318,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -8367,13 +8367,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -8520,7 +8520,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -8564,12 +8564,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -8614,13 +8614,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -8768,7 +8768,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -8812,12 +8812,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -8873,16 +8873,16 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
-      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "runs": "Starts signed out: the workspace's model doesn't serve Gemini CLI here",
       "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
      },
      "allow": [
@@ -9003,12 +9003,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -9052,13 +9052,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -9415,12 +9415,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -9464,13 +9464,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
-      "briefBy": "xbin's update brief — written by xbin for this tile's update, not by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "others": "It can call the tile APIs this tile is granted",
+      "briefBy": "Written by xbin for this tile's update",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -9824,12 +9824,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -9867,13 +9867,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -10015,7 +10015,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -10057,12 +10057,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -10107,13 +10107,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -10473,12 +10473,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -10522,13 +10522,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -10879,12 +10879,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -10928,13 +10928,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -11132,7 +11132,7 @@
          }
         ],
         "note": "",
-        "warn": "It was in bypassPermissions, which skips every check; it resumes in auto. Pick it yourself if you want it."
+        "warn": "Resumes in auto, not bypassPermissions (skips every check)"
        }
       ],
       "cont": null,
@@ -11140,12 +11140,12 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -11187,14 +11187,14 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
-      "resumed": "It was in bypassPermissions, which skips every check; it resumes in auto.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
+      "resumed": "Resumes in auto, not bypassPermissions (skips every check)",
       "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
@@ -11306,7 +11306,7 @@
          }
         ],
         "note": "",
-        "warn": "It was in bypassPermissions, which skips every check; it resumes in auto. Pick it yourself if you want it."
+        "warn": "Resumes in auto, not bypassPermissions (skips every check)"
        }
       ],
       "cont": null,
@@ -11314,7 +11314,7 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": true,
@@ -11361,14 +11361,14 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
-      "resumed": "It was in bypassPermissions, which skips every check; it resumes in default.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
+      "resumed": "Resumes in default, not bypassPermissions (skips every check)",
       "home": "",
       "runs": "Runs on the workspace's model.",
       "trustWhose": ""
@@ -11497,12 +11497,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -11535,13 +11535,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -11926,7 +11926,7 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": true,
@@ -11969,13 +11969,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "read-only"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -12118,7 +12118,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -12149,12 +12149,12 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -12199,13 +12199,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -12567,12 +12567,12 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -12616,13 +12616,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -13013,7 +13013,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -13057,7 +13057,7 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": true,
@@ -13107,13 +13107,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -13230,12 +13230,12 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -13279,13 +13279,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -13428,7 +13428,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -13472,7 +13472,7 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": true,
@@ -13522,13 +13522,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -13765,7 +13765,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -13796,12 +13796,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -13838,18 +13838,18 @@
       "signin": {
        "harness": "gemini",
        "name": "Gemini CLI",
-       "text": "Needs your Gemini CLI sign-in: without it the tile agent starts signed out."
+       "text": "Starts signed out without your Gemini CLI sign-in"
       },
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -14011,12 +14011,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -14055,13 +14055,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -14192,7 +14192,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -14223,12 +14223,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -14265,18 +14265,18 @@
       "signin": {
        "harness": "gemini",
        "name": "Gemini CLI",
-       "text": "Needs your Gemini CLI sign-in: without it the tile agent starts signed out."
+       "text": "Starts signed out without your Gemini CLI sign-in"
       },
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -14641,7 +14641,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -14672,12 +14672,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -14721,13 +14721,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -15098,7 +15098,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -15129,12 +15129,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -15180,13 +15180,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -15369,12 +15369,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -15414,13 +15414,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -15567,7 +15567,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -15598,12 +15598,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -15660,16 +15660,16 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
-      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "runs": "Starts signed out: the workspace's model doesn't serve Gemini CLI here",
       "trustWhose": "This tile belongs to bob (Bob B.). carol can also change it."
      },
      "allow": [
@@ -15836,7 +15836,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -15867,12 +15867,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -15919,13 +15919,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -16085,7 +16085,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -16116,7 +16116,7 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -16168,13 +16168,13 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -16539,12 +16539,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -16588,13 +16588,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -16737,7 +16737,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -16781,12 +16781,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -16833,13 +16833,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -16964,12 +16964,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -17013,13 +17013,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -17254,7 +17254,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -17285,12 +17285,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -17336,16 +17336,16 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
-      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "runs": "Starts signed out: the workspace's model doesn't serve Gemini CLI here",
       "trustWhose": ""
      },
      "allow": [
@@ -17513,12 +17513,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -17558,13 +17558,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "agent"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "",
@@ -17699,7 +17699,7 @@
           "label": "its default"
          }
         ],
-        "note": "Gemini CLI's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Gemini CLI lists its own once it runs",
         "warn": ""
        },
        {
@@ -17730,12 +17730,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -17781,16 +17781,16 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "autoEdit"
       },
       "network": "Network: internet",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
-      "runs": "Starts signed out: Gemini CLI isn't served by the workspace's model here.",
+      "runs": "Starts signed out: the workspace's model doesn't serve Gemini CLI here",
       "trustWhose": ""
      },
      "allow": [
@@ -18173,7 +18173,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -18204,12 +18204,12 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -18255,13 +18255,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -18622,12 +18622,12 @@
       "remember": {
        "shown": false,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Send",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -18671,15 +18671,15 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent, ending with xbin's standing lines",
       "briefText": "Goal: add a computer player.\nDone when: one person can play it.",
       "standing": "\n\nxbin's standing lines, the same in every brief:\n- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n- End your last message with one line that sums up what you did and what is left.",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -18826,7 +18826,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -18870,12 +18870,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -18920,15 +18920,15 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent, ending with xbin's standing lines",
       "briefText": "Goal: add a computer player.\nDone when: one person can play it.",
       "standing": "\n\nxbin's standing lines, the same in every brief:\n- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n- End your last message with one line that sums up what you did and what is left.",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -19307,7 +19307,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -19338,12 +19338,12 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -19387,15 +19387,15 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent, ending with xbin's standing lines",
       "briefText": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
       "standing": "\n\nxbin's standing lines, the same in every brief:\n- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n- End your last message with one line that sums up what you did and what is left.",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -19544,7 +19544,7 @@
           "label": "sonnet (suggested by your agent)"
          }
         ],
-        "note": "Claude Code's own list shows in its session once it runs: these are the models xbin knows of it.",
+        "note": "The models xbin knows of; Claude Code lists its own once it runs",
         "warn": ""
        },
        {
@@ -19575,7 +19575,7 @@
       "remember": {
        "shown": true,
        "label": "Remember for this tile",
-       "note": "Your next start here preselects what you changed.",
+       "tip": "Your next start here preselects what you changed.",
        "keepsMode": true
       },
       "asks": true,
@@ -19625,15 +19625,15 @@
       "mode": {
        "tag": "asks before acting",
        "tone": "",
-       "text": "It asks you before it edits a file or runs a command.",
+       "text": "Asks you before each edit and command",
        "name": "default"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent, ending with xbin's standing lines",
       "briefText": "Goal: turn the eui page into a tic tac toe game.\nDone when: two people can play it.",
       "standing": "\n\nxbin's standing lines, the same in every brief:\n- Keep test and fixture data out of this tile's live data: work on a copy, or on a deployment of the tile (/docs/tile-deployments.md).\n- Don't restart the live backend unless the task needs it; when you did, say so in your report.\n- End your last message with one line that sums up what you did and what is left.",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -19843,12 +19843,12 @@
       "remember": {
        "shown": false,
        "label": "",
-       "note": "",
+       "tip": "",
        "keepsMode": false
       },
       "asks": false,
       "modeChip": "acts without asking",
-      "fact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+      "fact": "Edits files and runs commands in this tile's sandbox",
       "label": "Start",
       "details": "POST /api/xbin/term/sessions"
      },
@@ -19892,13 +19892,13 @@
       "mode": {
        "tag": "acts without asking",
        "tone": "",
-       "text": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+       "text": "Edits files and runs commands in this tile's sandbox",
        "name": "auto"
       },
       "network": "Its model only. No internet.",
-      "others": "It can call the tile APIs this tile is granted.",
+      "others": "It can call the tile APIs this tile is granted",
       "briefBy": "Written by your agent",
-      "comes": "Its questions and permission requests come to you, in Eui and in Needs you. Your workspace agent can't answer them.",
+      "tip": "Its questions come to you. Your workspace agent can't answer them.",
       "resumed": "",
       "home": "",
       "runs": "Runs on the workspace's model.",
@@ -20026,7 +20026,7 @@
      "model xbin/small"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20120,7 +20120,7 @@
      "uses your Claude Code sign-in"
     ],
     "signInId": "si_9",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20213,7 +20213,7 @@
      "model xbin/small"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20305,7 +20305,7 @@
      "model xbin/small"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20397,7 +20397,7 @@
      "model xbin/small"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20489,7 +20489,7 @@
      "model xbin/small"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20566,7 +20566,7 @@
      "acts without asking"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20652,7 +20652,7 @@
      "acts without asking"
     ],
     "signInId": "",
-    "why": "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+    "tip": "Not sent if the session's mode or coding agent changed since.",
     "label": "Send"
    },
    "heading": {
@@ -20734,7 +20734,7 @@
     "whole": false,
     "lead": "Fix the board.\nKeep the reset.\nMind the timer.",
     "opening": "",
-    "note": "16 lines, 156 characters: show all of it to send it",
+    "note": "16 lines, 156 characters",
     "shown": "Fix the board.\nKeep the reset.\nMind the timer."
    },
    "app": false
@@ -20760,7 +20760,7 @@
     "whole": false,
     "lead": "Fix the board.\nKeep the reset.\nMind the timer.",
     "opening": "",
-    "note": "16 lines, 156 characters: show all of it to send it",
+    "note": "16 lines, 156 characters",
     "shown": "Fix the board.\nKeep the reset.\nMind the timer."
    },
    "app": false
@@ -20812,7 +20812,7 @@
     "whole": false,
     "lead": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "opening": "",
-    "note": "1 line, 1,201 characters: show all of it to send it",
+    "note": "1 line, 1,201 characters",
     "shown": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
    },
    "app": false
@@ -20838,7 +20838,7 @@
     "whole": false,
     "lead": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
     "opening": "",
-    "note": "1 line, 1,201 characters: show all of it to send it",
+    "note": "1 line, 1,201 characters",
     "shown": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
    },
    "app": false
@@ -20890,7 +20890,7 @@
     "whole": false,
     "lead": "a\na\na",
     "opening": "",
-    "note": "13 lines, 25 characters: show all of it to send it",
+    "note": "13 lines, 25 characters",
     "shown": "a\na\na"
    },
    "app": false
@@ -20916,7 +20916,7 @@
     "whole": false,
     "lead": "a\na\na",
     "opening": "",
-    "note": "13 lines, 25 characters: show all of it to send it",
+    "note": "13 lines, 25 characters",
     "shown": "a\na\na"
    },
    "app": false
@@ -22597,7 +22597,7 @@
   "messageRow": "Message",
   "details": "Details",
   "opensWith": "It opens with: ",
-  "olderXbind": "This workspace's xbin is older than this app: what this sheet shows can't be sent as it shows it. Update xbin, or decide this one on the web.",
+  "olderXbind": "This xbin is out of date: update it, or decide on the web",
   "from": {
    "tile": "remembered for this tile",
    "preference": "your preference",
@@ -22606,7 +22606,7 @@
    "you": "your pick",
    "held": "asks, as your own choice does"
   },
-  "modeFact": "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.",
+  "modeFact": "Edits files and runs commands in this tile's sandbox",
   "appRowLines": 6,
   "appRowChars": 400,
   "rowFitLines": 12,
@@ -22639,11 +22639,11 @@
    ]
   ],
   "signedOut": {
-   "line": "Claude Code would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do.",
-   "start": "Start signed out — it will wait for you to sign in",
-   "row": "Claude Code would start signed out. Tick your sign-in to start it here.",
-   "review": "Claude Code isn't signed in here — Review… to sign in",
-   "without": "Without your sign-in Gemini CLI would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do."
+   "line": "Claude Code would start signed out: its brief waits until you sign in",
+   "start": "Start signed out",
+   "row": "Claude Code would start signed out: tick your sign-in to start it",
+   "review": "Claude Code isn't signed in here: Review… to sign in",
+   "without": "Without your sign-in Gemini CLI starts signed out: its brief waits"
   },
   "offer": [
    {
@@ -22652,9 +22652,9 @@
     "words": {
      "runs": "Runs on the workspace's model.",
      "line": "Use my Claude Code sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
      "optOut": "Start without my sign-in",
      "optedOut": "Starts without your sign-in. Runs on the workspace's model.",
      "optIn": "Use my sign-in"
@@ -22666,9 +22666,9 @@
     "words": {
      "runs": "Runs on this tile's own Claude Code login.",
      "line": "Use my Claude Code sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
      "optOut": "Start without my sign-in",
      "optedOut": "Starts without your sign-in. Runs on this tile's own Claude Code login.",
      "optIn": "Use my sign-in"
@@ -22678,13 +22678,13 @@
     "name": "Claude Code",
     "without": "needed",
     "words": {
-     "runs": "Starts signed out: Claude Code isn't served by the workspace's model here.",
+     "runs": "Starts signed out: the workspace's model doesn't serve Claude Code here",
      "line": "Use my Claude Code sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
      "optOut": "Start without my sign-in",
-     "optedOut": "Starts without your sign-in. Starts signed out: Claude Code isn't served by the workspace's model here.",
+     "optedOut": "Starts without your sign-in. Starts signed out: the workspace's model doesn't serve Claude Code here",
      "optIn": "Use my sign-in"
     }
    },
@@ -22694,9 +22694,9 @@
     "words": {
      "runs": "Runs without your saved sign-in.",
      "line": "Use my Claude Code sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
      "optOut": "Start without my sign-in",
      "optedOut": "Starts without your sign-in. Runs without your saved sign-in.",
      "optIn": "Use my sign-in"
@@ -22708,9 +22708,9 @@
     "words": {
      "runs": "Runs without your saved sign-in.",
      "line": "Use my Claude Code sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
      "optOut": "Start without my sign-in",
      "optedOut": "Starts without your sign-in. Runs without your saved sign-in.",
      "optIn": "Use my sign-in"
@@ -22722,9 +22722,9 @@
     "words": {
      "runs": "Runs without your saved sign-in.",
      "line": "Use my coding agent sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "fact": "This session runs on your coding agent sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
      "optOut": "Start without my sign-in",
      "optedOut": "Starts without your sign-in. Runs without your saved sign-in.",
      "optIn": "Use my sign-in"
@@ -22732,7 +22732,7 @@
    }
   ],
   "signinStart": "signin-with-start",
-  "trustUntrusted": "Without it, the session starts without your sign-in."
+  "trustUntrusted": "Without it, it starts without your sign-in"
  },
  "rowAllow": [
   {
@@ -23970,7 +23970,7 @@
     "chips": [],
     "line": "",
     "parts": [
-     "This conversation holds data of an organisation: the address itself can carry it out of the workspace."
+     "The conversation holds an organisation’s data, which an address can carry out"
     ],
     "textLabel": "Address",
     "text": "https://status.example.com/incidents?since=today",
@@ -24030,7 +24030,7 @@
     "chips": [],
     "line": "",
     "parts": [
-     "This conversation holds data of an organisation: the address itself can carry it out of the workspace."
+     "The conversation holds an organisation’s data, which an address can carry out"
     ],
     "textLabel": "Address",
     "text": "https://status.example.com/incidents?since=today",
@@ -24227,7 +24227,7 @@
     "chips": [],
     "line": "",
     "parts": [
-     "This conversation holds data of an organisation: the address itself can carry it out of the workspace."
+     "The conversation holds an organisation’s data, which an address can carry out"
     ],
     "textLabel": "Address",
     "text": "https://status.example.com/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -24300,7 +24300,7 @@
     ],
     "line": "apps/dice",
     "parts": [
-     "Its server doesn’t mark it read-only: it may change things."
+     "Not marked read-only: it may change things"
     ],
     "textLabel": "Arguments",
     "text": "{\n  \"table\": \"main\"\n}",
@@ -24367,7 +24367,7 @@
     ],
     "line": "apps/dice",
     "parts": [
-     "Its server marks it read-only — the server’s word, not xbin’s."
+     "Read-only, says its server"
     ],
     "textLabel": "Arguments",
     "text": "{}",
@@ -24549,7 +24549,7 @@
     ],
     "line": "apps/dice",
     "parts": [
-     "Its server doesn’t mark it read-only: it may change things."
+     "Not marked read-only: it may change things"
     ],
     "textLabel": "Arguments",
     "text": "",
@@ -24819,7 +24819,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -25386,8 +25386,8 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
-     "xbin's update brief — written by xbin for this tile's update, not by your agent"
+     "It can call the tile APIs this tile is granted",
+     "Written by xbin for this tile's update"
     ],
     "textLabel": "What it will be told",
     "text": "This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template's update.\nDone when: the tile builds and its page loads.",
@@ -25672,8 +25672,8 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
-     "A fresh home here: nothing from your home is visible to this tile.",
+     "It can call the tile APIs this tile is granted",
+     "A fresh home: nothing from yours is visible to this tile",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -25960,7 +25960,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -26488,7 +26488,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -28899,7 +28899,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -29182,7 +29182,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -29193,7 +29193,7 @@
      "name": "Claude Code",
      "out": "",
      "line": "Use my Claude Code sign-in for this session",
-     "warn": "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+     "warn": "Your workspace agent directs this session: that could expose your sign-in",
      "body": {
       "grant": "once",
       "signin": true,
@@ -30013,7 +30013,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -30299,7 +30299,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -30309,7 +30309,7 @@
      "id": "si_9",
      "name": "Claude Code",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in."
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in."
     }
    },
    "deny": "Deny",
@@ -30705,7 +30705,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -30886,7 +30886,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent"
     ],
     "textLabel": "What it will be told",
@@ -30896,7 +30896,7 @@
      "id": "si_9",
      "name": "Claude Code",
      "fact": "This session runs on your Claude Code sign-in.",
-     "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in."
+     "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in."
     }
    },
    "deny": "Deny",
@@ -31181,7 +31181,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent, ending with xbin's standing lines"
     ],
     "textLabel": "What it will be told",
@@ -31470,8 +31470,8 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
-     "xbin's update brief — written by xbin for this tile's update, not by your agent"
+     "It can call the tile APIs this tile is granted",
+     "Written by xbin for this tile's update"
     ],
     "textLabel": "What it will be told",
     "text": "This is a piece of work in this tile, handed to you by ana's workspace agent on their behalf, with xbin's own brief for it.\n\nGoal: merge the template's update.\nDone when: the tile builds and its page loads.",
@@ -31759,7 +31759,7 @@
     "line": "apps/eui",
     "parts": [
      "Its model only. No internet.",
-     "It can call the tile APIs this tile is granted.",
+     "It can call the tile APIs this tile is granted",
      "Written by your agent, ending with xbin's standing lines"
     ],
     "textLabel": "What it will be told",
@@ -32179,13 +32179,13 @@
    "deny": ""
   }
  ],
- "freshHome": "A fresh home here: nothing from your home is visible to this tile.",
+ "freshHome": "A fresh home: nothing from yours is visible to this tile",
  "decide": {
   "noteMax": 2000,
   "note": {
    "ask": "Ask for changes…",
    "label": "What should change?",
-   "hint": "Your agent gets these words with the denial, as yours, and nothing is allowed. It can ask again with the change.",
+   "tip": "Your agent gets these words, as yours, with the denial. It can ask again with the change.",
    "deny": "Deny and tell my agent",
    "reject": "Reject and tell my agent",
    "long": "2,400 of 2,000 bytes: make it shorter to send it"
@@ -32282,7 +32282,7 @@
     "stopped": "1 not decided: your agent is stopped",
     "gone": "1 already decided elsewhere or withdrawn",
     "signin": "1 of these runs on your sign-in",
-    "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in."
+    "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in."
    },
    {
     "n": 2,
@@ -32296,7 +32296,7 @@
     "stopped": "2 not decided: your agent is stopped",
     "gone": "2 already decided elsewhere or withdrawn",
     "signin": "2 of these run on your sign-in",
-    "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in."
+    "risk": "Your workspace agent directs them and reads what they print: that could expose your sign-in."
    },
    {
     "n": 6,
@@ -32310,14 +32310,14 @@
     "stopped": "6 not decided: your agent is stopped",
     "gone": "6 already decided elsewhere or withdrawn",
     "signin": "6 of these run on your sign-in",
-    "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in."
+    "risk": "Your workspace agent directs them and reads what they print: that could expose your sign-in."
    }
   ],
   "words": {
    "select": "Select",
    "selectThese": "Select these",
    "clear": "Clear selection",
-   "changed": "Not decided: Start a tile agent in apps/eui — the session changed",
+   "changed": "Not decided: Start a tile agent in apps/eui (the session changed)",
    "changedBare": "Not decided: x"
   },
   "requests": [
@@ -33805,7 +33805,7 @@
        "si_9"
       ],
       "fact": "2 of these run on your sign-in",
-      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "risk": "Your workspace agent directs them and reads what they print: that could expose your sign-in.",
       "key": "2\nsi_9"
      }
     }
@@ -33830,7 +33830,7 @@
        "si_7"
       ],
       "fact": "3 of these run on your sign-in",
-      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "risk": "Your workspace agent directs them and reads what they print: that could expose your sign-in.",
       "key": "3\nsi_9 si_7"
      }
     }
@@ -33854,7 +33854,7 @@
        "si_9"
       ],
       "fact": "2 of these run on your sign-in",
-      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "risk": "Your workspace agent directs them and reads what they print: that could expose your sign-in.",
       "key": "2\nsi_9"
      }
     }
@@ -33876,7 +33876,7 @@
        "si_9"
       ],
       "fact": "1 of these runs on your sign-in",
-      "risk": "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+      "risk": "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
       "key": "1\nsi_9"
      }
     }
@@ -33932,7 +33932,7 @@
        "si_7"
       ],
       "fact": "3 of these run on your sign-in",
-      "risk": "Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.",
+      "risk": "Your workspace agent directs them and reads what they print: that could expose your sign-in.",
       "key": "3\nsi_9 si_7"
      }
     }
@@ -34049,7 +34049,7 @@
     ],
     "parts": [
      "1 allowed",
-     "Not decided: Start a tile agent in apps/eui — the session changed",
+     "Not decided: Start a tile agent in apps/eui (the session changed)",
      "Not decided: c"
     ]
    },

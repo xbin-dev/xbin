@@ -22,8 +22,8 @@ const CSS = `
 /** hiddenLine(hidden, pick): the line, or nothing — `pick(row)` picks that coding agent for this tab. */
 export function hiddenLine(hidden, pick) {
   if (!hidden || !hidden.length) return nothing;
-  return html`<div class="bx-hidden-line" role="group" aria-label=${HIDDEN.fold} data-hidden-by-you title=${HIDDEN.title}><style>${CSS}</style>
+  return html`<div class="bx-hidden-line" role="group" aria-label=${HIDDEN.fold} data-hidden-by-you data-tip=${HIDDEN.tip}><style>${CSS}</style>
     <bx-icon name="eye-slash"></bx-icon><span>${HIDDEN.fold}</span>
-    ${hidden.map((p) => html`<button type="button" data-provider=${p.id} title=${`Start ${p.name} in this tab anyway`} @click=${() => pick(p)}>${p.name}</button>`)}
+    ${hidden.map((p) => html`<button type="button" data-provider=${p.id} data-tip=${`Start ${p.name} in this tab anyway`} @click=${() => pick(p)}>${p.name}</button>`)}
     <button type="button" class="set" data-hidden-settings @click=${() => openHarnessSettings()}><bx-icon name="settings"></bx-icon>${HIDDEN.settings}</button></div>`;
 }

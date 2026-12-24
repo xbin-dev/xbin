@@ -26198,7 +26198,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Fake agent session; this one is ended and kept in History.",
+       "New Fake agent session; this one is in History",
        "ok"
       ]
      ],
@@ -26468,7 +26468,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Fake agent session; this one is ended and kept in History.",
+       "New Fake agent session; this one is in History",
        "ok"
       ]
      ],
@@ -26738,7 +26738,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Claude Code session; this one is ended and kept in History.",
+       "New Claude Code session; this one is in History",
        "ok"
       ]
      ],
@@ -27005,7 +27005,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Codex session; this one is ended and kept in History.",
+       "New Codex session; this one is in History",
        "ok"
       ]
      ],
@@ -27272,7 +27272,7 @@
     "out": {
      "says": [
       [
-       "Starting a new OpenCode session; this one is ended and kept in History.",
+       "New OpenCode session; this one is in History",
        "ok"
       ]
      ],
@@ -27493,7 +27493,7 @@
     "out": {
      "says": [
       [
-       "Starting a new OpenCode session; this one is ended and kept in History.",
+       "New OpenCode session; this one is in History",
        "ok"
       ]
      ],
@@ -27714,7 +27714,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Gemini CLI session; this one is ended and kept in History.",
+       "New Gemini CLI session; this one is in History",
        "ok"
       ]
      ],
@@ -27984,7 +27984,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Fake agent session; this one is ended and kept in History.",
+       "New Fake agent session; this one is in History",
        "ok"
       ]
      ],
@@ -28254,7 +28254,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Fake agent session; this one is ended and kept in History.",
+       "New Fake agent session; this one is in History",
        "ok"
       ]
      ],
@@ -28524,7 +28524,7 @@
     "out": {
      "says": [
       [
-       "Starting a new the agent session; this one is ended and kept in History.",
+       "New the agent session; this one is in History",
        "ok"
       ]
      ],
@@ -28745,7 +28745,7 @@
     "out": {
      "says": [
       [
-       "Starting a new Codex session; this one is ended and kept in History.",
+       "New Codex session; this one is in History",
        "ok"
       ]
      ],
@@ -30440,7 +30440,7 @@
  },
  "keptWords": {
   "ring": "… earlier events dropped (log limit)",
-  "cap": "… earlier messages are not kept: this conversation passed its 64 MiB limit",
+  "cap": "… earlier messages are not kept (over 64 MiB)",
   "reader": "… earlier messages are kept for this session’s person alone",
   "disk": "… earlier messages are not kept: the disk refused them",
   "loading": "loading earlier messages…",

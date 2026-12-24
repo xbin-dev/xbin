@@ -12,7 +12,7 @@
  * fields, and a kind this chrome doesn't know is never one that can be
  * ticked.
  */
-import { CHOICES, sessionRows } from './agent-chrome-words.js';
+import { CHOICES, sessionRows, NOT_YET, LINES_TIP, ORDER_TIP } from './agent-chrome-words.js';
 import { isDanger, dangerOf, DANGER } from './agent-danger-words.js';
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -120,7 +120,7 @@ const list = (ns) => (ns.length < 2 ? ns.join('') : `${ns.slice(0, -1).join(', '
 /**
  * lineNotes(cs, item): what the review says under a line, beside xbind's
  * own words — {tag, needs, neededBy, why}: tag 'admin' | 'needs an admin'
- * | ''; needs "Needs line 1 and 2"; neededBy "Needed by line 5 —
+ * | ''; needs "Needs line 1 and 2"; neededBy "Needed by line 5:
  * unticking this unticks it"; why: why it can't be ticked now — or, of an
  * admin's line, whose rights it is applied with.
  */
@@ -130,11 +130,11 @@ export function lineNotes(cs, item) {
   const needs = item.needs || [];
   return {
     tag: item.needsAdmin ? 'needs an admin' : item.admin ? 'admin' : '',
-    needs: needs.length ? `Needs line ${list(needs)}${item.deferred ? ' — checked again once that exists' : ''}` : '',
-    neededBy: by.length ? `Needed by line ${list(by)} — unticking this unticks ${by.length === 1 ? 'it' : 'them'}` : '',
-    why: st === 'unknown' ? 'This page is older than this xbin and does not know this kind of change. Reload the page to review it.'
-      : st === 'needs-admin' ? 'Not yours to apply: it takes an admin’s rights. xbin shows what it would change to an admin.'
-        : st === 'ok' && item.admin ? 'An admin change — applied as you.' : '',
+    needs: needs.length ? `Needs line ${list(needs)}${item.deferred ? ', checked again once that exists' : ''}` : '',
+    neededBy: by.length ? `Needed by line ${list(by)}: unticking this unticks ${by.length === 1 ? 'it' : 'them'}` : '',
+    why: st === 'unknown' ? 'This page is out of date: reload it to review this'
+      : st === 'needs-admin' ? 'Takes an admin’s rights'
+        : st === 'ok' && item.admin ? 'An admin change, applied as you' : '',
   };
 }
 
@@ -153,17 +153,16 @@ export function planWords(cs, ticks) {
     bar: asked ? `xbin: request from ${cs.from}` : 'xbin: plan',
     heading: asked ? `${cs.from} asks for ${plural(total, 'admin change')}` : undo ? `Undo: ${plural(total, 'change')}` : `Your agent proposes ${plural(total, 'change')}`,
     intro: asked
-      ? `${cs.from}'s workspace agent proposed ${total === 1 ? 'this' : 'these'}, and ${cs.from} asked the workspace's admins to apply ${total === 1 ? 'it' : 'them'}. Each line, its before and after and its warnings are written by xbin from the change itself, as you would apply it. Nothing has been applied.`
-      : 'Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.',
-    footer: `${n} of ${total} ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.`,
+      ? `Proposed by ${cs.from}'s workspace agent. ${NOT_YET}.` : NOT_YET, tip: LINES_TIP,
+    footer: `${n} of ${total} ticked, applied in order as you`, footTip: ORDER_TIP,
     apply: n ? `Apply ${plural(n, 'change')}…` : 'Apply none',
     reject: asked ? 'Decline' : 'Reject all',
     ask: waits.length ? {
       text: `${plural(waits.length, 'line')} ${waits.length === 1 ? 'needs' : 'need'} an admin.`,
       button: 'Ask an admin',
       can: !blockedBy.length,
-      why: blockedBy.length ? `Apply line ${list([...new Set(blockedBy)].sort((a, b) => a - b))} first: what waits for an admin needs it.`
-        : 'The workspace’s admins get it as a request from you, in xbin’s words. They apply it with their own rights; you can apply the rest now.',
+      why: blockedBy.length ? `Apply line ${list([...new Set(blockedBy)].sort((a, b) => a - b))} first: it needs that` : '',
+      tip: 'The admins get it as your request, in xbin’s words, and apply it with their own rights. You can apply the rest now.',
     } : null,
     byHand: (cs && cs.byHand) || [],
   };
@@ -194,12 +193,12 @@ export function closesItself(cs, chosen) {
  */
 export function waitingWords(cs) {
   const waiting = items(cs).filter((it) => it.result === 'waiting'), n = waiting.length;
-  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} by itself once ${tilesDeclare(waiting)} what you approved. Rejecting the plan from here cancels ${n === 1 ? 'it' : 'them'}.` : '';
+  return n ? `${plural(n, 'line')} ${n === 1 ? 'waits' : 'wait'}: xbin applies ${n === 1 ? 'it' : 'them'} once ${tilesDeclare(waiting)} what you approved` : '';
 }
 const tilesDeclare = (waiting) => (!waiting.some((it) => it.wait && it.wait.on === 'both') ? 'the tile declares' : waiting.length === 1 ? 'both its tiles declare' : 'their tiles declare');
 
 /** closingWords: what the results say while they close themselves. */
-export const closingWords = 'Applied. This closes by itself — each line’s outcome stays in the conversation.';
+export const closingWords = 'Applied';
 
 /**
  * namesSignin(item): an agent.start line that names the person's saved
@@ -270,8 +269,8 @@ export function planNeed(cs) {
 export function askedWords(cs) {
   const all = items(cs);
   const asked = all.filter((it) => it.result === 'asked').length, waits = all.filter((it) => it.needsAdmin && !it.result).length;
-  return [asked ? `${plural(asked, 'line')} ${asked === 1 ? 'was' : 'were'} sent to the workspace's admins. You are told here when one of them decides.` : '',
-    waits ? `${plural(waits, 'line')} ${waits === 1 ? 'needs' : 'need'} an admin and ${waits === 1 ? 'was' : 'were'} not applied.` : ''].filter(Boolean).join(' ');
+  return [asked ? `${plural(asked, 'line')} sent to the workspace's admins.` : '',
+    waits ? `${plural(waits, 'line')} not applied: ${waits === 1 ? 'it needs' : 'they need'} an admin.` : ''].filter(Boolean).join(' ');
 }
 
 // ---- the person's pick of a binding's provider (D280; docs/protocol/delegation.md §The person's pick of a provider) ----
@@ -292,12 +291,12 @@ export const PICK = Object.freeze({
   needsAdmin: 'needs an admin',
   waits: 'waits',
   blocked: 'can’t be applied',
-  none: 'No other tile here provides what this slot takes.',
-  more: 'More tiles provide it: these are the first 50.',
-  changed: (provider) => `Changed by you — your agent proposed ${provider}`,
+  none: 'No other tile here fits this slot',
+  more: 'The first 50',
+  changed: (provider) => `Changed by you: your agent proposed ${provider}`,
   use: 'Use the proposed one',
   web: 'changed on the web',
-  webFoot: 'A binding can be changed on the web before you apply.',
+  webFoot: 'A binding can be changed on the web',
 });
 
 /**
@@ -317,7 +316,7 @@ export function proposedOf(item) {
   return String(a.provider || (Array.isArray(a.providers) && a.providers.length === 1 ? a.providers[0] : '') || '');
 }
 
-/** pickedLine(item): under a line whose provider the person changed (xbind's `picked`), "Changed by you — your agent proposed apps/crm"; '' else. */
+/** pickedLine(item): under a line whose provider the person changed (xbind's `picked`), "Changed by you: your agent proposed apps/crm"; '' else. */
 export function pickedLine(item) {
   return item && item.picked ? PICK.changed(proposedOf(item)) : '';
 }

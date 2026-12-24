@@ -27,15 +27,15 @@ export const SWITCH = Object.freeze({
     'home-first': 'its own login in this home comes first',
     unavailable: 'not available here',
   },
-  fresh: 'Switching starts a new conversation; this one stays in Recent sessions.',
-  busy: 'A turn is at work: the switch waits for it to end.',
+  fresh: 'Starts a new conversation; this one stays in Recent sessions',
+  busy: 'Switches when the running turn ends',
   add: 'Add a sign-in…',
   list: 'Sign-ins…',
   pending: (label) => `Switches to ${label} when this turn ends`,
   cancel: 'Cancel',
   now: 'Switch now',
   confirmTitle: (label) => `Stop the turn and switch to ${label}?`,
-  confirmBody: 'The running turn stops now: what it already did stays, the rest of it is lost. The session then restarts on the other sign-in.',
+  confirmBody: 'What the turn already did stays; the rest of it is lost',
   confirmOk: 'Stop and switch',
 });
 

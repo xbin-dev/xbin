@@ -11,7 +11,7 @@ import XCTest
 /// replaced an earlier one says so (D265); while the agent is paused no row
 /// offers Allow and the list says why once. The sheets: the replacement's
 /// line, the saved sign-in's tick (D267, unticked), a start that would
-/// begin signed out, and Not now's "Close — decide later". Demo `rows` and
+/// begin signed out, and Not now's "Close, decide later". Demo `rows` and
 /// `rows-paused` (App/Model/AgentDemo.swift: the start-words corpus, as
 /// xbind would answer it — it holds every bound text to all of it).
 /// Screenshots: `rows-NN-<what>.png`.
@@ -113,7 +113,7 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         let banner = e.element("approval-replaces")
         e.expect(banner, 10, "its line")
         XCTAssertTrue(banner.label.contains("This replaces an earlier request from your agent, which is now withdrawn: nothing you allowed for that one carries over."), banner.label)
-        XCTAssertEqual(later.label, "Close — decide later")
+        XCTAssertEqual(later.label, "Close, decide later")
         e.shot("rows-04-replaces")
         later.tap()
         XCTAssertTrue(e.until(10) { !heading.exists })
@@ -141,7 +141,7 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         let out = e.element("approval-signed-out")
         e.expect(out, 10, "the line above the buttons")
         XCTAssertTrue(out.label.hasPrefix("Gemini CLI would start signed out, and your workspace agent can't sign it in."), out.label)
-        XCTAssertEqual(allow.label, "Start signed out — it will wait for you to sign in")
+        XCTAssertEqual(allow.label, "Start signed out")
         e.shot("rows-06-signed-out")
         e.fuChoose(e.fuPick("harness"), "Codex")
         XCTAssertTrue(e.until(10) { !out.exists && allow.label == "Start" }, "Codex needs no sign-in: the ordinary Start (\(allow.label))")

@@ -1024,7 +1024,7 @@
       "word": "out of date",
       "icon": "refresh",
       "tone": "warn",
-      "text": "Someone changed this after the agent proposed it. What you ticked no longer matches, so xbin left it alone."
+      "text": "Changed since the agent proposed it: xbin left it alone"
      },
      "before": "Side by side:\n  apps/note\n  apps/crm",
      "after": "Side by side:\n  apps/note (size 2)\n  One above the other:\n    apps/crm\n    apps/mail",
@@ -1477,7 +1477,7 @@
  "prefs": {
   "title": "Screens",
   "label": "Let my agent see and arrange my screens",
-  "line": "It reads your own screens and proposes new ones and arrangements as plan lines you approve. Off, it sees only shared screens.",
+  "line": "New screens and arrangements are plan lines you approve. Off, it sees only shared screens.",
   "on": [
    {
     "prefs": {},
