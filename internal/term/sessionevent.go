@@ -13,6 +13,7 @@ type SessionEvent struct {
 	// saved sign-in, their real home, a home in their encrypted volume) —
 	// no admin follows it.
 	private bool
+	log     *agent.Log // the log it is of; nil: none
 }
 
 func (e SessionEvent) Owner() string { return e.User }
@@ -27,11 +28,25 @@ func PrivateSessionEvent(user, id string) SessionEvent {
 // (Session.theirsAlone).
 func (e SessionEvent) Private() bool { return e.private }
 
+// ByRef is e with its pictures by reference (agent/refs.go).
+func (e SessionEvent) ByRef() SessionEvent {
+	if e.log != nil && e.Seq > 0 {
+		e.Event = e.log.ByRef(e.Event)
+	} else {
+		e.Data = agent.RefData(e.Event)
+	}
+	return e
+}
+
 // publish hands one of s's events to the hub (OnEvent), marked as its
 // person's alone when the session is: the one place a session's event
 // leaves for the events stream.
 func (s *Session) publish(m *Manager, ev agent.Event) {
 	if m.OnEvent != nil {
-		m.OnEvent(m.tileOf(s), SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.theirsAlone()})
+		e := SessionEvent{Event: ev, User: s.homeKey, ID: s.ID, private: s.theirsAlone()}
+		if s.agent != nil {
+			e.log = s.agent.log
+		}
+		m.OnEvent(m.tileOf(s), e)
 	}
 }

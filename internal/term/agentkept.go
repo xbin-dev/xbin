@@ -191,48 +191,108 @@ func (m *Manager) keptReader(p auth.Principal, s *Session) bool {
 	return p.IsAdmin() || p.CanTerminalTileVia(m.tileOf(s))
 }
 
-// AgentPageFor is AgentPage as p reads it: a page older than the ring
-// comes from the session's kept log when p reads that (keptReader); for
-// anyone else the ring's oldest page is truncated, by "reader".
-func (m *Manager) AgentPageFor(p auth.Principal, id string, before uint64, limit int) (agent.Page, error) {
+// readsKept is s's kept log where p reads it (keptReader), nil where p has
+// the ring alone. Whatever is read of a session's log for someone goes by
+// it: a page, one event.
+func (m *Manager) readsKept(p auth.Principal, s *Session, st *agentState) *agent.Journal {
+	if j, _ := st.keptOf(); j != nil && m.keptReader(p, s) {
+		return j
+	}
+	return nil
+}
+
+// AgentPageFor is a page of a live session's log as p reads it: one older
+// than the ring comes from the session's kept log when p reads that
+// (keptReader); for anyone else the ring's oldest page is truncated, by
+// "reader".
+func (m *Manager) AgentPageFor(p auth.Principal, id string, a agent.PageAsk) (agent.Page, error) {
 	s, st, err := m.agentOf(id)
 	if err != nil {
 		return agent.Page{}, err
 	}
-	j, jerr := st.keptOf()
 	var pg agent.Page
-	switch {
-	case j != nil && m.keptReader(p, s):
-		pg = st.log.PageKept(j, before, limit, st.snap.Open())
-	default:
-		pg = st.log.Page(before, limit, st.snap.Open())
+	if j := m.readsKept(p, s, st); j != nil {
+		pg = st.log.PageKept(j, a, st.snap.Open())
+	} else {
+		j, jerr := st.keptOf()
+		pg = st.log.Page(a, st.snap.Open())
 		if pg.Truncated && j != nil {
 			pg.TruncatedBy = agent.CutReader
 		} else if pg.Truncated && jerr != nil && !errors.Is(jerr, agent.ErrJournalExists) && m.keptReader(p, s) {
 			pg.TruncatedBy = agent.CutDisk
 		}
 	}
-	m.tailState(s, st, before, &pg)
+	m.tailState(s, st, a.Before, &pg)
 	return pg, nil
+}
+
+// AgentEventFor is one event of a live session's log as p reads it: from
+// where p's pages come from, and nowhere else. agent.ErrNoEvent: there never
+// was one; agent.ErrEventGone: it is not kept any more, or not for p.
+func (m *Manager) AgentEventFor(p auth.Principal, id string, seq uint64) (agent.Event, error) {
+	s, st, err := m.agentOf(id)
+	if err != nil {
+		return agent.Event{}, err
+	}
+	if j := m.readsKept(p, s, st); j != nil {
+		return st.log.AtKept(j, seq)
+	}
+	return st.log.At(seq)
 }
 
 // HistoryPage is one page of a past session: from its kept log, or — an
 // entry an xbind before the kept log saved — cut from the entry's events.
-func (m *Manager) HistoryPage(h HistoryScope, id string, before uint64, limit int) (HistoryMeta, agent.Page, error) {
-	path, _, err := m.historyPath(h, id)
+func (m *Manager) HistoryPage(h HistoryScope, id string, a agent.PageAsk) (HistoryMeta, agent.Page, error) {
+	meta, path, err := m.historyEntry(h, id)
 	if err != nil {
 		return HistoryMeta{}, agent.Page{}, err
 	}
-	meta, ok := readHistoryMeta(path)
-	if !ok {
-		return HistoryMeta{}, agent.Page{}, ErrNoSession
-	}
-	if pg, ok := agent.KeptPage(keptDirOf(path), before, limit); ok {
+	if pg, ok := agent.KeptPage(keptDirOf(path), a); ok {
 		return meta, pg, nil
 	}
 	meta, evs, err := m.ReadHistory(h, id)
 	if err != nil {
 		return HistoryMeta{}, agent.Page{}, err
 	}
-	return meta, agent.PageOf(evs, nil, before, limit, agent.Open{}), nil
+	return meta, agent.PageOf(evs, nil, a, agent.Open{}), nil
+}
+
+// HistoryEvent is one event of a past session, from its kept log or its
+// entry's own events (a log the disk refused ends before them); the entry's
+// meta with it even when the event isn't there (AgentEventFor's errors).
+func (m *Manager) HistoryEvent(h HistoryScope, id string, seq uint64) (HistoryMeta, agent.Event, error) {
+	meta, path, err := m.historyEntry(h, id)
+	if err != nil {
+		return HistoryMeta{}, agent.Event{}, err
+	}
+	kept := agent.ErrNoEvent
+	if dir := keptDirOf(path); agent.HasJournal(dir) {
+		var e agent.Event
+		if e, kept = agent.KeptAt(dir, seq); kept == nil {
+			return meta, e, nil
+		}
+	}
+	meta, evs, err := m.ReadHistory(h, id)
+	if err != nil {
+		return HistoryMeta{}, agent.Event{}, err
+	}
+	e, err := agent.EventIn(evs, seq)
+	if errors.Is(kept, agent.ErrEventGone) && err != nil {
+		err = kept
+	}
+	return meta, e, err
+}
+
+// historyEntry is a past session's meta and its entry's file, where h may
+// read it.
+func (m *Manager) historyEntry(h HistoryScope, id string) (HistoryMeta, string, error) {
+	path, _, err := m.historyPath(h, id)
+	if err != nil {
+		return HistoryMeta{}, "", err
+	}
+	meta, ok := readHistoryMeta(path)
+	if !ok {
+		return HistoryMeta{}, "", ErrNoSession
+	}
+	return meta, path, nil
 }

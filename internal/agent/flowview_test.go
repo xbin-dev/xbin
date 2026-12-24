@@ -42,7 +42,7 @@ func TestLogKeepsAWorkflowsNewestView(t *testing.T) {
 			case <-stop:
 				return
 			default:
-				for _, e := range l.Page(0, 50, Open{}).Events {
+				for _, e := range l.Page(PageAsk{Limit: 50}, Open{}).Events {
 					_ = json.Valid(e.Data)
 				}
 			}
@@ -111,7 +111,7 @@ func TestLogKeepsAWorkflowsNewestView(t *testing.T) {
 	if len(l.OpenViews()) != 0 {
 		t.Fatal("the ended one is still open")
 	}
-	p, ok := KeptPage(dir, 0, 100)
+	p, ok := KeptPage(dir, PageAsk{Limit: 100})
 	if !ok {
 		t.Fatal("no kept log")
 	}

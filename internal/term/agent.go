@@ -932,11 +932,21 @@ func (m *Manager) AgentPermit(id, pid, optionID, decision, by string) error {
 // AgentEvents replays the log after cursor `since` (0 = from the start):
 // the events, the next cursor, and whether the cursor predates the ring.
 func (m *Manager) AgentEvents(id string, since uint64) (evs []agent.Event, next uint64, truncated bool, err error) {
+	return m.AgentEventsAs(id, since, false)
+}
+
+// AgentEventsAs is AgentEvents, with refs the pictures by reference
+// (agent/refs.go).
+func (m *Manager) AgentEventsAs(id string, since uint64, refs bool) (evs []agent.Event, next uint64, truncated bool, err error) {
 	_, st, err := m.agentOf(id)
 	if err != nil {
 		return nil, 0, false, err
 	}
-	evs, truncated = st.log.Since(since)
+	if refs {
+		evs, truncated = st.log.SinceByRef(since)
+	} else {
+		evs, truncated = st.log.Since(since)
+	}
 	next = since
 	if n := len(evs); n > 0 {
 		next = evs[n-1].Seq

@@ -4,6 +4,8 @@
 package events
 
 import (
+	"bytes"
+	"encoding/json"
 	"sync"
 )
 
@@ -31,6 +33,32 @@ type Event struct {
 	// instance's other events: today's bytes.
 	Partition string `json:"partition,omitempty"`
 	Data      any    `json:"data,omitempty"` // bus payload / structured extras
+
+	// Light is the event as a subscriber that asked for less gets it
+	// (/ws/events?images=ref: a session's event, its pictures by
+	// reference); nil: there is nothing less to send.
+	Light *Light `json:"-"`
+}
+
+// Light is an event's lighter form: made and encoded once, when the first
+// subscriber wants it, for all of them.
+type Light struct {
+	Make func() Event
+
+	once  sync.Once
+	frame []byte
+}
+
+// Frame is the event as its text frame carries it.
+func (l *Light) Frame() []byte {
+	l.once.Do(func() {
+		var b bytes.Buffer
+		if json.NewEncoder(&b).Encode(l.Make()) == nil {
+			l.frame = b.Bytes()
+		}
+		l.Make = nil // and with it the event
+	})
+	return l.frame
 }
 
 // Filter decides whether a subscriber receives an event. Most events are
