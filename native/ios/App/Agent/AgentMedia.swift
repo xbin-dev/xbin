@@ -37,6 +37,10 @@ final class AgentMediaModel {
     }
 
     @ObservationIgnored weak var screen: AgentScreenModel?
+    @ObservationIgnored private let client: AgentClient
+    /// What is fetched of the pictures (D416): this conversation's and its
+    /// sub-agents', as long as its screen is there.
+    private(set) var pictures: PictureLoader
     @ObservationIgnored private var shelf = MediaShelf()
     /// Newest first.
     private(set) var items: [MediaItem] = []
@@ -61,9 +65,15 @@ final class AgentMediaModel {
     private var tile: String { screen?.cwd ?? "" }
     private var agentName: String { screen?.rows.agentName ?? screen?.provider?.name ?? "The agent" }
 
+    init(client: AgentClient) {
+        self.client = client
+        pictures = PictureLoader(client: client)
+    }
+
     /// Another session's log: nothing of the last one's.
     func reset() {
         epoch += 1
+        pictures = PictureLoader(client: client)
         shelf = MediaShelf()
         items = []
         counts = (0, 0, 0)
@@ -121,16 +131,21 @@ final class AgentMediaModel {
 
     /// (the transcript reads older pages too as its reader nears the top: whichever went further back knows)
     var canOlder: Bool {
-        guard let rows = screen?.rows, screen?.sessionID != nil else { return false }
+        guard let rows = screen?.rows, screen?.feed != nil else { return false }
         return back > 0 && back < rows.window.firstSeq ? more : rows.hasOlder
     }
 
+    /// Events of an older page, and what they may weigh: a page of a long
+    /// log's words and references, a second on a phone's slow link.
+    private static let weight = 1 << 20
+
     func older() async {
-        guard let screen, let id = screen.sessionID, !busy, canOlder else { return }
+        guard let screen, let feed = screen.feed, !busy, canOlder else { return }
         busy = true
         let e = epoch, first = screen.rows.window.firstSeq, before = back > 0 ? min(back, first) : first, who = agentName, tile = self.tile
         do {
-            let (list, from, older) = try await Self.page(screen.client, id, before: before, who: who, tile: tile, limit: AgentScreenModel.pageLimit)
+            let (list, from, older) = try await Self.page(client, feed.sessionID, past: feed.past, before: before, who: who, tile: tile,
+                                                          limit: AgentScreenModel.pageLimit)
             guard e == epoch else { return }
             if from > 0 { back = from }
             more = older && from > 0
@@ -142,13 +157,17 @@ final class AgentMediaModel {
     }
 
     /// A page of a session's log read and folded off the main thread.
-    private nonisolated static func page(_ client: AgentClient, _ id: String, before: UInt64 = 0, who: String, sub: Bool = false, from: String = "",
-                                         tile: String, limit: Int) async throws -> ([MediaItem], UInt64, Bool) {
+    private nonisolated static func page(_ client: AgentClient, _ id: String, past: Bool = false, before: UInt64 = 0, who: String, sub: Bool = false,
+                                         from: String = "", tile: String, limit: Int) async throws -> ([MediaItem], UInt64, Bool) {
         let p: EventsPage
-        do {
-            p = try await client.page(id, before: before, limit: limit)
-        } catch let e as AgentAPIError where e.isNotFound && sub {
-            p = try await client.historyPage(id, limit: limit).page // one that ended
+        if past {
+            p = try await client.historyPage(id, before: before, limit: limit, bytes: weight).page
+        } else {
+            do {
+                p = try await client.page(id, before: before, limit: limit, bytes: weight)
+            } catch let e as AgentAPIError where e.isNotFound && sub {
+                p = try await client.historyPage(id, limit: limit, bytes: weight).page // one that ended
+            }
         }
         let fold = AgentTranscript(seed: p.state, events: p.events)
         return (Media.items(fold.items, who: who, sub: sub, from: from, tile: tile), p.events.first?.seq ?? 0, p.hasOlder ?? false)
@@ -156,17 +175,29 @@ final class AgentMediaModel {
 
     // MARK: sub-agents that are sessions of their own
 
+    /// Their newest pages, at once: three on their way at a time.
     private func children() async {
         guard let screen else { return }
-        let e = epoch, tile = self.tile, client = screen.client
-        for (id, label) in Media.children(screen.rows.window.items) where !reading.contains(id) {
-            reading.insert(id)
-            let r = try? await Self.page(client, id, who: MediaWords.subWho(label), sub: true, from: id, tile: tile, limit: AgentScreenModel.pageLimit)
-            guard e == epoch else { return }
-            reading.remove(id)
-            kids[id] = r != nil
-            if let r { put(r.0) }
+        let e = epoch, tile = self.tile, client = self.client, limit = AgentScreenModel.pageLimit
+        var due = Media.children(screen.rows.window.items).filter { !reading.contains($0.id) }[...]
+        reading.formUnion(due.map(\.id))
+        await withTaskGroup(of: (String, [MediaItem]?).self) { g in
+            func next() {
+                guard let (id, label) = due.popFirst() else { return }
+                g.addTask {
+                    (id, try? await Self.page(client, id, who: MediaWords.subWho(label), sub: true, from: id, tile: tile, limit: limit).0)
+                }
+            }
+            for _ in 0..<3 { next() }
+            for await (id, list) in g {
+                guard e == epoch else { return g.cancelAll() }
+                reading.remove(id)
+                kids[id] = list != nil
+                if let list { put(list) }
+                next()
+            }
         }
+        guard e == epoch else { return }
         partial = kids.values.contains(false)
     }
 
@@ -230,6 +261,7 @@ extension AgentScreenModel {
 /// at the accessibility text sizes both are under the title, and larger.
 struct CallThumbnail: View {
     let tool: ToolCall
+    let media: AgentMediaModel
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.dynamicTypeSize) private var type
 
@@ -240,7 +272,7 @@ struct CallThumbnail: View {
             let layout = big ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
                 : width == .compact ? AnyLayout(VStackLayout(alignment: .trailing, spacing: 2)) : AnyLayout(HStackLayout(spacing: 8))
             layout {
-                PictureView(image: first, side: box.width, fill: true, small: true)
+                PictureView(image: first, from: media.pictures, fill: true, small: true)
                     .frame(width: box.width, height: box.height)
                     .clipShape(.xbinPlate)
                     .overlay { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1) }
@@ -327,7 +359,7 @@ struct CallImagesView: View {
     private func shot(_ i: ToolImage, _ standing: MediaStanding, _ x: CallImage) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Button { media.open(tool.id, x.index) } label: {
-                PictureView(image: i, side: max(CallImagesView.tall, CGFloat(i.width) / CGFloat(max(1, i.height)) * CallImagesView.tall))
+                PictureView(image: i, from: media.pictures)
                     .modifier(ShotBox(width: i.width, height: i.height))
             }
             .buttonStyle(.plain)
@@ -343,7 +375,8 @@ struct CallImagesView: View {
     static let tall: CGFloat = 260
 }
 
-/// A picture's box in a card: its own shape, never enlarged, at most 260 points tall and as wide as the card.
+/// A picture's box in a card: its own shape, never enlarged, at most 260 points tall and as wide as the card. It
+/// is made from the size its event tells, so it is right before the picture is there; not known, a fixed box that stays.
 struct ShotBox: ViewModifier {
     let width: Int
     let height: Int
@@ -486,7 +519,7 @@ struct MediaCell: View {
         VStack(alignment: .leading, spacing: 4) {
             if let pic {
                 Button(action: open) {
-                    box { PictureView(image: pic, side: 240).padding(4) }
+                    box { PictureView(image: pic, from: media.pictures).padding(4) }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(Text(verbatim: MediaSpoken.item(it, pic, standing)))
@@ -532,154 +565,4 @@ struct MediaCell: View {
         .multilineTextAlignment(.center)
         .minimumScaleFactor(0.8)
     }
-}
-
-/// One image large: zoomed by hand, the newer and the older beside it.
-struct LargeMediaView: View {
-    let media: AgentMediaModel
-    @State private var at: String
-    @State private var actual = false
-    @State private var drawn: UIImage?
-    @State private var problem: PictureProblem?
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.dynamicTypeSize) private var type
-
-    init(media: AgentMediaModel, start: String) {
-        self.media = media
-        _at = State(initialValue: start)
-    }
-
-    var body: some View {
-        let list = media.drawable
-        let i = list.firstIndex { $0.id == at }
-        let it = i.map { list[$0] } ?? media.items.first { $0.id == at }
-        let pic = it.flatMap { media.picture($0) }
-        NavigationStack {
-            VStack(spacing: 0) {
-                stage(it, pic, turn: { d in go(d, list, i) })
-                Divider()
-                if let it {
-                    // (at the largest text the words scroll, so the picture keeps its half)
-                    if type.isAccessibilitySize {
-                        ScrollView { bar(it, pic, list, i) }.frame(maxHeight: 320).background(XbinColor.surface)
-                    } else {
-                        bar(it, pic, list, i)
-                    }
-                }
-            }
-            .background(XbinColor.background)
-            .navigationTitle(Text(verbatim: it?.name ?? ""))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                if let i, list.count > 1 {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Text(verbatim: MediaWords.of(i + 1, list.count)).font(.footnote).foregroundStyle(XbinColor.muted).fixedSize()
-                            .accessibilityIdentifier("media-place")
-                    }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }.accessibilityIdentifier("media-large-done")
-                }
-            }
-        }
-        .task(id: pic?.source.name ?? "") {
-            drawn = nil
-            problem = nil
-            guard let pic else { return }
-            do {
-                // (never kept: one large picture at a time)
-                drawn = try await PictureDecoder.shared.image(pic, side: PictureDecoder.largest, keep: false)
-            } catch let p as PictureProblem {
-                problem = p
-            } catch {}
-        }
-        #if DEBUG && canImport(Darwin)
-        .overlay(alignment: .topLeading) { if MemoryProbe.on { MemoryProbeView() } }
-        #endif
-    }
-
-    private func go(_ d: Int, _ list: [MediaItem], _ i: Int?) {
-        guard let i, list.indices.contains(i + d) else { return }
-        actual = false
-        at = list[i + d].id
-    }
-
-    @ViewBuilder private func stage(_ it: MediaItem?, _ pic: ToolImage?, turn: @escaping @MainActor (Int) -> Void) -> some View {
-        ZStack {
-            if let it, let pic, let drawn {
-                let size = pic.width > 0 && pic.height > 0 ? CGSize(width: pic.width, height: pic.height) : drawn.size
-                ZoomPicture(image: drawn, size: size, actual: $actual, label: MediaSpoken.item(it, pic, media.standing(it)), turn: turn)
-            } else {
-                Text(verbatim: problem?.words ?? MediaWords.loading).font(.callout).foregroundStyle(XbinColor.muted)
-                    .accessibilityIdentifier("media-large-wait")
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
-    }
-
-    private func bar(_ it: MediaItem, _ pic: ToolImage?, _ list: [MediaItem], _ i: Int?) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            // the buttons first: at the largest text the rest scrolls
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { turns(list, i, words: true); acts(it) }
-                HStack(spacing: 8) { turns(list, i, words: false); acts(it) }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) { turns(list, i, words: false) }
-                    acts(it)
-                }
-            }
-            .font(.footnote)
-            .xbinSecondary()
-            FactsRow((pic?.facts ?? []) + [MediaWords.readBy(MediaWords.time(it.at), it.who)]).font(.footnote).foregroundStyle(XbinColor.muted)
-            StandingLabel(standing: media.standing(it)).font(.footnote).foregroundStyle(XbinColor.text)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(XbinColor.surface)
-    }
-
-    /// The newer and the older, in words where there is room.
-    @ViewBuilder private func turns(_ list: [MediaItem], _ i: Int?, words: Bool) -> some View {
-        if list.count > 1 {
-            Button { go(-1, list, i) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "chevron.left")
-                    if words { Text(verbatim: MediaWords.newerImage) }
-                }.frame(minWidth: 28, minHeight: 28)
-            }
-            .disabled((i ?? 0) <= 0)
-            .keyboardShortcut(.leftArrow, modifiers: [])
-            .accessibilityLabel(Text(verbatim: MediaWords.newerImage))
-            .accessibilityIdentifier("media-newer")
-            Button { go(1, list, i) } label: {
-                HStack(spacing: 6) {
-                    if words { Text(verbatim: MediaWords.olderImage) }
-                    Image(systemName: "chevron.right")
-                }.frame(minWidth: 28, minHeight: 28)
-            }
-            .disabled(i.map { $0 >= list.count - 1 } ?? true)
-            .keyboardShortcut(.rightArrow, modifiers: [])
-            .accessibilityLabel(Text(verbatim: MediaWords.olderImage))
-            .accessibilityIdentifier("media-elder")
-        }
-    }
-
-    @ViewBuilder private func acts(_ it: MediaItem) -> some View {
-        Button { actual.toggle() } label: {
-            // (as wide as its longer word, so nothing moves as it changes)
-            ZStack {
-                Text(verbatim: MediaWords.actual).opacity(actual ? 0 : 1)
-                Text(verbatim: MediaWords.fit).opacity(actual ? 1 : 0)
-            }.frame(minHeight: 28)
-        }
-        .disabled(drawn == nil)
-        .accessibilityLabel(Text(verbatim: actual ? MediaWords.fit : MediaWords.actual))
-        .accessibilityIdentifier("media-actual")
-        Button { goTo(it) } label: { Text(verbatim: MediaWords.goTo).frame(minHeight: 28) }
-            .accessibilityIdentifier("media-goto")
-    }
-
-    private func goTo(_ it: MediaItem) { media.goTo(it) }
 }

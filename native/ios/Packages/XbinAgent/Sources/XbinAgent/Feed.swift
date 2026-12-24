@@ -255,7 +255,7 @@ public actor AgentSessionFeed {
     public func run() async {
         var backoff = Duration.milliseconds(500)
         while past, !Task.isCancelled, !ended {
-            await openTail()
+            if !window.isOpen { await openTail() }
             if window.isOpen || ended {
                 markEnded()
                 return publish()

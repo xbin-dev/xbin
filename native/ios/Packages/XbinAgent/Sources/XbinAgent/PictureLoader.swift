@@ -43,6 +43,20 @@ public final class PictureLoader {
         return widths.first { Double($0) >= want } ?? 2048
     }
 
+    /// What a picture is drawn from in a box of so many points: the copy to
+    /// ask for, and the longest side its pixels are drawn at. In a box of
+    /// another shape it is as wide as it lies there: whole in it, or
+    /// (`fill`) covering it. One whose size isn't known is taken to fill it.
+    public nonisolated static func need(_ i: ToolImage, box: (width: Double, height: Double), fill: Bool = false,
+                                        scale: Double) -> (copy: Int, side: Int) {
+        var w = max(1, box.width), h = max(1, box.height)
+        if i.width > 0, i.height > 0 {
+            let kx = w / Double(i.width), ky = h / Double(i.height), k = fill ? max(kx, ky) : min(kx, ky)
+            (w, h) = (Double(i.width) * k, Double(i.height) * k)
+        }
+        return (width(points: w, scale: scale), Int((max(w, h) * max(1, scale)).rounded(.up)))
+    }
+
     private struct Key: Hashable {
         var ref: PictureRef
         var width: Int // 0: the picture itself

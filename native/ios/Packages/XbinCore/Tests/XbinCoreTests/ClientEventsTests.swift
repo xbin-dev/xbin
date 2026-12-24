@@ -232,8 +232,8 @@ import Testing
     }
 
     @Test func eventsURL() throws {
-        #expect(EventsRoute.url(on: try ServerOrigin(string: "https://ws.example.com"))?.absoluteString == "wss://ws.example.com/ws/events")
-        #expect(EventsRoute.url(on: try ServerOrigin(string: "http://127.0.0.1:9461"))?.absoluteString == "ws://127.0.0.1:9461/ws/events")
+        #expect(EventsRoute.url(on: try ServerOrigin(string: "https://ws.example.com"))?.absoluteString == "wss://ws.example.com/ws/events?skip=session&images=ref")
+        #expect(EventsRoute.url(on: try ServerOrigin(string: "http://127.0.0.1:9461"))?.absoluteString == "ws://127.0.0.1:9461/ws/events?skip=session&images=ref")
     }
 
     // MARK: The reconnect policy

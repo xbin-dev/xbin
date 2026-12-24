@@ -17,7 +17,7 @@ final class AgentScreenModel {
     var sessionID: String?
     /// A past session shown read-only (its transcript from history, D345:
     /// a sub-agent that ended): nothing to follow, no composer.
-    private(set) var historyID: String?
+    var historyID: String?
     var providerID: String?
     /// The session is on the tile's fresh home (D255): its sign-in banner says where a login goes.
     var homeIsFresh = false
@@ -91,24 +91,33 @@ final class AgentScreenModel {
     /// The sessions screen's tab this screen is (D132), told when a new session takes its place.
     @ObservationIgnored weak var tabLink: SessionTabLink?
 
-    @ObservationIgnored private(set) var feed: AgentSessionFeed?
+    @ObservationIgnored var feed: AgentSessionFeed?
     /// Several waiting requests as one approval (D372, AgentPermGroup.swift).
     let permGroup = AgentPermGroupState()
-    @ObservationIgnored private var tasks: [Task<Void, Never>] = []
+    @ObservationIgnored var tasks: [Task<Void, Never>] = []
     @ObservationIgnored let memo = MarkdownMemo()
-    /// The images its agent read (D398, AgentMedia.swift).
-    let media = AgentMediaModel()
+    /// The images its agent read (D398, AgentMedia.swift), and what is fetched of them (D416).
+    let media: AgentMediaModel
     /// The workflows it runs: their cards' folds, the screens over them (D411, AgentFlow.swift).
     let flows = AgentFlowModel()
     /// The call a picture's "Go to the call" shows: the transcript scrolls to it.
     var jump: TranscriptJump<String>?
     /// The row a jump is on its way to: until it is on screen nothing unloads (it would be the pages read back for it).
     @ObservationIgnored var awaited: String?
+    /// Whether the reader is at the bottom, as the list last said, and its delivery to the feed (AgentScreenLoad.swift).
+    @ObservationIgnored var saidBottom = true
+    @ObservationIgnored var bottomTask: Task<Void, Never>?
+    /// The conversation's last page is on screen, or it had its time: what the screen can do without for
+    /// a moment (the usage line, the sign-in line's switch, the pickers) is asked for from here on (D416).
+    var opened = false
+    #if DEBUG
+    let opening = AgentOpenProbe()
+    #endif
     /// The files' diffs the review opened, parsed once (D210).
     @ObservationIgnored let reviews: ReviewLoader
     /// The navigation of the window this screen is in (never the focused
     /// window's: the user may be in another window when a session starts).
-    @ObservationIgnored private weak var nav: WorkspaceNav?
+    @ObservationIgnored weak var nav: WorkspaceNav?
 
     init(workspace: WorkspaceModel, nav: WorkspaceNav, cwd: String?, sessionID: String?, historyID: String? = nil) {
         self.workspace = workspace
@@ -117,6 +126,7 @@ final class AgentScreenModel {
         self.sessionID = sessionID
         self.historyID = historyID
         reviews = ReviewLoader(client: workspace.agents)
+        media = AgentMediaModel(client: workspace.agents)
         openedByAgentView = sessionID == nil && (cwd.map { workspace.takeOpenedByAgentView($0) } ?? false)
         // The person's own words handed over by their workspace agent's
         // conversation (D233): they wait in the composer of the session the
@@ -151,227 +161,6 @@ final class AgentScreenModel {
     var notOffered: [String] { AgentOffer.notOffered(providers).map(AgentOffer.notOfferedLine) }
     var state: AgentSessionState? { rows.loaded ? rows.state : nil }
     var ended: Bool { rows.ended }
-
-    func load() async {
-        do {
-            async let prefs = client.prefs()
-            // what may start on the tile, the rest with why not, the default marked (D229, D342)
-            providers = try await client.providers(cwd: cwd, all: true)
-            startPrefs = await prefs
-            if let h = historyID {
-                // a past session, read-only (a sub-agent's that ended, D345)
-                try await loadHistory(h)
-            } else if let id = sessionID {
-                let snap: SessionSnapshot
-                do {
-                    snap = try await client.session(id)
-                } catch let e as AgentAPIError where e.isNotFound {
-                    // gone: its transcript from history, read-only (a sub-agent that ended, D345; a scheduled job's run, D346)
-                    guard (try? await loadHistory(id)) != nil else { throw e }
-                    historyID = id
-                    sessionID = nil
-                    return
-                }
-                cwd = snap.session.cwd
-                providerID = snap.session.provider
-                homeIsFresh = snap.session.homeIsFresh
-                startedSignedOut = snap.session.waitsForSignin
-                attach(id)
-                if waitsForSignin { await loadSignIns() }
-            } else if let cwd {
-                // (a scheduled job's runs are listed under their job, D346)
-                history = ((try? await client.history(cwd: cwd)) ?? []).filter { $0.job.isEmpty }
-                // Eager: the session exists before the first prompt, so the
-                // pickers and slash commands load while the user types (§13)
-                // — never for a launcher the workspace agent's view opened.
-                let offer = offered
-                if AgentLaunch.startsAtOnce(providers: offer.count, openedByAgentView: openedByAgentView) {
-                    await create(provider: offer[0].id)
-                }
-            }
-        } catch {
-            self.error = workspace.describe(error)
-        }
-    }
-
-    /// A past session's transcript, read-only.
-    private func loadHistory(_ id: String) async throws {
-        let t = try await client.historyTranscript(id)
-        cwd = cwd ?? t.meta.cwd
-        providerID = t.meta.provider
-        let w = await Task.detached { AgentWindow(events: t.events) }.value // (its pictures are decoded to files as it folds)
-        rows.apply(w, ended: true)
-        media.take(w.items)
-    }
-
-    /// The launcher's offer again (a change in Settings → Coding agents, D340).
-    func reloadOffer() async {
-        async let p: [AgentProvider]? = try? await client.providers(cwd: cwd, all: true)
-        async let sp: AgentStartPrefs? = client.prefs()
-        if let list = await p { providers = list }
-        startPrefs = await sp
-    }
-
-    func create(provider: String, resume: String? = nil) async {
-        guard let cwd, !starting else { return }
-        starting = true
-        defer { starting = false }
-        do {
-            // the person's saved mode, model and settings for it (D229; never on a resume, never a bypass mode)
-            let req = providers.first { $0.id == provider }.map { AgentOffer.create(cwd: cwd, provider: $0, prefs: startPrefs, resume: resume) }
-                ?? CreateAgentSession(cwd: cwd, provider: provider, resume: resume)
-            let info = try await client.create(req)
-            providerID = provider
-            homeIsFresh = info.homeIsFresh
-            // What the workspace agent's view suggested goes with the person
-            // to the session they just started — into its composer, still
-            // labelled, still unsent (the session's screen is a new one).
-            if suggestionShown { workspace.setPendingDraft(draft, session: info.id) }
-            sessionID = info.id
-            attach(info.id)
-            // This window shows the new session, if it still shows the launcher.
-            nav?.started(session: info.id, cwd: cwd)
-        } catch let e as AgentAPIError {
-            error = e.description
-            if e.looksLikeAuth { signInCommand = state?.signIn(provider: providers.first { $0.id == provider }, lastError: e.message) }
-        } catch {
-            self.error = workspace.describe(error)
-        }
-    }
-
-    /// Events per page and the rows kept beyond the visible ones: xbind's
-    /// default page and D130's margin. A Debug build takes
-    /// -XbinAgentPageLimit / -XbinAgentKeepMargin, so a UI test crosses
-    /// pages and unloads within a few screens.
-    static var pageLimit: Int { debugOverride("XbinAgentPageLimit") ?? AgentWindow.pageLimit }
-    static var keepMargin: Int { debugOverride("XbinAgentKeepMargin") ?? AgentWindow.keepMargin }
-    /// -XbinAgentFirstPageLimit: a first page larger than the older ones (a UI test's long first page).
-    static var firstPageLimit: Int? { debugOverride("XbinAgentFirstPageLimit") }
-
-    private static func debugOverride(_ key: String) -> Int? {
-        #if DEBUG
-        let n = UserDefaults.standard.integer(forKey: key)
-        return n > 0 ? n : nil
-        #else
-        return nil
-        #endif
-    }
-
-    func attach(_ id: String) {
-        stop()
-        media.reset()
-        awaited = nil
-        let f = AgentSessionFeed(client: client, sessionID: id, pageLimit: Self.pageLimit, tailLimit: Self.firstPageLimit)
-        feed = f
-        feedEnded = false
-        bottomTask = nil
-        if !saidBottom { deliverBottom() }
-        // A build chooser started this session with its first message: send
-        // it now (the server waits for the agent's handshake); a failure
-        // leaves it in the composer.
-        if let first = workspace.takePendingPrompt(id) {
-            draft = first
-            Task { await send() }
-        }
-        tasks.append(Task { await f.run() })
-        tasks.append(workspace.events.deliver(to: f)) // /ws/events session frames, catch-up after a gap
-        tasks.append(LiveActivities.shared.follow(f, in: workspace)) // the turn's Live Activity (push.md §7)
-        tasks.append(Task { [weak self] in
-            for await w in await f.updates() {
-                guard let self else { return }
-                self.rows.apply(w, ended: self.feedEnded) // touches only the rows (and facts) that changed
-                self.media.take(w.items)
-                self.signinSwitch.follow(busy: w.state.isBusy, ended: self.rows.ended) // a switch that waits for the turn's end
-                if self.rows.ended { self.saidSeen(ended: id) } // /clear's "Starting…" goes with a start that died
-                let login = w.state.signIn(provider: self.provider, lastError: nil)
-                if self.signInCommand != login { self.signInCommand = login }
-            }
-        })
-        tasks.append(Task { [weak self] in
-            for await s in await f.followStates() {
-                guard let self else { return }
-                switch s {
-                case .failing(let why): self.streamProblem = "Can't follow the session (\(why)). Trying again"
-                case .live: self.streamProblem = nil
-                case .ended:
-                    // gone (ended here, elsewhere, by the person's workspace agent, D321): the tab is in its ended state
-                    // even when its last status never said so — xbind's answer was a 404
-                    self.streamProblem = nil
-                    self.feedEnded = true
-                    self.rows.apply(self.rows.window, ended: true)
-                    self.saidSeen(ended: id)
-                    self.signinSwitch.follow(busy: false, ended: true)
-                case .connecting: break
-                }
-            }
-        })
-    }
-
-    func stop() {
-        tasks.forEach { $0.cancel() }
-        tasks = []
-    }
-
-    func catchUp() async { await feed?.catchUp() }
-
-    // MARK: the reader's window (D130)
-
-    /// The reader nears the top of the loaded rows (at rest): the page above.
-    func loadOlder() {
-        guard let feed else { return }
-        Task { await feed.loadOlder() }
-    }
-
-    /// The reader nears the bottom of the loaded rows while rows below were unloaded.
-    func loadNewer() {
-        guard let feed else { return }
-        Task { await feed.loadNewer() }
-    }
-
-    /// Whether the reader is at the bottom, as the list last said.
-    @ObservationIgnored private var saidBottom = true
-    @ObservationIgnored private var bottomTask: Task<Void, Never>?
-
-    /// The list says whether the reader is at the bottom. Delivered in
-    /// order, the last word winning: a flip and its correction around a
-    /// page landing must not reach the feed the other way round.
-    func atBottom(_ on: Bool) {
-        saidBottom = on
-        deliverBottom()
-    }
-
-    /// Sends the list's last word to the feed (also on attach: the list
-    /// reports only changes, and one may come before the feed exists).
-    private func deliverBottom() {
-        guard let feed, bottomTask == nil else { return }
-        bottomTask = Task { [weak self] in
-            var sent: Bool?
-            while let self, sent != self.saidBottom {
-                let v = self.saidBottom
-                await feed.setAtBottom(v)
-                sent = v
-            }
-            self?.bottomTask = nil
-        }
-    }
-
-    /// The rows on screen (reported at rest): pages far from them unload
-    /// (once there are enough rows for that to matter).
-    func visible(_ ids: [String]) {
-        if let a = awaited {
-            guard ids.contains(a) else { return }
-            awaited = nil
-        }
-        let margin = Self.keepMargin
-        guard let feed, rows.rows.count > margin * 2, let span = rows.span(ids) else { return }
-        Task { await feed.keep(visible: span.first, span.last, margin: margin) }
-    }
-
-    /// The pill: follow the bottom again (the tail is read again when it was unloaded).
-    func jumpToLatest() {
-        guard let feed else { return }
-        Task { await feed.jumpToLatest() }
-    }
 
     /// A card nested in a subagent's, open or folded.
     func nestedOpen(_ id: String) -> Binding<Bool> {
@@ -655,6 +444,7 @@ struct AgentScreen: View {
     /// "Diagnose context" asked from the ⋯ or a message's Why? (D355).
     @State private var diagnose: TraceOpen?
     @Environment(\.scenePhase) private var scenePhase
+    @State private var wasAway = false
     @Environment(\.openURL) private var openURL
     /// Hosted as a tab of a tile's sessions screen (D132): nil for a screen
     /// of its own. A tab puts its items in the bar only while in front.
@@ -684,7 +474,11 @@ struct AgentScreen: View {
             model?.signinSwitch.leave() // a switch that waited for the turn's end goes with the screen (D361)
             model?.stop()
         }
-        .onChange(of: scenePhase) { _, p in if p == .active { Task { await model?.catchUp() } } }
+        .onChange(of: scenePhase) { _, p in
+            // in front again: the stream may be one the network let go of meanwhile
+            if p == .background { wasAway = true }
+            if p == .active, wasAway { wasAway = false; Task { await model?.feed?.reconnect() } }
+        }
     }
 
     @ViewBuilder private func session(_ m: AgentScreenModel) -> some View {
@@ -700,8 +494,8 @@ struct AgentScreen: View {
             // the plan and the meter that binds, the person's own (D360)
             // with the sign-in line's switch at its leading edge (D361)
             if m.historyID == nil {
-                AgentUsageHeader(workspace: workspace, session: m.sessionID, sends: { m.sends }, signin: m.signinSwitch)
-                AgentSwitchLines(model: m.signinSwitch, key: "\(m.sessionID ?? "")|\(m.providerID ?? "")")
+                AgentUsageHeader(workspace: workspace, session: m.opened ? m.sessionID : nil, sends: { m.sends }, signin: m.signinSwitch)
+                if m.opened { AgentSwitchLines(model: m.signinSwitch, key: "\(m.sessionID ?? "")|\(m.providerID ?? "")") }
             }
             // Agent output sits on the panel, a person's turns on the inset
             // panel (product-ui 8).
@@ -875,7 +669,7 @@ struct AgentTranscriptList: View {
             Color.clear.frame(width: 1, height: 1)
                 .accessibilityElement()
                 .accessibilityIdentifier("agent-window")
-                .accessibilityLabel("rows \(rows.rows.count) segments \(w.segmentCount) following \(w.following) detached \(w.detached) fresh \(rows.fresh) older \(rows.hasOlder) newer \(rows.hasNewer) last \(w.lastSeq)")
+                .accessibilityLabel("rows \(rows.rows.count) segments \(w.segmentCount) following \(w.following) detached \(w.detached) fresh \(rows.fresh) older \(rows.hasOlder) newer \(rows.hasNewer) last \(w.lastSeq) opened \(model.opening.ms)")
         }
         #endif
         #if DEBUG && canImport(Darwin)
@@ -892,6 +686,9 @@ struct AgentRowView: View {
     var body: some View {
         let r = row, rows = model.rows
         AgentItemView(model: model, item: row.item, isOpen: Binding(get: { r.isOpen }, set: { rows.setOpen(r, $0) }))
+            #if DEBUG
+            .onAppear { model.opening.drew(r, in: rows) }
+            #endif
     }
 }
 
@@ -956,7 +753,7 @@ struct AgentItemView: View {
             SubagentCallCard(model: model, tool: t, isOpen: isOpen)
         case .tool(let t):
             ToolCardView(card: AgentChat.toolCard(t), isOpen: isOpen, hasContent: AgentChat.hasContent(t),
-                         trailing: t.images.isEmpty ? nil : AnyView(CallThumbnail(tool: t)),
+                         trailing: t.images.isEmpty ? nil : AnyView(CallThumbnail(tool: t, media: model.media)),
                          // (a picture's full view is the picture, large)
                          onOpen: { if t.images.isEmpty { model.detail = t } else { model.media.open(t.id, 0) } }) {
                 ToolContentView(tool: t, model: model)
