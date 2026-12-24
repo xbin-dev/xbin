@@ -2096,6 +2096,40 @@ docs/protocol/runtime.md §Build now and the turn hold, docs/harnesses.md):
   joined). No long-press menu on a bubble: it would take text selection
   away (#34); VoiceOver has the copy as the message's action.
 
+### Workflows, forks, sub-agents' figures (D409-D411)
+
+plans/agent-fanout.md §4-§5, the app's part of docs/protocol/agents.md
+`tool.call` (`workflow`, `stats`, `fork`):
+
+- **XbinAgent `Workflow.swift`, `WorkflowFigures.swift`** read a workflow's
+  view and say it: the port of web/chat/workflow-model.js, held to it by
+  `Fixtures/workflow-views.json` and `workflow.json` (agent-parity.mjs writes
+  both; `WorkflowTests`, `ParityTests`). A word or a figure that changes on
+  the web changes here. Each update carries the whole view, once a second:
+  the log keeps the newest alone. **`SubagentCall.swift`**: a crowd (three or
+  more started together are a line each), and which cards start open, which
+  `AgentRows` applies until the reader says otherwise.
+- **`App/Agent/AgentFlow.swift`** (the card), **`AgentFlowParts.swift`** (a
+  mark, the cells, an agent's row, a clock), **`AgentFlowSheet.swift`** (every
+  agent, one of them, the script, over the transcript). A part is a view on
+  plain values, `Equatable`: an update draws the rows that changed and
+  nothing else; a time that moves is SwiftUI's own timer text. A new part
+  keeps to that, and `test03` counts it.
+- **`-XbinAgentPlay <file>`** (Debug, `App/Agent/AgentPlay.swift`) plays a
+  session's log from a file in the Agent tab (`xbin://<ws>/agent/play`), each
+  event at its time or once a permission is answered; `probe` in the file
+  makes the app scroll by itself and say what the updates cost
+  (`agent-play-probe`: late frames with and without them, how often each part
+  was drawn).
+- **Settings**: XbinCore `AgentWorkflowsWords` (web/workflow-words.js, held by
+  `workflow-words.json` from `native/tools/workflow-words.mjs`), drawn by
+  `WorkflowsSection` where `GET /agent/prefs` has the key `workflows`.
+- **UI tests**: `XbinAgentWorkflowTests` plays the fixtures (they are
+  resources of the bundle, project.yml); `XbinAgentWorkflowEngineTests` runs a
+  workflow on apps/agent (the template's native view, which draws it with
+  primitives: builtin-templates/agent/native/flow.js) and the fake agent's
+  `workflow N`. Shots `flow-*.png`.
+
 ### Scheduled tile-agent jobs (D346)
 
 The app's half of docs/agent-jobs.md (the web's agent-jobs.js,

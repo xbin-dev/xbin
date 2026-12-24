@@ -57,6 +57,9 @@ public final class AgentRows {
     public private(set) var activity: String?
     /// Everything the status events say (the composer, the toolbar, the header).
     public private(set) var state = AgentSessionState()
+    /// The requests that wait for the person among the loaded rows, oldest
+    /// first: what a card that leads to one reads, never the rows.
+    public private(set) var asked: [PermissionRequest] = []
     /// A window was applied (the first read came back).
     public private(set) var loaded = false
 
@@ -134,13 +137,15 @@ public final class AgentRows {
     /// otherwise.
     private func sync(_ items: [TranscriptItem]) {
         let crowd = SubagentCrowd.marked(items)
-        let asked = items.compactMap { it -> ToolCallRef? in
-            if case .permission(let p) = it, p.isPending { return p.request.toolCall }
+        let waiting = items.compactMap { it -> PermissionRequest? in
+            if case .permission(let p) = it, p.isPending { return p.request }
             return nil
         }
+        if asked != waiting { asked = waiting }
+        let calls = waiting.map(\.toolCall)
         for r in rows {
             guard case .tool(let t) = r.item, t.isSubagent || t.workflow != nil else { continue }
-            let open = chosen[r.id] ?? t.opensByItself(crowded: crowd.contains(r.id)), waits = t.waits(on: asked)
+            let open = chosen[r.id] ?? t.opensByItself(crowded: crowd.contains(r.id)), waits = t.waits(on: calls)
             if r.isOpen != open { r.isOpen = open }
             if r.waits != waits { r.waits = waits }
         }
@@ -163,8 +168,8 @@ public final class AgentRows {
         return rows[i - 1]
     }
 
-    /// The row (nil: not loaded).
-    public func row(_ id: String) -> AgentRow? { index(of: id).map { rows[$0] } }
+    /// The row (nil: not loaded). Reading it follows that row alone.
+    public func row(_ id: String) -> AgentRow? { byID[id] }
 
     /// The request the agent `run` of the workflow a call started waits on,
     /// while it waits among the loaded rows (nil: answered, or asked
@@ -172,12 +177,7 @@ public final class AgentRows {
     /// the workflow's.
     public func request(ofAgent run: Int, under call: String) -> PermissionRequest? {
         guard run != 0 else { return nil }
-        for r in rows {
-            guard case .permission(let p) = r.item, p.isPending else { continue }
-            let c = p.request.toolCall
-            if c.id.hasPrefix("\(run)-"), c.parent.isEmpty || c.parent == call { return p.request }
-        }
-        return nil
+        return asked.first { $0.toolCall.id.hasPrefix("\(run)-") && ($0.toolCall.parent.isEmpty || $0.toolCall.parent == call) }
     }
 
     /// The first and last of these rows in order (the rows the reader sees).

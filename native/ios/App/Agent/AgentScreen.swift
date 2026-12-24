@@ -98,6 +98,8 @@ final class AgentScreenModel {
     @ObservationIgnored let memo = MarkdownMemo()
     /// The images its agent read (D398, AgentMedia.swift).
     let media = AgentMediaModel()
+    /// The workflows it runs: their cards' folds, the screens over them (D411, AgentFlow.swift).
+    let flows = AgentFlowModel()
     /// The call a picture's "Go to the call" shows: the transcript scrolls to it.
     var jump: TranscriptJump<String>?
     /// The row a jump is on its way to: until it is on screen nothing unloads (it would be the pages read back for it).
@@ -753,6 +755,7 @@ struct AgentScreen: View {
         .modifier(DiagnoseOnlyMenu(open: (tab == nil || panelActive) && m.historyID != nil ? diagnoseOpen(m) : nil, diagnose: $diagnose,
                                    media: (tab == nil || panelActive) && m.historyID != nil && m.media.counts.all > 0 ? m.media : nil))
         .modifier(AgentMediaPopups(model: m))
+        .modifier(AgentFlowSheets(model: m))
         .diagnoseCover($diagnose, workspace: workspace)
         .environment(\.agentWhy, whyAction(m))
         .overlay(alignment: .topTrailing) {
@@ -864,6 +867,7 @@ struct AgentTranscriptList: View {
             ForEach(rows.shown) { row in AgentRowView(model: model, row: row) }
             AgentActivityLine(rows: rows)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width >= AgentFlowModel.wideFrom } action: { model.flows.wide = $0 }
         #if DEBUG
         // The window as the UI tests read it (nothing for a person).
         .overlay(alignment: .topLeading) {
@@ -945,6 +949,11 @@ struct AgentItemView: View {
             SubagentCardView(model: model, view: SubagentView(t.sub!, task: t.rawInput?["task"]?.string ?? ""), isOpen: isOpen)
         case .subagent(let c):
             SubagentCardView(model: model, view: SubagentView(c.sub), isOpen: isOpen)
+        case .tool(let t) where t.workflow != nil:
+            // xbin Agent's workflow: the call is its card (D411)
+            AgentFlowCard(model: model, tool: t, flow: t.workflow!, isOpen: isOpen)
+        case .tool(let t) where t.isSubagent:
+            SubagentCallCard(model: model, tool: t, isOpen: isOpen)
         case .tool(let t):
             ToolCardView(card: AgentChat.toolCard(t), isOpen: isOpen, hasContent: AgentChat.hasContent(t),
                          trailing: t.images.isEmpty ? nil : AnyView(CallThumbnail(tool: t)),
