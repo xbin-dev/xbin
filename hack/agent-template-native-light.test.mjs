@@ -65,7 +65,7 @@ test('a picture\'s box: its size with it, so nothing moves; not known (a WebP no
 
 test('Recent media: forty at half a phone\'s width, then the next; large: the picture itself over the copy that is there', async () => {
   const r = await run([
-    { tap: { t: 'button', p: { label: 'Recent media (44)' } } }, { snapshot: 'grid' },
+    { tap: { t: 'button', has: 'Recent media' } }, { snapshot: 'grid' },
     { tap: { t: 'image', nth: 2, in: { t: 'grid' } } }, { snapshot: 'large' },
     { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
     { tap: { t: 'button', p: { label: 'Load older' } } }, { snapshot: 'more' },
@@ -81,7 +81,7 @@ test('Recent media: forty at half a phone\'s width, then the next; large: the pi
 });
 
 test('an app from before a picture\'s size: nothing it doesn\'t know, previews all the same', async () => {
-  const r = await run([{ tap: { t: 'button', p: { label: 'Recent media (44)' } } }, { tap: { t: 'image', in: { t: 'grid' } } }], OLD);
+  const r = await run([{ tap: { t: 'button', has: 'Recent media' } }, { tap: { t: 'image', in: { t: 'grid' } } }], OLD);
   const said = JSON.stringify(r.tree);
   assert.ok(!/"low":|"w":2880/.test(said));
   assert.ok(/fmt=auto/.test(said));
