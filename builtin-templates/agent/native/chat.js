@@ -12,7 +12,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ui, ctx, fail, guard, push, clip, base, thumb, raw, IMAGE, draftKey, draftOf, setDraft, clearer } from './ui.js';
 import { markCrowd } from '../model/crowd.js';
-import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl } from './blocks.js'; // the rows both native views draw
+import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl, moreTpl } from './blocks.js'; // the rows both native views draw
 import { KEEP, winOf, more, anchors, scrolled, edge, pillOf, jump, chatDrawn } from './win.js'; // the window of rows it draws (D130)
 export { chatDrawn };
 import { MAX_ATTACH, fmtBytes } from '../model/actions.js';
@@ -127,7 +127,8 @@ function stepTpl(b) {
     return html`<toolcard title=${text(d)} icon="globe" family="live" state="ok" @open=${() => openLive(run, d, false)}/>`;
   }
   if (b.kind === 'finish' && d.result) return html`<step glyph="✓" tone="ok" text="finished"/><markdown source=${d.result}/>`; // theme-ok: the step primitive's text glyph
-  return html`<step glyph=${glyph} tone=${tone} text=${text(d)}/>`;
+  if (d.more && b.kind !== 'error') return moreTpl(b, d, text(d), true);
+  return html`<step glyph=${glyph} tone=${tone} text=${text(d)}/>${d.more ? moreTpl(b, d, 'Details') : nothing}`;
 }
 
 // approvalTpl: the calls a run wants to run, approve or deny (a subagent's

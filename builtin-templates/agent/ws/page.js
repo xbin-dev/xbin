@@ -178,7 +178,8 @@ function plainOther(kb) {
   }
   if (kb.kind === 'step') {
     const d = kb.detail || {};
-    const say = (i, t, more = {}) => noticeView({ k: kb.k, v: kb.v, kind: 'notice', icon: i, text: t, ...more }, ctx);
+    // (d.more: what the line has behind it, folded under it — chat-kit.js lineOf)
+    const say = (i, t, more = {}) => noticeView({ k: kb.k, v: kb.v, kind: 'notice', icon: i, text: d.more ? `${t}\n${d.more}` : t, ...(d.more ? { fold: true, title: t } : {}), ...more }, ctx);
     switch (kb.step) {
       case 'error': return say('warning', d.error || d.text || '', { tone: 'bad' });
       case 'compaction': return compactionLine(kb, d, say); // after how long, when idleness did it (D317); what it means here (D322)
@@ -187,7 +188,7 @@ function plainOther(kb) {
       case 'ask': return nothing;
       case 'off': return say('pause', d.text || '', { tone: 'warn' }); // the agent's switch: answered without the model (API.md)
     }
-    return say('', d.text || d.summary || '');
+    return d.more ? say('agent', d.text || '', { md: true }) : say('', d.text || d.summary || '');
   }
   return null;
 }

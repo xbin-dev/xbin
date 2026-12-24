@@ -45,7 +45,7 @@ func TestWsEvalProviderFailureRetries(t *testing.T) {
 	if got := fx.lastAssistant(t, s); got != "Six tiles." || n != 3 || statusOf(fx.ag.db, s.Run) == statusError {
 		t.Fatalf("after two 502s: answer %q after %d calls, status %s", got, n, statusOf(fx.ag.db, s.Run))
 	}
-	if got := notes(); strings.Count(got, "trying again in") != 2 || !strings.Contains(got, "502") || !strings.Contains(got, "try 2 of 4") || !strings.Contains(got, "try 3 of 4") {
+	if got := notes(); strings.Count(got, "Trying again in") != 2 || !strings.Contains(got, "502") || !strings.Contains(got, "try 2 of 4") || !strings.Contains(got, "try 3 of 4") {
 		t.Fatalf("the transcript's notes of the retries:\n%s", got)
 	}
 
@@ -111,13 +111,13 @@ func TestWsEvalProviderFailureRetries(t *testing.T) {
 		status string
 	}{
 		{"a rejected key", bad(401, `{"error":{"message":"Incorrect API key provided"}}`), []string{"401", "key", "an admin", "/xbin/llm"}, 1, statusError},
-		{"a quota", bad(429, `{"error":{"message":"your LLM quota for today is used up: it resets at 00:00 UTC","code":"xbin_llm_quota_exceeded"}}`), []string{"quota", "resets at 00:00 UTC", "an admin"}, 1, statusError},
+		{"a quota", bad(429, `{"error":{"message":"your LLM quota for today is used up: it resets at 00:00 UTC","code":"xbin_llm_quota_exceeded"}}`), []string{"Your LLM quota", "resets at 00:00 UTC", "A workspace admin can raise the quota on /xbin/llm"}, 1, statusError},
 		{"a refused request", bad(400, `{"error":{"message":"maximum context length is 8192 tokens"}}`), []string{"400", "maximum context length", "won't help"}, 1, statusError},
 		{"an error that is no provider's", errors.New("the transcript cannot be sent"), []string{"the transcript cannot be sent"}, 1, statusError},
 	} {
 		n = 0
 		f.on(forRun(s.Run, lastUser(c.ask)), func(LLMRequest) (LLMReply, error) { n++; return LLMReply{}, c.err }).once()
-		before := strings.Count(notes(), "trying again in")
+		before := strings.Count(notes(), "Trying again in")
 		fx.say(t, s, c.ask)
 		waitFor(t, c.ask+": the turn stops", func() bool {
 			r, _ := fx.ag.db.getRun(s.Run)
@@ -129,8 +129,8 @@ func TestWsEvalProviderFailureRetries(t *testing.T) {
 				t.Errorf("%s: the stop lacks %q: %s", c.ask, want, r.Result)
 			}
 		}
-		if n != c.calls || strings.Count(notes(), "trying again in") != before {
-			t.Errorf("%s: %d model call(s), %d retry notes — want one call and no retry", c.ask, n, strings.Count(notes(), "trying again in")-before)
+		if n != c.calls || strings.Count(notes(), "Trying again in") != before {
+			t.Errorf("%s: %d model call(s), %d retry notes — want one call and no retry", c.ask, n, strings.Count(notes(), "Trying again in")-before)
 		}
 	}
 }

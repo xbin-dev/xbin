@@ -567,7 +567,7 @@ func TestTileACPModelEffortError(t *testing.T) {
 	stop, from, end := h.prompt("fail")
 	text := h.text(from, end, false)
 	if stop != "end_turn" || !strings.Contains(text, "The turn stopped.") || !strings.Contains(text, "bad thing in the request") ||
-		!strings.Contains(text, "LLM connector 400") {
+		!strings.Contains(text, "refused the request (400: ") || strings.ContainsAny(text, "{}") {
 		t.Fatalf("stop %q text %q", stop, text)
 	}
 	if st := h.c.Status(); st != acp.StatusIdle {

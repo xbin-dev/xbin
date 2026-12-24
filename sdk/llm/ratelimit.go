@@ -39,13 +39,12 @@ func Throttled(status int, h http.Header, body []byte) bool {
 	return !HardLimit(body)
 }
 
-// hardMarks are what a refusal's body says when waiting won't help: a quota
-// or a balance only a person lifts, or a request too large for the limit
-// itself. Matched in lower case anywhere in the body — the error's type,
-// code or message. Never a bare "billing" or "quota": OpenAI's per-minute
-// limits point at the billing page to raise them, and Gemini's say
-// "quota exceeded" for a per-minute quota.
-var hardMarks = []string{
+// usedUpMarks are what a refusal's body says when a quota or a balance only
+// a person lifts is used up. Matched in lower case anywhere in the body —
+// the error's type, code or message. Never a bare "billing" or "quota":
+// OpenAI's per-minute limits point at the billing page to raise them, and
+// Gemini's say "quota exceeded" for a per-minute quota.
+var usedUpMarks = []string{
 	"insufficient_quota",                  // OpenAI's type and code for a used-up quota (and xbind's own quota refusal)
 	"billing_hard_limit_reached",          // OpenAI
 	"billing_not_active",                  // OpenAI
@@ -56,18 +55,32 @@ var hardMarks = []string{
 	"insufficient_credit",
 	"insufficient balance", // DeepSeek and others
 	"insufficient_balance",
-	"request too large", // OpenAI: one request over the per-minute limit — it never passes
+}
+
+// tooLargeMarks are what it says when the request itself is larger than the
+// limit: it never passes.
+var tooLargeMarks = []string{
+	"request too large", // OpenAI: one request over the per-minute limit
 	"must be reduced",
 }
 
-// HardLimit reports whether a refusal's body says a later try won't pass
-// (hardMarks).
-func HardLimit(body []byte) bool {
+// HardLimit reports whether a refusal's body says a later try won't pass: a
+// quota or a balance used up, or a request too large for the limit itself.
+func HardLimit(body []byte) bool { return marked(body, usedUpMarks) || marked(body, tooLargeMarks) }
+
+// UsedUp reports whether an answer of status with body refuses the call
+// because an allowance is used up — the account's quota or its balance (a
+// 402 always) — which only a person lifts, or its reset.
+func UsedUp(status int, body []byte) bool {
+	return status == http.StatusPaymentRequired || status >= 400 && marked(body, usedUpMarks)
+}
+
+func marked(body []byte, marks []string) bool {
 	if len(body) > 64<<10 {
 		body = body[:64<<10]
 	}
 	low := strings.ToLower(string(body))
-	for _, m := range hardMarks {
+	for _, m := range marks {
 		if strings.Contains(low, m) {
 			return true
 		}

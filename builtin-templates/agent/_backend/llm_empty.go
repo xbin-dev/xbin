@@ -53,7 +53,7 @@ func emptyStopWords(err error, tries, attempts int) string {
 	if detail == "" {
 		detail = err.Error()
 	}
-	return fmt.Sprintf("The model answered nothing: %s — %d attempts in %d tries, further apart each time. "+
-		"Nothing is lost — write again and the conversation goes on from here. If it keeps happening, an admin can test the provider on /xbin/llm.",
+	return fmt.Sprintf("The model answered nothing: %s. %d attempts in %d tries, further apart each time. "+
+		keptGoOn+" If it keeps happening, an admin can test the provider on /xbin/llm.",
 		detail, attempts, tries)
 }

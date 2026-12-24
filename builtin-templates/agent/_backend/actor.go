@@ -115,6 +115,7 @@ type turnState struct {
 	overflowRetried bool
 	msgKey          string   // the answer in flight's key: its draft's, then its row's meta (draft.go)
 	leak            turnLeak // a tool call the model wrote as text (leaked_call.go)
+	more            string   // the refusal its turn stopped on, as it came (llm_refused.go)
 }
 
 // --- the pass ------------------------------------------------------------------
@@ -755,6 +756,7 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 			if cfg.Analysis != nil { // an analysis is no chat to write again in (ws_analyses.go, D365)
 				words = analysisStopWords(err, words)
 			}
+			ts.more = refusalDetails(err, words)
 			e.failTurn(ctx, ts, words)
 			return LLMReply{}, false
 		}
@@ -909,7 +911,11 @@ func (e *Engine) endTurnTx(t *DB, ts *turnState, why, result string) error {
 	}
 	switch why {
 	case endError:
-		e.emitStep(t, ts.root, t.journal(run.ID, "error", map[string]string{"error": result}))
+		d := map[string]string{"error": result}
+		if ts.more != "" {
+			d["more"] = ts.more
+		}
+		e.emitStep(t, ts.root, t.journal(run.ID, "error", d))
 	case endCap:
 		e.emitStep(t, ts.root, t.journal(run.ID, "note", map[string]string{"text": result}))
 	case endFinished:

@@ -352,7 +352,9 @@ func (responsesCodec) parseStream(r io.Reader, emit func(LLMEvent)) (LLMReply, e
 			if msg == "" {
 				msg = string(data)
 			}
-			return &streamError{msg: "llm upstream error: " + msg}
+			var said struct{ Code string }
+			_ = json.Unmarshal(data, &said)
+			return &streamError{msg: "llm upstream error: " + msg, code: said.Code, raw: string(data)}
 		}
 		return nil
 	})

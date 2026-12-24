@@ -225,7 +225,7 @@ export function thoughtView(b, ctx) {
  * is its heading when more follow. A block may say more: `icon` (a glyph
  * before it; '' a bullet in the glyph's place), `tone` ('bad': something went wrong), `md` (its text is
  * markdown), `fold` (folded to its heading — `title`, else its first line —
- * until the reader opens it), `action` ({label, title}: the line is a button
+ * until the reader opens it; with `md` what is under it is markdown), `action` ({label, title}: the line is a button
  * that tells the host, ChatCtx.act).
  *
  * A host that lets its reader hide its lines (ChatCtx.noticeDismiss: the
@@ -248,14 +248,14 @@ export function noticeView(b, ctx = {}) {
   if (b.action && ctx.act) {
     return html`<div class=${cls}>${glyph}<button class="bxc-more" title=${b.action.title || nothing} @click=${() => ctx.act(b)}>${b.action.label || text}</button></div>`;
   }
-  if (b.md) return html`<div class="${cls} bxc-nmd">${x}${glyph}<div class="bxc-md" ${mdLive(text, b)}></div></div>`;
+  if (b.md && !b.fold) return html`<div class="${cls} bxc-nmd">${x}${glyph}<div class="bxc-md" ${mdLive(text, b)}></div></div>`;
   const nl = text.indexOf('\n');
   if (b.fold) {
     const open = ctx.isOpen ? ctx.isOpen(b, 'body', false) : false;
     const toggle = (e) => { if (ctx.setOpen && e.target.open !== open) ctx.setOpen(b, 'body', e.target.open, false); };
     return html`<details class="${cls} bxc-nfold" ?open=${open} @toggle=${toggle}>
       <summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon>${glyph}${b.title || (nl < 0 ? text : text.slice(0, nl))}${x}</summary>
-      ${open && nl >= 0 ? html`<div class="bxc-nbody">${text.slice(nl + 1)}</div>` : nothing}</details>`;
+      ${open && nl >= 0 ? b.md ? html`<div class="bxc-nbody bxc-md" ${mdLive(text.slice(nl + 1), b)}></div>` : html`<div class="bxc-nbody">${text.slice(nl + 1)}</div>` : nothing}</details>`;
   }
   return nl < 0 ? html`<div class=${cls}>${x}${glyph}<span>${text}</span></div>` : html`<div class=${cls}>${x}${glyph}<span><b>${text.slice(0, nl)}</b>${text.slice(nl + 1)}</span></div>`;
 }

@@ -11,9 +11,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/http"
 	"strings"
 	"time"
+
+	"github.com/xbin-dev/xbin/sdk/llm"
 )
 
 // llmFailed is the error of an LLM's Chat when the provider — or xbin's
@@ -34,6 +35,8 @@ type llmFailed struct {
 	// Attempts: how many times the call was made before it failed for good
 	// (its quick retries counted; 0: not said).
 	Attempts int
+	// Back: when the refusal's headers said to come back (0: they didn't).
+	Back time.Duration
 }
 
 // callAttempts is how many times a failed call was made (1 when not said).
@@ -52,18 +55,18 @@ func callAttempts(err error) int {
 func heldNote(err error, wait time.Duration, try int) string {
 	var f *llmFailed
 	if errors.As(err, &f) && f.Held > 0 && strings.Contains(err.Error(), "xbin_llm_busy") {
-		return fmt.Sprintf("Too many model calls were in flight for the same person: xbin's connector already held this one for %s waiting for one of them to end (%s). Trying again in %s — try %d of %d.",
-			f.Held.Round(time.Second), flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
+		return fmt.Sprintf("Too many model calls were in flight for the same person: xbin's connector already held this one for %s waiting for one of them to end (%s). Trying again in %s: try %d of %d.",
+			f.Held.Round(time.Second), refusalOf(err).said(), wait, try+2, len(turnRetryWaits)+1)
 	}
 	if errors.As(err, &f) && f.Held > 0 {
 		asked := ""
 		if f.HeldTries > 0 {
 			asked = fmt.Sprintf(" and asked the provider %d times", f.HeldTries)
 		}
-		return fmt.Sprintf("The model's provider is rate-limiting this workspace: xbin's connector already held the call for %s%s before giving up (%s). Trying again in %s — try %d of %d.",
-			f.Held.Round(time.Second), asked, flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
+		return fmt.Sprintf("The model's provider is rate-limiting this workspace: xbin's connector already held the call for %s%s before giving up (%s). Trying again in %s: try %d of %d.",
+			f.Held.Round(time.Second), asked, refusalOf(err).said(), wait, try+2, len(turnRetryWaits)+1)
 	}
-	return fmt.Sprintf("The model's provider failed (%s): trying again in %s — try %d of %d.", flatClip(err.Error(), 160), wait, try+2, len(turnRetryWaits)+1)
+	return fmt.Sprintf("The model's provider failed (%s). Trying again in %s: try %d of %d.", refusalOf(err).said(), wait, try+2, len(turnRetryWaits)+1)
 }
 
 func (f *llmFailed) Error() string { return f.err.Error() }
@@ -72,9 +75,10 @@ func (f *llmFailed) Unwrap() error { return f.err }
 // llmTransient reports whether a failure with this status and body may be
 // gone a moment later: no status at all, or a 429/5xx — except the
 // refusals of xbin's connector that only a person lifts (a quota used up,
-// a connector that is off, unset or without its key).
+// a connector that is off, unset or without its key), and a provider's
+// that says its account's allowance is used up (some say it with a 429).
 func llmTransient(status int, body string) bool {
-	if status != 0 && !retryableLLM(status) {
+	if status != 0 && (!retryableLLM(status) || llm.UsedUp(status, []byte(body))) {
 		return false
 	}
 	for _, code := range []string{"xbin_llm_quota", "xbin_llm_disabled", "xbin_llm_not_configured", "xbin_llm_upstream_key"} {
@@ -105,35 +109,6 @@ func turnRetry(err error, try int, failing time.Duration) (time.Duration, bool) 
 		return 0, false
 	}
 	return turnRetryWaits[try], true
-}
-
-// llmStopWords is what a turn that stops on err says: the failure, then —
-// for a provider's — whether trying again helps, that nothing is lost, and
-// who can fix it. tries is how many times the turn made the call, attempts
-// how many times it went out in all (each call's own retries counted).
-func llmStopWords(err error, tries, attempts int) string {
-	var f *llmFailed
-	if !errors.As(err, &f) {
-		return err.Error()
-	}
-	if errors.Is(err, errLLMEmpty) {
-		return emptyStopWords(err, tries, attempts) // llm_empty.go
-	}
-	base := err.Error()
-	const kept = "Nothing is lost — write again"
-	switch {
-	case f.Transient:
-		return fmt.Sprintf("%s\nThe model's provider kept failing: %d tries, further apart each time. %s and the conversation goes on from here. If it keeps happening, an admin can test the provider on /xbin/llm.", base, tries, kept)
-	case strings.Contains(base, "xbin_llm_quota"):
-		return base + "\nThat is a quota on model use, not a fault: it lifts when it resets, or an admin can raise it on /xbin/llm. " + kept + " then."
-	case strings.Contains(base, "xbin_llm_"):
-		return base + "\nxbin's model connector refused the call — its words above say why. An admin changes what it allows on /xbin/llm. " + kept + " once that is done."
-	case f.Status == http.StatusUnauthorized || f.Status == http.StatusForbidden:
-		return base + "\nThe model's provider refused xbin's key or access, so trying again won't help: an admin fixes the provider's key on /xbin/llm. " + kept + " once that is done."
-	case f.Status >= 400 && f.Status < 500:
-		return base + "\nThe provider refused the request itself, so sending it again as it is won't help. " + kept + " to try another way; if it repeats, an admin can check the model on /xbin/llm."
-	}
-	return base
 }
 
 // waitCtx waits d; false when ctx ended first.

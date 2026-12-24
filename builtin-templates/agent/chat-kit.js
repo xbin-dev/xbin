@@ -98,7 +98,8 @@ function lineOf(kb) {
   let n = lines.get(kb);
   if (n) return n;
   const d = kb.detail || {};
-  const say = (icon, text, more = {}) => ({ k: kb.k, v: kb.v, kind: 'notice', icon, text, ...more });
+  // (what the line has behind it — a refusal as it came, answers nobody was told of: folded under it)
+  const say = (icon, text, more = {}) => ({ k: kb.k, v: kb.v, kind: 'notice', icon, text: d.more ? `${text}\n${d.more}` : text, ...(d.more ? { fold: true, title: text } : {}), ...more });
   switch (kb.step) {
     case 'error': n = say('warning', d.error || d.text || '', { tone: 'bad' }); break;
     case 'compaction': n = say('compact', compactionWords(d)); break;
@@ -109,7 +110,7 @@ function lineOf(kb) {
     case 'ask': n = say('question', `asked: ${d.question || ''}`); break;
     case 'render': n = say('photo', '', { action: { label: `rendered ${d.path || ''} v${d.version || ''}`, title: 'show it in the preview pane' } }); break;
     case 'live': n = say('signal', '', { action: { label: `showing ${d.name || d.sandbox || 'the sandbox'}:${d.port || ''}${d.path || '/'} live`, title: 'show it live in the preview pane' } }); break;
-    default: n = say('', d.text || '');
+    default: n = d.more ? say('agent', d.text || '', { md: true }) : say('', d.text || '');
   }
   Object.defineProperty(n, '$step', { value: kb });
   lines.set(kb, n);
