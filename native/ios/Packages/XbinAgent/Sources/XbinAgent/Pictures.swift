@@ -11,6 +11,11 @@ import Foundation
 // ``ToolImage`` — its facts and a reference. The file goes with the last
 // reference to it.
 //
+// An xbind since D416 doesn't send the bytes at all when asked not to
+// (`images=ref`, which this client always asks): the item is the picture's
+// facts and its name in the log, and what is drawn of it is fetched when it
+// is drawn (PictureLoader.swift). An older one's events are lifted as before.
+//
 // What a picture IS is what its bytes say (``PictureHead``): PNG, JPEG, GIF
 // or WebP, never what was declared; anything else — an SVG first of all — is
 // not a picture here and is only counted.
@@ -101,15 +106,52 @@ public struct PictureHead: Sendable, Hashable {
     }
 }
 
-/// One picture, as an event carried it or a file was read: its facts, read
-/// from its bytes, and where the bytes are.
+/// Where xbind has a picture an event names (D416): the log it is in and
+/// its place there. The client that read the event says whose log it is.
+public struct PictureRef: Sendable, Hashable {
+    /// The session (`/term/sessions/<id>`); "" while no client named it.
+    public var session: String
+    /// It was read from a past session's log (`/agent/history/<id>`).
+    public var past: Bool
+    /// `<seq>.<i>`: the event, and the picture's place among its images.
+    public var ref: String
+
+    public init(session: String, past: Bool = false, ref: String) {
+        self.session = session
+        self.past = past
+        self.ref = ref
+    }
+}
+
+/// One picture, as an event told of it or a file was read: its facts, and
+/// its bytes or where to ask for them.
 public struct ToolImage: Sendable, Hashable {
     public var mime: String
     /// Its size in bytes, and as it is shown in pixels (0: not known).
     public var bytes: Int
     public var width: Int
     public var height: Int
-    public let source: PictureBytes
+    public private(set) var source: Source
+
+    public enum Source: Sendable, Hashable {
+        /// The bytes are here: an older xbind's event carried them, or a file was read.
+        case here(PictureBytes)
+        /// xbind has them.
+        case there(PictureRef)
+    }
+
+    /// Its bytes, when they are here (nil: to be asked for, ``PictureLoader``).
+    public var held: PictureBytes? { if case .here(let b) = source { return b }; return nil }
+    /// Where to ask for them (nil: they are here).
+    public var ref: PictureRef? { if case .there(let r) = source { return r }; return nil }
+
+    /// Names the picture: a view's and a cache's key.
+    public var name: String {
+        switch source {
+        case .here(let b): return b.name
+        case .there(let r): return (r.past ? "past/" : "") + r.session + "/" + r.ref
+        }
+    }
 
     /// nil: the bytes are none of the types drawn.
     public init?(data: Data, store: PictureStore = .shared) {
@@ -118,13 +160,34 @@ public struct ToolImage: Sendable, Hashable {
         bytes = data.count
         width = head.width
         height = head.height
-        source = store.keep(data)
+        source = .here(store.keep(data))
     }
 
     /// An event's base64.
     init?(base64: String, store: PictureStore = .shared) {
         guard base64.utf8.count >= 16, let data = Data(base64Encoded: base64) else { return nil }
         self.init(data: data, store: store)
+    }
+
+    /// An event's picture by reference: `{type: "image", mimeType, ref,
+    /// bytes, w, h}`. nil: none of the types drawn (`other`), or no reference.
+    init?(reference j: JSONValue) {
+        guard let r = j["ref"]?.string, !r.isEmpty, j["other"]?.bool != true else { return nil }
+        mime = j["mimeType"]?.string ?? ""
+        bytes = max(0, j["bytes"]?.int ?? 0)
+        (width, height) = (max(0, j["w"]?.int ?? 0), max(0, j["h"]?.int ?? 0))
+        if width == 0 || height == 0 { (width, height) = (0, 0) }
+        source = .there(PictureRef(session: "", ref: r))
+    }
+
+    /// The same, in the log it was read from.
+    func named(session: String, past: Bool) -> ToolImage {
+        guard case .there(var r) = source, r.session.isEmpty else { return self }
+        r.session = session
+        r.past = past
+        var i = self
+        i.source = .there(r)
+        return i
     }
 
     /// "1600 × 900" ("" not known).
@@ -340,6 +403,18 @@ extension AgentEvent {
         d["content"] = .array(content)
         if let raw = d["rawOutput"] { d["rawOutput"] = Self.replacing(raw, taken) }
         return AgentEvent(self, data: .object(d), pictures: found)
+    }
+
+    /// The event with its pictures by reference said to be in this session's
+    /// log (or a past session's): only the client that read it knows.
+    func named(session: String, past: Bool = false) -> AgentEvent {
+        guard type == AgentEventType.toolUpdate.rawValue || type == AgentEventType.toolCall.rawValue,
+              let list = data["content"]?.array else { return self }
+        var found: [Int: ToolContent] = [:]
+        for (i, it) in list.enumerated() {
+            if case .picture(let p) = ToolContent(json: it) { found[i] = .picture(p.named(session: session, past: past)) }
+        }
+        return found.isEmpty ? self : AgentEvent(self, data: data, pictures: found)
     }
 
     private static func replacing(_ v: JSONValue, _ taken: Set<String>, depth: Int = 0) -> JSONValue {

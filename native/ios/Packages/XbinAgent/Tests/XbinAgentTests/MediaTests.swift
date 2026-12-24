@@ -122,9 +122,9 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         #expect(json.utf8.count < 700, "the event holds no picture: \(json.utf8.count) bytes")
         #expect(json.contains("kept") && json.components(separatedBy: AgentEvent.takenOut).count == 3, "the copy in rawOutput too, and nothing else of it")
         guard case .toolUpdate(let u) = held!.payload, case .picture(let img)? = u.content?.first else { Issue.record("no picture"); return }
-        #expect(img.source.data() == d && img.sizeText == "1600 × 900")
+        #expect(img.held?.data() == d && img.sizeText == "1600 × 900")
         #expect(held!.lifted(into: store) == held!)
-        let file = try #require(img.source.file)
+        let file = try #require(img.held?.file)
         #expect(FileManager.default.fileExists(atPath: file.path))
         _ = consume u
         held = nil
@@ -135,22 +135,22 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         let store = PictureStore(), d = picture(100_000)
         var a: ToolImage? = ToolImage(data: d, store: store), b: ToolImage? = ToolImage(data: d, store: store)
         #expect(a == b && store.held == (100_000, 1), "the same picture is kept once")
-        let file = try #require(a?.source.file)
+        let file = try #require(a?.held?.file)
         a = nil
         #expect(b != nil && FileManager.default.fileExists(atPath: file.path))
         b = nil
         #expect(store.held == (0, 0) && !FileManager.default.fileExists(atPath: file.path))
-        #expect(ToolImage(data: picture(1000), store: store)?.source.file == nil, "a small one is held in memory")
+        #expect(ToolImage(data: picture(1000), store: store)?.held?.file == nil, "a small one is held in memory")
     }
 
     @Test func pastTheLimitTheOldestGo() throws {
         let store = PictureStore(limit: 1 << 20)
         let all = (0..<10).compactMap { ToolImage(data: picture(256 << 10, seed: UInt8($0)), store: store) }
         #expect(store.held == (1 << 20, 4))
-        #expect(all.map { $0.source.data() != nil } == Array(repeating: false, count: 6) + Array(repeating: true, count: 4))
+        #expect(all.map { $0.held?.data() != nil } == Array(repeating: false, count: 6) + Array(repeating: true, count: 4))
         // the same picture asked for again after it went is kept anew
         let again = ToolImage(data: picture(256 << 10, seed: 0), store: store)
-        #expect(again?.source.data() != nil && again == all[0])
+        #expect(again?.held?.data() != nil && again == all[0])
     }
 
     @Test func manyThreadsKeepAndDrop() async {
@@ -169,7 +169,7 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         #expect(w!.items == AgentWindow(events: evs).items)
         #expect(w!.events.allSatisfy { $0.json.compactString.utf8.count < 700 })
         #expect(w!.apply(late: evs) == w!.items, "the same events again change nothing")
-        let files = Media.items(w!.items).compactMap { $0.image?.source.file }
+        let files = Media.items(w!.items).compactMap { $0.image?.held?.file }
         #expect(files.count == 6 && files.allSatisfy { FileManager.default.fileExists(atPath: $0.path) })
         w = nil
         // (the store is the process's: a test beside this one may be in it, and then clears these up as it leaves. Asking it waits for that)

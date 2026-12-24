@@ -216,7 +216,8 @@ public enum Media {
 /// The items a screen has seen, by id: one the person may be looking at
 /// stays when the page of the log it came from is unloaded. Of those not in
 /// the transcript, which the shelf alone holds, the oldest go past `max`
-/// bytes of pictures; what the transcript holds isn't counted.
+/// bytes of pictures; what the transcript holds isn't counted, nor one that
+/// is a reference (xbind has its bytes).
 public struct MediaShelf: Sendable {
     private struct Held: Sendable {
         var it: MediaItem
@@ -269,7 +270,7 @@ public struct MediaShelf: Sendable {
         return (items.count, items.count - sub, sub)
     }
 
-    private static func weight(_ it: MediaItem) -> Int { it.image?.bytes ?? 0 }
+    private static func weight(_ it: MediaItem) -> Int { it.image?.held?.count ?? 0 }
 
     /// Oldest first: by time; two at one moment, or without one, by their
     /// place in the conversation, else as they came.

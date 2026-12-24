@@ -60,7 +60,7 @@ import Testing
             "DELETE /api/xbin/term/sessions/s%201",
             "GET /api/xbin/term/sessions/s%201/log",
             "GET /api/xbin/agent/history?cwd=apps/x",
-            "GET /api/xbin/agent/history/h1/events",
+            "GET /api/xbin/agent/history/h1/events?images=ref",
             "DELETE /api/xbin/agent/history/h1",
         ])
         let bodies = t.requests.map { $0.json?.compactString ?? "-" }

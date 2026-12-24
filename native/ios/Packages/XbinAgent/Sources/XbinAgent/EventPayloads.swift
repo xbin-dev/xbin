@@ -158,10 +158,11 @@ public enum ToolContent: Sendable, Hashable {
     case diff(path: String, oldText: String?, newText: String)
     /// `{type:"terminal", terminalId}` — the output rides the call's `output`.
     case terminal(id: String)
-    /// `{type:"content", content:{type:"image", data, mimeType}}`.
+    /// `{type:"content", content:{type:"image", data, mimeType}}`, an older xbind's
     /// (as it is on the wire; a folded call has `picture` in its place).
     case image(mimeType: String, base64: String)
-    /// A picture the call showed the agent, its bytes kept aside (D398, Pictures.swift).
+    /// A picture the call showed the agent: `{type:"image", mimeType, ref, bytes, w, h}`
+    /// (D416), or one whose bytes were kept aside (D398, Pictures.swift).
     case picture(ToolImage)
     /// An image item whose bytes are none of the types drawn (an SVG, a TIFF, a broken one).
     case otherPicture(mimeType: String)
@@ -182,6 +183,8 @@ public enum ToolContent: Sendable, Hashable {
                     self = .text(t)
                 } else if inner["type"]?.string == "image", let data = inner["data"]?.string {
                     self = .image(mimeType: inner["mimeType"]?.string ?? "", base64: data)
+                } else if inner["type"]?.string == "image", inner["ref"] != nil || inner["other"]?.bool == true {
+                    self = ToolImage(reference: inner).map(ToolContent.picture) ?? .otherPicture(mimeType: inner["mimeType"]?.string ?? "")
                 } else {
                     self = .other(it)
                 }

@@ -236,41 +236,78 @@ public struct AgentClient: Sendable {
     }
 
     // MARK: events
+    //
+    // Every read says `images=ref` (D416): a picture comes as its facts and a
+    // reference (``ToolImage``), never as its bytes. An xbind before that
+    // ignores it, and `bytes=`: its events carry them, and are read as before.
 
     /// `GET …/events?since=` → a page.
     public func events(_ id: String, since: UInt64 = 0) async throws -> EventsPage {
-        let v = try await get(sessionPath(id) + "/events", query: [("since", String(since))])
-        guard let p = EventsPage(json: v) else { throw AgentAPIError(status: 200, message: "unreadable events") }
-        return p
+        try await eventsPage(id, [("since", String(since))])
     }
 
     /// `GET …/events?limit=` (the tail page) or `?before=&limit=` (the page
-    /// before a seq; pass the previous page's `nextBefore`) — D130. An xbind
-    /// that does not page answers the whole replay (`EventsPage.isPage` false).
-    public func page(_ id: String, before: UInt64 = 0, limit: Int = AgentWindow.pageLimit) async throws -> EventsPage {
+    /// before a seq; pass the previous page's `nextBefore`) — D130. `bytes`:
+    /// the page ends where its events weigh that much, if that is first (0:
+    /// the limit alone). An xbind that does not page answers the whole
+    /// replay (`EventsPage.isPage` false).
+    public func page(_ id: String, before: UInt64 = 0, limit: Int = AgentWindow.pageLimit, bytes: Int = 0) async throws -> EventsPage {
+        try await eventsPage(id, Self.pageQuery(before: before, limit: limit, bytes: bytes))
+    }
+
+    private func eventsPage(_ id: String, _ query: [(String, String)]) async throws -> EventsPage {
+        let v = try await get(sessionPath(id) + "/events", query: query + [Self.byRef])
+        guard let p = EventsPage(json: v, session: id) else { throw AgentAPIError(status: 200, message: "unreadable events") }
+        return p
+    }
+
+    static let byRef = ("images", "ref")
+
+    static func pageQuery(before: UInt64, limit: Int, bytes: Int) -> [(String, String)] {
         var q: [(String, String)] = []
         if before > 0 { q.append(("before", String(before))) }
         q.append(("limit", String(limit)))
-        let v = try await get(sessionPath(id) + "/events", query: q)
-        guard let p = EventsPage(json: v) else { throw AgentAPIError(status: 200, message: "unreadable events") }
-        return p
+        if bytes > 0 { q.append(("bytes", String(bytes))) }
+        return q
+    }
+
+    /// An event of the follow stream, and what it weighed on the way.
+    struct Followed: Sendable {
+        var event: AgentEvent
+        var bytes: Int
     }
 
     /// `GET …/events?since=&follow=1` — the log from the cursor as it grows,
     /// until the session ends (the stream finishes) or the caller stops
     /// iterating. A `gap` event comes first when the cursor predates the ring.
     public func follow(_ id: String, since: UInt64 = 0) async throws -> AsyncThrowingStream<AgentEvent, any Error> {
+        let lines = try await followed(id, since: since)
+        return AsyncThrowingStream { cont in
+            let task = Task {
+                do {
+                    for try await l in lines { cont.yield(l.event) }
+                    cont.finish()
+                } catch {
+                    cont.finish(throwing: error)
+                }
+            }
+            cont.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    func followed(_ id: String, since: UInt64) async throws -> AsyncThrowingStream<Followed, any Error> {
         let req = HTTPRequest(method: "GET", path: prefix + sessionPath(id) + "/events",
-                              query: [("since", String(since)), ("follow", "1")], headers: ["Accept": "application/x-ndjson"])
+                              query: [("since", String(since)), ("follow", "1"), Self.byRef], headers: ["Accept": "application/x-ndjson"])
         let chunks = try await transport.stream(req)
         return AsyncThrowingStream { cont in
             let task = Task {
                 var lines = NDJSONLines()
+                func say(_ list: [NDJSONLines.Line]) {
+                    for l in list { if let e = AgentEvent(json: l.value) { cont.yield(Followed(event: e.named(session: id), bytes: l.bytes)) } }
+                }
                 do {
-                    for try await chunk in chunks {
-                        for v in lines.feed(chunk) { if let e = AgentEvent(json: v) { cont.yield(e) } }
-                    }
-                    for v in lines.finish() { if let e = AgentEvent(json: v) { cont.yield(e) } }
+                    for try await chunk in chunks { say(lines.take(chunk)) }
+                    say(lines.last())
                     cont.finish()
                 } catch {
                     cont.finish(throwing: error)
@@ -294,22 +331,21 @@ public struct AgentClient: Sendable {
         try await get("/agent/history", query: cwd.map { [("cwd", $0)] } ?? []).list(HistoryEntry.self) ?? []
     }
 
-    /// `GET /agent/history/<id>/events` — a past session's transcript.
+    /// `GET /agent/history/<id>/events` — a past session's transcript, all of it.
     public func historyTranscript(_ id: String) async throws -> HistoryTranscript {
-        let v = try await get("/agent/history/" + seg(id) + "/events")
-        guard let t = HistoryTranscript(json: v) else { throw AgentAPIError(status: 200, message: "unreadable history") }
-        return t
+        try await transcript(id, [])
     }
 
     /// `GET /agent/history/<id>/events?limit=|before=&limit=` — a page of a
     /// past session's transcript (its `page`; an xbind that does not page
     /// answers all of it).
-    public func historyPage(_ id: String, before: UInt64 = 0, limit: Int = AgentWindow.pageLimit) async throws -> HistoryTranscript {
-        var q: [(String, String)] = []
-        if before > 0 { q.append(("before", String(before))) }
-        q.append(("limit", String(limit)))
-        let v = try await get("/agent/history/" + seg(id) + "/events", query: q)
-        guard let t = HistoryTranscript(json: v) else { throw AgentAPIError(status: 200, message: "unreadable history") }
+    public func historyPage(_ id: String, before: UInt64 = 0, limit: Int = AgentWindow.pageLimit, bytes: Int = 0) async throws -> HistoryTranscript {
+        try await transcript(id, Self.pageQuery(before: before, limit: limit, bytes: bytes))
+    }
+
+    private func transcript(_ id: String, _ query: [(String, String)]) async throws -> HistoryTranscript {
+        let v = try await get("/agent/history/" + seg(id) + "/events", query: query + [Self.byRef])
+        guard let t = HistoryTranscript(json: v, session: id) else { throw AgentAPIError(status: 200, message: "unreadable history") }
         return t
     }
 
@@ -522,9 +558,17 @@ public struct NDJSONLines: Sendable {
 
     public init() {}
 
-    public mutating func feed(_ chunk: Data) -> [JSONValue] {
+    /// A line: its value and its length.
+    struct Line {
+        var value: JSONValue
+        var bytes: Int
+    }
+
+    public mutating func feed(_ chunk: Data) -> [JSONValue] { take(chunk).map(\.value) }
+
+    mutating func take(_ chunk: Data) -> [Line] {
         buf.append(chunk)
-        var out: [JSONValue] = []
+        var out: [Line] = []
         while let nl = buf.firstIndex(of: 0x0A) {
             let line = buf[buf.startIndex..<nl]
             buf = Data(buf[buf.index(after: nl)...])
@@ -534,17 +578,19 @@ public struct NDJSONLines: Sendable {
     }
 
     /// The last line when the stream ended without a newline.
-    public mutating func finish() -> [JSONValue] {
-        var out: [JSONValue] = []
+    public mutating func finish() -> [JSONValue] { last().map(\.value) }
+
+    mutating func last() -> [Line] {
+        var out: [Line] = []
         if !buf.isEmpty { parse(buf, into: &out) }
         buf = Data()
         return out
     }
 
-    private mutating func parse(_ line: Data, into out: inout [JSONValue]) {
+    private mutating func parse(_ line: Data, into out: inout [Line]) {
         let trimmed = line.filter { $0 != 0x0D }
         guard trimmed.contains(where: { $0 != 0x20 && $0 != 0x09 }) else { return }
-        if let v = try? JSONValue.parse(Data(trimmed)) { out.append(v) } else { skipped += 1 }
+        if let v = try? JSONValue.parse(Data(trimmed)) { out.append(Line(value: v, bytes: line.count)) } else { skipped += 1 }
     }
 }
 
