@@ -77,7 +77,7 @@ var wsKidMay = map[string]int{
 	"workspace_map": kidLooks, "tile_status": kidLooks, "tile_logs": kidLooks, "tile_api_doc": kidLooks,
 	"docs_search": kidLooks, "docs_read": kidLooks,
 	"updates": kidLooks, "sessions": kidLooks, "screens": kidLooks,
-	"tile_call":     kidLooks, // GET and HEAD (wsKidCallRefused)
+	"tile_call":     kidLooks, // GET and HEAD (wsKidMethod)
 	"notebook_read": kidLooks,
 	// what the conversation has at hand and a fork was told of
 	"notebook_search": kidFork, "file_read": kidFork,
