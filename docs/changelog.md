@@ -30,6 +30,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   for each agent, who is at work and on what, what failed, what it cost, Stop.
   **Settings → You → Coding agents: Let xbin Agent run workflows**, on by
   default; `workflows: "on" | "off"` in the agent preferences.
+- app: a workflow is a card in the Agent tab too, a table on an iPad; an agent
+  that waits for you leads to its request. Sub-agents' cards say their steps and
+  tokens, whether they are a fork, and when one waits for you; one is open while
+  it works, three or more started together are a line each.
 - workspace agent: its sub-agents, forks and workflows **look and never act**.
   They read what it can read; what should be done they say in their answer, and
   the conversation asks you as before. What they answer, research included,

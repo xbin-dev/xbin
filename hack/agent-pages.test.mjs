@@ -254,3 +254,19 @@ test('a slow older page is said while it loads; the oldest page says why it is t
   assert.equal(tx.truncated, false);
   assert.equal(tx.truncatedBy, '');
 });
+
+const viewOf = (tx) => { for (const b of tx.blocks()) if (b.workflow || b.rec?.workflow) return b.workflow || b.rec.workflow; return {}; };
+test('a running workflow: only the newest view is kept, and a refold draws it', async () => {
+  const at = (seq, data, type = 'tool.update') => ({ seq, ts: seq, type, data });
+  const view = (n) => ({ id: 2, name: 'review', state: n < 4 ? 'running' : 'done', phases: [], log: [], agents: n });
+  const start = [at(1, { id: 't1', title: 'workflow', status: 'in_progress' }, 'tool.call')];
+  const tx = new Transcript(async () => ({ events: start, next: 1 }));
+  await tx.openTail();
+  for (let n = 1; n <= 4; n++) tx.apply([at(1 + n, { id: 't1', status: n < 4 ? 'in_progress' : 'completed', workflow: view(n) })]);
+  const kept = tx.segs.flatMap((s) => s.events).filter((e) => e.data.workflow);
+  assert.deepEqual(kept.map((e) => e.data.workflow.agents), [4]);
+  assert.deepEqual(tx.segs.flatMap((s) => s.events).filter((e) => e.type === 'tool.update').map((e) => e.data.status), ['in_progress', 'in_progress', 'in_progress', 'completed'], 'what else an event said stays');
+  assert.equal(viewOf(tx).agents, 4);
+  tx._refold(tx.segs[tx.segs.length - 1]);
+  assert.equal(viewOf(tx).agents, 4, 'folded again');
+});
