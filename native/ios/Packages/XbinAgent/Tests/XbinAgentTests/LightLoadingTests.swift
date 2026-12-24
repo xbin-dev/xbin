@@ -41,6 +41,10 @@ import Testing
         #expect(item(#"{"type":"image","mimeType":"image/png","ref":""}"#) == .otherPicture(mimeType: "image/png"))
         guard case .picture(let p) = item(#"{"type":"image","mimeType":"image/gif","ref":"4.1","bytes":-3,"w":-5,"h":20}"#) else { Issue.record("no picture"); return }
         #expect(p.bytes == 0 && p.width == 0 && p.height == 0 && p.facts == ["GIF"])
+        // one that stands in the list by itself
+        let bare = ToolContent(json: j(#"{"type":"image","mimeType":"image/png","ref":"4.0","bytes":9,"w":5,"h":20}"#))
+        guard case .picture(let q) = bare else { Issue.record("no picture"); return }
+        #expect(q.ref?.ref == "4.0" && ToolContent(json: j(#"{"type":"image","mimeType":"","other":true}"#)) == .otherPicture(mimeType: ""))
         // text left where base64 was is text
         #expect(ToolCallUpdate(json: j(#"{"id":"a","rawOutput":"(40960 bytes not sent)"}"#))?.rawOutput == "(40960 bytes not sent)")
     }
@@ -64,6 +68,34 @@ import Testing
         // the rows that were there are the same rows: their ids and what they hold
         let more = await feed.window
         #expect(Array(more.items.suffix(w.items.count)) == w.items)
+    }
+
+    /// A page by weight can hold a status alone, the card before it heavier
+    /// than a page: the page with that card is asked for at once, and what
+    /// is published meanwhile says there is more above.
+    @Test func aPageWithNothingToReadBringsTheOneBefore() async throws {
+        let heavy = longLog(turns: 6) + [ev(68, "tool.call", ["id": "big", "title": "cat log", "kind": "execute", "status": "completed", "output": .string(String(repeating: "x", count: 200_000))]),
+                                         ev(69, "status", ["status": "idle"])]
+        let t = FakeTransport { r in
+            let before = r.q("before").flatMap(UInt64.init) ?? 0
+            var p = Pager(events: heavy).page(before: before, limit: before == 0 ? 1 : 20).object!
+            if before == 0 { // cut after the heavy card
+                p["events"] = .array([heavy.last!.json])
+                p["nextBefore"] = 69
+                p["hasOlder"] = true
+            }
+            return ok(.object(p))
+        }
+        let feed = AgentSessionFeed(client: AgentClient(transport: t), sessionID: "s")
+        let seen = Task { () -> [Bool] in
+            var out: [Bool] = []
+            for await w in await feed.updates() where w.isOpen { out.append(w.items.isEmpty && !w.hasOlder); if !w.items.isEmpty { return out } }
+            return out
+        }
+        await feed.openTail()
+        #expect(t.requests.map { $0.q("before") ?? "" } == ["", "69"])
+        #expect(await feed.window.items.count > 1)
+        #expect(await seen.value.allSatisfy { !$0 }, "never empty with nothing above")
     }
 
     /// An older xbind ignores all of it: its pictures are read as ever.
@@ -214,7 +246,7 @@ import Testing
         #expect(PictureLoader.width(points: 46, scale: 3) == 128, "a row's thumbnail")
         #expect(PictureLoader.width(points: 165, scale: 3) == 256 && PictureLoader.width(points: 180, scale: 2) == 512, "a gallery's cell")
         #expect(PictureLoader.width(points: 340, scale: 3) == 512, "an opened card on a phone")
-        #expect(PictureLoader.width(points: 20, scale: 1) == 64 && PictureLoader.width(points: 5000, scale: 3) == 2048)
+        #expect(PictureLoader.width(points: 20, scale: 1) == 64 && PictureLoader.width(points: 900, scale: 2) == 512, "never more: the large view reads the picture itself")
     }
 
     /// Forty boxes at once: three on their way at a time, each picture once,

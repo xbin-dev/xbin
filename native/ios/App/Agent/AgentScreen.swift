@@ -672,6 +672,9 @@ struct AgentTranscriptList: View {
                 .accessibilityLabel("rows \(rows.rows.count) segments \(w.segmentCount) following \(w.following) detached \(w.detached) fresh \(rows.fresh) older \(rows.hasOlder) newer \(rows.hasNewer) last \(w.lastSeq) opened \(model.opening.ms)")
         }
         #endif
+        #if DEBUG
+        .overlay(alignment: .topTrailing) { if PictureProbeView.on { PictureProbeView(media: model.media) } }
+        #endif
         #if DEBUG && canImport(Darwin)
         .overlay(alignment: .topTrailing) { if MemoryProbe.on { MemoryProbeView() } } // (test03 of the media tests)
         #endif

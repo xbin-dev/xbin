@@ -31,16 +31,17 @@ public enum PictureProblem: Error, Sendable, Hashable {
 
 @MainActor
 public final class PictureLoader {
-    /// The widths xbind makes copies at.
-    public nonisolated static let widths = [64, 128, 256, 512, 1024, 2048]
+    /// The widths of the copies a box is drawn from. xbind makes wider ones,
+    /// but a screenshot of 1024 is 110 KB, of 512 35 and of 256 10: what needs
+    /// more than 512 is the large view, and that reads the picture itself.
+    public nonisolated static let widths = [64, 128, 256, 512]
 
     /// The copy a box `points` wide is drawn from on a display of `scale`:
     /// the first that has at least three quarters of the pixels it could
-    /// use, counted at two to a point — a 340-point card takes 512, not the
-    /// four times heavier 1024.
+    /// use, counted at two to a point — a gallery's cell on a phone takes 256.
     public nonisolated static func width(points: Double, scale: Double) -> Int {
         let want = max(1, points) * min(2, max(1, scale)) * 0.75
-        return widths.first { Double($0) >= want } ?? 2048
+        return widths.first { Double($0) >= want } ?? widths.last!
     }
 
     /// What a picture is drawn from in a box of so many points: the copy to
@@ -86,6 +87,8 @@ public final class PictureLoader {
     private var held = 0
     /// What there is no use asking for again.
     private var refused: [Key: PictureProblem] = [:]
+    /// Copies and pictures that came, and what they weighed (the UI tests read it).
+    private var came = (copies: 0, wholes: 0, bytes: 0)
     /// Pictures of a session that ended meanwhile: read from its history.
     private var moved: Set<String> = []
 
@@ -114,6 +117,9 @@ public final class PictureLoader {
         return use(r, widest: true) { _ in true }
     }
 
+    /// What was fetched so far, and the boxes that wait for a copy.
+    public var counts: (copies: Int, wholes: Int, waiting: Int, bytes: Int) { (came.copies, came.wholes, jobs.count, came.bytes) }
+
     /// The picture itself is here.
     public func hasWhole(_ i: ToolImage) -> Bool {
         guard let r = i.ref else { return true }
@@ -133,6 +139,8 @@ public final class PictureLoader {
     private func put(_ key: Key, _ data: Data) -> PictureBytes {
         if let i = have.firstIndex(where: { $0.key == key }) { held -= have.remove(at: i).bytes.count }
         let b = store.keep(data)
+        if key.width == 0 { came.wholes += 1 } else { came.copies += 1 }
+        came.bytes += data.count
         have.append((key, b))
         held += b.count
         while held > keep, have.count > 1 { held -= have.removeFirst().bytes.count }

@@ -59,6 +59,9 @@ struct LargeMediaView: View {
             guard let pic else { return }
             await show(pic, beside: i.map { n in [n + 1, n - 1].filter(list.indices.contains).compactMap { media.picture(list[$0]) } } ?? [])
         }
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) { if PictureProbeView.on { PictureProbeView(media: media) } }
+        #endif
         #if DEBUG && canImport(Darwin)
         .overlay(alignment: .topLeading) { if MemoryProbe.on { MemoryProbeView() } }
         #endif

@@ -63,6 +63,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     struct Near: Equatable {
         var top = false
         var bottom = false
+        /// What is loaded doesn't fill the view: the next page is wanted at once.
+        var short = false
     }
 
     public init(follow: Bool = true, older: Bool = false, newer: Bool = false, nested: Bool = false, fresh: Int = 0,
@@ -156,22 +158,24 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onScrollGeometryChange(for: Near.self) { geo in
                 let reach = geo.containerSize.height * 1.5
                 return Near(top: geo.contentOffset.y < reach,
-                            bottom: geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height < reach)
+                            bottom: geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height < reach,
+                            short: geo.contentSize.height < geo.containerSize.height)
             } action: { _, n in
                 near = n
             }
             // asks again every half second while it stays so (the host
             // ignores a request while one runs; a short page asks for the next)
-            .task(id: Near(top: loadTop, bottom: loadBottom)) {
+            .task(id: Near(top: loadTop, bottom: loadBottom, short: near.short)) {
                 // …once it has held for a moment: while a long first page lays out against the bottom anchor, the
                 // lazy stack's estimates read the content as short and the top as near for a frame or two; a page
                 // asked for then landed above mid-layout and left the list blank at its bottom (a phone, a first
                 // page of ~470 rows with more above, 2026-12-20). A list that really is short still asks.
-                try? await Task.sleep(for: .milliseconds(400))
+                let hold = Duration.milliseconds(near.short ? 150 : 400)
+                try? await Task.sleep(for: hold)
                 while !Task.isCancelled, loadTop || loadBottom {
                     if loadTop { more?() }
                     if loadBottom { newerRows?() }
-                    try? await Task.sleep(for: .milliseconds(500))
+                    try? await Task.sleep(for: hold)
                 }
             }
             .onScrollTargetVisibilityChange(idType: ID.self, threshold: 0.01) { ids in

@@ -176,9 +176,19 @@ public actor AgentSessionFeed {
     }
 
     private func readTailOnce() async throws {
-        window.open(tail: try await page(tailPage))
+        await start(at: try await page(tailPage))
+    }
+
+    /// Starts over from a tail page. By weight it can end up with nothing
+    /// to read in it — a status, the card before it heavier than a page —
+    /// so the page before it is asked for at once.
+    private func start(at p: EventsPage) async {
+        window.open(tail: p)
         lastError = nil
         afterApply(changed: true)
+        for _ in 0..<4 where window.items.isEmpty && window.hasOlder {
+            guard await loadOlder() else { return }
+        }
     }
 
     private func page(_ size: PageSize, before: UInt64 = 0) async throws -> EventsPage {
@@ -386,12 +396,12 @@ public actor AgentSessionFeed {
     private func rejoin() async -> Bool {
         guard let p = try? await page(tailPage) else { return false }
         if p.isPage, let first = p.events.first?.seq, first > window.lastSeq + 1, window.following {
-            window.open(tail: p)
+            await start(at: p)
         } else {
             window.apply(events: p.events, since: window.lastSeq)
+            lastError = nil
+            afterApply(changed: true)
         }
-        lastError = nil
-        afterApply(changed: true)
         return true
     }
 

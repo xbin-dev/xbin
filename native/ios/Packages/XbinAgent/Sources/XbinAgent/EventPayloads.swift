@@ -178,7 +178,8 @@ public enum ToolContent: Sendable, Hashable {
         case "text":
             self = .text(it["text"]?.text ?? "")
         default:
-            if let inner = it["content"], inner.object != nil {
+            // (an image may stand in the list by itself, unwrapped: the web's imagesIn)
+            if let inner = it["type"]?.string == "image" ? it : it["content"], inner.object != nil {
                 if let t = inner["text"]?.string {
                     self = .text(t)
                 } else if inner["type"]?.string == "image", let data = inner["data"]?.string {

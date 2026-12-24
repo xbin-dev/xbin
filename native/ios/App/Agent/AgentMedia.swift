@@ -486,6 +486,9 @@ struct RecentMediaView: View {
             }
         }
         .fullScreenCover(item: $large) { o in LargeMediaView(media: media, start: o.id) }
+        #if DEBUG
+        .overlay(alignment: .bottomLeading) { if PictureProbeView.on { PictureProbeView(media: media) } }
+        #endif
         #if DEBUG && canImport(Darwin)
         .overlay(alignment: .topLeading) { if MemoryProbe.on { MemoryProbeView() } }
         #endif
