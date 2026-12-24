@@ -2194,6 +2194,35 @@ what the workspace's AGENTS.md says doesn't matter. `TestAgentReal` asks
 the same of an instance of the agent template, on both wires, and
 `TestWsRealModelKids` of the workspace agent
 (`hack/wsagent-real-run.sh … --scenarios k1,…,k8`).
+**All of these ask the provider through one gate** when several run side by
+side, or when an allowance of tokens has to hold over them:
+`hack/llmgate`, a proxy on loopback that holds the key and lets at most 8
+requests be upstream at once and about 1.5 M prompt tokens with them, the
+rigs in turns; the rest wait. So the number of rigs isn't the limit: run
+as many as 8 requests keep busy, two or three times what they would be
+without it.
+
+```
+go build -o "$TMPDIR/llmgate" ./hack/llmgate
+"$TMPDIR/llmgate" -up https://<provider>/v1 -key ~/.cache/xbin-llm/key -budget 20000000 &
+export XBIN_LLM_GATE=http://127.0.0.1:28080     # no base URL, no key file for any rig
+hack/wsagent-real-run.sh deepseek/deepseek-v4.1-flash --out … --scenarios …
+XBIN_HARNESS_REAL_MODEL=deepseek/deepseek-v4.1-flash XBIN_TILEAGENT_REAL_OUT=… …   # test/llm, as above
+curl -s $XBIN_LLM_GATE/gate                     # in flight, queued, spent; by rig
+```
+
+What was spent, cached tokens counted, is kept in `-spend`
+(`~/.cache/xbin-llm/spend.jsonl`), a line a request, over every run of the
+gate; past `-budget` each request is answered 402. A new allowance is a new
+file. A provider's 429 or 5xx holds everybody for as long as it says, then
+one request goes first. A stream that waits gets a comment every 15 s, so
+that no agent takes it for dead (90 s). The connector's own quota per person
+is the rig's still: raise it (`XBIN_TILEAGENT_REAL_QUOTA`, `--quota`) where
+a scenario costs more: `fan-audit`, an audit of eighteen modules with faults
+planted in thirteen, had not ended at 18 M (2026-12-24). Changing `-budget`
+means a restart, which cuts the requests under way; the agents ask again.
+The gate's tests (`go test ./hack/llmgate`) run on a provider and a clock of
+their own.
 `firstRun` asserts that sheet (D237, D276) and a new workspace's first
 screen (D277) on xbinds of its own, booted the journeys' way
 (`boot(name, {llm, host, vault, insecure, fakeKey, prepare, demo,

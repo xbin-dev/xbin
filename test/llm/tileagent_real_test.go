@@ -19,6 +19,7 @@ package llm
 //	XBIN_HARNESS_REAL_KEYFILE  a file holding the key, one line: xbind reads it (the
 //	                           host file's keyFile); the test opens it only to check
 //	                           that nothing it keeps holds it
+//	XBIN_LLM_GATE              instead of the base and the key file: realllm_test.go
 //	XBIN_TILEAGENT_REAL_OUT    where the transcripts (<scenario>.events.json, .log),
 //	                           rows.jsonl and table.md go
 //	XBIN_TILEAGENT_REAL_ADDR   xbind's address (default: a free port)
@@ -122,15 +123,7 @@ func TestTileAgentReal(t *testing.T) {
 	if out == "" {
 		t.Skip("no XBIN_TILEAGENT_REAL_OUT: the real-model run of the tile agents is manual")
 	}
-	base, model, keyFile := os.Getenv("XBIN_HARNESS_REAL_BASE"), os.Getenv("XBIN_HARNESS_REAL_MODEL"), os.Getenv("XBIN_HARNESS_REAL_KEYFILE")
-	if base == "" || model == "" || keyFile == "" {
-		t.Fatal("XBIN_HARNESS_REAL_BASE, XBIN_HARNESS_REAL_MODEL and XBIN_HARNESS_REAL_KEYFILE are needed")
-	}
-	keyFile, _ = filepath.Abs(keyFile)
-	kb, err := os.ReadFile(keyFile)
-	if err != nil {
-		t.Fatalf("the key file: %v", err)
-	}
+	u := realUpstream(t, "tileagent", out).needed(t)
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -173,7 +166,7 @@ func TestTileAgentReal(t *testing.T) {
 		}
 		run = all
 	}
-	r := startTARig(t, base, model, keyFile, strings.TrimSpace(string(kb)), out, run)
+	r := startTARig(t, u, out, run)
 	for _, sc := range run {
 		sc := sc
 		t.Run(sc.id, func(t *testing.T) {
@@ -214,7 +207,8 @@ func orDefault(s, d string) string {
 // startTARig boots the xbind every scenario of the run shares: a release's
 // (sealed builds, no --dev), auth on, the connector's upstreams the real
 // model ("real") and the same with a small window ("tiny").
-func startTARig(t *testing.T, base, model, keyFile, key, out string, run []taScenario) *taRig {
+func startTARig(t *testing.T, u realLLM, out string, run []taScenario) *taRig {
+	base, model, keyFile, key := u.base, u.model, u.keyFile, u.key
 	a := xbindtest.Require(t).WithSealedBuilds(t)
 	dir, err := os.MkdirTemp("", "xbindtest-tileagent-real-*")
 	if err != nil {

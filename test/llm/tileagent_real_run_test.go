@@ -406,6 +406,9 @@ func (ss *taSess) follow(tn *taTurn, u0 taUsage, o taTurnOpts) *taTurn {
 	}
 	tn.end = time.Now()
 	tn.said = strings.TrimSpace(said.String())
+	if i := strings.Index(tn.said, "**The turn stopped.**"); i >= 0 { // a quota, a provider: what the scenario asks for wasn't tried
+		s.fail("the turn was cut short: %s", clip(tn.said[i:], 400))
+	}
 	// what the end of the turn drives: one build and reload at most, from
 	// the moment xbind logged the turn's end (this loop sees it later)
 	cut := tn.end

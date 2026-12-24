@@ -12,6 +12,7 @@
 #                            [--scenarios 4,5,7 | --no-scenarios] [--bench N]
 #                            [--port P] [--quota TOKENS]
 #                            [--more all|4a,9,3a,…] [--hold] [--journey-quota T]
+#   XBIN_LLM_GATE=<url> hack/wsagent-real-run.sh <model> [--out DIR] …
 #   hack/wsagent-real-run.sh --rehearse [--scenarios 36,37,38a,38b,39,40]
 #                            [--port P] [--out DIR]
 #
@@ -24,6 +25,10 @@
 #               an argument and never in the environment: xbind reads the
 #               file (the host file's keyFile); nothing this script writes
 #               holds it, which it checks at the end.
+#   XBIN_LLM_GATE  a running hack/llmgate (http://127.0.0.1:28080), which
+#               knows the endpoint and holds the key: several runs, and the
+#               rigs of test/llm, side by side within one limit and one
+#               allowance. This run is its client wsagent-<--out's name>
 #   --out       where the table (table.md, rows.jsonl), transcripts/ and
 #               bench/run<N>/ go (default $TMPDIR/xbin-wsagent-real)
 #   --port      the first of six ports on 127.0.0.1 (default 19530): the
@@ -72,9 +77,14 @@
 set -euo pipefail
 repo=$(cd "$(dirname "$0")/.." && pwd)
 usage() { sed -n '2,/^set -euo/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; exit "${1:-2}"; }
-rehearse=""
+rehearse="" gate=""
 if [[ ${1:-} == --rehearse ]]; then
   rehearse=1 base="" model="" keyfile=""
+  shift
+elif [[ -n ${XBIN_LLM_GATE:-} ]]; then
+  [[ $# -ge 1 && $1 != -* ]] || usage
+  [[ $1 != http* ]] || { echo "XBIN_LLM_GATE is set: the gate knows the endpoint and the key, so give the model alone (or unset it)" >&2; exit 2; }
+  gate=${XBIN_LLM_GATE%/} base="" model=$1 keyfile=""
   shift
 else
   [[ $# -ge 3 ]] || usage
@@ -126,6 +136,16 @@ if [[ -n $rehearse ]]; then
   base=http://$fo/v1 model=fake-chat keyfile=$rtmp/key
   export XBIN_REAL_REHEARSE=1
   echo "rehearsal: the scripted model on $fo plays $scenarios"
+fi
+if [[ -n $gate ]]; then
+  curl -sf "$gate/gate" > /dev/null || { echo "no llmgate answers at $gate (XBIN_LLM_GATE)" >&2; exit 1; }
+  base=$gate/c/$(printf %s "wsagent-$(basename "$out")" | tr -c 'A-Za-z0-9._-' - | cut -c1-64)/v1
+  # xbind wants a key's file; the gate wants no key. Outside $out, whose files are checked for the key's start
+  rtmp=$(mktemp -d)
+  trap 'rm -rf -- "$rtmp"' EXIT
+  printf 'no-key-the-llmgate-adds-it\n' > "$rtmp/key"
+  chmod 600 "$rtmp/key"
+  keyfile=$rtmp/key
 fi
 [[ -r "$keyfile" ]] || { echo "the key file $keyfile can't be read" >&2; exit 1; }
 [[ "$base" == http* ]] || { echo "the base URL must be http(s)://…" >&2; exit 1; }

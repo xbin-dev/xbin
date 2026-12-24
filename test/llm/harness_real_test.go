@@ -5,7 +5,7 @@ package llm
 // harness_real_test.go — the rootfs's coding agents in xbind's own agent
 // sessions, against a REAL model on the LLM connector: the check a base
 // image bump owes (docker/rootfs.Dockerfile; "verify against the pinned
-// binaries"). Manual: skipped unless XBIN_HARNESS_REAL_BASE is set, so
+// binaries"). Manual: skipped unless a model's endpoint is named, so
 // `go test` and CI never call a provider.
 //
 //	XBIN_HARNESS_REAL_BASE     the upstream's OpenAI-compatible base URL (https://…/v1;
@@ -15,6 +15,7 @@ package llm
 //	XBIN_HARNESS_REAL_KEYFILE  a file holding the key, one line: xbind reads it (the
 //	                           host file's keyFile); the test opens it only to check
 //	                           that nothing it wrote holds it
+//	XBIN_LLM_GATE              instead of the base and the key file: realllm_test.go
 //	XBIN_HARNESS_REAL_OUT      where each case's events go (<case>.json)
 //	XBIN_HARNESS_REAL_ADDR     the address xbind listens on (default: a free port)
 //	XBIN_HARNESS_REAL_ONLY     a comma list of providers to run (default: all)
@@ -54,19 +55,15 @@ type realHarnessCase struct {
 }
 
 func TestHarnessReal(t *testing.T) {
-	base, model, keyFile, out := os.Getenv("XBIN_HARNESS_REAL_BASE"), os.Getenv("XBIN_HARNESS_REAL_MODEL"), os.Getenv("XBIN_HARNESS_REAL_KEYFILE"), os.Getenv("XBIN_HARNESS_REAL_OUT")
+	out := os.Getenv("XBIN_HARNESS_REAL_OUT")
+	u := realUpstream(t, "harness", out)
+	base, model, keyFile, key := u.base, u.model, u.keyFile, u.key
 	if base == "" {
-		t.Skip("no XBIN_HARNESS_REAL_BASE: the real-model run is manual")
+		t.Skip("no XBIN_HARNESS_REAL_BASE and no XBIN_LLM_GATE: the real-model run is manual")
 	}
-	if model == "" || keyFile == "" || out == "" {
-		t.Fatal("XBIN_HARNESS_REAL_MODEL, XBIN_HARNESS_REAL_KEYFILE and XBIN_HARNESS_REAL_OUT are needed with XBIN_HARNESS_REAL_BASE")
+	if out == "" {
+		t.Fatal("XBIN_HARNESS_REAL_OUT is needed")
 	}
-	keyFile, _ = filepath.Abs(keyFile)
-	kb, err := os.ReadFile(keyFile)
-	if err != nil {
-		t.Fatalf("the key file: %v", err)
-	}
-	key := strings.TrimSpace(string(kb))
 	if err := os.MkdirAll(out, 0o755); err != nil {
 		t.Fatal(err)
 	}

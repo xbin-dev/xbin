@@ -17,9 +17,7 @@ package llm
 //
 //	XBIN_NXREAL_HOLD           the folder hold.json and release go in
 //	XBIN_NXREAL_ADDR           xbind's address (127.0.0.1:<port>)
-//	XBIN_HARNESS_REAL_BASE     as TestTileAgentReal's
-//	XBIN_HARNESS_REAL_MODEL
-//	XBIN_HARNESS_REAL_KEYFILE
+//	XBIN_HARNESS_REAL_MODEL, …  the model: realllm_test.go
 
 import (
 	"encoding/json"
@@ -41,11 +39,8 @@ func TestNxRealHold(t *testing.T) {
 	if hold == "" {
 		t.Skip("no XBIN_NXREAL_HOLD: the held real-model xbind is manual")
 	}
-	base, model, keyFile := os.Getenv("XBIN_HARNESS_REAL_BASE"), os.Getenv("XBIN_HARNESS_REAL_MODEL"), os.Getenv("XBIN_HARNESS_REAL_KEYFILE")
-	if base == "" || model == "" || keyFile == "" {
-		t.Fatal("XBIN_HARNESS_REAL_BASE, XBIN_HARNESS_REAL_MODEL and XBIN_HARNESS_REAL_KEYFILE are needed")
-	}
-	keyFile, _ = filepath.Abs(keyFile)
+	u := realUpstream(t, "nxhold", hold).needed(t)
+	base, model, keyFile := u.base, u.model, u.keyFile
 	a := xbindtest.Require(t)
 	if a.Gocryptfs == "" {
 		t.Fatal("no gocryptfs: the agent template's partitions need it")

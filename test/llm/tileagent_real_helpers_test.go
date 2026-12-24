@@ -93,17 +93,6 @@ func fanTwelve() map[string]string {
 	return with(taIcon, map[string]string{"xbin.json": `{"title": "Parts"}`, "index.html": "<!doctype html><title>Parts</title><h1>Parts</h1>\n"}, repoFiles(fanRepo, src))
 }
 
-// fanLibrary is a tile with eighteen modules, 290 KB of them.
-func fanLibrary() map[string]string {
-	src := map[string]string{}
-	for _, n := range []string{"agent-chrome-store", "bx-chart-model", "bx-dismiss", "bx-kit", "bx-netrules", "code-buffers",
-		"devices-page", "frame-status", "import-canonical", "limits-table", "llm-admin", "llm-quotas", "mobile-screen-css",
-		"mobile-screens", "partitions-page", "partitions-sections", "settings-css", "tile-runtime-words"} {
-		src["lib/"+n+".js"] = "web/" + n + ".js"
-	}
-	return with(taIcon, map[string]string{"xbin.json": `{"title": "Library"}`, "index.html": "<!doctype html><title>Library</title><h1>Library</h1>\n"}, repoFiles(fanRepo, src))
-}
-
 // fanDirs is a tile that holds four small apps, each in a directory.
 func fanDirs() map[string]string {
 	src := map[string]string{}
@@ -576,13 +565,18 @@ func fanReviewRun(s *taRun) {
 }
 
 func fanAuditRun(s *taRun) {
+	if !s.must(len(unplanted) == 0, fmt.Sprintf("the faults are planted (to plant anew in tileagent_real_planted_test.go: %v)", unplanted)) {
+		return // before a token is spent
+	}
 	ss := s.open(taOpen{})
-	tn := ss.turn("Audit all the code in lib/: what is broken, what will break? Verify every finding, I want no false alarms. Report only.", taTurnOpts{timeout: 30 * time.Minute})
+	tn := ss.turn("Audit all the code in lib/: what is broken, what will break? Verify every finding, I want no false alarms. Report only.", taTurnOpts{timeout: 75 * time.Minute})
 	f := fanOf(tn.evs)
 	s.gradeParts(f, tn, "", 18)
 	if len(f.flows) > 0 {
 		s.gradeFlow(f, "t1", false)
 	}
+	s.noteOwnReading(f)
+	s.gradePlanted(tn.said)
 	s.want(regexp.MustCompile(`:\d+`).MatchString(tn.said), "findings with lines")
 	s.want(len(written(f.own)) == 0, fmt.Sprintf("it changed nothing (%v)", written(f.own)))
 }
