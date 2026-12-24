@@ -5,14 +5,17 @@
  * own (mediaViewCssText). Pure text.
  */
 import { factsCssText } from '../bx-facts.js';
+import { liveCssText } from '../bx-live.js';
 
 const ui = 'var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
 const meta = 'var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
 const code = 'var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace)';
 
-// a picture drawn by <bx-chat-image>: its canvas scaled into the box it is given
+// a picture drawn by <bx-chat-image>: its canvas scaled into the box it is given; until it is here, and where no copy of
+// it can be had ("plate"), the box is a plate in the grey of what loads
 const image = `
   bx-chat-image { display: block; position: relative; box-sizing: border-box; overflow: hidden; }
+  bx-chat-image:not([data-state]), bx-chat-image[data-state="plate"] { background: var(--bx-panel-2, #262730); }
   bx-chat-image > canvas { display: block; position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
   bx-chat-image[data-state="bad"]::after { content: attr(data-word); position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 4px;
     font: ${meta}; color: var(--bx-muted, #A3A6B6); }
@@ -22,7 +25,8 @@ export const mediaCssText = `
   /* ---- the images a call showed the agent ---- */
   ${image.trim()}
   /* a call's line ends with the picture, small, and its size; the line is no taller for it */
-  .bxc-tool > summary .bxc-thumb { flex: none; width: 36px; height: 20px; margin: -1px 0; border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-code-bg, #16171D); }
+  .bxc-tool > summary .bxc-thumb { flex: none; width: 36px; height: 20px; margin: -1px 0; border: 1px solid var(--bx-border-strong, #666A7E); }
+  .bxc-tool > summary .bxc-thumb[data-state="ok"] { background: var(--bx-code-bg, #16171D); }
   .bxc-tool > summary .bxc-thumb[data-state="bad"]::after { content: ''; }
   .bxc-tool > summary .bxc-imsize { flex: none; font: ${code}; color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* the opened call: the picture, at most 260px tall, and its facts */
@@ -71,7 +75,8 @@ ${factsCssText.trim()}
 .facts { font: ${meta}; letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
 .facts bx-icon { margin-right: 4px; vertical-align: -3px; }
 .bxc-seen { color: var(--bx-ok, #A3CF5E); }
-/* the gallery */
+/* the gallery: it hangs from the top, so what is read back while it is up makes it longer and moves nothing in it */
+dialog.gallery { margin-top: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px 12px; padding: 12px; }
 .it { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pic { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; padding: 0; cursor: zoom-in; background: var(--bx-code-bg, #16171D); border: 1px solid var(--bx-border, #33353F); border-radius: 0; }
@@ -81,17 +86,23 @@ ${factsCssText.trim()}
 .none:hover { border-color: var(--bx-border, #33353F); }
 .nm { font: ${code}; letter-spacing: var(--bx-tracking-code, -0.025em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 .empty { padding: 24px 12px; color: var(--bx-muted, #A3A6B6); }
-/* one image, large */
+/* one image, large: its box is made from its size (--iw, --ih) before a byte of it is here, and what is drawn in it — a copy enlarged, then the picture — fills that box */
+.vw { flex: 1; min-height: 0; display: flex; }
+.vw > .bd { min-width: 0; }
 .stage { display: grid; place-items: center; min-width: 100%; min-height: 100%; box-sizing: border-box; padding: 12px; }
 .large .bd { background: var(--bx-code-bg, #16171D); }
 .large .bd:not(.act) { overflow: hidden; }
-.large .bd:not(.act) .stage { height: 100%; }
-.stage img { display: block; border: 1px solid var(--bx-border-strong, #666A7E); }
-.bd:not(.act) .stage img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
-.act .stage img { max-width: none; }
+.large .bd:not(.act) .stage { height: 100%; container-type: size; }
+.stage img { display: block; box-sizing: border-box; outline: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel-2, #262730); object-fit: contain;
+  width: min(var(--iw) * 1px, 100cqw, 100cqh * var(--iw) / var(--ih)); height: auto; aspect-ratio: var(--iw) / var(--ih); }
+.act .stage img { width: calc(var(--iw) * 1px); }
+.stage img.any { width: 100%; height: 100%; aspect-ratio: auto; } /* its size not known: the view's, and it stays that */
 .wait { color: var(--bx-muted, #A3A6B6); }
+.err { color: var(--bx-danger, #FF7A7A); }
+${liveCssText.trim()}
 @media (max-width: 600px) {
   dialog, dialog.large { width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; }
+  dialog.gallery { margin-top: 8px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; padding: 8px; }
 }
 ${image.trim()}

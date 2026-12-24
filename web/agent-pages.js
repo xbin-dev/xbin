@@ -26,6 +26,13 @@
  * everything, and nothing unloads. Pure (fetch is passed in): node-tested in
  * hack/agent-fold.test.mjs.
  *
+ * What a page weighs is what a slow link waits for (D417): pictures come by
+ * reference (REFS, on every read), and a page ends at so many events or so
+ * many bytes, whichever is first (an xbind before that ignores both, and
+ * sends what it always did). The FIRST page is small, a screen or two of
+ * the conversation's end, there at once; the ones before it are asked for
+ * as the reader nears them.
+ *
  * A page older than the session's ring comes from its kept log on disk
  * (docs/protocol/agents.md §The kept log): it may take a moment. While one
  * that is taking longer than LOADING_AFTER is on its way, `loadingOlder` is
@@ -35,6 +42,13 @@
 import { Fold, foldStatus, nameStray, newStatus } from './agent-fold.js';
 
 export const PAGE_LIMIT = 200; // events per page asked for
+/** The page a conversation opens with, and the ones before it: events, and bytes as sent before they are compressed. */
+export const FIRST = Object.freeze({ limit: 60, bytes: 128 << 10 });
+export const OLDER = Object.freeze({ limit: PAGE_LIMIT, bytes: 256 << 10 });
+/** Asked with every read: pictures by reference (docs/protocol/agents.md). */
+export const REFS = 'images=ref';
+/** pageQuery(page): its size as the events route's parameters; a number alone is events, without a bound in bytes. */
+export const pageQuery = (page) => (typeof page === 'number' ? `limit=${page}` : `limit=${page.limit}&bytes=${page.bytes}`);
 export const LOADING_AFTER = 120; // ms: a page still on its way after this is drawn as loading
 
 // whether an event opens an entry (the "N new" count while the tail is not
@@ -93,8 +107,8 @@ export class Transcript {
 
   // openTail: start over from the tail page — on open, on a replay, on
   // "jump to latest". An xbind that does not page answers the whole log.
-  async openTail(limit = PAGE_LIMIT) {
-    const r = await this.get(`limit=${limit}`);
+  async openTail(page = FIRST) {
+    const r = await this.get(pageQuery(page));
     this.reset();
     this.meta = r.meta || null;
     const evs = r.events || [];
@@ -121,13 +135,13 @@ export class Transcript {
 
   // loadOlder: the page before the first segment, prepended (false: nothing
   // older, or an xbind that does not page)
-  async loadOlder(limit = PAGE_LIMIT) {
+  async loadOlder(page = OLDER) {
     if (!this.paged || !this.hasOlder || !this.segs.length) return false;
     const first = this.segs[0].first;
     const slow = setTimeout(() => { this.loadingOlder = true; this.onLoading?.(); }, this.loadingAfter); // from disk, say
     let r;
     try {
-      r = await this.get(`before=${first}&limit=${limit}`);
+      r = await this.get(`before=${first}&${pageQuery(page)}`);
     } finally {
       clearTimeout(slow);
       if (this.loadingOlder) { this.loadingOlder = false; this._changed(); }
@@ -164,12 +178,14 @@ export class Transcript {
   }
 
   // splitTail: the live tail grew past a few pages while followed — ask the
-  // server where its tail page starts and split the segment there, so its
-  // older part can unload like any page. The blocks move; none refolds.
+  // server where a page may start about a page from its end (the smallest
+  // page that ends there: what it holds is here already) and split the
+  // segment there, so its older part can unload like any page. The blocks
+  // move; none refolds.
   async splitTail(limit = PAGE_LIMIT) {
     const tail = this.segs[this.segs.length - 1];
     if (!this.paged || this.detached || !tail || tail.events.length <= 3 * limit) return false;
-    const r = await this.get(`limit=${limit}`);
+    const r = await this.get(`before=${tail.events[tail.events.length - limit].seq}&limit=1`);
     const cut = r.nextBefore;
     if (this.segs[this.segs.length - 1] !== tail || !r.hasOlder || !(cut > tail.first) || !tail.events.some((e) => e.seq >= cut)) return false;
     const i = tail.events.findIndex((e) => e.seq >= cut);

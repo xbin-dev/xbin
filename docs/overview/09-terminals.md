@@ -655,8 +655,10 @@ LLM-only listener. Where a rule gives the connector alone (the workspace's
 that can't be put on the connector doesn't open, one whose host doesn't
 confirm it is ended, and a model outside the connector's can't be set.
 
-A long conversation stays quick (D124, D130): the Agent tab reads only the
-tail of the log when it opens, folds what arrives, renders at most once a
+A long conversation stays quick (D124, D130), on a slow link too (D417): the
+Agent tab reads only the tail of the log when it opens, a screen or two of
+it, pictures as small copies that are fetched when they come near the view,
+and a tab you are not looking at waits for the one you are; it folds what arrives, renders at most once a
 frame (not at all while the tab is hidden), and keeps only the part of the
 transcript near what you are reading — scrolling up loads earlier entries a
 page at a time (or all of them, from the "earlier entries" row at the top,

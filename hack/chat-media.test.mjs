@@ -26,6 +26,7 @@ test('an image is what its bytes say: PNG, JPEG, GIF, WebP and their sizes', () 
   assert.deepEqual(at(pad([...str('GIF89a'), 0x40, 1, 0xf0, 0])), { mime: 'image/gif', w: 320, h: 240 });
   assert.deepEqual(at(pad([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, ...sof(1280, 800)])), { mime: 'image/jpeg', w: 1280, h: 800 });
   assert.deepEqual(at(pad([0xff, 0xd8, ...exif(6), ...sof(1280, 800)], 96)), { mime: 'image/jpeg', w: 800, h: 1280 }, 'a turned photo is as tall as it is shown');
+  for (const [o, turned] of [[0, false], [1, false], [4, false], [5, true], [8, true], [9, false], [255, false]]) assert.deepEqual(at(pad([0xff, 0xd8, ...exif(o), ...sof(1280, 800)], 96)), { mime: 'image/jpeg', w: turned ? 800 : 1280, h: turned ? 1280 : 800 }, `orientation ${o}: only 5 to 8 turn it`);
   assert.deepEqual(at(pad([...str('RIFF'), 0, 0, 0, 0, ...str('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, 0x3f, 6, 0, 0x83, 3, 0])), { mime: 'image/webp', w: 1600, h: 900 });
   assert.deepEqual(at(pad([...str('RIFF'), 0, 0, 0, 0, ...str('WEBPVP8 '), 0, 0, 0, 0, 0, 0, 0, 0x9d, 1, 0x2a, 0x40, 1, 0xf0, 0])), { mime: 'image/webp', w: 320, h: 240 });
   for (const no of [str(SVG), str('<?xml version="1.0"?>' + SVG), str('%PDF-1.7 and more of it'), str('BM and a bitmap header here'), [], [0x89]]) assert.equal(at(no), null);
@@ -69,6 +70,22 @@ test('the picture a call answered with is on its record; the type declared is no
   assert.deepEqual(read([image(b64(str(SVG + ' '.repeat(40))), 'image/png')]).images, [], 'an SVG is never an image, whatever it says it is');
   assert.equal(M.pathOf(read([image(b64(str(SVG + ' '.repeat(40))))])), '', 'a picture came: not a path alone');
   assert.deepEqual(read([text(`![x](data:image/png;base64,${PIC})`)]).images, [], 'nor is a markdown image in a text');
+});
+
+// the same picture as xbind sends it with images=ref (docs/protocol/agents.md)
+const byRef = (c) => ({ type: 'content', content: { type: 'image', ...c } });
+const REF = { mimeType: 'image/png', ref: '41.0', bytes: 1424988, w: 2880, h: 1800 };
+
+test('a picture by reference is on the record as one in base64 is, without its bytes', () => {
+  const r = read([text('Image read successfully'), byRef(REF), image(PIC), byRef({ ...REF, ref: '41.2', mimeType: 'image/jpeg', w: 0, h: 0 })]);
+  assert.deepEqual(r.images.map(({ data, ...x }) => x), [{ mime: 'image/png', bytes: 1424988, w: 2880, h: 1800, ref: '41.0' }, { mime: 'image/png', bytes: 64, w: 1600, h: 900 }, { mime: 'image/jpeg', bytes: 1424988, w: 0, h: 0, ref: '41.2' }]);
+  assert.deepEqual([r.images[0].data, r.images[1].data], [undefined, PIC], 'both forms of an item are read');
+  assert.equal(r.otherImages, undefined);
+  assert.equal(M.pathOf(r), '');
+  assert.deepEqual(M.factsOf(r.images[0]), ['PNG', '2880 × 1800', '1.4 MB']);
+  const other = read([byRef({ mimeType: '', other: true }), byRef({ mimeType: 'image/svg+xml', ref: '41.1', bytes: 9, w: 1, h: 1 })]);
+  assert.deepEqual([other.images, other.otherImages], [[], 2], 'one of no type drawn is said, never drawn');
+  assert.deepEqual(read([byRef({ mimeType: 'image/png', ref: '1.0', bytes: -4, w: '9', h: NaN })]).images, [{ mime: 'image/png', bytes: 0, w: 0, h: 0, ref: '1.0' }], 'numbers that are none: not known');
 });
 
 test('a later content list without a picture keeps the one there was', () => {
@@ -127,6 +144,13 @@ test('the shelf keeps what the page let go, newest first, up to its bytes; what 
   const held = same.map((x) => x);
   assert.equal(s.put(held, true), false);
   assert.equal(s.items(), same, 'nothing changed: the same list');
+});
+
+test('the shelf keeps references, however many: they weigh nothing', () => {
+  const s = new M.Shelf(100);
+  const ref = (k) => M.mediaOf([tool(k, [{ mime: 'image/png', bytes: 3e6, w: 10, h: 10, ref: `${k}.0` }])]);
+  for (let k = 1; k <= 500; k++) s.put(ref(k), true); // each page let go for the next
+  assert.equal(s.items().length, 500);
 });
 
 test('an image\'s facts, one word each', () => {

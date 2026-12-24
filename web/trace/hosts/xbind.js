@@ -156,10 +156,11 @@ async function sourceAt(st, f, model) {
   throw new TraceRefused(r.status, body);
 }
 
-// the whole event log (a live session's from its first event, a page at a time; a past one's in one answer)
+// the whole event log (a live session's from its first event, a page at a time; a past one's in one answer), the
+// pictures in it by reference (D416): the reducer reads no picture, and they are most of what a log weighs
 async function readLog(st, f) {
   if (st.kind === 'history') {
-    const r = await f(eventsBase(st));
+    const r = await f(`${eventsBase(st)}?images=ref`);
     if (!r.ok) throw new TraceRefused(r.status, await r.json().catch(() => null));
     const d = await r.json();
     return { events: d.events || [], meta: d.meta || null };
@@ -167,7 +168,7 @@ async function readLog(st, f) {
   const events = [];
   let since = 0;
   for (let i = 0; i < LOG_PAGES; i++) {
-    const r = await f(`${eventsBase(st)}?since=${since}`);
+    const r = await f(`${eventsBase(st)}?since=${since}&images=ref`);
     if (!r.ok) throw new TraceRefused(r.status, await r.json().catch(() => null));
     const d = await r.json();
     const got = d.events || [];

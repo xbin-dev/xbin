@@ -375,8 +375,9 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
 /**
  * A picture a call's result showed the agent (/vendor/chat/media-model.js).
  * It has `data` — the picture itself, as the agent's adapter sent it — or a
- * `path` and a `version` of a file the host keeps, whose bytes a view asks
- * the host for (ChatCtx.loadImage).
+ * `path` and a `version` of a file the host keeps, or a `ref` into the log
+ * xbind keeps (revision 15): its bytes a view asks the host for
+ * (ChatCtx.loadImage).
  * @typedef {object} ToolImage
  * @property {string} mime        image/png | image/jpeg | image/gif | image/webp: what its bytes say, never what was declared
  * @property {number} bytes       its size (0 unknown)
@@ -385,6 +386,8 @@ export const TOOL_STATES = Object.freeze(['writing', 'pending', 'running', 'appr
  * @property {string} [data]      its bytes in base64
  * @property {string} [path]      the host's file it is
  * @property {number} [version]   …the version of it the call showed (0: not known)
+ * @property {string} [ref]       its place in the session's log, "<seq>.<i>" (docs/protocol/agents.md)
+ * @property {string} [from]      …of which session, in the host's words: the kit keeps copies by the two together
  * @property {'seen'|'now'|'unseen'} [standing]  'seen' (the default): what the agent saw. 'unseen': its call named it, but
  *                                the model's request did not carry it. 'now': the file as it is now, which may
  *                                have changed since — said beside it wherever it is drawn
@@ -720,13 +723,16 @@ export function cached(b, slot, fn) {
  *           draws its own way: asked first for every block, null leaves it to the kit
  * @property {(block: ToolBlock, img: ToolImage) => void} [openImage]  show a call's picture large (revision 12); left out,
  *           the kit shows that call's own pictures (media.js openMedia)
- * @property {(img: ToolImage, block: ToolBlock, want: {w?: number}) => Promise<Blob|ArrayBuffer>} [loadImage]  the bytes of
- *           a picture that has a path and no data (revision 12) — with want.w, a copy at least that many pixels wide will
- *           do. Its type is read from the bytes, never from the answer. A refusal's words: an Error with `word`
+ * @property {(img: ToolImage, block: ToolBlock, want: {w?: number, signal?: AbortSignal}) => Promise<Blob|ArrayBuffer>} [loadImage]
+ *           the bytes of a picture that has no data (revision 12) — with want.w (always, but for the large view: revision
+ *           15), a copy about that many pixels wide; want.signal: given up before it came. Its type is read from the
+ *           bytes, never from the answer. A refusal's words: an Error with `word`; with `plate`: no copy that small can be
+ *           had, and the picture's box stays as it is; with `again`: worth asking once more
  * @property {(block: ToolBlock, path: string) => ({state: string, img?: ToolImage, note?: string, open: () => void}|null)} [imageNow]
  *           a read that reported an image file's path and no picture (revision 12): null — the host has no way to that file
  *           — or the file as it is now: state 'idle' (open() fetches it), 'loading', 'ok' (img), 'gone' (note says why), or
  *           'none' (note says, in the host's words, why there is no picture)
- * @property {(block: ToolBlock) => void} [imageRead]  what a picture is became known once its bytes came (its size): draw the row again
+ * @property {(block: ToolBlock) => void} [imageRead]  what a picture is became known once its bytes came (its size): draw the
+ *           row again. Not called from revision 15: a box is made once, and stays
  * @property {() => void} repaint                 something a view keeps outside the blocks changed (a form's value)
  */

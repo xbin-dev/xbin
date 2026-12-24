@@ -120,5 +120,15 @@
  *      gauge-model.js (share, toneOf, amount, figures; pure) and
  *      gauge-css.js, in chatCssText too; /vendor/chat/model-name.js
  *      (modelName: a model's short name)
+ *  15  pictures by reference (D416, D417): a ToolImage's `ref` and `from`
+ *      (media-model.js refOf, imagesIn), /vendor/chat/previews.js (copies as
+ *      wide as they are drawn: widthFor, copyOf, heldCopy, Copies, lane,
+ *      STEPS). ChatCtx.loadImage is always asked with want.w for what a
+ *      transcript or a gallery draws, one of STEPS; without it only by the
+ *      large view (or a save), with want.signal: given up once the person
+ *      went on. An Error of its may say `plate` (no smaller copy: the box
+ *      alone) or `again` (worth asking once more). A picture's box is made
+ *      before it, from w and h, or one that stays: ChatCtx.imageRead is no
+ *      longer called
  */
-export const KIT = 14;
+export const KIT = 15;
