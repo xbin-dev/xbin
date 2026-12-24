@@ -171,6 +171,9 @@ func (st *State) serve(ctx context.Context) error {
 		IdleTimeout:       120 * time.Second, // reap idle browser/CLI keep-alives
 		ReadHeaderTimeout: 30 * time.Second,
 	}
+	if cfg.IconsAhead {
+		go st.Server.WarmTileIcons()
+	}
 	if cfg.Ready != nil {
 		cfg.Ready(ln.Addr().String())
 	}

@@ -50,6 +50,12 @@ func (s *Server) tileIcons() *tileicon.Service {
 	return s.icons.svc
 }
 
+// WarmTileIcons makes the renderer ready: its module takes a third of a
+// second to compile, which the first shell to load after a start waited for
+// with every connection its browser has — and with them all that was asked
+// for next, the workspace agent's dock first (D415).
+func (s *Server) WarmTileIcons() { s.tileIcons().Warm() }
+
 func (s *Server) registerTileIconAPI() {
 	s.RegisterAPI("GET /tile-icon", s.apiTileIcon)
 	s.RegisterAPI("GET /tile-icon/check", s.apiTileIconCheck)
