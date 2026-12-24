@@ -79,6 +79,10 @@ func (f *fake) turn(t *turnState, text string, files []string) {
 		f.shots(n)
 	case strings.HasPrefix(text, "media"): // pictures the agent looks at, in each adapter's shape (media.go)
 		f.media(text, cwd)
+	case strings.HasPrefix(text, "workday"): // a day's work, as heavy as a real one's (workday.go)
+		n := 40
+		fmt.Sscanf(strings.TrimPrefix(text, "workday"), "%d", &n)
+		f.workday(n, cwd, cancel)
 	case strings.HasPrefix(text, "steer"):
 		if !f.steered(t) {
 			return

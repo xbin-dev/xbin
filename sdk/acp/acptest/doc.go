@@ -73,6 +73,11 @@
 //	            noise of about KB KiB (default 30 of 2048)
 //	media json  (a prefix) a tool call whose arguments and answer are small
 //	            JSON, one whose answer is long, and a read of a source file
+//	workday N   (a prefix; default 40) a conversation that weighs what a day's
+//	            work does: N steps of a message, a source file read, a
+//	            command's output and an edit; every fourth looks at a
+//	            screenshot of 1–2 MB, every twelfth is a sub-agent with
+//	            twelve reads; then "workday: N steps"
 //	steer…      (a prefix) a slow turn (ten ticks 200 ms apart) that reports
 //	            each steer it received, then "steers: ‹a› | ‹b›" (or "none")
 //	rpcerr      the prompt fails with -32603 "Internal error: this demo's
