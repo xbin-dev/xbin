@@ -66,7 +66,8 @@
  * VoiceOver where the label is a value beside an icon), `tip` on `field` (rev 2), `toggle`
  * and `picker` (rev 3) and `section` (rev 2) — an info button, for a meaning
  * that is needed to decide —, `field` `inline` (its label and its value on
- * one line), `row` rev 4 `level` and `open` (a tree: an agent's files). And
+ * one line), `row` rev 4 `level` and `open` (a tree: an agent's files),
+ * `meter` rev 2 `marks` (a tick on the bar). And
  * `screen` rev 3's event `title`: the title is the switcher of what is shown.
  *
  * Schema (all plain JSON):
@@ -449,9 +450,10 @@ const P = {
       hour12: H12('the clock the times read on') },
     events: { tap: { payload: { index: 'number' } }, done: { payload: { index: 'number', status: 'number', ok: 'bool', body: 'json' } } },
     children: NONE },
-  meter: { rev: 1, group: 'kit', doc: 'how full: a bar or a ring with its label and figure',
+  meter: { rev: 2, group: 'kit', doc: 'how full: a bar or a ring with its label and figure',
     props: { value: N, max: { ...N, doc: 'default 1' }, kind: { ...en('bar', 'ring'), doc: 'default bar' }, label: S,
-      detail: { ...S, doc: 'the figure beside it (default: the percentage)' }, tone: { ...tok('tone'), doc: 'the fill (default accent)' } },
+      detail: { ...S, doc: 'the figure beside it (default: the percentage)' }, tone: { ...tok('tone'), doc: 'the fill (default accent)' },
+      marks: soft(2, { ...arr(obj({ at: N, label: S })), doc: 'a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit' }) },
     events: {}, children: NONE },
   time: { rev: 2, group: 'kit', doc: 'a moment, formatted by the app in the reader\'s locale and kept current by it ("3 min ago" ticks without a render)',
     props: { at: AT,

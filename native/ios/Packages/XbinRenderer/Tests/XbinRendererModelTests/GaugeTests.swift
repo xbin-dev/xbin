@@ -41,6 +41,12 @@ import XbinCore
         #expect(XbinTip(.object(["doc": "/docs/x.md"])) == nil, "a link without words is no tip")
     }
 
+    @Test func aMetersTicks() {
+        let marks = XbinKit.marks(.array([["at": 118, "label": "Instructions"], ["at": 0, "label": "nothing"], ["at": 1200, "label": "past the end"], ["at": 500]]), max: 1000)
+        #expect(marks.map(\.at) == [0.118, 0.5] && marks.map(\.label) == ["Instructions", ""])
+        #expect(XbinKit.marks(nil, max: 10).isEmpty)
+    }
+
     @Test @MainActor func aRowOfATree() throws {
         let model = XbinTreeModel(store: try XbinFixtures.store("file-tree", in: fixtureSet()))
         let rows = try #require(model.root?.children.first { $0.type == "section" }).children

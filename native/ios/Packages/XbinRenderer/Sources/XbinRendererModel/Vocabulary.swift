@@ -36,7 +36,7 @@ public enum XbinVocabulary {
         "button": 5, "toggle": 3, "field": 2, "picker": 3, "menu": 2,
         // the control kit (D350): cards and dense screens
         // (its second round: stat rev 2 — valueTone; time rev 2 — hour12; agenda)
-        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 1, "time": 2, "avatar": 1, "stepper": 1, "slider": 1,
+        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 2, "time": 2, "avatar": 1, "stepper": 1, "slider": 1,
         "skeleton": 1, "agenda": 1,
         // 8.4 the chat family (D233, the workspace agent in the app:
         // transcript rev 3 — card, request and session as children, the

@@ -1077,7 +1077,7 @@ primitive; *text → `label`* means the element's text content becomes that
 prop). Every primitive has a revision (1 unless shown); an app lists the
 revisions it renders in `caps`. A **soft** prop (D350's second round —
 `row`'s line limits, moments and tree (`level`, `open`), `stat` `valueTone`, `time` and `button`
-`hour12`, `button` `labelAt` and `gauge`, a `tip`, a field's `inline`) is one an older app does without: the
+`hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`) is one an older app does without: the
 runtime leaves it out of that app's tree (§Older apps) instead of falling
 back. The machine-readable vocabulary is
 `/vendor/xb/vocab.js`. A prop of the wrong type, a raw colour or size where a
@@ -1329,7 +1329,7 @@ by both renderers; each is at home on a card and on a screen.
 | `stat` (rev 2) | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `valueTone` *tone* (rev 2+), `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call, link} | `tap`, `done` {status, ok, body} | — |
 | `kv` | label/value lines, aligned: a card's facts | `rows` [{label, value, mono, tone, action}] | `tap` {index}, `done` {index, status, ok, body} | — |
 | `agenda` | a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable | `rows` [{at, format, label, title, detail, tone, action}], `hour12` bool | `tap` {index}, `done` {index, status, ok, body} | — |
-| `meter` | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone* | — | — |
+| `meter` (rev 2) | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone*, `marks` [{at, label}] (rev 2+) | — | — |
 | `time` (rev 2) | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone*, `hour12` bool (rev 2+) | — | — |
 | `avatar` | a person or a thing: its picture, else its initials on its tint | `name`, `src`, `size` s·m·l, `tone` *tone* | — | — |
 | `stepper` | a number set with − and + (a quantity, a limit) | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
@@ -1352,6 +1352,7 @@ by both renderers; each is at home on a card and on a screen.
 - `meter` `kind`: default bar.
 - `meter` `detail`: the figure beside it (default: the percentage).
 - `meter` `tone`: the fill (default accent).
+- `meter` `marks`: a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit.
 - `time` `at`: ms since the epoch, or an ISO 8601 time.
 - `time` `format`: default relative.
 - `time` `hour12`: the clock `time` and `datetime` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
@@ -1622,7 +1623,15 @@ await xbin.native.agent({ type: 'xbin:agent-waits', ids: [], busy: false, draft:
 await xbin.native.agent({ type: 'xbin:agent-trace', run, at, view });     // or {session}: a tile agent's
 // …and hear what the chrome says: what the agent was opened about
 xbin.native.on('agent', (m) => { if (m.type === 'xbin:agent-context') about = m.tile ?? m.screen; });
+// …and which of the view's own screens the app's menu asks for (supports('agent.menu'), D412)
+xbin.native.on('agent', (m) => { if (m.type === 'xbin:agent-show') show(m.view); }); // notebook | can
 ```
+
+An app that lists `agent.menu` too (D412) has the agent's one ⋯ and its
+Approvals in the bar itself: the view draws no menu there, gives its screen a
+title that switches the session (`@title`) and puts what the session uses in
+the composer's own `toolbar`.
+
 
 `agent()` resolves `true` when the app showed it and `false` when it had
 nothing to show (an id that isn't the person's); it rejects in an app, or
@@ -1632,7 +1641,7 @@ a preference — or opens Preferences, where the agent's reach widens: only
 views that change nothing open for a message. A new session's `draft`
 (`session: "new"`) is shown labelled as the view's suggestion, never as the
 person's own words, and waits unsent. Of `xbin:agent-waits` the app reads
-only `run` — the conversation its shield's **Diagnose context** opens on, the
+only `run` — the conversation its menu's **Diagnose context** opens on, the
 view's own page in debug mode (`#debug&trace=<run>`) full screen; what waits
 it reads from xbind itself. `xbin:agent-trace` only shows: a conversation's
 debugger (`run`), or xbind's on a tile agent's session (`session`).
@@ -1668,6 +1677,9 @@ with `supports()` and draw the older way:
 | `muted` (D324) | `supports('message', 2)` (and `thinking`, `toolcard`, `card` at 2) | leave the quieter rows out, or draw them plain — the workspace agent's view keeps the summarised turns only where the app draws them quieter |
 | `request` `muted`, `session` `muted` | `supports('request', 3)` / `supports('session', 2)` | leave it off: the card is drawn at full emphasis |
 | `live` (D324) | `supports('card', 2)` / `supports('toolcard', 2)` | no mark: the words alone |
+| `composer` rev 3 `toolbar` (D412) | `supports('composer', 3)` | the `connection` line, or bar buttons |
+| `screen` rev 3 `@title` (D412) | `supports('screen', 3)` | a bar button that opens the list |
+| the app's own ⋯ (D412) | `supports('agent.menu')` | the view's own `menu` in its bar |
 
 Each of these is sent only when it is set: a `muted` of `false` or an absent
 `live` is no prop at all (`muted=${on || nothing}`), so a tree that never

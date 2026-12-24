@@ -14,7 +14,7 @@
       ]}}
   ]},
   {"k":"r.2","t":"stack","p":{"gap":"s"},"c":[
-    {"k":"r.2.0","t":"meter","p":{"kind":"bar","label":"Context","value":612000,"max":985000,"detail":"612k / 985k"}},
+    {"k":"r.2.0","t":"meter","p":{"kind":"bar","label":"Context","value":612000,"max":985000,"detail":"612k / 985k","marks":[{"at":118000,"label":"Instructions and tools: 118k"}]}},
     {"k":"r.2.1","t":"stack","p":{"axis":"h","gap":"s","wrap":true},"c":[
       {"k":"r.2.1.0","t":"button","p":{"gauge":{"value":0.12,"tone":"muted"},"label":"12%"}},
       {"k":"r.2.1.1","t":"button","p":{"gauge":{"value":0.4,"tone":"ok"},"label":"40%"}},

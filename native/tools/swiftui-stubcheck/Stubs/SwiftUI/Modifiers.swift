@@ -261,7 +261,8 @@ public struct LayoutSubviews: RandomAccessCollection {
     public var uiImage: UIImage? { nil }
 }
 @MainActor open class UIHostingController<Content: View>: UIViewController {
-    public init(rootView: Content) { super.init() }
+    public init(rootView: Content) { self.rootView = rootView; super.init() }
+    public var rootView: Content
     public var safeAreaRegions: SafeAreaRegions = .all
 }
 extension UIContentSizeCategory { public init(_ size: DynamicTypeSize) { self.init() } }

@@ -343,7 +343,7 @@ calling it with nothing pending is cheap.
   `row` rev 3 (`titleLines`, `subtitleLines`, `detailAt`, `detailFormat`,
   `titleAt`, `titleFormat`, `hour12`), `stat` rev 2 (`valueTone`), `time`
   rev 2 (`hour12`), `button` rev 4 (`labelAt`, `labelFormat`, `hour12`);
-  D414's: `button` rev 5 (`gauge`, `spoken`), `row` rev 4 (`level`, `open`), `field` rev 2 (`tip`, `inline`), `toggle`
+  D414's: `button` rev 5 (`gauge`, `spoken`), `row` rev 4 (`level`, `open`), `meter` rev 2 (`marks`), `field` rev 2 (`tip`, `inline`), `toggle`
   and `picker` rev 3 and `section` rev 2 (`tip`).
 - `widget` is a **wire** feature, not a vocabulary one (it is not in
   `vocab.json` `features`): the app shows widget trees (§13). Without it the

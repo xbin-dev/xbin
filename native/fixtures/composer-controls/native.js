@@ -16,7 +16,7 @@ const paint = () => render(html`<screen title=${st.title} subtitle="waiting" sty
     <message role="assistant" markdown text="Which budget should I hold **hiring** to?"/>
   </transcript>
   ${st.open ? html`<stack gap="s">
-    <meter kind="bar" label="Context" value=${st.used} max=${st.of} detail="612k / 985k"/>
+    <meter kind="bar" label="Context" value=${st.used} max=${st.of} detail="612k / 985k" marks=${[{ at: 118000, label: 'Instructions and tools: 118k' }]}/>
     <stack axis="h" gap="s" wrap>
       <button gauge=${{ value: 0.12, tone: 'muted' }}>12%</button>
       <button gauge=${{ value: 0.4, tone: 'ok' }}>40%</button>

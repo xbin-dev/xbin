@@ -164,10 +164,10 @@ import XbinCore
         // plan and composer (D233), the docked request (D302), a summarised
         // turn's muted rows and the live marks (D324), the app's own tile agent card muted there too, the
         // actions of a row, a toggle and a picker (D350), and a stat's valueTone and a time's hour12 (its second round),
-        // a section's and a field's tip (D414)
+        // a section's and a field's tip, a meter's ticks (D414)
         #expect(rev2 == ["screen", "toolbar", "list", "actions", "sheet", "split", "menu", "transcript", "button", "canvas",
                          "question", "plan", "composer", "request", "message", "thinking", "toolcard", "card", "session",
-                         "row", "toggle", "picker", "stat", "time", "section", "field"])
+                         "row", "toggle", "picker", "stat", "time", "section", "field", "meter"])
         // split's halves (D208), the transcript's empty slot (D233), a decided request muted in a summarised turn (D324),
         // a button's style, size and action (D350), a row's line limits and moments (its second round), a composer's own
         // controls, a toggle's and a picker's tip, a screen's title that switches it (D412-D414)

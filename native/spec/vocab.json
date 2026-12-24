@@ -3242,7 +3242,7 @@
    }
   },
   "meter": {
-   "rev": 1,
+   "rev": 2,
    "group": "kit",
    "doc": "how full: a bar or a ring with its label and figure",
    "props": {
@@ -3272,6 +3272,23 @@
      "type": "string",
      "token": "tone",
      "doc": "the fill (default accent)"
+    },
+    "marks": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "at": {
+        "type": "number"
+       },
+       "label": {
+        "type": "string"
+       }
+      }
+     },
+     "doc": "a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {},
