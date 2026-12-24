@@ -64,7 +64,7 @@ test('the Config tab keeps a tile default that is no ladder word (l3)', () => {
   assert.deepEqual(E.configOptions(''), ['', ...E.LADDER]);
   assert.deepEqual(E.configOptions('high'), ['', ...E.LADDER]);
   assert.deepEqual(E.configOptions('turbo'), ['', ...E.LADDER, 'turbo'], 'shown as Custom (turbo), saved as it was');
-  const src = readFileSync(new URL('../builtin-templates/agent/agent.js', import.meta.url), 'utf8');
+  const src = readFileSync(new URL('../builtin-templates/agent/settings-config.js', import.meta.url), 'utf8');
   assert.match(src, /effortOptions\(c\.reasoningEffort\)/);
   assert.match(src, /Custom \(\$\{esc\(w\)\}\)/);
 });

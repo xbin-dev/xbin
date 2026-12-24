@@ -31,8 +31,8 @@ import { AutoPage, autoPageTpl, sideEntryTpl } from './automations.js';
 import './auto-channels.js'; // draws the Channels kind on that page
 import './auto-triggers.js'; // …and Triggers
 import { openShare } from './share.js';
-import { makeClassPicker, classOptionsTpl, tabClasses } from './classes.js';
-import { tabHarnesses } from './harness-catalog.js';
+import { makeClassPicker, classOptionsTpl } from './classes.js';
+import { makeSettings } from './settings.js'; // the gear's settings
 import { makeSandboxUI } from './sandboxes.js';
 import { createApp } from './model/app.js';
 import { HOME } from './model/home.js';
@@ -45,7 +45,7 @@ import { makePorts } from './ports.js';
 import { tabFiles, selectFile } from './settings-files.js';
 import { makeZoom, watchFrame } from './preview-frame.js'; // the preview's zoom, and its file links' watch (D207)
 import { stepLinks, frameLinks, dropTicket } from './model/report-links.js';
-import { mountPartitionUI, mountStaticMcp } from './partition-ui.js';
+import { mountPartitionUI } from './partition-ui.js';
 import { mountNewShare } from './homes-ui.js'; // a person's partition: who can see a new chat (two homes)
 import { hostedChipTpl, hostedPaint } from './hosted-ui.js'; // non-secure (hosted) conversations: the chip, the warning, the lock
 import { pageComposer, paintPageComposer, sendPage } from './page-composer.js'; // a page's own bar (a project's: its coordinator) or none
@@ -55,14 +55,12 @@ import './harness-web.js'; // the coding harnesses' modules (their hooks on ext)
 import './project-web.js'; // Projects' modules: the page (ext.page; atop Mine, ext.listTop), a task's chips, crumb and cards
 import './effort-chip.js'; // the composer's reasoning-effort chip beside the model (D249)
 import { typed } from './page-commands.js'; // the slash menu and xbin's own commands (D316): /compact, /clear, /stop, …
-import { LADDER as EFFORT_LADDER, word as effortWord, configOptions as effortOptions } from './model/effort.js'; // the ⚙ Config tab's default effort
 import { steerWords } from './model/harness-ask.js'; // a coding harness's queued chips
 import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
 import { facts } from './facts.js'; // facts side by side, each its own element
-import { mountDirectMcp } from './mcp-direct.js'; // Settings → MCP: servers connected by URL
 import { makeMedia } from './page-media.js'; // Recent media (D398)
 import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
-import { prettyOf, onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
+import { onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
 // The drawn glyphs (<bx-icon name>, D184). An xbind from before them serves
 // no /vendor/bx-icons.js: the buttons and badges keep their words.
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }
@@ -71,8 +69,6 @@ try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words wi
 // (model/actions.js rawFile, Attachments.upload).
 const base = `/api/${xbin.self}`;
 const num = (v) => Number(v) || 0;
-const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n) + '…' : s; };
-const errBox = (e) => `<div class="err">${esc(e && e.message ? e.message : e)}</div>`;
 
 // The model (model/app.js): where you are (app.sel — the selected run id,
 // null = home; app.page), who you are (app.me), the class for new asks
@@ -109,12 +105,6 @@ const ports = makePorts(app, { openLive: (det) => openLive(det), repaint: () => 
 const sbxUI = makeSandboxUI(app, { sel: $('ssel'), dlg: $('sbxdlg'), repaint: () => paint(), popExtra: ports.tpl });
 const media = extCtx.media = makeMedia({ session, win, paint: () => paint() }); // chat-kit.js opens a card's picture through it
 extCtx.sbxUI = sbxUI; // the seams' modules open its dialog (harness-start.js: Create, prefilled)
-let models = [];         // model references from GET /models ({data:[{ref, id, provider}]})
-let cfgCache = null;     // last GET /config
-let settingsOpen = false;
-let activeTab = 'config';
-let skillsCache = [];    // skills for the skills tab
-let skillSel = null;     // name of the skill being edited (null = new)
 const isHtmlPath = (p) => /\.html?$/i.test(p || '');
 
 // --- the session ----------------------------------------------------------
@@ -128,7 +118,7 @@ app.on('runs', () => { paintSide(); if (app.sel == null) paint(); });
 app.on('list', () => { paintSide(); paint(); }); // the top bar's sharing reads the list row
 app.on('autos', () => { paintSide(); if (app.page) paint(); });
 app.on('needs', () => { if (app.sel == null) paint(); });
-app.on('me', () => { $('gear').hidden = false; syncSettingsTabs(); syncHalt(); }); // everyone: a person's own MCP servers (mcp-direct.js)
+app.on('me', () => { $('gear').hidden = false; settings.sync(); syncHalt(); }); // everyone: a person's own MCP servers (mcp-direct.js)
 app.on('halt', () => syncHalt());
 app.on('class', () => classPicker.paint(session.current()));
 app.on('model', () => paint());
@@ -557,7 +547,7 @@ function syncPreview(d) {
   prevSeen = last.seq;
   if (!fresh) return;
   if (prevDismissed === last.seq) return;          // the user closed this one
-  if (settingsOpen || wf.shown) return;            // don't yank an open view away
+  if (settings.shown || wf.shown) return;            // don't yank an open view away
   if (document.visibilityState !== 'visible') return;
   if (preview && !preview.live) return;            // the user pinned an older chip
   if (last.kind === 'live') return openLive(det);  // preview_port (live.js, D135)
@@ -586,7 +576,7 @@ async function control(action) {
   if (action === 'delete') {
     if (!confirm('Delete this run and its history?')) return;
     try { await actions.deleteRun(app.sel); } catch (e) { return alert(e.message); }
-    if (settingsOpen && activeTab === 'memory') renderTab();
+    if (settings.shown && settings.tab === 'memory') settings.redraw();
     session.runs.delete(app.sel);
     return goHome();
   }
@@ -692,7 +682,7 @@ $('prev-src').onclick = () => {
 };
 document.addEventListener('keydown', (e) => { const v = session.current(); if (v) debugKey(e, v.run.id, v.run.title || ''); }); // Ctrl/⌘+Shift+D
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settingsOpen) return;
+  if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settings.shown) return;
   if (classPicker.open) { classPicker.close(); return; }
   if (sbxUI.closePop()) return;
   if (preview) { prevDismissed = prevSeen; closePreview(); return; }
@@ -733,132 +723,12 @@ $('csearch').oninput = () => {
   searchT = setTimeout(() => convs.search(v).catch(() => {}), 200);
 };
 
-// --- settings panel + tabs ---------------------------------------------
-
-function syncTabs() {
-  document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === activeTab));
-}
-// someone who isn't a manager has a conversation's Memory and Files (opened from it) and MCP: their own MCP servers (mcp-direct.js)
-const tabAllowed = (tab) => app.me.manager || tab === 'mcp' || tab === 'memory' || tab === 'files';
-function syncSettingsTabs() {
-  document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => { b.hidden = !tabAllowed(b.dataset.tab); });
-  if (!tabAllowed(activeTab)) activeTab = 'mcp';
-  syncTabs();
-}
-function openSettings(tab) {
-  settingsOpen = true;
-  if (tab) activeTab = tab;
-  else if (!app.me.manager) activeTab = 'mcp'; // the gear: someone who isn't a manager opens their MCP servers
-  if (!tabAllowed(activeTab)) activeTab = 'mcp';
-  $('settings').hidden = false;
-  syncTabs();
-  renderTab();
-}
-function closeSettings() { settingsOpen = false; $('settings').hidden = true; }
+// --- settings ------------------------------------------------------------
 
 // what the Files tab (settings-files.js) needs of the page
-const filesCtx = { app, $, rawBlob, closeSettings, openPreview, closePreview, refreshView, get preview() { return preview; } };
-async function renderTab() {
-  const bd = $('sbd');
-  const fns = { config: tabConfig, features: tabFeatures, classes: (b) => tabClasses(b, app), harnesses: (b) => tabHarnesses(b, app), memory: tabMemory, files: (b) => tabFiles(b, filesCtx), skills: tabSkills, mcp: tabMcp };
-  const fn = fns[activeTab] || tabConfig;
-  // Each opening of a tab draws into a box of its own: a tab whose loads land after another was opened (Config
-  // reads the models; a click on Coding agents meanwhile) writes into a box no longer in the page — it used to
-  // draw over the tab opened after it.
-  const box = document.createElement('div');
-  box.className = 'tabbox';
-  box.innerHTML = '<div class="empty">loading…</div>';
-  bd.replaceChildren(box);
-  try { await fn(box); } catch (e) { if (box.isConnected) box.innerHTML = errBox(e); }
-}
-
-$('gear').onclick = () => (settingsOpen ? closeSettings() : openSettings());
-$('settings-close').onclick = closeSettings;
-document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => b.onclick = () => {
-  activeTab = b.dataset.tab; syncTabs(); renderTab();
-});
-
-async function ensureModels(force) {
-  if (models.length && !force) return;
-  await app.loadModels();
-  models = ((app.catalog && app.catalog.data) || []).map((x) => x.ref || x.id).filter(Boolean);
-}
-
-// Config tab: model tiers + system prompt + limits + behavior. Saves the FULL
-// merged config (preserving features/mcp/legacy model) via PUT /config.
-async function tabConfig(bd) {
-  const c = await actions.getConfig();
-  cfgCache = c;
-  await ensureModels(true);
-  const m = c.models || {};
-  const opt = (v) => `<option value="">— the provider's default —</option>` +
-    models.map((id) => `<option ${id === v ? 'selected' : ''}>${esc(id)}</option>`).join('');
-  const provs = ((app.catalog && app.catalog.providers) || []).map((p) => // each provider its own element (index.html's .fact)
-    `<span class="fact"><span class="mono">${esc(p.path)}</span> ${p.ok ? '<span class="okmark"><bx-icon name="ok" label="reachable"></bx-icon></span>'
-      : `<span class="err"><bx-icon name="error"></bx-icon> ${esc(p.error || 'unreachable')}</span>`}${p.legacy ? ' (by name — bind the llm interface)' : ''}</span>`).join('<span class="fsep"> </span>');
-  bd.innerHTML = `
-    <div class="sec"><h4>Model tiers</h4>
-      <div class="grid4">
-        <div class="field"><label>General</label><select id="cf-general">${opt(m.general)}</select></div>
-        <div class="field"><label>Code</label><select id="cf-code">${opt(m.code)}</select></div>
-        <div class="field"><label>Memory</label><select id="cf-memory">${opt(m.memory)}</select></div>
-        <div class="field"><label>Vision (VLM)</label><select id="cf-vlm">${opt(m.vlm)}</select></div>
-      </div>
-      <div class="hint">Empty tier = the provider's preferred model for that job (llm-gw's per-use default).${models.length ? '' : ' (no models listed — bind the agent\'s llm interface to a provider that has a backend)'}</div>
-      <div class="grid4"><div class="field"><label for="cf-effort" title="what a new conversation asks of a model that reasons; a conversation's own pick (the composer's chip) and a class's come first">Reasoning effort</label>
-        <select id="cf-effort">${effortOptions(c.reasoningEffort).map((w) => `<option value="${esc(w)}" ${w === (c.reasoningEffort || '') ? 'selected' : ''}>${!w ? 'the model\'s own default' : EFFORT_LADDER.includes(w) ? esc(effortWord(w)) : `Custom (${esc(w)})`}</option>`).join('')}</select></div></div>
-      <div class="hint">Sent only to a model that reasons, mapped onto its own levels by the LLM connector; new conversations start with it, and each can change it from the composer.</div>
-      ${provs ? `<div class="hint">Models from: <span class="facts">${provs}</span></div>` : ''}
-    </div>
-    <div class="sec"><h4>Base system prompt ${prettyOf('cf-system', 'Base system prompt')}</h4><textarea id="cf-system" rows="5">${esc(c.system || '')}</textarea></div>
-    <div class="sec"><h4>Limits</h4><div class="grid4">
-      <div class="field"><label title="the prompt size that starts compaction; 0 (or the old default 12000) = 60% of the model's context window, at least 32000">Token budget (0 = from the model)</label><input id="cf-budget" type="number" value="${num(c.tokenBudget)}"></div>
-      <div class="field"><label>Max iters / drive</label><input id="cf-iters" type="number" value="${num(c.maxIters)}"></div>
-      <div class="field"><label>Tool timeout (s)</label><input id="cf-timeout" type="number" value="${num(c.toolTimeout)}"></div>
-      <div class="field"><label for="cf-idle" title="A conversation that has rested this long has its older turns folded into a summary the agent works from, so its next answer doesn't send them all again. It happens when the conversation is next opened or messaged. 1h, 6h, 1d, 7d or another duration such as 90m; empty or off: never">Summarise after it has rested</label><input id="cf-idle" type="text" placeholder="never" value="${esc(c.idleCompactAfter || '')}"></div>
-    </div></div>
-    <div class="sec"><h4>Subagents, workflows &amp; fairness</h4><div class="grid4">
-      ${actions.WF_LIMITS.map(([k, label, def, tip]) => `<div class="field"><label title="${esc(tip)}">${esc(label)}</label>
-        <input id="cf-${k}" type="number" min="0" placeholder="${def}" value="${num(c[k]) || ''}"></div>`).join('')}
-    </div><div class="hint">Empty = the default shown. The model-call limits apply to the whole tile at once; a subagent's call never takes the last free slot, so a new chat waits for at most one call. In a partitioned agent each person's calls are capped at the per-person limit.</div></div>
-    <div class="sec"><h4>Behavior</h4>
-      <label class="chk"><input type="checkbox" id="cf-sub" ${c.subagents ? 'checked' : ''}> Subagents (expose <span class="mono">subagent_spawn</span>; forks and workflows need them)</label>
-      <label class="chk"><input type="checkbox" id="cf-appr" ${c.approve ? 'checked' : ''}> Require approval before side-effecting tools</label>
-    </div>
-    <div><button class="btn" id="cf-save">Save config</button> <span class="muted" id="cf-msg"></span></div>`;
-  $('cf-save').onclick = async () => {
-    const next = {
-      ...cfgCache,
-      models: { general: $('cf-general').value, code: $('cf-code').value, memory: $('cf-memory').value, vlm: $('cf-vlm').value },
-      system: $('cf-system').value,
-      tokenBudget: num($('cf-budget').value), maxIters: num($('cf-iters').value), toolTimeout: num($('cf-timeout').value),
-      idleCompactAfter: $('cf-idle').value.trim(),
-      subagents: $('cf-sub').checked, approve: $('cf-appr').checked, reasoningEffort: $('cf-effort').value,
-      ...Object.fromEntries(actions.WF_LIMITS.map(([k]) => [k, num($('cf-' + k).value)])),
-    };
-    try {
-      await actions.saveConfig(next); cfgCache = next;
-      $('cf-msg').textContent = 'saved';
-      setTimeout(() => { const e = $('cf-msg'); if (e) e.textContent = ''; }, 1500);
-    } catch (e) { $('cf-msg').textContent = e.message; }
-  };
-}
-
-// Features tab: a checkbox per capability. Toggling fetches the current config,
-// merges {features:{...}}, and PUTs it back.
-async function tabFeatures(bd) {
-  const f = await actions.features();
-  const keys = f.keys || [];
-  const st = f.features || {};
-  bd.innerHTML = `<div class="sec"><h4>Features</h4>
-    ${keys.map((k) => `<label class="chk"><input type="checkbox" data-f="${esc(k)}" ${st[k] ? 'checked' : ''}>
-      <b title="${esc(k)}">${esc((actions.FEATURES[k] || [k])[0])}</b> <span class="muted" style="font-weight:400">${esc((actions.FEATURES[k] || [])[1] || '')}</span></label>`).join('')}
-    <div class="hint">Each toggle merges into the agent's default config.</div></div>`;
-  bd.querySelectorAll('[data-f]').forEach((b) => b.onchange = async () => {
-    try { cfgCache = await actions.setFeature(b.dataset.f, b.checked); } catch (e) { alert(e.message); }
-    tabFeatures(bd);
-  });
-}
+const filesCtx = { app, $, rawBlob, closeSettings: () => settings.close(), openPreview, closePreview, refreshView, get preview() { return preview; } };
+const settings = makeSettings(app, { memory: tabMemory, files: (b) => tabFiles(b, filesCtx) }); // settings.js: the gear and the panel
+const openSettings = (tab) => settings.open(tab);
 
 // Memory tab: the SELECTED run's memory blocks (key→value): edit/add/delete.
 async function tabMemory(bd) {
@@ -894,70 +764,6 @@ async function tabMemory(bd) {
     catch (e) { return alert(e.message); }
     tabMemory(bd); refreshView();
   };
-}
-
-// Schedules tab: cron-agents — list with enable/disable, run-now, delete, and a
-// create form. A bad cron expression comes back as a 400 error we surface.
-// Skills tab: the self-authored skill library — list, view/edit, save, delete.
-async function tabSkills(bd) {
-  skillsCache = await actions.skills();
-  const cur = skillSel != null ? skillsCache.find((s) => s.name === skillSel) : null;
-  bd.innerHTML = `
-    <div class="sec"><h4>Skills</h4>
-      <table class="tbl"><tr><th>name</th><th>description</th><th>updated</th><th></th></tr>
-      ${skillsCache.length ? skillsCache.map((s, i) => `<tr>
-        <td class="mono">${esc(s.name)}</td>
-        <td class="muted">${esc(clip(s.description, 80))}${s.owner ? ` <span class="badge" title="learned in their conversation — only their runs see it">${esc(s.owner)}'s</span>` : ''}${s.lane ? ` <span class="badge" title="only runs in this tool mode see it">${s.lane === 'web' ? 'web' : 'internal'}</span>` : ''}</td>
-        <td class="muted">${s.updated ? new Date(s.updated * 1000).toLocaleDateString() : ''}</td>
-        <td style="text-align:right; white-space:nowrap">
-          <button class="btn ghost btnsm" data-sk="${i}">Edit</button>
-          <button class="btn rm btnsm" data-skdel="${i}">Del</button></td></tr>`).join('')
-        : '<tr><td colspan="4" class="muted">no skills yet — the agent authors these (use “Learn skill” on a run), or add one below</td></tr>'}
-      </table>
-    </div>
-    <div class="sec"><h4>${cur ? 'Edit skill' : 'New skill'}
-      ${cur ? '<button class="btn ghost btnsm" id="sk-new">+ new</button>' : ''}</h4>
-      <div class="field"><label>Name</label><input id="sk-name" value="${esc(cur ? cur.name : '')}" ${cur ? 'readonly' : ''}></div>
-      <div class="field"><label>Description</label><input id="sk-desc" value="${esc(cur ? cur.description : '')}"></div>
-      <div class="field"><label>Content ${prettyOf('sk-content', 'Skill content')}</label><textarea id="sk-content" rows="10">${esc(cur ? cur.content : '')}</textarea></div>
-      <div><button class="btn" id="sk-save">Save skill</button> <span class="err" id="sk-err"></span></div>
-    </div>`;
-  bd.querySelectorAll('[data-sk]').forEach((b) => b.onclick = () => { skillSel = skillsCache[+b.dataset.sk].name; tabSkills(bd); });
-  bd.querySelectorAll('[data-skdel]').forEach((b) => b.onclick = async () => {
-    const s = skillsCache[+b.dataset.skdel];
-    if (!confirm(`Delete skill "${s.name}"?`)) return;
-    try { await actions.deleteSkill(s.name); } catch (e) { return alert(e.message); }
-    if (skillSel === s.name) skillSel = null;
-    tabSkills(bd);
-  });
-  if ($('sk-new')) $('sk-new').onclick = () => { skillSel = null; tabSkills(bd); };
-  $('sk-save').onclick = async () => {
-    const name = $('sk-name').value.trim();
-    $('sk-err').textContent = '';
-    if (!name || !$('sk-content').value.trim()) { $('sk-err').textContent = 'need a name and content'; return; }
-    try {
-      await actions.saveSkill({ name, description: $('sk-desc').value.trim(), content: $('sk-content').value });
-      skillSel = name; tabSkills(bd);
-    } catch (e) { $('sk-err').textContent = e.message; }
-  };
-}
-
-// MCP tab: read-only status of the bound MCP providers (the multi:true `mcp`
-// http interface). xbin.iface('mcp') is null, or {multi, endpoints:[...]}.
-async function tabMcp(bd) {
-  const mcp = (window.xbin && xbin.iface) ? xbin.iface('mcp') : null;
-  const eps = (mcp && mcp.endpoints) || [];
-  bd.innerHTML = `<div class="sec"><h4>MCP providers</h4>
-    ${eps.length ? `<table class="tbl"><tr><th>provider</th><th>endpoint</th></tr>
-      ${eps.map((e) => `<tr><td class="mono">${esc(e.provider || e.instance || e.service || '')}</td>
-        <td class="mono muted">${esc(e.url || '')}</td></tr>`).join('')}</table>
-      <div class="hint">Their tools are offered to the model as <span class="mono">mcp:&lt;server&gt;:&lt;tool&gt;</span>.</div>`
-      : `<div class="hint">No MCP servers bound. Bind one or more MCP-providing components in this
-         component's <b>Interfaces</b> tab (slot <span class="mono">mcp</span>); their tools then become
-         available to the agent.</div>`}
-  </div>`;
-  if (app.me.manager) mountStaticMcp(bd, actions.getConfig); // a partitioned instance's static servers (partition-ui.js); nothing unpartitioned
-  await mountDirectMcp(bd); // servers connected by URL: yours, and everyone's (mcp-direct.js)
 }
 
 // --- start ------------------------------------------------------------------

@@ -196,7 +196,7 @@ export const saveConfig = (c) => api('/config', jbody(c, 'PUT'));
 
 // The limits of subagents and workflows, and fairness (API.md "Config, models, features"):
 // [config key, label, the backend's default (what 0 means), what it bounds].
-// The ⚙ Config tab (agent.js) and native/settings.js draw them.
+// The ⚙ Config tab (settings-config.js) and native/settings.js draw them.
 export const WF_LIMITS = [
   ['maxActiveRuns', 'Model calls at once', 8, 'concurrent model calls across the whole agent (1–32)'],
   ['maxActiveRunsPerUser', 'Model calls at once, per person', 6, "a partitioned agent: one person's model calls at once, never above the limit above (1–32)"],
