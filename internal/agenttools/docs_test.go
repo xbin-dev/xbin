@@ -101,6 +101,33 @@ func TestDocsLongPageParts(t *testing.T) {
 	}
 }
 
+// A part that isn't the page's last names the sections after it and their
+// lines (a fence's comments are none), the deeper ones left out when all
+// don't fit; one of those lines reads that section.
+func TestDocsPartNamesTheSectionsAhead(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("# Page\n\n## Before\n\n")
+	b.WriteString(strings.Repeat("a line of text that fills the page up to its first part's end\n", 300))
+	b.WriteString("```sh\n# not a section\n```\n## After\n\nwhat is wanted\n")
+	for i := range 200 {
+		fmt.Fprintf(&b, "### Detail number %d of the page\n\ntext\n", i)
+	}
+	fsys := fstest.MapFS{"p.md": {Data: []byte(b.String())}}
+	text := docsCall(t, fsys, `{"page":"p.md"}`).Content[0].Text
+	i := strings.Index(text, "Its sections from here, by line: ")
+	if i < 0 || strings.Contains(text[i:], "Before") || strings.Contains(text[i:], "not a section") || strings.Contains(text[i:], "Detail number") {
+		t.Fatalf("the part's end: %s", text[len(text)-600:])
+	}
+	var line int
+	var name string
+	if _, err := fmt.Sscanf(text[i:], "Its sections from here, by line: %d %s", &line, &name); err != nil || !strings.HasPrefix(name, "After") {
+		t.Fatalf("the section: %v %q", err, name)
+	}
+	if next := docsCall(t, fsys, fmt.Sprintf(`{"page":"p.md","line":%d}`, line)).Content[0].Text; !strings.Contains(next, ")\n\n## After\n") {
+		t.Fatalf("line %d: %.200s", line, next)
+	}
+}
+
 func TestDocsSearch(t *testing.T) {
 	cr := docsCall(t, docsFS(), `{"query":"Rollback"}`)
 	text := cr.Content[0].Text
@@ -135,6 +162,12 @@ func TestDocsOnTheRealTree(t *testing.T) {
 		cr := docsCall(t, fsys, args)
 		if cr.IsError || len(cr.Content[0].Text) > DocsMax || len(cr.Content[0].Text) < 200 {
 			t.Fatalf("%s: error %v, %d bytes: %.300s", args, cr.IsError, len(cr.Content[0].Text), cr.Content[0].Text)
+		}
+	}
+	// the pages an agent is told to read whole are one answer
+	for _, page := range []string{"index.md", "tile-icon-brief.md", "tile-icons.md"} {
+		if text := docsCall(t, fsys, `{"page":"`+page+`"}`).Content[0].Text; strings.Contains(text, "the page goes on") {
+			t.Errorf("%s is cut: it is over the cap", page)
 		}
 	}
 	r := New("v")

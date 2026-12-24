@@ -139,10 +139,10 @@ from inside the session.
 | `line` | with `page`: the line to start at |
 | `page` + `query` | the search within that page |
 
-An answer is at most 50 KiB. A longer page comes in parts: each part ends
-with the call that reads the next (`{"page": "changelog.md", "line": 412}`)
-and with where the whole page is on xbind (`/docs/<page>`, for a session
-that can reach it). A search with more matches than fit names the pages it
+An answer is at most 16 KiB. A longer page comes in parts: each part ends
+with the call that reads the next (`{"page": "changelog.md", "line": 412}`),
+with the sections after it and the line each begins at, and with where the
+whole page is on xbind (`/docs/<page>`, for a session that can reach it). A search with more matches than fit names the pages it
 left out.
 
 ```json
