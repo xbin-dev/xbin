@@ -129,3 +129,11 @@ gauge for the context, short model names, no explaining footers.
 | E words of the panels, docs with pictures | `ux/words` | `web/agent-*-words.js`, set-up, Preferences, activity, `docs/` |
 | F the app | `ux/ios` | `native/ios`, `native/*.js`, after B–D |
 | G real models | `ux/real2` | `test/llm`, a gate for the model's requests |
+| H what the audit found | `ux/faults` | a child's context limit, a cut turn's answers, gaps in a transcript |
+| I the rest of the agent template | `ux/sweep` | its projects, automations, sandboxes, sign-ins |
+
+## 9. Not now
+
+`web/chat/*` keeps some `title=` tips and words of its own; the project settings (one long page) and the sign-in card
+want a design; reasons the backend gives are shown as they come; a click in the first second after the shell loads
+costs its modules' round trips to somebody far away (1.2 s at 40 ms).
