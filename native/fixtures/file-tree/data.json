@@ -1,0 +1,5 @@
+{
+  "about": "a conversation's files as a tree (row rev 4: level, open): directories with a caret and their own actions, one shut with how many it holds",
+  "self": "apps/agent",
+  "interactions": [{"select": "row[title=2026]", "type": "tap"}]
+}

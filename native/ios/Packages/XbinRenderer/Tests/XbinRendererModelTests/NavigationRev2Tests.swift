@@ -172,11 +172,11 @@ import XbinCore
         // a button's style, size and action (D350), a row's line limits and moments (its second round), a composer's own
         // controls, a toggle's and a picker's tip (D413, D414)
         #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker"])
-        // a button's time in its label (D350's second round), its gauge (D414)
-        for rev in [4, 5] as [Int] {
+        // a button's time in its label (D350's second round), its gauge (D414); a row of a tree (D414)
+        for (rev, names) in [(4, ["button", "row"]), (5, ["button"])] as [(Int, Set<String>)] {
             var at: Set<String> = []
             for (name, p) in prims { for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == Int64(rev) { at.insert(name) } }
-            #expect(at == ["button"] && at == Set(XbinVocabulary.primitives.filter { $0.value >= rev }.keys))
+            #expect(at == names && at == Set(XbinVocabulary.primitives.filter { $0.value >= rev }.keys))
         }
     }
 

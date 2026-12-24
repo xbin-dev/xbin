@@ -65,7 +65,7 @@
  * `gauge` (a ring in place of its icon), `tip` on `field` (rev 2), `toggle`
  * and `picker` (rev 3) and `section` (rev 2) — an info button, for a meaning
  * that is needed to decide —, `field` `inline` (its label and its value on
- * one line).
+ * one line), `row` rev 4 `level` and `open` (a tree: an agent's files).
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -225,7 +225,7 @@ const P = {
   list: { rev: 2, group: 'structure', doc: 'a lazy list',
     props: { style: en('plain', 'inset', 'grouped'), ...SCROLL }, events: { more: {}, ...EDGE },
     children: only('row', 'section', 'empty', 'progress', 'notice') },
-  row: { rev: 3, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
+  row: { rev: 4, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
     props: { title: S, subtitle: S, detail: S, icon: tok('icon'), badge: S, tone: tok('tone'),
       mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B, action: since(2, ACTION),
       titleLines: soft(3, { ...N, doc: 'the title\'s lines at most, 1 to 4, the last ending in "…" (absent: it wraps)' }),
@@ -234,7 +234,9 @@ const P = {
       detailFormat: soft(3, { ...en(...FORMATS), doc: 'how `detailAt` reads (default relative)' }),
       titleAt: soft(3, { ...AT, doc: 'the moment the title\'s `{time}` stands for, formatted by the app ("Standup at {time}")' }),
       titleFormat: soft(3, { ...en(...FORMATS), doc: 'how `titleAt` reads (default time)' }),
-      hour12: HOUR12(3, 'the clock `detailAt` and `titleAt` read on') },
+      hour12: HOUR12(3, 'the clock `detailAt` and `titleAt` read on'),
+      level: soft(4, { ...N, doc: 'how deep it stands in a tree, 0 to 8: stepped in under the rows above it' }),
+      open: soft(4, { ...B, doc: 'a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile\'s to answer: it adds or leaves out the rows' }) },
     events: { tap: {}, done: since(2, DONE) }, children: ANY },
   actions: { rev: 2, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),

@@ -211,7 +211,11 @@ function row(n, cx) {
   const tap = (cx.on(n, 'tap') || !!p.action) && !p.disabled && !busy;
   const m = (f) => p.mono === f || p.mono === 'all';
   const t = p.tone || '';
-  const lead = p.icon ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${icon(p.icon)}</span>`
+  // rev 4: a row of a tree — stepped in, a caret (or its room) before the icon
+  const level = typeof p.level === 'number' && Number.isFinite(p.level) ? Math.min(8, Math.max(0, Math.round(p.level))) : 0;
+  const tree = typeof p.level === 'number' || typeof p.open === 'boolean';
+  const caret = !tree ? nothing : html`<span class="row-caret">${typeof p.open === 'boolean' ? icon(p.open ? 'expand' : 'forward') : nothing}</span>`;
+  const lead = p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${caret}${p.icon ? icon(p.icon) : nothing}</span>`
     : t && !p.badge ? html`<span class=${cls('row-dot', `bg-${t}`)}></span>` : nothing;
   const inset = p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
   const act = tap ? () => cx.act(n, 'tap', {}) : null;
@@ -226,7 +230,8 @@ function row(n, cx) {
   const host = linkHostOf(p.action);
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}`} data-ticks=${ticks ? '' : nothing}
     class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && 'tap', p.disabled && 'disabled')}>
-    <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub')} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing} @click=${act} @keydown=${key}
+    <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub')} style=${level ? `padding-left:${16 + level * 20}px` : nothing} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing}
+      aria-expanded=${typeof p.open === 'boolean' ? String(p.open) : nothing} @click=${act} @keydown=${key}
       title=${host || nothing} aria-label=${host ? `${[title, p.subtitle, detail].filter(Boolean).join(', ')}, opens ${host} outside the app` : nothing}>
       ${lead}
       <div class="row-text">
@@ -236,7 +241,7 @@ function row(n, cx) {
       ${detail ? html`<div class=${cls('row-detail', m('detail') && 'mono', atMs(p.detailAt) !== null && 'at')}>${detail}</div>` : nothing}
       ${host && !p.nav ? html`<span class="row-ext">${icon('external')}</span>` : nothing}
       ${p.badge ? html`<span class=${cls('pill', t && `pill-${t}`)}>${p.badge}</span>` : nothing}
-      ${p.selected ? html`<span class="row-check">${icon('check')}</span>` : nothing}
+      ${p.selected && !/^(check-|minus-)?square$/.test(p.icon || '') ? html`<span class="row-check">${icon('check')}</span>` : nothing}
       ${busy ? spinner() : nothing}
       ${p.nav ? html`<span class="row-chev">${icon('forward')}</span>` : nothing}
       ${acts.length ? html`<button class="row-more" aria-label="Actions" aria-haspopup="menu"
@@ -452,6 +457,8 @@ export const STRUCTURE_CSS = css`
     grid-template-areas: "lead text . detail badge check chev more"; align-items: center;
     min-height: 44px; padding: 10px 16px; outline-offset: -2px; }
   .row-main > .row-ic, .row-main > .row-dot { grid-area: lead; margin-right: 12px; }
+  .row-ic:has(> .row-caret) { display: flex; align-items: center; }
+  .row-caret { flex: none; width: 18px; color: var(--xb-muted); } .row-caret .ic { width: 14px; height: 14px; stroke-width: 2.6; }
   .row-main > .row-text { grid-area: text; }
   .row-main > .row-detail { grid-area: detail; margin-left: 12px; }
   .row-main > .pill { grid-area: badge; margin-left: 10px; justify-self: end; }

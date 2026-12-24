@@ -1076,7 +1076,7 @@ one object. **Children** says what may appear inside (*any* is any
 primitive; *text → `label`* means the element's text content becomes that
 prop). Every primitive has a revision (1 unless shown); an app lists the
 revisions it renders in `caps`. A **soft** prop (D350's second round —
-`row`'s line limits and moments, `stat` `valueTone`, `time` and `button`
+`row`'s line limits, moments and tree (`level`, `open`), `stat` `valueTone`, `time` and `button`
 `hour12`, `button` `labelAt` and `gauge`, a `tip`, a field's `inline`) is one an older app does without: the
 runtime leaves it out of that app's tree (§Older apps) instead of falling
 back. The machine-readable vocabulary is
@@ -1095,6 +1095,10 @@ diagnostic (§Checking it) — the render goes on.
   `toolbar`); `scroll` holds anything. `refreshable` with `@refresh` is
   pull-to-refresh, a `search` prop (even `""`) shows a search field, and
   `@appear` fires each time the screen comes on screen.
+- **`row`** in a tree: `level` steps it in (0 to 8), `open` draws a caret and says
+  "expanded" or "collapsed" to VoiceOver; draw the rows under it while it is open,
+  and turn it on `@tap`. An app before rev 4 draws a plain list: put a space or the
+  path in front of the title there (`supports('row', 4)`).
 - **`row`**: `detail` is the trailing value, `nav` shows a disclosure
   chevron (push your detail screen on `@tap`), `mono` picks the monospaced
   text. An `actions` child becomes the row's swipe actions, its context
@@ -1125,7 +1129,7 @@ diagnostic (§Checking it) — the render goes on.
 | `section` (rev 2) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+) | `toggle` {collapsed} | any |
 | `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
 | `list` (rev 2) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+) | `more`, `edge` {edge, at} (rev 2+) | `row`, `section`, `empty`, `progress`, `notice` |
-| `row` (rev 3) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
+| `row` (rev 4) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+), `level` number (rev 4+), `open` bool (rev 4+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
 | `actions` (rev 2) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+) | — | `button` |
 | `disclosure` | a collapsible group | `title`, `open` bool | `toggle` {open} | any |
 | `tabs` | segmented tabs; only the selected tab is materialized | `selected`, `style` segmented·bar | `change` {key} | `tab`; only the selected one is built |
@@ -1153,6 +1157,8 @@ diagnostic (§Checking it) — the render goes on.
 - `row` `titleAt`: the moment the title's `{time}` stands for, formatted by the app ("Standup at {time}").
 - `row` `titleFormat`: how `titleAt` reads (default time).
 - `row` `hour12`: the clock `detailAt` and `titleAt` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
+- `row` `level`: how deep it stands in a tree, 0 to 8: stepped in under the rows above it.
+- `row` `open`: a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile's to answer: it adds or leaves out the rows.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out).

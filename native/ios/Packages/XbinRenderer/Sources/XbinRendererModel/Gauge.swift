@@ -102,3 +102,23 @@ public struct ComposerBar {
 
     public var isEmpty: Bool { controls.isEmpty && gauges.isEmpty }
 }
+
+/// A row of a tree (`row` rev 4, an agent's files): how deep it stands, and
+/// for one that holds others whether they show.
+public struct XbinTreeRow: Sendable, Equatable {
+    /// 0 to 8.
+    public let level: Int
+    /// Nil: it holds no others.
+    public let open: Bool?
+
+    /// Nil: the row is none of a tree.
+    public init?(_ p: Props) {
+        let level = p.number("level"), open = p.optionalBool("open")
+        guard level != nil || open != nil else { return nil }
+        self.level = min(8, max(0, Int((level.flatMap { $0.isFinite ? $0 : nil } ?? 0).rounded())))
+        self.open = open
+    }
+
+    /// What VoiceOver adds to a row that holds others.
+    public var state: String? { open.map { $0 ? "expanded" : "collapsed" } }
+}

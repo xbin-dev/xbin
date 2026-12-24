@@ -22,8 +22,9 @@ public enum XbinVocabulary {
         // D208: halves)
         "fragment": 1, "nav": 1, "screen": 2, "toolbar": 2, "section": 2, "stack": 1, "list": 2,
         // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
-        // a live trailing time, a time in the title, hour12
-        "row": 3, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
+        // a live trailing time, a time in the title, hour12; rev 4 (D414): a
+        // row of a tree — level, open
+        "row": 4, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
         "spacer": 1, "divider": 1,
         // 8.2 content
         "text": 1, "markdown": 1, "image": 1, "icon": 1, "badge": 1, "notice": 1, "progress": 1,

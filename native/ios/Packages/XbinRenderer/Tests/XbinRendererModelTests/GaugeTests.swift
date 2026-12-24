@@ -41,6 +41,13 @@ import XbinCore
         #expect(XbinTip(.object(["doc": "/docs/x.md"])) == nil, "a link without words is no tip")
     }
 
+    @Test @MainActor func aRowOfATree() throws {
+        let model = XbinTreeModel(store: try XbinFixtures.store("file-tree", in: fixtureSet()))
+        let rows = try #require(model.root?.children.first { $0.type == "section" }).children
+        #expect(rows.map { XbinTreeRow($0.props).map { "\($0.level) \($0.state ?? "")" } } == ["0 expanded", "1 collapsed", "1 ", "0 "])
+        #expect(XbinTreeRow(Props(["title": "plain"])) == nil)
+    }
+
     @Test @MainActor func aComposersOwnControls() throws {
         let model = XbinTreeModel(store: try XbinFixtures.store("composer-controls", in: fixtureSet()))
         let composer = try #require(model.root?.children.last { $0.type == "composer" })

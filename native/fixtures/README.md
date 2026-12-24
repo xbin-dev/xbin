@@ -179,6 +179,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `structure-nav` | `nav`: a list root (large title, refresh, search, a toolbar `menu` with a divider) and a pushed form screen (`appear`) with an open `disclosure`, `code` and confirm buttons |
 | `sections-rows` | `section` (title, badge, footer, collapsible, collapsed) and `row` in every shape: icon, subtitle, detail, badge, each tone, each `mono`, `nav`, `selected`, `disabled`, swipe `actions`, content under a row |
 | `controls` | a form: all nine `field` kinds (hint, error, disabled, return-key label, typed values), `toggle`s, `picker` in segmented, menu and inline styles with icons and number values |
+| `file-tree` | a conversation's files as the tree of their directories (`row` rev 4 `level`, `open`): carets, a shut directory with how many it holds, a directory's own actions |
 | `settings-form` | an agent's settings page (D414): labels and values on one line (`field` `inline`), what a number or a switch means behind an info button (`tip` on a section, a field, a toggle, a picker) with its page of the docs, a refused number, a saved mark |
 | `settings-form-old-app` | the same page in an app released before it (`caps`): the soft props are left out, nothing is `unsupported` |
 | `buttons` | `button` in every role, with icons, disabled, busy (a request in flight), `confirm`, `copy`; a `toolbar` holding a picker, a badge, a menu and a button; row actions |

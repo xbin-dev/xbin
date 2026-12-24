@@ -51,6 +51,7 @@ public struct XbinFixturePreview: View {
 #Preview("doc-reader") { XbinFixturePreview("doc-reader") }
 #Preview("drawer") { XbinFixturePreview("drawer") }
 #Preview("escape-hatches") { XbinFixturePreview("escape-hatches") }
+#Preview("file-tree") { XbinFixturePreview("file-tree") }
 #Preview("folded-actions") { XbinFixturePreview("folded-actions") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
