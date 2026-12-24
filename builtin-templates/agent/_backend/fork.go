@@ -171,8 +171,8 @@ func (d *DB) forkNotYours(caller *Run, id int64) error {
 // forkProp is subagent_spawn's argument, where forks are on.
 func forkProp() map[string]any {
 	return boolProp("true: fork yourself — the subagent starts with this whole conversation as it stands (what was said, read and found, your notes, your files) instead of blank, and does task alone; you read only its answer. " +
-		"Use it for a side job that needs what is in this conversation, or to try several alternatives from the same point (one fork each, all in one step). " +
-		"Not for a job a short brief can describe: each model call of a fork carries this whole conversation, a blank subagent's doesn't. " +
+		"Use it instead of a long brief, for a side job that needs what is in this conversation, or to try several alternatives from the same point (one fork each, all in one step). " +
+		"It starts at once and costs little: the provider usually has this conversation cached. Not for a job a few lines describe, nor a long one that needs none of this: every call of a fork carries the whole conversation. " +
 		"Not with system, files, harness, sandbox or cwd: a fork has yours")
 }
 
