@@ -133,7 +133,7 @@ function msgTpl(c, x) {
       @input=${(e) => { x.text = e.target.value; }}
       @keydown=${(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(c, e.metaKey || e.ctrlKey); } else if (e.key === 'Escape') { x.msg = false; repaint(); } }}>
     <button class="btn btnsm" data-act="send" ?disabled=${!!x.busy} @click=${() => send(c, false)}>Send</button>
-    <button class="btn ghost btnsm" data-act="send-now" data-tip="Interrupt its turn, then send" ?disabled=${!!x.busy} @click=${() => send(c, true)}>Send now</button>
+    <button class="btn ghost btnsm" data-act="send-now" ?disabled=${!!x.busy} @click=${() => send(c, true)}>Interrupt and send</button>
   </div>`;
 }
 

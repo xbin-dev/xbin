@@ -272,7 +272,7 @@ export const FEATURES = {
   'harness.mode': 'the conversation\'s live mode, from the agent\'s own modes (PATCH /runs/{id}/harness); a bypass mode is marked with the warning glyph, the owner\'s only, and confirmed',
   'harness.options': 'its config options (model, effort…), switched live — the built-in model picker hides in its conversation',
   'harness.slash': 'the slash commands it advertises, offered while "/" is typed',
-  'harness.steer': 'while its turn runs a message steers it or waits for it (the queued chip says which; a steered one is said); ⌘/Ctrl+Enter — Send now on the app — interrupts the turn and sends; Stop interrupts',
+  'harness.steer': 'while its turn runs a message steers it or waits for it (the queued chip says which; a steered one is said); ⌘/Ctrl+Enter (Interrupt and send on the app) interrupts the turn and sends; Stop interrupts',
   'harness.autonomy': 'your Auto / Always approve per coding agent (/prefs/harness-mode): how its new conversations, and the ones the agent starts for you, begin',
   // Coding agents — terminals and sign-in (D147 §8 U5)
   'harness.login': 'a coding agent waiting for a sign-in (pendingState "login"): its methods — a login terminal running its sign-in command in the sandbox, then "Signed in? Retry"; an API key, sent once and never stored or shown; a device code (the page to open, the code) — the warning that credentials land in the sandbox\'s shared home, a confirm on a sandbox others may use, and whom to ask when you may not use it',

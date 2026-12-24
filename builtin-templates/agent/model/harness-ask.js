@@ -178,7 +178,7 @@ export const slashMatches = (cmds, draft) => slashMenu(cmds, draft);
 // steerWords: what the composer says on a harness conversation (null: the
 // built-in words) — the placeholder, and how a queued chip is labelled: while
 // a turn runs a message steers it (an adapter that steers) or waits for it
-// to end; ⌘/Ctrl+Enter (native: Send now) interrupts it.
+// to end; ⌘/Ctrl+Enter (native: Interrupt and send) interrupts it.
 export function steerWords(v, { native = false } = {}) {
   const r = v && v.run;
   if (!isHarness(r) || v.access === 'viewer') return null;

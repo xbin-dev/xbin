@@ -201,7 +201,7 @@ test('steering: the composer\'s words by state; the chip\'s label', () => {
   assert.equal(q.label, 'queued for Codex');
   assert.equal(q.busy, true);
   const s = A.steerWords(v('running', {}, { steering: true }), { native: true });
-  assert.equal(s.placeholder, 'steer Codex — sent into its running turn (Send now interrupts)');
+  assert.equal(s.placeholder, 'steer Codex — sent into its running turn (Interrupt and send sends it now)');
   assert.equal(s.label, 'steering');
   assert.match(A.steerWords(v('waiting_input', { pendingState: { kind: 'approval' } })).placeholder, /rejects the request/);
   assert.match(A.steerWords(v('waiting_input', { pendingState: { kind: 'question' } })).placeholder, /skips the question/);

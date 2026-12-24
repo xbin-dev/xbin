@@ -6,7 +6,7 @@
 // last 3 blocks read only once the card is open (GET /runs/26/view?limit=8)
 // and kept current by the stream; the permission and the sign-in drawn on the
 // card and answered on the CHILD's run; Stop, Cancel (confirmed), Message
-// (Enter queues, ⌘/Ctrl+Enter and Send now interrupt) and the notice the
+// (Enter queues, ⌘/Ctrl+Enter and Interrupt and send interrupt) and the notice the
 // parent's chat shows once it is told; Open ↗; the list row's ? and ⧉ N;
 // view-only readers get no controls.
 //
@@ -119,9 +119,10 @@ await waitCall('POST', '/runs/26/message$', 2);
 mb = (await last('POST', '/runs/26/message$')).body;
 ok('⌘/Ctrl+Enter interrupts its turn first', mb.text === 'stop and run the tests' && mb.interrupt === true, JSON.stringify(mb));
 await page.fill(`${card(26)} .hkin`, 'now');
+const cut = await text(`${card(26)} [data-act="send-now"]`);
 await page.click(`${card(26)} [data-act="send-now"]`);
 await waitCall('POST', '/runs/26/message$', 3);
-ok('Send now: the same', (await last('POST', '/runs/26/message$')).body.interrupt === true);
+ok('Interrupt and send: the same, and so named', cut.trim() === 'Interrupt and send' && (await last('POST', '/runs/26/message$')).body.interrupt === true, cut);
 
 // --- Cancel (confirmed) ---------------------------------------------------------------------
 dialogs = 'dismiss';

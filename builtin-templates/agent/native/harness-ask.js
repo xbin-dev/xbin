@@ -98,8 +98,8 @@ ext.register({
     clearTimeout(noteT);
     if (notes.length) noteT = setTimeout(() => ctx.paint(), Math.max(50, Math.min(...notes.map((n) => n.until)) - Date.now() + 20));
     return {
-      // (the kit's words name the button beside it: its label says that itself)
-      ...(w ? { placeholder: w.placeholder.replace(/ \(Send now interrupts\)$/, '') } : {}),
+      // (the kit's words name the button beside it, an older xbind's by the name it had: its label says that itself)
+      ...(w ? { placeholder: w.placeholder.replace(/ \((?:Interrupt and send sends it now|Send now interrupts)\)$/, '') } : {}),
       slash: app.rules.access(v).talk ? slashCommands(h) : [],
       tpl: () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing}
         ${notes.map((n) => html`<button icon="check" @tap=${() => {}}>${'steered: ' + clip(n.text, 40)}</button>`)}`,

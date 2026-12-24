@@ -4642,7 +4642,7 @@ after a while (15 s, doubling to 2 min; 2 s once an event says the child
 moved; at once after a stream reset), never at every repaint — and
 its answer. **Stop** (`POST /runs/{child}/interrupt`), **Cancel** (confirmed;
 `POST /runs/{child}/cancel`) and **Message** (`POST /runs/{child}/message`;
-Enter queues or steers, ⌘/Ctrl+Enter or Send now, the app's Interrupt and send, adds `interrupt: true`)
+Enter queues or steers, ⌘/Ctrl+Enter or **Interrupt and send** adds `interrupt: true`)
 act on the child from its card (the app: an approval card in the open card
 — a message field, Send, Interrupt and send, Stop, Cancel task… confirmed by a second
 card — and from its own chat: its composer, Stop, ⋯ → Cancel task). A person's message to a coding agent the agent

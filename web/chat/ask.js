@@ -299,14 +299,14 @@ export const slashText = (c) => `/${c.name} `;
  *   s.name      the agent's name
  *   s.busy      a turn runs: a message steers it (s.steering: the agent
  *               takes messages mid-turn) or waits for its end; ⌘/Ctrl+Enter
- *               (s.native: "Send now") interrupts it
+ *               (s.native: the app's button, "Interrupt and send") interrupts it
  *   s.waits     what the session waits on a person for: 'login' |
  *               'approval' | 'question' | ''
  *   s.barred    why nothing can be sent at all ('' it can): said instead
  */
 export function composerWords(s = {}) {
   const name = s.name || 'the agent';
-  const cut = s.native ? 'Send now interrupts' : '⌘/Ctrl+Enter interrupts';
+  const cut = s.native ? 'Interrupt and send sends it now' : '⌘/Ctrl+Enter interrupts';
   if (s.barred) return { busy: false, steering: false, placeholder: s.barred, label: `queued for ${name}`, title: s.barred };
   if (s.busy) {
     return s.steering

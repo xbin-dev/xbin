@@ -200,7 +200,7 @@ test('jump to latest: an app of rev 1 never lets the end go — no anchor, no pi
 
 // --- a coding agent's card: steering it (chat.harnessChild.steer) -----------------------------------
 
-test('a coding agent\'s card: Send, Send now, Stop and Cancel task (confirmed) from the card, on the child\'s run', async () => {
+test('a coding agent\'s card: Send, Interrupt and send, Stop and Cancel task (confirmed) from the card, on the child\'s run', async () => {
   const { kidsSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const CARD = { t: 'toolcard', p: { title: 'Split the router' } };
   const STEER = { t: 'approval', has: 'Steer' };
@@ -228,7 +228,7 @@ test('a coding agent\'s card: Send, Send now, Stop and Cancel task (confirmed) f
   assert.match(steer.p.text, /^Message Claude Code\nStop Claude Code's turn/);
   assert.equal(find(r.snapshots.empty, STEER).p.text.split('\n')[0], 'Write the message first.');
   const sent = called(r, 'POST', /\/runs\/26\/message$/).map(bodyOf);
-  assert.deepEqual(sent.map((b) => [b.text, !!b.interrupt]), [['use chi for the router', false], ['stop and run the tests', true]], 'straight to the child, Send now interrupting');
+  assert.deepEqual(sent.map((b) => [b.text, !!b.interrupt]), [['use chi for the router', false], ['stop and run the tests', true]], 'straight to the child, Interrupt and send interrupting');
   assert.match(find(r.snapshots.sent, STEER).p.text, /^Sent to Claude Code, #25's agent is told\./);
   assert.equal(called(r, 'POST', /\/runs\/26\/interrupt$/).length, 1, 'Stop: its turn');
   const conf = find(r.snapshots.confirm, { t: 'approval', p: { title: 'Cancel task' } });

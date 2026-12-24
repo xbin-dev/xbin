@@ -254,7 +254,7 @@ test('native: a coding agent\'s own chat has no toolbar button (its bar is full)
   assert.ok(find(chat, { ...BOARD_BTN(2), in: { t: 'menu' } }), 'the ⋯ item');
 });
 
-test('native: Message (Send, Send now) and Cancel task from a row', async () => {
+test('native: Message (Send, Interrupt and send) and Cancel task from a row', async () => {
   const r = await runSeed([
     { tap: BOARD_BTN(2) }, { wait: 50 },
     { tap: btn('Message', 'Split the router') }, { wait: 50 },
