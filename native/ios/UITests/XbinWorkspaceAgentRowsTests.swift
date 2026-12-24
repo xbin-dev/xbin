@@ -159,7 +159,7 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         e.expect(deny, 30, "the call's row")
         XCTAssertFalse(button(e, "inbox-allow:rq_row_call").exists, "paused: no Allow on any row")
         let stopped = e.element("inbox-stopped")
-        XCTAssertTrue(stopped.exists && stopped.label.contains("Your agent is paused."), stopped.label)
+        XCTAssertTrue(stopped.exists && stopped.label.contains("Your agent is paused"), stopped.label)
         e.shot("rows-07-paused")
         XCTAssertTrue(e.until(20) { deny.isEnabled }, "Deny always works")
         deny.tap()

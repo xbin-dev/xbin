@@ -146,7 +146,7 @@ final class XbinWorkspaceAgentEndTests: XCTestCase {
             let dismiss = e.app.buttons.matching(identifier: "agent-dismiss:\(ref)").firstMatch
             e.wsRevealInTranscript(dismiss)
             XCTAssertTrue(e.app.descendants(matching: .any).matching(identifier: "agent-plan-todo:\(ref)").firstMatch.exists, "the paragraph: what to do next")
-            XCTAssertTrue(e.containing("A line was not applied").exists)
+            XCTAssertTrue(e.containing("The lines after it were skipped").exists)
             let line2 = e.app.descendants(matching: .any).matching(identifier: "agent-plan-line:\(ref):2").firstMatch
             XCTAssertTrue(line2.exists && (line2.label.contains("failed") || line2.label.contains("not applied")), "line 2's outcome: \(line2.label)")
             XCTAssertTrue(e.app.descendants(matching: .any).matching(identifier: "agent-plan-line:\(ref):1").firstMatch.label.contains("applied"))

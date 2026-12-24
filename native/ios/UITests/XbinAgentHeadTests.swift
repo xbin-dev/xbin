@@ -183,6 +183,11 @@ final class XbinAgentHeadTests: XCTestCase {
                 }
                 e.navBack()?.tap()
             }
+            // (left open they come back with the app: a restarted view shows the screens it had)
+            let close = e.app.navigationBars["Settings"].buttons["Close"]
+            e.expect(close, 10, "the settings' Close")
+            close.tap()
+            XCTAssertTrue(e.until(10) { !e.app.navigationBars["Settings"].exists }, "closed")
             e.app.terminate()
         }
     }

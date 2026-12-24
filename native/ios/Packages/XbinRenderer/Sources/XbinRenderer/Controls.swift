@@ -310,6 +310,7 @@ struct PickerNodeView: View {
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinConfirm) private var confirm
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let p = node.props
@@ -355,6 +356,17 @@ struct PickerNodeView: View {
             if placement == .toolbar || placement == .controls {
                 BarPicker(options: options, selection: selection, label: label, inComposer: placement == .controls)
                     .disabled(p.bool("disabled"))
+            } else if typeSize.isAccessibilitySize {
+                // the system's own row is as high as one line of the choice here, and draws the rest over its neighbours:
+                // the label, and the choice on a line under it
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: label)
+                        NodeTip(node: node, label: label)
+                    }
+                    BarPicker(options: options, selection: selection, label: label, ownLine: true)
+                }
+                .disabled(p.bool("disabled"))
             } else {
                 picker.pickerStyle(.menu)
             }
@@ -372,6 +384,9 @@ private struct BarPicker: View {
     let label: String
     /// In a composer's own row (rev 3): that row's look, and more of the name.
     var inComposer = false
+    /// Under its label in a list, at the accessibility sizes: the whole
+    /// line, in text that still fits a choice's name on it.
+    var ownLine = false
     @ScaledMetric(relativeTo: .subheadline) private var maxWidth: CGFloat = 150
     @ScaledMetric(relativeTo: .footnote) private var maxWidthInComposer: CGFloat = 190
 
@@ -392,12 +407,18 @@ private struct BarPicker: View {
                 Text(verbatim: shown)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: inComposer ? maxWidthInComposer : maxWidth)
+                    .frame(maxWidth: ownLine ? .infinity : inComposer ? maxWidthInComposer : maxWidth, alignment: ownLine ? .leading : .center)
                 Image(systemName: XbinIcons.UI.pickerChevrons)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(XbinColor.muted)
             }
-            if inComposer { face.modifier(ComposerControlLook()) } else { face.font(.subheadline.weight(.medium)) }
+            if ownLine {
+                face.font(.body).foregroundStyle(XbinColor.accentText).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            } else if inComposer {
+                face.modifier(ComposerControlLook())
+            } else {
+                face.font(.subheadline.weight(.medium))
+            }
         }
         .accessibilityLabel(Text(verbatim: label.isEmpty ? shown : "\(label): \(shown)"))
     }

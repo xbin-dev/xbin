@@ -33,22 +33,31 @@ public struct XbinTipButton: View {
         .padding(.horizontal, -8)
         .accessibilityLabel(Text(verbatim: label.isEmpty ? "About this" : "About \(label)"))
         .popover(isPresented: $open) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(verbatim: tip.text).font(.subheadline).foregroundStyle(XbinColor.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                if let doc = tip.doc, let openDocs {
-                    Button("Learn more") {
-                        open = false
-                        openDocs(doc)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .tint(XbinColor.accentText)
-                }
+            // (taller than the screen at the largest text sizes: it scrolls)
+            ViewThatFits(in: .vertical) {
+                words
+                ScrollView { words }
             }
-            .padding(14)
             .frame(idealWidth: 280, maxWidth: 320, alignment: .leading)
             .presentationCompactAdaptation(.popover)
         }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: tip.text).font(.subheadline).foregroundStyle(XbinColor.text)
+                .fixedSize(horizontal: false, vertical: true)
+            if let doc = tip.doc, let openDocs {
+                Button("Learn more") {
+                    open = false
+                    openDocs(doc)
+                }
+                .font(.subheadline.weight(.semibold))
+                .tint(XbinColor.accentText)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

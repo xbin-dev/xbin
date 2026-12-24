@@ -1040,7 +1040,11 @@ extension E2E {
     /// A tap outside a tip's popover closes it, and nothing under it hears it (the top of the screen is the status bar's).
     func closeTip() {
         let outside = app.buttons["PopoverDismissRegion"]
-        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() }
+        // (at the largest text sizes the tip covers most of a phone, the region's middle too: beside it, where it is not)
+        for at in [CGVector(dx: 0.5, dy: 0.97), CGVector(dx: 0.97, dy: 0.5), CGVector(dx: 0.03, dy: 0.5)] {
+            (outside.exists ? outside : app).coordinate(withNormalizedOffset: at).tap()
+            if until(2, { !outside.exists }) { break }
+        }
         _ = until(1) { false }
     }
 

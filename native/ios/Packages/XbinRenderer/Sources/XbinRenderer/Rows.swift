@@ -75,6 +75,8 @@ struct RowView: View {
 struct RowLabel: View {
     let props: Props
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The icon's column, which grows with it (to a point: see `icon(_:)`).
+    @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
 
     var body: some View {
         let mono = props.string("mono")
@@ -143,21 +145,24 @@ struct RowLabel: View {
                     }
                 }
                 .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 14, height: 14)
-                if let icon = props.nonEmpty("icon") {
-                    XbinIconImage(name: icon, tone: tone ?? .accent).font(.body).frame(width: 24)
-                }
+                if let name = props.nonEmpty("icon") { icon(name, tone).frame(width: min(iconSide, 38)) }
             }
             .padding(.leading, CGFloat(tree.level) * 18 - 4)
             .padding(.trailing, gap == 0 ? 0 : 8)
-        } else if let icon = props.nonEmpty("icon") {
-            XbinIconImage(name: icon, tone: tone ?? .accent)
-                .font(.body)
-                .frame(width: 26)
+        } else if let name = props.nonEmpty("icon") {
+            icon(name, tone)
+                .frame(width: min(iconSide, 38) + 2)
                 .padding(.trailing, gap)
         } else if let tone, badge == nil {
             Circle().fill(XbinColor.tone(tone)).frame(width: 8, height: 8).padding(.trailing, gap)
         }
+    }
+
+    /// The icon at the text's size, up to where it would run over the title.
+    private func icon(_ name: String, _ tone: XbinTone?) -> some View {
+        XbinIconImage(name: name, tone: tone ?? .accent).font(.body).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func titles(mono: String?) -> some View {
