@@ -461,7 +461,7 @@ struct FlowPhaseHead: View, Equatable {
                 Spacer(minLength: 0)
             } else if names > 0 {
                 title.lineLimit(1).frame(width: names, alignment: .leading)
-                HStack(spacing: 0) { cells; Spacer(minLength: 0) }
+                ZStack(alignment: .leading) { Color.clear.frame(height: 1); cells } // (its column stands with nothing in it)
                 counts
                 FlowColumns(steps: p.steps, tokens: p.tokens, started: p.started, ended: p.ended)
             } else {

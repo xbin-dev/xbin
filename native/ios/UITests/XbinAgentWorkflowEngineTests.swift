@@ -13,6 +13,9 @@ import XCTest
 ///   script (sdk/acp/acptest/flow.go): one that is done as xbind's log has
 ///   it, its line; then one followed as it runs.
 /// - test03: the workspace agent's native view, as test01.
+/// - test04: xbin Agent itself in the Agent tab (XBIN_E2E_XBIN_AGENT=1),
+///   asking before changes: two agents of its workflow wait; a waiting row
+///   leads to their approval, one Allow answers both, the workflow ends.
 /// Each skips where the xbind's agents run no workflows.
 /// Shots: `flow-real-NN-<what>.png`.
 final class XbinAgentWorkflowEngineTests: XCTestCase {
@@ -151,9 +154,63 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.expect(card, 10, "back: the conversation")
         e.shot("flow-real-11-ws-stopped")
     }
+
+    @MainActor
+    func test04XbinAgentItself() async throws {
+        let e = try E2E(self)
+        let script = """
+        export const meta = { name: 'review', description: 'Review the change', phases: [{ title: 'Find' }, { title: 'Check' }] }
+        phase('Find')
+        await agent('quick look', { label: 'main.go' })
+        phase('Check')
+        return { said: await parallel(['one', 'two'].map((n) => () => agent('ws: bash {"command":"echo ' + n + '","summary":"Say ' + n + '"}', { label: 'Refute ' + n }))) }
+        """
+        let call = String(decoding: try JSONSerialization.data(withJSONObject: ["script": script, "summary": "Review the change"], options: [.withoutEscapingSlashes]), as: UTF8.self)
+        guard let id = try await e.server.startXbinAgent(cwd: "apps/welcome") else { throw XCTSkip("no xbin Agent on this xbind (XBIN_E2E_WSAGENT=1, XBIN_E2E_XBIN_AGENT=1)") }
+        addTeardownBlock { await e.server.end(id) }
+        try await e.server.prompt(id, "ws: workflow \(call)")
+        guard try await e.server.asks(id, 2) else { throw XCTSkip("xbin Agent is the scripted agent here (XBIN_E2E_XBIN_AGENT=1), or runs no workflows") }
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/agent/\(id)")!)
+        let head = e.app.descendants(matching: .any).matching(identifier: "flow-head").firstMatch
+        e.expect(head, 40, "the workflow's card")
+        XCTAssertTrue(e.until(15) { head.label.contains("2 waiting for you") }, head.label)
+        let rows = e.app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@ AND value == %@", "flow-agent:", "waiting"))
+        XCTAssertEqual(rows.count, 2, "both on their rows")
+        let first = rows.firstMatch
+        for _ in 0..<6 where !e.hittableInWindow(first) { e.app.swipeDown(velocity: .slow) }
+        e.shot("flow-real-12-xbin-waiting")
+        first.tap()
+        let allow = e.app.buttons.matching(identifier: "perm-group-allow").firstMatch
+        XCTAssertTrue(e.until(10) { e.hittableInWindow(allow) && allow.value as? String == "armed" }, "their approval, one for both")
+        e.shot("flow-real-13-xbin-approval")
+        allow.tap()
+        XCTAssertTrue(e.until(40) { head.exists && head.label.contains("done in") }, "allowed, it ends: \(head.exists ? head.label : "no head in view")")
+        XCTAssertTrue(head.label.contains("3 agents"), head.label)
+        e.shot("flow-real-14-xbin-done")
+    }
 }
 
 extension E2EServer {
+    /// A session of xbin Agent that asks before changes (nil: it can't start here).
+    func startXbinAgent(cwd: String) async throws -> String? {
+        guard let d = try? await send("POST", "/api/xbin/term/sessions", json: ["kind": "agent", "cwd": cwd, "provider": "xbin", "mode": "ask"]) else { return nil }
+        return (try JSONSerialization.jsonObject(with: d) as? [String: Any])?["id"] as? String
+    }
+
+    /// Waits until the session has asked `n` times (a first build of xbin Agent takes minutes); false: its turn ended without.
+    func asks(_ id: String, _ n: Int) async throws -> Bool {
+        for _ in 0..<600 {
+            let d = try await send("GET", "/api/xbin/term/sessions/\(id)/events?limit=200")
+            let types = ((try JSONSerialization.jsonObject(with: d) as? [String: Any])?["events"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
+            if types.filter({ $0 == "permission.request" }).count >= n { return true }
+            if types.contains("turn.end") { return false }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
+
     /// The workflow a conversation started (nil: none within 15 s), once three of its agents answered.
     func workflow(of id: Int) async throws -> Int? {
         for _ in 0..<30 {

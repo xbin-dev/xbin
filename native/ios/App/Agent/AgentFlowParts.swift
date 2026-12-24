@@ -295,7 +295,7 @@ struct FlowColumns: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             cell(head ? "steps" : steps > 0 ? String(steps) : "")
             cell(head ? "tokens" : Workflow.tokenWords(tokens))
-            Group { if head { Text(verbatim: "time") } else { FlowClock(started: started, ended: ended) } }
+            Group { if started > 0 { FlowClock(started: started, ended: ended) } else { Text(verbatim: head ? "time" : " ") } }
                 .frame(width: unit * 1.15, alignment: .trailing)
         }
         .font(.caption)
