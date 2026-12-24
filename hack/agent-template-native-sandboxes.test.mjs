@@ -96,7 +96,7 @@ test('coding sandboxes (D115): a re-pick keeps its cwd; a private one into a tea
   assert.equal(find(r.snapshots.cancelled, sheet), null, 'Cancel closes it');
   assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|private-box` } }], 'only Use it here bound it');
   assert.equal(find(r.snapshots.used, sheet), null);
-  assert.match(topScreen(r.snapshots.used).p.subtitle, /sandbox private-box at \/work/);
+  assert.equal(find(r.snapshots.used, { t: 'picker', p: { label: 'Sandbox' }, in: { t: 'composer' } }).p.value, `${MGR}|private-box`);
   // the Sandboxes screen: Start moves nothing under the finger (review: the rows re-sorted by activity)
   const titles = (tree) => all(topScreen(tree), { t: 'row' }).map((x) => x.p.title);
   assert.deepEqual(titles(r.snapshots.list), ['api', 'private-box', 'wide', 'web', 'bobs', 'team-box']);
@@ -111,7 +111,7 @@ test('coding sandboxes: a coding agent\'s conversation keeps its sandbox — its
   const { harnessSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const r = await run(harnessSeed(), [
     { wait: 50 },
-    { tap: { t: 'button', has: '"Sandbox: api-dev' } },
+    { tap: { t: 'button', has: '"Sandbox api-dev' } },
     { wait: 20 },
     { snapshot: 'box' },
   ], { state: { hash: 'c=21' } });
@@ -129,14 +129,14 @@ test('coding sandboxes: a coding agent\'s conversation keeps its sandbox — its
   seed.sandboxes = seed.sandboxes.filter((x) => !x.ref.endsWith('|sb-7f3a'));
   const g = await run(seed, [{ wait: 50 }, { snapshot: 'chat' }], { state: { hash: 'c=21' } });
   const n = find(g.snapshots.chat, { t: 'notice', p: { title: 'Sandbox api-dev' } });
-  assert.equal(n && n.p.text, 'gone: its manager no longer has it — start a new chat with Claude Code in another sandbox');
+  assert.equal(n && n.p.text, 'gone: its manager no longer has it: start a new chat with Claude Code in another sandbox.');
 });
 
 test('coding sandboxes (D115): a viewer makes no sandbox for the conversation', async () => {
   const view = { access: 'viewer', run: { title: 'read only', status: 'idle' }, class: CODING, config: { sandbox: bound('api'), attached: [bound('api')] } };
   const r = await run(oneSeed(view, { sandboxes: boxes() }), [
     { wait: 50 },
-    { tap: { t: 'button', p: { label: 'Sandbox: api' } } },
+    { tap: { t: 'button', p: { label: 'Sandbox api' } } },
     { tap: { t: 'row', p: { title: 'Manage sandboxes…' } } },
     { wait: 50 },
     { snapshot: 'list' },
@@ -155,7 +155,7 @@ test('coding sandboxes (D121): Share with a terminal tile… pushes its screen; 
   const shareScreen = { t: 'screen', p: { title: 'Share with a terminal tile' } };
   const r = await run(oneSeed(view, { sandboxes }), [
     { wait: 50 },
-    { tap: { t: 'button', p: { label: 'Sandbox: api' } } },
+    { tap: { t: 'button', p: { label: 'Sandbox api' } } },
     { tap: { t: 'row', p: { title: 'Manage sandboxes…' } } },
     { wait: 50 },
     { snapshot: 'list' },
@@ -214,7 +214,7 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
     { snapshot: 'refused' },
     { event: [picker, 'change', { value: `${MGR}|web` }] },
     { snapshot: 'bound' },
-    { tap: { t: 'button', p: { label: 'Sandbox: web' } } },
+    { tap: { t: 'button', p: { label: 'Sandbox web' } } },
     { snapshot: 'box' },
     { input: [{ t: 'field', p: { label: 'Working directory' } }, 'src'] },
     { tap: { t: 'button', p: { label: 'Set' } } },
@@ -231,9 +231,9 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
   const p = find(r.snapshots.chat, picker);
   assert.equal(p.p.value, `${MGR}|api`);
   assert.deepEqual(p.p.options.map((o) => [o.label, o.icon]), [
-    ['No sandbox', 'minus'], ['api', 'box'], ['web (stopped)', 'box'], ['wide — unavailable', 'lock'],
-    ['team-box (team)', 'box'], ['New sandbox…', 'plus'], ['Manage sandboxes…', 'list']], 'short: the bar shows the current one beside the model');
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /idle, ▣ Coding, sandbox api at \/work/, 'the sandbox in the header, in words');
+    ['No sandbox', 'minus'], ['api', 'box'], ['web (stopped)', 'box'], ['wide (unavailable)', 'lock'],
+    ['team-box (team)', 'box'], ['New sandbox…', 'plus'], ['Manage sandboxes…', 'list']], 'short: the row shows the current one beside the model');
+  assert.equal(topScreen(r.snapshots.chat).p.subtitle, undefined, 'at rest: nothing');
   assert.equal(called(r, 'GET', /\/sandboxes$/).length, 1, 'the list is read once');
   const note = texts(r.snapshots.refused, 'notice', 'text').find((t) => /wide/.test(t || ''));
   assert.match(note, /^wide: the Coding class doesn't allow a sandbox with open network/);
@@ -247,7 +247,7 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
   // a pick binds it from the next turn, and the header follows
   const patches = bodies(r, 'PATCH', /\/runs\/9$/);
   assert.deepEqual(patches[0], { sandbox: { ref: `${MGR}|web`, cwd: '/work' } }, 'the refused pick sent nothing; an attached one keeps its cwd');
-  assert.match(topScreen(r.snapshots.bound).p.subtitle, /sandbox web at \/work/);
+  assert.equal(find(r.snapshots.bound, picker).p.value, `${MGR}|web`);
   // ⋯ → Sandbox: its working directory, the attached ones, Detach
   const box = topScreen(r.snapshots.box);
   assert.equal(box.p.title, 'web');
@@ -257,8 +257,7 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
   assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } }, { sandbox: { ref: `${MGR}|api`, cwd: '/work' } }, { detach: `${MGR}|api` }]);
   assert.equal(topScreen(r.snapshots.switched).p.title, 'api', 'switching makes another the active one');
   assert.equal(topScreen(r.snapshots.detached).p.title, 'fix the build', 'detached: back on the conversation');
-  assert.doesNotMatch(topScreen(r.snapshots.detached).p.subtitle, /sandbox api/);
-  assert.equal(find(r.snapshots.detached, { t: 'button', p: { label: 'Sandbox: api' } }), null);
+  assert.equal(find(r.snapshots.detached, { t: 'button', p: { label: 'Sandbox api' } }), null);
 });
 
 test('coding sandboxes (D115): no picker without the toolset; the Sandboxes screens at home; a new chat starts in the pick', async () => {
@@ -315,7 +314,7 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   assert.ok(texts(r.snapshots.unnamed, 'notice', 'text').includes('Name the sandbox.'));
   const form = topScreen(r.snapshots.open);
   assert.equal(form.p.subtitle, 'for your next new chat');
-  assert.deepEqual(find(form, { t: 'picker', p: { label: 'Network' } }).p.options.map((o) => o.label), ['no network', 'internet', 'open network — not in this class']);
+  assert.deepEqual(find(form, { t: 'picker', p: { label: 'Network' } }).p.options.map((o) => o.label), ['no network', 'internet', 'open network (not in this class)']);
   assert.match(texts(r.snapshots.open, 'notice', 'text').join('|'), /the Coding class doesn't allow a sandbox with open network/);
   const made = bodies(r, 'POST', /\/sandboxes$/);
   assert.deepEqual({ ...made[0], clientId: 'x' }, { name: 'scratch', provider: MGR, egress: 'internet', visibility: 'private', image: 'base', size: 'small', clientId: 'x' });
@@ -333,15 +332,14 @@ test('coding sandboxes (D115): a binding that no longer resolves is marked; a vi
   const r = await run(oneSeed(view, { sandboxes: boxes() }), [
     { wait: 50 },
     { snapshot: 'chat' },
-    { tap: { t: 'button', p: { label: 'Sandbox: vanished (broken)' } } },
+    { tap: { t: 'button', p: { label: 'Sandbox vanished (broken)' } } },
     { snapshot: 'box' },
   ], { state: { hash: 'c=9' } });
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /sandbox vanished at \/srv \(broken\)/);
   const warn = find(r.snapshots.chat, { t: 'notice', p: { tone: 'warn', title: 'Sandbox vanished' } });
-  assert.match(warn.p.text, /^gone: its manager no longer has it — pick another sandbox, or detach it/);
+  assert.match(warn.p.text, /^gone: its manager no longer has it: pick another, or detach it\.$/);
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Sandbox' } }), null, 'a viewer gets no picker');
   const box = topScreen(r.snapshots.box);
-  assert.equal(find(box, { t: 'notice', p: { tone: 'warn' } }).p.title, 'The binding no longer resolves');
+  assert.match(find(box, { t: 'notice', p: { tone: 'warn' } }).p.text, /^gone: /);
   assert.equal(find(box, { t: 'field', p: { label: 'Working directory' } }).p.disabled, true);
   assert.equal(find(box, { t: 'button', p: { label: 'Detach' } }).p.disabled, true);
 });

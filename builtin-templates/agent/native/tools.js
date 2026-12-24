@@ -1,18 +1,20 @@
 // native/tools.js — the screens pushed over a conversation: its memory
 // blocks, its session files (a viewer/editor, share/export, the render
 // preview), the skill library, the run tree (cost, stop), and one tool
-// call in full. The web shows these as agent.js's settings tabs, run
-// tree and render pane; both make the same calls (model/actions.js). Each
+// call in full. The web shows these in conv-panel.js, its settings, the run
+// tree and the render pane; both make the same calls (model/actions.js). Each
 // screen is an entry of ui.stack ({kind, …}); what it loaded lives on the entry.
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
 import { ui, ctx, push, fmtN, clip, base, when, thumb, raw, dl, zip, IMAGE } from './ui.js';
+import { fmtBytes } from '../model/actions.js';
 import { renderDoc } from './render-doc.js';
 import { liveLabel, probeWords } from '../model/live.js';
 import { settingsScreens } from './settings.js';
+import { docOf } from '../model/settings.js';
 import { sandboxScreens } from './sandboxes.js';
 import { abovePlace, rev2 } from './nav.js';
-import { whoReads } from '../model/docs.js';
+import { fileTree, hasDirs, toggled } from '../model/file-tree.js';
 import { ZOOMS, stepZoom, zoomLabel, loadZoom, saveZoom } from '../model/preview-zoom.js';
 import { linksOf } from '../model/report-links.js';
 import { traceScreens } from './debug.js'; // Diagnose context: the instance's debug page in a canvas (D355)
@@ -63,108 +65,150 @@ export function toolScreen(s, opts = {}) {
 
 // --- the task (D133) ------------------------------------------------------------------------
 
+// titleOf(run): whose tool a screen is, under its title: the conversation's (nothing to say beside it on a wide screen)
+const titleOf = (run) => { const v = ctx.app.session.merged(run); return (v && v.run.title) || (ctx.app.convs.find(run) || {}).title || nothing; };
+// may(run): may this person change what is the conversation's? (a viewer reads)
+const may = (run) => { const v = ctx.app.session.merged(run); return !v || ctx.app.rules.access(v).talk; };
+
 // taskTpl: every request the conversation was given, verbatim, oldest first —
 // its task ledger, read-only (the agent sees it pinned at the top of its
-// context). The web unfolds the same list under its top bar.
+// context). The web unfolds the same list under its head.
 function taskTpl(s) {
   load(s, async () => { s.asks = await actions.asks(s.run); });
-  const head = (a, i) => `${i ? 'Then' : 'The request'} #${a.seq} (${ctx.app.rules.askFrom(a)})`;
-  return html`<screen title="Task" subtitle=${`run ${s.run}`} style="form" refreshable @refresh=${reload(s)}>
+  return html`<screen title="Task" subtitle=${titleOf(s.run)} style="form" refreshable @refresh=${reload(s)}>
     ${errTpl(s)}
-    ${!s.asks ? html`<section><progress label="loading…"/></section>` : s.asks.length ? repeat(s.asks, (a) => a.id, (a, i) => html`
-      <section title=${head(a, i)} footer=${new Date(a.at * 1000).toLocaleString() + (a.live ? '' : ', compacted — the agent sees it pinned')}>
+    ${!s.asks ? html`<section><progress label="Loading…"/></section>` : s.asks.length ? repeat(s.asks, (a) => a.id, (a) => html`
+      <section title=${`#${a.seq} ${ctx.app.rules.askFrom(a)}`} badge=${a.live ? nothing : 'compacted'} footer=${new Date(a.at * 1000).toLocaleString()}>
         <text selectable>${a.text}</text>
-      </section>`) : html`<section><empty title="no requests recorded"/></section>`}
+      </section>`) : html`<section><empty title="No requests recorded"/></section>`}
     ${ctx.ext.task(s) || nothing}
   </screen>`;
 }
 
 // --- memory ------------------------------------------------------------------------------
 
+// memoryTpl: the conversation's memory blocks, each saved when it is left (as on the web); one being typed when
+// Back is tapped is saved too (s.flush: native/main.js)
 function memoryTpl(s) {
-  load(s, async () => { s.memory = await actions.memory(s.run); s.edit = {}; s.key = ''; s.value = ''; });
-  const entries = Object.entries(s.memory || {});
+  load(s, async () => { s.memory = await actions.memory(s.run); s.edit = s.edit || {}; });
+  const entries = Object.entries(s.memory || {}), can = may(s.run);
   const put = (key, value) => act(s, async () => {
     await actions.setMemory(s.run, key, value);
-    s.loaded = false; refreshView();
-  });
-  return html`<screen title="Memory" subtitle=${`run ${s.run}`} style="form" refreshable @refresh=${reload(s)}>
+    delete s.edit[key];
+    s.saved = key;
+    s.memory = await actions.memory(s.run);
+    refreshView();
+  })();
+  s.flush = () => { for (const [k, v] of Object.entries(s.edit || {})) if (v !== String((s.memory || {})[k] ?? '')) put(k, v); };
+  return html`<screen title="Memory" subtitle=${titleOf(s.run)} style="form" refreshable @refresh=${reload(s)}>
     ${errTpl(s)}
-    ${!s.memory ? html`<section><progress label="loading…"/></section>` : entries.length ? repeat(entries, ([k]) => k, ([k, v]) => html`
-      <section title=${k}>
-        <field kind="multiline" value=${s.edit[k] ?? String(v)} @input=${(e) => { s.edit[k] = e.value; }}/>
-        <button @tap=${() => put(k, s.edit[k] ?? String(v))()}>Set</button>
-        <button role="destructive" confirm=${{ title: `Delete the block "${k}"?`, label: 'Delete', destructive: true }}
-          @tap=${act(s, async () => { await actions.deleteMemory(s.run, k); s.loaded = false; refreshView(); })}>Delete</button>
-      </section>`) : html`<section><empty title="no memory blocks yet"/></section>`}
-    <section title="Add a block">
-      <field label="Key" placeholder="new key" value=${s.key || ''} @input=${(e) => { s.key = e.value; }}/>
+    ${!s.memory ? html`<section><progress label="Loading…"/></section>` : entries.length ? html`<section>${repeat(entries, ([k]) => k, ([k, v]) => html`
+      <row title=${k} mono="title" badge=${s.saved === k ? 'saved' : nothing}>
+        ${can ? html`<actions><button icon="trash" role="destructive" confirm=${{ title: `Delete "${k}" from its memory?`, label: 'Delete', destructive: true }}
+          @tap=${act(s, async () => { await actions.deleteMemory(s.run, k); delete s.edit[k]; s.loaded = false; refreshView(); })}>Delete</button></actions>
+          <field kind="multiline" value=${s.edit[k] ?? String(v)} @input=${(e) => { s.edit[k] = e.value; }} @change=${(e) => { if (e.value !== String(v)) put(k, e.value); else delete s.edit[k]; }}/>`
+          : html`<text selectable>${String(v)}</text>`}
+      </row>`)}</section>` : html`<section><empty icon="database" title="No memory yet"/></section>`}
+    ${can ? html`<section title="Add">
+      <field label="Key" inline value=${s.key || ''} @input=${(e) => { s.key = e.value; }}/>
       <field label="Value" kind="multiline" value=${s.value || ''} @input=${(e) => { s.value = e.value; }}/>
-      <button @tap=${() => { const k = (s.key || '').trim(); if (k) put(k, s.value || '')(); }}>Add</button>
-    </section>
+      <button icon="plus" @tap=${() => { const k = (s.key || '').trim(); if (k) { put(k, s.value || ''); s.key = ''; s.value = ''; } }}>Add</button>
+    </section>` : nothing}
   </screen>`;
 }
 
 // --- files ---------------------------------------------------------------------------------
 
-// filesTpl: the run's session files — each opens, renders (HTML) and shares
-// from its row; Select picks several (all at once too) to share as one zip
-// or delete with one confirmation (D207). The bulk actions sit in a bottom
-// toolbar on an app of rev 2, above the list on one of rev 1.
+// filesTpl: the conversation's files as the tree of their directories
+// (model/file-tree.js: a directory that holds only another is one row with
+// it), or as one list, a pick kept per person (the ⋯; the web's, the same).
+// A file opens, renders (HTML), shares and goes from its row; a directory
+// folds, and shares as a zip or goes whole. Select picks several, a directory
+// what it holds, to share as one zip or delete with one confirmation (D207).
+// The bulk actions sit in a bottom toolbar on an app of rev 2, above the list
+// on one of rev 1; an app before `row` rev 4 draws the caret as the icon and
+// steps the names in with spaces.
+let flat = null; // one list instead of the tree: the person's pick, read once
 function filesTpl(s) {
+  if (flat === null) { flat = false; actions.loadFilesFlat().then((on) => { flat = on; ctx.paint(); }).catch(() => {}); }
   load(s, async () => {
     s.files = await actions.files(s.run);
     if (s.picked) for (const p of [...s.picked]) if (!s.files.some((f) => f.path === p)) s.picked.delete(p); // gone since
   });
-  const files = s.files || [];
+  s.folds = s.folds || { shut: new Set(), open: new Set() };
+  const files = Array.isArray(s.files) ? s.files : [], can = may(s.run);
   const pick = s.picked || null; // a Set of paths while selecting
   const n = pick ? pick.size : 0;
   const every = n > 0 && n === files.length;
+  const words = (k) => `${k} file${k === 1 ? '' : 's'}`;
+  const share = (paths) => act(s, () => native.share({ file: zip(s.run, paths.length === files.length ? [] : paths) }));
+  const remove = (paths) => act(s, async () => {
+    const r = await actions.deleteFiles(s.run, paths);
+    closeRenders(s.run, r.deleted);
+    s.picked = null; s.loaded = false; refreshView();
+    if (r.failed.length) throw new Error(`${r.failed.length} not deleted: ${r.failed.map((f) => `${f.path} (${f.error})`).join(', ')}`);
+  });
+  const ask = (k) => ({ title: `Delete ${words(k)}?`, label: 'Delete', destructive: true });
   const chosen = () => files.map((f) => f.path).filter((p) => pick.has(p));
-  const toggle = (p) => () => { if (pick.has(p)) pick.delete(p); else pick.add(p); ctx.paint(); };
   const bulk = pick ? [
-    html`<button icon="share" ?disabled=${!n} @tap=${act(s, () => native.share({ file: zip(s.run, every ? [] : chosen()) }))}>Share as zip</button>`,
-    html`<button icon="trash" role="destructive" ?disabled=${!n} confirm=${{ title: `Delete ${n} file${n === 1 ? '' : 's'}?`, label: 'Delete', destructive: true }}
-      @tap=${act(s, async () => {
-        const r = await actions.deleteFiles(s.run, chosen());
-        closeRenders(s.run, r.deleted);
-        s.picked = null; s.loaded = false; refreshView();
-        if (r.failed.length) throw new Error(`${r.failed.length} not deleted: ${r.failed.map((f) => `${f.path} (${f.error})`).join(', ')}`);
-      })}>Delete</button>`,
+    html`<button icon="share" ?disabled=${!n} @tap=${() => share(chosen())()}>Share as zip</button>`,
+    can ? html`<button icon="trash" role="destructive" ?disabled=${!n} confirm=${ask(n)} @tap=${() => remove(chosen())()}>Delete</button>` : nothing,
   ] : [];
-  const bottom = rev2('toolbar');
-  return html`<screen title=${pick ? (n ? `${n} selected` : 'Select files') : 'Files'} subtitle=${`run ${s.run}`} style="list" refreshable @refresh=${reload(s)}>
+  const bottom = rev2('toolbar'), tree = can4('row');
+  const box = (k, of) => (k && k === of ? 'check-square' : k ? 'minus-square' : 'square');
+  const at = (depth, name) => (tree || !depth ? name : INDENT.repeat(Math.min(depth, 6)) + name);
+
+  const dirRow = (d) => {
+    const m = pick ? d.files.filter((p) => pick.has(p)).length : 0;
+    const tap = pick ? () => { for (const p of d.files) if (m === d.files.length) pick.delete(p); else pick.add(p); ctx.paint(); }
+      : () => { s.folds = toggled(s.folds, d); ctx.paint(); };
+    return html`<row title=${at(d.depth, d.name)} level=${tree ? d.depth : nothing} open=${tree ? d.open : nothing} ?selected=${pick && m === d.files.length} icon=${pick ? box(m, d.files.length) : tree ? 'folder' : d.open ? 'expand' : 'forward'}
+      detail=${d.open && !pick ? nothing : words(d.files.length)} @tap=${tap}>
+      ${pick ? nothing : html`<actions><button icon="share" @tap=${share(d.files)}>Share as zip</button>
+        ${can ? html`<button icon="trash" role="destructive" confirm=${{ ...ask(d.files.length), message: d.dir }} @tap=${remove(d.files)}>Delete</button>` : nothing}</actions>`}
+    </row>`;
+  };
+  const fileRow = (f, depth) => {
+    const name = depth == null ? base(f.path) : at(depth, base(f.path)), dir = depth == null ? f.path.slice(0, f.path.length - base(f.path).length) : '';
+    const lead = { title: name, sub: dir || nothing, level: tree && depth != null && dirs ? depth : nothing };
+    if (pick) return html`<row title=${lead.title} subtitle=${lead.sub} level=${lead.level} ?selected=${pick.has(f.path)} icon=${pick.has(f.path) ? 'check-square' : 'square'} detail=${fmtBytes(Number(f.bytes) || 0)}
+      @tap=${() => { if (pick.has(f.path)) pick.delete(f.path); else pick.add(f.path); ctx.paint(); }}/>`;
+    return html`<row title=${lead.title} subtitle=${lead.sub} level=${lead.level} icon=${fileIcon(f)} detail=${fmtBytes(Number(f.bytes) || 0)} nav @tap=${() => push({ kind: 'file', run: s.run, path: f.path })}>
+      <actions>
+        ${isHtml(f.path) ? html`<button icon="eye" @tap=${() => openRender(s.run, f.path, f.version, false)}>Render</button>` : nothing}
+        <button icon="share" @tap=${act(s, () => native.share({ file: dl(s.run, f.path) }))}>Share</button>
+        ${can ? html`<button icon="trash" role="destructive" confirm=${{ title: `Delete "${f.path}"?`, label: 'Delete', destructive: true }}
+          @tap=${act(s, async () => {
+            await actions.deleteFile(s.run, f.path);
+            closeRenders(s.run, [f.path]);
+            s.loaded = false; refreshView();
+          })}>Delete</button>` : nothing}
+      </actions>
+    </row>`;
+  };
+  const dirs = hasDirs(files), asList = flat || !dirs;
+  return html`<screen title=${pick ? (n ? `${n} selected` : 'Select files') : 'Files'} subtitle=${pick ? nothing : titleOf(s.run)} style="list" refreshable @refresh=${reload(s)}>
     <toolbar>${pick ? html`
       <button @tap=${() => { s.picked = new Set(every ? [] : files.map((f) => f.path)); ctx.paint(); }}>${every ? 'Select none' : 'Select all'}</button>
       <button role="primary" @tap=${() => { s.picked = null; ctx.paint(); }}>Done</button>` : html`
-      <button icon="plus" @tap=${() => push({ kind: 'file', run: s.run, path: null })}>New file</button>
-      ${files.length ? html`<button icon="check" @tap=${() => { s.picked = new Set(); ctx.paint(); }}>Select</button>` : nothing}`}</toolbar>
+      ${can ? html`<button icon="plus" @tap=${() => push({ kind: 'file', run: s.run, path: null })}>New file</button>` : nothing}
+      ${files.length ? html`<menu icon="ellipsis" label="More">
+        <button icon="check" @tap=${() => { s.picked = new Set(); ctx.paint(); }}>Select</button>
+        ${dirs ? html`<button icon=${flat ? 'folder' : 'list'} @tap=${() => { flat = !flat; actions.saveFilesFlat(flat).catch(() => {}); ctx.paint(); }}>${flat ? 'Show directories' : 'Show one list'}</button>` : nothing}
+      </menu>` : nothing}`}</toolbar>
     ${pick && bottom ? html`<toolbar place="bottom">${bulk}</toolbar>` : nothing}
     ${errTpl(s)}
-    ${pick && !bottom ? html`<section footer="Tap files to pick them.">${bulk}</section>` : nothing}
-    <section title="Session files" footer="Text lives in this run's database; attachments in the tile's blob store. Deleting the run deletes both.">
-      ${!s.files ? html`<progress label="loading…"/>` : files.length ? repeat(files, (f) => f.path, (f) => pick ? html`
-        <row title=${f.path} mono="title" icon=${pick.has(f.path) ? 'check' : fileIcon(f)} ?selected=${pick.has(f.path)}
-          subtitle=${`${f.binary ? f.mime : f.mime || 'text'}, ${fmtN(f.bytes)} B`} detail=${`v${f.version || 0}`} @tap=${toggle(f.path)}/>` : html`
-        <row title=${f.path} mono="title" icon=${fileIcon(f)}
-          subtitle=${`${f.binary ? f.mime : f.mime || 'text'}, ${fmtN(f.bytes)} B`} detail=${`v${f.version || 0}`} nav
-          @tap=${() => push({ kind: 'file', run: s.run, path: f.path })}>
-          <actions>
-            ${isHtml(f.path) ? html`<button icon="eye" @tap=${() => openRender(s.run, f.path, f.version, false)}>Render</button>` : nothing}
-            <button icon="share" @tap=${act(s, () => native.share({ file: dl(s.run, f.path) }))}>Share</button>
-            <button icon="trash" role="destructive" confirm=${{ title: `Delete "${f.path}"?`, label: 'Delete', destructive: true }}
-              @tap=${act(s, async () => {
-                await actions.deleteFile(s.run, f.path);
-                closeRenders(s.run, [f.path]);
-                s.loaded = false; refreshView();
-              })}>Delete</button>
-          </actions>
-        </row>`) : html`<empty title="no files yet" text="the agent writes these with its file tools; attach your own from the composer"/>`}
+    ${pick && !bottom ? html`<section>${bulk}</section>` : nothing}
+    <section>
+      ${!s.files ? html`<progress label="Loading…"/>` : !files.length ? html`<empty icon="folder" title="No files yet"/>`
+        : asList ? repeat(files, (f) => f.path, (f) => fileRow(f, dirs ? null : 0))
+        : repeat(fileTree(files, s.folds), (r) => r.dir || r.file.path, (r) => (r.dir ? dirRow(r) : fileRow(r.file, r.depth)))}
     </section>
   </screen>`;
 }
+const can4 = (name) => { try { return !!native.supports?.(name, 4); } catch { return false; } };
 
-const fileIcon = (f) => (f.binary ? (IMAGE.test(f.mime || '') ? 'photo' : 'file') : isHtml(f.path) ? 'code' : 'doc');
+const fileIcon = (f) => (/^image\//.test(f.mime || '') ? 'photo' : isHtml(f.path) ? 'globe' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
 
 // closeRenders: a deleted file's render preview (and the file's own screen)
 // come off the stack — the web closes its pane the same way.
@@ -183,37 +227,46 @@ function fileTpl(s) {
     } else if (!s.meta) { s.text = s.text ?? ''; s.version = 0; s.newPath = s.newPath ?? ''; }
   });
   const m = s.meta;
+  const shareBtn = html`<button icon="share" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share</button>`;
   if (m && m.binary) {
     const img = IMAGE.test(m.mime || '');
-    return html`<screen title=${base(s.path)} subtitle="attachment" style="scroll">
+    return html`<screen title=${base(s.path)} subtitle=${`${m.mime || 'binary'}, ${fmtBytes(Number(m.bytes) || 0)}`} style="scroll">
+      <toolbar>${shareBtn}</toolbar>
       ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
-      ${img ? html`<image src=${/webp$/.test(m.mime) ? raw(s.run, s.path) : thumb(s.run, s.path, 1024)} alt=${base(s.path)} height="xl" preview/>` : nothing}
-      <text tone="muted">${`${m.mime || 'binary'}, ${fmtN(m.bytes)} B — the agent ${whoReads(s.path, m.mime, img)}.`}</text>
-      <button icon="share" role="primary" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share / export</button>
+      ${img ? html`<image src=${/webp$/.test(m.mime) ? raw(s.run, s.path) : thumb(s.run, s.path, 1024)} alt=${base(s.path)} height="xl" preview/>`
+        : html`<empty icon="file" title="No preview"/>`}
     </screen>`;
   }
+  const can = may(s.run);
   const save = act(s, async () => {
     const path = s.path || (s.newPath || '').trim();
-    if (!path) throw new Error('need a path');
-    const r = await actions.saveFile(s.run, { path, content: s.text || '', version: s.path ? s.version : 0 });
+    if (!path) throw new Error('Name it first');
+    let r;
+    try { r = await actions.saveFile(s.run, { path, content: s.text || '', version: s.path ? s.version : 0 }); } catch (e) {
+      // written meanwhile (the backend's 409): the way on is the file as it is now
+      const f = ((await actions.files(s.run).catch(() => null)) || []).find((x) => x.path === path);
+      s.stale = !!f && !!s.path && f.version > s.version;
+      throw e;
+    }
+    s.stale = false;
     s.path = path; s.version = r.version; s.meta = { path }; s.saved = true;
     stale('files', s.run);
     for (const x of ui.stack) if (x.kind === 'render' && x.run === s.run && x.path === path) { x.ver = r.version; x.loaded = false; }
     refreshView();
   });
   return html`<screen title=${s.path ? base(s.path) : 'New file'} subtitle=${s.path ? `v${s.version || 0}${s.saved ? ', saved' : ''}` : nothing} style="form">
-    <toolbar><button role="primary" @tap=${save}>Save</button></toolbar>
+    <toolbar>
+      ${s.path ? html`<menu icon="ellipsis" label="More">
+        ${isHtml(s.path) ? html`<button icon="eye" @tap=${() => openRender(s.run, s.path, s.version, false)}>Render</button>` : nothing}
+        <button icon="copy" copy=${s.text || ''}>Copy</button>${shareBtn}</menu>` : nothing}
+      ${can ? html`<button role="primary" @tap=${save}>Save</button>` : nothing}
+    </toolbar>
     ${errTpl(s)}
+    ${s.stale ? html`<section><button icon="refresh" @tap=${() => { s.stale = false; s.saved = false; s.loaded = false; ctx.paint(); }}>Load the new version</button></section>` : nothing}
     <section>
-      ${s.path ? html`<row title=${s.path} mono="title" subtitle="path"/>`
-        : html`<field label="Path" placeholder="report.html" value=${s.newPath || ''} @input=${(e) => { s.newPath = e.value; }}/>`}
-      <field label="Content" kind="multiline" value=${s.text ?? ''} @input=${(e) => { s.text = e.value; s.saved = false; }}/>
+      ${s.path ? nothing : html`<field label="Path" inline placeholder="report.html" value=${s.newPath || ''} @input=${(e) => { s.newPath = e.value; }}/>`}
+      ${can ? html`<field label=${s.path || 'Content'} kind="multiline" value=${s.text ?? ''} @input=${(e) => { s.text = e.value; s.saved = false; }}/>` : html`<text mono selectable>${s.text ?? ''}</text>`}
     </section>
-    ${s.path ? html`<section>
-      ${isHtml(s.path) ? html`<button icon="eye" @tap=${() => openRender(s.run, s.path, s.version, false)}>Render</button>` : nothing}
-      <button icon="copy" copy=${s.text || ''}>Copy</button>
-      <button icon="share" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share / export</button>
-    </section>` : nothing}
   </screen>`;
 }
 
@@ -225,14 +278,14 @@ function skillsTpl(s) {
   return html`<screen title="Skills" style="list" refreshable @refresh=${reload(s)}>
     <toolbar><button icon="plus" @tap=${() => push({ kind: 'skill', name: null })}>New skill</button></toolbar>
     ${errTpl(s)}
-    <section title="The skill library">
-      ${!s.skills ? html`<progress label="loading…"/>` : list.length ? repeat(list, (k) => k.name, (k) => html`
+    <section>
+      ${!s.skills ? html`<progress label="Loading…"/>` : list.length ? repeat(list, (k) => k.name, (k) => html`
         <row title=${k.name} mono="title" subtitle=${clip(k.description, 120)}
           badge=${k.owner ? `${k.owner}'s` : k.lane ? (k.lane === 'web' ? 'web' : 'internal') : nothing}
           detail=${k.updated ? when(k.updated * 1000) : nothing} nav @tap=${() => push({ kind: 'skill', name: k.name, skill: k })}>
           <actions><button icon="trash" role="destructive" confirm=${{ title: `Delete skill "${k.name}"?`, label: 'Delete', destructive: true }}
             @tap=${act(s, async () => { await actions.deleteSkill(k.name); s.loaded = false; })}>Delete</button></actions>
-        </row>`) : html`<empty title="no skills yet" text="the agent authors these (Learn skill on a conversation), or add one"/>`}
+        </row>`) : html`<empty icon="list" title="No skills yet"/>`}
     </section>
   </screen>`;
 }
@@ -242,18 +295,19 @@ function skillTpl(s) {
   const f = s.form;
   const save = act(s, async () => {
     const name = f.name.trim();
-    if (!name || !f.content.trim()) throw new Error('need a name and content');
+    if (!name) throw new Error('It needs a name.');
+    if (!f.content.trim()) throw new Error('It needs content.');
     await actions.saveSkill({ name, description: f.description.trim(), content: f.content });
     s.name = name;
     for (const x of ui.stack) if (x.kind === 'skills') x.loaded = false;
     ui.stack.pop();
   });
-  return html`<screen title=${s.name ? 'Edit skill' : 'New skill'} style="form">
+  return html`<screen title=${s.name || 'New skill'} style="form">
     <toolbar><button role="primary" @tap=${save}>Save</button></toolbar>
     ${errTpl(s)}
     <section>
-      ${s.name ? html`<row title=${s.name} mono="title" subtitle="name"/>` : html`<field label="Name" value=${f.name} @input=${(e) => { f.name = e.value; }}/>`}
-      <field label="Description" value=${f.description} @input=${(e) => { f.description = e.value; }}/>
+      ${s.name ? html`<row title=${s.name} mono="title"/>` : html`<field label="Name" placeholder="weekly-report" value=${f.name} @input=${(e) => { f.name = e.value; }}/>`}
+      <field label="Description" tip=${{ text: 'What the agent chooses it by.', doc: docOf('skills') }} value=${f.description} @input=${(e) => { f.description = e.value; }}/>
       <field label="Content" kind="multiline" value=${f.content} @input=${(e) => { f.content = e.value; }}/>
     </section>
   </screen>`;
@@ -261,7 +315,7 @@ function skillTpl(s) {
 
 // --- the run tree ---------------------------------------------------------------------
 
-const WF_WORDS = { dep: 'waiting on', slot: 'queued — at the concurrency limit', human: 'waiting on you', sleeping: 'sleeping', cancelling: 'cancelling…' };
+const WF_WORDS = { dep: 'waiting on', slot: 'queued, at the concurrency limit', human: 'waiting for you', sleeping: 'sleeping', cancelling: 'cancelling…' };
 // a run below another is indented by its depth: em spaces, never a glyph
 const INDENT = '\u2003';
 const DOT = { running: 'accent', queued: 'muted', blocked: 'warn', done: 'ok', error: 'danger', cancelled: 'muted' };
@@ -305,19 +359,21 @@ function treeTpl(s) {
     return n.lastStep || '';
   };
   const app = ctx.app;
-  return html`<screen title=${root ? root.title || 'run ' + t.root : 'Runs'} subtitle=${`${tot.nodes || 0} nodes: ${counts}`} style="list" refreshable @refresh=${reload(s)}>
+  return html`<screen title="Runs" subtitle=${counts} style="list" refreshable @refresh=${reload(s)}>
     <toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Stop this conversation and every run below it?', label: 'Stop all', destructive: true }}
       @tap=${act(s, async () => { await app.actions.cancelTree(s.root); s.loaded = false; })}>Stop</button></toolbar>
     ${errTpl(s)}
-    <section title="Cost">
-      <row title=${`Σ ${fmtN(tot.promptTokens)}↑ ${fmtN(tot.completionTokens)}↓`} subtitle=${`${fmtN(tot.llmCalls)} calls, ${tot.active || 0}/${tot.limit || 0} running`}/>
+    <section>
+      <row title="Tokens in" detail=${fmtN(tot.promptTokens)}/>
+      <row title="Tokens out" detail=${fmtN(tot.completionTokens)}/>
+      <row title="Model calls" detail=${fmtN(tot.llmCalls)}/>
     </section>
-    <section title="Runs">${rows.length ? repeat(rows, (n) => n.id, (n) => html`
+    <section title="Runs" badge=${String(tot.nodes || nodes.length)}>${rows.length ? repeat(rows, (n) => n.id, (n) => html`
       <row title=${INDENT.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.engine === 'workflow' ? 'workflow ' : '') + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
         tone=${DOT[n.status] || 'muted'} detail=${costOf(n) ? fmtN(costOf(n)) : nothing} nav
         @tap=${() => app.select(n.id)}>
         ${costOf(n) ? html`<progress value=${costOf(n) / maxCost}/>` : nothing}
-      </row>`) : html`<empty title=${s.tree ? 'no background runs' : 'loading…'}/>`}</section>
+      </row>`) : html`<empty title=${s.tree ? 'No runs' : 'Loading…'}/>`}</section>
   </screen>`;
 }
 
@@ -335,7 +391,7 @@ function findBlock(blocks, id) {
 function callTpl(s) {
   const b = findBlock(ctx.app.session.shown().blocks, s.id) || s.last;
   if (b) s.last = b;
-  if (!b) return html`<screen title="Tool call" style="scroll"><empty title="gone"/></screen>`;
+  if (!b) return html`<screen title="Tool call" style="scroll"><empty title="Gone"/></screen>`;
   return html`<screen title=${b.headline} subtitle=${b.name} style="scroll">
     <text style="caption" tone="muted">arguments</text>
     <code text=${b.args || '{}'} copy wrap/>
@@ -384,8 +440,9 @@ function liveTpl(s) {
   };
   const w = s.probe && !s.probe.busy ? probeWords(s.probe) : null;
   return html`<screen title="Live preview" subtitle=${liveLabel(d)} style="form">
-    <notice tone="info" text=${`The agent is serving ${d.path || '/'} live from port ${d.port} in the sandbox ${d.name || d.sandbox}. Its scripts run, so it opens only on the web, in an isolated frame: open this conversation in the browser to see it.`}/>
-    <section title="Check" footer="What the page answers now, reached as whoever bound the sandbox — never the page itself.">
+    <notice tone="info" text="Its scripts run, so it opens only on the web: open this conversation in the browser."/>
+    <section title="Port">
+      <row title=${`${d.name || d.sandbox}:${d.port}${d.path || '/'}`} mono="title" icon="globe"/>
       <button icon="refresh" ?busy=${!!(s.probe && s.probe.busy)} @tap=${check}>Check</button>
       ${w ? html`<text tone=${w.tone === 'ok' ? 'ok' : 'danger'} selectable>${w.text}</text>` : nothing}
       ${w && w.hint ? html`<text style="footnote" tone="muted">${w.hint}</text>` : nothing}
@@ -409,7 +466,7 @@ function portsTpl(s) {
   };
   const probe = async () => {
     const port = Number(s.port);
-    if (!(port >= 1 && port <= 65535)) { s.probe = { ok: false, error: 'a port is a number from 1 to 65535' }; ctx.paint(); return; }
+    if (!(port >= 1 && port <= 65535)) { s.probe = { ok: false, error: '1 to 65535' }; ctx.paint(); return; }
     s.probe = { busy: true }; ctx.paint();
     const sbx = sbxId(s.ref);
     try { s.probe = await actions.probePort(s.run, sbx, port, s.path || '/'); } catch (e) { s.probe = { ok: false, error: e.message }; }
@@ -419,17 +476,17 @@ function portsTpl(s) {
   const done = s.probe && !s.probe.busy;
   return html`<screen title="Ports" subtitle=${s.name || nothing} style="form" refreshable @refresh=${reload(s)}>
     ${errTpl(s)}
-    <section title="Live previews" footer="Each probed now, as whoever bound the sandbox reaches it. Open shows it again.">
-      ${!s.list ? html`<progress label="probing…"/>` : !s.list.length
-        ? html`<empty icon="globe" title="No live previews in this conversation yet" text="The agent's preview_port shows one."/>`
+    <section title="Live previews">
+      ${!s.list ? html`<progress label="Probing…"/>` : !s.list.length
+        ? html`<empty icon="globe" title="No live previews yet"/>`
         : repeat(s.list, (p) => `${p.sandbox}:${p.port}${p.path}`, (p) => html`<row title=${`${p.name || p.sandbox}:${p.port}${p.path}`} mono="title"
             subtitle=${probeWords(p).text} tone=${probeWords(p).tone === 'ok' ? 'ok' : 'danger'} icon="globe" nav @tap=${() => openLive(s.run, p, false)}>
             <actions><button icon="external" @tap=${() => openLive(s.run, p, false)}>Open</button></actions></row>`)}
       ${s.list ? html`<button icon="refresh" @tap=${reload(s)}>Probe again</button>` : nothing}
     </section>
-    <section title="Probe a port" footer=${`What a port of ${s.name || 'the sandbox'} answers now.`}>
-      <field label="Port" kind="number" placeholder="8080" value=${s.port || ''} @input=${(e) => { s.port = String(e.value || '').trim(); }}/>
-      <field label="Path" placeholder="/" value=${s.path || '/'} submit="go" @input=${(e) => { s.path = e.value; }} @submit=${probe}/>
+    <section title="Probe a port">
+      <field label="Port" kind="number" inline placeholder="8080" value=${s.port || ''} @input=${(e) => { s.port = String(e.value || '').trim(); }}/>
+      <field label="Path" inline placeholder="/" value=${s.path || '/'} submit="go" @input=${(e) => { s.path = e.value; }} @submit=${probe}/>
       <button role="primary" ?busy=${!!(s.probe && s.probe.busy)} @tap=${probe}>Probe</button>
       ${done ? word(s.probe) : nothing}
       ${done && s.probe.ok ? html`<button icon="globe" @tap=${() => openLive(s.run, s.probe.target, false)}>Open</button>` : nothing}
@@ -531,10 +588,10 @@ function renderTpl(s, opts = {}) {
     ${bottom ? html`<toolbar place="bottom">${zoomBtns}</toolbar>` : nothing}
     ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
     ${warns.length ? html`<notice tone="warn" text=${warns.join(', ')}/>` : nothing}
-    ${s.doc == null ? html`<progress label="loading…"/>`
+    ${s.doc == null ? html`<progress label="Loading…"/>`
       : reader ? html`<canvas html=${s.doc} fill zoom=${zoom} @link=${onLink}/>`
       : html`<canvas html=${s.doc} height="xl"/>`}
-    ${!reader && s.doc != null && links.length ? html`<section title="Files linked from this report" footer="Tap one to share or save it.">
+    ${!reader && s.doc != null && links.length ? html`<section title="Files linked from this report">
       ${repeat(links, (l) => l.href, (l) => html`<row title=${base(l.path)} subtitle=${l.path !== base(l.path) ? l.path : nothing} icon="share" mono="subtitle"
         @tap=${() => shareLinked(s, l)}/>`)}</section>` : nothing}
   </screen>`;

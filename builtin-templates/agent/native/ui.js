@@ -47,7 +47,7 @@ export const ctx = { app: null, paint: () => {}, ext };
 // fail says why something did not work (the web's alert(); a notice here).
 let errT = null;
 export function fail(e) {
-  ui.err = String((e && e.message) || e || 'something went wrong');
+  ui.err = String((e && e.message) || e || 'Something went wrong');
   clearTimeout(errT);
   errT = setTimeout(() => { ui.err = ''; ctx.paint(); }, 8000);
   ctx.paint();

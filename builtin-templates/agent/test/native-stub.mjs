@@ -49,6 +49,13 @@ export default function setup({ data, touch: t }) {
         steps: [], links: [], queued: [], drafts: [], chain: [], files: [], memory: {}, config: {}, messageFiles: {}, home, hasOlder: false, compacted: 0, linkCount: 0 });
     });
   }
+  // the agent's config (seed.config): PATCH merges into it, as _backend/config_patch.go does
+  if (data.seed.config) {
+    const cfg = data.seed.config;
+    const merge = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = v && typeof v === 'object' && !Array.isArray(v) ? merge({ ...(a[k] || {}) }, v) : v; return a; };
+    globalThis.__route('GET', /\/config$/, () => json(JSON.parse(JSON.stringify(cfg))));
+    globalThis.__route('PATCH', /\/config$/, (m, o) => json(JSON.parse(JSON.stringify(merge(cfg, JSON.parse(o.body))))));
+  }
   for (const [method, re, body, status] of data.seed.routes || []) route(method, re, body, status);
   // what the worker's own stub has that STUB lacks (native, events, dialogs)
   globalThis.xbin = Object.assign(keep, {

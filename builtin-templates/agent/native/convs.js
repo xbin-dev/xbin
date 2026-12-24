@@ -23,11 +23,11 @@ import { publishes } from '../model/homes.js';
 import { openPublish, newShareTpl, newShareBody } from './homes.js'; // a person's partition (two homes)
 import { nativeTraceReady, openTrace } from './debug.js'; // Diagnose context (D355): the row's item, the debug page's screen
 
-const GLYPH = { ask: ['waiting for you', 'accent'], error: ['failed', 'danger'], spin: ['working', 'muted'], unfinished: ['not finished', 'warn'] };
+const GLYPH = { ask: ['waiting', 'warn'], error: ['failed', 'danger'], spin: ['working', 'muted'], unfinished: ['not finished', 'warn'] };
 // the Shared view — in a person's partition, the shared space's (model/partition.js, model/homes.js)
 const SCOPES = [{ value: 'mine', label: 'Mine' }, { value: 'shared', label: 'Shared' }, { value: 'archived', label: 'Archived' }]
   .filter((s) => s.value !== 'shared' || sharing());
-const EMPTY_SHARED = 'nothing shared yet — share a conversation from its menu, and whatever others share with you shows here too';
+const EMPTY_SHARED = 'Nothing shared yet';
 const NEED_ICON = { failed: 'warning', approval: 'shield', login: 'key', unfinished: 'pause', action: 'shield' };
 const needKey = (n) => `${n.reason}:${n.run.id}:${n.subRun || ''}`;
 // uniq: an item once (GET /needs may name a run's park twice: its own and its root's)
@@ -47,10 +47,9 @@ export function listScreen() {
   const notices = appNotices(app);
   const needs = uniq(app.needs || []);
   const r2 = rev2('screen'); // the refresh spinner until the list is read, Return searches at once (D189)
-  // a phone's bar: the title alone (beside the app's own buttons the tagline
-  // pushed it out); the tagline heads the list instead
-  const narrow = compact();
-  return html`<screen title=${app.HOME.title} subtitle=${narrow ? nothing : app.HOME.tagline} style="scroll" search=${ui.q} @search=${search}
+  // an instance's own tagline: beside the title, or (a phone's bar has no room for it) at the list's head
+  const narrow = compact(), line = app.HOME.tagline || nothing;
+  return html`<screen title=${app.HOME.title} subtitle=${narrow ? nothing : line} style="scroll" search=${ui.q} @search=${search}
       @submit=${r2 ? submit : nothing} refreshable refreshing=${r2 ? ui.refreshing : nothing} @refresh=${refresh}>
     <toolbar>
       <button icon="pencil" @tap=${newChat}>New chat</button>
@@ -60,7 +59,7 @@ export function listScreen() {
       ${(ui.err && !ui.stack.length) || ui.note || app.halted || notices.length ? html`<section>
         ${ui.err && !ui.stack.length ? html`<notice tone="danger" text=${ui.err}/>` : nothing}
         ${ui.note ? html`<notice tone="ok" text=${ui.note}/>` : nothing}
-        ${app.halted ? html`<notice tone="warn" title="Halted" text="Every run of this agent is stopped. Resume it from More."/>` : nothing}
+        ${app.halted ? html`<notice tone="warn" title="Halted" text="Every agent is stopped until a manager resumes them."/>` : nothing}
         ${notices.map((n) => html`<notice tone=${n.kind === 'sandbox' ? 'warn' : 'info'} text=${n.text}/>`)}
       </section>` : nothing}
       ${!results && needs.length ? html`<section title="Needs you">${repeat(needs, needKey, (n) => html`
@@ -68,10 +67,10 @@ export function listScreen() {
           tone=${n.reason === 'failed' ? 'danger' : n.reason === 'unfinished' || n.reason === 'action' ? 'warn' : 'accent'} nav @tap=${() => app.select(n.subRun || n.run.id)}>
           ${n.reason === 'unfinished' ? html`<actions><button icon="check" @tap=${guard(async () => { await app.actions.dismissUnfinished(n.run.id); app.loadNeeds(); })}>Mark as finished</button></actions>` : nothing}
         </row>`)}</section>` : nothing}
-      ${results ? nothing : html`<section title=${narrow ? app.HOME.tagline : nothing}><picker style="segmented" value=${scope} options=${SCOPES}
+      ${results ? nothing : html`<section title=${narrow ? line : nothing}><picker style="segmented" value=${scope} options=${SCOPES}
         @change=${(e) => { ui.q = ''; list.view(e.value === 'shared' ? 'shared' : 'mine', e.value === 'archived'); }}/></section>`}
       ${results
-        ? (results.length ? html`<section title="Results">${rowsTpl(results, true)}</section>` : html`<empty icon="search" title="nothing found"/>`)
+        ? (results.length ? html`<section title="Results">${rowsTpl(results, true)}</section>` : html`<empty icon="search" title="Nothing found"/>`)
         : html`
           ${extra || nothing}
           ${list.pinned.length ? html`<section title="Pinned">${rowsTpl(list.pinned)}</section>` : nothing}
@@ -80,8 +79,8 @@ export function listScreen() {
               .filter(([, rows]) => rows.length).map(([label, rows]) => html`<section title=${label}>${rowsTpl(rows)}</section>`)
             : repeat(groupRows(list.items), (g) => g.label, (g) => html`<section title=${g.label}>${rowsTpl(g.rows)}</section>`)}
           ${!list.pinned.length && !list.items.length && !list.loading ? html`<empty icon="chat"
-            title=${list.archived ? 'nothing archived' : shared ? EMPTY_SHARED : 'no conversations yet — start one with New chat'}/>` : nothing}
-          ${list.next && list.loading ? html`<progress label="loading…"/>` : nothing}`}
+            title=${list.archived ? 'Nothing archived' : shared ? EMPTY_SHARED : 'No conversations yet'}/>` : nothing}
+          ${list.next && list.loading ? html`<progress label="Loading…"/>` : nothing}`}
     </list>
   </screen>`;
 }
@@ -200,14 +199,14 @@ export function newChatSheet() {
       <toolbar><button role="primary" @tap=${start}>Start</button></toolbar>
       ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
       <section title="First message">
-        <field kind="multiline" placeholder="what should it do?" value=${f.text} @input=${set('text')}/>
+        <field kind="multiline" placeholder="What should it do?" value=${f.text} @input=${set('text')}/>
       </section>
       ${newShareTpl(f)}
       ${classSectionTpl(f)}
       ${more.map((x) => (x.tpl ? x.tpl() : nothing))}
       <section title="Optional">
         <field label="Title" placeholder="from the first message" value=${f.title} @input=${set('title')}/>
-        ${coding ? nothing : html`<field label="Instructions" kind="multiline" placeholder="extra system instructions" value=${f.system} @input=${set('system')}/>`}
+        ${coding ? nothing : html`<field label="Instructions" kind="multiline" value=${f.system} @input=${set('system')}/>`}
       </section>
     </screen>
   </sheet>`;

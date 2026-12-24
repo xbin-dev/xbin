@@ -41,7 +41,7 @@ const prot = (b) => (b === true ? 'protected' : b === false ? 'not protected' : 
 function settingsTpl(s) {
   const p = pj();
   const pv = p.find(s.pid);
-  if (!pv) return html`<screen title="Settings" style="form"><section><progress label="loading…"/></section></screen>`;
+  if (!pv) return html`<screen title="Settings" style="form"><section><progress label="Loading…"/></section></screen>`;
   const c = can(pv);
   if (!s.loaded) {
     s.loaded = true;
@@ -63,21 +63,21 @@ function settingsTpl(s) {
 function statusTpl(s, p, pv, c) {
   const st = p.statusOf.get(pv.id);
   const prov = p.provider(pv.scm);
-  if (!st) return html`<section title="Status"><progress label="loading…"/></section>`;
+  if (!st) return html`<section title="Status"><progress label="Loading…"/></section>`;
   const sb = st.sandbox || {};
   ctx.app.sbx.ensure('', '');
   const set = sandboxSettingsWords(sb, ctx.app.sbx.listAt('').managers);
   const failed = !!(st.workspace && st.workspace.failed && !sb.ref);
-  return html`<section title="Status" footer=${st.slots ? `${st.slots.used} of ${st.slots.max} at work` : ''}>
+  return html`<section title="Status" badge=${st.slots ? `${st.slots.used}/${st.slots.max} at work` : ''}>
     ${(st.warnings || []).map((w) => html`<notice tone="warn" title=${w.repo || nothing} text=${w.text}/>`)}
-    <row title="Sandbox" subtitle=${sb.ref ? [sb.name || sb.ref, pv.dir || sb.workdir, sb.shared ? 'shared — no credentials go in' : ''].filter(Boolean).join(', ') : 'none yet'} detail=${(sb.ref && sb.state) || nothing} icon="box" tone=${sb.gone ? 'danger' : nothing}/>
+    <row title="Sandbox" subtitle=${sb.ref ? [sb.name || sb.ref, pv.dir || sb.workdir, sb.shared ? 'shared, so no credentials go in' : ''].filter(Boolean).join(', ') : 'none yet'} detail=${(sb.ref && sb.state) || nothing} icon="box" tone=${sb.gone ? 'danger' : nothing}/>
     ${failed ? html`<notice tone="danger" title="Workspace" text=${st.workspace.text}/>
       ${c.settings ? html`<button icon="refresh" role="primary" @tap=${() => p.recreateSandbox(pv.id, false)}>Retry</button>
         <button icon="box" @tap=${() => openResandbox(pv.id)}>Change settings…</button>` : html`<text tone="muted">Its owner can retry.</text>`}
       ${st.workspace.detail ? html`<disclosure title="Details"><text tone="muted">${st.workspace.detail}</text></disclosure>` : nothing}` : nothing}
     ${set.length ? html`<disclosure title="Its settings" ?open=${!!s.setOpen} @toggle=${(e) => { s.setOpen = !!e.open; ctx.paint(); }}>
       ${set.map((x) => html`<row title=${x.label} subtitle=${x.text}/>`)}</disclosure>` : nothing}
-    ${sb.gone ? html`<notice tone="warn" text=${c.settings ? 'The project\'s sandbox is gone at its manager. Recreate it to carry on: the repos are cloned again and open tasks prepared again from their pushed branches.' : 'The project\'s sandbox is gone at its manager. Its owner can recreate it.'}/>` : nothing}
+    ${sb.gone ? html`<notice tone="warn" text=${c.settings ? 'The project\'s sandbox is gone. Recreate it to carry on from the pushed branches.' : 'The project\'s sandbox is gone. Its owner can recreate it.'}/>` : nothing}
     ${repeat(st.repos || [], (r) => r.slug, (r) => html`<row title=${r.slug} subtitle=${[r.fetchedMs ? `fetched ${when(r.fetchedMs)}` : 'never fetched', (r.head || '').slice(0, 9), prot(r.protected), r.error].filter(Boolean).join(', ')} detail=${r.state || nothing}
       icon="folder" tone=${r.error ? 'danger' : r.protected === false ? 'warn' : nothing}/>`)}
     ${(st.creds || []).length ? st.creds.map((k) => html`<row title=${`${k.host} in ${k.sandbox}`}
@@ -104,7 +104,7 @@ function resandboxTpl(s) {
   const p = pj();
   const pv = p.find(s.pid);
   const r = p.resbx;
-  if (!pv || !r || r.pid !== pv.id) return html`<screen title="Recreate the sandbox" style="form"><section><empty title="closed"/></section></screen>`;
+  if (!pv || !r || r.pid !== pv.id) return html`<screen title="Recreate the sandbox" style="form"><section><empty title="Closed"/></section></screen>`;
   ctx.app.sbx.ensure('', '');
   const list = ctx.app.sbx.listAt('');
   const fm = resandboxForm(r.f, r.start, list, p.statusOf.get(pv.id), { force: r.force });
@@ -137,7 +137,7 @@ export function signinTpl(p, prov) {
   const s = p.signinOf(scm);
   if (s && s.state === 'pending' && s.signin) {
     const url = /^https:/i.test(s.signin.url || '') ? s.signin.url : '';
-    return html`<row title=${`Enter ${s.signin.userCode}`} subtitle=${`at ${url || 'the sign-in page'} — waiting for you to approve it there (only you see this code)`} icon="key" tone="accent"
+    return html`<row title=${`Enter ${s.signin.userCode}`} subtitle=${`at ${url || 'the sign-in page'}. Only you see this code.`} icon="key" tone="accent"
       ?nav=${!!url} @tap=${() => openUrl(url)}>
       <actions><button icon="copy" copy=${s.signin.userCode}>Copy the code</button></actions></row>`;
   }
@@ -160,7 +160,7 @@ function reposTpl(s, p, pv, c) {
     s.busy = res && res.busy ? { slug: r.slug, text: res.busy } : null;
     ctx.paint();
   };
-  return html`<section title="Repos" footer=${c.settings ? 'A setup script runs in each task\'s checkout.' : 'Only the project\'s owner changes its repos.'}>
+  return html`<section title="Repos">
     ${repeat(pv.repos || [], (r) => r.slug, (r) => {
       const edit = r.slug in s.setup ? s.setup[r.slug] : r.setup || '';
       return html`<row title=${r.repo} subtitle=${[r.slug, r.defaultBranch, r.mode === 'adopted' ? 'adopted' : '', r.error].filter(Boolean).join(', ')} detail=${r.state || nothing} icon="folder" tone=${r.error ? 'danger' : nothing}>
@@ -168,7 +168,7 @@ function reposTpl(s, p, pv, c) {
           @tap=${remove(r, false)}>Remove</button></actions>` : nothing}</row>
         ${s.busy && s.busy.slug === r.slug ? html`<notice tone="warn" text=${s.busy.text}/>
           <button role="destructive" confirm=${{ title: `Remove ${r.repo} anyway?`, message: 'Open tasks that use it lose their checkout.', label: 'Remove anyway', destructive: true }} @tap=${remove(r, true)}>Remove anyway</button>` : nothing}
-        ${c.settings ? html`<picker label="Checkout" value=${r.checkout === 'clone' ? 'clone' : 'worktree'} options=${[{ value: 'worktree', label: 'a git worktree' }, { value: 'clone', label: 'a clone' }]}
+        ${c.settings ? html`<picker label="Checkout" value=${r.checkout === 'clone' ? 'clone' : 'worktree'} options=${[{ value: 'worktree', label: 'A git worktree' }, { value: 'clone', label: 'A clone' }]}
           @change=${(e) => p.setCheckout(pv.id, r.slug, e.value)}/>` : nothing}
         <field kind="multiline" label=${`Setup for ${r.slug}`} placeholder="npm ci" value=${edit} ?disabled=${!c.settings} @input=${(e) => { s.setup[r.slug] = e.value; ctx.paint(); }}/>
         ${c.settings && edit !== (r.setup || '') ? html`<button @tap=${async () => { await p.setSetup(pv.id, r.slug, edit); delete s.setup[r.slug]; ctx.paint(); }}>${`Save setup for ${r.slug}`}</button>` : nothing}`;
@@ -186,7 +186,7 @@ function fieldTpl(p, f, val, editable) {
   if (f.type === 'select' || f.type === 'class' || f.type === 'harness') {
     const opts = f.type === 'select' ? f.options.map(([value, label]) => ({ value, label }))
       : f.type === 'class' ? taskClassChoices(ctx.app.classes, val).map((o) => ({ value: o.value, label: o.label }))
-        : [{ value: '', label: 'the one you used last' }, ...(ctx.app.harness.catalog.harnesses || []).map((h) => ({ value: h.id, label: h.name }))];
+        : [{ value: '', label: 'The one you used last' }, ...(ctx.app.harness.catalog.harnesses || []).map((h) => ({ value: h.id, label: h.name }))];
     const v = val ?? '';
     const all = opts.some((o) => o.value === v) ? opts : [{ value: v, label: String(v) }, ...opts];
     return html`<picker label=${f.label} value=${v} options=${all} @change=${(e) => { if (editable) set(e.value); }}/>`;
@@ -200,9 +200,9 @@ function policyTpl(s, p, pv, c) {
   s.open = s.open || new Set(['tasks']); // the groups unfolded (the first one at first)
   const pol = d ? d.policy : pv.policy || {};
   if (c.settings) ctx.app.harness.ensure();
-  return html`${repeat(POLICY, (g) => g.key, (g, i) => html`<section title=${`Policy — ${g.title}`} collapsible ?collapsed=${!s.open.has(g.key)}
+  return html`${repeat(POLICY, (g) => g.key, (g, i) => html`<section title=${g.title} collapsible ?collapsed=${!s.open.has(g.key)}
       @toggle=${(e) => { if (e.collapsed) s.open.delete(g.key); else s.open.add(g.key); ctx.paint(); }}
-      footer=${i === POLICY.length - 1 ? (d && d.err) || (d && d.saved ? 'Saved.' : c.settings ? '' : 'Only the project\'s owner changes its policy.') : nothing}>
+      footer=${i === POLICY.length - 1 ? (d && d.err) || (d && d.saved ? 'Saved.' : '') : nothing}>
       ${repeat(g.fields, (f) => f.path, (f) => fieldTpl(p, f, policyGet(pol, f.path), c.settings))}
     </section>`)}
     ${c.settings ? html`<section>
@@ -216,8 +216,7 @@ function policyTpl(s, p, pv, c) {
 
 function membersTpl(s, p, pv, c) {
   if (!sharable(pv)) {
-    return html`<section title="Members" footer=${pv.kind === 'membership' ? 'Your own half of a team project: the team project\'s owner keeps its members.'
-      : 'A project in your own space is yours alone — its tasks use your own sign-in. A team project is shared instead.'}/>`;
+    return html`<section title="Members"><text tone="muted">${pv.kind === 'membership' ? 'The team project\'s owner keeps its members.' : 'Yours alone. A team project is shared.'}</text></section>`;
   }
   const m = p.membersOf.get(pv.id);
   const me = ctx.app.me.user;
@@ -229,11 +228,11 @@ function membersTpl(s, p, pv, c) {
         confirm=${x.user === me ? { title: `Leave ${pv.name}?`, message: 'Only its owner can add you back.', label: 'Leave', destructive: true }
           : { title: `Remove ${x.user} from ${pv.name}?`, message: 'They lose their access; you can add them back.', label: 'Remove', destructive: true }}
         @tap=${() => p.removeMember(pv.id, x.user)}>${x.user === me ? 'Leave' : 'Remove'}</button></actions>` : nothing}</row>`)}
-    ${c.settings ? html`<field label="Add a person" placeholder="person" value=${s.member.user} @input=${(e) => { s.member.user = e.value; }}/>
-      <picker label="They may" value=${s.member.role} options=${[{ value: 'participant', label: 'make and steer tasks' }, { value: 'viewer', label: 'read' }]} @change=${(e) => { s.member.role = e.value; ctx.paint(); }}/>
+    ${c.settings ? html`<field label="Add a person" placeholder="user id" value=${s.member.user} @input=${(e) => { s.member.user = e.value; }}/>
+      <picker label="They may" value=${s.member.role} options=${[{ value: 'participant', label: 'Make and steer tasks' }, { value: 'viewer', label: 'Read' }]} @change=${(e) => { s.member.role = e.value; ctx.paint(); }}/>
       <button icon="plus" @tap=${async () => { const u = s.member.user.trim(); if (!u) return; const role = s.member.role; s.member = { user: '', role }; await p.addMember(pv.id, u, role); }}>Add</button>
       <picker label="Everyone who can open this agent" value=${pv.visibility !== 'team' ? 'private' : pv.teamRole === 'participant' ? 'participant' : 'viewer'}
-        options=${[{ value: 'private', label: 'doesn\'t see it' }, { value: 'viewer', label: 'reads it' }, { value: 'participant', label: 'makes and steers tasks' }]}
+        options=${[{ value: 'private', label: 'Can\'t see it' }, { value: 'viewer', label: 'Can read' }, { value: 'participant', label: 'Can make and steer tasks' }]}
         @change=${(e) => p.share(pv.id, e.value === 'private' ? 'private' : 'team', e.value === 'participant' ? 'participant' : 'viewer', pv.version)}/>` : nothing}
   </section>`;
 }
@@ -263,7 +262,7 @@ function projectTpl(s, p, pv, c) {
     ${pv.state === 'archived' ? html`<button icon="archive" @tap=${() => p.archive(pv.id, false)}>Unarchive</button>`
       : html`<button icon="archive" confirm=${{ title: `Archive "${pv.name}"?`, message: 'Its credentials are removed from the sandbox; its fetches and queue stop; nothing else goes.', label: 'Archive' }}
         @tap=${() => p.archive(pv.id, true)}>Archive</button>`}
-    ${pv.sandboxMade ? html`<picker label="When it is deleted" value=${sbx} options=${[{ value: 'keep', label: 'keep its sandbox' }, { value: 'delete', label: 'delete its sandbox too' }]}
+    ${pv.sandboxMade ? html`<picker label="When it is deleted" value=${sbx} options=${[{ value: 'keep', label: 'Keep its sandbox' }, { value: 'delete', label: 'Delete its sandbox too' }]}
       @change=${(e) => { s.delSandbox = e.value; ctx.paint(); }}/>` : nothing}
     <button icon="trash" role="destructive" confirm=${{ title: `Delete the project "${pv.name}"${pv.sandboxMade && sbx === 'delete' ? ' and its sandbox' : ' (its sandbox stays)'}?`,
       message: 'Its task conversations are deleted, their workspaces cleaned up.', label: 'Delete project', destructive: true }} @tap=${del}>Delete project</button>

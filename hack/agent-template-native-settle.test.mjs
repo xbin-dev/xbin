@@ -2,7 +2,7 @@
 // (D272, API-projects.md §Projects and tasks, "Settling a task") in the agent
 // template's native view, beyond its board's row (agent-template-native-
 // projects.test.mjs): Needs you atop the conversation list, the tile's badge,
-// a task conversation's menu, and New task from a done task whose workspace
+// the line over a task's conversation, and New task from a done task whose workspace
 // is gone. Rendered in node with hack/xbn/node.mjs over the browser tests'
 // stubs (test/native-projects-stub.mjs). Run by `make js-test`.
 import { test } from 'node:test';
@@ -44,10 +44,10 @@ const topScreen = (tree) => { const n = nav(tree); return n.c[n.c.length - 1]; }
 const btn = (label, extra = {}) => ({ t: 'button', p: { label }, ...extra });
 // D272: a task handed to you or blocked on you is an ask in the app's Needs you (atop the conversation
 // list, and the tile's badge), in its coordinator's — or the platform's — words; a task's own conversation
-// says how it is settled in its toolbar (its menu titled with it: "to settle", "done" with its line, "handed
-// to you", "yours" — a rest yours unasked), your Done and Back to work in it; Back to work on a done task
+// says how it is settled in a line over the transcript ("to settle", "done" with what it delivered, "handed
+// to you", "yours" — a rest yours unasked), your Mark done and Back to work in it; Back to work on a done task
 // whose workspace was cleaned up is New task from it — its project's New task, filled in with the follow-up
-test('Needs you: handed to you and blocked on you; a task conversation\'s settling in its toolbar; New task from a cleaned one', async () => {
+test('Needs you: handed to you and blocked on you; a task conversation\'s settling in a line over it; New task from a cleaned one', async () => {
   const tasks = [
     task(7, 1, { title: 'Investigate the flake', column: 'working', state: 'to-settle', waitingFor: 'coordinator', runStatus: 'idle', deliver: 'answer',
       settle: { state: 'coord', note: 'its turn ended with its answer ready', by: 'platform' } }),
@@ -76,26 +76,31 @@ test('Needs you: handed to you and blocked on you; a task conversation\'s settli
     ['Bump deps', 'the coordinator didn\'t settle it within 30 minutes: read it']], 'in whose words it is');
   assert.equal(home.messages.filter((m) => m.op === 'meta').pop().badge, '3', 'the tile\'s badge counts them');
 
-  const menuOf = async (n, steps = []) => {
+  const lineOf = async (n, steps = []) => {
     const r = await run(seed, [{ wait: 40 }, { snapshot: 'chat' }, ...steps], `c=${100 + n}`);
-    const menus = all(topScreen(r.snapshots.chat), { t: 'menu', in: { t: 'toolbar' } });
-    return { r, menu: menus.find((m) => all(m, { t: 'button' }).some((b) => /xbin\/k3x9qa/.test(b.p.label || ''))) || null };
+    const chat = topScreen(r.snapshots.chat);
+    const line = all(chat, { t: 'row' }).find((x) => all(x, { t: 'button' }).some((b) => /xbin\/k3x9qa/.test(b.p.label || ''))) || null;
+    return { r, chat, line };
   };
   const labels = (m) => all(m, { t: 'button' }).map((b) => b.p.label);
-  const { r: r1, menu: m1 } = await menuOf(1, [{ tap: btn('Done') }, { wait: 60 }]);
-  assert.equal(m1.p.label, 'to settle', 'its menu titled with how it is settled');
-  assert.deepEqual(labels(m1), ['to settle', 'xbin/k3x9qa/1-task-1 ↗', 'setup passed', 'Done']);
-  assert.deepEqual(bodies(r1, 'POST', /\/runs\/101\/task\/settle$/), [{ state: 'done' }], 'Done from the menu');
-  const { menu: m4 } = await menuOf(4);
-  assert.equal(m4.p.label, 'done');
-  assert.deepEqual(labels(m4), ['done', 'make test passed: 412 tests', 'xbin/k3x9qa/4-task-4 ↗', 'setup passed', 'Back to work']);
-  const { menu: m5 } = await menuOf(5);
-  assert.deepEqual(labels(m5).slice(0, 2), ['handed to you', 'REST or RPC?']);
-  const { menu: m7 } = await menuOf(7);
-  assert.equal(m7.p.label, 'yours', 'a rest yours unasked says so — no one asks');
-  assert.ok(labels(m7).every((l) => !l.includes('·')), 'no "·" in what it adds');
+  const open = (chat) => all(chat, btn('Mark done', { in: { t: 'stack' } })).filter((b) => !all(chat, { t: 'actions' }).some((a) => all(a, { t: 'button' }).includes(b))).length;
+  const { r: r1, line: m1, chat: c1 } = await lineOf(1, [{ tap: btn('Mark done') }, { wait: 60 }]);
+  assert.equal(m1.p.title, 'to settle', 'how it is settled leads');
+  assert.deepEqual(labels(m1), ['Mark done', 'Open xbin/k3x9qa/1-task-1']);
+  assert.equal(open(c1), 0, 'its coordinator settles it: yours is in the row\'s actions');
+  assert.deepEqual(bodies(r1, 'POST', /\/runs\/101\/task\/settle$/), [{ state: 'done' }], 'Mark done from the line');
+  const { line: m4 } = await lineOf(4);
+  assert.deepEqual([m4.p.title, m4.p.subtitle, m4.p.icon], ['done', 'make test passed: 412 tests', 'check']);
+  assert.deepEqual(labels(m4), ['Back to work', 'Open xbin/k3x9qa/4-task-4']);
+  const { line: m5, chat: c5 } = await lineOf(5);
+  assert.deepEqual([m5.p.title, m5.p.subtitle], ['handed to you', 'REST or RPC?']);
+  assert.equal(open(c5), 1, 'handed to you: Mark done in the open');
+  const { line: m7, chat: c7 } = await lineOf(7);
+  assert.equal(m7.p.title, 'yours', 'a rest yours unasked says so, no one asks');
+  assert.equal(open(c7), 1);
+  assert.ok(![...labels(m7), m7.p.title, m7.p.subtitle].some((l) => String(l).includes('·')), 'no "·" in what it adds');
 
-  const { r: r9, menu: m9 } = await menuOf(9, [{ tap: btn('New task from it') }, { wait: 80 }, { snapshot: 'form' }]);
+  const { r: r9, line: m9 } = await lineOf(9, [{ tap: btn('New task from it') }, { wait: 80 }, { snapshot: 'form' }]);
   assert.ok(labels(m9).includes('New task from it') && !labels(m9).includes('Back to work'), 'its workspace gone: New task from it');
   assert.equal(called(r9, 'POST', /\/runs\/109\/task\/settle$/).length, 1, 'the backend names the follow-up');
   const form = topScreen(r9.snapshots.form);

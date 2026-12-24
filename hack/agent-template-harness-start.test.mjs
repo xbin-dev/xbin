@@ -172,10 +172,10 @@ test('native: "Who answers" at the top of the home page; picking a coding agent 
   const home = topScreen(r.snapshots.home);
   const who = find(home, WHO);
   assert.ok(who && !find(home, { ...WHO, in: { t: 'toolbar' } }), 'on the new chat screen, not in its toolbar (a phone\'s bar keeps its ⋯)');
-  assert.deepEqual(find(home, { t: 'toolbar' }).c.map((x) => x.t), ['picker', 'menu'], 'the bar: Class, More');
+  assert.deepEqual(find(home, { t: 'toolbar' }).c.map((x) => x.t), ['button'], 'the bar: New chat with options');
   assert.ok(find(topScreen(r.snapshots.list), { t: 'button', p: { label: 'Coding agent settings' }, in: { t: 'menu', p: { label: 'More' } } }), 'Coding agent settings (your setting) in the list\'s ⋯');
   assert.equal(who.p.value, 'agent');
-  assert.deepEqual(who.p.options.map((o) => o.label), ['Agent (built in)', 'Claude Code (CC)', 'Codex (CX)', 'Gemini CLI (GM) — unavailable', 'opencode (OC) — unavailable']);
+  assert.deepEqual(who.p.options.map((o) => o.label), ['Agent (built in)', 'Claude Code (CC)', 'Codex (CX)', 'Gemini CLI (GM) (unavailable)', 'opencode (OC) (unavailable)']);
   assert.ok(find(home, { t: 'picker', p: { label: 'Class' } }), 'the class picker, while the built-in agent answers');
   assert.match(JSON.stringify(r.snapshots.refused), /Gemini CLI: needs internet access/, 'an unavailable one says why');
   const c = r.snapshots.claude;
@@ -183,12 +183,12 @@ test('native: "Who answers" at the top of the home page; picking a coding agent 
   assert.equal(find(c, { t: 'picker', p: { label: 'Class' } }), null, 'the class resolves');
   assert.equal(find(c, { t: 'picker', p: { label: 'Model' } }), null, 'a coding agent\'s model is its own');
   assert.equal(find(c, { t: 'picker', p: { label: 'Sandbox' } }).p.value, API_DEV, 'its sandbox, preselected');
-  assert.match(JSON.stringify(find(c, { t: 'picker', p: { label: 'Sandbox' } }).p.options), /scratch · egress none — unavailable|scratch — unavailable/);
+  assert.match(JSON.stringify(find(c, { t: 'picker', p: { label: 'Sandbox' } }).p.options), /scratch \(unavailable\)/);
   assert.equal(find(c, { t: 'composer' }).p.placeholder, 'ask Claude Code — it works in api-dev…');
   const [ask] = asks(r);
   assert.deepEqual([ask.harness, ask.class, ask.sandbox, 'model' in ask], [{ provider: 'claude' }, 'coding', { ref: API_DEV }, false], JSON.stringify(ask));
   assert.equal(find(r.snapshots.chat, { t: 'badge', in: { t: 'toolbar' } }), null, 'no toolbar badge, so More stays on the bar');
-  assert.match(topScreen(r.snapshots.chat).p.subtitle, /^CC starting, shared, /, 'what answers: first in the subtitle');
+  assert.match(topScreen(r.snapshots.chat).p.subtitle, /^Claude Code, shared sandbox, starting$/, 'what answers, and its state');
   assert.ok(r.calls.some((c) => c.method === 'PUT' && /prefs\/agent$/.test(c.url) && c.body === '"claude"'), 'remembered (prefs/agent)');
   assert.ok(r.calls.some((c) => c.method === 'PUT' && /prefs\/harness-sandbox$/.test(c.url)), '…and its sandbox (prefs/harness-sandbox)');
 });
@@ -202,7 +202,7 @@ test('native: the new-chat sheet — who answers, a coding agent\'s sandbox, no 
     { tap: { t: 'button', p: { label: 'New chat with options…' } } },
     { snapshot: 'sheet' },
     { event: [{ ...WHO, in: sheet }, 'change', { value: 'codex' }] },
-    { event: [{ t: 'field', p: { placeholder: 'what should it do?' } }, 'input', { value: 'port the CLI' }] },
+    { event: [{ t: 'field', p: { placeholder: 'What should it do?' } }, 'input', { value: 'port the CLI' }] },
     { snapshot: 'codex' },
     { tap: { t: 'button', p: { label: 'Start' }, in: sheet } }, { wait: 50 },
   ]);
@@ -217,7 +217,7 @@ test('native: the new-chat sheet — who answers, a coding agent\'s sandbox, no 
   assert.equal(find(s1, { t: 'section', p: { title: 'Class' } }), null, 'a coding agent: its class resolves');
   assert.equal(find(s1, { t: 'field', p: { label: 'Instructions' } }), null, '…and it keeps its own instructions (none typed there to be dropped)');
   assert.equal(find(s1, { t: 'picker', p: { label: 'Sandbox' } }).p.value, API_DEV);
-  assert.match(find(s1, { t: 'section', p: { title: 'Who answers' } }).p.footer, /^In ▣ Coding, not signed in on api-dev\. A coding agent keeps its own instructions/);
+  assert.match(find(s1, { t: 'section', p: { title: 'Who answers' } }).p.footer, /^In ▣ Coding, not signed in on api-dev\.$/);
   const [ask] = asks(r);
   assert.deepEqual([ask.harness, ask.class, ask.sandbox, ask.text], [{ provider: 'codex' }, 'coding', { ref: API_DEV }, 'port the CLI'], JSON.stringify(ask));
 });
@@ -237,5 +237,5 @@ test('native: no sandbox fits — the setup notice, Create filled in; a harness 
   assert.match(form, /"value":"claude-dev"/, 'the create form, its name filled in');
   assert.match(form, /"value":"internet"/, '…internet');
   const c = await run([{ wait: 50 }, { snapshot: 'chat' }], { hash: 'c=24' });
-  assert.match(topScreen(c.snapshots.chat).p.subtitle, /^CX sign-in, shared, waiting_input, /);
+  assert.match(topScreen(c.snapshots.chat).p.subtitle, /^Codex, shared sandbox, waiting$/);
 });

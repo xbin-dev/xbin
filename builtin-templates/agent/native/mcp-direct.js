@@ -59,8 +59,8 @@ export function directSectionTpl() {
   const canAdd = !!(l && (l.personal || l.canGlobal));
   return html`
     ${st.err || (l && l.errors.length) ? html`<section>${[st.err, ...((l && l.errors) || [])].filter(Boolean).map((e) => html`<notice tone="danger" text=${e}/>`)}</section>` : nothing}
-    <section title="Connected by URL" footer="Streamable-HTTP MCP servers added by address — yours alone, or (a manager's) everyone's; a sign-in's tokens stay in the agent's vault. Their tools reach outside the workspace: what a conversation sends one goes to that server.">
-      ${!l ? html`<progress label="loading…"/>` : servers.length ? repeat(servers, (s) => s.id, (s) => {
+    <section title="Connected by URL" footer="What a conversation sends one goes to that server.">
+      ${!l ? html`<progress label="Loading…"/>` : servers.length ? repeat(servers, (s) => s.id, (s) => {
         const sd = stateOf(s);
         const oauth = s.auth === 'oauth';
         return html`<row title=${s.name} subtitle=${[scopeWords(s), sd.text, s.url].join(', ')} icon="server" tone=${TONE[sd.tone]}
@@ -79,7 +79,7 @@ export function directSectionTpl() {
 
 function addScreen(s) {
   const l = st.list || {};
-  const scopes = [l.personal && { value: 'personal', label: 'only you' }, l.canGlobal && { value: 'global', label: 'everyone' }].filter(Boolean);
+  const scopes = [l.personal && { value: 'personal', label: 'Only you' }, l.canGlobal && { value: 'global', label: 'Everyone' }].filter(Boolean);
   const scope = s.scope || (scopes[0] && scopes[0].value) || 'personal';
   const save = guard(async () => {
     const url = String(s.url || '').trim();
@@ -102,11 +102,11 @@ function addScreen(s) {
   });
   return html`<screen title="Add an MCP server" style="form">
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
-    <section footer="A streamable-HTTP MCP server. One that wants a sign-in opens its page next; one that takes a static token is given it below.">
+    <section>
       <field kind="text" label="Address" placeholder="https://api.example.com/mcp" value=${s.url || ''} @input=${(e) => { s.url = e.value; }}/>
-      <field kind="text" label="Name (optional)" placeholder="from its address" value=${s.name || ''} @input=${(e) => { s.name = e.value; }}/>
+      <field kind="text" label="Name" placeholder="from its address" value=${s.name || ''} @input=${(e) => { s.name = e.value; }}/>
       ${scopes.length > 1 ? html`<picker label="For" value=${scope} options=${scopes} @change=${(e) => { s.scope = e.value; ctx.paint(); }}/>` : nothing}
-      <field kind="secure" label="Token (optional)" placeholder="only for a server that takes one" value="" @input=${(e) => secrets.set(s, e.value)}/>
+      <field kind="secure" label="Token" placeholder="only for a server that takes one" value="" @input=${(e) => secrets.set(s, e.value)}/>
     </section>
     <section><button role="primary" ?busy=${!!s.busy} @tap=${save}>Add</button></section>
   </screen>`;

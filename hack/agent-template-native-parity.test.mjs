@@ -60,7 +60,7 @@ test('the split: the list beside the open place — the new chat screen while no
     { tap: { t: 'row', p: { title: 'plan the quarter' } } },
     { wait: 20 },
     { snapshot: 'chat' },
-    { tap: { t: 'button', p: { label: 'Files (0)' } } },
+    { tap: { t: 'button', p: { label: 'Files' } } },
     { snapshot: 'files' },
     { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
     { snapshot: 'popped' },
@@ -224,7 +224,7 @@ test('a coding agent\'s card: Send, Send now, Stop and Cancel task (confirmed) f
   assert.ok(steer, 'the open card holds its steering');
   assert.equal(steer.p.title, 'Steer Claude Code');
   assert.equal(steer.p.feedback, true, 'with a message field');
-  assert.deepEqual(steer.p.options.map((o) => o.label), ['Send', 'Send now', 'Stop', 'Cancel task…']);
+  assert.deepEqual(steer.p.options.map((o) => o.label), ['Send', 'Interrupt and send', 'Stop', 'Cancel task…']);
   assert.match(steer.p.text, /^Message Claude Code directly — the agent is told\nStop Claude Code's turn/);
   assert.equal(find(r.snapshots.empty, STEER).p.text.split('\n')[0], 'Write the message first.');
   const sent = called(r, 'POST', /\/runs\/26\/message$/).map(bodyOf);
@@ -254,7 +254,7 @@ test('Terminals: shells as tabs of one screen — New shell, switching, Back lea
     { snapshot: 'first' },
     { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { snapshot: 'left' },
-    { tap: { t: 'button', p: { label: 'Terminals (2)' } } },
+    { tap: { t: 'button', p: { label: 'Terminals 2' } } },
     { snapshot: 'back' },
     { tap: { t: 'button', p: { label: 'Close tab' } } }, { wait: 20 },
     { snapshot: 'closed' },
@@ -275,7 +275,7 @@ test('Terminals: shells as tabs of one screen — New shell, switching, Back lea
   assert.equal(tabs('first').p.selected, '1');
   assert.deepEqual(shown('first'), shown('one'), 'switching back dials the same tab: the relay attaches to its shell again');
   assert.equal(titles(r.snapshots.left).length, 2, 'Back leaves the screen…');
-  assert.ok(menuOf(r.snapshots.left).includes('Terminals (2)'), '…the shells run on: Terminals (2) in ⋯');
+  assert.ok(menuOf(r.snapshots.left).includes('Terminals 2'), '…the shells run on: Terminals 2 in ⋯');
   assert.deepEqual(tabs('back').c.map((t) => t.p.title), ['api-dev', 'api-dev 2'], 'back to them');
   const del = called(r, 'DELETE', /\/terminals\/t[a-z0-9]+$/);
   assert.equal(del.length, 1, 'Close tab ends its shell');
@@ -293,7 +293,7 @@ test('Ports: the conversation\'s live previews, probed, with Open; a probe of an
   ];
   const r = await run(s, [
     { wait: 50 },
-    { tap: { t: 'button', has: 'Sandbox: api-dev', in: { t: 'menu' } } }, { wait: 20 },
+    { tap: { t: 'button', has: 'Sandbox api-dev', in: { t: 'menu' } } }, { wait: 20 },
     { tap: { t: 'row', p: { title: 'Ports' } } }, { wait: 30 },
     { snapshot: 'ports' },
     { event: [{ t: 'field', p: { label: 'Port' } }, 'input', { value: '3000' }] },
@@ -343,16 +343,16 @@ test('partitions: Share a copy of one\'s own conversation — who sees it, its f
     { event: [{ t: 'picker', p: { style: 'inline' } }, 'change', { value: 'people' }] },
     { tap: { t: 'button', p: { label: 'Share a copy' }, in: { t: 'toolbar' } } }, { wait: 20 },
     { snapshot: 'nobody' },
-    { event: [{ t: 'field', p: { label: 'People' } }, 'input', { value: 'Bob, carol' }] },
-    { event: [{ t: 'toggle', has: 'session files' }, 'change', { value: true }] },
+    { event: [{ t: 'field', in: { t: 'section', p: { title: 'People who can write' } } }, 'input', { value: 'Bob, carol' }] },
+    { event: [{ t: 'toggle', p: { label: 'Copy its files too' } }, 'change', { value: true }] },
     { tap: { t: 'button', p: { label: 'Share a copy' }, in: { t: 'toolbar' } } }, { wait: 30 },
     { snapshot: 'done' },
   ]);
   const sheet = find(r.snapshots.sheet, { t: 'sheet' });
   assert.equal(sheet.p.title, 'Share a copy of “my notes”');
-  assert.match(find(sheet, { t: 'notice', p: { tone: 'info' } }).p.text, /^This conversation is in your own space, which only you can open\./);
+  assert.match(find(sheet, { t: 'notice', p: { tone: 'info' } }).p.text, /^Whoever you choose, and the agent's managers, can read the whole transcript/);
   assert.equal(find(sheet, { t: 'picker' }).p.value, 'team-participant');
-  assert.equal(find(r.snapshots.nobody, { t: 'notice', p: { tone: 'danger' } }).p.text, 'Choose who can see the copy: the team, or people.');
+  assert.equal(find(r.snapshots.nobody, { t: 'notice', p: { tone: 'danger' } }).p.text, 'Name the people who can see the copy.');
   const pub = called(r, 'POST', new RegExp(`/runs/${P}/publish$`)).map(bodyOf);
   assert.deepEqual(pub, [{ share: { members: [{ user: 'bob', role: 'participant' }, { user: 'carol', role: 'participant' }] }, files: true, keep: true }]);
   assert.equal(find(r.snapshots.done, { t: 'sheet' }), null, 'the sheet closes…');
@@ -360,14 +360,13 @@ test('partitions: Share a copy of one\'s own conversation — who sees it, its f
 });
 
 test('partitions: a shared conversation\'s share sheet — Copy to my own space, Use my private resources (the warning), Add a copy of my files', async () => {
-  const open = [{ wait: 30 }, { tap: { t: 'button', p: { label: 'Shared' }, in: { t: 'menu' } } }, { wait: 30 }];
+  const open = [{ wait: 30 }, { tap: { t: 'button', p: { label: 'People' }, in: { t: 'menu' } } }, { wait: 30 }];
   const r = await run(partSeed(), [...open,
     { snapshot: 'share' },
     { tap: { t: 'button', p: { label: 'Copy to my own space' } } }, { wait: 30 },
     { snapshot: 'copied' },
   ], { state: { hash: 'c=7' } });
   const share = find(r.snapshots.share, { t: 'sheet' });
-  assert.ok(find(share, { t: 'section', p: { title: 'Your own copy' } }));
   assert.ok(find(share, { t: 'button', p: { label: 'Use my private resources…' } }));
   assert.ok(find(share, { t: 'button', p: { label: 'Add a copy of my files…' } }));
   assert.deepEqual(called(r, 'POST', /\/copy$/).map(bodyOf), [{ from: 7, files: false }]);
@@ -381,7 +380,7 @@ test('partitions: a shared conversation\'s share sheet — Copy to my own space,
   ], { state: { hash: 'c=7' } });
   const warn = find(h.snapshots.warn, { t: 'sheet' });
   assert.equal(warn.p.title, '“team plan” is not private');
-  assert.match(find(warn, { t: 'notice', p: { tone: 'warn' } }).p.text, /^Letting the agent use your private sandboxes/);
+  assert.match(find(warn, { t: 'notice', p: { tone: 'warn' } }).p.text, /^The agent will act with your private sandboxes/);
   assert.deepEqual(all(find(warn, { t: 'section', p: { title: 'Who can read it' } }), { t: 'row' }).map((x) => x.p.title)[0], 'its members: bob, admin');
   assert.deepEqual(called(h, 'POST', /\/hosting$/).map(bodyOf),
     [{ conversation: 7, seen: { owner: 'bob', visibility: 'private', teamRole: 'viewer', members: { admin: 'participant' } } }]);
@@ -397,7 +396,7 @@ test('partitions: a shared conversation\'s share sheet — Copy to my own space,
     { snapshot: 'done' },
   ], { state: { hash: 'c=7' } });
   const pick = find(c.snapshots.pick, { t: 'picker', p: { label: 'Conversation' } });
-  assert.deepEqual(pick.p.options.map((o) => o.label), ['choose one of your own conversations…', 'my notes'], 'only their own (from 2^40)');
+  assert.deepEqual(pick.p.options.map((o) => o.label), ['Choose one of your own', 'my notes'], 'only their own (from 2^40)');
   assert.equal(find(c.snapshots.none, { t: 'notice', p: { tone: 'danger' } }).p.text, 'Choose the files to copy.');
   assert.deepEqual(c.calls.filter((x) => x.method === 'POST' && /\/copyin$/.test(x.url)).map(bodyOf), [{ conversation: 7, files: [{ run: P, path: 'notes.md' }] }]);
   assert.equal(find(c.snapshots.done, { t: 'notice', p: { tone: 'ok' } }).p.text, 'Copied into the conversation: notes.md');
@@ -407,20 +406,20 @@ test('partitions: New chat with options asks who can see it; people chosen and n
   const steps = [
     { tap: { t: 'button', p: { label: 'New chat' } } },
     { tap: { t: 'button', p: { label: 'New chat with options…' } } },
-    { event: [{ t: 'field', p: { kind: 'multiline', placeholder: 'what should it do?' } }, 'input', { value: 'draft the plan' }] },
+    { event: [{ t: 'field', p: { kind: 'multiline', placeholder: 'What should it do?' } }, 'input', { value: 'draft the plan' }] },
     { snapshot: 'sheet' },
   ];
   const r = await run(partSeed(), [...steps,
     { event: [{ t: 'picker', p: { label: 'Who can see it' } }, 'change', { value: 'people' }] },
     { tap: { t: 'button', p: { label: 'Start' } } }, { wait: 20 },
     { snapshot: 'nobody' },
-    { event: [{ t: 'field', p: { label: 'People' } }, 'input', { value: 'bob' }] },
+    { event: [{ t: 'field', p: { label: 'People who can write' } }, 'input', { value: 'bob' }] },
     { tap: { t: 'button', p: { label: 'Start' } } }, { wait: 30 },
   ]);
   const who = find(r.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } });
   assert.equal(who.p.value, 'mine');
-  assert.equal(who.p.options[0].label, 'Only you — in your own space');
-  assert.equal(find(r.snapshots.nobody, { t: 'section', p: { title: 'Who can see it' } }).p.footer, 'Name the people who can see it (their user ids).');
+  assert.equal(who.p.options[0].label, 'Only you');
+  assert.equal(find(r.snapshots.nobody, { t: 'section', p: { title: 'Who can see it' } }).p.footer, 'Name the people who can see it.');
   const asks = called(r, 'POST', /\/ask$/).map(bodyOf);
   assert.equal(asks.length, 1, 'once named, it starts');
   assert.deepEqual(asks[0].share, { members: [{ user: 'bob', role: 'participant' }] });
@@ -434,6 +433,7 @@ test('files: a row shares its file by name; Select picks some or all to share as
   const FILES = [{ path: 'a.csv', bytes: 4, version: 1 }, { path: 'out/r.html', mime: 'text/html', bytes: 20, version: 2 },
     { path: 'shot.png', mime: 'image/png', binary: true, bytes: 9, version: 1 }];
   for (const caps of [PHONE, OLD]) {
+    const R = caps === OLD ? '\u2003r.html' : 'r.html'; // under its directory: an app before the tree's rows steps it in with a space
     const seed = twoSeed();
     seed.routes = [['GET', '/runs/1/files$', FILES], ['DELETE', '/runs/1/file\\?path=', { ok: 'true' }],
       ['GET', '/runs/1/file\\?path=out%2Fr\\.html$', { path: 'out/r.html', content: '<p>r</p>', version: 2 }]];
@@ -441,21 +441,21 @@ test('files: a row shares its file by name; Select picks some or all to share as
     const r = await run(seed, [
       { wait: 20 },
       { snapshot: 'files' },
-      { tap: { t: 'button', p: { label: 'Share' }, in: { t: 'row', p: { title: 'out/r.html' } } } },
-      { tap: { t: 'button', p: { label: 'Render' }, in: { t: 'row', p: { title: 'out/r.html' } } } }, { wait: 20 },
+      { tap: { t: 'button', p: { label: 'Share' }, in: { t: 'row', p: { title: R } } } },
+      { tap: { t: 'button', p: { label: 'Render' }, in: { t: 'row', p: { title: R } } } }, { wait: 20 },
       { snapshot: 'render' },
       { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
       { tap: { t: 'button', p: { label: 'Select' } } },
       { snapshot: 'none' },
       { tap: { t: 'row', p: { title: 'a.csv' } } },
-      { tap: { t: 'row', p: { title: 'out/r.html' } } },
+      { tap: { t: 'row', p: { title: R } } },
       { snapshot: 'two' },
       { tap: { t: 'button', p: { label: 'Share as zip' } } },
       { tap: { t: 'button', p: { label: 'Select all' } } },
       { tap: { t: 'button', p: { label: 'Share as zip' } } },
       { tap: { t: 'button', p: { label: 'Select none' } } },
       { tap: { t: 'row', p: { title: 'a.csv' } } },
-      { tap: { t: 'row', p: { title: 'out/r.html' } } },
+      { tap: { t: 'row', p: { title: R } } },
       { tap: { t: 'button', p: { label: 'Delete' }, in: { t: 'screen', p: { title: '2 selected' } } } }, { wait: 20 },
       { snapshot: 'deleted' },
     ], { caps, state: { hash: 'c=1', nav: [{ kind: 'chat', run: 1 }, { kind: 'files', run: 1 }] } });
@@ -472,7 +472,7 @@ test('files: a row shares its file by name; Select picks some or all to share as
     assert.equal(find(none, { t: 'button', p: { label: 'Share' }, in: { t: 'row' } }), null, `${tag}: picking, a row's actions step aside`);
     const two = topScreen(r.snapshots.two);
     assert.equal(two.p.title, '2 selected', tag);
-    assert.deepEqual(all(two, { t: 'row' }).map((x) => !!x.p.selected), [true, true, false], tag);
+    assert.deepEqual(all(two, { t: 'row' }).map((x) => [x.p.title.trim(), !!x.p.selected]), [['out', true], ['r.html', true], ['a.csv', true], ['shot.png', false]], tag);
     const bar = find(two, { t: 'toolbar', p: { place: 'bottom' } });
     if (caps === OLD) assert.equal(bar, null, 'rev 1: no bottom toolbar — the actions sit above the list');
     else assert.deepEqual(all(bar, { t: 'button' }).map((b) => b.p.label), ['Share as zip', 'Delete'], 'rev 2: the bulk actions in the bottom toolbar');

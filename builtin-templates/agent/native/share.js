@@ -12,8 +12,8 @@ import { shareExtraTpl } from './homes.js'; // a person's partition: copy, host,
 
 const VIS = [
   { value: 'private', label: 'Only you and the people below' },
-  { value: 'team-viewer', label: 'Everyone who can open this agent — to read' },
-  { value: 'team-participant', label: 'Everyone who can open this agent — to read and write' },
+  { value: 'team-viewer', label: 'Everyone who can open this agent, to read' },
+  { value: 'team-participant', label: 'Everyone who can open this agent, to read and write' },
 ];
 const ROLES = [{ value: 'participant', label: 'can write' }, { value: 'viewer', label: 'can read' }];
 const EXPIRY = [{ value: 604800, label: 'for 7 days' }, { value: 86400, label: 'for a day' }, { value: 0, label: 'no expiry' }];
@@ -53,11 +53,11 @@ export function shareSheet() {
   const lastWhy = stays && d && vis === 'private' && d.members.length === 1 ? stays : '';
   const refuse = (why) => { st.err = why; ctx.paint(); };
   const setVis = (e) => (e.value === 'private' && privWhy ? refuse(privWhy) : act(st, () => A.setVisibility(st.run.id, e.value)));
-  const visOpts = privWhy ? VIS.map((o) => (o.value === 'private' ? { ...o, label: `${o.label} — stays shared` } : o)) : VIS;
+  const visOpts = privWhy ? VIS.map((o) => (o.value === 'private' ? { ...o, label: `${o.label} (it stays shared)` } : o)) : VIS;
   return html`<sheet open title=${`Share “${st.run.title || 'conversation'}”`} @dismiss=${done}>
-    <screen title="Share" subtitle=${st.run.title || nothing} style="form">
+    <screen title=${own || !d ? 'Share' : 'People'} subtitle=${st.run.title || nothing} style="form">
       ${st.err ? html`<section><notice tone="danger" text=${st.err}/></section>` : nothing}
-      ${!d ? html`<section><progress label="loading…"/></section>` : html`
+      ${!d ? html`<section><progress label="Loading…"/></section>` : html`
       <section title="Who can see it" footer=${own && stays ? stays : nothing}>${own
         ? html`<picker style="inline" value=${vis} options=${visOpts} @change=${setVis}/>`
         : repeat(VIS, (o) => o.value, (o) => html`<row title=${o.label} ?selected=${vis === o.value}/>`)}</section>
@@ -68,15 +68,15 @@ export function shareSheet() {
             <button @tap=${() => act(st, () => A.setMember(st.run.id, m.user, m.role === 'participant' ? 'viewer' : 'participant'))}>${m.role === 'participant' ? 'Make reader' : 'Make writer'}</button>
             <button role="destructive" @tap=${() => (lastWhy ? refuse(lastWhy) : act(st, () => A.removeMember(st.run.id, m.user)))}>Remove</button>
           </actions>` : nothing}</row>`)}
-        ${own ? html`<field label="Add someone" placeholder="user id (their login name)" value=${st.user} @input=${(e) => { st.user = e.value; }}/>
+        ${own ? html`<field label="Add someone" placeholder="user id" value=${st.user} @input=${(e) => { st.user = e.value; }}/>
           <picker label="Role" style="menu" value=${st.role} options=${ROLES} @change=${(e) => { st.role = e.value; ctx.paint(); }}/>
           <button @tap=${() => { const u = st.user.trim().toLowerCase(); if (u) act(st, async () => { await A.setMember(st.run.id, u, st.role); st.user = ''; }); }}>Add</button>` : nothing}
       </section>
-      ${own ? html`<section title="Invite link" footer="Anyone who can open this agent and has the link joins.">
+      ${own ? html`<section title="Invite link" footer="Whoever has it and can open this agent joins.">
         <picker label="Role" style="menu" value=${st.linkRole} options=${ROLES} @change=${(e) => { st.linkRole = e.value; ctx.paint(); }}/>
         <picker label="Valid" style="menu" value=${st.linkExp} options=${EXPIRY} @change=${(e) => { st.linkExp = +e.value; ctx.paint(); }}/>
         <button @tap=${() => act(st, async () => { const r = await A.createLink(st.run.id, st.linkRole, st.linkExp); st.link = linkFor(r.token); })}>Create link</button>
-        ${st.link ? html`<row title=${st.link} mono="title" subtitle="shown once — copy it now">
+        ${st.link ? html`<row title=${st.link} mono="title" subtitle="Shown once: copy it now">
           <actions><button icon="copy" copy=${st.link}>Copy</button>
             <button icon="share" @tap=${() => native.share({ url: st.link, text: st.run.title || '' })}>Share…</button></actions></row>` : nothing}
         ${repeat(d.links || [], (l) => l.id, (l) => html`<row title=${`link #${l.id}`}

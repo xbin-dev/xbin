@@ -30,7 +30,7 @@ const errTpl = (p) => (p.err ? html`<section><notice tone="danger" text=${p.err}
 
 function listTpl(p) {
   const groups = kinds().map(([kind, spec]) => ({ kind, spec, items: p.items.filter((i) => i.kind === kind) }));
-  return html`<screen title="Automations" subtitle="agents that work without anyone typing" style="list" refreshable @refresh=${() => p.load()}>
+  return html`<screen title="Automations" style="list" refreshable @refresh=${() => p.load()}>
     <toolbar><menu icon="plus" label="New">
       <button icon="clock" @tap=${() => p.newSchedule(false)}>New schedule</button>
       <button icon="eye" @tap=${() => p.newSchedule(true)}>New watcher</button>
@@ -38,7 +38,7 @@ function listTpl(p) {
     </menu></toolbar>
     ${errTpl(p)}
     ${repeat(groups, (g) => g.kind, (g) => html`<section title=${g.spec.label}>
-      ${g.items.length ? repeat(g.items, (i) => i.kind + ':' + i.id, (i) => rowTpl(p, i)) : html`<empty text=${g.spec.empty || 'none yet'}/>`}
+      ${g.items.length ? repeat(g.items, (i) => i.kind + ':' + i.id, (i) => rowTpl(p, i)) : html`<empty title="None yet"/>`}
     </section>${g.kind === 'trigger' ? unmatchedTpl(p) : nothing}`)}
   </screen>`;
 }
@@ -53,7 +53,7 @@ function rowTpl(p, it) {
   const badge = failed ? ['failed', 'danger'] : it.unread ? [`${it.unread} new`, 'accent'] : !it.enabled ? ['off', 'muted'] : null;
   const whose = it.access === 'oversee' ? `${it.owner}'s` : !can.mine && it.owner ? `by ${it.owner}` : '';
   const what = it.config ? [cadence(it.config.cron), (it.config.goal || '').slice(0, 140)] : [it.summary];
-  const how = [it.config ? ofAutomation(p.classes(), it.config).label : '', it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only the rounds where something changed',
+  const how = [it.config ? ofAutomation(p.classes(), it.config).label : '', it.kind === 'schedule' ? MODES[it.mode] || '' : '',
     it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''];
   return html`<row title=${it.name} subtitle=${said(whose, [...what, ...how])} icon=${it.kind === 'watcher' ? 'eye' : 'clock'}
       badge=${badge ? badge[0] : nothing} tone=${badge ? badge[1] : nothing} nav @tap=${() => p.show(it.kind, it.id)}>
@@ -71,7 +71,7 @@ function detailTpl(p, it) {
       ${p.runs.length ? repeat(p.runs, (r) => r.id, (r) => html`<row title=${r.title || 'run ' + r.id} subtitle=${when(r.activityMs)}
           badge=${r.status === 'error' ? 'failed' : r.status === 'running' ? 'running' : nothing}
           tone=${r.status === 'error' ? 'danger' : r.unread ? 'accent' : nothing} nav @tap=${() => ctx.app.select(r.id)}/>`)
-        : html`<empty text="none yet"/>`}
+        : html`<empty title="None yet"/>`}
       ${p.next ? html`<button @tap=${() => p.loadRuns(true)}>More</button>` : nothing}
     </section>
   </screen>`;
@@ -104,15 +104,15 @@ function scheduleForm(p) {
   const set = (k, paint = false) => (e) => { f[k] = e.value; if (paint) p.changed(); };
   const preset = CADENCES.some(([c]) => c === f.cron);
   const title = f.id ? 'Edit ' + (f.watcher ? 'watcher' : 'schedule') : f.watcher ? 'New watcher' : 'New schedule';
-  const modes = [{ value: 'isolated', label: 'a new run each time (a report)' }, { value: 'persistent', label: 'one ongoing thread that builds on the last' },
-    ...(f.mode === 'conversation' ? [{ value: 'conversation', label: 'into its conversation' }] : [])];
+  const modes = [{ value: 'isolated', label: 'A new run each time' }, { value: 'persistent', label: 'One ongoing thread' },
+    ...(f.mode === 'conversation' ? [{ value: 'conversation', label: 'Into its conversation' }] : [])];
   return html`<screen title=${title} style="form">
     <toolbar><button role="primary" @tap=${() => p.save()}>${f.id ? 'Save' : 'Create'}</button></toolbar>
     ${errTpl(p)}
     <section>
       <field label="Name" placeholder="Morning digest" value=${f.name} @input=${set('name')}/>
       <picker label="When" style="menu" value=${preset ? f.cron : CUSTOM}
-        options=${[...CADENCES.map(([c, l]) => ({ value: c, label: l })), { value: CUSTOM, label: 'custom…' }]}
+        options=${[...CADENCES.map(([c, l]) => ({ value: c, label: l })), { value: CUSTOM, label: 'Custom…' }]}
         @change=${(e) => { f.cron = e.value || (preset ? '' : f.cron); p.changed(); }}/>
       ${preset ? nothing : html`<field label="Cron" placeholder="0 9 * * * or @every 30m" value=${f.cron} @input=${set('cron')}/>`}
       <field label=${f.watcher ? 'What to watch' : 'What to do'} kind="multiline" value=${f.goal} @input=${set('goal')}/>
@@ -122,7 +122,7 @@ function scheduleForm(p) {
       ${f.id ? classRow(ofAutomation(p.classes(), f))
         : classPicker('Class', choices(p.classes(), f.class), f.class, (v) => { f.class = v; p.changed(); })}
       <picker label="Who can see its runs" style="menu" value=${f.visibility === 'team' ? 'team' : 'private'}
-        options=${[{ value: 'private', label: 'only you' }, { value: 'team', label: 'everyone who can open this agent' }]} @change=${set('visibility', true)}/>
+        options=${[{ value: 'private', label: 'Only you' }, { value: 'team', label: 'Everyone who can open this agent' }]} @change=${set('visibility', true)}/>
     </section>
   </screen>`;
 }

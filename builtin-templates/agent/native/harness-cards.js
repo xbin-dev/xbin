@@ -6,17 +6,19 @@
 //            its status), the command and its output's tail (`code`), an
 //            edit's files and patch (`diff`), the result — and a Claude Task's
 //            steps in a nested `transcript`; ↗ opens the call in full
-//   menu     Progress (3/7) → the Progress screen
+//   pins     the plan as a line over the transcript: the step it is at, 3/7
+//   gauge    how full its context is, a ring in the composer's own row; both
+//            open the Progress screen
+//   menu     Progress, where neither says it yet (an app without that row too)
 //   screen   `hcall` (one call in full: all of its output, every patch) and
 //            `hprogress` (the `plan`, what the conversation changed, usage)
 //
 // The plan is not drawn at the transcript's end: the end seam is a run's park
-// (native/ext.js) — its progress and the context in use sit in the
-// start of the conversation's subtitle (native/harness-start.js), all of it on
-// its screen.
+// (native/ext.js).
 // Memoized per block and open state (rowTpl asks the seams every render).
-import { html, repeat, nothing } from '/vendor/xb-native.js';
+import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
+import { inComposer } from './head.js';
 import { ctx, push, clip, fmtN, cardState, FAMILY_ICON } from './ui.js';
 import { blockTpl } from './chat.js';
 import { argsShown, parseArgs } from '../model/tool-heads.js';
@@ -35,7 +37,12 @@ const tone = (t) => (TONE[t] ? { tone: TONE[t] } : {});
 
 ext.register({
   block: (b, depth) => (b.k === 'tool' && (b.acp || isAcp(b.name)) ? cardTpl(b, depth) : null),
-  menu: (v) => (harnessOf(v.run) ? html`<button icon="list" @tap=${() => push({ kind: 'hprogress', run: v.run.id })}>${progressLabel(v.run)}</button>` : null),
+  menu: (v) => (harnessOf(v.run) && !planOf(harnessOf(v.run)) && !(inComposer() && contextOf(v.run)) ? { open: html`<button icon="list" @tap=${openProgress(v.run)}>Progress</button>` } : null),
+  pins: (v) => { const p = planOf(harnessOf(v.run)); return p ? [planPin(v.run, p)] : null; },
+  gauge: (v) => {
+    const c = contextOf(v.run);
+    return c ? html`<button icon="chart" gauge=${{ value: c.share, ...(c.tone ? { tone: c.tone } : {}) }} @tap=${openProgress(v.run)}>${c.words}</button>` : null;
+  },
   screen: (s) => (s.kind === 'hcall' ? callScreen(s) : s.kind === 'hprogress' ? progressScreen(s) : null),
 });
 
@@ -76,7 +83,7 @@ function buildCard(b, depth, open) {
 
 function bodyTpl(b, acp, depth) {
   const a = parseArgs(b.args);
-  const meta = html`<text style="caption" tone="muted" mono>${b.name + (acp.tool ? ` (${acp.tool})` : '') + (acp.title && ![b.headline, acp.tool, commandOf(a)].includes(acp.title) ? ` — ${acp.title}` : '')}</text>`;
+  const meta = html`<text style="caption" tone="muted" mono>${b.name + (acp.tool ? ` (${acp.tool})` : '') + (acp.title && ![b.headline, acp.tool, commandOf(a)].includes(acp.title) ? ` ${acp.title}` : '')}</text>`;
   if (isSubagentCall(b)) {
     const task = taskOf(a), answer = resultText(b);
     return html`${meta}${task ? html`<text style="footnote" tone="muted" lines=${3}>${'task: ' + task}</text>` : nothing}
@@ -108,7 +115,7 @@ function resultTpl(text) {
   if (!text) return nothing;
   const long = text.length > CUT;
   return html`<code text=${long ? text.slice(0, CUT) + '…' : text}/>
-    ${long ? html`<text style="footnote" tone="muted">${`cut at ${CUT} of ${fmtN(text.length)} characters — ↗ shows all`}</text>` : nothing}`;
+    ${long ? html`<text style="footnote" tone="muted">${`first ${fmtN(CUT)} of ${fmtN(text.length)} characters`}</text>` : nothing}`;
 }
 
 // execTpl: the command, its output's tail (ANSI stripped), the exit code.
@@ -117,7 +124,7 @@ function execTpl(b, acp, a, n = OUT) {
   const has = typeof acp.output === 'string';
   const out = has ? outputTail(acp, n) : null;
   const code = acp.exitCode;
-  const cut = out && (out.cut || out.dropped) ? (n === Infinity ? `the first ${fmtN(out.dropped)} bytes were not kept (the last 64 KiB are)` : 'the end of its output — ↗ shows all') : '';
+  const cut = out && (out.cut || out.dropped) ? (n === Infinity ? `the first ${fmtN(out.dropped)} bytes were not kept (the last 64 KiB are)` : 'the end of its output') : '';
   return html`${cmd ? html`<code text=${'$ ' + cmd} copy wrap/>` : nothing}
     ${has ? (out.text ? html`<code text=${(out.cut ? '…' : '') + out.text} wrap/>` : html`<text style="footnote" tone="muted">${b.state === 'running' ? 'no output yet' : 'no output'}</text>`) : resultTpl(resultText(b))}
     ${cut ? html`<text style="footnote" tone="muted">${cut}</text>` : nothing}
@@ -130,7 +137,7 @@ function diffTpl(acp, max) {
   const { patch, files, left } = joinPatches(acp, max);
   if (!files.length) return null;
   const cut = files.filter((d) => d.truncated).length;
-  const note = [left ? `${left} patch${left === 1 ? '' : 'es'} left out here — ↗ shows all` : '', cut ? 'a patch past 64 KiB stops at a hunk' : ''].filter(Boolean).join('; ');
+  const note = [left ? `${left} patch${left === 1 ? '' : 'es'} left out here` : '', cut ? 'a patch past 64 KiB stops at a hunk' : ''].filter(Boolean).join('; ');
   return html`<diff files=${files.map(({ path, status, add, del }) => ({ path, status, add, del }))} patch=${patch}/>
     ${note ? html`<text style="footnote" tone="muted">${note}</text>` : nothing}`;
 }
@@ -166,9 +173,26 @@ function callScreen(s) {
 
 // --- the plan, the changes, the usage ------------------------------------------------------
 
-function progressLabel(r) {
-  const p = planOf(harnessOf(r));
-  return p ? `Progress (${p.done}/${p.total})` : 'Progress';
+const meterReady = () => { try { return !!native.supports?.('meter'); } catch { return false; } };
+const openProgress = (r) => () => push({ kind: 'hprogress', run: r.id });
+
+// The gauge's figures are xbind's (/vendor/chat/gauge-model.js, chat kit
+// revision 14); an instance on an older xbind says the share alone.
+let kit = null;
+import('/vendor/chat/gauge-model.js').then((m) => { kit = m; if (ctx.app) ctx.paint(); }, () => {});
+/** contextOf(r): how full a coding agent's context is: {share, tone, used, of, figures, words}, or null where it never said. */
+function contextOf(r) {
+  const h = harnessOf(r), u = (h && h.usage) || {};
+  const used = Number(u.used) || 0, of = Number(u.size) || 0;
+  if (!used || !of) return null;
+  const share = Math.min(1, used / of), figures = kit ? kit.figures({ used, of }) : `${Math.round(share * 100)}%`;
+  return { share, tone: '', used, of, figures, words: `Context ${figures}` };
+}
+
+// planPin: the plan as a line: the step it is at, and how many are done
+function planPin(r, p) {
+  const next = p.entries.find((e) => e.status !== 'completed');
+  return { key: 'plan', icon: 'list', title: String(p.now || (next ? next.content : 'Plan done')), detail: `${p.done}/${p.total}`, tap: openProgress(r) };
 }
 
 // The tool-call line's glyph: the step primitive takes it as text, which
@@ -182,12 +206,14 @@ function progressScreen(s) {
   const r = (ses.current()?.run?.id === s.run ? ses.current().run : ses.views.get(s.run)?.run) || ses.runs.get(s.run);
   const h = harnessOf(r);
   if (!h) return html`<screen title="Progress" style="scroll"><empty title="gone"/></screen>`;
-  const p = planOf(h), u = usageBadge(h.usage), c = countsWords(h.counts);
-  return html`<screen title="Progress" subtitle=${nameOf(h) + (p ? ` (${p.text})` : '')} style="scroll">
+  const p = planOf(h), u = usageBadge(h.usage), c = countsWords(h.counts), cx = contextOf(r);
+  const bar = cx && meterReady();
+  return html`<screen title="Progress" subtitle=${nameOf(h)} style="scroll">
+    ${bar ? html`<meter kind="bar" label="Context" value=${cx.share} tone=${cx.share >= 0.9 ? 'danger' : cx.share >= 0.7 ? 'warn' : nothing} detail=${cx.figures}/>` : nothing}
     <transcript>
-      ${p ? html`<plan entries=${planEntries(p)}/>` : html`<step glyph="–" tone="muted" text="no plan this session"/>`}
-      <step glyph=${CALLS_GLYPH} tone="muted" text=${c.length ? c.join(', ') : 'no tool calls yet'}/>
-      ${u ? html`<step glyph="◔" tone=${u.tone === 'bad' ? 'danger' : u.tone === 'warn' ? 'warn' : 'muted'} text=${u.title || u.head}/>` : nothing}
+      ${p ? html`<plan entries=${planEntries(p)}/>` : html`<step glyph="–" tone="muted" text="No plan yet"/>`}
+      <step glyph=${CALLS_GLYPH} tone="muted" text=${[...c, u && u.cost].filter(Boolean).join(', ') || 'No tool calls yet'}/>
+      ${u && !bar ? html`<step glyph="◔" tone=${u.tone === 'bad' ? 'danger' : u.tone === 'warn' ? 'warn' : 'muted'} text=${u.title || u.head}/>` : nothing}
     </transcript>
   </screen>`;
 }

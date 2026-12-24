@@ -1421,8 +1421,8 @@ system addendum and who may use them, and the default for new chats. A save
 reads the classes again and sends the saved ones back with the one edited (a
 built-in nobody edited stays at its default); **Delete** on a built-in is
 **Reset**; saving a mixed class asks first, then sends `confirmMixed`. The native view
-has the same: a Class picker in the home toolbar, the class in the
-conversation's subtitle, Settings → Classes.
+has the same: a Class picker in the new chat's composer, the class as the
+first line of a conversation's ⋯, Settings → Classes.
 
 **Automations.** The schedule/watcher and trigger forms pick a class the same
 way — the classes you may use; a new schedule starts in `GET /classes`'
@@ -3472,12 +3472,12 @@ the calls); the web draws it in `sandboxes.js`, the native view in
   started`), match, file and entry counts, lines read, sizes
   (`model/tool-heads.js` `subline`, `outcome`; the fold's blocks carry them
   as `sub` and `outcome`).
-- **In the native view** the picker is a Sandbox picker in the chat and
-  home toolbars, beside the model's, with short labels (a picker cannot
+- **In the native view** the picker is a Sandbox picker in the composer's
+  own row, beside the model's, with short labels (a picker cannot
   disable an option: one you may not use is marked, and picking it says
   why; a private one into a conversation other people are in asks in a
-  sheet first). The sandbox is named in the conversation's subtitle (in words: a subtitle holds no icon), a notice in the
-  transcript says why a binding no longer resolves, and ⋯ → Sandbox pushes
+  sheet first). A notice in the transcript says why a binding no longer
+  resolves, and ⋯ → Sandbox ‹name› pushes
   the popover's screen (working directory, the attached ones, Detach,
   Manage sandboxes… — a coding agent's: its working directory read-only
   and Manage only). The Sandboxes screen puts each row's actions behind
@@ -4222,8 +4222,7 @@ loop answers they are **409** `not a coding-agent conversation`.
   schedules run the built-in agent`.
 
 **Starting one (the UI).** "Who answers" sits in the home composer (web
-`#apick`; the native view: at the top of the home page — a phone's home bar
-already holds the class, model and sandbox pickers) and in the new-chat
+`#apick`; the native view: at the top of the home page) and in the new-chat
 dialog (`#n-agent`):
 the agent itself, or a coding agent of the catalog with its monogram (CC,
 CX, GM, OC) — one that isn't available is listed with its `why`. Your pick
@@ -4537,9 +4536,9 @@ after a while (15 s, doubling to 2 min; 2 s once an event says the child
 moved; at once after a stream reset), never at every repaint — and
 its answer. **Stop** (`POST /runs/{child}/interrupt`), **Cancel** (confirmed;
 `POST /runs/{child}/cancel`) and **Message** (`POST /runs/{child}/message`;
-Enter queues or steers, ⌘/Ctrl+Enter or Send now adds `interrupt: true`)
+Enter queues or steers, ⌘/Ctrl+Enter or Send now, the app's Interrupt and send, adds `interrupt: true`)
 act on the child from its card (the app: an approval card in the open card
-— a message field, Send, Send now, Stop, Cancel task… confirmed by a second
+— a message field, Send, Interrupt and send, Stop, Cancel task… confirmed by a second
 card — and from its own chat: its composer, Stop, ⋯ → Cancel task). A person's message to a coding agent the agent
 started is told to that agent (`[direct message to #<child> (<name>) from
 <who>]`, D147 §4.3.13), which its chat shows as a folded notice once it
@@ -4552,7 +4551,7 @@ conversation's tree — at home, every one of yours that runs or needs you:
 your coding-agent conversations and those the agent started below your
 conversations — in one place (`harness-board.js`, `native/harness-board.js`;
 the rows are `app.board`'s, `model/harness-board.js`). **Coding agents** in
-the head (the app: a toolbar button while one needs you, ⋯ → Coding agents in a
+the head (the app: a bar button while one needs you, ⋯ → Coding agents in a
 conversation and in the main menu at home)
 says how many there are and how many need you, and opens it: on the web a dock at
 the right (over the chat in a narrow window), rows in the order they
@@ -6014,41 +6013,43 @@ home sends the draft (`POST /ask {draft, files}`).
 | The native view | What it draws |
 |---|---|
 | `native.js` | the entry the app loads: it decides which view this instance has, as `boot.js` does for the page — `native/main.js`, or for a person's workspace agent `native/ws.js` (`model/mode.js` `pageMode()`: asked only on a sealed component's path) — and loads that one alone |
-| `native/main.js` | the template's own view: the conversation list (the root) and the stack's screens — conversations (a subagent's over its parent: back goes up), the new chat screen, the Automations screens, Projects, the tools pushed over any of them — plus the sheets; `layout()`: where the app has the collapsing `split` of rev 2 (`nav.rev2('split')`) the list is its primary column and the stack a `nav` in its detail one (iPad, Duo: side by side, the new chat screen while nothing is open; a phone: the list with the stack pushed over it), else one `nav` of the list and the stack On a compact width (`xbin.native.width`, an iPhone; D190) the bar keeps its title and at most two items — the list New chat and ⋯, a conversation New chat and ⋯ with the model, sandbox and other modules' items folded into ⋯ as submenus (`native/pick.js`, `ext.toolbar(v, {fold})`), New chat ⋯ alone — and the list's subtitle heads the list; a regular width keeps the full bar. |
+| `native/main.js` | the template's own view: the conversation list (the root) and the stack's screens — conversations (a subagent's over its parent: back goes up), the new chat screen, the Automations screens, Projects, the tools pushed over any of them — plus the sheets; `layout()`: where the app has the collapsing `split` of rev 2 (`nav.rev2('split')`) the list is its primary column and the stack a `nav` in its detail one (iPad, Duo: side by side, the new chat screen while nothing is open; a phone: the list with the stack pushed over it), else one `nav` of the list and the stack On a compact width (`xbin.native.width`, an iPhone; D190) the bar keeps its title and at most two items — the list New chat and ⋯, a conversation New chat and ⋯, New chat one button — and the list's subtitle heads the list; a regular width, whose list is beside the conversation, has Files, Runs, Share and ⋯ there. |
+| `native/head.js` | a conversation's bar (D413), as the web's `head.js`: a state only while there is one, the ⋯ with an icon at each item and Delete apart, what the next message goes to in the composer's own row (`controlsTpl`: class at home, model, effort, sandbox, a coding agent's mode and account, its context as a ring; an app before `composer` rev 3 keeps them in its bar, folded into ⋯ on a phone: `native/pick.js`), and the lines pinned over the transcript (`pinsTpl`: the task, a project task's settling, a coding agent's plan) |
 | `native/nav.js` | the navigation stack (D190): route entries in `ui.stack` — places (`{kind: 'chat', run}`, `new`, `auto`, `projects`, `project` {pid}) and tool screens over them; `open` (back to a place on the stack, else pushed), `cut`, `follow` (the model's single selection follows the top place), `wire` (a conversation the model opens anywhere is pushed; one deleted or revoked leaves), `link` (deep links `#c=`, `#auto`, `#proj`, `#join=` build the stack through `model/router.js`), `saved`/`restore` (a restarted runtime, `xbin.native.state.nav`) |
 | `native/blocks.js`, `native/win.js` | what both native views draw a conversation with: a block as its row (thinking, the answer and the one being written, a tool call, a subagent's card, a folded notice), and the window of rows a transcript shows (D130). Three or more subagents started together (`model/crowd.js`) start folded |
 | `native/flow.js` | a workflow (`model/flows.js`): the card of the call that started it — its figures as chips, its phases as a `plan`, the agents at work and those that failed as `step`s — and what it pushes: every agent by phase with Stop, one agent (its answer, its steps, its conversation), the script. For both native views |
 | `native/ws.js`, `native/ws-chat.js`, `native/ws-panels.js` | a workspace agent's view (§Workspace mode → The native view) |
-| `native/chat.js` | the conversation: `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), the top bar as the toolbar's menu |
-| `native/convs.js`, `native/home.js`, `native/share.js` | the conversation list, the stack's root: search, Needs you, the scope, pinned, by date, a row's swipe actions and menu; New chat and the main ⋯ (Automations, Projects, Coding agents, Settings, the brake) in its bar; the new chat screen (greeting, Try, the class, model and sandbox pickers, the composer); new chat with options, rename; the share sheet |
+| `native/chat.js` | the conversation: `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), Retry beside it |
+| `native/convs.js`, `native/home.js`, `native/share.js` | the conversation list, the stack's root: search, Needs you, the scope, pinned, by date, a row's swipe actions and menu; New chat and the main ⋯ (Automations, Projects, Coding agents, Settings, the brake) in its bar; the new chat screen (greeting, Try, the composer with the class, model and sandbox in its own row); new chat with options, rename; the share sheet |
 | `native/homes.js` | a person's partition (two homes): the Share a copy sheet (`POST /runs/{id}/publish`), the share sheet's Copy to my own space (`POST /copy`), Use my private resources… (the warning's sheet, `POST /hosting`; its host's Take them back), Add a copy of my files… (`POST /copyin`), and Who can see it in new chat with options — the web's `homes-ui.js` and `hosted-ui.js` in sheets |
-| `native/tools.js`, `native/settings.js` | memory, files (+ editor, share/export), skills, the run tree, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port); settings for managers |
-| `native/classes.js` | agent classes: the Class picker in the new chat screen's toolbar, the new-chat sheet's class, Settings → Classes (the list, one class's form), an automation's class row and picker |
-| `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the chat and new chat toolbars, the sandbox in the subtitle and the broken-binding notice, the Sandbox screen (⋯ → Sandbox; its Ports), the Sandboxes screen and the create form |
+| `native/settings.js` | the settings (D413): a sheet over the conversation with a stack of its own, the web's pages with their icons (`model/settings.js`), its fields drawn from `CONFIG`, each change saved as it is made; what isn't a manager's: the MCP page alone |
+| `native/tools.js` | the task, memory, files (the tree of their directories, or one list; + editor, share/export), skills, the run tree, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port) |
+| `native/classes.js` | agent classes: the Class picker in the new chat's composer, the new-chat sheet's class, Settings → Classes (the list, one class's form), an automation's class row and picker |
+| `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the composer's own row, the broken-binding notice, the Sandbox screen (⋯ → Sandbox; its Ports), the Sandboxes screen and the create form |
 | `native/terminal.js` | the Terminals screen — the shells as a tabs bar (`model/terminals.js` `termsOf`, the web dock's model), each the app's `terminal` on the tile's relay with `tab=<name>` (a tab not shown keeps its shell; New shell, Close tab; Terminals (N) in the ⋯ menus) — a sign-in terminal, and a coding agent's sign-in: the notice, Sign in in the composer and ⋯, the Sign in screen |
 | `native/auto.js`, `native/auto-channels.js`, `native/auto-triggers.js` | the Automations screens for all four kinds |
 | `native-features.js` | `IMPLEMENTS`: what the native view implements, by feature key (as `web-features.js` for the web) |
 | `native/ext.js`, `native/harness-all.js` | the native view's seams, and the feature modules that hook into them (below) |
-| `native/harness-start.js` | starting with a coding agent: "Who answers" at the top of the new chat screen, its setup notice, the new-chat sheet's section, and a coding agent's chip, plan and context at the start of the conversation's subtitle |
-| `native/harness-cards.js` | a coding agent's calls as `toolcard`s (`code`, `diff`, a Task's nested `transcript`), one call in full, and the Progress screen (`plan`; the plan's progress and the context in use start the subtitle: `native/harness-start.js`) |
-| `native/harness-ask.js` | a coding harness asking and driven: its permission as an `approval` (its options; a bypass one confirmed by a second approval), a plan above it as `markdown`, a `diff` preview, its question as a `question`; the toolbar's Mode menu (its config options but the model, and your Auto / Always approve) and the Model picker; the composer's slash commands, Send now (interrupts); ⋯ → Coding agent settings (the main menu: the list's) → your setting per harness |
-| `native/harness-child.js` | a coding agent the agent started, as the spawn's `toolcard` in the parent's chat (its park inside it, answered on the child's run; open, its steering: an `approval` with a message field — Send, Send now, Stop, Cancel task…), and Cancel task in a harness child's own ⋯ |
+| `native/harness-start.js` | starting with a coding agent: "Who answers" at the top of the new chat screen, its setup notice, the new-chat sheet's section, and which coding agent answers at the start of the conversation's subtitle |
+| `native/harness-cards.js` | a coding agent's calls as `toolcard`s (`code`, `diff`, a Task's nested `transcript`), one call in full, the step its plan is at over the transcript, its context as a ring by the composer, and the Progress screen (the `plan`, the context as a bar with its figures, the cost, the files) |
+| `native/harness-ask.js` | a coding harness asking and driven: its permission as an `approval` (its options; a bypass one confirmed by a second approval), a plan above it as `markdown`, a `diff` preview, its question as a `question`; in the composer's own row the Mode menu (its config options but the model, and your Auto / Always approve), the Model picker and the Account menu; its slash commands, Interrupt and send; ⋯ → Coding agent settings (the main menu: the list's) → your setting per harness |
+| `native/harness-child.js` | a coding agent the agent started, as the spawn's `toolcard` in the parent's chat (its park inside it, answered on the child's run; open, its steering: an `approval` with a message field — Send, Interrupt and send, Stop, Cancel task…), and Cancel task in a harness child's own ⋯ |
 | `native/harness-catalog.js` | Settings → Coding agents (the managers' catalog: `model/harness-manage.js`) |
-| `native/harness-board.js` | the Coding agents board: its screen (sections Needs you, Running, Done; a row's swipe Stop, Message, Cancel task; a parked row's approval or question), the Message screen, the toolbar button and ⋯ item, the Task screen's Delegated section |
+| `native/harness-board.js` | the Coding agents board: its screen (sections Needs you, Running, Done; a row's swipe Stop, Message, Cancel task; a parked row's approval or question), the Message screen, the bar button and ⋯ item, the Task screen's Delegated section |
 
 **Seams.** A feature can land as a module of its own instead of edits to the
 views' hot files: it registers hooks on a view's seams when imported —
 `web-ext.js` (`ext.register({block, end, head, menu, top, pin, paint, newChat, task})`;
 `ctx.app`, `ctx.paint()` once agent.js starts) for the web, imported from
-`harness-web.js`; `native/ext.js` (`block`, `end`, `toolbar`, `subtitle`,
-`menu`, `main`, `composer`, `newChat`, `screen`, `task`; the native `ctx`
+`harness-web.js`; `native/ext.js` (`block`, `end`, `toolbar`, `controls`, `gauge`, `pins`,
+`subtitle`, `menu`, `main`, `composer`, `newChat`, `screen`, `task`; the native `ctx`
 as before) for the native view, imported from `native/harness-all.js`. A hook answers a template, or
 null when the block, run or screen isn't its: `block` replaces the built-in
 card of a transcript block, `end` adds to the end of the transcript (a
 coding harness's park is then its to draw), `head` adds a control to the
 web's head (a `HeadItem`: a button there while the row has room, an item of
 the ⋯ when not), `menu` one to the ⋯ alone, `top` a mark, `pin` a part of the
-second row; `toolbar`/`menu` the native controls (`main`: the main ⋯ menu — the conversation list's), `subtitle`
+second row; in the native view `toolbar` adds to the bar, `controls` and `gauge` to the composer's own row, `pins` a line over the transcript, `menu` to the ⋯ (`{open, act, end}`: by group; `main`: the main ⋯ menu — the conversation list's), `subtitle`
 words for a conversation's subtitle, `composer` a placeholder, slash commands and buttons, `newChat`
 a field of the new-chat dialog and its part of the ask, `screen` a pushed
 native screen of its own kind, `task` a part of the unfolded pinned task
@@ -6075,8 +6076,8 @@ import it, else draws them plain; native uses `diff`), read, search, fetch,
 delete, move, think, switch_mode and other; its chip says pending, running,
 needs approval, failed or cancelled, and a failed one opens by itself. A
 Claude Task's steps and text sit inside its card (the fold's `kids`); one
-whose Task is paged out shows flat, marked ↳. The head (native: a
-subtitle, and ⋯ → Progress) carries the context in use as a gauge and the
+whose Task is paged out shows flat, marked ↳. The head (native: the composer's own row,
+a tap to the Progress screen) carries the context in use as a gauge and the
 cost, with the figures and what the conversation changed (`counts`) in its
 tip, and the plan, pinned beside the
 task (unfolding to its entries); all follow the `harness` stream event.
@@ -6104,8 +6105,8 @@ conversation. Typing `/` offers its advertised commands. While a turn runs
 the placeholder says whether a message steers it or waits for it, the
 queued chips say so too, a message steered into the turn is said for a
 moment, and ⌘/Ctrl+Enter sends it with `interrupt: true` (`app.send(text,
-clear, {interrupt: true})`; the native composer's Send now). Native: the
-toolbar's Mode menu (the options but the model too) and Model picker, ⋯ → Coding agent settings (the main menu) for your setting.
+clear, {interrupt: true})`; the native composer's Interrupt and send). Native: a
+Mode menu (the options but the model too), a Model picker and the Account menu in the composer's own row, ⋯ → Coding agent settings (the main menu) for your setting.
 
 **Customising an instance.** A persona or domain changes `HOME` in
 `model/home.js`. The web files keep their names, and the modules that moved

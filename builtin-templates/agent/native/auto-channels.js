@@ -17,7 +17,7 @@ const said = (whose, xs) => (whose ? whose + ': ' : '') + xs.filter(Boolean).joi
 export function channelRow(p, it) {
   const c = it.config || {};
   const { live } = channelCan(it);
-  const badge = it.access === 'claim' ? ['new — claim it', 'accent'] : c.failedDeliveries ? [`${c.failedDeliveries} not delivered`, 'danger']
+  const badge = it.access === 'claim' ? ['new', 'accent'] : c.failedDeliveries ? [`${c.failedDeliveries} not delivered`, 'danger']
     : c.pendingPeers ? [`${c.pendingPeers} waiting to pair`, 'accent'] : it.unread ? [`${it.unread} new`, 'accent'] : !live ? ['off', 'muted'] : null;
   const whose = it.access === 'oversee' ? `${it.owner || 'managers'}'s` : it.access !== 'owner' && it.owner ? `by ${it.owner}` : '';
   return html`<row title=${it.name} subtitle=${said(whose, [it.summary, c.lastSeen ? `heard from ${ago(c.lastSeen)}` : '', it.runs ? `${it.runs} conversation${it.runs === 1 ? '' : 's'}` : ''])}
@@ -37,7 +37,7 @@ export function channelDetail(p, it) {
   </section>`;
   if (claiming) {
     return html`${info}<section>
-      <text>${`${c.adapter} connected this ${c.platform || 'chat'} account. Until someone claims it, the bot ignores every message. Claiming makes it yours: its conversations are yours (or your team's), under the rules below — you can change them any time.`}</text>
+      <text>${`${c.adapter} connected this ${c.platform || 'chat'} account. Until someone claims it, the bot ignores every message.`}</text>
     </section>${rulesTpl(it, p, true)}`;
   }
   return html`${info}
@@ -51,8 +51,8 @@ export function channelDetail(p, it) {
 function pairingTpl(it, p) {
   const pending = pendingPeers();
   if (st.draft.dmPolicy !== 'pairing' && !pending.length) return nothing;
-  return html`<section title="Pairing" footer=${`Someone new who messages the bot gets a code. If they have an account here they link it themselves (on ${(it.config || {}).adapter}'s page); otherwise they tell you the code and you enter it here.`}>
-    <field label="Code" placeholder="code" value=${st.code} submit="done" @input=${(e) => { st.code = e.value; }} @submit=${() => pair(it, p)}/>
+  return html`<section title="Pairing" tip=${{ text: `Someone new who messages the bot gets a code and tells it to you. With an account here they link it themselves, on ${(it.config || {}).adapter}'s page.` }}>
+    <field label="Code" inline value=${st.code} submit="done" @input=${(e) => { st.code = e.value; }} @submit=${() => pair(it, p)}/>
     <button @tap=${() => pair(it, p)}>Approve</button>
     ${repeat(pending, (x) => x.peerId, (x) => html`<row title=${x.name || x.peerId} subtitle=${x.peerId} mono="subtitle" detail=${`code valid for ${codeMinutes(x)} min`}>
       <actions><button @tap=${() => peer(it, p, x.peerId, { state: 'allowed' })}>Allow</button>
@@ -71,7 +71,7 @@ function peopleTpl(it, p) {
         ${st.draft.privateLane ? html`<button @tap=${() => peer(it, p, x.peerId, { trusted: !x.trusted })}>${x.trusted ? 'Untrust' : 'Trust'}</button>` : nothing}
         ${x.xbinUser ? html`<button @tap=${() => peer(it, p, x.peerId, { unlink: true })}>Unlink</button>` : nothing}
         <button role="destructive" @tap=${() => forget(it, p, x.peerId)}>Forget</button>
-      </actions></row>`) : html`<empty text="nobody yet"/>`}
+      </actions></row>`) : html`<empty title="Nobody yet"/>`}
     <field label="Allow someone" placeholder=${`their ${(it.config || {}).platform || 'platform'} user id`} value=${st.add} @input=${(e) => { st.add = e.value; }}/>
     <button @tap=${() => { const id = st.add.trim(); st.add = ''; if (id) peer(it, p, id, { state: 'allowed' }); }}>Allow</button>
   </section>`;
@@ -83,7 +83,7 @@ function sessionsTpl(it, p, owner) {
         subtitle=${s.resets ? `started afresh ${s.resets}×` : nothing} detail=${s.lastIn ? ago(s.lastIn) : nothing}
         nav=${!!s.runId} @tap=${s.runId ? () => p.on.select(s.runId) : nothing}>
       ${owner && s.runId ? html`<actions><button icon="refresh" @tap=${() => resetSession(it, p, s.key)}>Start afresh</button></actions>` : nothing}
-    </row>`) : html`<empty text="none yet — each DM and thread gets its own"/>`}
+    </row>`) : html`<empty title="None yet"/>`}
   </section>`;
 }
 
@@ -100,7 +100,7 @@ const O = (pairs) => pairs.map(([value, label]) => ({ value, label }));
 function classesTpl(d, p) {
   const cls = channelClasses(p.classes(), d);
   const pick = (k) => (v) => { d[k] = v; p.changed(); };
-  return html`<section title="Classes" footer="Everyone else's class reaches outside (a reply is an egress) and has no internal reach.">
+  return html`<section title="Classes">
     ${classPicker('Everyone else\'s class', cls.web.rows, cls.web.value, pick('webClass'))}
     ${d.privateLane ? classPicker('Trusted people\'s class', cls.private.rows, cls.private.value, pick('privateClass')) : nothing}
   </section>`;
@@ -112,31 +112,31 @@ function rulesTpl(it, p, claiming) {
   return html`<section title="Rules">
       <field label="Name" value=${d.name} @input=${set('name')}/>
       <picker label="Who can read its conversations" style="menu" value=${d.visibility}
-        options=${O([['private', 'only its owner'], ['team', 'everyone who can open this agent']])} @change=${set('visibility', true)}/>
+        options=${O([['private', 'Only its owner'], ['team', 'Everyone who can open this agent']])} @change=${set('visibility', true)}/>
       <picker label="Direct messages" style="menu" value=${d.dmPolicy} @change=${set('dmPolicy', true)} options=${O([
-        ['pairing', 'new people link their account, or pair with a code you approve'], ['linked', 'only people who linked their xbin account'],
-        ['allowlist', 'only people you allow'], ['open', 'anyone'], ['disabled', 'off']])}/>
-      <picker label="A conversation per" style="menu" value=${d.dmScope} options=${O([['', 'person'], ['main', 'nobody — everyone shares one']])} @change=${set('dmScope', true)}/>
+        ['pairing', 'Anyone who pairs or links an account'], ['linked', 'Only people who linked their account'],
+        ['allowlist', 'Only people you allow'], ['open', 'Anyone'], ['disabled', 'Off']])}/>
+      <picker label="A conversation per" style="menu" value=${d.dmScope} options=${O([['', 'Person'], ['main', 'Everyone shares one']])} @change=${set('dmScope', true)}/>
     </section>
     <section title="Groups and channels">
       <picker label="Groups" style="menu" value=${d.groupPolicy} @change=${set('groupPolicy', true)}
-        options=${O([['allowlist', 'only the ones listed'], ['open', 'any the bot is in'], ['disabled', 'off']])}/>
-      ${d.groupPolicy === 'allowlist' ? html`<field label="Listed (conversation ids)" placeholder="C0123, C0456" value=${d.allow} @input=${set('allow')}/>` : nothing}
-      <toggle label="In groups, answer only when mentioned" value=${d.requireMention} @change=${set('requireMention', true)}/>
-      <toggle label="…and keep following a thread it answered in" value=${d.followThreads} @change=${set('followThreads', true)}/>
+        options=${O([['allowlist', 'Only the ones listed'], ['open', 'Any the bot is in'], ['disabled', 'Off']])}/>
+      ${d.groupPolicy === 'allowlist' ? html`<field label="Listed conversation ids" placeholder="C0123, C0456" value=${d.allow} @input=${set('allow')}/>` : nothing}
+      <toggle label="Answer only when mentioned" value=${d.requireMention} @change=${set('requireMention', true)}/>
+      <toggle label="Follow a thread it answered in" value=${d.followThreads} @change=${set('followThreads', true)}/>
       <toggle label="One conversation per group, not per thread" value=${d.groupThreads === 'parent'}
         @change=${(e) => { d.groupThreads = e.value ? 'parent' : ''; p.changed(); }}/>
-      <toggle label="In groups, only people who linked their xbin account" value=${d.linkedOnly} @change=${set('linkedOnly', true)}/>
+      <toggle label="Only people who linked their account" value=${d.linkedOnly} @change=${set('linkedOnly', true)}/>
     </section>
-    <section title="Lanes" footer="Otherwise every conversation here runs in the web lane: a reply leaves the workspace, so it never holds internal data. Trust people under People.">
-      <toggle label="Trusted people and groups may reach internal systems (the private lane)" value=${d.privateLane} @change=${set('privateLane', true)}/>
+    <section title="Internal systems" tip=${{ text: 'A reply leaves the workspace, so a conversation here holds no internal data. Trusted people\'s and groups\' may.' }}>
+      <toggle label="Trusted people and groups may reach them" value=${d.privateLane} @change=${set('privateLane', true)}/>
       ${d.privateLane ? html`<field label="Trusted group ids" value=${d.trustedGroups} @input=${set('trustedGroups')}/>
-        <toggle label="People who linked their xbin account count as trusted" value=${d.trustLinked} @change=${set('trustLinked', true)}/>` : nothing}
+        <toggle label="People who linked their account are trusted" value=${d.trustLinked} @change=${set('trustLinked', true)}/>` : nothing}
     </section>
     ${classesTpl(d, p)}
     <section>
       <picker label="Start a conversation afresh" style="menu" value=${d.reset} @change=${set('reset', true)}
-        options=${O([['', 'never (send /new)'], ['idle:3600', 'after an hour of quiet'], ['idle:86400', 'after a day of quiet'], ['daily:4', 'every day at 4:00']])}/>
+        options=${O([['', 'Never'], ['idle:3600', 'After an hour of quiet'], ['idle:86400', 'After a day of quiet'], ['daily:4', 'Every day at 4:00']])}/>
       <field label="Messages per person per minute" kind="number" placeholder="20" value=${String(d.ratePerMin || '')} @input=${set('ratePerMin')}/>
       <field label="Extra instructions" kind="multiline" placeholder="e.g. answer in the language you are written to" value=${d.system} @input=${set('system')}/>
       <button role="primary" @tap=${() => (claiming ? claim(it, p) : save(it, p))}>${claiming ? 'Claim' : 'Save rules'}</button>

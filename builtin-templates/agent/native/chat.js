@@ -1,14 +1,13 @@
 // native/chat.js — an open conversation, full screen: the transcript drawn
 // from the model's blocks (model/fold.js → the chat family: message,
 // thinking, toolcard with a subagent's own transcript inside, step, notice,
-// activity, approval, question), the composer (attachments the app
+// activity, approval, question) and the composer (attachments the app
 // uploads itself, Stop giving queued text back, queued messages as chips you
-// take back, a placeholder by state) and the toolbar's menu (retry, rename,
-// compact, learn, memory, files, the sandbox, the tree, share, delete). Who
-// may do what is model/rules.js — the same words and controls as the web's
-// top bar; the coding sandbox's picker and ▣ are native/sandboxes.js.
+// take back, a placeholder by state). Its bar, its ⋯ and the composer's own
+// row of controls are native/head.js; the coding sandbox's picker
+// native/sandboxes.js. Who may do what is model/rules.js.
 // Feature modules draw into it through the seams (ctx.ext, native/ext.js):
-// a block their way, the transcript's end, the toolbar, the menu, the composer.
+// a block their way, the transcript's end, the bar, the menu, the composer.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ui, ctx, fail, guard, push, clip, base, thumb, raw, IMAGE, draftKey, draftOf, setDraft, clearer } from './ui.js';
 import { markCrowd } from '../model/crowd.js';
@@ -16,17 +15,13 @@ import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl,
 import { KEEP, winOf, more, anchors, scrolled, edge, pillOf, jump, chatDrawn } from './win.js'; // the window of rows it draws (D130)
 export { chatDrawn };
 import { MAX_ATTACH, fmtBytes } from '../model/actions.js';
-import { sandboxPickerTpl, badgeWords, brokenTpl, sandboxMenuTpl } from './sandboxes.js';
+import { brokenTpl } from './sandboxes.js';
 import { openRender, openLive } from './tools.js';
 import { docCardTpl } from './doc-card.js'; // a document the agent wrote (D201)
-import { openPublish } from './homes.js'; // one of a person's own conversations: shared by a copy
-import { newChat, openAutos, rev2, compact } from './nav.js';
-import { pickTpl } from './pick.js';
-import { chip as effortChip, DEFAULT as EFFORT_DEFAULT } from '../model/effort.js'; // the reasoning effort beside the model (D249)
+import { barTpl, controlsTpl, pinsTpl, subtitleOf } from './head.js';
 import { hostedNoticeTpl, hostedComposer, hostedButtonsTpl } from './hosted.js'; // a non-secure conversation's warning and lock
 import { steerWords } from '../model/harness-ask.js'; // a coding harness's queued chips
 import { activityStill } from '../model/harness.js'; // …and its activity line
-import { mediaCount, openMedia } from './media.js'; // Recent media (D398)
 import { slashOf, typed } from './commands.js'; // xbin's own slash commands (D316)
 
 // --- blocks → the chat family -----------------------------------------------------
@@ -76,7 +71,7 @@ function userTpl(b) {
   const files = (b.files || []).map((f) => ({ f, linked: linked(v, b.msgId, f) }));
   return html`<message role="user" text=${b.text} sender=${other ? b.sender : nothing}
       files=${files.length ? files.map(({ f, linked: ok }) => ({
-        name: ok ? `${base(f.path)} (${f.size})` : `${base(f.path)} — deleted`, mime: f.mime,
+        name: ok ? `${base(f.path)} (${f.size})` : `${base(f.path)} (deleted)`, mime: f.mime,
         src: ok && IMAGE.test(f.mime) ? (/webp$/.test(f.mime) ? raw(v.run.id, f.path) : thumb(v.run.id, f.path)) : undefined,
       })) : nothing}>
     <actions>
@@ -160,7 +155,7 @@ export function chatRouteScreen(s) {
   return v ? parentScreen({ id: s.run, title: v.run.title || s.title }) : loadingScreen(s);
 }
 
-const loadingScreen = (s) => html`<screen title=${s.title || (ctx.app.convs.find(s.run) || {}).title || 'loading…'} style="scroll"><progress label="loading…"/></screen>`;
+const loadingScreen = (s) => html`<screen title=${s.title || (ctx.app.convs.find(s.run) || {}).title || 'Loading…'} style="scroll"><progress label="Loading…"/></screen>`;
 
 // A conversation under the open one: the end of its transcript as last seen
 // (back re-reads it) — drawn again only when its blocks changed.
@@ -189,35 +184,22 @@ export function chatScreen(v) {
   const ps = r.pendingState || {};
   const tail = ctx.ext.end(v, s);
   const parked = r.status === 'waiting_input' && !(tail && ps.harness); // a harness park is the seams' while they answer
-  const chain = (v.chain || []).map((c) => c.title || '#' + c.id);
-  // a shared conversation says so in its header, as the web's top bar does
-  const subtitle = [chain.length ? 'in ' + chain.join(' › ') : '', ...(ctx.ext.subtitle(v) || []), r.status, t.cls.label, t.cls.warn, badgeWords(v), t.viewOnly ? 'view only' : '',
-    t.share.tone ? t.share.label : '', t.model || '', ...t.grants.map((g) => g.label)].filter(Boolean).join(', '); // one line of text: its facts with commas
-  return html`<screen title=${t.title} subtitle=${subtitle} style="scroll">
-    ${compact() ? html`<toolbar>
-      <button icon="pencil" @tap=${newChat}>New chat</button>
-      <menu icon="ellipsis" label="More">${folded([modelPickerTpl(v, true), effortPickerTpl(v, true), sandboxPickerTpl(true), ctx.ext.toolbar(v, { fold: true })])}${runMenu(v, t)}</menu>
-    </toolbar>` : html`<toolbar>
-      <button icon="pencil" @tap=${newChat}>New chat</button>
-      ${modelPickerTpl(v)}
-      ${effortPickerTpl(v)}
-      ${sandboxPickerTpl()}
-      ${ctx.ext.toolbar(v) || nothing}
-      <menu icon="ellipsis" label="More">${runMenu(v, t)}</menu>
-    </toolbar>`}
+  return html`<screen title=${t.title} subtitle=${subtitleOf(v, t) || nothing} style="scroll">
+    ${barTpl(v, t)}
+    ${pinsTpl(v, t, !!w.atBottom)}
     <transcript follow ?older=${w.start > 0 || s.hasOlder} @more=${more}
         anchor=${anchors() && !w.atBottom && w.anchor != null ? String(w.anchor) : nothing}
         scrollTo=${anchors() ? `end#${w.jumps}` : nothing}
         @scrolled=${anchors() ? nothing : scrolled} @edge=${anchors() ? edge : nothing}>
       ${hostedNoticeTpl(v)}
-      ${s.olderHidden && !w.start && !s.hasOlder ? html`<notice tone="muted" text="earlier turns were compacted into the summary"/>` : nothing}
+      ${s.olderHidden && !w.start && !s.hasOlder ? html`<notice tone="muted" text="Earlier turns were compacted into the summary."/>` : nothing}
       ${repeat(markCrowd(w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks), (b) => b.id, rowTpl)}
       ${tail || nothing}
       ${parked && ps.kind === 'approval' ? approvalTpl(ps.toolCalls, r.id, undefined, rules.grantAsk(r, app.me), ps.park) : nothing}
       ${parked && ps.kind !== 'approval' && r.result ? questionTpl(r) : nothing}
       ${s.activity ? html`<activity ?live=${!activityStill(r)} text=${s.activity}/>` : nothing}
-      ${s.conn === 'reconnecting' ? html`<notice tone="warn" text="live updates lost — reconnecting…"/>` : nothing}
-      ${app.halted ? html`<notice tone="warn" title="Halted" text="Every run of this agent is stopped until a manager resumes it."/>` : nothing}
+      ${s.conn === 'reconnecting' ? html`<notice tone="warn" text="Live updates lost. Reconnecting…"/>` : nothing}
+      ${app.halted ? html`<notice tone="warn" title="Halted" text="Every agent is stopped until a manager resumes them."/>` : nothing}
       ${brokenTpl(v)}
       ${ui.err ? html`<notice tone="danger" text=${ui.err}/>` : nothing}
       ${ui.note ? html`<notice tone="ok" text=${ui.note}/>` : nothing}
@@ -238,70 +220,12 @@ function questionTpl(r) {
     @submit=${(e) => ctx.app.send(String((e.content || {}).answer || ''), clearer())}/>`;
 }
 
-// folded: the bar's choices in ⋯ on a phone (native/pick.js), a divider after
-// them when there are any.
-export function folded(items) {
-  const xs = items.flat().filter((x) => x && x !== nothing);
-  return xs.length ? html`${xs}<divider/>` : nothing;
-}
-
-// runMenu: the top bar's controls (model/rules.js topBar) in the toolbar's menu.
-function runMenu(v, t) {
-  const app = ctx.app;
-  const id = v.run.id;
-  const control = (what) => guard(() => app.actions.control(id, what));
-  return html`
-    ${t.retry ? html`<button icon="refresh" @tap=${control('resume')}>Retry</button>` : nothing}
-    ${t.own ? html`<button icon="pencil" @tap=${() => { ui.rename = { id: t.shareRun.id, title: t.shareRun.title || '' }; ctx.paint(); }}>Rename…</button>` : nothing}
-    ${t.compact ? html`<button icon="archive" @tap=${control('compact')}>Compact</button>` : nothing}
-    ${t.learn ? html`<button icon="doc" @tap=${control('learn')}>Learn skill</button>` : nothing}
-    ${t.task ? html`<button icon="pin" @tap=${() => push({ kind: 'task', run: id })}>${t.task.more ? `Task (+${t.task.more})` : 'Task'}</button>` : nothing}
-    ${t.memory != null ? html`<button icon="database" @tap=${() => push({ kind: 'memory', run: id })}>${`Memory (${t.memory})`}</button>` : nothing}
-    <button icon="folder" @tap=${() => push({ kind: 'files', run: id })}>${`Files (${t.files})`}</button>
-    ${sandboxMenuTpl(v)}
-    ${t.tree ? html`<button icon="branch" @tap=${() => push({ kind: 'tree', root: v.run.rootId || id })}>Workflow tree</button>` : nothing}
-    ${mediaCount(id) ? html`<button icon="photo" @tap=${() => openMedia(id)}>${`Recent media (${mediaCount(id)})`}</button>` : nothing}
-    ${t.sharing ? html`<button icon="people" @tap=${() => { ui.share = { run: t.shareRun }; ctx.paint(); }}>${t.own ? 'Share' : 'Shared'}</button>` : nothing}
-    ${t.publish && t.own ? html`<button icon="people" @tap=${() => openPublish(t.shareRun)}>Share a copy…</button>` : nothing}
-    ${t.grants.filter((g) => g.revoke).map((g) => html`<button icon="lock" @tap=${guard(() => app.session.revokeGrant(g.run, g.cap))}>${`Revoke: ${g.label}`}</button>`)}
-    ${t.crumb ? html`<button icon="clock" @tap=${() => openAutos(t.crumb.kind, t.crumb.id)}>Its automation</button>` : nothing}
-    ${ctx.ext.menu(v, t) || nothing}
-    ${t.del ? html`<divider/><button icon="trash" role="destructive"
-      confirm=${{ title: 'Delete this run and its history?', label: 'Delete', destructive: true }}
-      @tap=${guard(async () => { await app.actions.deleteRun(id); app.session.runs.delete(id); app.home(); })}>Delete</button>` : nothing}`;
-}
-
-// modelPickerTpl: the model (model/rules.js modelPicker) — the open
-// conversation's from its next turn, or at home the next new chat's. In the
-// toolbar: the app's composer holds buttons only.
-export function modelPickerTpl(v, fold = false) {
-  const app = ctx.app;
-  const p = app.rules.modelPicker(v, app.model, app.catalog);
-  if (!p.shown || p.disabled) return nothing;
-  return pickTpl({ label: 'Model', icon: 'cpu', fold, value: p.value, options: p.options.map(({ value, label }) => ({ value, label })),
-    change: (e) => guard(() => app.pickModel(e.value))() });
-}
-
-// effortPickerTpl: the conversation's reasoning effort (D249, model/effort.js
-// chip) — a picker beside Model: Default (named after the model's own) and
-// the model's own levels, Off first where it can be turned off; none for a
-// model nothing describes or without reasoning. The native vocabulary has
-// no slider: the web's notched track is this menu here.
-export function effortPickerTpl(v, fold = false) {
-  const app = ctx.app;
-  if (!v) return nothing;
-  const c = effortChip(v, { catalog: app.catalog, tileDefault: app.catalog && app.catalog.defaultEffort, talk: app.rules.access(v).talk });
-  if (!c.shown || c.disabled) return nothing;
-  const options = [{ value: EFFORT_DEFAULT, label: c.def }, ...c.notches.map((n) => ({ value: n.value, label: n.label }))];
-  return pickTpl({ label: 'Effort', icon: 'sparkles', fold, value: c.value, options,
-    change: (e) => guard(() => app.pickEffort(e.value))() });
-}
-
 // --- the composer ------------------------------------------------------------------------
 
 // composerTpl: the composer — and, while the reader is away from the live
 // end of the open conversation, its "↓ N new — jump to latest" (pill).
-export function composerTpl(v, t, pill = '') {
+// extra: the new chat screen's own controls (its class).
+export function composerTpl(v, t, pill = '', extra = []) {
   const app = ctx.app;
   const c = v ? hostedComposer(app.rules.composer(v, app.HOME), v) : app.rules.composer(v, app.HOME);
   // the seams' part (ext.composer): the last placeholder given, every slash command, their buttons
@@ -312,7 +236,7 @@ export function composerTpl(v, t, pill = '') {
   // what was picked here (at home: into the new ask's draft, which Send sends)
   const place = v ? v.run.id : 'home';
   const att = app.attach.here(place).map((a) => ({
-    id: String(a.key), name: a.err ? `${a.name} — ${a.err}` : a.name, mime: a.type || '',
+    id: String(a.key), name: a.err ? `${a.name}: ${a.err}` : a.name, mime: a.type || '',
     ...(a.state === 'up' ? { progress: 0 } : {}),
   }));
   const queued = v ? app.session.queued() : [];
@@ -327,6 +251,7 @@ export function composerTpl(v, t, pill = '') {
       @stop=${stop}
       @uploaded=${uploaded(place)}
       @remove=${(e) => app.attach.remove(+e.id)}>
+    ${v && !talk ? nothing : controlsTpl(v, extra)}
     ${pill ? html`<button role="primary" @tap=${jump}>${pill}</button>` : nothing}
     ${t && t.retry ? html`<button icon="refresh" role="primary" @tap=${guard(() => app.actions.control(v.run.id, 'resume'))}>Retry</button>` : nothing}
     ${v ? hostedButtonsTpl(v) : nothing}
