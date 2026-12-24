@@ -591,6 +591,9 @@ func (s *Server) injectHTML(w http.ResponseWriter, r *http.Request, f io.Reader,
 
 	out := placeInjection(body, inject)
 
+	if comp != nil && comp.Sealed && comp.Path == s.agentHolder() { // the agent's page: its first call follows
+		s.WarmAgent(auth.PrincipalOf(r).UserID)
+	}
 	s.documentHeaders(w, r, compPath, comp)
 	w.WriteHeader(http.StatusOK)
 	if _, err := w.Write(out); err == nil && len(body) == injectScanMax {

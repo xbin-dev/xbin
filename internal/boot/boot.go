@@ -152,6 +152,7 @@ type State struct {
 	harness         *harness.Service
 	stopHarnessKick func()
 	jobs            atomic.Pointer[agentjobs.Service] // scheduled tile-agent jobs (agentjobs.go, D346)
+	given           agentGiven                        // who has a workspace agent by name (agentwarm.go)
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -892,6 +893,7 @@ func (st *State) stepServer() error {
 	st.setupDelegation(srv)           // people's workspace agents (delegation.go, D228)
 	srv.AgentHolder = st.Sealed.Agent // which component is the agent here: the table's row (D232), "" in a release without one
 	srv.AgentHeld = st.agentHeld      // …and why it can't run, when it can't (wsagent.go)
+	st.setupAgentWarm(srv)            // …and whose is started before they ask (agentwarm.go, D415)
 	if err := srv.DelegationChromeConflict(); err != nil {
 		return err // a holder that is also trusted chrome: its page would approve its own agent's requests
 	}

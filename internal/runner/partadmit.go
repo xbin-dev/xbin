@@ -249,6 +249,12 @@ func (r *Runner) admitPartition(tile, key string, class StartClass) (func(), err
 	perTile, workspace := r.partitionCaps(tile)
 	for {
 		tileN, wsN, victim := r.partitionLoad(tile, key, now, class, perTile, a.reserved)
+		if class == StartWarm {
+			if !warmFits(tileN, wsN, perTile, workspace) {
+				return nil, fmt.Errorf("%w: no room to start one ahead (%d of %s, %d in the workspace)", ErrPartitionDeferred, tileN, tile, wsN)
+			}
+			break
+		}
 		if tileN < perTile && wsN < workspace {
 			break
 		}

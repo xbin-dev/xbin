@@ -1161,7 +1161,11 @@ request always answers its true state.
 
 ```
 GET    /delegate/state          the person, their agent's page, or their
-                                 agent. {user, workspace, paused,
+                                 agent. Read by the person's own
+                                 credential it also starts their agent in
+                                 the background, where theirs is one to
+                                 start ahead (docs/workspace-agent.md
+                                 §What a person then sees). {user, workspace, paused,
                                  adminChanges, canAdminChanges, admin,
                                  pendingRequests, standingApprovals,
                                  openChangeSets, workspaceAt?, pausedAt?,

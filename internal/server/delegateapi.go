@@ -261,6 +261,9 @@ func (s *Server) apiDelegateState(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if a.own { // their shell loading, or the dock opening: their agent is asked for next (agentwarm.go)
+		s.WarmAgent(a.user)
+	}
 	WriteJSON(w, http.StatusOK, s.delegateStateView(a))
 }
 
@@ -405,6 +408,9 @@ func (s *Server) apiDelegateWorkspacePut(w http.ResponseWriter, r *http.Request)
 	}
 	if !told[p.UserID] { // the admin who turned it, with no record of their own yet
 		s.delegateEvent(p.UserID, "state", "")
+	}
+	if ws.Enabled && s.AgentSwitched != nil {
+		s.AgentSwitched()
 	}
 	WriteJSON(w, http.StatusOK, s.delegateWorkspaceView(p))
 }

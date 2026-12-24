@@ -74,6 +74,9 @@ const (
 	// StartMail: a mail doorbell; a background start that also counts
 	// against the tile's mail start rate.
 	StartMail
+	// StartWarm: ahead of its person's first request (WarmPartition); a
+	// background start that takes no one's place.
+	StartWarm
 )
 
 // PartitionHooks are the runner's seams for people's partitions, installed
@@ -373,7 +376,7 @@ func (r *Runner) partitionGate(c *registry.Component, dep, part string) (pkey, u
 func (r *Runner) touchLocked(s *state, class StartClass) {
 	now := r.now()
 	s.lastReq = now
-	if s.pt != nil {
+	if s.pt != nil && class != StartWarm { // (nobody waits for a warm start's answer)
 		s.pt.handoff = now
 		if class == StartInteractive {
 			s.pt.lastInteractive = now

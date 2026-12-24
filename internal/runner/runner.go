@@ -201,6 +201,7 @@ type Runner struct {
 	oom             oomState        // oom.go: each leaf's oom_kill count, and its latest kill
 	inUse           inUse           // inspect.go: the trees and artifacts generations use
 	parts           partitionsState // people's partitions (partitions.go, partadmit.go)
+	warm            warming         // …and those being started ahead (partwarm.go)
 
 	mu     sync.Mutex
 	states map[string]*state
