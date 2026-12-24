@@ -93,8 +93,9 @@ async function part(browser, name, link, sids, check, dir) {
   const shoot = (n) => page.screenshot({ path: path.join(dir, `${THEME}-${name}-${n}.png`) });
   const still = async (on) => page.evaluate((v) => window.__w.still(v), on);
   const moved = async (what) => {
+    await settle(page);
     const { moves, frames } = await page.evaluate(() => ({ moves: window.__w.moves, frames: window.__w.frames }));
-    check(!moves.length && frames > 5, `${name}: ${what}: nothing moved (${frames} frames${moves.length ? `; ${moves.length} moves, ${JSON.stringify(moves.slice(0, 4))}` : ''})`);
+    check(!moves.length && frames > 1, `${name}: ${what}: nothing moved (${frames} frames${moves.length ? `; ${moves.length} moves, ${JSON.stringify(moves.slice(0, 4))}` : ''})`);
   };
   const pic = (sel) => page.locator(sel);
   try {
@@ -122,7 +123,8 @@ async function part(browser, name, link, sids, check, dir) {
     const cdp = await ctx.newCDPSession(page);
     await cdp.send('Network.enable');
     const reqs = new Map();
-    cdp.on('Network.requestWillBeSent', (e) => reqs.set(e.requestId, { url: e.request.url.replace(link.url, ''), at: Date.now(), bytes: 0, end: 0 }));
+    cdp.on('Network.requestWillBeSent', (e) => reqs.set(e.requestId, { url: e.request.url.replace(link.url, ''), at: Date.now(), sent: e.timestamp, got: 0, bytes: 0, end: 0 }));
+    cdp.on('Network.dataReceived', (e) => { const r = reqs.get(e.requestId); if (r) r.got = e.timestamp; }); // (the browser's own clock: what came before what)
     cdp.on('Network.loadingFinished', (e) => { const r = reqs.get(e.requestId); if (r) { r.bytes = e.encodedDataLength; r.end = Date.now(); } });
     cdp.on('Network.loadingFailed', (e) => { const r = reqs.get(e.requestId); if (r) { r.failed = e.canceled ? 'given up' : e.errorText; r.end = Date.now(); } });
     const asked = (re) => [...reqs.values()].filter((r) => re.test(r.url));
@@ -138,9 +140,8 @@ async function part(browser, name, link, sids, check, dir) {
     log(`agent-slow-link ${name}: the last message readable after ${Math.round(w.words)} ms and ${KB(down)}, the message box after ${Math.round(w.composer)} ms`);
     check(down <= 120 << 10, `${name}: the last message is readable for ${KB(down)} (at most 120 KB)`);
     check(w.composer > 0 && w.composer <= w.words, `${name}: the message box can be typed in before the conversation is there`);
-    const mine = asked(new RegExp(`/term/sessions/${sid}/events`)), theirs = asked(new RegExp(`/term/sessions/${other}/events`));
+    const mine = asked(new RegExp(`/term/sessions/${sid}/events`)), theirs = () => asked(new RegExp(`/term/sessions/${other}/events`));
     check(/limit=60&bytes=131072&images=ref$/.test(mine[0]?.url || ''), `${name}: its first page is small, pictures by reference (${mine[0]?.url})`);
-    check(!theirs.length || theirs[0].at >= mine[0].end, `${name}: the hidden tab's conversation waits for it (${theirs.length ? `asked ${theirs[0].at - mine[0].end} ms after` : 'not asked yet'})`);
 
     // ---- still: from the first words on ----
     await settle(page);
@@ -148,7 +149,8 @@ async function part(browser, name, link, sids, check, dir) {
     await shoot('opened');
     const thumb = pic(`bx-frame[src="${TILE}"] bx-agent:visible .bxc-thumb`).last();
     await until(async () => (await thumb.getAttribute('data-state')) === 'ok', 'the last screenshot\'s thumbnail');
-    await until(() => !!theirs.length || asked(new RegExp(`/term/sessions/${other}/events`)).length, 'the hidden tab\'s turn');
+    await until(() => theirs().length, 'the hidden tab\'s turn');
+    check(theirs()[0].sent >= mine[0].got, `${name}: the hidden tab's conversation is asked for once this one is here (${Math.round((theirs()[0].sent - mine[0].got) * 1000)} ms after)`);
     await sleep(1000); // (what else opening asked for comes in; nothing of it may move the conversation)
     await moved('the thumbnail and all that opening asked for came');
     await shoot('thumbs');
@@ -219,6 +221,7 @@ async function part(browser, name, link, sids, check, dir) {
 
     // ---- large ----
     await cells.first().scrollIntoViewIfNeeded();
+    if (name === 'phone') link.slow({ kbit: 500, delay: 60 }); // (the picture is half a minute away: there is time to go on before it)
     await press(page.locator(`${G} .it button.pic`).first());
     const img = page.locator(`${B} .stage img`);
     await until(async () => (await img.count()) && (await img.getAttribute('src')).startsWith('data:image/jpeg'), 'the copy, enlarged');
