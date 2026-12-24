@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  call, errorText, loadPage, assemble, mayManage, modeName, switchDeletes, deletesNothing, switchLabel, DELETES_ALL,
+  call, errorText, loadPage, newest, assemble, mayManage, modeName, switchDeletes, deletesNothing, switchLabel, DELETES_ALL,
   decisions, modeBody, whoDecides, wipedText, switchedText, bytesText, resetConfirm, rowState, usageText, mailText,
   credentialText, credentialOutcome, credentialAsk, credentialNoun, credentialWhat, partitionedTiles, ledgerTotals, edgesInto, ledgerKind,
   durationText, timeText, zoneName,
@@ -232,4 +232,17 @@ test('partitionedTiles: only tiles running people\'s partitions', () => {
   const m = { tiles: [{ tile: 'apps/a', state: 'partitioned', from: { user: true } }, { tile: 'apps/b', state: 'pending', from: { user: true } },
     { tile: 'apps/g', state: 'partitioned', from: { user: false, global: true } }] };
   assert.deepEqual(partitionedTiles(m), ['apps/a']);
+});
+
+test('a reload that comes after a later one is dropped, its error too', async () => {
+  const read = newest(), held = [];
+  const slow = () => new Promise((resolve, reject) => held.push({ resolve, reject }));
+  const [a, b, c] = [read(slow), read(slow), read(slow)];
+  held[1].resolve('second');
+  assert.equal(await b, 'second');
+  held[0].reject(new Error('the first failed late'));
+  assert.equal(await a, null);
+  held[2].reject(new Error('unreachable'));
+  await assert.rejects(c, /unreachable/);
+  assert.equal(await read(async () => 'fourth'), 'fourth');
 });

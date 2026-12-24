@@ -440,7 +440,7 @@ export function usageBadge(u) {
   const cost = u.cost && u.cost.amount != null ? `${u.cost.currency === 'USD' || !u.cost.currency ? '$' : u.cost.currency + ' '}${Number(u.cost.amount).toFixed(2)}` : '';
   if (!(size > 0) && !used && !cost) return null;
   const pct = size > 0 ? Math.min(100, Math.round(used * 100 / size)) : null;
-  const head = pct != null ? `ctx ${pct}%` : used ? `${used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
+  const head = pct != null ? `ctx ${pct}%` : used ? `${used >= 999500 ? Math.round(used / 1e4) / 100 + 'M' : used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
   const parts = [head, cost].filter(Boolean);
   const said = [pct != null ? `${fmtN(used)} of ${fmtN(size)} tokens of context` : used ? `${fmtN(used)} tokens of context` : '', cost ? (pct != null ? cost : `${cost} so far`) : ''].filter(Boolean);
   return {

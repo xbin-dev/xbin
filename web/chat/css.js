@@ -152,7 +152,12 @@ export const chatCssText = `
   .bxc-nfold > summary { list-style: none; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
   .bxc-nfold > summary::-webkit-details-marker { display: none; }
   .bxc-nfold:not([open]) > summary .bxc-cd, .bxc-nfold[open] > summary .bxc-cr { display: none; }
+  /* a folded line: its body under its heading, the glyph beside that alone, no room for the markup's own white space */
+  .bxc-notice.bxc-nfold { display: block; white-space: normal; }
+  .bxc-nfold > summary, .bxc-nbody { white-space: pre-wrap; }
   .bxc-nbody { border-left: 2px solid var(--bx-border, #33353F); padding-left: 12px; margin-top: 4px; }
+  .bxc-notice.bxc-bad > .bxc-nbody { color: var(--bx-muted, #A3A6B6); }
+  .bxc-nbody.bxc-md { white-space: normal; color: var(--bx-text, #E9EAF0); font: ${F.ui}; }
   .bxc-turn { border-top: 1px solid var(--bx-border, #33353F); margin: 12px 0; padding-top: 4px; text-align: center;
     font: ${F.meta}; font-variant-numeric: tabular-nums; color: var(--bx-muted, #A3A6B6); }
   .bxc-err { color: var(--bx-danger, #FF7A7A); }

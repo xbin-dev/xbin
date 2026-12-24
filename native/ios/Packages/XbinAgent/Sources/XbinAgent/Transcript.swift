@@ -13,8 +13,15 @@ import Foundation
 // source of truth. A live event is applied only when it is the next seq —
 // anything else returns `.refetch(since:)` and the caller re-reads
 // `GET …/events?since=<cursor>`; pages merge by seq (duplicates ignored, an
-// earlier unseen event re-folds the whole log); a truncated page or a
-// follow stream's `gap` leaves a GapMarker where events were lost.
+// earlier unseen event re-folds the whole log). What a truncated page, a kept
+// log's or a follow stream's `gap` says is lost is kept as ranges of seqs, each
+// drawn as a GapMarker where its events are missing, until late events have
+// filled it; a number missing in the log by itself is no gap.
+//
+// A page that starts in the middle of a sub-agent's work (a card longer than
+// what xbind reads for one page): what it says goes into a card made from
+// what is known (`strays`), which the window names once the call's own page
+// is loaded (Window.swift) — never into the conversation.
 
 public enum SyncAction: Sendable, Hashable {
     case none
@@ -32,7 +39,8 @@ public struct AgentTranscript: Sendable, Hashable {
     // the applied log, in order (gap markers sort after their `before`)
     private var log: [AgentEvent] = []
     private var seen: Set<UInt64> = []
-    private var gapsSeen: Set<UInt64> = []
+    /// Seqs xbind no longer had when asked, ascending, apart from each other.
+    private var lost: [Lost] = []
     private var allowJump = false
     // the seq of the newest view of each workflow in the log, by its call (keepView)
     private var views: [String: UInt64] = [:]
@@ -70,10 +78,10 @@ public struct AgentTranscript: Sendable, Hashable {
         var a = AgentTranscript()
         a.seedState = seedState
         var b = AgentTranscript(seed: newerSeed)
-        for e in log {
-            let gap = e.type == AgentEventType.gap.rawValue
-            let older = gap ? (e.data["before"]?.uint64 ?? 0) < cut : e.seq < cut
-            if older { a.take(e) } else { b.take(e) }
+        a.lost = lost.filter { $0.from < cut }
+        b.lost = lost.filter { $0.from >= cut }
+        for e in log where e.type != AgentEventType.gap.rawValue {
+            if e.seq < cut { a.take(e) } else { b.take(e) }
         }
         a.isSealed = true
         a.rebuild()
@@ -81,16 +89,12 @@ public struct AgentTranscript: Sendable, Hashable {
         return (a, b)
     }
 
-    /// Adds a logged event (or gap marker) as is — `rebuild()` folds it.
+    /// Adds a logged event as is — `rebuild()` folds it.
     private mutating func take(_ e: AgentEvent) {
         log.append(e)
         if let id = e.viewOf { views[id] = e.seq }
-        if e.type == AgentEventType.gap.rawValue {
-            gapsSeen.insert(e.data["before"]?.uint64 ?? 0)
-        } else {
-            seen.insert(e.seq)
-            lastSeq = max(lastSeq, e.seq)
-        }
+        seen.insert(e.seq)
+        lastSeq = max(lastSeq, e.seq)
     }
 
     /// Nothing more will be appended (a page with a newer one after it): its
@@ -101,6 +105,28 @@ public struct AgentTranscript: Sendable, Hashable {
         r.closeRuns(&items)
     }
 
+    /// The calls whose cards here are made from what is known (they began
+    /// before this fold), and a call's newest card here.
+    var strays: Set<String> { r.strays }
+    func call(_ id: String) -> ToolCall? {
+        guard let p = r.byId[id], case .tool(let t)? = Reducer.get(items, p) else { return nil }
+        return t
+    }
+    /// The sub-agents' cards here, by their calls.
+    var subagentCalls: [(id: String, call: ToolCall)] {
+        r.byId.keys.compactMap { id in call(id).flatMap { $0.isSubagent ? (id, $0) : nil } }
+    }
+
+    /// The card of a call that began before this fold takes what the call's
+    /// own card says and it doesn't know. Whether that was something; kept
+    /// through a refold.
+    mutating func nameStray(_ id: String, from: ToolCall) -> Bool {
+        guard r.strays.contains(id), r.named[id] == nil, let p = r.byId[id], case .tool(var t)? = Reducer.get(items, p), t.name(from: from) else { return false }
+        r.named[id] = from
+        Reducer.update(&items, p) { $0 = .tool(t) }
+        return true
+    }
+
     /// Every event applied, gap markers aside.
     var eventCount: Int { seen.count }
     /// The first seq applied (0: none).
@@ -109,7 +135,7 @@ public struct AgentTranscript: Sendable, Hashable {
     func has(_ seq: UInt64) -> Bool { seen.contains(seq) }
 
     /// Earlier events were dropped somewhere (show "… earlier events dropped").
-    public var truncated: Bool { !gapsSeen.isEmpty }
+    public var truncated: Bool { !lost.isEmpty }
     /// Every applied event, in seq order (gap markers included).
     public var events: [AgentEvent] { log }
 
@@ -133,15 +159,14 @@ public struct AgentTranscript: Sendable, Hashable {
     @discardableResult
     public mutating func receiveStream(_ e: AgentEvent) -> SyncAction {
         if e.type == AgentEventType.gap.rawValue {
-            let before = e.data["before"]?.uint64 ?? lastSeq
-            addGap(before: before)
+            lose(after: e.data["before"]?.uint64 ?? lastSeq, upTo: .max) // to the next event, whatever its seq
             allowJump = true
             return .none
         }
         if e.seq <= lastSeq { return .none }
         if e.seq == lastSeq + 1 || allowJump {
             allowJump = false
-            if e.seq != lastSeq + 1 { addGap(before: lastSeq) }
+            if e.seq != lastSeq + 1 { lose(after: lastSeq, upTo: e.seq) }
             append(e)
             return .none
         }
@@ -155,13 +180,17 @@ public struct AgentTranscript: Sendable, Hashable {
 
     /// Merges events by seq (duplicates ignored; one older than the cursor
     /// that was never seen re-folds the log). `truncated`: the cursor
-    /// predated the ring — a gap after `since`; `truncatedBy`, a page's
-    /// reason (D371: ring, cap, reader, disk), says why on its line.
+    /// predated the ring — what lies between `since` and the first of these
+    /// events and was not seen is lost; `truncatedBy`, a page's reason (D371:
+    /// ring, cap, reader, disk), says why on its line.
     public mutating func apply(events: [AgentEvent], since: UInt64 = 0, truncated: Bool = false, truncatedBy: String = "") {
-        if truncated { addGap(before: since, by: truncatedBy.isEmpty ? "ring" : truncatedBy) }
+        let events = events.sorted { $0.seq < $1.seq }
+        if truncated {
+            lose(after: since, upTo: events.first { $0.seq > 0 }?.seq ?? since + 2, by: truncatedBy.isEmpty ? "ring" : truncatedBy)
+        }
         var needRebuild = false
-        for e in events.sorted(by: { $0.seq < $1.seq }) {
-            if e.type == AgentEventType.gap.rawValue { addGap(before: e.gapBefore(or: since)); continue }
+        for e in events {
+            if e.type == AgentEventType.gap.rawValue { lose(after: e.gapBefore(or: since), upTo: (e.data["to"]?.uint64 ?? .max - 1) + 1); continue }
             guard e.seq > 0, !seen.contains(e.seq) else { continue }
             if e.seq > lastSeq, !needRebuild {
                 append(e)
@@ -178,15 +207,18 @@ public struct AgentTranscript: Sendable, Hashable {
 
     private mutating func append(_ event: AgentEvent) {
         let e = event.lifted() // (a picture's bytes are kept aside, never in the log: Pictures.swift)
+        let refold = found(e.seq)
         keepView(e)
         log.append(e)
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
-        r.fold(e, into: &items, state: &state)
+        if refold { rebuild() } else { r.fold(e, into: &items, state: &state) }
     }
 
+    /// (`rebuild()` follows.)
     private mutating func insertSorted(_ event: AgentEvent) {
         let e = event.lifted()
+        _ = found(e.seq)
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
         let k = orderKey(e)
@@ -203,26 +235,71 @@ public struct AgentTranscript: Sendable, Hashable {
         views[id] = e.seq
     }
 
-    private mutating func addGap(before: UInt64, by: String = "") {
-        guard !gapsSeen.contains(before) else { return }
-        gapsSeen.insert(before)
-        var d = JSONObject([("before", .number(Double(before)))])
-        if !by.isEmpty { d["by"] = .string(by) }
-        let g = AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: .object(d))
-        if before >= lastSeq {
-            log.append(g)
-            r.fold(g, into: &items, state: &state)
+    /// The seqs `from…to` xbind no longer had; `by`, a page's reason.
+    private struct Lost: Sendable, Hashable {
+        var from: UInt64
+        var to: UInt64
+        var by: String
+
+        /// As the event a fold draws, right before the first it lacks.
+        var marker: AgentEvent {
+            var d = JSONObject([("before", .number(Double(from - 1)))])
+            if !by.isEmpty { d["by"] = .string(by) }
+            return AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: .object(d))
+        }
+    }
+
+    /// The events after `after` and before `upTo` are lost, but for those
+    /// that were seen. `.max`: up to the next event that comes.
+    private mutating func lose(after: UInt64, upTo: UInt64, by: String = "") {
+        var new: [Lost] = []
+        var from = after + 1
+        for e in log where e.seq > after && e.seq < upTo {
+            if e.seq > from { new.append(Lost(from: from, to: e.seq - 1, by: by)) }
+            from = e.seq + 1
+        }
+        if from < upTo { new.append(Lost(from: from, to: upTo == .max ? .max : upTo - 1, by: by)) }
+        guard !new.isEmpty else { return }
+        let had = lost
+        for g in new {
+            if let i = lost.firstIndex(where: { $0.from <= g.to && g.from <= $0.to }) { // said before: one range, both reasons' words the first's
+                lost[i].from = min(lost[i].from, g.from)
+                lost[i].to = lost[i].to == .max ? g.to : max(lost[i].to, g.to)
+            } else {
+                lost.append(g)
+            }
+        }
+        lost.sort { $0.from < $1.from }
+        guard lost.map(\.from) != had.map(\.from) else { return } // drawn already
+        if new.count == 1, had.count + 1 == lost.count, new[0].from > lastSeq {
+            log.append(new[0].marker)
+            r.fold(new[0].marker, into: &items, state: &state)
         } else {
-            let k = orderKey(g)
-            log.insert(g, at: log.firstIndex { orderKey($0) > k } ?? log.count)
             rebuild()
         }
     }
 
+    /// A lost event came after all: its range is what is left of it. Whether
+    /// a gap drawn is no longer right.
+    private mutating func found(_ seq: UInt64) -> Bool {
+        guard let i = lost.firstIndex(where: { $0.from <= seq && seq <= $0.to }) else { return false }
+        let g = lost.remove(at: i)
+        if g.to != .max, seq < g.to { lost.insert(Lost(from: seq + 1, to: g.to, by: g.by), at: i) }
+        if g.from < seq { lost.insert(Lost(from: g.from, to: seq - 1, by: g.by), at: i) }
+        return g.from == seq || (g.to != .max && seq < g.to)
+    }
+
     private mutating func rebuild() {
+        log.removeAll { $0.type == AgentEventType.gap.rawValue }
+        for g in lost {
+            let m = g.marker, k = orderKey(m)
+            log.insert(m, at: log.firstIndex { orderKey($0) > k } ?? log.count)
+        }
         items = []
         state = seedState
+        let named = r.named
         r = Reducer()
+        r.named = named
         for e in log { r.fold(e, into: &items, state: &state) }
         if isSealed { r.closeRuns(&items) }
     }
@@ -376,6 +453,8 @@ private struct Reducer: Sendable, Hashable {
     var cur: Path? // the open top-level message/thought
     var boxCur: [String: Path] = [:] // a subagent's open message/thought, by the subagent's path
     var subs: [String: Path] = [:] // a sub-agent's own card (D345), by its id, where no tool call holds it
+    var strays: Set<String> = [] // the calls that began before this fold, by their ids
+    var named: [String: ToolCall] = [:] // … what their own cards say, once known (nameStray)
     var epoch = 0 // turns ended so far: scopes tool ids
 
     static func key(_ p: Path) -> String { p.map(String.init).joined(separator: ".") }
@@ -474,10 +553,33 @@ private struct Reducer: Sendable, Hashable {
         boxCur = bc
     }
 
-    /// The subagent call a parent id names, when it is one.
-    func box(_ items: [TranscriptItem], parent: String?) -> Path? {
-        guard let parent, !parent.isEmpty, let bp = byId[parent], case .tool(let t)? = Self.get(items, bp), t.isSubagent else { return nil }
+    /// The subagent call a parent id names, when it is one; a call this fold
+    /// never saw begin gets a card made from what is known (the web's `_box`).
+    mutating func box(_ items: inout [TranscriptItem], _ e: AgentEvent, parent: String?) -> Path? {
+        guard let parent, !parent.isEmpty else { return nil }
+        if byId[parent] == nil {
+            var t = ToolCall(id: e.seq > 0 ? "stray\(e.seq)" : "stray\(epoch):\(parent)", toolCallId: parent)
+            t.title = ToolCall.straySubagent
+            t.status = .inProgress
+            t.isSubagent = true
+            t.updatedAt = e.ts
+            let p = Self.append(&items, .tool(t), box: nil)
+            toolsByKey["\(epoch)/\(parent)"] = p
+            byId[parent] = p
+            stray(&items, parent, p)
+        }
+        guard let bp = byId[parent], case .tool(let t)? = Self.get(items, bp), t.isSubagent else { return nil }
         return bp
+    }
+
+    /// A card of a call that began before this fold: it takes what its own
+    /// card says, where that is known.
+    mutating func stray(_ items: inout [TranscriptItem], _ id: String, _ p: Path) {
+        strays.insert(id)
+        guard let from = named[id] else { return }
+        Self.update(&items, p) { it in
+            if case .tool(var t) = it { t.name(from: from); it = .tool(t) }
+        }
     }
 
     // MARK: fold
@@ -623,7 +725,7 @@ private struct Reducer: Sendable, Hashable {
     mutating func delta(_ items: inout [TranscriptItem], _ e: AgentEvent, parent: String, text: String,
                         make: (String) -> TranscriptItem, merge: (inout TranscriptItem) -> Bool)
     {
-        let bx = box(items, parent: parent)
+        let bx = box(&items, e, parent: parent)
         let c = bx.map { boxCur[Self.key($0)] } ?? cur
         if let c, e.type != "thought.delta", isThought(items, c) { endThought(&items, c, ts: e.ts) }
         var merged = false
@@ -637,7 +739,7 @@ private struct Reducer: Sendable, Hashable {
     mutating func tool(_ items: inout [TranscriptItem], _ e: AgentEvent, _ u: ToolCallUpdate) {
         let tkey = "\(epoch)/\(u.id)"
         var tp = toolsByKey[tkey]
-        var bx = box(items, parent: u.parent)
+        var bx = box(&items, e, parent: u.parent)
         if bx != nil, bx == tp { bx = nil }
         if let bx {
             let k = Self.key(bx)
@@ -646,7 +748,8 @@ private struct Reducer: Sendable, Hashable {
         } else {
             setCur(&items, box: nil, to: nil)
         }
-        if tp == nil {
+        let made = tp == nil
+        if made {
             // the id is the seq of the event that opened the card (D130): a
             // page folded on its own, or again, keeps it
             var t = ToolCall(id: e.seq > 0 ? "tool\(e.seq)" : "tool\(epoch):\(u.id)", toolCallId: u.id)
@@ -667,6 +770,8 @@ private struct Reducer: Sendable, Hashable {
             }
             it = .tool(t)
         }
+        let known = byId[u.id] != nil
         byId[u.id] = tp
+        if made, !known, e.type == AgentEventType.toolUpdate.rawValue { stray(&items, u.id, tp!) } // begun before this fold
     }
 }

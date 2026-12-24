@@ -49,7 +49,7 @@ export function fmtTokens(n) {
   if (!Number.isFinite(n)) return '—';
   const a = Math.abs(n);
   if (a < 1000) return String(Math.round(n));
-  if (a < 1e6) return `${trim(n / 1e3, a < 1e4 ? 2 : 1)}k`;
+  if (a < 999950) return `${trim(n / 1e3, a < 1e4 ? 2 : 1)}k`;
   if (a < 1e9) return `${trim(n / 1e6, 2)}M`;
   return `${trim(n / 1e9, 2)}B`;
 }

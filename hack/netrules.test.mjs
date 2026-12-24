@@ -6,7 +6,7 @@
 // starts on none, never on internet (WP-11b).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { netOptions, bindPreselect, blockedTitle, ruleLabel, ruleGlyph, scopeGlyph, scopeIcon, SCOPE_ICON, SET_ICON, RULE_KINDS } from '../web/bx-netrules.js';
+import { netOptions, bindPreselect, blockedTitle, ruleLabel, setSummary, ruleGlyph, scopeGlyph, scopeIcon, SCOPE_ICON, SET_ICON, RULE_KINDS } from '../web/bx-netrules.js';
 
 const org = { id: 'sales', netSets: ['devs-net'], resolvedNet: ['internet', 'lan:10.42.0.0/16'] };
 const server = [
@@ -104,4 +104,10 @@ test('labels are words; glyphs ride along by name', () => {
   assert.deepEqual([scopeGlyph('org'), scopeGlyph('personal'), scopeGlyph('set:infra'), scopeGlyph('bogus'), scopeGlyph('toString')], ['org', 'person', 'link', '', '']);
   assert.deepEqual([scopeIcon('org'), SET_ICON, Object.values(SCOPE_ICON).join('')], ['', '', '']);
   for (const k of RULE_KINDS) { assert.equal(k.icon, '', k.id); assert.ok(k.glyph, k.id); }
+});
+
+test('a set\'s summary says DNS-pinned of names alone, never of an address', () => {
+  const pinned = (dest) => / \(DNS-pinned\)$/.test(setSummary([`internet:${dest}`]).text);
+  for (const name of ['api.stripe.com', 'api.stripe.com:443', '*.github.com', 'fe80.example', 'localhost:80']) assert.equal(pinned(name), true, name);
+  for (const addr of ['1.2.3.4', '1.2.3.4:443', '10.0.0.0/8', '[2001:db8::1]', '[2a00:1450::1]:443', '[fc00::1]', '2a00:1450::/32', 'fe80::1', '::1']) assert.equal(pinned(addr), false, addr);
 });

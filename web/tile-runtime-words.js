@@ -100,13 +100,13 @@ export function ago(t, now) {
   return s < 2 ? 'just now' : `${span(s)} ago`;
 }
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
-// count(n) → "12", "1.2k", "3.4M"
+// count(n) → "12", "1.2k", "3.4M" (the tier of the rounded number: never "1000k")
 export function count(n) {
   if (typeof n !== 'number' || !Number.isFinite(n)) return '—';
   const a = Math.abs(n);
-  if (a < 1000) return String(Math.round(n));
-  if (a < 1e6) return `${(n / 1e3).toFixed(a < 1e4 ? 1 : 0)}k`;
-  return `${(n / 1e6).toFixed(a < 1e7 ? 1 : 0)}M`;
+  if (a < 999.5) return String(Math.round(n));
+  if (a < 999500) return `${(n / 1e3).toFixed(a < 9950 ? 1 : 0)}k`;
+  return `${(n / 1e6).toFixed(a < 9.95e6 ? 1 : 0)}M`;
 }
 // cores(v) → a process's or a sandbox's CPU, in cores: "0.48", "0.01", "<0.01", "0"
 export function cores(v) {

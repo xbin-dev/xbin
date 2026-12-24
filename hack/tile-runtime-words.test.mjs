@@ -136,6 +136,7 @@ test('amounts and times: plain, null as an em dash, never 0', () => {
   assert.deepEqual([span(45), span(720), span(3600 * 3 + 300), span(3600 * 3), span(86400 * 4 + 7200), span(86400), span(null), span(-3)], ['45 s', '12 min', '3 h 5 min', '3 h', '4 d 2 h', '1 d', '—', '0 s']);
   assert.deepEqual([ago(99, 100), ago(90, 100), ago(null, 100)], ['just now', '10 s ago', '—']);
   assert.deepEqual([count(12), count(1234), count(51200), count(3.4e6), count(null)], ['12', '1.2k', '51k', '3.4M', '—']);
+  assert.deepEqual([999.4, 999.6, 9949, 9951, 999499, 999999, 9.96e6, -999999].map(count), ['999', '1.0k', '9.9k', '10k', '999k', '1.0M', '10M', '-1.0M'], 'a number that rounds up to the next tier is written in it');
   assert.deepEqual([cores(0), cores(0.004), cores(0.48), cores(12.3), cores(null)], ['0', '<0.01', '0.48', '12.3', '—']);
   assert.deepEqual([bytes(0), bytes(900), bytes(1536), bytes(233 * 1048576), bytes(1.1 * 1073741824), bytes(null)], ['0 B', '900 B', '1.5 KB', '233 MB', '1.1 GB', '—']);
   assert.deepEqual([dash(0), dash(61), dash(null), dash(undefined)], ['0', '61', '—', '—']);

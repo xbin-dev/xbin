@@ -15,7 +15,7 @@ public enum TraceFormat {
         guard let v, v >= 0, v.isFinite else { return "–" }
         if v < 1000 { return String(Int(v.rounded(.toNearestOrAwayFromZero))) }
         if v < 10000 { return fixed(v / 1000, 1) + "k" }
-        if v < 1e6 { return String(Int((v / 1000).rounded(.toNearestOrAwayFromZero))) + "k" }
+        if v < 999_500 { return String(Int((v / 1000).rounded(.toNearestOrAwayFromZero))) + "k" }
         if v < 1e7 { return fixed(v / 1e6, 2) + "M" }
         return fixed(v / 1e6, 1) + "M"
     }

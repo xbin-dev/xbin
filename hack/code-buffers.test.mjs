@@ -193,3 +193,23 @@ test('the inline provider is one per page; every registry hears it change', () =
   assert.equal(n, 2);
   off();
 });
+
+test('a new file where the tile\'s files can\'t be read: refused, nothing staged', async () => {
+  for (const [tree, want] of [
+    [{ ok: false, status: 500, json: async () => ({ error: 'the disk is gone' }) }, /the disk is gone/],
+    [{ ok: false, status: 403, json: async () => { throw new Error('no JSON'); } }, /no code access for apps\/x/],
+    [{ ok: true, status: 200, json: async () => { throw new Error('no JSON'); } }, /error 200/],
+  ]) {
+    const missing = server({});
+    const b = new Buffers('apps/x', { fetch: async (url) => (url.includes('/code/tree') ? tree : missing(url)) });
+    const opened = [];
+    b.setOpener((p) => opened.push(p));
+    await assert.rejects(b.propose('new.go', 'x').staged, want);
+    assert.ok(!b.waiting('new.go') && !opened.length);
+  }
+  // an xbind whose tree doesn't say writable: as before
+  const old = new Buffers('apps/x', { fetch: server({}, { tree: undefined }) });
+  old.setOpener(() => true);
+  await old.propose('new.go', 'x').staged;
+  assert.ok(old.waiting('new.go'));
+});

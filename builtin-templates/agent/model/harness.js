@@ -221,7 +221,7 @@ export function usageBadge(u) {
   const c = u.cost && u.cost.amount != null ? `${u.cost.currency === 'USD' || !u.cost.currency ? '$' : u.cost.currency + ' '}${Number(u.cost.amount).toFixed(2)}` : '';
   const used = Number(u.used) || 0;
   if (!w && !used && !c) return null;
-  const head = w ? w.text : used ? `${used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
+  const head = w ? w.text : used ? `${used >= 999500 ? Math.round(used / 1e4) / 100 + 'M' : used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
   return {
     parts: [head, c].filter(Boolean), head: head || c, cost: c, pct: w ? w.pct : null,
     tone: w && w.pct >= 90 ? 'bad' : w && w.pct >= 75 ? 'warn' : '',

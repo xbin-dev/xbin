@@ -459,3 +459,27 @@ func (d *DB) runStatus(id int64) string {
 	_ = d.q.QueryRow(`SELECT status FROM runs WHERE id=?`, id).Scan(&s)
 	return s
 }
+
+// answersWithin is v with its agents' answers cut so that they are at most
+// about max bytes together.
+func (v *workflowView) answersWithin(max int) *workflowView {
+	n := 0
+	for _, p := range v.Phases {
+		for _, a := range p.Agents {
+			if a.Answer != "" {
+				n++
+			}
+		}
+	}
+	if n == 0 {
+		return v
+	}
+	each := max / n
+	for i := range v.Phases {
+		for j := range v.Phases[i].Agents {
+			a := &v.Phases[i].Agents[j]
+			a.Answer = clip(a.Answer, each)
+		}
+	}
+	return v
+}

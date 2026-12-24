@@ -122,6 +122,9 @@ func (ss *tileSession) runTurn(ctx context.Context, cancelCh chan struct{}) stri
 		// sub-agent's end) go out in those — before the prompt's answer, not
 		// after
 		ss.settled()
+		if run.Status == statusError || ss.stopping() || ss.eng.tileCapped(run) {
+			ss.sayAnswered(run) // (answered.go)
+		}
 		ss.mu.Lock()
 		if s, err := ss.db.treeState(ss.root); err == nil && !ss.over(run, s, declined) {
 			ss.mu.Unlock()
@@ -316,6 +319,7 @@ func (ss *tileSession) stopBelow() string { return ss.stopBelowFor(stoppedBelow)
 
 func (ss *tileSession) stopBelowFor(why string) string {
 	var stopped, unread []string
+	var answers []*Link
 	name := func(l *Link) string {
 		what := orStr(l.Label, "no label")
 		if r, err := ss.db.getRun(l.ChildID); err == nil && r.Engine == engineWorkflow {
@@ -329,6 +333,7 @@ func (ss *tileSession) stopBelowFor(why string) string {
 			stopped = append(stopped, name(l))
 		} else if l.Mode == "bg" {
 			unread = append(unread, name(l))
+			answers = append(answers, l)
 		}
 	}
 	err := ss.db.Tx(func(t *DB) error {
@@ -375,10 +380,14 @@ func (ss *tileSession) stopBelowFor(why string) string {
 	}
 	words := ""
 	if len(stopped) > 0 {
-		words += " Your sub-agents were stopped too: " + strings.Join(stopped, ", ") + "."
+		words += " Your sub-agents were stopped too: " + strings.Join(stopped, ", ") + ". What each had read and found is kept: if this message asks to go on, subagent_message sets one on from there."
 	}
 	if len(unread) > 0 {
-		words += " Finished before that, their answers not read yet (subagent_result reads one): " + strings.Join(unread, ", ") + "."
+		words += " Finished before that, their answers not read yet: " + strings.Join(unread, ", ") + "."
+		for _, l := range answers {
+			words += "\n\n" + formatLinkResult(ss.db, l, inlineBudget(len(answers)))
+		}
+		words += "\n"
 	}
 	return words
 }

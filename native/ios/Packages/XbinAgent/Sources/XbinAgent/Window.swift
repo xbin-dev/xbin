@@ -14,7 +14,9 @@ import Foundation
 // fold into it. Once it is dropped (the reader is far up), live events only
 // move the session's digest (`state`, the pending requests) and the `fresh`
 // count, until the tail is read again. A late event (a seq below the newest
-// applied, never seen) refolds only the segment it belongs to.
+// applied, never seen) refolds only the segment it belongs to. The card of a
+// call that began in an earlier page (a sub-agent that worked for longer than
+// one page) is named from that page, or from what it said when it was let go.
 //
 // Against an xbind that does not page (it ignores the parameters and answers
 // the whole replay, without `hasOlder`), the window is one segment holding
@@ -74,6 +76,7 @@ public struct AgentWindow: Sendable {
     private var pendingEIDs: Set<String> = []
     private var allowJump = false
     private var lastLive: AgentEvent?
+    private var names: [String: ToolCall] = [:] // the sub-agents' calls of segments let go, without what they did
 
     public init() {}
 
@@ -221,7 +224,7 @@ public struct AgentWindow: Sendable {
     @discardableResult
     public mutating func receiveStream(_ e: AgentEvent) -> SyncAction {
         if e.type == AgentEventType.gap.rawValue {
-            addGap(before: e.data["before"]?.uint64 ?? lastSeq)
+            lose(e)
             allowJump = true
             changed()
             return .none
@@ -229,7 +232,7 @@ public struct AgentWindow: Sendable {
         if e.seq <= lastSeq { return .none }
         if e.seq == lastSeq + 1 || allowJump {
             allowJump = false
-            if e.seq != lastSeq + 1 { addGap(before: lastSeq) }
+            if e.seq != lastSeq + 1 { lose(after: lastSeq, upTo: e.seq) }
             applyNew(e)
             changed()
             return .none
@@ -245,17 +248,19 @@ public struct AgentWindow: Sendable {
     /// New events fold into the tail (detached: they only move the digest
     /// and the count); an unseen older one in a loaded segment refolds that
     /// segment; one in no loaded segment waits for its page. `truncated`:
-    /// the cursor predated the ring — a gap after `since`.
+    /// the cursor predated the ring — a gap where what lies between `since`
+    /// and the first of these is missing.
     public mutating func apply(events: [AgentEvent], since: UInt64 = 0, truncated: Bool = false) {
         var moved = false
-        if truncated, !events.isEmpty {
-            addGap(before: since)
+        let events = Self.sorted(events)
+        if truncated, let first = events.first(where: { $0.seq > 0 })?.seq {
+            lose(after: since, upTo: first)
             moved = true
         }
         var late: [Int: [AgentEvent]] = [:]
-        for e in Self.sorted(events) {
+        for e in events {
             if e.type == AgentEventType.gap.rawValue {
-                addGap(before: e.gapBefore(or: since))
+                lose(e)
                 moved = true
                 continue
             }
@@ -288,10 +293,15 @@ public struct AgentWindow: Sendable {
         lastLive = e.light
     }
 
-    private mutating func addGap(before: UInt64) {
+    /// What a `gap` event says is lost, in the live tail.
+    private mutating func lose(_ e: AgentEvent) {
         guard !detached, !segs.isEmpty else { return }
-        let g = AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: ["before": .number(Double(before))])
-        segs[segs.count - 1].fold.apply(events: [g])
+        segs[segs.count - 1].fold.apply(events: [e], since: lastSeq)
+    }
+
+    private mutating func lose(after: UInt64, upTo: UInt64) {
+        guard upTo > after + 1 else { return }
+        lose(AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: ["from": .number(Double(max(after + 1, segs.last?.first ?? 0))), "to": .number(Double(upTo - 1))]))
     }
 
     // MARK: the reader
@@ -326,6 +336,13 @@ public struct AgentWindow: Sendable {
             detached = true
         }
         if dropTop > 0 { hasOlder = true }
+        for s in segs[..<dropTop] {
+            for (id, call) in s.fold.subagentCalls {
+                var c = ToolCall(id: call.id, toolCallId: id)
+                c.name(from: call)
+                names[id] = c
+            }
+        }
         segs = Array(segs[dropTop..<dropBottom])
         changed()
         return true
@@ -416,7 +433,19 @@ public struct AgentWindow: Sendable {
         }
     }
 
+    /// Names the cards of calls that began in an earlier page.
+    private mutating func nameStrays() {
+        for i in segs.indices {
+            for id in segs[i].fold.strays {
+                if let from = segs[..<i].reversed().lazy.compactMap({ $0.fold.call(id) }).first ?? names[id] {
+                    _ = segs[i].fold.nameStray(id, from: from)
+                }
+            }
+        }
+    }
+
     private mutating func changed() {
+        nameStrays()
         items = segs.count == 1 ? segs[0].fold.items : segs.flatMap(\.fold.items)
         version &+= 1
     }

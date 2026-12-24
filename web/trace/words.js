@@ -10,7 +10,7 @@ export function tok(v) {
   if (v === null || v === undefined || v < 0 || !Number.isFinite(v)) return '–';
   if (v < 1000) return String(Math.round(v));
   if (v < 10000) return `${(v / 1000).toFixed(1)}k`;
-  if (v < 1e6) return `${Math.round(v / 1000)}k`;
+  if (v < 999500) return `${Math.round(v / 1000)}k`;
   if (v < 1e7) return `${(v / 1e6).toFixed(2)}M`;
   return `${(v / 1e6).toFixed(1)}M`;
 }

@@ -563,7 +563,8 @@ func (t *tileTranslator) stepLocked(st *Step) {
 			}
 		}
 		if text != "" {
-			t.noticeCard(v, fmt.Sprintf("xa-note-%d", st.ID), firstLineOf(text), text)
+			more, _ := d["more"].(string)
+			t.noticeCard(v, fmt.Sprintf("xa-note-%d", st.ID), firstLineOf(text), orStr(more, text))
 		}
 	case "error":
 		if v.kid != nil {
@@ -571,6 +572,9 @@ func (t *tileTranslator) stepLocked(st *Step) {
 		}
 		msg, _ := d["error"].(string)
 		t.send(chunkUpdate(acp.UpAgentChunk, "\n\n**The turn stopped.** "+tileWords(msg)))
+		if more, _ := d["more"].(string); more != "" {
+			t.noticeCard(v, fmt.Sprintf("xa-note-%d", st.ID), "Details", "```\n"+more+"\n```")
+		}
 	}
 }
 

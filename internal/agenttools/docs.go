@@ -17,8 +17,10 @@ import (
 )
 
 // DocsMax caps one xbin_docs answer; past it the answer says where the
-// rest is.
-const DocsMax = 50 << 10
+// rest is. An agent is sent every answer again with each later call of its
+// turn: one that read 37 of them at up to 50 KiB carried 115 000 tokens of
+// pages it had wanted a section of.
+const DocsMax = 16 << 10
 
 const docsSchema = `{"type":"object","properties":{` +
 	`"page":{"type":"string","description":"A page's path as the list names it, e.g. \"tile-deployments.md\" or \"protocol/agents.md\". With query: search this page only."},` +
@@ -151,9 +153,16 @@ func docsRead(name, body string, from int) Result {
 	}
 	var b strings.Builder
 	head := fmt.Sprintf("%s (lines %d–", name, from)
-	i := from - 1
+	i, rest := from-1, 0
+	for _, l := range lines[from-1:] {
+		rest += len(l)
+	}
+	room := DocsMax - docsFooter
+	if rest <= DocsMax-256 { // all of it fits, and needs no footer
+		room = rest
+	}
 	for ; i < len(lines); i++ {
-		if b.Len()+len(lines[i]) > DocsMax-docsFooter && i > from-1 {
+		if b.Len()+len(lines[i]) > room && i > from-1 {
 			break
 		}
 		b.WriteString(lines[i])
@@ -161,9 +170,46 @@ func docsRead(name, body string, from int) Result {
 	head += fmt.Sprintf("%d of %d)\n\n", i, len(lines))
 	text := head + b.String()
 	if i < len(lines) {
-		text += fmt.Sprintf("\n[xbin_docs: the page goes on — {\"page\": %q, \"line\": %d} reads the next part; the whole page is also at /docs/%s on xbind, where this session can reach it]", name, i+1, name)
+		text += fmt.Sprintf("\n[xbin_docs: the page goes on — {\"page\": %q, \"line\": %d} reads the next part, {\"page\": %q, \"query\": \"…\"} searches it; the whole page is also at /docs/%s on xbind, where this session can reach it%s]",
+			name, i+1, name, name, docsAhead(lines, i))
 	}
 	return Result{Text: text}
+}
+
+// docsAhead names the sections of a page after its line from (0-based),
+// each with the line to read it at: the way to the one that is wanted
+// without what is before it. Where they don't fit, the deeper ones are left
+// out first.
+func docsAhead(lines []string, from int) string {
+	type section struct {
+		line, depth int
+		name        string
+	}
+	var all []section
+	fence := false
+	for i, l := range lines {
+		if strings.HasPrefix(strings.TrimSpace(l), "```") {
+			fence = !fence
+			continue
+		}
+		if depth := len(l) - len(strings.TrimLeft(l, "#")); i >= from && !fence && depth > 0 && strings.HasPrefix(l[depth:], " ") {
+			all = append(all, section{i + 1, depth, clip(strings.TrimSpace(l[depth:]), 80)})
+		}
+	}
+	for depth := 6; depth > 0; depth-- {
+		var names []string
+		n := 0
+		for _, s := range all {
+			if s.depth <= depth {
+				names = append(names, fmt.Sprintf("%d %s", s.line, s.name))
+				n += len(names[len(names)-1]) + 2
+			}
+		}
+		if len(names) > 0 && n <= docsFooter-600 {
+			return ". Its sections from here, by line: " + strings.Join(names, "; ")
+		}
+	}
+	return ""
 }
 
 // docsHit is a page that matched a search.

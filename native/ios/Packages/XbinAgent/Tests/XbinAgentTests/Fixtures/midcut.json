@@ -1,0 +1,155 @@
+{
+ "about": "a page that starts in the middle of two sub-agents' work and of a call (a card longer than what xbind reads for one page is cut all the same), with a hole of the kept log in it",
+ "name": "midcut",
+ "events": [
+  {
+   "seq": 4101,
+   "ts": 410100,
+   "type": "thought.delta",
+   "data": {
+    "parent": "2-s1",
+    "text": "the bound "
+   }
+  },
+  {
+   "seq": 4102,
+   "ts": 410200,
+   "type": "thought.delta",
+   "data": {
+    "parent": "2-s2",
+    "text": "load() then "
+   }
+  },
+  {
+   "seq": 4103,
+   "ts": 410300,
+   "type": "thought.delta",
+   "data": {
+    "parent": "2-s1",
+    "text": "is wrong"
+   }
+  },
+  {
+   "seq": 4104,
+   "ts": 410400,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "messageId": "m1",
+    "text": "Two are "
+   }
+  },
+  {
+   "seq": 4105,
+   "ts": 410500,
+   "type": "tool.call",
+   "data": {
+    "id": "3-c1",
+    "parent": "2-s2",
+    "title": "node t.mjs",
+    "kind": "execute",
+    "status": "in_progress",
+    "rawInput": {
+     "command": "node t.mjs"
+    }
+   }
+  },
+  {
+   "seq": 4106,
+   "ts": 410600,
+   "type": "message.delta",
+   "data": {
+    "role": "agent",
+    "messageId": "m1",
+    "text": "at work."
+   }
+  },
+  {
+   "seq": 4107,
+   "ts": 410700,
+   "type": "tool.update",
+   "data": {
+    "id": "3-c1",
+    "parent": "2-s2",
+    "status": "completed",
+    "output": "ok\n",
+    "exitCode": 0
+   }
+  },
+  {
+   "seq": 4108,
+   "ts": 410800,
+   "type": "thought.delta",
+   "data": {
+    "parent": "2-s2",
+    "text": "settle()"
+   }
+  },
+  {
+   "seq": 4109,
+   "ts": 410900,
+   "type": "tool.update",
+   "data": {
+    "id": "2-s2",
+    "status": "completed",
+    "content": [
+     {
+      "type": "content",
+      "content": {
+       "type": "text",
+       "text": "six findings"
+      }
+     }
+    ]
+   }
+  },
+  {
+   "seq": 4110,
+   "ts": 411000,
+   "type": "tool.update",
+   "data": {
+    "id": "2-old",
+    "status": "completed",
+    "title": "ls",
+    "kind": "execute"
+   }
+  },
+  {
+   "seq": 4111,
+   "ts": 411100,
+   "type": "gap",
+   "data": {
+    "from": 4111,
+    "to": 4116
+   }
+  },
+  {
+   "seq": 4117,
+   "ts": 411700,
+   "type": "message.delta",
+   "data": {
+    "parent": "2-s1",
+    "role": "agent",
+    "text": "done"
+   }
+  },
+  {
+   "seq": 4118,
+   "ts": 411800,
+   "type": "tool.update",
+   "data": {
+    "id": "2-s1",
+    "status": "failed"
+   }
+  },
+  {
+   "seq": 4119,
+   "ts": 411900,
+   "type": "turn.end",
+   "data": {
+    "turn": 2,
+    "stopReason": "end_turn"
+   }
+  }
+ ]
+}

@@ -467,6 +467,17 @@ test('a grant: the owner allows it once or for an hour, others may deny; it show
   assert.equal(called(g, 'DELETE', /\/runs\/9\/grants\/threads$/).length, 1);
 });
 
+test('a stopped turn: the refusal as it came and what sub-agents had answered, a tap away', async () => {
+  const r = await run(oneSeed({ run: { title: 'cut', status: 'error' }, steps: [
+    { id: 1, seq: 1, kind: 'error', detail: JSON.stringify({ error: 'The allowance is used up.', more: '402 Payment Required' }), created: now - 5 },
+    { id: 2, seq: 2, kind: 'note', detail: JSON.stringify({ text: 'Answered before it stopped: stores', more: '### stores\n\nSix findings.' }), created: now - 5 }] }),
+  [{ snapshot: 'cut' }], { state: { hash: 'c=9' } });
+  const rows = find(r.snapshots.cut, { t: 'transcript' }).c;
+  assert.deepEqual(rows.map((x) => [x.t, x.p.title || x.p.text, x.p.open]), [['step', 'The allowance is used up.', undefined], ['toolcard', 'Details', false], ['toolcard', 'Answered before it stopped: stores', false]]);
+  assert.equal(rows[1].c[0].p.text, '402 Payment Required');
+  assert.ok(JSON.stringify(rows[2]).includes('Six findings.'));
+});
+
 test('a failed run offers Retry, inline and in the menu', async () => {
   const r = await run(oneSeed({ run: { title: 'broke', status: 'error' },
     steps: [{ id: 1, kind: 'error', detail: JSON.stringify({ error: 'model unreachable' }), created: now - 5 }] }), [

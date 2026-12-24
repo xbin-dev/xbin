@@ -60,7 +60,7 @@ export const plainLinks = (body) => String(body || '').replace(/\[\[([a-z0-9][a-
 export const kb = (n) => (n >= 10240 ? `${Math.round(n / 1024)} KB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n | 0} B`);
 
 /** tokens(n): a token count in words. */
-const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n | 0));
+const tokens = (n) => (n >= 999500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n | 0));
 
 /** statsWords(stats): the tab's footer — size, cost and reads (the article's measures): its facts, each its own element ([] none). */
 export function statsWords(s) {
