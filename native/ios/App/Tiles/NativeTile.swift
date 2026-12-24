@@ -701,7 +701,7 @@ struct NativeTileScreen: View {
     /// plate in the bar (D369), as on a phone.
     private var ownsBar: Bool { sizeClass == .regular && runtime?.lifecycle.phase == .live && runtime?.splitRoot == true }
 
-    /// The tile's own menu: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
+    /// The app's items for the tile: in the bar's ⋯, or at the end of the tile's first screen's ⋯ (XbinHostMenu).
     private var hostMenu: XbinHostMenu {
         let place = tileMenu
         let base: [XbinHostMenu.Item] = [
@@ -718,15 +718,19 @@ struct NativeTileScreen: View {
                 workspace.open(.sessions(tile: tile.path, show: .launcher), in: nav)
             },
         ]
-        // the tile's inner screens (D348): its view at that route
+        return XbinHostMenu(items: base, merged: { on in if place.merged != on { place.merged = on } })
+    }
+
+    /// The tile's inner screens (D348), its view at that route: in the app's own ⋯ only. A first screen with a ⋯ of its
+    /// own gives the ways to the tile's screens there itself: the agent template's read Automations twice.
+    private var innerScreens: [XbinHostMenu.Item] {
         let ws = workspace
         let path = tile.path
         let window = nav
-        let inner: [XbinHostMenu.Item] = tile.innerScreens.map { sc in
+        return tile.innerScreens.map { sc in
             let symbol = sc.icon.flatMap { XbinIcons.symbols[$0] } ?? "rectangle.portrait"
             return XbinHostMenu.Item(sc.title, systemImage: symbol) { ws.open(.tile(path, fragment: sc.route), in: window) }
         }
-        return XbinHostMenu(items: base + inner, merged: { on in if place.merged != on { place.merged = on } })
     }
 
     var body: some View {
@@ -764,7 +768,7 @@ struct NativeTileScreen: View {
             if !(runtime?.lifecycle.phase == .live && tileMenu.merged) {
                 ToolbarItem(placement: .primaryAction) {
                     Menu {
-                        ForEach(hostMenu.items) { item in
+                        ForEach(hostMenu.items + innerScreens) { item in
                             Button(item.title, systemImage: item.systemImage) { item.action() }
                         }
                     } label: { Image(systemName: "ellipsis.circle") }

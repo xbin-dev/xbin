@@ -98,7 +98,12 @@ final class XbinAgentHeadTests: XCTestCase {
         }
         open(e, id)
         if !e.isPad { e.tapNavBack(listShows: e.agentRow("E2E settings"), "the list, whose ⋯ has Settings") }
-        e.agentMenu("Settings")
+        // the list's ⋯ holds the app's items for the tile too, and says each thing once
+        XCTAssertNotNil(e.agentMenuOpen(with: "Settings"), "the list's ⋯")
+        XCTAssertTrue(e.app.buttons["Reload"].exists, "the app's items at its end")
+        XCTAssertEqual(e.app.buttons.matching(NSPredicate(format: "label == %@", "Automations")).count, 1, "Automations once")
+        e.shot("head-list-menu")
+        e.app.buttons["Settings"].tap()
         let bar = e.app.navigationBars["Settings"]
         e.expect(bar, 20, "Settings, a sheet")
         e.shot("head-settings")

@@ -481,9 +481,11 @@ margins and gaps; the web's editor draws the same grid. A card the person
 hasn't sized gets the size its tile proposes, else 2 × 3 when the tile draws
 its own card and 2 × 2 for the default card (its title bar and status
 line); a span wider than the screen's columns takes its width. A tile's
-inner screens are offered in its long press and its ⋯ menu, and open as a
-panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
-same. A runtime the app starts for a card boots the card entry; opening the
+inner screens are offered in its long press and in the app's ⋯ on its panel
+(not where the view's first screen has a ⋯ of its own, which takes the
+app's Reload and the rest: that one gives the ways to the tile's screens
+itself), and open as a panel at their route —
+`xbin://<workspace>/c/<tile>#<route>` does the same. A runtime the app starts for a card boots the card entry; opening the
 tile imports the full entry into that same runtime. The app keeps what each
 card and each opened route last showed and draws it at once next time,
 marked as a kept copy, while the runtime starts underneath — a still
