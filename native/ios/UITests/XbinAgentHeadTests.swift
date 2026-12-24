@@ -55,6 +55,7 @@ final class XbinAgentHeadTests: XCTestCase {
         let menu = e.agentMenuOpen(with: "Delete")
         XCTAssertNotNil(menu, "the conversation's ⋯")
         XCTAssertTrue(e.app.buttons["Rename…"].exists)
+        XCTAssertFalse(e.app.buttons["Reload"].exists, "the app's items for the tile are in the list's ⋯ alone, beside this one too")
         if !e.isPad { XCTAssertTrue(e.app.buttons["Files 4"].exists && e.app.buttons["Share"].exists, "a phone's bar holds New chat alone") }
         e.shot("head-menu")
         if e.isPad { e.closeMenu(); e.app.buttons["Files 4"].tap() } else { e.app.buttons["Files 4"].tap() }
@@ -127,8 +128,8 @@ final class XbinAgentHeadTests: XCTestCase {
         await e.eventually("saved by leaving the page", timeout: 20) { try await depth() == 5 }
         // …and so does pulling the sheet away
         type("6")
-        e.app.swipeDown() // (the keyboard)
-        e.wsDismissSheet(e.app.navigationBars.element(boundBy: e.app.navigationBars.count - 1))
+        e.app.swipeDown() // (the keyboard; on an iPad the sheet itself: a drag from the bar behind it would take the window)
+        if e.app.navigationBars["Limits"].exists { e.wsDismissSheet(e.app.navigationBars["Limits"]) }
         XCTAssertTrue(e.until(10) { !bar.exists && !e.app.navigationBars["Limits"].exists }, "the sheet goes")
         await e.eventually("saved by closing it", timeout: 20) { try await depth() == 6 }
         XCTAssertTrue(e.agentRow("E2E settings").exists, "what was behind it is there")
