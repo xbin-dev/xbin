@@ -8518,3 +8518,14 @@ here: cut from the old end, never reword.
   nothing of it is run. The page opens by one answer and waits for no model
   list. Rejected: starting everybody's agent at boot (a workspace of hundreds),
   shipping a filled Go build cache (hundreds of MiB, and a compile still).
+- **D416 A picture in a session's log is sent by reference to a client that asks.** A screenshot was part of its event,
+  so the tail page of a working day was 5.4 MB, 29 s on a phone's 1.5 Mbit/s, before a word was drawn. The event now
+  carries the picture's type, weight and size, and a route serves it, whole or as a small copy. xbind makes the copies
+  itself with Go's decoders, after the header is held to a pixel limit, two at a time (as D368's icons). A page can be
+  bounded by weight as well as by events. Clients that ask for nothing get what they always did. Rejected: small
+  previews inside the page (each would have to be decoded before the first word could go out), a second stored form of
+  the log (nothing to migrate this way), scaling in the client (the bytes are what is slow).
+- **D417 A conversation opens at its end with a small page; a picture has its box before its bytes and its bytes only
+  when opened.** The same rules in the Agent tab, the agent template and the app. The template's previews are JPEG where
+  the picture is opaque, and its backend compresses its own answers, since xbind passes a backend's on as they come
+  (D303).
