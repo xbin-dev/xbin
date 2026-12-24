@@ -9,6 +9,7 @@ import { AutoPage as Model, KINDS, kinds, CADENCES, MODES, ago, cadence, schedul
 import { choices, ofAutomation } from './model/classes.js';
 import { classFieldTpl, clsBadgeTpl } from './classes.js';
 import { facts } from './facts.js'; // facts side by side, each its own element
+import { openMenu, SEP } from './menu.js';
 
 // The page's state, kinds and schedule actions are model/auto.js (shared with
 // the native view); what is drawn here, and the "are you sure?" before a delete.
@@ -21,6 +22,17 @@ export class AutoPage extends Model {
   }
 }
 
+const DOC = '/docs/agent-automations.md';
+// New ▾: every kind that is made here (a channel comes from its adapter)
+const newItems = (p) => [
+  { label: 'Schedule', icon: 'clock', action: 'schedule', tip: 'Runs at a time, or again and again.', run: () => p.newSchedule(false) },
+  { label: 'Watcher', icon: 'eye', action: 'watcher', tip: 'Looks again and again, and speaks up only when something changed.', run: () => p.newSchedule(true) },
+  ...[...KINDS.entries()].filter(([, s]) => s.create).map(([kind, s]) => ({ label: s.create.word || s.create.label, icon: s.create.icon, action: kind, tip: s.tip, run: () => s.create.start(p) })),
+];
+// the rest of what may be done to an automation, in one ⋯ (items: menu.js's); nothing when there is none
+export const moreBtn = (items) => (items.some((x) => x && !x.sep) ? html`<button class="btn ghost btnsm icon" data-more aria-label="More" aria-haspopup="menu" aria-expanded="false"
+  @click=${(e) => openMenu(e.currentTarget, items)}><bx-icon name="ellipsis"></bx-icon></button>` : nothing);
+
 // autoPageTpl is the page (drawn into the timeline).
 export function autoPageTpl(p) {
   if (p.custom) return p.custom(p);
@@ -29,15 +41,13 @@ export function autoPageTpl(p) {
   if (p.open && it) return detailTpl(p, it);
   const groups = kinds().map(([kind, spec]) => ({ kind, spec, items: p.items.filter((i) => i.kind === kind) }));
   return html`<div class="autos-page">
-    <div class="ahd"><h3>Automations</h3><span class="muted small">agents that work without anyone typing</span>
+    <div class="ahd"><h3 data-tip="Automations. Conversations that start without anyone typing." data-tip-doc=${DOC}>Automations</h3>
       <span style="flex:1"></span>
-      <button class="btn btnsm" @click=${() => p.newSchedule(false)}>New schedule</button>
-      <button class="btn ghost btnsm" @click=${() => p.newSchedule(true)}>New watcher</button>
-      ${[...KINDS.values()].filter((s) => s.create).map((s) => html`<button class="btn ghost btnsm" @click=${() => s.create.start(p)}>${s.create.label}</button>`)}</div>
+      <button class="btn btnsm" id="auto-new" aria-haspopup="menu" aria-expanded="false" @click=${(e) => openMenu(e.currentTarget, newItems(p), { label: 'New' })}>New<bx-icon name="caret-down"></bx-icon></button></div>
     ${p.err ? html`<div class="err">${p.err}</div>` : nothing}
-    ${groups.map((g) => html`<h5>${g.spec.label}</h5>
+    ${groups.map((g) => html`<h5><span data-tip=${g.spec.tip || nothing} data-tip-doc=${g.spec.tip ? `${DOC}#${g.kind}s` : nothing}>${g.spec.label}</span></h5>
       ${g.items.length ? repeat(g.items, (i) => i.kind + i.id, (i) => (g.spec.card || cardTpl)(p, i))
-        : html`<div class="muted small empty-line">${g.spec.empty || 'none yet'}</div>`}
+        : html`<div class="muted small empty-line">${g.spec.empty || 'None yet'}</div>`}
       ${g.spec.listExtra ? g.spec.listExtra(p) : nothing}`)}
   </div>`;
 }
@@ -48,14 +58,14 @@ function cardTpl(p, it) {
   return html`<div class="acard2 ${it.enabled ? '' : 'off'}" data-auto=${it.kind + ':' + it.id} @click=${() => p.show(it.kind, it.id)}>
     <div class="ah"><span class="nm">${it.name}</span>
       ${it.unread ? html`<span class="badge unread">${it.unread} new</span>` : nothing}
-      ${failed ? html`<span class="badge error" title=${it.lastStatus}>failed</span>` : nothing}
+      ${failed ? html`<span class="badge error" data-tip=${it.lastStatus}>failed</span>` : nothing}
       ${it.enabled ? nothing : html`<span class="badge">off</span>`}
       <span style="flex:1"></span>
       ${it.access === 'oversee' ? html`<span class="muted small">${it.owner}'s</span>` : !mine && it.owner ? html`<span class="muted small">by ${it.owner}</span>` : nothing}
       ${mine ? html`<button class="btn ghost btnsm" @click=${(e) => { e.stopPropagation(); p.runNow(it); }}>Run now</button>` : nothing}
     </div>
     <div class="as muted small">${it.config ? facts([cadence(it.config.cron), (it.config.goal || '').slice(0, 140)]) : it.summary}</div>
-    <div class="as muted small">${facts([it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : '', it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only the rounds where something changed',
+    <div class="as muted small">${facts([it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : '', it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only changes',
       it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''])}</div>
   </div>`;
 }
@@ -72,7 +82,7 @@ function detailTpl(p, it) {
         <div class="t">${r.title || 'run ' + r.id}</div>
         <span class="gl">${new Date(r.activityMs).toLocaleString()}</span>
         ${r.status === 'error' ? html`<span class="gl err">!</span>` : r.status === 'running' ? html`<span class="spin"></span>` : nothing}
-      </div>`) : html`<div class="muted small empty-line">none yet</div>`}
+      </div>`) : html`<div class="muted small empty-line">None yet</div>`}
     ${p.next ? html`<button class="btn ghost btnsm" @click=${() => p.loadRuns(true)}>More</button>` : nothing}
   </div>`;
 }
@@ -81,9 +91,12 @@ function scheduleHead(it, p) {
   const can = scheduleCan(it);
   return html`${can.runNow ? html`<button class="btn ghost btnsm" @click=${() => p.runNow(it)}>Run now</button>` : nothing}
     ${can.toggle ? html`<label class="chk small"><input type="checkbox" .checked=${it.enabled} @change=${() => p.toggle(it)}> On</label>` : nothing}
-    ${can.edit ? html`<button class="btn ghost btnsm" @click=${() => p.editSchedule(it)}>Edit</button>` : nothing}
-    ${can.reset ? html`<button class="btn ghost btnsm" title="its next run starts a new conversation; the old ones stay" @click=${() => p.reset(it)}>Start afresh</button>` : nothing}
-    ${can.del ? html`<button class="btn rm btnsm" @click=${() => p.del(it)}>Delete</button>` : nothing}`;
+    ${moreBtn([
+      can.edit && { label: 'Edit', icon: 'pencil', action: 'edit', run: () => p.editSchedule(it) },
+      can.reset && { label: 'Start afresh', icon: 'refresh', action: 'reset', tip: 'Its next run starts a new conversation.', run: () => p.reset(it) },
+      SEP,
+      can.del && { label: 'Delete', icon: 'trash', action: 'delete', danger: true, run: () => p.del(it) },
+    ])}`;
 }
 
 function scheduleDetail(it, p) {
@@ -117,7 +130,7 @@ function formTpl(p) {
       </select></div>`}
     <div class="row2">
       ${classFieldTpl('Class', choices(p.classes(), f.class), (v) => { f.class = v; p.changed(); },
-        { disabled: !!f.id, title: f.id ? 'fixed when it was made' : 'the tools its runs get' })}
+        { disabled: !!f.id, tip: f.id ? 'Fixed when it was made' : '' })}
       <div class="field"><label>Who can see its runs</label><select @change=${set('visibility')}>
         <option value="private" ?selected=${f.visibility !== 'team'}>only you</option>
         <option value="team" ?selected=${f.visibility === 'team'}>everyone who can open this agent</option></select></div>
@@ -132,6 +145,6 @@ export function sideEntryTpl(p, on, open) {
   return html`<div class="autos-entry ${on ? 'on' : ''}" @click=${open}>
     <span>Automations</span>
     ${n ? html`<span class="badge unread">${n}</span>` : nothing}
-    ${p.summary.failing ? html`<span class="badge error" title="an automation's last run failed">!</span>` : nothing}
+    ${p.summary.failing ? html`<span class="badge error" role="img" aria-label="failed" data-tip="An automation's last run failed">!</span>` : nothing}
   </div>`;
 }

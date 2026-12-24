@@ -67,7 +67,8 @@ await page.click('#top .crumb');
 await page.waitForSelector('.autos-page .agoal');
 ok('the crumb returns to the automation', (await page.textContent('.autos-page')).includes('Morning digest'));
 ok('its detail says its class', (await page.textContent('.autos-page [data-cls]')) === 'Internal' && !!(await page.$('.autos-page [data-cls] bx-icon[name="lock"]')));
-await page.click('.autos-page button:has-text("Edit")');
+await page.click('.autos-page [data-more]');
+await page.click('.rowmenu [data-action="edit"]');
 await page.waitForSelector('.autos-page select[data-cls="class"]');
 ok('an edit shows its class, fixed', await page.isDisabled('.autos-page select[data-cls="class"]')
   && (await page.inputValue('.autos-page select[data-cls="class"]')) === 'internal');
@@ -75,8 +76,10 @@ await page.click('.autos-page .crumb');
 
 // a new schedule
 await page.click('.autos-page .crumb');
-await page.waitForSelector('.autos-page button:has-text("New schedule")');
-await page.click('.autos-page button:has-text("New schedule")');
+await page.click('#auto-new');
+ok('New: what is made here, each with its icon (D414)', JSON.stringify(await page.$$eval('.rowmenu [data-action]', (els) => els.map((e) => [e.dataset.action, !!e.querySelector('bx-icon[name]')])))
+  === '[["schedule",true],["watcher",true],["trigger",true]]');
+await page.click('.rowmenu [data-action="schedule"]');
 await page.fill('.autos-page input[placeholder="Morning digest"]', 'Weekly report');
 await page.selectOption('.autos-page select >> nth=0', '0 9 * * 1-5');
 await page.fill('.autos-page textarea', 'sum up the week');
@@ -84,8 +87,8 @@ const opts = await page.$$eval('.autos-page select[data-cls="class"] option', (e
 ok('the form offers the classes you may use', opts.join() === 'internal,web,coding,bridge', opts.join());
 ok('a new one starts in your default', (await page.inputValue('.autos-page select[data-cls="class"]')) === 'internal');
 await page.selectOption('.autos-page select[data-cls="class"]', 'coding');
-await page.waitForFunction(() => document.querySelector('.autos-page select[data-cls="class"]')?.parentElement.textContent.includes('coding sandbox'));
-ok('the picked class says what it is for', true);
+await page.waitForFunction(() => document.querySelector('.autos-page select[data-cls="class"]')?.parentElement.querySelector('label').dataset.tip?.includes('coding sandbox'));
+ok('the picked class says what it is for, in its tip', true);
 await page.click('.autos-page button:has-text("Create")');
 await page.waitForFunction(() => window.__calls.some((c) => c.method === 'POST' && c.url.endsWith('/schedules')));
 const body = await page.evaluate(() => JSON.parse(window.__calls.find((c) => c.method === 'POST' && c.url.endsWith('/schedules')).body));
