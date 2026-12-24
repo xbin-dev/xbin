@@ -87,7 +87,7 @@ struct AgentTrustedBar: View {
         layout {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "shield.lefthalf.filled").accessibilityHidden(true)
-                Text(verbatim: "\(title) — asking \(asking)").font(.caption.weight(.bold)).lineLimit(big ? nil : 2)
+                Text(verbatim: "\(title), asking \(asking)").font(.caption.weight(.bold)).lineLimit(big ? nil : 2)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityLabel(Text(verbatim: "\(title.lowercased()), asking \(asking)"))
                     .accessibilityIdentifier("approval-bar")
@@ -843,7 +843,7 @@ struct AgentApprovalSheet: View {
         // (the box: the text above xbin's standing lines where xbind marked them, D270 — the lines one closed element under it)
         let brief = DelegationWords.briefShown(s, all: showAllBrief)
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "What it will be told — \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+            Text(verbatim: "What it will be told, \(StartWords.Sheet.sent)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             if !s.briefBy.isEmpty { Text(verbatim: s.briefBy).font(.caption).accessibilityIdentifier("approval-brief-by") }
             AgentHiddenNote(text: s.brief)
             Text(AgentReveal.attributed(s.brief.isEmpty ? "Nothing: it starts without a first message." : brief.clipped ? brief.box + "…" : brief.box, font: XbinFont.code))
@@ -879,7 +879,7 @@ struct AgentApprovalSheet: View {
                 .accessibilityIdentifier("approval-message-agent")
         }
         VStack(alignment: .leading, spacing: 4) {
-            Text(verbatim: "\(StartWords.Sheet.messageRow) — \(StartWords.Sheet.sentOnce)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+            Text(verbatim: "\(StartWords.Sheet.messageRow), \(StartWords.Sheet.sentOnce)").font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
             AgentHiddenNote(text: m.text)
             Text(AgentReveal.attributed(text.clipped ? text.text + "…" : text.text, font: XbinFont.code))
                 .textSelection(.enabled)

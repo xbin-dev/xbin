@@ -131,7 +131,7 @@ struct AllowOnceExplainSheet: View {
 enum AgentNotifyWords {
     static let lockTip = "On a locked phone every action asks for Face ID or your passcode. On an unlocked one, whoever holds it can use them."
 
-    static let explainWhat = "With this on, a notification for a single change your agent wants to make in a tile can offer Allow once — when the whole request, its call and everything it sends, fits on the notification, so you see all of it before you allow it."
+    static let explainWhat = "With this on, a notification for a single change your agent wants to make in a tile can offer Allow once, when the whole request fits on the notification: its call and everything it sends, so you see all of it before you allow it."
 
     static let explainNever = [
         "Never for “always”, or every change to a tile",

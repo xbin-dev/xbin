@@ -291,7 +291,7 @@ final class AgentScreenModel {
             for await s in await f.followStates() {
                 guard let self else { return }
                 switch s {
-                case .failing(let why): self.streamProblem = "Can't follow the session (\(why)) — retrying"
+                case .failing(let why): self.streamProblem = "Can't follow the session (\(why)). Trying again"
                 case .live: self.streamProblem = nil
                 case .ended:
                     // gone (ended here, elsewhere, by the person's workspace agent, D321): the tab is in its ended state
@@ -388,7 +388,7 @@ final class AgentScreenModel {
         // Not attached yet (the session still loading, or it failed to):
         // say so and keep the draft — never a Send that does nothing.
         guard let feed else {
-            error = sessionID == nil ? "No session to send to yet" : "Still connecting to the session — try again in a moment"
+            error = sessionID == nil ? "No session to send to yet" : "Still connecting to the session: try again in a moment"
             Haptics.failed()
             return
         }
@@ -413,7 +413,7 @@ final class AgentScreenModel {
             if let e = error as? AgentAPIError, e.isNotFound, state?.isBusy == true, queueSupported {
                 // an xbind before D197: messages go between turns only
                 queueSupported = false
-                self.error = "This workspace takes a message once the turn ends — send it then"
+                self.error = "This workspace takes a message once the turn ends: send it then"
                 Haptics.failed()
                 return
             }
@@ -669,7 +669,7 @@ struct AgentScreen: View {
                 ProgressView()
             }
         }
-        .modifier(SessionTitle(title: model?.state?.title ?? "Agent" + (cwd.map { " — \(TileInfo.humanize($0))" } ?? "")))
+        .modifier(SessionTitle(title: model?.state?.title ?? cwd.map { TileInfo.humanize($0) } ?? "Agent"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(fullScreen ? .hidden : .visible, for: .navigationBar)
         .task {

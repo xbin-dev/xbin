@@ -165,7 +165,7 @@ struct AgentRequestDock: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(XbinColor.muted)
-                .accessibilityLabel(Text("Not now — decide later"))
+                .accessibilityLabel(Text("Not now, decide later"))
                 .accessibilityHint(Text("Nothing is declined. It stays waiting, in a line above the message box."))
                 .accessibilityIdentifier("agent-dock-later:\(id)")
                 reviewButton(card, prominent: true)

@@ -74,7 +74,7 @@ final class XbinAgentHeadTests: XCTestCase {
         // one list, and the tree again
         XCTAssertNotNil(e.agentMenuOpen(with: "Show one list"))
         e.app.buttons["Show one list"].tap()
-        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "notes/todo.md")).firstMatch, 10, "whole paths in one list")
+        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "todo.md", "notes/")).firstMatch, 10, "one list, each file with where it is")
         XCTAssertNotNil(e.agentMenuOpen(with: "Show directories"))
         e.app.buttons["Show directories"].tap()
         e.expect(notes, 10, "the tree again")
@@ -91,7 +91,7 @@ final class XbinAgentHeadTests: XCTestCase {
         let e = try E2E(self)
         let id = try await seed(e.server, "E2E settings")
         let config = try JSONSerialization.jsonObject(with: await e.server.send("GET", "/api/apps/agent/config")) as? [String: Any] ?? [:]
-        let was = config["maxDepth"] as? Int ?? 4
+        let was = config["maxDepth"] as? Int ?? 0 // (0: unset)
         addTeardownBlock { _ = try? await e.server.send("PATCH", "/api/apps/agent/config", json: ["maxDepth": was]) }
         func depth() async throws -> Int? {
             (try JSONSerialization.jsonObject(with: await e.server.send("GET", "/api/apps/agent/config")) as? [String: Any])?["maxDepth"] as? Int
@@ -113,18 +113,18 @@ final class XbinAgentHeadTests: XCTestCase {
             let old = field.value as? String ?? ""
             field.typeText(String(repeating: "\u{8}", count: old.count) + value) // (backspaces first)
         }
-        type("3")
+        type("5") // (not the default, 3: that is what an unset one says)
         e.shot("head-settings-limits")
         // back saves what was typed
         let back = try XCTUnwrap(e.navBack(), "back to the pages")
         back.tap()
-        await e.eventually("saved by leaving the page", timeout: 20) { try await depth() == 3 }
+        await e.eventually("saved by leaving the page", timeout: 20) { try await depth() == 5 }
         // …and so does pulling the sheet away
-        type("5")
+        type("6")
         e.app.swipeDown() // (the keyboard)
         e.wsDismissSheet(e.app.navigationBars.element(boundBy: e.app.navigationBars.count - 1))
         XCTAssertTrue(e.until(10) { !bar.exists && !e.app.navigationBars["Limits"].exists }, "the sheet goes")
-        await e.eventually("saved by closing it", timeout: 20) { try await depth() == 5 }
+        await e.eventually("saved by closing it", timeout: 20) { try await depth() == 6 }
         XCTAssertTrue(e.agentRow("E2E settings").exists, "what was behind it is there")
     }
 
@@ -176,8 +176,7 @@ final class XbinAgentHeadTests: XCTestCase {
                     if tip.waitForExistence(timeout: 5), tip.isHittable {
                         tip.tap()
                         shot("tip")
-                        let outside = e.app.buttons["PopoverDismissRegion"]
-                        if outside.exists { outside.tap() } else { e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).tap() }
+                        e.closeTip()
                     }
                 }
                 e.navBack()?.tap()

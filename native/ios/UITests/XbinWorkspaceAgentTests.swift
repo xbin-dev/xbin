@@ -447,7 +447,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         XCTAssertTrue(e.containing("Instructions and tools").waitForExistence(timeout: 10), "the agent's own part")
         e.shot("wsagent-16-context")
         // its tip, and the docs behind it
-        e.app.buttons["About Context"].tap()
+        e.app.buttons["About Used"].tap()
         e.expect(e.app.buttons["Learn more"], 10, "the tip")
         e.shot("wsagent-16-tip")
         e.app.buttons["Learn more"].tap()
@@ -1032,9 +1032,15 @@ extension E2E {
         tip.tap()
         expect(containing(words), 10, "what it says", file: file, line: line)
         shot(name)
-        let outside = app.buttons["PopoverDismissRegion"]
-        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap() }
+        closeTip()
         XCTAssertTrue(until(10) { !self.containing(words).exists }, "the tip goes", file: file, line: line)
+    }
+
+    /// A tap outside a tip's popover closes it, and nothing under it hears it (the top of the screen is the status bar's).
+    func closeTip() {
+        let outside = app.buttons["PopoverDismissRegion"]
+        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap() }
+        _ = until(1) { false }
     }
 
     /// A sheet without a button of its own goes with a pull down from its bar.

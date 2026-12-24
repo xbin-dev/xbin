@@ -190,9 +190,9 @@ export function contextSheet(can) {
   const x = S.ctx || {}, g = c.gauge;
   const summarise = async () => { if (await st.summarise()) close(); };
   return html`<sheet open title="Context" detents=${['medium', 'large']} @dismiss=${close}><screen title="Context" style="list">
-    <section title="Context" tip=${tip('context')}>
-      ${has('meter') ? html`<meter kind="bar" label=${g.of ? 'Used' : 'In use'} detail=${c.tip} value=${g.of ? g.used : 0} max=${g.of || 1} tone=${METER[toneOf(g)] || nothing}
-        marks=${g.of && g.marks.length ? g.marks : nothing}/>` : html`<row title="In use" detail=${c.tip}/>`}
+    <section title=${g.of ? 'Used' : 'In use'} tip=${tip('context')}>
+      ${has('meter') ? html`<meter kind="bar" label="Context" detail=${c.tip} value=${g.of ? g.used : 0} max=${g.of || 1} tone=${METER[toneOf(g)] || nothing}
+        marks=${g.of && g.marks.length ? g.marks : nothing}/>` : html`<row title="Context" detail=${c.tip}/>`}
       ${c.rows.map((r) => html`<row title=${r.name} detail=${r.value} icon=${r.state ? 'warning' : nothing} tone=${r.state ? 'warn' : nothing} subtitle=${r.state ? r.tip : nothing}/>`)}
     </section>
     ${x.err ? html`<notice tone="danger" text=${x.err}/>` : nothing}
