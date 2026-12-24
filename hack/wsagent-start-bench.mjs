@@ -10,7 +10,7 @@
 // person's own computer does.
 //
 //   PLAYWRIGHT_DIR=… node hack/wsagent-start-bench.mjs --port 28000 \
-//       [--rel DIR] [--dir DIR] [--disk DIR] [--cpus 0-7] [--go DIR] [--load] [--rtt MS] [--models MS] \
+//       [--rel DIR] [--dir DIR] [--disk DIR] [--cpus 0-7] [--go DIR] [--load] [--rtt MS] [--models MS] [--everyone] \
 //       [--only new,settled,…] [--json FILE] [-v]
 //
 //   --rel   a release's files built before (one with bin/xbind): nothing is
@@ -22,6 +22,8 @@
 //           every byte half of it each way, and a new connection one more)
 //   --models how many ms the provider takes to say which models it has
 //           (default 1000: a hosted one's list is long and far away)
+//   --everyone  the agent is given to everyone, not to the person by name:
+//           nothing of theirs is made before their first click
 //   --go    a Go toolchain's bin directory for xbind's PATH (default: this
 //           machine's): an install's own compiles use it
 //   -v      every request the page made, and xbind's log beside it
@@ -160,7 +162,8 @@ async function setUp() {
   await api('PUT', '/api/xbin/llm/upstreams/cloud', { baseURL: `http://${UPSTREAM}/v1`, models: ['fake-chat'] });
   await api('PUT', '/api/xbin/llm/config', { defaults: { model: 'cloud/fake-chat', roles: { agent: 'cloud/fake-chat' } } });
   await api('PUT', '/api/xbin/delegate/workspace', { enabled: true });
-  await api('PUT', '/api/xbin/access', { tile: 'xbin/wsagent', kind: 'user', id: 'ada', level: 'read' });
+  if (has('everyone')) await api('PUT', '/api/xbin/delegate/workspace', { who: 'everyone' });
+  else await api('PUT', '/api/xbin/access', { tile: 'xbin/wsagent', kind: 'user', id: 'ada', level: 'read' });
   return { gw };
 }
 

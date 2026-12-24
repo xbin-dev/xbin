@@ -1255,6 +1255,16 @@ and 15.1 MB); a warm build takes about ten seconds.
   build`, half a minute of a cold one. A Go security fix reaches an
   unchanged builtin with the next release, not with the host's next Go;
   `make vulncheck` judges their code on every release.
+- **How long the workspace agent takes** from the click to a message sent is
+  `node hack/wsagent-start-bench.mjs --port P` (D415; half a minute a run,
+  its head has the options): a release-shaped xbind held to 8 CPUs, cold
+  caches, five opens from a new workspace to an idle-stopped one. Goals:
+  300 ms on a workspace that runs, 1 s on one whose xbind started a moment
+  ago. `--disk DIR` puts the workspace on a file system whose fsyncs take as
+  long as a customer's (on RAM they are free, and a start that commits 260
+  times looks like one that commits twice), `--rtt 40` the browser at a
+  person's distance, `--load` keeps the CPUs busy. The harness's
+  `agentAhead` pass pins what makes it so, without a clock.
 - `make vulncheck` scans a sealed backend as the builtin template or tile
   its source is. A row whose source is neither needs a target of its own in
   `hack/vulncheck`.
