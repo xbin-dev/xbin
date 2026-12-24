@@ -65,15 +65,14 @@ const menu = async (page, id = 1) => {
   await page.click('.mback');
   return items;
 };
-// mcpTab opens ⚙ → MCP and answers its text once the static list had its moment.
+// mcpTab opens Settings → MCP and answers its text once the static list had its moment.
 const mcpTab = async (page, wantStatic) => {
   await page.click('#gear');
-  await page.waitForSelector('#cf-save');
-  await page.click('#tabs .tab[data-tab="mcp"]');
-  await page.waitForSelector('#sbd .sec h4');
-  if (wantStatic) await page.waitForSelector('#mcp-static:not([hidden]) table');
+  await page.click('#setdlg nav [data-page="mcp"]');
+  await page.waitForSelector('#mcpd-list');
+  if (wantStatic) await page.waitForSelector('#mcp-static:not([hidden]) .srow');
   else await page.waitForTimeout(200);
-  return page.$eval('#sbd', (e) => e.textContent);
+  return page.$eval('#setdlg main', (e) => e.textContent);
 };
 const hide = (page, hidden) => page.evaluate((h) => {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
@@ -95,7 +94,7 @@ const hide = (page, hidden) => page.evaluate((h) => {
   ok('unpartitioned: a hidden page keeps its stream', (await page.evaluate(() => window.__streams())) > 0);
   await hide(page, false);
   const mcp = await mcpTab(page, false);
-  ok('unpartitioned: the MCP tab lists the bound servers only, as ever', !(await page.$('#mcp-static')) && !/works in shared/.test(mcp), mcp);
+  ok('unpartitioned: the MCP tab lists the bound servers only, as ever', !(await page.$('#mcp-static')) && !/shared conversations only/.test(mcp), mcp);
   ok('unpartitioned: no page errors', !errors.length, errors.join(' | '));
   await ctx.close();
 }
@@ -125,13 +124,13 @@ const hide = (page, hidden) => page.evaluate((h) => {
   await page.evaluate((id) => window.__push({ type: 'run', run: id, root: id, data: { id, title: 'my renamed notes', status: 'idle', parentId: 0, rootId: id, origin: 'chat', mine: true, access: 'owner' } }), MINE);
   await page.waitForFunction(() => document.getElementById('runs').textContent.includes('my renamed notes'));
   ok('partition: the reconnected stream delivers', true);
-  const rows = async () => { await mcpTab(page, true); return page.$$eval('#mcp-static tr', (trs) => trs.slice(1).map((tr) => tr.textContent.replace(/\s+/g, ' ').trim())); };
+  const rows = async () => { await mcpTab(page, true); return page.$$eval('#mcp-static .srow', (trs) => trs.map((tr) => tr.textContent.replace(/\s+/g, ' ').trim())); };
   const list = await rows();
   ok('partition: the MCP tab lists the static servers', list.length === 2, list.join(' / '));
-  ok('partition: one with headers works in shared (global) conversations only — bind it as a tile or a personal bind',
-    /^gh.*works in shared \(global\) conversations only — to use it in your own conversations, bind it as a tile or a personal bind/.test(list[0] || ''), list[0]);
-  ok('partition: one without headers works everywhere', /^docs.*every conversation/.test(list[1] || '') && !/shared/.test(list[1] || ''), list[1]);
-  ok('partition: never the header itself', !(await page.$eval('#sbd', (e) => e.textContent)).includes('secret-token'));
+  ok('partition: one with headers works in shared conversations only, and its tip says what to do about it',
+    /^gh.*shared conversations only$/.test(list[0] || '') && /Bind it as a tile/.test(await page.getAttribute('#mcp-static [data-global-only]', 'data-tip')), list[0]);
+  ok('partition: one without headers works everywhere', /^docs/.test(list[1] || '') && !/shared/.test(list[1] || ''), list[1]);
+  ok('partition: never the header itself', !(await page.$eval('#setdlg', (e) => e.textContent)).includes('secret-token'));
   ok('partition: no page errors', !errors.length, errors.join(' | '));
   await ctx.close();
 }

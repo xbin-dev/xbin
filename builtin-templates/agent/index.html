@@ -6,8 +6,8 @@
   model's own one-line summary, subagents nested inline with their own
   thinking and tools — the controls to steer it (a message while it works is
   queued for its next step; Stop; approve; compact; learn), a render pane for
-  the HTML files the agent shows, the workflow tree, and a tabbed settings area
-  (config / features / memory / files / skills / MCP), the Automations page. Pure
+  the HTML files the agent shows, the workflow tree, the Automations page, and
+  the agent's settings in a dialog over it all (settings.js). Pure
   frontend talking to this component's own backend via xbin.fetch over one
   live stream (no polling). No build step: plain ES modules and lit's render().
   It follows the person's light or dark theme on theme.css's tokens (D184).
@@ -147,18 +147,6 @@
     .clsmenu .ds { display: block; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
     .clsmenu .ds.warn { display: flex; gap: 4px; align-items: center; color: var(--bx-warn); }
     .clsmenu .ck { display: inline-flex; color: var(--bx-accent); width: 16px; flex: none; }
-    .clsrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--bx-border); }
-    .clsrow .lb { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
-    .clsrow .ds { flex-basis: 100%; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-    .clslist { margin: 8px 0 12px; }
-    .clsdef { max-width: 360px; margin-top: 12px; }
-    .clsnames { display: flex; flex-wrap: wrap; gap: 0 16px; margin-top: 4px; }
-    .clsform .field, .clsdef { margin-bottom: 12px; }
-    .clsform .field .chk { display: flex; text-transform: none; letter-spacing: normal; font: var(--bx-font); color: var(--bx-text); margin: 0; }
-    .clsform .field .chk input { width: 15px; }
-    .clsmixed { display: flex; gap: 8px; align-items: baseline; margin: 8px 0; padding: 8px 12px; border-radius: var(--bx-radius);
-                background: var(--bx-warn-bg); border: 1px solid var(--bx-warn); }
-    .clsmixed > bx-icon { color: var(--bx-warn); align-self: center; }
     /* coding sandboxes (sandboxes.js, model/sandboxes.js): the composer's #ssel, the top bar's sandbox badge and its popover, the dialog */
     .sbxwrap { position: relative; display: inline-flex; }
     .badge.sbxbadge { cursor: pointer; text-transform: none; letter-spacing: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
@@ -650,8 +638,9 @@
     <div class="side">
       <div class="hd"><b class="brand" id="home" title="Home — what needs you"><bx-icon name="home"></bx-icon>Home</b>
         <button class="btn ghost btnsm icon" id="gear" title="Settings" aria-label="Settings" hidden><bx-icon name="settings"></bx-icon></button>
-        <!-- The brake lives here, not in .main: .settings overlays .main but
-             never .side, so it stays one click away from every view state. -->
+        <!-- The brake lives here, not in .main: what overlays .main never overlays
+             .side, so it stays one click away from every view state; the
+             settings, a dialog over everything, have it in their own head. -->
         <button class="btn rm btnsm" id="halt" title="Stop every running agent now" aria-label="Stop every running agent now" hidden></button>
       </div>
       <div class="sq"><div class="newrow"><button class="btn ghost btnsm" id="new" title="New chat">New chat</button>
@@ -743,19 +732,13 @@
         </span>
       </div>
 
-      <!-- Tabbed settings, overlaying the run view. -->
+      <!-- A conversation's Memory and Files, overlaying the run view. -->
       <div class="settings" id="settings" hidden>
         <div class="tabs" id="tabs">
-          <button class="tab on" data-tab="config">Config</button>
-          <button class="tab" data-tab="features">Features</button>
-          <button class="tab" data-tab="classes">Classes</button>
-          <button class="tab" data-tab="harnesses">Coding agents</button>
           <button class="tab" data-tab="memory">Memory</button>
           <button class="tab" data-tab="files">Files</button>
-          <button class="tab" data-tab="skills">Skills</button>
-          <button class="tab" data-tab="mcp">MCP</button>
           <span style="flex:1"></span>
-          <button class="tab" id="settings-close" title="Close settings" aria-label="Close settings"><bx-icon name="xmark"></bx-icon></button>
+          <button class="tab" id="settings-close" aria-label="Close" title="Close"><bx-icon name="xmark"></bx-icon></button>
         </div>
         <div class="settings-bd" id="sbd"></div>
       </div>
@@ -775,6 +758,9 @@
       <div class="dlg-ft"><button class="btn ghost" value="cancel">Cancel</button><button class="btn" id="n-create" value="ok">Start</button></div>
     </form>
   </dialog>
+
+  <!-- the agent's settings (settings.js), modal: the page stays drawn behind it -->
+  <dialog id="setdlg" class="setdlg" aria-label="Settings"></dialog>
 
   <!-- the Sandboxes dialog and the terminal pane (sandboxes.js draws them) -->
   <dialog id="sbxdlg" class="sbxdlg"></dialog>

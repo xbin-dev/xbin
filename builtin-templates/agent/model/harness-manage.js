@@ -27,8 +27,8 @@ export function catalogRows(cat, list, state, now = Date.now()) {
     id: h.id, name: nameOf(h), mono: monogram(h.id), available: !!h.available, why: h.available ? '' : whyNot(h),
     images: (h.images || []).map((i) => ({
       advertised: i.advertised !== false,
-      label: `${i.manager || i.provider}: ${i.image}${i.advertised === false ? ' (its manager doesn\'t say — a check decides)' : ''} — ${
-        (i.egress || []).length ? i.egress.map((e) => EGRESS[e] || e).join(', ') : 'no network (egress none only)'}`,
+      label: `${i.manager || i.provider}: ${i.image} (${[i.advertised === false ? 'not said by its manager, check one' : '',
+        ...((i.egress || []).length ? i.egress.map((e) => EGRESS[e] || e) : ['no network'])].filter(Boolean).join(', ')})`,
     })),
     sandboxes: Object.entries(h.sandboxes || {}).map(([ref, seen]) => {
       const s = boxes.find((x) => x.ref === ref);
@@ -37,7 +37,7 @@ export function catalogRows(cat, list, state, now = Date.now()) {
       return { ref, name, label: [...words, seen.at ? ago(seen.at, now) : ''].filter(Boolean).join(', '),
         tone: seen.installed === false ? 'bad' : seen.signedIn === true ? 'ok' : seen.signedIn === false ? 'warn' : '' };
     }),
-    classes: (h.classes || []).map((id) => { const c = classes.find(state, id); return c ? classes.label(c) : id; }),
+    classes: (h.classes || []).map((id) => { const c = classes.find(state, id); return c ? c.name || c.id : id; }),
     modes: {
       default: modeName(h, h.defaultMode), approve: modeName(h, h.approveMode), plan: modeName(h, h.planMode),
       auto: h.autoMode ? modeName(h, h.autoMode) : '',

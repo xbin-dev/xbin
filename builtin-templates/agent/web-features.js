@@ -129,7 +129,7 @@ export const IMPLEMENTS = {
   'tools.media': 'page-media.js — makeMedia (the kit\'s openMedia)',
   'tools.files.download': 'settings-files.js — tabFiles: each row\'s download button (data-fdl)',
   'tools.files.select': 'settings-files.js — wireBulk: the pick column, select all, Download (zip), Delete; gone() closes the preview',
-  'tools.skills': 'settings-skills.js — tabSkills',
+  'tools.skills': 'settings-skills.js — pageSkills: .srow[data-skill], .skform',
   'tools.tree': 'workflow.js — the run tree (agent.js: the runs chip opens it)',
   'tools.board': 'harness-board.js — #hboard, a dock in .wrap (.dockon): .hbrow[data-row] each harness-child.js cardTpl (its park, Stop, Cancel, Message), .hbfilter (the needs-you filter), [data-act=close] (app.board.rows, model/harness-board.js)',
   'tools.tree.cost': 'workflow.js — nodeRow, paintWorkflowHeader',
@@ -192,13 +192,13 @@ export const IMPLEMENTS = {
   'auto.trigger.manage': 'auto-triggers.js — head',
 
   // Managers
-  'manage.settings': 'settings.js — makeSettings: #gear (managers)',
-  'manage.config': 'settings-config.js — tabConfig',
-  'manage.features': 'settings-config.js — tabFeatures',
-  'manage.mcp': 'settings-mcp.js — tabMcp',
-  'manage.classes': 'classes.js — tabClasses (model/classes.js savePlan, removePlan, defaultPlan → app.saveClasses; the coding agents: harnessNames)',
-  'manage.harnesses': 'harness-catalog.js — tabHarnesses, the Coding agents tab (model/harness-manage.js catalogRows)',
-  'manage.halt': 'agent.js — #halt (model/rules.js halt)',
+  'manage.settings': 'settings.js — makeSettings: #gear opens #setdlg, a dialog over the page (model/settings.js PAGES, pagesFor)',
+  'manage.config': 'settings-config.js — pageModels, pageInstructions, pageLimits (model/settings.js CONFIG, model/config-store.js)',
+  'manage.features': 'settings-config.js — pageFeatures (model/settings.js featureGroups)',
+  'manage.mcp': 'settings-mcp.js — pageMcp',
+  'manage.classes': 'settings-classes.js — pageClasses (model/classes.js savePlan, removePlan, defaultPlan → app.saveClasses; the coding agents: harnessNames)',
+  'manage.harnesses': 'harness-catalog.js — pageHarnesses, Settings → Coding agents (model/harness-manage.js catalogRows)',
+  'manage.halt': 'agent.js — #halt; settings.js — #set-halt, in the dialog\'s head (model/rules.js halt)',
 
   // States
   'state.halted': 'agent.js — syncHalt',
@@ -211,7 +211,7 @@ export const IMPLEMENTS = {
   'state.partition.global': 'partition-ui.js — the notice above the main pane',
   'state.partition.sandboxes': 'partition-ui.js — the notice above the main pane',
   'state.partition.hidden': 'model/stream.js — Live.visibility',
-  'state.partition.mcp': 'partition-ui.js — mountStaticMcp in settings-mcp.js tabMcp',
+  'state.partition.mcp': 'partition-ui.js — mountStaticMcp in settings-mcp.js pageMcp',
   'state.partition.hosted': 'hosted-ui.js — hostedChipTpl (agent.js top bar), hostedRowChip (sidebar.js), hostedPaint (agent.js paint) — model/hosted.js',
   'state.partition.host': 'hosted-ui.js — hostTpl in share.js',
   'state.partition.copyIn': 'hosted-ui.js — hostTpl in share.js (Add a copy of my files…)',
@@ -246,7 +246,7 @@ export const IMPLEMENTS = {
   'harness.login.guided': 'signin.js — #hl-guided: #hl-gstart, #hl-gopen (a link), #hl-gcopy, #hl-gcode with Finish, #hl-gstatus; the terminal method "Use a terminal instead" (model/harness-signins.js guidedWords)',
   'harness.login.remember': 'signin.js — #hl-remember and #hl-rname, or #hl-noremember saying why (model/harness-signins.js rememberOf)',
   'harness.login.task': 'signin.js — taskTpl on a project\'s task: #hl-all "Sign in once for every big task" (Remember, made the default) or #hl-all-key (a key saved as the default), then #hl-once "Sign in for this task only", or #hl-task-why (model/harness-signins.js taskSigninOf)',
-  'harness.signins': 'harness-catalog.js — #hsignins in the Settings → Coding agents tab: .hsrow rows (Default, Make default, Rename, Forget), a paste form per coding agent (model/harness-signins.js signinGroups)',
+  'harness.signins': 'harness-catalog.js — #hsignins in Settings → Coding agents: .hsrow rows (default, Make default, Rename, Forget), .hsadd takes a key or token for any of them (model/harness-signins.js signinGroups)',
   'harness.account': 'harness-controls.js — #hctl ends with the account (#hctl-acct); its popover\'s Account section switches it: the one in use marked (.hacct-use), what can\'t be switched to disabled with why (#hctl-savedwhy, #hctl-acctbusy — D361), the usage line its source\'s (model/harness-signins.js accountOf, sourceOf, app.harness.pickSignin)',
   // Projects — the page, the board, new projects and tasks, settings, a task's chips
   'proj.entry': 'projects.js — listTopTpl through ext.listTop (sidebar.js, atop Mine): #projsec, #projfold (folds: model/projects.js setFolded, prefs/projects-folded), .projrow[data-pid] with its badge, #projentry All projects (model/projects.js pinned, pinWords)',

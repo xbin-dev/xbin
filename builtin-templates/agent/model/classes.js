@@ -8,23 +8,23 @@
 
 // The toolsets a class may hold, in the editor's order.
 export const TOOLSETS = [
-  { id: 'files', label: 'Files', hint: 'session files and render_html' },
-  { id: 'repl', label: 'JavaScript', hint: 'the JavaScript sandbox (js_eval, js_run)' },
-  { id: 'web', label: 'Web', hint: 'web_search, web_fetch — reaches outside the workspace' },
-  { id: 'internal', label: 'Internal systems', hint: 'xbin_call and the MCP servers — the workspace\'s data' },
-  { id: 'sandbox', label: 'Coding sandbox', hint: 'bash, files and search in a sandbox' },
-  { id: 'harness', label: 'Coding agents', hint: 'Claude Code, Codex, Gemini CLI, opencode in a coding sandbox — needs Coding sandbox and an egress other than none' },
-  { id: 'subagents', label: 'Subagents', hint: 'the subagent_* tools' },
-  { id: 'schedule', label: 'Schedules', hint: 'schedule, unschedule' },
-  { id: 'threads', label: 'Threads', hint: 'read its automations and threads' },
-  { id: 'skills', label: 'Skills', hint: 'the skill library' },
+  { id: 'files', label: 'Files', hint: 'The conversation’s files and HTML reports.' },
+  { id: 'repl', label: 'JavaScript', hint: 'Runs JavaScript in a sandbox without a network.' },
+  { id: 'web', label: 'Web', hint: 'Searches and reads the web: it reaches outside the workspace.' },
+  { id: 'internal', label: 'Internal systems', hint: 'Other tiles and the MCP servers: the workspace’s data.' },
+  { id: 'sandbox', label: 'Coding sandbox', hint: 'A shell, files and search in a sandbox.' },
+  { id: 'harness', label: 'Coding agents', hint: 'Claude Code, Codex, Gemini CLI and opencode. They need Coding sandbox, with a network.' },
+  { id: 'subagents', label: 'Subagents', hint: 'Agents of its own for parts of the work.' },
+  { id: 'schedule', label: 'Schedules', hint: 'Makes automations that run later or again.' },
+  { id: 'threads', label: 'Threads', hint: 'Reads its automations and other conversations.' },
+  { id: 'skills', label: 'Skills', hint: 'Uses the skill library.' },
 ];
 
 // What a bound sandbox may reach (docs/sandbox-manager.md).
 export const EGRESS = [
-  { id: 'none', label: 'none', hint: 'no network at all' },
-  { id: 'internet', label: 'internet', hint: 'the public internet only' },
-  { id: 'open', label: 'open', hint: 'whatever the manager\'s network gives' },
+  { id: 'none', label: 'None', hint: 'No network at all.' },
+  { id: 'internet', label: 'Internet', hint: 'The public internet only.' },
+  { id: 'open', label: 'Open', hint: 'Whatever the sandbox manager’s network reaches.' },
 ];
 
 export const MIXED = 'can move internal data out';
@@ -216,6 +216,7 @@ export function harnessNames(text, catalog) {
 // HARNESS_NEEDS: what the backend says of a class with the harness toolset
 // but no sandbox, or no egress but none (_backend/classes.go normalize);
 // harnessWhy says it of a form before it is saved ('' = it holds).
+export const HARNESS_WHY = 'Coding agents need Coding sandbox, with a network.'; // the same, in the editor's words
 export const HARNESS_NEEDS = 'the harness toolset needs sandbox and an egress other than none — a coding agent must reach its provider';
 export function harnessWhy(f) {
   if (!f.toolsets.includes('harness')) return '';

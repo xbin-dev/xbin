@@ -1381,9 +1381,9 @@ sends `class` and, beside it, its lane as `toolset`. Managers edit the
 classes under Settings → **Classes**: name, icon, description, toolsets, the MCP
 servers and sandbox managers (all, or a list), a sandbox's egress, model,
 system addendum and who may use them, and the default for new chats. A save
-sends the saved classes back with the one edited (a built-in nobody edited
-stays at its default); **Delete** on a built-in is **Reset to default**;
-saving a mixed class asks first, then sends `confirmMixed`. The native view
+reads the classes again and sends the saved ones back with the one edited (a
+built-in nobody edited stays at its default); **Delete** on a built-in is
+**Reset**; saving a mixed class asks first, then sends `confirmMixed`. The native view
 has the same: a Class picker in the home toolbar, the class in the
 conversation's subtitle, Settings → Classes.
 
@@ -1433,7 +1433,7 @@ the whole config, so two changes made from the same reading undo each other.
   "idleCompactAfter": "",      // compact a conversation idle this long before it goes on: "6h",
                                //   "90m", "2d" (a minute to a year), "off"; "" = off (a workspace
                                //   agent: its person's choice, six hours unless set). Read live; a
-                               //   bad value is 400. The ⚙ Config tab's "Summarise after it has
+                               //   bad value is 400. Settings → Limits' "Summarise after it has
                                //   rested". See **The task and compaction**
   "maxIters": 12,              // legacy: sizes the default maxTurnSteps (8×)
   "maxTurnSteps": 96,          // model calls in one turn before it stops as incomplete
@@ -1456,7 +1456,7 @@ the whole config, so two changes made from the same reading undo each other.
   // spawns per turn, concurrent MODEL CALLS process-wide, a person's own
   // concurrent model calls in a partitioned agent (never above
   // maxActiveRuns), and how long a foreground subagent is waited for before
-  // it moves to the background. The ⚙ Config tab edits them
+  // it moves to the background. Settings → Limits edits them
   "maxDepth": 3, "maxSpawn": 32, "maxSpawnPerTurn": 8, "maxActiveRuns": 8,
   "maxActiveRunsPerUser": 6, "subagentTimeout": 900,
   // a workflow (§Workflows; 0 = default): the agents one may start (at most
@@ -1539,7 +1539,7 @@ ladder — `none · minimal · low · medium · high · xhigh · max` — or
 conversation's `effort` (the composer's chip beside the model, `PATCH
 /runs/{id} {effort}`, `POST /ask {effort}`; read every turn, applied from the
 next one), else its class's `effort` (**Agent classes**), else the tile's
-`reasoningEffort` (the ⚙ Config tab's select), copied into each run at its
+`reasoningEffort` (Settings → Models → Effort), copied into each run at its
 start. Subagents inherit their parent's. A person's last choice is not
 carried into new chats. The level is sent only to a model that reasons: what
 the model's `effort` on `GET /models` says — a model whose record says it
@@ -1557,8 +1557,8 @@ workspace agent's conversations send none (no control of their own yet).
 The chip offers only the model's levels — Off first where it can be turned
 off, Off | On for a model that is only on or off, "Default (High)" naming
 the model's own — and is hidden for a model with no record or no
-reasoning; the app shows the same as an Effort picker beside Model. The ⚙
-Config tab keeps a `reasoningEffort` that is no ladder word as "Custom (…)"
+reasoning; the app shows the same as an Effort picker beside Model. The
+settings keep a `reasoningEffort` that is no ladder word as "Custom (…)"
 and saves it as it was.
 
 **Wires and thinking.** Two model APIs, both through the bound provider: Chat Completions
@@ -2542,7 +2542,7 @@ wakes only those.
 Besides the servers bound to the `mcp` slot and the config's static ones,
 people connect **streamable-HTTP MCP servers by URL** in Settings → MCP
 ("Connected by URL", web and native — also for someone who isn't a manager:
-their ⚙ panel has the MCP tab alone, and the native home an **MCP servers**
+their settings have the MCP page alone, and the native home an **MCP servers**
 button). Each is either a person's own (**personal**: offered only in
 conversations that person owns; its tools are `mcp:my-<name>:<tool>`) or —
 added by a manager — **global** (everyone's conversations; `mcp:<name>:<tool>`).
@@ -4227,6 +4227,18 @@ images that have it, the sandboxes it was found or signed in on, the classes
 that allow it, its modes and sign-in command — and checks a running sandbox
 now (`?probe=`).
 
+**The settings (the UI)** (D413; `/docs/agent-settings.md` says what each
+does). The gear opens a dialog over the page (`settings.js`, `#setdlg`): the
+conversation goes on behind it, and the brake is in its head too. All of it
+is the whole agent's: Models, Instructions, Limits, Features, Classes, Coding
+agents, Skills, MCP. The pages and every field of the config — its place,
+label, tip, default and range — are `model/settings.js`'s (`PAGES`,
+`CONFIG`); add a setting there and both views have its words.
+`model/config-store.js` saves a change as it is made: one `PATCH /config` of
+that field, the calls one after another, a mark at the field, a refusal
+beside it, and Undo for the system prompt. A class and a skill are written in
+a form, kept as typed until it is saved or cancelled.
+
 **Guided and saved sign-ins in the UI** (D179; `model/harness-signins.js`,
 both views). On a sign-in card whose coding agent has a guided sign-in,
 **Sign in to ‹name›** comes first: once the CLI prints its link the card
@@ -5835,8 +5847,8 @@ stdin closes or after 60 s with no request.
 The tile's state and behaviour live in **`model/`** — plain ES modules with no
 lit and no DOM — and each way of showing the tile is a thin view over it. The
 web view is the files you know (`agent.js`, `chat-cards.js`, `sidebar.js`,
-`home.js`, `share.js`, `classes.js`, `sandboxes.js`, `automations.js`,
-`auto-*.js`, `index.html`); the
+`home.js`, `share.js`, `classes.js`, `settings*.js`, `sandboxes.js`,
+`automations.js`, `auto-*.js`, `index.html`); the
 **native view** is `native.js` and `native/` — what the xbin app draws with
 platform controls (`/vendor/xb-native.js`, docs/frontend-kit.md). Both draw
 the same model.
@@ -5916,6 +5928,7 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `auto.js`, `auto-channels.js`, `auto-triggers.js` | the Automations page's state, its kinds (`registerKind`), and each kind's actions |
 | `home.js` | `HOME` — the home view's words — and what "Needs you" says |
 | `features.js` | `FEATURES`: every feature of the UI by key, and the intended differences between views |
+| `settings.js`, `config-store.js` | the agent's settings: the pages and who may use which (`PAGES`, `pagesFor`), every field of the config with its words, default and range (`CONFIG`, `featureGroups`, `valueOf`, `checkField`, `patchOf`); each change saved as it is made (`ConfigStore`) |
 | `classes.js` | agent classes (D116): the composer's picker and your pick, the conversation's badge, the managers' editor (a class as a form, its checks, what a save sends), an automation's class (its forms' choices, what its card says, a channel's two classes) |
 | `harness.js`, `harness-heads.js`, `harness-store.js` | coding agents (Claude Code, Codex, Gemini CLI, opencode in a coding sandbox — §Coding agents): a harness run's summary (`run.harness`) in words — its state, park, activity, counts, usage, plan, mode — and the catalog (`GET /harnesses`: why one isn't available, the class a conversation starts in, whether a sandbox fits); a harness call (`acp:<kind>`) as tool-heads.js says a built-in one — `harness-heads.js` is the adapter from its row (the name, the arguments with `summary`, the tool row's `acp`) to xbind's chat kit's tool record (`acpRecord`), and the headline (`acpHeadline`: the agent's label, else its command read deterministically, else its title's first line, else a reading by kind), the command under it, the outcome and state chips, the output's tail and the diffs are the kit's (`/vendor/chat/tools.js`); `app.harness` — the catalog, "Who answers" (`prefs/agent`), the sandbox last used per harness (`prefs/harness-sandbox`), Auto / Always approve per harness (`/prefs/harness-mode`), what a new ask carries, and a harness run's calls (mode, options, a permission's option, a question's answer, sign-in, the adapter's log, a message that interrupts) |
 | `harness-manage.js` | the Coding agents catalog as the managers' view says it (`catalogRows`, `modesWords`, `probeTargets`); the class editor's toolset and checklist are `classes.js`'s (`harnessNames`, `harnessWhy`) |

@@ -1,6 +1,6 @@
 // mcp-direct.mjs — Settings → MCP's "Connected by URL" (mcp-direct.js,
 // model/mcp-direct.js; API.md "Direct MCP servers") in a person's partition:
-// someone who isn't a manager gets the ⚙ panel opened on MCP (no managers' tab), sees
+// someone who isn't a manager gets the settings opened on MCP (no managers' page), sees
 // the global servers (read from the shared space) and their own, adds one of
 // their own (at their own home), is handed the server's sign-in page as a
 // real link with this tile's mcp-callback.html as the return address, sees
@@ -57,12 +57,10 @@ const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.fil
 {
   const { page, errors, ctx } = await open({ kind: 'user', user: 'alice', level: 'read', manager: false, epochMs: 0 });
   await page.waitForSelector('#gear:not([hidden])', { timeout: 5000 });
-  ok('⚙ is offered to someone who isn\'t a manager', true);
+  ok('Settings are offered to someone who isn\'t a manager', true);
   await page.click('#gear');
   await page.waitForSelector('#mcpd #mcpd-list');
-  const tabs = await page.$$eval('#tabs .tab[data-tab]', (bs) => bs.filter((b) => !b.hidden).map((b) => b.dataset.tab));
-  ok('…opened on MCP, with a conversation\'s Memory and Files beside it, and none of the managers\' tabs', tabs.join() === 'memory,files,mcp'
-    && (await page.$eval('#tabs .tab.on', (b) => b.dataset.tab)) === 'mcp', tabs.join());
+  ok('…opened on MCP, none of the managers\' pages beside it', !(await page.$('#setdlg nav')) && (await page.$eval('#setdlg .spage', (b) => b.dataset.page)) === 'mcp');
   ok('no call for the managers\' config', (await calls(page, 'GET', '/config$')).length === 0);
   const g = page.locator('.mcpd-row[data-id="mcpg1"]');
   ok('the global servers, read from the shared space', await g.isVisible() && (await g.textContent()).includes('everyone')
@@ -88,7 +86,7 @@ const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.fil
   await page.waitForFunction(() => document.querySelector('.mcpd-row[data-id="mcp2"]')?.dataset.state === 'ready', null, { timeout: 5000 });
   const row = page.locator('.mcpd-row[data-id="mcp2"]');
   ok('signed in: its tools, no link, Sign out offered', JSON.stringify(await row.locator('[data-role="state"] .fact').allTextContents()) === JSON.stringify(['signed in', '2 tools'])
-    && (await row.textContent()).includes('search_flights')
+    && (await row.locator('[data-role="state"]').getAttribute('data-tip')) === 'search_flights, book'
     && (await page.$('#mcpd-open-mcp2')) === null && (await row.locator('button[data-act="signout"]').count()) === 1);
   await row.locator('button[data-act="remove"]').click();
   await page.waitForFunction(() => !document.querySelector('.mcpd-row[data-id="mcp2"]'), null, { timeout: 5000 });
@@ -103,9 +101,9 @@ const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.fil
   const { page, errors, ctx } = await open({ kind: 'user', user: 'mgr', level: 'write', manager: true, epochMs: 0 });
   await page.evaluate(() => { window.__mcp.manager = true; });
   await page.click('#gear');
-  await page.click('#tabs .tab[data-tab="mcp"]');
+  await page.click('#setdlg nav [data-page="mcp"]');
   await page.waitForSelector('#mcpd-scope');
-  ok('a manager has every tab', (await page.$$eval('#tabs .tab[data-tab]', (bs) => bs.filter((b) => !b.hidden).length)) > 1);
+  ok('a manager has every page', (await page.$$('#setdlg nav [data-page]')).length === 8);
   ok('…and may add one for everyone', (await page.$$eval('#mcpd-scope option', (os) => os.map((o) => o.value))).join() === 'personal,global');
   ok('…and change the global ones', (await page.locator('.mcpd-row[data-id="mcpg1"] button[data-act="remove"]').count()) === 1);
   await page.fill('#mcpd-url', 'https://tools.example/mcp');

@@ -219,8 +219,8 @@ export const FEATURES = {
 
   // Managers
   'manage.settings': 'settings, for managers only',
-  'manage.config': 'the config: model per tier, system prompt, limits, behaviour',
-  'manage.features': 'feature switches',
+  'manage.config': 'the config: model per tier, reasoning effort, system prompt, limits; one change never undoes another',
+  'manage.features': 'feature switches, subagents and asking before side effects among them',
   'manage.mcp': 'the MCP servers bound',
   'manage.classes': 'the classes: list, add, edit (name, icon, description, toolsets — coding agents too, and which of them —, MCP servers, sandbox managers and egress, model, system addendum, who), delete — a built-in resets to its default; the default for new chats; saving one that can move internal data out is confirmed; a refusal says why',
   'manage.harnesses': 'the Coding agents catalog (D147): each coding agent — whether you could start it and why not, the managers and images that have it, the sandboxes it was found or signed in on, the classes that allow it, its default and auto modes, its sign-in command; checking a running sandbox now',

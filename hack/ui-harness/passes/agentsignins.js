@@ -1,6 +1,6 @@
 // hack/ui-harness/passes/agentsignins.js — a person's saved sign-ins for
 // coding agents in the agent template (D179; its API.md "Saved sign-ins"),
-// through ⚙ → Coding agents → Coding-agent sign-ins, on the real apps/agent:
+// through Settings → Coding agents → Coding-agent sign-ins, on the real apps/agent:
 //   - unpartitioned (the default seed): none, and the section says why
 //     (each sandbox signs in on its own there);
 //   - partitioned (HARNESS_ISOLATE=1 HARNESS_AGENT_PARTITION=1: the admin's
@@ -26,10 +26,10 @@ const call = (page, p, { method = 'GET', body, global } = {}) => page.evaluate(a
   return { status: r.status, body: await r.text() };
 }, [p, method, body ?? null, !!global]);
 
-const CLAUDE = '#hsignins .hsgroup[data-harness="claude"]';
-const rowsOf = (page) => page.$$eval(`${CLAUDE} .hsrow`, (els) => els.map((e) => ({
+const ROW = '#hsignins .hsrow[data-harness="claude"]', ADD = '#hsignins .hsadd';
+const rowsOf = (page) => page.$$eval(ROW, (els) => els.map((e) => ({
   id: e.dataset.id, name: e.querySelector('.nm').textContent.trim(), def: !!e.querySelector('.badge'),
-  what: e.querySelector('.muted')?.textContent.trim() || '', st: e.querySelector('.st')?.textContent.trim() || '' })));
+  what: e.querySelector('.what')?.textContent.trim() || '', st: e.querySelector('.st')?.textContent.trim() || '' })));
 
 async function agentSignins(browser) {
   const { check, skip, done } = checker('agent-signins');
@@ -45,9 +45,9 @@ async function agentSignins(browser) {
   const part = await page.evaluate(() => xbin.partition || '');
   await page.waitForSelector('#gear:not([hidden])', { timeout: 30000 });
   await page.click('#gear');
-  await page.click('#tabs .tab[data-tab="harnesses"]');
-  await page.waitForSelector('#hsignins h4', { timeout: 30000 });
-  await until(page, () => !/loading…/.test(document.getElementById('hsignins')?.textContent || ''), null, 30000);
+  await page.click('#setdlg nav [data-page="harnesses"]');
+  await page.waitForSelector('#hsignins h3', { timeout: 30000 });
+  await until(page, () => !document.querySelector('#hsignins .sgrey'), null, 30000);
 
   if (!process.env.HARNESS_AGENT_PARTITION) {
     const why = (await page.textContent('#hsignins')).replace(/\s+/g, ' ').trim();
@@ -62,17 +62,18 @@ async function agentSignins(browser) {
   }
   check(part.startsWith('user:'), `the admin's page is their own partition (xbin.partition ${JSON.stringify(part)})`);
   if (!part.startsWith('user:')) { await ctx.close(); return done(); }
-  await page.waitForSelector(CLAUDE, { timeout: 20000 });
+  await page.waitForSelector(ADD, { timeout: 20000 });
+  await page.selectOption(`${ADD} select[name=harness]`, 'claude');
   const KEY = `sk-ant-api03-harness-${stamp}-keysecret`;
   const TOK = `sk-ant-oat01-harness-${stamp}-tokensecret`;
   const paste = async (name, secret) => {
-    await page.fill(`${CLAUDE} .hsadd input[name=name]`, name);
-    await page.fill(`${CLAUDE} .hsadd input[type=password]`, secret);
-    await page.press(`${CLAUDE} .hsadd input[type=password]`, 'Enter');
-    await until(page, ([sel, n]) => [...document.querySelectorAll(`${sel} .hsrow .nm`)].some((e) => e.textContent.trim() === n), [CLAUDE, name]);
+    await page.fill(`${ADD} input[name=name]`, name);
+    await page.fill(`${ADD} input[type=password]`, secret);
+    await page.press(`${ADD} input[type=password]`, 'Enter');
+    await until(page, ([sel, n]) => [...document.querySelectorAll(`${sel} .nm`)].some((e) => e.textContent.trim() === n), [ROW, name]);
   };
   await paste('Work', KEY);
-  check(await page.$eval(`${CLAUDE} .hsadd input[type=password]`, (i) => i.value === ''), 'the secret\'s field is emptied as it is sent');
+  check(await page.$eval(`${ADD} input[type=password]`, (i) => i.value === ''), 'the secret\'s field is emptied as it is sent');
   await paste('Personal', TOK);
   let rows = await rowsOf(page);
   const work = rows.find((r) => r.name === 'Work'), personal = rows.find((r) => r.name === 'Personal');
@@ -85,16 +86,16 @@ async function agentSignins(browser) {
   check(listed.status === 200 && !listed.body.includes(KEY) && !listed.body.includes(TOK) && !html.includes(KEY) && !html.includes(TOK),
     'the secrets are nowhere: not in the page, its inputs or GET /prefs/harness-signins');
   // Make default, Rename, Forget
-  await page.click(`${CLAUDE} .hsrow[data-id="${personal.id}"] [data-act="default"]`);
-  await until(page, ([sel, id]) => !!document.querySelector(`${sel} .hsrow[data-id="${id}"] .badge`), [CLAUDE, personal.id]);
+  await page.click(`${ROW}[data-id="${personal.id}"] [data-act="default"]`);
+  await until(page, ([sel, id]) => !!document.querySelector(`${sel}[data-id="${id}"] .badge`), [ROW, personal.id]);
   rows = await rowsOf(page);
   check(rows.find((r) => r.id === personal.id)?.def && !rows.find((r) => r.id === work.id)?.def, `Make default moves the default to Personal (${JSON.stringify(rows.map((r) => [r.name, r.def]))})`);
   promptAnswer = 'Company';
-  await page.click(`${CLAUDE} .hsrow[data-id="${work.id}"] [data-act="rename"]`);
-  await until(page, ([sel, id]) => document.querySelector(`${sel} .hsrow[data-id="${id}"] .nm`)?.textContent.trim() === 'Company', [CLAUDE, work.id]);
+  await page.click(`${ROW}[data-id="${work.id}"] [data-act="rename"]`);
+  await until(page, ([sel, id]) => document.querySelector(`${sel}[data-id="${id}"] .nm`)?.textContent.trim() === 'Company', [ROW, work.id]);
   check(true, 'Rename: Work is Company now');
-  await page.click(`${CLAUDE} .hsrow[data-id="${work.id}"] [data-act="forget"]`);
-  await until(page, ([sel, id]) => !document.querySelector(`${sel} .hsrow[data-id="${id}"]`), [CLAUDE, work.id]);
+  await page.click(`${ROW}[data-id="${work.id}"] [data-act="forget"]`);
+  await until(page, ([sel, id]) => !document.querySelector(`${sel}[data-id="${id}"]`), [ROW, work.id]);
   check(/Forgot Company/.test(await page.textContent('#hs-msg')), `Forget: gone, and said (${(await page.textContent('#hs-msg')).trim()})`);
   await shot(page, 'agent-signins-after', { fullPage: false });
   // the global instance has none

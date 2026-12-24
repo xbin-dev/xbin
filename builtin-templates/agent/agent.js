@@ -3,8 +3,7 @@
 // view of what needs you, the chat of the selected conversation, the render
 // pane for render_html output (sandboxed, see frameDoc), the workflow tree
 // (workflow.js), the Automations page (automations.js: schedules, watchers),
-// and a tabbed settings area (config / features / classes / coding agents /
-// memory / files / skills / MCP).
+// and the agent's settings, a dialog over all of it (settings.js).
 //
 // The state lives in model/ (shared with the native view): model/app.js wires
 // the Session (chat-view.js adds its lit template), the conversation list and
@@ -32,7 +31,8 @@ import './auto-channels.js'; // draws the Channels kind on that page
 import './auto-triggers.js'; // …and Triggers
 import { openShare } from './share.js';
 import { makeClassPicker, classOptionsTpl } from './classes.js';
-import { makeSettings } from './settings.js'; // the gear's settings
+import { makeSettings } from './settings.js'; // the gear's dialog: what is the whole agent's
+import './tooltips.js'; // data-tip
 import { makeSandboxUI } from './sandboxes.js';
 import { createApp } from './model/app.js';
 import { HOME } from './model/home.js';
@@ -114,12 +114,12 @@ const isHtmlPath = (p) => /\.html?$/i.test(p || '');
 // when no conversation is open: null (home) or 'automations'.
 
 app.on('change', () => paint());
-app.on('runs', () => { paintSide(); if (app.sel == null) paint(); });
-app.on('list', () => { paintSide(); paint(); }); // the top bar's sharing reads the list row
+app.on('runs', () => { paintSide(); if (app.sel == null) paint(); settings.sync(); });
+app.on('list', () => { paintSide(); paint(); settings.sync(); }); // the top bar's sharing reads the list row
 app.on('autos', () => { paintSide(); if (app.page) paint(); });
 app.on('needs', () => { if (app.sel == null) paint(); });
 app.on('me', () => { $('gear').hidden = false; settings.sync(); syncHalt(); }); // everyone: a person's own MCP servers (mcp-direct.js)
-app.on('halt', () => syncHalt());
+app.on('halt', () => { syncHalt(); settings.sync(); });
 app.on('class', () => classPicker.paint(session.current()));
 app.on('model', () => paint());
 app.on('harness', () => paint()); // the coding agents' catalog and picks (app.harness)
@@ -184,6 +184,7 @@ function homeView() {
     mcpBound: !!(mcp && (mcp.endpoints || []).length),
     pick: (e) => { $('msg').value = e; autosize(); $('msg').focus(); },
     select: (id) => selectRun(id),
+    openMcp: () => openSettings('mcp'),
     dismissUnfinished: (id) => actions.dismissUnfinished(id).then(() => app.loadNeeds(), (e) => alert(e.message)), // D198
   });
 }
@@ -547,7 +548,7 @@ function syncPreview(d) {
   prevSeen = last.seq;
   if (!fresh) return;
   if (prevDismissed === last.seq) return;          // the user closed this one
-  if (settings.shown || wf.shown) return;            // don't yank an open view away
+  if (conv.shown || wf.shown) return;            // don't yank an open view away
   if (document.visibilityState !== 'visible') return;
   if (preview && !preview.live) return;            // the user pinned an older chip
   if (last.kind === 'live') return openLive(det);  // preview_port (live.js, D135)
@@ -576,7 +577,7 @@ async function control(action) {
   if (action === 'delete') {
     if (!confirm('Delete this run and its history?')) return;
     try { await actions.deleteRun(app.sel); } catch (e) { return alert(e.message); }
-    if (settings.shown && settings.tab === 'memory') settings.redraw();
+    if (conv.shown && conv.tab === 'memory') conv.redraw();
     session.runs.delete(app.sel);
     return goHome();
   }
@@ -661,11 +662,13 @@ $('stop').onclick = async () => {
 };
 
 // One click, no confirm — during a runaway every dialog is another second of
-// spend. The undo is the same button.
-$('halt').onclick = async () => {
-  try { await app.setHalt(!app.halted); } catch (e) { return alert(e.message); }
+// spend. The undo is the same button. (settings.js has it too: its dialog
+// lies over this one.)
+async function setHalt(on) {
+  try { await app.setHalt(on); } catch (e) { return alert(e.message); }
   if (wf.shown) wf.load();
-};
+}
+$('halt').onclick = () => setHalt(!app.halted);
 // Render pane header. Closing remembers WHICH render was dismissed, so the
 // poll doesn't immediately reopen the same one.
 $('prev-close').onclick = () => { prevDismissed = prevSeen; closePreview(); };
@@ -682,7 +685,7 @@ $('prev-src').onclick = () => {
 };
 document.addEventListener('keydown', (e) => { const v = session.current(); if (v) debugKey(e, v.run.id, v.run.title || ''); }); // Ctrl/⌘+Shift+D
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settings.shown) return;
+  if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settings.shown || conv.shown) return;
   if (classPicker.open) { classPicker.close(); return; }
   if (sbxUI.closePop()) return;
   if (preview) { prevDismissed = prevSeen; closePreview(); return; }
@@ -725,10 +728,32 @@ $('csearch').oninput = () => {
 
 // --- settings ------------------------------------------------------------
 
+const settings = makeSettings(app, { dlg: $('setdlg'), gear: $('gear'), setHalt });
+// something was opened behind it (a link): there it is
+for (const ev of ['select', 'home', 'page']) app.on(ev, () => settings.close());
+
+// A conversation's Memory and Files, over its transcript.
+const conv = {
+  shown: false, tab: '',
+  open(tab) {
+    Object.assign(conv, { shown: true, tab });
+    $('settings').hidden = false;
+    document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    conv.redraw();
+  },
+  close() { conv.shown = false; $('settings').hidden = true; },
+  async redraw() { // each into a box of its own: one whose reads land late writes into a box no longer in the page
+    const box = Object.assign(document.createElement('div'), { className: 'tabbox', innerHTML: '<div class="empty">loading…</div>' });
+    $('sbd').replaceChildren(box);
+    try { await (conv.tab === 'memory' ? tabMemory(box) : tabFiles(box, filesCtx)); } catch (e) { box.textContent = e.message; }
+  },
+};
+$('settings-close').onclick = conv.close;
+document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => { b.onclick = () => conv.open(b.dataset.tab); });
 // what the Files tab (settings-files.js) needs of the page
-const filesCtx = { app, $, rawBlob, closeSettings: () => settings.close(), openPreview, closePreview, refreshView, get preview() { return preview; } };
-const settings = makeSettings(app, { memory: tabMemory, files: (b) => tabFiles(b, filesCtx) }); // settings.js: the gear and the panel
-const openSettings = (tab) => settings.open(tab);
+const filesCtx = { app, $, rawBlob, closeSettings: conv.close, openPreview, closePreview, refreshView, get preview() { return preview; } };
+// openSettings(id): one page of the settings (model/settings.js PAGES), or a conversation's memory or files
+const openSettings = (id) => (id === 'memory' || id === 'files' ? conv.open(id) : settings.open(id));
 
 // Memory tab: the SELECTED run's memory blocks (key→value): edit/add/delete.
 async function tabMemory(bd) {

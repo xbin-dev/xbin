@@ -1,10 +1,10 @@
 // harness-manage.mjs — coding agents for the tile's managers in the web view
 // (D147 §8 U8) over the fixtures (test/harness-fixtures.mjs,
-// STUB's §4 routes): ⚙ Classes — the Coding agents toolset (the built-in
+// STUB's §4 routes): Settings → Classes: the Coding agents toolset (the built-in
 // coding class has it), which coding agents a class allows ("all" or a
 // checklist of the catalog's), and the backend's refusal said when the
-// toolset is left without a sandbox, then saved once it is unticked; ⚙
-// Coding agents — each coding agent, whether it is available and why not,
+// toolset is left without a sandbox, then saved once it is unticked; and
+// Settings → Coding agents: each coding agent, whether it is available and why not,
 // its images, sandboxes, classes, modes and sign-in, and checking a running
 // sandbox now.
 //
@@ -30,7 +30,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
 const text = (sel) => page.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ').trim());
 const puts = () => page.evaluate(() => window.__calls.filter((c) => c.method === 'PUT' && /\/classes$/.test(c.url)).map((c) => JSON.parse(c.body)));
-const tab = async (name, sel) => { await page.click(`#tabs .tab[data-tab="${name}"]`); await page.waitForSelector(sel); };
+const tab = async (name, sel) => { await page.click(`#setdlg nav [data-page="${name}"]`); await page.waitForSelector(sel); };
 
 await page.goto(`${ORIGIN}/`);
 await page.waitForSelector('#gear:not([hidden])');
@@ -48,7 +48,7 @@ ok('only these: the catalog\'s coding agents', names === 'claude,codex,gemini,op
 await page.check('[data-harness="claude"]');
 await page.check('[data-harness="codex"]');
 await page.click('#clf-save');
-await page.waitForFunction(() => document.getElementById('cl-msg')?.textContent === 'saved');
+await page.waitForSelector('.clsrow[data-cls="coding"]');
 let p = (await puts()).pop();
 const coding = (b) => b.classes.find((c) => c.id === 'coding');
 ok('…saved as a list', JSON.stringify(coding(p).harnesses) === '["claude","codex"]' && coding(p).toolsets.includes('harness'), JSON.stringify(coding(p)));
@@ -59,27 +59,27 @@ await page.waitForSelector('#clf-save');
 ok('…read back as a list', (await page.$eval('#clf-harnessesMode', (e) => e.value)) === 'only'
   && (await page.$$eval('[data-harness]', (els) => els.filter((e) => e.checked).map((e) => e.dataset.harness).join())) === 'claude,codex');
 await page.uncheck('[data-ts="sandbox"]');
-ok('no sandbox: the form says what the toolset needs', (await text('#clf-harness-why')).startsWith('the harness toolset needs sandbox and an egress other than none'));
+ok('no sandbox: the form says what the toolset needs', (await text('#clf-harness-why')) === 'Coding agents need Coding sandbox, with a network.');
 await page.click('#clf-save');
-await page.waitForSelector('.clsform .err');
-ok('…and the backend\'s refusal is said', (await text('.clsform .err')) === 'class coding: the harness toolset needs sandbox and an egress other than none — a coding agent must reach its provider',
-  await text('.clsform .err'));
+await page.waitForSelector('#clf-err');
+ok('…and the backend\'s refusal is said', (await text('#clf-err')) === 'class coding: the harness toolset needs sandbox and an egress other than none — a coding agent must reach its provider',
+  await text('#clf-err'));
 await page.uncheck('[data-ts="harness"]');
 ok('unticking Coding agents too: no warning', !(await page.$('#clf-harness-why')));
 await page.click('#clf-save');
-await page.waitForFunction(() => document.getElementById('cl-msg')?.textContent === 'saved');
+await page.waitForSelector('.clsrow[data-cls="coding"]');
 p = (await puts()).pop();
 ok('…it saves: neither toolset, no harnesses', !coding(p).toolsets.includes('harness') && !coding(p).toolsets.includes('sandbox') && !('harnesses' in coding(p)), JSON.stringify(coding(p)));
 // egress none only: the same
 await page.click('[data-edit="coding"]');
 await page.check('[data-ts="sandbox"]');
 await page.check('[data-ts="harness"]');
-ok('a sandbox that reaches nothing: the same warning', (await text('#clf-harness-why')).startsWith('the harness toolset needs sandbox'));
+ok('a sandbox that reaches nothing: the same warning', (await text('#clf-harness-why')) === 'Coding agents need Coding sandbox, with a network.');
 await page.check('[data-eg="internet"]');
 ok('…until it may reach the internet', !(await page.$('#clf-harness-why')));
 await page.click('#clf-cancel');
 
-// ⚙ Coding agents
+// Settings → Coding agents
 await tab('harnesses', '.hrow');
 const rows = await page.$$eval('.hrow', (els) => els.map((e) => ({ id: e.dataset.harness, t: e.textContent.replace(/\s+/g, ' ').trim() })));
 const row = (id) => (rows.find((r) => r.id === id) || {}).t || '';
@@ -89,12 +89,12 @@ const factsOf = (id, label) => page.$$eval(`.hrow[data-harness="${id}"] .hfact`,
   return f ? [...f.querySelectorAll('.fact')].map((e) => e.textContent.trim()) : null;
 }, label).then((x) => JSON.stringify(x));
 ok('coding agents: each of the catalog\'s', rows.map((r) => r.id).join() === 'claude,codex,gemini,opencode', rows.map((r) => r.id).join());
-ok('…available, its images, sandboxes, classes', /^CC\s*Claude Code available/.test(row('claude')) && (await factsOf('claude', 'Images')) === JSON.stringify(['Coding sandboxes: base — internet, open network'])
-  && row('claude').includes('api-dev: installed, signed in') && row('claude').includes('Classes ▣ Coding'), row('claude'));
+ok('…available, its images, sandboxes, classes', /^CC\s*Claude Code\s*available/.test(row('claude')) && (await factsOf('claude', 'Images')) === JSON.stringify(['Coding sandboxes: base (internet, open network)'])
+  && row('claude').includes('api-dev: installed, signed in') && /Classes\s*Coding/.test(row('claude')), row('claude'));
 ok('…its modes, each its own element, and sign-in', (await factsOf('claude', 'Modes')) === JSON.stringify(['default Ask before acting', 'Auto: Accept edits', 'plan: Plan', 'the owner only: Bypass permissions'])
   && row('claude').includes('claude auth login'), await factsOf('claude', 'Modes'));
 ok('…not signed in where it was', row('codex').includes('api-dev: installed, not signed in'), row('codex'));
-ok('…one that isn\'t available says why', row('gemini').includes('not available needs internet access — Coding sandboxes offers none') && row('opencode').includes('Images none has it')
+ok('…one that isn\'t available says why', /Gemini CLI\s*needs internet access — Coding sandboxes offers none/.test(row('gemini')) && /Images\s*none has it/.test(row('opencode'))
   && row('opencode').includes('no auto mode'), row('gemini') + ' | ' + row('opencode'));
 await page.selectOption('#hc-ref', 'apps/coding-sandbox|sb-9c1d');
 await page.click('#hc-check');

@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { effortLabel } from '../builtin-templates/agent/model/settings.js';
 import { installHooks } from './xbn/hooks.mjs';
 
 installHooks();
@@ -60,13 +61,11 @@ test('what a level becomes: exact, the alias, the highest at or below, the lowes
   for (const [rec, asked, want] of cases) assert.equal(E.mapLevel(rec, asked), want, `${JSON.stringify(rec?.supported_levels)} ${asked}`);
 });
 
-test('the Config tab keeps a tile default that is no ladder word (l3)', () => {
+test('the settings keep a tile default that is no ladder word (l3)', () => {
   assert.deepEqual(E.configOptions(''), ['', ...E.LADDER]);
   assert.deepEqual(E.configOptions('high'), ['', ...E.LADDER]);
   assert.deepEqual(E.configOptions('turbo'), ['', ...E.LADDER, 'turbo'], 'shown as Custom (turbo), saved as it was');
-  const src = readFileSync(new URL('../builtin-templates/agent/settings-config.js', import.meta.url), 'utf8');
-  assert.match(src, /effortOptions\(c\.reasoningEffort\)/);
-  assert.match(src, /Custom \(\$\{esc\(w\)\}\)/);
+  assert.deepEqual(['', 'xhigh', 'turbo'].map(effortLabel), ['Model’s default', 'Extra high', 'Custom (turbo)']);
 });
 
 test('the mapping rule\'s shared vectors: what the chip shows is what the connector sends (m1)', () => {
