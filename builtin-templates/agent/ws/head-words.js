@@ -1,5 +1,5 @@
 // ws/head-words.js — what the page's row says (docs/workspace-agent.md
-// §The one row; D412, D414): the session's scope, its model and its context,
+// §Using it; D412, D414): the session's scope, its model and its context,
 // each a control of its own with a tip, and the values their pop-overs show.
 // Labels, values and states; what needs a word more is a tip, what needs a
 // picture a page of the docs (DOCS). No lit, no DOM: node-tested

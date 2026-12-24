@@ -75,7 +75,7 @@ export const WAITING = Object.freeze({
   results: (n) => `${n} lines wait: xbin applies them by itself once the tile declares what you approved. Rejecting the plan from here cancels them.`,
   card: (tile, slot) => `waits for ${tile} to declare its ${slot} slot`, // its word on the plan's card in the conversation
   needs: [1, 2], // the lines it needs ("Needs line 1 and 2 — checked again once that exists")
-  rows: 1, // its row in Waiting for you while it waits, as a line that waits for a provider is today (agent-start-words.js batch)
+  rows: 1, // its row in Approvals while it waits, as a line that waits for a provider is today (agent-start-words.js batch)
   // the quiet control at the end of a binding line's After row on the review: bind the slot to another tile instead
   // (the person's pick of a provider, D280; never pointed at in the tour)
   change: 'Change…',
@@ -242,9 +242,9 @@ function stageHTML() {
       </div>
     </div>
     <div class="s-dock" data-k="dock"><div class="s-dk">
-      <div class="s-dh"><b>Workspace agent</b><span class="sp"></span><span class="s-wait">Waiting for you<i class="n"></i></span></div>
+      <div class="s-dh">${I('agent')}<b>Main</b><span class="sp"></span><span class="s-wait">${I('shield')}Approvals<i class="n"></i></span></div>
       <div class="s-convo"><div class="s-empty"><b class="hd">Ask for an outcome</b>
-        <p>The workspace agent plans the work, hands building to each tile's own agent, and asks you before it changes anything itself.</p>${lines(2)}</div>
+        ${lines(2)}</div>
         <div class="s-items"></div></div>
       <div class="s-comp" data-k="composer"><span class="tx"><span class="typed"></span><i class="caret"></i></span><span class="ph">Ask for an outcome…</span><span class="send" data-k="send">${I('send')}</span></div>
     </div></div>

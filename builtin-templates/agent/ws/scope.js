@@ -1,5 +1,5 @@
 // ws/scope.js — the pop-overs of the scope and the model on the workspace
-// agent's page (docs/workspace-agent.md §The one row; the controls that open
+// agent's page (docs/workspace-agent.md §The agent's page; the controls that open
 // them are ws/head.js): what each org and tile is to this session and why,
 // the person's ticks staged and applied with one button; the models with
 // what a change would connect and disconnect before anything changes, and a

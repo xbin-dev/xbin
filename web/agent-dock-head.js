@@ -16,9 +16,11 @@
  * them. In every other view — no page, Approvals, What my agent did,
  * Preferences — the row is the chrome's alone: back, the view's title, ×.
  *
- *   headView(dock, o)   the row. o: {over (the page is under it), usable
- *                       (there is an agent to have approvals), waiting
- *                       (how many things are pending)}
+ *   headView(dock, o)   the row. o: {over (the page is under it), named
+ *                       (nothing of the page's is there or on its way: the
+ *                       row says what the dock is), usable (there is an
+ *                       agent to have approvals), waiting (how many things
+ *                       are pending)}
  *   menuView(dock)      ⋯: the page's two views (asked of it:
  *                       xbin:agent-show), the chrome's three, Diagnose context
  *   HeadRoom(dock)      a lit controller: measures the covered ends and tells
@@ -34,7 +36,7 @@ import { dockTrace, traceItem } from '/vendor/agent-dock-trace.js';
 /** The views the chrome draws in place of the page, and their titles. */
 export const VIEWS = Object.freeze({ approvals: 'Approvals', activity: 'What my agent did', prefs: 'Preferences' });
 
-export function headView(d, { over, usable, waiting }) {
+export function headView(d, { over, named, usable, waiting }) {
   const title = VIEWS[d._view];
   const parts = html`${!title && usable && waiting ? html`<button data-needs class="bx-needs-you" aria-label=${`Approvals, ${waiting} pending`} data-tip="Approvals"
         @click=${() => d.show('approvals')}><bx-icon name="shield"></bx-icon><span class="lbl">Approvals</span><span class="count" data-count>${waiting}</span></button>` : nothing}
@@ -43,7 +45,7 @@ export function headView(d, { over, usable, waiting }) {
     ${d.full ? nothing : html`<button class="quiet ib" data-close aria-label="Close the workspace agent" data-tip="Close" @click=${() => { d.open = false; }}><bx-icon name="xmark"></bx-icon></button>`}`;
   return html`<header class=${over ? 'atop' : ''} @keydown=${(e) => d._key(e)}>
     ${title ? html`<button class="quiet ib" data-back aria-label="Back to the conversation" data-tip="Back" @click=${() => d.back()}><bx-icon name="arrow-left"></bx-icon></button><h2>${title}</h2>`
-    : html`<span class="hl" data-tip="Workspace agent" data-tip-doc="/docs/workspace-agent.md"><bx-icon name="agent"></bx-icon></span>${over ? nothing : html`<h2>Workspace agent</h2>`}`}
+    : html`<span class="hl" data-tip="Workspace agent" data-tip-doc="/docs/workspace-agent.md"><bx-icon name="agent"></bx-icon></span>${named ? html`<h2>Workspace agent</h2>` : nothing}`}
     <span class="hr">${parts}</span></header>`;
 }
 

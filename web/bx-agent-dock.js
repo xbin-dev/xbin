@@ -724,7 +724,7 @@ export class BxAgentDock extends LitElement {
     const live = said !== this._said ? (this._said = said) : this._said;
     const usable = st !== 'hidden' && st !== 'setup' && st !== 'offline';
     const framed = this._hasPage(), over = this._framing(), v = this._view;
-    const head = { over, usable, waiting };
+    const head = { over, named: !over && st !== 'page', usable, waiting };
     return html`
       <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the workspace agent" tabindex="0" aria-valuemin=${CHOICES.dockMin} aria-valuemax=${CHOICES.dockMax} aria-valuenow=${this._w}
         @pointerdown=${this._grip} @keydown=${this._gripKey}></div>

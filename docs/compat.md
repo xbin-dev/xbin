@@ -1649,6 +1649,23 @@ pages reach back past the in-memory ring ([protocol/agents.md](/docs/protocol/ag
   one more method on the object the window hands them,
   `settings.rebadge(id)`; a host's section is handed nothing new.
 
+## The workspace agent's one row (D412, D414)
+
+- **What an upgrade does to an existing workspace:** nothing is stored or
+  read differently. The dock and the agent's page are xbind's own and
+  change together; a page a browser still holds from before the upgrade
+  keeps its own top row under the chrome's parts until it is reloaded.
+- **Shells:** `<bx-agent-dock>`'s properties, methods and events are as they
+  were. `show('needs')` opens the Approvals panel, one with
+  `show('approvals')` now; `/xbin/agent?view=needs`, `#needs` and
+  `xbin:agent-open {view: "needs"}` likewise.
+- **Additive messages:** the chrome says `xbin:agent-chrome` and
+  `xbin:agent-show`, which a page that doesn't know them ignores; the page
+  may say `xbin:agent-open-docs`, which an older dock ignores.
+- **Pause:** the button is gone from the web; `PUT /delegate/state
+  {paused}` and what it enforces are as they were. An agent paused
+  before the upgrade stays paused, and the dock offers Resume.
+
 ## What this does *not* promise
 
 - Undocumented internals: `.xbin/` contents, the on-disk shape of

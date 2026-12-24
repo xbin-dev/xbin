@@ -66,6 +66,7 @@ async function seedOf(o = {}) {
 // open(browser, o): /xbin/agent with the real page in its frame — o: {width (the dock's; 0: the whole page), waiting, …seedOf's}
 async function open(browser, o = {}) {
   const { K, seed } = await seedOf(o);
+  if (o.hold) seed.stateFails = [{ hold: 600000 }]; // (the backend still starts: the loading state stays)
   const { ctx, page } = await login(browser, 'admin', 'admin', { viewport: { width: Math.max(1280, (o.width || 0) + 80), height: 800 }, ...(o.scheme ? { colorScheme: o.scheme } : {}), ...(o.viewport ? { viewport: o.viewport } : {}) });
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
@@ -105,7 +106,7 @@ async function open(browser, o = {}) {
   let f = null;
   for (let i = 0; i < 200 && !f; i++) {
     const x = page.frames().find((y) => y.url().endsWith('/dockhead/'));
-    if (x && await x.evaluate(() => !!(window.wsAgentPage && window.wsAgentPage.testApi().sel != null)).catch(() => false)) f = x; else await sleep(50);
+    if (x && await x.evaluate((hold) => (hold ? !!document.querySelector('#ws-loading') : !!(window.wsAgentPage && window.wsAgentPage.testApi().sel != null)), !!o.hold).catch(() => false)) f = x; else await sleep(50);
   }
   if (!f) throw new Error('the agent’s page did not start in the dock’s frame');
   await settle(page); await sleep(120);
@@ -197,6 +198,19 @@ async function rows(browser, check) {
     const r = await rowOf(deaf.page, deaf.f);
     check(r.own.kids.every((a) => r.parts.every((b) => !meet(a.r, b))), `[row] a page that hasn’t been told keeps clear of them by default (${r.own.left} ${r.own.right})`);
   } finally { await closeCtx(deaf.ctx, deaf.page); }
+}
+
+// …and while the agent starts: the same row in grey, clear of the same parts
+async function starting(browser, check) {
+  for (const width of [432, 760]) {
+    const { ctx, page, f } = await open(browser, { width, waiting: 12, hold: true });
+    try {
+      const at = await inDock(page, (root) => { const fr = root.querySelector('iframe').getBoundingClientRect(); return { x: fr.left, parts: [...root.querySelectorAll('header.atop > .hl, header.atop > .hr')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }) }; });
+      const grey = await f.evaluate(() => ({ h: document.querySelector('#ws-loading .wsp-strip').getBoundingClientRect().height, kids: [...document.querySelectorAll('#ws-loading .wsp-row > *')].map((e) => { const r = e.getBoundingClientRect(); return [r.left, r.right]; }) }));
+      check(grey.h === 36 && grey.kids.length === 4 && grey.kids.every(([l, r]) => at.parts.every(([pl, pr]) => r + at.x <= pl + 0.5 || l + at.x >= pr - 0.5)), `[row ${width}] while it starts: the row in grey, clear of the chrome’s parts (${JSON.stringify({ grey, at })})`);
+      await keep(page, `starting-${width}`, await dockClip(page, 320));
+    } finally { await closeCtx(ctx, page); }
+  }
 }
 
 // ---- [menu], [uses], [words] -----------------------------------------------------------------------
@@ -390,7 +404,7 @@ async function paused(browser, check) {
 async function dockHead(browser) {
   const { check, done } = checker('dock-head');
   const only = (process.env.HARNESS_PART || '').split(',').filter(Boolean);
-  for (const [name, f] of [['row', rows], ['menu', menu], ['uses', uses], ['frame', frame], ['paused', paused]]) if (!only.length || only.includes(name)) await f(browser, check);
+  for (const [name, f] of [['row', rows], ['row', starting], ['menu', menu], ['uses', uses], ['frame', frame], ['paused', paused]]) if (!only.length || only.includes(name)) await f(browser, check);
   return done();
 }
 

@@ -4973,7 +4973,7 @@ session to avoid an approval):
 - `tile_agent_message` to a session of this conversation's whose mode
   doesn't ask — the usual — is filed as ONE approval of that message
   (xbind's `message` request, the whole text shown; the person may send it
-  from its row in Waiting for you): approved, the backend sends exactly it,
+  from its row in Approvals): approved, the backend sends exactly it,
   once. A session that asks takes messages as before.
 - `tile_agents [{tile}]` and `tile_status` list this conversation's
   sessions with their state, coding agent, model, mode and brief line, and
@@ -5441,8 +5441,8 @@ xbind's injection puts in `<head>`; `boot.js` shows the shell again only
 when the answer is the normal page, `data-agent-page="normal"`), and
 `boot.js` draws `ws/loading.js` the moment it runs: the page's strip and
 conversation as inert placeholders, one status line with the live line
-("Starting your workspace agent…"; after 20 s that it takes longer and
-why; no connection, or xbind's refusal, in words with Try again; the page's
+("Starting your workspace agent…"; after 20 s that it is still starting;
+no connection, or xbind's refusal, in words with Try again; the page's
 module failing to load, with Reload) and a real message box with Send
 waiting. `pageMode()` asks again, backing off to at most 4 s between
 tries, until an answer decides — a 404 or a 200 — never "normal" because
@@ -5455,13 +5455,26 @@ composition in progress has ended; the strip and the box stay where they
 were. A later session switch keeps its own "Loading…". On a normal
 instance none of this happens. It is a small
 tree of its own over the same models (`model/session.js`, `model/fold.js`,
-`chat-window.js`): the session in view and its switcher; the scope chip
-(xbin's connection line and the model) and its panel — the full view, blocked
-tiles named, from xbind itself (`GET /api/xbin/agents/connection?session=<handle>`),
-ticks staged and applied as `PATCH /ws/sessions/{id} {scope}`, a model's
-what-if (`…/connection?whatIf=`) before `{model}`, a `409 model_taint`
-drawn as "This session can't move to …" with a new session as the way
-forward; banners for paused, a stopping quota, turned off, xbin updating
+`chat-window.js`): one row, 36 px, at the frame's top edge (D412,
+`ws/head.js`, its words `ws/head-words.js`) — the session in view and its
+switcher, its tile agents at work, and three controls with a pop-over each:
+the **scope** (how many tiles, a mark when some are left out; the full view,
+blocked tiles named, from xbind itself — `GET
+/api/xbin/agents/connection?session=<handle>` —, ticks staged and applied as
+`PATCH /ws/sessions/{id} {scope}`), the **model** (its short name, a lock
+when private; a what-if, `…/connection?whatIf=`, before `{model}`, a `409
+model_taint` drawn as "This session can't move to …" with a new session as
+the way forward) and the **context** (a gauge of the connection's `budget`:
+`inUse` of `tokens`, dashed while the window isn't known; its parts and the
+window as values; Summarise now, `POST /runs/{id}/compact`). Where the row
+is short of room the model's name gives way first, then the numbers, the
+session's name last. The row's two ends are xbin's own, drawn over this
+page: it keeps clear of them (`xbin:agent-chrome`, below). The page has no
+menu: its notebook and What can it do? are asked for by the chrome's
+(`xbin:agent-show`). Nothing on it explains itself (D414): a control has a
+tip (`data-tip`, `/vendor/chat/tip.js`), the tip a section of
+`/docs/workspace-agent.md`, opened by the chrome (`xbin:agent-open-docs`).
+Then banners for paused, a stopping quota, turned off, xbin updating
 and back, no connection; the conversation — the run view, drawn with the
 chat kit's rows and window, with the session's cards set where the
 conversation made them (`ws/place.js`: a request, a plan of admin changes
@@ -5479,7 +5492,8 @@ its `kind` — choices as the kit's question form, a redirect's two ways
 forward, can't with the nearest things it can; else by time). Every card
 is drawn from the fields above ("In fields"), never from the model's
 sentences beside them; the
-empty state (`/ws/empty`: a starter fills the composer, never sends);
+empty state (`/ws/empty`'s heading and starters: one fills the composer,
+never sends; its `can` and `cant` are What can it do?);
 the notebook; and the kit's composer with the context chip. The words are
 `ws/words.js`; the choices the owner hasn't settled are its `CHOICES`.
 **Summarised turns stay readable** (D322). The page's session is made
@@ -5493,8 +5507,8 @@ the text in the muted colour, what was muted in the subtle one, bubbles
 and cards without their fill — tokens only, 4.5:1 or more in both themes);
 a button keeps its look, and so does a card that waits or is at work; what
 would answer the live conversation there is inert (a question's choices).
-The compaction's line says, where it folded turns, "… Your agent now works
-from a summary of the dimmed turns above." and offers **Show the summary**:
+The compaction's line has, where it folded turns, "Your agent now works
+from a summary of the dimmed turns above." as its tip, and offers **Show the summary**:
 the step's summary (`summaries`) as markdown under the line, never as a
 message. A compaction while the page is open reads its held pages again on
 the step's event, so the rows it compacted are dimmed where they are. The
@@ -5506,7 +5520,7 @@ The composer runs xbin's own slash commands (D316, `ws/commands.js` through
 the kit's `xbinCommands`): `/compact` (`POST /runs/{id}/compact`, open in
 this mode), `/clear` and `/new` (a new session, as the switcher's New
 session makes one; the earlier one stays in the list), `/stop`, `/model`
-(the scope panel's models; with a model named, its what-if) and `/help`.
+(the model's pop-over; with a model named, its what-if) and `/help`.
 
 The page renders what a model wrote, so **it grants nothing**. What the
 person decides is decided in xbin's chrome, opened by id (`ws/dock.js`, the
@@ -5518,6 +5532,9 @@ whole contract):
 | `xbin:agent-open-changeset {id}` | page → chrome | open the review of an admin change set |
 | `xbin:open-session {session, tile}` | page → chrome | show a tile agent's session in its tile's window (`xbin.openSession`, D229) |
 | `xbin:open-session {session: "new", tile, draft}` | page → chrome | a redirect's "Hand this to <tile>'s own agent": a new session of the tile's own agent with a draft — the person's request as the page holds it (at most 8000 characters, plain text); xbin's chrome shows it labelled as text the agent's page suggests, for the person to read and edit, never as their own words — the tile's window opens on a new session's launcher, and the draft waits in the composer of the coding agent the person picks; nothing is started or sent by the message. A shell from before this gets a plain link to the tile |
+| `xbin:agent-open-docs {href}` | page → chrome | a page of xbin's docs (`/docs/<name>.md`, a `#section` at most) in a tab of its own, on the person's click: a tip's Learn more |
+| `xbin:agent-chrome {left, right}` | chrome → page | how much of the page's top row (36 px) the chrome's own parts cover from each edge, in whole px (0 to 1200): said once the frame has loaded and whenever it changes. The row keeps clear of them (`ws/dock.js` `makeRoom`: `--wsp-left`, `--wsp-right` on the document, the loading state's row alike; `ROOM`, 40 and 152, until it was said; `boot.js` keeps an early one) |
+| `xbin:agent-show {view}` | chrome → page | the person picked one of the page's views in the chrome's ⋯: `notebook` \| `can` |
 | `xbin:agent-context {tile}` \| `{screen}` | chrome → page | what the dock was opened about: the composer's context chip, one tap to remove, sent with the next message only, as its `context` field (`POST /runs/{id}/message {text, context}`) — the person's words stay their own; the chip above a sent message is drawn from the `context` the backend answers back |
 | `xbin:agent-conversation {id}` | chrome → page | show this conversation (a session's id, as digits): a notification's `xbin/agent#c=<id>` was opened (D347). Shown as a pick in the switcher shows it; said before the first session is shown (`boot.js` keeps it), it is the first one shown; one begun since the list was read is read again; one that isn't the person's, or is gone, opens the switcher saying so |
 
@@ -5571,8 +5588,8 @@ messages, built by `ws/dock.js`: `xbin:agent-open-request {id}` (a brief's
 draft}` (a redirect's hand-off), `xbin:agent-open-signin {harness}` (a
 brief that needs the person's sign-in to a coding agent: D230), and `xbin:agent-open {view}` — `needs`
 | `approvals` | `activity`, the app's own panels that change nothing, from
-the view's ⋯ (the web dock has them in its header; the chrome refuses any
-other view: Preferences are the app's own, in its shield menu). The web
+the view's ⋯ (the web dock has them in its own; `needs` and `approvals` are
+one panel there since D412; the chrome refuses any other view: Preferences are the app's own, in its shield menu). The web
 page alone also posts `xbin:agent-waits {ids, busy, draft}` — xbind's ids
 of the requests and plans that wait in the conversation in view, oldest
 first (`compose()`'s `waits`, the store's `waits()`), whether the turn runs,

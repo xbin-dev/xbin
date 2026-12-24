@@ -2162,7 +2162,7 @@ runs them and says so:
 ### Deny with words
 
 **A person can tell their agent what to change** (D269). "Ask for
-changes…" beside Deny — on the sheet, a row of Waiting for you, a plan's
+changes…" beside Deny — on the sheet, a pending row of Approvals, a plan's
 or admin changes' review — opens one field, "What should change?", and
 **Deny and tell my agent** (**Reject and tell my agent**) sends the
 denial with the words: `POST …/requests/<id>/deny {note}`,
@@ -3603,11 +3603,27 @@ Everything a person decides about their agent is drawn and sent by xbin's
 own chrome, in a document that holds the person's session: the **dock**
 (`/vendor/bx-agent-dock.js`, which a shell puts beside its canvas) and
 **`/xbin/agent`**, xbind's own page that shows the same dock full width
-([core.md](/docs/protocol/core.md)). Below the chrome's header sits the
+([core.md](/docs/protocol/core.md)). In it sits the
 agent's own page — the `agent` of `GET /delegate/state` — in a sandboxed
 frame on its tile credential; a holder is never trusted chrome. The page
 can't draw over the chrome, read it, or send a decision: every route that
 decides refuses its credential.
+
+**One row at the top** (D412). The page's frame starts at the dock's top
+edge, and the chrome's own parts of the row there — its icon at the left;
+Approvals while something is pending, one ⋯ and the close button at the
+right — lie over it: elements of the dock's own document, on opaque
+ground, above the frame, so the page can neither paint over them nor hear
+a click on them, and a click there never gives its frame the focus. The
+row is 36 px high; a page keeps its controls out of the two ends
+(`xbin:agent-chrome`, below). A view of the chrome's — Approvals, What my
+agent did, Preferences — covers the whole dock below a row of the chrome's
+own (back, its title, close); the page stays loaded under it, hidden and
+out of the keyboard's reach, and until it is on screen again the chrome
+drops what it asks (`xbin:agent-waits` alone is kept: it is no request).
+The dock has no Pause: a turn is stopped in the conversation. The switch
+stays — `PUT /delegate/state {paused}` and what it enforces — and an agent
+that is paused has one banner with Resume, in the page's place.
 
 **Only the chrome frames the agent's page**, in every asset mode. In
 `origins` mode the page has an origin of its own and its
@@ -3644,9 +3660,17 @@ xbin:open-session         {session: "new", a new session of the tile's own
                                            characters) in the composer of the
                                            one they pick — never sent by the
                                            message
-xbin:agent-open           {view}           needs | approvals | activity — a
+xbin:agent-open           {view}           approvals | needs (the same
+                                           panel since D412: Pending over
+                                           Always allowed) | activity — a
                                            view that changes nothing; never
                                            Preferences
+xbin:agent-open-docs      {href}           a page of xbin's own docs in a tab
+                                           of its own, on the person's click
+                                           in the page: /docs/<name>.md, with
+                                           a #section at most — a tip's
+                                           Learn more (D414), since the
+                                           page's frame opens no tabs
 xbin:agent-open-signin    {harness}        show the sign-in for one coding
                                            agent (its id): the chrome draws
                                            the card and talks to xbind; the
@@ -3695,7 +3719,7 @@ is shown, and an id xbind doesn't list does nothing — and shows them in
 its **foot**: its own region below the page's frame (the frame ends where
 the foot begins; the page can draw neither over nor under it). Over a
 draft, once the person set it aside, or under another of the dock's
-overlays, the foot is one line — what waits, titled as xbind names it, and
+overlays, the foot is one line (under a view of the chrome's there is none: Approvals has the item's row) — what waits, titled as xbind names it, and
 Review. Otherwise — or when the person asked: Review, the page's
 `xbin:agent-open-request {id}` / `…-changeset {id}` for an id in view,
 `review()` — the first that waits is shown there from the moment xbind
@@ -3716,7 +3740,7 @@ is its turn's filing only before it is ever alive). A page that sends no
 `expanded: false` — it keeps its composer, the approval under it, without
 "Or tell your agent what to do instead…"; otherwise the approval takes the
 composer's place (`expanded: true`). `turn` only ever holds: nothing the
-page sends enables a control, and the tray's rows of those ids (which say
+page sends enables a control, and the Approvals panel's rows of those ids (which say
 "Your agent can still change or withdraw this until it finishes its turn.")
 and the sheet stay live — xbind keeps no record of the agent's turn, so a
 page that claims one forever delays its own foot and nothing else. The
@@ -3734,7 +3758,7 @@ composer alone), and where focus was in the page when it takes the
 composer's place it moves to the approval's heading, never onto Allow or
 Apply. After a decision the
 next that waits there is shown. Setting aside, sending a message and
-closing the dock decide nothing. A Review all walk, the tray's rows, the
+closing the dock decide nothing. A Review all walk, the panel's rows, the
 lists and settled ones open the sheet and the dialog as before; a page
 that never sends `xbin:agent-waits` has no foot.
 
@@ -3765,7 +3789,7 @@ zero-width ones, the word joiner, the byte order mark) show as their
 escape, `⟨U+202E⟩`, never interpreted, under a line that says the text
 holds hidden characters. An id that isn't the person's opens
 nothing. No message approves, denies, resumes or changes a preference, and
-none opens Preferences: they open from the chrome's own menu only.
+none opens Preferences: they open from the chrome's own ⋯ only.
 
 **While the agent is stopped** — workspace agents off, paused, held, not
 given to the person (`GET /delegate/state`) — a sheet says why in the place
@@ -3827,7 +3851,13 @@ the page shows that conversation as a pick in its switcher does, reading
 its list again when it doesn't hold it, and opens the switcher saying so
 when it is gone (D347). The dock (`conversation(id)`) says it once the
 frame has loaded, and once only; the page's boot keeps the word until the
-page listens. `/xbin/agent` takes a notification's link as it is —
+page listens. Two more are the row's (D412): `{type: "xbin:agent-chrome",
+left, right}` — whole px, how much of the page's top row the chrome's parts
+cover from each edge, once the frame has loaded and whenever it changes (a
+count appears, the dock is resized); a page that hasn't been told keeps a
+safe default (40 and 152) — and `{type: "xbin:agent-show", view}` when the
+person picks one of the page's own views in ⋯: `notebook` | `can` (What can
+it do?). A page before D412 ignores both. `/xbin/agent` takes a notification's link as it is —
 `#r=<id>`, `#cs=<id>`, `#needs`, `#c=<id>` — beside its query forms. A shell opens it about a tile
 from the chip (the window in front) and from a tile's menu, **Ask my agent
 about this tile** — shown where the chip is, and not before setup or while

@@ -352,8 +352,6 @@ async function agentChrome(browser) {
 
     // ---- Approvals, What my agent did, Preferences ----
     await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
-    log('before the menu: ' + JSON.stringify(await page.evaluate(() => { const d = document.querySelector('bx-agent-dock'); const b = d.shadowRoot.querySelector('[data-menu]');
-      return { menu: !!b, box: b && b.getBoundingClientRect().toJSON(), err: d.store.error, ws: d.store.state && d.store.state.workspace, sheet: !!d.shadowRoot.querySelector('bx-agent-approve') }; })));
     await page.click(`${DOCK} [data-menu]`);
     await page.click(`${DOCK} .menu [data-view="approvals"]`);
     await page.waitForSelector(`${DOCK} bx-agent-approvals li`);

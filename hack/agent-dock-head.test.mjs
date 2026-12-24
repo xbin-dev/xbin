@@ -14,6 +14,7 @@ const chrome = await import('../web/agent-page-words.js');
 const page = await import('../builtin-templates/agent/ws/dock.js');
 const H = await import('../builtin-templates/agent/ws/head-words.js');
 const W = await import('../builtin-templates/agent/ws/words.js');
+const START = await import('../web/agent-start-words.js');
 const src = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
 
 test('xbin:agent-chrome: whole px, said by the chrome, read strictly by the page', () => {
@@ -107,7 +108,12 @@ test('tips: at most two short sentences, and the docs behind them are the worksp
     assert.ok((t.match(/[.](\s|$)/g) || []).length <= 2, `${k}: ${t}`);
     assert.ok(!/[·—!]/.test(t), `${k}: no middot, no aside, no exclamation`);
   }
-  for (const d of Object.values(H.DOCS)) assert.match(d, /^\/docs\/workspace-agent\.md#[a-z]+$/);
+  const md = src('docs/workspace-agent.md');
+  for (const d of [...Object.values(H.DOCS), START.APPROVALS_DOC]) {
+    const m = /^\/docs\/workspace-agent\.md#([a-z]+)$/.exec(d);
+    assert.ok(m && md.includes(`<a id="${m[1]}"></a>`), `${d} is a place in the docs`);
+  }
+  for (const t of [START.PENDING_TIP, START.STANDING_TIP]) assert.ok((t.match(/[.](\s|$)/g) || []).length <= 2, t);
 });
 
 test('nothing of the old head is left: one ⋯, Diagnose once, no Pause, no title= on the page', () => {

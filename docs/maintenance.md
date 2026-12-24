@@ -2081,11 +2081,11 @@ came up after it, over the pass's next step).
 `agentChrome`'s faked delegation with xbind's own sign-in store — the
 sheet's in-place card runs the guided sign-in on fakebin's `claude` —:
 the sheet's signed-out line and its secondary Start, and the saved
-sign-in's tick on a row of Waiting for you, its body held to the sheet's.
+sign-in's tick on a pending row of Approvals, its body held to the sheet's.
 `agentSigninWait` boots an xbind of its own the journeys' way (below; the
 scripted coding agent planted with `--require-login`) and drives a tile
 agent the workspace agent started that comes up signed out: its row's
-`needsSignin`, Waiting for you's row, the session's card and "Use my …
+`needsSignin`, Approvals' row, the session's card and "Use my …
 sign-in in this session", the restart and the held brief sent once.
 `journeyManual` and `journeyAgent` measure the first-run journey — from the
 first login on a fresh install with a host-provided LLM to an agent
