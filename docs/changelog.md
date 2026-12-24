@@ -27,7 +27,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   said "Waiting for you" of that list says Approvals. **Pause is gone**: Stop
   ends a turn and what it started. An agent that is paused can be resumed, and
   `PUT /delegate/state {paused}` is as it was. The context is a gauge with
-  **Summarise now** ([workspace-agent.md](/docs/workspace-agent.md)).
+  **Summarise now** ([workspace-agent.md](/docs/workspace-agent.md)). Asked
+  where something waits for you, the agent can say so.
 - agent template: **a conversation's head is one row** at any width (D413). A
   state shows when there is one, the model is the message box's, **Share** says
   who sees the conversation, the rest is in one ⋯ menu. Its files and memory
