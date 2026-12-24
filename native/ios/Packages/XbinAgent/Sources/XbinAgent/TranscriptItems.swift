@@ -309,7 +309,6 @@ public struct TurnDivider: Sendable, Hashable, Identifiable {
     public var label: String { facts.joined(separator: ", ") }
 }
 
-/// Events were dropped here (the log's ring outran this client).
 /// A line xbin says in the session (docs/protocol/agents.md → `notice`):
 /// its words, and whether it is information alone (`info`: the person may
 /// hide it by its words, in every later session too — NoticeDismiss).
@@ -320,6 +319,7 @@ public struct NoticeLine: Sendable, Hashable, Identifiable {
     public init(id: String, text: String, info: Bool) { self.id = id; self.text = text; self.info = info }
 }
 
+/// Events were dropped here (the log's ring outran this client).
 public struct GapMarker: Sendable, Hashable, Identifiable {
     public let id: String
     /// The last seq before the gap.

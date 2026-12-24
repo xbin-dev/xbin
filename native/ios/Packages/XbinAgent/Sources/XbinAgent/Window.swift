@@ -221,7 +221,7 @@ public struct AgentWindow: Sendable {
     @discardableResult
     public mutating func receiveStream(_ e: AgentEvent) -> SyncAction {
         if e.type == AgentEventType.gap.rawValue {
-            addGap(before: e.data["before"]?.uint64 ?? lastSeq)
+            lose(e)
             allowJump = true
             changed()
             return .none
@@ -229,7 +229,7 @@ public struct AgentWindow: Sendable {
         if e.seq <= lastSeq { return .none }
         if e.seq == lastSeq + 1 || allowJump {
             allowJump = false
-            if e.seq != lastSeq + 1 { addGap(before: lastSeq) }
+            if e.seq != lastSeq + 1 { lose(after: lastSeq, upTo: e.seq) }
             applyNew(e)
             changed()
             return .none
@@ -245,17 +245,19 @@ public struct AgentWindow: Sendable {
     /// New events fold into the tail (detached: they only move the digest
     /// and the count); an unseen older one in a loaded segment refolds that
     /// segment; one in no loaded segment waits for its page. `truncated`:
-    /// the cursor predated the ring — a gap after `since`.
+    /// the cursor predated the ring — a gap where what lies between `since`
+    /// and the first of these is missing.
     public mutating func apply(events: [AgentEvent], since: UInt64 = 0, truncated: Bool = false) {
         var moved = false
-        if truncated, !events.isEmpty {
-            addGap(before: since)
+        let events = Self.sorted(events)
+        if truncated, let first = events.first(where: { $0.seq > 0 })?.seq {
+            lose(after: since, upTo: first)
             moved = true
         }
         var late: [Int: [AgentEvent]] = [:]
-        for e in Self.sorted(events) {
+        for e in events {
             if e.type == AgentEventType.gap.rawValue {
-                addGap(before: e.gapBefore(or: since))
+                lose(e)
                 moved = true
                 continue
             }
@@ -288,10 +290,15 @@ public struct AgentWindow: Sendable {
         lastLive = e.light
     }
 
-    private mutating func addGap(before: UInt64) {
+    /// What a `gap` event says is lost, in the live tail.
+    private mutating func lose(_ e: AgentEvent) {
         guard !detached, !segs.isEmpty else { return }
-        let g = AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: ["before": .number(Double(before))])
-        segs[segs.count - 1].fold.apply(events: [g])
+        segs[segs.count - 1].fold.apply(events: [e], since: lastSeq)
+    }
+
+    private mutating func lose(after: UInt64, upTo: UInt64) {
+        guard upTo > after + 1 else { return }
+        lose(AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: ["from": .number(Double(max(after + 1, segs.last?.first ?? 0))), "to": .number(Double(upTo - 1))]))
     }
 
     // MARK: the reader

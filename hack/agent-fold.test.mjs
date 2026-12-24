@@ -97,7 +97,7 @@ function refFold(events) {
         turn = (d.turn || turn) + 0.5;
         blocks.push({ kind: 'turn', turn: d.turn, stopReason: d.stopReason, usage: d.usage, error: d.error });
         break;
-      case 'gap': cur = null; blocks.push({ kind: 'gap' }); break;
+      case 'gap': cur = null; blocks.push({ kind: 'gap', ...(d.from ? { from: d.from, to: d.to } : {}) }); break;
       case 'subagent': { // D345: onto its agent_spawn call, else a card of its own where its first event is
         const t = d.toolCallId ? byId.get(d.toolCallId) : null;
         if (t) { t.sub = { ...(t.sub || {}), ...d }; break; }

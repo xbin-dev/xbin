@@ -15,6 +15,12 @@
  * tail back or openTail() starts over from it. A late event (a seq below the
  * newest applied, never seen) refolds only the segment it belongs to.
  *
+ * Events the server no longer had when they were asked for (its ring moved
+ * past them) are kept as `lost`: ranges of seqs, each drawn as a gap where
+ * they would stand, in whatever fold holds that place. A late event of the
+ * range takes its part of it back; the gap goes with the last. Only what an
+ * answer said is lost: a number missing in the log is no gap.
+ *
  * Against an xbind that does not page (it ignores the parameters and answers
  * the whole replay, without `hasOlder`), the transcript is one segment holding
  * everything, and nothing unloads. Pure (fetch is passed in): node-tested in
@@ -44,6 +50,10 @@ const opens = (e, prev) => {
   return false;
 };
 
+// a lost range as the event a fold draws: its key is the first seq it lacks,
+// which no event has
+const gapEvent = (g) => ({ seq: g.from, type: 'gap', data: { from: g.from, to: g.to } });
+
 export class Transcript {
   // get(query) → the events route's JSON for a query string ('limit=200',
   // 'before=41&limit=200', 'since=40'); it throws on a failed request
@@ -60,6 +70,7 @@ export class Transcript {
     this.statusSeq = 0; // the seq of the last status event with a status
     this.lastSeq = 0; // the newest seq applied (the follow cursor)
     this.seen = new Set();
+    this.lost = []; // {from, to}: seqs the server no longer had, ascending, apart from each other
     this._views = new Map(); // a workflow's call → the event that has its newest view
     this.hasOlder = false; // the server holds events before the first segment
     this.truncated = false; // …and the events before those are not there
@@ -89,7 +100,7 @@ export class Transcript {
     if (!('hasOlder' in r)) { // an older xbind: the whole replay
       this.paged = false;
       this._truncated(!!r.truncated, r);
-      this.segs = [this._seg(evs, null)];
+      this.segs = [this._seg(this._read(evs), null)];
       for (const e of evs) this._status(e);
     } else {
       this.hasOlder = !!r.hasOlder;
@@ -99,10 +110,9 @@ export class Transcript {
       if (st.usage) this.st.usage = st.usage;
       if (Array.isArray(st.queue)) this.st.queue = st.queue; // held now (D197); the page's queue events are newer
       if (st.llm) [this.st.llm, this.st.llmOffered] = [st.llm, !!st.llmOffered]; // who serves its model calls, and whether only offered (D226)
-      this.segs = [this._seg(evs, st, evs.length ? evs[0].seq : (r.next || 0) + 1)];
+      this.segs = [this._seg(this._read(evs), st, evs.length ? evs[0].seq : (r.next || 0) + 1)];
       for (const e of evs) this._status(e);
     }
-    for (const e of evs) this.seen.add(e.seq);
     const next = typeof r.next === 'number' ? r.next : 0;
     this.lastSeq = Math.max(next, evs.length ? evs[evs.length - 1].seq : 0);
     return this._changed();
@@ -126,8 +136,7 @@ export class Transcript {
     this.hasOlder = !!r.hasOlder && evs.length > 0;
     this._truncated(!this.hasOlder && !!r.truncated, r);
     if (!evs.length) return this._changed();
-    for (const e of evs) this.seen.add(e.seq);
-    this.segs.unshift(this._seg(evs, null));
+    this.segs.unshift(this._seg(this._read(evs), null, evs[0].seq));
     return this._changed();
   }
 
@@ -141,9 +150,8 @@ export class Transcript {
     const r = until ? await this.get(`before=${until}&limit=${Math.max(1, until - from)}`) : await this.get(`since=${from - 1}`);
     if (this.below[0] !== from) return false; // moved meanwhile
     const evs = (r.events || []).filter((e) => e.seq >= from && (!until || e.seq < until));
-    const seg = this._seg(evs.length && evs[0].seq > from ? [{ type: 'gap', data: {} }, ...evs] : evs, null, from); // the ring lost some: say so
-    for (const e of evs) this.seen.add(e.seq);
-    this.segs.push(seg);
+    if (evs.length && evs[0].seq > from) this._lose(from, evs[0].seq - 1); // the ring lost some: say so
+    this.segs.push(this._seg(this._read(evs), null, from, until));
     this.below.shift();
     if (!until) {
       this.detached = false;
@@ -184,7 +192,15 @@ export class Transcript {
   apply(events, truncated) {
     let changed = false, late = null;
     const tail0 = this.segs[this.segs.length - 1];
-    if (truncated && tail0 && !this.detached && events && events.length) tail0.fold.push({ type: 'gap', data: {} }); // the ring moved past our cursor
+    if (truncated && tail0 && !this.detached && events && events.length) { // the ring moved past our cursor: what lies before its first event and was not seen
+      const to = events.reduce((m, e) => Math.min(m, e.seq), Infinity) - 1;
+      const from = Math.max(tail0.first, (tail0.events.findLast((e) => e.seq <= to)?.seq || 0) + 1);
+      if (from <= to) {
+        this._lose(from, to);
+        if (from > this.lastSeq) tail0.fold.push(gapEvent({ from, to })); else (late = new Set()).add(tail0);
+        changed = true;
+      }
+    }
     for (const e of events || []) {
       if (typeof e.seq !== 'number' || this.seen.has(e.seq)) continue;
       if (e.seq > this.lastSeq) {
@@ -208,6 +224,7 @@ export class Transcript {
       const seg = this._segOf(e.seq);
       if (!seg) continue; // before or after what is loaded: a page will bring it
       this.seen.add(e.seq);
+      this._found(e.seq);
       let i = seg.events.length;
       while (i > 0 && seg.events[i - 1].seq > e.seq) i--;
       seg.events.splice(i, 0, e);
@@ -254,6 +271,8 @@ export class Transcript {
     if (dropTop) { this.hasOlder = true; this._truncated(false); }
     this.segs = this.segs.slice(dropTop, dropBottom);
     for (const s of gone) for (const e of s.events) this.seen.delete(e.seq);
+    const [lo0, hi0] = [this.segs[0].first, this.below.length ? this.below[0] : Infinity]; // (what was lost there is asked for again with its page)
+    this.lost = this.lost.filter((g) => g.from >= lo0 && g.from < hi0);
     return !!this._changed();
   }
 
@@ -274,33 +293,71 @@ export class Transcript {
 
   // ---- inside ----
 
-  _seg(events, state, first) {
-    const fold = new Fold();
-    if (state) fold.seed(state);
-    for (const e of events) fold.push(e);
-    const f = first ?? (events.find((e) => typeof e.seq === 'number')?.seq || 0);
-    return { first: f, events: events.filter((e) => typeof e.seq === 'number'), fold, state };
+  // a page's events, taken in: seen, and the holes a kept log says (a gap
+  // event stands for the seqs it lacks) among the lost
+  _read(events) {
+    const out = [];
+    for (const e of events) {
+      if (e.type === 'gap') { if (e.data?.from) this._lose(e.data.from, e.data.to); continue; }
+      if (typeof e.seq !== 'number') continue;
+      this.seen.add(e.seq);
+      out.push(e);
+    }
+    return out;
   }
+
+  // a segment of these events, from seq `first`; before `end` (none: whatever follows)
+  _seg(events, state, first, end) {
+    const seg = { first: first ?? events[0]?.seq ?? 0, events, fold: null, state };
+    seg.fold = this._folded(seg, end ?? Infinity);
+    return seg;
+  }
+
+  // seg's events folded, a gap where some of its part of the log are lost
+  _folded(seg, end) {
+    const fold = new Fold();
+    if (seg.state) fold.seed(seg.state);
+    const lost = this.lost.filter((g) => g.from >= seg.first && g.from < end);
+    let i = 0;
+    for (const e of seg.events) {
+      while (i < lost.length && lost[i].from < e.seq) fold.push(gapEvent(lost[i++]));
+      fold.push(e);
+    }
+    while (i < lost.length) fold.push(gapEvent(lost[i++]));
+    return fold;
+  }
+
+  // the seqs from..to are lost, but for what was seen of them
+  _lose(from, to) {
+    const all = [...this.lost, { from, to }].sort((a, b) => a.from - b.from);
+    this.lost = [];
+    for (const g of all) {
+      const last = this.lost[this.lost.length - 1];
+      if (last && g.from <= last.to + 1) last.to = Math.max(last.to, g.to); else this.lost.push({ ...g });
+    }
+  }
+
+  // one of them came after all
+  _found(seq) {
+    this.lost = this.lost.flatMap((g) => (seq < g.from || seq > g.to ? [g]
+      : [{ from: g.from, to: seq - 1 }, { from: seq + 1, to: g.to }].filter((x) => x.from <= x.to)));
+  }
+
+  // the seq the loaded segment i ends before
+  _endOf(i) { return i < this.segs.length - 1 ? this.segs[i + 1].first : this.below.length ? this.below[0] : Infinity; }
 
   // the loaded segment a seq belongs to (null: before them, or in a
   // dropped one below)
   _segOf(seq) {
-    const n = this.segs.length;
-    for (let i = n - 1; i >= 0; i--) {
-      const end = i < n - 1 ? this.segs[i + 1].first : this.below.length ? this.below[0] : Infinity;
-      if (seq >= this.segs[i].first) return seq < end ? this.segs[i] : null;
+    for (let i = this.segs.length - 1; i >= 0; i--) {
+      if (seq >= this.segs[i].first) return seq < this._endOf(i) ? this.segs[i] : null;
     }
     return null;
   }
 
   // a segment folded again (a late event): same keys, new objects; the
   // tail's folding state goes with it
-  _refold(seg) {
-    const fold = new Fold();
-    if (seg.state) fold.seed(seg.state);
-    for (const e of seg.events) fold.push(e);
-    seg.fold = fold;
-  }
+  _refold(seg) { seg.fold = this._folded(seg, this._endOf(this.segs.indexOf(seg))); }
 
   // the oldest page has nothing before it, and why (a page from an xbind before the kept log says no why: the ring)
   _truncated(on, r) {

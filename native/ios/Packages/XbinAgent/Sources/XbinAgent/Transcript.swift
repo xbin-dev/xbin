@@ -13,8 +13,10 @@ import Foundation
 // source of truth. A live event is applied only when it is the next seq —
 // anything else returns `.refetch(since:)` and the caller re-reads
 // `GET …/events?since=<cursor>`; pages merge by seq (duplicates ignored, an
-// earlier unseen event re-folds the whole log); a truncated page or a
-// follow stream's `gap` leaves a GapMarker where events were lost.
+// earlier unseen event re-folds the whole log). What a truncated page, a kept
+// log's or a follow stream's `gap` says is lost is kept as ranges of seqs, each
+// drawn as a GapMarker where its events are missing, until late events have
+// filled it; a number missing in the log by itself is no gap.
 
 public enum SyncAction: Sendable, Hashable {
     case none
@@ -32,7 +34,8 @@ public struct AgentTranscript: Sendable, Hashable {
     // the applied log, in order (gap markers sort after their `before`)
     private var log: [AgentEvent] = []
     private var seen: Set<UInt64> = []
-    private var gapsSeen: Set<UInt64> = []
+    /// Seqs xbind no longer had when asked, ascending, apart from each other.
+    private var lost: [Lost] = []
     private var allowJump = false
     // the seq of the newest view of each workflow in the log, by its call (keepView)
     private var views: [String: UInt64] = [:]
@@ -70,10 +73,10 @@ public struct AgentTranscript: Sendable, Hashable {
         var a = AgentTranscript()
         a.seedState = seedState
         var b = AgentTranscript(seed: newerSeed)
-        for e in log {
-            let gap = e.type == AgentEventType.gap.rawValue
-            let older = gap ? (e.data["before"]?.uint64 ?? 0) < cut : e.seq < cut
-            if older { a.take(e) } else { b.take(e) }
+        a.lost = lost.filter { $0.from < cut }
+        b.lost = lost.filter { $0.from >= cut }
+        for e in log where e.type != AgentEventType.gap.rawValue {
+            if e.seq < cut { a.take(e) } else { b.take(e) }
         }
         a.isSealed = true
         a.rebuild()
@@ -81,16 +84,12 @@ public struct AgentTranscript: Sendable, Hashable {
         return (a, b)
     }
 
-    /// Adds a logged event (or gap marker) as is — `rebuild()` folds it.
+    /// Adds a logged event as is — `rebuild()` folds it.
     private mutating func take(_ e: AgentEvent) {
         log.append(e)
         if let id = e.viewOf { views[id] = e.seq }
-        if e.type == AgentEventType.gap.rawValue {
-            gapsSeen.insert(e.data["before"]?.uint64 ?? 0)
-        } else {
-            seen.insert(e.seq)
-            lastSeq = max(lastSeq, e.seq)
-        }
+        seen.insert(e.seq)
+        lastSeq = max(lastSeq, e.seq)
     }
 
     /// Nothing more will be appended (a page with a newer one after it): its
@@ -109,7 +108,7 @@ public struct AgentTranscript: Sendable, Hashable {
     func has(_ seq: UInt64) -> Bool { seen.contains(seq) }
 
     /// Earlier events were dropped somewhere (show "… earlier events dropped").
-    public var truncated: Bool { !gapsSeen.isEmpty }
+    public var truncated: Bool { !lost.isEmpty }
     /// Every applied event, in seq order (gap markers included).
     public var events: [AgentEvent] { log }
 
@@ -133,15 +132,14 @@ public struct AgentTranscript: Sendable, Hashable {
     @discardableResult
     public mutating func receiveStream(_ e: AgentEvent) -> SyncAction {
         if e.type == AgentEventType.gap.rawValue {
-            let before = e.data["before"]?.uint64 ?? lastSeq
-            addGap(before: before)
+            lose(after: e.data["before"]?.uint64 ?? lastSeq, upTo: .max) // to the next event, whatever its seq
             allowJump = true
             return .none
         }
         if e.seq <= lastSeq { return .none }
         if e.seq == lastSeq + 1 || allowJump {
             allowJump = false
-            if e.seq != lastSeq + 1 { addGap(before: lastSeq) }
+            if e.seq != lastSeq + 1 { lose(after: lastSeq, upTo: e.seq) }
             append(e)
             return .none
         }
@@ -155,13 +153,17 @@ public struct AgentTranscript: Sendable, Hashable {
 
     /// Merges events by seq (duplicates ignored; one older than the cursor
     /// that was never seen re-folds the log). `truncated`: the cursor
-    /// predated the ring — a gap after `since`; `truncatedBy`, a page's
-    /// reason (D371: ring, cap, reader, disk), says why on its line.
+    /// predated the ring — what lies between `since` and the first of these
+    /// events and was not seen is lost; `truncatedBy`, a page's reason (D371:
+    /// ring, cap, reader, disk), says why on its line.
     public mutating func apply(events: [AgentEvent], since: UInt64 = 0, truncated: Bool = false, truncatedBy: String = "") {
-        if truncated { addGap(before: since, by: truncatedBy.isEmpty ? "ring" : truncatedBy) }
+        let events = events.sorted { $0.seq < $1.seq }
+        if truncated {
+            lose(after: since, upTo: events.first { $0.seq > 0 }?.seq ?? since + 2, by: truncatedBy.isEmpty ? "ring" : truncatedBy)
+        }
         var needRebuild = false
-        for e in events.sorted(by: { $0.seq < $1.seq }) {
-            if e.type == AgentEventType.gap.rawValue { addGap(before: e.gapBefore(or: since)); continue }
+        for e in events {
+            if e.type == AgentEventType.gap.rawValue { lose(after: e.gapBefore(or: since), upTo: (e.data["to"]?.uint64 ?? .max - 1) + 1); continue }
             guard e.seq > 0, !seen.contains(e.seq) else { continue }
             if e.seq > lastSeq, !needRebuild {
                 append(e)
@@ -178,15 +180,18 @@ public struct AgentTranscript: Sendable, Hashable {
 
     private mutating func append(_ event: AgentEvent) {
         let e = event.lifted() // (a picture's bytes are kept aside, never in the log: Pictures.swift)
+        let refold = found(e.seq)
         keepView(e)
         log.append(e)
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
-        r.fold(e, into: &items, state: &state)
+        if refold { rebuild() } else { r.fold(e, into: &items, state: &state) }
     }
 
+    /// (`rebuild()` follows.)
     private mutating func insertSorted(_ event: AgentEvent) {
         let e = event.lifted()
+        _ = found(e.seq)
         seen.insert(e.seq)
         lastSeq = max(lastSeq, e.seq)
         let k = orderKey(e)
@@ -203,23 +208,66 @@ public struct AgentTranscript: Sendable, Hashable {
         views[id] = e.seq
     }
 
-    private mutating func addGap(before: UInt64, by: String = "") {
-        guard !gapsSeen.contains(before) else { return }
-        gapsSeen.insert(before)
-        var d = JSONObject([("before", .number(Double(before)))])
-        if !by.isEmpty { d["by"] = .string(by) }
-        let g = AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: .object(d))
-        if before >= lastSeq {
-            log.append(g)
-            r.fold(g, into: &items, state: &state)
+    /// The seqs `from…to` xbind no longer had; `by`, a page's reason.
+    private struct Lost: Sendable, Hashable {
+        var from: UInt64
+        var to: UInt64
+        var by: String
+
+        /// As the event a fold draws, right before the first it lacks.
+        var marker: AgentEvent {
+            var d = JSONObject([("before", .number(Double(from - 1)))])
+            if !by.isEmpty { d["by"] = .string(by) }
+            return AgentEvent(seq: 0, type: AgentEventType.gap.rawValue, data: .object(d))
+        }
+    }
+
+    /// The events after `after` and before `upTo` are lost, but for those
+    /// that were seen. `.max`: up to the next event that comes.
+    private mutating func lose(after: UInt64, upTo: UInt64, by: String = "") {
+        var new: [Lost] = []
+        var from = after + 1
+        for e in log where e.seq > after && e.seq < upTo {
+            if e.seq > from { new.append(Lost(from: from, to: e.seq - 1, by: by)) }
+            from = e.seq + 1
+        }
+        if from < upTo { new.append(Lost(from: from, to: upTo == .max ? .max : upTo - 1, by: by)) }
+        guard !new.isEmpty else { return }
+        let had = lost
+        for g in new {
+            if let i = lost.firstIndex(where: { $0.from <= g.to && g.from <= $0.to }) { // said before: one range, both reasons' words the first's
+                lost[i].from = min(lost[i].from, g.from)
+                lost[i].to = lost[i].to == .max ? g.to : max(lost[i].to, g.to)
+            } else {
+                lost.append(g)
+            }
+        }
+        lost.sort { $0.from < $1.from }
+        guard lost.map(\.from) != had.map(\.from) else { return } // drawn already
+        if new.count == 1, had.count + 1 == lost.count, new[0].from > lastSeq {
+            log.append(new[0].marker)
+            r.fold(new[0].marker, into: &items, state: &state)
         } else {
-            let k = orderKey(g)
-            log.insert(g, at: log.firstIndex { orderKey($0) > k } ?? log.count)
             rebuild()
         }
     }
 
+    /// A lost event came after all: its range is what is left of it. Whether
+    /// a gap drawn is no longer right.
+    private mutating func found(_ seq: UInt64) -> Bool {
+        guard let i = lost.firstIndex(where: { $0.from <= seq && seq <= $0.to }) else { return false }
+        let g = lost.remove(at: i)
+        if g.to != .max, seq < g.to { lost.insert(Lost(from: seq + 1, to: g.to, by: g.by), at: i) }
+        if g.from < seq { lost.insert(Lost(from: g.from, to: seq - 1, by: g.by), at: i) }
+        return g.from == seq || (g.to != .max && seq < g.to)
+    }
+
     private mutating func rebuild() {
+        log.removeAll { $0.type == AgentEventType.gap.rawValue }
+        for g in lost {
+            let m = g.marker, k = orderKey(m)
+            log.insert(m, at: log.firstIndex { orderKey($0) > k } ?? log.count)
+        }
         items = []
         state = seedState
         r = Reducer()

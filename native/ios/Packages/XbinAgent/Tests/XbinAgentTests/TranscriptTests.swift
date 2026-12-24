@@ -176,9 +176,12 @@ let allFixtures = ["basic", "permissions", "plan", "ask", "subagent", "shell", "
         #expect(s.lastSeq == 21 && s.truncated)
         #expect(s.items.contains { if case .gap = $0 { return true }; return false })
         #expect(s.receiveStream(evs[26]) == .refetch(since: 21)) // a jump without a gap line
-        // events that turn up behind the gap re-fold in order; the marker stays where it was seen
-        s.apply(events: Array(evs[4..<20]), since: 4)
-        #expect(s.items.map(\.id).prefix(4) == ["m3", "gap4", "m5", "turn8"])
+        // events that turn up behind the gap re-fold in order; the marker stays where some are missing still…
+        s.apply(events: Array(evs[6..<20]), since: 6)
+        #expect(s.items.map(\.id).prefix(2) == ["m3", "gap4"])
+        // …and goes with the last of them
+        s.apply(events: Array(evs[4..<6]), since: 4)
+        #expect(!s.truncated && s.items == AgentTranscript(events: Array(evs.prefix(21))).items)
     }
 
     @Test func loginIsStickyAcrossPartialStatuses() throws {

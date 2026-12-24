@@ -189,7 +189,8 @@ export class Fold {
         break;
       case 'gap':
         this.cur = null;
-        this.blocks.push(this._new({ kind: 'gap' }));
+        // (the events from..to: agent-pages.js, a kept log's page)
+        this.blocks.push(this._new({ kind: 'gap', ...(d.from ? { from: d.from, to: d.to } : {}) }));
         break;
       case 'queue': // the held messages (D197): status, not a row
         foldStatus(this.st, e);

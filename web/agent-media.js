@@ -44,8 +44,8 @@ export class AgentMedia {
     this.seen = -1; // the transcript's version last read
     this.back = 0; // the oldest seq "Load older" read back to
     this.more = false; // …whether there is more before it
-    this.filled = new WeakSet(); // gaps read back from the kept log
-    this.holeAt = new WeakMap(); // …and how far back a gap was read
+    this.filled = new Set(); // gaps read back from the kept log, by their keys (a refold makes a gap's block anew, with the same key)
+    this.holeAt = new Map(); // …and how far back a gap was read
     this.busy = false;
     this.kids = new Map(); // a sub-agent's session → 'read' | 'loading' | 'failed'
   }
@@ -106,15 +106,10 @@ export class AgentMedia {
   }
 
   // events the page missed in its middle: the ring moved past what a slow page had read (a burst of big pictures does
-  // that), and the transcript says so with a gap. The session's kept log may have them: → {from, before}, seqs to read
+  // that), and the transcript says so with a gap. The session's kept log may have them: → {gap, from, before}, its key and the seqs to read
   _hole() {
-    const blocks = this.a._blocks();
-    for (let i = blocks.length - 1; i > 0; i--) {
-      if (blocks[i].kind !== 'gap' || this.filled.has(blocks[i])) continue;
-      const next = blocks.slice(i + 1).find((b) => b.key > 0), prev = blocks.slice(0, i).findLast((b) => b.key > 0);
-      if (next && prev) return { gap: blocks[i], from: prev.key, before: Math.min(next.key, this.holeAt.get(blocks[i]) || Infinity) };
-    }
-    return null;
+    const g = this.a._blocks().findLast((b) => b.kind === 'gap' && b.from && !this.filled.has(b.key));
+    return g ? { gap: g.key, from: g.from, before: this.holeAt.get(g.key) || g.to + 1 } : null;
   }
 
   async older() {
