@@ -100,6 +100,8 @@ struct CodingAgentsView: View {
             }
             // this device's choice for the rows' account words (D360)
             if usage.served, !rows.isEmpty { ShowEmailSection(usage: usage) }
+            // xbin Agent's own agents (D411), then the coding agents it may start (D345)
+            if let on = model.workflows { WorkflowsSection(model: model, on: on) }
             if !rows.isEmpty { SubagentsSection(model: model) }
             // what coding agents send their models, kept for Diagnose context (D354)
             KeepRequestsSection(model: model.keep)

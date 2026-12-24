@@ -2,12 +2,37 @@ import SwiftUI
 import XbinCore
 import XbinRenderer
 
-// Settings → Coding agents, under the person's rows: their sub-agent
-// switches (D345; the web's harness-prefs.js "Let xbin Agent start other
+// Settings → Coding agents, under the person's rows: xbin Agent's
+// workflows (D411), their sub-agent switches (D345; the web's harness-prefs.js "Let xbin Agent start other
 // coding agents", subagent-words.js) and, for an admin, the workspace's
 // own settings that concern coding agents (D344: "Builds while an agent
 // works", the web's harness-admin.js row). The words and rows are XbinCore's
 // (Subagents, TileHoldWords); CodingAgentsModel reads and writes.
+
+/// "Let xbin Agent run workflows" (D411; the web's web/workflow-words.js):
+/// the person's own switch, with what it may cost under its name.
+struct WorkflowsSection: View {
+    let model: CodingAgentsModel
+    let on: Bool
+
+    var body: some View {
+        Section {
+            Toggle(isOn: Binding(get: { on }, set: { v in Task { await model.setWorkflows(v) } })) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(verbatim: AgentWorkflowsWords.name).font(.body.weight(.semibold))
+                    Text(verbatim: AgentWorkflowsWords.said(on: on)).font(.footnote).foregroundStyle(XbinColor.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("workflows-about")
+                }
+            }
+            .disabled(!model.busy.isEmpty)
+            .accessibilityIdentifier("workflows-on")
+            if let p = model.problems["workflows"], !p.isEmpty {
+                Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger).accessibilityIdentifier("workflows-problem")
+            }
+        }
+    }
+}
 
 /// "Let xbin Agent start other coding agents": the switch (off by default;
 /// off for everyone when the workspace's policy says so, with why), and
