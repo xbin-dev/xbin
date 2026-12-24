@@ -395,14 +395,28 @@ func inlineBudget(n int) int {
 	return b
 }
 
+// maxWorkflowInline is how much of a workflow's result comes with its
+// message: more than a sub-agent's, since it is what a script made of many
+// answers and the conversation asked for (a real model that got 4 KB of 9
+// ran the whole workflow again).
+const maxWorkflowInline = 12 << 10
+
+func (d *DB) isWorkflow(run int64) bool {
+	r, err := d.getRun(run)
+	return err == nil && r.Engine == engineWorkflow
+}
+
 func formatLinkResult(t *DB, l *Link, budget int) string {
 	body := strings.TrimSpace(l.Result)
 	if body == "" {
 		body = "(no result)"
 	}
+	if len(body) > budget && budget < maxWorkflowInline && t.isWorkflow(l.ChildID) {
+		budget = maxWorkflowInline
+	}
 	if len(body) > budget {
 		body = strings.ToValidUTF8(body[:budget], "") +
-			fmt.Sprintf("\n…[%d bytes elided — subagent_result %d for the whole thing]", len(body)-budget, l.ChildID)
+			fmt.Sprintf("\n…[%d bytes left out here: subagent_result {\"id\": %d} reads all of it]", len(body)-budget, l.ChildID)
 	}
 	label := l.Label
 	if label == "" {

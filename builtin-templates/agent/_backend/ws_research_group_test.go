@@ -43,7 +43,7 @@ func TestWsResearchTiles(t *testing.T) {
 		"apps/nope: no tile \"apps/nope\" is connected in this session",
 		"apps/invoices (done) ---\nA round dot: web/app.css:1 sets border-radius 50%.",
 		"apps/orders (done) ---\nAn 8 px square: web/app.css:1.",
-		"for the whole thing]",
+		"reads all of it]",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("the group's result lacks %q:\n%s", want, got)

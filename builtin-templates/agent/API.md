@@ -2195,7 +2195,8 @@ return [...seen]
 - **The script runs again** from its top after a restart, answered from its
   journal, so it must ask for the same things: `Date.now()`, `new Date()`
   without arguments and `Math.random()` throw. Pass times in `args`.
-- **Its return value** (JSON, at most 256 KiB) is the result. An error it
+- **Its return value** (JSON, at most 256 KiB) is the result; its first
+  12 KiB come with the message, `subagent_result` reads all of it. An error it
   doesn't catch ends it, with the script's line. What still works when it
   ends is stopped.
 - **Limits**: 1000 entries a `parallel` or `pipeline`, `maxWorkflowAgents`
