@@ -28,6 +28,7 @@ type limits struct {
 	Requests int   // upstream at once
 	Tokens   int64 // prompt tokens upstream at once, estimated
 	Budget   int64 // tokens in all, the cached ones counted
+	Answer   int64 // of the budget, held for what each request upstream will write
 	MaxPause time.Duration
 }
 
@@ -222,9 +223,10 @@ func (g *gate) pump() {
 			return
 		}
 		t := cl.waiting[0]
-		if spent := g.book.spent(); spent+g.tokens+t.est > g.lim.Budget {
+		held := g.tokens + int64(g.flying)*g.lim.Answer
+		if spent := g.book.spent(); spent+held+t.est+g.lim.Answer > g.lim.Budget {
 			cl.waiting = cl.waiting[1:]
-			t.ready <- budgetError{spent, g.tokens, t.est, g.lim.Budget}
+			t.ready <- budgetError{spent, held, t.est + g.lim.Answer, g.lim.Budget}
 			continue
 		}
 		// One that doesn't fit is waited for, not passed by: small requests

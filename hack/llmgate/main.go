@@ -17,8 +17,8 @@
 //     alone always goes.
 //   - -budget 20000000: tokens in all, the cached ones counted, kept in
 //     -spend (~/.cache/xbin-llm/spend.jsonl), one line a request, so that it
-//     holds over the gate's runs. What is past it is answered 402. A new
-//     allowance is a new file.
+//     holds over the gate's runs. A request that would pass it, with 8000
+//     tokens for its answer, is answered 402. A new allowance is a new file.
 //
 // A 429 or 5xx shuts the gate for as long as the provider says, or for
 // 1, 2, 4 … 30 s; then one request goes, and the rest once it is answered.
@@ -60,7 +60,7 @@ func main() {
 	budget := flag.Int64("budget", 20_000_000, "tokens in all, the cached ones counted")
 	pause := flag.Duration("pause", 2*time.Minute, "the longest wait a provider may ask for and be waited for")
 	flag.Parse()
-	if err := run(*addr, *up, *key, *spend, limits{*requests, *kv, *budget, *pause}); err != nil {
+	if err := run(*addr, *up, *key, *spend, limits{*requests, *kv, *budget, 8000, *pause}); err != nil {
 		logf("%v", err)
 		os.Exit(1)
 	}

@@ -324,6 +324,25 @@ func TestTheBudgetHoldsAcrossRuns(t *testing.T) {
 	})
 }
 
+// The answers count too, and nobody knows them beforehand.
+func TestTheBudgetHoldsRoomForAnswers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newRig(t, limits{Budget: 1000, Answer: 200})
+		r.ask("a", 300)
+		if code, text, _ := r.ask("a", 350).now(); code != 402 || !strings.Contains(text, "500 held by requests under way, about 5") {
+			t.Fatalf("300 and 350, each with 200 to write: %d %s", code, text)
+		}
+		r.ask("a", 290)
+		r.want(2, "300 and 290 fit")
+		r.up.all()[0].end(300, 0, 200)
+		r.up.all()[1].end(290, 0, 200)
+		synctest.Wait()
+		if v := r.p.gate.view(); v.Spent != 990 {
+			t.Fatalf("spent: %+v", v)
+		}
+	})
+}
+
 func TestARefusalShutsTheGate(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newRig(t, limits{Requests: 4})
