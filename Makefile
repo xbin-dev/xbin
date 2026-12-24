@@ -203,10 +203,12 @@ build: $(FUSE_OVERLAYFS) $(GOCRYPTFS) $(XBIN_IROH)
 
 # The release's builds of its sealed components' backends, bin/sealed/
 # <name>-<digest> (D227, docs/maintenance.md → Sealed components): a
-# production xbind runs these and never compiles one. The tool runs on this
+# production xbind runs these and never compiles one. And of its builtin
+# tiles' and templates' (bin/sealed/tile-<name>-<digest>, D415), which an
+# unchanged copy of one in a workspace runs in place of a compile. The tool runs on this
 # host (GOOS and GOARCH unset for it) and builds for the target they name.
 sealed:
-	env -u GOOS -u GOARCH CGO_ENABLED=0 go run ./cmd/xbind sealed-build --out bin/sealed --sdk sdk --os "$(GOOS)" --arch "$(GOARCH)"
+	env -u GOOS -u GOARCH CGO_ENABLED=0 go run ./cmd/xbind sealed-build --tiles --out bin/sealed --sdk sdk --os "$(GOOS)" --arch "$(GOARCH)"
 
 # test: go test ./... and the sdk, the push relay and the MCP example (their
 # own modules, go.work), as hack/check runs them: several processes at once,

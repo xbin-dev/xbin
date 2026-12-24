@@ -128,7 +128,8 @@ type Server struct {
 	// answers as agent — the frame xbin's chrome puts below its header
 	// (agentpage.go, D232). Boot's assignment, from the sealed-component
 	// table; nil: this xbind ships no agent.
-	AgentHolder func() string
+	AgentHolder    func() string
+	AgentWarmHooks // whose agent is started before they ask (agentwarm.go)
 	// HostAgent, if set, answers the host's rule for workspace agents (the
 	// deployment file's workspaceAgent key; agenthost.go, D237); nil: none.
 	HostAgent func() HostAgentRule

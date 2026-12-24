@@ -8508,5 +8508,13 @@ here: cut from the old end, never reword.
   (`tip.js`, `gauge.js`, `model-name.js`). Rejected: a help mode (one more
   state), `title` attributes (slow, unstyled, nothing by keyboard or touch).
 - **D415 Opening the workspace agent never waits for a compile or a model
-  list.** Its backend runs before the click; stock tiles whose source is the
-  release's run the release's build.
+  list.** Measured on a new workspace of eight CPUs, the 10 s were a new
+  database set up in 263 commits, volumes made with a key cost that bought
+  nothing, a backend started by the click, and beside it llm-gw's compile. The
+  agent is started ahead of its person's click, only for people given it by
+  name or who have used it, within half the running caps and evicting nobody.
+  A release carries builds of its Go builtins, used only while the workspace's
+  copy is byte for byte the release's: the copy decides that one bit, and
+  nothing of it is run. The page opens by one answer and waits for no model
+  list. Rejected: starting everybody's agent at boot (a workspace of hundreds),
+  shipping a filled Go build cache (hundreds of MiB, and a compile still).

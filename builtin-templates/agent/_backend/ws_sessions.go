@@ -89,11 +89,10 @@ func (ag *Agent) wsEnsureMain(ctx context.Context, owner string) (*wsSession, er
 // xbind won't connect is not made), then the conversation.
 func (ag *Agent) wsNewSession(ctx context.Context, owner, name string, scope *wsScope, model string, main bool) (*wsSession, error) {
 	if model == "" {
-		ms, err := wsX.Models(ctx)
-		if err != nil {
+		var err error
+		if model, err = wsDefaultModel(ctx); err != nil {
 			return nil, err
 		}
-		model = orStr(ms.Default, wsRoleModel)
 	}
 	h, err := wsX.OpenSession(ctx, scope, model)
 	if err != nil {

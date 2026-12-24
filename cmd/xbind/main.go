@@ -60,7 +60,7 @@ func main() {
 	cfg.RegisterFlags(flag.CommandLine)
 	flag.Parse()
 	cfg.FromEnv()
-	cfg.Version = boot.BuildVersion(version) // resolve once for the daemon (brk + server + gateway)
+	cfg.Version, cfg.IconsAhead = boot.BuildVersion(version), true // (resolved once for the daemon: brk + server + gateway)
 
 	// --dev serves web/docs from the source tree and turns on debug logs; it
 	// no longer implies --no-auth, so `make dev` can exercise multi-user auth

@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -213,6 +214,9 @@ func (b *Broker) holdReasonIn(tile, dep, pkey string, who *nsPartition) string {
 			if rt.Scope == "" || rt.Scope != c.Scope {
 				ns = b.scopePrimary(rt.Scope)
 			} else if res.Shared != registry.SharedAll && res.Shared != registry.SharedRead {
+				if pkey == "" && b.encryptionReady() && b.unopenedVolume(rt.Scope, *res) {
+					continue
+				}
 				pk = pkey // shared: today's volume
 			}
 			k, err := b.resKeysIn(rt, ns, pk)
@@ -357,8 +361,23 @@ func (b *Broker) forEachFileRes(fn func(scope, name, rtype string)) {
 			continue // its data is moving into or out of the holding area: nothing of it mounts (tiledelete.go)
 		}
 		res, _ := b.declaredFrom(scope, sm, util.MainDeployment)
+		if b.sealedPeopleOnly(scope) {
+			res = maps.Clone(res)
+			maps.DeleteFunc(res, func(_ string, r registry.Resource) bool { return b.unopenedVolume(scope, r) })
+		}
 		do(scope, res)
 	}
+}
+
+// unopenedVolume: res of scope, in main's own namespace, is a volume no
+// backend ever opens — a sealed tile's with people's partitions only, which
+// has no instance of its own: each person's partition has its own volume of
+// it, and what they share is declared shared. Mounted all the same, it cost
+// the first person of a workspace two inits and two mounts before their
+// agent started (D415), and every boot after two gocryptfs that served
+// nobody.
+func (b *Broker) unopenedVolume(scope string, res registry.Resource) bool {
+	return fileBackedType(res.Type) && res.Shared != registry.SharedAll && res.Shared != registry.SharedRead && b.sealedPeopleOnly(scope)
 }
 
 // ---- tile deployments: each namespace's declarations and volumes ----

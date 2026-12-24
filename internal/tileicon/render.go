@@ -92,10 +92,15 @@ type Renderer struct {
 }
 
 // NewRenderer is a renderer with the package's bounds. Nothing is compiled
-// until the first render.
+// until the first render, or Warm.
 func NewRenderer() *Renderer {
 	return &Renderer{timeout: Timeout, sem: make(chan struct{}, Concurrency)}
 }
+
+// Warm compiles the module now, so that the first render doesn't wait for
+// it; a render meanwhile waits for this one. A module that doesn't compile
+// is the first render's to say.
+func (r *Renderer) Warm() { _ = r.init() }
 
 // init decompresses and compiles the module, once.
 func (r *Renderer) init() error {

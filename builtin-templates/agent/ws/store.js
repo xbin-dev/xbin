@@ -27,7 +27,7 @@
 // chrome by id; pausing and resuming are the chrome's.
 import { Session } from '../model/session.js';
 import { busy } from '../model/fold.js';
-import { ws, state as readState } from './api.js';
+import { ws, call, state as readState } from './api.js';
 import * as dock from './dock.js';
 import { W, CHOICES, quotaOf, composerState, clock, slug as slugOf, agentCard, requestCard, possessive } from './words.js';
 import { compose, reviewable } from './place.js';
@@ -129,7 +129,9 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
 
   const current = () => S.sessions.find((s) => s.id === S.sel) || null;
 
-  async function select(id) {
+  // given: what boot read of the conversation already ({view, cards, empty}); the rest of it then comes when it
+  // comes — which tiles and which model are connected waits for xbin's connector, and nobody waits for that to type
+  async function select(id, given = null) {
     S.sel = id;
     // a draft written while no session was in view (what the loading state handed over to a boot that failed) is the
     // first shown session's
@@ -137,12 +139,14 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     S.cards = null; S.conn = null; S.full = null; S.empty = null; S.sd.clear(); S.pop = ''; S.view = 'chat'; S.whatCan = false;
     S.instead = null; // (another conversation: what waited in the last one is no business of a message here)
     S.ctx = { busy: '', err: '' };
+    if (given) { S.cards = given.cards || null; S.empty = given.empty || null; }
     hook('reset');
     paint();
-    try { await session.select(id); } catch (e) { S.err = String(e.message || e); }
+    try { await session.select(id, given && given.view); } catch (e) { S.err = String(e.message || e); }
     S.loadedAt = Date.now();
     ws.putPrefs({ lastSession: id });
-    await Promise.all([loadCards(), loadConnection(), loadEmpty()]);
+    const rest = [S.cards ? null : loadCards(), loadConnection(), S.empty ? null : loadEmpty()];
+    if (!given) await Promise.all(rest);
   }
 
   /**
@@ -157,8 +161,25 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     return ws.putPrefs({ lastSession: S.sel });
   }
 
+  /**
+   * boot(): the state, the sessions and the conversation to show, from one
+   * answer (POST /ws/boot, D415): the page's entry asked for it while this
+   * was on its way (boot.js askBoot: globalThis.wsBooted, taken once); the
+   * app's native view, and Try again, ask here. What it leaves out — xbind
+   * refused it, or the backend has no such route — is asked for by itself,
+   * and its refusal is said.
+   */
   async function boot() {
-    const [st, list, prefs] = await Promise.all([readState(), ws.sessions(), ws.prefs()]);
+    let b = globalThis.wsBooted;
+    globalThis.wsBooted = null;
+    if (!b) { const r = await call('/ws/boot', { method: 'POST', body: {} }); b = r.ok ? r.data : {}; }
+    const got = (d) => (d ? { ok: true, status: 200, data: d } : null);
+    const state = async () => { // (a paused or turned-off agent is refused its own state: xbind says it to the page — api.js state())
+      if (!b.state) return readState();
+      if (!b.state.delegation && b.state.delegationError) { const d = await ws.delegation(); if (d.ok && d.data) b.state.delegation = d.data; }
+      return got(b.state);
+    };
+    const [st, list, prefs] = await Promise.all([state(), got(b.sessions) || ws.sessions(), got(b.prefs) || ws.prefs()]);
     if (st.ok) S.state = st.data;
     let sessions = list.ok ? list.data.sessions || [] : [];
     if (!sessions.some((s) => s.main)) {
@@ -168,13 +189,16 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     }
     S.sessions = sessions;
     const last = prefs.ok && prefs.data.lastSession;
-    await session.start();
     // a conversation the chrome asked for meanwhile (a notification's) in place of the last one; one that isn't here is said
     const want = wanted;
     wanted = null;
     booted = true;
     const has = (id) => sessions.some((s) => s.id === id);
-    await select(want != null && has(want) ? want : has(last) ? last : sessions.find((s) => s.main).id);
+    const show = want != null && has(want) ? want : has(last) ? last : sessions.find((s) => s.main).id;
+    const given = show === b.session && b.view ? b : null;
+    if (!given) await session.start(); // (the live stream opens on the conversation at once where its view is here)
+    await select(show, given);
+    if (S.state && !S.state.models) loadState(); // (the models: the connector asks each provider which it has)
     if (want != null && !has(want)) gone();
   }
 

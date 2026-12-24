@@ -49,7 +49,10 @@ func waitHealthy(s backendSock, exited <-chan struct{}, timeout time.Duration, w
 	limit := deadline.Add(xbindCallGrace)
 	was := false // a call was in flight at the last look: the time since is xbind's
 	var last error
-	for {
+	// a backend listens a few ms after its process starts: looked at often
+	// at first (a flat 50 ms was half of a warm start), then every 50 ms
+	pause := 2 * time.Millisecond
+	for ; ; pause = min(pause*3/2, 50*time.Millisecond) {
 		now := time.Now()
 		busy := waiting != nil && waiting()
 		if busy || was {
@@ -72,7 +75,7 @@ func waitHealthy(s backendSock, exited <-chan struct{}, timeout time.Duration, w
 		select {
 		case <-exited:
 			return errExited
-		case <-time.After(50 * time.Millisecond):
+		case <-time.After(pause):
 		}
 	}
 	switch {

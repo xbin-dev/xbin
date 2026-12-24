@@ -20,6 +20,7 @@ package users
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/xbin-dev/xbin/internal/util"
@@ -150,4 +151,31 @@ func (s *Store) SetSealedEveryone(path string, on bool) error {
 	}
 	s.defaultTiles = nm
 	return s.persistLocked()
+}
+
+// GivenByName are the people with an entry of their own that names the
+// sealed component at path — not the ones it reaches through an org or the
+// workspace defaults — sorted; a disabled account is left out.
+func (s *Store) GivenByName(path string) []string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var out []string
+	for id, u := range s.byID {
+		if u.givenByName(path) {
+			out = append(out, id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// IsGivenByName reports whether person id is one of GivenByName(path).
+func (s *Store) IsGivenByName(id, path string) bool {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.byID[id].givenByName(path)
+}
+
+func (u *User) givenByName(path string) bool {
+	return u != nil && !u.Disabled && levelRank(u.Tiles[path]) >= levelRank(LevelRead)
 }

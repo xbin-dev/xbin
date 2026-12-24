@@ -45,8 +45,8 @@ import (
 // It is inert until an admin has connected a model (the slot's default
 // applies only then), turned workspace agents on (the delegation switch,
 // off by default) and given people read access to it (nobody has any
-// until granted: users.SealedExplicit). No backend is built or started
-// before someone who may open it does.
+// until granted: users.SealedExplicit). No backend is started before
+// someone who may open it does, or is given it by name (boot/agentwarm.go).
 func table() []Spec {
 	src, err := fs.Sub(xbin.BuiltinTemplatesFS(), "agent")
 	if err != nil {

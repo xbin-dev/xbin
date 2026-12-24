@@ -680,9 +680,8 @@ const cardsAt = (f, refs) => f.evaluate((rs) => {
 /** loadEarlier(f, until): "load earlier" until the page shows what until() waits for, or there is nothing earlier. */
 async function loadEarlier(f, until) {
   for (let i = 0; i < 12 && !(await until()); i++) {
-    const b = await f.$('.wsp-earlier button');
-    if (!b) break;
-    await b.click();
+    // (found and pressed at once: the page reads earlier messages by itself too, and the button goes with the last of them)
+    if (!await f.evaluate(() => { const b = document.querySelector('.wsp-earlier button'); b?.click(); return !!b; })) break;
     await sleep(600);
   }
   return until();

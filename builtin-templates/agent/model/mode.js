@@ -50,6 +50,23 @@ export async function pageMode(fetchFn = (u) => globalThis.xbin.fetch(u), self =
   return 'normal';
 }
 
+/**
+ * askBoot(self, u, fetchFn): one try for pageMode, which asks u (GET
+ * /ws/state): POST /ws/boot in its place, whose `state` is that answer; the
+ * whole of it stays in globalThis.wsBooted for ws/store.js. An answer that
+ * is no 200 is the try's; without the route, or the state, u itself is asked.
+ */
+export async function askBoot(self, u, fetchFn = (...a) => globalThis.xbin.fetch(...a)) {
+  const r = await fetchFn(`/api/${self}/ws/boot`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  if (r.status === 404 || r.status === 405) return fetchFn(u);
+  if (!r.ok) return r;
+  let d = null;
+  try { d = JSON.parse(await r.text()); } catch { d = null; }
+  if (!d || !d.state) return fetchFn(u);
+  globalThis.wsBooted = d;
+  return { ok: true, status: 200, text: async () => JSON.stringify(d.state) };
+}
+
 // xbind's words on a refusal (its JSON {error}), '' when it has none
 async function errorOf(r) {
   try {
