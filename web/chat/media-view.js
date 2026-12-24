@@ -140,7 +140,7 @@ export function openMediaView(src, o = {}) {
     try {
       if (held) await show(await urlOf(held.blob));
       const bd = big.querySelector('.bd'), want = widthFor(img, bd.clientWidth, bd.clientHeight, globalThis.devicePixelRatio, SHARP);
-      if (held ? held.step < want / 2 && over(HEAVY) : over(LIGHT)) await show(await urlOf((await copyOf(img, load, want)).blob));
+      if (held ? held.step < want && over(HEAVY) : over(LIGHT)) await show(await urlOf((await copyOf(img, load, want)).blob));
     } catch { /* no copy of it: the picture itself says why, if it can't be had either */ }
     if (!on()) return;
     try {

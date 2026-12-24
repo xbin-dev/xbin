@@ -11,9 +11,11 @@ const ui = 'var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, 
 const meta = 'var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
 const code = 'var(--bx-font-code, 500 13px/18px "Atkinson Hyperlegible Mono", ui-monospace, monospace)';
 
-// a picture drawn by <bx-chat-image>: its canvas scaled into the box it is given
+// a picture drawn by <bx-chat-image>: its canvas scaled into the box it is given; until it is here, and where no copy of
+// it can be had ("plate"), the box is a plate in the grey of what loads
 const image = `
   bx-chat-image { display: block; position: relative; box-sizing: border-box; overflow: hidden; }
+  bx-chat-image:not([data-state]), bx-chat-image[data-state="plate"] { background: var(--bx-panel-2, #262730); }
   bx-chat-image > canvas { display: block; position: absolute; inset: 0; margin: auto; max-width: 100%; max-height: 100%; }
   bx-chat-image[data-state="bad"]::after { content: attr(data-word); position: absolute; inset: 0; display: grid; place-content: center; text-align: center; padding: 4px;
     font: ${meta}; color: var(--bx-muted, #A3A6B6); }
@@ -23,7 +25,8 @@ export const mediaCssText = `
   /* ---- the images a call showed the agent ---- */
   ${image.trim()}
   /* a call's line ends with the picture, small, and its size; the line is no taller for it */
-  .bxc-tool > summary .bxc-thumb { flex: none; width: 36px; height: 20px; margin: -1px 0; border: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-code-bg, #16171D); }
+  .bxc-tool > summary .bxc-thumb { flex: none; width: 36px; height: 20px; margin: -1px 0; border: 1px solid var(--bx-border-strong, #666A7E); }
+  .bxc-tool > summary .bxc-thumb[data-state="ok"] { background: var(--bx-code-bg, #16171D); }
   .bxc-tool > summary .bxc-thumb[data-state="bad"]::after { content: ''; }
   .bxc-tool > summary .bxc-imsize { flex: none; font: ${code}; color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; white-space: nowrap; }
   /* the opened call: the picture, at most 260px tall, and its facts */
@@ -90,7 +93,7 @@ dialog.gallery { margin-top: 16px; }
 .large .bd { background: var(--bx-code-bg, #16171D); }
 .large .bd:not(.act) { overflow: hidden; }
 .large .bd:not(.act) .stage { height: 100%; container-type: size; }
-.stage img { display: block; box-sizing: border-box; outline: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); object-fit: contain;
+.stage img { display: block; box-sizing: border-box; outline: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel-2, #262730); object-fit: contain;
   width: min(var(--iw) * 1px, 100cqw, 100cqh * var(--iw) / var(--ih)); height: auto; aspect-ratio: var(--iw) / var(--ih); }
 .act .stage img { width: calc(var(--iw) * 1px); }
 .stage img.any { width: 100%; height: 100%; aspect-ratio: auto; } /* its size not known: the view's, and it stays that */
