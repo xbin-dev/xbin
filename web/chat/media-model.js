@@ -10,8 +10,13 @@
  *                                     agent's adapter sent it
  *   {mime, bytes, w, h, path, version} a picture the host keeps: the view
  *                                     asks ChatCtx.loadImage for its bytes
- * Its type is what its BYTES say (sniff): PNG, JPEG, GIF, WebP — never what
- * was declared, and nothing else is an image here (SVG is a document).
+ *   {mime, bytes, w, h, ref, from?}   the same for one xbind keeps in a
+ *                                     session's log (D416, `images=ref`):
+ *                                     ref names it there, from is the
+ *                                     host's word for which session's
+ * Its type is what its BYTES say (sniff, or xbind by the same rules): PNG,
+ * JPEG, GIF, WebP — never what was declared, and nothing else is an image
+ * here (SVG is a document).
  *
  * Only what the agent saw is called that. An image has a STANDING:
  *   'seen'   the picture came with the call's result, or the host serves the
@@ -24,7 +29,8 @@
  *
  *   sniff(bytes)            {mime, w, h} of an image's first bytes, or null
  *   imageOf(data)           a ToolImage of base64 text, or null
- *   imagesIn(content)       the images of an ACP content list
+ *   refOf(item)             a ToolImage of an image item sent by reference
+ *   imagesIn(content)       the images of an ACP content list, in both forms
  *   otherImages(content)    how many pictures of a list are of no such type
  *   pathOf(rec)             the image file a read named without its picture
  *   mediaOf(blocks, opts)   every image of a transcript's blocks as gallery
@@ -65,6 +71,7 @@ export const MEDIA_WORDS = Object.freeze({
   refused: 'You may not open this file',
   goneVersion: 'The version it read is no longer kept',
   bad: 'This image could not be drawn',
+  goneImage: 'The picture is no longer kept',
   show: 'Show it large',
   of: (i, n) => `${i} of ${n}`,
   readBy: (at, who) => (at && who ? `read ${at} by ${who}` : at ? `read ${at}` : who ? `read by ${who}` : ''),
@@ -149,15 +156,21 @@ export function imageOf(data) {
   } catch { return null; } // not base64
 }
 
+const TYPES = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/webp': 'WebP' };
+const count = (n) => (Number.isFinite(n) && n > 0 ? Math.floor(n) : 0);
+
+/** refOf(c): an image item xbind sent by reference ({type: 'image', mimeType, ref, bytes, w, h}) as a ToolImage; null when it is none of the four types. */
+export const refOf = (c) => (typeof c.ref === 'string' && c.ref && TYPES[c.mimeType] ? { mime: c.mimeType, bytes: count(c.bytes), w: count(c.w), h: count(c.h), ref: c.ref } : null);
+
 const read = new WeakMap(); // a content item → its image (a call's list is folded again when its page is)
 
-/** imagesIn(content): the images of an ACP content list ({type: 'content', content: {type: 'image', data}}, or a bare image item), in order. */
+/** imagesIn(content): the images of an ACP content list ({type: 'content', content: {type: 'image', data}}, or a bare image item; one by reference: refOf), in order. */
 export function imagesIn(content) {
   const out = [];
   for (const it of Array.isArray(content) ? content : []) {
     const c = it && typeof it === 'object' ? (it.type === 'content' ? it.content : it) : null;
-    if (!c || c.type !== 'image' || typeof c.data !== 'string') continue;
-    if (!read.has(c)) read.set(c, imageOf(c.data));
+    if (!c || c.type !== 'image') continue;
+    if (!read.has(c)) read.set(c, typeof c.data === 'string' ? imageOf(c.data) : refOf(c));
     const img = read.get(c);
     if (img) out.push(img);
   }
@@ -269,7 +282,8 @@ export function callMedia(rec, tile = '') {
  * not in the transcript (any more), which the shelf alone holds, the oldest
  * go past `max` bytes of base64. What the transcript holds isn't counted: it
  * is there whatever the shelf does, and past `max` of it nothing read back
- * would stay.
+ * would stay. A picture by reference weighs nothing: all of them stay, and
+ * its bytes are asked for when it is drawn.
  *   put(items, live)   take items; live: they are what the transcript holds
  *                      now (its earlier ones are then only kept)
  *   items()            all of them, newest first (the same array until a put
@@ -324,7 +338,7 @@ export function bytesText(n) {
 /** sizeOf(img): "1600 × 900" ('' unknown). */
 export const sizeOf = (img) => (img && img.w > 0 && img.h > 0 ? `${img.w} × ${img.h}` : '');
 /** typeOf(img): PNG, JPEG, GIF, WebP. */
-export const typeOf = (img) => ({ 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/webp': 'WebP' })[img && img.mime] || '';
+export const typeOf = (img) => TYPES[img && img.mime] || '';
 /** factsOf(img): its type, its size, its weight: a list, for elements side by side. */
 export const factsOf = (img) => [typeOf(img), sizeOf(img), bytesText(img && img.bytes)].filter(Boolean);
 /** timeText(ms): 21:13 today, else with its date ('' unknown). */

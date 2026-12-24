@@ -82,6 +82,7 @@ export const MODULES = [
   '/vendor/chat/pretty-css.js',
   '/vendor/chat/pretty-model.js',
   '/vendor/chat/pretty.js',
+  '/vendor/chat/previews.js',
   '/vendor/chat/rev.js',
   '/vendor/chat/tip.js',
   '/vendor/chat/tools.js',

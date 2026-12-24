@@ -5,6 +5,7 @@
  * own (mediaViewCssText). Pure text.
  */
 import { factsCssText } from '../bx-facts.js';
+import { liveCssText } from '../bx-live.js';
 
 const ui = 'var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
 const meta = 'var(--bx-font-meta, 450 14px/16px "Atkinson Hyperlegible Next", system-ui, sans-serif)';
@@ -81,15 +82,20 @@ ${factsCssText.trim()}
 .none:hover { border-color: var(--bx-border, #33353F); }
 .nm { font: ${code}; letter-spacing: var(--bx-tracking-code, -0.025em); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-top: 2px; }
 .empty { padding: 24px 12px; color: var(--bx-muted, #A3A6B6); }
-/* one image, large */
+/* one image, large: its box is made from its size (--iw, --ih) before a byte of it is here, and what is drawn in it — a copy enlarged, then the picture — fills that box */
+.vw { flex: 1; min-height: 0; display: flex; }
+.vw > .bd { min-width: 0; }
 .stage { display: grid; place-items: center; min-width: 100%; min-height: 100%; box-sizing: border-box; padding: 12px; }
 .large .bd { background: var(--bx-code-bg, #16171D); }
 .large .bd:not(.act) { overflow: hidden; }
-.large .bd:not(.act) .stage { height: 100%; }
-.stage img { display: block; border: 1px solid var(--bx-border-strong, #666A7E); }
-.bd:not(.act) .stage img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; object-fit: contain; }
-.act .stage img { max-width: none; }
+.large .bd:not(.act) .stage { height: 100%; container-type: size; }
+.stage img { display: block; box-sizing: border-box; outline: 1px solid var(--bx-border-strong, #666A7E); background: var(--bx-panel, #1F2028); object-fit: contain;
+  width: min(var(--iw) * 1px, 100cqw, 100cqh * var(--iw) / var(--ih)); height: auto; aspect-ratio: var(--iw) / var(--ih); }
+.act .stage img { width: calc(var(--iw) * 1px); }
+.stage img.any { width: 100%; height: 100%; aspect-ratio: auto; } /* its size not known: the view's, and it stays that */
 .wait { color: var(--bx-muted, #A3A6B6); }
+.err { color: var(--bx-danger, #FF7A7A); }
+${liveCssText.trim()}
 @media (max-width: 600px) {
   dialog, dialog.large { width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; padding: 8px; }

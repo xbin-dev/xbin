@@ -101,8 +101,9 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 14);
+  assert.equal(KIT, 15);
   assert.match(src('chat/rev.js'), /\n \* {2}14 {2}words, tips and gauges/);
+  assert.match(src('chat/rev.js'), /\n \* {2}15 {2}pictures by reference/);
   assert.match(src('chat/rev.js'), /\n \* {2}13 {2}workflows, forks and sub-agents side by side/);
   assert.match(src('chat/rev.js'), /\n \* {2}11 {2}facts side by side are elements/);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);

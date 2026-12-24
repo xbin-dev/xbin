@@ -8,8 +8,9 @@
  *
  * src is the host's, read again at every update():
  *   items()        the gallery's items, newest first (media-model.js mediaOf)
- *   loadImage(img, {w?}) a picture's bytes, where it has no data (w: a copy at
- *                  least this wide will do)
+ *   loadImage(img, {w?, signal?}) a picture's bytes, where it has no data (w: a
+ *                  copy about this wide will do; signal: the person went on to
+ *                  another before it came)
  *   now(item)      a 'path' item's file as it is now, as ChatCtx.imageNow
  *                  answers it (null: no way to it)
  *   goTo(item)     show the call in the transcript (the pop-ups close first);
@@ -23,14 +24,24 @@
  * large view opened from the gallery goes back to it. ← is newer and → older
  * there, as its buttons lie. An item in view stays in view whatever the
  * host's list does meanwhile.
+ *
+ * The large view is the one place that reads a picture itself (D417). Its box
+ * is there at once, from w and h; in it what the gallery or the card already
+ * holds, enlarged; then the picture, in its place, the working mark over it
+ * while it is on its way. Going on to the next one gives up the one before.
  */
 import { html, render, nothing, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { mediaViewCssText } from '/vendor/chat/media-css.js';
 import { MEDIA_WORDS as W, counts, factsOf, timeText, dataURL } from '/vendor/chat/media-model.js';
-import { readImage, standingView } from '/vendor/chat/media.js';
+import { readImage, standingView, urlOf } from '/vendor/chat/media.js';
+import { copyOf, heldCopy, widthFor } from '/vendor/chat/previews.js';
+
+const SHARP = 1024; // the widest copy read before a large picture itself: on a slow link it is there seconds earlier
+const HEAVY = 256 << 10, LIGHT = 32 << 10; // …and only before one this heavy; before a light one not even the first copy: it is there as soon itself
 
 let current = null;
+const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw=='; // nothing drawn yet: the box is the picture's all the same
 
 export function openMediaView(src, o = {}) {
   current?.close();
@@ -50,7 +61,8 @@ export function openMediaView(src, o = {}) {
   doc.body.append(host);
 
   let filter = 'all', closed = false, cur = null, actual = false;
-  let pic = null; // the large picture: {item, img} once read, or {item, bad}
+  let pic = null; // what the large view draws: {item, img: its size and facts, url: what is drawn of it ('' nothing yet), whole: that is the picture itself, bad}
+  let leave = null; // gives up the picture on its way
   const items = () => src.items() || [];
   const shows = new WeakMap(); // an image → what its element is given (one object while it stands)
   const showOf = (img) => { let s = shows.get(img); if (!s) shows.set(img, (s = { img, load: src.loadImage || null })); return s; };
@@ -110,28 +122,54 @@ export function openMediaView(src, o = {}) {
     if (!big.open) { big.showModal(); big.querySelector('.bd').focus({ preventScroll: true }); }
   }
   function turn(it) {
+    leave?.();
     cur = it;
     const img = imgOf(it);
-    pic = img && img.data ? { item: it, img } : { item: it, img: null };
+    pic = { item: it, img, url: img && img.data ? dataURL(img) : '', whole: !!(img && img.data), bad: '' };
     drawLarge();
-    if (!pic.img && img) {
-      const mine = pic;
-      readImage(img, src.loadImage).then((x) => { mine.img = x; }, (e) => { mine.bad = (e && e.word) || W.bad; }).then(() => { if (!closed && pic === mine) drawLarge(); });
-    }
+    if (img && !pic.whole) read(pic);
+  }
+  // what is held of it at once, a copy as sharp as the view where the picture is heavy, the picture itself
+  async function read(mine) {
+    const { img } = mine, load = src.loadImage, off = new AbortController();
+    leave = () => off.abort();
+    const on = () => !closed && pic === mine;
+    const show = async (url, more) => { await decoded(url); if (on()) { Object.assign(mine, { url }, more); drawLarge(); } };
+    const held = heldCopy(img), over = (n) => !img.bytes || img.bytes > n;
+    await null; // (the view is up: it has a size)
+    try {
+      if (held) await show(await urlOf(held.blob));
+      const bd = big.querySelector('.bd'), want = widthFor(img, bd.clientWidth, bd.clientHeight, globalThis.devicePixelRatio, SHARP);
+      if (held ? held.step < want / 2 && over(HEAVY) : over(LIGHT)) await show(await urlOf((await copyOf(img, load, want)).blob));
+    } catch { /* no copy of it: the picture itself says why, if it can't be had either */ }
+    if (!on()) return;
+    try {
+      const whole = await readImage(img, load, { signal: off.signal });
+      await show(dataURL(whole), { img: whole, whole: true });
+    } catch (e) { if (on()) { mine.bad = (e && e.word) || W.bad; drawLarge(); } }
+    if (on()) beside();
+  }
+  // decoded before it takes the other's place: nothing blinks
+  const decoded = async (url) => { const i = new Image(); i.src = url; try { await i.decode(); } catch { /* said by the element that draws it */ } };
+  // the ones beside it, as copies: Newer and Older draw at once
+  function beside() {
+    const { list, i } = place();
+    for (const it of [list[i + 1], list[i - 1]]) { const img = it && imgOf(it); if (img && !img.data && !heldCopy(img)) copyOf(img, src.loadImage, widthFor(img, 1e4, 1e4)).catch(() => { }); }
   }
   const go = (d) => { const { list, i } = place(); const to = list[i + d]; if (to) { actual = false; turn(to); } };
   function drawLarge() {
     const { list, i } = place();
-    const it = cur, img = pic.img;
+    const it = cur, img = pic.img, sized = !!img && img.w > 0 && img.h > 0, busy = !!img && !pic.whole && !pic.bad;
     render(html`<div class="hd"><b class="ti" title=${it.path}>${it.name}</b>${i >= 0 && list.length > 1 ? html`<span class="meta" data-place>${W.of(i + 1, list.length)}</span>` : nothing}
+        ${busy ? html`<span class="meta" role="status" data-loading>${W.loading}</span>` : nothing}
         <span class="sp"></span><button type="button" class="x" aria-label=${W.close} title=${W.close} @click=${() => shut(big)}><bx-icon name="xmark"></bx-icon></button></div>
-      <div class="bd ${actual ? 'act' : ''}" tabindex="0"><div class="stage">${img ? html`<img alt=${it.name} decoding="async" .src=${dataURL(img)} width=${img.w || nothing} height=${img.h || nothing} style="height:${actual ? '' : 'auto'};width:${actual ? '' : 'auto'}">`
-        : html`<span class="wait">${pic.bad || W.loading}</span>`}</div></div>
+      <div class="vw ${busy ? 'bx-working' : ''}" aria-busy=${String(busy)}><div class="bd ${actual ? 'act' : ''}" tabindex="0"><div class="stage" style=${sized ? `--iw:${img.w};--ih:${img.h}` : nothing}>
+        ${img && (pic.url || !pic.bad) ? html`<img class=${sized ? '' : 'any'} data-whole=${String(pic.whole)} alt=${pic.url ? it.name : ''} decoding="sync" .src=${pic.url || BLANK}>` : html`<span class="wait">${pic.bad || W.loading}</span>`}</div></div></div>
       <div class="ft">${list.length > 1 ? html`<button type="button" data-newer ?disabled=${i <= 0} @click=${() => go(-1)}><bx-icon name="chevron-left"></bx-icon>${W.newerImage}</button>
           <button type="button" data-elder ?disabled=${i < 0 || i >= list.length - 1} @click=${() => go(1)}>${W.olderImage}<bx-icon name="chevron-right"></bx-icon></button>` : nothing}
-        ${facts([...factsOf(img || imgOf(it)), W.readBy(timeText(it.at), it.who), pic.bad ? '' : standingView(standingOf(it))])}
+        ${facts([...factsOf(img), W.readBy(timeText(it.at), it.who), pic.bad ? (pic.url ? html`<span class="err" data-bad>${pic.bad}</span>` : '') : standingView(standingOf(it))])}
         <span class="sp"></span>
-        <button type="button" data-actual aria-pressed=${String(actual)} ?disabled=${!img} @click=${() => { actual = !actual; drawLarge(); }}>${actual ? W.fit : W.actual}</button>
+        <button type="button" data-actual aria-pressed=${String(actual)} ?disabled=${!sized} @click=${() => { actual = !actual; drawLarge(); }}>${actual ? W.fit : W.actual}</button>
         ${src.goTo ? html`<button type="button" data-goto @click=${() => { close(false); src.goTo(it); }}>${W.goTo}</button>` : nothing}</div>`, big);
   }
   big.addEventListener('keydown', (e) => {
@@ -141,12 +179,13 @@ export function openMediaView(src, o = {}) {
 
   // ---- open and close ----
   function shut(d) {
-    if (d === big && gal.open) { big.close(); cur = pic = null; render(nothing, big); if (back && back.isConnected) back.focus({ preventScroll: true }); return; }
+    if (d === big && gal.open) { leave?.(); big.close(); cur = pic = null; render(nothing, big); if (back && back.isConnected) back.focus({ preventScroll: true }); return; }
     close();
   }
   function close(refocus = true) {
     if (closed) return;
     closed = true;
+    leave?.();
     for (const d of [big, gal]) { try { if (d.open) d.close(); } catch { /* gone */ } render(nothing, d); }
     host.remove();
     if (current === handle) current = null;
@@ -160,7 +199,7 @@ export function openMediaView(src, o = {}) {
   }
   const handle = {
     close: () => close(),
-    update() { if (closed) return; if (gal.open) drawGallery(); if (big.open && cur) { if (!imgOf(cur)) turn(cur); else drawLarge(); } },
+    update() { if (closed) return; if (gal.open) drawGallery(); if (big.open && cur) { if (!pic.img) turn(cur); else drawLarge(); } },
     get open() { return !closed; },
     el: root,
   };

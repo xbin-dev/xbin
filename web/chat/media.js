@@ -5,25 +5,31 @@
  *
  *   <bx-chat-image>       one picture, scaled into the box its CSS gives it.
  *                         .show = {img, load}: a ToolImage, and where it has
- *                         no data, load(img, {w?}) → its bytes, or those of
- *                         a copy no narrower than w
+ *                         no data, load(img, {w}) → the bytes of a copy about
+ *                         that wide (previews.js)
  *   thumbView(b, ctx)     a call's line end: the picture, small, and its size
  *   imagesView(b, ctx)    an opened call's pictures with their facts; a
  *                         click opens one large
  *   openMedia(src, opts)  the gallery, or one image large (media-view.js,
  *                         loaded when first asked for)
- *   readImage(img, load)  a picture with its data
+ *   readImage(img, load, want)  the picture itself, with its data
  *
  * What a long session of screenshots costs a page: its images are megabytes
- * of base64 each, in the events the page holds. <bx-chat-image> decodes
- * nothing until it is near the view, one or two at a time, off the main
- * thread (createImageBitmap), straight to the size it is drawn at, and lets
- * a big one go once it is far from the view again: a 2 MB screenshot costs
- * its 36×20 thumbnail's pixels, not its own.
+ * each. Where the host keeps them (`ref`, `path`) <bx-chat-image> asks for a
+ * copy as wide as it is drawn, three at a time, once it is near the view, and
+ * the picture itself is read only by the large view. Where the events hold
+ * them in base64 it decodes nothing until it is near the view, two at a time,
+ * off the main thread (createImageBitmap), straight to the size it is drawn
+ * at, and lets a big one go once it is far from the view again: a 2 MB
+ * screenshot costs its 36×20 thumbnail's pixels, not its own.
+ *
+ * Nothing moves when a picture comes: its box is made before, from w and h,
+ * or it is a box of one size the picture is fitted into, and stays one.
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { cached } from '/vendor/chat/blocks.js';
-import { MEDIA_WORDS as W, sniff, imageOf, sizeOf, factsOf, callMedia, HEAD_BYTES } from '/vendor/chat/media-model.js';
+import { MEDIA_WORDS as W, imageOf, sizeOf, factsOf, callMedia } from '/vendor/chat/media-model.js';
+import { checked, copyOf, drawnAt, fetched, lane, widthFor } from '/vendor/chat/previews.js';
 
 export { MEDIA_WORDS } from '/vendor/chat/media-model.js';
 
@@ -36,30 +42,14 @@ function bytesOf(data) {
   return out;
 }
 
-/**
- * blobOf(img, load, w): a picture's bytes as a Blob of the type they are; it
- * fails for what is not one of the four. w: it is drawn at most this many
- * pixels wide: a host that has a smaller copy may answer it (only asked so
- * when the picture's own size is known: a copy doesn't say it).
- */
-async function blobOf(img, load, w = 0) {
-  let bytes;
-  if (img.data) bytes = bytesOf(img.data);
-  else {
-    if (typeof load !== 'function') throw new Error(W.bad);
-    const got = await load(img, w && img.w ? { w } : {});
-    bytes = new Uint8Array(got && typeof got.arrayBuffer === 'function' ? await got.arrayBuffer() : got);
-  }
-  const t = sniff(bytes.subarray(0, HEAD_BYTES));
-  if (!t) throw new Error(W.bad);
-  return { blob: new Blob([bytes], { type: t.mime }), facts: { mime: t.mime, w: t.w, h: t.h, bytes: bytes.length } };
-}
+/** urlOf(blob): a data: URL of it — the pages' CSP blocks blob:. */
+export const urlOf = (blob) => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
 
-/** readImage(img, load): the picture with its data — itself when it has it — as a new ToolImage; it keeps img's own fields. */
-export async function readImage(img, load) {
+/** readImage(img, load, want): the picture with its data — itself when it has it — as a new ToolImage; it keeps img's own fields. */
+export async function readImage(img, load, want = {}) {
   if (img.data) return img;
-  const { blob, facts } = await blobOf(img, load);
-  const url = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(blob); });
+  const { blob, facts } = await fetched(img, load, want);
+  const url = await urlOf(blob);
   return { ...img, ...facts, data: url.slice(url.indexOf(',') + 1) };
 }
 
@@ -70,32 +60,24 @@ export async function imageFrom(blob, more = {}) {
 
 // ---- <bx-chat-image> --------------------------------------------------------------------------------
 
-const LANES = 2; // decodes at a time
-let running = 0;
-const queue = [];
-function lane(job) { queue.push(job); next(); }
-function next() {
-  while (running < LANES && queue.length) {
-    const job = queue.shift();
-    if (!job.el.wanted) { job.el.asked = false; continue; } // scrolled away before its turn
-    running++;
-    job.run().finally(() => { running--; next(); });
-  }
-}
+const decodes = lane(2), copies = lane(3); // pictures the page holds whole; copies asked of the host
+const AGAIN = 4000, TRIES = 3; // ms until a copy the network lost is asked for again, while it is in view; how often
 /** What the pictures cost so far (the harness reads it): decodes done, the pixels drawn now. */
 export const mediaStats = { decodes: 0, drawn: new Set() };
 
-const near = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) e.target.seen(e.isIntersecting); }, { rootMargin: '200px' }) : null;
+// near the view: 200px off, in a scroller of its own too (scrollMargin; where a browser lacks it, once it is in view)
+const near = typeof IntersectionObserver === 'function' ? new IntersectionObserver((es) => { for (const e of es) e.target.seen(e.isIntersecting); }, { rootMargin: '200px', scrollMargin: '200px' }) : null;
 
 const Base = globalThis.HTMLElement || class {};
 class ChatImage extends Base {
-  constructor() { super(); this.wanted = false; this.asked = false; this.what = null; this.epoch = 0; }
+  constructor() { super(); this.wanted = false; this.asked = false; this.what = null; this.epoch = 0; this.tries = 0; this.later = 0; }
 
   get show() { return this.what; }
   set show(v) {
     if (this.what && v && this.what.img === v.img) { this.what = v; return; }
     this.what = v;
     this.epoch++;
+    this.tries = 0;
     this.clear();
     if (this.wanted) this.ask();
   }
@@ -109,39 +91,38 @@ class ChatImage extends Base {
     else if (this.clientWidth > 96) this.clear(); // a big one goes; a line's thumbnail is a few KB
   }
 
-  clear() { this.canvas?.remove(); if (this.canvas) this.canvas.width = 0; this.canvas = null; mediaStats.drawn.delete(this); delete this.dataset.state; }
+  clear() { clearTimeout(this.later); this.canvas?.remove(); if (this.canvas) this.canvas.width = 0; this.canvas = null; mediaStats.drawn.delete(this); delete this.dataset.state; }
 
   ask() {
-    if (this.asked || this.canvas || !this.what || !this.what.img || this.dataset.state === 'bad') return;
+    if (this.asked || this.canvas || !this.what || !this.what.img || this.dataset.state) return;
     this.asked = true;
-    lane({ el: this, run: () => this.draw() });
+    (this.what.img.data ? decodes : copies).run({ wanted: () => this.wanted, dropped: () => { this.asked = false; }, run: () => this.draw() }); // (scrolled away before its turn: never asked for)
   }
 
   async draw() {
     const epoch = this.epoch, { img, load } = this.what;
     try {
       const dpr = Math.min(3, globalThis.devicePixelRatio || 1);
-      const bw = Math.max(1, this.clientWidth) * dpr, bh = Math.max(1, this.clientHeight) * dpr;
-      const { blob, facts } = await blobOf(img, load, Math.ceil(bw));
-      const k = facts.w && facts.h ? Math.min(1, bw / facts.w, bh / facts.h) : 1;
+      const bw = Math.max(1, this.clientWidth), bh = Math.max(1, this.clientHeight);
+      const { blob, facts, step } = img.data ? checked(bytesOf(img.data)) : await copyOf(img, load, widthFor(img, bw, bh, dpr));
+      const at = drawnAt(img, bw, bh, facts, step);
+      const k = facts.w ? Math.min(1, (at.w * dpr) / facts.w) : 1;
       const bmp = await createImageBitmap(blob, k < 1 ? { resizeWidth: Math.max(1, Math.round(facts.w * k)), resizeHeight: Math.max(1, Math.round(facts.h * k)), resizeQuality: 'medium' } : {});
       mediaStats.decodes++;
       if (epoch !== this.epoch || !this.wanted) { bmp.close(); return; }
       const c = document.createElement('canvas');
       c.width = bmp.width; c.height = bmp.height;
-      c.style.width = `${bmp.width / dpr}px`;
+      c.style.width = `${at.w}px`; c.style.height = `${at.h}px`;
       c.getContext('2d').drawImage(bmp, 0, 0);
       bmp.close();
       this.canvas = c;
       this.replaceChildren(c);
       this.dataset.state = 'ok';
       mediaStats.drawn.add(this);
-      if (!img.w && facts.w) { // a picture the host keeps: what it is, known now
-        Object.assign(img, facts);
-        this.dispatchEvent(new CustomEvent('bx-chat-image', { bubbles: true, composed: true }));
-      }
     } catch (e) {
       if (epoch !== this.epoch) return;
+      if (e && e.plate) { this.dataset.state = 'plate'; return; } // no smaller copy can be had: the box stays as it is, the large view reads the picture
+      if (e && e.again && ++this.tries < TRIES) { this.later = setTimeout(() => { if (this.wanted) this.ask(); }, AGAIN); return; }
       this.dataset.state = 'bad';
       this.dataset.word = (e && e.word) || W.bad; // (a host's own reason: an Error with `word`)
     } finally { this.asked = false; if (epoch !== this.epoch && this.wanted) this.ask(); }
@@ -171,13 +152,13 @@ export const standingView = (standing) => (standing === 'seen' ? html`<span clas
   : html`<span data-standing=${standing}><bx-icon name="info"></bx-icon>${W[standing] || W.path}</span>`);
 
 const TALL = 260; // px: the opened call's picture is at most this tall
-// a picture's box: its own shape, never enlarged, at most TALL
+// a picture's box: its own shape, never enlarged, at most TALL; its size not known: one box, which stays when the picture is there
 const boxOf = (img) => { const w = img.w || 462, h = img.h || TALL, k = Math.min(1, TALL / h); return `width:${Math.max(24, Math.round(w * k)) + 2}px;aspect-ratio:${w} / ${h}`; };
 
 function shotView(b, ctx, img, i, standing) {
   const open = () => (ctx.openImage ? ctx.openImage(b, img) : openMedia({ items: () => callMedia(b.rec).filter((x) => x.img).map((x) => ({ ...x, key: String(x.i), k: b.k, who: ctx.agentName || '', at: b.at || 0 })).reverse(), loadImage: loader(b, ctx) }, { large: true, key: String(i) }));
   return html`<div class="bxc-shot" data-standing=${standing}>
-    <button type="button" class="bxc-shotb" style=${boxOf(img)} title=${W.show} aria-label=${W.show} @click=${open} @bx-chat-image=${() => ctx.imageRead && ctx.imageRead(b)}><bx-chat-image .show=${shown(b, ctx, img, i)}></bx-chat-image></button>
+    <button type="button" class="bxc-shotb" style=${boxOf(img)} title=${W.show} aria-label=${W.show} @click=${open}><bx-chat-image .show=${shown(b, ctx, img, i)}></bx-chat-image></button>
     <span class="bxc-imfacts bxc-facts bxc-wrap">${factsOf(img).map((x) => html`<span>${x}</span>`)}${standingView(standing)}</span>
   </div>`;
 }
