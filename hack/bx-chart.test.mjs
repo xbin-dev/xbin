@@ -56,6 +56,7 @@ test('formatValue: ms climbs to s, min and h', () => {
   const cases = [[0, '0 ms'], [0.4, '0.4 ms'], [12, '12 ms'], [999, '999 ms'], [999.6, '1 s'], [1500, '1.5 s'], [59000, '59 s'],
     [59600, '1 min'], [90000, '1.5 min'], [3600000, '1 h'], [5400000, '1.5 h']];
   for (const [v, want] of cases) assert.equal(formatValue('ms', v), want, `ms ${v}`);
+  assert.deepEqual([0.0005, -0.0005, -0.5, -999.6].map((v) => formatValue('ms', v)), ['<0.001 ms', '-<0.001 ms', '-0.5 ms', '-1 s'], 'less than a tier is not the last one');
 });
 
 test('formatValue: the rates', () => {

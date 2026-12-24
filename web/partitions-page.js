@@ -18,7 +18,7 @@ import { LitElement, html } from '/vendor/lit-all.min.js';
 import { onEvent, onReconnect } from '/vendor/events-socket.js';
 import { seenWhile } from '/vendor/inbox-seen.js';
 import {
-  loadPage, call, errorText, modeBody, switchedText, resetConfirm, credentialOutcome, plural,
+  loadPage, newest, call, errorText, modeBody, switchedText, resetConfirm, credentialOutcome, plural,
 } from '/vendor/partitions-kit.js';
 import { pageCss } from '/vendor/partitions-css.js';
 import '/vendor/bx-icons.js';
@@ -53,6 +53,7 @@ export class BxPartitionsPage extends LitElement {
     try { this._framed = window.top !== window.self; } catch { this._framed = true; }
     this._timer = 0;
     this._offs = [];
+    this._newest = newest();
   }
 
   connectedCallback() {
@@ -84,7 +85,9 @@ export class BxPartitionsPage extends LitElement {
 
   async reload() {
     try {
-      [this._m, this._deleted] = await Promise.all([loadPage(F), loadDeleted(F)]);
+      const got = await this._newest(() => Promise.all([loadPage(F), loadDeleted(F)]));
+      if (!got) return;
+      [this._m, this._deleted] = got;
       this._loadErr = '';
     } catch (e) {
       this._loadErr = String(e?.message || e);

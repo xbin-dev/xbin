@@ -207,3 +207,49 @@ test('#11: seen() prunes only what two fresh reads in a row no longer list', asy
   const st2 = dismissStore(server({ grants: { k: 't' } }).fetchFn);
   assert.deepEqual(st2.seen('grants', []), []);
 });
+
+test('a load that answers after a newer change does not undo it', async () => {
+  const s = server({ grants: { a: 't0' }, bindings: {} });
+  const st = dismissStore(s.fetchFn);
+  await st.load();
+  // a read held back on its way: it left before the change below was stored
+  let let_go;
+  const held = new Promise((r) => { let_go = r; });
+  const st2 = dismissStore(async (url, o) => {
+    const r = await s.fetchFn(url, o);
+    if (!o?.method && !let_go.used) { let_go.used = true; await held; }
+    return r;
+  });
+  let_go.used = true;
+  await st2.load();
+  let_go.used = false;
+  const late = st2.load();
+  await new Promise((r) => setTimeout(r, 0));
+  await st2.change((d) => dismiss(d, 'grants', 'b', 't1'));
+  assert.deepEqual(Object.keys(st2.value.grants).sort(), ['a', 'b']);
+  s.stored.alerts = { 'k|m': 'ta' }; // and what the load was for: another page's change
+  const shown = [];
+  st2.subscribe((v) => shown.push(!!v.grants.b));
+  let_go();
+  await late;
+  assert.deepEqual(Object.keys(st2.value.grants).sort(), ['a', 'b'], 'the dismissal stands');
+  assert.ok(st2.value.alerts['k|m'], 'read again: what is stored now');
+  assert.ok(shown.every(Boolean), 'and was never shown again on the way');
+});
+
+test('a listener that throws keeps no change from being stored, nor the others from hearing', async () => {
+  const s = server({ grants: {}, bindings: {} });
+  const st = dismissStore(s.fetchFn);
+  const said = [], was = console.error;
+  console.error = (...a) => said.push(a);
+  try {
+    await st.load();
+    st.subscribe(() => { throw new Error('mine'); });
+    let heard = 0;
+    st.subscribe(() => heard++);
+    assert.ok(await st.change((d) => dismiss(d, 'grants', 'b', 't1')));
+    assert.deepEqual(s.stored.grants, { b: 't1' });
+    assert.ok(heard >= 2);
+    assert.ok(said.length, 'and it is said');
+  } finally { console.error = was; }
+});

@@ -28,6 +28,9 @@ function mant(a) {
   return d ? s.replace(/\.?0+$/, '') : s;
 }
 
+// what a mant() reads as ("<0.001" is no number, and less than any tier)
+const size = (s) => (s.startsWith('<') ? 0 : parseFloat(s));
+
 // v in tiers of `base` (1000 or 1024) with their suffixes; a value that
 // rounds up to the next tier is written in it ("1 KB", never "1024 B")
 function tiered(v, base, suffixes) {
@@ -35,7 +38,7 @@ function tiered(v, base, suffixes) {
   let a = Math.abs(v), i = 0;
   while (a >= base && i < suffixes.length - 1) { a /= base; i++; }
   let s = mant(a);
-  if (parseFloat(s) >= base && i < suffixes.length - 1) { a /= base; i++; s = mant(a); }
+  if (size(s) >= base && i < suffixes.length - 1) { a /= base; i++; s = mant(a); }
   return `${neg && s !== '0' ? '-' : ''}${s}${suffixes[i]}`;
 }
 
@@ -47,12 +50,12 @@ const countText = (v) => tiered(v, 1000, COUNT);
 function msText(v) {
   const a = Math.abs(v);
   // the tier is chosen after rounding: 999.6 ms is "1 s"
-  if (parseFloat(mant(a)) < 1000) return `${v < 0 && a ? '-' : ''}${mant(a)} ms`;
+  if (size(mant(a)) < 1000) return `${v < 0 && a ? '-' : ''}${mant(a)} ms`;
   const s = a / 1000;
-  if (parseFloat(mant(s)) < 60) return `${v < 0 ? '-' : ''}${mant(s)} s`;
+  if (size(mant(s)) < 60) return `${v < 0 ? '-' : ''}${mant(s)} s`;
   // 59.6 s is "1 min", 59.6 min "1 h": the rounding moved it up a tier
   const m = Math.max(1, s / 60);
-  if (parseFloat(mant(m)) < 60) return `${v < 0 ? '-' : ''}${mant(m)} min`;
+  if (size(mant(m)) < 60) return `${v < 0 ? '-' : ''}${mant(m)} min`;
   return `${v < 0 ? '-' : ''}${countText(Math.max(1, m / 60))} h`;
 }
 
