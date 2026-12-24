@@ -47,7 +47,7 @@ import '/vendor/bx-icons.js';
 import '/vendor/bx-md.js'; // the markdown highlighter up front: the kit's renderer colours code from its first paint here
 import { diffHTML, langFor } from '/vendor/bx-code.js';
 import { onEvent } from '/vendor/events-socket.js';
-import { Transcript, PAGE_LIMIT, REFS } from '/vendor/agent-pages.js'; import { readFirst, shownNow, leaveFirst } from '/vendor/agent-first.js';
+import { Transcript, PAGE_LIMIT, REFS } from '/vendor/agent-pages.js'; import { readFirst, shownNow, leaveFirst, catalog, savable } from '/vendor/agent-first.js';
 import { blockOf, llmHint, llmLabel, messageText, waitingGroup } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
 import { rowsView, activityView } from '/vendor/chat/views.js'; import { contextView } from '/vendor/agent-context.js';
@@ -306,9 +306,8 @@ export class BxAgent extends LitElement {
     try {
       const fresh = !this.session && !this.resume;
       // &all=1: the harnesses this tile's rules keep out come along, each with why (`unavailable`) — the chooser says it
-      const r = await fetch('/api/xbin/agent/providers' + (fresh && this.component ? `?cwd=${encodeURIComponent(this.component)}&all=1` : ''));
-      if (!r.ok) return;
-      const rows = await r.json();
+      const rows = await catalog('/api/xbin/agent/providers' + (fresh && this.component ? `?cwd=${encodeURIComponent(this.component)}&all=1` : ''));
+      if (!rows) return;
       const ps = rows.filter((p) => !p.unavailable);
       this._notOffered = rows.filter((p) => p.unavailable);
       this._providers = ps;
@@ -659,7 +658,7 @@ export class BxAgent extends LitElement {
 
   // xbind keeps sign-ins for this tab's coding agent, and the person may save one (D230)
   _savable() {
-    return !this.history && !!(this._providers || []).find((x) => x.id === (this.provider || this._provider))?.savable;
+    return !this.history && savable(this._providers, this.provider || this._provider);
   }
 
   // the guided sign-in worked: the prompt goes, the person sends again. A
