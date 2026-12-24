@@ -48,7 +48,9 @@ ext.register({
 // --- the second row ------------------------------------------------------------------------
 
 const projectOf = (v) => (v.project ? pj().ensure(v.project.id) : null);
-const linksOf = (v) => taskChips(v, projectOf(v)).filter((c) => c.url).map((c) => ({ label: c.text, icon: c.icon || 'branch', action: 'task-' + c.kind, href: c.url }));
+// what the row had no room for (its last step, index.html), for the ⋯: the links, and a setup that failed
+const linksOf = (v) => taskChips(v, projectOf(v)).map((c) => (c.url ? { label: c.text, icon: c.icon || 'branch', action: 'task-' + c.kind, href: c.url }
+  : { fact: true, label: c.text, icon: c.icon || ICON[c.tone], tip: c.title }));
 
 function chipsTpl(v) {
   const t = taskOf(v);
@@ -63,11 +65,11 @@ function chipsTpl(v) {
     : html`<span class="badge pchip" data-kind=${c.kind} data-tone=${c.tone} data-tip=${c.title}>${chipBody(c)}</span>`);
   return html`<span class="ptchips" id="ptchips">
     ${sb.chips.map(chip)}
-    ${sb.line ? html`<span class="ptline small w" id="ptask-line" data-kind=${sb.line.kind} data-tip=${sb.line.title}>${sb.line.text}</span>` : nothing}
+    ${sb.line ? html`<span class="ptline small" id="ptask-line" data-kind=${sb.line.kind} data-tip=${sb.line.title}>${sb.line.text}</span>` : nothing}
     ${chips.map(chip)}
-    ${note ? html`<span class="muted small w" id="ptask-note">${note}</span>` : nothing}
+    ${note ? html`<span class="ptline small" id="ptask-note">${note}</span>` : nothing}
     ${pr.shown ? html`<button class="btn ghost btnsm" id="ptask-pr" ?disabled=${pr.disabled || busy === 'pr'} data-tip=${pr.disabled ? pr.title : nothing} @click=${() => openPR(v, t)}>${busy === 'pr' ? 'Opening…' : 'Open PR'}</button>` : nothing}
-    ${sb.actions.done ? html`<button class="btn ghost btnsm" id="ptask-done" ?disabled=${!!busy} data-tip="Settle it done. Yourself, before its coordinator does." @click=${() => settle(v, 'done')}>Done</button>` : nothing}
+    ${sb.actions.done ? html`<button class="btn ghost btnsm" id="ptask-done" ?disabled=${!!busy} data-tip="Settle it yourself. Before its coordinator does." @click=${() => settle(v, 'done')}>Mark done</button>` : nothing}
     ${sb.actions.open ? html`<button class="btn ghost btnsm" id="ptask-open" ?disabled=${!!busy} data-tip="Open it again. Your message starts its next turn." @click=${() => backToWork(v)}>Back to work</button>` : nothing}
     ${sb.actions.followUp ? html`<button class="btn ghost btnsm" id="ptask-followup" ?disabled=${!!busy} data-tip="Its workspace was cleaned up. A new task does the follow-up, with this one's answer attached."
       @click=${() => backToWork(v)}>New task from it</button>` : nothing}
@@ -185,10 +187,16 @@ function sectionTpl(v) {
 const style = document.createElement('style');
 style.textContent = `
   .ptchips { display: contents; }
-  .top a.badge.pchip { text-decoration: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .top .badge.pchip { max-width: 240px; overflow: hidden; text-decoration: none; }
+  /* the second row's steps (head-fit.js): the request's own line and a setup that passed go first, then the links (they are in the ⋯) and the word Task */
+  .top .pins:is([data-fold="1"], [data-fold="2"]):has(> .ptchips) { gap: 4px 8px; }
+  .top .pins:is([data-fold="1"], [data-fold="2"]):has(> .ptchips) > .taskpin:not(.open) { flex: none; min-width: 0; }
+  .top .pins:is([data-fold="1"], [data-fold="2"]):has(> .ptchips) > .taskpin .taskline, .top .pins:is([data-fold="1"], [data-fold="2"]) .pchip[data-kind=setup][data-tone=ok],
+  .top .pins[data-fold="2"] :is(.pchip.plink, .pchip[data-kind=setup], .pchip[data-kind=branch]), .top .pins[data-fold="2"]:has(> .ptchips) > .taskpin:not(.open) .w2 { display: none; }
   .top .badge.pchip[data-kind="branch"] { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
-  .top .ptline { flex: 0 1 auto; min-width: 8em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
-  .top .ptline[data-kind="needs"] { color: var(--bx-warn); }
+  .top .pins .ptchips > .ptline { flex: 0 1 auto; min-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
+  .top .pins[data-fold="2"] .ptchips > .ptline { min-width: 3em; }
+  .top .pins .ptchips > .ptline[data-kind="needs"] { color: var(--bx-warn); }
   .pprep { margin: 12px 0; padding: 8px 12px; border: 1px solid var(--bx-border); border-left: 2px solid var(--bx-info); border-radius: var(--bx-radius); background: var(--bx-panel); }
   .pprep[data-tone="bad"] { border-color: var(--bx-danger); border-left-color: var(--bx-danger); background: var(--bx-danger-bg); }
   .pprep[data-tone="warn"] { border-color: var(--bx-warn); border-left-color: var(--bx-warn); background: var(--bx-warn-bg); }

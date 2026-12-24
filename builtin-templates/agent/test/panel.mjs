@@ -25,7 +25,7 @@ const seed = {
     1: { access: 'owner', run: { id: 1, title: 'plan the quarter', status: 'idle', parentId: 0, rootId: 1 }, memory: { goal: 'ship it' }, files: [{ path: 'notes.md' }],
       messages: [msg(1, 1, 'user', 'plan it\n\n[attached: notes.md (text/markdown, 5 B)]')], messageFiles: { 1: ['notes.md'] } },
     2: { access: 'owner', run: { id: 2, title: 'send the invoices', status: 'waiting_input', parentId: 0, rootId: 2, pendingState: { kind: 'approval', toolCalls: [call] } }, memory: {}, files: [],
-      messages: [...Array.from({ length: 30 }, (_, i) => msg(i + 1, 2, i % 2 ? 'assistant' : 'user', `line ${i}`)), msg(31, 2, 'assistant', '', { toolCalls: [call] })] },
+      messages: [...Array.from({ length: 30 }, (_, i) => msg(i + 1, 2, i % 2 ? 'assistant' : 'user', `line ${i}, long enough to wrap once the panel stands beside it, and enough of them that it scrolls: the reader is at the end`)), msg(31, 2, 'assistant', '', { toolCalls: [call] })] },
     3: { access: 'viewer', run: { id: 3, title: 'what bob found', status: 'idle', parentId: 0, rootId: 3, owner: 'bob' }, memory: { a: 'b' }, files: [{ path: 'found.md' }], messages: [msg(1, 3, 'user', 'look')] },
   },
   me: { kind: 'user', user: 'admin', level: 'terminal', manager: true, epochMs: 0 },
@@ -180,6 +180,17 @@ const rowOf = (p) => `#conv .frow[data-path="${p}"]`;
   await page.click('#home');
   await page.waitForSelector('.home');
   ok('…and closes with it: home has none', !(await shown(page)));
+
+  // opening it beside the transcript narrows that: a reader at its end stays there
+  await page.click('#runs .run[data-id="2"]');
+  await page.waitForSelector('#timeline .ask');
+  const gap = () => page.$eval('#timeline', (e) => Math.round(e.scrollHeight - e.scrollTop - e.clientHeight));
+  const was = await gap();
+  await page.click('#top [data-key=files]');
+  await page.waitForSelector('#conv .empty');
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  ok('a reader at the end of the chat stays there when it opens', was <= 1 && await gap() <= 1, `${was} → ${await gap()}`);
+  await page.click('#conv-close');
 
   // a file named in the chat opens it there
   await page.click('#runs .run[data-id="1"]');

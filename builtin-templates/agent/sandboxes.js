@@ -197,7 +197,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
         ${app.sbx.error ? html`<div class="err">${app.sbx.error}</div>` : nothing}
         ${L.managers.filter((m) => m.ok === false).map((m) => html`<div class="err">${m.title || m.provider}: ${m.error || 'unavailable'}</div>`)}
         ${!L.loaded && !app.sbx.error ? html`<div class="muted">Loading…</div>` : nothing}
-        ${L.loaded && !L.managers.length ? html`<div class="muted" id="sbx-nomgr" data-tip="Bind one to this agent. In its binding panel, or with bx bind." data-tip-doc="/docs/sandbox-manager.md">Nothing is bound to the <span class="mono">sandboxes</span> slot</div>` : nothing}
+        ${L.loaded && !L.managers.length ? html`<div class="muted" id="sbx-nomgr" data-tip="Bind one to this agent. In its binding panel, or with bx bind." data-tip-doc="/docs/sandbox-manager.md#wiring">Nothing is bound to the <span class="mono">sandboxes</span> slot</div>` : nothing}
         <div class="sbxlist" id="sbx-list">${rows.map((r) => rowTpl(r))}</div>
         ${L.loaded && !rows.length ? html`<div class="muted" id="sbx-empty">No sandboxes yet</div>` : nothing}
         ${dl.msg ? html`<div class="muted" id="sbx-msg">${dl.msg}</div>` : nothing}
@@ -276,7 +276,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     };
     return html`<div class="sec sbxform" id="sbx-share" data-ref=${ref}><h4>Share “${(row && row.name) || S.splitRef(ref).id}” with a terminal tile</h4>
       <div class="row2">
-        <div class="field"><label data-tip="A sandbox-terminal tile. Terminals onto this sandbox in the browser and over SSH, for people who may use it already." data-tip-doc="/docs/sandbox-manager.md">The terminal tile's path</label><input id="sbxs-tile" class="mono" .value=${vm.tile}
+        <div class="field"><label data-tip="A sandbox-terminal tile. Terminals onto this sandbox in the browser and over SSH, for people who may use it already." data-tip-doc="/docs/sandbox-manager.md#peoples-terminals-the-sandbox-terminal-tile">The terminal tile's path</label><input id="sbxs-tile" class="mono" .value=${vm.tile}
           placeholder=${S.TERMINAL_TILE} @input=${(e) => { dl.share.f = { tile: e.target.value }; draw(); }}></div>
         <div class="field"><label>For</label><div class="muted" id="sbxs-who">${vm.usersLabel}</div></div>
       </div>

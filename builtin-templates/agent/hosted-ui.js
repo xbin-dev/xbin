@@ -68,7 +68,7 @@ const open = (id) => { location.hash = 'c=' + id; };
 export function hostedMarkTpl(v) {
   const h = hostingOf(v);
   if (!h) return nothing;
-  return html`<span class="hmark notprivate" id="hosted-chip" role="img" aria-label="not private" data-tip=${`Not private. It uses ${exposed(h)}.`}><bx-icon name="warning"></bx-icon><span class="w3">not private</span></span>`;
+  return html`<span class="hmark notprivate" id="hosted-chip" role="img" aria-label="not private" data-tip=${`Not private. It uses ${exposed(h)}.`} data-tip-doc="/docs/agent-chat.md#not-private"><bx-icon name="warning"></bx-icon><span class="w3">not private</span></span>`;
 }
 
 /** hostedItem: the head's ⋯: who can read a hosted conversation, the warning again. */

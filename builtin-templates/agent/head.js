@@ -5,13 +5,13 @@
 // more to it than the request on screen, a coding agent's plan, a project
 // task's branch and pull requests.
 //
-//   makeHead({app, session, convs, control, media, sbxUI, wf, panel, paint})
+//   makeHead({app, session, convs, control, media, sbxUI, wf, panel, paint, atEnd})
 //     tpl(v)      both rows (agent.js paint() draws them into #top)
 //     menu(at)    the open conversation's ⋯, at an element or a pointer
 //
 // What is in the row is a list of HeadItems — the page's own (Files, runs)
 // and the modules' (ext.head, web-ext.js):
-//   {key, id?, icon, word, count?, tone?, tip?, pressed?, expanded?, cls?, run(el)}
+//   {key, id?, icon, word, count?, tone?, tip?, doc? (its page of the docs), pressed?, expanded?, cls?, run(el)}
 // word names what a click opens or does; a state is a mark (ext.top), never
 // a button. The row never wraps and never scrolls: head-fit.js folds it —
 // the words of its buttons first, then the marks' words, a warning's last,
@@ -51,12 +51,12 @@ export function itemTpl(x) {
   const n = x.count != null && x.count !== '' ? x.count : '';
   return html`<button class="btn ghost btnsm hbtn ${x.cls || ''}" id=${x.id || nothing} data-key=${x.key} data-tone=${x.tone || nothing} aria-pressed=${x.pressed == null ? nothing : String(!!x.pressed)}
     aria-expanded=${x.expanded == null ? nothing : String(!!x.expanded)} aria-label=${x.name || [typeof x.word === 'string' ? x.word : x.key, n].filter((y) => y !== '').join(' ')}
-    data-tip=${x.tip || nothing} @click=${(e) => x.run(e.currentTarget)}><bx-icon name=${x.icon || nothing}></bx-icon><span class="w">${x.word}</span>${n !== '' ? html`<span class="n"> ${n}</span>` : nothing}${x.after || nothing}</button>`;
+    data-tip=${x.tip || nothing} data-tip-doc=${x.doc || nothing} @click=${(e) => x.run(e.currentTarget)}><bx-icon name=${x.icon || nothing}></bx-icon><span class="w">${x.word}</span>${n !== '' ? html`<span class="n"> ${n}</span>` : nothing}${x.after || nothing}</button>`;
 }
 // …and as an item of the ⋯, when the row had no room for it
 const itemOf = (x) => ({ label: x.menuWord || x.word, icon: x.icon, action: x.key, count: x.count, tone: x.tone, tip: x.tip, run: x.run });
 
-export function makeHead({ app, session, convs, control, media, sbxUI, wf, panel, paint }) {
+export function makeHead({ app, session, convs, control, media, sbxUI, wf, panel, paint, atEnd }) {
   const nav = () => html`<button class="btn ghost btnsm icon navbtn" aria-label="Conversations" @click=${() => document.querySelector('.wrap').classList.add('sideopen')}><bx-icon name="menu"></bx-icon></button>`;
   const share = (t) => openShare(t.shareRun, app.me, () => convs.load());
 
@@ -64,7 +64,7 @@ export function makeHead({ app, session, convs, control, media, sbxUI, wf, panel
   function items(v, t) {
     const mine = v ? [
       { key: 'files', icon: 'file', word: 'Files', count: t.files || '', pressed: panel.shown && panel.tab === 'files', run: (el) => panel.toggle('files', el) },
-      t.tree && { key: 'runs', icon: 'branch', word: 'Runs', count: t.runs || '', pressed: wf.shown, tip: 'What this conversation started. Its sub-agents and theirs, with what each costs.', run: () => control('wf') },
+      t.tree && { key: 'runs', icon: 'branch', word: 'Runs', count: t.runs || '', pressed: wf.shown, tip: 'What this conversation started. Its sub-agents and theirs, with what each costs.', doc: '/docs/agent-chat.md#runs', run: () => control('wf') },
     ] : [];
     return [...(v ? [sbxUI.item(v)] : []), ...flat(ext.head(v)), ...mine].filter(Boolean);
   }
@@ -113,7 +113,7 @@ export function makeHead({ app, session, convs, control, media, sbxUI, wf, panel
     const need = its.find((x) => x.tone === 'warn' || x.tone === 'bad');
     return html`${nav()}${t.crumb ? crumbTpl('Automations', () => app.openAutomations(t.crumb.kind, t.crumb.id)) : ext.crumb(v) || nothing}
       <span class="title" @contextmenu=${(e) => { e.preventDefault(); menu(e, 'title'); }}>${t.title}</span>
-      <span class="hmark clsbadge" role="img" aria-label=${`Class: ${t.cls.name}`} data-tip=${classTip(v, t.cls)}>${clsIcon(t.cls) === nothing ? html`<bx-icon name="tag"></bx-icon>` : clsIcon(t.cls)}</span>
+      <span class="hmark clsbadge" role="img" aria-label=${`Class: ${t.cls.name}`} data-tip=${classTip(v, t.cls)} data-tip-doc="/docs/agent-chat.md#class">${clsIcon(t.cls) === nothing ? html`<bx-icon name="tag"></bx-icon>` : clsIcon(t.cls)}</span>
       ${ext.top(v) || nothing}
       ${hostedMarkTpl(v)}
       ${t.cls.warn ? mark('clswarn', 'warning', t.cls.warn, t.cls.warnTitle, 'w3') : nothing}
@@ -136,19 +136,29 @@ export function makeHead({ app, session, convs, control, media, sbxUI, wf, panel
   // The current request, the latest it was given, folded to a line; unfolded
   // (the toggle, "+N"), every request: the ledger (GET /runs/{id}/asks), read-only.
 
+  // Pinned or not is settled when a conversation opens: a row that came and went as pages are read and let go would
+  // move what the reader looks at. One not pinned yet is once there is more to it, while they are at the chat's end.
+  let pinned = { id: 0, on: false };
+  const isPinned = (v, p, more) => {
+    const want = taskPinned(v, p, more);
+    if (pinned.id !== v.run.id) pinned = { id: v.run.id, on: want };
+    else if (want && !pinned.on && atEnd()) pinned.on = true;
+    return !!p && pinned.on;
+  };
+
   let taskOpen = 0;    // the run whose task is unfolded
   let taskAsks = null; // {run, count, list, err}: its ledger, read when unfolded
   function taskTpl(v) {
     const p = rules.pinnedTask(v), more = ext.task(v);
-    if (!taskPinned(v, p, more)) return nothing;
+    if (!isPinned(v, p, more)) return nothing;
     const id = v.run.id, open = taskOpen === id;
     if (open && !(taskAsks && taskAsks.run === id && taskAsks.count === p.count)) {
       const mine = taskAsks = { run: id, count: p.count, list: null, err: '' };
       actions.asks(id).then((list) => { mine.list = list; }).catch((e) => { mine.err = e.message; }).finally(() => paint());
     }
     return html`<div class="taskpin ${open ? 'open' : ''}">
-      <button class="tasktoggle" aria-expanded=${open ? 'true' : 'false'} @click=${() => { taskOpen = open ? 0 : id; paint(); }}
-        data-tip="The task. The agent always sees every request, also after a summary."><bx-icon name="pin"></bx-icon>Task${p.more ? html`<span class="n"> +${p.more}</span>` : nothing}<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
+      <button class="tasktoggle" aria-label=${`Task${p.more ? `, and ${p.more} more` : ''}`} aria-expanded=${open ? 'true' : 'false'} @click=${() => { taskOpen = open ? 0 : id; paint(); }}
+        data-tip="The task. The agent always sees every request, also after a summary."><bx-icon name="pin"></bx-icon><span class="w2">Task</span>${p.more ? html`<span class="n"> +${p.more}</span>` : nothing}<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
       ${open ? html`<div class="asks">${taskAsks.err ? html`<span class="err">${taskAsks.err}</span>`
         : !taskAsks.list ? html`<span class="muted">Loading…</span>`
         : taskAsks.list.map((a) => html`<div class="taskreq"><div class="askhead">${facts([`#${a.seq}`, rules.askFrom(a), new Date(a.at * 1000).toLocaleString(), a.live ? '' : 'compacted'])}</div>

@@ -285,7 +285,7 @@ const wf = makeWorkflow({ selectRun });
 
 // The conversation's panel and the head. Who has which room: conv-panel.js.
 const panel = makePanel({ app, session, rawBlob: (run, path) => rawBlob(run, path), openPreview: (path, ver, live) => openPreview(path, ver, live), closePreview: () => closePreview(), preview: () => preview, paint: () => paint() });
-const head = makeHead({ app, session, convs, control: (a) => control(a), media, sbxUI, wf, panel, paint: () => paint() });
+const head = makeHead({ app, session, convs, control: (a) => control(a), media, sbxUI, wf, panel, paint: () => paint(), atEnd: () => win.atBottom });
 
 // app.me is who the tile is talking for (GET /me, D83): settings, the brake
 // and oversight are the managers' — people with write access to the tile.

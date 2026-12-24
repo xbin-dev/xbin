@@ -165,7 +165,7 @@ const errTpl = (p) => html`${p.err ? html`<div class="err" id="proj-err">${p.err
 
 function listTpl(p) {
   return html`<div class="autos-page projs-page">
-    <div class="ahd"><h3 data-tip="Projects. A coding sandbox, its repos, and a conversation per task." data-tip-doc="/docs/agent-projects.md">Projects</h3>
+    <div class="ahd"><h3 data-tip="Projects. A coding sandbox, its repos, and a conversation per task." data-tip-doc="/docs/agent-chat.md#projects">Projects</h3>
       <span style="flex:1"></span>
       ${p.supported ? html`<button class="btn btnsm" id="proj-new" @click=${() => p.newProject()}>New project</button>` : nothing}</div>
     ${errTpl(p)}
@@ -323,7 +323,7 @@ function taskCardTpl(t, it = null, pid = null) {
         : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
       ${ext.card(t) || nothing}</div>` : nothing}
     ${acts.done || acts.open || acts.followUp ? html`<div class="pta">
-      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" title="settle it done yourself" @click=${settle('done')}>Done</button>` : nothing}
+      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" data-tip="Settle it yourself" @click=${settle('done')}>Mark done</button>` : nothing}
       ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" title="open it again: your message starts its next turn" @click=${again}>Back to work</button>` : nothing}
       ${acts.followUp ? html`<button class="btn ghost btnsm" data-act="followup" title="its workspace was cleaned up: a new task does the follow-up, its answer attached" @click=${again}>New task from it</button>` : nothing}</div>` : nothing}
   </div>`;

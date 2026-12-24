@@ -294,8 +294,10 @@
     .hbtn .n { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
     .bx .btn.hbtn[aria-pressed="true"], .bx .btn.hbtn[aria-expanded="true"], .bx .btn.hmore[aria-expanded="true"] { background: var(--bx-selection); color: var(--bx-selection-text); }
     .hbtn[data-tone=ok] > bx-icon { color: var(--bx-ok); } .hbtn[data-tone=run] > bx-icon { color: var(--bx-accent); }
-    .bx .hbtn[data-tone=warn] > bx-icon, .hbtn .hneed, .bx .hmore[data-tone=warn] { color: var(--bx-warn); }
-    .bx .hbtn[data-tone=bad] > bx-icon, .bx .hmore[data-tone=bad] { color: var(--bx-danger); }
+    .hbtn[data-tone=warn] > bx-icon, .hbtn .hneed { color: var(--bx-warn); }
+    .hbtn[data-tone=bad] > bx-icon { color: var(--bx-danger); }
+    .bx .headrow[data-fold="4"] .btn.hmore[data-tone=warn] { color: var(--bx-warn); border-color: var(--bx-warn); } /* what waits is in it now */
+    .bx .headrow[data-fold="4"] .btn.hmore[data-tone=bad] { color: var(--bx-danger); border-color: var(--bx-danger); }
     .hbtn .hneed { display: inline-flex; align-items: center; gap: 2px; }
     .bx .btn.sharebtn.on, .bx .btn.sharebtn.in { border-color: var(--bx-accent); color: var(--bx-link); }
     .timeline { overflow: auto; flex: 1; padding: 12px; min-height: 0; }
@@ -305,13 +307,12 @@
     .partnote .pn.sandbox { color: var(--bx-text); background: var(--bx-warn-bg); }
     /* the second row: the pinned task (D133, head.js taskTpl), a coding agent's plan, a project task's chips.
        One line; what is unfolded (.open) takes a line of its own under it */
-    .top .pins { display: flex; align-items: center; gap: 4px 16px; padding: 0 12px 6px; min-width: 0; }
+    .top .pins { display: flex; align-items: center; gap: 4px 12px; padding: 0 12px 6px; min-width: 0; white-space: nowrap; }
     .top .pins:has(> .open) { flex-wrap: wrap; }
-    .top .pins > * { flex: none; }
-    .top .pins .plink, .top .pins .pchip { min-width: 0; }
-    .top .pins[data-fold="1"] .w, .top .pins[data-fold="2"] .w, .top .pins[data-fold="2"] .plink, .top .pins[data-fold="2"] .pchip[data-kind=setup] { display: none; }
+    .top .pins > *, .top .pins .ptchips > * { flex: none; }
+    .top .pins .open :is(.asks, .planlist) { white-space: normal; }
     .top .taskpin { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
-    .top .pins > .taskpin { flex: 1 1 0; min-width: 88px; }
+    .top .pins > .taskpin { flex: 1 1 0; min-width: 128px; }
     .top .pins > .taskpin.open { flex: 1 1 100%; order: 2; }
     .bx .top .taskpin .tasktoggle { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 0;
                                     background: none; border: 0; padding: 0; cursor: pointer; font: inherit; letter-spacing: inherit; color: var(--bx-muted); }
