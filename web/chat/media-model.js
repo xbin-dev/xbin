@@ -110,7 +110,7 @@ function jpegSize(b) {
       const h = u16(b, i + 5), w = u16(b, i + 7);
       return turned ? { w: h, h: w } : { w, h };
     }
-    if (m === 0xe1 && is(b, i + 4, 'Exif\0\0')) turned = orientation(b, i + 10) >= 5;
+    if (m === 0xe1 && is(b, i + 4, 'Exif\0\0')) turned = [5, 6, 7, 8].includes(orientation(b, i + 10)); // (above 8 is none: xbind and browsers show it as it lies)
     i += 2 + u16(b, i + 2);
   }
   return { w: 0, h: 0 };

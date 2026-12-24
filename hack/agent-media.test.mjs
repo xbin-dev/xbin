@@ -16,6 +16,7 @@ globalThis.document ??= { createTreeWalker: () => ({}), createElement: () => ({ 
 installHooks(); // /vendor/<name> as xbind serves it
 const { AgentMedia } = await import('../web/agent-media.js');
 const { Transcript } = await import('../web/agent-pages.js');
+const { readingRows } = await import('../web/agent-top.js');
 
 const shot = (seq) => ({ seq, ts: seq * 1000, type: 'tool.call', data: { id: `r${seq}`, kind: 'read', status: 'completed', title: `Read ${seq}.png`, rawInput: { file_path: `shots/${seq}.png` },
   content: [{ type: 'content', content: { type: 'image', mimeType: 'image/png', ref: `${seq}.0`, bytes: 1e6, w: 1600, h: 900 } }] } });
@@ -108,4 +109,20 @@ test('the button is there while older events, not loaded, may have pictures', as
   while (a._tx.hasOlder) await a._tx.loadOlder();
   m.sync();
   assert.equal(m.button().strings, undefined, 'all of it read, none found: no button');
+});
+
+test('a conversation that isn\'t here yet, or whose first page draws nothing, shows the grey layout, never an empty transcript', async () => {
+  const drawn = (x) => !!readingRows(x).strings;
+  const log = [words(1), words(2), { seq: 3, ts: 3, type: 'status', data: { status: 'idle' } }];
+  const { a } = tab(log, 1); // (a page bounded in bytes: the card before the status is too heavy for it)
+  assert.ok(drawn(a), 'not read yet');
+  await a._tx.openTail();
+  assert.equal(a._blocks().length, 0);
+  assert.ok(drawn(a), 'a status alone, and more before it');
+  await a._tx.loadOlder();
+  assert.ok(!drawn(a));
+  const fresh = tab(log.slice(2)).a;
+  await fresh._tx.openTail();
+  assert.ok(!drawn(fresh), 'a session nothing was said in yet: nothing is coming');
+  assert.ok(!drawn(tab([], 1, { session: '' }).a) && !drawn(tab([], 1, { ended: true }).a), 'no session, or one that is gone');
 });

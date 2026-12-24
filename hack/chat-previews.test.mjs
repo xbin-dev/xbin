@@ -52,7 +52,7 @@ test('a copy is asked for once, however many ask, and found again by its place i
   assert.equal(asked.length, 1);
   const file = { path: 'a.png', version: 3, run: 9 };
   assert.equal(P.nameOfPicture({ ...file }), P.nameOfPicture({ ...file }));
-  assert.notEqual(P.nameOfPicture({ path: 'a.png', version: 0 }), P.nameOfPicture({ path: 'a.png', version: 0 }), 'a file whose version isn\'t known is only itself');
+  for (const f of [{ path: 'a.png', version: 0, run: 9 }, { path: 'a.png', version: 3 }]) assert.notEqual(P.nameOfPicture({ ...f }), P.nameOfPicture({ ...f }), 'a file whose version or whose conversation isn\'t known is only itself');
 });
 
 test('a copy that failed is not kept: asked for again', async () => {

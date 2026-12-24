@@ -3,7 +3,7 @@
 // hidden one, whichever was mounted first. Run by `make js-test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFirst, shownNow, leaveFirst } from '../web/agent-first.js';
+import { readFirst, shownNow, leaveFirst, catalog, savable } from '../web/agent-first.js';
 
 const turn = () => new Promise((r) => { setTimeout(r, 2); });
 function reads() {
@@ -59,4 +59,31 @@ test('no tab in view reads: a hidden one starts by itself', async () => {
   assert.deepEqual(began, ['a']);
   end.get('a').ok();
   await a;
+});
+
+test('the catalog is asked once by the tabs that mount together', async () => {
+  const asked = [], was = globalThis.fetch;
+  let ok = true;
+  globalThis.fetch = async (u) => { asked.push(u); return { ok, json: async () => [{ id: 'claude' }] }; };
+  try {
+    const [a, b] = await Promise.all([catalog('/p'), catalog('/p')]);
+    assert.deepEqual([a, b, asked.length], [[{ id: 'claude' }], [{ id: 'claude' }], 1]);
+    await catalog('/p');
+    assert.equal(asked.length, 2, 'later: as it is then');
+    ok = false;
+    assert.equal(await catalog('/p'), null);
+  } finally { globalThis.fetch = was; }
+});
+
+test('whether a coding agent has saved sign-ins: as last time, until the catalog is here', () => {
+  const kept = {}, had = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: (k) => kept[k] ?? null, setItem: (k, v) => { kept[k] = String(v); } } });
+  try {
+    assert.equal(savable(null, 'xbin'), true, 'never seen in this browser: most have them');
+    assert.equal(savable([{ id: 'xbin' }, { id: 'claude', savable: true }], 'xbin'), false);
+    assert.equal(savable(null, 'xbin'), false);
+    assert.equal(savable([{ id: 'claude', savable: true }], 'claude'), true);
+    assert.equal(savable([{ id: 'claude', savable: true }], 'gone'), false, 'the catalog is here and has no such one');
+    assert.equal(savable(null, ''), false, 'none chosen yet');
+  } finally { if (had) Object.defineProperty(globalThis, 'localStorage', had); else delete globalThis.localStorage; }
 });

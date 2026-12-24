@@ -26,6 +26,7 @@ test('an image is what its bytes say: PNG, JPEG, GIF, WebP and their sizes', () 
   assert.deepEqual(at(pad([...str('GIF89a'), 0x40, 1, 0xf0, 0])), { mime: 'image/gif', w: 320, h: 240 });
   assert.deepEqual(at(pad([0xff, 0xd8, 0xff, 0xe0, 0, 4, 0, 0, ...sof(1280, 800)])), { mime: 'image/jpeg', w: 1280, h: 800 });
   assert.deepEqual(at(pad([0xff, 0xd8, ...exif(6), ...sof(1280, 800)], 96)), { mime: 'image/jpeg', w: 800, h: 1280 }, 'a turned photo is as tall as it is shown');
+  for (const [o, turned] of [[0, false], [1, false], [4, false], [5, true], [8, true], [9, false], [255, false]]) assert.deepEqual(at(pad([0xff, 0xd8, ...exif(o), ...sof(1280, 800)], 96)), { mime: 'image/jpeg', w: turned ? 800 : 1280, h: turned ? 1280 : 800 }, `orientation ${o}: only 5 to 8 turn it`);
   assert.deepEqual(at(pad([...str('RIFF'), 0, 0, 0, 0, ...str('WEBPVP8X'), 10, 0, 0, 0, 0, 0, 0, 0, 0x3f, 6, 0, 0x83, 3, 0])), { mime: 'image/webp', w: 1600, h: 900 });
   assert.deepEqual(at(pad([...str('RIFF'), 0, 0, 0, 0, ...str('WEBPVP8 '), 0, 0, 0, 0, 0, 0, 0, 0x9d, 1, 0x2a, 0x40, 1, 0xf0, 0])), { mime: 'image/webp', w: 320, h: 240 });
   for (const no of [str(SVG), str('<?xml version="1.0"?>' + SVG), str('%PDF-1.7 and more of it'), str('BM and a bitmap header here'), [], [0x89]]) assert.equal(at(no), null);

@@ -57,7 +57,7 @@ const ids = new WeakMap();
 /** nameOfPicture(img): what a copy of it is kept under: its place in a session's log, or its file's version; one without either is known while its object stands. */
 export function nameOfPicture(img) {
   if (img.ref) return `${img.from || ''}/${img.ref}`;
-  if (img.path && img.version > 0) return `${img.run || ''}:${img.path}@${img.version}`;
+  if (img.path && img.version > 0 && img.run) return `${img.run}:${img.path}@${img.version}${img.sha || ''}`;
   if (!ids.has(img)) ids.set(img, `#${++made}`);
   return ids.get(img);
 }

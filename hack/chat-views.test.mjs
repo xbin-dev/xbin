@@ -248,6 +248,24 @@ test('ChatWindow: follows the bottom with the last page; grows by a page where t
   assert.deepEqual(win.place(rows(110)), { start: 80, end: 110 });
 });
 
+test('ChatWindow: a page the network lost is asked for again while the reader is there, three times in all', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { win, sw, src } = fakeWindow();
+  let asked = 0, ok = false;
+  src.hasOlder = true;
+  src.loadOlder = async () => { asked++; if (!ok) throw new Error('Failed to fetch'); return true; };
+  sw.above = true;
+  win.place([]); // (a first page that draws nothing: a status alone)
+  const land = async () => { const b = win.busy; t.mock.timers.tick(2000); await b; await new Promise((r) => { setImmediate(r); }); };
+  win.fill();
+  for (let i = 0; i < 6; i++) await land();
+  assert.equal(asked, 3);
+  win.fill(); // the reader scrolls: asked again
+  ok = true;
+  for (let i = 0; i < 3; i++) await land();
+  assert.equal(asked, 4, 'it came: no more');
+});
+
 test('ChatWindow: a long window is trimmed on the far side; load all renders everything; far pages are let go', async () => {
   const { win, sw, src } = fakeWindow();
   const blocks = rows(400);

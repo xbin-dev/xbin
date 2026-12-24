@@ -27,7 +27,7 @@ const PHONE_LINK = { kbit: 1500, delay: 60 }, FASTER = { kbit: 20000, delay: 10 
 const KB = (n) => `${Math.round(n / 1024)} KB`;
 const VIEWS = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
-  desk: { viewport: { width: 1600, height: 1000 } },
+  desk: { viewport: { width: 1600, height: 1000 }, box: { x: 300, y: 50, w: 1100, h: 900 } },
 };
 
 async function until(fn, label, timeout = 60000) {
@@ -84,7 +84,8 @@ const watcher = (want) => {
 };
 
 async function part(browser, name, link, sids, check, dir) {
-  const ctx = await browser.newContext({ colorScheme: THEME, ...VIEWS[name] });
+  const { box, ...view } = VIEWS[name];
+  const ctx = await browser.newContext({ colorScheme: THEME, ...view });
   const page = await ctx.newPage();
   const errs = [];
   page.on('pageerror', (e) => errs.push(e.message));
@@ -131,7 +132,7 @@ async function part(browser, name, link, sids, check, dir) {
     link.slow(PHONE_LINK);
     const d0 = link.down, t0 = Date.now();
     await page.evaluate(`(${watcher})(${JSON.stringify(`workday: ${STEPS} steps`)})`);
-    await fr(page, TILE, (f, t, id) => { f.open({ session: id }); }, sid);
+    await fr(page, TILE, (f, t, a) => { f.open({ session: a.id }); if (a.box) f.setPop(a.box); }, { id: sid, box: box || null });
     await until(() => page.evaluate(() => window.__w.words), 'the last message in the transcript');
     const down = link.down - d0, w = await page.evaluate(() => ({ composer: window.__w.composer, words: window.__w.words }));
     log(`agent-slow-link ${name}: the last message readable after ${Math.round(w.words)} ms and ${KB(down)}, the message box after ${Math.round(w.composer)} ms`);
@@ -223,6 +224,7 @@ async function part(browser, name, link, sids, check, dir) {
     await until(async () => (await img.count()) && (await img.getAttribute('src')).startsWith('data:image/jpeg'), 'the copy, enlarged');
     const early = { whole: await img.getAttribute('data-whole'), box: await img.boundingBox(), mark: await page.locator(`${B} .bx-working`).count(), asked: whole().filter((r) => !r.end).length + whole().filter((r) => r.end).length };
     await still(true);
+    await sleep(700); // (the mark on its way across)
     await shoot('large-before');
     check(early.whole === 'false' && early.mark === 1 && Math.abs(early.box.width / early.box.height - 1.6) < 0.02, `${name}: opened large, the copy is there at once, enlarged (${Math.round(early.box.width)}×${Math.round(early.box.height)}), marked while the picture is on its way`);
     // on to the next before it came: the one left behind is given up
