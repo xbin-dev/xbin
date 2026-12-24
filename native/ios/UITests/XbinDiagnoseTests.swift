@@ -288,6 +288,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.openAgent()
         let row = e.agentRow("E2E diagnose row")
+        e.backToList(row) // (a relaunch restores the screen it was left on)
         e.expect(row, 60, "the conversation's row")
         row.press(forDuration: 1.2)
         let item = e.app.buttons["Diagnose context"]
@@ -359,6 +360,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.openAgent()
         let row = e.agentRow("E2E touch")
+        e.backToList(row) // (a relaunch restores the screen it was left on)
         e.expect(row, 60, "the conversation's row")
         row.press(forDuration: 1.2)
         let item = e.app.buttons["Diagnose context"]
@@ -468,6 +470,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.openAgent()
         let row = e.agentRow("E2E why")
+        e.backToList(row) // (a relaunch restores the screen it was left on)
         e.expect(row, 60, "the conversation's row")
         row.tap()
         e.expect(e.containing("Hello from the fake model."), 30, "the conversation")

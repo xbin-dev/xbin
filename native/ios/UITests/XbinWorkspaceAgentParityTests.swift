@@ -37,7 +37,7 @@ final class XbinWorkspaceAgentParityTests: XCTestCase {
     }
 
     static let line = "Earlier turns were summarised because you asked"
-    static let note = "Your agent now works from a summary of the dimmed turns above."
+    static let note = "The dimmed turns are in a summary now."
     static let ask = "What tiles do I have?"
 
     @MainActor
