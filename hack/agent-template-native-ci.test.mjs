@@ -49,7 +49,7 @@ const find = (tree, m) => all(tree.root || tree, m)[0] || null;
 const topScreen = (tree) => { const nav = find(tree, { t: 'nav' }); return nav.c[nav.c.length - 1]; };
 const BOARD = { t: 'screen', p: { title: 'Coding agents' } };
 const called = (r, method, re) => r.calls.filter((c) => c.method === method && re.test(c.url));
-const barBtn = { t: 'button', has: 'coding agents need you' };
+const barBtn = { t: 'button', has: 'waiting for you, CI failed' };
 
 test('native CI: the toolbar badge, the Coding agents screen\'s CI section, the child\'s CI words', async () => {
   const r = await run([
@@ -60,10 +60,10 @@ test('native CI: the toolbar badge, the Coding agents screen\'s CI section, the 
   ]);
   const chat = r.snapshots.chat.root;
   const bar = find(chat, barBtn);
-  assert.equal(bar.p.label, '2 coding agents need you, CI failed: codecov/patch', 'CI\'s badge on the Coding agents button');
+  assert.match(bar.p.label, /^Coding agents \d+, 2 waiting for you, CI failed: codecov\/patch$/, 'CI\'s badge on the Coding agents button');
   assert.equal(called(r, 'GET', /\/runs\/25\/ci$/).length >= 1, true, 'read once when the conversation opens');
   const kid = find(chat, { t: 'toolcard', p: { title: 'Split the router' } });
-  assert.ok(find(kid, { t: 'text', has: 'CI failed — CI failed on feature' }), 'the coding agent that pushed: its CI words');
+  assert.ok(find(kid, { t: 'text', has: 'CI failed: CI failed on feature' }), 'the coding agent that pushed: its CI words');
   assert.equal(find(find(chat, { t: 'toolcard', p: { title: 'Write the changelog' } }), { t: 'text', has: 'CI failed' }), null, 'the others: none');
   const b = find(r.snapshots.board.root, BOARD);
   const titles = all(b, { t: 'section' }).map((s) => s.p.title);
@@ -126,7 +126,7 @@ test('native CI: a running job (logs once it ends), then a finished one\'s log s
   assert.equal(job.p.title, 'test (ubuntu)');
   assert.deepEqual(all(find(job, { t: 'section', p: { title: 'Steps' } }), { t: 'row' }).map((x) => [x.p.title, x.p.icon || '']),
     [['Set up job', 'check'], ['go test ./...', 'clock'], ['upload', '']]);
-  assert.ok(find(job, { t: 'notice', p: { text: 'The job is still running: the log is ready when the job finishes.' } }));
+  assert.ok(find(job, { t: 'notice', p: { text: 'The log is ready when the job finishes.' } }));
   const opened = r.messages.filter((m) => m.op === 'call' && m.what === 'open').map((m) => m.args.url);
   assert.deepEqual(opened, ['https://github.com/acme/web/actions/runs/7001/job/88001'], 'Open live log: the app opens it');
 
@@ -142,7 +142,7 @@ test('native CI: a running job (logs once it ends), then a finished one\'s log s
   assert.match(code.p.text, /--- FAIL: TestLogin/);
   assert.equal(code.p.text.includes('ghs_A'), false, 'the token masked');
   assert.equal(find(lg, { t: 'button', p: { label: 'Follow' } }), null, 'a finished job: no Follow');
-  const m = find(topScreen(done.snapshots.search.root), { t: 'section', p: { title: 'Matches (1)' } });
+  const m = find(topScreen(done.snapshots.search.root), { t: 'section', p: { title: 'Matches', badge: '1' } });
   assert.match(find(m, { t: 'code' }).p.text, /^\d+: --- FAIL: TestLogin/);
 
   const notes = await run([

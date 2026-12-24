@@ -312,7 +312,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
   assert.deepEqual(tabTerm(r2.snapshots.shell), { src: 'runs/21/harness/terminal', title: 'Terminal: api-dev' });
   const r3 = await run([
     { wait: 50 },
-    { tap: { t: 'button', has: 'Sandbox: api-dev', in: { t: 'menu' } } },
+    { tap: { t: 'button', has: 'Sandbox api-dev', in: { t: 'menu' } } },
     { wait: 20 },
     { snapshot: 'box' },
     { tap: { t: 'row', p: { title: 'Open terminal' } } },
@@ -322,7 +322,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
     { src: `sandboxes/apps/coding-sandbox%7Csb-7f3a/terminal?cwd=${encodeURIComponent('/work/api')}`, title: 'Terminal: api-dev' });
   const r4 = await run([
     { wait: 50 },
-    { tap: { t: 'button', has: 'Sandbox: api-dev', in: { t: 'menu' } } },
+    { tap: { t: 'button', has: 'Sandbox api-dev', in: { t: 'menu' } } },
     { wait: 20 },
     { tap: { t: 'row', p: { title: 'Manage sandboxes…' } } },
     { wait: 50 },

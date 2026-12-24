@@ -121,6 +121,15 @@ public enum XbinKit {
         return Swift.min(1, Swift.max(0, v / m))
     }
 
+    /// A meter's ticks (rev 2): where on the bar, 0…1, and the words read out with the figure; one outside it is left out.
+    public static func marks(_ v: JSONValue?, max: Double?) -> [(at: Double, label: String)] {
+        (v?.arrayValue ?? []).compactMap { m in
+            guard let at = m["at"]?.doubleValue, at > 0 else { return nil }
+            let f = fraction(at, max: max)
+            return f < 1 ? (f, m["label"]?.stringValue ?? "") : nil
+        }
+    }
+
     /// "62%" — a meter's default figure.
     public static func percent(_ f: Double) -> String { "\(Int((f * 100).rounded(.toNearestOrAwayFromZero)))%" }
 

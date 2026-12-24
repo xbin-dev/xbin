@@ -481,9 +481,11 @@ margins and gaps; the web's editor draws the same grid. A card the person
 hasn't sized gets the size its tile proposes, else 2 × 3 when the tile draws
 its own card and 2 × 2 for the default card (its title bar and status
 line); a span wider than the screen's columns takes its width. A tile's
-inner screens are offered in its long press and its ⋯ menu, and open as a
-panel at their route — `xbin://<workspace>/c/<tile>#<route>` does the
-same. A runtime the app starts for a card boots the card entry; opening the
+inner screens are offered in its long press and in the app's ⋯ on its panel
+(not where the view's first screen has a ⋯ of its own, which takes the
+app's Reload and the rest: that one gives the ways to the tile's screens
+itself), and open as a panel at their route —
+`xbin://<workspace>/c/<tile>#<route>` does the same. A runtime the app starts for a card boots the card entry; opening the
 tile imports the full entry into that same runtime. The app keeps what each
 card and each opened route last showed and draws it at once next time,
 marked as a kept copy, while the runtime starts underneath — a still
@@ -907,8 +909,11 @@ The checks against the app's revisions stay authoritative (§Fallback):
   `titleLines`, `subtitleLines`, `detailAt`, `detailFormat`, `titleAt`,
   `titleFormat` and `hour12` (rev 3), `stat`'s `valueTone` (rev 2),
   `time`'s `hour12` (rev 2), `button`'s `labelAt`, `labelFormat` and
-  `hour12` (rev 4). An app below that revision gets your tree without them
-  — no line limit, no tone on the value — and a moment it can't format
+  `hour12` (rev 4), its `gauge` and `spoken` (rev 5), a `tip` (`field` and
+  `section` rev 2, `toggle` and `picker` rev 3), `field`'s `inline` (rev 2),
+  `row`'s `level` and `open` (rev 4), `meter`'s `marks` (rev 2). An app
+  below that revision gets your tree without them
+  — no line limit, no tone on the value, no info button, a flat list — and a moment it can't format
   arrives as words the runtime wrote when it rendered: the row's
   `detailAt` in its `detail` (yours wins when you set one), the `{time}`
   of a title or a label filled in. That app draws the card it always
@@ -1074,8 +1079,8 @@ one object. **Children** says what may appear inside (*any* is any
 primitive; *text → `label`* means the element's text content becomes that
 prop). Every primitive has a revision (1 unless shown); an app lists the
 revisions it renders in `caps`. A **soft** prop (D350's second round —
-`row`'s line limits and moments, `stat` `valueTone`, `time` and `button`
-`hour12`, `button` `labelAt`) is one an older app does without: the
+`row`'s line limits, moments and tree (`level`, `open`), `stat` `valueTone`, `time` and `button`
+`hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`) is one an older app does without: the
 runtime leaves it out of that app's tree (§Older apps) instead of falling
 back. The machine-readable vocabulary is
 `/vendor/xb/vocab.js`. A prop of the wrong type, a raw colour or size where a
@@ -1092,7 +1097,13 @@ diagnostic (§Checking it) — the render goes on.
 - **`screen style`**: `list` and `form` screens hold `section`s (plus one
   `toolbar`); `scroll` holds anything. `refreshable` with `@refresh` is
   pull-to-refresh, a `search` prop (even `""`) shows a search field, and
-  `@appear` fires each time the screen comes on screen.
+  `@appear` fires each time the screen comes on screen. A title that switches
+  what the screen shows (rev 3): listen to `@title` and the title is a button with
+  a chevron; open your list on it (`supports('screen', 3)`, else a bar button).
+- **`row`** in a tree: `level` steps it in (0 to 8), `open` draws a caret and says
+  "expanded" or "collapsed" to VoiceOver; draw the rows under it while it is open,
+  and turn it on `@tap`. An app before rev 4 draws a plain list: put a space or the
+  path in front of the title there (`supports('row', 4)`).
 - **`row`**: `detail` is the trailing value, `nav` shows a disclosure
   chevron (push your detail screen on `@tap`), `mono` picks the monospaced
   text. An `actions` child becomes the row's swipe actions, its context
@@ -1118,12 +1129,12 @@ diagnostic (§Checking it) — the render goes on.
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
 | `nav` | a navigation stack; the first screen is the root | — | `pop` {depth} | `screen`, at least 1 |
-| `screen` (rev 2) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+) | any |
+| `screen` (rev 3) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+), `title` (rev 3+) | any |
 | `toolbar` (rev 2) | actions in the screen/sheet bar; a screen may have one per `place` | `place` trailing·leading·bottom (rev 2+) | — | `button`, `menu`, `picker`, `badge` |
-| `section` | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool | `toggle` {collapsed} | any |
+| `section` (rev 2) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+) | `toggle` {collapsed} | any |
 | `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
 | `list` (rev 2) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+) | `more`, `edge` {edge, at} (rev 2+) | `row`, `section`, `empty`, `progress`, `notice` |
-| `row` (rev 3) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
+| `row` (rev 4) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+), `level` number (rev 4+), `open` bool (rev 4+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
 | `actions` (rev 2) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+) | — | `button` |
 | `disclosure` | a collapsible group | `title`, `open` bool | `toggle` {open} | any |
 | `tabs` | segmented tabs; only the selected tab is materialized | `selected`, `style` segmented·bar | `change` {key} | `tab`; only the selected one is built |
@@ -1140,6 +1151,7 @@ diagnostic (§Checking it) — the render goes on.
 - `screen` `scope`: the selected search scope (a `scopes` value).
 - `screen` `suggestions`: search suggestions under the field while it is focused; choosing one sets the query to its value and submits it.
 - `toolbar` `place`: where its items go: the bar's trailing end (the default), its leading end, or a bottom toolbar.
+- `section` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
 - `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
@@ -1150,6 +1162,8 @@ diagnostic (§Checking it) — the render goes on.
 - `row` `titleAt`: the moment the title's `{time}` stands for, formatted by the app ("Standup at {time}").
 - `row` `titleFormat`: how `titleAt` reads (default time).
 - `row` `hour12`: the clock `detailAt` and `titleAt` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
+- `row` `level`: how deep it stands in a tree, 0 to 8: stepped in under the rows above it.
+- `row` `open`: a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile's to answer: it adds or leaves out the rows.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out).
@@ -1202,10 +1216,23 @@ diagnostic (§Checking it) — the render goes on.
   message, label, destructive}` asks before `@tap` fires; `copy="text"`
   copies without a round trip to your code. In a `toolbar` a button with an
   icon shows just the icon (the label is read out by accessibility).
+- **`tip`** (`field`, `toggle`, `picker`, `section`): what a control means,
+  behind an info button after its label: `{text, doc}`, at most two short
+  sentences and a page of xbin's docs (`/docs/agent-settings.md#limits`) its
+  Learn more opens in the app. Give one only where a person can't choose
+  without it; what an action will do, a refusal and an error stay in the
+  open. An older app shows none.
+- **`button` `gauge`** (rev 5): `{value, tone}`, 0 to 1: a ring in place of
+  the icon, for what the button is about — how full an agent's context is.
+  Its `label` says what it measures and how much ("Context 62%") and is what
+  VoiceOver reads; in a bar and a composer's row the ring stands alone.
+  Without a `tone` it warns from 0.7 and turns to danger at 0.9. An older
+  app draws the `icon`: give one. For a bar with its figures, `meter`.
 - **`field`**: `kind` picks the keyboard and control (`multiline` grows,
   `date`/`time` are pickers); `hint` and `error` sit under it; `submit`
   names the return key (`go`, `send`, `done`, `search`, `next`) and
-  `@submit` fires on it. **Secrets go in `kind="secure"`** (§Security rules).
+  `@submit` fires on it. `inline` (rev 2) puts the label and the value on one
+  line — a page of numbers. **Secrets go in `kind="secure"`** (§Security rules).
 - **`picker`**: `options` are `[{value, label, icon}]`; `value` is a string,
   number or bool; `style` is `menu` (the default), `segmented` or `inline`.
 - **`menu`**: a pull-down of `button`s (and `divider`s), each firing its own
@@ -1214,10 +1241,10 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-control (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `button` (rev 4) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
-| `toggle` (rev 2) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
-| `field` | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit` | `input` {value}, `change` {value}, `submit` {value} | — |
-| `picker` (rev 2) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
+| `button` (rev 5) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+), `gauge` {value, tone} (rev 5+), `spoken` (rev 5+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
+| `toggle` (rev 3) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
+| `field` (rev 2) | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit`, `tip` {text, doc} (rev 2+), `inline` bool (rev 2+) | `input` {value}, `change` {value}, `submit` {value} | — |
+| `picker` (rev 3) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
 | `menu` (rev 2) | a pull-down; its buttons fire, a menu inside it is a submenu | `label`, `icon` *icon* | — | `button`, `divider`, `menu` (rev 2+) |
 
 - `button` `copy`: copied natively on tap (no round trip).
@@ -1228,9 +1255,15 @@ diagnostic (§Checking it) — the render goes on.
 - `button` `labelAt`: the moment the label's `{time}` stands for, formatted by the app in the reader's locale ("Hold {time}" → "Hold 14:30"; an app before rev 4 shows the runtime's words for it, fixed when rendered).
 - `button` `labelFormat`: how `labelAt` reads (default time).
 - `button` `hour12`: the clock `labelAt` reads on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
+- `button` `gauge`: a ring in place of its icon, filled as far as what the button is about is used up (an agent's context); the label says what it measures and how much, and is read out: in a bar and a composer's row the ring stands alone.
+- `button` `spoken`: what VoiceOver says in place of the label, where the label is a value beside an icon ("14" with a plug: "Scope: 14 tiles connected").
 - `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
+- `toggle` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
 - `field` `submit`: the return-key label (go, send, done, search, next).
+- `field` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
+- `field` `inline`: the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`.
 - `picker` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
+- `picker` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
 <!-- /generated:prims-control -->
 
 ### The control kit
@@ -1299,7 +1332,7 @@ by both renderers; each is at home on a card and on a screen.
 | `stat` (rev 2) | a number that matters: its label, the value large with a unit, how it moved, a sparkline | `label`, `value`, `unit`, `valueTone` *tone* (rev 2+), `delta`, `deltaTone` *tone*, `trend` up·down·flat, `spark` [number], `action` {open, web, copy, share, call, link} | `tap`, `done` {status, ok, body} | — |
 | `kv` | label/value lines, aligned: a card's facts | `rows` [{label, value, mono, tone, action}] | `tap` {index}, `done` {index, status, ok, body} | — |
 | `agenda` | a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable | `rows` [{at, format, label, title, detail, tone, action}], `hour12` bool | `tap` {index}, `done` {index, status, ok, body} | — |
-| `meter` | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone* | — | — |
+| `meter` (rev 2) | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone*, `marks` [{at, label}] (rev 2+) | — | — |
 | `time` (rev 2) | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone*, `hour12` bool (rev 2+) | — | — |
 | `avatar` | a person or a thing: its picture, else its initials on its tint | `name`, `src`, `size` s·m·l, `tone` *tone* | — | — |
 | `stepper` | a number set with − and + (a quantity, a limit) | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
@@ -1322,6 +1355,7 @@ by both renderers; each is at home on a card and on a screen.
 - `meter` `kind`: default bar.
 - `meter` `detail`: the figure beside it (default: the percentage).
 - `meter` `tone`: the fill (default accent).
+- `meter` `marks`: a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit.
 - `time` `at`: ms since the epoch, or an ISO 8601 time.
 - `time` `format`: default relative.
 - `time` `hour12`: the clock `time` and `datetime` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
@@ -1422,7 +1456,13 @@ given.)
   ("About Orders") — a tap fires `@context {id}`, a chip's ✕
   `@remove-context {id}` (drop it from the list); `replies` `[{id, label}]`
   are quick replies in a row above the box (`@reply {id}` — send or fill, as
-  you choose); `hint` is a quiet line under the box.
+  you choose); `hint` is a quiet line under the box. Rev 3: a
+  `toolbar` among its children is the composer's own row of controls, under
+  the box, for what the next message goes to: a `picker` for the model, a
+  `menu` for a mode, a `button` with a `gauge` for the context, which keeps
+  the row's end. They scroll sideways where they don't fit. An app below
+  rev 3 has no such row: ask `supports('composer', 3)` and keep them in the
+  bar.
 - **`card`**, **`connection`**, **`request`** and **`session`** are the
   workspace agent's (below).
 
@@ -1439,7 +1479,7 @@ given.)
 | `diff` | changed files (+/-) and a unified patch | `files` [{path, status, add, del}], `patch` | `open-file` {path} | — |
 | `activity` | a status line, shimmering while `live` | `text`, `live` bool | — | — |
 | `step` | a glyph and a line of text | `glyph`, `text`, `tone` *tone* | — | — |
-| `composer` (rev 2) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+) | `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button` |
+| `composer` (rev 3) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+) | `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button`, `toolbar` (rev 3+) |
 | `card` (rev 2) | a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom | `title`, `subtitle`, `icon` *icon*, `tone` *noticeTone*, `badge`, `note`, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | — | `text`, `markdown`, `field`, `picker`, `toggle`, `button`, `notice`, `row`, `step`, `badge` |
 | `connection` | the line that says what a conversation is connected to, above its transcript; a tap is the tile's to answer (its scope panel) | `connected`, `not`, `model`, `private` bool, `label`, `disabled` bool | `tap`, `model` | — |
 | `request` (rev 3) | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset, `dock` bool (rev 2+), `more` number (rev 2+), `busy` bool (rev 2+), `docked` bool (rev 2+), `muted` bool (rev 3+) | — | — |
@@ -1586,7 +1626,15 @@ await xbin.native.agent({ type: 'xbin:agent-waits', ids: [], busy: false, draft:
 await xbin.native.agent({ type: 'xbin:agent-trace', run, at, view });     // or {session}: a tile agent's
 // …and hear what the chrome says: what the agent was opened about
 xbin.native.on('agent', (m) => { if (m.type === 'xbin:agent-context') about = m.tile ?? m.screen; });
+// …and which of the view's own screens the app's menu asks for (supports('agent.menu'), D412)
+xbin.native.on('agent', (m) => { if (m.type === 'xbin:agent-show') show(m.view); }); // notebook | can
 ```
+
+An app that lists `agent.menu` too (D412) has the agent's one ⋯ and its
+Approvals in the bar itself: the view draws no menu there, gives its screen a
+title that switches the session (`@title`) and puts what the session uses in
+the composer's own `toolbar`.
+
 
 `agent()` resolves `true` when the app showed it and `false` when it had
 nothing to show (an id that isn't the person's); it rejects in an app, or
@@ -1596,13 +1644,13 @@ a preference — or opens Preferences, where the agent's reach widens: only
 views that change nothing open for a message. A new session's `draft`
 (`session: "new"`) is shown labelled as the view's suggestion, never as the
 person's own words, and waits unsent. Of `xbin:agent-waits` the app reads
-only `run` — the conversation its shield's **Diagnose context** opens on, the
+only `run` — the conversation its menu's **Diagnose context** opens on, the
 view's own page in debug mode (`#debug&trace=<run>`) full screen; what waits
 it reads from xbind itself. `xbin:agent-trace` only shows: a conversation's
 debugger (`run`), or xbind's on a tile agent's session (`session`).
 
 **For that one tile, the composer** (D241) labels its `replies` "Suggested
-by your agent — tap to edit, then send" (fill the composer on `@reply`;
+by your agent: tap to edit, then send" (fill the composer on `@reply`;
 never send from it — the workspace agent's own view does exactly that), and
 shows a mic while the box is empty: on-device speech recognition whose words
 land in `value` through `@input`, as typing does — nothing is sent by voice.
@@ -1632,6 +1680,9 @@ with `supports()` and draw the older way:
 | `muted` (D324) | `supports('message', 2)` (and `thinking`, `toolcard`, `card` at 2) | leave the quieter rows out, or draw them plain — the workspace agent's view keeps the summarised turns only where the app draws them quieter |
 | `request` `muted`, `session` `muted` | `supports('request', 3)` / `supports('session', 2)` | leave it off: the card is drawn at full emphasis |
 | `live` (D324) | `supports('card', 2)` / `supports('toolcard', 2)` | no mark: the words alone |
+| `composer` rev 3 `toolbar` (D412) | `supports('composer', 3)` | the `connection` line, or bar buttons |
+| `screen` rev 3 `@title` (D412) | `supports('screen', 3)` | a bar button that opens the list |
+| the app's own ⋯ (D412) | `supports('agent.menu')` | the view's own `menu` in its bar |
 
 Each of these is sent only when it is set: a `muted` of `false` or an absent
 `live` is no prop at all (`muted=${on || nothing}`), so a tree that never
@@ -1812,7 +1863,7 @@ renderer.
 <!-- generated:tokens (node hack/native-docs.mjs --write) -->
 | Token set | Values | What | Used by |
 |---|---|---|---|
-| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
+| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `button gauge.tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
 | `noticeTone` | `info`, `muted`, `accent`, `ok`, `warn`, `danger` | `tone` plus `info`, a neutral banner | `notice tone`, `card tone` |
 | `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style`, `time style` |
 | `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap`, `grid gap` |

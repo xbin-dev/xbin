@@ -40,12 +40,12 @@ function listTpl(s) {
     <section><field kind="search" placeholder="Search the wiki" submit="search" value=${st.q}
       @submit=${(e) => w.search(s.pid, e.value || '')} @change=${(e) => { if ((e.value || '') !== st.q) w.search(s.pid, e.value || ''); }}/></section>
     ${st.err ? html`<section><notice tone="danger" text=${st.err}/></section>` : nothing}
-    <section footer=${st.stats ? statsWords(st.stats).join(', ') : 'The project\'s shared notes — kept by its coordinator, its research and its tasks.'}>
+    <section footer=${st.stats ? statsWords(st.stats).join(', ') : nothing}>
       ${list.length ? repeat(list, (x) => x.slug, (x) => {
         const pw = st.hits ? { title: x.title, meta: x.snippet || `v${x.version}` } : pageWords(x);
         return html`<row title=${pw.title} subtitle=${st.hits ? pw.meta : [x.slug, ...pw.meta].join(', ')} icon="doc" nav
           @tap=${() => push({ kind: 'project-wiki-page', pid: s.pid, slug: x.slug })}/>`;
-      }) : html`<empty title=${st.loading ? 'loading…' : st.q ? 'No page matches' : 'No pages yet'}/>`}
+      }) : html`<empty title=${st.loading ? 'Loading…' : st.q ? 'No page matches' : 'No pages yet'}/>`}
     </section>
   </screen>`;
 }
@@ -55,7 +55,7 @@ function pageTpl(s) {
   const pg = c.page;
   if (!pg) {
     return html`<screen title=${s.slug} style="list">
-      <section>${c.err ? html`<notice tone="danger" text=${c.err}/>` : html`<empty title="loading…"/>`}</section></screen>`;
+      <section>${c.err ? html`<notice tone="danger" text=${c.err}/>` : html`<progress label="Loading…"/>`}</section></screen>`;
   }
   const links = linkedSlugs(pg.body);
   const meta = [`version ${pg.version}`, pg.updatedBy ? `by ${pg.updatedBy}` : '', ago(pg.updatedMs), pg.at ? `checked at ${pg.at}` : '', pg.archived ? 'archived' : ''].filter(Boolean).join(', ');

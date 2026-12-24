@@ -413,7 +413,7 @@ public enum AgentJobWords {
     public static let reading = "Reading the scheduled jobs\u{2026}"
     public static let emptyTile = "No scheduled jobs of yours here"
     public static let emptyAll = "No scheduled jobs"
-    public static let switchedOff = "Scheduled jobs are switched off for this workspace: nothing runs, and no job can be created or switched on. A workspace admin turns them on in Settings, Workspace, Coding agents."
+    public static let switchedOff = "Scheduled jobs are off for this workspace: none runs and none can be made. A workspace admin turns them on in Settings, Coding agents."
     public static let runNowTrigger = "Run now"
     public static let missedTrigger = "missed while xbind was down"
     public static let waits = "Its run waits for you: open its session and answer there."
@@ -500,7 +500,7 @@ public enum AgentJobWords {
     /// agent works".
     public enum Setting {
         public static let name = "Scheduled jobs"
-        public static let about = "On: people's scheduled jobs run as xbin Agent sessions of theirs at their times, on the workspace's models. Off: no job runs, and none can be created or switched on."
+        public static let about = "People's jobs run as xbin Agent sessions of theirs, on the workspace's models. Off, none runs and none can be made."
         public static let toggle = "Run scheduled jobs"
         /// `PUT /workspace-settings`.
         public static func patch(_ on: Bool) -> JSONValue { .object(["agentJobs": .bool(on)]) }

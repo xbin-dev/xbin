@@ -2036,7 +2036,7 @@ prefs, `ci-dismissed`, per watch and outcome: the next outcome is a new
 card).
 
 **Natively** the CI sections follow the coding agents on the Coding agents
-screen, whose toolbar button carries the CI badge; a job opens its own
+screen, whose bar button carries the CI badge; a job opens its own
 screen (steps, the log — Earlier, the screen's search lists the matching
 lines, Follow — or the running job's notice and **Open live log**), a
 check its annotations; a coding agent's card says its CI in words, as does
@@ -2159,7 +2159,7 @@ bar beside Status.
   says it) and the chips other modules add (`ext.card(task)`: CI's); D272:
   "to settle", what a blocked task waits on ("on #5"), a done task's line
   and what one handed to you needs, each an element of its own, and your
-  **Mark done** (a rest; the app: Done) or **Back to work** (a done one; it opens the task;
+  **Mark done** (a rest) or **Back to work** (a done one; it opens the task;
   once its workspace was cleaned up, **New task from it**: New task filled
   in with the backend's `followUp`, its answer attached); a rest that is
   yours unasked (`settle` `person`) says "yours", not "needs you" —
@@ -2481,9 +2481,10 @@ goes and what stays, its one Recreate (Create where it has none) in the
 toolbar —
 repos, the policy in foldable groups (saved at the version the edit began
 at), members, archive and delete. `native/project-task.js` on a task's
-conversation: a toolbar menu titled with its branch or pull request (each
-a link to the platform; Open PR, confirmed), "‹project› #n" in the
-subtitle, ⋯ → Project: ‹name›, the prep card with a step per repo and
+conversation: a line over the transcript — how it is settled, else its pull
+request or branch, the rest under it; its actions Mark done, Back to work,
+Open PR (confirmed) and the links to the platform — "‹project› #n" in the
+subtitle, ⋯ → Project ‹name›, the prep card with a step per repo and
 Retry the workspace, the sign-in card (its code to its person only,
 polled), the Task screen's project section; and ⋯ → Make this a
 project…. `native/project-wiki.js`: the project's wiki, read-only (a Wiki

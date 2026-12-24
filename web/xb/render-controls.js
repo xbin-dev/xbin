@@ -16,9 +16,14 @@
  * place's look and `size` s makes a compact one; an `action` runs through
  * the view (its act(): the tile's handler while live, else the app's).
  * A toggle's and a picker's `action` follows their change.
+ *
+ * D414: a `tip` is an info button after a label (tipTpl: the words and Learn
+ * more in the view's overlay), a button's `gauge` a ring in place of its
+ * icon, a field's `inline` its value at its label's line. A composer's own
+ * row of controls is the place 'controls' (small, words beside the icon).
  */
-import { css } from '/vendor/lit-all.min.js';
-import { html, nothing, P, cls, icon, spinner, str, composing } from '/vendor/xb/render-base.js';
+import { css, live } from '/vendor/lit-all.min.js';
+import { html, svg, nothing, P, cls, icon, spinner, str, composing, toneVar } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 
 // press(n, view): a button's tap — its confirmation first, then the native
@@ -38,6 +43,22 @@ export async function press(n, view) {
   if ((Array.isArray(n.e) && n.e.includes('tap')) || p.action) view.act(n, 'tap', {});
 }
 
+// tipTpl(tip, label, cx): the info button of a prop `tip` (nothing without one).
+export function tipTpl(tip, label, cx) {
+  const text = tip && typeof tip === 'object' ? str(tip.text) : '';
+  if (!text) return nothing;
+  return html`<button class="tipb" type="button" aria-label=${label ? `About ${label}` : 'About this'} @click=${(e) => { e.preventDefault(); e.stopPropagation(); cx.v.openTip({ ...tip, label }, e.currentTarget); }}>${icon('info')}</button>`;
+}
+
+// ringTpl(gauge): how full, as a 16 px ring (chat/gauge.js's); its colour the tile's, else by how full it is.
+export function ringTpl(g) {
+  const v = Math.min(1, Math.max(0, Number(g.value) || 0));
+  const col = toneVar(g.tone || (v >= 0.9 ? 'danger' : v >= 0.7 ? 'warn' : 'accent'));
+  const r = 6.5, c = 2 * Math.PI * r;
+  return html`<svg class="ic ring" viewBox="0 0 16 16" fill="none" stroke-width="3" aria-hidden="true" data-value=${v.toFixed(2)}>${svg`<circle cx="8" cy="8" r=${r} stroke="var(--xb-border)"/>
+    <circle cx="8" cy="8" r=${r} stroke=${col} stroke-dasharray=${`${((v > 0 ? Math.max(v, 0.04) : 0) * c).toFixed(2)} ${c.toFixed(2)}`} transform="rotate(-90 8 8)"/>`}</svg>`;
+}
+
 function button(n, cx) {
   const p = P(n);
   const place = cx.place === 'screen' ? 'free' : cx.place;
@@ -52,15 +73,16 @@ function button(n, cx) {
   const label = copied ? 'Copied' : text;
   // a link action leaves the app: the external glyph, and its host named (tree.md §14)
   const host = typeof p.action?.link === 'string' ? (/^https:\/\/([^/?#]*)/i.exec(p.action.link)?.[1] ?? '').toLowerCase() : '';
-  const ic = busy ? spinner() : copied ? icon('check') : p.icon ? icon(p.icon) : host ? icon('external') : nothing;
-  const iconOnly = place === 'toolbar' && (p.icon || busy) && label;
+  const gauge = p.gauge && typeof p.gauge === 'object' && !['menu', 'group'].includes(place) ? p.gauge : null; // rev 5
+  const ic = busy ? spinner() : copied ? icon('check') : gauge ? ringTpl(gauge) : p.icon ? icon(p.icon) : host ? icon('external') : nothing;
+  const iconOnly = (place === 'toolbar' && (p.icon || busy || gauge) && label) || (place === 'controls' && gauge && label);
   const inner = place === 'menu'
     ? html`<span class="b-label">${label}</span>${ic}`
     : html`${ic}${iconOnly ? nothing : label ? html`<span class="b-label">${label}</span>` : nothing}`;
   const look = ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && place !== 'menu' ? `s-${p.style}` : '';
-  return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small')}>
+  return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small', gauge && 'gauged')}>
     <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
-      aria-label=${host ? `${label}, opens ${host} outside the app` : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
+      aria-label=${host ? `${label}, opens ${host} outside the app` : p.spoken && !copied ? str(p.spoken) : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
       title=${host || nothing} data-ticks=${at ? '' : nothing}
       @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>
   </xb-button>`;
@@ -72,7 +94,7 @@ function toggle(n, cx) {
   const acting = !!cx.ui(n.k).acting;
   const flip = () => { if (!p.disabled && !acting) cx.act(n, 'change', { value: !on }); };
   return html`<xb-toggle data-k=${n.k} class=${cls('toggle', cx.place === 'group' ? 'cell' : 'free', (p.disabled || acting) && 'disabled')}>
-    <span class="tg-label" @click=${flip}>${str(p.label)}</span>
+    <span class="tg-label" @click=${flip}>${str(p.label)}</span>${tipTpl(p.tip, str(p.label), cx)}
     <button role="switch" aria-checked=${on ? 'true' : 'false'} aria-label=${str(p.label) || nothing}
       class=${cls('switch', on && 'on')} ?disabled=${!!p.disabled || acting} @click=${flip}><span class="knob"></span></button>
   </xb-toggle>`;
@@ -98,8 +120,9 @@ function field(n, cx) {
         inputmode=${kind === 'number' ? 'decimal' : nothing} enterkeyhint=${p.submit ? str(p.submit) : nothing}
         autocomplete=${kind === 'secure' ? 'new-password' : 'off'} spellcheck="false" autocapitalize="off"
         @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')} @keydown=${key}>`;
-  return html`<xb-field data-k=${n.k} class=${cls('field', cx.place === 'group' ? 'cell' : 'free', p.error && 'invalid', p.disabled && 'disabled', `k-${kind}`)}>
-    <label class="f-wrap">${p.label ? html`<span class="f-label">${p.label}</span>` : nothing}
+  const inline = !!p.inline && kind !== 'multiline'; // rev 2
+  return html`<xb-field data-k=${n.k} class=${cls('field', cx.place === 'group' ? 'cell' : 'free', inline && 'inline', p.error && 'invalid', p.disabled && 'disabled', `k-${kind}`)}>
+    <label class="f-wrap">${p.label ? html`<span class="f-label"><span>${p.label}</span>${tipTpl(p.tip, str(p.label), cx)}</span>` : nothing}
       <span class="f-box">${kind === 'search' ? icon('search') : nothing}${input}</span></label>
     ${p.error ? html`<div class="f-error">${p.error}</div>` : p.hint ? html`<div class="f-hint">${p.hint}</div>` : nothing}
   </xb-field>`;
@@ -115,11 +138,11 @@ function picker(n, cx) {
   const lbl = (o) => str(o.label ?? o.value);
   const choose = (i) => { const o = opts[i]; if (o && !same(o.value, val) && !cx.ui(n.k).acting) cx.act(n, 'change', { value: o.value }); };
   const style = ['menu', 'segmented', 'inline'].includes(p.style) ? p.style : 'menu';
-  const place = cx.place === 'group' || cx.place === 'toolbar' ? cx.place : 'free';
+  const place = ['group', 'toolbar', 'controls'].includes(cx.place) ? cx.place : 'free';
   const group = place === 'group';
   if (style === 'segmented') {
     return html`<xb-picker data-k=${n.k} class=${cls('picker', 'pk-seg', group ? 'cell' : 'free')}>
-      ${p.label ? html`<div class="pk-label">${p.label}</div>` : nothing}
+      ${p.label ? html`<div class="pk-label">${p.label}${tipTpl(p.tip, str(p.label), cx)}</div>` : nothing}
       <div class="seg" role="radiogroup">${opts.map((o, i) => html`<button role="radio" aria-checked=${i === idx ? 'true' : 'false'}
         class=${cls('seg-item', i === idx && 'on')} @click=${() => choose(i)}>${o.icon ? icon(o.icon) : nothing}<span>${lbl(o)}</span></button>`)}</div>
     </xb-picker>`;
@@ -128,15 +151,17 @@ function picker(n, cx) {
     const rows = opts.map((o, i) => html`<button class="cell pk-opt" role="radio" aria-checked=${i === idx ? 'true' : 'false'} @click=${() => choose(i)}>
       ${o.icon ? icon(o.icon, 'pk-oic') : nothing}<span class="pk-ot">${lbl(o)}</span>${i === idx ? icon('check', 'pk-check') : nothing}</button>`);
     return html`<xb-picker data-k=${n.k} class=${cls('picker', 'pk-inline', group ? 'in-group' : 'free')}>
-      ${p.label ? html`<div class=${cls('pk-label', group && 'cell pk-head')}>${p.label}</div>` : nothing}
+      ${p.label ? html`<div class=${cls('pk-label', group && 'cell pk-head')}>${p.label}${tipTpl(p.tip, str(p.label), cx)}</div>` : nothing}
       ${group ? rows : html`<div class="group">${rows}</div>`}</xb-picker>`;
   }
   const cur = idx >= 0 ? opts[idx] : null;
+  // (.selected, checked against the page: once a person picked, the browser no longer follows the attribute, and an
+  // option that goes leaves the first one shown)
   const select = html`<select class="pk-native" aria-label=${str(p.label) || 'choose'} @change=${(e) => choose(Number(e.target.value))}>
-    ${idx < 0 ? html`<option value="-1" selected hidden></option>` : nothing}
-    ${opts.map((o, i) => html`<option value=${i} ?selected=${i === idx}>${lbl(o)}</option>`)}</select>`;
+    ${idx < 0 ? html`<option value="-1" .selected=${live(true)} hidden></option>` : nothing}
+    ${opts.map((o, i) => html`<option value=${i} .selected=${live(i === idx)}>${lbl(o)}</option>`)}</select>`;
   return html`<xb-picker data-k=${n.k} class=${cls('picker', 'pk-menu', `in-${place}`, group && 'cell')}>
-    ${p.label && place !== 'toolbar' ? html`<span class="pk-label">${p.label}</span>` : nothing}
+    ${p.label && place !== 'toolbar' && place !== 'controls' ? html`<span class="pk-label">${p.label}${tipTpl(p.tip, str(p.label), cx)}</span>` : nothing}
     <span class="pk-val">${cur?.icon ? icon(cur.icon) : nothing}<span>${cur ? lbl(cur) : '—'}</span>${icon('ui-updown', 'pk-ud')}</span>
     ${select}
   </xb-picker>`;
@@ -186,6 +211,13 @@ export function overlays(view) {
       <div class="ov-catch" @click=${() => view.closeOverlay()}></div>
       <div class="pop" role="menu" style=${`top:${o.at.top}px;${pos}`}>${(n.c || []).map((c) => (c.t === 'divider'
         ? html`<div class="pop-sep"></div>` : cx.node(c)))}</div></div>`;
+  }
+  if (o.kind === 'tip') { // a `tip`'s words, under its info button (the app's popover)
+    const doc = /^\/docs\/[\w./-]+(#[\w-]*)?$/.test(str(o.tip.doc)) ? o.tip.doc : '';
+    return html`<div class="ov">
+      <div class="ov-catch" @click=${() => view.closeOverlay()}></div>
+      <div class="pop poptip" role="note" style=${`top:${o.at.top}px;left:${Math.max(8, Math.min(o.at.left, o.at.width - 288))}px`}>${str(o.tip.text)}
+        ${doc ? html`<a href=${doc} target="_blank" rel="noopener noreferrer">Learn more</a>` : nothing}</div></div>`;
   }
   if (o.kind === 'image') {
     return html`<div class="ov ov-img" @click=${() => view.closeOverlay()}><img src=${o.url} alt=${o.alt || ''}></div>`;
@@ -250,9 +282,19 @@ export const CONTROLS_CSS = css`
   /* dock chips (composer) */
   .b-dock, .b-chips { height: 30px; padding: 0 12px; border-radius: var(--xb-radius); font: var(--xb-font-footnote); font-weight: 600; background: var(--xb-surface2); color: var(--xb-text); }
 
+  /* a composer's own controls (composer rev 3): small, on one line, the ring at the end */
+  .b-controls { min-height: 32px; padding: 0 6px; gap: 5px; font: var(--xb-font-footnote); font-weight: 500; color: var(--xb-muted); white-space: nowrap; }
+  .b-controls .ic, .pk-menu.in-controls .pk-val .ic { width: 15px; height: 15px; }
+  .btn .ring { width: 18px; height: 18px; }
+  xb-button.gauged.in-controls { margin-left: auto; }
+  .tipb { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 28px; height: 28px; margin: -6px 0; color: var(--xb-muted); vertical-align: middle; }
+  .tipb .ic { width: 16px; height: 16px; }
+
   xb-toggle { display: flex; align-items: center; gap: 12px; }
   xb-toggle.cell { padding-top: 7px; padding-bottom: 7px; }
   xb-toggle.free { padding: 4px 0; }
+  xb-toggle > .tipb { margin-left: -8px; margin-right: auto; }
+  xb-toggle:has(> .tipb) > .tg-label { flex: 0 1 auto; }
   .tg-label { flex: 1; min-width: 0; cursor: pointer; overflow-wrap: anywhere; }
   .switch { position: relative; flex: none; width: 51px; height: 31px; border-radius: 16px; background: var(--xb-fill); transition: background 0.2s; }
   .switch.on { background: var(--xb-ok); }
@@ -270,6 +312,10 @@ export const CONTROLS_CSS = css`
   textarea.f-input { resize: none; field-sizing: content; min-height: 66px; max-height: 240px; line-height: 1.3; }
   .f-input::placeholder { color: color-mix(in srgb, var(--xb-muted) 70%, transparent); }
   .f-input:disabled { color: var(--xb-muted); }
+  xb-field.inline .f-wrap { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+  xb-field.inline .f-label { flex: 0 1 auto; min-width: 0; padding: 0; font: var(--xb-font-body); color: var(--xb-text); }
+  xb-field.inline .f-box { flex: 1 1 96px; min-width: 96px; }
+  xb-field.inline .f-input { text-align: right; font-variant-numeric: tabular-nums; }
   .k-secure .f-input:not(:placeholder-shown) { letter-spacing: 1.5px; }
   xb-field.free .f-label { padding: 0 4px 4px; }
   xb-field.free .f-box { background: var(--xb-surface); border-radius: var(--xb-radius); padding: 11px 12px; box-shadow: inset 0 0 0 0.5px var(--xb-separator); }
@@ -289,6 +335,8 @@ export const CONTROLS_CSS = css`
   .pk-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
   .pk-menu.in-free { background: var(--xb-surface); border-radius: var(--xb-radius); padding: 11px 12px; }
   .pk-menu.in-toolbar { padding: 0 8px; height: 36px; }
+  .pk-menu.in-controls { padding: 0 6px; height: 32px; }
+  .pk-menu.in-controls .pk-val { flex: 0 1 auto; margin: 0; font: var(--xb-font-footnote); font-weight: 500; }
   .pk-menu.in-toolbar .pk-val { color: var(--xb-accent-text); font-weight: 600; max-width: 204px; } /* 170px before D305's wider type */
   .pk-label { font: inherit; letter-spacing: inherit; }
   .pk-seg .pk-label, .pk-inline .pk-label { font: var(--xb-font-footnote); color: var(--xb-muted); padding: 0 4px 6px; }
@@ -324,6 +372,8 @@ export const OVERLAY_CSS = css`
   .pop { position: absolute; min-width: 220px; max-width: calc(100% - 16px); background: var(--xb-surface); border-radius: 13px;
     box-shadow: var(--xb-shadow), 0 0 0 0.5px var(--xb-separator); overflow: hidden; animation: xb-fade 0.12s ease-out; }
   .pop xb-button + xb-button { border-top: 0.5px solid var(--xb-separator); }
+  .poptip { width: 280px; padding: 10px 12px; font: var(--xb-font-footnote); color: var(--xb-text); }
+  .poptip a { display: block; margin-top: 6px; color: var(--xb-accent-text); font-weight: 600; text-decoration: none; }
   .pop-sep { height: 8px; background: var(--xb-fill); }
   .ov-img { background: var(--xb-lightbox); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
   .ov-img img { max-width: 100%; max-height: 100%; object-fit: contain; }

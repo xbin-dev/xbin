@@ -2,7 +2,7 @@
 // transcript — the run's rows (native/blocks.js) with the agent's own cards
 // set where the conversation made them (ws/place.js compose, the same
 // placing the web page draws) — and the composer with its context chip,
-// quick replies and hint. The words are ws/words.js; what happens on a tap
+// quick replies. The words are ws/words.js; what happens on a tap
 // is the store's (ws/store.js), shared with the web page.
 //
 // Nothing here grants. A request and an admin change set are a `request`
@@ -33,8 +33,9 @@ import { ui, ctx, fail } from './ui.js';
 import { markCrowd } from '../model/crowd.js';
 import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl, moreTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
-import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, summarisedLine, compactedFrom, failureLines, updateMarks, updateMark } from '../ws/words.js';
+import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, compactedNext, compactedFrom, failureLines, updateMarks, updateMark } from '../ws/words.js';
 import { UPDATES } from '../ws/place.js';
+import { figures } from '/vendor/chat/gauge-model.js';
 import * as dock from '../ws/dock.js';
 import { reviewable } from '../ws/store.js';
 import * as cmds from './ws-commands.js';
@@ -141,7 +142,7 @@ function requestTpl(q, o = {}) {
   if (REQUEST()) return html`<request id=${q.ref} kind=${KINDS.includes(q.kind) ? q.kind : 'call'} docked=${(q.ref && q.ref === dockedRef()) || nothing} muted=${mutedReq(o.muted)}/>${again}`;
   // an app from before the node can't review it: say so; what came of a decided one is words
   return w.waits ? html`<notice tone="warn" title=${W.updateToReview} text=${w.what}/>`
-    : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join(' — ')}/>`;
+    : html`<notice tone=${w.tone === 'bad' ? 'danger' : w.tone === 'ok' ? 'ok' : 'muted'} title=${w.head} text=${[w.what, w.line, w.result].filter(Boolean).join('. ')}/>`;
 }
 
 // sessionTpl: a tile agent the agent started. Its session is the app's to
@@ -161,7 +162,7 @@ function sessionTpl(a, o = {}) {
   // (before it has a session: its tile, and its coding agent apart — no "·" in new UI)
   if (!a.session) return cardTpl({ key: 'agent-' + a.id, icon: w.glyph, tone: tone(w.tone), title: w.tile, subtitle: w.harness, badge: w.word, parts: [w.line ? { text: w.line } : null], note: w.note, ...o });
   const fails = failureLines(a).map((l) => `${l.when} ${l.error}: ${[l.mark.word, l.mark.at, l.mark.how].filter(Boolean).join(', ')}.`); // (D334)
-  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} (${w.harness}) — ${w.word}`} text=${[w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
+  return html`<notice tone=${w.waits ? 'warn' : 'muted'} title=${`${w.tile} (${w.harness}): ${w.word}`} text=${[w.line, w.note, ...fails, 'Open it from the tile.'].filter(Boolean).join(' ')}/>`;
 }
 
 // ---- the brief ("scope, then hand off") ----------------------------------------------------------
@@ -195,14 +196,13 @@ function briefTpl(blk, o = {}) {
       w.waiting ? { label: W.markerShow, role: 'plain', icon: 'shield', disabled: st.offline(), tap: () => st.review(w.request) } : null,
       w.editable && CARD() ? { label: 'Edit', icon: 'pencil', role: 'plain', tap: () => { bag.vals = Object.fromEntries(w.fields.map((f) => [f.key, f.value])); bag.editing = true; ctx.paint(); } } : null];
   return cardTpl({ icon: 'doc', title: w.title, badge: w.status,
-    parts: [...fields, bag.err ? { notice: { tone: 'danger', text: bag.err } } : null,
+    parts: [{ caption: w.by }, ...fields, bag.err ? { notice: { tone: 'danger', text: bag.err } } : null,
       // what it would run on, a fact an element (D250: never one line joined with "·"); the person picks on the approval
-      ...(w.editable && w.chips.length ? [{ caption: 'Runs on' }, ...w.chips.map((c) => ({ text: c.text, style: 'footnote', tone: c.tone === 'bad' ? 'danger' : c.tone === 'ok' ? 'ok' : 'muted' })),
-        w.pickNote ? { text: w.pickNote, style: 'footnote', tone: 'muted' } : null] : []),
+      ...(w.editable && w.chips.length ? [{ caption: 'Runs on' }, ...w.chips.map((c) => ({ text: c.text, style: 'footnote', tone: c.tone === 'bad' ? 'danger' : c.tone === 'ok' ? 'ok' : 'muted' }))] : []),
       ...(w.waiting ? [{ text: W.marker, style: 'footnote', tone: 'warn' }, ...w.parts.map((p) => ({ text: p, style: 'footnote', tone: 'muted' }))] : []),
       w.outcome ? { text: w.outcome, style: 'footnote' } : null,
       w.signin ? { notice: { tone: 'warn', text: w.signin.elsewhere } } : null], // the app has no sign-in card: say so (D230)
-    note: w.editable ? w.note : '', buttons, ...o });
+    buttons, ...o });
 }
 
 // ---- xbin's refusals, a redirect, a "can't" ---------------------------------------------------------
@@ -224,10 +224,8 @@ function refusalTpl(f, o = {}) {
 // as its draft — nothing is sent), or the person says the outcome
 function redirectTpl(d, o = {}) {
   const tile = d.tile ? st.tileName(d.tile) || d.tile : '';
-  return cardTpl({ icon: 'code', title: 'The workspace agent doesn’t open or edit code. Two ways forward:',
-    parts: [d.question ? { text: d.question } : null,
-      d.waits && tile ? { text: `Hand it over: it opens in ${tile} with your message as written.`, style: 'footnote', tone: 'muted' } : null,
-      d.waits ? { text: 'Or say what should be true when it’s done; the agent briefs the tile’s agent.', style: 'footnote', tone: 'muted' } : null],
+  return cardTpl({ icon: 'code', title: 'Your agent doesn’t edit code',
+    parts: [d.question ? { text: d.question } : null],
     // (asked in a summarised turn and never answered: it takes no answer now, D322)
     note: d.waits ? '' : d.answer != null ? 'You answered in the conversation.' : d.stale ? W.staleQuestion : W.replaced,
     buttons: d.waits ? [tile ? { label: `Hand this to ${possessive(tile)} own agent`, icon: 'external', tap: () => st.chrome(dock.openSession('new', d.tile, d.draft)) } : null,
@@ -251,14 +249,14 @@ function planTpl(p) {
     return html`<plan title=${p.title || 'Plan'} ?numbered=${!!p.numbered} entries=${p.entries.map((e) => ({ text: e.content, status: e.status }))} tags=${tags}
       note=${p.note || nothing} meta=${p.meta || nothing}/>`;
   }
-  return html`<plan entries=${p.entries.map((e, i) => ({ text: `${p.numbered ? `${i + 1}. ` : ''}${e.content}${e.tag && e.tag.text ? ` — ${e.tag.text}` : ''}`, status: e.status }))}/>
+  return html`<plan entries=${p.entries.map((e, i) => ({ text: `${p.numbered ? `${i + 1}. ` : ''}${e.content}${e.tag && e.tag.text ? ` (${e.tag.text})` : ''}`, status: e.status }))}/>
     ${p.note ? html`<text style="footnote" tone="muted">${p.note}</text>` : nothing}`;
 }
 
 // askTpl: the agent's question (ws/place.js askBlock). Its choices are rows with "Something else" riding on them
 // (question rev 2; rev 1: a menu and a field); the answer is the person's next message, and Skip is never consent.
 function askTpl(a, past = false) {
-  if (a.action === 'cancel') return html`<step glyph="?" tone="muted" text=${`${a.message} — ${W.replaced}`}/>`;
+  if (a.action === 'cancel') return html`<step glyph="?" tone="muted" text=${`${a.message} (${W.replaced})`}/>`;
   // in a summarised turn (D322): read, never answered here — asked and not answered, it takes no answer now (its
   // choices as words, nothing to tap); answered, what was answered
   if (past) {
@@ -362,28 +360,25 @@ function stepTpl(b) {
   return text ? html`<step glyph="•" tone="muted" text=${text}/>` : nothing;
 }
 
-// compactionTpl: where a compaction happened and why (D332) — the budget, with what was in use of it and the budget
-// written into the line (the step draws text alone); a rest, after how long (D317) and where that time is set; a
-// person's request — and, on a view that keeps the summarised turns (D322, the app drawing `muted`), what that means
-// for the reader, with the summary itself folded under the line ("Show the summary": the view's `summaries`, by the
-// step's id), as markdown, never as a message; the budget's sentence (budgetFrom) in the same fold, or a fold of
-// its own. The web page's words (ws/words.js), so the two say the same
+// compactionTpl: where a compaction happened and why (D332) — the budget, with its figures ("985k / 985k": the step
+// draws text alone); a rest, after how long (D317); a person's request — and, folded under the line, what the web
+// says in its tip (what the dimmed turns are, on a view that keeps them: D322, the app drawing `muted`; where the
+// rest's time is set), where the budget is from, and the summary itself ("Show the summary": the view's `summaries`,
+// by the step's id), as markdown, never as a message. The web page's words (ws/words.js), so the two say the same
 function compactionTpl(b, d) {
   const from = compactedFrom(d);
   const k = b.id + ':summary';
   const open = isOpen(k, false);
-  if (!MUTED()) {
-    const line = html`<step glyph="≡" tone="muted" text=${summarisedLine(d, { figures: true, note: false })}/>`;
-    return from ? html`${line}<toolcard title=${open ? W.hideBudget : W.showBudget} icon="info" family="notice" open=${open} @toggle=${setOpen(k)}><text>${from}</text></toolcard>` : line;
-  }
   const id = String(b.id || '').replace(/^s/, '');
   const v = st.session.views.get(st.S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
-  const line = html`<step glyph="≡" tone="muted" text=${summarisedLine(d, { figures: true })}/>`;
-  const has = !!(sum && sum.text);
+  const next = compactedNext(d), fig = (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '';
+  const line = html`<step glyph="≡" tone="muted" text=${`${compactedLine(d)}${fig ? ` (${fig})` : ''}${d.tight && next ? `. ${next}` : ''}`}/>`;
+  const has = !!(sum && sum.text) && MUTED();
+  const more = [d.messages > 0 && MUTED() ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
   if (!has && !from) return line;
   return html`${line}<toolcard title=${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)} icon=${has ? 'archive' : 'info'} family="notice" open=${open} @toggle=${setOpen(k)}>
-    ${from ? html`<text>${from}</text>` : nothing}${has ? html`<markdown source=${sum.text}/>` : nothing}</toolcard>`;
+    ${more ? html`<text style="footnote" tone="muted">${more}</text>` : nothing}${from ? html`<text style="footnote" tone="muted">${from}</text>` : nothing}${has ? html`<markdown source=${sum.text}/>` : nothing}</toolcard>`;
 }
 
 // rowTpl: a row of the fold, with what the conversation placed at it — in its place, or after it. A row of a turn a
@@ -398,16 +393,14 @@ function rowTpl(b, layout) {
 
 // ---- the transcript -----------------------------------------------------------------------------
 
-// emptyOf: the empty state (GET /ws/empty) as the transcript's `empty` slot: what the agent can and can't do in
-// this session's own numbers — three lines each on a phone — and starters from the person's own tiles (three on a
-// phone, four beside it). With `off` (the agent's switch: xbind says it can't act) only its sentence — which switch,
+// emptyOf: the empty state (GET /ws/empty) as the transcript's `empty` slot: a heading and starters from the person's
+// own tiles (three on a phone, four beside it); what the agent can and can't do is asked for (What can it do?). With `off` (the agent's switch: xbind says it can't act) only its sentence — which switch,
 // who changes it, where — as the web page's empty state says it (ws/panels.js emptyView).
 function emptyOf(e) {
   const n = compact() ? 3 : 4;
   if (e.off) return { title: e.heading || W.title, text: e.line || W.offWhy[e.off] || '' };
   return {
-    title: e.heading || 'Ask for an outcome', text: e.line || '',
-    lists: [{ title: W.itCan, items: (e.can || []).slice(0, compact() ? 3 : 8) }, { title: W.itCant, items: (e.cant || []).slice(0, compact() ? 3 : 8) }].filter((l) => l.items.length),
+    title: e.heading || 'Ask for an outcome',
     ...((e.starters || []).length ? { suggestionsTitle: e.startersTitle || 'Try one', suggestions: e.starters.slice(0, n).map((s, i) => ({ id: String(i), kind: s.kind || '', text: s.text || '' })) } : {}),
   };
 }
@@ -434,7 +427,7 @@ export function transcriptTpl() {
   const atEnd = w.end >= s.blocks.length && !s.hasNewer;
   const empty = !s.blocks.length && !s.hasOlder;
   const agents = st.working();
-  const line = [s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(' — ');
+  const line = [s.activity, agents ? `${agents} tile agent${agents === 1 ? '' : 's'} working` : ''].filter(Boolean).join(', ');
   const slot = empty && S.empty && T3();
   // drawn now, not when the tree is built: a card's buttons may be the composer's chips (cardTpl, `late`)
   markCrowd(rows);
@@ -510,11 +503,8 @@ export async function showCard(a) {
 // an app whose transcript has no `empty` slot: the same words as text, the starters as the composer's chips
 function emptyFallback(e) {
   if (e.off) return html`<text style="title3">${e.heading || W.title}</text><text>${e.line || W.offWhy[e.off] || ''}</text>`;
-  const list = (title, items) => (items && items.length ? `**${title}**\n${items.slice(0, 3).map((x) => `- ${x}`).join('\n')}` : '');
   (e.starters || []).slice(0, 3).forEach((s, i) => late.push({ label: s.text, tap: () => starter(i) }));
-  return html`<text style="title3">${e.heading || 'Ask for an outcome'}</text>
-    ${e.line ? html`<text>${e.line}</text>` : nothing}
-    <markdown source=${[list(W.itCan, e.can), list(W.itCant, e.cant)].filter(Boolean).join('\n\n')}/>`;
+  return html`<text style="title3">${e.heading || 'Ask for an outcome'}</text>`;
 }
 
 // ---- the composer ------------------------------------------------------------------------------
@@ -549,8 +539,9 @@ function dockTpl() {
 }
 
 /**
- * composerTpl(pill): the message box — the context chip, the quick replies
- * and the hint (composer rev 2; rev 1: chips above the box). Paused, it is
+ * composerTpl(pill, uses): the message box — the context chip, the quick
+ * replies and a state's note (composer rev 2; rev 1: chips above the box),
+ * and what the session uses in its own row (rev 3, native/ws-uses.js). Paused, it is
  * read-only and keeps the draft in view (nothing can be sent until the
  * person resumes, and an editable box with nowhere to send would invite
  * words that go nowhere); the app's own bar under it says it is paused and
@@ -560,28 +551,28 @@ function dockTpl() {
  * and only a message the backend took clears it — one it refused (the
  * agent's switch, 409 agent-off; no connection) stays in the box, unsent.
  */
-export function composerTpl(pill = '') {
+export function composerTpl(pill = '', uses = nothing) {
   const S = st.S;
   S.dockAware = DOCK(); // (the placeholder says the other way forward while one waits: ws/words.js composerState)
   if (st.paused()) {
     // the words the person typed stay where they were, read-only, until they resume
-    return html`<composer value=${S.drafts.get(S.sel) || ''} placeholder=${W.paused} disabled hint=${has('composer', 2) ? W.keptPaused : nothing}></composer>`;
+    return html`<composer value=${S.drafts.get(S.sel) || ''} placeholder=${W.paused} disabled hint=${has('composer', 2) ? W.keptPaused : nothing}>${uses}</composer>`;
   }
   const cs = st.composerNow();
   const c2 = has('composer', 2);
   const c = st.contextNow();
   const chips = c ? [{ id: 'about', label: aboutLabel(c), icon: c.tile ? 'box' : 'list', ...(c.not ? { tone: 'warn' } : {}) }] : [];
   const replies = cs.disabled ? [] : st.replies();
-  const hint = st.hint();
   const off = cs.disabled || S.sel == null;
   return html`${dockTpl()}<composer value=${S.drafts.get(S.sel) || ''} placeholder=${cs.placeholder} ?busy=${st.busy()} ?disabled=${off}
       context=${c2 && chips.length ? chips : nothing} replies=${c2 && replies.length ? replies.map((r) => ({ id: r.id, label: r.label })) : nothing}
-      hint=${c2 && hint ? hint : nothing}
+      hint=${c2 && cs.note ? cs.note : nothing}
       slash=${cmds.slashOf().length ? cmds.slashOf() : nothing}
       @input=${(e) => { S.drafts.set(S.sel, e.value); }} @stop=${() => st.stop()}
       @send=${(e) => { S.drafts.set(S.sel, e.value); if (!cmds.typed(e.value)) { cmds.forget(); st.send(e.value); } }}
       @context=${c2 && c && c.not ? () => st.openScope({}) : nothing} @remove-context=${c2 ? () => st.dropContext() : nothing}
       @reply=${c2 ? (e) => st.reply(e.id) : nothing}>
+    ${uses}
     ${pill ? html`<button role="primary" @tap=${jump}>${pill}</button>` : nothing}
     ${!c2 && c ? html`<button icon="xmark" @tap=${() => st.dropContext()}>${aboutLabel(c)}</button>` : nothing}
     ${!c2 ? replies.map((r) => html`<button role=${r.primary ? 'primary' : nothing} @tap=${() => st.reply(r.id)}>${r.label}</button>`) : nothing}

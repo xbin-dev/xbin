@@ -47,6 +47,12 @@ private struct ScreenContent: View {
                 ScreenToolbar(toolbar: layout.toolbar, leading: layout.leadingToolbar,
                               bottom: nav.covered ? nil : layout.bottomToolbar, search: node.value("search") != nil,
                               hostMenu: takes ? host : nil)
+                if node.listens(to: "title") {
+                    // rev 3: the title switches what the screen shows (its words stay the back button's)
+                    ToolbarItem(placement: .principal) {
+                        TitleSwitch(title: p.string("title") ?? "", subtitle: p.nonEmpty("subtitle")) { cx?.emit(node, "title") }
+                    }
+                }
             }
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
@@ -62,6 +68,30 @@ private struct ScreenContent: View {
             // the content.
             .modifier(SheetsModifier(sheets: layout.sheets, drawers: nav.drawersHosted ? [] : layout.drawers))
             .onAppear { if node.listens(to: "appear") { cx?.emit(node, "appear") } }
+    }
+}
+
+/// A screen's title that is a control (rev 3): its words, a chevron, a tap.
+struct TitleSwitch: View {
+    let title: String
+    let subtitle: String?
+    let tap: () -> Void
+
+    var body: some View {
+        Button(action: tap) {
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    Text(verbatim: title).font(.headline).foregroundStyle(XbinColor.text).lineLimit(1).truncationMode(.tail)
+                    Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(XbinColor.muted).accessibilityHidden(true)
+                }
+                if let subtitle { Text(verbatim: subtitle).font(.caption).foregroundStyle(XbinColor.muted).lineLimit(1) }
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityIdentifier("screen-title")
     }
 }
 

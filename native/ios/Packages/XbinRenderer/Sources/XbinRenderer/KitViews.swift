@@ -231,6 +231,7 @@ struct MeterNodeView: View {
         let figure = p.string("detail") ?? XbinKit.percent(f)
         let color = XbinColor.tone(XbinTone(p.string("tone")) ?? .accent)
         let label = p.nonEmpty("label")
+        let marks = XbinKit.marks(p.raw["marks"], max: p.number("max")) // rev 2 (D414)
         Group {
             if p.string("kind") == "ring" {
                 HStack(spacing: 8) {
@@ -259,6 +260,9 @@ struct MeterNodeView: View {
                         ZStack(alignment: .leading) {
                             Rectangle().fill(XbinColor.fill)
                             Rectangle().fill(color).frame(width: g.size.width * CGFloat(f))
+                            ForEach(Array(marks.enumerated()), id: \.offset) { _, m in
+                                Rectangle().fill(XbinColor.text).frame(width: 1.5).offset(x: g.size.width * CGFloat(m.at))
+                            }
                         }
                     }
                     .frame(height: 6)
@@ -268,7 +272,7 @@ struct MeterNodeView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: label ?? "meter"))
-        .accessibilityValue(figure)
+        .accessibilityValue(([figure] + marks.map(\.label).filter { !$0.isEmpty }).joined(separator: ", "))
     }
 }
 

@@ -9,16 +9,16 @@
 //             approval with the plan as `markdown` above it; a question as a
 //             `question` from the schema (url mode: the page as a link, then
 //             Submit when done)
-//   toolbar   in a conversation: Account (in a person's own partition: the
-//             saved sign-in it uses — "using Work" — and a switch to another,
-//             the default or the sandbox's own: D179), Mode (a menu: the
-//             adapter's modes, a bypass one confirmed and the owner's only,
-//             the config options but the model — effort… — and your Auto /
-//             Always approve) and the Model picker
+//   controls  in the composer's own row (native/head.js): the Model picker,
+//             Mode (a menu: the adapter's modes, a bypass one confirmed and the
+//             owner's only, the config options but the model — effort… — and
+//             your Auto / Always approve) and Account (in a person's own
+//             partition: the saved sign-in it uses — "using Work" — and a
+//             switch to another, the default or the sandbox's own: D179)
 //   main      Coding agent settings → your setting per harness, and your
 //             Coding-agent sign-ins (native/harness-signins.js) (a screen)
 //   composer  the placeholder while a turn runs, the harness's slash
-//             commands, Send now (interrupts), a steered message said
+//             commands, Interrupt and send, a steered message said
 // The `end` seam answers only for a harness run parked on a permission or a
 // question (the login park is the sign-in module's). Words:
 // model/harness-ask.js.
@@ -80,7 +80,7 @@ ext.register({
       ? html`<button icon="agent" @tap=${() => { before(); push({ kind: 'harness-settings' }); }}>Coding agent settings</button>` : null;
   },
 
-  toolbar(v, { fold = false } = {}) {
+  controls(v, { fold = false } = {}) {
     const app = ctx.app;
     if (!v) return null;
     const h = harnessOf(v);
@@ -98,9 +98,10 @@ ext.register({
     clearTimeout(noteT);
     if (notes.length) noteT = setTimeout(() => ctx.paint(), Math.max(50, Math.min(...notes.map((n) => n.until)) - Date.now() + 20));
     return {
-      ...(w ? { placeholder: w.placeholder } : {}),
+      // (the kit's words name the button beside it: its label says that itself)
+      ...(w ? { placeholder: w.placeholder.replace(/ \(Send now interrupts\)$/, '') } : {}),
       slash: app.rules.access(v).talk ? slashCommands(h) : [],
-      tpl: () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Send now (interrupts)</button>` : nothing}
+      tpl: () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing}
         ${notes.map((n) => html`<button icon="check" @tap=${() => {}}>${'steered: ' + clip(n.text, 40)}</button>`)}`,
     };
   },
@@ -121,8 +122,8 @@ function approvalTpl(r, p, w) {
       @choose=${guard(async (e) => { confirming.delete(p.park); if (e.id === 'yes') await permit(r.id, { option: pick.id, park: p.park }); })}/>`;
   }
   const text = [p.plan ? '' : p.label, p.command ? '$ ' + p.command : '', p.raw, p.description,
-    p.hidden ? `${p.hidden === 1 ? 'One option' : `${p.hidden} options`} that would stop ${w.name} asking — only the owner may pick them.` : '',
-    w.talk ? '' : 'view only — someone who may write here answers it'].filter(Boolean).join('\n');
+    p.hidden ? `${p.hidden === 1 ? 'One option' : `${p.hidden} options`} that would stop ${w.name} asking: only the owner may pick them.` : '',
+    w.talk ? '' : 'View only: someone who may write here answers it.'].filter(Boolean).join('\n');
   const choose = guard(async (e) => {
     const o = p.options.find((x) => x.id === e.id);
     if (!o) return;
@@ -165,8 +166,7 @@ function controlsTpl(v, h, fold = false) {
   const id = v.run.id;
   const s = entry ? settingOf(entry, app.harness.setting(entry.id)) : null;
   const set = (o, value) => (value !== o.value ? app.harness.setOptionOf(id, o.id, value) : null);
-  // the model stays a picker in the bar (as the built-in's does); the other
-  // options fold into the Mode menu — a phone's bar holds only so much
+  // the model is a picker of its own (as the built-in's is); the other options fold into the Mode menu
   const model = c.talk ? c.options.find((o) => o.category === 'model') : null;
   const rest = c.talk ? c.options.filter((o) => o !== model) : [];
   // the account (D179, a person's own partition): "using Work", and a switch
@@ -177,29 +177,29 @@ function controlsTpl(v, h, fold = false) {
   if (h.signin) app.harness.ensureSignins();
   const acc = c.talk ? accountOf(h, app.harness.signins) : { shown: false };
   const lead = acc.shown ? acc.busy || (acc.savedWhy ? `No saved sign-in goes in here: ${acc.savedWhy}` : '') : '';
-  return html`${acc.shown ? html`<menu icon="key" label=${'Account: ' + (acc.label || '—')}>
-      ${lead ? html`<button disabled>${lead}</button><divider/>` : nothing}
-      ${acc.choices.map((ch) => html`<button icon=${ch.current ? 'check' : nothing} ?disabled=${ch.disabled && !ch.current}
-        @tap=${guard(() => (ch.current || ch.disabled ? null : app.harness.pickSignin(id, ch.value)))}>${
-          ch.label + (ch.why ? ` — ${ch.why}` : '') + (ch.inUse ? ' — in use' : '')}</button>`)}
-      ${acc.warn ? html`<divider/><button icon="warning" @tap=${openSignins}>${acc.warn}</button>` : nothing}
-      <divider/><button icon="key" @tap=${openSignins}>Saved sign-ins…</button>
-    </menu>` : nothing}
-    <menu icon="gear" label=${'Mode: ' + (c.mode.name || '—')}>
+  const inUse = (ch) => (ch.why || ch.inUse ? ` (${[ch.why, ch.inUse ? 'in use' : ''].filter(Boolean).join(', ')})` : '');
+  return html`${model ? pickTpl({ label: model.name, icon: 'cpu', fold, value: String(model.value),
+      options: model.choices.map((ch) => ({ value: String(ch.value), label: ch.name })),
+      change: guard((e) => {
+        const ch = model.choices.find((x) => String(x.value) === String(e.value));
+        return ch ? set(model, ch.value) : null;
+      }) }) : nothing}
+    <menu icon="gear" label=${fold ? `Mode: ${c.mode.name || '—'}` : c.mode.name || 'Mode'}>
       ${c.modes.filter((m) => m.allowed || m.current).map((m) => html`<button icon=${m.current ? 'check' : m.explicit ? 'warning' : nothing}
         confirm=${m.explicit && !m.current ? { title: modeConfirm(c.name, m), label: 'Switch', destructive: true } : nothing}
         @tap=${guard(() => (m.current ? null : app.harness.setMode(id, m.id)))}>${m.name}</button>`)}
       ${rest.map((o) => html`<divider/>${o.choices.map((ch) => html`<button icon=${ch.value === o.value ? 'check' : nothing}
         @tap=${guard(() => set(o, ch.value))}>${`${o.name}: ${ch.name}`}</button>`)}`)}
       ${s ? html`<divider/>${s.choices.filter((x) => !x.disabled).map((x) => html`<button icon=${s.value === x.value ? 'check' : nothing}
-        @tap=${guard(() => (s.value === x.value ? null : app.harness.setSetting(s.provider, x.value)))}>${`${x.label} — your setting for new ones`}</button>`)}` : nothing}
+        @tap=${guard(() => (s.value === x.value ? null : app.harness.setSetting(s.provider, x.value)))}>${`New ones: ${x.label}`}</button>`)}` : nothing}
     </menu>
-    ${model ? pickTpl({ label: model.name, icon: 'cpu', fold, value: String(model.value),
-      options: model.choices.map((ch) => ({ value: String(ch.value), label: ch.name })),
-      change: guard((e) => {
-        const ch = model.choices.find((x) => String(x.value) === String(e.value));
-        return ch ? set(model, ch.value) : null;
-      }) }) : nothing}`;
+    ${acc.shown ? html`<menu icon="key" label=${fold ? `Account: ${acc.label || '—'}` : acc.label || 'Account'}>
+      ${lead ? html`<button disabled>${lead}</button><divider/>` : nothing}
+      ${acc.choices.map((ch) => html`<button icon=${ch.current ? 'check' : nothing} ?disabled=${ch.disabled && !ch.current}
+        @tap=${guard(() => (ch.current || ch.disabled ? null : app.harness.pickSignin(id, ch.value)))}>${ch.label + inUse(ch)}</button>`)}
+      ${acc.warn ? html`<divider/><button icon="warning" @tap=${openSignins}>${acc.warn}</button>` : nothing}
+      <divider/><button icon="key" @tap=${openSignins}>Saved sign-ins…</button>
+    </menu>` : nothing}`;
 }
 
 function settingsScreen() {
@@ -207,27 +207,26 @@ function settingsScreen() {
   app.harness.ensure();
   const list = app.harness.catalog.harnesses.filter((h) => h.available || app.harness.modes[h.id]);
   return html`<screen title="Coding agent settings" style="form">
-    <section title="Auto or Always approve"
-      footer="How a coding agent starts for you: your new conversations with it and the ones the agent starts for you. An open conversation's own mode is switched from its toolbar.">
+    <section title="New conversations start with" tip=${{ text: 'Your new conversations with a coding agent, and the ones the agent starts for you. An open one’s mode is in its composer.', doc: '/docs/agent-settings.md#coding-agents' }}>
       ${list.length ? list.map((h) => {
         const s = settingOf(h, app.harness.setting(h.id));
         return s.canAuto
           ? html`<picker label=${s.name} style="segmented" value=${s.value} options=${s.choices.map((x) => ({ value: x.value, label: x.label }))}
               @change=${guard((e) => app.harness.setSetting(h.id, e.value))}/>`
-          : html`<row title=${s.name} detail="Always approve" subtitle=${s.choices[1].title}/>`;
-      }) : html`<row title="No coding agent is available" subtitle=${app.harness.error || 'no bound sandbox manager offers one'}/>`}
+          : html`<row title=${s.name} detail="Always approve"/>`;
+      }) : html`<row title="No coding agent is available" subtitle=${app.harness.error || 'No sandbox manager offers one'}/>`}
     </section>
-    <section title="Your sign-ins" footer="Saved sign-ins for coding agents — your own, kept in your space's vault and never in a sandbox: a personal and a work subscription, an API key.">
+    <section>
       <row title="Coding-agent sign-ins" icon="key" nav @tap=${openSignins}/>
     </section>
     ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
   </screen>`;
 }
 
-// Send now: the composer's text, interrupting the running turn (the web's ⌘/Ctrl+Enter).
+// sendNow: the composer's text, interrupting the running turn (the web's ⌘/Ctrl+Enter).
 const sendNow = guard(async () => {
   const text = String(ui.draft || '');
-  if (!text.trim()) { fail('Write the message first — Send now sends it and interrupts the turn.'); return; }
+  if (!text.trim()) { fail('Write the message first.'); return; }
   await ctx.app.send(text, clearer(), { interrupt: true });
 });
 

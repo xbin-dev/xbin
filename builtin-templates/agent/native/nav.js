@@ -55,6 +55,11 @@ export function rev2(name) {
   try { return !!native.supports?.(name, 2); } catch { return false; }
 }
 
+// rev3: the same for revision 3 (a row's line limits, D350).
+export function rev3(name) {
+  try { return !!native.supports?.(name, 3); } catch { return false; }
+}
+
 // compact: the screen is a phone's narrow width (xbin.native.width, told by
 // an app of rev 2): a bar keeps two items — New chat and ⋯ on the list, ⋯ and
 // one action in a conversation — so its title shows; the pickers and the

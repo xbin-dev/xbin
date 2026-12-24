@@ -14,12 +14,21 @@
 //                    harness park (run.pendingState.harness) is left to these
 //                    hooks: while any answers, the built-in approval and
 //                    question are not drawn for it
-//   toolbar(v, {fold}) items in the toolbar (v the open view; null at home);
-//                    fold: a phone's bar, the items go into its ⋯ menu — buttons,
-//                    menus and native/pick.js choices only, no pickers
+//   toolbar(v)       buttons in the conversation's bar (v the open view): only
+//                    what is worth one — a phone's holds two items
+//   controls(v, {fold}) what the next message goes to (v null at home), in
+//                    the composer's own row (native/head.js controlsTpl):
+//                    pickers and menus; fold: in the ⋯ of a phone whose app
+//                    has no such row — menus and native/pick.js choices only
+//   gauge(v)         a button with a `gauge` at that row's end: how full the
+//                    context is
+//   pins(v)          lines over the transcript ({key, icon, title, tap, …}:
+//                    native/head.js pinsTpl)
 //   subtitle(v)      words for the conversation's subtitle (a string; after its
-//                    chain, before its status) — a phone's bar holds few items
-//   menu(v, t)       items in the conversation's ⋯ menu (t = rules.topBar(v))
+//                    chain, before its state)
+//   menu(v, t)       items in the conversation's ⋯ menu (t = rules.topBar(v)):
+//                    {open, act, end} — what opens a place of it, what is done
+//                    to it, what ends something — or a template, an act
 //   main(before)     items in the main ⋯ menu (the conversation list's bar);
 //                    before() runs first when one is tapped
 //   composer(v, t)   {placeholder?, slash?: [{name, hint, description}],
@@ -49,5 +58,5 @@
 // (native/project-status.js: a project's overview read again while it shows).
 import { makeExt } from '../model/ext.js';
 
-export const ext = makeExt({ block: 'first', end: 'all', toolbar: 'all', subtitle: 'all', menu: 'all', main: 'all', composer: 'all', newChat: 'all', screen: 'first', task: 'all',
+export const ext = makeExt({ block: 'first', end: 'all', toolbar: 'all', controls: 'all', gauge: 'all', pins: 'all', subtitle: 'all', menu: 'all', main: 'all', composer: 'all', newChat: 'all', screen: 'first', task: 'all',
   drawer: 'all', dock: 'all', card: 'all', childStatus: 'all', drawn: 'each' });

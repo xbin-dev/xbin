@@ -38,11 +38,8 @@ extension XbinWorkspaceAgentStatesTests {
             e.shot("wsagent2-\(mode)-idle-prefs-menu")
             day.tap()
             XCTAssertTrue(e.until(10) { says().contains("1 day") }, "picked: \(says())")
-            // what it does, the section's footer, under it (below the fold on a phone: the form is scrolled to it)
-            let line = e.containing("They stay readable on the page, dimmed.")
-            for _ in 0..<4 where !(line.exists && line.isHittable) { e.app.swipeUp() }
-            XCTAssertTrue(e.until(5) { line.exists }, "what it does, under it")
-            e.shot("wsagent2-\(mode)-idle-prefs-line")
+            // what it does, on demand
+            e.wsTip("Summarise a conversation after it has rested", says: "they stay readable, dimmed", shot: "wsagent2-\(mode)-idle-prefs-tip")
             e.tapSheetDone()
             e.wsChromeMenu("Preferences")
             e.expect(e.app.buttons["Done"], 30, "Preferences again")

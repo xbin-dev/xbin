@@ -77,7 +77,7 @@ final class XbinWorkspaceAgentEndTests: XCTestCase {
             XCTAssertTrue(l1.isSelected && l2.isSelected, "every session starts ticked")
             XCTAssertTrue(l1.label.hasPrefix("Terminal, apps/note, started "), "what it is, where, since when: \(l1.label)")
             XCTAssertTrue(l1.label.contains("last input or output "), "…and when it was last active: \(l1.label)")
-            XCTAssertTrue(e.containing("Sessions to end").exists && e.containing("Untick any you want to keep.").exists, "the sheet's words")
+            XCTAssertTrue(e.containing("Sessions to end").exists && e.containing("They stop for good, with their processes").exists, "the sheet's words")
             XCTAssertTrue(e.containing("Both have been idle since this morning.").exists, "the agent's words, quoted")
             let allow = e.app.buttons.matching(identifier: "approval-allow").firstMatch
             XCTAssertEqual(allow.label, "End 2 sessions")
@@ -146,7 +146,7 @@ final class XbinWorkspaceAgentEndTests: XCTestCase {
             let dismiss = e.app.buttons.matching(identifier: "agent-dismiss:\(ref)").firstMatch
             e.wsRevealInTranscript(dismiss)
             XCTAssertTrue(e.app.descendants(matching: .any).matching(identifier: "agent-plan-todo:\(ref)").firstMatch.exists, "the paragraph: what to do next")
-            XCTAssertTrue(e.containing("A line was not applied").exists)
+            XCTAssertTrue(e.containing("The lines after it were skipped").exists)
             let line2 = e.app.descendants(matching: .any).matching(identifier: "agent-plan-line:\(ref):2").firstMatch
             XCTAssertTrue(line2.exists && (line2.label.contains("failed") || line2.label.contains("not applied")), "line 2's outcome: \(line2.label)")
             XCTAssertTrue(e.app.descendants(matching: .any).matching(identifier: "agent-plan-line:\(ref):1").firstMatch.label.contains("applied"))

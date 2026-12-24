@@ -59,7 +59,11 @@ extension UIViewController {
     public var presentedViewController: UIViewController? { nil }
     public var isBeingDismissed: Bool { false }
     public func present(_ vc: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
+    public func dismiss(animated: Bool, completion: (() -> Void)? = nil) {}
+    public var transitionCoordinator: (any UIViewControllerTransitionCoordinator)? { nil }
 }
+@MainActor public protocol UIViewControllerTransitionCoordinator {}
+@MainActor open class UIAlertController: UIViewController {}
 @MainActor open class UINavigationController: UIViewController {}
 public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public var rawValue: UInt

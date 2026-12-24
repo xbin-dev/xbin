@@ -36,24 +36,37 @@ const topScreen = (tree) => { const nav = find(tree, { t: 'nav' }); return nav.c
 const oneSeed = (view, extra = {}) => ({ me: ME, runs: [{ id: 9, title: view.run.title || 'run 9', status: view.run.status }],
   views: { 9: { access: 'owner', ...view, run: { id: 9, rootId: 9, parentId: 0, ...view.run } } }, ...extra });
 
-test('the pinned task (D133): Task in the menu opens every request, read-only', async () => {
+test('the pinned task (D133): the latest request over the transcript, and how many more; it opens every one, read-only', async () => {
   const task = { count: 2, first: { seq: 1, source: 'human', who: 'admin', text: 'reconcile the ledger\nby Friday' },
     latest: { seq: 7, source: 'schedule', who: 'nudge', text: 'check again' } };
   const r = await run(oneSeed({ run: { title: 'ledger', status: 'idle', task } }, { routes: [['GET', '/runs/9/asks$', { asks: [
     { id: 1, seq: 1, source: 'human', who: 'admin', text: 'reconcile the ledger\nby Friday', at: 1700000000, live: false },
     { id: 2, seq: 7, source: 'schedule', who: 'nudge', text: 'check again', at: 1700000100, live: true }] }]] }), [
     { snapshot: 'chat' },
-    { tap: { t: 'button', p: { label: 'Task (+1)' }, in: { t: 'menu' } } },
+    { tap: { t: 'row', p: { icon: 'pin' } } },
     { snapshot: 'task' },
   ], { state: { hash: 'c=9' } });
-  const nav = all(r.snapshots.chat.root, { t: 'nav' })[0];
-  const menu = all(nav.c[nav.c.length - 1], { t: 'button', in: { t: 'menu', p: { icon: 'ellipsis' } } }).map((b) => b.p.label);
-  assert.deepEqual(menu.slice(0, 5), ['Rename…', 'Compact', 'Learn skill', 'Task (+1)', 'Memory (0)']);
+  const chat = topScreen(r.snapshots.chat);
+  const pin = find(chat, { t: 'row', p: { icon: 'pin' } });
+  assert.deepEqual([pin.p.title, pin.p.detail, pin.p.titleLines], ['check again', '+1', 1], 'a line');
+  assert.ok(chat.c.indexOf(pin) < chat.c.findIndex((x) => x.t === 'transcript'), 'over the transcript');
+  assert.equal(all(chat, { t: 'button', in: { t: 'menu' } }).some((x) => /^Task/.test(x.p.label)), false, 'and not in the ⋯ too');
   const screen = topScreen(r.snapshots.task);
   assert.equal(screen.p.title, 'Task');
-  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.title), ['The request #1 (admin)', 'Then #7 (schedule nudge)']);
+  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.title), ['#1 admin', '#7 schedule nudge']);
   assert.equal(find(screen, { t: 'text' }).p.text, 'reconcile the ledger\nby Friday', 'verbatim');
-  assert.match(all(screen, { t: 'section' })[0].p.footer, /compacted — the agent sees it pinned$/);
+  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.badge), ['compacted', undefined]);
   assert.equal(find(screen, { t: 'field' }), null, 'nothing to edit');
   assert.equal(called(r, 'GET', /\/runs\/9\/asks$/).length, 1);
+});
+
+test('the pinned task: one request, on screen, is no news: no line, whatever else is said; a second one, at the end, pins it', async () => {
+  const one = { count: 1, first: { seq: 1, source: 'human', who: 'admin', text: 'reconcile the ledger' } };
+  const seed = oneSeed({ run: { title: 'ledger', status: 'idle', task: one } });
+  const two = { ...one, count: 2, latest: { seq: 3, source: 'human', who: 'admin', text: 'and the March one' } };
+  const r = await run(seed, [{ snapshot: 'one' },
+    { call: ['push', { type: 'run', run: 9, root: 9, data: { id: 9, rootId: 9, parentId: 0, title: 'ledger', status: 'running', task: two } }] }, { wait: 50 }, { snapshot: 'two' }], { state: { hash: 'c=9' } });
+  assert.equal(find(topScreen(r.snapshots.one), { t: 'row', p: { icon: 'pin' } }), null);
+  const pin = find(topScreen(r.snapshots.two), { t: 'row', p: { icon: 'pin' } });
+  assert.deepEqual(pin && [pin.p.title, pin.p.detail], ['and the March one', '+1']);
 });

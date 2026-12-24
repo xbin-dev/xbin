@@ -20,20 +20,23 @@ public enum XbinVocabulary {
         // 8.1 structure and navigation (rev 2, D189: screen, toolbar, list,
         // actions, sheet, split — and menu and transcript below; split rev 3,
         // D208: halves)
-        "fragment": 1, "nav": 1, "screen": 2, "toolbar": 2, "section": 1, "stack": 1, "list": 2,
+        "fragment": 1, "nav": 1, "screen": 3, "toolbar": 2, "section": 2, "stack": 1, "list": 2,
         // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
-        // a live trailing time, a time in the title, hour12
-        "row": 3, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
+        // a live trailing time, a time in the title, hour12; rev 4 (D414): a
+        // row of a tree — level, open
+        "row": 4, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
         "spacer": 1, "divider": 1,
         // 8.2 content
         "text": 1, "markdown": 1, "image": 1, "icon": 1, "badge": 1, "notice": 1, "progress": 1,
         "chart": 1, "code": 1, "empty": 1,
         // 8.3 controls (D350: button rev 3 — style, size, action; rev 4 — a
-        // time in the label; toggle and picker rev 2 — action)
-        "button": 4, "toggle": 2, "field": 1, "picker": 2, "menu": 2,
+        // time in the label; toggle and picker rev 2 — action; D414: button
+        // rev 5 — a gauge; a tip on field rev 2, toggle and picker rev 3 and
+        // section rev 2; field rev 2 — inline)
+        "button": 5, "toggle": 3, "field": 2, "picker": 3, "menu": 2,
         // the control kit (D350): cards and dense screens
         // (its second round: stat rev 2 — valueTone; time rev 2 — hour12; agenda)
-        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 1, "time": 2, "avatar": 1, "stepper": 1, "slider": 1,
+        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 2, "time": 2, "avatar": 1, "stepper": 1, "slider": 1,
         "skeleton": 1, "agenda": 1,
         // 8.4 the chat family (D233, the workspace agent in the app:
         // transcript rev 3 — card, request and session as children, the
@@ -42,9 +45,9 @@ public enum XbinVocabulary {
         // quick replies, a hint; and card, connection, request, session;
         // request rev 2, D302: docked above the composer; D324: message,
         // thinking, toolcard and card rev 2 — `muted`, and `live` on the
-        // cards)
+        // cards; D413: composer rev 3 — its own controls, a toolbar in it)
         "transcript": 3, "message": 2, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2,
-        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 2,
+        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 3,
         "card": 2, "connection": 1, "request": 3, "session": 2,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)
         "terminal": 1, "canvas": 2,

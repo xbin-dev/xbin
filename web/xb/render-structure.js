@@ -13,6 +13,7 @@
 import { css, repeat, live } from '/vendor/lit-all.min.js';
 import { html, nothing, own, P, cls, tone, icon, str, spinner } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
+import { tipTpl } from '/vendor/xb/render-controls.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
 const lines = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(4, Math.max(1, Math.round(v))) : 0);
@@ -110,7 +111,7 @@ function screen(n, cx) {
         ${split?.columns ? html`<button class="tb-btn split-cols" aria-label="Sidebar" @click=${split.columns}>${icon('list')}</button>` : nothing}
         ${repeat(lead, (c) => c.k, (c) => tcx.node(c))}</div>
       <div class=${cls('bar-title', large && !u.scrolled && 'away')}>
-        <div class="bt">${title}</div>${p.subtitle && !large ? html`<div class="bs">${p.subtitle}</div>` : nothing}
+        ${cx.on(n, 'title') ? html`<button class="bt" aria-haspopup="dialog" @click=${() => cx.emit(n, 'title', {})}><span>${title}</span>${icon('expand')}</button>` : html`<div class="bt">${title}</div>`}${p.subtitle && !large ? html`<div class="bs">${p.subtitle}</div>` : nothing}
       </div>
       <div class="bar-trail">
         ${refresh ? html`<button class="tb-btn" aria-label="Refresh" ?disabled=${p.refreshing === true} @click=${() => cx.emit(n, 'refresh', {})}>${p.refreshing === true ? spinner() : icon('refresh')}</button>` : nothing}
@@ -142,8 +143,8 @@ function section(n, cx) {
   return html`<xb-section data-k=${n.k} class=${cls('section', cx.place === 'group' && 'cell nested')}>
     ${head ? html`<div class="sec-head">
       ${collapsible
-        ? html`<button class="sec-title" aria-expanded=${!collapsed} @click=${toggle}>${title}${icon(collapsed ? 'forward' : 'expand', 'sec-chev')}</button>`
-        : html`<div class="sec-title">${title}</div>`}
+        ? html`<button class="sec-title" aria-expanded=${!collapsed} @click=${toggle}>${title}${icon(collapsed ? 'forward' : 'expand', 'sec-chev')}</button>${tipTpl(p.tip, str(p.title), cx)}`
+        : html`<div class="sec-title">${title}${tipTpl(p.tip, str(p.title), cx)}</div>`}
       ${p.badge ? html`<span class="sec-badge">${p.badge}</span>` : nothing}
     </div>` : nothing}
     ${!collapsed && has ? html`<div class="group">${cx.kids(n, 'group')}</div>` : nothing}
@@ -210,7 +211,11 @@ function row(n, cx) {
   const tap = (cx.on(n, 'tap') || !!p.action) && !p.disabled && !busy;
   const m = (f) => p.mono === f || p.mono === 'all';
   const t = p.tone || '';
-  const lead = p.icon ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${icon(p.icon)}</span>`
+  // rev 4: a row of a tree — stepped in, a caret (or its room) before the icon
+  const level = typeof p.level === 'number' && Number.isFinite(p.level) ? Math.min(8, Math.max(0, Math.round(p.level))) : 0;
+  const tree = typeof p.level === 'number' || typeof p.open === 'boolean';
+  const caret = !tree ? nothing : html`<span class="row-caret">${typeof p.open === 'boolean' ? icon(p.open ? 'expand' : 'forward') : nothing}</span>`;
+  const lead = p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${caret}${p.icon ? icon(p.icon) : nothing}</span>`
     : t && !p.badge ? html`<span class=${cls('row-dot', `bg-${t}`)}></span>` : nothing;
   const inset = p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
   const act = tap ? () => cx.act(n, 'tap', {}) : null;
@@ -225,7 +230,8 @@ function row(n, cx) {
   const host = linkHostOf(p.action);
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}`} data-ticks=${ticks ? '' : nothing}
     class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && 'tap', p.disabled && 'disabled')}>
-    <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub')} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing} @click=${act} @keydown=${key}
+    <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub')} style=${level ? `padding-left:${16 + level * 20}px` : nothing} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing}
+      aria-expanded=${typeof p.open === 'boolean' ? String(p.open) : nothing} @click=${act} @keydown=${key}
       title=${host || nothing} aria-label=${host ? `${[title, p.subtitle, detail].filter(Boolean).join(', ')}, opens ${host} outside the app` : nothing}>
       ${lead}
       <div class="row-text">
@@ -235,7 +241,7 @@ function row(n, cx) {
       ${detail ? html`<div class=${cls('row-detail', m('detail') && 'mono', atMs(p.detailAt) !== null && 'at')}>${detail}</div>` : nothing}
       ${host && !p.nav ? html`<span class="row-ext">${icon('external')}</span>` : nothing}
       ${p.badge ? html`<span class=${cls('pill', t && `pill-${t}`)}>${p.badge}</span>` : nothing}
-      ${p.selected ? html`<span class="row-check">${icon('check')}</span>` : nothing}
+      ${p.selected && !/^(check-|minus-)?square$/.test(p.icon || '') ? html`<span class="row-check">${icon('check')}</span>` : nothing}
       ${busy ? spinner() : nothing}
       ${p.nav ? html`<span class="row-chev">${icon('forward')}</span>` : nothing}
       ${acts.length ? html`<button class="row-more" aria-label="Actions" aria-haspopup="menu"
@@ -377,6 +383,8 @@ export const STRUCTURE_CSS = css`
   .bar-title { flex: 0 1 auto; text-align: center; min-width: 0; padding: 4px 0; transition: opacity 0.15s; }
   .bar-title.away { opacity: 0; }
   .bt { font: var(--xb-font-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  button.bt { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 36px; padding: 0 4px; color: inherit; }
+  button.bt > span { overflow: hidden; text-overflow: ellipsis; } button.bt .ic { flex: none; width: 12px; height: 12px; color: var(--xb-muted); }
   .bs { font: var(--xb-font-caption); color: var(--xb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .back { display: flex; align-items: center; gap: 2px; color: var(--xb-accent-text); padding: 8px 8px 8px 0; font: var(--xb-font-body); min-width: 0; }
   .back .ic { width: calc(var(--xb-icon) + 6px); height: calc(var(--xb-icon) + 6px); stroke-width: 2.4; margin-right: -2px; }
@@ -451,6 +459,8 @@ export const STRUCTURE_CSS = css`
     grid-template-areas: "lead text . detail badge check chev more"; align-items: center;
     min-height: 44px; padding: 10px 16px; outline-offset: -2px; }
   .row-main > .row-ic, .row-main > .row-dot { grid-area: lead; margin-right: 12px; }
+  .row-ic:has(> .row-caret) { display: flex; align-items: center; }
+  .row-caret { flex: none; width: 18px; color: var(--xb-muted); } .row-caret .ic { width: 14px; height: 14px; stroke-width: 2.6; }
   .row-main > .row-text { grid-area: text; }
   .row-main > .row-detail { grid-area: detail; margin-left: 12px; }
   .row-main > .pill { grid-area: badge; margin-left: 10px; justify-self: end; }

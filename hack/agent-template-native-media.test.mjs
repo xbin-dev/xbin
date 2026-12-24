@@ -88,7 +88,7 @@ test('a card says its picture\'s size, and opens to the version the call showed'
 
 test('Recent media: the conversation\'s and its subagents\', by whose; one large, the newer and the older; a version gone says so', async () => {
   const r = await run([
-    { tap: { t: 'button', p: { label: 'Recent media (4)' } } }, { snapshot: 'all' },
+    { tap: { t: 'button', p: { label: 'Recent media 4' } } }, { snapshot: 'all' },
     { event: [{ t: 'picker', p: { label: 'Whose' } }, 'change', { value: 'sub' }] }, { snapshot: 'sub' },
     { event: [{ t: 'picker', p: { label: 'Whose' } }, 'change', { value: 'all' }] },
     { tap: { t: 'image', in: { t: 'grid' } } }, { snapshot: 'newest' },

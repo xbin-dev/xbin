@@ -91,6 +91,12 @@ final class WebTileController: NSObject {
         self.init(workspace: workspace, tile: "", canOpenLinks: true, url: nil, page: page)
     }
 
+    /// A page of xbin's docs (`/docs/<page>.md#<anchor>`, D414; DocsSheet): top level on the workspace's origin, signed
+    /// in as a chrome tile is, no bridge.
+    convenience init(docs href: String, workspace: WorkspaceModel) {
+        self.init(workspace: workspace, tile: "", canOpenLinks: true, url: nil, chromePath: href)
+    }
+
     @ObservationIgnored private var chromePath: String?
     @ObservationIgnored private(set) var page: XbindPage?
 

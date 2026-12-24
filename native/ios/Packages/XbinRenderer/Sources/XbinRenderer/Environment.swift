@@ -24,6 +24,10 @@ public struct XbinServices {
     /// A tapped markdown link, after the tile's `link` event. The app opens
     /// it only when the tile has `cap:open-links` (§8.2); nil: never opened.
     public var openLink: (@MainActor (URL) -> Void)?
+    /// Learn more under a `tip` (D414): the app shows that page of xbin's
+    /// docs (`/docs/<page>.md#<section>`, checked: ``XbinTip/isDoc(_:)``)
+    /// over the tile. Nil: a tip has its words alone.
+    public var openDocs: (@MainActor (String) -> Void)?
     /// The bytes of a tile-relative image `src`, fetched with the tile's
     /// frame token (never through the bridge). `data:` sources are decoded by
     /// the renderer itself (≤ 256 KiB).
@@ -53,7 +57,7 @@ public struct XbinServices {
     /// keyboard's own dictation stays).
     public var dictation: XbinDictationModel?
     /// The label above a composer's quick replies, where the app says whose
-    /// suggestions they are ("Suggested by your agent — tap to edit, then
+    /// suggestions they are ("Suggested by your agent: tap to edit, then
     /// send"); nil: none.
     public var suggestionsLabel: String?
     /// The app's way to put the caret in a composer of the tile's tree
@@ -372,6 +376,8 @@ enum XbinPlacement: Sendable, Equatable {
     case inlineActions
     /// A composer's suggestion chips.
     case chips
+    /// A composer's own row of controls (composer rev 3).
+    case controls
 }
 
 /// Navigation context: whether a screen is already inside a navigation
@@ -461,7 +467,8 @@ struct PushedChrome: ViewModifier {
 /// screen's own button and the workspace agent's, left a phone's bar no
 /// room and it dropped the screen's title (the agent template's list,
 /// 2026-12-01). Only the screen at the root of the host's stack — not one
-/// pushed over it, not one in a sheet — and only its first toolbar menu.
+/// pushed over it, not one in a sheet — and only its first toolbar menu;
+/// of a split's two columns the list's, while it shows and has a ⋯.
 /// Set it on the ``XbinTreeView``; a host that keeps its ⋯ sets none.
 public struct XbinHostMenu: @unchecked Sendable {
     public struct Item: Identifiable {

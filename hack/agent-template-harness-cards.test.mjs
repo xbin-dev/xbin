@@ -135,30 +135,37 @@ test('native: a toolcard per ACP call — the command and output, an edit\'s dif
   assert.equal(all(t, { t: 'plan' }).length, 0, 'the plan is not at the end: the end seam is a park\'s');
 });
 
-test('native: the subtitle\'s plan and context, Progress (the plan) and the harness event', async () => {
+test('native: the plan as a line over the transcript, its context a ring in the composer, both leading to Progress; the harness event', async () => {
   const seed = harnessSeed();
   const h = seed.runs.find((x) => x.id === 21).harness;
   const next = { ...h, usage: { used: 190000, size: 200000 },
     plan: { entries: [{ content: 'Find why', status: 'completed' }, { content: 'Fix it', status: 'in_progress' }, { content: 'Test it', status: 'pending' }] } };
   const r = await run([
     { snapshot: 'chat' },
-    { tap: { t: 'button', has: 'Progress (3/3)' } }, { snapshot: 'progress' },
+    { tap: { t: 'button', has: 'Context ' } }, { snapshot: 'progress' },
     { call: ['push', { type: 'harness', run: 21, root: 21, data: next }] }, { wait: 50 }, { snapshot: 'after' },
   ], 'c=21');
   // the conversation over the list (the stack's root: D190)
   const chat = all(r.snapshots.chat.root, { t: 'screen' })[1];
-  assert.equal(all(chat, { t: 'toolbar' })[0].c.filter((c) => c.t === 'badge').length, 0, 'no toolbar badge: a phone\'s bar keeps its ⋯');
-  assert.match(chat.p.subtitle, /^CC ready, shared, plan 3\/3, ctx 26%, /, 'first in the subtitle; the cost is on Progress');
+  assert.equal(chat.p.subtitle, 'Claude Code, shared sandbox', 'who answers; ready is no news');
+  const ring = all(chat, { t: 'button', has: 'gauge' })[0];
+  assert.deepEqual([ring.p.label, ring.p.gauge, ring.p.icon], ['Context 52k / 200k', { value: 0.26 }, 'chart'], 'the icon for an app without the ring');
+  const pin = all(chat, { t: 'row', has: '"icon":"list"' })[0];
+  assert.deepEqual([pin.p.title, pin.p.detail], ['Plan done', '3/3']);
+  assert.equal(all(chat, { t: 'button', has: '"label":"Progress' }).length, 0, 'no third way to it');
   const scr = all(r.snapshots.progress.root, { t: 'screen', has: 'Progress' }).pop();
-  assert.equal(scr.p.subtitle, 'Claude Code (3/3)');
+  assert.equal(scr.p.subtitle, 'Claude Code');
+  const bar = all(scr, { t: 'meter', has: '' })[0];
+  assert.deepEqual([bar.p.kind, bar.p.label, bar.p.value, bar.p.detail], ['bar', 'Context', 0.26, '52k / 200k'], 'a bar with its figures');
   assert.deepEqual(all(scr, { t: 'plan' })[0].p.entries.map((e) => e.status), ['completed', 'completed', 'completed']);
   assert.ok(all(scr, { t: 'step', has: '13 tool calls, 4 files +5 −15' }).length, 'what it changed');
-  assert.ok(all(scr, { t: 'step', has: '52 000 of 200 000 tokens' }).length, 'the usage');
   const after = r.snapshots.after.root;
   const s2 = all(after, { t: 'screen', has: 'Progress' }).pop();
   assert.deepEqual(all(s2, { t: 'plan' })[0].p.entries, [{ text: 'Find why', status: 'completed' }, { text: 'Fix it', status: 'in_progress' }, { text: 'Test it', status: 'pending' }],
     'the harness event: the plan follows');
-  assert.equal(s2.p.subtitle, 'Claude Code (1/3, now: Fix it)');
+  assert.equal(all(s2, { t: 'meter', has: '' })[0].p.tone, 'danger', 'nearly full');
+  const pin2 = all(after, { t: 'row', has: '"icon":"list"' })[0];
+  assert.deepEqual([pin2.p.title, pin2.p.detail], ['Fix it', '1/3'], 'the step it is at');
 });
 
 test('native: one call in full (↗); a parked call; a failed one opens by itself', async () => {

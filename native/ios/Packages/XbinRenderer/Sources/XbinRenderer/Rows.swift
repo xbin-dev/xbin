@@ -75,6 +75,8 @@ struct RowView: View {
 struct RowLabel: View {
     let props: Props
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The icon's column, which grows with it (to a point: see `icon(_:)`).
+    @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
 
     var body: some View {
         let mono = props.string("mono")
@@ -98,6 +100,8 @@ struct RowLabel: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
+            .accessibilityValue(XbinTreeRow(props)?.state ?? "")
+            .accessibilityAddTraits(props.bool("selected") ? .isSelected : [])
         } else {
             HStack(alignment: .center, spacing: 0) {
                 lead(tone: tone, badge: badge, gap: 12)
@@ -117,6 +121,8 @@ struct RowLabel: View {
             }
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
+            .accessibilityValue(XbinTreeRow(props)?.state ?? "")
+            .accessibilityAddTraits(props.bool("selected") ? .isSelected : [])
         }
     }
 
@@ -128,14 +134,35 @@ struct RowLabel: View {
     /// without either).
     @ViewBuilder
     private func lead(tone: XbinTone?, badge: String?, gap: CGFloat) -> some View {
-        if let icon = props.nonEmpty("icon") {
-            XbinIconImage(name: icon, tone: tone ?? .accent)
-                .font(.body)
-                .frame(width: 26)
+        // rev 4: a row of a tree — stepped in, a caret (or its room) before the icon
+        if let tree = XbinTreeRow(props) {
+            HStack(spacing: 4) {
+                Group {
+                    if let open = tree.open {
+                        Image(systemName: XbinIcons.UI.chevronForward).rotationEffect(.degrees(open ? 90 : 0))
+                    } else {
+                        Color.clear
+                    }
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 14, height: 14)
+                if let name = props.nonEmpty("icon") { icon(name, tone).frame(width: min(iconSide, 38)) }
+            }
+            .padding(.leading, CGFloat(tree.level) * 18 - 4)
+            .padding(.trailing, gap == 0 ? 0 : 8)
+        } else if let name = props.nonEmpty("icon") {
+            icon(name, tone)
+                .frame(width: min(iconSide, 38) + 2)
                 .padding(.trailing, gap)
         } else if let tone, badge == nil {
             Circle().fill(XbinColor.tone(tone)).frame(width: 8, height: 8).padding(.trailing, gap)
         }
+    }
+
+    /// The icon at the text's size, up to where it would run over the title.
+    private func icon(_ name: String, _ tone: XbinTone?) -> some View {
+        XbinIconImage(name: name, tone: tone ?? .accent).font(.body).dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 
     private func titles(mono: String?) -> some View {
@@ -193,7 +220,8 @@ struct RowLabel: View {
     /// leaves the app), `gap` points after what precedes them.
     @ViewBuilder
     private func trailing(gap: CGFloat) -> some View {
-        let selected = props.bool("selected")
+        // a row whose icon is a tick box draws it there
+        let selected = props.bool("selected") && !["square", "check-square", "minus-square"].contains(props.string("icon") ?? "")
         let nav = props.bool("nav")
         let leaves = !nav && props.raw["action"]?["link"] != nil
         if leaves && !selected {
@@ -208,7 +236,7 @@ struct RowLabel: View {
                     Image(systemName: XbinIcons.UI.checkmark)
                         .fontWeight(.semibold)
                         .foregroundStyle(XbinColor.accentText)
-                        .accessibilityLabel("Selected")
+                        .accessibilityHidden(true) // the row's trait says it
                 }
                 if nav {
                     Image(systemName: XbinIcons.UI.chevronForward)

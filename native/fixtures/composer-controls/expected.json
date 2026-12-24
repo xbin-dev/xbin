@@ -1,0 +1,40 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Hire a designer","subtitle":"waiting","style":"scroll"},"e":["title"],"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"icon":"people","label":"Share"}},
+    {"k":"r.0.1","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+      {"k":"r.0.1.0","t":"button","p":{"icon":"file","label":"Files 3"}},
+      {"k":"r.0.1.1","t":"divider"},
+      {"k":"r.0.1.2","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.1.0","t":"message","p":{"role":"user","text":"Plan the quarter: invoices, vendors, hiring."}},
+    {"k":"r.1.1","t":"message","p":{"role":"assistant","markdown":true,"text":"Which budget should I hold **hiring** to?","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"Which budget should I hold "},{"t":"strong","c":[{"t":"text","text":"hiring"}]},{"t":"text","text":" to?"}]}
+      ]}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"gap":"s"},"c":[
+    {"k":"r.2.0","t":"meter","p":{"kind":"bar","label":"Context","value":612000,"max":985000,"detail":"612k / 985k","marks":[{"at":118000,"label":"Instructions and tools: 118k"}]}},
+    {"k":"r.2.1","t":"stack","p":{"axis":"h","gap":"s","wrap":true},"c":[
+      {"k":"r.2.1.0","t":"button","p":{"gauge":{"value":0.12,"tone":"muted"},"label":"12%"}},
+      {"k":"r.2.1.1","t":"button","p":{"gauge":{"value":0.4,"tone":"ok"},"label":"40%"}},
+      {"k":"r.2.1.2","t":"button","p":{"gauge":{"value":0.62,"tone":"accent"},"label":"62%"}},
+      {"k":"r.2.1.3","t":"button","p":{"gauge":{"value":0.78,"tone":"warn"},"label":"78%"}},
+      {"k":"r.2.1.4","t":"button","p":{"gauge":{"value":0.95,"tone":"danger"},"label":"95%"}},
+      {"k":"r.2.1.5","t":"button","p":{"gauge":{"value":0.93},"label":"93%"}}
+    ]}
+  ]},
+  {"k":"r.3","t":"composer","p":{"value":"","placeholder":"Answer the question…","upload":{"method":"PUT","path":"upload?name={name}"}},"e":["input","send"],"c":[
+    {"k":"r.3.0","t":"toolbar","c":[
+      {"k":"r.3.0.0","t":"picker","p":{"label":"Model","value":"birch-k3","options":[{"value":"maple-4.1-flash","label":"maple-4.1-flash"},{"value":"birch-k3","label":"birch-k3"}]},"e":["change"]},
+      {"k":"r.3.0.1","t":"picker","p":{"label":"Effort","value":"high","options":[{"value":"low","label":"Low"},{"value":"high","label":"High"}]},"e":["change"]},
+      {"k":"r.3.0.2","t":"menu","p":{"icon":"box","label":"api-dev"},"c":[
+        {"k":"r.3.0.2.0","t":"button","p":{"icon":"check","label":"api-dev"}},
+        {"k":"r.3.0.2.1","t":"button","p":{"label":"scratch"}}
+      ]},
+      {"k":"r.3.0.3","t":"button","p":{"icon":"plug","spoken":"Scope: 14 tiles connected","label":"14"},"e":["tap"]},
+      {"k":"r.3.0.4","t":"button","p":{"icon":"chart","gauge":{"value":0.6213197969543147},"label":"Context 62%"},"e":["tap"]}
+    ]},
+    {"k":"r.3.1","t":"button","p":{"icon":"refresh","label":"Retry"}}
+  ]}
+]}}

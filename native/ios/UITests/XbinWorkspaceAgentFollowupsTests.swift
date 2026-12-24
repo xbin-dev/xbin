@@ -50,10 +50,10 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
         XCTAssertEqual(e.element("approval-from-harness").label, "remembered for this tile", "where it came from, its own element")
         XCTAssertEqual(model.value as? String, "its default")
         XCTAssertEqual(e.element("approval-from-model").label, "the default")
-        XCTAssertTrue(e.element("approval-note-model").label.hasPrefix("Claude Code's own list shows in its session once it runs"))
+        XCTAssertTrue(e.element("approval-note-model").label.hasPrefix("The models xbin knows of; Claude Code lists its own once it runs"))
         XCTAssertEqual(mode.value as? String, "Auto, acts without asking")
         XCTAssertEqual(e.element("approval-mode-chip").label, "acts without asking", "the mode a fact, a chip")
-        XCTAssertTrue(e.element("approval-mode-fact").label.hasPrefix("It edits files and runs commands in this tile's sandbox without asking you."))
+        XCTAssertTrue(e.element("approval-mode-fact").label.hasPrefix("Edits files and runs commands in this tile's sandbox"))
         let remember = e.app.buttons.matching(identifier: "approval-remember").firstMatch
         XCTAssertTrue(remember.exists && !remember.isSelected, "Remember for this tile: unticked until the person picks")
         // the saved sign-in xbind offers, with no trust line: the app's own tick (D267) — UNTICKED, named from the person's list
@@ -90,9 +90,9 @@ final class XbinWorkspaceAgentFollowupsTests: XCTestCase {
         XCTAssertTrue(e.until(10) { mode.value as? String == "Full access, skips every check" })
         let warn = e.element("approval-mode-warn")
         e.expect(warn, 10, "a bypass mode is warned")
-        XCTAssertTrue(warn.label.hasPrefix("Full access skips every check Codex has of its own"), warn.label)
+        XCTAssertTrue(warn.label.hasPrefix("Full access skips every check of Codex's own"), warn.label)
         XCTAssertTrue(remember.label == "Remember for this tile")
-        XCTAssertTrue(e.containing("A mode that skips every check isn't remembered").exists, "Remember says what it keeps")
+        XCTAssertTrue(e.containing("A mode that skips every check is picked each time").exists, "Remember says what it keeps")
         e.shot("followups-02-start-bypass")
         // Gemini CLI: ITS sign-in line — the saved sign-in it offers, on a tile not only the person's
         e.fuChoose(harness, "Gemini CLI")

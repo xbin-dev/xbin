@@ -58,10 +58,7 @@ final class XbinWorkspaceAgentNudgeTests: XCTestCase {
             XCTAssertTrue(e.until(10) { toggle.value as? String == "1" }, "on by default: \(toggle.value ?? "")")
             e.shot("nudge-\(mode)-prefs")
             // what it does, the section's footer, under it (a form makes it once scrolled to)
-            let line = e.containing("With xbin’s own words, never its own")
-            for _ in 0..<4 where !(line.exists && line.isHittable) { e.app.swipeUp() }
-            XCTAssertTrue(e.until(5) { line.exists }, "what it does, under it")
-            e.shot("nudge-\(mode)-prefs-line")
+            e.wsTip("Let my agent send its tile agents on after a failure", says: "In xbin’s own words", shot: "nudge-\(mode)-prefs-tip")
             e.wsScrollTo(toggle)
             // off: narrowing is never held
             Self.flip(toggle, in: e)

@@ -79,8 +79,8 @@ import Testing
 
     @Test func prefs() throws {
         let p = try #require(v["prefs"])
-        #expect(AgentScreensWords.title == s(p, "title") && AgentScreensWords.label == s(p, "label") && AgentScreensWords.line == s(p, "line"))
-        for w in [AgentScreensWords.title, AgentScreensWords.label, AgentScreensWords.line] { #expect(!w.contains("·")) }
+        #expect(AgentScreensWords.title == s(p, "title") && AgentScreensWords.label == s(p, "label") && AgentScreensWords.tip == s(p, "line"))
+        for w in [AgentScreensWords.title, AgentScreensWords.label, AgentScreensWords.tip] { #expect(!w.contains("·")) }
         for c in try #require(p["on"]?.arrayValue) {
             #expect(AgentScreensWords.on(c["prefs"]) == (c["on"]?.boolValue == true), "\(c["prefs"]?.jsonString ?? "")")
         }

@@ -223,19 +223,21 @@ struct ComposerNodeView: View {
             // An unbound composer clears itself; a bound one waits for the tile.
             context?.model.setRendererValue(n.key, "value", "")
         }
+        let bar = ComposerBar(node)
         let byID: @Sendable (String) -> JSONValue = { id in ["id": .string(id)] }
         let extras = ComposerExtras(onContext: cx?.action(node, "context", byID),
                                     onRemoveContext: cx?.action(node, "remove-context", byID),
                                     onReply: cx?.action(node, "reply", byID),
                                     dictation: cx?.services.dictation, repliesLabel: cx?.services.suggestionsLabel,
-                                    focus: cx?.services.composerFocus)
-        if node.children.isEmpty {
+                                    focus: cx?.services.composerFocus,
+                                    controls: bar.isEmpty ? nil : AnyView(ComposerControls(bar: bar)))
+        if bar.chips.isEmpty {
             ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
                          onRemoveAttachment: remove, extras: extras)
         } else {
             ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
                          onRemoveAttachment: remove, extras: extras) {
-                ForEach(node.children) { NodeView(node: $0) }
+                ForEach(bar.chips) { NodeView(node: $0) }
                     .environment(\.xbinPlacement, .chips)
             }
         }

@@ -17,7 +17,7 @@ import XCTest
 ///   offers "Delete them" (which deletes, said in the web's words) or "Keep
 ///   them"; on again removes the key; an admin's workspace switch sets the
 ///   connector's sessions.keep — each checked on the server;
-/// - test04 (with the workspace agent, XBIN_E2E_WSAGENT=1): the shield's
+/// - test04 (with the workspace agent, XBIN_E2E_WSAGENT=1): the agent menu's
 ///   Diagnose context opens the agent's own page in debug mode on the
 ///   conversation on screen, and Done leaves it;
 /// - test05: an agent template's conversation row (apps/agent, its native
@@ -195,7 +195,7 @@ final class XbinDiagnoseTests: XCTestCase {
         XCTAssertTrue(e.app.navigationBars["Coding agents"].waitForExistence(timeout: 30), "the page")
         // (in reach inside the list: an iPad's Settings is a card whose edge clips a row the window calls hittable)
         XCTAssertTrue(e.revealInList(sw), "the capture switch, in reach in the list")
-        XCTAssertTrue(any(e, "keep-requests-about").label.hasPrefix("What Codex, OpenCode"), "the web's words")
+        XCTAssertTrue(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "About Keep my agent sessions")).firstMatch.exists, "what it keeps, on demand")
         if wsKeep == false {
             XCTAssertFalse(sw.isEnabled, "the workspace keeps none: off, and it says why")
         } else {
@@ -237,9 +237,9 @@ final class XbinDiagnoseTests: XCTestCase {
         }
     }
 
-    /// D355: the workspace agent's shield.
+    /// D355: the workspace agent's menu.
     @MainActor
-    func test04WorkspaceAgentShield() async throws {
+    func test04WorkspaceAgentMenu() async throws {
         try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1",
                       "XBIN_E2E_WSAGENT unset: the e2e xbind has no workspace agent (e2e-xbind.sh)")
         let e = try E2E(self)
@@ -249,7 +249,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.wsOpen()
         let menu = e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
-        e.expect(menu, 30, "the shield")
+        e.expect(menu, 30, "the agent's menu")
         // the view tells the chrome which conversation is on screen once it drew it
         XCTAssertTrue(e.containing("E2E diagnose").waitForExistence(timeout: 30), "the agent on the prepared conversation")
         var found = false
@@ -260,17 +260,17 @@ final class XbinDiagnoseTests: XCTestCase {
             e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
             _ = e.until(2) { false }
         }
-        if !found { menu.tap(); _ = e.until(1) { false }; e.shot("diag-09-shield-no-item") }
+        if !found { menu.tap(); _ = e.until(1) { false }; e.shot("diag-09-menu-no-item") }
         // (the agent's conversations are its partition's runs, ids from 2^40 up: an app that bounded a run id at
         // Int32 never offered the item — A1, 2026-12-17)
-        XCTAssertTrue(found, "Diagnose context in the shield")
-        e.shot("diag-09-shield")
+        XCTAssertTrue(found, "Diagnose context in the menu")
+        e.shot("diag-09-menu")
         e.app.buttons["Diagnose context"].tap()
         let done = e.app.buttons.matching(identifier: "trace-done").firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 20), "the full debugger over the agent")
         XCTAssertTrue(any(e, "trace-web").waitForExistence(timeout: 20))
         _ = e.until(8) { false } // the page draws
-        e.shot("diag-10-shield-debugger")
+        e.shot("diag-10-menu-debugger")
         done.tap()
         XCTAssertTrue(e.until(10) { !done.exists }, "Done leaves it")
         XCTAssertTrue(menu.waitForExistence(timeout: 10), "back on the agent")
@@ -288,6 +288,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.openAgent()
         let row = e.agentRow("E2E diagnose row")
+        e.backToList(row) // (a relaunch restores the screen it was left on)
         e.expect(row, 60, "the conversation's row")
         row.press(forDuration: 1.2)
         let item = e.app.buttons["Diagnose context"]
@@ -359,6 +360,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.openAgent()
         let row = e.agentRow("E2E touch")
+        e.backToList(row) // (a relaunch restores the screen it was left on)
         e.expect(row, 60, "the conversation's row")
         row.press(forDuration: 1.2)
         let item = e.app.buttons["Diagnose context"]
@@ -468,6 +470,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.openAgent()
         let row = e.agentRow("E2E why")
+        e.backToList(row) // (a relaunch restores the screen it was left on)
         e.expect(row, 60, "the conversation's row")
         row.tap()
         e.expect(e.containing("Hello from the fake model."), 30, "the conversation")

@@ -921,7 +921,7 @@ out.small = {
     { mcp: true, mcpReadOnly: true, net: { web: { policy: 'off' }, mcp: { policy: 'listed', servers: [{ server: 'ext:tracker', name: 'Tracker', host: 'mcp.tracker.example' }, { server: 'ext:wiki', host: 'wiki.example.org' }] } } },
     { mcp: true, net: { mcp: { policy: 'listed', servers: [] } } },
   ].map((state) => ({ state, prefs: W.netPrefs(state) })),
-  standingNote: W.STANDING_NOTE, didNote: W.DID_TIP, arm: W.CHOICES.armMs, duration: W.CHOICES.duration,
+  arm: W.CHOICES.armMs, duration: W.CHOICES.duration,
 };
 // ---- an end of the person's sessions (D321; web/agent-end-words.js — EndWords, the app's since D325) ----
 // Each end as the web's sheet draws it — its sessions, its title and heading, Allow's words for what is still ticked — and

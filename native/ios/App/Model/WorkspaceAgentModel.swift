@@ -104,10 +104,10 @@ final class WorkspaceAgentModel {
     private(set) var holder: TileInfo?
     private(set) var providerNames: [String: String] = [:]
     /// The conversation on screen, as its view says it (`xbin:agent-waits`'
-    /// `run`, D355): the shield's Diagnose context opens on it (nil: none
+    /// `run`, D355): the menu's Diagnose context opens on it (nil: none
     /// said — an older view, no conversation yet).
     var shownRun: Int?
-    /// The context debugger the view or the shield asked for (D355).
+    /// The context debugger the view or the menu asked for (D355).
     var trace: TraceOpen?
     /// The person's own saved sign-ins (metadata only: `GET /agent/signins`)
     /// — what a follow-up's chips name a sign-in its session carries by, a
@@ -173,6 +173,9 @@ final class WorkspaceAgentModel {
 
     /// Tile agents it started, live.
     var tileAgents: [TermDirectoryEntry] { (workspace?.sessions ?? []).filter(\.startedByAgent) }
+
+    /// There is an agent to have approvals, a log and preferences: the bar's ⋯.
+    var usable: Bool { dock == .page || dock == .paused || dock == .soon || offlineWithConversation }
 
     var chip: DelegationWords.Chip { DelegationWords.chip(dock, count: count) }
 

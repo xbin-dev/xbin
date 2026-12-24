@@ -173,12 +173,9 @@ struct ShowEmailSection: View {
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { usage.showEmail }, set: { usage.showEmail = $0 })) {
-                Text(verbatim: AgentUsageWords.showEmail)
-            }
-            .accessibilityIdentifier("usage-show-email")
-        } footer: {
-            Text(verbatim: AgentUsageWords.showEmailAbout)
+            TipToggle(name: AgentUsageWords.showEmail, tip: AgentUsageWords.showEmailAbout,
+                      isOn: Binding(get: { usage.showEmail }, set: { usage.showEmail = $0 }))
+                .accessibilityIdentifier("usage-show-email")
         }
     }
 }

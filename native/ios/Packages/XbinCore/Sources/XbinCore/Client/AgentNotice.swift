@@ -545,14 +545,14 @@ public enum AgentNoticeWords {
     }
 
     public static func unreachable(_ workspace: String, call: String = "") -> Note {
-        Note(title: "Couldn't reach \(workspace) — nothing was decided",
+        Note(title: "Couldn't reach \(workspace), nothing was decided",
              body: call.isEmpty ? "Retry, or open it once you're connected." : call, retry: true)
     }
 
     /// The session here has ended, and signing in takes the person's face or
     /// finger, with the workspace open in front (D408).
     public static func signInFirst(_ workspace: String) -> Note {
-        Note(title: "Open \(workspace) to sign in — nothing was decided", body: "Its session on this device has ended.", retry: false)
+        Note(title: "Open \(workspace) to sign in, nothing was decided", body: "Its session on this device has ended.", retry: false)
     }
 
     /// A decision whose answer was lost and whose request can't be read
@@ -579,10 +579,10 @@ public enum AgentNoticeWords {
             return Note(title: "Nothing to decide", body: gone404, retry: false)
         }
         let line = DelegationWords.settled(r)
-        return Note(title: "Already decided", body: place.isEmpty ? line : "\(line) — \(place)", retry: false)
+        return Note(title: "Already decided", body: place.isEmpty ? line : "\(line), \(place)", retry: false)
     }
 
-    public static let gone404 = "This request is gone — it was decided or withdrawn, and xbin keeps decided requests a day."
+    public static let gone404 = "This request is gone: it was decided or withdrawn, and xbin keeps decided requests a day."
 
     public static func allowed(call: String) -> Note { Note(title: "Allowed once", body: call, retry: false) }
     public static func denied(_ what: String) -> Note { Note(title: "Denied", body: what, retry: false) }

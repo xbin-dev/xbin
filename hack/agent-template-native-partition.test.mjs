@@ -39,20 +39,21 @@ test('MCP servers: a partitioned instance lists the static ones and marks one wi
   const mcp = [{ name: 'gh', url: 'https://mcp.example/gh', headers: { Authorization: 'Bearer secret-token' } }, { name: 'docs', url: 'https://mcp.example/docs' }];
   const steps = [
     { tap: { t: 'button', p: { label: 'Settings' } } },
-    { tap: { t: 'row', p: { title: 'MCP servers' } } },
+    { tap: { t: 'row', p: { title: 'MCP' } } },
     { snapshot: 'mcp' },
   ];
   const seed = (partition) => ({ me: ME, runs: [], partition, routes: [['GET', '/config$', { models: {}, mcp }]] });
   const p = await run(seed('user:alice'), steps);
-  const scr = topScreen(p.snapshots.mcp);
-  assert.equal(scr.p.title, 'MCP servers');
-  const sec = find(scr, { t: 'section', p: { title: 'Static servers (config)' } });
+  const setScreen = (tree) => { const nav = find(tree, { t: 'nav', in: { t: 'sheet' } }); return nav.c[nav.c.length - 1]; }; // the settings' own stack, in their sheet
+  const scr = setScreen(p.snapshots.mcp);
+  assert.equal(scr.p.title, 'MCP');
+  const sec = find(scr, { t: 'section', p: { title: 'Static servers' } });
   assert.ok(sec, 'the static servers are listed');
   assert.deepEqual(all(sec, { t: 'row' }).map((x) => [x.p.title, x.p.detail ?? null]), [['gh', 'shared only'], ['docs', null]]);
   assert.match(sec.p.footer, /^gh: works in shared conversations only: bind it as a tile/);
   assert.ok(!JSON.stringify(p.snapshots.mcp).includes('secret-token'), 'never the header itself');
   const u = await run(seed(undefined), steps);
-  assert.equal(find(topScreen(u.snapshots.mcp), { t: 'section', p: { title: 'Static servers (config)' } }), null, 'unpartitioned: the bound ones only');
+  assert.equal(find(setScreen(u.snapshots.mcp), { t: 'section', p: { title: 'Static servers' } }), null, 'unpartitioned: the bound ones only');
   assert.equal(called(u, 'GET', /\/config$/).length, 0, 'unpartitioned: the screen reads no config');
 });
 
@@ -75,7 +76,7 @@ test('share sheet: a coding agent\'s conversation in the shared space isn\'t mad
   const p = await run(seed('user:admin'), steps, { state: { hash: 'c=21' } });
   const sec = find(p.snapshots.sheet, { t: 'section', p: { title: 'Who can see it' } });
   assert.equal(sec.p.footer, STAYS_SHARED, 'the sheet says why');
-  assert.equal(find(sec, { t: 'picker' }).p.options[0].label, 'Only you and the people below — stays shared');
+  assert.equal(find(sec, { t: 'picker' }).p.options[0].label, 'Only you and the people below (it stays shared)');
   assert.equal(find(p.snapshots.picked, { t: 'notice', p: { tone: 'danger' } }).p.text, STAYS_SHARED, 'picking it says why…');
   assert.equal(called(p, 'PATCH', /\/runs\/21$/).length, 0, '…and sends nothing');
   const u = await run(seed(undefined), steps, { state: { hash: 'c=21' } });

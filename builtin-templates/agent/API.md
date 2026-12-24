@@ -1421,8 +1421,8 @@ system addendum and who may use them, and the default for new chats. A save
 reads the classes again and sends the saved ones back with the one edited (a
 built-in nobody edited stays at its default); **Delete** on a built-in is
 **Reset**; saving a mixed class asks first, then sends `confirmMixed`. The native view
-has the same: a Class picker in the home toolbar, the class in the
-conversation's subtitle, Settings → Classes.
+has the same: a Class picker in the new chat's composer, the class as the
+first line of a conversation's ⋯, Settings → Classes.
 
 **Automations.** The schedule/watcher and trigger forms pick a class the same
 way — the classes you may use; a new schedule starts in `GET /classes`'
@@ -3514,12 +3514,12 @@ the calls); the web draws it in `sandboxes.js`, the native view in
   started`), match, file and entry counts, lines read, sizes
   (`model/tool-heads.js` `subline`, `outcome`; the fold's blocks carry them
   as `sub` and `outcome`).
-- **In the native view** the picker is a Sandbox picker in the chat and
-  home toolbars, beside the model's, with short labels (a picker cannot
+- **In the native view** the picker is a Sandbox picker in the composer's
+  own row, beside the model's, with short labels (a picker cannot
   disable an option: one you may not use is marked, and picking it says
   why; a private one into a conversation other people are in asks in a
-  sheet first). The sandbox is named in the conversation's subtitle (in words: a subtitle holds no icon), a notice in the
-  transcript says why a binding no longer resolves, and ⋯ → Sandbox pushes
+  sheet first). A notice in the transcript says why a binding no longer
+  resolves, and ⋯ → Sandbox ‹name› pushes
   the popover's screen (working directory, the attached ones, Detach,
   Manage sandboxes… — a coding agent's: its working directory read-only
   and Manage only). The Sandboxes screen puts each row's actions behind
@@ -4264,8 +4264,7 @@ loop answers they are **409** `not a coding-agent conversation`.
   schedules run the built-in agent`.
 
 **Starting one (the UI).** "Who answers" sits in the home composer (web
-`#apick`; the native view: at the top of the home page — a phone's home bar
-already holds the class, model and sandbox pickers) and in the new-chat
+`#apick`; the native view: at the top of the home page) and in the new-chat
 dialog (`#n-agent`):
 the agent itself, or a coding agent of the catalog with its monogram (CC,
 CX, GM, OC) — one that isn't available is listed with its `why`. Your pick
@@ -4579,9 +4578,9 @@ after a while (15 s, doubling to 2 min; 2 s once an event says the child
 moved; at once after a stream reset), never at every repaint — and
 its answer. **Stop** (`POST /runs/{child}/interrupt`), **Cancel** (confirmed;
 `POST /runs/{child}/cancel`) and **Message** (`POST /runs/{child}/message`;
-Enter queues or steers, ⌘/Ctrl+Enter or Send now adds `interrupt: true`)
+Enter queues or steers, ⌘/Ctrl+Enter or Send now, the app's Interrupt and send, adds `interrupt: true`)
 act on the child from its card (the app: an approval card in the open card
-— a message field, Send, Send now, Stop, Cancel task… confirmed by a second
+— a message field, Send, Interrupt and send, Stop, Cancel task… confirmed by a second
 card — and from its own chat: its composer, Stop, ⋯ → Cancel task). A person's message to a coding agent the agent
 started is told to that agent (`[direct message to #<child> (<name>) from
 <who>]`, D147 §4.3.13), which its chat shows as a folded notice once it
@@ -4594,7 +4593,7 @@ conversation's tree — at home, every one of yours that runs or needs you:
 your coding-agent conversations and those the agent started below your
 conversations — in one place (`harness-board.js`, `native/harness-board.js`;
 the rows are `app.board`'s, `model/harness-board.js`). **Coding agents** in
-the head (the app: a toolbar button while one needs you, ⋯ → Coding agents in a
+the head (the app: a bar button while one needs you, ⋯ → Coding agents in a
 conversation and in the main menu at home)
 says how many there are and how many need you, and opens it: on the web a dock at
 the right (over the chat in a narrow window), rows in the order they
@@ -5666,23 +5665,23 @@ in a filled composer). The run's rows are `model/session.js` and
 
 | What | In the app |
 |---|---|
-| the session in view | the screen's title; **Sessions** in the bar and a sheet: rows with Rename / Archive, Older folded |
-| the connection line | the `connection` node above the transcript (xbind's numbers, the model); a tap opens the scope panel, its model part the models |
-| the scope panel | a sheet: four totals, the model, All · Connected · Not connected, an org a collapsible section whose first row ticks all of it (a mixed box: some), a tile a row with its state as a word — a blocked one disabled, the org's sentence once —, **Apply** and **Cancel** in the bottom bar; the what-if and "This session can't move to …" as its other screens |
-| the conversation | `transcript` rev 3: the plan as `plan` rev 2 (numbers, a tag per step, the note), a question as `question` rev 2 (choices as rows, "Something else", "Skip, look around first"), a brief, a redirect, a "can't" and a refusal as `card`s, the empty state in the transcript's `empty` slot (three lines of each list and three starters on a phone; a starter fills the composer) |
+| the session in view | the screen's title, a control (`screen` rev 3 `title`): a tap opens the sessions, a sheet of rows with Rename / Archive, Older folded, **New session** in its bar. The rest of the bar is the app's (D412): Approvals, and the one ⋯ |
+| what the session uses (`native/ws-uses.js`, the words `ws/head-words.js`) | the composer's own `toolbar` (`composer` rev 3): the tile agents at work, the scope (`14`, or `14 of 20` where something is left out), the model by its short name (a lock where it is private), the context a `button` `gauge`; each with its words for VoiceOver (`spoken`) |
+| their sheets | **Scope**: what is left out and what reaches out as rows, All · Connected · Not connected, an org a collapsible section whose first row ticks all of it (a mixed box: some), a tile a row with its state as a word — a blocked one disabled, the org's sentence once —, **Apply** and **Cancel** in the bottom bar. **Model**: the models with their windows, the what-if, and "This session can't move to …" as its other screen. **Context**: a `meter` to the budget with the agent's own part marked, the figures, **Summarise now** |
+| the conversation | `transcript` rev 3: the plan as `plan` rev 2 (numbers, a tag per step, the note), a question as `question` rev 2 (choices as rows, "Something else", "Skip, look around first"), a brief, a redirect, a "can't" and a refusal as `card`s, the empty state in the transcript's `empty` slot (a heading and three starters on a phone; a starter fills the composer) |
 | a request, a change set | `<request id kind>` — the request's `ref`, xbind's id, and nothing else: **the app** draws what waits and what came of it from xbind's own reading, and its Review… presents the app's own sheet |
 | what waits, where the input is (D302) | `<request id kind dock more busy>` right before the composer, in an app with `request` rev 2: the first of `waits()` (xbind's id, oldest first), how many more wait there, whether the turn runs. **The app** docks it above the composer — compact, Review… (its own sheet) and Not now (a quiet line; declines nothing), quiet while the turn runs — and the composer's placeholder is "Or ask for something else…" meanwhile; its card in the transcript carries `docked` and the app draws it as a quiet line with no Review… of its own. Not while paused; an older app keeps the full card in the transcript alone |
 | a tile agent | `<session id tile>` — xbind's session id: the app draws its status and last line from xbind's session directory, and Open goes to the app's agent screen |
-| the composer | `composer` rev 2: the "About …" context chip (`context`; not connected: a warn chip whose tap opens the scope panel), quick replies (`replies`: the waiting question's choices, "Go ahead" / "Change the plan" — the agent's suggestions: a tap fills the composer, it never sends; xbin D241), the standing hint |
-| the turns a compaction summarised (D322, D324) | kept, as on the page (`createStore({summarised})`, where the app has `message`, `thinking`, `toolcard` and `card` rev 2): each row of them `muted` — the person's words, the agent's, its thinking, a call, a card decided there — and a question asked there and never answered a quiet `card` with its choices as words and "Not answered before these turns were summarised." (nothing to tap; an answered one says what was answered). What waits keeps the tail, in full. The compaction's line is a `step` with the page's sentence ("… Your agent now works from a summary of the dimmed turns above.") and, under it, a `toolcard` **Show the summary** (Hide the summary while open) holding the summary as `markdown`. An older app: the rows not kept, the line as before |
+| the composer | `composer` rev 2: the "About …" context chip (`context`; not connected: a warn chip whose tap opens the scope panel), quick replies (`replies`: the waiting question's choices, "Go ahead" / "Change the plan" — the agent's suggestions: a tap fills the composer, it never sends; xbin D241), a state's note |
+| the turns a compaction summarised (D322, D324) | kept, as on the page (`createStore({summarised})`, where the app has `message`, `thinking`, `toolcard` and `card` rev 2): each row of them `muted` — the person's words, the agent's, its thinking, a call, a card decided there — and a question asked there and never answered a quiet `card` with its choices as words and "Not answered before these turns were summarised." (nothing to tap; an answered one says what was answered). What waits keeps the tail, in full. The compaction's line is a `step` with the page's sentence and its figures and, under it, a `toolcard` **Show the summary** (Hide the summary while open) holding what the page says in the line's tip and the summary as `markdown`. An older app: the rows not kept, the line as before |
 | the live marks (D313, D324) | `live` on a `card` where the page's frame carries one (`ws/place.js` `liveOf`): `needs` on what waits for the person (a brief before its start, a request the view draws itself, a redirect or "can't" that waits), `agent` on a tile agent starting or at work before it has a session; a research subagent's `toolcard` at work wears `agent` too (the kit's sub-agent card). A request and a session the app draws wear the app's own marks, from xbind's reading |
-| the tile agents at work (D313, D324) | a bar button whatever the scroll — "1 needs you, 2 working" (what waits first; the words of `ws/words.js` `agentsSaid`), nothing when none is active — opening a sheet: a `card` a tile agent with its mark, the tile, the coding agent, the status with its running time, the last line, Open (Answer when it waits: `xbin:open-session {session, tile}`) and **Show in conversation**: the sheet closes and the transcript scrolls to the agent's card (`scrollTo` its key, `agent-<id>`), the earlier messages read up to it first when it is on an earlier page |
+| the tile agents at work (D313, D324) | first in the composer's own row, whatever the scroll — "1 needs you", else "2 working" (`ws/words.js` `agentsSaid`; VoiceOver hears both), nothing when none is active — opening a sheet: a `card` a tile agent with its mark, the tile, the coding agent, the status with its running time, the last line, Open (Answer when it waits: `xbin:open-session {session, tile}`) and **Show in conversation**: the sheet closes and the transcript scrolls to the agent's card (`scrollTo` its key, `agent-<id>`), the earlier messages read up to it first when it is on an earlier page |
 | a tile agent the agent ended (D321) | its card is the view's own — "ended by your agent at 14:02", Open — because xbind's session directory, which the app draws a `session` from, says only "finished" |
 | xbin's slash commands (D316, D324) | the composer's `slash`: `/compact`, `/clear` (`/new`), `/stop`, `/model`, `/help` — the page's own offer and handlers (`ws/commands.js`) and the kit's rules — each described "xbin: …" (a disabled one "xbin: not now: …"). Send runs an exact one and sends nothing; a disabled one keeps the text and says why; `//` or a leading space sends the line as it is; what a command came to (and `/help`, a line a command) is a notice at the conversation's end, and the conversation goes there (`native/ws-commands.js`). On an xbind before kit revision 6 there are none |
 | the "opened" signal (D317, D324) | the app keeps the view's runtime while its container is closed and shows it again when the person opens the agent (`visibilitychange`): each time it is shown again the view sends `PUT /ws/prefs {lastSession}` for the session in view — once per opening — as a pick does, so a session that rested past its mark is summarised before they type. The first opening is the boot's own pick |
 | while it starts (D319, D324) | on a sealed path `native.js` draws `native/ws-start.js` at once — the agent's own screen: its status in a `card` with the live mark (`work`), the page's words (after 20 s that it takes longer and why; no connection or xbind's refusal with **Try again**; the view failing to load with **Reload**), and a message box to type into (Send keeps the text: "Send waits until the agent has started") — and asks `pageMode({patient: true})`, never the normal view because the backend is slow. The view takes over in one paint once it has the session: the box keeps its key, so the app patches the same node (the keyboard stays up) and what was typed is the session's draft |
 | the notebook, one tool call in full | screens pushed over the conversation |
-| what stops it | a `notice` per state above the transcript; a held session's ways forward ("Move back to …", "New session on …") a row of `button`s under it; the agent's switch where xbind says it can't act (`off` of `GET /ws/empty`: no agent given, held, no sandboxes) a notice with the backend's sentence once the conversation has rows (an empty one says it in its `empty` slot, alone). A message the switch refused (`409 agent-off`) stays the composer's `value`, unsent, its reason a warn `notice` right above the composer, and the transcript's step of kind `off` a warn `step`. **Paused, there is no composer** — the app's own chrome draws Resume where it was |
+| what stops it | a `notice` per state above the transcript; a held session's ways forward ("Move back to …", "New session on …") a row of `button`s under it; the agent's switch where xbind says it can't act (`off` of `GET /ws/empty`: no agent given, held, no sandboxes) a notice with the backend's sentence once the conversation has rows (an empty one says it in its `empty` slot, alone). A message the switch refused (`409 agent-off`) stays the composer's `value`, unsent, its reason a warn `notice` right above the composer, and the transcript's step of kind `off` a warn `step`. **Paused, the composer is read-only** and keeps the draft — the app's own chrome says it and draws Resume under it |
 
 It grants nothing, like the page. What the page posts to the dock the
 native view asks of the app with `xbin.native.agent(msg)` — the same
@@ -5690,10 +5689,12 @@ messages, built by `ws/dock.js`: `xbin:agent-open-request {id}` (a brief's
 "Review and start…", once the backend filed the start),
 `xbin:agent-open-changeset {id}`, `xbin:open-session {session: "new", tile,
 draft}` (a redirect's hand-off), `xbin:agent-open-signin {harness}` (a
-brief that needs the person's sign-in to a coding agent: D230), and `xbin:agent-open {view}` — `needs`
-| `approvals` | `activity`, the app's own panels that change nothing, from
-the view's ⋯ (the web dock has them in its own; `needs` and `approvals` are
-one panel there since D412; the chrome refuses any other view: Preferences are the app's own, in its shield menu). The web
+brief that needs the person's sign-in to a coding agent: D230). The app's ⋯
+asks the view for one of its own with `xbin:agent-show {view}` — `notebook` |
+`can` — as the web dock's does (D412). An app takes `xbin:agent-open {view}`
+too — `needs` | `approvals` (one panel since D412) | `activity`, its own
+panels that change nothing, never Preferences — but this view has no control
+that asks. The web
 page alone also posts `xbin:agent-waits {ids, busy, draft}` — xbind's ids
 of the requests and plans that wait in the conversation in view, oldest
 first (`compose()`'s `waits`, the store's `waits()`), whether the turn runs,
@@ -5727,15 +5728,19 @@ fragment, `xbin/agent#c=<id>` — the first one shown when the view opens on
 it, the list read again when it began since, the sessions shown saying it
 is gone; the app may also say `xbin:agent-conversation {id}` through
 `xbin.native.on('agent', …)`), `about=<tile path>` and `screen=<name>`
-(the context chip), `scope`, `models`, `sessions`, `notebook`, `can`.
+(the context chip), `scope`, `models`, `context`, `sessions`, `notebook`, `can`.
 
 **An older app.** Every node of this vocabulary is asked for first
 (`xbin.native.supports`), and has a fallback: a waiting request is a notice
 ("Something waits for your approval. Update the app to review it."), a
 decided one and a tile agent their words; a card is markdown with its
 buttons among the composer's chips; the plan's tags ride in its lines; the
-question is the rev-1 form; the connection line is a badge in the bar; the
-empty state is text with the starters as chips.
+question is the rev-1 form; the empty state is text with the starters as
+chips. An app from before D412 (no `agent.menu` in its caps, `composer` rev 2,
+`screen` rev 2) has a menu of its own behind a shield: there the view keeps a
+⋯ with Notebook and What can it do?, Sessions and the tile agents as bar
+buttons, and what the session uses as the `connection` line above the
+transcript (a badge in the bar before that node).
 
 **The prompt** is `ws_prompt.go` plus a short map of xbin generated from
 xbin's docs (`ws_model.md`; regenerate with the xbin repository's
@@ -6085,41 +6090,43 @@ home sends the draft (`POST /ask {draft, files}`).
 | The native view | What it draws |
 |---|---|
 | `native.js` | the entry the app loads: it decides which view this instance has, as `boot.js` does for the page — `native/main.js`, or for a person's workspace agent `native/ws.js` (`model/mode.js` `pageMode()`: asked only on a sealed component's path) — and loads that one alone |
-| `native/main.js` | the template's own view: the conversation list (the root) and the stack's screens — conversations (a subagent's over its parent: back goes up), the new chat screen, the Automations screens, Projects, the tools pushed over any of them — plus the sheets; `layout()`: where the app has the collapsing `split` of rev 2 (`nav.rev2('split')`) the list is its primary column and the stack a `nav` in its detail one (iPad, Duo: side by side, the new chat screen while nothing is open; a phone: the list with the stack pushed over it), else one `nav` of the list and the stack On a compact width (`xbin.native.width`, an iPhone; D190) the bar keeps its title and at most two items — the list New chat and ⋯, a conversation New chat and ⋯ with the model, sandbox and other modules' items folded into ⋯ as submenus (`native/pick.js`, `ext.toolbar(v, {fold})`), New chat ⋯ alone — and the list's subtitle heads the list; a regular width keeps the full bar. |
+| `native/main.js` | the template's own view: the conversation list (the root) and the stack's screens — conversations (a subagent's over its parent: back goes up), the new chat screen, the Automations screens, Projects, the tools pushed over any of them — plus the sheets; `layout()`: where the app has the collapsing `split` of rev 2 (`nav.rev2('split')`) the list is its primary column and the stack a `nav` in its detail one (iPad, Duo: side by side, the new chat screen while nothing is open; a phone: the list with the stack pushed over it), else one `nav` of the list and the stack On a compact width (`xbin.native.width`, an iPhone; D190) the bar keeps its title and at most two items — the list New chat and ⋯, a conversation New chat and ⋯, New chat one button — and the list's subtitle heads the list; a regular width, whose list is beside the conversation, has Files, Runs, Share and ⋯ there. |
+| `native/head.js` | a conversation's bar (D413), as the web's `head.js`: a state only while there is one, the ⋯ with an icon at each item and Delete apart, what the next message goes to in the composer's own row (`controlsTpl`: class at home, model, effort, sandbox, a coding agent's mode and account, its context as a ring; an app before `composer` rev 3 keeps them in its bar, folded into ⋯ on a phone: `native/pick.js`), and the lines pinned over the transcript (`pinsTpl`: the task, a project task's settling, a coding agent's plan) |
 | `native/nav.js` | the navigation stack (D190): route entries in `ui.stack` — places (`{kind: 'chat', run}`, `new`, `auto`, `projects`, `project` {pid}) and tool screens over them; `open` (back to a place on the stack, else pushed), `cut`, `follow` (the model's single selection follows the top place), `wire` (a conversation the model opens anywhere is pushed; one deleted or revoked leaves), `link` (deep links `#c=`, `#auto`, `#proj`, `#join=` build the stack through `model/router.js`), `saved`/`restore` (a restarted runtime, `xbin.native.state.nav`) |
 | `native/blocks.js`, `native/win.js` | what both native views draw a conversation with: a block as its row (thinking, the answer and the one being written, a tool call, a subagent's card, a folded notice), and the window of rows a transcript shows (D130). Three or more subagents started together (`model/crowd.js`) start folded |
 | `native/flow.js` | a workflow (`model/flows.js`): the card of the call that started it — its figures as chips, its phases as a `plan`, the agents at work and those that failed as `step`s — and what it pushes: every agent by phase with Stop, one agent (its answer, its steps, its conversation), the script. For both native views |
 | `native/ws.js`, `native/ws-chat.js`, `native/ws-panels.js` | a workspace agent's view (§Workspace mode → The native view) |
-| `native/chat.js` | the conversation: `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), the top bar as the toolbar's menu |
-| `native/convs.js`, `native/home.js`, `native/share.js` | the conversation list, the stack's root: search, Needs you, the scope, pinned, by date, a row's swipe actions and menu; New chat and the main ⋯ (Automations, Projects, Coding agents, Settings, the brake) in its bar; the new chat screen (greeting, Try, the class, model and sandbox pickers, the composer); new chat with options, rename; the share sheet |
+| `native/chat.js` | the conversation: `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), Retry beside it |
+| `native/convs.js`, `native/home.js`, `native/share.js` | the conversation list, the stack's root: search, Needs you, the scope, pinned, by date, a row's swipe actions and menu; New chat and the main ⋯ (Automations, Projects, Coding agents, Settings, the brake) in its bar; the new chat screen (greeting, Try, the composer with the class, model and sandbox in its own row); new chat with options, rename; the share sheet |
 | `native/homes.js` | a person's partition (two homes): the Share a copy sheet (`POST /runs/{id}/publish`), the share sheet's Copy to my own space (`POST /copy`), Use my private resources… (the warning's sheet, `POST /hosting`; its host's Take them back), Add a copy of my files… (`POST /copyin`), and Who can see it in new chat with options — the web's `homes-ui.js` and `hosted-ui.js` in sheets |
-| `native/tools.js`, `native/settings.js` | memory, files (+ editor, share/export), skills, the run tree, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port); settings for managers |
-| `native/classes.js` | agent classes: the Class picker in the new chat screen's toolbar, the new-chat sheet's class, Settings → Classes (the list, one class's form), an automation's class row and picker |
-| `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the chat and new chat toolbars, the sandbox in the subtitle and the broken-binding notice, the Sandbox screen (⋯ → Sandbox; its Ports), the Sandboxes screen and the create form |
+| `native/settings.js` | the settings (D413): a sheet over the conversation with a stack of its own, the web's pages with their icons (`model/settings.js`), its fields drawn from `CONFIG`, each change saved as it is made; what isn't a manager's: the MCP page alone |
+| `native/tools.js` | the task, memory, files (the tree of their directories, or one list; + editor, share/export), skills, the run tree, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port) |
+| `native/classes.js` | agent classes: the Class picker in the new chat's composer, the new-chat sheet's class, Settings → Classes (the list, one class's form), an automation's class row and picker |
+| `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the composer's own row, the broken-binding notice, the Sandbox screen (⋯ → Sandbox; its Ports), the Sandboxes screen and the create form |
 | `native/terminal.js` | the Terminals screen — the shells as a tabs bar (`model/terminals.js` `termsOf`, the web dock's model), each the app's `terminal` on the tile's relay with `tab=<name>` (a tab not shown keeps its shell; New shell, Close tab; Terminals (N) in the ⋯ menus) — a sign-in terminal, and a coding agent's sign-in: the notice, Sign in in the composer and ⋯, the Sign in screen |
 | `native/auto.js`, `native/auto-channels.js`, `native/auto-triggers.js` | the Automations screens for all four kinds |
 | `native-features.js` | `IMPLEMENTS`: what the native view implements, by feature key (as `web-features.js` for the web) |
 | `native/ext.js`, `native/harness-all.js` | the native view's seams, and the feature modules that hook into them (below) |
-| `native/harness-start.js` | starting with a coding agent: "Who answers" at the top of the new chat screen, its setup notice, the new-chat sheet's section, and a coding agent's chip, plan and context at the start of the conversation's subtitle |
-| `native/harness-cards.js` | a coding agent's calls as `toolcard`s (`code`, `diff`, a Task's nested `transcript`), one call in full, and the Progress screen (`plan`; the plan's progress and the context in use start the subtitle: `native/harness-start.js`) |
-| `native/harness-ask.js` | a coding harness asking and driven: its permission as an `approval` (its options; a bypass one confirmed by a second approval), a plan above it as `markdown`, a `diff` preview, its question as a `question`; the toolbar's Mode menu (its config options but the model, and your Auto / Always approve) and the Model picker; the composer's slash commands, Send now (interrupts); ⋯ → Coding agent settings (the main menu: the list's) → your setting per harness |
-| `native/harness-child.js` | a coding agent the agent started, as the spawn's `toolcard` in the parent's chat (its park inside it, answered on the child's run; open, its steering: an `approval` with a message field — Send, Send now, Stop, Cancel task…), and Cancel task in a harness child's own ⋯ |
+| `native/harness-start.js` | starting with a coding agent: "Who answers" at the top of the new chat screen, its setup notice, the new-chat sheet's section, and which coding agent answers at the start of the conversation's subtitle |
+| `native/harness-cards.js` | a coding agent's calls as `toolcard`s (`code`, `diff`, a Task's nested `transcript`), one call in full, the step its plan is at over the transcript, its context as a ring by the composer, and the Progress screen (the `plan`, the context as a bar with its figures, the cost, the files) |
+| `native/harness-ask.js` | a coding harness asking and driven: its permission as an `approval` (its options; a bypass one confirmed by a second approval), a plan above it as `markdown`, a `diff` preview, its question as a `question`; in the composer's own row the Mode menu (its config options but the model, and your Auto / Always approve), the Model picker and the Account menu; its slash commands, Interrupt and send; ⋯ → Coding agent settings (the main menu: the list's) → your setting per harness |
+| `native/harness-child.js` | a coding agent the agent started, as the spawn's `toolcard` in the parent's chat (its park inside it, answered on the child's run; open, its steering: an `approval` with a message field — Send, Interrupt and send, Stop, Cancel task…), and Cancel task in a harness child's own ⋯ |
 | `native/harness-catalog.js` | Settings → Coding agents (the managers' catalog: `model/harness-manage.js`) |
-| `native/harness-board.js` | the Coding agents board: its screen (sections Needs you, Running, Done; a row's swipe Stop, Message, Cancel task; a parked row's approval or question), the Message screen, the toolbar button and ⋯ item, the Task screen's Delegated section |
+| `native/harness-board.js` | the Coding agents board: its screen (sections Needs you, Running, Done; a row's swipe Stop, Message, Cancel task; a parked row's approval or question), the Message screen, the bar button and ⋯ item, the Task screen's Delegated section |
 
 **Seams.** A feature can land as a module of its own instead of edits to the
 views' hot files: it registers hooks on a view's seams when imported —
 `web-ext.js` (`ext.register({block, end, head, menu, top, pin, paint, newChat, task})`;
 `ctx.app`, `ctx.paint()` once agent.js starts) for the web, imported from
-`harness-web.js`; `native/ext.js` (`block`, `end`, `toolbar`, `subtitle`,
-`menu`, `main`, `composer`, `newChat`, `screen`, `task`; the native `ctx`
+`harness-web.js`; `native/ext.js` (`block`, `end`, `toolbar`, `controls`, `gauge`, `pins`,
+`subtitle`, `menu`, `main`, `composer`, `newChat`, `screen`, `task`; the native `ctx`
 as before) for the native view, imported from `native/harness-all.js`. A hook answers a template, or
 null when the block, run or screen isn't its: `block` replaces the built-in
 card of a transcript block, `end` adds to the end of the transcript (a
 coding harness's park is then its to draw), `head` adds a control to the
 web's head (a `HeadItem`: a button there while the row has room, an item of
 the ⋯ when not), `menu` one to the ⋯ alone, `top` a mark, `pin` a part of the
-second row; `toolbar`/`menu` the native controls (`main`: the main ⋯ menu — the conversation list's), `subtitle`
+second row; in the native view `toolbar` adds to the bar, `controls` and `gauge` to the composer's own row, `pins` a line over the transcript, `menu` to the ⋯ (`{open, act, end}`: by group; `main`: the main ⋯ menu — the conversation list's), `subtitle`
 words for a conversation's subtitle, `composer` a placeholder, slash commands and buttons, `newChat`
 a field of the new-chat dialog and its part of the ask, `screen` a pushed
 native screen of its own kind, `task` a part of the unfolded pinned task
@@ -6146,8 +6153,8 @@ import it, else draws them plain; native uses `diff`), read, search, fetch,
 delete, move, think, switch_mode and other; its chip says pending, running,
 needs approval, failed or cancelled, and a failed one opens by itself. A
 Claude Task's steps and text sit inside its card (the fold's `kids`); one
-whose Task is paged out shows flat, marked ↳. The head (native: a
-subtitle, and ⋯ → Progress) carries the context in use as a gauge and the
+whose Task is paged out shows flat, marked ↳. The head (native: the composer's own row,
+a tap to the Progress screen) carries the context in use as a gauge and the
 cost, with the figures and what the conversation changed (`counts`) in its
 tip, and the plan, pinned beside the
 task (unfolding to its entries); all follow the `harness` stream event.
@@ -6175,8 +6182,8 @@ conversation. Typing `/` offers its advertised commands. While a turn runs
 the placeholder says whether a message steers it or waits for it, the
 queued chips say so too, a message steered into the turn is said for a
 moment, and ⌘/Ctrl+Enter sends it with `interrupt: true` (`app.send(text,
-clear, {interrupt: true})`; the native composer's Send now). Native: the
-toolbar's Mode menu (the options but the model too) and Model picker, ⋯ → Coding agent settings (the main menu) for your setting.
+clear, {interrupt: true})`; the native composer's Interrupt and send). Native: a
+Mode menu (the options but the model too), a Model picker and the Account menu in the composer's own row, ⋯ → Coding agent settings (the main menu) for your setting.
 
 **Customising an instance.** A persona or domain changes `HOME` in
 `model/home.js`. The web files keep their names, and the modules that moved

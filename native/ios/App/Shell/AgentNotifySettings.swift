@@ -24,20 +24,15 @@ struct AgentNotifySettingsView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Needs you", isOn: bind(\.needsYou))
+                TipToggle(name: "Needs you", tip: "A request, a plan or admin changes to approve, and your agent's questions.", isOn: bind(\.needsYou))
                     .accessibilityIdentifier("agent-notify-needs")
-                Toggle("Finished", isOn: bind(\.finished))
+                TipToggle(name: "Finished", tip: "When what you asked for is done, once.", isOn: bind(\.finished))
                     .accessibilityIdentifier("agent-notify-finished")
+                TipToggle(name: "Live Activity", tip: "One card on the Lock Screen while your agent works or something waits for you. It shows counts, never a tile's name or what a request says.",
+                          isOn: bind(\.liveActivity))
+                    .accessibilityIdentifier("agent-notify-live")
             } header: {
                 Text("Notifications")
-            } footer: {
-                Text("Needs you: a request, a plan or admin changes waiting for your approval, and your agent's questions. Finished: when what you asked for is done. One notification each, never one a turn. Off: \(workspace.title) sends none of them to this \(UIDevice.current.model).")
-            }
-            Section {
-                Toggle("Live Activity", isOn: bind(\.liveActivity))
-                    .accessibilityIdentifier("agent-notify-live")
-            } footer: {
-                Text("One card on the Lock Screen and in the Dynamic Island while your agent works or something waits for you: what it is doing in counts, never a tile's name or what a request says.")
             }
             Section {
                 Toggle("Deny from a notification", isOn: bind(\.lockDeny))
@@ -51,9 +46,7 @@ struct AgentNotifySettingsView: View {
                 .widens(armed: prefs.lockAllowOnce || widen.armed)
                 .accessibilityIdentifier("agent-notify-allow-once")
             } header: {
-                Text("On the Lock Screen")
-            } footer: {
-                Text(AgentNotifyWords.lockFooter)
+                TipLabel(name: "On the Lock Screen", tip: AgentNotifyWords.lockTip, doc: "/docs/workspace-agent.md#when-the-app-is-not-open", workspace: workspace)
             }
         }
         .navigationTitle("Workspace agent")
@@ -136,9 +129,9 @@ struct AllowOnceExplainSheet: View {
 
 /// The settings' words (the app's own: there is no lock screen on the web).
 enum AgentNotifyWords {
-    static let lockFooter = "On a locked phone, every action asks for Face ID or your passcode first; on an unlocked one, whoever holds it can use them. With “Require Face ID to open” on (Settings → App), notifications offer only Review…, and Allow once needs a passcode on this phone. The app reads the request again before it sends anything: one that changed, was decided elsewhere or can't be reached decides nothing, and a notification says why. Allow once is offered only for a single change to a tile whose whole request shows on the notification — anything wider opens the app."
+    static let lockTip = "On a locked phone every action asks for Face ID or your passcode. On an unlocked one, whoever holds it can use them."
 
-    static let explainWhat = "With this on, a notification for a single change your agent wants to make in a tile can offer Allow once — when the whole request, its call and everything it sends, fits on the notification, so you see all of it before you allow it."
+    static let explainWhat = "With this on, a notification for a single change your agent wants to make in a tile can offer Allow once, when the whole request fits on the notification: its call and everything it sends, so you see all of it before you allow it."
 
     static let explainNever = [
         "Never for “always”, or every change to a tile",

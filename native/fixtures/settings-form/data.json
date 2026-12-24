@@ -1,0 +1,9 @@
+{
+  "about": "an agent's settings page: labels and values on one line (field inline), meanings behind info buttons (tip on a section, a field, a toggle, a picker) with their docs page, a refused number, a saved mark",
+  "self": "apps/agent",
+  "interactions": [
+    {"select": "field[label=Tool timeout, s]", "type": "change", "payload": {"value": "180"}},
+    {"select": "toggle[label=Forks]", "type": "change", "payload": {"value": false}},
+    {"select": "field[label=Model calls per turn]", "type": "change", "payload": {"value": "900"}}
+  ]
+}

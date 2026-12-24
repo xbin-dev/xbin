@@ -56,6 +56,12 @@ final class AgentRuntimeBox {
         self.tile = tile.path
     }
 
+    /// The view is on screen: the menu may ask it for a view of its own.
+    var live: Bool { failed == nil && runtime?.lifecycle.phase == .live }
+
+    /// The app's menu asks the view for its notebook, or for what it can do (D412).
+    func show(_ view: AgentBridge.PageView) { runtime?.tellAgent(AgentBridge.show(view)) }
+
     /// The container went: the view's asks answer nothing and its trusted
     /// nodes are inert again; the pool keeps the runtime warm.
     func close() {
@@ -89,7 +95,7 @@ struct AgentTileView: View {
         ZStack {
             if let failed = box.failed {
                 AgentStateView(title: "The conversation can't be shown here",
-                               text: "\(failed) Approvals, what your agent did and your preferences still work from the shield.",
+                               text: "\(failed) Approvals, what your agent did and your preferences still work from the menu.",
                                more: "", retry: { reopen() })
                     .navigationTitle("Workspace agent")
             } else if let rt = box.runtime, rt.lifecycle.phase == .live {
@@ -194,13 +200,12 @@ struct AgentTileView: View {
                 return true
             case .openView(let v):
                 switch v {
-                case .approvals: scene.agentPanel = .approvals
+                case .approvals, .needs: scene.agentPanel = .approvals // (one panel: D412)
                 case .activity: scene.agentPanel = .activity
-                case .needs: scene.showAgentInbox = true
                 }
                 return true
             case .shown(let run):
-                // the conversation on screen: the shield's Diagnose context opens on it (D355)
+                // the conversation on screen: the menu's Diagnose context opens on it (D355)
                 workspace.agent.shownRun = run
                 return true
             case .trace(let open):

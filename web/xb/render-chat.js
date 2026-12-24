@@ -311,7 +311,9 @@ function composer(n, cx) {
   const slash = Array.isArray(p.slash) && /^\/\S*$/.test(v)
     ? p.slash.filter((s) => s && str(s.name).startsWith(v.slice(1))).slice(0, 6) : [];
   const atts = (Array.isArray(p.attachments) ? p.attachments : []).filter((a) => a && typeof a === 'object');
-  const chips = n.c || [];
+  // rev 3 (D413): its own controls, a row at its foot; the other children are chips above the box
+  const bars = (n.c || []).filter((c) => c.t === 'toolbar');
+  const chips = (n.c || []).filter((c) => c.t !== 'toolbar');
   // rev 2 (D233): what the next message is about, quick replies, a hint
   const about = (Array.isArray(p.context) ? p.context : []).filter((c) => c && typeof c === 'object');
   const replies = (Array.isArray(p.replies) ? p.replies : []).filter((r) => r && typeof r === 'object');
@@ -325,7 +327,7 @@ function composer(n, cx) {
       ${s.description ? html`<span class="cm-desc">${s.description}</span>` : nothing}</button>`)}</div>` : nothing}
     ${replies.length ? html`<div class="cm-replies">${replies.map((r) => html`<button class="cm-reply" ?disabled=${dis || !cx.on(n, 'reply')}
       @click=${() => cx.emit(n, 'reply', { id: str(r.id) })}>${str(r.label ?? r.id)}</button>`)}</div>` : nothing}
-    ${chips.length ? html`<div class="cm-chips">${cx.kids(n, 'chips')}</div>` : nothing}
+    ${chips.length ? html`<div class="cm-chips">${cx.kids({ c: chips }, 'chips')}</div>` : nothing}
     ${about.length ? html`<div class="cm-about">${about.map((c) => html`<span class=${cls('cm-ctx', tone(c.tone))}>
       <button class="cm-cl" ?disabled=${!cx.on(n, 'context')} @click=${() => cx.emit(n, 'context', { id: str(c.id) })}>${c.icon ? icon(c.icon) : nothing}<span>${str(c.label)}</span></button>
       ${cx.on(n, 'remove-context') ? html`<button class="cm-ax" aria-label=${`Remove ${str(c.label)}`} @click=${() => cx.emit(n, 'remove-context', { id: str(c.id) })}>${icon('xmark')}</button>` : nothing}</span>`)}</div>` : nothing}
@@ -339,6 +341,7 @@ function composer(n, cx) {
       ${p.busy ? html`<button class="cm-send stop" aria-label="Stop" @click=${() => cx.emit(n, 'stop', {})}>${icon('ui-square')}</button>`
         : html`<button class="cm-send" aria-label="Send" ?disabled=${dis || !v.trim()} @click=${send}>${icon('ui-arrow-up')}</button>`}
     </div>
+    ${bars.map((b) => html`<xb-toolbar data-k=${b.k} class="toolbar cm-bar">${cx.kids(b, 'controls')}</xb-toolbar>`)}
     ${p.hint ? html`<div class="cm-hint-line">${p.hint}</div>` : nothing}
   </xb-composer>`;
 }
@@ -549,6 +552,8 @@ export const CHAT_CSS = css`
   .cm-ctx.tone-danger { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xb-danger) 55%, transparent); }
   .cm-ctx.tone-danger .cm-cl .ic { color: var(--xb-danger); }
   .cm-ctx.tone-muted { color: var(--xb-muted); }
+  .cm-bar { display: flex; align-items: center; gap: 4px; margin: -4px -6px -4px; overflow-x: auto; scrollbar-width: none; }
+  .cm-bar > * { flex: none; }
   .cm-hint-line { font: var(--xb-font-caption); color: var(--xb-muted); padding: 0 2px; }
   .cm-slash { display: flex; flex-direction: column; background: var(--xb-surface); border-radius: var(--xb-radius); box-shadow: var(--xb-shadow); overflow: hidden; }
   .cm-cmd { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; text-align: left; }

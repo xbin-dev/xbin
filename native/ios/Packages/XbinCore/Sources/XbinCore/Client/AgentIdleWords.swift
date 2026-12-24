@@ -11,7 +11,8 @@ import Foundation
 /// differs). Same words, same choices, same order on the web and here.
 public enum AgentIdleWords {
     public static let title = "Summarise a conversation after it has rested"
-    public static let line = "Your agent then works from a summary of the older turns; they stay readable, dimmed. It happens when you next open or message the conversation."
+    /// On demand, beside its name.
+    public static let tip = "Your agent then works from a summary of the older turns; they stay readable, dimmed. It happens when you next open or message the conversation."
 
     public struct Option: Sendable, Equatable, Identifiable {
         public let value: String

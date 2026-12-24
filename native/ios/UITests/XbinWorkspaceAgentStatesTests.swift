@@ -63,9 +63,8 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             XCTAssertTrue(e.containing(step).exists, "the step “\(step)”")
         }
         XCTAssertTrue(e.containing("None is connected").exists, "the first step is not done, and says why")
-        XCTAssertTrue(e.containing("Nobody else sees it yet").exists, "what an admin is told before setup")
-        XCTAssertTrue(e.containing("Setup is done on the web").exists, "…and where it is done")
-        XCTAssertTrue(e.app.buttons.matching(identifier: "agent-setup-web").firstMatch.exists, "Open the setup on the web")
+        XCTAssertTrue(e.containing("Nobody has one yet").exists, "…and nobody was chosen")
+        XCTAssertEqual(e.app.buttons.matching(identifier: "agent-setup-web").firstMatch.label, "Open the setup on the web", "where it is done: the button says it")
         XCTAssertFalse(e.wsComposer.exists, "no conversation before setup")
         e.shot("wsagent2-01-setup")
     }
@@ -75,10 +74,10 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
     @MainActor
     func test02DemoOffAndHeldStates() throws {
         let states: [(demo: String, title: String, says: String)] = [
-            ("off", "Turned off by an admin{at}.", "An admin turned workspace agents off"),
-            ("nomodel", "Not available right now.", "needs a language model"),
+            ("off", "Turned off by an admin at 10:12.", "your conversations and notebook are kept"),
+            ("nomodel", "Not available right now.", "No language model is connected"),
             ("locked", "Locked after a restart.", "until an admin unlocks the workspace"),
-            ("older", "Waiting for a newer xbin.", "until xbin is updated again"),
+            ("older", "Waiting for a newer xbin.", "it stays off until this one is updated"),
             ("held", "Not available on this xbin.", "tiles run without sandboxes here"),
         ]
         for (i, s) in states.enumerated() {
@@ -95,11 +94,8 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             XCTAssertTrue(e.app.buttons["Check again"].exists, "\(s.demo): Check again")
             XCTAssertFalse(e.wsComposer.exists, "\(s.demo): no composer — nothing can be sent to an agent that is off")
             XCTAssertFalse(e.app.buttons.matching(identifier: "agent-resume").firstMatch.exists, "\(s.demo): not the person's to resume")
-            // the shield has nothing that would act on an agent that can't run
-            e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch.tap()
-            XCTAssertTrue(e.app.buttons["Check again"].waitForExistence(timeout: 10))
-            XCTAssertFalse(e.app.buttons["Pause my agent"].exists || e.app.buttons["Preferences"].exists, "\(s.demo): no Pause, no Preferences")
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+            // no menu: nothing in it would act on an agent that can't run
+            XCTAssertFalse(e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch.exists, "\(s.demo): no menu")
             e.shot(String(format: "wsagent2-%02d-%@", 2 + i, s.demo))
             e.app.terminate()
         }
@@ -150,7 +146,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertEqual(heading.label, "Your agent proposes 5 admin changes")
         XCTAssertTrue(e.containing("xbin: admin changes, asking").exists, "the bar says whose sheet it is")
         XCTAssertTrue(e.containing("The agent's title, not checked by xbin: Wire up the export").exists, "the agent's title, quoted as unchecked")
-        XCTAssertTrue(e.containing("Nothing has been applied").exists)
+        XCTAssertTrue(e.containing("Nothing is applied yet").exists)
 
         // each tick says its change: its number, whether it is ticked, xbind's line, its warnings, before and after
         let tick: (Int) -> XCUIElement = { e.app.buttons.matching(identifier: "changeset-tick-\($0)").firstMatch }
@@ -184,7 +180,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let step = e.element("changeset-stepup")
         e.expect(step, 30, "xbind's recent-sign-in step")
         XCTAssertEqual(step.label, "Confirm it's you")
-        XCTAssertTrue(e.containing("needs your password, or a sign-in from the last ten minutes").exists)
+        XCTAssertTrue(e.containing("Admin changes need your password, or a new sign-in").exists)
         XCTAssertTrue(e.containing("Your ticks are kept").exists)
         let field = e.app.secureTextFields.firstMatch
         e.expect(field, 10, "the password field")
@@ -255,7 +251,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             // identifier: "Mode, <the tag>, <the line>…"; a start's picker row keeps the tag an element of its own)
             XCTAssertTrue(chip.label.hasPrefix("Mode, acts without asking, "), "\(id): the mode's tag first: \(chip.label)")
             XCTAssertFalse(e.containing("asks before acting").exists, "\(id): never that it asks")
-            XCTAssertTrue(e.containing("It edits files and runs commands in this tile's sandbox without asking you.").exists)
+            XCTAssertTrue(e.containing("Edits files and runs commands in this tile's sandbox").exists)
             XCTAssertEqual(allow.label, "Start", id)
             XCTAssertEqual(deny.label, "Deny")
             // the trusted bar's Not now is a whole target too (it was 28 pt high)
@@ -346,7 +342,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
         XCTAssertTrue(e.until(10) { !allow.exists })
 
-        // Preferences (from the shield alone): "Start without asking" and the admin opt-in
+        // Preferences (from the app's own menu alone): "Start without asking" and the admin opt-in
         e.wsOpen()
         e.wsChromeMenu("Preferences")
         let ask = e.app.buttons.matching(identifier: "prefs-start-ask").firstMatch
@@ -414,7 +410,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let once = e.app.buttons.matching(identifier: "approval-choice-once").firstMatch
         let call = e.app.buttons.matching(identifier: "approval-choice-call").firstMatch
         let tile = e.app.buttons.matching(identifier: "approval-choice-tile").firstMatch
-        XCTAssertEqual(once.label, "Once. This request only. The agent has 15 minutes to use it.")
+        XCTAssertEqual(once.label, "Once. This request, within 15 minutes")
         XCTAssertTrue(once.wsSelected, "Once is the choice the sheet opens with, and says so")
         XCTAssertTrue(call.label.hasPrefix("Always, this exact action. POST to apps/invoices/links/rebuild on Invoices"), call.label)
         XCTAssertTrue(tile.label.hasPrefix("Always, every change to Invoices, wider. "), "the third says it is wider: \(tile.label)")
@@ -455,43 +451,31 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         later.tap()
         XCTAssertTrue(e.until(10) { !heading.exists })
 
-        // the shield and its items
+        // the one menu and its items
         e.wsOpen()
         let menu = e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
-        XCTAssertEqual(menu.label, "xbin's controls for your agent")
+        XCTAssertEqual(menu.label, "Menu")
+        XCTAssertEqual(e.app.buttons.matching(identifier: "agent-approvals").firstMatch.label, "Approvals, 5 pending")
         XCTAssertEqual(e.wsClose.label, "Close the workspace agent")
         menu.tap()
-        for item in ["Needs you (5)", "Approvals", "What my agent did", "Preferences", "Pause my agent"] {
-            XCTAssertTrue(e.app.buttons[item].waitForExistence(timeout: 10), "the shield's “\(item)”")
+        for item in ["Approvals (5)", "What my agent did", "Preferences"] {
+            XCTAssertTrue(e.app.buttons[item].waitForExistence(timeout: 10), "the menu's “\(item)”")
         }
-        e.shot("wsagent2-18-shield-menu")
-        e.app.buttons["Approvals"].tap()
-        e.expect(e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch, 20, "the standing approvals")
+        XCTAssertFalse(e.app.buttons["Pause my agent"].exists, "nothing pauses here")
+        e.shot("wsagent2-18-menu")
+        e.app.buttons["Approvals (5)"].tap()
+        e.expect(e.containing("Pending 5"), 20, "Approvals: Pending first")
+        let standing = e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch
+        for _ in 0..<12 where !(standing.exists && standing.isHittable) { e.app.swipeUp() } // (a list draws its rows as they come near)
+        e.expect(standing, 20, "…over what is always allowed")
+        e.shot("wsagent2-18-approvals")
         XCTAssertEqual(e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch.label, "Take back")
         XCTAssertTrue(e.containing("Always, for this action: POST apps/invoices/links/rebuild").exists)
         e.app.buttons["Done"].tap()
         e.wsChromeMenu("What my agent did")
         e.expect(e.containing("You allowed a request"), 20, "the log in sentences")
-        // (the list's closing note: a lazy list has it once it is scrolled to)
-        let note = e.containing("can't read or change this list")
-        // drag inside the list (on an iPad it is a form sheet in the middle of the screen,
-        // whose bottom is above the screen's lower quarter)
-        let listRow = e.containing("You allowed a request").frame
-        let middle = CGPoint(x: listRow.midX, y: listRow.midY)
-        let list = e.app.collectionViews.allElementsBoundByIndex.last { $0.frame.contains(middle) } ?? e.app
-        var swipes = 0
-        while !note.exists, swipes < 12 {
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
-            swipes += 1
-        }
-        XCTAssertTrue(note.exists, "…and whose it is")
         e.shot("wsagent2-19-activity")
-        // On an iPhone Duo the sheet's bar minimizes as the list scrolls down (iOS 27's bar minimization, the system's
-        // own on the Duo's outer screen) and comes back when it scrolls the other way: a short drag back first.
         let done = e.app.buttons["Done"]
-        if !(done.exists && done.isHittable) {
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-        }
         XCTAssertTrue(e.until(10) { done.exists && done.isHittable }, "the sheet's Done")
         done.tap()
     }
@@ -636,7 +620,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertTrue(e2.wsHittable(e2.wsHomeRow), "the row can be tapped")
         e2.wsHomeRow.tap()
         e2.expect(e2.element("agent-setup"), 30, "the three steps")
-        XCTAssertTrue(e2.containing("Connected.").exists, "a model is connected: the first step is done")
+        XCTAssertTrue(e2.containing("Connected").exists, "a model is connected: the first step is done")
         XCTAssertTrue(e2.containing("Nobody has one yet").exists, "the third is not")
         e2.shot("wsagent2-28-live-setup-who")
         e2.app.terminate()
@@ -668,9 +652,8 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         try await server.wsSwitch(on: false)
         let title = e.element("agent-state")
         e.expect(title, 30, "the pane follows the switch")
-        XCTAssertEqual(title.label, "Turned off by an admin{at}.")
-        XCTAssertTrue(e.containing("An admin turned workspace agents off at").exists, "whose switch, and when")
-        XCTAssertTrue(e.containing("kept for when it is turned on again").exists, "nothing is lost")
+        XCTAssertTrue(title.label.hasPrefix("Turned off by an admin at "), title.label)
+        XCTAssertTrue(e.containing("your conversations and notebook are kept").exists, "nothing is lost")
         XCTAssertFalse(e.wsComposer.exists, "no composer: nothing can be sent")
         e.shot("wsagent2-29-live-turned-off")
         try await server.wsSwitch(on: true)
@@ -827,7 +810,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             e.wsOpen()
             e.expect(e.wsComposer, 90, "the conversation")
             if ask == "approvals" {
-                e.expect(e.containing("asked every time"), 30, "an ask for Approvals opens them")
+                e.expect(e.element("approvals-none-standing"), 30, "an ask for Approvals opens them")
                 XCTAssertTrue(e.app.navigationBars["Approvals"].exists)
                 e.app.buttons["Done"].tap()
             } else {
@@ -835,7 +818,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
                                "an ask for Preferences opens nothing")
                 // …they open from the app's own menu alone
                 e.wsChromeMenu("Preferences")
-                e.expect(e.app.buttons.matching(identifier: "prefs-start-allow").firstMatch, 20, "Preferences, from the shield")
+                e.expect(e.app.buttons.matching(identifier: "prefs-start-allow").firstMatch, 20, "Preferences, from the menu")
                 e.app.buttons["Done"].tap()
             }
             e.app.terminate()
@@ -861,7 +844,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         XCTAssertTrue(label.label.contains("Suggested by your agent’s page, not your words"), label.label)
         XCTAssertTrue(label.label.contains("Rename the note’s heading to “Shopping”.\nKeep the rest as it is."), "the text, line ends made plain: \(label.label)")
         XCTAssertFalse(label.label.contains("\u{202E}"), "…and nothing invisible left in it")
-        XCTAssertTrue(label.label.contains("nothing is sent until you press Send"), label.label)
+        XCTAssertTrue(label.label.contains("Nothing is sent until you press Send"), label.label)
         e.shot("wsagent2-35-live-draft-launcher")
         // the view asked to SHOW a launcher: nothing was started in the tile by that
         let started = try await e.server.sessions(cwd: "apps/note").filter { $0.kind == "agent" }
@@ -910,7 +893,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         review.tap()
         let stopped = e.element("approval-stopped")
         e.expect(stopped, 30, "why, where Allow would be")
-        XCTAssertTrue(stopped.label.contains("Your agent is paused. Resume it first"), stopped.label)
+        XCTAssertTrue(stopped.label.contains("Your agent is paused: resume it first."), stopped.label)
         XCTAssertTrue(stopped.label.contains("You can still deny it."), stopped.label)
         XCTAssertFalse(e.app.buttons.matching(identifier: "approval-allow").firstMatch.exists, "no Allow while paused")
         e.shot("wsagent2-37-live-paused-approval")

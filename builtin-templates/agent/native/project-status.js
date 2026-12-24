@@ -64,7 +64,7 @@ export function statusTpl(pv, s, it) {
       @toggle=${(e) => o.setFolded(!!e.collapsed)}>${kids}</section>`;
   if (!d) {
     return sec(it.err ? html`<notice tone="danger" text=${`Couldn't read the project's status: ${it.err}`}/>
-      <row title="Read it again" icon="refresh" @tap=${() => o.load(pv.id)}/>` : html`<progress label="loading…"/>`);
+      <row title="Read it again" icon="refresh" @tap=${() => o.load(pv.id)}/>` : html`<progress label="Loading…"/>`);
   }
   const [c, w, sa, t, scm, sb] = stripWords(d);
   const rows = html`
@@ -157,7 +157,7 @@ export function goalTpl(s, it) {
     return html`<row title=${`Wakes for ${wakeList(g.wakes)}`} subtitle=${g.text ? `Goal: ${g.text}` : nothing} icon="clock" @tap=${about(s, 'idle')}/>`;
   }
   if (g.kind !== 'goal') return nothing;
-  return html`<row title=${`Goal: ${g.text}`} subtitle=${join(g.now && `now: ${g.now}`, g.by === 'you' && 'your latest message to it — it has set no goal yet') || nothing}
+  return html`<row title=${`Goal: ${g.text}`} subtitle=${join(g.now && `now: ${g.now}`, g.by === 'you' && 'your latest message to it') || nothing}
     icon="pin" @tap=${about(s, 'goal')}/>`;
 }
 

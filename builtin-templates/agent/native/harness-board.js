@@ -11,11 +11,12 @@
 //            question (native/harness-ask.js's, answered on the child) — its
 //            sign-in says to open it
 //            'hmsg' {id, name}: Message — a multiline field, Send (queues or
-//            steers) and Send now (interrupts its turn first); the agent that
+//            steers) and, while it works, Interrupt and send; the agent that
 //            started it is told
-//   toolbar  a button while any needs you (not in a coding agent's own chat)
-//   menu     Coding agents (N) in a conversation's ⋯
-//   main     the list's ⋯ menu: Coding agents (N) — the list's bar holds New
+//   toolbar  Coding agents N: a button while any needs you, and on a wide
+//            screen (not in a coding agent's own chat)
+//   menu     the same in a conversation's ⋯, where it is no button
+//   main     the list's ⋯ menu: Coding agents N — the list's bar holds New
 //            chat and ⋯ only (a phone's width)
 //   task     the Task screen's Delegated section: each coding agent below the
 //            run, its state and task, a tap to its chat
@@ -24,6 +25,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ui, ctx, push, top } from './ui.js';
+import { wide } from './nav.js';
 import { openChild } from './chat.js';
 import { parkTpl } from './harness-child.js';
 import { sectioned, emptyWords, delegatedWords } from '../model/harness-board.js';
@@ -34,38 +36,28 @@ import { HARNESSES, isHarness } from '../model/harness.js';
 const TONE = { ok: 'ok', bad: 'danger', warn: 'warn', run: 'accent' };
 const rootOf = (v) => (v ? v.run.rootId || v.run.id : null);
 const title = (id) => (ctx.app.convs.find(id) || {}).title || '#' + id;
-const needLabel = (c) => `${c.needs} coding agent${c.needs === 1 ? ' needs' : 's need'} you`;
 
 ext.register({
+  // in the bar while one waits for you, and on a wide screen, which has the room; else in the ⋯
   toolbar(v) {
-    // not on the new chat screen (its bar holds the pickers and ⋯; Needs you
-    // heads the list and the board is in its ⋯) nor in a coding agent's own chat (its
-    // bar already holds Mode and Model; a phone's bar drops the ⋯ past that)
-    if (!v || isHarness(v.run)) return null;
-    const root = rootOf(v);
-    const c = ctx.app.board.chip(root);
-    const dock = ext.dock(v) || []; // other sections of this screen (CI's): the button carries their badge
-    // in a conversation only while one waits for you: a phone's bar has little room
-    if ((!c || !c.needs) && !dock.length) return null;
-    return html`<button icon=${c && c.needs ? 'bell' : 'terminal'} @tap=${() => push({ kind: 'hboard', root })}>${[c && c.needs ? needLabel(c) : 'Coding agents', ...dock.map((d) => d.badge)].filter(Boolean).join(', ')}</button>`;
+    const b = v && boardButton(v);
+    return b && b.inBar ? b.tpl : null;
   },
   main(before) {
     const c = ctx.app.board.chip(null);
     if (!c) return null;
-    return html`<button icon="terminal" @tap=${() => { before(); push({ kind: 'hboard', root: null }); }}>${`Coding agents (${c.needs ? c.needs + ' waiting' : c.n})`}</button>`;
+    return html`<button icon="terminal" @tap=${() => { before(); push({ kind: 'hboard', root: null }); }}>${words(c)}</button>`;
   },
   menu(v) {
-    const root = rootOf(v);
-    const c = ctx.app.board.chip(root);
-    if (!c) return null;
-    return html`<button icon="terminal" @tap=${() => push({ kind: 'hboard', root })}>${`Coding agents (${c.needs ? c.needs + ' waiting' : c.n})`}</button>`;
+    const b = boardButton(v);
+    return b && !b.inBar ? { open: b.tpl } : null;
   },
   screen: (s) => (s.kind === 'hboard' ? boardScreen(s) : s.kind === 'hmsg' ? messageScreen(s) : null),
   task(s) {
     const app = ctx.app;
     const rows = app.board.delegated(app.session.merged(s.run) || app.session.current());
     if (!rows.length) return null;
-    return html`<section title="Delegated" footer="The coding agents it started, each with its task — tap one for its chat">
+    return html`<section title="Delegated">
       ${repeat(rows, (r) => r.id, (r) => {
         const d = delegatedWords(r);
         return html`<row title=${`#${d.id} ${d.title}`} subtitle=${d.task !== d.title && d.task ? `${d.state.word}: ${d.task}` : d.state.word}
@@ -74,6 +66,21 @@ ext.register({
     </section>`;
   },
 });
+
+// words: the button's: how many, and how many wait for you
+const words = (c, badges = []) => [`Coding agents${c ? ` ${c.n}` : ''}`, c && c.needs ? `${c.needs} waiting for you` : '', ...badges].filter(Boolean).join(', ');
+
+// boardButton: the way to a conversation's board: its coding agents, and what else its screen holds (the seams' dock:
+// CI). Not in a coding agent's own chat, while none waits
+function boardButton(v) {
+  const root = rootOf(v);
+  const c = ctx.app.board.chip(root);
+  const dock = isHarness(v.run) ? [] : ext.dock(v) || [];
+  if (!c && !dock.length) return null;
+  const needs = !!(c && c.needs) && !isHarness(v.run);
+  return { inBar: needs || (wide() && !isHarness(v.run)),
+    tpl: html`<button icon=${needs ? 'bell' : 'terminal'} @tap=${() => push({ kind: 'hboard', root })}>${words(c, dock.map((d) => d.badge))}</button>` };
+}
 
 // openRow: its chat, pushed over the board (back returns to it — native/nav.js)
 function openRow(r) {
@@ -93,13 +100,13 @@ function boardScreen(s) {
   const rows = app.board.rows(s.root);
   for (const r of rows) if (r.card.park && !r.card.park.harness) loadTail(app.session, r.id); // its park in full, to answer here
   const secs = sectioned(rows);
-  return html`<screen title="Coding agents" subtitle=${home ? 'yours — running or waiting for you' : 'in ' + title(s.root)} style="list"
+  return html`<screen title="Coding agents" subtitle=${home ? nothing : 'in ' + title(s.root)} style="list"
       refreshable @refresh=${() => { app.board.reset(); ctx.paint(); }}>
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : s.note ? html`<section><notice tone="ok" text=${s.note}/></section>` : nothing}
-    ${secs.length ? repeat(secs, (x) => x.key, (x) => html`<section title=${`${x.title} (${x.rows.length})`}>
+    ${secs.length ? repeat(secs, (x) => x.key, (x) => html`<section title=${x.title} badge=${String(x.rows.length)}>
         ${repeat(x.rows, (r) => r.id, (r) => rowTpl(s, r, home))}
       </section>`)
-    : html`<section><empty title=${app.board.loading(s.root) ? 'loading…' : emptyWords(home, false)}/></section>`}
+    : html`<section><empty title=${app.board.loading(s.root) ? 'Loading…' : emptyWords(home, false)}/></section>`}
     ${home ? nothing : (ext.dock(app.session.merged(s.root) || app.session.current()) || []).map((d) => d.tpl())}
   </screen>`;
 }
@@ -119,13 +126,13 @@ function rowTpl(s, r, home) {
       ${c.can.stop ? html`<button icon="stop" @tap=${act(s, () => app.harness.stop(c.id), `Stopped ${c.name}'s turn (#${c.id}).`)}>Stop</button>` : nothing}
       ${c.can.message ? html`<button icon="chat" @tap=${() => push({ kind: 'hmsg', id: c.id, name: c.name, parent: c.parent, key: c.state.key, text: '' })}>Message</button>` : nothing}
       ${c.can.cancel ? html`<button icon="xmark" role="destructive" confirm=${{ title: cancelWords(c), label: 'Cancel task', destructive: true }}
-        @tap=${act(s, () => app.harness.cancel(c.id), `Canceled #${c.id}${c.parent ? ' — the agent is told' : ''}.`)}>Cancel task</button>` : nothing}
+        @tap=${act(s, () => app.harness.cancel(c.id), `Canceled #${c.id}.`)}>Cancel task</button>` : nothing}
     </actions>` : nothing}
     ${park}
   </row>`;
 }
 
-// Message: straight to the coding agent (POST /runs/{id}/message; Send now interrupts first)
+// Message: straight to the coding agent (POST /runs/{id}/message; interrupt: its turn is stopped first)
 function messageScreen(s) {
   const app = ctx.app;
   const words = messageWords({ name: s.name, parent: s.parent, state: { key: s.key } });
@@ -144,15 +151,14 @@ function messageScreen(s) {
     } catch (e) { s.busy = false; s.err = (e && e.message) || String(e); }
     ctx.paint();
   };
-  const when = s.key === 'working' ? 'it steers or waits for the running turn' : 'it is its next prompt';
-  return html`<screen title=${`Message ${s.name}`} subtitle=${s.parent ? `#${s.id} — the agent that started it is told` : `#${s.id}`} style="form">
+  return html`<screen title=${`Message ${s.name}`} subtitle=${`#${s.id}`} style="form">
     <toolbar>
       <button icon="send" role="primary" ?busy=${!!s.busy} @tap=${send(false)}>Send</button>
-      <button icon="bolt" ?disabled=${!!s.busy} @tap=${send(true)}>Send now</button>
     </toolbar>
     ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
-    <section footer=${`Send: ${when}. Send now interrupts its turn first.`}>
+    <section>
       <field kind="multiline" placeholder=${words.placeholder} value=${s.text || ''} @input=${(e) => { s.text = e.value; }}/>
     </section>
+    ${s.key === 'working' ? html`<section><button icon="bolt" ?disabled=${!!s.busy} @tap=${send(true)}>Interrupt and send</button></section>` : nothing}
   </screen>`;
 }

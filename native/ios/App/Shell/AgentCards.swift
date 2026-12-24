@@ -425,7 +425,7 @@ private struct PlanRowA11y: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .accessibilityLabel(Text(verbatim: ([("\(row.n). \(line?.text ?? row.text) — \(line?.word ?? row.statusWord)")] + row.subs.map(\.text)).joined(separator: ". ")))
+            .accessibilityLabel(Text(verbatim: ([("\(row.n). \(line?.text ?? row.text): \(line?.word ?? row.statusWord)")] + row.subs.map(\.text)).joined(separator: ". ")))
             .accessibilityIdentifier("agent-plan-line:\(card):\(row.n)")
     }
 }

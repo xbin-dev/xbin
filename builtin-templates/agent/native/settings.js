@@ -1,138 +1,202 @@
-// native/settings.js — the managers' settings, as pushed screens: the config
-// (a model per tier, the base system prompt, limits, behaviour), the feature
-// switches, the classes (classes.js), the coding agents (harness-catalog.js,
-// a seam's screen), the skill library (tools.js) and the MCP servers bound.
-// The web's agent.js draws the same as the ⚙ panel's tabs, over the same
-// calls (model/actions.js).
+// native/settings.js — the agent's settings in the app (D413, D414): a sheet
+// over the page, as the web's dialog: the list of pages with their icons, a
+// page pushed over it. All of it is the whole agent's; what is one
+// conversation's (its files, its memory, its model) is on the conversation.
+//
+// The pages and every field of the config are model/settings.js's (PAGES,
+// CONFIG), so a setting has the web's name, place and limits here. A change
+// is saved as it is made (model/config-store.js: PATCH /config, a field at a
+// time, so another window's change stays): a pick or a switch at once, a
+// number or a text when it is left. "saved" stands by its group for a
+// moment, why it was refused under the field. The other pages are classes.js,
+// harness-catalog.js, tools.js (the skill library) and mcp-direct.js.
+//
+// The screens are entries of ui.stack as any other ({kind: 'settings'} and
+// what was pushed over it); native/main.js draws them in the sheet
+// (settingsAt). Someone who isn't a manager has one page: MCP.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
-import { ui, ctx, push } from './ui.js';
+import { PAGES, CONFIG, FIELDS, featureGroups, effortLabel, docOf, pagesFor, placeholderOf } from '../model/settings.js';
+import { ConfigStore } from '../model/config-store.js';
+import { configOptions as effortOptions } from '../model/effort.js';
+import { shortModel } from '../model/model-name.js';
+import { ui, ctx, push, guard, fail } from './ui.js';
 import { classScreens } from './classes.js';
 import { partitionState, staticMcp, mcpNote } from '../model/partition.js';
 import { directSectionTpl, loadDirect } from './mcp-direct.js'; // servers connected by URL
 
-function load(s, fn) {
-  if (s.loaded) return;
-  s.loaded = true;
-  s.err = '';
-  Promise.resolve().then(() => fn(s)).catch((e) => { s.err = e.message; }).finally(() => ctx.paint());
-}
-const errTpl = (s) => (s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing);
+const errTpl = (e) => (e ? html`<section><notice tone="danger" text=${e}/></section>` : nothing);
+const loadingTpl = (title) => html`<screen title=${title} style="form"><section><progress label="Loading…"/></section></screen>`;
 
-function settingsTpl() {
+// the pages' kinds on the stack ('harnesses' is harness-catalog.js's, through the screen seam)
+const KIND = { models: 'set-models', instructions: 'set-instructions', limits: 'set-limits', features: 'set-features',
+  classes: 'classes', harnesses: 'harnesses', skills: 'skills', mcp: 'mcp' };
+
+/** openSettings(): the settings, over whatever is showing; without the right to more, one's own MCP servers. */
+export function openSettings() {
+  const mine = pagesFor(ctx.app.me);
+  push({ kind: mine.length > 1 ? 'settings' : 'mcp', sheet: true });
+}
+// what is typed in a field and not left yet (its key → the text): what the field shows meanwhile — a paint for something
+// else (the conversation behind goes on) must not put the stored value back —, and saved when the sheet goes with it
+const typing = new Map();
+const type = (f) => (e) => { typing.set(f.key, e.value); };
+const leave = (f) => (e) => { typing.delete(f.key); store.set(f, e.value); };
+/** settle(): what was being typed, saved as when its field is left. */
+export function settle() {
+  for (const [key, v] of [...typing]) { typing.delete(key); store.set(FIELDS[key], v); }
+}
+
+/** openMcp(): the settings on their MCP page. */
+export function openMcp() {
+  openSettings();
+  if (pagesFor(ctx.app.me).length > 1) push({ kind: 'mcp' });
+}
+
+/** settingsAt(): where the settings start on the stack (-1: closed): it and what is over it are the sheet's. */
+export const settingsAt = () => ui.stack.findIndex((s) => s.kind === 'settings' || s.sheet);
+/** closeBar(s): the sheet's Close, on its first screen; what is being typed is saved as when a field is left. */
+export const closeBar = (s) => (s && (s.kind === 'settings' || s.sheet) ? html`<toolbar place="leading"><button icon="xmark" @tap=${closeSettings}>Close</button></toolbar>` : nothing);
+export function closeSettings() {
+  settle();
+  const i = settingsAt();
+  if (i >= 0) ui.stack.splice(i);
+  ctx.paint();
+}
+
+// --- the list -------------------------------------------------------------------------------
+
+function settingsTpl(s) {
   const app = ctx.app;
-  const mcp = globalThis.xbin?.iface?.('mcp');
-  const n = (mcp && (mcp.endpoints || []).length) || 0;
-  return html`<screen title="Settings" style="list">
-    <section>
-      <row title="Config" subtitle="models, system prompt, limits, behaviour" icon="gear" nav @tap=${() => push({ kind: 'config' })}/>
-      <row title="Features" icon="bolt" nav @tap=${() => push({ kind: 'features' })}/>
-      <row title="Classes" subtitle="which tools a conversation gets" icon="shield" detail=${app.classes ? String(app.classes.classes.length) : nothing}
-        nav @tap=${() => push({ kind: 'classes' })}/>
-      <row title="Coding agents" subtitle="which ones, where, and who may start them" icon="terminal" nav @tap=${() => push({ kind: 'harnesses' })}/>
-      <row title="Skills" icon="star" nav @tap=${() => push({ kind: 'skills' })}/>
-      <row title="MCP servers" icon="server" detail=${String(n)} nav @tap=${() => push({ kind: 'mcp' })}/>
-    </section>
-    ${app.me.manager ? html`<section title="The brake" footer="Halting stops every run of this agent at once; nothing starts until it resumes.">
-      ${app.halted
-        ? html`<button role="primary" @tap=${() => app.setHalt(false).catch((e) => { ui.err = e.message; }).finally(ctx.paint)}>Resume the agent</button>`
-        : html`<button role="destructive" confirm=${{ title: 'Stop every running agent now?', label: 'Halt', destructive: true }}
-            @tap=${() => app.setHalt(true).catch((e) => { ui.err = e.message; }).finally(ctx.paint)}>Halt every run</button>`}
-    </section>` : nothing}
+  const h = app.rules.halt(app.me, app.halted, app.convs.all());
+  return html`<screen title="Settings" style="list" large=${false}>
+    ${closeBar(s)}
+    <section>${repeat(pagesFor(app.me), (p) => p.id, (p) => html`<row title=${p.title} icon=${p.native || p.icon} nav
+      tone=${store && store.errors((CONFIG[p.id] || []).flatMap((g) => g.fields)) ? 'danger' : nothing} @tap=${() => push({ kind: KIND[p.id] })}/>`)}</section>
+    ${h.shown ? html`<section>${brakeTpl(app)}</section>` : nothing}
   </screen>`;
 }
 
-const TIERS = [['general', 'General'], ['code', 'Code'], ['memory', 'Memory'], ['vlm', 'Vision (VLM)']];
+/** brakeTpl(app): the brake as a button: every agent stopped now (confirmed), or let go on. */
+export const brakeTpl = (app) => (app.halted ? html`<button icon="play" @tap=${guard(() => app.setHalt(false))}>Resume</button>`
+  : html`<button icon="power" role="destructive" confirm=${{ title: 'Stop every running agent now?', message: 'Nothing starts until you resume.', label: 'Stop all', destructive: true }}
+      @tap=${guard(() => app.setHalt(true))}>Stop all</button>`);
 
-// config: GET /config + GET /models; Save sends the WHOLE merged config back
-// (features, mcp and the rest ride along untouched), as the web does.
-function configTpl(s) {
-  load(s, async () => {
-    const [c, m] = await Promise.all([actions.getConfig(), actions.models().catch(() => [])]);
-    s.cfg = c;
-    s.models = m;
-    s.f = { models: { ...(c.models || {}) }, system: c.system || '', tokenBudget: String(Number(c.tokenBudget) || 0),
-      maxIters: String(Number(c.maxIters) || 0), toolTimeout: String(Number(c.toolTimeout) || 0), subagents: !!c.subagents, approve: !!c.approve,
-      limits: Object.fromEntries(actions.WF_LIMITS.map(([k]) => [k, Number(c[k]) ? String(c[k]) : ''])) };
-  });
-  const f = s.f;
-  if (!f) return html`<screen title="Config" style="form">${errTpl(s)}<section><progress label="loading…"/></section></screen>`;
-  const opts = [{ value: '', label: '— the provider\'s default —' }, ...s.models.map((id) => ({ value: id, label: id }))];
-  const save = async () => {
-    s.err = ''; s.msg = '';
-    const next = { ...s.cfg, models: { ...f.models }, system: f.system, tokenBudget: Number(f.tokenBudget) || 0,
-      maxIters: Number(f.maxIters) || 0, toolTimeout: Number(f.toolTimeout) || 0, subagents: f.subagents, approve: f.approve,
-      ...Object.fromEntries(actions.WF_LIMITS.map(([k]) => [k, Number(f.limits[k]) || 0])) };
-    try { await actions.saveConfig(next); s.cfg = next; s.msg = 'saved'; } catch (e) { s.err = e.message; }
-    ctx.paint();
-  };
-  return html`<screen title="Config" subtitle=${s.msg || nothing} style="form">
-    <toolbar><button role="primary" @tap=${save}>Save</button></toolbar>
-    ${errTpl(s)}
-    <section title="Model tiers" footer=${s.models.length ? 'Empty = the provider\'s preferred model for that job (llm-gw\'s per-use default).' : 'No models listed — bind the agent\'s llm interface to a provider that has a backend.'}>
-      ${repeat(TIERS, ([k]) => k, ([k, label]) => html`<picker label=${label} style="menu" value=${f.models[k] || ''}
-        options=${opts.some((o) => o.value === (f.models[k] || '')) ? opts : [...opts, { value: f.models[k], label: f.models[k] }]}
-        @change=${(e) => { f.models[k] = e.value; ctx.paint(); }}/>`)}
-    </section>
-    <section title="Base system prompt"><field kind="multiline" value=${f.system} @input=${(e) => { f.system = e.value; }}/></section>
-    <section title="Limits">
-      <field label="Token budget (0 = from the model)" kind="number" value=${f.tokenBudget} @input=${(e) => { f.tokenBudget = e.value; }}/>
-      <field label="Max iterations per drive" kind="number" value=${f.maxIters} @input=${(e) => { f.maxIters = e.value; }}/>
-      <field label="Tool timeout (s)" kind="number" value=${f.toolTimeout} @input=${(e) => { f.toolTimeout = e.value; }}/>
-    </section>
-    <section title="Subagents, workflows & fairness" footer="Empty = the default. Model-call limits apply to the whole agent at once, and a subagent never takes the last free slot; in a partitioned agent each person's calls are capped at the per-person limit.">
-      ${repeat(actions.WF_LIMITS, ([k]) => k, ([k, label, def]) => html`<field label=${`${label} (default ${def})`} kind="number" value=${f.limits[k]}
-        @input=${(e) => { f.limits[k] = e.value; }}/>`)}
-    </section>
-    <section title="Behaviour">
-      <toggle label="Subagents (forks and workflows need them)" value=${f.subagents} @change=${(e) => { f.subagents = e.value; ctx.paint(); }}/>
-      <toggle label="Require approval before side-effecting tools" value=${f.approve} @change=${(e) => { f.approve = e.value; ctx.paint(); }}/>
-    </section>
-  </screen>`;
-}
+// --- the pages that are the config's -----------------------------------------------------------
 
-// features: each switch merges {features: {k: on}} into the current config.
-function featuresTpl(s) {
-  load(s, async () => { const f = await actions.features(); s.keys = f.keys || []; s.on = f.features || {}; });
-  const flip = (k) => async (e) => {
+let store = null;
+// ensure: the config read when a page of it opens, and what else it shows
+function ensure(s, more = () => null) {
+  if (!store) {
+    store = new ConfigStore(() => ctx.paint());
+    store.refused = (f, text) => { if (settingsAt() < 0) fail(`Settings: ${f.full || f.label} was not saved. ${text}`); };
+  }
+  if (!s.loaded) {
+    s.loaded = true;
     s.err = '';
-    try {
-      await actions.setFeature(k, e.value);
-      s.on = { ...s.on, [k]: e.value };
-    } catch (err) { s.err = err.message; }
-    ctx.paint();
-  };
-  return html`<screen title="Features" style="form">
-    ${errTpl(s)}
-    <section footer="Each switch merges into the agent's default config.">${s.keys ? repeat(s.keys, (k) => k, (k) => html`
-      <toggle label=${actions.FEATURES[k] ? actions.FEATURES[k].join(' — ') : k} value=${!!s.on[k]} @change=${flip(k)}/>`) : html`<progress label="loading…"/>`}
-    </section>
-  </screen>`;
+    Promise.all([store.load(), more()]).catch((e) => { s.err = e.message; }).finally(() => ctx.paint());
+  }
+  return !!store.cfg;
 }
 
-// mcp: the bound MCP providers (the multi:true `mcp` http slot), read-only;
-// in a partitioned instance also the config's static servers, the ones with
-// headers marked as working in shared (global) conversations only
-// (model/partition.js staticMcp). Unpartitioned: no call, no section. Then
-// the servers connected by URL (native/mcp-direct.js) — everyone's screen:
-// someone who isn't a manager reaches it from home for their own servers.
-function mcpTpl(s = {}) {
-  const mcp = globalThis.xbin?.iface?.('mcp');
-  const eps = (mcp && mcp.endpoints) || [];
-  const state = partitionState();
-  if (state !== 'legacy' && ctx.app.me.manager) load(s, async () => { s.static = staticMcp(await actions.getConfig().catch(() => null), state); });
-  const st = s.static || [];
-  return html`<screen title="MCP servers" style="list" refreshable @refresh=${() => loadDirect(true)}>
-    <section footer=${eps.length ? 'Their tools are offered to the model as mcp:<server>:<tool>.'
-      : 'No MCP servers bound. Bind MCP-providing components to this component\'s mcp slot (its Interfaces tab); their tools then become available to the agent.'}>
-      ${eps.length ? repeat(eps, (e, i) => i, (e) => html`<row title=${e.provider || e.instance || e.service || ''} subtitle=${e.url || ''} mono="subtitle" icon="server"/>`)
-        : html`<empty icon="server" title="none bound"/>`}
+// what stands by a group while one of its fields is saved, or was refused
+const badgeOf = (g) => {
+  const ms = g.fields.map((f) => store.mark(f)).filter(Boolean).map((m) => m.state);
+  return ms.includes('error') ? 'not saved' : ms.includes('saved') ? 'saved' : ms.includes('saving') ? 'saving…' : nothing;
+};
+const whyOf = (f) => { const m = store.mark(f); return m && m.state === 'error' ? m.text : nothing; };
+// what a field's name alone doesn't say is a tip; one it does say has none on a phone
+const PLAIN = new Set(['toolTimeout', 'features.files', 'features.docs', 'features.repl', 'features.vision', 'features.skills', 'features.streaming', 'features.titles', 'features.parallelTools', 'subagents']);
+const tipOf = (f, page) => (f.tip && !PLAIN.has(f.key) ? { text: f.tip, doc: docOf(page) } : nothing);
+const grouped = (v) => (/^\d+$/.test(v) ? Number(v).toLocaleString('en-US') : v);
+
+function pickTpl(f, options, page) {
+  const cur = store.value(f);
+  const opts = options.some((o) => o.value === cur) ? options : [...options, { value: cur, label: `${shortModel(cur)} (not listed)` }];
+  return html`<picker label=${f.label} style="menu" value=${cur} options=${opts} tip=${tipOf(f, page)} @change=${(e) => { store.set(f, e.value); }}/>
+    ${whyOf(f) === nothing ? nothing : html`<text style="footnote" tone="danger">${whyOf(f)}</text>`}`;
+}
+const numberTpl = (f) => html`<field label=${f.label + (f.unit ? `, ${f.unit}` : '')} kind=${f.kind === 'number' ? 'number' : 'text'} inline submit="done" placeholder=${placeholderOf(f)}
+  value=${typing.get(f.key) ?? grouped(store.value(f))} error=${whyOf(f)} tip=${tipOf(f, 'limits')} @input=${type(f)} @change=${leave(f)}/>`;
+function switchTpl(f) {
+  const off = !!f.needs && !store.value(FIELDS[f.needs]);
+  return html`<toggle label=${f.label} value=${store.value(f)} ?disabled=${off} tip=${tipOf(f, 'features')} @change=${(e) => { store.set(f, e.value); }}/>
+    ${whyOf(f) === nothing ? nothing : html`<text style="footnote" tone="danger">${whyOf(f)}</text>`}`;
+}
+
+const pageTitle = (id) => PAGES.find((p) => p.id === id).title;
+// configPage(id, body, more, ready): a page of the config, drawn once it is read
+const configPage = (id, body, more, ready = () => true) => (s) => {
+  if (!ensure(s, more) || !ready()) return s.err ? html`<screen title=${pageTitle(id)} style="form">${errTpl(s.err)}<section><button icon="refresh" @tap=${() => { s.loaded = false; ctx.paint(); }}>Retry</button></section></screen>` : loadingTpl(pageTitle(id));
+  return html`<screen title=${pageTitle(id)} style="form">${errTpl(s.err)}${body(s)}</screen>`;
+};
+
+const provName = (path) => String(path || '').replace(/^apps\//, '');
+function modelsBody() {
+  const cat = ctx.app.catalog || {}, data = cat.data || [], provs = cat.providers || [];
+  const refs = data.map((m) => m.ref || m.id);
+  const many = new Set(data.map((m) => m.provider)).size > 1;
+  // several providers: whose each is, said after its name (a phone's menu has no groups)
+  const listed = refs.map((r, i) => ({ value: r, label: shortModel(r, refs) + (many && !/\)$/.test(shortModel(r, refs)) ? ` (${provName(data[i].provider)})` : '') }));
+  // Conversations empty, the catalog's default is what runs: say which
+  const general = store.cfg.models?.general || store.cfg.model || '';
+  const dflt = (f) => (f.key === 'models.general' && !general && cat.defaultModel ? `Default (${shortModel(cat.defaultModel, refs)})`
+    : general && (f.key === 'models.code' || f.key === 'models.memory') ? 'As conversations' : 'Provider’s default');
+  const [tiers, reasoning] = CONFIG.models;
+  return html`
+    <section title=${tiers.title} badge=${badgeOf(tiers)}>
+      ${data.length ? nothing : html`<notice tone="danger" text="No models. Bind an LLM provider to llm."/>`}
+      ${repeat(tiers.fields, (f) => f.key, (f) => pickTpl(f, [{ value: '', label: dflt(f) }, ...listed], 'models'))}
     </section>
-    ${st.length ? html`<section title="Static servers (config)" footer=${mcpNote(st) || nothing}>
+    <section title=${reasoning.title} badge=${badgeOf(reasoning)}>
+      ${repeat(reasoning.fields, (f) => f.key, (f) => pickTpl(f, effortOptions(store.value(f)).map((w) => ({ value: w, label: effortLabel(w) })), 'models'))}
+    </section>
+    ${provs.length ? html`<section title="Providers">${repeat(provs, (p) => p.path, (p) => html`<row title=${p.path} mono="title" icon=${p.ok ? 'check' : 'error'} tone=${p.ok ? 'ok' : 'danger'}
+      subtitle=${p.ok ? nothing : p.error || 'unreachable'} badge=${p.legacy ? 'not bound' : nothing}/>`)}</section>` : nothing}`;
+}
+
+function instructionsBody() {
+  const f = FIELDS.system, g = CONFIG.instructions[0];
+  return html`<section title=${g.title} badge=${badgeOf(g)} tip=${tipOf(f, 'instructions')}>
+      <field kind="multiline" value=${typing.get(f.key) ?? store.value(f)} error=${whyOf(f)} @input=${type(f)} @change=${leave(f)}/>
+    </section>
+    ${store.undoable(f) ? html`<section><button icon="refresh" @tap=${() => { store.undo(f); }}>Back to the text before the last save</button></section>` : nothing}`;
+}
+
+let keys = null; // the switches this backend has (GET /features)
+const groupsTpl = (gs, one) => repeat(gs, (g) => g.title, (g) => html`<section title=${g.title} badge=${badgeOf(g)}>${repeat(g.fields, (f) => f.key, one)}</section>`);
+
+// --- MCP --------------------------------------------------------------------------------------
+
+// the bound MCP providers (the multi:true `mcp` http slot), read-only; in a partitioned instance also the config's
+// static servers, the ones with headers marked as working in shared (global) conversations only (model/partition.js
+// staticMcp); then the servers connected by URL (native/mcp-direct.js), which is what everyone has here
+function mcpTpl(s = {}) {
+  const eps = globalThis.xbin?.iface?.('mcp')?.endpoints || [];
+  const state = partitionState();
+  if (state !== 'legacy' && ctx.app.me.manager && !s.loaded) {
+    s.loaded = true;
+    actions.getConfig().then((c) => { s.static = staticMcp(c, state); }, () => {}).finally(() => ctx.paint());
+  }
+  const st = s.static || [];
+  return html`<screen title="MCP" style="list" refreshable @refresh=${() => loadDirect(true)}>
+    ${closeBar(s)}
+    <section title="Bound tiles" tip=${{ text: 'MCP tiles of this workspace. Bind one to the mcp slot in this tile’s Interfaces.', doc: docOf('mcp') }}>
+      ${eps.length ? repeat(eps, (e, i) => i, (e) => html`<row title=${e.provider || e.instance || e.service || ''} subtitle=${e.url || nothing} mono="subtitle" icon="plug"/>`)
+        : html`<empty icon="plug" title="None bound to mcp"/>`}
+    </section>
+    ${st.length ? html`<section title="Static servers" footer=${mcpNote(st) || nothing}>
       ${repeat(st, (x, i) => i, (x) => html`<row title=${x.name} subtitle=${x.url} mono="subtitle" icon="server" detail=${x.globalOnly ? 'shared only' : nothing}/>`)}
     </section>` : nothing}
     ${directSectionTpl()}
   </screen>`;
 }
 
-export const settingsScreens = { settings: settingsTpl, config: configTpl, features: featuresTpl, mcp: mcpTpl, ...classScreens };
+export const settingsScreens = {
+  settings: settingsTpl,
+  'set-models': configPage('models', modelsBody, () => ctx.app.loadModels()),
+  'set-instructions': configPage('instructions', instructionsBody),
+  'set-limits': configPage('limits', () => groupsTpl(CONFIG.limits, numberTpl)),
+  'set-features': configPage('features', () => groupsTpl(featureGroups(keys), switchTpl), async () => { keys = (await actions.features()).keys || []; }, () => !!keys),
+  mcp: mcpTpl, ...classScreens,
+};

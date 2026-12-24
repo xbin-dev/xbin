@@ -10,21 +10,15 @@ import XbinRenderer
 // (Subagents, TileHoldWords); CodingAgentsModel reads and writes.
 
 /// "Let xbin Agent run workflows" (D411; the web's web/workflow-words.js):
-/// the person's own switch, with what it may cost under its name.
+/// the person's own switch, what it may cost its tip.
 struct WorkflowsSection: View {
     let model: CodingAgentsModel
     let on: Bool
 
     var body: some View {
         Section {
-            Toggle(isOn: Binding(get: { on }, set: { v in Task { await model.setWorkflows(v) } })) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: AgentWorkflowsWords.name).font(.body.weight(.semibold))
-                    Text(verbatim: AgentWorkflowsWords.about).font(.footnote).foregroundStyle(XbinColor.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("workflows-about")
-                }
-            }
+            TipToggle(name: AgentWorkflowsWords.name, tip: AgentWorkflowsWords.tip, workspace: model.workspace, strong: true, state: AgentWorkflowsWords.about,
+                      isOn: Binding(get: { on }, set: { v in Task { await model.setWorkflows(v) } }))
             .disabled(!model.busy.isEmpty)
             .accessibilityIdentifier("workflows-on")
             if let p = model.problems["workflows"], !p.isEmpty {
@@ -48,16 +42,11 @@ struct SubagentsSection: View {
         let busy = model.busy == "subagents" || !model.prefsKnown
         let on = sp.on && !off
         Section {
-            Toggle(isOn: Binding(get: { on }, set: { v in Task { await model.setSubagents(on: v) } })) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: Subagents.Words.name).font(.body.weight(.semibold))
-                    Text(verbatim: off ? Subagents.Words.off : Subagents.Words.about).font(.footnote).foregroundStyle(XbinColor.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("subagents-about")
-                }
-            }
+            TipToggle(name: Subagents.Words.name, tip: Subagents.Words.about, workspace: model.workspace, strong: true,
+                      isOn: Binding(get: { on }, set: { v in Task { await model.setSubagents(on: v) } }))
             .disabled(off || busy)
             .accessibilityIdentifier("subagents-on")
+            if off { Text(verbatim: Subagents.Words.off).font(.footnote).foregroundStyle(XbinColor.muted).accessibilityIdentifier("subagents-about") }
             if let p = model.problems["subagents"], !p.isEmpty {
                 Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger).accessibilityIdentifier("subagents-problem")
             }
@@ -158,14 +147,8 @@ struct WorkspaceAgentsSection: View {
         Section {
             if let turnHold = model.turnHold { holdRow(turnHold) }
             if let jobs = model.jobsSwitch {
-                Toggle(isOn: Binding(get: { jobs }, set: { v in Task { await model.setJobsSwitch(v) } })) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(verbatim: AgentJobWords.Setting.name).font(.body.weight(.semibold))
-                        Text(verbatim: AgentJobWords.Setting.toggle).font(.subheadline)
-                        Text(verbatim: AgentJobWords.Setting.about).font(.footnote).foregroundStyle(XbinColor.muted)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                TipToggle(name: AgentJobWords.Setting.name, tip: AgentJobWords.Setting.about, doc: "/docs/agent-jobs.md", workspace: model.workspace, strong: true,
+                          state: AgentJobWords.Setting.toggle, isOn: Binding(get: { jobs }, set: { v in Task { await model.setJobsSwitch(v) } }))
                 .disabled(model.busy == "agent-jobs")
                 .accessibilityIdentifier("agent-jobs-switch")
                 if let p = model.problems["agent-jobs"], !p.isEmpty {
@@ -182,14 +165,8 @@ struct WorkspaceAgentsSection: View {
     }
 
     @ViewBuilder private func holdRow(_ turnHold: Bool) -> some View {
-            Toggle(isOn: Binding(get: { turnHold }, set: { v in Task { await model.setTurnHold(v) } })) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(verbatim: TileHoldWords.Setting.name).font(.body.weight(.semibold))
-                    Text(verbatim: TileHoldWords.Setting.toggle).font(.subheadline)
-                    Text(verbatim: TileHoldWords.Setting.about).font(.footnote).foregroundStyle(XbinColor.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
+            TipToggle(name: TileHoldWords.Setting.name, tip: TileHoldWords.Setting.about, workspace: model.workspace, strong: true,
+                      state: TileHoldWords.Setting.toggle, isOn: Binding(get: { turnHold }, set: { v in Task { await model.setTurnHold(v) } }))
             .disabled(model.busy == "turn-hold")
             .accessibilityIdentifier("agent-turn-hold")
             if let p = model.problems["turn-hold"], !p.isEmpty {

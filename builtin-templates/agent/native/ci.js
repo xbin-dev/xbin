@@ -52,7 +52,7 @@ ext.register({
     const c = app && r && r.id ? app.ci.child(r.rootId || r.id, r.id) : null;
     if (!c) return null;
     const key = `${c.tone}|${c.text}|${c.title}`; // the same words, the same template: the card's memo keeps it (native/harness-child.js)
-    if (!childTpls.has(key)) childTpls.set(key, html`<text style="footnote" tone=${TONE[c.tone] || nothing}>${`${c.text} — ${c.title}`}</text>`);
+    if (!childTpls.has(key)) childTpls.set(key, html`<text style="footnote" tone=${TONE[c.tone] || nothing}>${`${c.text}: ${c.title}`}</text>`);
     return childTpls.get(key);
   },
   card(task) {
@@ -117,11 +117,12 @@ function sectionsTpl(v, root) {
   const view = app.ci.view(root);
   if (!view) {
     const err = app.ci.error(root);
-    return html`<section title="CI">${err ? html`<notice tone="danger" text=${err}/>` : html`<progress label="loading CI…"/>`}</section>`;
+    return html`<section title="CI">${err ? html`<notice tone="danger" text=${err}/>` : html`<progress label="Loading CI…"/>`}</section>`;
   }
   const rows = app.ci.rows(root);
   return html`${repeat(rows, (w) => w.watch, (w) => watchTpl(app, root, view, w))}
-    <section title=${rows.length ? '' : 'CI'} footer=${rows.length ? '' : 'Nothing watched yet.'}>
+    <section title=${rows.length ? '' : 'CI'}>
+      ${rows.length || view.canWatch ? nothing : html`<empty icon="eye" title="Nothing watched yet"/>`}
       ${view.canWatch ? html`<row title="Watch CI for…" icon="eye" nav @tap=${() => push({ kind: 'ci-watch', root, repo: '', ref: '', err: '' })}/>` : nothing}
     </section>`;
 }
@@ -129,7 +130,7 @@ function sectionsTpl(v, root) {
 function watchTpl(app, root, view, w) {
   const sub = [w.pr ? `PR #${w.pr}` : '', w.state === 'gone' ? 'branch gone' : w.state,
     w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed here' : 'watched by hand', w.since ? 'since ' + when(w.since) : ''].filter(Boolean).join(', ');
-  return html`<section title=${`CI: ${w.title}`} badge=${w.state} footer=${w.error || (w.refusal === 'signin' ? 'Sign in to the provider (Projects → the project\'s settings) to see this CI.' : '')}>
+  return html`<section title=${`CI: ${w.title}`} badge=${w.state} footer=${w.error || (w.refusal === 'signin' ? 'Sign in to the provider in the project\'s settings to see this CI.' : '')}>
     <row title=${w.title} subtitle=${sub} icon="branch" tone=${TONE[w.tone] || nothing} mono="title">
       <actions>
         ${isHttps(w.urls.branch) ? html`<button icon="external" @tap=${() => open(w.urls.branch)}>Open the branch</button>` : nothing}
@@ -200,7 +201,7 @@ function jobScreen(s) {
   const live = (s.log && s.log.url) || (j && j.url) || '';
   const q = String(s.q || '').trim().toLowerCase();
   const lines = s.log && q ? s.log.text.split('\n').map((l, i) => [i, l]).filter(([, l]) => l.toLowerCase().includes(q)) : [];
-  return html`<screen title=${j ? j.name : 'Job'} subtitle=${x ? `${x.r.name} — ${x.w.title}` : ''} style="list" search=${s.q || ''}
+  return html`<screen title=${j ? j.name : 'Job'} subtitle=${x ? `${x.r.name}, ${x.w.title}` : ''} style="list" search=${s.q || ''}
       @search=${(e) => { s.q = e.value; ctx.paint(); }}>
     <toolbar>
       ${isHttps(live) ? html`<button icon="external" @tap=${() => open(live)}>Open live log</button>` : nothing}
@@ -208,22 +209,22 @@ function jobScreen(s) {
       ${j && j.annotations && j.check ? html`<button icon="warning" @tap=${() => push({ kind: 'ci-annotations', root: s.root, watch: s.watch, check: j.check, title: j.name })}>Annotations</button>` : nothing}
     </toolbar>
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
-    ${j ? html`<section title="Steps" footer=${j.progress.total ? `${j.progress.done} of ${j.progress.total} done` : ''}>
+    ${j ? html`<section title="Steps" badge=${j.progress.total ? `${j.progress.done}/${j.progress.total}` : ''}>
       ${j.steps.length ? j.steps.map((st) => html`<row title=${st.name} detail=${elapsed(st.elapsedMs) || nothing} icon=${icon(st.tone)} tone=${TONE[st.tone] || nothing}/>`)
-        : html`<empty title="no steps yet"/>`}
+        : html`<empty title="No steps yet"/>`}
     </section>` : nothing}
     ${s.log && s.log.inProgress ? html`<section title="Log">
-        <notice tone="muted" text="The job is still running: the log is ready when the job finishes."/>
+        <notice tone="muted" text="The log is ready when the job finishes."/>
         ${isHttps(live) ? html`<row title="Open live log" subtitle=${live} icon="external" @tap=${() => open(live)}/>` : nothing}
       </section>`
-    : s.log ? html`${q ? html`<section title=${`Matches (${lines.length})`}>
-          ${lines.length ? html`<code text=${lines.slice(0, 500).map(([i, l]) => `${i + 1}: ${l}`).join('\n')} wrap/>` : html`<empty title=${`nothing matches “${s.q}”`}/>`}
+    : s.log ? html`${q ? html`<section title="Matches" badge=${String(lines.length)}>
+          ${lines.length ? html`<code text=${lines.slice(0, 500).map(([i, l]) => `${i + 1}: ${l}`).join('\n')} wrap/>` : html`<empty title=${`Nothing matches “${s.q}”`}/>`}
         </section>` : nothing}
-        <section title="Log" footer=${s.log.truncated ? 'the end of the log — Earlier reads what comes before' : ''}>
+        <section title=${s.log.truncated ? 'Log, its end' : 'Log'}>
           ${s.log.truncated ? html`<button icon="refresh" ?busy=${!!s.busy} @tap=${() => loadLog(s, { until: s.log.from })}>Earlier</button>` : nothing}
           <code text=${s.log.text} copy/>
         </section>`
-    : html`<section><progress label="reading the log…"/></section>`}
+    : html`<section><progress label="Reading the log…"/></section>`}
   </screen>`;
 }
 
@@ -238,8 +239,8 @@ function notesScreen(s) {
   return html`<screen title="Annotations" subtitle=${s.title || ''} style="list">
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
     <section>
-      ${s.items ? (s.items.length ? s.items.map((a) => html`<row title=${`${a.path}:${a.startLine}`} subtitle=${[a.title, a.message].filter(Boolean).join(' — ')}
-          detail=${a.level} tone=${tone[a.level] || nothing} mono="title"/>`) : html`<empty title="no annotations"/>`) : html`<progress label="loading…"/>`}
+      ${s.items ? (s.items.length ? s.items.map((a) => html`<row title=${`${a.path}:${a.startLine}`} subtitle=${[a.title, a.message].filter(Boolean).join(': ')}
+          detail=${a.level} tone=${tone[a.level] || nothing} mono="title"/>`) : html`<empty title="No annotations"/>`) : html`<progress label="Loading…"/>`}
     </section>
   </screen>`;
 }
@@ -262,9 +263,9 @@ function watchScreen(s) {
   return html`<screen title="Watch CI for…" style="form">
     <toolbar><button icon="eye" role="primary" ?busy=${!!s.busy} @tap=${submit}>Watch</button></toolbar>
     ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
-    <section footer="A branch, or a pull request's number (its head branch is watched).">
+    <section>
       <field label="Repo" placeholder="owner/repo" value=${s.repo || ''} @input=${(e) => { s.repo = e.value; }}/>
-      <field label="Branch or PR" placeholder="feature, or 42" value=${s.ref || ''} submit="go" @input=${(e) => { s.ref = e.value; }} @submit=${submit}/>
+      <field label="Branch or PR" placeholder="a branch, or a pull request's number" value=${s.ref || ''} submit="go" @input=${(e) => { s.ref = e.value; }} @submit=${submit}/>
     </section>
   </screen>`;
 }

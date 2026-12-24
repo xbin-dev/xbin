@@ -176,6 +176,8 @@ public struct ComposerView<Chips: View>: View {
             if let problem = extras.dictation?.problem, !problem.isEmpty, extras.dictation?.listening != true {
                 Text(verbatim: problem).font(.caption).foregroundStyle(XbinColor.muted)
             }
+            // Rev 3 (D413): its own controls — the model, the effort, how full the context is.
+            if let controls = extras.controls { controls }
             // Rev 2: a quiet line under the box.
             if let hint = composer.hint {
                 Text(verbatim: hint)
@@ -224,16 +226,19 @@ public struct ComposerExtras {
     public var repliesLabel: String?
     /// The app's way to put the caret in the box (``XbinServices/composerFocus``).
     public var focus: XbinComposerFocus?
+    /// Rev 3: the row of controls under the box; nil: none.
+    public var controls: AnyView?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
                 onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil,
-                focus: XbinComposerFocus? = nil) {
+                focus: XbinComposerFocus? = nil, controls: AnyView? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
         self.dictation = dictation
         self.repliesLabel = repliesLabel
         self.focus = focus
+        self.controls = controls
     }
 }
 

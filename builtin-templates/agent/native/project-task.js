@@ -2,16 +2,17 @@
 // (API-projects.md §Projects in the UI), the web's project-chips.js with the app's
 // primitives, and "Make this a project…":
 //
-//   toolbar   on a task: one menu titled with its branch — the branch, each
-//             pull request with its state (↗ opens it on the platform; its
-//             checks only while the task has no CI summary), the setup
-//             outcome, and Open PR (once the backend is known to have it,
-//             confirmed) — a phone's bar holds little; its settling (D272)
-//             titles it when there is one ("to settle", "blocked on #3",
-//             "done", "handed to you", "yours"), its line and your Done,
-//             Back to work or New task from it in it
-//   subtitle  "‹project› #n" (a coordinator: "‹project› — coordinator")
-//   menu      Project: ‹name› — back to its board; Retry the workspace when
+//   pins      on a task: one line over the transcript — its settling (D272:
+//             "to settle", "blocked on #3", "done", "handed to you", "yours")
+//             with what it delivered or needs, else its pull request or its
+//             branch, and under it the rest (each pull request with its state;
+//             its checks only while the task has no CI summary; the setup
+//             outcome); a tap opens the Task screen; its ⋯ has Mark done, Back
+//             to work or New task from it, Open PR (once the backend is known
+//             to have it, confirmed) and the links; Mark done is a button of
+//             its own while the task is yours to settle
+//   subtitle  "‹project› #n" (a coordinator: "‹project›'s coordinator")
+//   menu      Project ‹name› — back to its board; Retry the workspace when
 //             it failed; on a root conversation of yours with a sandbox and
 //             no project, Make this a project…
 //   end       the prep card while its workspace is prepared — what is under
@@ -48,6 +49,8 @@ export function openUrl(url) {
   Promise.resolve().then(() => globalThis.xbin.native.open(url)).catch((e) => fail(e));
 }
 
+// the pinned line's colour, by what leads it
+const LEAD_TONE = { bad: 'danger', warn: 'warn', ok: 'ok' };
 // the settling chips' glyphs (D272)
 const SETTLE_ICON = { settle: 'clock', blocked: 'pause', done: 'check', handed: 'question', yours: 'person' };
 
@@ -84,37 +87,38 @@ async function act(v, what, opts) {
 }
 
 ext.register({
-  toolbar(v) {
+  pins(v) {
     const t = taskOf(v);
     if (!t || !ctx.app) return null;
     const pv = v.project ? pj().ensure(v.project.id) : null;
     const chips = taskChips(v, pv);
     const pr = prButton(v, pj().prRouteAt(homeOf(v.run.id), v.run.id), talk(v));
-    const sb = settleBar(t, talk(v));
-    const a = sb.actions;
+    const sb = settleBar(t, talk(v)), a = sb.actions;
     if (!chips.length && !pr.shown && !sb.chips.length) return null;
     const busy = (acts.get(v.run.id) || {}).busy;
-    const label = (sb.chips[0] || chips.find((c) => c.kind === 'pr') || chips[0] || { text: 'Pull request' }).text;
-    return html`<menu icon=${sb.chips.length ? SETTLE_ICON[sb.chips[0].kind] || 'tag' : 'branch'} label=${label}>
-      ${sb.chips.map((c) => html`<button icon=${SETTLE_ICON[c.kind] || 'tag'} ?disabled=${!/^https:/i.test(c.url || '')} @tap=${() => openUrl(c.url)}>${c.url ? `${c.text} ↗` : c.text}</button>`)}
-      ${sb.line ? html`<button icon=${sb.line.kind === 'needs' ? 'question' : 'check'} disabled>${sb.line.text}</button>` : nothing}
-      ${sb.chips.length && chips.length ? html`<divider/>` : nothing}
-      ${chips.map((c) => html`<button icon=${c.kind === 'branch' ? 'branch' : c.kind === 'pr' ? NATIVE_ICON[c.checksTone] || 'link' : c.tone === 'bad' ? 'warning' : 'check'}
-        ?disabled=${!/^https:/i.test(c.url || '')} @tap=${() => openUrl(c.url)}>${c.url ? `${prWords(c)} ↗` : prWords(c)}</button>`)}
-      ${pr.shown ? html`<divider/><button icon="upload" ?disabled=${pr.disabled || busy === 'pr'}
+    // its settling leads the line, with what it needs or delivered; else its pull request, else its branch
+    const lead = sb.chips[0] || chips.find((c) => c.kind === 'pr') || chips[0] || { text: 'Pull request' };
+    const rest = chips.filter((c) => c !== lead).map(prWords);
+    const link = (c, icon) => (c.url ? html`<button icon=${icon} @tap=${() => openUrl(c.url)}>${`Open ${c.text}`}</button>` : null);
+    const done = a.done ? html`<button icon="check" ?disabled=${!!busy} @tap=${() => act(v, 'settle', 'done')}>Mark done</button>` : null;
+    const actions = [done,
+      a.open ? html`<button icon="refresh" ?disabled=${!!busy} @tap=${() => backToWork(v)}>Back to work</button>` : null,
+      a.followUp ? html`<button icon="plus" ?disabled=${!!busy} @tap=${() => backToWork(v)}>New task from it</button>` : null,
+      pr.shown ? html`<button icon="upload" ?disabled=${pr.disabled || busy === 'pr'}
         confirm=${{ title: `Open a pull request for ${t.branch}?`, message: 'People outside xbin will see it.', label: 'Open PR' }}
-        @tap=${() => act(v, 'pr', {})}>${busy === 'pr' ? 'Opening…' : 'Open PR'}</button>` : nothing}
-      ${a.done || a.open || a.followUp ? html`<divider/>` : nothing}
-      ${a.done ? html`<button icon="check" ?disabled=${!!busy} @tap=${() => act(v, 'settle', 'done')}>Done</button>` : nothing}
-      ${a.open ? html`<button icon="refresh" ?disabled=${!!busy} @tap=${() => backToWork(v)}>Back to work</button>` : nothing}
-      ${a.followUp ? html`<button icon="plus" ?disabled=${!!busy} @tap=${() => backToWork(v)}>New task from it</button>` : nothing}
-    </menu>`;
+        @tap=${() => act(v, 'pr', {})}>${busy === 'pr' ? 'Opening…' : 'Open PR'}</button>` : null,
+      ...sb.chips.map((c) => link(c, SETTLE_ICON[c.kind] || 'tag')),
+      ...chips.map((c) => link(c, c.kind === 'branch' ? 'branch' : c.kind === 'pr' ? NATIVE_ICON[c.checksTone] || 'link' : 'external'))].filter(Boolean);
+    return [{ key: 'project-task', task: true, icon: sb.chips.length ? SETTLE_ICON[sb.chips[0].kind] || 'tag' : 'branch', tone: LEAD_TONE[lead.tone],
+      title: prWords(lead), sub: (sb.line && sb.line.text) || rest.join(', '), actions, tap: () => push({ kind: 'task', run: v.run.id }),
+      // yours to settle: its button in the open
+      body: done && ['handed', 'yours'].includes((sb.chips[0] || {}).kind) ? html`<stack axis="h">${done}</stack>` : null }];
   },
   subtitle(v) {
     const c = crumb(v);
     if (!c) return null;
     const name = (v.project && v.project.name) || `project ${c.pid}`;
-    return v.project.role === 'coordinator' ? `${name} — coordinator` : v.project.n ? `${name} #${v.project.n}` : name;
+    return v.project.role === 'coordinator' ? `${name}'s coordinator` : v.project.n ? `${name} #${v.project.n}` : name;
   },
   menu(v) {
     if (!ctx.app) return null;
@@ -123,10 +127,10 @@ ext.register({
     const up = upgradeOffer(v);
     const again = signinAgain(v);
     if (!c && !up.shown) return null;
-    return html`${c ? html`<button icon="folder" @tap=${() => openProjects(c.pid)}>${`Project: ${(v.project && v.project.name) || c.pid}`}</button>` : nothing}
-      ${card && card.retry && talk(v) ? html`<button icon="refresh" @tap=${() => act(v, 'retry')}>Retry the workspace</button>` : nothing}
-      ${again ? html`<button icon="refresh" @tap=${again}>Check the sign-in again</button>` : nothing}
-      ${up.shown ? html`<button icon="plus" @tap=${() => openUpgrade(v.run.id)}>Make this a project…</button>` : nothing}`;
+    return { open: c ? html`<button icon="folder" @tap=${() => openProjects(c.pid)}>${`Project ${(v.project && v.project.name) || c.pid}`}</button>` : null,
+      act: [card && card.retry && talk(v) ? html`<button icon="refresh" @tap=${() => act(v, 'retry')}>Retry the workspace</button>` : null,
+        again ? html`<button icon="refresh" @tap=${again}>Check the sign-in again</button>` : null,
+        up.shown ? html`<button icon="plus" @tap=${() => openUpgrade(v.run.id)}>Make this a project…</button>` : null] };
   },
   end: (v) => prepTpl(v),
   composer(v) {
@@ -180,17 +184,15 @@ function prepTpl(v) {
   const st = st0 && pollId && st0.pollId === pollId ? st0 : null; // this card's sign-in only
   if (st && st.state === 'done' && !refreshed.has(`${v.run.id}:${pollId}`)) { refreshed.add(`${v.run.id}:${pollId}`); pj().taskAction(v.run.id, 'refresh').catch(() => {}); }
   const words = !st ? 'Only you see this code. The task goes on once you approve it there.'
-    : st.state === 'done' ? 'Signed in — the task goes on.'
+    : st.state === 'done' ? 'Signed in. The task goes on.'
     : st.state === 'error' ? `Couldn't learn whether you signed in: ${st.err}.`
     : ['denied', 'expired'].includes(st.state) ? `The sign-in was ${st.state}.`
     : st.err ? `Only you see this code. Still waiting (checking again: ${st.err}).`
     : 'Only you see this code. The task goes on once you approve it there.';
   const a = acts.get(v.run.id) || {};
-  return html`<notice tone=${NTONE[card.tone] || 'info'} title=${card.title} text=${[card.step, card.detail, card.error].filter(Boolean).join(' — ') || ' '}/>
-    ${repeat(card.steps, (x) => x.repo, (x) => html`<step glyph=${STEP_GLYPH[x.tone] || STEP_GLYPH.idle} tone=${STONE[x.tone] || 'muted'} text=${`${x.repo}: ${x.text}${x.error ? ' — ' + x.error : ''}`}/>`)}
-    ${card.retry && talk(v) ? html`<text tone="muted">Retry the workspace from the composer or the More menu.</text>` : nothing}
+  return html`<notice tone=${NTONE[card.tone] || 'info'} title=${card.title} text=${[card.step, card.detail, card.error].filter(Boolean).join('. ') || ' '}/>
+    ${repeat(card.steps, (x) => x.repo, (x) => html`<step glyph=${STEP_GLYPH[x.tone] || STEP_GLYPH.idle} tone=${STONE[x.tone] || 'muted'} text=${`${x.repo}: ${x.text}${x.error ? `. ${x.error}` : ''}`}/>`)}
     ${card.signin ? html`<notice tone="warn" title="To push, this task needs your own sign-in" text=${words}/>
-      ${st && st.state === 'error' ? html`<text tone="muted">Check again from the composer or the More menu.</text>` : nothing}
       <text style="title3" mono selectable>${card.signin.userCode}</text>
       ${/^https:\/\/[^\s()<>[\]]+$/i.test(card.signin.url) ? html`<markdown source=${`Open [${card.signin.url}](${card.signin.url}) and enter the code above.`} @link=${(e) => openUrl(e.href)}/>` : nothing}`
     : card.signinElsewhere ? html`<notice tone="muted" text=${card.signinElsewhere}/>` : nothing}
@@ -208,14 +210,14 @@ function upgradeTpl(s) {
   const app = ctx.app;
   const u = projectUpgrade(app);
   const f = u.form(s.run);
-  if (!f) return html`<screen title="Make this a project" style="form"><section><progress label="loading…"/></section></screen>`;
+  if (!f) return html`<screen title="Make this a project" style="form"><section><progress label="Loading…"/></section></screen>`;
   const id = f.runId;
   const close = () => { const i = ui.stack.indexOf(s); if (i >= 0) ui.stack.splice(i); u.close(id); ctx.paint(); };
   if (f.done) {
     const pv = f.done.project;
     return html`<screen title="Made a project" style="form">
       <toolbar><button role="primary" @tap=${close}>Done</button></toolbar>
-      <section><notice tone="ok" text=${`This conversation is task #${(f.done.task && f.done.task.n) || 1} of ${pv ? pv.name : 'the project'}: its branch and pull requests show in its bar, and the project's board holds it.`}/>
+      <section><notice tone="ok" text=${`This conversation is task #${(f.done.task && f.done.task.n) || 1} of ${pv ? pv.name : 'the project'}.`}/>
         ${pv ? html`<row title=${`Open ${pv.name}`} icon="folder" nav @tap=${() => { close(); openProjects(pv.id); }}/>` : nothing}</section>
     </screen>`;
   }
@@ -223,18 +225,18 @@ function upgradeTpl(s) {
   return html`<screen title="Make this a project" subtitle=${f.sandbox || ''} style="form">
     <toolbar><button role="primary" ?busy=${f.busy} ?disabled=${f.loading || !picked.length} @tap=${() => u.submit(id)}>Make it</button></toolbar>
     ${f.err ? html`<section><notice tone="danger" text=${f.err}/></section>` : nothing}
-    <section footer="The conversation becomes the project's first task, its sandbox the project's. A project's tasks push with credentials of their own, never what a remote held.">
-      ${f.loading ? html`<progress label="reading the sandbox's repos…"/>` : nothing}
+    <section footer="Its tasks push with credentials of their own, never what a remote held.">
+      ${f.loading ? html`<progress label="Reading the sandbox's repos…"/>` : nothing}
       ${!f.loading && !f.err && !f.candidates.length ? html`<empty icon="folder" title=${`No git repo in ${f.cwd || 'its working directory'}`}/>` : nothing}
     </section>
     ${f.candidates.length ? html`<section title="Repos">
       ${repeat(f.candidates, (c) => c.path, (c) => html`<toggle label=${c.title} value=${f.picked.has(c.path)} ?disabled=${!c.usable} @change=${() => u.toggle(id, c.path)}/>
-        <text tone=${c.usable ? 'muted' : 'warn'} style="footnote">${c.why ? `${c.detail.join(', ')} — ${c.why}` : c.detail.join(', ')}</text>
+        <text tone=${c.usable ? 'muted' : 'warn'} style="footnote">${[c.detail.join(', '), c.why].filter(Boolean).join('. ')}</text>
         ${c.https && f.picked.has(c.path) ? html`<toggle label="Switch its remote to https" value=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}/>` : nothing}`)}
     </section>` : nothing}
     ${picked.length ? html`<section title="The project">
       <field label="Name" value=${f.name} @input=${(e) => { f.name = e.value; }}/>
-      <picker label="Its branch" value=${f.branch} options=${[{ value: 'keep', label: 'keep the branch it is on' }, { value: 'new', label: 'a new branch for the task' }]}
+      <picker label="Its branch" value=${f.branch} options=${[{ value: 'keep', label: 'Keep the branch it is on' }, { value: 'new', label: 'A new branch' }]}
         @change=${(e) => u.set(id, 'branch', e.value)}/>
     </section>` : nothing}
   </screen>`;

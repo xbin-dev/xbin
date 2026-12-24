@@ -1,0 +1,99 @@
+{
+ "about": "settings-form in an app released before it (field and section rev 1, toggle and picker rev 2, composer rev 2, button rev 4): its soft props (tip, inline) are left out of that app's tree and nothing is unsupported, so it draws the form as it always did",
+ "self": "apps/agent",
+ "caps": {
+  "v": 1,
+  "renderer": "swiftui",
+  "app": "2.6 (202612232110)",
+  "prims": {
+   "fragment": 1,
+   "nav": 1,
+   "screen": 2,
+   "toolbar": 2,
+   "section": 1,
+   "stack": 1,
+   "list": 2,
+   "row": 3,
+   "actions": 2,
+   "disclosure": 1,
+   "tabs": 1,
+   "tab": 1,
+   "sheet": 2,
+   "split": 3,
+   "spacer": 1,
+   "divider": 1,
+   "text": 1,
+   "markdown": 1,
+   "image": 1,
+   "icon": 1,
+   "badge": 1,
+   "notice": 1,
+   "progress": 1,
+   "chart": 1,
+   "code": 1,
+   "empty": 1,
+   "button": 4,
+   "toggle": 2,
+   "field": 1,
+   "picker": 2,
+   "menu": 2,
+   "transcript": 3,
+   "message": 2,
+   "thinking": 2,
+   "toolcard": 2,
+   "approval": 1,
+   "question": 2,
+   "plan": 2,
+   "diff": 1,
+   "activity": 1,
+   "step": 1,
+   "composer": 2,
+   "card": 2,
+   "connection": 1,
+   "request": 3,
+   "session": 2,
+   "terminal": 1,
+   "canvas": 2,
+   "grid": 1,
+   "group": 1,
+   "stat": 2,
+   "kv": 1,
+   "meter": 1,
+   "time": 2,
+   "avatar": 1,
+   "stepper": 1,
+   "slider": 1,
+   "skeleton": 1,
+   "agenda": 1
+  },
+  "features": [
+   "chart.area",
+   "markdown.tables",
+   "chart.donut",
+   "chart.stackedBar"
+  ]
+ },
+ "interactions": [
+  {
+   "select": "field[label=Tool timeout, s]",
+   "type": "change",
+   "payload": {
+    "value": "180"
+   }
+  },
+  {
+   "select": "toggle[label=Forks]",
+   "type": "change",
+   "payload": {
+    "value": false
+   }
+  },
+  {
+   "select": "field[label=Model calls per turn]",
+   "type": "change",
+   "payload": {
+    "value": "900"
+   }
+  }
+ ]
+}

@@ -8,7 +8,14 @@ import XbinTerm
 /// sign-in (from each workspace's session directory, kept live by its events
 /// socket), and what their workspace agent asked. Tapping opens it in its
 /// workspace, in this window.
+///
+/// The workspace agent's **Approvals** (D412) is the same list, with the
+/// same rows, arming and several-at-once, of one workspace's agent alone:
+/// what is pending — its requests, its proposals, the tile agents it
+/// started that wait — over what is always allowed, each with Take back.
 struct InboxView: View {
+    /// Approvals, of this workspace's agent; nil: Needs you, of every one.
+    var approvals: WorkspaceModel?
     @Environment(AppModel.self) private var app
     @Environment(SceneModel.self) private var scene
     @Environment(\.dismiss) private var dismiss
@@ -45,12 +52,16 @@ struct InboxView: View {
     /// going, or a row gaining or losing its Allow, moves what is under the
     /// finger, so a change re-arms every row's buttons.
     private var order: [String] {
-        app.workspaces.flatMap { w in
+        listed.flatMap { w in
             w.agent.needs.map { "\(w.id)/\($0.kind.rawValue):\($0.id):\($0.decides):\(DecideWords.pickSig($0.decideRow(stopped: false)).hashValue)" }
-                + w.needsYou.map { "\(w.id)/session:\($0.id)" }
+                + sessions(w).map { "\(w.id)/session:\($0.id)" }
                 + [stop(w).isEmpty ? "" : "\(w.id)/stopped"]
         }
     }
+
+    /// The workspaces listed, and what waits in `w` beside its agent's requests.
+    private var listed: [WorkspaceModel] { approvals.map { [$0] } ?? app.workspaces }
+    private func sessions(_ w: WorkspaceModel) -> [TermDirectoryEntry] { approvals == nil ? w.needsYou : w.agent.waitingSessions }
 
     /// Why nothing can be allowed in `w` now ("" when it can): a row's 409,
     /// else xbind's state (Deny and Reject always work).
@@ -81,7 +92,7 @@ struct InboxView: View {
 
     /// The selection's sign-in warning now (its key; "" none).
     private var warningKey: String {
-        app.workspaces.first { $0.id == selection.workspace }.flatMap { bar($0)?.signin?.key } ?? ""
+        listed.first { $0.id == selection.workspace }.flatMap { bar($0)?.signin?.key } ?? ""
     }
 
     /// Selects (or unselects) rows of `w`: each pinned to what its own
@@ -103,7 +114,7 @@ struct InboxView: View {
     /// A row that left, lost what it was selected for or now sends
     /// something else drops out of the selection.
     private func prune() {
-        guard let w = app.workspaces.first(where: { $0.id == selection.workspace }) else { if !selection.order.isEmpty { selection = AgentSelection() }; return }
+        guard let w = listed.first(where: { $0.id == selection.workspace }) else { if !selection.order.isEmpty { selection = AgentSelection() }; return }
         let rows = decideRows(w), k = kinds(w, rows)
         var next = selection
         for id in selection.order {
@@ -197,9 +208,9 @@ struct InboxView: View {
           ScrollViewReader { proxy in
             List {
                 // phone notifications that aren't reaching this iPhone, said where the person looks (D394)
-                PushInboxLines()
-                ForEach(app.workspaces) { w in
-                    let waiting = w.needsYou
+                if approvals == nil { PushInboxLines() }
+                ForEach(listed) { w in
+                    let waiting = sessions(w)
                     let asked = w.agent.needs
                     if !waiting.isEmpty || !asked.isEmpty {
                         Section {
@@ -320,22 +331,32 @@ struct InboxView: View {
                                 }
                             }
                         } header: {
-                            HStack { BrandIcon(workspace: w, size: 18); Text(verbatim: w.title) }
+                            if approvals == nil {
+                                HStack { BrandIcon(workspace: w, size: 18); Text(verbatim: w.title) }
+                            } else {
+                                Text("Pending \(w.agent.count)")
+                            }
                         }
                     }
                 }
-                if app.needsYouCount == 0 && !app.workspaces.contains(where: { $0.inbox.enabled }) {
-                    ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle",
-                                           description: Text("Agent permissions and questions, and what your workspace agent asks you to approve, show up here."))
-                }
-                // the notification inbox (D347): each workspace's that has one, under what needs you
-                ForEach(app.workspaces.filter { $0.inbox.enabled }) { w in
-                    InboxNotificationsSection(workspace: w, named: app.workspaces.count > 1) { r in openNotification(r, in: w) }
+                if let w = approvals {
+                    if w.agent.count == 0 {
+                        Section("Pending") { Text("Nothing").foregroundStyle(XbinColor.muted).accessibilityIdentifier("approvals-none-pending") }
+                    }
+                    AgentStandingSection(workspace: w)
+                } else {
+                    if app.needsYouCount == 0 && !app.workspaces.contains(where: { $0.inbox.enabled }) {
+                        ContentUnavailableView("Nothing needs you", systemImage: "checkmark.circle")
+                    }
+                    // the notification inbox (D347): each workspace's that has one, under what needs you
+                    ForEach(app.workspaces.filter { $0.inbox.enabled }) { w in
+                        InboxNotificationsSection(workspace: w, named: app.workspaces.count > 1) { r in openNotification(r, in: w) }
+                    }
                 }
             }
             // the bar over a selection (D269): sticky at the list's foot while something is selected
             .safeAreaInset(edge: .bottom) {
-                if let w = app.workspaces.first(where: { $0.id == selection.workspace }), let b = bar(w) {
+                if let w = listed.first(where: { $0.id == selection.workspace }), let b = bar(w) {
                     AgentSelectionBar(bar: b, names: { w.agent.signInName($0) }, armed: barArming.armed, working: grouping,
                                       clear: { selection = AgentSelection() },
                                       deny: { group(w, allow: false) }, allow: { group(w, allow: true) })
@@ -343,14 +364,15 @@ struct InboxView: View {
             }
             .refreshable {
                 refused = [:]
-                for w in app.workspaces { await w.refreshSessions(); await w.agent.refresh(); await InboxNotifications.shared.sweep(w) }
+                for w in listed { await w.refreshSessions(); await w.agent.refresh(); await InboxNotifications.shared.sweep(w) }
             }
             .concreteBackground()
-            .navigationTitle("Needs you")
+            .navigationTitle(approvals == nil ? "Needs you" : "Approvals")
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
             .task {
-                for w in app.workspaces {
+                for w in listed {
                     await w.refreshSessions()
+                    if approvals != nil { await w.agent.readApprovals() }
                     // which saved sign-in a follow-up's session carries, and which one a start's Start accepts (D268), by
                     // the person's own name for it
                     await w.agent.readSignInNames(for: w.agent.needs.map(\.signInId) + w.agent.needs.map { $0.allow?.signin?.id ?? "" })
@@ -374,8 +396,8 @@ struct InboxView: View {
                 if p == .active { rowArming.arm(); barArming.arm() } else { rowArming.disarm(); barArming.disarm() }
             }
             // a refusal a row was answered with holds until the state says the agent may act again
-            .onChange(of: app.workspaces.map { DelegationWords.stopRefusal($0.agent.state) }) { _, _ in
-                refused = refused.filter { id, _ in app.workspaces.first { $0.id == id }.map { !DelegationWords.stopRefusal($0.agent.state).isEmpty } ?? false }
+            .onChange(of: listed.map { DelegationWords.stopRefusal($0.agent.state) }) { _, _ in
+                refused = refused.filter { id, _ in listed.first { $0.id == id }.map { !DelegationWords.stopRefusal($0.agent.state).isEmpty } ?? false }
             }
             // a group decision's outcome, said where the person looks: its line scrolled into view
             .onChange(of: outcomeStamp) { _, _ in

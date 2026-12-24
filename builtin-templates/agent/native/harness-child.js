@@ -13,7 +13,7 @@
 //          it waits — and its sign-in as a notice (Sign in is in its own chat)
 //   menu   in a harness child's own chat: Cancel task (confirmed; for good)
 //
-//   steer  open, for a participant: Send / Send now (a message straight to
+//   steer  open, for a participant: Send / Interrupt and send (a message straight to
 //          it — the agent that started it is told — the latter interrupting
 //          its turn first), Stop (its turn) and Cancel task… (confirmed; for
 //          good), as an approval card with a message field in the card's
@@ -49,8 +49,8 @@ ext.register({
     if (!isChildRun(r) || !ctx.app.rules.access(v).talk) return null;
     if (!['running', 'awaiting', 'sleeping', 'queued', 'blocked', 'waiting_input'].includes(r.status)) return null;
     const c = { name: (r.harness && r.harness.name) || 'the coding agent', id: r.id, parent: r.parentId };
-    return html`<button icon="xmark" role="destructive" confirm=${{ title: cancelWords(c), label: 'Cancel task', destructive: true }}
-      @tap=${guard(() => ctx.app.harness.cancel(r.id))}>Cancel task</button>`;
+    return { end: html`<button icon="xmark" role="destructive" confirm=${{ title: cancelWords(c), label: 'Cancel task', destructive: true }}
+      @tap=${guard(() => ctx.app.harness.cancel(r.id))}>Cancel task</button>` };
   },
 });
 
@@ -76,7 +76,7 @@ function parkTpl(b, run, c, w) {
     if (si) app.sbx.ensure(si.sandbox.ref); // one the list read before lacks: read again, not "gone"
     if (si) return html`<notice tone="warn" title=${`Sign in to ${c.name}`} text=${`${si.title} ${si.view || si.goneText || si.ask || 'Open it (↗) and tap Sign in.'}`}/>`;
   }
-  return c.park ? html`<notice tone="warn" title=${c.name} text=${`${c.status} — open it (↗) to answer.`}/>` : nothing;
+  return c.park ? html`<notice tone="warn" title=${c.name} text=${`${c.status}: open it to answer.`}/>` : nothing;
 }
 
 // --- steering it from its card -------------------------------------------------------
@@ -119,7 +119,7 @@ function choose(c, x) {
       case 'cancel-yes': return act(c, x, 'cancel', async () => {
         x.confirm = false;
         await H.cancel(c.id);
-        x.note = `Canceled${c.parent ? ' — the agent is told' : ''}.`;
+        x.note = 'Canceled.';
       });
     }
     return null;
@@ -137,14 +137,13 @@ function steerTpl(c, w) {
   }
   const mw = messageWords(c);
   const options = [
-    ...(c.can.message ? [{ id: 'send', label: x.busy === 'send' ? 'Sending…' : 'Send', kind: 'allow_once' }, { id: 'send-now', label: 'Send now', kind: 'allow_always' }] : []),
+    ...(c.can.message ? [{ id: 'send', label: x.busy === 'send' ? 'Sending…' : 'Send', kind: 'allow_once' }, ...(c.state.key === 'working' ? [{ id: 'send-now', label: 'Interrupt and send', kind: 'allow_always' }] : [])] : []),
     ...(c.can.stop ? [{ id: 'stop', label: x.busy === 'stop' ? 'Stopping…' : 'Stop', kind: 'interrupt' }] : []),
     ...(c.can.cancel ? [{ id: 'cancel', label: 'Cancel task…', kind: 'cancel' }] : []),
   ];
   const text = [said, c.can.message ? mw.placeholder : '', c.can.stop ? stopWords(c) : ''].filter(Boolean).join('\n');
   // keyed by gen: a sent message leaves a fresh card (an empty field)
   return repeat([x.gen], (g) => `steer${g}`, () => html`<approval title=${`Steer ${c.name}`} text=${text}
-    note=${c.can.message ? mw.hint.replace(/; ⌘\/Ctrl\+Enter interrupts its turn first$/, ' — Send now interrupts its turn first') : nothing}
     ?feedback=${c.can.message} options=${options} @choose=${choose(c, x)}/>`);
 }
 
@@ -176,7 +175,7 @@ function cardTpl(b, depth) {
     <transcript>
       ${c.plan ? html`<plan entries=${planEntries(run.harness.plan)}/>` : nothing}
       ${open ? (tail ? repeat(tail, (x) => x.id, (x) => blockTpl(x, depth + 1))
-        : err ? html`<notice tone="danger" text=${`${err} — fold the card and open it again to retry.`}/>` : html`<progress label="loading…"/>`) : nothing}
+        : err ? html`<notice tone="danger" text=${`${err}. Fold the card and open it again to retry.`}/>` : html`<progress label="Loading…"/>`) : nothing}
       ${parkTpl(b, run, c, w)}
       ${open ? steerTpl(c, w) : nothing}
     </transcript>
