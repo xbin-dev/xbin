@@ -33,6 +33,26 @@ func cleanDefaults(cfg *Config) error {
 	return nil
 }
 
+// dropNamedLists empties the lists the patch names, so that they are
+// replaced as wholes: encoding/json decodes a list's items over the ones that
+// are there, and a new MCP server in the place of another would keep the
+// headers, a credential, that the patch didn't name.
+func dropNamedLists(cfg *Config, patch []byte) error {
+	var named map[string]json.RawMessage
+	if err := json.Unmarshal(patch, &named); err != nil {
+		return err
+	}
+	for k := range named { // (a field's name is matched as the decoder matches it: in any case)
+		switch strings.ToLower(k) {
+		case "mcp":
+			cfg.MCP = nil
+		case "deny":
+			cfg.Deny = nil
+		}
+	}
+	return nil
+}
+
 // handlePatchConfig merges a partial config into the stored one: a field
 // that is there replaces its own, `models` and `features` by their keys, a
 // list as a whole; every other field stays as it is stored. It answers the
@@ -48,7 +68,7 @@ func handlePatchConfig(w http.ResponseWriter, r *http.Request) {
 	err = agent.db.Tx(func(t *DB) error {
 		cfg = parseConfig(t.getSetting("config"))
 		// decoding into the stored config is the merge (encoding/json: a struct's fields and a map's keys that aren't named keep theirs)
-		if json.Unmarshal(body, &cfg) != nil {
+		if dropNamedLists(&cfg, body) != nil || json.Unmarshal(body, &cfg) != nil {
 			refused = errConfigShape
 		} else {
 			refused = cleanDefaults(&cfg)

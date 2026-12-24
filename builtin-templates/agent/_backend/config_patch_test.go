@@ -56,6 +56,30 @@ func TestPatchConfigMerges(t *testing.T) {
 	}
 }
 
+// A list is replaced as a whole: a server put in another's place has nothing
+// of it, its credential least of all (the decoder writes a list's items over
+// the ones that are there).
+func TestPatchConfigReplacesLists(t *testing.T) {
+	_, mux := accessFixture(t)
+	type m = map[string]any
+	for _, key := range []string{"mcp", "MCP"} {
+		if w := callAs(t, mux, asMgr, "PUT", "/config", m{"system": "be brief", "deny": []string{"bash", "edit"},
+			"mcp": []any{m{"name": "a", "url": "https://a.test", "headers": m{"Authorization": "secret"}}}}); w.Code != 200 {
+			t.Fatalf("PUT /config: %d %s", w.Code, w.Body)
+		}
+		if w := callAs(t, mux, asMgr, "PATCH", "/config", m{key: []any{m{"name": "b", "url": "https://b.test"}}}); w.Code != 200 {
+			t.Fatalf("PATCH /config: %d %s", w.Code, w.Body)
+		}
+		c := parseConfig(agent.db.getSetting("config"))
+		if len(c.MCP) != 1 || c.MCP[0].Name != "b" || len(c.MCP[0].Headers) != 0 {
+			t.Fatalf("%s: the new server has something of the old one: %s", key, jsonOf(c.MCP))
+		}
+		if len(c.Deny) != 2 || c.System != "be brief" {
+			t.Fatalf("%s: a list that wasn't named changed: %s", key, jsonOf(c))
+		}
+	}
+}
+
 // Changes made at once, each of its own field: none undoes another.
 func TestPatchConfigAtOnce(t *testing.T) {
 	_, mux := accessFixture(t)
