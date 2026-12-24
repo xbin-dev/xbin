@@ -107,9 +107,7 @@ test('the overview (D214): the status first — its rows and charts — the boar
     ['Goal: Triage open bugs into tasks and keep main green; #9 first.', 'now: making a task for the flaky upload test', 'pin']);
   assert.equal(s.c[s.c.length - 1].t, 'composer');
   assert.equal(reads(r), 1, 'read once');
-  // an iPad's composer has room for the longer words
-  const wide = await run(seedOf(), [{ snapshot: 'board' }], { ...FULL, width: 'regular' });
-  assert.equal(find(wide.snapshots.board, { t: 'composer' }).p.placeholder, 'Message the coordinator — your first message starts it…');
+  assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator…');
 });
 
 test('the overview: Day | Week reads the week; an app without area charts draws a line each; one without charts says the totals', async () => {
@@ -191,7 +189,7 @@ test('a part\'s tip: a tap on it opens what it counts, its numbers in full and (
   assert.equal(w.p.title, 'Worker agents');
   assert.deepEqual([fact(w, 'Need you'), fact(w, 'Slots in use'), fact(w, 'Claude Code'), fact(w, 'agent')], ['3', '2 of 3', '4 tasks', '3 tasks']);
   const g = find(topScreen(r.snapshots.goal), { t: 'sheet' });
-  assert.equal(g.p.title, 'Current goal');
+  assert.equal(g.p.title, 'Goal');
   assert.deepEqual([fact(g, 'Goal'), fact(g, 'Now'), fact(g, 'Said by')],
     ['Triage open bugs into tasks and keep main green; #9 first.', 'making a task for the flaky upload test', 'the coordinator']);
 });
@@ -228,13 +226,10 @@ test('a backend without the overview (404): the screen as before — the coordin
   const s = topScreen(r.snapshots.board);
   assert.deepEqual(sections(s), ['Coordinator', 'Queued (1)', 'Working (1)', 'Needs you (3)', 'PR (1)', 'Done (1)', 'Activity']);
   assert.equal(sub(s, '#2 Add dark mode'), 'working, branch xbin/k3x9qa/2-task-2');
-  assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator — this starts it…', 'as before (D212)');
+  assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator…', 'as before (D212)');
   assert.equal(called(r, 'GET', /\/projects\/7\/overview/).length, 1, 'asked once');
 });
 
-test('the composer\'s words come from the model: before a coordinator exists, that your message starts it; short on a phone', () => {
-  assert.equal(coordPlaceholder({ shown: true, run: null }), 'Message the coordinator — your first message starts it…');
-  assert.equal(coordPlaceholder({ shown: true, run: null }, true), 'Message the coordinator — this starts it…');
-  assert.equal(coordPlaceholder({ shown: false }, true), 'Message the coordinator…', 'a backend that can\'t say: as if it exists');
-  assert.equal(coordPlaceholder({ shown: true, run: { id: 9 } }), 'Message the coordinator: make tasks for the open bugs, tell me what failed…');
+test('the composer\'s words come from the model, the same on a phone and a wide screen (D414)', () => {
+  assert.equal(coordPlaceholder(), 'Message the coordinator…');
 });

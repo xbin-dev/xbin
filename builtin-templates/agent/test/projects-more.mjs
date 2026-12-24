@@ -52,9 +52,9 @@ const { page, errors } = await open(moreSeed(), { hash: '#proj=7' });
 await page.waitForSelector('#pcoord');
 ok('the coordinator\'s section, below the board (D214)', await page.$eval('#pcoord', (e) => e.closest('.projs-page') !== null
   && !!(document.querySelector('#pov-board').compareDocumentPosition(e) & Node.DOCUMENT_POSITION_FOLLOWING)));
-ok('none yet: your first message starts it', await waitText(page, '#pcoord-chat', 'your first message starts it'));
+ok('none yet', await waitText(page, '#pcoord-chat', 'No conversation yet'));
 ok('…nothing made by looking', (await calls(page, 'POST', '/projects/7/coordinator$')).length === 0 && (await calls(page, 'GET', '/projects/7/coordinator$')).length >= 1);
-ok('the bar at the bottom writes to it (D212), and says so', !(await page.$eval('.composer', (e) => e.hidden)) && (await page.getAttribute('#msg', 'placeholder')).includes('your first message starts it')
+ok('the bar at the bottom writes to it (D212), and says so', !(await page.$eval('.composer', (e) => e.hidden)) && (await page.getAttribute('#msg', 'placeholder')) === 'Message the coordinator…'
   && (await page.textContent('#pjto')).trim() === 'Coordinator');
 await page.fill('#msg', 'make tasks for the open bugs');
 await page.click('#send');
@@ -89,7 +89,9 @@ ok('a project event: the new one shows first', await page.waitForFunction(() => 
 const after = (await calls(page, 'GET', '/projects/7/events')).slice(before);
 ok('…read since the last one held', after.length >= 1 && after.every((c) => /since=5/.test(c.url)), JSON.stringify(after.map((c) => c.url)));
 await page.click('[data-tab="board"]');
-await page.click('#proj-forkbase');
+await page.click('#proj-more');
+ok('the ⋯: what is done to the sandbox, each with its icon', JSON.stringify(await page.$$eval('.rowmenu [data-action]', (els) => els.map((e) => [e.dataset.action, !!e.querySelector('bx-icon[name]')]))) === '[["warm",true],["fork-base",true]]');
+await page.click('.rowmenu [data-action="fork-base"]');
 ok('Fork base now (confirmed): POST …/fork-base {now: true}', await waitCall(page, 'POST', '/projects/7/fork-base$'));
 ok('…its body', JSON.stringify((await calls(page, 'POST', '/projects/7/fork-base$'))[0].body) === '{"now":true}');
 ok('…said', await waitText(page, '.pflash', 'fork base is being taken'));
@@ -216,7 +218,7 @@ await t.click('#pteam-go');
 ok('Accept and start: the hash shown', await waitCall(t, 'POST', '/memberships$', 2));
 ok('…sent', JSON.stringify((await calls(t, 'POST', '/memberships$'))[1].body) === `{"team":9,"accept":"d9","sandbox":{"new":${NEWSB}}}`);
 ok('…your half opens', await t.waitForFunction((id) => location.hash === `#proj=${id}`, B + 60, { timeout: 5000 }).then(() => true, () => false));
-ok('…it leads to the team board', await waitText(t, '#pteam-def', 'the team\'s board'));
+ok('…it leads to the team board', await waitText(t, '#pteam-def', 'Team board'));
 ok('no page errors (team board, work on this)', te.length === 0, te.join(' | '));
 
 // your half with the team's changes waiting
@@ -229,7 +231,7 @@ await r.click('#pteam-review-accept');
 ok('Accept: the hash shown', await waitCall(r, 'POST', `/memberships/${B + 20}/accept$`));
 ok('…sent', JSON.stringify((await calls(r, 'POST', `/memberships/${B + 20}/accept$`))[0].body) === '{"hash":"h2"}');
 ok('…and the card goes', await r.waitForFunction(() => !document.querySelector('#pteam-review'), null, { timeout: 5000 }).then(() => true, () => false));
-ok('…said', await waitText(r, '.pflash', 'Accepted'));
+ok('…said', await waitText(r, '.pflash', 'The team\'s changes are accepted'));
 ok('no page errors (review)', re.length === 0, re.join(' | '));
 
 // Work on this, a definition with no seed: a new sandbox from a manager of yours
@@ -291,8 +293,7 @@ await n.keyboard.press('Escape');
 await n.click('#pn-next');
 await n.waitForSelector('#pn-kind');
 await n.click('#pn-kind input[value="team"]');
-ok('a team project: no sandbox of yours, no starter — their steps skipped', !!(await n.$('#pn-team-note'))
-  && (await stepWords(n)) === '1Code · 2Name · 3How it works · 4Review', await stepWords(n));
+ok('a team project: no sandbox of yours, no starter — their steps skipped', (await stepWords(n)) === '1Code · 2Name · 3How it works · 4Review', await stepWords(n));
 await n.click('#pn-next');
 await n.waitForSelector('#proj-form[data-step="how"]');
 await n.selectOption('#pn-vis', 'team');

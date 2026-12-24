@@ -33,7 +33,7 @@ import { ctx } from './web-ext.js';
 import { projectFeed, feedWords, COORD_EMPTY } from './model/project-feed.js';
 import { can } from './model/projects.js';
 import { blocksTpl } from './chat-cards.js';
-import { TIPS } from './model/project-overview.js';
+import { TIPS, TIP_DOCS, coordPlaceholder } from './model/project-overview.js';
 import { traceReady, openDebug, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js';
 import { projectHome } from './model/project-api.js';
 import { facts } from './facts.js';
@@ -49,7 +49,7 @@ const ago = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'short', 
 export function diagnoseBtn(pv, pr) {
   const run = pr && pr.run && pr.run.id;
   if (!run || !DEBUG_AT.project || !traceReady() || projectHome(pv.id) !== '') return nothing;
-  return html`<button class="btn ghost btnsm" id="pcoord-diagnose" title=${DEBUG_WORDS.itemTitle} @click=${() => openDebug({ run, title: `${pv.name || 'project'}: coordinator` })}>${DEBUG_WORDS.top}</button>`;
+  return html`<button class="btn ghost btnsm" id="pcoord-diagnose" data-tip=${DEBUG_WORDS.itemTitle} @click=${() => openDebug({ run, title: `${pv.name || 'project'}: coordinator` })}>${DEBUG_WORDS.top}</button>`;
 }
 
 /** coordCardTpl(p, pv): the coordinator card (participants of a project with tasks). */
@@ -62,12 +62,11 @@ export function coordCardTpl(p, pv) {
   const open = async () => { const run = await f.openCoordinator(pv.id); if (run && run.id) ctx.app.select(run.id); };
   const st = pr.shown ? pr.state : null;
   return html`<div class="pcoord" id="pcoord" data-state=${st ? st.key : nothing}>
-    <div class="pcoordh"><b>Coordinator</b>
+    <div class="pcoordh"><b data-tip=${TIPS.coordinator} data-tip-doc=${TIP_DOCS.coordinator}>Coordinator</b>
       ${st && st.word ? html`<span class="pcst" id="pcoord-state" data-tone=${st.tone}>${st.tone === 'run' ? html`<span class="spin"></span>` : nothing}${st.word}</span>` : nothing}
       <span style="flex:1"></span>
-      <button class="btn ghost btnsm" id="pcoord-open" title="its whole conversation" ?disabled=${!!c.busy} @click=${open}>${c.busy === 'open' ? 'Opening…' : html`Open<bx-icon name="popout"></bx-icon>`}</button>
-      ${diagnoseBtn(pv, pr)}
-      <span class="muted small pcabout">your agent for this project: it makes tasks, follows them and tells you what needs you — it never merges or answers a task's question for you</span></div>
+      <button class="btn ghost btnsm" id="pcoord-open" data-tip=${TIPS.open} ?disabled=${!!c.busy} @click=${open}>${c.busy === 'open' ? 'Opening…' : html`Open<bx-icon name="popout"></bx-icon>`}</button>
+      ${diagnoseBtn(pv, pr)}</div>
     ${pr.shown ? previewTpl(pv, pr, f, open) : nothing}
     ${c.busy === 'send' ? html`<div class="muted small" id="pcoord-note">Sending…</div>`
       : c.err ? html`<div class="err" id="pcoord-err">${c.err}</div>` : c.note ? html`<div class="muted small" id="pcoord-note">${c.note}${c.run && c.run.id && !pr.shown ? html` <a class="lnk" @click=${() => ctx.app.select(c.run.id)}>open it</a>` : nothing}</div>` : nothing}
@@ -85,7 +84,7 @@ export function coordComposer(p) {
   const pr = f.preview(pv.id);
   return {
     key: `coord:${pv.id}`,
-    placeholder: pr.shown && !pr.run ? 'Message the coordinator — your first message starts it…' : 'Message the coordinator: make tasks for the open bugs, tell me what failed…',
+    placeholder: coordPlaceholder(),
     busy: !!c.busy,
     label: { text: 'Coordinator', tone: (pr.shown && pr.run && pr.state.tone) || 'idle', tip: TIPS.to }, // whom the bar writes to (D214)
     send: async (text) => !!(await f.messageCoordinator(pv.id, text)),
@@ -101,8 +100,8 @@ function previewTpl(pv, pr, f, open) {
   }
   const ui = ctx.app.session.ui;
   return html`<div class="pcprev" id="pcoord-prev"><div class="pcin">
-    ${pr.more ? html`<div class="muted small pcmore">… <button class="lnk" @click=${open}>Earlier messages are in its chat</button></div>` : nothing}
-    ${pr.tail ? (pr.tail.length ? blocksTpl(pr.tail, ui, 1) : html`<div class="muted small">Nothing said yet.</div>`)
+    ${pr.more ? html`<div class="muted small pcmore"><button class="lnk" @click=${open}>Earlier messages</button></div>` : nothing}
+    ${pr.tail ? (pr.tail.length ? blocksTpl(pr.tail, ui, 1) : html`<div class="muted small">Nothing said yet</div>`)
       : pr.err ? html`<div class="small" role="status"><span class="err">Couldn't read its latest messages: ${pr.err}</span>
           <button class="lnk" data-act="retry" @click=${() => f.readTail(pv.id)}>Retry</button></div>`
       : html`<div class="muted small">loading…</div>`}
@@ -120,25 +119,23 @@ export function feedTpl(p, pv) {
   const items = f.items(pv.id);
   const tasks = new Map((p.taskList(pv.id).items || []).map((t) => [t.n, t]));
   return html`<div class="pfeed" id="pfeed">
-    <div class="pbar"><span class="muted small">What happened in this project — tasks, workspaces, pull requests, CI and reviews. Text from the scm provider is shown as it came, plain.</span>
-      <span style="flex:1"></span><button class="btn ghost btnsm" id="pfeed-refresh" @click=${() => f.load(pv.id)}>Refresh</button></div>
+    <div class="pbar"><span style="flex:1"></span><button class="btn ghost btnsm" id="pfeed-refresh" @click=${() => f.load(pv.id)}>Refresh</button></div>
     ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     ${repeat(items, (ev) => ev.id, (ev) => {
       const w = feedWords(ev);
       const t = w.n ? tasks.get(w.n) : null;
       return html`<div class="pev" data-kind=${w.kind} data-tone=${w.tone} data-n=${w.n || ''}>
         <span class="pevg">${ICON[w.tone] ? html`<bx-icon name=${ICON[w.tone]}></bx-icon>` : html`<span class="pevsq"></span>`}</span>
-        <span class="pevb"><span class="pevh">${w.n ? (t && t.run ? html`<a class="lnk" title=${t.title || ''} @click=${() => ctx.app.select(t.run)}>#${w.n}</a>` : html`<span>#${w.n}</span>`) : html`<span class="muted">project</span>`}
+        <span class="pevb"><span class="pevh">${w.n ? (t && t.run ? html`<a class="lnk" data-tip=${t.title || nothing} @click=${() => ctx.app.select(t.run)}>#${w.n}</a>` : html`<span>#${w.n}</span>`) : html`<span class="muted">project</span>`}
           ${facts([html`<b>${w.label}</b>`, w.by && html`<span class="muted">${w.by}</span>`, html`<span class="muted small">${ago(w.when)}</span>`])}
-          ${w.wake ? html`<span class="badge" title="its coordinator was woken for it">coordinator</span>` : nothing}
-          ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" title="open it on the platform">↗</a>` : nothing}</span>
+          ${w.wake ? html`<span class="badge" data-tip="It woke the coordinator">coordinator</span>` : nothing}
+          ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" aria-label="Open it at the provider" data-tip="Open it at the provider">↗</a>` : nothing}</span>
           ${w.text ? html`<span class="pevt">${w.text}</span>` : nothing}
           ${w.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${w.detail}</pre>${prettyBtn(() => w.detail, w.label || 'Details')}</details>` : nothing}</span>
       </div>`;
     })}
-    ${st.more ? html`<div class="small" id="pfeed-more"><span class="muted">The oldest of this project's events are shown — newer ones wait.</span>
-      <button class="btn ghost btnsm" ?disabled=${st.loading} @click=${() => f.load(pv.id)}>Read newer</button></div>` : nothing}
-    ${st.loading && !items.length ? html`<div class="muted small">loading…</div>` : !items.length && !st.err ? html`<div class="muted small empty-line">Nothing has happened yet.</div>` : nothing}
+    ${st.more ? html`<div class="small" id="pfeed-more"><button class="btn ghost btnsm" ?disabled=${st.loading} @click=${() => f.load(pv.id)}>Read newer</button></div>` : nothing}
+    ${st.loading && !items.length ? html`<div class="muted small">loading…</div>` : !items.length && !st.err ? html`<div class="muted small empty-line">No events yet</div>` : nothing}
   </div>`;
 }
 
@@ -146,7 +143,6 @@ const style = document.createElement('style');
 style.textContent = `
   .projs-page .pcoord { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; margin: 0 0 12px; background: var(--bx-panel); }
   .projs-page .pcoordh { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
-  .projs-page .pcoordh .pcabout { flex-basis: 100%; }
   .projs-page .pcst { display: inline-flex; align-items: center; gap: 4px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   .projs-page .pcst[data-tone="run"] { color: var(--bx-info); }
   .projs-page .pcst[data-tone="warn"] { color: var(--bx-warn); }

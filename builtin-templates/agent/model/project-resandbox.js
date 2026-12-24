@@ -64,23 +64,20 @@ export function resandboxForm(f, start, list, st, opts = {}) {
   const name = (st && st.sandbox && (st.sandbox.name || st.sandbox.ref)) || 'the old sandbox';
   const notes = [];
   if (st0.provider && sb.provider && st0.provider !== sb.provider && f.provider === st0.provider) {
-    notes.push(`Its manager, ${st0.provider}, isn't available now: another one is picked.`);
+    notes.push(`Manager ${st0.provider} isn't available: another is picked`);
   } else if (sb.provider === st0.provider && sb.m) {
-    for (const [k, word] of [['image', 'image'], ['size', 'size']]) {
-      if (f[k] && f[k] === st0[k] && sb[k] !== f[k]) notes.push(`Its ${word}, ${f[k]}, isn't offered any more: the manager's default is picked.`);
+    for (const [k, word] of [['image', 'Image'], ['size', 'Size']]) {
+      if (f[k] && f[k] === st0[k] && sb[k] !== f[k]) notes.push(`${word} ${f[k]} is no longer offered: the default is picked`);
     }
   }
   const now = { provider: sb.provider, image: sb.image, size: sb.size, egress: sb.egress };
   const changed = ['provider', 'image', 'size', 'egress'].filter((k) => (st0[k] || '') && now[k] !== st0[k]);
-  const again = 'The repos are cloned again in the new one and open tasks prepared again from their pushed branches.';
-  const lost = where === 'gone'
-    ? `The project's sandbox is gone at its manager: what was never pushed went with it. ${again}`
-    : where === 'there'
-      ? `The current sandbox, ${name}, is left as it is — not deleted — and the project's credentials are removed from it. What was never pushed stays only there, not in the new one. ${again}`
-      : 'The project has no sandbox: one is made with these settings, then its repos are cloned.';
+  const lost = where === 'gone' ? 'What was never pushed is lost. Open tasks go on from their pushed branches.'
+    : where === 'there' ? `${name} stays, without the project's credentials. What was never pushed stays only there.`
+      : 'The project has no sandbox yet';
   let error = '';
   if (list && list.loaded === false) error = 'Reading the sandbox managers…';
-  else if (!sb.usable.length) error = managers.length ? 'No sandbox manager is available right now.' : 'No sandbox manager is bound — bind one to this agent\'s sandboxes slot.';
+  else if (!sb.usable.length) error = managers.length ? 'No sandbox manager is available now' : 'No sandbox manager bound: add one in this agent\'s Interfaces';
   return {
     sb, choices: sandboxChoices(sb), changed, notes, standing: where, force, lost, error,
     title: where === 'none' ? 'A sandbox for the project' : 'Recreate the sandbox',
@@ -120,14 +117,14 @@ export async function submitResandbox(pj, list) {
   const r = pj.resbx;
   if (!r || r.busy) return false;
   const form = resandboxForm(r.f, r.start, list, pj.statusOf.get(r.pid), { force: r.force });
-  if (form.error || !form.sb.new) { r.err = form.error || 'No sandbox manager to make a sandbox with.'; pj.changed(); return false; }
+  if (form.error || !form.sb.new) { r.err = form.error || 'No sandbox manager bound.'; pj.changed(); return false; }
   r.busy = true;
   r.err = '';
   pj.changed();
   try {
     await projectApi(pj.app, r.pid).recreateSandbox(form.force, form.sb.new);
     if (pj.resbx === r) pj.resbx = null;
-    pj.flash = form.standing === 'none' ? 'The sandbox is being made.' : 'The sandbox is recreated: the new one is being made.';
+    pj.flash = form.standing === 'none' ? 'The sandbox is being made' : 'A new sandbox is being made';
     await pj.refresh(r.pid).catch(() => {});
     await pj.status(r.pid).catch(() => {});
     pj.changed();
@@ -136,8 +133,8 @@ export async function submitResandbox(pj, list) {
     r.busy = false;
     if (e.refusal === 'exists' || e.refusal === 'unavailable') {
       r.force = true;
-      r.err = e.refusal === 'exists' ? 'The sandbox is still there after all: Recreate again starts over in a new one and leaves it as it is.'
-        : `${e.message.replace(/: send force.*$/, '')}. Recreate again starts over in a new one anyway.`;
+      r.err = e.refusal === 'exists' ? 'It is still there. Recreate again to leave it and make a new one.'
+        : `${e.message.replace(/: send force.*$/, '')}. Recreate again to make a new one.`;
       await pj.status(r.pid).catch(() => {});
     } else r.err = e.message;
     pj.changed();

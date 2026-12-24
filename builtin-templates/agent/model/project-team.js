@@ -126,7 +126,7 @@ class Team {
         cursor = (r && r.next) || '';
         if (!cursor) break;
       }
-    } catch (e) { err = e.status === 404 && !(e.data && typeof e.data === 'object') ? 'This agent has no team board yet.' : e.message; }
+    } catch (e) { err = e.status === 404 && !(e.data && typeof e.data === 'object') ? 'This agent has no team board' : e.message; }
     if (this.board(gpid).seq !== seq) return;
     this.boards.set(gpid, { items: err ? b.items : items.filter((r) => !r.hidden && r.state !== 'deleted'), next: '', loading: false, err, loaded: true, seq });
     this.changed();
@@ -175,11 +175,11 @@ class Team {
     this.changed();
     try {
       const r = await projCall(projectHome(pid), `/projects/${pid}/seed`, 'POST', { sandbox: { ref: cur.ref } });
-      this.seeds.set(+pid, { ref: '', busy: false, err: '', note: 'The seed is being prepared — members\' new sandboxes fork from it once it is ready.' });
+      this.seeds.set(+pid, { ref: '', busy: false, err: '', note: 'Being prepared…' });
       await this.app.projects.refresh(+pid);
       return r;
     } catch (e) {
-      this.seeds.set(+pid, { ...cur, busy: false, err: e.status === 404 && !(e.data && typeof e.data === 'object') ? 'This agent can\'t set a team project\'s seed yet.' : e.message });
+      this.seeds.set(+pid, { ...cur, busy: false, err: e.status === 404 && !(e.data && typeof e.data === 'object') ? 'This agent\'s backend is older: update the template' : e.message });
       this.changed();
       return null;
     }
@@ -243,11 +243,11 @@ class Team {
     const w = this.work(gpid);
     if (this.formerOf(gpid)) return {};
     if (w.sandbox.mode === 'pick') return w.sandbox.ref ? { sandbox: { ref: w.sandbox.ref } } : { error: 'Pick a sandbox, or let one be made.' };
-    if (this.workLoading()) return { error: 'Your sandbox managers are still loading — try again in a moment.' };
+    if (this.workLoading()) return { error: 'Sandbox managers are still loading: try again' };
     const seed = this.seedProvider(this.app.projects.find(gpid));
     const sb = projectSandbox({ provider: seed || w.sandbox.provider }, this.workManagers());
     if (sb.new) return { sandbox: { new: sb.new } };
-    return { error: 'No sandbox manager is bound in your space to make one: pick one of your own sandboxes.' };
+    return { error: 'No sandbox manager in your space: pick one of your sandboxes' };
   }
 
   // submitWork: POST /memberships in your own space. The first try sends no
@@ -273,7 +273,7 @@ class Team {
       if (e.status === 409 && d && d.defHash) {
         const moved = !!w.defHash && w.defHash !== d.defHash;
         w.defHash = d.defHash; w.definition = d.definition || null;
-        w.note = moved ? 'The team project\'s definition changed meanwhile — read it again before you accept it.' : '';
+        w.note = moved ? 'It changed meanwhile: read it again before you accept' : '';
       } else w.err = e.message;
       w.busy = false;
       this.changed();
@@ -334,12 +334,12 @@ class Team {
     try {
       const out = await this.app.projects.accept(pid, r.hash);
       this.reviews.delete(+pid);
-      this.app.projects.flash = 'Accepted — your half of the team project runs the team\'s changes from now on.';
+      this.app.projects.flash = 'The team\'s changes are accepted';
       this.changed();
       return out;
     } catch (e) {
       r.busy = false;
-      if (e.status === 409) { r.note = 'The team project\'s definition changed again — here it is as it is now.'; await this.loadReview(pid, r.for); } else { r.err = e.message; this.changed(); }
+      if (e.status === 409) { r.note = 'It changed again: this is how it is now'; await this.loadReview(pid, r.for); } else { r.err = e.message; this.changed(); }
       return null;
     }
   }

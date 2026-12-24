@@ -7,8 +7,7 @@
 // Each option says owner/name, private, your permission and archived — an
 // archived repo is disabled, saying why. Choosing one adds it at once
 // (no Add step); the list stays open for the next. The chosen repos are
-// rows below it, each removable, its setup script a folded "setup script
-// (optional)". Keys: ↓/↑ move, Home/End, Enter chooses, Escape closes (a
+// rows below it, each removable, its setup script folded. Keys: ↓/↑ move, Home/End, Enter chooses, Escape closes (a
 // second Escape clears the words), Tab leaves.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { repoSlug } from './model/projects.js';
@@ -69,17 +68,16 @@ export function repoPickerTpl(p, f) {
   const activeId = v.open && v.active >= 0 ? `pn-opt-${v.active}` : '';
   return html`<div class="pncombo">
       <input type="text" id="pn-q" role="combobox" autocomplete="off" spellcheck="false" aria-autocomplete="list" aria-haspopup="listbox"
-        aria-expanded=${v.open ? 'true' : 'false'} aria-controls="pn-list" aria-activedescendant=${activeId || nothing} aria-describedby="pn-q-hint"
+        aria-expanded=${v.open ? 'true' : 'false'} aria-controls="pn-list" aria-activedescendant=${activeId || nothing}
         placeholder="Find a repo you can reach…" .value=${f.q}
         @focus=${open} @click=${open} @keydown=${key}
         @input=${(e) => { v.open = true; v.active = -1; p.setRepoQuery(e.target.value); }}
         @blur=${() => setTimeout(() => { if (document.activeElement && document.activeElement.id === 'pn-q') return; close(); }, 120)}>
-      <div class="muted small" id="pn-q-hint">${f.repos.length ? 'Choose another to add it too.' : 'Choose a repo to add it; you can add several.'}</div>
       <ul class="pnlist" id="pn-list" role="listbox" aria-label="Repos you can reach" ?hidden=${!v.open} @mousedown=${(e) => e.preventDefault()}>
         ${!v.open ? nothing : opts.map((o, i) => (o.more
           ? html`<li role="option" id=${`pn-opt-${i}`} class="pnopt more" data-more aria-selected=${i === v.active ? 'true' : 'false'} @click=${() => choose(o)}>more…</li>`
           : html`<li role="option" id=${`pn-opt-${i}`} class="pnopt" data-repo=${o.key} aria-selected=${i === v.active ? 'true' : 'false'}
-              aria-disabled=${o.why ? 'true' : 'false'} title=${o.why && !o.added ? o.why : nothing} @click=${() => choose(o)} @mousemove=${() => { if (v.active !== i) { v.active = i; paint(); } }}>
+              aria-disabled=${o.why ? 'true' : 'false'} @click=${() => choose(o)} @mousemove=${() => { if (v.active !== i) { v.active = i; paint(); } }}>
               <span class="pnck">${o.added ? html`<bx-icon name="check" label="chosen"></bx-icon>` : nothing}</span>
               <span class="mono pnname">${o.key}</span>
               ${o.r.private ? html`<span class="badge">private</span>` : nothing}
@@ -94,9 +92,9 @@ export function repoPickerTpl(p, f) {
     </div>
     ${f.repos.length ? html`<ul class="pnrepos" aria-label="Chosen repos">${f.repos.map((r) => html`<li class="pnrepo" data-repo=${r.repo}>
         <div class="pnrh"><b class="mono">${r.repo}</b><span class="muted small">→ ${repoSlug(r.repo)}</span><span style="flex:1"></span>
-          <button type="button" class="btn ghost btnsm icon" title=${`Remove ${r.repo}`} aria-label=${`Remove ${r.repo}`} @click=${() => p.dropFormRepo(r.repo)}><bx-icon name="xmark"></bx-icon></button></div>
-        <details class="pnsetup" ?open=${!!r.setup}><summary>Setup script (optional)${r.setup ? html` <span class="muted small">— set</span>` : nothing}</summary>
-          <textarea rows="2" class="mono" aria-label=${`Setup script for ${r.repo}`} placeholder="run in each task's checkout first, e.g. npm ci" .value=${r.setup}
+          <button type="button" class="btn ghost btnsm icon" data-tip="Remove" aria-label=${`Remove ${r.repo}`} @click=${() => p.dropFormRepo(r.repo)}><bx-icon name="xmark"></bx-icon></button></div>
+        <details class="pnsetup" ?open=${!!r.setup}><summary><span data-tip="Setup script. Runs first in each task's checkout.">Setup script</span>${r.setup ? html` <span class="muted small">set</span>` : nothing}</summary>
+          <textarea rows="2" class="mono" aria-label=${`Setup script for ${r.repo}`} placeholder="npm ci" .value=${r.setup}
             @input=${(e) => p.setFormSetup(r.repo, e.target.value)}></textarea></details></li>`)}</ul>` : nothing}`;
 }
 

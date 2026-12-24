@@ -93,7 +93,7 @@ async function bar(n) {
 }
 {
   const p1 = await bar(1);
-  ok('to settle: a chip of its own', (await chips(p1)).includes('settle:to settle') && /coordinator settles it/.test(await p1.getAttribute('#ptchips .pchip[data-kind="settle"]', 'data-tip')));
+  ok('to settle: a chip of its own', (await chips(p1)).includes('settle:to settle') && /the coordinator decides/.test(await p1.getAttribute('#ptchips .pchip[data-kind="settle"]', 'data-tip')));
   ok('…with your Done there', !!(await p1.$('#ptask-done')) && !(await p1.$('#ptask-open')));
   if (SHOTS) await p1.screenshot({ path: `${SHOTS}/bar-to-settle.png` });
   await p1.click('#ptask-done');
@@ -103,7 +103,7 @@ async function bar(n) {
 
   const p2 = await bar(2);
   ok('blocked on #3: said whole, why in its tip', (await chips(p2)).includes('blocked:blocked on #3')
-    && (await p2.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'data-tip')) === 'blocked on #3: it needs the endpoint #3 adds');
+    && (await p2.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'data-tip')) === 'Blocked on #3: it needs the endpoint #3 adds');
 
   const p4 = await bar(4);
   ok('done: its chip, and the one line of what it delivered an element of its own', (await chips(p4)).includes('done:done')
@@ -122,8 +122,8 @@ async function bar(n) {
   ok('blocked on you', (await chips(p6)).includes('blocked:blocked on you') && /API key/.test(await p6.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'data-tip')));
 
   const p7 = await bar(7);
-  ok('a rest that is yours unasked: "yours", saying no one asks', (await chips(p7)).includes('yours:yours')
-    && /no one asks/.test(await p7.getAttribute('#ptchips .pchip[data-kind="yours"]', 'data-tip')));
+  ok('a rest that is yours unasked: "yours", saying what is left to do', (await chips(p7)).includes('yours:yours')
+    && /write to it, or mark it done/.test(await p7.getAttribute('#ptchips .pchip[data-kind="yours"]', 'data-tip')));
 
   for (const [n, pg] of [[1, p1], [2, p2], [4, p4], [5, p5], [6, p6], [7, p7]]) {
     ok(`#${n}: no "·" in the settling's elements`, !(await pg.$$eval('#ptchips .pchip:not([data-kind="branch"]), #ptask-line', (els) => els.some((e) => e.textContent.includes('·')))));
@@ -140,7 +140,7 @@ async function bar(n) {
     text: document.querySelector('#ptask-form textarea').value, deliver: document.querySelector('#ptask-form select[data-f="deliver"]').value }));
   ok('…the follow-up\'s title, its answer and what it delivered attached, the same deliverable', form.title === 'Follow-up: Find the slow query'
     && form.text.includes('EXPLAIN shows a seq scan on orders') && form.text.includes('the orders index is missing') && form.deliver === 'answer', JSON.stringify(form));
-  ok('…said why', /workspace was cleaned up/.test(await text(p9, '.pflash')));
+  ok('…said what it is', /follow-up task/.test(await text(p9, '.pflash')));
   if (SHOTS) await p9.screenshot({ path: `${SHOTS}/followup-form.png`, fullPage: true });
   await p9.goto(`${ORIGIN}/#proj=7`);
   await p9.waitForSelector('.ptask[data-n="9"]');

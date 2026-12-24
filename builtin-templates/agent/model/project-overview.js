@@ -15,7 +15,7 @@
 //
 // Words (pure, for both views): stripWords(data) — one entry per cell, in
 // the strip's order; foldLine(data); cardAgent(data, n); tokenChart(data);
-// sparkline(series, key); coordPlaceholder(preview, short); fmtTokens, fmtBytes, ago. TIPS: each part's
+// sparkline(series, key); coordPlaceholder(); fmtTokens, fmtBytes, ago. TIPS: each part's
 // tooltip text (the web shows them on hover, the native view in a sheet a tap opens);
 // wakeTip(w) a wakesOn entry's.
 //
@@ -33,55 +33,49 @@ const CHAT_H = '/api/xbin/prefs/project-chat-height';
 /** The chat window's height (px): the default, on a short tile, and its bounds. */
 export const CHAT = { def: 300, short: 200, min: 100, boardMin: 120, tall: 600 };
 
-/** TIPS: what each part is, for its tooltip (plain text; the first sentence is its title). */
+/** TIPS: what each part is, for its tooltip: at most two short sentences, the first its title. */
 export const TIPS = {
-  coordinator: 'Coordinator. Your agent for this project: it turns issues and your requests into tasks, starts them, follows CI and reviews, and tells you what needs you. It never merges and never answers a task\'s question for you. Working: a turn runs now. Idle: it waits for the next event — a CI result, a review, a new issue, your message.',
-  workers: 'Worker agents. One per task, each in its own conversation and worktree: the agent itself or a coding agent it drives. Working: a turn runs. Needs you: an answer, a sign-in or a review. Idle: between turns (waiting on CI or a review). Slots: how many may work at once (the project\'s policy).',
-  subagents: 'Subagents. Helpers a worker agent or the coordinator started for part of its work (research, a second opinion, a parallel fix); they report back to the agent that started them. Finished ones count over the last 24 hours.',
-  tokens: 'Tokens. Model tokens this project\'s agents used — the coordinator, the worker agents and their subagents — prompt and completion, as the model provider reported them. Coding agents report a running cost instead of tokens; it is added on its own line.',
-  scm: 'Source control. The project\'s repositories at their provider: open pull requests and issues, what merged in the last 7 days, and the default branch\'s checks.',
-  sandbox: 'Sandbox. The project\'s coding sandbox, where every task\'s worktree and commands run. CPU and memory over the last hour; disk is what its files take; commands: those running in it now.',
-  board: 'Tasks. A column per state; a card opens its task\'s conversation, and says its agent and its running subagents.',
-  split: 'Drag to resize. Shares the height between the tasks and the coordinator\'s conversation. Arrow keys move it too; double-click puts it back. Kept for you.',
-  goal: 'Current goal. What the coordinator works towards, in its own words; it updates it as your requests change. Before it says one, your latest message to it.',
-  idle: 'Idle. The coordinator has no turn running. It wakes for the events listed, or when you write to it.',
-  chat: 'The coordinator\'s newest messages. Its whole conversation, with every tool call, is behind Open chat.',
-  fold: 'Fold the status. The status strip as one line, to give the board and the coordinator more room. Kept for you.',
+  coordinator: 'Coordinator. Makes tasks from issues and your requests, follows their CI and reviews, and never merges.',
+  workers: 'Worker agents. One per task, in a conversation and a worktree of its own.',
+  subagents: 'Subagents. Started by a worker agent or the coordinator for part of its work.',
+  tokens: 'Tokens. Prompt and completion of the project\'s agents; a coding agent reports a cost instead.',
+  scm: 'Source control. The project\'s own pull requests, open issues, merges, and the default branch\'s checks.',
+  sandbox: 'Sandbox. Where every task\'s worktree and commands are.',
+  board: 'Tasks. One conversation and one branch each.',
+  split: 'Drag to resize. Arrow keys move it, a double-click puts it back.',
+  goal: 'Goal. What the coordinator works towards, in its own words.',
+  idle: 'Idle. It wakes for what is listed here, or when you write to it.',
+  chat: 'The whole conversation',
+  fold: 'Fold the status to one line',
   // the parts inside them, and the page's controls
-  line: 'Status, folded. The status strip in one line. Click it, or Status, to unfold it.',
-  last: 'Last event. What woke the coordinator last, and how long ago.',
-  engines: 'Who works on the tasks. How many tasks the agent works on with its own model, and how many a coding agent works on.',
-  range: 'Day or week. The chart over the last 24 hours (a point an hour) or the last 7 days (a point a day).',
-  cost: 'Coding agents\' cost. Coding agents report what they cost, not tokens: their own running count, added up over the range.',
-  repo: 'A repository. Opens it at its provider. The mark is its default branch\'s checks: passing, failing or running.',
-  prFailing: 'Failing pull requests. The project\'s own pull requests whose checks fail.',
-  prReview: 'Awaiting review. The project\'s own pull requests waiting for a review.',
-  cpu: 'CPU. Percent of one core the sandbox used, over the last hour.',
-  mem: 'Memory. What the sandbox holds in memory, over the last hour, of its limit.',
-  newTask: 'New task. What to do, a title, small or big, who works on it (the agent or a coding agent) and which repos.',
-  fromIssues: 'From issues. Pick issues from the project\'s repos; each becomes a task.',
-  warm: 'Warm. Start the sandbox, fetch the repos and refresh the credentials now, so the next task starts at once.',
-  forkBase: 'Fork base now. Big tasks fork a snapshot of the project\'s sandbox; this takes one now. The sandbox stops while it is taken.',
-  find: 'Find a task. Narrows the board to the tasks whose title has these words.',
-  mine: 'Mine. Only the tasks you made.',
-  slots: 'Slots. Tasks holding a slot now, of the most the project\'s policy lets work at once.',
-  stop: 'Stop. Interrupts the coordinator\'s turn. What you wrote that it has not read yet comes back into the input.',
-  open: 'Open its chat. The coordinator\'s whole conversation, with every tool call and its results.',
-  send: 'Send to the coordinator. It starts a turn, or reads it at its next step while it works. Never a new chat.',
-  to: 'To the coordinator. This bar writes to the project\'s coordinator, never a new chat. Its answer shows in the Coordinator section.',
-  overview: 'Overview. The project\'s status, its tasks and its coordinator.',
-  activity: 'Activity. Every event of the project, newest first: tasks made and finished, pull requests, CI, reviews, merges.',
-  settings: 'Settings. Repos, the policy (how many tasks at once, branches, CI and reviews), members, the sandbox.',
+  line: 'Unfold the status',
+  last: 'What woke it last',
+  engines: 'Who works on the tasks',
+  cost: 'What the coding agents say they cost',
+  prFailing: 'Pull requests whose checks fail',
+  prReview: 'Pull requests waiting for a review',
+  cpu: 'Percent of one core, the last hour',
+  mem: 'Memory held, the last hour',
+  warm: 'Warm. Start the sandbox, fetch the repos and refresh the credentials now.',
+  forkBase: 'Fork base. The snapshot of the project\'s sandbox that big tasks fork.',
+  slots: 'Slots. Tasks at work now, of the most the policy lets work at once.',
+  stop: 'Stop its turn. What it had not read yet comes back into the input.',
+  open: 'The whole conversation',
+  to: 'Writes to the project\'s coordinator, never a new chat',
 };
+/** TIP_DOCS: the page of the docs a part's tip leads to (data-tip-doc). */
+const DOC = '/docs/agent-projects.md';
+export const TIP_DOCS = { coordinator: `${DOC}#coordinator`, workers: `${DOC}#status`, subagents: `${DOC}#status`, tokens: `${DOC}#status`, scm: `${DOC}#status`, sandbox: `${DOC}#sandbox`,
+  board: `${DOC}#tasks`, warm: `${DOC}#sandbox`, forkBase: `${DOC}#tasks`, goal: `${DOC}#coordinator`, idle: `${DOC}#coordinator` };
 
-/** wakeTip(w): a wakesOn entry's tooltip. */
+/** wakeTip(w): what a wakesOn entry waits for. */
 export function wakeTip(w) {
   const k = w && w.kind;
-  if (k === 'ci') return `${plain(w.label, 40)}. It wakes when the checks on #${w.n || '?'} finish.`;
-  if (k === 'review') return `${plain(w.label, 40)}. It wakes when someone reviews the pull request.`;
-  if (k === 'issues') return 'New issues. It wakes for every new issue in the project\'s repos.';
-  if (k === 'you') return 'Your message. Your messages wake it at once.';
-  return `${plain((w && w.label) || 'An event', 40)}. It wakes for it.`;
+  if (k === 'ci') return `Wakes when the checks on #${w.n || '?'} finish`;
+  if (k === 'review') return 'Wakes when the pull request is reviewed';
+  if (k === 'issues') return 'Wakes for every new issue in the project\'s repos';
+  if (k === 'you') return 'Wakes at once';
+  return 'Wakes for it';
 }
 
 const ENGINE_TITLE = { agent: 'agent', 'claude-code': 'Claude Code', codex: 'Codex' };
@@ -219,12 +213,8 @@ export function tokenChart(d) {
 /** sparkline(series, key): one value per point, for a small line chart. */
 export const sparkline = (series, key) => (series || []).map((p) => +p[key] || 0);
 
-/** coordPlaceholder(pr, short): the placeholder of the composer that writes to the coordinator,
- * for both views (pr: model/project-feed.js preview) — before you have one, that your first
- * message starts it; short: for a narrow screen (a phone). */
-export const coordPlaceholder = (pr, short = false) => (pr && pr.shown && !pr.run
-  ? (short ? 'Message the coordinator — this starts it…' : 'Message the coordinator — your first message starts it…')
-  : (short ? 'Message the coordinator…' : 'Message the coordinator: make tasks for the open bugs, tell me what failed…'));
+/** coordPlaceholder(): the placeholder of the composer that writes to the coordinator, for both views. */
+export const coordPlaceholder = () => 'Message the coordinator…';
 
 // --- the store -----------------------------------------------------------------------------
 

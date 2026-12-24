@@ -109,5 +109,5 @@ test('a new page needs a slug and text; its slug follows its title until typed',
   w.set(9, 'slug', 'bt');
   w.set(9, 'title', 'Something else');
   assert.equal(s.edit.slug, 'bt');
-  return w.save(9).then((ok) => { assert.equal(ok, false); assert.match(s.edit.err, /some text/); });
+  return w.save(9).then((ok) => { assert.equal(ok, false); assert.match(s.edit.err, /no text/); });
 });
