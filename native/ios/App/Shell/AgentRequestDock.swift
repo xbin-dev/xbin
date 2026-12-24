@@ -157,6 +157,10 @@ struct AgentRequestDock: View {
                 }
                 .font(.caption.monospacedDigit()).foregroundStyle(XbinColor.muted)
             }
+            // Review… can't be pressed while xbind is out of reach: why, beside it (as the transcript's card says it)
+            if workspace.agent.unreachable {
+                Text("Approvals need a connection.").font(.caption).foregroundStyle(XbinColor.muted)
+            }
             let buttons = Group {
                 Button {
                     workspace.agent.setAside(id)
@@ -246,7 +250,8 @@ struct AgentRequestDock: View {
         .fixedSize()
         .disabled(workspace.agent.unreachable || !ready) // (while the turn runs, and a moment after: D381 — the label stays)
         .accessibilityLabel(Text(verbatim: "Review: \(card.what.isEmpty ? card.head : card.what)"))
-        .accessibilityHint(held ? Text(verbatim: "\(AgentBridge.holdLine). \(AgentBridge.holdSub)") : Text(verbatim: ""))
+        .accessibilityHint(workspace.agent.unreachable ? Text("Approvals need a connection.")
+            : held ? Text(verbatim: "\(AgentBridge.holdLine). \(AgentBridge.holdSub)") : Text(verbatim: ""))
         .accessibilityIdentifier("agent-dock-review:\(id)")
     }
 

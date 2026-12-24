@@ -539,7 +539,7 @@ final class NativeTileRuntime: NSObject {
             // person's agent's view only — no tile gets a microphone
             AgentDictation.shared.refreshAvailable()
             s.dictation = AgentDictation.shared
-            s.suggestionsLabel = "Suggested by your agent — tap to edit, then send"
+            s.suggestionsLabel = "Suggested by your agent: tap to edit, then send"
         }
         return s
     }

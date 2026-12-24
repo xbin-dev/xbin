@@ -140,7 +140,7 @@ final class XbinWorkspaceAgentRowsTests: XCTestCase {
         e.expect(heading, 30, "a start that would begin signed out")
         let out = e.element("approval-signed-out")
         e.expect(out, 10, "the line above the buttons")
-        XCTAssertTrue(out.label.hasPrefix("Gemini CLI would start signed out, and your workspace agent can't sign it in."), out.label)
+        XCTAssertTrue(out.label.hasPrefix("Gemini CLI would start signed out: its brief waits until you sign in"), out.label)
         XCTAssertEqual(allow.label, "Start signed out")
         e.shot("rows-06-signed-out")
         e.fuChoose(e.fuPick("harness"), "Codex")

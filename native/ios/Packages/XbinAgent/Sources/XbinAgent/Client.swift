@@ -499,11 +499,11 @@ public enum AttachmentProblem: Error, Sendable, Hashable, CustomStringConvertibl
         case .tooMany(let n):
             return "\(n) attachments (at most \(PromptAttachment.maxCount))"
         case .fileTooLarge(let name, let bytes):
-            return "\(name) is \(mib(bytes)) — the limit for a file is \(mib(PromptAttachment.maxFileBytes))"
+            return "\(name) is \(mib(bytes)), the limit for a file is \(mib(PromptAttachment.maxFileBytes))"
         case .tooLargeTogether:
             return "the attachments are over \(mib(PromptAttachment.maxTotalBytes)) together"
         case .tooLargeToRead(let name, let bytes):
-            return "\(name) is \(mib(bytes)) — too large to attach (a photo up to \(mib(PromptAttachment.maxPickedImageBytes)), "
+            return "\(name) is \(mib(bytes)), too large to attach (a photo up to \(mib(PromptAttachment.maxPickedImageBytes)), "
                 + "another file up to \(mib(PromptAttachment.maxFileBytes)))"
         }
     }

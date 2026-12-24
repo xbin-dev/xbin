@@ -292,6 +292,7 @@ public struct MessageView<Actions: View>: View {
     public var thinking: ChatThinking?
     public var thinkingOpen: Binding<Bool> = .constant(false)
     let actions: Actions
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     public init(message: ChatMessage, onLink: (@MainActor (URL) -> Void)? = nil, onTap: (@MainActor () -> Void)? = nil,
                 thinking: ChatThinking? = nil, thinkingOpen: Binding<Bool> = .constant(false),
@@ -364,25 +365,41 @@ public struct MessageView<Actions: View>: View {
 
     @ViewBuilder
     private var assistantMeta: some View {
-        HStack(spacing: 8) {
-            if let thinking { ThinkingToggle(thinking: thinking, isOpen: thinkingOpen) }
-            if message.sender != nil || message.time != nil || message.note != nil {
-                HStack(spacing: 6) {
-                    if let s = message.sender {
-                        let short = ChatFormat.shortAgentName(s)
-                        Text(verbatim: short).fontWeight(.semibold)
-                            .lineLimit(1)
-                            .truncationMode(.middle)
-                            .accessibilityLabel(s)
-                    }
-                    if let t = message.time { Text(verbatim: t).lineLimit(1).layoutPriority(1) }
-                    if let n = message.note { Text(verbatim: n).lineLimit(1) }
+        if typeSize.isAccessibilitySize {
+            // one line had pushed the actions out of the screen: they have their own under it
+            VStack(alignment: .leading, spacing: 4) {
+                assistantWho
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    actions
                 }
-                .font(.caption)
-                .foregroundStyle(Quiet.secondary(message.muted))
             }
-            Spacer(minLength: 0)
-            actions
+        } else {
+            HStack(spacing: 8) {
+                assistantWho
+                Spacer(minLength: 0)
+                actions
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var assistantWho: some View {
+        if let thinking { ThinkingToggle(thinking: thinking, isOpen: thinkingOpen) }
+        if message.sender != nil || message.time != nil || message.note != nil {
+            HStack(spacing: 6) {
+                if let s = message.sender {
+                    let short = ChatFormat.shortAgentName(s)
+                    Text(verbatim: short).fontWeight(.semibold)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityLabel(s)
+                }
+                if let t = message.time { Text(verbatim: t).lineLimit(1).layoutPriority(1) }
+                if let n = message.note { Text(verbatim: n).lineLimit(1) }
+            }
+            .font(.caption)
+            .foregroundStyle(Quiet.secondary(message.muted))
         }
     }
 

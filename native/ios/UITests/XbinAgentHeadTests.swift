@@ -109,9 +109,11 @@ final class XbinAgentHeadTests: XCTestCase {
             e.agentRow("Limits").tap()
             let field = e.app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Depth")).firstMatch
             e.expect(field, 20, "a limit with its value on its line")
-            field.tap()
+            // at its trailing end: the figure is there, and the caret goes where the tap was
+            field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
             let old = field.value as? String ?? ""
             field.typeText(String(repeating: "\u{8}", count: old.count) + value) // (backspaces first)
+            XCTAssertEqual(field.value as? String, value, "the limit, typed over what it was")
         }
         type("5") // (not the default, 3: that is what an unset one says)
         e.shot("head-settings-limits")
@@ -144,7 +146,7 @@ final class XbinAgentHeadTests: XCTestCase {
             e.app.launchArguments += args
             open(e, id)
             shot("chat")
-            XCTAssertNotNil(e.agentMenuOpen(with: "Delete"))
+            XCTAssertNotNil(e.agentMenuOpen(with: "Files 4")) // (Delete is past the end at the largest size)
             shot("menu")
             if e.isPad { e.closeMenu() }
             e.app.buttons["Files 4"].tap()

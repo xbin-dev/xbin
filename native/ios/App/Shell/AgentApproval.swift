@@ -406,6 +406,8 @@ struct AgentDecisionBar: View {
                 }
             }
         }
+        // (at the largest sizes a button's words no longer fitted its line: "Apply 1 chan…")
+        .dynamicTypeSize(...DynamicTypeSize.accessibility3)
         .padding(.horizontal, 14).padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background(XbinColor.surface, ignoresSafeAreaEdges: .bottom)

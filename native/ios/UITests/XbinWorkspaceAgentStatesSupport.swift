@@ -157,16 +157,24 @@ extension E2E {
         let sheet = self.element("approval-bar").exists
         let band = sheet ? wsSheetBand() : .null
         var tries = 0
-        while element.exists, tries < 12 {
+        while element.exists, tries < 16 {
+            var past = false // a drag runs on a little: one that went over the element is taken back
             if element.isHittable {
                 guard sheet else { break }
                 let f = element.frame, fits = f.height <= band.height
                 if fits ? f.minY >= band.minY - 1 && f.maxY <= band.maxY + 1 : f.midY > band.minY + 20 && f.midY < band.maxY - 20 { break }
                 // (gone up past it: the drags only go down — take it where it can be tapped)
                 if fits ? f.minY < band.minY : f.midY <= band.minY + 20 { break }
+            } else if sheet {
+                let f = element.frame
+                past = f.height > 0 && f.midY < band.minY + 20
             }
-            let (from, to) = wsSheetDrag(sheet ? band : nil)
-            from.press(forDuration: 0.05, thenDragTo: to)
+            let (low, high) = wsSheetDrag(sheet ? band : nil)
+            if past {
+                high.press(forDuration: 0.05, thenDragTo: low, withVelocity: .default, thenHoldForDuration: 0.1)
+            } else {
+                low.press(forDuration: 0.05, thenDragTo: high)
+            }
             settled(element)
             tries += 1
         }

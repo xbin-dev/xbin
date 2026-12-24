@@ -133,7 +133,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.expect(hi, 20, "the new chat screen")
         if !e.isPad { e.expectBarTitle("New chat", "the new chat screen's title in a phone's bar") }
         e.shot("agent-06-new-chat")
-        let input = e.composer("ask anything…")
+        let input = e.composer("Ask anything…")
         XCTAssertTrue(input.exists, "the new chat's composer")
         input.tap()
         input.typeText("quick")
@@ -176,7 +176,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.backToList(newChat)
         e.expect(newChat, 60, "the list's New chat")
         newChat.tap()
-        let input = e.composer("ask anything…")
+        let input = e.composer("Ask anything…")
         XCTAssertTrue(input.exists, "the new chat's composer")
         input.tap()
         input.typeText("a draft")

@@ -77,7 +77,7 @@ final class XbinWorkspaceAgentEndTests: XCTestCase {
             XCTAssertTrue(l1.isSelected && l2.isSelected, "every session starts ticked")
             XCTAssertTrue(l1.label.hasPrefix("Terminal, apps/note, started "), "what it is, where, since when: \(l1.label)")
             XCTAssertTrue(l1.label.contains("last input or output "), "…and when it was last active: \(l1.label)")
-            XCTAssertTrue(e.containing("Sessions to end").exists && e.containing("Untick any you want to keep.").exists, "the sheet's words")
+            XCTAssertTrue(e.containing("Sessions to end").exists && e.containing("They stop for good, with their processes").exists, "the sheet's words")
             XCTAssertTrue(e.containing("Both have been idle since this morning.").exists, "the agent's words, quoted")
             let allow = e.app.buttons.matching(identifier: "approval-allow").firstMatch
             XCTAssertEqual(allow.label, "End 2 sessions")

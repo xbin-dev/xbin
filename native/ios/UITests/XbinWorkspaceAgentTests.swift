@@ -229,7 +229,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
             e.expect(review, 90, "the request's card with Review…")
             review.tap()
             let wider = e.wsChooseWider()
-            XCTAssertTrue(e.containing("Wider").exists, "the choice is marked wider")
+            XCTAssertTrue(wider.choice.label.contains(", wider. "), "the choice is marked wider: \(wider.choice.label)")
             e.shot("wsagent-08-wider-choice")
             wider.allow.tap()
             let second = e.element("wider-heading")
@@ -348,9 +348,10 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         XCTAssertTrue(["Open Note's tile agent", "Answer Note's tile agent"].contains(open.label), "the button says what it opens: \(open.label)")
         e.shot("wsagent-12-session-card")
         open.tap()
-        // the app's own agent screen for that session, behind the sheet (now at medium) or beside the column
-        let screen = e.app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", "Agent")).firstMatch
-        XCTAssertTrue(e.until(30) { screen.exists || e.containing("Agent — Note").exists }, "the app's agent screen for the session")
+        // the app's own agent screen for that session, behind the sheet (now at medium) or beside the column: its bar
+        // reads the tile's name (the fake agent gives its session no title)
+        let screen = e.app.navigationBars.matching(NSPredicate(format: "identifier == %@", "Note")).firstMatch
+        XCTAssertTrue(e.until(30) { screen.exists }, "the app's agent screen for the session")
         if !e.isPad {
             XCTAssertTrue(e.until(10) { e.wsClose.exists && e.wsClose.frame.minY > e.app.windows.firstMatch.frame.height * 0.3 },
                           "the sheet drops to medium so both show")
@@ -472,7 +473,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.expect(resume, 30, "the paused bar's Resume")
         XCTAssertEqual(resume.label, "Resume my agent", "the button says what it resumes")
         XCTAssertTrue(e.containing("Paused by you").exists, "what happened")
-        XCTAssertTrue(e.containing("read or change anything in the workspace").exists, "…and the conversation's banner says what it means")
+        XCTAssertTrue(e.containing("It can't read or change anything until you resume").exists, "…and what it means")
         XCTAssertTrue(e.until(20) { !e.wsComposer.exists }, "no composer while paused")
         let paused = try await e.server.wsPaused()
         XCTAssertTrue(paused, "paused at xbind")

@@ -57,7 +57,7 @@ public struct XbinServices {
     /// keyboard's own dictation stays).
     public var dictation: XbinDictationModel?
     /// The label above a composer's quick replies, where the app says whose
-    /// suggestions they are ("Suggested by your agent — tap to edit, then
+    /// suggestions they are ("Suggested by your agent: tap to edit, then
     /// send"); nil: none.
     public var suggestionsLabel: String?
     /// The app's way to put the caret in a composer of the tile's tree

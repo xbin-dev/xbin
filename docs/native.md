@@ -1648,7 +1648,7 @@ it reads from xbind itself. `xbin:agent-trace` only shows: a conversation's
 debugger (`run`), or xbind's on a tile agent's session (`session`).
 
 **For that one tile, the composer** (D241) labels its `replies` "Suggested
-by your agent — tap to edit, then send" (fill the composer on `@reply`;
+by your agent: tap to edit, then send" (fill the composer on `@reply`;
 never send from it — the workspace agent's own view does exactly that), and
 shows a mic while the box is empty: on-device speech recognition whose words
 land in `value` through `@input`, as typing does — nothing is sent by voice.

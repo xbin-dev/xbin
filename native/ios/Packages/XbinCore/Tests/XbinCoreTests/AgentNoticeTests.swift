@@ -369,9 +369,9 @@ private let shown = AgentShownRequest(id: rid, kind: "call", tile: "apps/notes",
         #expect(w(["state": "expired"]) == "" && w(["state": "withdrawn"]) == "")
         #expect(w(["state": "approved"]) == "", "an xbind that doesn't say")
         let n = AgentNoticeWords.gone(reading(["state": "approved", "grant": "once", "decidedVia": "session"]), where: "on the web")
-        #expect(n.title == "Already decided" && n.body.hasPrefix("Allowed once by you") && n.body.hasSuffix(" — on the web"))
+        #expect(n.title == "Already decided" && n.body.hasPrefix("Allowed once by you") && n.body.hasSuffix(", on the web"))
         #expect(AgentNoticeWords.gone(nil, where: "").body == AgentNoticeWords.gone404)
-        #expect(AgentNoticeWords.unreachable("Northwind").title == "Couldn't reach Northwind — nothing was decided")
+        #expect(AgentNoticeWords.unreachable("Northwind").title == "Couldn't reach Northwind, nothing was decided")
         #expect(AgentNoticeWords.unreachable("Northwind").retry)
     }
 
