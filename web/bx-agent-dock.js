@@ -5,11 +5,17 @@
  * and 720; its width remembered per person; the
  * whole page when the window is narrow, and on /xbin/agent), with
  *
- *   - a header xbin draws: the title, Waiting for you with its count (the one
- *     batch of what waits, D250), Pause /
- *     Resume, a menu (Approvals, What my agent did, Preferences), close;
- *   - below it, the agent's own page in a sandboxed frame — or, in its
- *     place, the state that explains why there is none (bx-agent-setup);
+ *   - the agent's own page in a sandboxed frame, from the dock's top edge —
+ *     or, in its place, the state that explains why there is none
+ *     (bx-agent-setup);
+ *   - over that edge, the chrome's parts of the one row they share
+ *     (agent-dock-head.js, D412): Approvals with its count while something
+ *     is pending (the one batch of what waits, D250), ⋯ (Notebook and What
+ *     can it do?, asked of the page; Approvals, What my agent did,
+ *     Preferences; Diagnose context), close. Any other view (Approvals,
+ *     What my agent did, Preferences) covers the page, which stays loaded,
+ *     hidden and out of reach under it, and the row is xbin's alone: back,
+ *     its title, close;
  *   - below the frame, its foot (<bx-agent-foot>, D302): what waits for
  *     the person's approval in the conversation on screen, where the input
  *     is — a strip over a draft, or once set aside; else the approval
@@ -21,10 +27,9 @@
  *     the approval sits under it; otherwise it takes the composer's place
  *     (the page hides its composer meanwhile): a region the frame cannot
  *     draw in, like the sheet's;
- *   - and every trusted overlay: the Needs-you tray, the approval sheet
- *     (it hangs from the top of the dock, over the header: a region the
- *     frame cannot draw in), the lists, and the change-set dialog, which it
- *     puts over the whole workspace.
+ *   - and every trusted overlay: the approval sheet (it hangs from the top
+ *     of the dock, over the row: a region the frame cannot draw in), and
+ *     the change-set dialog, which it puts over the whole workspace.
  *
  * THE RULE: a grant is drawn and sent only here, in a document that holds
  * the person's own session. The agent's page can say that something waits
@@ -35,8 +40,10 @@
  * screen, which the dock shows in its foot only as xbind lists and reads it,
  * xbin:open-session {session, tile}, and {session: "new", tile, draft} for a
  * new session of a tile's own agent with a draft the page suggests — shown as the page's, for the person to read
- * and edit, never as their words — unsent; xbin:agent-open {view} for a view that changes nothing — Needs you,
- * Approvals, What my agent did: Preferences opens from this dock's own menu only). The dock then reads the request from
+ * and edit, never as their words — unsent; xbin:agent-open {view} for a view that changes nothing — Approvals (needs
+ * | approvals: one panel since D412), What my agent did: Preferences opens from this dock's own menu only — and
+ * xbin:open-docs {href}, as from any tile: docs-link.js). While one of the chrome's views covers the
+ * page, what it asks is dropped: nothing it says changes what the person is looking at there. The dock then reads the request from
  * xbind itself and draws xbind's reading; what the page sent is never
  * shown, and nothing the page does reaches a button: it is another origin
  * (sandboxed, never chrome), it cannot draw outside its frame, and Allow
@@ -47,7 +54,7 @@
  *               context   {tile} | {screen}: what the person was looking at when they opened it — told to the page
  *                         (xbin:agent-context {tile | screen})
  *               page      the agent's page, when it is not the holder's from the state (a test's)
- *   methods     toggle(), show(view), review(kind, id), focusComposer(), conversation(id)
+ *   methods     toggle(), show(view), back(), review(kind, id), focusComposer(), conversation(id)
  *               (review: an item of the conversation on screen is shown in the foot; anything else in the sheet or the dialog;
  *               conversation: open on one of the person's conversations — a notification's xbin/agent#c=<id>, D347 —
  *               told to the page once its frame has loaded: xbin:agent-conversation {id})
@@ -81,14 +88,16 @@ import '/vendor/bx-agent-approve.js';
 import { groupOf } from '/vendor/agent-group-words.js';
 import '/vendor/bx-agent-changes.js';
 import '/vendor/bx-agent-panels.js';
-import { dockTrace, traceOver, traceItem, dockTraceKey, traceCss } from '/vendor/agent-dock-trace.js'; // Diagnose context (D355)
+import { dockTrace, traceOver, dockTraceKey, traceCss } from '/vendor/agent-dock-trace.js'; // Diagnose context (D355)
+import { headView, menuView, HeadRoom, ClickAway, headCss, VIEWS } from '/vendor/agent-dock-head.js'; // the one row and its ⋯ (D412)
+import { showMessage } from '/vendor/agent-page-words.js';
 
 const PREF = '/prefs/agent-dock'; // {w}: the person's width for the dock
 
 export class BxAgentDock extends LitElement {
   static properties = {
     open: { type: Boolean, reflect: true }, full: { type: Boolean, reflect: true }, context: { attribute: false }, page: { attribute: false },
-    _note: { state: true }, _w: { state: true }, _view: { state: true }, _tray: { state: true }, _menu: { state: true }, _sheet: { state: true }, _frame: { state: true }, _narrow: { state: true }, _err: { state: true },
+    _note: { state: true }, _w: { state: true }, _view: { state: true }, _menu: { state: true }, _sheet: { state: true }, _frame: { state: true }, _narrow: { state: true },
     _handoff: { state: true }, // {tile, draft}: a new session the shell couldn't open — the plain link instead
     _signinFor: { state: true }, // a coding agent's id: the sign-in card the page asked for (D230)
     _waits: { state: true }, // the page's xbin:agent-waits {ids, busy, draft} — null: it never said (today's dock, D302)
@@ -96,27 +105,19 @@ export class BxAgentDock extends LitElement {
     _foot: { state: true }, // what the foot read from xbind: {kind, id, title, key, data}
   };
 
-  static styles = [chromeCss, traceCss, css`
+  static styles = [chromeCss, traceCss, headCss, css`
     :host { display: none; position: relative; flex: none; height: 100%; min-height: 0; background: var(--bx-bg, #0B0C12); border-left: 1px solid var(--bx-border-strong, #666A7E); }
     :host([open]) { display: flex; flex-direction: column; }
     :host([full]) { border-left: 0; width: 100% !important; }
     .grip { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: col-resize; z-index: 4; touch-action: none; }
     :host([full]) .grip { display: none; }
-    header { display: flex; align-items: center; gap: 6px; padding: 6px 8px 6px 12px; min-height: 40px; border-bottom: 1px solid var(--bx-border, #33353F); background: var(--bx-panel, #1F2028); }
-    header h2 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    /* a narrow dock keeps its title whole: Pause / Resume is its icon there, still named for a screen reader —
-       docked beside the canvas or the whole page of a phone (the 552 px it starts at is the 460 it was, D305's
-       wider type scaled in) */
-    header { container-type: inline-size; }
-    @container (max-width: 552px) { header [data-pause] .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-      header > bx-icon:first-child { display: none; }
-      header button { padding-left: 7px; padding-right: 7px; } }
-    .body { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+    .body { position: relative; isolation: isolate; flex: 1; min-height: 0; display: flex; flex-direction: column; }
     iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bx-bg, #0B0C12); }
-    .tray { position: absolute; left: 0; right: 0; top: 0; z-index: 2; }
-    .menu { position: absolute; right: 8px; top: 40px; z-index: 3; display: flex; flex-direction: column; min-width: 200px; background: var(--bx-panel-2, #262730);
-      border: 1px solid var(--bx-border-strong, #666A7E); box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); }
-    .menu button { border: 0; justify-content: flex-start; border-radius: 0; background: none; }
+    /* covered by a view of the chrome's: still loaded (a draft, a scroll), and neither seen nor reached */
+    iframe.covered { position: absolute; inset: 0; height: 100%; visibility: hidden; }
+    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--bx-panel, #1F2028); } /* the page's own ground */
+    /* what the chrome says beside the page: under the row, over the page */
+    .notes { flex: none; } header.atop ~ .notes { position: absolute; top: 36px; left: 0; right: 0; z-index: 2; max-height: 60%; overflow: auto; }
     .over { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; padding: 8px; }
     .over .scrim { position: absolute; inset: 0; background: var(--bx-scrim, rgba(0, 0, 0, 0.55)); }
     .over bx-agent-approve { position: relative; max-height: 100%; min-height: 0; display: flex; flex-direction: column; }
@@ -131,7 +132,7 @@ export class BxAgentDock extends LitElement {
   constructor() {
     super();
     this.open = false; this.full = false; this.context = null; this.page = '';
-    this._w = dockStart(window.innerWidth); this._view = 'chat'; this._tray = false; this._menu = false; this._sheet = null; this._frame = null; this._narrow = false; this._err = ''; this._handoff = null; this._signinFor = '';
+    this._w = dockStart(window.innerWidth); this._view = 'chat'; this._menu = false; this._sheet = null; this._frame = null; this._narrow = false; this._handoff = null; this._signinFor = '';
     this._framed = ''; this._dialog = null; this._said = '';
     this._queue = null; // Review all: [{kind, id}] still to show, and how many it began with (D250)
     this._creating = new Map(); // a "Create the tile" allowed here: request id → {path, until} until the agent's call made it (D281)
@@ -142,6 +143,7 @@ export class BxAgentDock extends LitElement {
     this._rested = new Set(); // ids shown alive (agent-foot-words.js restedNow): never held again (D381)
     this._epoch = 0; this._footWas = ''; this._told = undefined; this._footFocus = false; this._dockedWas = false;
     this.store = agentStore();
+    this._room = new HeadRoom(this); new ClickAway(this);
     this._onMsg = (e) => this._message(e);
     this._onResize = () => { this._narrow = window.innerWidth < CHOICES.narrow; };
   }
@@ -184,12 +186,30 @@ export class BxAgentDock extends LitElement {
       this.toggleAttribute('data-narrow', this._narrow);
       this.dispatchEvent(new CustomEvent('bx-agent-dock', { detail: { open: this.open, width: this.open ? this._w : 0 }, bubbles: true, composed: true }));
     }
-    // opened — by the person, the shell, or the page's own message: whatever approval it holds (the sheet, the tray,
+    // closed: it opens on the conversation again, whatever covered it
+    if (ch.has('open') && !this.open) { this._view = 'chat'; this._menu = false; }
+    // opened — by the person, the shell, or the page's own message: whatever approval it holds (the sheet, the panel,
     // the foot, a sign-in card) is only now in front of the person, and waits from now (agent-armed.js)
     if (ch.has('open') && this.open) { unsettle(); this._resolveFrame(); this.store.refresh(); }
     if (ch.has('page')) this._resolveFrame();
     if (ch.has('context') || ch.has('_frame')) this._tell();
+    if (ch.has('_view') && ch.get('_view') !== undefined) this._viewFocus();
   }
+
+  // the view changed under the person's focus (the page it was in is hidden, the menu item gone): it goes to the row's
+  // first control — back, or ⋯ on the conversation — never to one that decides, and never into the page's frame
+  _viewFocus() {
+    const at = this.shadowRoot.activeElement;
+    if (at ? at.localName === 'iframe' : document.activeElement === document.body) this._focusRow();
+  }
+  // a review that began in Approvals ended: with nothing else pending there, back to the conversation — one click less;
+  // what was set aside, or one more that waits, keeps the panel
+  async _reviewEnded(id = '') {
+    await this.updateComplete;
+    if (this._view === 'approvals' && !batch(this.store).some((x) => x.id !== id)) { this.back(); await this.updateComplete; }
+    this._focusRow();
+  }
+  _focusRow() { this.renderRoot.querySelector(this._view === 'chat' ? '[data-needs], [data-menu]' : '[data-back]')?.focus(); }
 
   toggle() { this.open = !this.open; }
 
@@ -238,12 +258,22 @@ export class BxAgentDock extends LitElement {
     this._conv = null; // told once: a later reload of the frame keeps the conversation the person moved to
   }
 
-  /** show(view): open on 'chat', 'approvals', 'activity', 'prefs' or 'needs' (the tray). */
+  /** show(view): open on 'chat', 'approvals' ('needs' is the same panel, D412), 'activity' or 'prefs'. */
   show(view = 'chat') {
     this.open = true; this._menu = false;
-    if (view === 'needs') { this._tray = true; return; }
-    this._tray = false;
-    this._view = ['approvals', 'activity', 'prefs'].includes(view) ? view : 'chat';
+    const v = view === 'needs' ? 'approvals' : view;
+    this._view = VIEWS[v] ? v : 'chat';
+  }
+
+  /** back(): from a view of the chrome's to the conversation. */
+  back() { this.show('chat'); }
+
+  /** askPage(view): ⋯'s Notebook and What can it do? are the page's: it is asked to show them (the person's focus stays here). */
+  askPage(view) {
+    this.show('chat');
+    const m = showMessage(view), frame = this.renderRoot.querySelector('iframe');
+    if (m && frame && frame.contentWindow && this._frameLoaded) frame.contentWindow.postMessage(m, '*');
+    this.updateComplete.then(() => this.renderRoot.querySelector('[data-menu]')?.focus());
   }
 
   /**
@@ -251,12 +281,12 @@ export class BxAgentDock extends LitElement {
    * change set — read from xbind here, by id; one that is not the person's,
    * or is gone, shows nothing. One that waits in the conversation on screen
    * is shown in the foot, where the input is (D302); anything else — and a
-   * Review all's walk, the tray's rows (sheet: true) — in the sheet or the
+   * Review all's walk, the panel's rows (sheet: true) — in the sheet or the
    * dialog.
    */
   async review(kind, id, position = '', sheet = false) {
     if (!position && !sheet && this._listed().some((x) => x.id === id)) { this._showInFoot(id); return; } // (it opens the dock: the approval is drawn, and armed, from then)
-    this.open = true; this._tray = false; this._menu = false;
+    this.open = true; this._menu = false;
     if (!position) { this._queue = null; this._note = ''; } // one item opened on its own ends a Review all
     if (kind === 'changeset') {
       const set = await this.store.changeset(id);
@@ -268,7 +298,7 @@ export class BxAgentDock extends LitElement {
       // in a Review all: one that went meanwhile (withdrawn, decided elsewhere) is said, and the walk goes on (D250 review L3)
       this._gone = (this._gone || 0) + 1;
       this._note = `${this._gone} request${this._gone === 1 ? ' was' : 's were'} withdrawn or decided meanwhile`;
-      if (!this._nextQueued()) this.updateComplete.then(() => this.renderRoot.querySelector('[data-needs]')?.focus());
+      if (!this._nextQueued()) this._reviewEnded(id);
       return;
     }
     if (!req) return; // (on its own: a failed start's Try again, or a decided one's settled sheet, opens as it is)
@@ -306,7 +336,7 @@ export class BxAgentDock extends LitElement {
         this._settled(e.detail); // (a plan of the conversation on screen: decided here, or set aside — D302)
         this._dialog?.remove(); this._dialog = null; this.requestUpdate();
         if (made.length || screens.length) this._opened(made, screens); // the review is closed: the tiles its Apply created open on the screen (D281), its screen shows (D362)
-        if (!this._nextQueued()) this.renderRoot.querySelector('[data-needs]')?.focus();
+        if (!this._nextQueued()) this._reviewEnded(e.detail && e.detail.verdict !== 'later' ? e.detail.id : '');
       });
       this._dialog.addEventListener('bx-agent-review', (e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id); });
       document.body.append(this._dialog);
@@ -341,12 +371,12 @@ export class BxAgentDock extends LitElement {
     this._settled(e.detail); // (one of the conversation on screen: decided here, or set aside — D302)
     if (v === 'allow') this._watchCreate(req);
     if (this._queue) { // Review all: the next in the batch, whatever was decided ("later" too: it stays in the batch)
-      if (!this._nextQueued()) this.updateComplete.then(() => this.renderRoot.querySelector('[data-needs]')?.focus());
+      if (!this._nextQueued()) this._reviewEnded(v === 'later' ? '' : e.detail.id);
       return;
     }
     // one at a time: after a decision the next one that waits is shown
     const next = v === 'later' ? null : this.store.requests.find((r) => r.state === 'pending' && r.id !== e.detail.id);
-    if (next) this.review('request', next.id); else this.updateComplete.then(() => this.renderRoot.querySelector('[data-needs]')?.focus());
+    if (next) this.review('request', next.id); else this._reviewEnded(v === 'later' ? '' : e.detail.id);
   }
 
   // a "Create the tile" the person allowed here (the sheet, the foot): the tile opens once the agent's call made it (D281)
@@ -370,29 +400,33 @@ export class BxAgentDock extends LitElement {
   // dock: none of them decides anything here — but a message the person sends after "Or tell your agent what to do
   // instead…" takes the place of what waited: the page sends its ids with it, and the agent withdraws them (D335).
 
-  /** the page is framed and shown: only then has the conversation on screen a foot */
-  _framing() {
+  /** the page is framed — on screen, or loaded under a view of the chrome's */
+  _hasPage() {
     const st = dockState(this.store);
-    return !!this._frame && this._view === 'chat' && (st === 'page' || (!!this.page && st !== 'paused' && st !== 'hidden'));
+    return !!this._frame && (st === 'page' || (!!this.page && st !== 'paused' && st !== 'hidden'));
   }
+
+  /** …and on screen: only then has its conversation a foot */
+  _framing() { return this._view === 'chat' && this._hasPage(); }
 
   // the frame (re)loaded: what its page said before is forgotten, and it hears the foot's state (it answers with what waits)
   _loaded() {
     this._frameLoaded = true; this._tell(); this._giveFocus(); this._sayConversation();
     this._waits = null; this._told = undefined; this._foot = null;
+    this._room.tell(true);
     this._sayDocked(false);
   }
 
   // what waits in the conversation on screen, as xbind lists it — whether or not the dock is open
-  _listed() { return this._waits && this._framing() ? footItems(this._waits.ids, this.store, this._decided) : []; }
+  _listed() { return this._waits && this._hasPage() ? footItems(this._waits.ids, this.store, this._decided) : []; }
 
-  // what the foot may show: nothing while the dock is closed — an approval drawn in it then would wait out its
-  // arming unseen, and be live the moment the dock opens (D302 S3)
-  _items() { return this.open ? this._listed() : []; }
+  // what the foot may show: nothing while the dock is closed, or a view of the chrome's covers the page — an approval
+  // drawn in it then would wait out its arming unseen, and be live the moment it is back (D302 S3)
+  _items() { return this.open && this._view === 'chat' ? this._listed() : []; }
 
-  _overlay() { return !!(this._sheet || this._tray || this._menu || this._dialog); }
+  _overlay() { return !!(this._sheet || this._menu || this._dialog); }
 
-  // what the conversation on screen has waiting while its turn runs (D381): the tray's rows of those ids say the agent
+  // what the conversation on screen has waiting while its turn runs (D381): the panel's rows of those ids say the agent
   // may still change them — and stay live: xbind keeps no record of the turn, so the page's word holds the foot only
   _heldHere() {
     const turn = this._turnNow();
@@ -414,7 +448,7 @@ export class BxAgentDock extends LitElement {
     const el = this.renderRoot && this.renderRoot.querySelector && this.renderRoot.querySelector('bx-agent-foot');
     // a decision under way in the foot stays shown until it says it is done (its results, D281's hand-over)
     const held = f && f.data && el && el.state === 'expanded' && el.holding ? { kind: f.kind, id: f.id, title: f.title, parts: [] } : null;
-    const now = { ...footState({ items, busy: w.busy, turn: w.turn, rested: this._rested, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items, busy: !!w.busy };
+    const now = { ...footState({ items, busy: w.busy, turn: w.turn, rested: this._rested, draft: w.draft, aside: this._aside, asked: this._asked, overlay: this._overlay(), held }), items, busy: !!w.busy, under: !!held };
     if (now.state === 'expanded' && !held && (!f || f.id !== now.item.id || f.key !== this._listKey(now.item))) this._read(now.item);
     return now;
   }
@@ -439,7 +473,7 @@ export class BxAgentDock extends LitElement {
 
   // the marker, review() of an item in view, the strip's Review: show it here — the person asked
   _showInFoot(id) {
-    this.open = true; this._tray = false; this._menu = false; this._queue = null; this._note = '';
+    this.show('chat'); this._queue = null; this._note = '';
     this._aside.delete(id); this._asked = id; this._footFocus = 'heading';
     if (this._foot && this._foot.id === id && !this._foot.data) this._foot = null; // (a read that failed: read it again)
     this.requestUpdate();
@@ -550,7 +584,8 @@ export class BxAgentDock extends LitElement {
 
   _footView() {
     const now = this._now;
-    if (!now || now.state === 'none' || !this._framing()) return nothing;
+    // (a decision under way stays until it says it is done, whatever view was opened over the page meanwhile)
+    if (!now || now.state === 'none' || !(now.under ? this._hasPage() : this._framing())) return nothing;
     const f = this._foot && this._foot.id === now.item.id ? this._foot : null;
     const state = now.state === 'expanded' && f && !f.data ? 'strip' : now.state; // (a read that failed: the strip, Review reads it again)
     return html`<bx-agent-foot state=${state} data-kind=${now.item.kind} .item=${now.item} .data=${f ? f.data : null} .person=${this._person()} .epoch=${this._epoch} .group=${this._groupNow(now)}
@@ -600,17 +635,18 @@ export class BxAgentDock extends LitElement {
       this._rested = restedNow(this._rested, this._waits); // (what it shows alive now is never held again, D381)
       return;
     }
+    if (this._view !== 'chat' && this.open) return; // covered: it has nothing on screen to ask from
     if (m.type === 'trace') { dockTrace(this, m); return; } // the context debugger: it only shows
     if (m.type === 'review') this.review(m.kind, m.id);
     else if (m.type === 'session') {
-      // a session that waits on a permission is answered here, in the tray (bx-agent-permits.js); a question, or one that waits on nothing, opens its tile
+      // a session that waits on a permission is answered here, in Approvals (bx-agent-permits.js); a question, or one that waits on nothing, opens its tile
       const s = (this.store.sessions || []).find((x) => x.id === m.session);
-      if (s && !(s.questions > 0) && (s.pending > 0 || s.status === 'waiting_permission')) { this._tray = true; this._menu = false; this.store.readSessions(); } else this.dispatchEvent(new CustomEvent('bx-agent-open-session', { detail: { tile: m.tile, session: m.session, page: true }, bubbles: true, composed: true }));
+      if (s && !(s.questions > 0) && (s.pending > 0 || s.status === 'waiting_permission')) { this.show('approvals'); this.store.readSessions(); } else this.dispatchEvent(new CustomEvent('bx-agent-open-session', { detail: { tile: m.tile, session: m.session, page: true }, bubbles: true, composed: true }));
     }
     else if (m.type === 'new-session') this._newSession(m.tile, m.draft);
     else if (m.type === 'signin') this._signinFor = m.harness; // the card is the chrome's: the page only named the coding agent (D230)
     else this.show(m.view);
-    // whatever the page just had the dock show — the tray, a view, a sheet, the sign-in card: no permission card is armed at that moment
+    // whatever the page just had the dock show — Approvals, another view, a sheet, the sign-in card: no permission card is armed at that moment
     this._rearmTray();
   }
 
@@ -634,7 +670,7 @@ export class BxAgentDock extends LitElement {
     if (!h) return nothing;
     const copy = (e) => { navigator.clipboard?.writeText(h.draft).then(() => { e.target.textContent = 'Copied'; }, () => { }); };
     return html`<div class="banner" role="status" data-handoff><bx-icon name="info"></bx-icon><span>
-      <b>Start a session of ${h.tile}’s own agent there.</b> This workspace can’t open one for you from here: <a href=${handoffLink(h.tile)} target="_top">open ${h.tile}</a>, start a coding agent in its window${h.draft ? html`, and ${DRAFT_FROM.paste}` : ''}.
+      <b>Start a session in ${h.tile}</b> <a href=${handoffLink(h.tile)} target="_top">Open ${h.tile}</a>
       ${h.draft ? html`<div class="small" style="margin-top:4px" data-draft-from>${DRAFT_FROM.label}</div>
         <div class="small muted mono" style="white-space:pre-wrap;overflow-wrap:anywhere;max-height:120px;overflow:auto" data-draft>${h.draft}</div>` : nothing}
       <div class="btns" style="justify-content:flex-start;margin-top:4px">${h.draft ? html`<button data-copy @click=${copy}>${DRAFT_FROM.copy}</button>${prettyLink(() => h.draft, DRAFT_FROM.label, '')}` : nothing}<button class="quiet" @click=${() => { this._handoff = null; }}>Dismiss</button></div></span></div>`;
@@ -647,14 +683,10 @@ export class BxAgentDock extends LitElement {
     if (frame && frame.contentWindow && m) frame.contentWindow.postMessage(m, '*');
   }
 
-  // ---- the person ----
+  /** testApi(): what the browser tests read and set, never private state: the view shown, the width (width(px)). */
+  testApi() { return { view: this._view, width: (w) => { this._w = w; } }; }
 
-  async _pause(e, paused) {
-    if (!e.isTrusted) return;
-    this._err = '';
-    const r = await this.store.setPaused(paused);
-    if (!r.ok) this._err = r.error;
-  }
+  // ---- the person ----
 
   _grip(e) {
     if (this.full || this._narrow) return;
@@ -680,44 +712,35 @@ export class BxAgentDock extends LitElement {
   _key(e) {
     if (dockTraceKey(this, e)) return; // Ctrl/⌘+Shift+D
     if (e.key !== 'Escape') return;
-    if (this._menu || this._tray) { this._menu = false; this._tray = false; e.stopPropagation(); }
+    if (this._menu) { this._menu = false; this.renderRoot.querySelector('[data-menu]')?.focus(); e.stopPropagation(); return; }
+    // a view of the chrome's closes on it, but not from a field, where it is the field's
+    if (this._view !== 'chat' && !e.composedPath().some((n) => n.matches && n.matches('input, select, textarea'))) { this.back(); e.stopPropagation(); }
   }
 
   render() {
     const s = this.store, st = dockState(s);
     const waiting = batch(s).length; // the one batch's count (D250): every pending act once, a start to try again among them
-    const said = waiting ? `${waiting} waiting for you` : '';
+    const said = waiting ? `${waiting} waiting in Approvals` : '';
     const live = said !== this._said ? (this._said = said) : this._said;
-    const paused = !!(s.state && s.state.paused);
     const usable = st !== 'hidden' && st !== 'setup' && st !== 'offline';
+    const framed = this._hasPage(), over = this._framing(), v = this._view;
+    const head = { over, named: !over && st !== 'page', usable, waiting };
     return html`
       <div class="grip" role="separator" aria-orientation="vertical" aria-label="Resize the workspace agent" tabindex="0" aria-valuemin=${CHOICES.dockMin} aria-valuemax=${CHOICES.dockMax} aria-valuenow=${this._w}
         @pointerdown=${this._grip} @keydown=${this._gripKey}></div>
-      <header @keydown=${this._key}>
-        <bx-icon name="agent"></bx-icon><h2>Workspace agent</h2>
-        ${usable ? html`<button data-needs class=${waiting ? 'bx-needs-you' : ''} aria-expanded=${this._tray ? 'true' : 'false'} aria-label=${`Waiting for you${waiting ? `, ${waiting}` : ''}`} @click=${() => { this._tray = !this._tray; this._menu = false; }}>
-            <span class="lbl-long">Waiting for you</span>${waiting ? html`<span class="count" data-count>${waiting}</span>` : nothing}</button>
-          <button data-pause aria-pressed=${paused ? 'true' : 'false'} @click=${(e) => this._pause(e, !paused)}><bx-icon name=${paused ? 'play' : 'pause'}></bx-icon><span class="lbl">${paused ? 'Resume' : 'Pause'}</span></button>
-          <button class="quiet" data-menu aria-label="More" aria-haspopup="menu" aria-expanded=${this._menu ? 'true' : 'false'} @click=${() => { this._menu = !this._menu; this._tray = false; }}><bx-icon name="ellipsis"></bx-icon></button>` : nothing}
-        ${this.full ? nothing : html`<button class="quiet" data-close aria-label="Close the workspace agent" @click=${() => { this.open = false; }}><bx-icon name="xmark"></bx-icon></button>`}
-      </header>
-      ${this._menu ? html`<div class="menu" role="menu" @keydown=${this._key}>
-        ${[['approvals', 'Approvals'], ['activity', 'What my agent did'], ['prefs', 'Preferences'], traceItem(this)].filter(Boolean).map(([v, label]) => html`<button role="menuitem" data-view=${v}
-          @click=${() => (v === 'trace' ? dockTrace(this, { run: this._waits.run }) : this.show(v))}>${label}</button>`)}</div>` : nothing}
-      <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id, '', true); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}
-        @bx-agent-back=${() => { this._view = 'chat'; }}>
-        ${this._tray ? html`<div class="tray" @keydown=${this._key}><bx-agent-needs .held=${this._heldHere()}></bx-agent-needs></div>` : nothing}
-        ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
-        ${this._note ? html`<div class="banner" role="status" data-walk-note><bx-icon name="info"></bx-icon><span>${this._note}</span></div>` : nothing}
+      <div class="body" @bx-agent-review=${(e) => { e.stopPropagation(); this.review(e.detail.kind, e.detail.id, '', true); }} @bx-agent-review-all=${(e) => { e.stopPropagation(); this.reviewAll(e.detail.items); }}>
+        ${headView(this, head)}
+        ${this._menu && usable && v === 'chat' ? menuView(this, head) : nothing}
+        <div class="notes">${this._note ? html`<div class="banner" role="status" data-walk-note><bx-icon name="info"></bx-icon><span>${this._note}</span></div>` : nothing}
         ${this._handoffView()}
         ${this._signinFor ? html`<div class="banner" data-signin role="group" aria-label="Sign in to a coding agent"><span>
           <bx-agent-signin harness=${this._signinFor} @bx-signins-changed=${() => this._signinsChanged()}></bx-agent-signin>
-          <button class="quiet" data-signin-close @click=${() => { this._signinFor = ''; }}>Close</button></span></div>` : nothing}
-        ${this._view === 'approvals' ? html`<bx-agent-approvals></bx-agent-approvals>` : this._view === 'activity' ? html`<bx-agent-activity></bx-agent-activity>`
-          : this._view === 'prefs' ? html`<bx-agent-prefs></bx-agent-prefs>`
-            : this._framing() ? html`<iframe src=${this._frame.url} title="Your workspace agent" sandbox=${this._frame.sandbox}
-                credentialless=${this._frame.credentialless ? '' : nothing} @load=${() => this._loaded()}></iframe>`
-              : html`<bx-agent-setup></bx-agent-setup>`}
+          <button class="quiet" data-signin-close @click=${() => { this._signinFor = ''; }}>Close</button></span></div>` : nothing}</div>
+        ${framed ? html`<iframe src=${this._frame.url} title="Your workspace agent" sandbox=${this._frame.sandbox} class=${over ? '' : 'covered'} aria-hidden=${over ? nothing : 'true'} tabindex=${over ? nothing : '-1'}
+                credentialless=${this._frame.credentialless ? '' : nothing} @load=${() => this._loaded()}></iframe>` : nothing}
+        ${v === 'chat' ? (over ? nothing : html`<bx-agent-setup></bx-agent-setup>`) : html`<div class="pane" data-pane=${v} @keydown=${(e) => this._key(e)}>${v === 'approvals'
+          ? html`<bx-agent-needs .held=${this._heldHere()}></bx-agent-needs><bx-agent-approvals></bx-agent-approvals>`
+          : v === 'activity' ? html`<bx-agent-activity></bx-agent-activity>` : html`<bx-agent-prefs></bx-agent-prefs>`}</div>`}
       </div>
       ${this._footView()}
       ${this._sheet ? html`<div class="over"><div class="scrim"></div>

@@ -254,7 +254,7 @@ time.
   **Use my sign-in** takes it back, and Start waits a moment again either
   way. Where the coding agent would then start signed out, the sheet says
   so above its buttons and Start is **Start signed out**.
-- Its row in the dock's **Waiting for you** offers **Start** like any
+- Its row in the dock's **Approvals** offers **Start** like any
   other start, with the same warning and the sign-in's name on the row;
   starting without it is the sheet's (Review…).
 - **Several at once**: such a start is selected like any other row
@@ -285,7 +285,7 @@ time.
   everyone who can change the tile has been shown. Trust is a separate,
   lasting answer about the tile: Start alone never implies it, so a start
   approved without the trust line ticked runs without your sign-in, and
-  its row in Waiting for you is Deny and Review….
+  its row in Approvals is Deny and Review….
 - A start that would start signed out with nothing saved shows the
   sign-in card on the sheet; once you saved one there, the sheet names it
   as above. Changing the coding agent looks again.
@@ -857,7 +857,7 @@ The wire: `POST /term/sessions/<id>/signin/device`
 - **Your own session** shows the card above, and you send your message
   again once it runs.
 - **A session your workspace agent started** waits for you (D267): its
-  row says `needsSignin`, the dock's **Waiting for you** lists it —
+  row says `needsSignin`, the dock's **Approvals** lists it —
   "Claude Code on apps/crm needs you to sign in", **Sign in…** opens its
   card in the tile's Agent tab — and the **brief you approved is held**,
   not lost: it goes into the session once you signed it in (the restart

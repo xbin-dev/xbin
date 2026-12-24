@@ -378,7 +378,7 @@ export function briefOf(req) {
 
 /**
  * SIGNED_OUT: the sheet's words for a start whose coding agent would begin
- * signed out — said above its buttons — and a row of Waiting for you's
+ * signed out — said above its buttons — and a row of Approvals'
  * shorter ones (D266, D267): row, where the row's own sign-in tick would
  * sign it in (Start waits for the tick; starting signed out is the
  * sheet's); review, where there is no saved sign-in to tick.
@@ -443,7 +443,7 @@ export function startChips(req) {
  * signinDecision(req, pick): a start as picked (pickOf's, unless said) asks
  * its person something about its sign-in — the saved sign-in's tick, a
  * trust line, a sign-in first: its sheet draws a Sign-in row (sessionRows'
- * signin). A row of Waiting for you starts such a start only where that is
+ * signin). A row of Approvals starts such a start only where that is
  * the saved sign-in's own tick and nothing else (signinTick): it draws the
  * tick itself, unticked (D267). Anything more — a trust line, a sign-in
  * first — is Deny and Review… there (D266). The one place that says it —
@@ -476,7 +476,7 @@ export function signinWith(req, pick = null) {
 }
 
 /**
- * signinTick(req, pick): the one sign-in decision a row of Waiting for you
+ * signinTick(req, pick): the one sign-in decision a row of Approvals
  * takes itself (D267) — the saved sign-in's own tick, where it is ALL the
  * start as picked asks of its sign-in: xbind offers a saved sign-in
  * (signInId) and no trust line goes with it. {id, name, out}: the sign-in's
@@ -740,8 +740,13 @@ export function appInPlace(req) {
   return x && appRowFits(x.text) ? x : null;
 }
 
-/** batchTitle(rows): the batch's title and its count, apart: {title: 'Waiting for you', count}. */
-export const batchTitle = (rows) => ({ title: 'Waiting for you', count: rows.length, reviewAll: rows.filter((r) => r.review).length > 1 ? 'Review all' : '' });
+/** batchTitle(rows): the batch's title and its count, apart: {title: 'Pending', count} — the first part of the Approvals panel (D412). */
+export const batchTitle = (rows) => ({ title: 'Pending', count: rows.length, reviewAll: rows.filter((r) => r.review).length > 1 ? 'Review all' : '' });
 
 /** sessionAgentLine(req): sessionRows' agent line for a picked start, unchanged for the rest (re-exported for the sheet). */
 export { sessionRows };
+
+/** The Approvals panel's two tips (D414), and where the docs have the rest: in-step with the conversations, nothing dismissed. */
+export const PENDING_TIP = 'Oldest first. One goes when you decide it, or when your agent withdraws it.';
+export const STANDING_TIP = 'What your agent does without asking. Take back also stops a change running under it.';
+export const APPROVALS_DOC = '/docs/workspace-agent.md#approvals';

@@ -41,7 +41,7 @@ test('dock: the messages out carry ids only, and only ids that are ids', () => {
   // a coding agent's sign-in (D230): its id out, and nothing of a sign-in ever in
   assert.deepEqual(dock.openSignin('claude'), { type: 'xbin:agent-open-signin', harness: 'claude' });
   for (const bad of ['', 'Claude Code', '../x', null]) assert.equal(dock.openSignin(bad), null, String(bad));
-  assert.deepEqual(Object.values(dock.MSG).sort(), ['xbin:agent-context', 'xbin:agent-conversation', 'xbin:agent-docked', 'xbin:agent-open-changeset', 'xbin:agent-open-request', 'xbin:agent-open-signin', 'xbin:agent-signins', 'xbin:agent-trace', 'xbin:agent-waits', 'xbin:open-session']);
+  assert.deepEqual(Object.values(dock.MSG).sort(), ['xbin:agent-chrome', 'xbin:agent-context', 'xbin:agent-conversation', 'xbin:agent-docked', 'xbin:agent-open-changeset', 'xbin:agent-open-request', 'xbin:agent-open-signin', 'xbin:agent-show', 'xbin:agent-signins', 'xbin:agent-trace', 'xbin:agent-waits', 'xbin:open-session']);
   // the context debugger (D355): a run, or a tile agent's session — a node and a view that are ids, nothing else
   assert.deepEqual(dock.traceMessage({ run: 12, at: 'msg:40', view: 'inspector', title: 'x' }), { type: 'xbin:agent-trace', run: 12, at: 'msg:40', view: 'inspector' });
   assert.deepEqual(dock.traceMessage({ session: 'a1b2', at: '../x', view: 'Graph!' }), { type: 'xbin:agent-trace', session: 'a1b2' });
@@ -125,8 +125,8 @@ test('a tile agent\'s card: status as glyph and word, Answer only when it waits 
   assert.deepEqual([w.word, w.button, w.line, w.note, w.tone], ['waiting for you', 'Answer', 'Asks: may I run the tests?', 'Only you can answer.', 'warn']);
   // signed out (D267): its person's sign-in, in words — never the backend's marker as what it "asks"
   const so = card({ status: 'idle', waits: true, waiting: 'xbin:sign-in' });
-  assert.deepEqual([so.word, so.button, so.note, so.tone], ['waiting for your sign-in', 'Sign in…', 'Only you can sign it in.', 'warn']);
-  assert.ok(so.line.startsWith('Claude Code isn’t signed in here.') && !so.line.includes('xbin:sign-in'), so.line);
+  assert.deepEqual([so.word, so.button, so.note, so.tone], ['waiting for your sign-in', 'Sign in…', 'Its brief goes in once you sign in.', 'warn']);
+  assert.ok(so.line === 'Claude Code isn’t signed in here' && !so.line.includes('xbin:sign-in'), so.line);
   assert.equal(card({ status: 'ended', waits: true }).button, 'Open', 'an ended session waits for nobody');
   assert.equal(card({ status: 'idle' }).word, 'finished');
   assert.equal(card({ status: 'failed' }).tone, 'bad');
@@ -169,9 +169,9 @@ test('a request\'s card from its fields: waiting with Review… and its expiry; 
   assert.equal(r({ state: 'used', grant: 'call' }).head, 'Allowed always, this exact action, by you');
   assert.equal(r({ state: 'used', grant: 'tile', grantUntilMs: 0 }).head, 'Allowed every change to Invoices, by you');
   assert.match(r({ state: 'used', grant: 'tile', grantUntilMs: t0 + 3_600_000 }).head, /^Allowed every change to Invoices until \d\d:\d\d, by you$/);
-  assert.equal(r({ state: 'failed', grant: 'once', result: 'the tile answered 500' }).head, 'Allowed once by you — it failed');
+  assert.equal(r({ state: 'failed', grant: 'once', result: 'the tile answered 500' }).head, 'Allowed once by you: it failed');
   assert.equal(r({ state: 'denied', by: 'person' }).head, 'Denied by you');
-  assert.equal(r({ state: 'expired', by: 'xbin' }).head, 'Expired — not approved within 24 hours.');
+  assert.equal(r({ state: 'expired', by: 'xbin' }).head, 'Expired: not approved within 24 hours');
   assert.equal(r({ state: 'expired' }).button, 'Ask again');
   assert.equal(r({ state: 'withdrawn', by: 'agent' }).head, 'Withdrawn by the agent');
   // the agent changed what waited (D265): the old card says it was replaced, the new one that it replaces
@@ -224,15 +224,16 @@ test('refusals from their fields: each kind its words and ways forward; the two 
   const card = (kind, reason = '') => W.refusalCard({ callId: 'c', tool: 'tile_call', kind, reason, tile: 'finance/ledger' }, () => 'Ledger');
   assert.deepEqual([card('policy', 'Finance allows private models only').title, card('policy', 'Finance allows private models only').text, card('policy').ways], ['Ledger is blocked by a rule', 'Finance allows private models only.', ['model', 'scope']]);
   assert.deepEqual([card('cannot', 'deleting a tile is its person\'s').title, card('cannot').ways], ['Can’t do this', ['whatCan']]);
-  assert.match(card('hidden').text, /You left Ledger out of this session’s scope/);
+  assert.match(card('hidden').text, /You left Ledger out of its scope/);
   assert.equal(card('not-connected').title, 'Ledger isn’t connected in this session');
   assert.deepEqual(card('taint').ways, ['model']);
   // what xbind refuses the agent tells tile agents: what happened and what to do instead, in plain words
   assert.match(card('brief-taint', 'this conversation holds data of finance').title, /Ledger’s agent can’t be told this/);
-  assert.match(card('brief-taint').note, /Start the tile agent on the workspace’s connector, on a model the org allows — or ask from a new session/);
-  assert.match(card('mode').note, /only you can drive it now/);
-  assert.match(card('command').text, /begins with “\/”.*yours to give/);
-  assert.ok(card('no-agent').quiet && /an admin chooses who has one/.test(card('no-agent').text));
+  assert.match(card('brief-taint').note, /Start it on a model the org allows, or ask from a new session/);
+  assert.match(card('mode').note, /Switch it back to a mode that asks/);
+  assert.match(card('command').text, /yours to give/);
+  assert.match(card('command').title, /began with “\/”/);
+  assert.ok(card('no-agent').quiet && /an admin chooses who does/.test(card('no-agent').text));
   for (const k of ['paused', 'off', 'slow']) assert.equal(card(k).quiet, true, k);
   assert.equal(card('something-new').title, 'xbin refused this');
   // a request's and a brief's place is their callId: the page reads nothing of the tool's answer to find it
@@ -305,7 +306,7 @@ test('the plan: numbered, each step tagged, the go-ahead\'s meaning said once', 
   const p = W.planBlock([{ text: 'a', kind: 'reads', state: 'todo' }, { text: 'b', kind: 'asks', state: 'todo' }, { text: 'c', kind: 'asks', state: 'todo' }]);
   assert.equal(p.waitsForGo, true);
   assert.deepEqual(p.block.entries.map((e) => e.tag.text), ['reads only', 'asks you', 'asks you']);
-  assert.equal(p.block.note, 'Saying go ahead starts step 1. It does not approve steps 2, 3: each asks when it is reached.');
+  assert.deepEqual([p.block.note, p.goTip], ['', 'Starts step 1. Steps 2, 3 still ask when reached.'], 'what Go ahead does is its tip (D414)');
   const q = W.planBlock([{ text: 'a', kind: 'reads', state: 'done' }, { text: 'b', kind: 'asks', state: 'waiting' }, { text: 'c', kind: 'reads', state: 'working' }]);
   assert.equal(q.waitsForGo, false);
   assert.deepEqual(q.block.entries.map((e) => [e.status, e.tag.text]), [['completed', 'done'], ['in_progress', 'needs your OK'], ['in_progress', 'working']]);
@@ -666,7 +667,7 @@ test('written instead of deciding (D335): the box says what sending does; the ca
 test('a question: choices with something else, answered by the next message', () => {
   const b = tool('a1', 'ask_user', '', { args: JSON.stringify({ question: 'Which?', choices: ['A', 'B'] }) });
   const live = askBlock(b, null, true, W.W);
-  assert.deepEqual([live.mode, live.submit, live.skip, live.schema.properties.answer.enum, live.schema.properties.other._meta._askUserQuestionCustomAnswer.questionId], ['form', 'Answer', 'Skip — let the agent look around first', ['A', 'B'], 'answer']);
+  assert.deepEqual([live.mode, live.submit, live.skip, live.schema.properties.answer.enum, live.schema.properties.other._meta._askUserQuestionCustomAnswer.questionId], ['form', 'Answer', 'Skip, look around first', ['A', 'B'], 'answer']);
   assert.deepEqual([askBlock(b, 'A', false, W.W).action, askBlock(b, 'A', false, W.W).content], ['accept', { answer: 'A' }]);
   assert.deepEqual(askBlock(b, 'something else', false, W.W).content, { other: 'something else' });
   assert.equal(askBlock(tool('a2', 'ask_user', '', { args: JSON.stringify({ question: 'Why?' }) }), null, true, W.W).mode, 'text');
@@ -692,7 +693,7 @@ test('boot: the workspace page only when the backend says so; the normal page ot
   await pageMode(async (u) => { urls.push(u); return { status: 404, ok: false, text: async () => '' }; }, 'xbin/wsagent', nowait);
   assert.deepEqual(urls, ['/api/xbin/wsagent/ws/state']);
   assert.equal(NEEDS.kit, 4, 'the normal page needs no newer kit');
-  assert.equal(NEEDS.ws, 7, 'the workspace agent\'s page draws a message\'s Copy as Markdown itself (views.js copyView)');
+  assert.equal(NEEDS.ws, 14, 'the workspace agent\'s page has the kit\'s tips, gauges and short model names (D414)');
   // by default (a caller that asks nothing more) the asking is bounded: four tries, then the normal page
   const waits = [];
   assert.equal(await pageMode(async () => { throw new Error('down'); }, 'xbin/wsagent', async (ms) => { waits.push(ms); }), 'normal');
@@ -759,16 +760,15 @@ test('boot: what is known before anything paints says a sealed path — xbin.sel
 test('the loading state: its words, the page\'s own where they show the same thing, the kit\'s box rule for rule', () => {
   assert.equal(L.WORDS.placeholder, W.W.placeholder);
   assert.equal(L.WORDS.title, W.W.title);
-  assert.equal(L.WORDS.room, W.W.hint, 'the room kept under the box is the line the page shows there first');
   assert.equal(L.WORDS.label, 'Message to your workspace agent');
   const s = (state, error) => L.statusOf({ state, error });
   assert.deepEqual(s('starting'), { text: 'Starting your workspace agent…', tone: '', working: true, action: '' });
   assert.equal(s('slow').working, true);
-  assert.match(s('slow').text, /^Still starting your workspace agent\. .*compile.*This page keeps trying\.$/);
-  assert.deepEqual(s('offline'), { text: 'No connection to xbind. What you type stays here; this page keeps trying.', tone: 'warn', working: false, action: 'retry' });
-  assert.equal(s('refused', 'partition caps reached.').text, 'xbind could not start your workspace agent: partition caps reached. What you type stays here; this page keeps trying.');
-  assert.equal(s('refused', '').text, 'xbind could not start your workspace agent. What you type stays here; this page keeps trying.');
-  assert.deepEqual(s('broken', 'Failed to fetch dynamically imported module'), { text: 'The workspace agent’s page did not load: Failed to fetch dynamically imported module. Reload to try again.', tone: 'bad', working: false, action: 'reload' });
+  assert.equal(s('slow').text, 'Still starting your workspace agent…');
+  assert.deepEqual(s('offline'), { text: 'No connection to xbind. Trying again…', tone: 'warn', working: false, action: 'retry' });
+  assert.equal(s('refused', 'partition caps reached.').text, 'xbind could not start your workspace agent: partition caps reached. Trying again…');
+  assert.equal(s('refused', '').text, 'xbind could not start your workspace agent. Trying again…');
+  assert.deepEqual(s('broken', 'Failed to fetch dynamically imported module'), { text: 'The workspace agent’s page did not load: Failed to fetch dynamically imported module', tone: 'bad', working: false, action: 'reload' });
   for (const st of ['starting', 'slow', 'offline', 'refused', 'broken']) {
     const t = s(st, 'x').text;
     assert.ok(!t.includes('·') && !t.includes('!'), `${st}: no middot, no exclamation`);
@@ -780,7 +780,7 @@ test('the loading state: its words, the page\'s own where they show the same thi
   for (const rule of L.KIT_COMPOSER_CSS) assert.ok(kit.includes(norm(rule)), `the kit draws it the same: ${norm(rule).slice(0, 60)}…`);
   // no lit, nothing of the kit: it draws before them
   // (its words are a pure module of their own, which the app's starting screen says too: native/ws-start.js, D324)
-  assert.deepEqual([...src('ws/loading.js').matchAll(/^(?:import|export)[^'"]*from ['"]([^'"]+)['"]/gm)].map((m) => m[1]), ['./css.js', './loading-words.js', './loading-words.js']);
+  assert.deepEqual([...src('ws/loading.js').matchAll(/^(?:import|export)[^'"]*from ['"]([^'"]+)['"]/gm)].map((m) => m[1]), ['./css.js', './dock.js', './loading-words.js', './loading-words.js']);
 });
 
 test('the page is its own tree: the normal app never imports ws/, ws/ never imports the normal app\'s views', () => {

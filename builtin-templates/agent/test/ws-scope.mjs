@@ -1,17 +1,20 @@
-// ws-scope.mjs — the workspace agent's page: the scope chip and panel, a
-// model change with its what-if and a refused change, and the notebook
-// (ws/scope.js, ws/scope-model.js, ws/panels.js) against the stubbed
-// backend in workspace mode (test/ws-stub.mjs). What it pins:
+// ws-scope.mjs — the workspace agent's page: its scope, model and context
+// (three controls, a pop-over each: D412), a model change with its what-if
+// and a refused change, and the notebook (ws/head.js, ws/scope.js,
+// ws/scope-model.js, ws/panels.js) against the stubbed backend in workspace
+// mode (test/ws-stub.mjs). What it pins:
 //
-//   - the chip: the connection line and the model, one button, a sentence
-//     for a screen reader;
-//   - the panel: the four totals, orgs unfolding to tiles, each tile's
-//     state as a glyph and a word, a blocked org's sentence once, the share
-//     that put a tile under an org; a blocked tile can't be ticked; ticks
-//     are staged and Apply sends the scope (an org whose allowed tiles are
-//     all ticked by its id); the foot says scope is focus, not permission;
-//     the tree answers the keyboard (arrows, space), and a redraw leaves
-//     the focus on the row the person put it on;
+//   - the controls: a number, a short name, a ring, each with its tip and a
+//     sentence for a screen reader;
+//   - the scope's pop-over: the filters with their counts, what is left out
+//     and why as facts, orgs unfolding to tiles, each tile's state as a
+//     glyph and a word, a blocked org's sentence once, the share that put a
+//     tile under an org; a blocked tile can't be ticked; ticks are staged
+//     and Apply sends the scope (an org whose allowed tiles are all ticked
+//     by its id); that scope is no permission is its title's tip; the tree
+//     answers the keyboard (arrows, space), and a redraw leaves the focus on
+//     the row the person put it on;
+//   - the context's: a gauge and its values;
 //   - the model: the what-if before anything changes (connects, by name;
 //     disconnects; the resulting line), Switch model; a change the
 //     conversation's data doesn't allow — from the what-if or a 409 — is the
@@ -51,24 +54,22 @@ const seed = () => ({
 // ---- the chip and the panel ----------------------------------------------------------------------
 {
   const { ctx, page, errors } = await openWs(browser, seed());
-  const chip = await page.$eval('.wsp-chip', (b) => ({ t: [...b.querySelectorAll('.seg')].map((x) => x.textContent.trim()).join(' | '), label: b.getAttribute('aria-label'), exp: b.getAttribute('aria-expanded') }));
-  // (the stub's web asks: D239. 432 px with the tile agents' control beside it in the strip: the chip's short words —
-  // CHOICES.tight —, its label the whole sentence as ever)
-  ok('the chip: connected, not connected, the model, and beside it the context (D332)', chip.t === '3 connected | 3 not | web | big | 31k of 198k' && /^Scope: 3 tiles in 2 orgs connected, 3 not connected\. Model big\./.test(chip.label), JSON.stringify(chip));
-  ok('…the context\'s title: in use of the budget, the window and where xbin has it from', (await page.$eval('[data-context]', (e) => e.title)) === 'Context: 31,234 tokens in use of a 198,144-token budget. This model’s window: 262,144 tokens, as its provider lists it.', await page.$eval('[data-context]', (e) => e.title));
-  ok('…never cut short at a phone\'s width: the model\'s name gives way first', await page.$eval('.wsp-chip [data-context]', (e) => e.scrollWidth <= e.clientWidth + 1));
-  ok('…one element for a screen reader', chip.label === 'Scope: 3 tiles in 2 orgs connected, 3 not connected. Model big. Reads web pages you approve. Context: 31,234 tokens in use of a 198,144-token budget. This model’s window: 262,144 tokens, as its provider lists it.' && chip.exp === 'false', JSON.stringify(chip));
-  await page.click('.wsp-chip');
+  const uses = await page.$$eval('.wsp-use', (bs) => bs.map((b) => ({ is: b.dataset.use, t: b.textContent.replace(/\s+/g, ' ').trim(), label: b.getAttribute('aria-label'), tip: `${b.dataset.tipTitle}|${b.dataset.tip}`, doc: b.dataset.tipDoc, mark: !!b.querySelector('[data-mark]'), exp: b.getAttribute('aria-expanded') })));
+  ok('scope, model and context: a number with a mark for what is left out, a short name, a ring', JSON.stringify(uses.map((u) => [u.is, u.t, u.mark, u.exp])) === JSON.stringify([['scope', '3', true, 'false'], ['model', 'big', false, 'false'], ['context', '', false, 'false']]), JSON.stringify(uses));
+  ok('…each says itself to a screen reader', uses.map((u) => u.label).join('|') === 'Scope: 3 tiles in 2 orgs connected, 3 not connected|Model: big|Context: 31k / 198k', uses.map((u) => u.label).join('|'));
+  ok('…and has a tip, with its page of the docs', uses.map((u) => u.tip).join(' ; ') === '3 tiles in 2 orgs|2 blocked, 1 hidden by you ; hosted/big|Change this session’s model ; Context|31k / 198k' && uses.map((u) => u.doc).join() === ['scope', 'model', 'context'].map((x) => `/docs/workspace-agent.md#${x}`).join(), JSON.stringify(uses));
+  ok('…the ring is a meter', await page.$eval('[data-use="context"] [role="meter"]', (m) => m.getAttribute('aria-valuenow') === '16' && m.getAttribute('aria-valuetext') === 'Context: 31k / 198k'));
+  await page.click('[data-use="context"]');
+  await until(async () => !!(await page.$('.wsp-context')));
+  const rows = await page.$$eval('.wsp-context dt', (d) => d.map((x) => `${x.textContent.trim()}=${x.nextElementSibling.textContent.trim()}`));
+  ok('the context\'s pop-over: its gauge and its values, never a sentence (D246, D332, D414)', (await text(page, '.wsp-context .bxc-gfig')) === '31k / 198k' && rows.join('|') === 'Instructions and tools=30k|Conversation=1.1k|Window=262k', rows.join('|'));
+  ok('…where the window comes from is the tip of its value', (await page.$eval('.wsp-context [data-row="window"] + dd', (d) => d.dataset.tip)) === 'As its provider lists it.');
+  await page.keyboard.press('Escape');
+  await page.click('[data-use="scope"]');
   await until(async () => !!(await page.$('.wsp-tree')));
-  ok('the panel is a dialog named for what it says', (await page.$eval('.wsp-scope', (d) => `${d.getAttribute('role')}:${d.getAttribute('aria-label')}`)) === 'dialog:What this session is connected to');
-  const totals = await page.$$eval('.wsp-total', (t) => t.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
-  ok('totals first: connected, hidden by you, blocked, no access', totals.join('|') === '3 connected|1 hidden by you|2 blocked|0 no access', totals.join('|'));
-  ok('the model on one row, with Change…', (await text(page, '.wsp-modelrow')).includes('big') && (await text(page, '.wsp-modelrow')).includes('not private') && (await text(page, '.wsp-modelrow')).includes('Change…'));
-  ok('…and what the conversation keeps under it (D246): the backend\'s numbers, never a spend limit', (await text(page, '[data-budget]')) === 'Keeps up to 198,144 tokens of this conversation — the workspace\'s setting is 1,000,000, and this model\'s window is 262,144 tokens. Older parts are folded away past that.', await text(page, '[data-budget]'));
-  ok('…the context and the window, each its own row (D332)', (await text(page, '[data-ctx]')) === 'Context 31k in use of 198k budget' && (await text(page, '[data-window]')) === 'Window 262,144 tokens, as its provider lists it', `${await text(page, '[data-ctx]')} / ${await text(page, '[data-window]')}`);
-  // a window not read yet (D329): no budget for now, said as such — never "its provider doesn't say"
-  const notYet = await page.evaluate(async () => (await import('./ws/scope.js')).budgetWords({ tokens: 0, window: 0, setting: 1000000, known: false }));
-  ok('…a window not known yet: nothing folded for size for now, and why', notYet === 'Keeps all of this conversation for now — this model\'s window isn\'t known yet (its provider\'s model list couldn\'t be read just now), so nothing is folded away for size until it is. The workspace\'s setting is 1,000,000.', notYet);
+  ok('the scope\'s pop-over is a dialog named for what it is', (await page.$eval('.wsp-scope', (d) => `${d.getAttribute('role')}:${d.getAttribute('aria-label')}`)) === 'dialog:Scope');
+  ok('the filters carry the counts', (await page.$$eval('.wsp-filter [data-filter]', (t) => t.map((x) => x.textContent.replace(/\s+/g, ' ').trim()))).join('|') === 'All 6|Connected 3|Not connected 3');
+  ok('what is left out, and what of the web it reads, as facts; none at zero', (await page.$$eval('.wsp-facts [data-fact]', (t) => t.map((x) => x.textContent.replace(/\s+/g, ' ').trim()))).join('|') === '2 blocked|1 hidden by you|Web asks you each time', await text(page, '.wsp-facts'));
   const orgs = await page.$$eval('.wsp-ti.org', (o) => o.map((x) => ({ name: x.querySelector('b').textContent, checked: x.getAttribute('aria-checked'), exp: x.getAttribute('aria-expanded'), dis: x.getAttribute('aria-disabled'), t: x.textContent.replace(/\s+/g, ' ') })));
   ok('orgs as tree items: Sales partly ticked, Finance blocked and unfolded, the tiles in no org last', orgs.map((o) => o.name).join() === 'Sales,Finance,Workspace'
     && orgs[0].checked === 'mixed' && orgs[1].dis === 'true' && orgs[1].exp === 'true' && /blocked/.test(orgs[1].t) && /tiles in no org/.test(orgs[2].t), JSON.stringify(orgs));
@@ -76,15 +77,15 @@ const seed = () => ({
   ok('a blocked org\'s sentence once, with the way to see what a private model would connect', reason.includes('Finance allows private models only') && reason.includes('pinned by a workspace admin') && reason.includes('See what a private model would connect'), reason);
   const ledger = await page.$eval('[data-tile="finance/ledger"]', (x) => ({ checked: x.getAttribute('aria-checked'), dis: x.getAttribute('aria-disabled'), label: x.getAttribute('aria-label') }));
   ok('a blocked tile: dimmed, can\'t be ticked, says why', ledger.dis === 'true' && ledger.label === 'Ledger, blocked: Finance allows private models only, dimmed', JSON.stringify(ledger));
-  ok('a tile under an org by a share says so', (await text(page, '[data-tile="apps/supplier"]')).includes('This tile is under finance by its share apps/*'));
+  ok('a tile under an org by a share says so', (await text(page, '[data-tile="apps/supplier"]')).includes('share apps/*') && /In finance by a share/.test(await page.$eval('[data-tile="apps/supplier"] .wsp-via', (v) => v.dataset.tip)));
   await page.click('[data-tile="finance/ledger"]', { force: true });
   ok('…a click on it changes nothing', !(await page.$eval('.wsp-pop-f button.primary', (b) => !b.disabled)));
-  ok('the foot: scope is focus, not permission', (await text(page, '.wsp-pop-f p')).includes('It is not a permission — blocked stays blocked whatever you tick'));
+  ok('that scope is no permission is its title\'s tip, never a sentence in the way (D414)', /blocked one stays blocked/.test(await page.$eval('.wsp-scope .wsp-pop-h b', (b) => b.dataset.tip)) && !(await page.$('.wsp-pop-f p')));
   // the focus stays where the person put it whatever the page draws next: after that click on Ledger, Tab into the tree
   // (onto its first org), then a redraw — the sessions read again, said by an event, the name in the strip the sign it
   // drew. It drew the focus back onto Ledger once, from the click before: the keys then acted on the wrong row
   // (Space unticked Workspace in place of ticking Prices; on a busy machine the page's own second's tick did it)
-  await page.focus('.wsp-filter .quiet');
+  await page.focus('.wsp-filter [data-all]');
   await page.keyboard.press('Tab');
   const tabbed = await page.evaluate(() => document.activeElement && document.activeElement.dataset.key);
   await page.evaluate(() => { window.__seed.sessions[0].name = 'Main, read again'; window.__event({ type: 'delegate', data: { op: 'sessions' } }); });
@@ -105,7 +106,7 @@ const seed = () => ({
   await page.click('.wsp-ti.org[data-key="o:workspace"]');
   await until(async () => !!(await page.$('[data-tile="people/calendar"]')));
   await page.click('[data-tile="people/calendar"]');
-  await page.click('.wsp-filter button:nth-child(3)');
+  await page.click('.wsp-filter [data-filter="not"]');
   const notShown = await page.$$eval('.wsp-ti.tile', (t) => t.map((x) => x.dataset.tile));
   ok('the filter: Not connected shows what isn\'t', !notShown.includes('sales/orders') && notShown.includes('people/calendar') && notShown.includes('finance/ledger'), notShown.join());
   await page.click('.wsp-pop-f button.primary');
@@ -113,9 +114,9 @@ const seed = () => ({
   ok('Apply sends the staged scope: a whole org by its id', JSON.stringify(JSON.parse((await calls(page, 'PATCH', /\/ws\/sessions\/1$/))[0].body)) === JSON.stringify({ scope: { orgs: ['sales'], tiles: [] } }),
     (await calls(page, 'PATCH', /\/ws\/sessions\/1$/))[0]?.body);
   ok('…and the panel closes', await until(async () => !(await page.$('.wsp-scope'))));
-  await page.click('.wsp-chip');
-  await until(async () => !!(await page.$('.wsp-scope')));
-  await page.click('.wsp-filter .quiet');
+  await page.click('[data-use="scope"]');
+  await until(async () => !!(await page.$('.wsp-scope [data-all]')));
+  await page.click('.wsp-filter [data-all]');
   await page.click('.wsp-pop-f button.primary');
   await until(async () => (await calls(page, 'PATCH', /\/ws\/sessions\/1$/)).length === 2);
   ok('Select all allowed, applied: every allowed tile — scope null', JSON.stringify(JSON.parse((await calls(page, 'PATCH', /\/ws\/sessions\/1$/))[1].body)) === JSON.stringify({ scope: null }));
@@ -126,13 +127,11 @@ const seed = () => ({
 // ---- the model: what-if, switch, refused ----------------------------------------------------------
 {
   const { ctx, page, errors } = await openWs(browser, seed());
-  await page.click('.wsp-chip');
-  await until(async () => !!(await page.$('.wsp-modelrow button')));
-  await page.click('.wsp-modelrow button');
+  await page.click('[data-use="model"]');
   await until(async () => !!(await page.$('.wsp-models')));
-  ok('Change…: the models the person may use, the current one marked', (await page.$$eval('.wsp-model', (m) => m.map((x) => x.dataset.model))).join() === MODELS.map((m) => m.id).join() && (await text(page, '.wsp-model[data-model="hosted/big"]')).includes('current'));
-  const wins = await page.$$eval('.wsp-model', (m) => m.map((x) => { const w = x.querySelector('.wsp-win'); return w ? `${w.textContent.trim()}:${w.title}` : ''; }));
-  ok('…each row says its window and where it is from (D332)', wins.join('|') === '262k:Window: 262,144 tokens, as its provider lists it|window not listed:Window: not listed by its provider; an admin can set this model’s window in the LLM connector|131k:Window: 131,072 tokens, set by an admin|', wins.join('|'));
+  ok('the model\'s control: the models the person may use, the current one marked', (await page.$$eval('.wsp-model', (m) => m.map((x) => x.dataset.model))).join() === MODELS.map((m) => m.id).join() && (await text(page, '.wsp-model[data-model="hosted/big"]')).includes('current'));
+  const wins = await page.$$eval('.wsp-model', (m) => m.map((x) => { const w = x.querySelector('.wsp-win'); return w ? `${w.textContent.trim()}:${w.dataset.tip}` : ''; }));
+  ok('…each row says its window and where it is from (D332)', wins.join('|') === '262k:Window. As its provider lists it.|not listed:Window. Its provider doesn’t list one, so xbin assumes a small one. An admin can set it in the LLM connector.|131k:Window. Set by an admin.|', wins.join('|'));
   await page.click('.wsp-model[data-model="local/llama"] input');
   await until(async () => (await text(page, '.wsp-whatif')).includes('Connects 2 tiles'));
   const w = await text(page, '.wsp-whatif');
@@ -141,7 +140,7 @@ const seed = () => ({
   ok('…nothing changed yet', (await calls(page, 'PATCH', /\/ws\/sessions\/1$/)).length === 0);
   await page.click('.wsp-model[data-model="hosted/fast"] input');
   await until(async () => (await text(page, '.wsp-whatif')).includes('Disconnects 1'));
-  ok('a change that disconnects lists them with why, and the button says so', (await text(page, '.wsp-whatif')).includes('Team calendar — People allows private models only')
+  ok('a change that disconnects lists them with why, and the button says so', (await text(page, '.wsp-whatif')).includes('Team calendar People allows private models only')
     && (await text(page, '.wsp-models .wsp-pop-f button.primary')) === 'Switch and disconnect 1');
   await page.click('.wsp-models .wsp-pop-f button.primary');
   await until(async () => !!(await page.$('.wsp-refused')));
@@ -178,14 +177,13 @@ const seed = () => ({
     { slug: 'ledger-steps', title: 'Ledger — month-end steps', summary: 'x', version: 2, updatedBy: 'agent', updatedMs: now, orgs: ['Finance'], locked: true, lockedWhy: 'Not available in this session: Finance doesn’t allow this session’s model', body: '' },
   ];
   const { ctx, page, errors } = await openWs(browser, s);
-  await page.click('.wsp-menu-b');
-  await page.click('.wsp-menu button >> nth=0');
+  await page.evaluate(() => window.postMessage({ type: 'xbin:agent-show', view: 'notebook' }, '*')); // (the chrome's ⋯, D412; at the top level the page frames itself)
   await until(async () => (await page.$$('.wsp-pg')).length === 3);
-  ok('the notebook: every page, with its line and its org tag', (await text(page, '.wsp-nb-h')).includes('3 pages') && (await text(page, '.wsp-pg[data-slug="how-ana-likes-things"]')).includes('yours')
+  ok('the notebook: every page, with its line and its org tag', (await text(page, '.wsp-nb-h')).includes('3') && (await text(page, '.wsp-pg[data-slug="how-ana-likes-things"]')).includes('yours')
     && (await text(page, '.wsp-pg[data-slug="orders-code"]')).includes('Sales'));
   const closed = await page.$eval('.wsp-pg[data-slug="ledger-steps"]', (x) => ({ t: x.textContent.replace(/\s+/g, ' '), dis: x.querySelector('button').disabled }));
   ok('a page this session may not read: listed, closed, with the reason', closed.dis && closed.t.includes('Not available in this session: Finance doesn’t allow this session’s model'), JSON.stringify(closed));
-  ok('the foot says deleting makes the agent forget', (await text(page, '.wsp-nb .wsp-foot')).includes('Deleting a page makes the agent forget it'));
+  ok('…what it is, and that a deleted page is forgotten: its title\'s tip', /remembers across sessions\. A page you delete is forgotten/.test(await page.$eval('#wsp-nb-h', (h) => h.dataset.tip)) && !(await page.$('.wsp-nb .wsp-foot')));
   await page.click('.wsp-pg[data-slug="orders-code"] button');
   await until(async () => (await text(page, '.wsp-pbody')).includes('export.go'));
   ok('reading a page: its text, who wrote it, the tile and revision', (await text(page, '.wsp-pmeta')).includes('about sales/orders at a41f9c2'));
@@ -197,7 +195,7 @@ const seed = () => ({
   ok('an edit is saved from the version seen, its marks kept', put.base === 1 && put.body.includes('export_csv.go') && !('clearStamps' in put), JSON.stringify(put));
   await until(async () => (await text(page, '.wsp-pbody')).includes('export_csv.go'));
   ok('a marked page says so, and how its marks go: delete it, have a session that holds none of their data write it again',
-    (await text(page, '.wsp-marks')).includes('Marked with Sales') && (await text(page, '.wsp-marks')).includes('To clear them, delete the page and have a session that holds none of their data write it again'));
+    (await text(page, '.wsp-marks')) === 'Marked Sales' && /To clear a mark, delete the page and have it written again/.test(await page.$eval('.wsp-marks [data-tip]', (m) => m.dataset.tip)));
   ok('…and offers no way to clear them here', !(await page.$('.wsp-pmeta button')) && (await page.$$eval('.wsp-nb button', (bs) => bs.filter((b) => /clear|mark/i.test(b.textContent)).length)) === 0);
   await page.click('.wsp-nb-h button.danger');
   ok('Delete asks first', (await text(page, '.wsp-confirm')).includes('Delete this page? The agent forgets it'));

@@ -292,15 +292,14 @@
 /* (a dock too narrow for its title and what waits on one line sets them on two, what waits at the right) */
 .s-dh { flex: none; display: flex; flex-wrap: wrap; align-items: center; align-content: center; column-gap: 6px; min-height: 26px; padding: 4px 8px; box-sizing: border-box; border-bottom: 1px solid var(--bx-border); white-space: nowrap; }
 .s-dh b { font-weight: 600; }
-.s-wait { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; color: var(--bx-muted); }
+.s-wait { display: none; align-items: center; gap: 4px; margin-left: auto; } /* (there while something is pending, as the dock's own button) */
 .s-wait .n { display: none; min-width: 14px; height: 14px; padding: 0 3px; box-sizing: border-box; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-meta); font-style: normal; text-align: center;
   background: var(--bx-accent); color: var(--bx-accent-ink); }
-.s-wait.on { color: var(--bx-text); }
+.s-wait.on { display: inline-flex; }
 .s-wait.on .n { display: inline-block; }
 .s-convo { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; padding: 8px; gap: 8px; }
 .s-empty { margin-bottom: auto; }
 .s-empty .hd { display: block; font: 600 14px/18px var(--bx-display); letter-spacing: var(--bx-tracking-heading); margin-bottom: 4px; }
-.s-empty p { margin: 0 0 8px; color: var(--bx-muted); }
 .s-items { display: flex; flex-direction: column; gap: 8px; }
 .it { transition: opacity var(--t-quick), transform var(--t-move) var(--t-ease); }
 .it.new { opacity: 0; transform: translateY(6px); }

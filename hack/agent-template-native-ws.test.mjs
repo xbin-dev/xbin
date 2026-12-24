@@ -275,7 +275,7 @@ test('a notification\'s conversation (D347): the address c=<id> opens the view o
   const gone = await run(talking(), [{ call: ['agent', { type: 'xbin:agent-conversation', id: '99' }] }, { wait: 200 }]);
   assert.deepEqual(prefs(gone), [1]);
   assert.equal(sent(gone, 'GET', /\/ws\/sessions$/).length, 2, 'read again before it is called gone');
-  assert.ok(json(gone.tree).includes('The conversation that notification was about is gone'), 'the reason, where the sessions are');
+  assert.ok(json(gone.tree).includes('That conversation is gone'), 'the reason, where the sessions are');
 });
 
 // a brief that waits, a redirect that waits
@@ -483,7 +483,7 @@ test('a held session: why, its two ways forward, and the list marks it', async (
   const r = await run(talking({ sessions: held() }), [{ snapshot: 'held' }, { tap: { t: 'button', p: { label: 'Move back to big-1' } } }, { wait: 200 }]);
   const n = find(r.snapshots.held, { t: 'notice', p: { title: 'This session can’t go on on big.' } });
   assert.equal(n.p.tone, 'danger');
-  assert.equal(n.p.text, 'It holds data from Sales, and Sales allows private models only. Nothing is read, changed or sent to a model in it until it moves.');
+  assert.equal(n.p.text, 'It holds data from Sales, and Sales allows private models only.');
   const at = kids(r.snapshots.held);
   const row = at[at.indexOf(at.find((x) => x.p && x.p.title === 'This session can’t go on on big.')) + 1];
   assert.deepEqual([row.t, ...all(row, { t: 'button' }).map((b) => [b.p.label, b.p.role])], ['stack', ['Move back to big-1', 'primary'], ['New session on big', 'plain']]);
@@ -493,7 +493,7 @@ test('a held session: why, its two ways forward, and the list marks it', async (
   assert.deepEqual(JSON.parse(sent(fresh2, 'POST', /\/ws\/sessions$/).pop().body), { from: 1, model: 'hosted/big' });
   // a move xbin refuses: its words in the banner
   const no = await run(talking({ sessions: held(), taint: ['hosted/big-1'] }), [{ tap: { t: 'button', p: { label: 'Move back to big-1' } } }, { wait: 200 }]);
-  assert.match(find(no.tree, { t: 'notice', p: { title: 'This session can’t go on on big.' } }).p.text, /until it moves\. refused$/);
+  assert.match(find(no.tree, { t: 'notice', p: { title: 'This session can’t go on on big.' } }).p.text, /private models only\. refused$/);
   // the sessions list marks it
   const list = await run(talking({ sessions: held() }), [{ tap: { t: 'button', p: { label: 'Sessions' } } }]);
   const main = find(find(list.tree, { t: 'sheet' }), { t: 'row', p: { title: 'Main' } });
@@ -961,10 +961,10 @@ test('D324: starting — the agent\'s own screen while xbind holds the first rea
   assert.equal(find(s0, { t: 'card' })?.p.live, 'work', 'its status under the live mark while it starts');
   assert.ok(all(s0.root, { t: 'text' }).some((x) => x.p.text === 'Starting your workspace agent…'), 'the web\'s words');
   assert.equal(find(s0, { t: 'composer' }).p.hint, 'Your message stays here while the agent starts.');
-  assert.ok(all(r.snapshots.slow.root, { t: 'text' }).some((x) => /^Still starting your workspace agent\. Its first start sets it up/.test(x.p.text)), 'after 20 s: that it takes longer, and why');
+  assert.ok(all(r.snapshots.slow.root, { t: 'text' }).some((x) => /^Still starting your workspace agent/.test(x.p.text)), 'after 20 s: that it takes longer');
   assert.equal(find(r.snapshots.slow, { t: 'composer' }).p.value, 'Set the note to Shopping', 'what was typed stays');
   const refused = r.snapshots.refused;
-  assert.equal(find(refused, { t: 'notice' })?.p.text, 'xbind could not start your workspace agent: the backend is starting. What you type stays here; this page keeps trying.', 'a refusal says xbind\'s words');
+  assert.equal(find(refused, { t: 'notice' })?.p.text, 'xbind could not start your workspace agent: the backend is starting. Trying again…', 'a refusal says xbind\'s words');
   assert.ok(find(refused, { t: 'button', p: { label: 'Try again' } }), '…with Try again');
   assert.equal(find(refused, { t: 'screen' }).p.title, 'Workspace agent', 'still the agent\'s screen, not the template\'s');
   // in the end the workspace agent's view — never the template's — with what was typed in its composer

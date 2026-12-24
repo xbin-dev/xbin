@@ -25,7 +25,7 @@ export const NOTES = [
       it's done — it works out the steps.</p>
       <p><strong>It asks before it changes anything.</strong> Every step with a
       side effect waits for your approval on xbin's own sheet, never in the
-      agent's page, and the dock's <em>Waiting for you</em> lists what waits.
+      agent's page, and the dock's <em>Approvals</em> lists what waits.
       Until an admin connects a language model and turns workspace agents on,
       an admin's chip reads <em>set up workspace agent</em> and nobody else has
       one.</p>`,
@@ -48,7 +48,7 @@ export const NOTES = [
       },
       {
         id: 'approvals', title: 'it asks first',
-        teaser: 'Waiting for you, and xbin\u2019s own approval sheets',
+        teaser: 'Approvals, and xbin\u2019s own sheets',
         body: html`
           <p>The agent files each side effect exactly as it will be sent — a call
           to a tile, a tile agent's start, a new tile — and the approval opens as
@@ -57,11 +57,11 @@ export const NOTES = [
           changes…</strong> or the action itself (<em>Allow once</em>,
           <em>Create the tile</em>, <em>Start</em>). The agent's page can't draw
           an approval of its own.</p>
-          <p>A request waits up to 24 hours in <strong>Waiting for you</strong>
-          (the dock's header), so nothing is decided while you're away.
-          <strong>Pause</strong> stops every call of your agent at once, and
-          <em>Approvals</em> lists the standing ones, each with <em>Take
-          back</em>.</p>`,
+          <p>A request waits up to 24 hours in <strong>Approvals</strong>
+          (the dock's top row), so nothing is decided while you're away. Under
+          what is pending it lists what you always allow, each with <em>Take
+          back</em>. <strong>Stop</strong> ends the running turn and what it
+          started.</p>`,
       },
       {
         id: 'tile-agents', title: 'tile agents build',

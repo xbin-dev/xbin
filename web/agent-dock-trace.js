@@ -55,7 +55,7 @@ export function traceOver(d) {
   const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeOver(d); } };
   return html`<div class="trace-over" role="dialog" aria-modal="true" aria-label=${WORDS.item} data-run=${t.run} @keydown=${key}>
     <div class="trace-head"><b>${WORDS.item}</b><span class="trace-t">your workspace agent</span>
-      <button class="quiet" data-close aria-label=${WORDS.close} title=${`${WORDS.close} (Esc)`} @click=${() => closeOver(d)}><bx-icon name="xmark"></bx-icon></button></div>
+      <button class="quiet" data-close aria-label=${WORDS.close} data-tip=${`${WORDS.close} (Esc)`} @click=${() => closeOver(d)}><bx-icon name="xmark"></bx-icon></button></div>
     <iframe src=${t.url} title=${WORDS.item} sandbox=${f.sandbox} credentialless=${f.credentialless ? '' : nothing}></iframe>
   </div>`;
 }

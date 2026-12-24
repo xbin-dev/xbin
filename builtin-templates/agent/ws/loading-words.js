@@ -6,22 +6,20 @@
 /** The times it goes by (ms): when "taking longer" is said, and how long a new try runs before a failure's words go. */
 export const LOADING = Object.freeze({ slowAfterMs: 20000, backAfterMs: 2000 });
 
-/** The words: the page's own where it shows the same thing (ws/words.js W.placeholder, W.hint, W.title). */
+/** The words: the page's own where it shows the same thing (ws/words.js W.placeholder, W.title). */
 export const WORDS = Object.freeze({
   title: 'Workspace agent',
   starting: 'Starting your workspace agent…',
-  slow: 'Still starting your workspace agent. Its first start sets it up, and some installs compile it first, so this can take a while. This page keeps trying.',
-  offline: 'No connection to xbind. What you type stays here; this page keeps trying.',
-  refused: (error) => `xbind could not start your workspace agent${error ? `: ${String(error).replace(/[.\s]+$/, '')}` : ''}. What you type stays here; this page keeps trying.`,
-  broken: (error) => `The workspace agent’s page did not load${error ? `: ${String(error).replace(/[.\s]+$/, '')}` : ''}. Reload to try again.`,
+  slow: 'Still starting your workspace agent…',
+  offline: 'No connection to xbind. Trying again…',
+  refused: (error) => `xbind could not start your workspace agent${error ? `: ${String(error).replace(/[.\s]+$/, '')}` : ''}. Trying again…`,
+  broken: (error) => `The workspace agent’s page did not load${error ? `: ${String(error).replace(/[.\s]+$/, '')}` : ''}`,
   tryAgain: 'Try again',
   reload: 'Reload',
-  hint: 'Your message stays here while the agent starts.',
+  hint: 'Your message stays here while the agent starts.', // (the app's; so is sendTitle)
   placeholder: 'Ask for an outcome…',
   label: 'Message to your workspace agent',
   sendTitle: 'Send waits until the agent has started',
-  // the line the page shows under the box before a first message: its room is kept, so the box doesn't move
-  room: 'Say what you want and how you’ll know it’s done. The agent works out the steps.',
 });
 
 /**

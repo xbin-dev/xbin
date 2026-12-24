@@ -204,8 +204,8 @@ async function journeyReal(browser) {
       if (state !== lastState) { say(`tile agent(s) at ${((Date.now() - tApplied) / 1000).toFixed(0)} s: ${state || 'none'}`); lastState = state; }
       // a permission request: answered in the dock's Needs you, "Allow always" where it is offered
       if (ss.some((s) => s.pending > 0 || s.status === 'waiting_permission')) {
-        if (!(await page.locator(`${DOCK} button[data-needs][aria-expanded="true"]`).count())) { // the tray is closed: one click opens it
-          await J.click('the dock: "Needs you"', () => page.click(`${DOCK} button[data-needs]`));
+        if (!(await page.locator(`${DOCK} bx-agent-needs`).count())) { // the panel is closed: one click opens it
+          await J.click('the dock: Approvals', () => page.click(`${DOCK} button[data-needs]`));
           trayOpen = true;
         }
         const card = page.locator(`${DOCK} bx-agent-permits .bxc-perm`).first();

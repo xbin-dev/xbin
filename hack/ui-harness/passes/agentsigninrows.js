@@ -35,6 +35,7 @@
 const { URL, login, closeCtx, checker, log, shot, shotEl } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
 const { afterDecision } = require('./agentchrome-settle');
+const { openApprovals, closeApprovals } = require('./dockpanel');
 
 const TILE = 'apps/signin-rows'; // the admin's own tile, made here: a saved sign-in goes into a session there without a trust line
 const DOCK = 'bx-agent-dock', TRAY = `${DOCK} bx-agent-needs`, SHEET = `${DOCK} bx-agent-approve`;
@@ -86,8 +87,8 @@ async function agentSigninRows(browser) {
     const body = (id) => JSON.stringify((sentTo(new RegExp(`/${id}/approve$`))[0] || {}).body);
     const text = (sel) => page.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ').trim()).catch(() => '');
     const armed = (parts) => page.waitForFunction((p) => { const el = p.reduce((x, s) => x && (x.shadowRoot || x).querySelector(s), document); return el && el.getAttribute('aria-disabled') === 'false'; }, parts, { timeout: 5000 });
-    const open = async () => { if (!(await page.$(TRAY))) await page.click(`${DOCK} [data-needs]`); await page.waitForSelector(`${TRAY} .hd`); };
-    const close = async () => { if (await page.$(TRAY)) await page.click(`${DOCK} [data-needs]`); await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')); };
+    const open = async () => { await openApprovals(page); await page.waitForSelector(`${TRAY} .hd`); };
+    const close = () => closeApprovals(page);
     const settle = () => page.waitForTimeout(700); // CHOICES.armMs, and a little
     const acts = (id) => page.$$eval(`${row(id)} .acts button:not([data-ask-changes])`, /* (D269: the words, agentdecide.js) */ (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
     const gone = (id) => page.waitForFunction((i) => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')?.shadowRoot.querySelector(`li[data-id="${i}"]`), id, { timeout: 5000 }).then(() => true, () => false);

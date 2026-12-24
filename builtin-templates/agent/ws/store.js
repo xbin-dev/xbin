@@ -48,7 +48,8 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     nb: { pages: [], open: '', page: null, editing: false, draft: null, confirm: false, err: '', busy: false },
     context: null, drafts: new Map(), sending: false, sendErr: '', heldErr: '',
     conn0: 'live', lostAt: 0, updating: false, afterUpdate: null, loadedAt: 0,
-    bags: new Map(), rev: 0, narrow: false, tight: false, said: '',
+    bags: new Map(), rev: 0, said: '',
+    ctx: { busy: '', err: '' }, // the context's pop-over: a compaction asked for from it ('sending' | 'queued': it waits for the turn's end)
     // xbin's chrome docks what waits where the input is (D302): it said it can (dockAware), and whether it shows one now
     dockAware: false, docked: false, awaitTurn: false,
     // the person chose "Or tell your agent what to do instead…" on what waited (D335): {sel, ids} — xbind's ids of what
@@ -135,6 +136,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     if (S.drafts.has(null)) { if (!S.drafts.get(id)) S.drafts.set(id, S.drafts.get(null)); S.drafts.delete(null); }
     S.cards = null; S.conn = null; S.full = null; S.empty = null; S.sd.clear(); S.pop = ''; S.view = 'chat'; S.whatCan = false;
     S.instead = null; // (another conversation: what waited in the last one is no business of a message here)
+    S.ctx = { busy: '', err: '' };
     hook('reset');
     paint();
     try { await session.select(id); } catch (e) { S.err = String(e.message || e); }
@@ -558,6 +560,19 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     const conn = (S.conn && S.conn.connection) || (s && s.connection) || {};
     return { ...(conn.counts || {}), summary: (S.conn && S.conn.summary) || (s && s.summary) || '' };
   }
+  /** openContext(): the context's pop-over; summarise(): POST /compact, what /compact does — true once it is done or under way, false when refused (S.ctx.err says why) or queued behind the running turn (S.ctx.busy says so). */
+  function openContext() { S.pop = 'context'; S.ctx = { busy: S.ctx.busy === 'queued' && running() ? 'queued' : '', err: '' }; paint(); loadBudget(); }
+  async function summarise() {
+    if (S.ctx.busy) return false;
+    S.ctx = { busy: 'sending', err: '' }; paint();
+    const r = await ws.compact(S.sel);
+    const queued = !!(r.ok && r.data && r.data.queued);
+    S.ctx = { busy: queued ? 'queued' : '', err: r.ok ? '' : errOf(r, 'Earlier turns were not summarised.') };
+    soon('conn', 400);
+    paint();
+    return r.ok && !queued;
+  }
+  const running = () => { const v = session.current(); return !!(v && busy(v.run.status)); };
   const isPrivate = () => !!(S.full && S.full.model && S.full.model.private);
   /** budget(): how much of this conversation its model is sent again with each call — {tokens, window, windowFrom, inUse, setting, known?, assumed?, from} (D246, D332), or null. */
   const budget = () => (S.conn && S.conn.budget) || null;
@@ -642,8 +657,8 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   function banners() {
     const out = [];
     const d = delegation();
-    if (d.workspace === false) out.push({ key: 'off', tone: 'bad', icon: 'power', bold: 'Turned off for this workspace.', text: 'An admin turned workspace agents off. Nothing an agent started is running on your behalf. Your conversations and notebook are kept for when it is turned on again.' });
-    if (d.paused) out.push({ key: 'paused', tone: 'warn', icon: 'pause', bold: `Paused by you${d.pausedAt ? ` at ${clock(Date.parse(d.pausedAt))}` : ''}.`, text: 'Your agent can’t read or change anything in the workspace until you resume. Tile agents that are already running keep going; their questions still come to you.' });
+    if (d.workspace === false) out.push({ key: 'off', tone: 'bad', icon: 'power', bold: 'Turned off for this workspace.', text: 'An admin can turn it back on.' });
+    if (d.paused) out.push({ key: 'paused', tone: 'warn', icon: 'pause', bold: `Paused by you${d.pausedAt ? ` at ${clock(Date.parse(d.pausedAt))}` : ''}.`, text: '' });
     const q = quotaOf(S.state);
     if (q) out.push({ key: 'quota', tone: 'warn', icon: 'clock', bold: 'Today’s limit is used up.', text: q.words, more: q.raise });
     const held = current() && current().held;
@@ -652,8 +667,8 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
       out.push({ key: 'held', tone: 'bad', icon: 'lock', bold: h.bold, text: h.text, more: S.heldErr || '',
         buttons: [...(h.back ? [{ key: 'back', label: h.back.label, act: () => moveHeld(h.back.model) }] : []), { key: 'new', label: h.fresh.label, act: () => newSessionOn(h.fresh.model, 'held') }] });
     }
-    if (S.updating) out.push({ key: 'updating', tone: 'info', icon: 'refresh', bold: 'xbin is updating.', text: 'Back in about a minute. Running tile agents are stopped and continue afterwards.' });
-    else if (offline()) out.push({ key: 'offline', tone: 'warn', icon: 'signal', bold: 'Can’t reach the workspace.', text: `Showing what was loaded at ${clock(S.loadedAt)}. Trying again… Approvals can’t be given until it’s back.`, button: { label: 'Try now', act: () => session.live.resync() } });
+    if (S.updating) out.push({ key: 'updating', tone: 'info', icon: 'refresh', bold: 'xbin is updating.', text: 'Back in about a minute.' });
+    else if (offline()) out.push({ key: 'offline', tone: 'warn', icon: 'signal', bold: 'Can’t reach the workspace.', text: `Showing what was loaded at ${clock(S.loadedAt)}.`, button: { label: 'Try now', act: () => session.live.resync() } });
     if (S.afterUpdate) {
       const ag = (S.cards && S.cards.agents) || [];
       const cut = ag.filter((a) => a.status === 'stopped' || a.status === 'lost');
@@ -710,7 +725,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, opened, announce, showConversation,
     offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked, onInstead, insteadIds,
     tileName, onContext, dropContext, contextNow, review, dismiss, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
-    openScope, models, scope, counts, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
+    openScope, models, scope, counts, openContext, summarise, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
     banners, needs, working, activeAgents, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },
   };
 }

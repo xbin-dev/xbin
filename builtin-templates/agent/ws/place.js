@@ -230,7 +230,7 @@ export function compose(blocks, cards, run, opts = {}) {
     const goAt = opts.goAheadAt || (go && times.get(go.id) ? clock(times.get(go.id)) : go ? 'earlier' : '');
     plan = planBlock(steps, 'ws:plan', goAt ? `you said go ahead ${goAt === 'earlier' ? goAt : `at ${goAt}`}` : '');
     const busy = ['running', 'awaiting', 'sleeping'].includes(r.status);
-    const blks = [plan.block, ...(plan.waitsForGo && !busy ? [host('replies', 'ws:go', { choices: [{ label: words.goAhead || 'Go ahead', send: words.goAhead || 'Go ahead', primary: true }, { label: words.changePlan || 'Change the plan', fill: (words.changePlan || 'Change the plan') + ': ' }] })] : [])];
+    const blks = [plan.block, ...(plan.waitsForGo && !busy ? [host('replies', 'ws:go', { choices: [{ label: words.goAhead || 'Go ahead', send: words.goAhead || 'Go ahead', primary: true, ...(plan.goTip ? { tip: plan.goTip } : {}) }, { label: words.changePlan || 'Change the plan', fill: (words.changePlan || 'Change the plan') + ': ' }] })] : [])];
     const atWork = plan.waitsForGo || steps.some((s) => s.state !== 'done' && s.state !== 'dropped');
     // (the plan at work, or one that waits for a go, in place of its first call the agent still holds verbatim — never a
     // summarised one, D322; a finished plan in place of its first call wherever it is)

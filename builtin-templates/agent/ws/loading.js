@@ -15,6 +15,7 @@
 // holds them to /vendor/chat/css.js), so the strip and the box don't move
 // when the page takes over. Pure but for show().
 import { WS_CSS } from './css.js';
+import { chromeOf, makeRoom } from './dock.js';
 
 export { LOADING, WORDS, statusOf } from './loading-words.js';
 import { LOADING, WORDS, statusOf } from './loading-words.js';
@@ -39,31 +40,26 @@ body > .wrap { display: none !important; }
 ${KIT_COMPOSER_CSS.join('\n')}
 /* placeholders: the controls and the first content to come, inert, in the tokens */
 .wsl [aria-hidden="true"] { pointer-events: none; user-select: none; }
-.wsl-b { display: block; flex: none; box-sizing: border-box; height: var(--bx-control-h); border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
+.wsl-b { display: block; flex: none; box-sizing: border-box; height: 20px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius);
   background: var(--bx-panel-2); }
-.wsl-sess { width: 96px; }
-.wsl-chip { flex: 0 1 240px; min-width: 64px; margin-left: auto; }
-.wsl-menu { width: var(--bx-control-h); }
+.wsl-sess { width: 72px; margin-left: 6px; }
+.wsl-tiles { width: 36px; margin-left: auto; } .wsl-model { flex: 0 1 112px; min-width: 24px; margin: 0 8px; } .wsl-ctx { width: 16px; height: 16px; margin-right: 5px; }
 .wsl-ph { max-width: 720px; display: flex; flex-direction: column; gap: 8px; }
 .wsl-l { display: block; height: 8px; border-radius: var(--bx-radius); background: var(--bx-border); }
 .wsl-l.h { height: 16px; width: 40%; margin: 8px 0 4px; }
 .wsl-l.w1 { width: 68%; } .wsl-l.w2 { width: 52%; } .wsl-l.w3 { width: 74%; } .wsl-l.w4 { width: 46%; }
 .wsl-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px 16px; margin: 8px 0; }
 .wsl-cols > div { display: flex; flex-direction: column; gap: 8px; }
-.wsl-ph .wsl-b { width: 100%; }
+.wsl-ph .wsl-b { width: 100%; height: var(--bx-control-h); }
 /* the status line: the page's banner, the live line on its top edge while the agent starts */
 .wsl-status { align-items: center; }
 .wsl-status .wsl-ic { display: inline-flex; flex: none; color: var(--bx-warn); }
 .wsl-status.bad .wsl-ic { color: var(--bx-danger); }
 .wsl-status > button { flex: none; }
-/* the hint keeps the room of the page's own line there, so the box stays where it is */
-.wsl-hint { display: grid; }
-.wsl-hint > span { grid-area: 1 / 1; }
-.wsl-room { visibility: hidden; }
 `;
 
 const HTML = `
-<div class="wsp-strip" aria-hidden="true"><span class="wsl-b wsl-sess"></span><span class="wsl-b wsl-chip"></span><span class="wsl-b wsl-menu"></span></div>
+<div class="wsp-strip" aria-hidden="true"><div class="wsp-row"><span class="wsl-b wsl-sess"></span><span class="wsl-b wsl-tiles"></span><span class="wsl-b wsl-model"></span><span class="wsl-b wsl-ctx"></span></div></div>
 <div class="wsp-banner wsl-status bx-working" role="status"><span class="wsl-ic" hidden><bx-icon aria-hidden="true"></bx-icon></span><div class="wsp-bt"></div><button type="button" hidden></button></div>
 <main class="wsp-main" aria-hidden="true"><div class="wsl-ph">
   <span class="wsl-l h"></span><span class="wsl-l w1"></span>
@@ -71,8 +67,7 @@ const HTML = `
   <span class="wsl-b"></span><span class="wsl-b"></span><span class="wsl-b"></span>
 </div></main>
 <div class="wsp-compose">
-  <div class="wsl-composer"><div class="bxc-compose"><textarea rows="1" autocomplete="off" aria-describedby="wsl-hint"></textarea><button class="bxc-send" type="button" disabled>Send</button></div></div>
-  <p class="wsp-hint wsl-hint"><span id="wsl-hint"></span><span class="wsl-room" aria-hidden="true"></span></p>
+  <div class="wsl-composer"><div class="bxc-compose"><textarea rows="1" autocomplete="off"></textarea><button class="bxc-send" type="button" disabled>Send</button></div></div>
 </div>`;
 
 /**
@@ -103,9 +98,6 @@ export function show(doc = globalThis.document, { now = () => Date.now() } = {})
   const ta = $('textarea'), line = $('.wsl-status'), say = $('.wsl-status .wsp-bt'), act = $('.wsl-status > button'), ic = $('.wsl-ic'), glyph = $('.wsl-ic bx-icon');
   ta.placeholder = WORDS.placeholder;
   ta.setAttribute('aria-label', WORDS.label);
-  $('.bxc-send').title = WORDS.sendTitle;
-  $('#wsl-hint').textContent = WORDS.hint;
-  $('.wsl-room').textContent = WORDS.room;
   doc.body.append(root);
   import('/vendor/bx-icons.js').catch(() => { /* an older xbind: words without the glyph */ });
 
@@ -153,7 +145,9 @@ export function show(doc = globalThis.document, { now = () => Date.now() } = {})
   const focusBox = () => { if (root.isConnected && !ta.readOnly) ta.focus(); };
   const early = globalThis.wsEarlyContext;
   if (early && early.type === 'xbin:agent-context') focusBox();
-  const onMessage = (e) => { if (e.source === win.parent && e.data && e.data.type === 'xbin:agent-context') focusBox(); };
+  // the row keeps clear of the chrome's own parts from its first frame on (xbin:agent-chrome, D412)
+  makeRoom(chromeOf(globalThis.wsEarlyChrome), doc);
+  const onMessage = (e) => { if (e.source !== win.parent || !e.data) return; if (e.data.type === 'xbin:agent-context') focusBox(); else makeRoom(chromeOf(e.data), doc); };
   win.addEventListener('message', onMessage);
 
   let wake = null, back = null;

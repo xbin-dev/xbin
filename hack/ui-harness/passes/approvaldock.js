@@ -52,6 +52,7 @@ const path = require('path');
 const { URL, OUT, fs, sleep, login, shot, checker, log } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
 const R = require('./wsagentpage');
+const { toggleApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock';
 const FOOT = [DOCK, 'bx-agent-foot'];
@@ -319,11 +320,11 @@ async function fake(browser, check, width) {
     check(await footState(page) === 'strip', `${tag} one of another conversation opens the sheet as before, and the foot is a strip under it`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('.over'));
-    // an overlay folds it: the tray
-    await page.click(`${DOCK} [data-needs]`);
+    // the Approvals panel covers the conversation: no foot beside the same item's row; back, it is drawn anew (and armed from then)
+    await toggleApprovals(page);
     await sleep(300);
-    check(await footState(page) === 'strip', `${tag} under the tray, a strip`);
-    await page.click(`${DOCK} [data-needs]`);
+    check(!(await has(page, FOOT)) && await has(page, [DOCK, 'bx-agent-needs']), `${tag} under the Approvals panel, none: the item is the panel's`);
+    await toggleApprovals(page);
     await waitState(page, 'expanded');
     // closing the dock decides nothing (S7)
     await page.evaluate(() => { document.querySelector('bx-agent-dock').open = false; });

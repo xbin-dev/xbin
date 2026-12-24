@@ -21,6 +21,7 @@
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { agentCard, requestCard, briefCard, refusalCard, possessive, failureLines, W } from './words.js';
 import { planTable } from './plan-table.js';
+import { DOCS } from './head-words.js';
 import { tileIcon } from './tile-icon.js'; // the plate in place of the grid glyph (D369)
 
 const icon = (name, label) => (name ? html`<bx-icon name=${name} aria-hidden=${label ? nothing : 'true'} label=${label || nothing}></bx-icon>` : nothing);
@@ -57,11 +58,11 @@ function sessionCard(a, act) {
     <div class="wsc-row">
       <span class="wsc-name">${tileIcon(a.tile, icon('grid'))}<b>${w.tile}</b><span class="wsc-chip wsc-harness">${w.harness}</span></span>
       <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span>
-      <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
+      <button class="wsc-open ${w.waits ? 'primary' : ''}" ?disabled=${!a.session} data-tip=${!a.session ? W.notOpenYet : w.waits ? w.note : `Show this session in ${w.tile}`}
         @click=${() => act.openSession(a)}>${w.button}${icon('external')}</button>
-      ${a.session && act.diagnoseSession ? html`<button class="wsc-open quiet" data-diagnose aria-label="Diagnose context" title="Diagnose context: the context debugger on this tile agent's session" @click=${() => act.diagnoseSession(a)}>${icon('chart')}</button>` : nothing}
+      ${a.session && act.diagnoseSession ? html`<button class="wsc-open quiet" data-diagnose aria-label="Diagnose context" data-tip="Diagnose this session’s context" @click=${() => act.diagnoseSession(a)}>${icon('chart')}</button>` : nothing}
     </div>
-    ${w.line || w.note ? html`<div class="wsc-line">${w.line ? html`<span class="wsc-last">${w.line}</span>` : nothing}${w.note ? html` <b>${w.note}</b>` : nothing}</div>` : nothing}
+    ${w.line ? html`<div class="wsc-line"><span class="wsc-last">${w.line}</span></div>` : nothing}
     ${failuresView(failureLines(a, act.now()))}
   </div>`;
 }
@@ -83,12 +84,12 @@ export function failureMarkView(m) {
 
 // marker: the compact control that opens the one item in xbin's chrome — a link, never a filled button, never an Allow
 const marker = (act, label, open, off, data = 'approval') => html`<button class="link wsc-marker" ?disabled=${off}
-  data-marker=${data} title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${icon('shield')}<span>${label}</span></button>`;
+  data-marker=${data} data-tip=${off ? W.needsConnection : 'Opens in Approvals'} @click=${open}>${icon('shield')}<span>${label}</span></button>`;
 // what waits, said quietly where the turn that filed it ends (D302), and one button that asks xbin to show it — where
 // the input is, or in its sheet; never an Allow of its own. While the turn that filed it runs (busy) the words alone:
 // xbin's chrome already shows it in the foot, held until the turn ends (D381) — a button would only point at it
 const waitingLine = (act, open, off, busy = false) => html`<span class="wsc-name wsc-waiting">${icon('shield')}<b>${W.marker}</b></span>
-  ${busy ? nothing : html`<button class="link wsc-marker" ?disabled=${off} data-marker="approval" title=${off ? W.needsConnection : 'xbin shows it to you, in its own panel'} @click=${open}>${W.markerShow}</button>`}`;
+  ${busy ? nothing : html`<button class="link wsc-marker" ?disabled=${off} data-marker="approval" data-tip=${off ? W.needsConnection : 'xbin shows it in a panel of its own'} data-tip-doc=${DOCS.approvals} @click=${open}>${W.markerShow}</button>`}`;
 const parts = (list) => (list && list.length ? html`<span class="wsc-parts">${list.map((p) => html`<span>${p}</span>`)}</span>` : nothing);
 
 function requestView(q, act, k = 'ws:req:' + q.id) {
@@ -101,7 +102,7 @@ function requestView(q, act, k = 'ws:req:' + q.id) {
     return html`<div class="wsc wsc-req wsc-waits" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}>
       <div class="wsc-row">${waitingLine(act, () => act.review(q), off, !!q.busy)}</div>
       ${w.parts.length ? html`<div class="wsc-row">${parts(w.parts)}</div>` : nothing}
-      <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div></div>`;
+      <div class="wsc-what"><span class="wsc-quote" data-tip="Your agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` <b>${w.tile}</b>` : nothing}</div></div>`;
   }
   const opens = btn === W.open; // of a decided plan, xbin's results
   // Dismiss: a decided plan's failure mark goes quiet — one click, the person's own, kept by the backend; the agent isn't told
@@ -112,18 +113,18 @@ function requestView(q, act, k = 'ws:req:' + q.id) {
     bag.busy = false; act.repaint();
   };
   const quiet = w.dismissed ? html`<span class="wsc-muted wsc-dismissed" data-dismissed><span>${w.dismissed}</span>${w.dismissedAt ? html` <span>${w.dismissedAt}</span>` : nothing}</span>` : nothing;
-  const dismissBtn = w.dismiss ? html`<button class="quiet" data-dismiss ?disabled=${bag.busy || act.offline} title="the red mark goes; the card stays as the record, and your agent isn’t told"
+  const dismissBtn = w.dismiss ? html`<button class="quiet" data-dismiss ?disabled=${bag.busy || act.offline} data-tip="The red mark goes. The card stays, and your agent isn’t told."
     @click=${dismiss}>${W.dismiss}</button>` : nothing;
   return html`<div class="wsc wsc-req ${w.waits ? 'wsc-waits' : ''} ${w.todo ? 'wsc-open-fail' : ''}" data-req=${q.id} data-ref=${q.ref || ''} data-state=${q.state || ''} data-kind=${w.kind}
     data-dismissed=${w.dismissed ? 'true' : nothing}>
     <div class="wsc-row"><span class="wsc-name">${icon(w.waits ? 'shield' : w.glyph)}<b>${head}</b></span>${w.parts.length ? parts(w.parts) : w.line ? html`<span class="wsc-muted">${w.line}</span>` : nothing}</div>
-    <div class="wsc-what"><span class="wsc-quote" title="the agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` — <b>${w.tile}</b>` : nothing}</div>
+    <div class="wsc-what"><span class="wsc-quote" data-tip="Your agent’s words">${w.what}</span>${w.tile && !w.what.includes(w.tile) ? html` <b>${w.tile}</b>` : nothing}</div>
     ${w.result ? html`<div class="wsc-line">${w.result}</div>` : nothing}
     ${w.lines && w.lines.length ? planTable(q) : nothing}
     ${w.todo ? html`<div class="wsc-line wsc-wrap" data-todo>${w.todo}</div>` : nothing}
-    ${local ? html`<div class="wsc-line">Start it from the brief.</div>` : nothing}
+    ${local ? html`<div class="wsc-line">${W.startFromBrief}</div>` : nothing}
     ${btn === W.retryMarker ? html`<div class="wsc-btns">${marker(act, btn, () => act.openNeeds(), act.offline, 'retry')}</div>`
-      : btn || w.dismiss || w.dismissed ? html`<div class="wsc-btns">${btn ? html`<button ?disabled=${off} title=${btn === W.open ? 'xbin shows each line’s result' : ''}
+      : btn || w.dismiss || w.dismissed ? html`<div class="wsc-btns">${btn ? html`<button ?disabled=${off} data-tip=${btn === W.open ? 'Each line’s result' : nothing}
       @click=${() => (opens ? act.review(q) : act.send(`Please ask again: ${q.title || w.what}`))}>${btn}</button>` : nothing}${dismissBtn}${quiet}</div>` : nothing}
     ${bag.err ? html`<div class="wsc-err" role="alert">${bag.err}</div>` : nothing}
   </div>`;
@@ -151,7 +152,7 @@ function briefView(blk, act) {
   };
   const id = `brief-${b.id}`;
   return html`<div class="wsc wsc-brief" data-brief=${b.id} data-state=${w.state} aria-labelledby=${id + '-h'}>
-    <div class="wsc-row"><span class="wsc-name">${icon('doc')}<b id=${id + '-h'}>${w.title}</b></span>
+    <div class="wsc-row"><span class="wsc-name">${icon('doc')}<b id=${id + '-h'} data-tip="What the tile agent is told first">${w.title}</b></span>
       ${w.status ? html`<span class="wsc-st">${w.status}</span>` : nothing}
       ${w.editable && !editing ? html`<button class="quiet wsc-edit" @click=${() => { bag.editing = true; act.repaint(); }} aria-label="Edit the brief">${icon('pencil')}Edit</button>` : nothing}</div>
     <div class="wsc-muted wsc-by" data-brief-by>${w.by}</div>
@@ -164,18 +165,16 @@ function briefView(blk, act) {
       ${editing ? html`<button class="primary" ?disabled=${bag.busy} @click=${save}>Save</button>
         <button ?disabled=${bag.busy} @click=${() => { bag.editing = false; bag.vals = null; act.repaint(); }}>Cancel</button>`
         : w.button ? html`<button class="primary wsc-start" ?disabled=${bag.busy || w.none || (act.offline && w.button !== W.start)} @click=${start}
-          title=${w.button === W.start ? 'your preference lets tile agents start without asking: this click starts it' : 'xbin shows the start exactly as it will be sent, and asks you'}>${icon(w.button === W.start ? 'play' : 'shield')}${w.button}</button>` : nothing}
+          data-tip=${w.button === W.start ? 'Starts it now. Your preferences let tile agents start without asking.' : 'Shows the start as it will be sent. You allow it there.'}>${icon(w.button === W.start ? 'play' : 'shield')}${w.button}</button>` : nothing}
       ${w.waiting && !editing ? waitingLine(act, () => act.review(w.request), act.offline, !!b.busy) : nothing}
       ${w.retry && !editing ? marker(act, W.retryMarker, () => act.openNeeds(), act.offline, 'retry') : nothing}
       ${w.waiting && !editing ? parts(w.parts) : nothing}
     </div>
-    ${w.chips.length && w.editable ? html`<div class="wsc-row wsc-runs" data-runs-on><span class="wsc-muted">Runs on</span>
-      <span class="wsc-chips">${w.chips.map((c) => html`<span class="wsc-chip ${c.tone ? 'wsc-' + c.tone : ''}">${c.text}</span>`)}</span>
-      ${w.pickNote ? html`<span class="wsc-muted">${w.pickNote}</span>` : nothing}</div>` : nothing}
+    ${w.chips.length && w.editable ? html`<div class="wsc-row wsc-runs" data-runs-on><span class="wsc-muted" data-tip=${w.pickNote || nothing}>Runs on</span>
+      <span class="wsc-chips">${w.chips.map((c) => html`<span class="wsc-chip ${c.tone ? 'wsc-' + c.tone : ''}">${c.text}</span>`)}</span></div>` : nothing}
     ${w.outcome ? html`<div class="wsc-line wsc-wrap" data-outcome>${w.outcome}</div>` : nothing}
-    ${w.signin ? html`<div class="wsc-line wsc-wrap wsc-signin" data-signin=${w.signin.harness}>${icon('warning')}<span>Needs your ${w.signin.name} sign-in: without it the tile agent starts signed out. xbin shows the sign-in; nothing of it passes through your agent.</span>
+    ${w.signin ? html`<div class="wsc-line wsc-wrap wsc-signin" data-signin=${w.signin.harness}>${icon('warning')}<span data-tip="Without it the tile agent starts signed out. Your agent never sees the sign-in." tabindex="0">Needs your ${w.signin.name} sign-in</span>
       <button class="wsc-signin-go" ?disabled=${act.offline} @click=${() => act.signIn(w.signin.harness)}>${w.signin.button}</button></div>` : nothing}
-    ${w.editable ? html`<div class="wsc-line wsc-wrap">${w.note}</div>` : nothing}
   </div>`;
 }
 
@@ -202,13 +201,11 @@ function refusalView(f, act) {
 function redirectView(d, act) {
   const tile = d.tile ? act.tileName(d.tile) || d.tile : '';
   return html`<div class="wsc wsc-redirect" data-ask="redirect">
-    <div class="wsc-row"><span class="wsc-name">${icon('code')}<b>The workspace agent doesn’t open or edit code. Two ways forward:</b></span></div>
+    <div class="wsc-row"><span class="wsc-name">${icon('code')}<b>Your agent doesn’t edit code</b></span></div>
     ${d.question ? html`<p class="wsc-p wsc-quote">${d.question}</p>` : nothing}
     ${d.waits ? html`<div class="wsc-ways">
-      ${tile ? html`<button class="wsc-way" @click=${() => act.handTo(d.tile, d.draft)}>${icon('external')}<span><b>Hand this to ${possessive(tile)} own agent</b>
-        <span class="wsc-muted">It opens in ${tile} with your message as written.</span></span></button>` : nothing}
-      <button class="wsc-way" @click=${() => act.fill('The outcome I want: ')}>${icon('pencil')}<span><b>Tell me the outcome instead</b>
-        <span class="wsc-muted">Say what should be true when it’s done; the agent briefs the tile’s agent.</span></span></button></div>`
+      ${tile ? html`<button class="wsc-way" data-tip="Opens there with your message, unsent" @click=${() => act.handTo(d.tile, d.draft)}>${icon('external')}<span><b>Hand this to ${possessive(tile)} own agent</b></span></button>` : nothing}
+      <button class="wsc-way" data-tip="Say what should be true when it’s done. Your agent briefs the tile’s." @click=${() => act.fill('The outcome I want: ')}>${icon('pencil')}<span><b>Tell me the outcome instead</b></span></button></div>`
       : html`<div class="wsc-line">${d.answer != null ? 'You answered in the conversation.' : d.stale ? W.staleQuestion : 'A newer question replaced this one.'}</div>`}
   </div>`;
 }
@@ -228,7 +225,7 @@ function cantView(d, act) {
 // never a message by itself (xbin D241).
 
 function repliesView(d, act) {
-  return html`<div class="wsc wsc-replies" role="group" aria-label="quick replies">${(d.choices || []).map((c) => html`<button class=${c.primary ? 'primary' : ''}
+  return html`<div class="wsc wsc-replies" role="group" aria-label="quick replies">${(d.choices || []).map((c) => html`<button class=${c.primary ? 'primary' : ''} data-tip=${c.tip || nothing}
     @click=${() => act.fill(c.send || c.fill || c.label)}>${c.label}</button>`)}</div>`;
 }
 

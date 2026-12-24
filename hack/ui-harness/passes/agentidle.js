@@ -41,6 +41,7 @@ const control = (page) => page.$eval(SEL, (s) => ({ value: s.value, options: [..
 async function openPrefs(page) {
   await page.evaluate(() => document.querySelector('bx-agent-dock').show('activity'));
   await page.waitForSelector(`${DOCK} bx-agent-activity`);
+  await page.click(`${DOCK} [data-back]`); // (⋯ is the conversation's row's: D412)
   await page.click(`${DOCK} [data-menu]`);
   await page.click(`${DOCK} .menu [data-view="prefs"]`);
   await page.waitForSelector(SEL);

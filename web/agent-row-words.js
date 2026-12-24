@@ -1,5 +1,5 @@
 /**
- * agent-row-words.js — what a row of "Waiting for you" lets its person
+ * agent-row-words.js — what a pending row of Approvals lets its person
  * decide without opening the sheet (/vendor/agent-row-words.js, D266).
  * Pure: no DOM, no lit — bx-agent-panels.js draws what these return, node
  * tests hold them (hack/agent-row-words.test.mjs).
@@ -55,7 +55,7 @@ function plainBody(req) {
 }
 
 /**
- * rowAllow(req): the Allow a row of Waiting for you offers for a pending
+ * rowAllow(req): the Allow a pending row of Approvals offers for a pending
  * request, or null (Deny and Review… only) —
  *   {kind: 'call' | 'template' | 'web' | 'mcp' | 'start', title, chips,
  *    line, parts, textLabel, text, empty, byXbin, label, spoken, body,

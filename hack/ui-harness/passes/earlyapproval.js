@@ -44,6 +44,7 @@
 const path = require('path');
 const { URL, OUT, fs, login, shot, checker, log, settle } = require('../lib');
 const R = require('./wsagentpage');
+const { toggleApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock';
 const ARM_MS = 600; // web/agent-armed.js
@@ -229,7 +230,7 @@ async function drive({ check, page, f, call }) {
     await settle(page);
   }
   // the tray from the header: the same line on the rows of those ids; the rows stay live — the way out
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.waitForFunction(() => !!document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs'), null, { timeout: 5000 });
   await settle(page);
   const tr = await page.evaluate(trayLook, [both.cs.id, both.req.id]);
@@ -238,7 +239,7 @@ async function drive({ check, page, f, call }) {
   check(rowC.held === 'Your agent can still change or withdraw this until it finishes its turn.' && rowP.held === rowC.held && rowC.review && !rowC.review.dis && rowC.deny && !rowC.deny.dis && rowP.review && !rowP.review.dis,
     `A: the tray's rows of those ids say the agent may still change them, and stay live — the way out (${JSON.stringify([rowP, rowC]).slice(0, 400)})`);
   await keep(page, 'early-tray-midturn-1280');
-  await page.click(`${DOCK} [data-needs]`);
+  await toggleApprovals(page);
   await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs'), null, { timeout: 5000 });
   // 430 px
   await page.setViewportSize({ width: 430, height: 900 });

@@ -10,7 +10,7 @@
  *     Deny) sends the denial with the person's words — xbind keeps them
  *     with the decision and the agent hears them as its person's. Enter in
  *     the field never decides anything.
- *   - Group decisions: in Waiting for you every row that decides has a
+ *   - Group decisions: in Approvals every pending row that decides has a
  *     select box; with two or more selected a bar offers **Allow selected
  *     (n)** — only where every one selected offers its own Allow, and each
  *     is decided exactly as its row's Allow would — and **Deny selected
