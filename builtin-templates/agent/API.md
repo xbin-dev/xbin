@@ -586,7 +586,7 @@ What a partitioned instance does differently:
   list (web and native) shows a partitioned instance's static servers from
   the config and says so beside each one with `headers`; an unpartitioned
   instance's list is unchanged. A manager reading or changing the settings
-  from their own partition (`GET`/`PUT /config` — the whole config, headers and all, as
+  from their own partition (`GET`/`PUT`/`PATCH /config` — the whole config, headers and all, as
   ever — `PUT /classes`, `PUT /halt`, `PUT /skills` or `DELETE
   /skills/{name}` of a shared skill) is forwarded to the global instance,
   attributed to them — it checks they may, exactly as here — and conf is
@@ -1407,7 +1407,12 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
 
 ## Config, models, features
 
-`GET /config`, `PUT /config` — the default `Config` copied into each new run:
+`GET /config`, `PATCH /config`, `PUT /config` — the default `Config` copied
+into each new run. `PATCH` takes a part of it into what is stored: a field
+that is there replaces its own (`models` and `features` by their keys, a
+list whole; 0 or `""` is the default again), every other field stays, and
+the answer is the whole config. Change one setting with it: `PUT` replaces
+the whole config, so two changes made from the same reading undo each other.
 
 ```jsonc
 {
@@ -1466,12 +1471,12 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
 ```
 
 A conversation's own `engine` and `harness` (§Coding agents) are never
-defaults: `PUT /config` drops them, as it drops `sandbox` and `attached` — and
+defaults: `PUT` and `PATCH /config` drop them, as they drop `sandbox` and `attached` — and
 `fork` (§Forks).
 
 - `GET /features` → `{keys, features}` — the toggleable capabilities and their
-  current state (the tile's Features menu). Toggle by `PUT /config` with a
-  `features` map.
+  current state (Settings → Features). Turn one with `PATCH /config
+  {"features": {"docs": false}}`.
 - `GET /models` → `{data: [{id, provider, ref, owned_by?, alias_of?,
   contextWindow?, effort?}], providers: [{path, ok, legacy?, error?}],
   defaultModel?, defaultEffort?, error?}` — every bound provider's
@@ -2964,7 +2969,7 @@ between them). Each is a binding:
 Both live in the conversation's stored config (the view's `config`) like
 its model pick: read every turn — a rebind applies from the next one — and
 copied into subagents and workflows, which work in their root's sandbox.
-The global defaults (`PUT /config`) never hold either. `run` events and the
+The global defaults (`/config`) never hold either. `run` events and the
 view's `run` carry the active one in short — `sandbox: {ref, name, cwd,
 egress, manager} | null` — and `attached` (how many), so a view follows a
 rebind without reading the view again (a tile that predates them re-reads

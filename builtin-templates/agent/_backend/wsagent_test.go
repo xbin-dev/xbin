@@ -62,7 +62,7 @@ func TestWorkspaceAgentAnswersNothing(t *testing.T) {
 		"POST /runs/{id}/message",              // … which a message answers too
 		"POST /runs/{id}/approve",              // its approvals
 		"POST /runs", "POST /ask",              // a run with a class, a harness, a mode of the agent's choosing
-		"PUT /config", "PUT /halt", "POST /runs/{id}/members", "POST /runs/{id}/links",
+		"PUT /config", "PATCH /config", "PUT /halt", "POST /runs/{id}/members", "POST /runs/{id}/links",
 	} {
 		for _, role := range []string{"admin", "writer", "reader"} {
 			if w := call(pattern, role, "xbin/wsagent"); !refused(w) && w.Code != http.StatusForbidden {

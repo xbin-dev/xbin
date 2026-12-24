@@ -77,6 +77,7 @@ const (
 var userRoutes = map[string]userRoute{
 	"GET /config":             userGlobal, // the whole config, as managers edit it: conf holds it as viewers see it
 	"PUT /config":             userGlobal,
+	"PATCH /config":           userGlobal,
 	"PUT /classes":            userGlobal,
 	"PUT /halt":               userGlobal,
 	"PUT /skills":             userSkill,

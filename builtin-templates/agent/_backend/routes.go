@@ -93,6 +93,7 @@ func routeTable() []routeDef {
 		{"GET /runs/{id}/thumb", needViewer, handleThumb},
 		{"GET /config", needManager, handleGetConfig},
 		{"PUT /config", needManager, handlePutConfig},
+		{"PATCH /config", needManager, handlePatchConfig}, // one change of it (config_patch.go)
 		{"GET /features", needAny, handleFeatures},
 		{"GET /models", needAny, handleModels},
 		{"GET /classes", needAny, handleGetClasses},

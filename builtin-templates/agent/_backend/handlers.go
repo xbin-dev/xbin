@@ -513,17 +513,13 @@ func handlePutConfig(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 400, "bad config")
 		return
 	}
-	cfg.Sandbox, cfg.Attached, cfg.HeldInternal = nil, nil, false // a conversation's own, never a default
-	cfg.Engine, cfg.Harness, cfg.Project, cfg.CodeRead, cfg.Analysis = "", nil, nil, nil, nil
-	cfg.Fork, cfg.Answer = nil, nil
-	if _, _, err := parseIdleAfter(cfg.IdleCompactAfter); err != nil { // idle_compact.go
-		xbin.WriteError(w, 400, "idleCompactAfter: "+err.Error())
+	if err := cleanDefaults(&cfg); err != nil { // config_patch.go
+		xbin.WriteError(w, 400, err.Error())
 		return
 	}
-	cfg.IdleCompactAfter = strings.ToLower(strings.TrimSpace(cfg.IdleCompactAfter))
 	b, _ := json.Marshal(cfg)
 	if confTooBig(b) { // conf.go: a partitioned agent mirrors it into a kv value
-		xbin.WriteError(w, 400, "the config is too big for a partitioned agent's shared settings (900 KiB at most)")
+		xbin.WriteError(w, 400, errConfigTooBig.Error())
 		return
 	}
 	if err := agent.db.putSetting("config", string(b)); err != nil {
