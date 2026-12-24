@@ -19,6 +19,7 @@ package agent
 
 import (
 	"encoding/json"
+	"net/url"
 	"strconv"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
@@ -32,11 +33,25 @@ const EvReplayed = "replayed"
 // evFilesChanged is internal/term's snapshot diff event, as the fold reads it.
 const evFilesChanged = acp.EvFilesChanged
 
-// DefaultPageLimit and MaxPageLimit bound a page's event count.
+// DefaultPageLimit and MaxPageLimit bound a page's event count;
+// MinPageBytes and MaxPageBytes what a client may bound its weight to.
 const (
 	DefaultPageLimit = 200
 	MaxPageLimit     = 5000
+	MinPageBytes     = 16 << 10
+	MaxPageBytes     = 8 << 20
 )
+
+// PageAsk is what a page read asks for: the events before seq Before (0:
+// the tail), at most about Limit of them (0: the default) and, with Bytes,
+// at most about that many bytes of them, as they are sent — with Refs, their
+// pictures by reference (refs.go).
+type PageAsk struct {
+	Before uint64
+	Limit  int
+	Bytes  int
+	Refs   bool
+}
 
 // Page is one page of a log: events[lo:hi], oldest first, cut at a safe
 // boundary (docs/protocol.md §Agent session events → Pages).
@@ -108,10 +123,14 @@ type evMeta struct {
 	typ, id, parent, pid, eid, role, mid, status, toolCallID string
 	turn                                                     uint64
 	hasTurn, attach, subagent                                bool
+	ref                                                      json.RawMessage // its data with the pictures by reference; nil: as it is (refs.go)
 }
 
 func metaOf(e Event) evMeta {
-	m := evMeta{typ: e.Type}
+	m := evMeta{typ: e.Type, ref: refData(e)}
+	if m.ref != nil { // the same but for the pictures: less to read
+		e.Data = m.ref
+	}
 	switch e.Type {
 	case EvMessageDelta, EvThoughtDelta, EvToolCall, EvToolUpdate, evFilesChanged, EvPermissionRequest,
 		EvPermissionResolved, EvElicitRequest, EvElicitResolved, EvTurnEnd:
@@ -142,6 +161,14 @@ func metaOf(e Event) evMeta {
 		m.turn, m.hasTurn = uint64(*d.Turn), true
 	}
 	return m
+}
+
+func metasOf(evs []Event) []evMeta {
+	ms := make([]evMeta, len(evs))
+	for i, e := range evs {
+		ms[i] = metaOf(e)
+	}
+	return ms
 }
 
 // safeCuts reports for every i in [0, len(ms)] whether a page may start at
@@ -371,13 +398,13 @@ func safeCutsFrom(ms []evMeta, open Open, mid bool) []bool {
 }
 
 // PageOf cuts a page out of a log (evs oldest first; ms their metas, or nil
-// to parse them): the events before seq `before` (0 = the tail), at most
-// about `limit` of them, starting at the latest safe cut that keeps the page
-// within limit — or, when a card spans more than that, at the safe cut
-// before it (a page is never empty while there are events before `before`).
-// evs is the whole log, or what is left of it (Truncated).
-func PageOf(evs []Event, ms []evMeta, before uint64, limit int, open Open) Page {
-	p, _ := pageIn(window{evs: evs, ms: ms}, before, limit, open)
+// to parse them): the events before seq a.Before, at most about a.Limit of
+// them and about a.Bytes of their weight, starting at the latest safe cut
+// that keeps the page within both — or, when a card spans more than that, at
+// the safe cut before it (a page is never empty while there are events
+// before a.Before). evs is the whole log, or what is left of it (Truncated).
+func PageOf(evs []Event, ms []evMeta, a PageAsk, open Open) Page {
+	p, _ := pageIn(window{evs: evs, ms: ms}, a, open)
 	return p
 }
 
@@ -394,23 +421,50 @@ type window struct {
 	mid bool
 }
 
-// pageIn cuts a page out of w. ok false: w.mid and no safe cut was found
-// before `before` — the window must reach further back.
-func pageIn(w window, before uint64, limit int, open Open) (Page, bool) {
-	if limit <= 0 {
-		limit = DefaultPageLimit
+// sent is e's data as an answer sends it: with refs, its pictures by
+// reference.
+func (m evMeta) sent(e Event, refs bool) json.RawMessage {
+	if refs && m.ref != nil {
+		return m.ref
 	}
-	limit = min(limit, MaxPageLimit)
-	evs, ms := w.evs, w.ms
-	if ms == nil {
-		ms = make([]evMeta, len(evs))
-		for i, e := range evs {
-			ms[i] = metaOf(e)
+	return e.Data
+}
+
+func (a PageAsk) limit() int {
+	if a.Limit <= 0 {
+		return DefaultPageLimit
+	}
+	return min(a.Limit, MaxPageLimit)
+}
+
+func (a PageAsk) bytes() int { return min(max(a.Bytes, MinPageBytes), MaxPageBytes) }
+
+// room is the first event of the longest page that ends before event hi and
+// is within a's bounds.
+func (w window) room(hi int, a PageAsk) int {
+	lo := max(0, hi-a.limit())
+	if a.Bytes <= 0 {
+		return lo
+	}
+	for i, left := hi, a.bytes(); i > lo; i-- {
+		e := w.evs[i-1]
+		if left -= sentLen(e, w.ms[i-1].sent(e, a.Refs)); left < 0 {
+			return i
 		}
 	}
+	return lo
+}
+
+// pageIn cuts a page out of w. ok false: w.mid and no safe cut was found
+// before a.Before — the window must reach further back.
+func pageIn(w window, a PageAsk, open Open) (Page, bool) {
+	if w.ms == nil {
+		w.ms = metasOf(w.evs)
+	}
+	evs, ms := w.evs, w.ms
 	hi := len(evs)
-	if before > 0 {
-		for hi > 0 && evs[hi-1].Seq >= before {
+	if a.Before > 0 {
+		for hi > 0 && evs[hi-1].Seq >= a.Before {
 			hi--
 		}
 	}
@@ -418,13 +472,14 @@ func pageIn(w window, before uint64, limit int, open Open) (Page, bool) {
 	lo := 0
 	if hi > 0 {
 		lo = -1
-		for i := max(0, hi-limit); i < hi; i++ {
+		from := w.room(hi, a)
+		for i := from; i < hi; i++ {
 			if safe[i] {
 				lo = i
 				break
 			}
 		}
-		for i := hi - limit - 1; lo < 0 && i >= 0; i-- {
+		for i := from - 1; lo < 0 && i >= 0; i-- {
 			if safe[i] {
 				lo = i
 			}
@@ -434,9 +489,12 @@ func pageIn(w window, before uint64, limit int, open Open) (Page, bool) {
 		}
 		lo = max(lo, 0)
 	} else if w.mid {
-		return Page{}, false // nothing of the window lies before `before`
+		return Page{}, false // nothing of the window lies before a.Before
 	}
 	p := Page{Events: append([]Event{}, evs[lo:hi]...), HasOlder: lo > 0 || w.mid}
+	for i, e := range p.Events {
+		p.Events[i].Data = ms[lo+i].sent(e, a.Refs)
+	}
 	if p.HasOlder && lo < len(evs) {
 		p.NextBefore = evs[lo].Seq
 	}
@@ -588,27 +646,39 @@ func stateBefore(evs []Event) PageState { return stateFrom(stateDigest{}, evs) }
 func (l *Log) view() (evs []Event, ms []evMeta, gone stateDigest, durable uint64, held bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.metasLocked()
+	return l.events, l.metas, l.gone.clone(), l.durable, l.hold
+}
+
+// metasLocked parses what the ring holds that no one has read yet (l.mu
+// held): once an event, however many pages it is in.
+func (l *Log) metasLocked() {
 	for len(l.metas) < len(l.events) {
 		l.metas = append(l.metas, metaOf(l.events[len(l.metas)]))
 	}
-	return l.events, l.metas, l.gone.clone(), l.durable, l.hold
 }
 
 // Page cuts a page of this log (PageOf); open names the snapshots still to
 // come. The events' metas are parsed once and kept beside the ring.
-func (l *Log) Page(before uint64, limit int, open Open) Page {
+func (l *Log) Page(a PageAsk, open Open) Page {
 	evs, ms, gone, _, _ := l.view()
-	p, _ := pageIn(window{evs: evs, ms: ms, seed: gone}, before, limit, open)
+	p, _ := pageIn(window{evs: evs, ms: ms, seed: gone}, a, open)
 	return p
 }
 
-// ParsePageQuery reads ?before= and ?limit= (either one asks for a page);
-// ok false when neither is present — the replay by ?since= answers.
-func ParsePageQuery(before, limit string, has func(string) bool) (b uint64, n int, ok bool) {
-	if !has("before") && !has("limit") {
-		return 0, 0, false
+// ParsePageQuery reads ?before= and ?limit= (either one asks for a page) and,
+// beside them, ?bytes= and ?images=ref; ok false when neither is present —
+// the replay by ?since= answers, and of a then only Refs counts.
+func ParsePageQuery(q url.Values) (a PageAsk, ok bool) {
+	a.Refs = AsksRefs(q)
+	if !q.Has("before") && !q.Has("limit") {
+		return a, false
 	}
-	b, _ = strconv.ParseUint(before, 10, 64)
-	n, _ = strconv.Atoi(limit)
-	return b, n, true
+	a.Before, _ = strconv.ParseUint(q.Get("before"), 10, 64)
+	a.Limit, _ = strconv.Atoi(q.Get("limit"))
+	a.Bytes, _ = strconv.Atoi(q.Get("bytes"))
+	return a, true
 }
+
+// AsksRefs reads ?images=ref: the pictures by reference (refs.go).
+func AsksRefs(q url.Values) bool { return q.Get("images") == "ref" }

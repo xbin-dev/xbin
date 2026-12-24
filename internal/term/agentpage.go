@@ -21,7 +21,7 @@ func (m *Manager) AgentPage(id string, before uint64, limit int) (agent.Page, er
 	if err != nil {
 		return agent.Page{}, err
 	}
-	p := st.log.Page(before, limit, st.snap.Open())
+	p := st.log.Page(agent.PageAsk{Before: before, Limit: limit}, st.snap.Open())
 	m.tailState(s, st, before, &p)
 	return p, nil
 }

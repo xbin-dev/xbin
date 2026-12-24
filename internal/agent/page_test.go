@@ -3,6 +3,7 @@ package agent
 import (
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"reflect"
 	"testing"
 )
@@ -169,7 +170,7 @@ func TestPageOfWalksTheLog(t *testing.T) {
 	var all []Event
 	before, pages := uint64(0), 0
 	for {
-		p := PageOf(evs, nil, before, 20, Open{})
+		p := PageOf(evs, nil, PageAsk{Before: before, Limit: 20}, Open{})
 		if len(p.Events) == 0 || len(p.Events) > 20 {
 			t.Fatalf("page %d: %d events (limit 20)", pages, len(p.Events))
 		}
@@ -196,14 +197,14 @@ func TestPageOfWalksTheLog(t *testing.T) {
 		t.Fatalf("the pages put together are the log: %d events in %d pages", len(all), pages)
 	}
 	// limits: 0 → the default, above the cap → the cap; a limit past the log → all of it
-	if p := PageOf(evs, nil, 0, 0, Open{}); len(p.Events) > DefaultPageLimit || !p.HasOlder {
+	if p := PageOf(evs, nil, PageAsk{}, Open{}); len(p.Events) > DefaultPageLimit || !p.HasOlder {
 		t.Fatalf("default limit: %d events", len(p.Events))
 	}
-	if p := PageOf(evs, nil, 0, 1<<30, Open{}); len(p.Events) != len(evs) || p.HasOlder || p.NextBefore != 0 {
+	if p := PageOf(evs, nil, PageAsk{Limit: 1 << 30}, Open{}); len(p.Events) != len(evs) || p.HasOlder || p.NextBefore != 0 {
 		t.Fatalf("a limit past the log: %d events, older %v", len(p.Events), p.HasOlder)
 	}
 	// before past the end is the tail; a card longer than the limit is kept whole
-	if p := PageOf(evs, nil, 9999, 20, Open{}); p.Next != 280 {
+	if p := PageOf(evs, nil, PageAsk{Before: 9999, Limit: 20}, Open{}); p.Next != 280 {
 		t.Fatalf("before past the end: next %d", p.Next)
 	}
 	long := []Event{ev(EvMessageDelta, map[string]any{"role": "user", "text": "go"}), ev(EvToolCall, map[string]any{"id": "x", "status": "in_progress"})}
@@ -211,10 +212,10 @@ func TestPageOfWalksTheLog(t *testing.T) {
 		long = append(long, ev(EvToolUpdate, map[string]any{"id": "x", "outputDelta": "line\n"}))
 	}
 	long = logOf(append(long, ev(EvToolUpdate, map[string]any{"id": "x", "status": "completed"}))...)
-	if p := PageOf(long, nil, 0, 10, Open{}); len(p.Events) != 52 || p.Events[0].Seq != 2 || p.NextBefore != 2 {
+	if p := PageOf(long, nil, PageAsk{Limit: 10}, Open{}); len(p.Events) != 52 || p.Events[0].Seq != 2 || p.NextBefore != 2 {
 		t.Fatalf("a call longer than the limit: a page of %d from seq %d (want 52 from 2)", len(p.Events), p.Events[0].Seq)
 	}
-	if p := PageOf(nil, nil, 0, 10, Open{}); p.Events == nil || len(p.Events) != 0 || p.HasOlder || p.Truncated {
+	if p := PageOf(nil, nil, PageAsk{Limit: 10}, Open{}); p.Events == nil || len(p.Events) != 0 || p.HasOlder || p.Truncated {
 		t.Fatalf("an empty log: %+v", p)
 	}
 }
@@ -235,7 +236,7 @@ func TestPageState(t *testing.T) {
 		ev(EvStatus, map[string]any{"status": "running"}),
 		ev(EvTurnEnd, map[string]any{"turn": 2, "stopReason": "end_turn"}),
 	)
-	p := PageOf(evs, nil, 7, 1, Open{}) // the page of seq 6 (the second prompt's status): state as of seq 6
+	p := PageOf(evs, nil, PageAsk{Before: 7, Limit: 1}, Open{}) // the page of seq 6 (the second prompt's status): state as of seq 6
 	if len(p.Events) != 1 || p.Events[0].Seq != 6 {
 		t.Fatalf("page: %+v", p.Events)
 	}
@@ -251,7 +252,7 @@ func TestPageState(t *testing.T) {
 	if p.State.Turn != 1 || string(p.State.Usage) != `{"size":10,"used":5}` {
 		t.Fatalf("turn %d usage %s", p.State.Turn, p.State.Usage)
 	}
-	if p := PageOf(evs, nil, 2, 5, Open{}); p.State.Status != nil || p.State.Turn != 0 || p.HasOlder {
+	if p := PageOf(evs, nil, PageAsk{Before: 2, Limit: 5}, Open{}); p.State.Status != nil || p.State.Turn != 0 || p.HasOlder {
 		t.Fatalf("the first page has an empty state: %+v", p.State)
 	}
 }
@@ -274,7 +275,7 @@ func TestPageStateDetailGoesWithItsStatus(t *testing.T) {
 	// asOf(n): the state header of the page that starts right after event n
 	asOf := func(n uint64) map[string]any {
 		t.Helper()
-		p := PageOf(evs, nil, n+2, 1, Open{})
+		p := PageOf(evs, nil, PageAsk{Before: n + 2, Limit: 1}, Open{})
 		if len(p.Events) != 1 || p.Events[0].Seq != n+1 {
 			t.Fatalf("the page after event %d: %+v", n, p.Events)
 		}
@@ -303,7 +304,7 @@ func TestLogPage(t *testing.T) {
 	for _, e := range src[:20] {
 		l.Append(Event{Type: e.Type, Data: e.Data})
 	}
-	if p := l.Page(0, 10, Open{}); !p.HasOlder || p.Truncated {
+	if p := l.Page(PageAsk{Limit: 10}, Open{}); !p.HasOlder || p.Truncated {
 		t.Fatalf("before trimming: %+v", p)
 	}
 	for _, e := range src[20:] {
@@ -311,7 +312,7 @@ func TestLogPage(t *testing.T) {
 	}
 	kept, _ := l.Since(0)
 	for _, lim := range []int{5, 10, 30} {
-		got, want := l.Page(0, lim, Open{}), PageOf(kept, nil, 0, lim, Open{})
+		got, want := l.Page(PageAsk{Limit: lim}, Open{}), PageOf(kept, nil, PageAsk{Limit: lim}, Open{})
 		// the header knows what the ring trimmed: the state of the whole log before the page
 		lo := len(src) - len(got.Events)
 		want.State = stateBefore(src[:lo])
@@ -319,7 +320,7 @@ func TestLogPage(t *testing.T) {
 			t.Fatalf("limit %d: the ring's page differs from a fresh cut\n got %+v\nwant %+v", lim, got, want)
 		}
 	}
-	p := l.Page(0, 1000, Open{})
+	p := l.Page(PageAsk{Limit: 1000}, Open{})
 	if p.HasOlder || !p.Truncated || p.Events[0].Seq != 41 || p.TruncatedBy != CutRing {
 		t.Fatalf("the oldest page of a trimmed ring: older %v truncated %v (%s) from %d", p.HasOlder, p.Truncated, p.TruncatedBy, p.Events[0].Seq)
 	}
@@ -329,23 +330,23 @@ func TestLogPage(t *testing.T) {
 }
 
 func TestParsePageQuery(t *testing.T) {
-	has := func(keys ...string) func(string) bool {
-		return func(k string) bool {
-			for _, x := range keys {
-				if x == k {
-					return true
-				}
-			}
-			return false
+	for q, want := range map[string]PageAsk{
+		"before=12":                         {Before: 12},
+		"limit=50":                          {Limit: 50}, // the tail
+		"before=12&limit=50":                {Before: 12, Limit: 50},
+		"limit=60&bytes=131072&images=ref":  {Limit: 60, Bytes: 131072, Refs: true},
+		"limit=60&bytes=lots&images=inline": {Limit: 60},
+	} {
+		v, _ := url.ParseQuery(q)
+		if a, ok := ParsePageQuery(v); !ok || a != want {
+			t.Errorf("%s: %+v (a page: %v), want %+v", q, a, ok, want)
 		}
 	}
-	if _, _, ok := ParsePageQuery("", "", has("since")); ok {
-		t.Fatal("since alone is the replay, not a page")
-	}
-	if b, n, ok := ParsePageQuery("12", "", has("before")); !ok || b != 12 || n != 0 {
-		t.Fatal("before alone")
-	}
-	if b, n, ok := ParsePageQuery("", "50", has("limit")); !ok || b != 0 || n != 50 {
-		t.Fatal("limit alone: the tail")
+	// since, bytes and images select no page: the replay answers
+	for q, refs := range map[string]bool{"since=4": false, "since=4&bytes=20000": false, "since=4&images=ref": true, "": false} {
+		v, _ := url.ParseQuery(q)
+		if a, ok := ParsePageQuery(v); ok || a.Refs != refs {
+			t.Errorf("%q: %+v, a page: %v", q, a, ok)
+		}
 	}
 }

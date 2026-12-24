@@ -16,8 +16,9 @@ import (
 // A tool's result is logged as the agent sent it: a Read of a PNG is an
 // image content block, its bytes in base64, on the call's tool.update —
 // in the live log, on its pages and in the history saved of it. A page is
-// bounded by its count of events alone: six screenshots make a page of
-// megabytes, past what a reader that takes 1 MiB of an answer decodes.
+// bounded by its count of events alone, unless it is asked for by weight
+// (D416): six screenshots make a page of megabytes, past what a reader that
+// takes 1 MiB of an answer decodes.
 func TestAgentLogKeepsPicturesAsSent(t *testing.T) {
 	r := newAgentRig(t)
 	m := r.m
