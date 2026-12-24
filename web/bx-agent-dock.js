@@ -74,6 +74,7 @@ import { batch } from '/vendor/agent-start-words.js';
 import { footItems, footState, restedNow, FOOT } from '/vendor/agent-foot-words.js';
 import { unsettle } from '/vendor/agent-armed.js';
 import { answerCopy } from '/vendor/copy-rich.js';
+import { frameDocs } from '/vendor/docs-link.js';
 import '/vendor/bx-agent-foot.js';
 import '/vendor/agent-signin.js';
 import '/vendor/bx-agent-approve.js';
@@ -588,6 +589,7 @@ export class BxAgentDock extends LitElement {
     if (!frame || e.source !== frame.contentWindow) return;
     // xbin.copy from the page's click (a message's Copy as Markdown): this page writes the clipboard, as a tile's frame does (D199)
     if (e.data && e.data.type === 'xbin:copy') { answerCopy(e.data, frame.contentWindow, (this._frame && this._frame.origin) || '*', this, this._framed || 'agent'); return; }
+    if (e.data && e.data.type === 'xbin:open-docs') { frameDocs(this, frame, e.data); return; } // a tip's Learn more, as from a tile's frame (D414)
     const m = pageMessage(e.data);
     if (!m) return;
     // what waits in the conversation on screen (D302): the foot shows it as xbind lists and reads it — it shows nothing in the tray

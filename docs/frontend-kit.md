@@ -295,7 +295,10 @@ they wear the stylesheet of the root they sit in.
 ### Tips, gauges, a model's name
 
 Revision 14 (D414). An agent's page has labels, values, states, errors and
-actions; it explains nothing in the open.
+actions; it explains nothing in the open. What is worth knowing is a tip,
+and a tip may lead to a page of these docs with a picture. In xbin's own
+agents' pages a test holds it (maintenance.md, the words guard): a string of
+over 12 words, or over 8 with a full stop, is a sentence that explains.
 
 - **`/vendor/chat/tip.js`** — import it once. An element with
   `data-tip="…"` shows that text after the pointer has rested on it for
@@ -304,8 +307,9 @@ actions; it explains nothing in the open.
   `data-tip-title`). `data-tip-doc="/docs/…"` puts **Learn more** under it,
   and the pointer can go to such a tip; in a tile's frame, which opens no
   tabs, the link shows once the page has called `tipDocs(open)` with who
-  does. It works inside shadow roots and over an open `<dialog>`. At most
-  two short sentences, and no `title` on the same element.
+  does: `if (xbin.openDocs) tipDocs(xbin.openDocs)`. It works inside
+  shadow roots and over an open `<dialog>`. At most two short sentences,
+  and no `title` on the same element.
 - **`/vendor/chat/gauge.js`** — `ring({used, of, label})`, 16 px, for a
   head or a chip, and `bar({used, of, marks, label})` with its figures
   beside it (`16k / 985k`): lit templates, `role="meter"`, amber from 70 %,

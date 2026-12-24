@@ -63,6 +63,7 @@ import { mountDirectMcp } from './mcp-direct.js'; // Settings → MCP: servers c
 import { makeMedia } from './page-media.js'; // Recent media (D398)
 import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
 import { prettyOf, onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
+import('/vendor/chat/tip.js').then((t) => { if (window.xbin.openDocs) t.tipDocs(window.xbin.openDocs); }).catch(() => { /* an older xbind: no tips of the kit's */ }); // a tip's Learn more, through the workspace (D414)
 // The drawn glyphs (<bx-icon name>, D184). An xbind from before them serves
 // no /vendor/bx-icons.js: the buttons and badges keep their words.
 try { await import('/vendor/bx-icons.js'); } catch { /* an older xbind: words without glyphs */ }

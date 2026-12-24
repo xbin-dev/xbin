@@ -23,6 +23,7 @@ function register(P) {
   P.homeChoice = require('./passes/homechoice').homeChoice; // D255: the question before the first session on a tile that isn't only yours — both choices, Cancel, remembered (HARNESS_ISOLATE=1)
   P.richCopy = require('./passes/richcopy').richCopy; // D199/#26: copy with formatting — a right-click, xbin.copy, the agent's Copy; a coloured fence
   P.tips = require('./passes/tips').tips; // the chat kit's tips (hover and wait, keyboard, shadow roots, a dialog, the docs link) and gauges (kit revision 14, D414)
+  P.docsPage = require('./passes/docspage').docsPage; // D414: a tip's Learn more in a tile opens the docs page in a tab, for the person's click alone; the docs' pictures in both themes and at a phone's width
   P.copyMarkdown = require('./passes/copymarkdown').copyMarkdown; // a message's Copy as Markdown (kit revision 7): the Agent tab, the template's frame, the dock — text/plain alone; hover, focus, touch
   P.noticeDismiss = require('./passes/noticedismiss').noticeDismiss; // "Don't show this again" on xbin's informational lines in the Agent tab: the ×, hover, keyboard, a second browser, a new session, a line not marked, Settings' count and restore, touch
   P.tiled = require('./passes/tiled').tiled; // D193: Tiled — one tile fills the screen, splits, dividers, swaps, a phone, an org screen's draft

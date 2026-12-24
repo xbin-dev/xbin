@@ -149,6 +149,7 @@ const PASSES = {
   richCopy: {}, tiled: {}, ideMove: {}, agentDocs: {}, codePanels: {}, tileIde: {},
   tileRuntime: { on: ['plain', 'light', 'iso'] }, // D388: the tile window's Runtime tab against the real routes, in both themes; @iso a sandbox has a cgroup leaf: a real End
   tips: {}, // the kit's tips and gauges, on a planted page
+  docsPage: {}, // a tip's docs link from a tile, and the docs' pictures
   copyMarkdown: { on: ['plain', 'light'] }, // a message's Copy as Markdown, in both themes
   noticeDismiss: { on: ['plain', 'light'] }, // "Don't show this again" on xbin's informational lines in the Agent tab, in both themes
   codeEdit: { on: ['plain', 'light'] },

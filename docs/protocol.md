@@ -402,6 +402,7 @@ tile → frame   xbin:window-close {id}                close a window it opened
 tile → frame   xbin:open-deployments {tile}          open another tile's Deployments panel
 tile → frame   xbin:open-session {id, tile, session} show one of the viewer's sessions in its tile's window (D229)
 tile → frame   xbin:open-agent {}                    open the viewer's workspace agent, as its top-bar chip does (D278)
+tile → frame   xbin:open-docs {href}                 open a page of xbin's docs in a tab (D414)
 tile → frame   xbin:meta     {meta: {title?, icon?, badge?}}  the page's title, icon and badge for its window (D194)
 tile → parent  xbin:scroll-focus {}                  the pointer entered this document (cosmetic)
 tile → frame   xbin:contextmenu {x, y, selection, html} a right-click: the shell's tile menu (Copy first with a selection)
@@ -450,6 +451,19 @@ active, so a page cannot navigate the workspace by itself. The answer is
 `xbin:reply {id, result}`: whether the request was taken. The window lists
 the viewer's own sessions, so the message grants nothing; the xbin app has
 no terminal window and never answers.
+
+`xbin:open-docs` (D414; `xbin.openDocs('/docs/<page>.md#<anchor>')`, a
+tip's **Learn more**) asks for a page of xbin's documentation in a tab of
+its own, which a tile's sandbox can't open. The page that holds the frame —
+`<bx-frame>`, and the workspace agent's dock for its page — reads `href`
+strictly (`/vendor/docs-link.js` `docsLink`: `/docs/`, folders and a `.md`
+file of letters, digits, `-` and `_`, and an anchor or none; no scheme,
+host, query or dot segment) and opens it only for the person's own act in
+that frame, as `xbin:open-agent` below: an active click or key, the frame
+holding the focus, at most once a second. It names nothing but xbin's own
+pages, so it takes no grant and has no answer; a frame inside a tile's page
+asks on through that page. An older shell ignores it, and the client has no
+`xbin.openDocs` before it, nor in the xbin app.
 
 `xbin:open-agent` (D278; the welcome tile's "Open my workspace agent")
 asks the shell to do what a click on the top bar's workspace agent chip
