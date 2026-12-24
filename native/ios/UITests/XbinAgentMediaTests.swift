@@ -423,7 +423,7 @@ final class XbinAgentMediaTests: XCTestCase {
             more?.tap()
             let item = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
             e.expect(item, 10, "Recent media in the conversation's ⋯")
-            XCTAssertEqual(item.label, "Recent media (2)")
+            XCTAssertEqual(item.label, "Recent media 2") // (the menu says how many after the words since D413)
             item.tap()
             let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "480 × 300, read", "As the agent saw it"))
             e.expect(pics.firstMatch, 20, "its pictures")
