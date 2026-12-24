@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -443,6 +444,8 @@ func TestAgentImageTwoAtATime(t *testing.T) {
 	g := newImageRig(t)
 	bob := g.s.Auth.NewSession("bob", "")
 	g.entry("b1", imageItem(pngOf(t, 901, 601, 255)))
+	defer func(c *copyCache) { imageCopies = c }(imageCopies)
+	imageCopies = &copyCache{max: 1 << 20} // (a copy kept from another run is answered at once)
 	for range cap(imagesScaled) {
 		imagesScaled <- struct{}{}
 	}
@@ -453,6 +456,11 @@ func TestAgentImageTwoAtATime(t *testing.T) {
 		g.h.ServeHTTP(w, withCookie("GET", "/api/xbin/agent/history/b1/image?ref=7.0&w=64", "", bob).WithContext(ctx))
 		done <- w
 	}()
+	for late := time.Now().Add(20 * time.Second); len(imagesInHand) == 0; runtime.Gosched() { // it is looked up, and comes to wait
+		if time.Now().After(late) {
+			t.Fatal("the request never began")
+		}
+	}
 	// what needs no scaling is answered meanwhile
 	if w := g.do(bob, "GET", "/agent/history/b1/image?ref=7.0", ""); w.Code != 200 {
 		t.Errorf("the picture itself, while two copies are made: %d", w.Code)
