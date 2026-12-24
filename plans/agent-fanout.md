@@ -1,6 +1,6 @@
 # Sub-agents, forks and workflows of xbin Agent
 
-> Status: live — being built (2026-12-23), D409–D411, branch `ax/all`; nothing released.
+> Status: implemented (2026-12-24), D409–D411; what stays open is in §8.
 
 The owner, 2026-12-23, of the tile agent: it "has no subagents it seems […] It should have: subagents, fork agents
 and programable workflows (if it's missing any of those add them to the shared agent codebase and enable in AgTT /

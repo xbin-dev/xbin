@@ -25,7 +25,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a provider's prompt cache is reused.
 - **Workflows** (D411): the agent writes a script that starts and combines many
   sub-agents, `agent()`, `parallel()`, `pipeline()`, with phases, answers held
-  to a JSON schema and a token budget. It runs in the background, survives a
+  to a JSON schema and a token budget. The first 12 KB of its result come with
+  the message that it ended. It runs in the background, survives a
   restart and can be resumed. On the web and in the app it is one card: a cell
   for each agent, who is at work and on what, what failed, what it cost, Stop.
   **Settings → You → Coding agents: Let xbin Agent run workflows**, on by
@@ -49,13 +50,17 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   permission's `toolCall` a `parent`
   ([protocol/agents.md](/docs/protocol/agents.md)). Chat kit revision 13
   ([frontend-kit.md](/docs/frontend-kit.md)).
+- xbin Agent sizes a job first: a thorough review or a large audit goes to a
+  workflow in which another agent checks each finding, a side job that needs the
+  conversation to a fork, and what a few reads hold it does itself.
 - every tile's icon rule now says: a sub-agent of your own, in the background.
 - fixed: a conversation that finished or was stopped started a turn only to read
   that its background sub-agents were cancelled; deleting a sub-agent left its
   parent waiting; two `js_eval` calls in one step shared state unguarded; a
   regular expression that backtracks without end now gives up after 2 s;
   "Diagnose context" said of a delivered answer that it never arrived; an
-  analysis and research could run more at once than their limits.
+  analysis and research could run more at once than their limits; several edits
+  of one file made in one step refused each other.
 
 ## 2026-12-23
 
