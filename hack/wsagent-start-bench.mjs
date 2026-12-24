@@ -213,19 +213,22 @@ async function open(browser, name, { settle = 0, before = null } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 } });
   await ctx.addInitScript(MARKS);
   const page = await ctx.newPage();
+  const log = [];
+  page.on('requestfailed', (r) => log.push(`${r.url().slice(0, 120)} ${r.failure()?.errorText}`));
+  page.on('pageerror', (e) => log.push(e.message));
   await page.goto(`${PAGE_}/login`);
   await page.fill('input[name=username]', 'ada');
   await page.fill('input[name=password]', 'start-bench-1');
   await Promise.all([page.waitForNavigation(), page.click('button')]);
   const chip = page.locator('.chip.agent');
-  await chip.waitFor({ timeout: 60000 });
+  await chip.waitFor({ timeout: 60000 }).catch((e) => { throw new Error(`${name}: ${e.message}: ${log.join(' | ')}`); });
   // the runner's events of this person's instance, on their own socket: when a start of it began and ended
   await page.evaluate(() => { globalThis.benchEvents = []; const w = new WebSocket(`ws://${location.host}/ws/events`); w.onmessage = (e) => { const d = JSON.parse(e.data); if (d.component === 'xbin/wsagent') globalThis.benchEvents.push([d.type, Date.now()]); }; return new Promise((r) => { w.onopen = r; }); });
   if (settle) await sleep(settle);
   if (before) await before(page);
   await chip.click();
   const t = await page.evaluate(() => globalThis.benchMarks.click);
-  const frame = await (async () => { for (;;) { const f = page.frames().find((x) => /\/c\/xbin\/wsagent\//.test(x.url())); if (f) return f; await sleep(5); if (Date.now() - t > 120000) throw new Error(`${name}: no page in the dock`); } })();
+  const frame = await (async () => { for (;;) { const f = page.frames().find((x) => /\/c\/xbin\/wsagent\//.test(x.url())); if (f) return f; await sleep(5); if (Date.now() - t > 30000) { await page.screenshot({ path: path.join(DIR, 'failed.png') }); throw new Error(`${name}: no page in the dock (${path.join(DIR, 'failed.png')}): ${log.join(' | ')}`); }; } })();
   await frame.waitForFunction(() => globalThis.benchMarks && globalThis.benchMarks.usable, null, { timeout: 30000, polling: 10 });
   // a message, the moment one can be sent; its answer from the (scripted) model
   const ta = frame.locator('#ws-page textarea').first();
@@ -247,7 +250,9 @@ async function open(browser, name, { settle = 0, before = null } = {}) {
 // ---- the run ---------------------------------------------------------------------------------------
 
 const cleanup = [];
+const free = (port) => new Promise((ok, no) => { const s = net.createServer().once('error', () => no(new Error(`port ${port} is in use: another run, or --port`))).listen(port, '127.0.0.1', () => s.close(ok)); });
 async function main() {
+  for (const p of [PORT, PORT + 1, PORT + 2, PORT + 3]) await free(p);
   for (const m of mounts()) spawnSync('fusermount3', ['-uz', m]);
   if (fs.existsSync(WS)) { spawnSync('chmod', ['-R', 'u+rwX', WS]); }
   for (const d of [WS, HOME]) fs.rmSync(d, { recursive: true, force: true });
@@ -289,6 +294,7 @@ async function main() {
 }
 
 let rc = 0;
+process.on('uncaughtException', (e) => { console.error(e); rc = 1; }); // (what was started is still ended, below)
 try { await main(); } catch (e) { console.error(e); rc = 1; }
 await down();
 for (const f of cleanup.reverse()) { try { await f(); } catch { /* gone */ } }
