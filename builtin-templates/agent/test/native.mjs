@@ -4,7 +4,7 @@
 // /vendor/xb/preview-host.js). Against backend.mjs's fake backend and its
 // live stream, it walks what a person does: the conversation list (the
 // stack's root, D190), New chat, a conversation pushed and back, a streamed answer, an approval, typing and sending, the
-// menu's Files, back, a coding sandbox (the toolbar's picker, the subtitle, ⋯ → Sandbox,
+// menu's Files, back, a coding sandbox (the picker by the message box, ⋯ → Sandbox,
 // Manage), the list beside a conversation at an iPad's width (D190 B3)
 // — and checks that nothing errs and no diagnostic is
 // raised. The node tests (hack/agent-template-native.test.mjs) cover the
@@ -168,7 +168,7 @@ ok('…and the composer empties', await page.waitForFunction(() => window.xbnPre
 
 // the menu: Files, then back
 await view.locator('xb-menu button[aria-label="More"]:visible').first().click();
-await view.locator('.pop button:has-text("Files (1)")').click();
+await view.locator('.pop button:has-text("Files 1")').click();
 ok('Files is pushed', await titled('Files'));
 // an HTML file renders as a no-script island that loads nothing external.
 // The view listens for its links (canvas rev 2, D208), so the reference
@@ -205,19 +205,20 @@ await page.evaluate(() => { const r = window.__views[3].run; r.pendingState = { 
 await view.locator('xb-approval button:has-text("Approve")').click();
 ok('a refused verdict says why', await shown('xb-notice:has-text("no longer pending")'));
 
-// a coding sandbox (D115): the sandbox in the subtitle, the card's outcome, the toolbar's picker, ⋯ → Sandbox, Manage
-const subtitle = () => page.evaluate(() => window.stackOf().at(-1).p.subtitle || '');
+// a coding sandbox (D115): the picker in the composer's own row, the card's outcome, ⋯ → Sandbox, Manage
 await back();
 await view.locator('xb-row:visible:has-text("fix the build") .row-main').first().click();
 ok('a coding conversation opens', await titled('fix the build'));
-ok('its sandbox in the subtitle, in words', await page.waitForFunction(() => /sandbox api at \/work/.test(window.topTitle() && window.stackOf().at(-1).p.subtitle)).then(() => true, () => false), await subtitle());
+const boxes = view.locator('xb-composer select[aria-label="Sandbox"]');
+const boxIs = (name) => page.waitForFunction(([sel, n]) => { const s = window.xbnPreview.view.shadowRoot.querySelector(sel); return s && s.selectedOptions[0]?.textContent.trim().startsWith(n); }, ['xb-composer select[aria-label="Sandbox"]', name]).then(() => true, () => false);
+ok('its sandbox, by the message box', await boxIs('api'));
 ok('the bash card says what it came to', await shown('xb-toolcard:has-text("exit 1, 14s, job 3")'));
-await view.locator('select[aria-label="Sandbox"]').selectOption({ label: 'web (stopped)' });
+await boxes.selectOption({ label: 'web (stopped)' });
 ok('the picker binds from the next turn', await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/runs/5')
   && JSON.parse(c.body).sandbox?.ref === 'apps/coding-sandbox|web')).then(() => true, () => false));
-ok('…and the subtitle follows', await page.waitForFunction(() => /sandbox web at \/work/.test(window.stackOf().at(-1).p.subtitle)).then(() => true, () => false), await subtitle());
+ok('…and it says so', await boxIs('web'));
 await view.locator('xb-menu button[aria-label="More"]:visible').first().click();
-await view.locator('.pop button:has-text("Sandbox: web")').click();
+await view.locator('.pop button:has-text("Sandbox web")').click();
 ok('⋯ → Sandbox is pushed', await titled('web'));
 ok('its working directory', await shown('xb-field:has-text("Working directory")'));
 await view.locator('xb-row:has-text("Manage sandboxes") .row-main').click();
@@ -238,7 +239,7 @@ ok('no runtime errors', (await page.evaluate(() => window.xbnPreview.errors)).le
 const diags = await page.evaluate(() => window.xbnPreview.diagnostics.filter((d) => d.level !== 'info'));
 ok('no diagnostics', diags.length === 0, JSON.stringify(diags));
 
-// the reasoning effort (D249): an Effort picker beside Model (folded into ⋯ on a phone's narrow bar) — Default named
+// the reasoning effort (D249): an Effort picker beside Model in the composer's own row — Default named
 // after the model's own, Off where it can be turned off, the model's levels; a pick is the conversation's
 await page.evaluate(() => { localStorage.setItem('effort-check', '1'); location.hash = 'c=1'; });
 await page.reload();
