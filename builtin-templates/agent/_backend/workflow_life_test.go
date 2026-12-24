@@ -583,6 +583,15 @@ for (;;) { await agent('go ' + n); n++ }`, nil))
 	if got := fullText(db, conv); !strings.Contains(got, "t (failed) ---\nthe script failed: TypeError") || !strings.Contains(got, fmt.Sprintf("resume: %d", wf)) {
 		t.Fatal(got)
 	}
+	// "until the tokens are used up", as a model wrote it (glm-5.2): parallel()
+	// makes null of the agents past the cap, so only remaining() can end it
+	_, wf = startWf(t, ag, Config{Subagents: true, MaxWorkflowAgents: 3}, wfArgs(`
+let n = 0
+while (budget.remaining() > 1000) { await parallel([1, 2].map((i) => () => agent('go ' + n + i))); n++ }
+return n`, nil))
+	if v := wfDone(t, ag, wf); v.State != "done" || v.Result != "2" || len(runsBelow(db, wf)) != 3 {
+		t.Fatalf("%+v", v)
+	}
 }
 
 // A script that waits for nothing that can come, and one that ends while

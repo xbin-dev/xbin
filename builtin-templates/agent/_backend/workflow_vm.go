@@ -153,6 +153,7 @@ func newWorkflowVM(sc *workflowScript, args string, lim workflowLimits) (v *work
 		"agent": v.jsAgent, "log": v.jsLog, "phase": v.jsPhase, "dropped": v.jsDropped,
 		"done": v.jsDone, "failed": v.jsFailed,
 		"spent": func(goja.FunctionCall) goja.Value { return vm.ToValue(v.spent) },
+		"more":  func(goja.FunctionCall) goja.Value { return vm.ToValue(v.n < v.lim.Agents) },
 		"items": maxWorkflowItems, "size": workflowHuge, "budget": lim.Budget,
 	} {
 		if err := host.Set(name, x); err != nil {
