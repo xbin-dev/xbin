@@ -201,7 +201,7 @@ public enum StartWords {
         public static let opensWith = "It opens with: "
         /// The app's, where its workspace's xbind is older than what it would
         /// have to say (``olderRefusal(_:pick:takes:)``).
-        public static let olderXbind = "This xbin is out of date: update it, or decide on the web"
+        public static let olderXbind = "This xbin is out of date: update it, or use the web"
     }
 
     /// What an approve and a Try again may carry beyond v0.3.84's, as this

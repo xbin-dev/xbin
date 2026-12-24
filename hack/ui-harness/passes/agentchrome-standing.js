@@ -70,7 +70,7 @@ async function standingChecks({ page, S, check, refresh, sentTo, armed, text, wi
 
   // a long text above the lines: Show all first, as ever — its length the text's
   const note = await page.$eval(`${row('kb')} [data-inline-note]`, (e) => e.textContent.trim()).catch(() => '');
-  check(!(await page.$(`${row('kb')} button[data-send]`)) && !!(await page.$(`${row('kb')} button.primary[data-inline-all]`)) && /^14 lines, [\d,]+ characters: show all of it to send it$/.test(note) && !!(await element(row('kb'))),
+  check(!(await page.$(`${row('kb')} button[data-send]`)) && !!(await page.$(`${row('kb')} button.primary[data-inline-all]`)) && /^14 lines, [\d,]+ characters$/.test(note) && !!(await element(row('kb'))),
     `${L} a long text above the lines still needs Show all (${note})`);
   // the same words with no mark of xbind's: the agent's text, in the box, measured as written
   const forged = await page.$eval(`${row('kc')} [data-inline-text]`, (e) => ({ whole: e.dataset.whole, text: e.textContent }));

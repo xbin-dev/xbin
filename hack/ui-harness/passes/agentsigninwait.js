@@ -151,7 +151,7 @@ async function agentSigninWait(browser) {
     const card = await fr(page, TILE, (fa, t, id) => { const i = fa.tabs.findIndex((_, k) => fa.agent(k)?.sessionId === id); const s = fa.agent(i).signin; return { byAgent: s.byAgent, usable: s.usable && s.usable.name, phase: s.phase }; }, waiting.id);
     const label = (await page.textContent(USE)).trim();
     const hint = (await page.textContent(`bx-frame[src="${TILE}"] bx-agent-signin:not([view]) [data-agent-started]`).catch(() => '')).replace(/\s+/g, ' ').trim();
-    check(card.byAgent && card.usable === 'Personal' && label === 'Use my Personal sign-in in this session' && /Your workspace agent started this session/.test(hint) && /sent once it is signed in/.test(hint),
+    check(card.byAgent && card.usable === 'Personal' && label === 'Use my Personal sign-in in this session' && /^Started by your workspace agent, which reads what it prints$/.test(hint),
       `the card: the agent started it, and the saved sign-in for this session ("${label}"; ${hint})`);
 
     // ---- (3) the person's own click: it restarts on that sign-in, and the held brief goes in once ----

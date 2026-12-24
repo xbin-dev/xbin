@@ -22597,7 +22597,7 @@
   "messageRow": "Message",
   "details": "Details",
   "opensWith": "It opens with: ",
-  "olderXbind": "This xbin is out of date: update it, or decide on the web",
+  "olderXbind": "This xbin is out of date: update it, or use the web",
   "from": {
    "tile": "remembered for this tile",
    "preference": "your preference",

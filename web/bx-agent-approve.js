@@ -168,7 +168,7 @@ export const signinRow = (r, ticks = null) => {
           <div class="small" data-risk>${w.risk}</div>
           ${ticks ? html`<label class="row"><input type="checkbox" data-trust data-widen="on" .checked=${!!t.trust} ?disabled=${!t.signin || w.more > 0} @click=${t.guard.click} @keydown=${t.guard.key}
             @change=${(e) => t.set({ trust: e.target.checked })}><span><b>${w.line}</b></span></label>` : nothing}
-          <div class="small muted" data-unticked>${w.more > 0 ? SHOW_FIRST : w.unticked}</div>
+          <div class="small muted" data-unticked>${w.more > 0 ? `${SHOW_FIRST}. ` : ''}${w.unticked}</div>
         </div>` : nothing}
       </div></dd>`;
 };
@@ -206,7 +206,7 @@ const signinWithRow = (r, ticks) => {
         <div class="small" data-risk>${w.risk}</div>
         ${ticks ? html`<label class="row"><input type="checkbox" data-trust data-widen="on" .checked=${!!t.trust} ?disabled=${w.more > 0} @click=${t.guard.click} @keydown=${t.guard.key}
           @change=${(e) => { t.set({ trust: e.target.checked }); if (t.rearm) t.rearm(); }}><span><b>${w.line}</b></span></label>` : nothing}
-        <div class="small muted" data-unticked>${w.more > 0 ? SHOW_FIRST : w.untrusted}</div>
+        <div class="small muted" data-unticked>${w.more > 0 ? `${SHOW_FIRST}. ` : ''}${w.untrusted}</div>
       </div>` : nothing}
       ${ticks ? html`<div class="small"><button class="link" data-signin-without=${t.without ? 'back' : 'out'} @click=${toggle}>${t.without ? o.optIn : o.optOut}</button></div>` : nothing}</dd>`;
 };

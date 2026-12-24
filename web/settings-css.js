@@ -95,6 +95,8 @@ input[type=checkbox], input[type=radio], input[type=range] { accent-color: ${F.a
 .bxs-ctl.col { flex-direction: column; align-items: stretch; flex-wrap: nowrap; }
 .bxs-block { grid-column: 1 / -1; min-width: 0; padding: 8px 0; border-top: 1px solid ${F.border}; }
 .bxs-group + .bxs-block { border-top: 0; }
+/* a switch's row in a block (what it opens is under it): the switch beside its name, the block's own line and space */
+.bxs-block > .bxs-row { grid-template-columns: minmax(0, 1fr) max-content; column-gap: 12px; min-height: ${F.row}; padding: 0; border-top: 0; }
 .bxs-group { grid-column: 1 / -1; margin: 16px 0 0; padding: 0 0 6px; ${F.micro} color: ${F.muted}; border-bottom: 1px solid ${F.border}; }
 .bxs-rows > .bxs-group:first-child { margin-top: 0; }
 .bxs-note { ${F.meta} color: ${F.muted}; }

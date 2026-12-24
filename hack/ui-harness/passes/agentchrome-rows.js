@@ -149,7 +149,7 @@ async function rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, w
   await shot(page, `agent-chrome-sheet-close${tag}`, { fullPage: false });
   await page.click(`${SHEET} [data-close]`);
   await noSheet(); await open();
-  check(xl === 'Close — decide later' && sentTo(/\/x1\//).length === 0 && !!(await page.$(row('x1'))), `${L} the sheet's × (${xl}) closes it: nothing decided, it still waits`);
+  check(xl === 'Close, decide later' && sentTo(/\/x1\//).length === 0 && !!(await page.$(row('x1'))), `${L} the sheet's × (${xl}) closes it: nothing decided, it still waits`);
   S.requests.push(F.web('x2'), F.mcp('x3')); await refresh();
   await page.waitForSelector(`${TRAY} [data-review-all]`);
   await page.click(`${TRAY} [data-review-all]`);

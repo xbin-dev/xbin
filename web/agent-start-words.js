@@ -701,7 +701,7 @@ export const SHEET = Object.freeze({
   details: 'Details',
   opensWith: 'It opens with: ', // (a row: xbin's own brief's opening paragraph, after the goal — rowText)
   // the app's, where its workspace's xbind is older than what it would have to say (GET /delegate/state takes)
-  olderXbind: "This xbin is out of date: update it, or decide on the web",
+  olderXbind: "This xbin is out of date: update it, or use the web",
 });
 
 /**

@@ -191,10 +191,10 @@ async function agentChrome(browser) {
     await shot(page, `agent-chrome-states${tag}`, { fullPage: false });
     S.state.held = 'unavailable'; S.state.heldWhy = 'it keeps people\'s data in partitions, which need sandboxes (--isolate).'; await refresh();
     await page.waitForFunction(() => /Not available on this xbin\./.test(document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-setup').shadowRoot.textContent));
-    check(/can't run here right now: it keeps people's data in partitions, which need sandboxes \(--isolate\)\. Your conversations/.test(await text(`${DOCK} bx-agent-setup .st`)), `[${width}] held for another reason: not available on this xbin, with xbind's reason`);
+    check(/can't run here now: it keeps people's data in partitions, which need sandboxes \(--isolate\)\. Your conversations/.test(await text(`${DOCK} bx-agent-setup .st`)), `[${width}] held for another reason: not available on this xbin, with xbind's reason`);
     delete S.state.held; delete S.state.heldWhy; S.state.workspace = false; S.state.workspaceAt = new Date().toISOString(); await refresh();
     await page.waitForSelector(`${DOCK} bx-agent-setup [data-state="off"]`);
-    check(/Turned off for this workspace\./.test(await text(`${DOCK} bx-agent-setup .st`)), `[${width}] turned off by an admin (the switch was set once): it says so, not the setup steps`);
+    check(/Turned off by an admin at \d\d:\d\d\./.test(await text(`${DOCK} bx-agent-setup .st`)), `[${width}] turned off by an admin (the switch was set once): it says so, not the setup steps`);
     S.state.workspace = true; delete S.state.workspaceAt; await refresh();
 
     // ---- pause and resume ----
@@ -225,7 +225,7 @@ async function agentChrome(browser) {
     check(/xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Crawler/.test(sheet) && /POST \/api\/apps\/crawler\/links\/rebuild\?all=1/.test(sheet) && /35 bytes, shown in full/.test(sheet)
       && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet) && /1 of 3/.test(sheet), `[${width}] the sheet: xbin's reading of the call (${sheet.slice(0, 160)})`);
     const onlyIcons = await page.$$eval(`${SHEET} img`, (els) => els.every((e) => e.getRootNode().host?.localName === 'bx-tile-icon' && (!e.getAttribute('src') || new URL(e.src, location.href).pathname === '/api/xbin/tile-icon'))); // the one picture a sheet may hold: its Tile row's icon element's own (D369)
-    check(/The agent's own words — not checked by xbin/i.test(sheet) && onlyIcons && !(await page.$(`${SHEET} .quote img`)) && !(await page.$(`${SHEET} a`)) && /<img src=x/.test(sheet),
+    check(/The agent's own words, not checked by xbin/i.test(sheet) && onlyIcons && !(await page.$(`${SHEET} .quote img`)) && !(await page.$(`${SHEET} a`)) && /<img src=x/.test(sheet),
       `[${width}] the agent's sentence is quoted as text: no image, no link`);
     check((await page.evaluate(() => { const s = document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'); return s.shadowRoot.activeElement?.localName; })) === 'h2', `[${width}] focus lands on the heading`);
     // not armed at once; never by Enter
@@ -281,7 +281,7 @@ async function agentChrome(browser) {
     await refresh();
     await page.evaluate(() => document.querySelector('bx-agent-dock').review('request', 's2'));
     await page.waitForSelector(`${SHEET} [role="dialog"][data-kind="session"]`);
-    check(/acts without asking/i.test(await text(`${SHEET} [data-row="mode"] [data-mode-chip]`)) && /in this tile's sandbox without asking you\. You approve what your agent tells it\./.test(await text(`${SHEET} [data-row="mode"] [data-mode-fact]`))
+    check(/acts without asking/i.test(await text(`${SHEET} [data-row="mode"] [data-mode-chip]`)) && /^Edits files and runs commands in this tile's sandbox$/.test(await text(`${SHEET} [data-row="mode"] [data-mode-fact]`))
       && !(await page.$(`${SHEET} .banner.bad`)) && await page.$eval(`${SHEET} button[data-deny]`, (b) => !b.classList.contains('primary')) && (await text(`${SHEET} button[data-allow]`)) === 'Start'
       && await page.$eval(`${SHEET} button[data-allow]`, (b) => b.classList.contains('primary') && !b.classList.contains('danger')), `[${width}] a mode that never asks: a fact — its chip and the plain line, no danger; the ordinary Start, Deny quiet (D251)`);
     await shot(page, `agent-chrome-session-acts${tag}`, { fullPage: false });
@@ -294,7 +294,7 @@ async function agentChrome(browser) {
     check(sentTo(/t1\//).length === 0, `[${width}] Escape is "not now": nothing is sent`);
     await page.evaluate(() => document.querySelector('bx-agent-dock').review('request', 'r3'));
     await page.waitForSelector(`${SHEET} [role="dialog"]`);
-    check(/Expired — not approved within 24 hours\./.test(await text(`${SHEET} [role="dialog"]`)) && !(await page.$(`${SHEET} button[data-allow]`)), `[${width}] an expired request says so and offers no Allow`);
+    check(/Expired after 24 hours/.test(await text(`${SHEET} [role="dialog"]`)) && !(await page.$(`${SHEET} button[data-allow]`)), `[${width}] an expired request says so and offers no Allow`);
     await page.click(`${SHEET} .foot button`);
     // (closing it shows the next one that waits — the tile create again: not now)
     await page.waitForFunction(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve')?.request?.id === 't1');
@@ -311,7 +311,7 @@ async function agentChrome(browser) {
     const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
     check(ticks.join(' ') === '1+ 2- 3-x 4+', `[${width}] a warned item starts unticked, a blocked one can't be ticked (${ticks.join(' ')})`);
     const dl = await text(`${DLG} [role="dialog"]`);
-    check(/xbin: admin changes/i.test(dl) && /Your agent proposes 4 admin changes/.test(dl) && /The agent's title — not checked by xbin/i.test(dl) && /<b>NOW<\/b>/.test(dl) && /PUBLIC/.test(dl) && /Can't be applied\./.test(dl)
+    check(/xbin: admin changes/i.test(dl) && /Your agent proposes 4 admin changes/.test(dl) && /The agent's title, not checked by xbin/i.test(dl) && /<b>NOW<\/b>/.test(dl) && /PUBLIC/.test(dl) && /Can't be applied\./.test(dl)
       && /2 of 4 ticked/.test(dl) && (await text(`${DLG} [data-apply]`)) === 'Apply 2 changes…', `[${width}] the review: xbin's lines, the warning, the blocked item, the count on the button`);
     await shot(page, `agent-chrome-changes${tag}`, { fullPage: false });
     await page.check(`${DLG} .item[data-n="2"] input`);
@@ -372,7 +372,7 @@ async function agentChrome(browser) {
     await page.waitForFunction(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-activity').shadowRoot.querySelectorAll('li').length === 3);
     await page.click(`${DOCK} bx-agent-activity [data-filter="refused"]`);
     await page.waitForFunction(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-activity').shadowRoot.querySelectorAll('li').length === 1);
-    check(n1 === 1 && /Was refused: Ledger/.test(await text(`${DOCK} bx-agent-activity li`)) && /Kept by xbin for 13 months/.test(await text(`${DOCK} bx-agent-activity .pf`)), `[${width}] What my agent did: sentences, three filters`);
+    check(n1 === 1 && /Was refused: Ledger/.test(await text(`${DOCK} bx-agent-activity li`)) && (await text(`${DOCK} bx-agent-activity [data-kept]`)) === 'the last 13 months' && /^Kept by xbin: your agent can't read or change it\./.test(await page.getAttribute(`${DOCK} bx-agent-activity [data-kept]`, 'data-tip')), `[${width}] What my agent did: sentences, three filters`);
     await shot(page, `agent-chrome-activity${tag}`, { fullPage: false });
     await page.click(`${DOCK} [data-menu]`); // Preferences: from the chrome's own menu (the agent's page can't open them)
     await page.click(`${DOCK} .menu [data-view="prefs"]`);
@@ -402,7 +402,7 @@ async function agentChrome(browser) {
     await page.waitForSelector(`${DOCK} bx-agent-prefs select[data-mode="claude"]`);
     const modeOpts = await page.$$eval(`${DOCK} bx-agent-prefs select[data-mode="claude"] option`, (os) => os.map((o) => o.value));
     const never = await text(`${DOCK} bx-agent-prefs [data-never="claude"]`);
-    check(modeOpts[0] === '' && modeOpts.includes('plan') && modeOpts.includes('auto') && !modeOpts.includes('bypassPermissions') && /Bypass permissions/.test(never) && /skips every check/.test(never),
+    check(modeOpts[0] === '' && modeOpts.includes('plan') && modeOpts.includes('auto') && !modeOpts.includes('bypassPermissions') && /Bypass permissions/.test(never) && /^Skips every check/.test(await page.getAttribute(`${DOCK} bx-agent-prefs [data-never="claude"] [data-tip]`, 'data-tip')),
       `[${width}] Preferences: the modes for agent-started sessions are a picker of any but a bypass one, which is named with why (${modeOpts.join(' ')} / ${never})`);
     await page.selectOption(`${DOCK} bx-agent-prefs select[data-mode="claude"]`, 'plan');
     for (let i = 0; i < 50 && !sentTo(/PUT \/agent\/prefs/).some((c) => c.body.agentSessions.modes); i++) await page.waitForTimeout(40);
@@ -660,7 +660,7 @@ async function realHolderRun(browser, check, skip) {
   check((await sheetId()) === id1 && await inFoot() && /xbin\s*approval/i.test(sheet) && /Your agent wants to change something in Wsnote/.test(sheet) && sheet.includes(`PUT /api/${R.NOTE}/note`) && sheet.includes(`"${body1}"`),
     `[real] the turn ended: xbind's reading of it in the dock's foot, where the input is — and the page's Show it (xbin:agent-open-request {id}) shows it there (D302) (${sheet.slice(0, 150)})`);
   check(sheet.includes(`${p1[0] ? p1[0].bodySize : '?'} bytes, shown in full`) && /you can write here/.test(sheet) && /xbin can't undo this/.test(sheet), `[real] …the body in full, the person's level in words (${(/Sends.*?Undo/.exec(sheet) || [''])[0].slice(0, 90)})`);
-  check(/The agent's own words — not checked by xbin/i.test(sheet) && sheet.includes(`set the note ${stamp}`) && /Always, this exact action/.test(sheet) && /EVERY write to apps\/wsnote's API/.test(sheet),
+  check(/The agent's own words, not checked by xbin/i.test(sheet) && sheet.includes(`set the note ${stamp}`) && /Always, this exact action/.test(sheet) && /EVERY write to apps\/wsnote's API/.test(sheet),
     '[real] …the agent\'s sentence quoted as the agent\'s; the standing choices in xbind\'s own words');
   await shot(page, 'agent-chrome-real-approve', { fullPage: false });
   await page.keyboard.press('Escape');
@@ -795,7 +795,7 @@ async function realHolderRun(browser, check, skip) {
   const dl = await text(`${DLG} [role="dialog"]`);
   const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}${e.querySelector('input').disabled ? 'x' : ''}`));
   check((await page.evaluate(() => document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-foot')?.shadowRoot.querySelector('bx-agent-changes')?.set?.id)) === cid && /xbin: admin changes/i.test(dl) && /Your agent proposes 1 admin change/.test(dl) && dl.includes(sets[0].items[0].line)
-    && /The agent's title — not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /Agent's reason — not checked by xbin/i.test(dl) && /welcome shows the note/.test(dl),
+    && /The agent's title, not checked by xbin/i.test(dl) && dl.includes(`Let welcome read the note ${stamp}`) && /The agent's reason, not checked by xbin/i.test(dl) && /welcome shows the note/.test(dl),
   `[real] the change set in the dock's foot (D302) — and the page's Show it (xbin:agent-open-changeset {id}) shows it there: xbind's line, the agent's title and reason quoted (${dl.slice(0, 140)}; ${ticks.join(' ')})`);
   await shot(page, 'agent-chrome-real-changes', { fullPage: false });
   await page.keyboard.press('Escape');
@@ -949,7 +949,7 @@ async function handOff(page, ctx, check, wasOpen, skip) {
   check(hand.draft === DRAFT_SEEN && shown.text === DRAFT_SEEN && shown.markup === 0, `xbin:open-session {session: "new", draft}: the tile's window opens on a new session's launcher, the words as plain text (${JSON.stringify(shown)})`);
   // the draft is the agent's page's — untrusted: labelled as what it suggests, to read and edit, never as the person's words
   const said = await page.$eval(`.card[data-path="${HAND_TILE}"] bx-frame [data-handoff]`, (e) => ({ from: e.querySelector('[data-draft-from]')?.textContent || '', all: e.textContent }));
-  check(/^Suggested by your agent’s page — not your words\. Read it and change it as you like\./.test(said.from.trim()) && /nothing is sent until you press Send/.test(said.from)
+  check(/^Suggested by your agent’s page, not your words\. Nothing is sent until you press Send$/.test(said.from.trim())
     && !/your (own )?words(?!\.)/i.test(said.all.replace('not your words', '')), `…labelled as text the agent's page suggests, for the person to read and edit, unsent — never as their own words (${said.from.trim()})`);
   await page.waitForTimeout(300); // (a negative: nothing may start by the message alone)
   check(sent.length === 0 && (await fr(page, HAND_TILE, (f) => f.tabs)).length === tabs0, `…and nothing is started or sent by the message alone (${sent.join(' ')})`);
@@ -990,7 +990,7 @@ async function handOff(page, ctx, check, wasOpen, skip) {
   check(link === `/?tile=${HAND_TILE}` && (await text(page, `${DOCK} [data-handoff] [data-draft]`)) === DRAFT_SEEN.replace(/\s+/g, ' '),
     `a dock no shell answers gives the plain link to the tile, and the words (${link})`);
   const linkSaid = { from: await text(page, `${DOCK} [data-handoff] [data-draft-from]`), copy: await text(page, `${DOCK} [data-handoff] [data-copy]`), all: await text(page, `${DOCK} [data-handoff]`) };
-  check(linkSaid.from === 'Suggested by your agent’s page — not your words' && linkSaid.copy === 'Copy the suggested text' && !/paste your words|copy your words/i.test(linkSaid.all),
+  check(linkSaid.from === 'Suggested by your agent’s page, not your words' && linkSaid.copy === 'Copy the suggested text' && !/paste your words|copy your words/i.test(linkSaid.all),
     `…the words labelled as the agent's page's suggestion there too (${JSON.stringify(linkSaid)})`);
   await shot(page, 'agent-chrome-handoff-link', { fullPage: false });
   await page.goto(`${URL}/`); // (the shell again, for what follows)

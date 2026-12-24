@@ -318,7 +318,7 @@ public enum SignInWords {
     public static func nextStep(_ status: Int) -> String {
         switch status {
         case 429: return "Wait a minute, then start again."
-        case 502: return "Start again, paste a key, or sign in in a terminal."
+        case 502: return "Start again, paste a key, or use a terminal"
         case 503: return "Ask a workspace admin to unseal the vault."
         case 504: return "Start again."
         default: return ""

@@ -147,7 +147,7 @@ import Testing
         #expect(SignInOutcome.read(resp(400, #"{"error":"the secret is one line of printable ASCII"}"#)) == .failed("the secret is one line of printable ASCII"))
         #expect(SignInOutcome.read(resp(503, #"{"error":"the vault is sealed"}"#)) == .failed("the vault is sealed Ask a workspace admin to unseal the vault."))
         #expect(SignInOutcome.read(resp(502, #"{"error":"the CLI refused the sign-in"}"#), code: true)
-                == .failed("the CLI refused the sign-in Start again, paste a key, or sign in in a terminal."))
+                == .failed("the CLI refused the sign-in Start again, paste a key, or use a terminal"))
         #expect(SignInOutcome.read(resp(500, "")) == .failed("the request failed (500)"))
 
         switch SignInOutcome.flow(resp(202, #"{"flow":{"id":"sf_1","harness":"claude","url":"https://claude.com/cai/oauth/authorize?a=b","paste":false}}"#)) {

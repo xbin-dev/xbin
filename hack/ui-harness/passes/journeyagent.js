@@ -132,7 +132,7 @@ async function journeyAgent(browser) {
     check(/applies once apps\/dice provides mcp; nothing is bound until then/.test(wl) && /waits at most 24 hours/.test(wl) && /After apps\/dice, once it provides mcp/i.test(wl) && !(await page.$eval(`${DLG} .item[data-n="5"] input`, (e) => e.disabled)),
       `the binding to a tile that provides nothing yet is a line that waits, and says so (${wl.slice(0, 200)})`);
     check(!(await page.$eval(`${DLG} .item[data-n="4"] input`, (e) => e.disabled)) && !(await page.$(`${DLG} [data-optin]`))
-      && /An admin change — applied as you\./.test(await page.$eval(`${DLG} .item[data-n="4"] [data-why]`, (e) => e.textContent)),
+      && /An admin change, applied as you/.test(await page.$eval(`${DLG} .item[data-n="4"] [data-why]`, (e) => e.textContent)),
     'the admin line is the admin\'s to tick, "applied as you": no switch to turn on first');
     await planShot('review');
     // unticking a line unticks the lines that need it (and ticking them back is the person's)
@@ -152,7 +152,7 @@ async function journeyAgent(browser) {
     const reviewEl = () => page.evaluateHandle(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');
       return (f && f.shadowRoot.querySelector('bx-agent-changes')) || document.querySelector('bx-agent-changes'); });
     const shown = await (await reviewEl()).evaluate((el) => { const r = el.shadowRoot; return { results: [...r.querySelectorAll('.item [data-result]')].map((e) => e.dataset.result).join(' '), text: r.querySelector('[role="dialog"]').innerText.replace(/\s+/g, ' '), done: !!r.querySelector('button[data-done]'), closing: !!r.querySelector('[data-closing]') }; });
-    check(shown.results === 'applied applied applied applied waiting' && /All 4 changes applied/.test(shown.text) && /1 line waits: xbin applies it by itself/.test(shown.text) && shown.closing && !shown.done,
+    check(shown.results === 'applied applied applied applied waiting' && /All 4 changes applied/.test(shown.text) && /1 line waits: xbin applies it once the tile declares what you approved/.test(shown.text) && shown.closing && !shown.done,
       `the plan applied in order; its last line waits; the results ask for no click (${shown.results})`);
     await planShot('results');
     await J.wait('the review closes itself into the plan\'s card', () => page.waitForFunction(() => { const f = document.querySelector('bx-shell').shadowRoot.querySelector('bx-agent-dock')?.shadowRoot.querySelector('bx-agent-foot');

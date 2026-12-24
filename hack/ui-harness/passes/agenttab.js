@@ -238,7 +238,7 @@ async function agentTab(browser) {
   await waitFor(A.page, (t) => t.frameFor('apps/crawler')?.testApi().agent()?.status === 'idle', null, { timeout: 15000, label: 'idle after the message with a file' });
   // the usage badge (D224): the share of the context in use, where the tab said "42/1 000 tokens"
   const usage = await fr(A.page, TILE, (f) => f.agent().usage);
-  check(usage && usage.text === 'ctx 4%' && usage.pct === 4 && /42 of 1 000 tokens of context/.test(usage.title), `the status line says how full the context is (${JSON.stringify(usage)})`);
+  check(usage && usage.text === 'Context: 42 / 1k' && usage.pct === 4 && usage.ring === 4, `the status line says how full the context is (${JSON.stringify(usage)})`);
 
   // ---- plan approval: a plan card, never a session rule ----
   const agentSel = `bx-frame[src="${TILE}"] bx-agent`;
