@@ -237,6 +237,7 @@ const PASSES = {
   traceAgtt: { on: ['plain', 'light'] },
   traceAnalyse: { on: ['plain', 'light'] }, // D356: the analyst on the seeded apps/agent (fakeopenai), the real kit in its debug page
   traceAnalyseTile: { on: ['xbinreal', 'xbinreallight'] }, // D356 stage B: the analyst on a tile agent session (xbin Agent's real program on fakeopenai), the real kit through xbind's host
+  dockHead: { on: ['plain', 'light'] }, // D412: the workspace agent's one row — the real page on a stubbed backend, the delegation faked
   traceWs: { on: ['plain', 'light', 'iso'], parts: { iso: ['why'] }, skips: Object.fromEntries(['plain', 'light'].map((p) => [p, [
     /ask why on a workspace conversation: no sandboxes/, // [why] on iso: the real workspace agent is a partition (D365)
   ]])) }, // D355: the workspace agent's dock: its ⋯, the page's ask, the overlay (the delegation faked) // D355: the agent template's own debug page and its entries (apps/agent on fakeopenai) // D355: what opens the context debugger in a tile's window (the scripted agent, a sub-agent of xbin Agent on fakeopenai: unisolated)

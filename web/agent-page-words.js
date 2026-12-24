@@ -3,7 +3,7 @@
  * (/vendor/agent-page-words.js): the strict reading of a message from the
  * page (pageMessage), a new session's draft as plain text (plainDraft,
  * DRAFT_FROM), what the dock tells the page (contextMessage,
- * SIGNINS_MESSAGE, dockedMessage). Split from agent-chrome-words.js for the size budget
+ * SIGNINS_MESSAGE, dockedMessage, chromeMessage, showMessage). Split from agent-chrome-words.js for the size budget
  * (D253, as agent-result-words.js was, D219) and re-exported there, so the
  * elements, the vectors (native/tools/delegation-words.mjs) and the app's
  * port (AgentBridge.swift) read it as part of the chrome's words. Pure: no
@@ -62,7 +62,11 @@ export const handoffLink = (tile) => `/?tile=${encodeURIComponent(tilePath(tile)
  *   xbin:open-session {session, tile} → {type: 'session', tile, session}
  *   xbin:open-session {session: "new", tile, draft}
  *                                     → {type: 'new-session', tile, draft}  (draft: plainDraft)
- *   xbin:agent-open {view}            → {type: 'open', view}  (needs | approvals | activity — never prefs)
+ *   xbin:agent-open {view}            → {type: 'open', view}  (needs | approvals: the Approvals panel, one since D412;
+ *                                       activity — never prefs)
+ *   xbin:agent-open-docs {href}       → {type: 'docs', href}  (a page of xbin's own docs, /docs/<name>.md#<section>: a
+ *                                       tip's Learn more, D414 — the page's frame opens no tabs; the dock opens one on
+ *                                       the person's own click)
  *   xbin:agent-open-signin {harness}  → {type: 'signin', harness}  (a coding agent's id: the chrome draws the sign-in, D230)
  *   xbin:agent-waits {ids, busy, draft, turn?, run?}
  *                                     → {type: 'waits', ids, busy, draft, turn?, run?}  (what waits in the conversation on
@@ -96,6 +100,7 @@ export function pageMessage(data) {
   if (data.type === 'xbin:agent-open-signin') return typeof data.harness === 'string' && HARNESS.test(data.harness) ? { type: 'signin', harness: data.harness } : null;
   // only views that change nothing: Preferences — where the agent's reach widens — opens from the chrome's own menu alone
   if (data.type === 'xbin:agent-open') return PAGE_VIEWS.includes(data.view) ? { type: 'open', view: data.view } : null;
+  if (data.type === 'xbin:agent-open-docs') return typeof data.href === 'string' && DOCS.test(data.href) ? { type: 'docs', href: data.href } : null;
   // what waits in the conversation on screen (D302): ids, and whether the turn runs and the composer holds a draft — all
   // of it well-formed or none of it
   if (data.type === 'xbin:agent-waits') {
@@ -120,6 +125,8 @@ export function pageMessage(data) {
   return null;
 }
 
+// a page of xbin's docs and a section of it: no query, no dot segment, no other host
+const DOCS = /^\/docs\/[a-z0-9-]{1,64}(?:\/[a-z0-9-]{1,64}){0,3}\.md(?:#[a-z0-9-]{1,96})?$/;
 const RUN = (v) => Number.isSafeInteger(v) && v > 0;
 const TRACE_REF = /^(call|part|msg|tool|cmp|run|session|step|analysis|finding):[A-Za-z0-9._:-]{1,128}$/;
 
@@ -137,6 +144,22 @@ export const WAITS_MAX = 16;
  */
 export const dockedMessage = (expanded, focus = false, instead = false) => ({ type: 'xbin:agent-docked', expanded: !!expanded,
   ...(focus ? { focus: true } : {}), ...(focus && instead && !expanded ? { instead: true } : {}) });
+
+/**
+ * chromeMessage(left, right): what the dock tells the page of the row they
+ * share (D412) — xbin:agent-chrome {left, right}: how many px of the page's
+ * top row, from each edge, the chrome's own parts lie over. The page keeps
+ * its controls clear of them; one that hasn't heard it keeps a safe default.
+ */
+export const chromeMessage = (left, right) => ({ type: 'xbin:agent-chrome', left: px(left), right: px(right) });
+const px = (n) => Math.min(ROOM_MAX, Math.max(0, Math.ceil(Number(n) || 0)));
+/** ROOM_MAX: the most xbin:agent-chrome says for a side (the page reads no more). */
+export const ROOM_MAX = 1200;
+
+/** SHOWS: the page's own views the dock's ⋯ asks it for: its notebook, and what it can do. */
+export const SHOWS = Object.freeze(['notebook', 'can']);
+/** showMessage(view): xbin:agent-show {view} (D412), or null for no view of the page's. */
+export const showMessage = (view) => (SHOWS.includes(view) ? { type: 'xbin:agent-show', view } : null);
 
 // a coding agent's id, as the catalog spells them
 const HARNESS = /^[a-z][a-z0-9-]{0,31}$/;

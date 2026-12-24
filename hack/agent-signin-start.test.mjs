@@ -51,7 +51,7 @@ test('a start without the flag (an older xbind filed it) keeps its tick', () => 
   assert.ok(!sheet(r).knows.includes(S.SIGNIN_START));
 });
 
-test('a row of Waiting for you offers Start with the warning, and the sheet\'s body', () => {
+test('a pending row of Approvals offers Start with the warning, and the sheet\'s body', () => {
   const r = start(), a = R.rowAllow(r);
   assert.equal(a.kind, 'start');
   assert.equal(a.tick, undefined, 'no tick on the row');

@@ -247,7 +247,7 @@ test('the one batch: every pending act once, oldest first, one action each — a
   assert.deepEqual(rows[2].parts, ['asked ' + new Date(Date.parse(at('10:48:00'))).toTimeString().slice(0, 5), 'expires in 23 h 55 min']);
   assert.equal(rows[0].title, 'Didn\'t start: Start a tile agent in Eui');
   assert.deepEqual(rows[3].parts, ['1 has a warning', 'expires in 5 days'], 'a plan is ONE review: its notes are parts');
-  assert.deepEqual(S.batchTitle(rows), { title: 'Waiting for you', count: 5, reviewAll: 'Review all' });
+  assert.deepEqual(S.batchTitle(rows), { title: 'Pending', count: 5, reviewAll: 'Review all' });
   assert.equal(S.batchTitle(rows.slice(0, 2)).reviewAll, '', 'one review: nothing to walk');
   noDot(rows, 'the batch');
   assert.deepEqual(S.askedParts({ created: at('10:47:00'), expires: '2026-11-22T10:47:00Z' }, NOW).length, 2);

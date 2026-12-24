@@ -5,13 +5,17 @@
 // template's normal page is never loaded here, and nothing of this tree is
 // loaded on a normal instance.
 //
-// What it draws: the session in view and its switcher (ws/panels.js), the
-// scope chip and panel (ws/scope.js), the banners of the page's states, the
+// What it draws: its part of the one row at the dock's top — the session in
+// view and its switcher, its tile agents at work, its scope, model and
+// context (ws/head.js, ws/scope.js, ws/panels.js; the row's two ends are the
+// chrome's, D412) —, the banners of the page's states, the
 // conversation — the template's run view folded as ever (model/session.js,
 // model/fold.js) and drawn with the chat kit's rows and window, the agent's
 // own cards set into it (ws/place.js, ws/cards.js), the turns a compaction
 // summarised kept readable and drawn dimmed (D322) — the empty state, the
-// notebook, and the composer with the context chip. Until it can draw that,
+// notebook and what it can do (the chrome's ⋯ asks for those two), and the
+// composer with what it was opened about. Nothing on it explains itself: a
+// control has a tip, and the tip a page of the docs (D414). Until it can draw that,
 // the loading state boot.js drew (ws/loading.js) stays on screen, and the
 // page takes over from it in one swap (takeOver).
 //
@@ -22,6 +26,8 @@ import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { chatCssText } from '/vendor/chat/css.js';
 import { rowsView, blockView, noticeView, copyView } from '/vendor/chat/views.js';
 import '/vendor/chat/composer.js';
+import { hideTip, syncTips, tipDocs } from '/vendor/chat/tip.js';
+import { figures } from '/vendor/chat/gauge-model.js';
 import { blockOf, blocksOf, busy } from '../model/fold.js';
 import { cancelTree } from '../model/actions.js';
 import { ChatWindow } from '../chat-window.js';
@@ -29,11 +35,13 @@ import { copyAnswer, copyText } from '../chat-copy.js';
 import { md } from '../chat-md.js';
 import { prettyBtn, onPrettyReady } from '../pretty-open.js'; // Show Pretty (D364), on an xbind that serves it
 import * as dock from './dock.js';
-import { W, CHOICES, aboutOf, blankAt, summarisedLine, compactedFigures, compactedFrom, updateMarks, updateMark, agentOfLine } from './words.js';
+import { W, CHOICES, aboutOf, blankAt, compactedLine, compactedNext, compactedFrom, updateMarks, updateMark, agentOfLine } from './words.js';
 import { UPDATES } from './place.js';
 import { hostCard, failureMarkView } from './cards.js';
-import { chipView, panelView } from './scope.js';
-import { sessionsView, emptyView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
+import { sessionButton, usesView, contextView } from './head.js';
+import { DOCS } from './head-words.js';
+import { scopeView, modelView } from './scope.js';
+import { sessionsView, emptyView, canView, notebookView, bannersView, agentsChip, agentsView } from './panels.js';
 import { WS_CSS } from './css.js';
 import { tileIcon } from './tile-icon.js'; // the context chip's tile, named with its icon (D369)
 import { createStore } from './store.js';
@@ -72,7 +80,7 @@ const store = createStore({
     }),
     context: () => requestAnimationFrame(() => { const c = composer(); if (c) c.focus(); if (!c || !c.contains(document.activeElement)) contextEarly = true; }),
     renaming: () => requestAnimationFrame(() => root.querySelector('.wsp-rename')?.select()),
-    whatCan: () => requestAnimationFrame(() => root.querySelector('#wsp-empty-h')?.scrollIntoView({ block: 'nearest' })),
+    whatCan: () => requestAnimationFrame(() => root.querySelector('.wsp-whatcan')?.scrollIntoView({ block: 'nearest' })),
   },
 });
 const { S, session, bag, current, send, fill, offline, tileName, banners, composerNow, hasUserMessage } = store;
@@ -174,7 +182,7 @@ function plainOther(kb) {
     }
     const about = aboutOf(contextOf(kb));
     if (!about) return null;
-    return html`<div class="bxc-msg bxc-user"><div class="bxc-bubble">${copyView(kb, ctx)}${aboutChip(about, about.connected === false ? html` — not connected` : nothing)}<div class="bxc-text">${text}</div></div></div>`;
+    return html`<div class="bxc-msg bxc-user"><div class="bxc-bubble">${copyView(kb, ctx)}${aboutChip(about, about.connected === false ? html` <span class="wsc-warn">not connected</span>` : nothing)}<div class="bxc-text">${text}</div></div></div>`;
   }
   if (kb.kind === 'step') {
     const d = kb.detail || {};
@@ -200,23 +208,24 @@ function updatesView(kb, body, marks) {
   // (the kit's notice keeps white space: nothing between the elements here)
   return html`<details class="bxc-notice bxc-nfold wsp-upd" ?open=${open} @toggle=${toggle} data-failure-marks=${marks.length}><summary><bx-icon class="bxc-cr" name="caret-right"></bx-icon><bx-icon class="bxc-cd" name="caret-down"></bx-icon><bx-icon class="bxc-ng" name="info"></bx-icon><span class="wsp-ut">${W.updates}</span>${failureMarkView(updateMark(marks))}</summary>${open ? html`<div class="bxc-nbody">${lines.map((x) => html`<div class="wsp-uline">${x.line}${x.m ? failureMarkView(x.m.mark) : nothing}</div>`)}</div>` : nothing}</details>`;
 }
-// where a compaction happened and why (D332): the budget, with what was in use of it and the budget as figures; a rest,
-// after how long (D317) and where that time is set; a person's request — and, where it folded turns into a summary,
-// that the agent works from that summary now, with the summary itself folded behind the line (D322: the view's
-// `summaries`, by the step's id), rendered as markdown, never as a message; the budget's sentence (budgetFrom) in
-// the same fold. A step from before D332 says what it said
+// where a compaction happened and why (D332): the budget, with what was in use of it as figures; a rest, after how
+// long (D317); a person's request — and, where it folded turns into a summary, the summary itself folded behind the
+// line (D322: the view's `summaries`, by the step's id), rendered as markdown, never as a message; the budget's
+// sentence (budgetFrom) in the same fold. What the dimmed turns above it are, and where the rest's time is set, are the
+// line's tip. A step from before D332 says what it said
 function compactionLine(kb, d, say) {
   const id = String((kb.$src && kb.$src.id) || '').replace(/^s/, '');
   const v = session.views.get(S.sel);
   const sum = d.messages > 0 && v ? (v.summaries || []).find((x) => String(x.step) === id) : null;
-  const text = summarisedLine(d);
-  const figs = compactedFigures(d), from = compactedFrom(d);
+  const next = compactedNext(d), text = d.tight && next ? `${compactedLine(d)}. ${next}` : compactedLine(d);
+  const tip = [d.messages > 0 ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
+  const fig = (d.reason === 'budget' || d.tight) && Number(d.budget) > 0 ? figures({ used: Number(d.promptTokens) || 0, of: Number(d.budget) }) : '', from = compactedFrom(d);
   const has = !!(sum && sum.text);
-  if (!has && !from && !figs.length) return say('compact', text);
+  if (!has && !from && !fig && !tip) return say('compact', text);
   const open = ctx.isOpen(kb, 'summary', false);
   const fold = has || from;
   return html`<div class="bxc-notice bxc-line wsp-compacted" data-compaction=${id} data-reason=${d.reason || nothing}><bx-icon class="bxc-ng" name="compact"></bx-icon>
-    <div class="wsp-cl"><span>${text}</span>${figs.map((f) => html` <span class="wsp-fig" data-fig>${f}</span>`)}
+    <div class="wsp-cl"><span data-tip=${tip || nothing} data-tip-doc=${tip ? DOCS.context : nothing}>${text}</span>${fig ? html` <span class="wsp-fig" data-fig data-tip="The context then, and its budget">${fig}</span>` : nothing}
       ${fold ? html` <button class="quiet wsp-sumb" aria-expanded=${open ? 'true' : 'false'} aria-controls=${'wsp-sum-' + id}
         @click=${() => ctx.setOpen(kb, 'summary', !open, false)}>${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)}</button>` : nothing}
       ${open && fold ? html`<div class="wsp-summary" id=${'wsp-sum-' + id} role="region" aria-label=${has ? 'the summary your agent works from' : 'the budget'}>
@@ -260,18 +269,27 @@ function contextChip() {
   const c = store.contextNow();
   if (!c) return nothing;
   const chip = c.not
-    ? html`<button class="wsp-about not" title="open the scope panel" @click=${() => store.openScope({})}>${tileIcon(c.tile, icon('grid'))}About <b>${c.name}</b> — not connected${c.reason ? ` (${c.reason})` : ''}</button>`
+    ? html`<button class="wsp-about not" data-tip=${c.reason || 'Open the scope'} @click=${() => store.openScope({})}>${tileIcon(c.tile, icon('grid'))}About <b>${c.name}</b> <span class="wsc-warn">not connected</span></button>`
     : aboutChip(c);
-  return html`<div class="wsp-ctx">${chip}<button class="x quiet" aria-label="remove the context" title="don't send it with the next message" @click=${() => store.dropContext()}>${icon('xmark')}</button></div>`;
+  return html`<div class="wsp-ctx">${chip}<button class="x quiet" aria-label="remove the context" data-tip="Leave it out" @click=${() => store.dropContext()}>${icon('xmark')}</button></div>`;
 }
 
-// ---- the scope panel: the model's moves (ws/store.js), this page's keys and pop-over ------------------
+// ---- scope, model, context: the model's moves (ws/store.js), this page's keys and pop-overs -------------
+// (the scope's and the model's are one state of the store's — pop 'scope', its view — and two controls here)
 
+const usesOpen = () => (S.pop === 'scope' ? (S.scope.view === 'tree' ? 'scope' : 'model') : S.pop === 'context' ? 'context' : '');
+const useToggle = (name, open) => (e) => { const was = usesOpen(); opener = e.currentTarget; if (was === name) { closePop(); return; } open(); focusPop(); };
+const usesAct = {
+  scope: useToggle('scope', () => store.openScope({})),
+  model: useToggle('model', () => store.openScope({ models: true })),
+  context: useToggle('context', () => store.openContext()),
+};
+const popKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } };
+const contextAct = { close: () => closePop(), key: popKey, summarise: async () => { if (await store.summarise()) closePop(); } };
 const scopeAct = {
   ...store.scope,
-  toggle: () => (S.pop === 'scope' ? closePop() : store.openScope({})),
   close: () => closePop(),
-  key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } },
+  key: popKey,
   treeKey: (e) => treeKey(e),
   treeFocus: (e) => treeFocus(e),
 };
@@ -310,7 +328,7 @@ function treeKey(e) {
 
 // ---- sessions, the notebook: the model's (ws/store.js), with this page's keys ----------------------------
 
-const sessAct = { ...store.sessions, key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } }, diagnose: (id) => { closePop(); diagnoseRun(id); } };
+const sessAct = { ...store.sessions, key: popKey };
 
 // the context debugger (D355): the chrome opens it — on a conversation of this agent (its debug/ page, framed by the
 // chrome), or on a tile agent's session (xbin's own); this page only asks, and the request changes nothing
@@ -371,7 +389,7 @@ async function showCard(a) {
 const agentsAct = {
   toggle: (e) => openPop('agents', e),
   close: () => closePop(),
-  key: (e) => { if (e.key === 'Escape') { e.stopPropagation(); closePop(); } },
+  key: popKey,
   open: (a) => { closePop(); act.openSession(a); },
   show: (a) => showCard(a),
 };
@@ -379,7 +397,8 @@ const agentsAct = {
 // ---- pop-overs ---------------------------------------------------------------------------------------
 
 let opener = null;
-function openPop(name, e) { opener = e && e.currentTarget; S.pop = S.pop === name ? '' : name; paint(); if (S.pop) requestAnimationFrame(() => root.querySelector('.wsp-pop button, .wsp-pop [tabindex="0"]')?.focus()); }
+const focusPop = () => requestAnimationFrame(() => root.querySelector('.wsp-pop button, .wsp-pop input')?.focus());
+function openPop(name, e) { opener = e && e.currentTarget; S.pop = S.pop === name ? '' : name; paint(); if (S.pop) focusPop(); }
 // (back: the focus goes back to the control that opened it — false: the caller puts it somewhere else)
 function closePop(back = true) { S.pop = ''; S.ses.renaming = null; paint(); if (!back) return; if (opener && opener.isConnected) opener.focus(); opener = null; }
 
@@ -398,6 +417,7 @@ function paint() {
   if (chat) win.attach(sc); else win.detach();
   try { render(pageTpl(), root); } finally { painting = false; }
   if (chat) win.after();
+  syncTips();
   if (caret && !root.contains(document.activeElement)) root.querySelector('.wsp-sess')?.focus();
   tellDock();
   if (S.pop === 'scope' && S.scope.focus) {
@@ -413,19 +433,16 @@ function pageTpl() {
   const v = session.current();
   const ag = store.activeAgents();
   return html`<div class="wsp">
-    <div class="wsp-strip" role="toolbar" aria-label="this session">
-      <button class="wsp-sess" aria-haspopup="dialog" aria-expanded=${S.pop === 'sessions' ? 'true' : 'false'} title="sessions" @click=${(e) => openPop('sessions', e)}>
-        <span class="nm">${s ? s.name || (s.main ? 'Main' : 'New session') : '…'}</span>${icon('chevron-down')}</button>
-      ${agentsChip({ needs: ag.needs, working: ag.working, open: S.pop === 'agents', narrow: S.narrow }, agentsAct)}
-      ${s ? chipView({ counts, model: s.model, private: store.isPrivate(), narrow: S.narrow || (S.tight && ag.needs + ag.working > 0), open: S.pop === 'scope', reach: s.reach, budget: store.budget() }, { toggle: () => scopeAct.toggle() }) : nothing}
-      <button class="wsp-menu-b" aria-label="more" aria-haspopup="menu" aria-expanded=${S.pop === 'menu' ? 'true' : 'false'} @click=${(e) => openPop('menu', e)}>${icon('ellipsis')}</button>
+    <div class="wsp-strip">
+      <div class="wsp-row" role="toolbar" aria-label="this session">
+        ${sessionButton(s ? s.name || (s.main ? 'Main' : 'New session') : '', S.pop === 'sessions', (e) => openPop('sessions', e))}
+        ${agentsChip({ needs: ag.needs, working: ag.working, open: S.pop === 'agents' }, agentsAct)}
+        ${s ? usesView({ counts, model: s.model, models: store.models(), private: store.isPrivate(), budget: store.budget(), open: usesOpen() }, usesAct) : nothing}</div>
       ${S.pop === 'agents' ? agentsView({ list: ag.list.map((x) => ({ ...x, at: cardAt(x.a.id) != null })) }, agentsAct) : nothing}
       ${S.pop === 'sessions' ? sessionsView({ list: S.sessions, current: S.sel, renaming: S.ses.renaming, err: S.ses.err }, sessAct) : nothing}
-      ${S.pop === 'scope' ? panelView({ ...S.scope, full: S.full, counts, model: s && s.model, private: store.isPrivate(), budget: store.budget(), models: store.models(), err: S.scope.err || (S.full ? '' : S.fullErr) }, scopeAct) : nothing}
-      ${S.pop === 'menu' ? html`<div class="wsp-pop wsp-menu" role="menu" @keydown=${(e) => { if (e.key === 'Escape') closePop(); }}>
-        <button role="menuitem" @click=${() => store.openNotebook()}>${icon('doc')}Notebook</button>
-        <button role="menuitem" @click=${() => store.showWhatCan()}>${icon('question')}${W.whatCanItDo}</button>
-        ${v ? html`<button role="menuitem" data-diagnose @click=${() => { closePop(); diagnoseRun(v.run.id); }}>${icon('chart')}${W.diagnose}</button>` : nothing}</div>` : nothing}
+      ${usesOpen() === 'scope' ? scopeView({ ...S.scope, full: S.full, counts, reach: s && s.reach, err: S.scope.err || (S.full ? '' : S.fullErr) }, scopeAct) : nothing}
+      ${usesOpen() === 'model' ? modelView({ ...S.scope, model: s && s.model, models: store.models() }, scopeAct) : nothing}
+      ${usesOpen() === 'context' ? contextView({ budget: store.budget(), can: hasUserMessage() && !cs.disabled, ...S.ctx }, contextAct) : nothing}
     </div>
     ${bannersView(banners())}
     ${S.err ? html`<div class="wsp-banner bad" role="alert">${icon('warning')}<div class="wsp-bt">${S.err}</div><button @click=${() => { S.err = ''; store.boot(); }}>Try again</button></div>` : nothing}
@@ -443,7 +460,7 @@ function pageTpl() {
         @bx-chat-stop=${() => store.stop()}
         @bx-chat-take-back=${(e) => store.takeBack(e.detail.id)}></bx-chat-composer>
       ${S.sendErr ? html`<p class="wsc-err" role="alert">${S.sendErr}</p>` : nothing}
-      ${cs.note ? html`<p class="wsp-hint" role="status">${cs.note}</p>` : !hasUserMessage() && !cs.disabled ? html`<p class="wsp-hint">${(S.empty && S.empty.hint) || W.hint}</p>` : nothing}
+      ${cs.note ? html`<p class="wsp-hint" role="status">${cs.note}</p>` : nothing}
     </div>` : nothing}
     <div id="wsp-live" class="wsp-vh" role="status" aria-live="polite">${S.said}</div>
   </div>`;
@@ -470,7 +487,7 @@ function chatTpl(v) {
     ${atEnd && layout.tail.length ? html`<div class="wsp-tail">${layout.tail.map((b) => html`<div class="bxc-in" data-card=${b.k}>${blockView(b, ctx)}</div>`)}</div>` : nothing}
     ${atEnd && (s.activity || agents) ? html`<div class="wsp-activity" role="status"><span class="sq" aria-hidden="true"></span><span class="wsc-parts">${s.activity ? html`<span data-run>${s.activity}</span>` : nothing}${agents
       ? html`<span data-agents>${agents} tile agent${agents === 1 ? '' : 's'} working</span>` : nothing}</span></div>` : nothing}
-    ${S.whatCan && !empty ? html`<div class="wsp-whatcan">${emptyView(S.empty, { starter: (st) => fill(st.text) })}<button class="quiet" @click=${() => { S.whatCan = false; paint(); }}>Close</button></div>` : nothing}
+    ${S.whatCan ? canView(S.empty, { close: () => { S.whatCan = false; paint(); } }) : nothing}
     ${w.pill ? html`<div class="wsp-jump"><button @click=${() => w.latest()}>${w.pill}</button></div>` : nothing}`;
 }
 
@@ -497,15 +514,11 @@ export function mount(doc = document) {
   doc.head.append(style);
   root = doc.createElement('div');
   root.id = 'ws-page';
-  // narrow: the dock at a phone's width; tight: the strip holds the tile agents' control too and has no room for the
-  // scope chip's long words (below)
-  const narrow = () => { const n = globalThis.innerWidth < CHOICES.narrow, t = globalThis.innerWidth < CHOICES.tight; if (n !== S.narrow || t !== S.tight) { S.narrow = n; S.tight = t; paint(); } };
-  S.narrow = globalThis.innerWidth < CHOICES.narrow;
-  S.tight = globalThis.innerWidth < CHOICES.tight;
-  globalThis.addEventListener('resize', narrow);
   doc.addEventListener('keydown', (e) => { if (e.key === 'Escape' && S.pop) closePop(); });
-  doc.addEventListener('pointerdown', (e) => { if (S.pop && !e.target.closest('.wsp-pop, .wsp-strip button')) closePop(); });
-  dock.listen(store.onContext, globalThis.window, store.signinsChanged, onDocked, store.showConversation); // (a notification's conversation: D347)
+  doc.addEventListener('pointerdown', (e) => { if (S.pop && !e.target.closest('.wsp-pop, .wsp-strip button, #bx-tip')) closePop(); });
+  tipDocs((href) => dock.post(dock.docsMessage(href))); // a tip's Learn more: this frame opens no tab, the chrome does
+  dock.listen(store.onContext, globalThis.window, store.signinsChanged, onDocked, store.showConversation, // (a notification's conversation: D347)
+    { onChrome: (room) => dock.makeRoom(room, doc), onShow: (view) => { hideTip(); if (view === 'notebook') store.openNotebook(); else store.showWhatCan(); } }); // (the row's room and ⋯'s two views of this page: D412)
   // xbind's own events (a request decided, a change set, the switches), and the tick of running times (ws/store.js)
   store.wire();
   globalThis.wsAgentPage = { testApi };

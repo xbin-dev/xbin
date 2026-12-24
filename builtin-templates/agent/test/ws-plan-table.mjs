@@ -102,8 +102,8 @@ const table = (page, id) => page.$eval(`.wsc-req[data-req="${id}"]`, (card) => {
     return {
       n: li.dataset.n, result: li.dataset.result, kind: li.dataset.kind, shape: li.dataset.shape,
       num: li.querySelector('.wsc-pn')?.textContent.trim() || '',
-      act: li.querySelector('.wsc-pact bx-icon')?.getAttribute('name') || '', actLabel: li.querySelector('.wsc-pact')?.getAttribute('title') || '',
-      tile: li.querySelector('.wsc-ptile')?.textContent.trim() || '', tileTitle: li.querySelector('.wsc-ptile')?.getAttribute('title') || '',
+      act: li.querySelector('.wsc-pact bx-icon')?.getAttribute('name') || '', actLabel: li.querySelector('.wsc-pact')?.getAttribute('data-tip') || '',
+      tile: li.querySelector('.wsc-ptile')?.textContent.trim() || '', tileTitle: li.querySelector('.wsc-ptile')?.getAttribute('data-tip') || '',
       tpl: li.querySelector('.wsc-ptpl')?.textContent.trim() || '', tplIcon: li.querySelector('.wsc-ptpl bx-icon')?.getAttribute('name') || '',
       chips: [...li.querySelectorAll('.wsc-pwhat .wsc-chip')].map((c) => `${c.dataset.part}:${c.textContent.trim()}`),
       slot: li.querySelector('.wsc-pslot')?.textContent.trim() || '', arrow: !!li.querySelector('.wsc-parrow'),
@@ -162,7 +162,7 @@ for (const scheme of ['light', 'dark']) {
     ok(`${at}: a binding with a route, an older record, an unknown kind, an import: xbind's sentence, never guessed parts`,
       [12, 14, 15, 16].every((n) => by[n].shape === 'sentence' && by[n].text === EVERY[n - 1].line && !by[n].tile && !by[n].chips.length), JSON.stringify([12, 14, 15, 16].map((n) => by[n])));
     ok(`${at}: a blocked start: its tile, no coding agent guessed, Can't be applied`, by[18].shape === 'parts' && by[18].tile === 'apps/blocked' && !by[18].chips.length && by[18].st.word === 'Can’t be applied', JSON.stringify(by[18]));
-    ok(`${at}: a long path keeps its full text in a title`, by[17].tile === LONG && by[17].tileTitle === LONG, JSON.stringify(by[17]));
+    ok(`${at}: a long path keeps its full text in a tip`, by[17].tile === LONG && by[17].tileTitle === LONG, JSON.stringify(by[17]));
     // one grid for the whole list: every status at one x, inside the card; nothing overflows; a status is one line
     for (const [name, T] of [['the owner\'s plan', A], ['every kind', B]]) {
       const xs = new Set(T.rows.map((r) => r.st.x));

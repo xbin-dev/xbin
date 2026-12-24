@@ -43,7 +43,7 @@ const STATE = { user: 'ana', mode: 'workspace', delegation: { workspace: true, p
   await until(async () => !!(await page.$('.wsp-banner[data-state="paused"]')));
   const b = await text(page, '.wsp-banner[data-state="paused"]');
   const pat = await page.evaluate(() => { const d = new Date('2030-01-02T09:31:00Z'); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
-  ok('paused (xbind\'s state event, read again): when, and what still works', b.includes(`Paused by you at ${pat}.`) && b.includes('can’t read or change anything') && b.includes('Tile agents that are already running keep going'), b);
+  ok('paused (xbind\'s state event, read again): when, said once', b === `Paused by you at ${pat}.`, b);
   const c = await composer(page);
   ok('…the composer is off: "Resume to send a message"', c.off && c.ph === 'Resume to send a message', JSON.stringify(c));
   ok('…and the page offers no Resume: that is xbin\'s chrome', (await grants(page)).length === 0, (await grants(page)).join());
@@ -58,8 +58,8 @@ const STATE = { user: 'ana', mode: 'workspace', delegation: { workspace: true, p
   const { ctx, page } = await openWs(browser, base({ state: st }));
   const b = await text(page, '.wsp-banner[data-state="quota"]');
   const at = await page.evaluate(() => { const d = new Date('2030-01-02T01:00:00Z'); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; });
-  ok('quota: what ran out, when it resets, that reading still works, who can raise it', b.includes('Today’s limit is used up.') && b.includes('You\'ve used your 2M tokens for today.') && b.includes(`It resets at ${at}`)
-    && b.includes('You can still read everything here') && b.includes('A workspace admin can raise your limit.'), b);
+  ok('quota: what ran out, when it resets, who can raise it', b.includes('Today’s limit is used up.') && b.includes('You\'ve used your 2M tokens for today.') && b.includes(`It resets at ${at}`)
+    && b.includes('A workspace admin can raise your limit.'), b);
   const c = await composer(page);
   ok('…the composer is off until then', c.off && c.ph === `Sending resumes at ${at}`, JSON.stringify(c));
   await ctx.close();
@@ -93,13 +93,13 @@ const STATE = { user: 'ana', mode: 'workspace', delegation: { workspace: true, p
   await page.evaluate(() => window.__drop(true));
   await until(async () => !!(await page.$('.wsp-banner[data-state="offline"]')), 8000);
   const off = await text(page, '.wsp-banner[data-state="offline"]');
-  ok('no connection: "Can’t reach the workspace", since when, approvals can’t be given', off.includes('Can’t reach the workspace.') && /loaded at \d\d:\d\d/.test(off) && off.includes('Approvals can’t be given'), off);
+  ok('no connection: "Can’t reach the workspace", since when', off.includes('Can’t reach the workspace.') && /loaded at \d\d:\d\d/.test(off), off);
   await page.keyboard.press('Enter');
   await page.waitForTimeout(200);
   const c = await composer(page);
   ok('…the draft is kept and not sent', c.v === 'Also add the customer number as the first column' && (await calls(page, 'POST', /\/message$/)).length === 0, JSON.stringify(c));
-  ok('…the composer says so', (await text(page, '.wsp-hint')).includes('kept here and is not sent until you’re connected'));
-  const rv = await page.$eval('.wsc-req[data-req="12"] button', (b) => ({ dis: b.disabled, t: b.title })).catch(() => null);
+  ok('…the composer says so', (await text(page, '.wsp-hint')).includes('Kept here, unsent'));
+  const rv = await page.$eval('.wsc-req[data-req="12"] button', (b) => ({ dis: b.disabled, t: b.dataset.tip })).catch(() => null);
   ok('…Review… is off: approvals need a connection', rv && rv.dis && rv.t === 'Approvals need a connection.', JSON.stringify(rv));
   await page.evaluate(() => window.__drop(false));
   await page.click('.wsp-banner[data-state="offline"] button');
@@ -119,11 +119,11 @@ const STATE = { user: 'ana', mode: 'workspace', delegation: { workspace: true, p
   const { ctx, page, errors } = await openWs(browser, s);
   const c = await text(page, '[data-refusal="cannot"]');
   ok('cannot: "Can\'t do this", why, that it is the person\'s, What can it do?', c.includes('Can’t do this') && c.includes('deleting a tile is its person\'s to do') && c.includes('It’s yours to do yourself') && c.includes('What can it do?'), c);
-  ok('hidden: left out of the scope by the person, Open scope', (await text(page, '[data-refusal="hidden"]')).includes('You left people/leave out of this session’s scope') && (await text(page, '[data-refusal="hidden"]')).includes('Open scope'));
+  ok('hidden: left out of the scope by the person, Open scope', (await text(page, '[data-refusal="hidden"]')).includes('You left people/leave out of its scope') && (await text(page, '[data-refusal="hidden"]')).includes('Open scope'));
   ok('not-connected: isn\'t connected in this session, Open scope', (await text(page, '[data-refusal="not-connected"]')).includes('people/leave isn’t connected in this session'));
   ok('taint: the model can\'t hold that data, Change the model…', (await text(page, '[data-refusal="taint"]')).includes('This session’s model can’t hold that data') && (await text(page, '[data-refusal="taint"]')).includes('Change the model…'));
-  ok('slow, paused, off: quiet lines', (await text(page, '[data-refusal="slow"]')).includes('Slowing down — the agent is doing a lot at once.')
-    && (await text(page, '[data-refusal="paused"]')).includes('Paused — nothing was read or changed.') && (await text(page, '[data-refusal="off"]')).includes('turned off'));
+  ok('slow, paused, off: quiet lines', (await text(page, '[data-refusal="slow"]')).includes('Slowed down: too much at once')
+    && (await text(page, '[data-refusal="paused"]')).includes('Paused: nothing was read or changed') && (await text(page, '[data-refusal="off"]')).includes('agents are off'));
   ok('…the model\'s own sentence is never drawn as a card', !(await page.$$eval('.wsc', (cs) => cs.some((x) => x.textContent.includes('the model\'s sentence')))));
   await page.click('[data-refusal="cannot"] button');
   ok('What can it do? shows what it can and can\'t, again', await until(async () => (await text(page, '.wsp-whatcan')).includes('It can’t')));
@@ -166,8 +166,7 @@ const STATE = { user: 'ana', mode: 'workspace', delegation: { workspace: true, p
   const { ctx, page, errors } = await openWs(browser, base({ sessions }));
   await until(async () => !!(await page.$('.wsp-banner[data-state="held"]')));
   const b = await text(page, '.wsp-banner[data-state="held"]');
-  ok('held: the session can’t go on on its model, why, and that nothing runs in it', b.includes('This session can’t go on on big.') && b.includes('It holds data from Sales, and Sales allows private models only')
-    && b.includes('Nothing is read, changed or sent to a model in it until it moves'), b);
+  ok('held: the session can’t go on on its model, and why', b.includes('This session can’t go on on big.') && b.includes('It holds data from Sales, and Sales allows private models only'), b);
   const acts = await page.$$eval('.wsp-banner[data-state="held"] button', (bs) => bs.map((x) => x.textContent.trim()));
   ok('…the ways forward: the model it was on, or a new session', acts.join(' | ') === 'Move back to big-1 | New session on big', acts.join(' | '));
   await page.click('.wsp-banner[data-state="held"] button[data-act="back"]');
@@ -194,7 +193,7 @@ for (const [width, height] of [[360, 760], [390, 844], [1100, 900]]) {
     await shot('conversation');
     await page.evaluate(() => document.querySelector('.wsp-main').scrollTo(0, 0));
     await shot('conversation-top');
-    await page.click('.wsp-chip');
+    await page.click('[data-use="scope"]');
     await until(async () => !!(await page.$('.wsp-tree')));
     await wide('the scope panel');
     await shot('scope');
@@ -203,8 +202,7 @@ for (const [width, height] of [[360, 760], [390, 844], [1100, 900]]) {
     await wide('the sessions');
     await shot('sessions');
     await page.keyboard.press('Escape');
-    await page.click('.wsp-menu-b');
-    await page.click('.wsp-menu button >> nth=0');
+    await page.evaluate(() => window.postMessage({ type: 'xbin:agent-show', view: 'notebook' }, '*')); // (the chrome's ⋯, D412)
     await until(async () => (await page.$$('.wsp-pg')).length === 2);
     await wide('the notebook');
     await shot('notebook');

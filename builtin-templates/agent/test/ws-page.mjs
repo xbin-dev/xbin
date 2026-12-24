@@ -50,10 +50,15 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('…it never calls a route this mode doesn\'t serve', asked.every((u) => /^\/(ws\/|runs\/\d+\/(view|message|interrupt|inbox)|stream)|^\/api\/xbin\/agents\/connection/.test(u)), asked.join(' '));
   // the empty state
   const empty = await text(page, '.wsp-empty');
-  ok('empty state: the heading and the line', empty.includes('Ask for an outcome') && empty.includes('asks you before anything changes'), empty);
-  ok('…what it can and can\'t do, in this session\'s numbers', empty.includes('Look across your 3 connected tiles') && empty.includes('See the 3 tiles that aren’t connected'), empty);
+  ok('empty state: the heading and the starters, nothing that explains (D414)', empty.includes('Ask for an outcome') && !empty.includes('asks you before anything changes') && !empty.includes('Look across your'), empty);
+  // what it can and can't do is the chrome's ⋯ → What can it do? (xbin:agent-show, D412)
+  await page.evaluate(() => window.postMessage({ type: 'xbin:agent-show', view: 'can' }, '*')); // (at the top level the page frames itself)
+  await until(async () => !!(await page.$('.wsp-whatcan')));
+  const can = await text(page, '.wsp-whatcan');
+  ok('What can it do?: both lists, in this session\'s numbers', can.includes('Look across your 3 connected tiles') && can.includes('See the 3 tiles that aren’t connected'), can);
+  await page.click('.wsp-whatcan button[aria-label="close"]');
   ok('…starters from the person\'s tiles, each with its kind', (await page.$$eval('.wsp-starter', (b) => b.map((x) => x.dataset.kind))).join() === 'Fix,Ask,Change,New');
-  ok('…the hint under the composer before the first message', (await text(page, '.wsp-hint')).includes('how you’ll know it’s done'));
+  ok('…no hint under the composer', !(await page.$('.wsp-hint')));
   await page.click('.wsp-starter[data-kind="Change"]');
   await page.waitForTimeout(150);
   const ta = await page.$eval('bx-chat-composer textarea', (t) => ({ v: t.value, s: t.selectionStart, e: t.selectionEnd, focus: document.activeElement === t }));
@@ -89,12 +94,12 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('…below every line of the conversation', await page.$eval('.wsp-tail', (t) => [...document.querySelectorAll('.wsp-main .bxc-row')].every((r) => !!(r.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING))).catch(() => false));
   ok('…and the calls that filed them draw nothing in their place', (await page.$$eval('.bxc-row[data-k="cc1"], .bxc-row[data-k="cb1"]', (rows) => rows.map((r) => r.textContent.trim()).join(''))) === '');
   const ref = await text(page, '[data-refusal="policy"]');
-  ok('xbin\'s refusal (cards.refusals, kind policy): the tile, the org\'s sentence, the rule, two ways forward', ref.includes('Ledger is blocked by a rule') && ref.includes('Finance allows private models only') && ref.includes('not something the agent can work around') && ref.includes('Change the model…') && ref.includes('Open scope'), ref);
+  ok('xbin\'s refusal (cards.refusals, kind policy): the tile, the org\'s sentence, the rule, two ways forward', ref.includes('Ledger is blocked by a rule') && ref.includes('Finance allows private models only') && ref.includes('Change the model…') && ref.includes('Open scope'), ref);
   ok('…after the call it answers', (await page.$$eval('.bxc-row', (rows) => rows.filter((r) => r.dataset.k === 'cl1' && r.querySelector('[data-refusal="policy"]')).length)) === 1);
   // (in their own order: #7 rides its brief at the end of the turn, #8 — of no request or brief — where it started in time)
   const agents = await page.$$eval('.wsc-agent', (cs) => cs.map((c) => ({ id: c.dataset.agent, tile: c.dataset.tile, t: c.innerText, btn: c.querySelector('button').innerText.trim() })).sort((a, b) => a.id - b.id));
   ok('two tile agents: tile, coding agent, status as glyph and word, last line', agents.length === 2 && /Orders/.test(agents[0].t) && /Claude Code/.test(agents[0].t) && /working \d+:\d\d/.test(agents[0].t) && /3 of 5 cases pass/.test(agents[0].t), JSON.stringify(agents));
-  ok('…the one that waits says so, and only the person can answer: Answer', agents[1] && /waiting for you/.test(agents[1].t) && /Only you can answer/.test(agents[1].t) && agents[1].btn === 'Answer', JSON.stringify(agents[1]));
+  ok('…the one that waits says so: Answer', agents[1] && /waiting for you/.test(agents[1].t) && agents[1].btn === 'Answer', JSON.stringify(agents[1]));
   ok('…the other: Open', agents[0] && agents[0].btn === 'Open');
   ok('a tile agent sits right after the request that started it (its request id): its brief\'s card, which carries that start', tail[tail.indexOf('ws:brief:4') + 1] === 'ws:agent:7', JSON.stringify(tail));
   ok('…and the start is never a second card beside the brief (D250)', (await page.$$('.wsc-req[data-req="11"]')).length === 0);
@@ -256,10 +261,10 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('the strip says the session\'s tile agents: "1 needs you" first (the waiting mark), then "1 working" (the live line)', c1 && c1.segs.length === 2 && /bx-needs-you/.test(c1.segs[0][0]) && c1.segs[0][1] === '1 needs you'
     && /bx-working agent/.test(c1.segs[1][0]) && c1.segs[1][1] === '1 working' && c1.line === 'bx-live-go' && c1.label === 'Tile agents: 1 needs you, 1 working', JSON.stringify(c1));
   ok('…the testApi says the counts and the ids, those that wait first', JSON.stringify((await page.evaluate(() => window.wsAgentPage.testApi())).agents) === JSON.stringify({ needs: 1, working: 1, ids: [8, 7] }));
-  const fit = async () => page.evaluate(() => { const s = document.querySelector('.wsp-strip'), sc = document.querySelector('.wsp-chip').getBoundingClientRect(), r = s.getBoundingClientRect();
-    return { over: s.scrollWidth - s.clientWidth, h: Math.round(r.height), scope: Math.round(sc.width), inside: sc.right <= r.right + 0.5 && sc.left >= r.left, rows: (([...s.children].filter((x) => !x.classList.contains('wsp-pop')).map((x) => { const b = x.getBoundingClientRect(); return b.top + b.height / 2; })).reduce((a, c, i, l) => (Math.abs(c - l[0]) > 3 ? a + 1 : a), 1)) }; });
+  const fit = async () => page.evaluate(() => { const s = document.querySelector('.wsp-strip'), us = [...document.querySelectorAll('.wsp-use')].map((x) => x.getBoundingClientRect()), sc = { left: us[0].left, right: us[us.length - 1].right, width: us[us.length - 1].right - us[0].left }, r = s.getBoundingClientRect();
+    return { over: s.scrollWidth - s.clientWidth, h: Math.round(r.height), scope: Math.round(sc.width), inside: sc.right <= r.right + 0.5 && sc.left >= r.left, rows: (([...s.querySelectorAll('.wsp-row > button')].map((x) => { const b = x.getBoundingClientRect(); return b.top + b.height / 2; })).reduce((a, c, i, l) => (Math.abs(c - l[0]) > 3 ? a + 1 : a), 1)) }; });
   const g840 = await fit();
-  ok('[840] the strip stays one line, the scope chip in view beside the chip', g840.over <= 0 && g840.rows === 1 && g840.inside && g840.scope >= 200, JSON.stringify(g840));
+  ok('[840] the row stays one line, 36px, the scope, model and context in view beside the chip', g840.over <= 0 && g840.rows === 1 && g840.h === 36 && g840.inside && g840.scope >= 100, JSON.stringify(g840));
   await page.$eval('.wsp-main', (m) => { m.scrollTop = 0; });
   ok('…and it is there with the conversation scrolled away', !!(await page.$('.wsp-agents-b')));
   // its pop-over
@@ -306,7 +311,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
     await page.waitForTimeout(150);
     const g = await fit();
     const words = await page.$$eval('.wsp-agents-b .seg', (ss) => ss.map((s) => [s.querySelector('b').textContent, getComputedStyle(s.querySelector('.w')).display]));
-    ok(`[${w}] the chip keeps its glyphs and counts; the strip stays one line, the scope chip in view`, g.over <= 0 && g.rows === 1 && g.inside && g.scope >= 60 && words.length === 2 && words.every((x) => x[1] === 'none'), JSON.stringify({ g, words }));
+    ok(`[${w}] the chip keeps its glyphs and counts; the row stays one line, the scope, model and context in view`, g.over <= 0 && g.rows === 1 && g.inside && g.scope >= 60 && words.length === 2 && words.every((x) => x[1] === 'none'), JSON.stringify({ g, words }));
   }
   // they stop: the marks go, and the chip with them
   await page.evaluate(() => { for (const a of window.__seed.cards[1].agents) Object.assign(a, { status: 'idle', waits: false }); window.__push({ type: 'run', run: 1, data: { id: 1, status: 'running' } }); });
@@ -335,8 +340,8 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await page.waitForTimeout(300);
   ok('a long conversation: the tile agent\'s card, after a line on an earlier page, isn\'t drawn now — nor at the bottom', !(await page.$('.wsc-agent[data-agent="9"]')));
   await page.click('.wsp-agents-b');
-  const show = await page.$eval('.wsp-agents .wsp-arow[data-agent="9"] [data-show]', (b) => ({ off: b.disabled, held: b.dataset.held, title: b.title }));
-  ok('…its Show in conversation is offered though the page doesn\'t hold its line, and says it will load up to it', show.off === false && show.held === 'no' && /earlier messages are loaded/.test(show.title), JSON.stringify(show));
+  const show = await page.$eval('.wsp-agents .wsp-arow[data-agent="9"] [data-show]', (b) => ({ off: b.disabled, held: b.dataset.held, title: b.dataset.tip }));
+  ok('…its Show in conversation is offered though the page doesn\'t hold its line, and says it will load up to it', show.off === false && show.held === 'no' && /earlier messages/.test(show.title), JSON.stringify(show));
   await page.click('.wsp-agents .wsp-arow[data-agent="9"] [data-show]');
   ok('…which loads the earlier pages up to it, draws the rows around it and scrolls to it, the caret on its button', await until(async () => page.evaluate(() => {
     const c = document.querySelector('.wsc-agent[data-agent="9"]');
@@ -361,10 +366,10 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await until(async () => (await text(page, '.wsc-brief')).includes('asks before acting'));
   const b = await text(page, '.wsc-brief');
   ok('the brief says what it will run on, from xbind: each fact a chip of its own (D250)', (await page.$$eval('.wsc-brief .wsc-chip', (c) => c.map((x) => x.textContent.trim()))).join('|') === 'Claude Code|asks before acting', b);
-  ok('…that it is what the tile agent is told first, and what goes to it later (D251: as sent where it asks)', b.includes('told first') && b.includes('what your agent sends it later goes straight to it'), b);
+  ok('…that it is what the tile agent is told first: its title\'s tip, never a sentence (D414)', (await page.$eval('.wsc-brief .wsc-name b', (x) => x.dataset.tip)).includes('told first') && !/told first|goes straight to it/.test(b), b);
   ok('…one button: Review and start…', (await page.$eval('.wsc-start', (x) => x.innerText.trim())) === 'Review and start…');
   // the person's pick is on the approval, not a brief edit (D250): the card has no picker, and says where it is
-  ok('…no coding-agent picker on the brief: the pick is the approval\'s', (await page.$$('.wsc-brief select')).length === 0 && b.includes('You pick the coding agent, its model and its mode on the approval'), b);
+  ok('…no coding-agent picker on the brief: the pick is the approval\'s', (await page.$$('.wsc-brief select')).length === 0 && (await page.$eval('.wsc-runs > span', (x) => x.dataset.tip)).includes('You pick the coding agent, its model and its mode on the approval'), b);
   await page.click('.wsc-edit');
   await page.fill('.wsc-field[data-field="goal"] textarea', 'Add a CSV export of open orders.');
   await page.click('.wsc-brief button.primary');
@@ -403,7 +408,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('xbin:agent-context {tile}: the chip "About Orders", by the tile\'s name', (await text(page, '.wsp-ctx')).includes('About Orders'));
   await page.evaluate(() => window.postMessage({ type: 'xbin:agent-context', tile: 'finance/ledger' }, '*'));
   await until(async () => (await text(page, '.wsp-ctx')).includes('Ledger'));
-  ok('a tile that isn\'t connected: the chip says so, and why', /About Ledger — not connected \(Finance allows private models only\)/.test(await text(page, '.wsp-ctx')), await text(page, '.wsp-ctx'));
+  ok('a tile that isn\'t connected: the chip says so, and why in its tip', /About Ledger not connected/.test(await text(page, '.wsp-ctx')) && (await page.$eval('.wsp-ctx .wsp-about', (b) => b.dataset.tip)) === 'Finance allows private models only', await text(page, '.wsp-ctx'));
   await page.click('.wsp-ctx button.wsp-about');
   ok('…a click on it opens the scope panel', await until(async () => !!(await page.$('.wsp-scope'))));
   await page.keyboard.press('Escape');
@@ -439,7 +444,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const cards = { requests: [], agents: [], briefs: [], plan: [], refusals: [], ask: { callId: 'r1', kind: 'redirect', question: 'Should Orders’ own agent do this, or tell me the outcome?', tile: 'sales/orders' } };
   const { ctx, page, errors } = await openWs(browser, { sessions: fresh(SESSIONS).slice(0, 1), full: FULL, views: { 1: v }, cards: { 1: cards } });
   const r = await text(page, '[data-ask="redirect"]');
-  ok('a redirect (ask kind redirect): not an error, two ways forward', r.includes('doesn’t open or edit code') && r.includes('Hand this to Orders’ own agent') && r.includes('Tell me the outcome instead'), r);
+  ok('a redirect (ask kind redirect): not an error, two ways forward', r.includes('doesn’t edit code') && r.includes('Hand this to Orders’ own agent') && r.includes('Tell me the outcome instead'), r);
   await page.click('[data-ask="redirect"] .wsc-way >> nth=0');
   await page.waitForTimeout(100);
   ok('…"Hand this to Orders\' own agent": a new session there, the person\'s own words as its draft — nothing sent',
@@ -591,15 +596,16 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const { ctx, page, errors } = await openWs(browser, { sessions: fresh(SESSIONS), full: FULL, empty: EMPTY, views, cards: {} });
   const opened = async () => (await calls(page, 'PUT', /\/ws\/prefs$/)).map((c) => JSON.parse(c.body)).filter((b) => 'lastSession' in b).map((b) => b.lastSession);
   const lines = () => page.$$eval('.wsp-main .bxc-row', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim()).filter((t) => /summarised|small/i.test(t)));
-  ok('an idle compaction says after how long, rounded to hours, and what it means for the reader (D322)', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.', JSON.stringify(await lines()));
+  ok('an idle compaction says after how long, rounded to hours', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity', JSON.stringify(await lines()));
+  ok('…what it means for the reader (D322) and where the time is set: its tip (D414)', /works from a summary of the dimmed turns above\. Set when this happens in Preferences/.test(await page.$eval('.wsp-compacted .wsp-cl > span', (e) => e.dataset.tip)));
   ok('…and the session the page opened is said once (PUT /ws/prefs {lastSession})', JSON.stringify(await opened()) === '[1]', JSON.stringify(await opened()));
   await page.click('.wsp-sess');
   await page.click('.wsp-srow[data-session="2"] button');
   await until(async () => (await page.evaluate(() => window.wsAgentPage.testApi().sel)) === 2);
   await until(async () => (await opened()).length === 2);
   ok('picking another session says it once more', JSON.stringify(await opened()) === '[1,2]', JSON.stringify(await opened()));
-  ok('a compaction of the budget\'s from before D332 says today\'s line, one of D332 says why, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.|Earlier turns were summarised when the conversation reached its context budget 56k in use budget 55k Show the budget'), JSON.stringify(await lines()));
-  ok('…its figures each their own element (D332)', (await page.$$eval('[data-compaction="4"] [data-fig]', (f) => f.map((x) => x.textContent))).join('|') === '56k in use|budget 55k');
+  ok('a compaction of the budget\'s from before D332 says today\'s line, one of D332 says why, and the journal\'s idle skip draws nothing', await until(async () => (await lines()).join('|') === 'Earlier turns were summarised|Earlier turns were summarised when the conversation reached its context budget 56k / 55k Show the budget'), JSON.stringify(await lines()));
+  ok('…its figures as a gauge\'s (D332, D414)', (await page.$$eval('[data-compaction="4"] [data-fig]', (f) => f.map((x) => x.textContent))).join('|') === '56k / 55k');
   await page.click('[data-compaction="4"] .wsp-sumb');
   ok('…and the budget\'s sentence one disclosure away', await until(async () => /^Budget: an assumed 55000 — flash's provider doesn't list its window/.test(await text(page, '[data-compaction="4"] [data-from]'))), await text(page, '[data-compaction="4"] [data-from]'));
   ok('no page errors (idle compaction)', errors.length === 0, errors.join(' | '));
@@ -665,7 +671,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const reads = await calls(page, 'GET', /\/runs\/1\/view/);
   ok('the page asks for the summarised turns too (compacted=1), a page at a time', reads.length >= 1 && reads.every((c) => /[?&]limit=50/.test(c.url) && /[?&]compacted=1/.test(c.url)), JSON.stringify(reads.map((c) => c.url)));
   const line = await page.$eval('.wsp-compacted', (e) => ({ t: e.querySelector('.wsp-cl > span').textContent, btn: e.querySelector('.wsp-sumb').textContent.trim(), exp: e.querySelector('.wsp-sumb').getAttribute('aria-expanded'), dim: !!e.closest('.wsp-sum') }));
-  ok('opened: the line says after how long, and that the agent works from a summary of what is dimmed above', line.t === 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.' && !line.dim, JSON.stringify(line));
+  ok('opened: the line says after how long', line.t === 'Earlier turns were summarised after 9 hours without activity' && !line.dim, JSON.stringify(line));
   ok('…with "Show the summary" beside it, folded', line.btn === 'Show the summary' && line.exp === 'false' && !(await page.$('.wsp-summary')), JSON.stringify(line));
   const atEnd = await page.evaluate(() => { const m = document.querySelector('.wsp-main'); return m.scrollHeight - m.scrollTop - m.clientHeight < 4; });
   ok('…at the bottom, the newest turn after the line; "load earlier" offered; nothing dimmed yet', atEnd && !!(await page.$('.wsp-earlier button')) && !(await page.$('.wsp-sum'))
@@ -787,10 +793,11 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const facts = await page.$$eval('.wsp-sessions > .wsp-slist > .wsp-srow', (r) => r.map((x) => [...x.querySelectorAll('.wsc-muted > .facts:not(.line) > .fact')].map((f) => f.textContent)));
   ok('the switcher: Main first and always here, then the others with scope, model and status', rows.length === 2 && /^Main/.test(rows[0]) && rows[0].includes('waiting for you')
     && rows[1].includes('Month-end') && rows[1].includes('waiting for you'), JSON.stringify(rows));
-  ok('…the scope, the model and Main\'s "always here" each an element of its own', JSON.stringify(facts) === JSON.stringify([['3 tiles', '2 orgs', 'big', 'always here'], ['5 tiles', '3 orgs', 'llama']]), JSON.stringify(facts));
+  ok('…the scope and the model each an element of its own', JSON.stringify(facts) === JSON.stringify([['3 tiles', '2 orgs', 'big'], ['5 tiles', '3 orgs', 'llama']]), JSON.stringify(facts));
   ok('…archived ones fold under Older', (await text(page, '.wsp-older summary')).includes('Older (1)'));
   ok('…Main can\'t be archived', await page.$eval('.wsp-sacts button:nth-child(3)', (b) => b.disabled));
-  ok('…the foot says what a new session is', (await text(page, '.wsp-sessions .wsp-foot')).includes('starts empty, with its own scope and model'));
+  ok('…what a new session is: its button\'s tip', /Starts empty/.test(await page.$eval('.wsp-sacts button:nth-child(1)', (b) => b.dataset.tip)) && !(await text(page, '.wsp-sessions')).includes('tarts empty'));
+  ok('…and no Diagnose there: the chrome\'s ⋯ has it (D412)', !(await text(page, '.wsp-sessions')).includes('Diagnose'));
   await page.click('.wsp-sacts button:nth-child(2)');
   await page.fill('.wsp-rename', 'Main desk');
   await page.keyboard.press('Enter');

@@ -30,13 +30,15 @@
 //                                                   agent"); nothing is sent
 //     xbin:agent-open           {view}             one of the chrome's own
 //                                                   panels that change
-//                                                   nothing: needs |
-//                                                   approvals | activity —
-//                                                   never Preferences (the
-//                                                   native view's ⋯ asks the
-//                                                   app for them, D233; the
-//                                                   web dock has them in its
-//                                                   own header)
+//                                                   nothing: approvals (needs
+//                                                   is the same one, D412) |
+//                                                   activity — never
+//                                                   Preferences
+//     xbin:agent-open-docs      {href}             a page of xbin's docs
+//                                                   (/docs/<name>.md#<part>)
+//                                                   in a tab: a tip's Learn
+//                                                   more (D414) — this frame
+//                                                   opens none
 //     xbin:agent-open-signin    {harness}          the sign-in for one coding
 //                                                   agent (its id): the chrome
 //                                                   draws the card and talks
@@ -95,6 +97,15 @@
 //                                                   begun since the list was
 //                                                   read is read again, one
 //                                                   that is gone is said
+//     xbin:agent-chrome         {left, right}      how many px of this
+//                                                   page's top row, from each
+//                                                   edge, the chrome's own
+//                                                   parts lie over (D412):
+//                                                   the row keeps clear of
+//                                                   them; ROOM until it said
+//     xbin:agent-show           {view}             the chrome's ⋯ asks for
+//                                                   one of this page's views:
+//                                                   notebook | can
 //
 // A message in is taken only from the window that frames this page, read
 // strictly (a path, a short name), and decides nothing: a context chip is
@@ -112,7 +123,32 @@ export const MSG = Object.freeze({
   docked: 'xbin:agent-docked',
   conversation: 'xbin:agent-conversation',
   trace: 'xbin:agent-trace',
+  docs: 'xbin:agent-open-docs',
+  chrome: 'xbin:agent-chrome',
+  show: 'xbin:agent-show',
 });
+
+/** ROOM: what the row keeps free at each end until the chrome has said (px): its icon; Approvals with a count, ⋯ and ×. */
+export const ROOM = Object.freeze({ left: 40, right: 152 });
+const ROOM_MAX = 1200;
+/** chromeOf(data): the chrome's xbin:agent-chrome, read strictly — {left, right}, two whole numbers of px — or null. */
+export function chromeOf(data) {
+  if (!data || typeof data !== 'object' || data.type !== MSG.chrome) return null;
+  const ok = (n) => Number.isSafeInteger(n) && n >= 0 && n <= ROOM_MAX;
+  return ok(data.left) && ok(data.right) ? { left: data.left, right: data.right } : null;
+}
+/** makeRoom(room, doc): the row's insets (ws/css.js reads them), on the document: the loading state's row and the page's are the same. */
+export function makeRoom(room, doc = globalThis.document) {
+  if (!room || !doc || !doc.documentElement) return;
+  doc.documentElement.style.setProperty('--wsp-left', `${room.left}px`);
+  doc.documentElement.style.setProperty('--wsp-right', `${room.right}px`);
+}
+
+/** showOf(data): the view of this page's the chrome's ⋯ asks for — 'notebook' | 'can' — or ''. */
+export const showOf = (data) => (data && typeof data === 'object' && data.type === MSG.show && ['notebook', 'can'].includes(data.view) ? data.view : '');
+
+/** docsMessage(href): ask the chrome for a page of xbin's docs in a tab of its own, or null for anything else. */
+export const docsMessage = (href) => (typeof href === 'string' && /^\/docs\/[a-z0-9-]+(?:\/[a-z0-9-]+)*\.md(?:#[a-z0-9-]+)?$/.test(href) ? { type: MSG.docs, href } : null);
 
 /** conversationOf(data): the chrome's xbin:agent-conversation, read strictly — the session's id (a number), or null. */
 export function conversationOf(data) {
@@ -183,10 +219,10 @@ export const openRequest = (id) => (typeof id === 'string' && ID.test(id) ? { ty
 export const openChangeset = (id) => (typeof id === 'string' && ID.test(id) ? { type: MSG.openChangeset, id } : null);
 /** openSignin(harness): the message that asks the chrome for a coding agent's sign-in, or null when it isn't an id. */
 export const openSignin = (harness) => (typeof harness === 'string' && /^[a-z][a-z0-9-]{0,31}$/.test(harness) ? { type: MSG.openSignin, harness } : null);
-/** VIEWS: the chrome's own panels a page may ask for (docs/protocol/delegation.md §The chrome). */
+/** VIEWS: the chrome's own panels a page may ask for (docs/protocol/delegation.md §The chrome); needs is approvals' older name. */
 export const VIEWS = Object.freeze(['needs', 'approvals', 'activity']); // the chrome refuses any other (Preferences are the app's own, its shield menu)
 /** openView(view): the message that asks the chrome for one of its panels, or null for anything else. */
-export const OPEN_VIEW = 'xbin:agent-open'; // (not one of the web page's: its dock has these panels in its own header)
+export const OPEN_VIEW = 'xbin:agent-open';
 export const openView = (view) => (VIEWS.includes(view) ? { type: OPEN_VIEW, view } : null);
 export const DRAFT_MAX = 8000;
 export function openSession(session, tile, draft) {
@@ -235,13 +271,15 @@ export async function showSession(session, tile, win = globalThis.window, draft)
 }
 
 /**
- * listen(onContext, win, onSignins, onDocked, onConversation): take context
- * messages from the framing window — and its word that the person's saved
- * sign-ins changed (onSignins, no data), whether it shows an approval in
- * the input's place (onDocked {expanded, focus}), and a conversation it
- * asks the page to show (onConversation(id)) — returns the unsubscribe.
+ * listen(onContext, win, onSignins, onDocked, onConversation, {onChrome,
+ * onShow}): take context messages from the framing window — and its word
+ * that the person's saved sign-ins changed (onSignins, no data), whether it
+ * shows an approval in the input's place (onDocked {expanded, focus}), a
+ * conversation it asks the page to show (onConversation(id)), the room its
+ * parts take of the row (onChrome {left, right}) and a view of the page's
+ * its ⋯ asks for (onShow(view)) — returns the unsubscribe.
  */
-export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null, onConversation = null) {
+export function listen(onContext, win = globalThis.window, onSignins = null, onDocked = null, onConversation = null, { onChrome = null, onShow = null } = {}) {
   if (!win || typeof win.addEventListener !== 'function') return () => {};
   const h = (e) => {
     if (e.source !== win.parent) return; // only the chrome that frames this page
@@ -250,6 +288,10 @@ export function listen(onContext, win = globalThis.window, onSignins = null, onD
     if (d) { onDocked(d); return; }
     const v = onConversation ? conversationOf(e.data) : null;
     if (v != null) { onConversation(v); return; }
+    const room = onChrome ? chromeOf(e.data) : null;
+    if (room) { onChrome(room); return; }
+    const view = onShow ? showOf(e.data) : '';
+    if (view) { onShow(view); return; }
     const c = contextOf(e.data);
     if (c) onContext(c);
   };
@@ -257,6 +299,8 @@ export function listen(onContext, win = globalThis.window, onSignins = null, onD
   // what the chrome said before this page listened (boot.js kept the last of each: the dock tells a frame when it has loaded)
   const early = contextOf(win.wsEarlyContext);
   if (early) onContext(early);
+  const room = onChrome ? chromeOf(win.wsEarlyChrome) : null;
+  if (room) onChrome(room);
   const conv = onConversation ? conversationOf(win.wsEarlyConversation) : null;
   if (conv != null) { win.wsEarlyConversation = null; onConversation(conv); }
   return () => win.removeEventListener('message', h);
