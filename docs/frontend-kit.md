@@ -56,6 +56,7 @@ import '/vendor/bx-frame.js';
 | `/vendor/chat/window.js` | `ChatWindow` — a long transcript as a window of its rows over `/vendor/scroll-window.js`: `place(blocks)` → `{start, end}` right before a render, `after(scroller)` right after; `fill()`, `older()`, `latest()`, `loadAll()`, `unload()`, `load(fn)`, `keepView()`, `toBottom()`, `pill()` ("3 new — jump to latest"), `reset()`, `detach()`, `atBottom`. The host passes a `source` (`version`, `hasOlder`, `hasNewer`, `fresh`, `loadOlder()`, `loadNewer()`, `latest()`, `keep(lo, hi, dropTail)`, `follow(atBottom)`) and `changed()`; options `keyOf`, `page`, `trim`, `unload`, `minMargin`, `growFirst`, `holdWhileBusy`, `retrim`, `paused`, `onUnload` |
 | `/vendor/chat/pretty.js`, `/vendor/chat/pretty-model.js` | **Show Pretty** (kit revision 9, D364): a pop-up that lays a JSON value or a text out for a person — §Show Pretty below. `pretty.js`: `openPretty(src, {title, from, copy, doc})` → `{close(), el}`, `prettyButton(get, {title, className})` (a `<button>` "Show Pretty", no lit needed), `drawPretty(src, doc)` (the laid-out value as an element), `PRETTY_WORDS`, `prettyCssText`, `LIMITS`. `pretty-model.js` is its pure half (no DOM): `inlineCall({kind, args, answers})` (revision 12, D399: what a card lays out in place, or null), `INLINE`, `linesOf`, `bytesOf`, `sourceOf`, `strOf`, `shapeOf`, `headOf`, `partsOf`, `schemaRows`, `typeWords`, `sizeOf`, `sizeWords`, `gist`, `jsonIn`, `jsonText`, `LIMITS` |
 | `/vendor/chat/media.js`, `/vendor/chat/media-model.js` | **the images an agent read** (kit revision 12, D398) — [Images](#images-an-agent-read) below. `media-model.js` is pure: `sniff(bytes)`, `imageOf(base64)`, `imagesIn(content)` (what is an image: by its bytes), `pathOf(rec)` (a read that named an image file alone), `mediaOf(blocks, {who, sub, from, tile})` (a transcript's images as gallery items), `Shelf` (keeps them while a page lets its log go), `factsOf`, `sizeOf`, `MEDIA_WORDS`. `media.js`: `<bx-chat-image>` (`.show = {img, load}`), `thumbView`, `imagesView`, `openMedia(src, {large, key, from, onClose})` → `{close(), update(), open}`, `readImage`, `imageFrom` |
+| `/vendor/chat/previews.js` | **small copies of pictures** a host keeps (kit revision 15, D417): which width to ask for (`widthFor(img, boxW, boxH, scale)`, one of `STEPS`, at most `PREVIEW` = 512), the copies held in memory by the picture's name (`copyOf(img, load, step)`, `heldCopy(img)`), and `lane(n)`: so many at a time, what scrolled away before its turn never. Pure but for `Blob` |
 | `/vendor/chat/css.js` | `chatCssText` — the kit's one stylesheet as text: every class starts with `bxc-`, every colour and size is a theme token with Night's value as its fallback. Put it in a shadow root (`unsafeCSS(chatCssText)`) or in a document's `<style>`; it styles nothing outside its prefix (and the two elements above). Pure text — no lit |
 | `/vendor/trace/rev.js`, `/vendor/trace/kit.js`, `/vendor/trace/model/…` | the **debugger kit** for "Diagnose context" (D355) — revision 1 its contract ([protocol/trace.md](/docs/protocol/trace.md)), revision 2 the debugger itself: `createDebugger`, the `<bx-trace>` app and its views, the sources (`sources/index.js`: `HttpSource`, `SynthSource`, `composeSource`, `cachedSource`, `pollWatch`), the model layer's `model/index.js`, `lod.js`, `diff.js`, `attribution.js`, `search.js`, and `link.js`, `defaults.js` ([The debugger kit](#the-debugger-kit) below says how they fit). `rev.js`: `TRACE`, a revision that only grows (a page shipped apart from xbind guards on it, as on the chat kit's `KIT`). `model/schema.js`: the typedefs of every request, answer and node of the trace protocol, re-exporting `model/shapes.js` (the one table they are made from: `SHAPES`, `ENUMS`, `CALL_COLS`, `LIMITS`, …) and `model/validate.js` (`validate(shape, value, {strict})` → problems, `parseType`, `fieldsOf`). `model/sha256.js`: `Sha256` (incremental), `sha256Hex`, `utf8Len` — synchronous, where `crypto.subtle` is missing. `model/synth.js`: `synth({seed, calls, scenarios, flavor, captureFrom})` — a synthetic trajectory serving every read, with seeded scenarios and their ground truth (`planted`), for testing a view, a detector or a source. `kit.js`: the extension points' typedefs (`TraceSource`, `TraceExt`, `ViewDef`, `DetectorDef`, `KindDef`, `ProvDef`, `MenuDef`, `DbgCtx`), `checkExt(ext)`, `VIEW_IDS` and `createDebugger` (revision 1's threw `NOT_BUILT`). The model modules are pure (no lit, no DOM). `open.js` is the only trace module a page loads before a person asks (xbind's chrome: [elements.md](/docs/elements.md) §Diagnose context): `openTrace({kind: 'session' \| 'history', id, at?, view?, range?, title?})` — a full-viewport overlay, its grey layout at once, Esc and × close it, the focus goes back — then `hosts/xbind.js`, imported lazily, reads a tile agent session (its trace routes, else its event log) and mounts the kit; `parseLink`/`linkHash`/`linkFor` (the grammar of `/xbin/trace#s=<session>&call=<n>&part=<hash>&range=a-b&at=<ref>&view=<id>`, `#h=<history id>`), `isTraceKey(e)` (Ctrl/⌘+Shift+D), `WORDS`. A tile's page doesn't import it: an agent template instance opens its own page in debug mode |
 | `/vendor/trace/detect/…`, `/vendor/trace/model/cite.js`, `from-acp.js`, `infer.js` | the debugger kit's **pure analysis modules** (D354, D356) — no DOM, no `crypto.subtle`, so a page, a worker, the app's WebKit runtime and node load them alike. `detect/index.js`: `DETECTORS` (the sixteen `DetectorDef`s of [protocol/trace.md](/docs/protocol/trace.md)'s findings, a module each) and `runDetectors(source, defs, emit, {yield, progress, thresholds, model})` → `{rev, findings, skipped, errors, model}` — it pages the trajectory through a `TraceSource`'s reads, reads parts only when a detector asks, yields between pages and detectors, skips a detector whose `needs` the source cannot serve (and says why), and makes each draft a `Finding` whose id holds across revs; an instance's own detectors (`x.<name>`) run beside the kit's. A detector's `run(model, emit, T)` gets a `TrajModel` (`head`, `calls` as columns, `steps`, `tools`, `await parts(hashes)`, `await text(hash)`, `await call(n)`, `prev(n)`: the call before in its conversation, `callAt(ms)`); beside `needs` a def may name `wants` (reads it uses when there) and `cols` (call-index columns). `detect/thresholds.js`: `T`, every number with its reason. `model/cite.js`: `verifyCites(answer, readPart, {request, drop})` → `{answer, rejected, repair}` — the [citation checks](/docs/protocol/trace.md#citation-checks) — with `partReader(source)`, `checkCite`, `normWs`, `WHY`. `model/from-acp.js`: `fromAcpLog(events, meta)` — a tile agent session's event log as a `TraceSource` (the `acp` flavor); `push(...events)` extends a live one. `model/infer.js`: `inferCompaction(prev, next, opts)` → `{compacted, why, step}` — a harness's compaction read from two of its requests |
@@ -360,29 +361,37 @@ honour that one's.
 What the agent was shown is on a call's record, `rec.images` — a list of
 `ToolImage` (`blocks.js`): `{mime, bytes, w, h}` and either `data` (base64:
 an agent's event carried the picture — [protocol/agents.md](/docs/protocol/agents.md)
-§Images a call answered with) or `path` and `version` (a file the host
+§Images a call answered with), `ref` (the same picture by reference,
+`images=ref` there: revision 15; `from`, yours to set, says of which session)
+or `path` and `version` (a file the host
 keeps). `standing` is `'seen'` unless the host says `'now'` — the file as it
 is now — or `'unseen'` — the call named it and the model's request did not
 carry it —, which the views say beside it (`mediaOf` leaves an unseen one
 out). `toolView` then ends the call's line
 with the picture and its size, and a `read`'s opened card is the picture (at
-most 260px tall), its facts, and "As the agent saw it". Four optional members
-of `ChatCtx`:
+most 260px tall), its facts, and "As the agent saw it". **Nothing moves when
+a picture comes**: its box is made from `w` and `h` before a byte of it is
+here, or is one of a fixed size where they are 0, and stays as it is. Say
+them. Optional members of `ChatCtx`:
 
 | member | |
 |---|---|
-| `loadImage(img, block, {w?})` → `Promise<Blob \| ArrayBuffer>` | the bytes of an image without `data`; with `w`, a copy at least that wide will do. A refusal's words: an `Error` with `word` |
+| `loadImage(img, block, {w?, signal?})` → `Promise<Blob \| ArrayBuffer>` | the bytes of an image without `data`. With `w` (64 to 512: the width it is drawn at, on a scale of 2 at most; always, but for the large view since revision 15), a copy about that wide: answer with one, a line's thumbnail is no reason to send megabytes. Without `w`, the picture itself; `signal` ends when the person went on before it came. A refusal: an `Error` with `word` (what the box says), `plate: true` (no copy that small can be had: the box alone, and the large view reads the picture), `again: true` (the network: asked once more while it is in view) |
 | `openImage(block, img)` | show it large, among your conversation's others (default: the call's own) |
 | `imageNow(block, path)` | for a read that reported a path alone: `null` (no way to the file), or `{state, img?, note?, open()}` — `idle`, `loading`, `ok`, `gone`, or `none` with your own words for why there is no picture |
-| `imageRead(block)` | an image's size became known with its bytes: draw the row again |
+| `imageRead(block)` | not called since revision 15: a box is made once |
 
 **Recent media** is `openMedia({items, loadImage, now, goTo, older, note},
 {from})`: `items()` answers `mediaOf(…)`'s items newest first; `older()` →
 `{can, busy, load()}` offers Load older; `goTo(item)` shows the call. Call
-the handle's `update()` when the items change. `<bx-chat-image>` decodes
-nothing until it is near the view, two at a time, off the main thread and
-straight to the size it is drawn at, and lets a big one go again when it is
-far: hand it as many as you have. The type is what the bytes say, whatever
+the handle's `update()` when the items change. `<bx-chat-image>` asks for
+nothing and decodes nothing until it is near the view, a few at a time, off
+the main thread and straight to the size it is drawn at, and lets a big one go
+again when it is far: hand it as many as you have. Copies are kept (8 MB of
+them, by `from` and `ref`, or by run, path and version), so one scrolled back
+to is there at once. The large view draws the copy it finds, enlarged, in the
+picture's own box, and the picture in its place once it is there, with the
+working mark (D313) meanwhile; the ones beside it are asked for as copies. The type is what the bytes say, whatever
 `mime` you pass; an SVG is refused. A page that ships apart from xbind asks
 `KIT >= 12` first and draws no button without it — the agent template's
 `page-media.js` is the pattern.

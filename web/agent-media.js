@@ -4,10 +4,17 @@
  * (/vendor/chat/media.js), and the way from a picture to its call.
  *
  * What it shows is what the page has read: the pages of the log it holds
- * (agent-pages.js), and — kept on a Shelf, up to 64 MB of base64 — the ones
- * it let go of since, whatever the session's ring still has. Older ones come
- * with "Load older", a page at a time, folded only for their images: the
- * transcript stays where it is.
+ * (agent-pages.js), and — kept on a Shelf — the ones it let go of since.
+ * Older ones come with "Load older", folded only for their images: the
+ * transcript stays where it is. The gallery opens with a view's worth of
+ * them, read back at once where the transcript holds fewer.
+ *
+ * Pictures come by reference (D416): the log's pages, and the shelf, hold
+ * what a picture is and where it lies, and its bytes are asked for by who
+ * draws it — a copy as wide as it is drawn, the picture itself once it is
+ * opened large (loadImage: GET …/image of the session, or of its history
+ * entry once it ended). An xbind before that sends them in the events: the
+ * shelf then keeps up to 64 MB of base64, as it did.
  *
  * Sub-agents: Claude's Task calls run in this log, under their call. A
  * sub-agent xbin started (D345) is a session of its own: its newest page is
@@ -21,12 +28,13 @@
  */
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { Fold, blockOf } from '/vendor/agent-fold.js';
-import { PAGE_LIMIT } from '/vendor/agent-pages.js';
+import { OLDER, REFS, pageQuery } from '/vendor/agent-pages.js';
 import { MEDIA_WORDS as W, Shelf, mediaOf, tileFile } from '/vendor/chat/media-model.js';
 import { openMedia, imageFrom } from '/vendor/chat/media.js';
 
 const enc = encodeURIComponent;
 const pics = (b) => b.kind === 'tool' || b.kind === 'sub'; // the fold's blocks a picture can be in
+const VIEW = 12, MORE = 4, TURNS = 4; // the pictures a gallery opens with where there are as many, and Load older brings; pages read for them at most
 
 export class AgentMedia {
   constructor(a) {
@@ -48,7 +56,11 @@ export class AgentMedia {
     this.holeAt = new Map(); // …and how far back a gap was read
     this.busy = false;
     this.kids = new Map(); // a sub-agent's session → 'read' | 'loading' | 'failed'
+    this.past = new Set(); // sessions that ended: their pictures are their history entry's
   }
+
+  // the session the tab shows, live or past
+  _own() { return this.a.history || this.a.session || ''; }
 
   // the items of some of a fold's blocks
   _of(blocks, opts = {}) {
@@ -56,10 +68,36 @@ export class AgentMedia {
     for (const b of blocks) {
       if (!pics(b)) continue;
       let m = this.memo.get(b);
-      if (!m || m.v !== b.v || m.who !== opts.who) this.memo.set(b, (m = { v: b.v, who: opts.who, items: mediaOf([blockOf(b)], { tile: this.a.component, ...opts }) }));
+      if (!m || m.v !== b.v || m.who !== opts.who) {
+        this.memo.set(b, (m = { v: b.v, who: opts.who, items: mediaOf([blockOf(b)], { tile: this.a.component, ...opts }) }));
+        for (const { img } of m.items) if (img && img.ref && !img.from) img.from = opts.from || this._own(); // whose log its ref is a place in
+      }
       out.push(...m.items);
     }
     return out;
+  }
+
+  /**
+   * loadImage(img, want): the bytes of a picture the log has by reference —
+   * with want.w a copy about that wide. A session that ended has its under
+   * the same refs in its history. An Error says what the box shows: `plate`
+   * (no copy that small can be had: the box alone), `word`, and `again` where
+   * it is worth asking once more first (the network, a busy xbind, a session
+   * that ended a moment ago and whose entry isn't written yet).
+   */
+  async loadImage(img, want = {}) {
+    const id = img.from || this._own(), q = `${enc(id)}/image?ref=${enc(img.ref)}${want.w ? `&w=${want.w}` : ''}`;
+    const ask = (past) => fetch(`/api/xbin/${past ? 'agent/history' : 'term/sessions'}/${q}`, want.signal ? { signal: want.signal } : {});
+    let r, ending = false;
+    try {
+      const past = this.past.has(id) || id === this.a.history;
+      r = await ask(past);
+      if (r.status === 404 && !past) { const p = await ask(true); if (p.status === 404) ending = true; else { this.past.add(id); r = p; } }
+      if (r.ok) return await r.blob();
+    } catch (e) { throw Object.assign(new Error(String(e)), { again: true }); }
+    if (r.status === 422 && want.w) throw Object.assign(new Error('no copy'), { plate: true });
+    throw Object.assign(new Error(String(r.status)), r.status >= 500 || r.status === 429 ? { again: true }
+      : { word: r.status === 403 ? W.refused : r.status === 404 || r.status === 410 ? W.goneVersion : W.bad, ...(ending ? { again: true } : {}) });
   }
 
   /** sync(): the images of what the transcript holds now (before every render; nothing when it did not move). */
@@ -70,11 +108,11 @@ export class AgentMedia {
     if (this.shelf.put(this._of(tx.blocks(), { who: this.a._provName() }), true)) this.view?.update();
   }
 
-  /** button(): the status row's Recent media, with how many — nothing while there is none, without a number while only a sub-agent's own session may have some. */
+  /** button(): the status row's Recent media, with how many — nothing while there is none, without a number while only the events not loaded yet, or a sub-agent's own session, may have some. */
   button() {
     const n = this.shelf.items().length;
-    // (a sub-agent that is a session of its own: what it read is known once the gallery opens and reads its log)
-    const maybe = !n && this.a._blocks().some((b) => b.kind === 'sub' || b.sub);
+    // (known once the gallery opens: it reads the log back, and a sub-agent's that is a session of its own)
+    const maybe = !n && (this.canOlder() || this.a._blocks().some((b) => b.kind === 'sub' || b.sub));
     return n || maybe ? html`<button class="media" data-media data-tip=${W.buttonTitle} @click=${(e) => this.open(e.currentTarget)}><bx-icon name="photo"></bx-icon>${W.button}${n ? html`<span class="n">${n}</span>` : nothing}</button>` : nothing;
   }
 
@@ -82,19 +120,28 @@ export class AgentMedia {
   open(from = null, key = '') {
     this.view = openMedia({
       items: () => this.shelf.items(),
+      loadImage: (img, want) => this.loadImage(img, want),
       now: (it) => this.now(it.path),
       goTo: (it) => this.goTo(it),
-      older: () => ({ can: this.canOlder(), busy: this.busy, load: () => this.older() }),
+      older: () => ({ can: this.canOlder(), busy: this.busy, load: () => this._fill(this.shelf.items().length + MORE) }),
       note: () => ([...this.kids.values()].includes('failed') ? W.partial : ''),
     }, { from, large: !!key, key, onClose: () => { this.view = null; } });
-    if (!key) this.children();
+    if (key) return;
+    this.children();
+    this._fill();
+  }
+
+  // older pages until the gallery has n pictures: as it opens (the transcript's first page is small), and at a press of
+  // Load older, which a page without a picture must not leave unanswered
+  async _fill(n = VIEW) {
+    for (let i = 0; i < TURNS && this.view && this.shelf.items().length < n && this.canOlder(); i++) await this.older();
   }
 
   /** openImage(b, img): a card's picture, large, the others beside it. */
   openImage(b, img) {
-    const it = this.shelf.items().find((x) => x.k === b.k && x.img === img) || this.shelf.items().find((x) => x.k === b.k);
+    const at = this.shelf.items().filter((x) => x.k === b.k), it = at.find((x) => x.img === img || (img.ref && x.img && x.img.ref === img.ref)) || at[0];
     if (it) { this.open(null, it.key); return; }
-    openMedia({ items: () => mediaOf([b], { who: this.a._provName(), tile: this.a.component }).map((x) => ({ ...x, img: x.img || img, standing: x.img ? x.standing : 'now' })) }, { large: true });
+    openMedia({ items: () => mediaOf([b], { who: this.a._provName(), tile: this.a.component }).map((x) => ({ ...x, img: x.img || img, standing: x.img ? x.standing : 'now' })), loadImage: (i, want) => this.loadImage(i, want) }, { large: true });
   }
 
   // ---- older pages, for their images alone ----
@@ -119,7 +166,7 @@ export class AgentMedia {
     this.view?.update();
     try {
       const hole = this._hole(), first = tx.segs[0].first, before = hole ? hole.before : this.back ? Math.min(this.back, first) : first;
-      const r = await this.a._get(`before=${before}&limit=${PAGE_LIMIT}`);
+      const r = await this.a._get(`before=${before}&${pageQuery(OLDER)}`);
       const evs = r.events || [];
       if (evs.length) this.shelf.put(this._of(new Fold(evs).blocks, { who: this.a._provName() }));
       const more = !!r.hasOlder && evs.length > 0;
@@ -144,8 +191,9 @@ export class AgentMedia {
       if (this.kids.get(id) === 'loading') return;
       this.kids.set(id, 'loading');
       try {
-        let r = await fetch(`/api/xbin/term/sessions/${enc(id)}/events?limit=${PAGE_LIMIT}`);
-        if (r.status === 404) r = await fetch(`/api/xbin/agent/history/${enc(id)}/events?limit=${PAGE_LIMIT}`);
+        const q = `events?${pageQuery(OLDER)}&${REFS}`;
+        let r = await fetch(`/api/xbin/term/sessions/${enc(id)}/${q}`);
+        if (r.status === 404) { this.past.add(id); r = await fetch(`/api/xbin/agent/history/${enc(id)}/${q}`); }
         if (!r.ok) throw new Error(String(r.status));
         const who = W.subWho(label);
         this.shelf.put(this._of(new Fold((await r.json()).events || []).blocks, { who, sub: true, from: id }));

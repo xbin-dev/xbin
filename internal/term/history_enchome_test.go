@@ -44,7 +44,7 @@ func TestEncHomeHistoryIsThePersonsAlone(t *testing.T) {
 	if _, evs, err := m.ReadHistory(viewAs, "aaaa1111"); !errors.Is(err, ErrEncHomeHistory) || len(evs) != 0 {
 		t.Fatalf("view-as read the transcript of a session whose home was kept encrypted: %d events, %v", len(evs), err)
 	}
-	if _, pg, err := m.HistoryPage(viewAs, "aaaa1111", 0, 10); !errors.Is(err, ErrEncHomeHistory) || len(pg.Events) != 0 {
+	if _, pg, err := m.HistoryPage(viewAs, "aaaa1111", agent.PageAsk{Limit: 10}); !errors.Is(err, ErrEncHomeHistory) || len(pg.Events) != 0 {
 		t.Fatalf("view-as read a page of it: %d events, %v", len(pg.Events), err)
 	}
 	if _, err := m.HistoryMeta(viewAs, "aaaa1111"); !errors.Is(err, ErrEncHomeHistory) || !ViewAsBarsHistory(err) {

@@ -42,11 +42,13 @@ func (s *Server) registerAgentAPI() {
 	s.registerDeviceSignin() // a Codex session's "Sign in with ChatGPT", its person's alone (agentdevice.go)
 	s.RegisterAPI("POST /term/sessions/{id}/options", s.apiAgentSetOption)
 	s.RegisterAPI("GET /term/sessions/{id}/events", s.apiAgentEvents)
+	s.RegisterAPI("GET /term/sessions/{id}/image", s.apiAgentImage) // a picture of one of them (agentimage.go)
 	s.RegisterAPI("GET /term/sessions/{id}/log", s.apiAgentLog)
 	s.RegisterAPI("GET /term/sessions/{id}/diff", s.apiAgentDiff) // the full patch behind a files.changed
 	// past sessions (term/history.go): the persisted transcripts
 	s.RegisterAPI("GET /agent/history", s.apiAgentHistory)
 	s.RegisterAPI("GET /agent/history/{id}/events", s.apiAgentHistoryEvents)
+	s.RegisterAPI("GET /agent/history/{id}/image", s.apiAgentHistoryImage)
 	s.RegisterAPI("DELETE /agent/history/{id}", s.apiAgentHistoryDelete)
 }
 
@@ -56,7 +58,13 @@ func (s *Server) SessionEvent(cwd string, ev term.SessionEvent) {
 	if s.Hub == nil {
 		return
 	}
-	s.Hub.Publish(events.Event{Type: "session", Topic: "session." + ev.ID, Component: cwd, Data: ev})
+	e := events.Event{Type: "session", Topic: "session." + ev.ID, Component: cwd, Data: ev}
+	if agent.MayHaveRefs(ev.Event) { // whoever asks for pictures by reference gets one form of it, made once (D416)
+		e.Light = &events.Light{Make: func() events.Event {
+			return events.Event{Type: e.Type, Topic: e.Topic, Component: e.Component, Data: ev.ByRef()}
+		}}
+	}
+	s.Hub.Publish(e)
 }
 
 // agentCreateBody is POST /term/sessions' body — a person's own, and,
@@ -404,34 +412,47 @@ func (s *Server) apiAgentHistory(w http.ResponseWriter, r *http.Request) {
 	WriteJSON(w, http.StatusOK, rows)
 }
 
-// apiAgentHistoryEvents is a past session's transcript, {meta, events} in
-// the live /events shape so the same client renders it; ?before=&limit=
-// asks for a page of it, as on a live session (D130).
-func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
+// historyRead gates and does a read of one past session: the caller's own
+// (historyScope), on a tile they may still open a terminal on. read finds it
+// for that scope, and what is asked of it. What the caller may not read
+// answers as one that isn't there. Writes the refusal itself.
+func (s *Server) historyRead(w http.ResponseWriter, r *http.Request, read func(h term.HistoryScope) (term.HistoryMeta, error)) (term.HistoryMeta, bool) {
 	h, may, ok := s.historyScope(w, r)
 	if !ok {
-		return
+		return term.HistoryMeta{}, false
 	}
-	q := r.URL.Query()
-	before, limit, paged := agent.ParsePageQuery(q.Get("before"), q.Get("limit"), q.Has)
-	var meta term.HistoryMeta
-	var evs []agent.Event
-	var page agent.Page
-	var err error
-	if paged { // a page: from its kept log, never the whole transcript (term agentkept.go)
-		meta, page, err = s.Term.HistoryPage(h, r.PathValue("id"), before, limit)
-	} else {
-		meta, evs, err = s.Term.ReadHistory(h, r.PathValue("id"))
-	}
+	meta, err := read(h)
 	if term.ViewAsBarsHistory(err) { // it ran on the person's saved sign-in, or its home was kept encrypted for them: theirs alone (D230)
 		apiErr(w, http.StatusForbidden, err.Error())
-		return
+		return term.HistoryMeta{}, false
 	}
 	if f := s.Term.HistoryHomeFilter(auth.PrincipalOf(r)); err == nil && f != nil && !f(meta) {
 		err = term.ErrNoSession // a session's token: a past session on another kind of home is none of its (D255)
 	}
 	if err != nil || (may != nil && !may(s.sessionTile(meta.Cwd))) { // the level of the tile it ran on
 		apiErr(w, http.StatusNotFound, "no such past session")
+		return term.HistoryMeta{}, false
+	}
+	return meta, true
+}
+
+// apiAgentHistoryEvents is a past session's transcript, {meta, events} in
+// the live /events shape so the same client renders it; ?before=&limit=
+// asks for a page of it, as on a live session (D130), &bytes= for one by
+// weight, images=ref for its pictures by reference (D416).
+func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
+	ask, paged := agent.ParsePageQuery(r.URL.Query())
+	var evs []agent.Event
+	var page agent.Page
+	meta, ok := s.historyRead(w, r, func(h term.HistoryScope) (meta term.HistoryMeta, err error) {
+		if paged { // a page: from its kept log, never the whole transcript (term agentkept.go)
+			meta, page, err = s.Term.HistoryPage(h, r.PathValue("id"), ask)
+		} else {
+			meta, evs, err = s.Term.ReadHistory(h, r.PathValue("id"))
+		}
+		return meta, err
+	})
+	if !ok {
 		return
 	}
 	meta.ResumeGone, meta.HomeKept = s.Term.ResumeGone(auth.PrincipalOf(r), meta), "" // (as the listing: D271)
@@ -441,6 +462,9 @@ func (s *Server) apiAgentHistoryEvents(w http.ResponseWriter, r *http.Request) {
 			agent.Page
 		}{meta, page})
 		return
+	}
+	if ask.Refs {
+		evs = agent.ByRef(evs)
 	}
 	WriteJSON(w, http.StatusOK, map[string]any{"meta": meta, "events": evs})
 }
@@ -776,7 +800,8 @@ func (s *Server) apiAgentSetOption(w http.ResponseWriter, r *http.Request) {
 // ?follow=1 streams it as NDJSON until the client or the session goes.
 // ?before=&limit= (either) asks for a page instead (D130): the tail, or the
 // events before a seq, cut where the clients' folds allow, with the state a
-// fold starts from.
+// fold starts from; &bytes= bounds its weight. images=ref: every one of
+// these with the pictures by reference (D416, agent/refs.go).
 func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.drive(w, r)
 	if !ok {
@@ -784,8 +809,9 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 	}
 	q := r.URL.Query()
 	since, _ := strconv.ParseUint(q.Get("since"), 10, 64)
-	if before, limit, paged := agent.ParsePageQuery(q.Get("before"), q.Get("limit"), q.Has); paged && q.Get("follow") != "1" {
-		p, err := s.Term.AgentPageFor(auth.PrincipalOf(r), id, before, limit) // older than the ring: the kept log, its person's (term agentkept.go)
+	ask, paged := agent.ParsePageQuery(q)
+	if paged && q.Get("follow") != "1" {
+		p, err := s.Term.AgentPageFor(auth.PrincipalOf(r), id, ask) // older than the ring: the kept log, its person's (term agentkept.go)
 		if err != nil {
 			apiErr(w, agentStatus(err), err.Error())
 			return
@@ -794,7 +820,7 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.URL.Query().Get("follow") != "1" {
-		evs, next, truncated, err := s.Term.AgentEvents(id, since)
+		evs, next, truncated, err := s.Term.AgentEventsAs(id, since, ask.Refs)
 		if err != nil {
 			apiErr(w, agentStatus(err), err.Error())
 			return
@@ -828,7 +854,7 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		evs, next, truncated, _ := s.Term.AgentEvents(id, cursor)
+		evs, next, truncated, _ := s.Term.AgentEventsAs(id, cursor, ask.Refs)
 		if first && truncated { // the cursor predates the ring: say so before the first event
 			_ = enc.Encode(agent.Event{Type: agent.EvGap, Data: json.RawMessage(`{"before":` + strconv.FormatUint(cursor, 10) + `}`)})
 		}
@@ -847,7 +873,7 @@ func (s *Server) apiAgentEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-wait:
 		case <-done:
-			if evs, _, _, err := s.Term.AgentEvents(id, cursor); err == nil { // the last words
+			if evs, _, _, err := s.Term.AgentEventsAs(id, cursor, ask.Refs); err == nil { // the last words
 				for _, e := range evs {
 					_ = enc.Encode(e)
 				}

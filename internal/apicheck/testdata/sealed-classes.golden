@@ -61,6 +61,7 @@ GET /agent-levels	handled
 GET /agent/harnesses	no-tile
 GET /agent/history	handled
 GET /agent/history/{id}/events	no-tile
+GET /agent/history/{id}/image	no-tile
 GET /agent/history/{id}/trace/analyses/{aid}	no-tile
 GET /agent/history/{id}/trace/body/{n}	no-tile
 GET /agent/history/{id}/trace/call/{n}	no-tile
@@ -213,6 +214,7 @@ GET /term/sessions	handled
 GET /term/sessions/{id}	no-tile
 GET /term/sessions/{id}/diff	no-tile
 GET /term/sessions/{id}/events	no-tile
+GET /term/sessions/{id}/image	no-tile
 GET /term/sessions/{id}/log	no-tile
 GET /term/sessions/{id}/signin/device	no-tile
 GET /term/sessions/{id}/trace/analyses/{aid}	no-tile

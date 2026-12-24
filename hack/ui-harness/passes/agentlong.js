@@ -11,14 +11,15 @@
 // without a jump; the pill brings the latest back, followed; (d) a hidden
 // tab folds but does not render; a selection in a streaming message
 // survives its next paragraphs; at the bottom the view follows and the
-// rendered tail is trimmed; (e) a reload reads only the tail page and lands
-// at the bottom; (f) the ended session's history view is paged too.
+// rendered tail is trimmed; (e) a reload reads only the tail, a small page first, and
+// lands at the bottom; (f) the ended session's history view is paged too.
 // Soft: long tasks while a turn streams over the long log (logged).
 const { URL, login, closeCtx, fr, waitFor, openShell, usePersonalScreen, openTile, shotEl, checker, log, sleep } = require('../lib');
 
 const TILE = 'apps/crawler';
 const VIEW = { viewport: { width: 1400, height: 1300 } }; // agenttab.js: the window must fit
 const N = 300;
+const FIRST = 'limit=60&bytes=131072'; // the page a conversation opens with (web/agent-pages.js)
 
 async function agentLong(browser) {
   const { check, done } = checker('agent-long');
@@ -68,7 +69,7 @@ async function agentLong(browser) {
   check(w.paged, 'this xbind pages the log');
   check(w.rendered > 0 && w.rendered <= 150, `only a window is rendered (${w.rendered} of ${w.total} loaded)`);
   check(w.atBottom && w.scrollHeight - w.scrollTop - w.clientHeight < 2, `the view follows the bottom (${JSON.stringify(w)})`);
-  check(w.hasOlder && w.events < w.lastSeq / 2, `the live tail was split and its far top let go (${w.events} of ${w.lastSeq} events held, ${w.segments} page(s))`);
+  check(w.hasOlder && w.events <= 650, `the live tail was split, past three pages of 200, and its far top let go (${w.events} of ${w.lastSeq} events held, ${w.segments} page(s))`);
   check(await page.locator(`bx-frame[src="${TILE}"] bx-agent .bxc-earlier`).count() === 1, 'an "earlier entries" row heads the window');
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'agent-long-bottom');
 
@@ -169,8 +170,10 @@ async function agentLong(browser) {
   w = await win();
   const q = await ag((a) => a.fetches);
   log(`agent-long: reload of a ${lastSeq}-event log: tail rendered in ${Date.now() - t1} ms (${w.events} events, ${w.total} blocks loaded; fetches ${JSON.stringify(q)})`);
-  check(q[0] === 'limit=200' && q.filter((x) => !x.startsWith('since=')).length === 1 && !q.includes('since=0') && w.events <= 260 && w.hasOlder,
-    `open reads only the tail page, once (${w.events} of ${lastSeq} events; ${JSON.stringify(q)})`);
+  // (the small first page, and one before it where that is less than two screens: D417)
+  const pagesRead = q.filter((x) => !x.startsWith('since='));
+  check(q[0] === FIRST && pagesRead.length <= 2 && pagesRead.slice(1).every((x) => x.startsWith('before=')) && !q.includes('since=0') && w.events <= 330 && w.hasOlder,
+    `open reads only the tail, a small page first (${w.events} of ${lastSeq} events; ${JSON.stringify(q)})`);
   check(w.rendered <= 150 && w.rendered > 0, `the tail renders a window (${w.rendered} of ${w.total})`);
   check(w.atBottom && w.scrollHeight - w.scrollTop - w.clientHeight < 2, 'the tail lands at the bottom');
 
@@ -183,7 +186,7 @@ async function agentLong(browser) {
   await sleep(300);
   w = await win();
   const hq = await ag((a) => a.fetches);
-  check(hq[0] === 'limit=200' && w.hasOlder && w.rendered <= 150 && w.atBottom, `the history view reads its tail page and renders a window (${w.rendered} of ${w.total}; ${JSON.stringify(hq)})`);
+  check(hq[0] === FIRST && w.hasOlder && w.rendered <= 150 && w.atBottom, `the history view reads its tail page and renders a window (${w.rendered} of ${w.total}; ${JSON.stringify(hq)})`);
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'agent-long-history');
 
   for (const s of await (await A.ctx.request.get(`${URL}/api/xbin/term/sessions?cwd=apps%2Fcrawler`)).json()) {

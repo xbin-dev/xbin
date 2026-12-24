@@ -27,7 +27,7 @@ func TestHoldForJournal(t *testing.T) {
 	j.Close()
 	p := Page{HasOlder: true}
 	for before := uint64(0); p.HasOlder; before = p.NextBefore {
-		p, _ = KeptPage(dir, before, 50)
+		p, _ = KeptPage(dir, PageAsk{Before: before, Limit: 50})
 	}
 	if p.Truncated || len(p.Events) == 0 || p.Events[0].Seq != 1 {
 		t.Fatalf("the kept log of a journal started behind the hold: from %d, truncated %v by %q", firstOf(p), p.Truncated, p.TruncatedBy)

@@ -101,8 +101,9 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 14);
+  assert.equal(KIT, 15);
   assert.match(src('chat/rev.js'), /\n \* {2}14 {2}words, tips and gauges/);
+  assert.match(src('chat/rev.js'), /\n \* {2}15 {2}pictures by reference/);
   assert.match(src('chat/rev.js'), /\n \* {2}13 {2}workflows, forks and sub-agents side by side/);
   assert.match(src('chat/rev.js'), /\n \* {2}11 {2}facts side by side are elements/);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);
@@ -245,6 +246,24 @@ test('ChatWindow: follows the bottom with the last page; grows by a page where t
   await win.latest();
   assert.ok(src.calls.includes('latest') && src.calls.some((c) => Array.isArray(c) && c[0] === 'follow' && c[1] === true));
   assert.deepEqual(win.place(rows(110)), { start: 80, end: 110 });
+});
+
+test('ChatWindow: a page the network lost is asked for again while the reader is there, three times in all', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { win, sw, src } = fakeWindow();
+  let asked = 0, ok = false;
+  src.hasOlder = true;
+  src.loadOlder = async () => { asked++; if (!ok) throw new Error('Failed to fetch'); return true; };
+  sw.above = true;
+  win.place([]); // (a first page that draws nothing: a status alone)
+  const land = async () => { const b = win.busy; t.mock.timers.tick(2000); await b; await new Promise((r) => { setImmediate(r); }); };
+  win.fill();
+  for (let i = 0; i < 6; i++) await land();
+  assert.equal(asked, 3);
+  win.fill(); // the reader scrolls: asked again
+  ok = true;
+  for (let i = 0; i < 3; i++) await land();
+  assert.equal(asked, 4, 'it came: no more');
 });
 
 test('ChatWindow: a long window is trimmed on the far side; load all renders everything; far pages are let go', async () => {

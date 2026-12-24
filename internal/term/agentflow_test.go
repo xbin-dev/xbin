@@ -57,7 +57,7 @@ func TestAgentWorkflowViews(t *testing.T) {
 	m.Kill(id)
 	for op := ""; op != "close:"+id; op = <-r.change {
 	}
-	_, p, err := m.HistoryPage(OwnHistory("carol"), id, 0, 400)
+	_, p, err := m.HistoryPage(OwnHistory("carol"), id, agent.PageAsk{Limit: 400})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -43,6 +43,8 @@
  */
 import { ScrollWindow } from '/vendor/scroll-window.js';
 
+const AGAIN = 1500; // ms until a page that failed to load is asked for again
+
 export class ChatWindow {
   constructor(opts = {}) {
     this.source = opts.source || { version: 0 };
@@ -59,6 +61,7 @@ export class ChatWindow {
     this.onUnload = opts.onUnload || null;
     this.sw = new ScrollWindow({ onScroll: () => this.scrolled(), onResize: () => this.fill(), ...(opts.rows ? { rows: opts.rows } : {}) });
     this.busy = null; // a page load in flight
+    this.lost = 0; // loads that failed, one after the other
     this.blocks = [];
     this.start = 0; // the window [start, end) of blocks, as of the last place()
     this.end = 0;
@@ -176,10 +179,12 @@ export class ChatWindow {
     if (this.onUnload) this.onUnload(this.start - m, this.end + m);
   }
 
-  /** load(fn): one page load at a time; its rows render when it lands. */
+  /** load(fn): one page load at a time; its rows render when it lands. One the network lost is asked for again a moment later, three times in all, while the reader is still there. */
   load(fn) {
     if (this.busy) return;
-    this.busy = Promise.resolve().then(fn).then((changed) => { if (changed) this.changed(); }).catch(() => { }).finally(() => { this.busy = null; });
+    this.busy = Promise.resolve().then(fn).then((changed) => { this.lost = 0; if (changed) this.changed(); }, () => {
+      if (++this.lost < 3) setTimeout(() => this.fill(), AGAIN); else this.lost = 0;
+    }).finally(() => { this.busy = null; });
   }
 
   /** older(): "load earlier" — a page of rows above the window, loaded first if need be. */

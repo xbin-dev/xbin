@@ -10,6 +10,12 @@
  *                      page from the session's kept log is on its way, so
  *                      nothing under it moves when it lands
  *
+ *   readingRows(a)     while nothing of the conversation is here yet, or
+ *                      what is here draws nothing while more lies before it
+ *                      (a page bounded in bytes may hold a status alone):
+ *                      the grey layout of a few lines, once that has taken a
+ *                      moment — never an empty transcript
+ *
  * A page older than the session's ring comes from its kept log on disk
  * (docs/protocol/agents.md §The kept log): scrolling up reaches the first
  * message; the line is only for what is really not there.
@@ -40,8 +46,18 @@ export function topRows(a, from) {
         <button @click=${() => a._older()}>load earlier</button><button @click=${() => a._loadAll()}>load all</button></div>` : nothing}`;
 }
 
+/** readingRows(a): what stands for the conversation until there is a row of it. */
+export function readingRows(a) {
+  const tx = a._tx;
+  if (tx.blocks().length || !(tx.segs.length ? tx.hasOlder : (a.session || a.history) && !a.ended && !a.restarting)) return nothing;
+  return html`<div class="bxc-reading" data-reading aria-busy="true" role="status" aria-label="loading the conversation…">${[62, 88, 74, 30].map((w) => html`<i style=${`width:${w}%`}></i>`)}</div>`;
+}
+
 /** topCss: the loading row — grey bars around its words (no working mark: it is loading, not work). */
 export const topCss = css`
   .bxc-loading-older { align-items: center; }
   .bxc-loading-older i { display: block; flex: 0 1 72px; height: 8px; border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
+  .bxc-reading { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; opacity: 0; animation: bxc-reading-in 1ms linear 250ms forwards; }
+  .bxc-reading i { display: block; height: 10px; border-radius: var(--bx-radius, 2px); background: var(--bx-panel-2, #262730); }
+  @keyframes bxc-reading-in { to { opacity: 1; } }
 `;

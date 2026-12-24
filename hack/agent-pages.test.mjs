@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { Fold } from '../web/agent-fold.js';
-import { Transcript } from '../web/agent-pages.js';
+import { Transcript, pageQuery } from '../web/agent-pages.js';
 
 const strip = (blocks) => JSON.parse(JSON.stringify(blocks, (k, v) => (['v', 'up', '$memo', 'cur'].includes(k) ? undefined : v)));
 
@@ -119,6 +119,18 @@ test('the tail, then older pages: the whole log, same keys; a page dropped comes
   assert.deepEqual(strip(tx.blocks()), strip(whole.blocks));
 });
 
+test('a conversation opens with a small page; the ones before it are bounded in bytes too', async () => {
+  seq = 0;
+  const srv = server(turns(60));
+  const tx = new Transcript(srv.get);
+  await tx.openTail();
+  await tx.loadOlder();
+  assert.deepEqual(srv.calls, ['limit=60&bytes=131072', `before=${600 - 60 + 1}&limit=200&bytes=262144`]);
+  await tx.loadOlder(2000); // "load all": as many as there are
+  assert.match(srv.calls[2], /^before=\d+&limit=2000$/);
+  assert.equal(pageQuery(30), 'limit=30');
+});
+
 test('the live tail detaches far up, counts what is new, and comes back', async () => {
   seq = 0;
   const log = turns(20);
@@ -182,9 +194,12 @@ test('a live tail grown past a few pages splits where the server cuts, without r
   const tail = tx.segs[tx.segs.length - 1];
   assert.ok(tail.events.length > 90);
   const objs = tx.blocks().slice();
+  srv.calls.length = 0;
   assert.ok(await tx.splitTail(30));
   assert.deepEqual(tx.blocks(), objs, 'the same block objects, in order');
-  assert.ok(tx.segs[tx.segs.length - 1].events.length <= 30);
+  assert.deepEqual(srv.calls, [`before=${log[log.length - 30].seq}&limit=1`], 'asked for the smallest page: where it starts is all it wants');
+  const kept = tx.segs[tx.segs.length - 1].events.length;
+  assert.ok(kept >= 30 && kept <= 40, `the live tail keeps about a page (${kept})`);
   // the split-off part unloads and loads back like any page
   assert.ok(tx.keep(tx.blocks().length - 5, 1e9, false));
   while (tx.hasOlder) await tx.loadOlder(30);
