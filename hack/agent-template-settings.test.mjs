@@ -179,10 +179,10 @@ test('every page and field: an icon the set has, a tip of at most two short sent
     assert.ok(ICON_NAMES ? ICON_NAMES.includes(p.icon) : new RegExp(`^  '?${p.icon}'?: `, 'm').test(icons), `${p.id}: icon ${p.icon}`);
     assert.ok((p.native || p.icon) in ICONS, `${p.id}: the app has no icon ${p.native || p.icon}`);
   }
-  const docs = fileURLToPath(new URL('../docs/agent-settings.md', import.meta.url));
-  assert.ok(existsSync(docs));
+  const at = S.docOf('models').split('#')[0], docs = fileURLToPath(new URL('..' + at, import.meta.url)); // the page the tips lead to
+  assert.ok(existsSync(docs), at);
   const heads = [...readFileSync(docs, 'utf8').matchAll(/^#+ (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w\s-]/g, '').trim().replace(/\s/g, '-'));
-  for (const p of S.PAGES) assert.ok(heads.includes(S.docOf(p.id).split('#')[1]), `docs/agent-settings.md has no section ${S.docOf(p.id)}`);
+  for (const p of S.PAGES) assert.ok(heads.includes(S.docOf(p.id).split('#')[1]), `${at} has no section ${S.docOf(p.id)}`);
   for (const f of Object.values(F)) {
     const said = f.tip.split(/[.?!](?:\s|$)/).filter(Boolean);
     assert.ok(f.tip && f.tip.length <= 170 && said.length <= 2, `${f.key}: ${said.length} sentences, ${f.tip.length} characters`);

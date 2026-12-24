@@ -8,6 +8,7 @@
 //
 //   node test/settings-dialog.mjs          (needs playwright + a chromium build)
 //   SHOTS=<dir> node test/settings-dialog.mjs   also screenshots each page, in xbind's own theme
+import { readFileSync } from 'node:fs';
 import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
 import { seed, SETTINGS, realTheme } from './settings-seed.mjs';
 
@@ -115,6 +116,13 @@ await to(page, 'limits');
 ok('a limit shows its default in grey', (await page.$eval('#sf-maxTurnSteps', (i) => `${i.value}|${i.placeholder}`)) === '|96' && (await page.getAttribute('#sf-tokenBudget', 'placeholder')) === 'auto'
   && (await page.getAttribute('#sf-maxWorkflowTokens', 'placeholder')) === '3,000,000');
 ok('summarising a conversation that has rested is off unless set (D317)', (await page.$eval('#sf-idleCompactAfter', (i) => `${i.value}|${i.placeholder}|${i.labels[0].textContent}`)) === '|never|Summarise after it has rested');
+// (a tooltips.js of its own, from before xbind's /vendor/chat/tip.js drew them, puts a tip under any modal dialog)
+if (readFileSync(new URL('../tooltips.js', import.meta.url), 'utf8').includes('/vendor/chat/tip.js')) {
+  await page.hover('[data-key="tokenBudget"] label');
+  await page.waitForFunction(() => { const t = document.getElementById('bx-tip'); return t && !t.hidden; });
+  ok('a label rested on: its tip, over the dialog', await page.$eval('#bx-tip', (t) => t.closest('dialog')?.id === 'setdlg' && t.textContent.includes('60% of the model’s context window')));
+  await page.mouse.move(5, 5);
+} else console.log('note  tips over the dialog not looked at: this tooltips.js is not on /vendor/chat/tip.js');
 await page.fill('#sf-maxDepth', '5');
 ok('nothing is sent while it is typed', (await patches(page)).length === 1);
 await page.keyboard.press('Enter');
