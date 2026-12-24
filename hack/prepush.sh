@@ -77,7 +77,8 @@ cd "$repo" || exit 2
 # kdf_go126 the two packages whose production-KDF test files make test's
 # build tag leaves out — the only files the tag selects
 # (hack/check/cheapkdf_test.go). The plain `go test ./...` on a pinned pair
-# runs as two halves on two pairs (twocore_go1, twocore_go2): each package
+# runs as two halves on two pairs (twocore_go1, twocore_go2), and
+# internal/broker as two more (twocore_broker1, twocore_broker2): each package
 # still on two cores beside at most one other, as `go test -p 2` on two
 # CPUs runs them, but a pair runs ~1.5× slower while the rest of the chip is
 # busy (its power budget), and whole it would set the wall. Named
@@ -100,6 +101,8 @@ integration     | quiet              | need "$XBIN_TEST_ROOTFS/bin/sh" && make i
 harness         | quiet heavy        | hack/ui-harness/run.sh --all                                                                              | every UI pass in Chromium against real instances; the alone phase's budgets
 twocore_go1     | pair beside-quiet  | go test -count=1 $(pkgshare 1 2)                                                                          | races and timing that only show on two cores; every package on the production Argon2 (half of them)
 twocore_go2     | pair beside-quiet  | go test -count=1 $(pkgshare 2 2)                                                                          | the same, the other half
+twocore_broker1 | pair beside-quiet  | testshare 1 2 ./internal/broker                                                                           | the same for internal/broker, by far the longest (half of its tests)
+twocore_broker2 | pair beside-quiet  | testshare 2 2 ./internal/broker                                                                           | the same, the other half
 twocore_tiles   | pair beside-quiet  | TILE_TEST_FLAGS=-count=1 hack/tile-check.sh                                                               | the same for the builtin tiles' and the agent template's backends, one process each
 twocore_agentui | pair beside-quiet  | make agent-ui-check PLAYWRIGHT_DIR="$PLAYWRIGHT_DIR"                                                      | the builtin templates' pages on two cores, as CI's runners have
 twocore_sdk     | pair beside-quiet  | cd sdk && go test ./... -count=1                                                                          | the sdk on two cores
@@ -148,9 +151,19 @@ hostnet() {
 }
 # pkgshare i n: the i-th of n shares of the main module's packages (go list
 # ./...), dealt round-robin in import-path order: n steps of them test every
-# package once (internal/boot and internal/broker, the longest, fall apart).
-pkgshare() { go list ./... | awk -v i="$1" -v n="$2" '(NR - 1) % n == i - 1'; }
-export -f need with_go hostnet pkgshare
+# package once. Without internal/broker, which testshare splits by its tests:
+# whole on two cores it takes nine minutes and more, and go test ends a
+# package at ten.
+pkgshare() { go list ./... | grep -v '/internal/broker$' | awk -v i="$1" -v n="$2" '(NR - 1) % n == i - 1'; }
+# testshare i n pkg: the i-th of n shares of pkg's tests, by name, run.
+testshare() {
+  local all share
+  all=$(go test -list . "$3") || { printf '%s\n' "$all"; return 1; }
+  share=$(awk -v i="$1" -v n="$2" '/^(Test|Example|Fuzz)/ && k++ % n == i - 1 { printf "%s%s", s, $1; s = "|" }' <<<"$all")
+  [ -n "$share" ] || { echo "testshare: no tests in $3"; return 1; }
+  go test -count=1 -run "^($share)\$" "$3"
+}
+export -f need with_go hostnet pkgshare testshare
 
 usage() { awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0"; }
 
