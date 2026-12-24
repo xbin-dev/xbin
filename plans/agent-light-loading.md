@@ -1,6 +1,6 @@
 # Conversations and their pictures on a slow link
 
-> Status: live — being built (2026-12-24), D416–D417, branch `lx/all` (on `ux/all`); nothing released.
+> Status: implemented (2026-12-24), D416–D417. Measured after: §8.
 
 The owner, 2026-12-24: "Agent gallery, agent backlog load - images should load waay downscaled/compressed given they
 initially display super small, only load full images when opening a full image. On mobile loading long tile agent (and
@@ -103,3 +103,19 @@ L1 xbind (§3); L2 the web's chat kit, the Agent tab and Recent media (§4); L3 
 pages (§5); L4 the app: conversations, Recent media, the renderer (§4, §6). At once, each against this contract; L2 and
 L4 merge L1's branch as soon as it stands. Then: one measured run of all three on the slow link, light and dark
 pictures, the full check.
+
+## 8. Measured after
+
+`workday 40`, 1.5 Mbit/s, 120 ms round trip, until the last message can be read:
+
+| | before | after |
+|---|---|---|
+| Agent tab, 390 and 1600 px | 29.2 s, 5.4 MB | 0.3 s, 23 KB |
+| the app, iPhone (simulator) | 29.5 s | 0.6–0.9 s, 18.5 KB |
+| agent template, web (231 messages, 40 pictures) | 1.4 s; all of it 9.4 s, 1.6 MB | 0.5 s; 1 s, 61 KB |
+| agent template, in the app | 1.2 s, 188 KB | 0.3 s, 38 KB |
+| workspace agent, web | 3.8 s | 2.8 s |
+
+Nothing moves when a picture comes, on the web or in the app. Left as it is: the workspace agent's page asks for about a
+hundred modules again (46 KB, 2 s on this link) before its first answer; an iPad's gallery cells need the 512 px copy,
+so forty of them are 1.4 MB; a WebP has no copy; a picture past a session's 64 MiB kept log is only the copy drawn.

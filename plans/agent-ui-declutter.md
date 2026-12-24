@@ -1,6 +1,6 @@
 # The agents' heads, settings and words, and the workspace agent's start
 
-> Status: live — being built (2026-12-24), D412–D415, branch `ux/all` (on `ax/all`); nothing released.
+> Status: implemented (2026-12-24), D412–D415.
 
 The owner, 2026-12-24, of v0.3.106: the workspace agent's head "is really messy, two layers with similar ... menus with
 some duplicate entries"; "'Waiting For You' sounds like the agent is waiting for me, but it's actually approval list";

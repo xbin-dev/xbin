@@ -19,6 +19,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   a picture itself is read only when you open it large, over its copy. On
   1.5 Mbit/s a day's session with screenshots can be read after 0.3 s and 23 KB,
   where it took 29 s and 5.4 MB. Recent media fills its first view by itself.
+  The app does the same (0.6 to 0.9 s on an iPhone, from 29 s), and it receives
+  each agent event once, and no longer other conversations'.
 - session events: `images=ref` on `GET /term/sessions/<id>/events`, `GET
   /agent/history/<id>/events` and `/ws/events` names a picture (type, size,
   `ref`) instead of sending its bytes; `GET /term/sessions/<id>/image` and `GET
