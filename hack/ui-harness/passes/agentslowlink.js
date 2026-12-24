@@ -1,7 +1,7 @@
 // hack/ui-harness/passes/agentslowlink.js — a day's conversation with a
 // coding agent on a phone's link (D416, D417): the scripted agent's
-// `workday 40` (sdk/acp/acptest/workday.go: 40 steps, a screenshot of 1.4 MB
-// every fourth) over 1.5 Mbit/s with a round trip of 120 ms (slowlink.js),
+// `workday 40` (sdk/acp/acptest/workday.go: 40 steps, seven screenshots of
+// 1.4 MB) over 1.5 Mbit/s with a round trip of 120 ms (slowlink.js),
 // the page itself loaded already. By plans/agent-light-loading.md §2, in
 // bytes, requests and pixels; the times are logged beside them and never
 // asserted: a loaded machine makes them longer, nothing else.
@@ -22,7 +22,8 @@ const { slowLink } = require('../slowlink');
 const TILE = 'apps/crawler';
 const API = `${URL}/api/xbin`;
 const enc = encodeURIComponent;
-const STEPS = 40, PHONE_LINK = { kbit: 1500, delay: 60 }, FASTER = { kbit: 20000, delay: 10 };
+const STEPS = 40, PICTURES = 7; // (every fourth step, but each twelfth is a sub-agent's)
+const PHONE_LINK = { kbit: 1500, delay: 60 }, FASTER = { kbit: 20000, delay: 10 };
 const KB = (n) => `${Math.round(n / 1024)} KB`;
 const VIEWS = {
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true },
@@ -61,8 +62,6 @@ const watcher = (want) => {
     const root = tab?.shadowRoot, sc = root?.querySelector('.scroll'), ta = root?.querySelector('bx-chat-composer textarea');
     if (!w.composer && ta && !ta.disabled) w.composer = performance.now() - t0;
     if (!w.words && sc?.textContent.includes(want)) w.words = performance.now() - t0;
-    const foot = root?.querySelector('.foot .status'), said = foot ? `${Math.round(foot.getBoundingClientRect().height)}: ${[...foot.children].map((c) => `${c.localName}.${c.className} ${Math.round(c.getBoundingClientRect().width)}`).join(' | ')}` : '';
-    if (said !== w.said) { w.said = said; (w.foot ||= []).push([Math.round(performance.now() - t0), said]); }
     if (w.watch) {
       w.frames++;
       pops = document.querySelector('[data-bx-media]')?.shadowRoot;
@@ -149,12 +148,102 @@ async function part(browser, name, link, sids, check, dir) {
     const thumb = pic(`bx-frame[src="${TILE}"] bx-agent:visible .bxc-thumb`).last();
     await until(async () => (await thumb.getAttribute('data-state')) === 'ok', 'the last screenshot\'s thumbnail');
     await until(() => !!theirs.length || asked(new RegExp(`/term/sessions/${other}/events`)).length, 'the hidden tab\'s turn');
-    await sleep(1500);
-    await moved('the thumbnails came');
+    await sleep(1000); // (what else opening asked for comes in; nothing of it may move the conversation)
+    await moved('the thumbnail and all that opening asked for came');
     await shoot('thumbs');
-    log(`agent-slow-link ${name}: ${KB(link.down - d0)} once all is quiet, ${Date.now() - t0} ms after the click`);
-    for (const r of reqs.values()) log('   ', String(r.at - t0).padStart(6), String(r.end ? r.end - r.at : '-').padStart(6), String(r.bytes).padStart(8), r.failed || '', r.url.slice(0, 140));
-    log(JSON.stringify(await page.evaluate(() => window.__w.foot), null, 1));
+    log(`agent-slow-link ${name}: ${KB(link.down - d0)} once all is quiet`);
+    check(asked(/\/events\?/).every((r) => /images=ref/.test(r.url)), `${name}: every read of a log asks for pictures by reference`);
+
+    // ---- call: the opened picture's box, before a byte of it and after ----
+    const press = (loc) => (name === 'phone' ? loc.tap() : loc.click());
+    const agent = `bx-frame[src="${TILE}"] bx-agent:visible`, card = page.locator(`${agent} .bxc-tool:has(> summary .bxc-thumb)`).last();
+    await still(false);
+    await press(card.locator('summary'));
+    await card.locator('.bxc-shotb').waitFor();
+    await settle(page);
+    const before = await card.locator('.bxc-shotb').boundingBox(), empty = await card.locator('.bxc-shotb bx-chat-image').getAttribute('data-state');
+    await still(true);
+    await shoot('call-before');
+    await until(async () => (await card.locator('.bxc-shotb bx-chat-image').getAttribute('data-state')) === 'ok', 'the opened call\'s picture');
+    const after = await card.locator('.bxc-shotb').boundingBox();
+    check(empty === null && Math.abs(before.width / before.height - 2880 / 1800) < 0.05 && JSON.stringify(before) === JSON.stringify(after), `${name}: an opened call's box has the picture's shape before a byte of it, and keeps it (${Math.round(before.width)}×${Math.round(before.height)})`);
+    await moved('the opened call\'s picture came');
+    await shoot('call-after');
+
+    // ---- still, scrolled up: older pages land above the row being read ----
+    link.slow(FASTER);
+    const ag = (fn, arg) => fr(page, TILE, (f, t, x) => new Function('g', 'a', `return (${x.src})(g, a)`)(f.agent(), x.arg), { src: fn.toString(), arg: arg ?? null });
+    const older = () => asked(new RegExp(`/${sid}/events\\?before=`)).filter((r) => r.end).length, had = older();
+    let drift = 0, at = null;
+    for (let i = 0; i < 60 && older() < had + 2; i++) {
+      at = await ag((g) => { g.scrollTo(Math.max(0, g.window.scrollTop - g.window.clientHeight)); const k = g.firstVisible(); return { k, top: g.topOf(k), version: g.window.firstKey }; });
+      await sleep(120);
+      const top = await ag((g, k) => g.topOf(k), at.k);
+      if (top !== null) drift = Math.max(drift, Math.abs(top - at.top));
+    }
+    check(older() >= had + 2 && drift <= 1, `${name}: reading upward, ${older() - had} older pages landed and the row being read moved ${drift.toFixed(1)} px`);
+    check(asked(new RegExp(`/${sid}/events\\?before=`)).every((r) => /limit=200&bytes=262144/.test(r.url)), `${name}: older pages are bounded in bytes`);
+    await ag((g) => g.jumpLatest());
+    await until(() => ag((g) => g.window.atBottom), 'back at the end');
+
+    // ---- gallery ----
+    const G = '[data-bx-media] dialog.gallery[open]', B = '[data-bx-media] dialog.large[open]', n0 = images().length;
+    await press(page.locator(`${agent} button[data-media]`));
+    await page.locator(G).waitFor();
+    const cells = page.locator(`${G} .it bx-chat-image`);
+    const n1 = asked(/\/events\?before=/).length;
+    await still(true);
+    await until(async () => (await cells.count()) >= 3, 'pictures read back by themselves'); // (the transcript holds fewer than a view of them)
+    for (const old = page.locator(`${G} [data-older]:not([disabled])`); (await cells.count()) < PICTURES;) { if (await old.count()) await press(old).catch(() => {}); await sleep(50); }
+    const text = asked(/\/events\?before=/).slice(n1);
+    await moved('older pictures were read back into the gallery');
+    log(`agent-slow-link ${name}: ${text.length} pages of the log read for the gallery, ${KB(text.reduce((n, r) => n + r.bytes, 0))}`);
+    link.slow(PHONE_LINK);
+    await still(true);
+    const seen = async () => (await cells.evaluateAll((es) => es.map((e) => ({ y: e.getBoundingClientRect().top, ok: e.dataset.state === 'ok' }))));
+    const h = VIEWS[name].viewport.height;
+    await until(async () => (await seen()).every((c) => c.y > h || c.ok), 'the ones in view drawn');
+    const first = images().slice(n0), far = (await seen()).filter((c) => c.y > h + 200).length;
+    if (far) check((await seen()).some((c) => c.y > h + 200 && !c.ok), `${name}: a picture far below the view is not asked for`);
+    await moved('the gallery\'s pictures came');
+    await shoot('gallery');
+    await still(false);
+    await cells.last().scrollIntoViewIfNeeded();
+    await until(async () => (await cells.last().getAttribute('data-state')) === 'ok', 'the oldest drawn');
+    const spent = images().slice(n0).reduce((n, r) => n + r.bytes, 0), most = Math.max(...copies().map((r) => r.bytes));
+    log(`agent-slow-link ${name}: gallery ${KB(spent)} for ${images().length - n0} copies, ${first.length} of them with its first view`);
+    check(spent <= PICTURES * (15 << 10), `${name}: the gallery's ${PICTURES} pictures cost ${KB(spent)} (600 KB for forty)`);
+    check(most <= 40 << 10, `${name}: no copy costs more than 40 KB (${KB(most)})`);
+    check(!whole().length && !asked(/\/events\?/).some((r) => r.bytes > 400 << 10), `${name}: no whole picture was asked for yet`);
+
+    // ---- large ----
+    await cells.first().scrollIntoViewIfNeeded();
+    await press(page.locator(`${G} .it button.pic`).first());
+    const img = page.locator(`${B} .stage img`);
+    await until(async () => (await img.count()) && (await img.getAttribute('src')).startsWith('data:image/jpeg'), 'the copy, enlarged');
+    const early = { whole: await img.getAttribute('data-whole'), box: await img.boundingBox(), mark: await page.locator(`${B} .bx-working`).count(), asked: whole().filter((r) => !r.end).length + whole().filter((r) => r.end).length };
+    await still(true);
+    await shoot('large-before');
+    check(early.whole === 'false' && early.mark === 1 && Math.abs(early.box.width / early.box.height - 1.6) < 0.02, `${name}: opened large, the copy is there at once, enlarged (${Math.round(early.box.width)}×${Math.round(early.box.height)}), marked while the picture is on its way`);
+    // on to the next before it came: the one left behind is given up
+    if (name === 'phone') {
+      await until(() => whole().length === 1, 'the picture itself asked for');
+      await press(page.locator(`${B} [data-elder]`));
+      await until(() => whole()[0].failed === 'given up', 'the picture left behind given up');
+      check(whole()[0].bytes < 1 << 20, `${name}: gone on to the older one, the picture on its way is given up`);
+      await until(async () => (await img.getAttribute('src')).startsWith('data:image/jpeg'), 'the older one\'s copy');
+      await press(page.locator(`${B} [data-newer]`));
+      await still(true);
+    }
+    link.slow(name === 'phone' ? PHONE_LINK : FASTER);
+    await until(async () => (await img.getAttribute('data-whole')) === 'true', 'the picture itself');
+    const late = { box: await img.boundingBox(), size: await img.evaluate((i) => [i.naturalWidth, i.naturalHeight].join('×')), mark: await page.locator(`${B} .bx-working`).count() };
+    check(late.size === '2880×1800' && late.mark === 0 && JSON.stringify(late.box) === JSON.stringify(early.box), `${name}: the picture itself takes its place, in the same box (${late.size})`);
+    await moved('the picture itself came');
+    await shoot('large-after');
+    const got = whole().filter((r) => !r.failed);
+    check(got.length === 1 && got[0].bytes > 1 << 20, `${name}: one whole picture was read, the one opened (${got.map((r) => KB(r.bytes))})`);
+    log(`agent-slow-link ${name}: the picture itself in ${got[0].end - got[0].at} ms`);
     check(!errs.length, `${name}: no page error (${errs.join(' ; ')})`);
   } finally {
     link.slow({});

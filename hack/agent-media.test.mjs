@@ -72,7 +72,8 @@ test('what a refusal means for the picture\'s box', async () => {
   const W = { gone: 'The picture is no longer kept', bad: 'This image could not be drawn' };
   assert.deepEqual(await said(422, { w: 256 }), { word: undefined, plate: true, again: undefined }, 'no copy that small: the box alone');
   assert.equal((await said(422, {})).word, W.bad, '…but not of the picture itself');
-  for (const c of [404, 410]) assert.equal((await said(c, { w: 256 })).word, W.gone);
+  assert.deepEqual(await said(410, { w: 256 }), { word: W.gone, plate: undefined, again: undefined });
+  assert.deepEqual(await said(404, { w: 256 }), { word: W.gone, plate: undefined, again: true }, 'neither the session nor its entry: it may be ending just now, so once more before that is said');
   assert.equal((await said(403, {})).word, 'You may not open this file');
   for (const c of [429, 502, new TypeError('Failed to fetch')]) assert.equal((await said(c, { w: 64 })).again, true);
 });
@@ -88,8 +89,9 @@ test('the gallery opens with a view of pictures, read back page by page; Load ol
   await m._fill();
   assert.equal(m.shelf.items().length, 13, 'twelve or more, and no page past that');
   assert.deepEqual(calls.slice(1).map((q) => q.replace(/^before=\d+&/, '')), Array(4).fill('limit=200&bytes=262144'));
-  await m.older();
+  await m._fill(14); // Load older
   assert.equal(m.shelf.items().length, 15);
+  assert.equal(calls.length, 6);
   assert.equal(a._tx.blocks().length, 10, 'the transcript stays where it is');
   assert.ok(m.shelf.items().every((x) => !x.img.data && x.img.from === 's1'), 'references, not megabytes');
   m.view = null;

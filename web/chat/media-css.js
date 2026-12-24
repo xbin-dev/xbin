@@ -72,7 +72,8 @@ ${factsCssText.trim()}
 .facts { font: ${meta}; letter-spacing: var(--bx-tracking-meta, 0.03em); color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; }
 .facts bx-icon { margin-right: 4px; vertical-align: -3px; }
 .bxc-seen { color: var(--bx-ok, #A3CF5E); }
-/* the gallery */
+/* the gallery: it hangs from the top, so what is read back while it is up makes it longer and moves nothing in it */
+dialog.gallery { margin-top: 16px; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px 12px; padding: 12px; }
 .it { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .pic { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; padding: 0; cursor: zoom-in; background: var(--bx-code-bg, #16171D); border: 1px solid var(--bx-border, #33353F); border-radius: 0; }
@@ -98,6 +99,7 @@ ${factsCssText.trim()}
 ${liveCssText.trim()}
 @media (max-width: 600px) {
   dialog, dialog.large { width: calc(100vw - 16px); height: calc(100vh - 16px); height: calc(100dvh - 16px); max-height: none; }
+  dialog.gallery { margin-top: 8px; }
   .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 8px; padding: 8px; }
 }
 ${image.trim()}

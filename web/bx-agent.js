@@ -73,7 +73,7 @@ import { jobOther } from '/vendor/agent-job-card.js'; // a proposed scheduled jo
 import { draftKey, loadDraft, saveDraft } from '/vendor/agent-draft.js'; // the unsent words, kept per session in this browser
 import { agentNotices } from '/vendor/agent-notices.js'; // "Don't show this again" on xbin's informational lines
 import { agentDiagnose, agentKey, diagnoseButton } from '/vendor/agent-trace.js'; // the context debugger (D355): the status row's Diagnose, the kit's Diagnose, Inspect request, Why?; Ctrl/⌘+Shift+D
-import { topRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
+import { topRows, readingRows, topCss } from '/vendor/agent-top.js'; // the transcript's top: the kept log's line, the earlier entries, loading
 import { AgentMedia } from '/vendor/agent-media.js'; // the images it read (D398): Recent media, a picture large, the file as it is now
 import { guardCtx } from '/vendor/agent-armed.js'; // the misclick guard of what allows (several requests as one approval)
 
@@ -389,7 +389,10 @@ export class BxAgent extends LitElement {
       this.requestUpdate();
       this._maybePoll();
       this._refetch();
-    } catch (e) { if (e.status === 404) this._gone(); /* else transient: the live stream or the next poll recovers */ }
+    } catch (e) {
+      if (e.status === 404) this._gone(); // else transient: the live stream or the next poll recovers — but a first page has neither yet
+      else if (!this._tx.segs.length) setTimeout(() => { if (this.isConnected && !this._tx.segs.length) this._open(); }, 2000);
+    }
   }
 
   async _refetch() {
@@ -869,7 +872,7 @@ export class BxAgent extends LitElement {
         ${this.restarting ? html`<div class="hint">Restarting in a new sandbox…</div>` : nothing}
         ${!this.session && !this.provider && !this.history && !this.restarting && !blocks.length ? html`<div class="hint">Pick a coding agent, then send a message</div>` : nothing}
         ${!this.session && this.provider && !this.history && !lg ? html`<div class="hint">Starting ${this._provName()}…</div>` : nothing}
-        ${rowsView(rows, this._ctx)}
+        ${readingRows(this)}${rowsView(rows, this._ctx)}
         ${end >= blocks.length && !tx.hasNewer ? activityView(rows, this._ctx) : nothing}
       </div>
       <div class="foot">

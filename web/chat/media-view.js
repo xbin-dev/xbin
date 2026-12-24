@@ -144,10 +144,18 @@ export function openMediaView(src, o = {}) {
     } catch { /* no copy of it: the picture itself says why, if it can't be had either */ }
     if (!on()) return;
     try {
-      const whole = await readImage(img, load, { signal: off.signal });
+      const whole = await patient(() => readImage(img, load, { signal: off.signal }), on);
       await show(dataURL(whole), { img: whole, whole: true });
     } catch (e) { if (on()) { mine.bad = (e && e.word) || W.bad; drawLarge(); } }
     if (on()) beside();
+  }
+  // asked twice more where the host says that is worth it
+  async function patient(ask, on) {
+    for (let n = 1; ; n++) {
+      try { return await ask(); } catch (e) { if (!e?.again || n === 3 || !on()) throw e; }
+      await new Promise((r) => { setTimeout(r, 1500); });
+      if (!on()) throw new Error('left');
+    }
   }
   // decoded before it takes the other's place: nothing blinks
   const decoded = async (url) => { const i = new Image(); i.src = url; try { await i.decode(); } catch { /* said by the element that draws it */ } };

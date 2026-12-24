@@ -94,13 +94,13 @@ export const copies = new Copies();
 export const heldCopy = (img) => copies.at(img, [...STEPS].reverse());
 
 const flying = new Map(); // 'name|step' → the copy on its way
-/** copyOf(img, load, step): a copy at least that wide, held or asked for. */
+/** copyOf(img, load, step): a copy at least that wide, held or asked for; of a picture that can't be had any more, a narrower one held. */
 export function copyOf(img, load, step) {
   const held = copies.at(img, STEPS.filter((s) => s >= step));
   if (held) return Promise.resolve(held);
   const k = `${nameOfPicture(img)}|${step}`;
   let p = flying.get(k);
-  if (!p) flying.set(k, (p = fetched(img, load, { w: step }).then((c) => { copies.put(img, step, c); return { ...c, step }; }).finally(() => flying.delete(k))));
+  if (!p) flying.set(k, (p = fetched(img, load, { w: step }).then((c) => { copies.put(img, step, c); return { ...c, step }; }, (e) => { const less = heldCopy(img); if (less && !e?.again) return less; throw e; }).finally(() => flying.delete(k))));
   return p;
 }
 

@@ -34,7 +34,7 @@ import { openMedia, imageFrom } from '/vendor/chat/media.js';
 
 const enc = encodeURIComponent;
 const pics = (b) => b.kind === 'tool' || b.kind === 'sub'; // the fold's blocks a picture can be in
-const VIEW = 12, TURNS = 4; // the pictures a gallery opens with where there are as many; pages read for them at most
+const VIEW = 12, MORE = 4, TURNS = 4; // the pictures a gallery opens with where there are as many, and Load older brings; pages read for them at most
 
 export class AgentMedia {
   constructor(a) {
@@ -79,22 +79,25 @@ export class AgentMedia {
 
   /**
    * loadImage(img, want): the bytes of a picture the log has by reference —
-   * with want.w a copy about that wide. An Error says what the box shows:
-   * `plate` (no copy that small can be had: the box alone), `word`, or
-   * `again` (the network, a busy xbind: worth asking once more).
+   * with want.w a copy about that wide. A session that ended has its under
+   * the same refs in its history. An Error says what the box shows: `plate`
+   * (no copy that small can be had: the box alone), `word`, and `again` where
+   * it is worth asking once more first (the network, a busy xbind, a session
+   * that ended a moment ago and whose entry isn't written yet).
    */
   async loadImage(img, want = {}) {
     const id = img.from || this._own(), q = `${enc(id)}/image?ref=${enc(img.ref)}${want.w ? `&w=${want.w}` : ''}`;
     const ask = (past) => fetch(`/api/xbin/${past ? 'agent/history' : 'term/sessions'}/${q}`, want.signal ? { signal: want.signal } : {});
-    let r;
+    let r, ending = false;
     try {
       const past = this.past.has(id) || id === this.a.history;
       r = await ask(past);
-      if (r.status === 404 && !past) { const p = await ask(true); if (p.status !== 404) { this.past.add(id); r = p; } } // (ended since)
+      if (r.status === 404 && !past) { const p = await ask(true); if (p.status === 404) ending = true; else { this.past.add(id); r = p; } }
       if (r.ok) return await r.blob();
     } catch (e) { throw Object.assign(new Error(String(e)), { again: true }); }
     if (r.status === 422 && want.w) throw Object.assign(new Error('no copy'), { plate: true });
-    throw Object.assign(new Error(String(r.status)), r.status >= 500 || r.status === 429 ? { again: true } : { word: r.status === 403 ? W.refused : r.status === 404 || r.status === 410 ? W.goneImage : W.bad });
+    throw Object.assign(new Error(String(r.status)), r.status >= 500 || r.status === 429 ? { again: true }
+      : { word: r.status === 403 ? W.refused : r.status === 404 || r.status === 410 ? W.goneImage : W.bad, ...(ending ? { again: true } : {}) });
   }
 
   /** sync(): the images of what the transcript holds now (before every render; nothing when it did not move). */
@@ -120,7 +123,7 @@ export class AgentMedia {
       loadImage: (img, want) => this.loadImage(img, want),
       now: (it) => this.now(it.path),
       goTo: (it) => this.goTo(it),
-      older: () => ({ can: this.canOlder(), busy: this.busy, load: () => this.older() }),
+      older: () => ({ can: this.canOlder(), busy: this.busy, load: () => this._fill(this.shelf.items().length + MORE) }),
       note: () => ([...this.kids.values()].includes('failed') ? W.partial : ''),
     }, { from, large: !!key, key, onClose: () => { this.view = null; } });
     if (key) return;
@@ -128,9 +131,10 @@ export class AgentMedia {
     this._fill();
   }
 
-  // a gallery that opens nearly empty while the log goes on reads it back: the transcript's first page is small
-  async _fill() {
-    for (let i = 0; i < TURNS && this.view && this.shelf.items().length < VIEW && this.canOlder(); i++) await this.older();
+  // older pages until the gallery has n pictures: as it opens (the transcript's first page is small), and at a press of
+  // Load older, which a page without a picture must not leave unanswered
+  async _fill(n = VIEW) {
+    for (let i = 0; i < TURNS && this.view && this.shelf.items().length < n && this.canOlder(); i++) await this.older();
   }
 
   /** openImage(b, img): a card's picture, large, the others beside it. */

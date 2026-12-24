@@ -64,6 +64,15 @@ test('a copy that failed is not kept: asked for again', async () => {
   await assert.rejects(P.copyOf(shot('9.0'), async () => new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"/>'), 64), /could not be drawn/, 'what is no picture by its bytes');
 });
 
+test('a picture that is gone keeps the copy there is', async () => {
+  P.copies.clear();
+  await P.copyOf(shot('8.1'), async () => png(), 64);
+  const gone = async () => { throw Object.assign(new Error('410'), { word: 'The picture is no longer kept' }); };
+  assert.equal((await P.copyOf(shot('8.1'), gone, 512)).step, 64);
+  await assert.rejects(P.copyOf(shot('8.2'), gone, 512), (e) => e.word === 'The picture is no longer kept');
+  await assert.rejects(P.copyOf(shot('8.1'), async () => { throw Object.assign(new Error('x'), { again: true }); }, 512), (e) => e.again, 'worth asking once more: not settled for');
+});
+
 test('copies are kept up to so many bytes, the ones looked at last', () => {
   const c = new P.Copies(300), copy = () => ({ blob: new Blob([png(100)]), facts: {} });
   for (const r of ['1.0', '2.0', '3.0']) c.put(shot(r), 64, copy());
