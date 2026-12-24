@@ -22,13 +22,13 @@ import { WORDS, LOADING, statusOf } from '../ws/loading-words.js';
 const has = (name, rev = 1) => { try { return !!native.supports?.(name, rev); } catch { return false; } };
 
 /**
- * shell(parts): the main screen — the screen and its slots, in order:
+ * shell(parts): the main screen — the screen (titleTap: its title is a control) and its slots, in order:
  * toolbar, connection, top (banners), err, note, body (the transcript),
  * after (the send error), composer (a template whose second root is the
  * composer). The view and the starting screen draw through it, so their
  * nodes share keys.
  */
-export const shell = (p) => html`<screen title=${p.title} style="scroll" @appear=${p.appear || nothing}>${p.toolbar ?? nothing}${p.connection ?? nothing}${p.top ?? nothing}${p.err ?? nothing}${p.note ?? nothing}${p.body ?? nothing}${p.after ?? nothing}${p.composer ?? nothing}</screen>`;
+export const shell = (p) => html`<screen title=${p.title} style="scroll" @appear=${p.appear || nothing} @title=${p.titleTap || nothing}>${p.toolbar ?? nothing}${p.connection ?? nothing}${p.top ?? nothing}${p.err ?? nothing}${p.note ?? nothing}${p.body ?? nothing}${p.after ?? nothing}${p.composer ?? nothing}</screen>`;
 
 /** frame(screens, pop, sheets): the view's tree — its nav of screens ({key, tpl}), the sheets over it. */
 export const frame = (screens, pop, sheets = nothing) => html`<nav @pop=${pop || nothing}>${repeat(screens, (s) => s.key, (s) => s.tpl())}</nav>${sheets}`;
@@ -49,7 +49,7 @@ function draw() {
   const status = s.tone
     ? html`<notice tone=${s.tone === 'bad' ? 'danger' : 'warn'} text=${s.text}/>${s.action ? html`<button role="primary" @tap=${retry}>${s.action === 'reload' ? WORDS.reload : WORDS.tryAgain}</button>` : nothing}`
     : has('card', 2) ? html`<card live="work"><text>${s.text}</text></card>` : html`<notice tone="info" text=${s.text}/>`;
-  const box = html`${nothing}<composer value=${st.draft} placeholder=${WORDS.placeholder} hint=${has('composer', 2) ? (st.sent ? WORDS.sendTitle : WORDS.hint) : nothing}
+  const box = html`${nothing}<composer value=${st.draft} placeholder=${WORDS.placeholder} hint=${has('composer', 2) && st.sent ? WORDS.sendTitle : nothing}
     @input=${(e) => { st.draft = String(e.value ?? ''); }} @send=${(e) => { st.draft = String(e.value ?? ''); st.sent = true; draw(); }}/>`;
   render(frame([{ key: 'main', tpl: () => shell({ title: WORDS.title, top: status, composer: box }) }]));
   st.painted = true;

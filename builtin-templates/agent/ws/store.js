@@ -351,12 +351,8 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     return a.ids.filter((id) => now.has(id));
   }
 
-  /** hint(): the standing line under the composer — a state's note, else the nudge until the first message ('' after). */
-  function hint() {
-    const cs = composerNow();
-    if (cs.note) return cs.note;
-    return !hasUserMessage() && !cs.disabled ? (S.empty && S.empty.hint) || W.hint : '';
-  }
+  /** canSummarise(): there is something of the person's to summarise, and the agent may act. */
+  const canSummarise = () => hasUserMessage() && !composerNow().disabled;
 
   /** stop(): end the turn; takeBack(id): a queued message comes back into the composer. */
   const stop = () => ws.stop(S.sel);
@@ -723,7 +719,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
   return {
     S, session, bag, soon, get layout() { return layout; }, place,
     loadState, loadSessions, loadCards, loadConnection, loadEmpty, current, select, boot, opened, announce, showConversation,
-    offline, paused, delegation, fill, send, stop, takeBack, composerNow, hint, hasUserMessage, replies, reply, waits, dockWaits, onDocked, onInstead, insteadIds,
+    offline, paused, delegation, fill, send, stop, takeBack, composerNow, canSummarise, hasUserMessage, replies, reply, waits, dockWaits, onDocked, onInstead, insteadIds,
     tileName, onContext, dropContext, contextNow, review, dismiss, openNeeds, chrome: (msg) => post(msg), startDefaults, signIn, signinsChanged, briefSave, briefStart,
     openScope, models, scope, counts, openContext, summarise, isPrivate, budget, sessions, openNotebook, notebook, showWhatCan,
     banners, needs, working, activeAgents, wire, busy: () => { const v = session.current(); return !!(v && busy(v.run.status)); },

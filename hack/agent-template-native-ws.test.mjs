@@ -11,55 +11,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { fullCaps } from '../web/xb/vocab.js';
 import { SESSIONS, FULL, EMPTY, CONVERSATION, CARDS, msg, call, fresh, now as NOW } from '../builtin-templates/agent/test/ws-stub.mjs';
-import { W, refusalCard, summarisedLine, compactedFrom } from '../builtin-templates/agent/ws/words.js';
+import { TPL, app, PHONE, PAD, BEFORE, seedOf, talking, run, all, find, json, sent, labels } from './agent-template-ws-run.mjs';
+import { W, refusalCard, compactedFrom } from '../builtin-templates/agent/ws/words.js';
 import { VIEWS, openView } from '../builtin-templates/agent/ws/dock.js';
 import { PAGE_VIEWS } from '../web/agent-chrome-words.js';
+import { installHooks } from './xbn/hooks.mjs';
 
-const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
-
-// The apps played: one that shows the tile as the person's agent (the wire
-// feature `agent`) on a phone or an iPad; one without the feature; and one
-// from before vocabulary D233 (no card, connection, request or session, the
-// chat family at its old revisions).
-const app = (width = 'compact', agent = true) => { const c = fullCaps(); if (agent) c.features.push('agent'); c.width = width; return c; };
-const PHONE = app();
-const PAD = app('regular');
-const BEFORE = (() => {
-  const c = app('compact', false);
-  for (const p of ['card', 'connection', 'request', 'session']) delete c.prims[p];
-  Object.assign(c.prims, { transcript: 2, question: 1, plan: 1, composer: 1 });
-  return c;
-})();
-
-const seedOf = (over = {}) => ({ sessions: fresh(SESSIONS), full: fresh(FULL), empty: fresh(EMPTY), ...over });
-const talking = (over = {}) => seedOf({ cards: { 1: fresh(CARDS) }, views: { 1: fresh(CONVERSATION) }, ...over });
-
-async function run(seed, steps = [], { caps = PHONE, data = {}, calls } = {}) {
-  const r = await runNative({ caps, entry: TPL + 'native.js', steps: [{ wait: 300 }, ...steps],
-    data: { now: NOW, self: 'xbin/wsagent', setup: TPL + 'test/ws-native-stub.mjs', seed, ...(calls !== undefined ? { calls } : {}), ...data } });
-  assert.equal(r.fatal, null);
-  assert.deepEqual(r.errors, [], 'no runtime errors');
-  assert.deepEqual(r.diagnostics.filter((d) => d.level !== 'info'), [], 'no diagnostics');
-  r.calls = (r.extra && r.extra.calls) || [];
-  r.asked = r.messages.filter((m) => m.op === 'call' && m.what === 'agent').map((m) => m.args.msg);
-  return r;
-}
-
-function all(root, m, out = [], inside = !m.in) {
-  if (!root) return out;
-  const hit = (n, q) => (!q.t || n.t === q.t) && Object.entries(q.p || {}).every(([k, v]) => JSON.stringify((n.p || {})[k]) === JSON.stringify(v))
-    && (q.has == null || JSON.stringify(n.p || {}).includes(q.has));
-  if (inside && hit(root, m)) out.push(root);
-  const deeper = inside || hit(root, m.in);
-  for (const c of root.c || []) all(c, m, out, deeper);
-  return out;
-}
-const find = (tree, m) => all(tree.root || tree, m)[0] || null;
-const json = (tree) => JSON.stringify(tree);
-const sent = (r, method, re) => r.calls.filter((c) => c.method === method && re.test(c.url));
-const labels = (tree, q) => all(tree.root, q).map((n) => n.p.label);
+installHooks(); // /vendor/<name> as xbind serves it
+const { TIPS } = await import('../builtin-templates/agent/ws/head-words.js');
 
 test('the conversation: the agent\'s cards where it made them, a request and a tile agent as the app\'s own nodes', async () => {
   const r = await run(talking());
@@ -128,24 +88,22 @@ test('a quick reply is the agent\'s suggestion: a tap fills the composer, and on
   assert.equal(JSON.parse(sent(r3, 'POST', /\/message$/)[0].body).text, W.skipSent, 'a skip says it is a skip, never a choice');
 });
 
-test('the empty state: what it can and can\'t do in three lines, starters that fill the composer', async () => {
+test('the empty state: a heading and starters that fill the composer', async () => {
   const r = await run(seedOf(), [{ snapshot: 'empty' }, { event: { k: { t: 'transcript' }, type: 'suggestion', payload: { id: '2' } } }]);
   const e = find(r.snapshots.empty, { t: 'transcript' }).p.empty;
   assert.equal(e.title, 'Ask for an outcome');
-  assert.deepEqual(e.lists.map((l) => [l.title, l.items.length]), [['It can', 3], ['It can’t', 3]], 'three lines each on a phone');
+  assert.deepEqual([e.lists, e.text], [undefined, undefined], 'what it can and can\'t do is asked for (the menu)');
   assert.deepEqual(e.suggestions.map((s) => s.kind), ['Fix', 'Ask', 'Change'], 'three starters on a phone');
   assert.equal((find(r.snapshots.empty, { t: 'transcript' }).c || []).length, 0, 'the slot shows only in a transcript with no rows');
   const c0 = find(r.snapshots.empty, { t: 'composer' });
   assert.equal(c0.p.placeholder, W.placeholder);
-  assert.equal(c0.p.hint, EMPTY.hint, 'the standing hint, until the first message');
+  assert.equal(c0.p.hint, undefined, 'nothing explains the box');
   // a starter fills; nothing is sent
   assert.equal(find(r.tree, { t: 'composer' }).p.value, 'Add ___ to Invoices');
   assert.equal(sent(r, 'POST', /\/message$/).length, 0);
   const pad = await run(seedOf(), [], { caps: PAD });
   const e2 = find(pad.tree, { t: 'transcript' }).p.empty;
   assert.equal(e2.suggestions.length, 4, 'four beside the work');
-  assert.equal(e2.lists[0].items.length, 5, 'its four, and the web its person approves page by page (D239)');
-  assert.equal(find(pad.tree, { t: 'connection' }).p.connected, '3 tiles in 2 orgs, web', 'the whole line where there is room, the web on it (D239)');
 });
 
 test('paused: no banner of its own (the app\'s bar says it, with Resume), the draft kept in a read-only composer', async () => {
@@ -185,59 +143,6 @@ test('no connection: the banner after a while, the draft kept and not sent', asy
   assert.equal(c.p.disabled, false, 'the draft can still be written');
   assert.equal(sent(r, 'POST', /\/message$/).length, 0, 'nothing is queued behind the person\'s back');
   assert.ok(labels(r.tree, { t: 'button' }).includes('Try now'));
-});
-
-test('the scope panel: totals, orgs unfolding to tiles in their four states, ticks staged until Apply', async () => {
-  const r = await run(talking(), [{ event: { k: { t: 'connection' }, type: 'tap' } }, { snapshot: 'open' },
-    { tap: { t: 'row', p: { title: 'Price list' } } }, { snapshot: 'staged' }, { tap: { t: 'button', p: { label: 'Apply' } } }, { wait: 200 }]);
-  const sheet = find(r.snapshots.open, { t: 'sheet' });
-  assert.equal(sheet.p.open, true);
-  const rows = (title) => find(sheet, { t: 'row', p: { title } });
-  assert.deepEqual(['Connected', 'Hidden by you', 'Blocked', 'No access'].map((x) => rows(x).p.detail), ['3', '1', '2', '0']);
-  assert.equal(rows('big').p.detail, 'Change…');
-  const sales = find(sheet, { t: 'section', p: { title: 'Sales' } });
-  assert.equal(sales.p.badge, '2 of 3');
-  assert.equal(find(sales, { t: 'row', p: { title: 'All of Sales' } }).p.icon, 'minus-square', 'a mixed box: some of its tiles');
-  assert.equal(rows('Orders').p.icon, 'check-square');
-  assert.deepEqual([rows('Price list').p.icon, rows('Price list').p.detail], ['square', 'hidden by you']);
-  // blocked stays blocked whatever is ticked: its row is disabled, the org's sentence is said once
-  assert.deepEqual([rows('Ledger').p.detail, rows('Ledger').p.disabled, rows('Ledger').p.icon], ['blocked', true, 'lock']);
-  const finance = find(sheet, { t: 'section', p: { title: 'Finance' } });
-  assert.equal(all(finance, { t: 'notice' }).length, 1);
-  assert.match(find(finance, { t: 'notice' }).p.text, /^Finance allows private models only \(pinned by a workspace admin\)\.$/);
-  assert.match(rows('Supplier portal').p.subtitle, /by its share apps\/\*/);
-  assert.equal(find(sheet, { t: 'text', has: 'not a permission' }).p.text, W.scopeFoot);
-  assert.equal(find(sheet, { t: 'button', p: { label: 'Apply' } }).p.disabled, true, 'nothing staged yet');
-  assert.equal(find(sheet, { t: 'toolbar' }).p.place, 'bottom', 'Apply and Cancel where the thumb is');
-  // a tick is staged…
-  const st = find(r.snapshots.staged, { t: 'sheet' });
-  assert.equal(find(st, { t: 'row', p: { title: 'Price list' } }).p.icon, 'check-square');
-  assert.equal(find(st, { t: 'button', p: { label: 'Apply' } }).p.disabled, false);
-  assert.equal(sent(r, 'PATCH', /\/ws\/sessions\/1$/).length, 1, '…and sent only by Apply');
-  // every allowed tile ticked is "everything the rules allow": null
-  assert.deepEqual(JSON.parse(sent(r, 'PATCH', /\/ws\/sessions\/1$/)[0].body), { scope: null });
-  assert.equal(find(r.tree, { t: 'sheet' }), null, 'applied: the panel closes');
-});
-
-test('a model change: the what-if first, then the switch; one the conversation\'s data refuses offers a new session', async () => {
-  const state = { user: 'ana', mode: 'workspace', delegation: { workspace: true, paused: false }, models: { default: 'hosted/big',
-    models: [{ id: 'hosted/big', name: 'big', where: 'hosted' }, { id: 'local/llama', name: 'local-llama', private: true, where: 'your organisation’s own server' }] } };
-  const whatIf = { 'local/llama': { backend: { model: 'local/llama', connects: 2, disconnects: 0, allowed: true, counts: { summary: '5 tiles in 3 orgs connected, 1 not connected' } },
-    full: { model: { upstream: 'local', model: 'llama', private: true }, connect: [{ tile: 'finance/ledger', name: 'Ledger' }, { tile: 'apps/supplier', name: 'Supplier portal' }], disconnect: [] } } };
-  const steps = [{ event: { k: { t: 'connection' }, type: 'model' } }, { tap: { t: 'row', p: { title: 'local-llama' } } }, { wait: 100 }, { snapshot: 'whatif' },
-    { tap: { t: 'button', p: { label: 'Switch model' } } }, { wait: 200 }];
-  const r = await run(talking({ state, whatIf }), steps);
-  const w = find(r.snapshots.whatif, { t: 'sheet' });
-  assert.ok(find(w, { t: 'section', p: { title: 'If you switch to llama (private)' } }));
-  assert.deepEqual([find(w, { t: 'row', p: { title: 'Connects 2 tiles' } }).p.subtitle, !!find(w, { t: 'row', p: { title: 'Disconnects none' } })], ['Ledger, Supplier portal', true]);
-  assert.ok(find(w, { t: 'text', p: { text: '5 tiles in 3 orgs connected, 1 not connected' } }));
-  assert.equal(sent(r, 'PATCH', /\/ws\/sessions\/1$/).filter((c) => JSON.parse(c.body).model === 'local/llama').length, 1);
-  // refused: the conversation holds data the model may not see
-  const no = await run(talking({ state, whatIf, taint: ['local/llama'] }), [...steps, { snapshot: 'refused' }, { tap: { t: 'button', p: { label: 'Start a new session on llama' } } }, { wait: 200 }]);
-  const x = find(no.snapshots.refused, { t: 'sheet' });
-  assert.equal(find(x, { t: 'screen' }).p.title, 'This session can’t move to llama');
-  assert.deepEqual(all(x, { t: 'button' }).map((b) => [b.p.label, b.p.role]), [['Start a new session on llama', 'primary'], ['Stay on big', undefined]]);
-  assert.deepEqual(JSON.parse(sent(no, 'POST', /\/ws\/sessions$/).pop().body), { from: 1, model: 'local/llama' });
 });
 
 test('the context chip: what the app says the view was opened about, sent with the next message only', async () => {
@@ -297,7 +202,8 @@ test('the brief: editable, and its one button files the start and asks the app t
     { tap: { t: 'button', p: { label: 'Review and start…' } } }, { wait: 100 }]);
   const card = find(r.snapshots.brief, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
   assert.deepEqual(all(card, { t: 'button' }).map((b) => [b.p.label, b.p.role]), [['Review and start…', 'primary'], ['Edit', 'plain']]);
-  assert.match(card.p.note, /It asks you before it acts, so what your agent sends it later goes straight to it/);
+  assert.equal(card.p.note, undefined);
+  assert.equal(all(card, { t: 'text' })[0].p.text, 'Written by your agent', 'who wrote it leads');
   // what it will run on, from xbind: each fact its own element (D250), never one line joined with "·"
   assert.ok(find(card, { t: 'text', p: { text: 'Claude Code' } }) && find(card, { t: 'text', p: { text: 'asks before acting' } }), 'what it will run on, from xbind');
   assert.ok(!JSON.stringify(card).includes('·'), 'no "·" on the brief');
@@ -305,47 +211,42 @@ test('the brief: editable, and its one button files the start and asks the app t
   assert.equal(JSON.parse(sent(r, 'PUT', /\/briefs\/4$/)[0].body).goal, 'Export as CSV and XLSX');
   assert.equal(sent(r, 'POST', /\/briefs\/4\/start$/).length, 1);
   assert.deepEqual(r.asked.filter(notWaits), [{ type: 'xbin:agent-open-request', id: 'rq-brief-4' }], 'the app opens xbind\'s request by its id');
-  // the conversation on screen, told once (D355: the shield's Diagnose context opens on it) — nothing else of the view
+  // the conversation on screen, told once (D355: the menu's Diagnose context opens on it) — nothing else of the view
   assert.deepEqual(r.asked.filter((m) => !notWaits(m)), [{ type: 'xbin:agent-waits', ids: [], busy: false, draft: false, turn: [], run: 1 }]);
   assert.equal(find(r.snapshots.brief, { t: 'composer' }).p.placeholder, W.placeholderBrief);
 });
 
-test('what the view asks of the app\'s chrome: its panels, a redirect\'s hand-off — and says so where the app has none', async () => {
+test('what the view asks of the app\'s chrome: a redirect\'s hand-off — and says so where the app has none', async () => {
   const cards = { requests: [], agents: [], briefs: [], plan: [], refusals: [], ask: { callId: 'a1', kind: 'redirect', question: 'That is a change to code.', tile: 'sales/orders' } };
   const view = { messages: [msg(1, 'user', 'change line 40 in export.go'), msg(2, 'assistant', '', { toolCalls: [call('a1', 'ask_user', { question: 'That is a change to code.', kind: 'redirect', tile: 'sales/orders' })] }),
     msg(3, 'tool', '(asked the user; awaiting their reply)', { toolCallId: 'a1', name: 'ask_user' })] };
   const seed = () => seedOf({ cards: { 1: fresh(cards) }, views: { 1: fresh(view) } });
-  const steps = [{ tap: { t: 'button', p: { label: 'Approvals' } } }, { tap: { t: 'button', p: { label: 'What my agent did' } } }, { tap: { t: 'button', p: { label: W.needsYou } } },
-    { tap: { t: 'button', p: { label: 'Hand this to Orders’ own agent' } } }];
+  const steps = [{ tap: { t: 'button', p: { label: 'Hand this to Orders’ own agent' } } }];
   const r = await run(seed(), steps);
-  assert.deepEqual(r.asked.filter(notWaits), [{ type: 'xbin:agent-open', view: 'approvals' }, { type: 'xbin:agent-open', view: 'activity' }, { type: 'xbin:agent-open', view: 'needs' },
-    { type: 'xbin:open-session', session: 'new', tile: 'sales/orders', draft: 'change line 40 in export.go' }]);
+  assert.deepEqual(r.asked.filter(notWaits), [{ type: 'xbin:open-session', session: 'new', tile: 'sales/orders', draft: 'change line 40 in export.go' }]);
   // the views the chrome takes (web/agent-chrome-words.js PAGE_VIEWS): never Preferences — those are the app's own
   assert.deepEqual([...VIEWS].sort(), [...PAGE_VIEWS].sort());
   assert.equal(openView('prefs'), null);
-  const card = find(r.tree, { t: 'card', has: 'doesn’t open or edit code' });
+  const card = find(r.tree, { t: 'card', p: { title: 'Your agent doesn’t edit code' } });
   assert.deepEqual(all(card, { t: 'button' }).map((b) => b.p.label), ['Hand this to Orders’ own agent', 'Tell me the outcome instead']);
-  // the ⋯ menu never pauses or resumes: those are the app's
-  const menu = labels(r.tree, { t: 'button', in: { t: 'menu' } });
-  assert.deepEqual(menu, ['Sessions', 'New session…', 'Scope…', 'Notebook', W.whatCanItDo, W.needsYou, 'Approvals', 'What my agent did']);
-  assert.ok(!json(r.tree).includes('Preferences'), 'Preferences live in the app\'s own shield menu');
   // an app that doesn't show the tile as an agent has no chrome to ask: nothing is sent, and the view says why
   const no = await run(seed(), [steps[0]], { caps: app('compact', false) });
   assert.deepEqual(no.asked, []);
   assert.ok(find(no.tree, { t: 'notice', p: { text: W.needsApp } }));
 });
 
-test('sessions: Main first, the others with their scope and status; New session…, a switch, Older folded', async () => {
-  const r = await run(talking(), [{ tap: { t: 'button', p: { label: 'Sessions' } } }, { snapshot: 'list' }, { tap: { t: 'row', p: { title: 'Month-end' } } }, { wait: 200 }, { snapshot: 'switched' },
-    { tap: { t: 'button', p: { label: 'New session…' }, in: { t: 'menu' } } }, { wait: 200 }]);
+test('sessions: Main first, the others with their scope and status; New session, a switch, Older folded', async () => {
+  const r = await run(talking(), [{ event: { k: { t: 'screen' }, type: 'title' } }, { snapshot: 'list' }, { tap: { t: 'row', p: { title: 'Month-end' } } }, { wait: 200 }, { snapshot: 'switched' },
+    { event: { k: { t: 'screen' }, type: 'title' } }, { tap: { t: 'button', p: { label: 'New session' }, in: { t: 'sheet' } } }, { wait: 200 }]);
   const sheet = find(r.snapshots.list, { t: 'sheet' });
   const rows = all(find(sheet, { t: 'section' }), { t: 'row' });
   assert.deepEqual(rows.map((x) => x.p.title), ['Main', 'Month-end']);
   assert.deepEqual(all(find(sheet, { t: 'section', p: { title: 'Older (1)' } }), { t: 'row' }).map((x) => x.p.title), ['Leave tracker idea']);
-  assert.deepEqual([rows[0].p.subtitle, rows[0].p.selected, rows[0].p.badge], ['waiting for you, 3 tiles, 2 orgs, big', true, 'always here']);
+  assert.deepEqual([rows[0].p.subtitle, rows[0].p.selected, rows[0].p.badge], ['waiting for you, 3 tiles, 2 orgs, big', true, undefined]);
   assert.deepEqual(all(rows[0], { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label), ['Rename'], 'Main is renamed, never archived');
   assert.deepEqual(all(rows[1], { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label), ['Rename', 'Archive']);
-  assert.deepEqual([find(sheet, { t: 'section', p: { title: 'Older (1)' } }).p.collapsed, find(sheet, { t: 'text', has: 'starts empty' }).p.text], [true, W.sessionsFoot]);
+  assert.equal(find(sheet, { t: 'section', p: { title: 'Older (1)' } }).p.collapsed, true);
+  assert.equal(find(sheet, { t: 'text' }), null, 'nothing explains the list');
   assert.equal(find(r.snapshots.switched, { t: 'screen' }).p.title, 'Month-end');
   assert.equal(find(r.snapshots.switched, { t: 'sheet' }), null);
   assert.deepEqual(JSON.parse(sent(r, 'POST', /\/ws\/sessions$/).pop().body), { from: 2 }, 'a new session copies the scope and model of the one in view');
@@ -354,7 +255,7 @@ test('sessions: Main first, the others with their scope and status; New session�
 test('the notebook: every page listed, one a session may not read closed with the reason; read, edit, add', async () => {
   const pages = [{ slug: 'preferences', title: 'How Ana likes things done', summary: 'Reports in bullet points', body: '- bullets\n- no email without asking', version: 2, updatedBy: 'agent', updatedMs: NOW - 86400e3, orgs: [] },
     { slug: 'ledger', title: 'Ledger notes', version: 1, orgs: ['Finance'], locked: true, lockedWhy: 'Not available in this session: Finance isn’t connected.' }];
-  const r = await run(talking({ pages }), [{ tap: { t: 'button', p: { label: 'Notebook' } } }, { wait: 100 }, { snapshot: 'list' },
+  const r = await run(talking({ pages }), [{ call: ['agent', { type: 'xbin:agent-show', view: 'notebook' }] }, { wait: 100 }, { snapshot: 'list' },
     { tap: { t: 'row', p: { title: 'How Ana likes things done' } } }, { wait: 100 }, { snapshot: 'page' }, { tap: { t: 'button', p: { label: 'Edit' } } },
     { input: [{ t: 'field', p: { label: 'Text' } }, '- bullets only'] }, { tap: { t: 'button', p: { label: 'Save' } } }, { wait: 100 },
     { event: { k: { t: 'nav' }, type: 'pop', payload: { depth: 1 } } }, { wait: 100 }]);
@@ -362,7 +263,7 @@ test('the notebook: every page listed, one a session may not read closed with th
   assert.equal(list.p.title, 'Notebook');
   const [mine, closed] = all(list, { t: 'row' });
   assert.deepEqual([mine.p.badge, mine.p.nav, closed.p.badge, closed.p.disabled, closed.p.icon, closed.p.subtitle], ['yours', true, 'Finance', true, 'lock', 'Not available in this session: Finance isn’t connected.']);
-  assert.equal(find(list, { t: 'text', has: 'forget' }).p.text, W.notebookFoot);
+  assert.deepEqual([find(list, { t: 'section' }).p.title, find(list, { t: 'section' }).p.tip.text], ['2 pages', TIPS.notebook]);
   const page = find(r.snapshots.page, { t: 'nav' }).c[2];
   assert.equal(page.p.title, 'How Ana likes things done');
   assert.ok(find(page, { t: 'markdown' }));
@@ -371,13 +272,13 @@ test('the notebook: every page listed, one a session may not read closed with th
   assert.equal(find(r.tree, { t: 'nav' }).c.length, 1, 'back to the conversation');
 });
 
-test('"What can it do?" shows the lists again; a starter there fills the composer and closes it', async () => {
-  const r = await run(talking(), [{ tap: { t: 'button', p: { label: W.whatCanItDo }, in: { t: 'menu' } } }, { wait: 100 }, { snapshot: 'can' },
-    { tap: { t: 'row', p: { title: 'What does Orders do, and who can use it?' } } }]);
+test('"What can it do?", asked for by the app\'s menu: what it can and can\'t, in this session\'s own numbers', async () => {
+  const r = await run(talking(), [{ call: ['agent', { type: 'xbin:agent-show', view: 'can' }] }, { wait: 100 }, { snapshot: 'can' },
+    { event: { k: { t: 'sheet' }, type: 'dismiss' } }]);
   const sheet = find(r.snapshots.can, { t: 'sheet' });
   assert.equal(all(find(sheet, { t: 'section', p: { title: 'It can’t' } }), { t: 'row' }).length, 4);
+  assert.equal(all(sheet, { t: 'section' }).length, 2, 'the two lists, nothing over them');
   assert.equal(find(r.tree, { t: 'sheet' }), null);
-  assert.equal(find(r.tree, { t: 'composer' }).p.value, 'What does Orders do, and who can use it?');
 });
 
 test('an app from before these nodes still gets a native view: every addition has a fallback it can draw', async () => {
@@ -387,15 +288,15 @@ test('an app from before these nodes still gets a native view: every addition ha
   // a request it can't review says so; a decided one is words; a tile agent is named
   assert.deepEqual(find(t, { t: 'notice', p: { title: W.updateToReview } }).p.text, 'Rebuild the order links on the 38 open invoices');
   assert.ok(find(t, { t: 'markdown', has: 'Its start: allowed once by you' }), 'what came of the brief\'s start, on its card');
-  assert.ok(find(t, { t: 'notice', has: 'Orders (Claude Code) — working' }));
-  assert.ok(find(t, { t: 'notice', has: 'Invoices (Claude Code) — waiting for you' }));
+  assert.ok(find(t, { t: 'notice', has: 'Orders (Claude Code): working' }));
+  assert.ok(find(t, { t: 'notice', has: 'Invoices (Claude Code): waiting for you' }));
   // the plan's tags ride in its lines; the question is the rev-1 form; cards are words
-  assert.equal(find(t, { t: 'plan' }).p.entries[3].text, '4. Check both and report back — reads only');
+  assert.equal(find(t, { t: 'plan' }).p.entries[3].text, '4. Check both and report back (reads only)');
   assert.equal(find(t, { t: 'plan' }).p.tags, undefined);
   assert.deepEqual([find(t, { t: 'question' }).p.style, find(t, { t: 'question' }).p.schema.properties.answer.title], [undefined, 'Choose']);
   assert.ok(find(t, { t: 'markdown', has: 'Ledger is blocked by a rule' }));
-  // the connection line is a badge in the bar, the web its own beside it; replies and the cards' buttons are the composer's chips
-  assert.deepEqual(all(t.root || t, { t: 'badge', in: { t: 'toolbar' } }).map((b) => b.p.text), ['3 tiles in 2 orgs connected, 3 not connected', 'web']);
+  // what it is connected to is a badge in the bar; replies and the cards' buttons are the composer's chips
+  assert.deepEqual(all(t.root || t, { t: 'badge', in: { t: 'toolbar' } }).map((b) => b.p.text), ['3 tiles in 2 orgs']);
   const c = find(t, { t: 'composer' });
   assert.deepEqual([c.p.replies, c.p.context, c.p.hint], [undefined, undefined, undefined]);
   const chips = all(c, { t: 'button' }).map((b) => b.p.label);
@@ -403,7 +304,6 @@ test('an app from before these nodes still gets a native view: every addition ha
   // the empty state without the slot: its words, the starters as chips
   const e = await run(seedOf(), [], { caps: BEFORE });
   assert.ok(find(e.tree, { t: 'text', p: { text: 'Ask for an outcome' } }));
-  assert.ok(find(e.tree, { t: 'markdown', has: 'It can' }));
   assert.ok(all(find(e.tree, { t: 'composer' }), { t: 'button' }).map((b) => b.p.label).includes('Add ___ to Invoices'));
 });
 
@@ -467,7 +367,7 @@ test('the empty state of an agent that can\'t act: the switch\'s sentence, nothi
   assert.equal(find(old.tree, { t: 'markdown', has: 'It can' }), null);
   assert.deepEqual(all(find(old.tree, { t: 'composer' }), { t: 'button' }), [], 'no starters as chips');
   // "What can it do?" says the same
-  const can = await run(seedOf({ empty }), [{ tap: { t: 'button', p: { label: W.whatCanItDo }, in: { t: 'menu' } } }, { wait: 100 }]);
+  const can = await run(seedOf({ empty }), [{ call: ['agent', { type: 'xbin:agent-show', view: 'can' }] }, { wait: 100 }]);
   const sheet = find(can.tree, { t: 'sheet' });
   assert.equal(find(sheet, { t: 'section' }).p.footer, NO_AGENT);
   assert.equal(find(sheet, { t: 'row' }), null);
@@ -495,16 +395,16 @@ test('a held session: why, its two ways forward, and the list marks it', async (
   const no = await run(talking({ sessions: held(), taint: ['hosted/big-1'] }), [{ tap: { t: 'button', p: { label: 'Move back to big-1' } } }, { wait: 200 }]);
   assert.match(find(no.tree, { t: 'notice', p: { title: 'This session can’t go on on big.' } }).p.text, /private models only\. refused$/);
   // the sessions list marks it
-  const list = await run(talking({ sessions: held() }), [{ tap: { t: 'button', p: { label: 'Sessions' } } }]);
+  const list = await run(talking({ sessions: held() }), [{ event: { k: { t: 'screen' }, type: 'title' } }]);
   const main = find(find(list.tree, { t: 'sheet' }), { t: 'row', p: { title: 'Main' } });
   assert.deepEqual([main.p.subtitle.split(', ')[0], main.p.icon, main.p.tone], ['held: can’t go on on big', 'lock', 'danger']);
 });
 
-test('the notebook: a marked page says what its marks mean; nothing clears them', async () => {
+test('the notebook: a marked page says so, what that means folded; nothing clears them', async () => {
   const pages = [{ slug: 'q3', title: 'Q3 numbers', body: 'From the ledger', version: 1, orgs: ['Finance'], updatedBy: 'agent', updatedMs: NOW }];
-  const r = await run(talking({ pages }), [{ tap: { t: 'button', p: { label: 'Notebook' } } }, { wait: 100 }, { tap: { t: 'row', p: { title: 'Q3 numbers' } } }, { wait: 100 }]);
+  const r = await run(talking({ pages }), [{ call: ['agent', { type: 'xbin:agent-show', view: 'notebook' }] }, { wait: 100 }, { tap: { t: 'row', p: { title: 'Q3 numbers' } } }, { wait: 100 }]);
   const page = find(r.tree, { t: 'nav' }).c[2];
-  assert.ok(find(page, { t: 'text', p: { text: W.marksNote(['Finance']) } }));
+  assert.equal(find(find(page, { t: 'disclosure', p: { title: 'Marked Finance' } }), { t: 'text' }).p.text, TIPS.marks);
   assert.deepEqual(all(page, { t: 'button', in: { t: 'menu' } }).map((b) => b.p.label), ['Delete']);
   assert.ok(!json(r.tree).includes('Clear'), 'no way to clear the marks');
 });
@@ -550,13 +450,13 @@ test('xbin\'s refusals: brief-taint, mode and command as cards in refusalCard\'s
   }
 });
 
-test('a brief whose mode xbin hasn\'t named: it says so, and nothing says "asks before acting"', async () => {
+test('a brief whose mode xbin hasn\'t named: nothing says "asks before acting"', async () => {
   const seed = briefSeed();
   seed.startDefaults = { harness: 'claude', harnessName: 'Claude Code', ticket: true, line: 'Claude Code', defaults: { harness: 'claude', harnesses: [{ id: 'claude', name: 'Claude Code', needsTicket: true }] } };
   const r = await run(seed, [{ wait: 100 }]);
   const card = find(r.tree, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
-  assert.equal(card.p.note, 'This is what the tile agent is told first. Whether it asks you before it acts shows once xbin says what it runs on.');
-  assert.ok(!/asks? (you )?before (it )?act/.test(json(r.tree).replace('Whether it asks you before it acts', '')), 'no promise that it asks');
+  assert.equal(card.p.note, undefined);
+  assert.ok(!/asks? (you )?before (it )?act/.test(json(r.tree)), 'no promise that it asks');
 });
 
 test('a tool call no card replaces is the kit\'s tool card — its arguments and result folded, never raw JSON in the conversation', async () => {
@@ -722,21 +622,23 @@ function compactedSeed({ unanswered = false, detail = null } = {}) {
   return seedOf({ sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 })),
     views: { 1: { messages: [...summarised, ...kept, ...newest], steps: [step], summaries: [summary] } }, cards: { 1: cards } });
 }
-const LINE = 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.';
+const LINE = 'Earlier turns were summarised after 9 hours without activity';
+const MORE = `${W.summarisedNote} ${W.idleWhere}`; // what the web says in the line's tip, folded with the summary here
 // the transcript's loader, fired until the person's first message is held (as a reader scrolling up)
 const upTo = (text, n = 6) => Array.from({ length: n }, () => [{ event: { k: { t: 'transcript' }, type: 'more', payload: {} } }, { wait: 200 }]).flat();
 
-test('D324: the summarised turns stay readable, muted; the line says the web\'s two sentences and folds the summary; what waits keeps the tail', async () => {
+test('D324: the summarised turns stay readable, muted; the line says why and folds what that means with the summary; what waits keeps the tail', async () => {
   const r = await run(compactedSeed(), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } },
     { snapshot: 'summary' }, ...upTo('Make me')]);
   const reads = sent(r, 'GET', /\/runs\/1\/view/);
   assert.ok(reads.length >= 2 && reads.every((c) => /[?&]compacted=1/.test(c.url)), 'the view asks for the summarised turns too (compacted=1), a page at a time');
   const t0 = r.snapshots.opened;
-  assert.equal(find(t0, { t: 'step', p: { text: LINE } })?.p.glyph, '≡', 'the compaction\'s line: after how long, and what it means for the reader');
+  assert.equal(find(t0, { t: 'step', p: { text: LINE } })?.p.glyph, '≡', 'the compaction\'s line: after how long');
   const fold = find(t0, { t: 'toolcard', p: { title: W.showSummary } });
   assert.ok(fold && fold.p.open === false, '…with the summary folded under it, "Show the summary"');
-  assert.match(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }).c[0].p.tokens ? JSON.stringify(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }).c[0].p.tokens) : '', /What was asked/,
-    'opened: the summary the agent works from, as markdown — and the fold says Hide the summary');
+  const opened = find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } });
+  assert.equal(opened.c[0].p.text, MORE, 'opened: what the dimmed turns are and where the time is set');
+  assert.match(json(find(opened, { t: 'markdown' })), /What was asked/, '…and the summary the agent works from, as markdown; the fold says Hide the summary');
   assert.ok(!all(t0.root, { t: 'message' }).some((n) => n.p.muted), 'nothing muted while only the kept turns are in view');
   // the request that still waits — filed in a summarised turn — at the end, never muted, docked
   const tr = find(t0, { t: 'transcript' });
@@ -812,22 +714,21 @@ test('D324: an app that draws muted rows but not its own cards quiet (request re
 test('D332: the compaction\'s line says why, as the web says it', async () => {
   const budget = { messages: 14, reason: 'budget', budget: 26214, promptTokens: 33027, budgetFrom: 'the workspace\'s setting (1000000), under flash\'s 32768-token window less 64000', window: 32768, windowFrom: 'listed', overheadTokens: 31000, tight: true, seq: 76 };
   const r = await run(compactedSeed({ detail: budget }), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } }, { snapshot: 'summary' }]);
-  const line = summarisedLine(budget, { figures: true });
-  assert.equal(line, 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is (33k in use, budget 26k). Switch this session to a model with a larger window. Your agent now works from a summary of the dimmed turns above.');
-  assert.ok(find(r.snapshots.opened, { t: 'step', p: { text: line } }), 'the line: why, the figures, what to do, what it means for the reader');
+  const line = 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is (33k / 26k). Switch this session to a model with a larger window';
+  assert.ok(find(r.snapshots.opened, { t: 'step', p: { text: line } }), 'the line: why, the figures, what to do');
   const open = json(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }));
   assert.ok(open.includes(compactedFrom(budget)) && open.includes('What was asked'), 'the fold: the budget\'s sentence, then the summary');
   const asked = { messages: 14, reason: 'asked', budget: 0, seq: 76 };
   const r2 = await run(compactedSeed({ detail: asked }), [{ snapshot: 'opened' }]);
-  assert.ok(find(r2.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised because you asked. Your agent now works from a summary of the dimmed turns above.' } }), 'a person\'s request');
+  assert.ok(find(r2.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised because you asked' } }), 'a person\'s request');
   const old = app();
   Object.assign(old.prims, { message: 1, thinking: 1, toolcard: 1, card: 1 });
   const r3 = await run(compactedSeed({ detail: { ...budget, tight: false } }), upTo('Make me'), { caps: old });
-  assert.ok(find(r3.tree, { t: 'step', p: { text: 'Earlier turns were summarised when the conversation reached its context budget (33k in use, budget 26k)' } }), 'an older app: why and the figures');
+  assert.ok(find(r3.tree, { t: 'step', p: { text: 'Earlier turns were summarised when the conversation reached its context budget (33k / 26k)' } }), 'an older app: why and the figures');
   assert.ok(find(r3.tree, { t: 'toolcard', p: { title: W.showBudget } }), '…and the budget\'s sentence behind a fold of its own');
   const pre = { messages: 14, budget: 32000, budgetFrom: 'default', promptTokens: 40000, seq: 76 }; // a step from before D332
   const r4 = await run(compactedSeed({ detail: pre }), [{ snapshot: 'opened' }]);
-  assert.ok(find(r4.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.' } }), 'an old step: the words it had');
+  assert.ok(find(r4.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised' } }), 'an old step: the words it had');
   assert.equal(find(r4.snapshots.opened, { t: 'toolcard', p: { title: W.showBudget } }), null, '…and no fold of a budget it never said');
 });
 
@@ -838,7 +739,7 @@ test('D324: an app that draws no muted row gets today\'s view — the summarised
   assert.ok(sent(r, 'GET', /\/runs\/1\/view/).every((c) => !/compacted=1/.test(c.url)), 'not asked for');
   assert.ok(!json(r.tree).includes('"muted":'), 'no muted prop anywhere: its tree validates');
   assert.ok(!json(r.tree).includes('"live":"'), 'no live mark either');
-  assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested' } }), 'the line as it was, and where its time is set (D332)');
+  assert.ok(find(r.tree, { t: 'step', p: { text: LINE } }), 'the line');
   assert.equal(find(r.tree, { t: 'toolcard', p: { title: W.showSummary } }), null);
   assert.ok(!all(r.tree.root, { t: 'message' }).some((n) => /bookkeeping tile, and set/.test(n.p.text || '')), 'the summarised turns are not shown, as before');
 });
@@ -863,14 +764,13 @@ test('D324: the live marks where the web page marks its cards — a tile agent a
   assert.equal(find(r1.tree, { t: 'card', p: { title: 'Brief for Orders’ agent' } }).p.live, undefined);
 });
 
-test('D324: the bar\'s control for the session\'s tile agents — what waits first, their sheet, Open and Show in conversation', async () => {
-  const r = await run(talking(), [{ snapshot: 'bar' }, { event: { k: { t: 'button', p: { label: '1 needs you, 1 working' } }, type: 'tap' } }, { snapshot: 'sheet' },
+test('D324: the control for the session\'s tile agents — what waits first, their sheet, Open and Show in conversation', async () => {
+  const r = await run(talking(), [{ snapshot: 'bar' }, { event: { k: { t: 'button', p: { label: '1 needs you' } }, type: 'tap' } }, { snapshot: 'sheet' },
     { event: { k: { t: 'button', p: { label: W.answer } }, type: 'tap' } }, { snapshot: 'answered' },
-    { event: { k: { t: 'button', p: { label: '1 needs you, 1 working' } }, type: 'tap' } },
+    { event: { k: { t: 'button', p: { label: '1 needs you' } }, type: 'tap' } },
     { event: { k: { t: 'button', p: { label: W.showInConversation }, in: { t: 'card', p: { title: 'Orders' } } }, type: 'tap' } }, { wait: 300 }, { snapshot: 'shown' }]);
-  const bar = find(r.snapshots.bar, { t: 'toolbar' });
-  const ctl = all(bar, { t: 'button' }).find((b) => /needs you/.test(b.p.label));
-  assert.deepEqual([ctl.p.label, ctl.p.icon, ctl.p.role], ['1 needs you, 1 working', undefined, 'primary'], 'what waits first, then what works — in words (a bar shows an icon alone)');
+  const [ctl] = all(find(r.snapshots.bar, { t: 'toolbar', in: { t: 'composer' } }), { t: 'button' });
+  assert.deepEqual([ctl.p.label, ctl.p.spoken, ctl.p.role], ['1 needs you', 'Tile agents: 1 needs you, 1 working', 'primary'], 'first in the composer\'s own row, whatever the scroll: what waits');
   const sheet = find(r.snapshots.sheet, { t: 'sheet', p: { title: W.agentsTitle } });
   assert.ok(sheet, 'its sheet');
   const cs = all(sheet, { t: 'card' });
@@ -890,7 +790,7 @@ test('D324: the bar\'s control for the session\'s tile agents — what waits fir
   const idle = fresh(CARDS);
   idle.agents = idle.agents.map((a) => ({ ...a, status: 'idle', waits: false }));
   const none = await run(talking({ cards: { 1: idle } }));
-  assert.ok(!all(find(none.tree, { t: 'toolbar' }), { t: 'button' }).some((b) => /working|need/.test(b.p.label)), 'nothing when none is active');
+  assert.ok(!all(none.tree.root, { t: 'button', in: { t: 'toolbar' } }).some((b) => /working|need/.test(b.p.label)), 'nothing when none is active');
 });
 
 test('D324: Show in conversation reaches a card on an earlier page by reading the earlier messages up to it', async () => {
@@ -901,7 +801,7 @@ test('D324: Show in conversation reaches a card on an earlier page by reading th
   v.messages = v.messages.filter((x) => !['a1'].includes((x.toolCalls || [])[0]?.id) && x.toolCallId !== 'a1');
   delete cards.ask;
   const r = await run(talking({ views: { 1: v }, cards: { 1: cards } }), [{ snapshot: 'before' },
-    { event: { k: { t: 'button', p: { label: '1 needs you, 1 working' } }, type: 'tap' } },
+    { event: { k: { t: 'button', p: { label: '1 needs you' } }, type: 'tap' } },
     { event: { k: { t: 'button', p: { label: W.showInConversation }, in: { t: 'card', p: { title: 'Orders' } } }, type: 'tap' } }, { wait: 600 }]);
   assert.ok(!find(r.snapshots.before, { t: 'session', p: { id: 'ts-7' } }), 'not held at first');
   assert.ok(sent(r, 'GET', /\/runs\/1\/view\?.*before=/).length >= 1, 'the earlier messages were read');
@@ -925,7 +825,7 @@ test('D324: slash commands in the composer — xbin\'s own, run by the view, nev
   assert.equal(find(r.snapshots.help, { t: 'composer' }).p.value, '', 'the box is emptied');
   assert.equal(sent(r, 'POST', /\/runs\/1\/message$/).length, 0, 'nothing went to the model');
   assert.equal(sent(r, 'POST', /\/runs\/1\/compact$/).length, 1, '/compact: earlier turns summarised now');
-  assert.ok(find(r.snapshots.model, { t: 'sheet', p: { title: 'Connected to' } }), '/model: the model picker');
+  assert.ok(find(r.snapshots.model, { t: 'sheet', p: { title: 'Model' } }), '/model: the model picker');
   // nothing runs: /stop says why and keeps the text; //help and " /help" are messages
   const idle = fresh(SESSIONS).map((s) => ({ ...s, status: 'idle' }));
   const r2 = await run(seedOf({ sessions: idle, views: { 1: { messages: [msg(1, 'user', 'hi'), msg(2, 'assistant', 'hello')] } }, cards: { 1: { requests: [], agents: [], briefs: [], plan: [] } } }),
@@ -960,7 +860,7 @@ test('D324: starting — the agent\'s own screen while xbind holds the first rea
   assert.equal(find(s0, { t: 'screen' }).p.title, 'Workspace agent');
   assert.equal(find(s0, { t: 'card' })?.p.live, 'work', 'its status under the live mark while it starts');
   assert.ok(all(s0.root, { t: 'text' }).some((x) => x.p.text === 'Starting your workspace agent…'), 'the web\'s words');
-  assert.equal(find(s0, { t: 'composer' }).p.hint, 'Your message stays here while the agent starts.');
+  assert.equal(find(s0, { t: 'composer' }).p.hint, undefined, 'nothing explains the box');
   assert.ok(all(r.snapshots.slow.root, { t: 'text' }).some((x) => /^Still starting your workspace agent/.test(x.p.text)), 'after 20 s: that it takes longer');
   assert.equal(find(r.snapshots.slow, { t: 'composer' }).p.value, 'Set the note to Shopping', 'what was typed stays');
   const refused = r.snapshots.refused;

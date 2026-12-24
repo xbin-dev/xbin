@@ -114,7 +114,7 @@ function codeTpl({ p, f, provs }) {
 function nameTpl({ p, f, teamDef, state }) {
   return html`<section>
       <field label="Name" placeholder="Web" value=${f.name} @input=${(e) => p.setFormName(e.value || '')}/></section>
-    ${state === 'user' ? html`<section title="Who it is for" footer=${teamDef ? 'Each member works on it in their own space, with their own sandbox and sign-in.' : nothing}>
+    ${state === 'user' ? html`<section title="Who it is for" footer=${teamDef ? 'Each member has their own sandbox and sign-in' : nothing}>
       <picker style="segmented" value=${teamDef ? 'team' : 'mine'} options=${[{ value: 'mine', label: 'Just you' }, { value: 'team', label: 'A team project' }]}
         @change=${(e) => p.setForm('teamDef', e.value === 'team')}/></section>` : nothing}`;
 }

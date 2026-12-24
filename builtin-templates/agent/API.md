@@ -5614,23 +5614,23 @@ in a filled composer). The run's rows are `model/session.js` and
 
 | What | In the app |
 |---|---|
-| the session in view | the screen's title; **Sessions** in the bar and a sheet: rows with Rename / Archive, Older folded |
-| the connection line | the `connection` node above the transcript (xbind's numbers, the model); a tap opens the scope panel, its model part the models |
-| the scope panel | a sheet: four totals, the model, All · Connected · Not connected, an org a collapsible section whose first row ticks all of it (a mixed box: some), a tile a row with its state as a word — a blocked one disabled, the org's sentence once —, **Apply** and **Cancel** in the bottom bar; the what-if and "This session can't move to …" as its other screens |
-| the conversation | `transcript` rev 3: the plan as `plan` rev 2 (numbers, a tag per step, the note), a question as `question` rev 2 (choices as rows, "Something else", "Skip, look around first"), a brief, a redirect, a "can't" and a refusal as `card`s, the empty state in the transcript's `empty` slot (three lines of each list and three starters on a phone; a starter fills the composer) |
+| the session in view | the screen's title, a control (`screen` rev 3 `title`): a tap opens the sessions, a sheet of rows with Rename / Archive, Older folded, **New session** in its bar. The rest of the bar is the app's (D412): Approvals, and the one ⋯ |
+| what the session uses (`native/ws-uses.js`, the words `ws/head-words.js`) | the composer's own `toolbar` (`composer` rev 3): the tile agents at work, the scope (`14`, or `14 of 20` where something is left out), the model by its short name (a lock where it is private), the context a `button` `gauge`; each with its words for VoiceOver (`spoken`) |
+| their sheets | **Scope**: what is left out and what reaches out as rows, All · Connected · Not connected, an org a collapsible section whose first row ticks all of it (a mixed box: some), a tile a row with its state as a word — a blocked one disabled, the org's sentence once —, **Apply** and **Cancel** in the bottom bar. **Model**: the models with their windows, the what-if, and "This session can't move to …" as its other screen. **Context**: a `meter` to the budget with the agent's own part marked, the figures, **Summarise now** |
+| the conversation | `transcript` rev 3: the plan as `plan` rev 2 (numbers, a tag per step, the note), a question as `question` rev 2 (choices as rows, "Something else", "Skip, look around first"), a brief, a redirect, a "can't" and a refusal as `card`s, the empty state in the transcript's `empty` slot (a heading and three starters on a phone; a starter fills the composer) |
 | a request, a change set | `<request id kind>` — the request's `ref`, xbind's id, and nothing else: **the app** draws what waits and what came of it from xbind's own reading, and its Review… presents the app's own sheet |
 | what waits, where the input is (D302) | `<request id kind dock more busy>` right before the composer, in an app with `request` rev 2: the first of `waits()` (xbind's id, oldest first), how many more wait there, whether the turn runs. **The app** docks it above the composer — compact, Review… (its own sheet) and Not now (a quiet line; declines nothing), quiet while the turn runs — and the composer's placeholder is "Or ask for something else…" meanwhile; its card in the transcript carries `docked` and the app draws it as a quiet line with no Review… of its own. Not while paused; an older app keeps the full card in the transcript alone |
 | a tile agent | `<session id tile>` — xbind's session id: the app draws its status and last line from xbind's session directory, and Open goes to the app's agent screen |
-| the composer | `composer` rev 2: the "About …" context chip (`context`; not connected: a warn chip whose tap opens the scope panel), quick replies (`replies`: the waiting question's choices, "Go ahead" / "Change the plan" — the agent's suggestions: a tap fills the composer, it never sends; xbin D241), the standing hint |
-| the turns a compaction summarised (D322, D324) | kept, as on the page (`createStore({summarised})`, where the app has `message`, `thinking`, `toolcard` and `card` rev 2): each row of them `muted` — the person's words, the agent's, its thinking, a call, a card decided there — and a question asked there and never answered a quiet `card` with its choices as words and "Not answered before these turns were summarised." (nothing to tap; an answered one says what was answered). What waits keeps the tail, in full. The compaction's line is a `step` with the page's sentence ("… Your agent now works from a summary of the dimmed turns above.") and, under it, a `toolcard` **Show the summary** (Hide the summary while open) holding the summary as `markdown`. An older app: the rows not kept, the line as before |
+| the composer | `composer` rev 2: the "About …" context chip (`context`; not connected: a warn chip whose tap opens the scope panel), quick replies (`replies`: the waiting question's choices, "Go ahead" / "Change the plan" — the agent's suggestions: a tap fills the composer, it never sends; xbin D241), a state's note |
+| the turns a compaction summarised (D322, D324) | kept, as on the page (`createStore({summarised})`, where the app has `message`, `thinking`, `toolcard` and `card` rev 2): each row of them `muted` — the person's words, the agent's, its thinking, a call, a card decided there — and a question asked there and never answered a quiet `card` with its choices as words and "Not answered before these turns were summarised." (nothing to tap; an answered one says what was answered). What waits keeps the tail, in full. The compaction's line is a `step` with the page's sentence and its figures and, under it, a `toolcard` **Show the summary** (Hide the summary while open) holding what the page says in the line's tip and the summary as `markdown`. An older app: the rows not kept, the line as before |
 | the live marks (D313, D324) | `live` on a `card` where the page's frame carries one (`ws/place.js` `liveOf`): `needs` on what waits for the person (a brief before its start, a request the view draws itself, a redirect or "can't" that waits), `agent` on a tile agent starting or at work before it has a session; a research subagent's `toolcard` at work wears `agent` too (the kit's sub-agent card). A request and a session the app draws wear the app's own marks, from xbind's reading |
-| the tile agents at work (D313, D324) | a bar button whatever the scroll — "1 needs you, 2 working" (what waits first; the words of `ws/words.js` `agentsSaid`), nothing when none is active — opening a sheet: a `card` a tile agent with its mark, the tile, the coding agent, the status with its running time, the last line, Open (Answer when it waits: `xbin:open-session {session, tile}`) and **Show in conversation**: the sheet closes and the transcript scrolls to the agent's card (`scrollTo` its key, `agent-<id>`), the earlier messages read up to it first when it is on an earlier page |
+| the tile agents at work (D313, D324) | first in the composer's own row, whatever the scroll — "1 needs you", else "2 working" (`ws/words.js` `agentsSaid`; VoiceOver hears both), nothing when none is active — opening a sheet: a `card` a tile agent with its mark, the tile, the coding agent, the status with its running time, the last line, Open (Answer when it waits: `xbin:open-session {session, tile}`) and **Show in conversation**: the sheet closes and the transcript scrolls to the agent's card (`scrollTo` its key, `agent-<id>`), the earlier messages read up to it first when it is on an earlier page |
 | a tile agent the agent ended (D321) | its card is the view's own — "ended by your agent at 14:02", Open — because xbind's session directory, which the app draws a `session` from, says only "finished" |
 | xbin's slash commands (D316, D324) | the composer's `slash`: `/compact`, `/clear` (`/new`), `/stop`, `/model`, `/help` — the page's own offer and handlers (`ws/commands.js`) and the kit's rules — each described "xbin: …" (a disabled one "xbin: not now: …"). Send runs an exact one and sends nothing; a disabled one keeps the text and says why; `//` or a leading space sends the line as it is; what a command came to (and `/help`, a line a command) is a notice at the conversation's end, and the conversation goes there (`native/ws-commands.js`). On an xbind before kit revision 6 there are none |
 | the "opened" signal (D317, D324) | the app keeps the view's runtime while its container is closed and shows it again when the person opens the agent (`visibilitychange`): each time it is shown again the view sends `PUT /ws/prefs {lastSession}` for the session in view — once per opening — as a pick does, so a session that rested past its mark is summarised before they type. The first opening is the boot's own pick |
 | while it starts (D319, D324) | on a sealed path `native.js` draws `native/ws-start.js` at once — the agent's own screen: its status in a `card` with the live mark (`work`), the page's words (after 20 s that it takes longer and why; no connection or xbind's refusal with **Try again**; the view failing to load with **Reload**), and a message box to type into (Send keeps the text: "Send waits until the agent has started") — and asks `pageMode({patient: true})`, never the normal view because the backend is slow. The view takes over in one paint once it has the session: the box keeps its key, so the app patches the same node (the keyboard stays up) and what was typed is the session's draft |
 | the notebook, one tool call in full | screens pushed over the conversation |
-| what stops it | a `notice` per state above the transcript; a held session's ways forward ("Move back to …", "New session on …") a row of `button`s under it; the agent's switch where xbind says it can't act (`off` of `GET /ws/empty`: no agent given, held, no sandboxes) a notice with the backend's sentence once the conversation has rows (an empty one says it in its `empty` slot, alone). A message the switch refused (`409 agent-off`) stays the composer's `value`, unsent, its reason a warn `notice` right above the composer, and the transcript's step of kind `off` a warn `step`. **Paused, there is no composer** — the app's own chrome draws Resume where it was |
+| what stops it | a `notice` per state above the transcript; a held session's ways forward ("Move back to …", "New session on …") a row of `button`s under it; the agent's switch where xbind says it can't act (`off` of `GET /ws/empty`: no agent given, held, no sandboxes) a notice with the backend's sentence once the conversation has rows (an empty one says it in its `empty` slot, alone). A message the switch refused (`409 agent-off`) stays the composer's `value`, unsent, its reason a warn `notice` right above the composer, and the transcript's step of kind `off` a warn `step`. **Paused, the composer is read-only** and keeps the draft — the app's own chrome says it and draws Resume under it |
 
 It grants nothing, like the page. What the page posts to the dock the
 native view asks of the app with `xbin.native.agent(msg)` — the same
@@ -5638,10 +5638,12 @@ messages, built by `ws/dock.js`: `xbin:agent-open-request {id}` (a brief's
 "Review and start…", once the backend filed the start),
 `xbin:agent-open-changeset {id}`, `xbin:open-session {session: "new", tile,
 draft}` (a redirect's hand-off), `xbin:agent-open-signin {harness}` (a
-brief that needs the person's sign-in to a coding agent: D230), and `xbin:agent-open {view}` — `needs`
-| `approvals` | `activity`, the app's own panels that change nothing, from
-the view's ⋯ (the web dock has them in its own; `needs` and `approvals` are
-one panel there since D412; the chrome refuses any other view: Preferences are the app's own, in its shield menu). The web
+brief that needs the person's sign-in to a coding agent: D230). The app's ⋯
+asks the view for one of its own with `xbin:agent-show {view}` — `notebook` |
+`can` — as the web dock's does (D412). An app takes `xbin:agent-open {view}`
+too — `needs` | `approvals` (one panel since D412) | `activity`, its own
+panels that change nothing, never Preferences — but this view has no control
+that asks. The web
 page alone also posts `xbin:agent-waits {ids, busy, draft}` — xbind's ids
 of the requests and plans that wait in the conversation in view, oldest
 first (`compose()`'s `waits`, the store's `waits()`), whether the turn runs,
@@ -5675,15 +5677,19 @@ fragment, `xbin/agent#c=<id>` — the first one shown when the view opens on
 it, the list read again when it began since, the sessions shown saying it
 is gone; the app may also say `xbin:agent-conversation {id}` through
 `xbin.native.on('agent', …)`), `about=<tile path>` and `screen=<name>`
-(the context chip), `scope`, `models`, `sessions`, `notebook`, `can`.
+(the context chip), `scope`, `models`, `context`, `sessions`, `notebook`, `can`.
 
 **An older app.** Every node of this vocabulary is asked for first
 (`xbin.native.supports`), and has a fallback: a waiting request is a notice
 ("Something waits for your approval. Update the app to review it."), a
 decided one and a tile agent their words; a card is markdown with its
 buttons among the composer's chips; the plan's tags ride in its lines; the
-question is the rev-1 form; the connection line is a badge in the bar; the
-empty state is text with the starters as chips.
+question is the rev-1 form; the empty state is text with the starters as
+chips. An app from before D412 (no `agent.menu` in its caps, `composer` rev 2,
+`screen` rev 2) has a menu of its own behind a shield: there the view keeps a
+⋯ with Notebook and What can it do?, Sessions and the tile agents as bar
+buttons, and what the session uses as the `connection` line above the
+transcript (a badge in the bar before that node).
 
 **The prompt** is `ws_prompt.go` plus a short map of xbin generated from
 xbin's docs (`ws_model.md`; regenerate with the xbin repository's

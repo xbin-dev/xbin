@@ -3,7 +3,7 @@
 // each a control of its own with a tip, and the values their pop-overs show.
 // Labels, values and states; what needs a word more is a tip, what needs a
 // picture a page of the docs (DOCS). No lit, no DOM: node-tested
-// (hack/agent-template-ws-head.test.mjs).
+// (hack/agent-dock-head.test.mjs).
 import { amount, figures } from '/vendor/chat/gauge-model.js';
 import { modelName } from '/vendor/chat/model-name.js';
 
