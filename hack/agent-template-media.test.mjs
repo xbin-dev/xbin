@@ -16,7 +16,11 @@ test('a row says what it showed: the version, so what the agent saw', () => {
   const [i] = S.shownBy({ runId: 7, content: 'Showing a.png (image/png, 1 KB)', images: [{ path: 'a b.png', version: 3, mime: 'image/png', bytes: 1000, w: 160, h: 90, sha: 'ab12' }] }, 'file_view');
   assert.deepEqual(i, { mime: 'image/png', bytes: 1000, w: 160, h: 90, path: 'a b.png', version: 3, sha: 'ab12', standing: 'seen', run: 7 });
   assert.equal(S.imagePath(i), '/runs/7/raw?path=a%20b.png&v=3&sha=ab12');
-  assert.equal(S.imagePath(i, 71.2), '/runs/7/thumb?path=a%20b.png&v=3&sha=ab12&w=72');
+  assert.equal(S.imagePath(i, 71.2), '/runs/7/thumb?path=a%20b.png&v=3&sha=ab12&w=128&fmt=auto', 'a copy of the first width the backend makes that will do');
+  assert.deepEqual([20, 64, 65, 300, 512, 900, 9000].map(S.previewWidth), [64, 64, 128, 512, 512, 512, 512], 'a preview is never wider than 512');
+  S.previewsAre(undefined);
+  assert.equal(S.imagePath(i, 71.2), '/runs/7/thumb?path=a%20b.png&v=3&sha=ab12&w=128', 'a backend from before fmt=auto refuses the word');
+  S.previewsAre('auto');
 });
 
 test('one the request left out is not seen, and no item of the gallery', () => {

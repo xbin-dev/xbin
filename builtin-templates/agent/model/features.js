@@ -70,6 +70,7 @@ export const FEATURES = {
   'chat.tool.images': 'a call that showed the model pictures: their size on the card, the pictures inside at the version it saw (a row that names none: the file as it is now, said so), one large (D398)',
   'chat.tool.resultCut': 'a long result is cut at 1200 characters, with "show all"',
   'chat.agent': 'a subagent as a card: open while running, its own work folded inside',
+  'chat.agent.older': 'a subagent\'s card holds its newest page of steps; its first line reads the page before',
   'chat.agent.open': 'open a subagent\'s full session',
   'chat.agent.approval': 'approve a subagent\'s tool call from its card',
   'chat.agent.crowd': 'three or more subagents started together: a line each while they work, their last step on it',

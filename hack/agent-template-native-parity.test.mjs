@@ -176,11 +176,11 @@ test('jump to latest: away from the end what arrives is counted, the window grow
   assert.equal(tr('grew').p.anchor, `${tr('open').c.find((n) => n.t === 'message').k.split(':').pop()}`, 'grown up: the row it grew from is anchored');
   const far = rows('far');
   assert.ok(far.at(-1) < 301, `far up, the window is cut below its anchor (ends at m${far.at(-1)})`);
-  assert.ok(called(r, 'GET', /\/runs\/9\/view\?limit=50/).length >= 1);
+  assert.ok(called(r, 'GET', /\/runs\/9\/view\?limit=60/).length >= 1);
   assert.match(pill('far'), /jump to latest$/, 'the pill while what is below was let go');
   const latest = tr('latest');
   assert.deepEqual([latest.p.scrollTo, latest.p.anchor], ['end#1', undefined], 'the pill jumps to the end and follows again');
-  assert.equal(called(r, 'GET', /\/runs\/9\/view\?limit=50$/).length, 2, 'the newest page read again (once to open, once to jump)');
+  assert.equal(called(r, 'GET', /\/runs\/9\/view\?limit=60&bytes=131072$/).length, 2, 'the newest page read again (once to open, once to jump)');
   assert.equal(rows('latest').at(-1), 300, '…as the backend has it (the stub never stored the live one)');
   assert.equal(pill('latest'), '');
 });

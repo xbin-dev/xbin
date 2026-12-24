@@ -84,7 +84,7 @@ func wsBootHandler(mux http.Handler) http.HandlerFunc {
 				Messages []json.RawMessage `json:"messages"`
 				HasOlder bool              `json:"hasOlder"`
 			}
-			if b := part("view", fmt.Sprintf("/runs/%d/view?limit=%d&compacted=1", sel, wsBootPage)); json.Unmarshal(b, &v) == nil && len(v.Messages) == 0 && !v.HasOlder {
+			if b := part("view", fmt.Sprintf("/runs/%d/view?limit=%d&bytes=%d&compacted=1", sel, wsBootPage, wsBootBytes)); json.Unmarshal(b, &v) == nil && len(v.Messages) == 0 && !v.HasOlder {
 				part("empty", fmt.Sprintf("/ws/empty?session=%d", sel))
 			}
 		}
@@ -117,8 +117,11 @@ func wsDefaultModel(ctx context.Context) (string, error) {
 }
 
 // wsBootPage is how many messages the page reads of a conversation at a
-// time (ws/store.js: its Session's `page`).
-const wsBootPage = 50
+// time, and what they weigh at most (model/session.js VIEW_PAGE).
+const (
+	wsBootPage  = 60
+	wsBootBytes = 128 << 10
+)
 
 // wsPart is what a GET of path answers the caller of r; nil for anything
 // but a 200.

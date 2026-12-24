@@ -16,12 +16,18 @@ import { whoReads } from './model/docs.js';
 import { zipName } from './model/report-links.js';
 import { openMenu, SEP } from './menu.js';
 import { fileTree, hasDirs, toggled } from './model/file-tree.js';
+import { loadImage } from './page-media.js';
+import { previewWidth } from './model/shown.js';
+import { ctx as page } from './web-ext.js';
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
 const isImg = (f) => !!f && f.binary && /^image\/(png|jpeg|gif|webp)$/.test(f.mime || '');
 const baseName = (p) => String(p).split('/').pop();
 const dirName = (p) => String(p).slice(0, String(p).length - baseName(p).length);
 const iconOf = (f) => (/^image\//.test(f.mime || '') ? 'photo' : isHtml(f.path) ? 'window' : /\.(js|mjs|ts|py|go|css|sh|json|sql)$/i.test(f.path) ? 'code' : f.binary ? 'file' : 'doc');
+// a picture's box in the panel: its own shape, never enlarged, at most TALL; not known: a fixed one it is fitted into
+const TALL = 360;
+const boxOf = (f) => (f.w && f.h ? [Math.max(24, Math.round(f.w * Math.min(1, TALL / f.h))), `${f.w} / ${f.h}`] : [TALL, '4 / 3']);
 const isNew = (sel) => !!sel && sel.path == null;
 
 /**
@@ -73,14 +79,23 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
     try {
       if (!list) { list = (await actions.files(id)) || []; if (run !== id) return; }
       const f = list.find((x) => x.path === s.path);
-      const full = f && f.binary ? f : await actions.file(id, s.path);
+      // (a picture stored before its size was: this one's is read)
+      const full = f && f.binary && (f.w || !isImg(f)) ? f : await actions.file(id, s.path);
       if (sel !== s) return;
       s.file = { ...(f || {}), ...full, path: s.path };
       s.err = ''; s.stale = false;
-      if (isImg(s.file)) rawBlob(id, s.path).then((b) => { if (sel === s) { s.img = URL.createObjectURL(b); changed(); } }).catch((e) => { s.err = e.message; changed(); });
+      if (isImg(s.file)) picture(s, id, false);
     } catch (e) { s.err = e.message; }
     changed();
   }
+  // picture: the open file as a preview for its box; whole: the file itself, in its place
+  const imgOf = (id, f) => ({ run: id, path: f.path, version: f.version || 0, sha: (f.sha256 || '').slice(0, 12), mime: f.mime || '', bytes: f.bytes || 0, w: f.w || 0, h: f.h || 0, standing: 'now' });
+  function picture(s, id, whole) {
+    const w = whole ? 0 : previewWidth(boxOf(s.file)[0] * Math.min(2, globalThis.devicePixelRatio || 1));
+    loadImage(imgOf(id, s.file), w ? { w } : {}).then((b) => { if (sel !== s) return; if (s.img) URL.revokeObjectURL(s.img); s.img = URL.createObjectURL(b); s.word = ''; changed(); })
+      .catch((e) => { if (sel === s) { s.word = e.word || e.message; changed(); } });
+  }
+  const large = (s) => { if (!(page.media && page.media.openFile(imgOf(run, s.file)))) picture(s, run, true); }; // (an older xbind has no large view)
   const back = () => { if (sel && sel.img) URL.revokeObjectURL(sel.img); sel = null; changed(); };
 
   async function save() {
@@ -225,7 +240,7 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
           ${f ? html`<button class="btn ghost btnsm icon" id="fl-dl" aria-label="Download" data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>` : nothing}
           ${f && can ? html`<button class="btn ghost btnsm icon" id="fl-del" aria-label="Delete" data-tip="Delete" @click=${() => remove(f)}><bx-icon name="trash"></bx-icon></button>` : nothing}`}
       </div>
-      ${bin ? html`<div class="cvpad">${s.img ? html`<img id="fl-img" class="fprev" alt=${s.path} src=${s.img}>` : nothing}
+      ${bin ? html`<div class="cvpad">${isImg(f) ? html`<button class="fprev" id="fl-pic" style=${`width:${boxOf(f)[0]}px;aspect-ratio:${boxOf(f)[1]}`} data-tip="Show it large" aria-label="Show it large" @click=${() => large(s)}>${s.img ? html`<img id="fl-img" alt=${s.path} src=${s.img}>` : s.word || nothing}</button>` : nothing}
           <div class="muted" data-tip=${`The agent ${whoReads(s.path, f.mime, isImg(f))}.`}>${f.mime || 'binary'}, ${actions.fmtBytes(Number(f.bytes) || 0)}</div></div>`
       : !f && !isNew(s) ? (s.err ? nothing : html`<div class="empty">Loading…</div>`)
       : html`<textarea id="fl-body" class="mono" aria-label="Content" spellcheck="false" ?readonly=${!can} .value=${text} @input=${type}></textarea>`}

@@ -44,6 +44,8 @@ const SKIN = `
 #timeline .bxc-tool.bxc-wf > .bxc-body { padding: 0; }
 /* an answer's Copy says how it went (chat-copy.js copyAnswer, on a kit before revision 7) */
 .bxc-act.done { color: var(--bx-ok); }
+/* a file sent with a message: its glyph has the room of the picture that takes its place, so the row stays as tall */
+#timeline .bxc-att-file > bx-icon:first-child { margin: 2px; }
 /* a refused verdict, said under the card it was about */
 .anote { display: flex; align-items: center; gap: 4px; }
 /* what a subagent was given of the session files (D358): an item each */
@@ -109,6 +111,7 @@ function lineOf(kb) {
     case 'cancel': n = say('stop', `cancelled${d.reason ? ': ' + d.reason : ''}`); break;
     case 'ask': n = say('question', `asked: ${d.question || ''}`); break;
     case 'render': n = say('photo', '', { action: { label: `rendered ${d.path || ''} v${d.version || ''}`, title: 'Show it in the preview pane' } }); break;
+    case 'older': n = say('', '', { action: { label: d.text } }); break;
     case 'live': n = say('signal', '', { action: { label: `showing ${d.name || d.sandbox || 'the sandbox'}:${d.port || ''}${d.path || '/'} live`, title: 'Show it live in the preview pane' } }); break;
     default: n = d.more ? say('agent', d.text || '', { md: true }) : say('', d.text || '');
   }
@@ -174,7 +177,8 @@ export function kitCtx(ui) {
     // a journal line that shows something again
     act: (n) => {
       const kb = n.$step, d = (kb && kb.detail) || {};
-      if (kb && kb.step === 'render') ui.act.openPreview?.(d.path, d.version, kb.run, d.links);
+      if (kb && kb.step === 'older') page.app.session.loadOlder(kb.run);
+      else if (kb && kb.step === 'render') ui.act.openPreview?.(d.path, d.version, kb.run, d.links);
       else if (kb && kb.step === 'live') ui.act.openLive?.(d, kb.run);
     },
     // a subagent's card: its full session, its steps (read once it is open), why they could not be read

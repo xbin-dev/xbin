@@ -40,8 +40,9 @@ const TRANSCRIPT = { t: 'transcript', p: { follow: true } };
 
 test('paging: a long conversation loads older pages as you scroll up', async () => {
   const oldest = { messages: [msg(30, 'assistant', 'early', { runId: 9 })], steps: [], links: [], messageFiles: {}, hasOlder: false, compacted: 3 };
-  const r = await run(oneSeed({ run: { title: 'long', status: 'idle' }, messages: [msg(40, 'user', 'late', { runId: 9 })] },
-    { pages: { 9: { hasOlder: true, nextBefore: 40, compacted: 3 } }, routes: [['GET', '/runs/9/view\\?limit=50&before=40$', oldest]] }), [
+  const late = Array.from({ length: 24 }, (_, i) => msg(40 + i, 'user', `late ${i}`, { runId: 9 }));
+  const r = await run(oneSeed({ run: { title: 'long', status: 'idle' }, messages: late },
+    { pages: { 9: { hasOlder: true, nextBefore: 40, compacted: 3 } }, routes: [['GET', '/runs/9/view\\?limit=60&bytes=131072&before=40&part=transcript$', oldest]] }), [
     { snapshot: 'newest' },
     { event: [TRANSCRIPT, 'more', {}] },
     { snapshot: 'all' },
@@ -51,11 +52,20 @@ test('paging: a long conversation loads older pages as you scroll up', async () 
   assert.equal(tr.p.older, true);
   assert.ok(tr.e.includes('more') && tr.e.includes('scrolled'), 'it loads more, and hears whether the reader is at the bottom');
   assert.ok(!find(tr, notice), 'older pages exist: the compacted line waits at the top');
-  assert.equal(called(r, 'GET', /\/runs\/9\/view\?limit=50&before=40$/).length, 1);
+  assert.equal(called(r, 'GET', /\/runs\/9\/view\?limit=60&bytes=131072&before=40&part=transcript$/).length, 1);
   const whole = find(r.snapshots.all, TRANSCRIPT);
   assert.equal(whole.p.older, false);
   assert.ok(find(whole, notice), 'the top reached: the compacted line');
-  assert.deepEqual(whole.c.filter((n) => n.t === 'message').map((n) => n.p.text), ['early', 'late'], 'the older page joins the window');
+  assert.deepEqual(whole.c.filter((n) => n.t === 'message').map((n) => n.p.text), ['early', ...late.map((m) => m.content)], 'the older page joins the window');
+});
+
+test('a first page too short to fill the screen: the page before it is read once it is drawn, by itself, once', async () => {
+  const page = (from, hasOlder) => ({ messages: [msg(from, 'user', `m${from}`, { runId: 9 })], steps: [], links: [], messageFiles: {}, hasOlder, nextBefore: from, compacted: 0 });
+  const r = await run(oneSeed({ run: { title: 'long', status: 'idle' }, messages: [msg(40, 'user', 'm40', { runId: 9 })] },
+    { pages: { 9: { hasOlder: true, nextBefore: 40, compacted: 0 } }, routes: [30, 20].map((n) => ['GET', `/runs/9/view\\?limit=60&bytes=131072&before=${n + 10}&part=transcript$`, page(n, true)]) }), [
+    { wait: 100 }, { snapshot: 'open' }], { state: { hash: 'c=9' } });
+  assert.deepEqual(find(r.snapshots.open, TRANSCRIPT).c.filter((n) => n.t === 'message').map((n) => n.p.text), ['m30', 'm40']);
+  assert.equal(called(r, 'GET', /\/runs\/9\/view\?.*before=/).length, 1, 'the rest as the reader nears the top');
 });
 
 test('a long conversation: the chat renders a window, trimmed and let go only at the bottom', async () => {
@@ -91,7 +101,7 @@ test('a long conversation: the chat renders a window, trimmed and let go only at
   assert.equal(rows('back').length, 60, 'back at the bottom, the window is cut back');
   assert.equal(rows('back').at(-1), 'm300');
   assert.equal(find(r.snapshots.back, TRANSCRIPT).p.older, true, 'rows above the window: the loader stays');
-  const older = called(r, 'GET', /\/runs\/9\/view\?limit=50&before=\d+$/);
+  const older = called(r, 'GET', /\/runs\/9\/view\?limit=60&bytes=131072&before=\d+&part=transcript$/);
   assert.equal(older.length, 2, 'what lay far above was let go at the bottom (once settled, once back): scrolling up reads it again each time');
   assert.ok(older.every((c) => +c.url.match(/before=(\d+)/)[1] > 150), older.map((c) => c.url).join(' '));
 });

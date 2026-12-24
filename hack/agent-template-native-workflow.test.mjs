@@ -91,7 +91,7 @@ test('every agent: at work first, then by phase; one of them, its answer and its
   assert.equal(agent.p.subtitle, 'running, a fork, Check, 5 steps, 22k tokens');
   assert.ok(find(agent, { t: 'button', p: { label: 'Open its conversation' } }));
   assert.ok(find(topScreen(r.snapshots.steps), { t: 'message', p: { role: 'assistant' } }), 'its transcript, read from its run');
-  assert.equal(called(r, 'GET', /\/runs\/104\/view/).length, 1);
+  assert.equal(called(r, 'GET', /\/runs\/104\/view\?limit=60&bytes=131072$/).length, 1);
   const code = find(topScreen(r.snapshots.script), { t: 'code' });
   assert.ok(code.p.text.includes("phase('Check')"));
   const stop = called(r, 'POST', /\/runs\/12\/cancel$/);

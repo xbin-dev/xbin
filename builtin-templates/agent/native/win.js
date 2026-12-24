@@ -28,6 +28,7 @@ import { ui, ctx, guard } from './ui.js';
 export const PAGE = 40;  // rows the window opens on, and grows by
 export const TRIM = 120; // a window longer than this is cut back to KEEP rows — at the bottom from the top; away, below the anchor
 export const KEEP = 60;
+const FEW = 20;          // rows that may not fill two screens: a first page this short is followed by the one before it (D417)
 
 export const anchors = () => { try { return !!native.supports?.('transcript', 2); } catch { return false; } };
 
@@ -131,6 +132,14 @@ export function pillOf(w, v) {
   return `↓ ${v.fresh ? `${v.fresh} new — ` : ''}jump to latest`;
 }
 
+// ahead: the first page is on screen and short — a page is cut by its weight too, and a few long results are one — so
+// the page before it is read at once, once for a conversation opened, rather than when the reader meets the top.
+function ahead(w, v) {
+  if (w.read || !v.hasOlder || !w.atBottom) return;
+  w.read = true;
+  if (v.blocks.length < FEW) ctx.app.session.loadOlder().then(() => { if (w === ui.win && w.atBottom) { w.fromKey = null; ctx.paint(); } }, () => {});
+}
+
 // chatDrawn (native/main.js, after a render): at the bottom, what lies far above
 // the window is let go (a page or more at a time); away from it with a row
 // anchored (rev 2), a window grown long is cut below the anchor and what lies
@@ -138,7 +147,8 @@ export function pillOf(w, v) {
 export function chatDrawn() {
   const w = ui.win, app = ctx.app;
   if (!w || app.sel !== w.run) return;
-  const blocks = app.session.shown().blocks;
+  const v = app.session.shown(), blocks = v.blocks;
+  ahead(w, v);
   if (!w.atBottom) {
     if (!anchors() || w.anchor == null) return;
     const a = blocks.findIndex((b) => b.id === w.anchor);

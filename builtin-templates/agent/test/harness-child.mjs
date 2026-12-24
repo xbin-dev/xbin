@@ -57,7 +57,7 @@ ok('collapsed: no body, and no child\'s view read yet', !(await page.$(`${card(2
 await page.click(`${card(26)} .ach`);
 await page.waitForSelector(`${card(26)} .hktail`);
 const reads = await calls('GET', '/runs/26/view');
-ok('its tail is read once the card is open and on screen: the newest page', reads.length === 1 && /\/runs\/26\/view\?limit=8$/.test(reads[0].url), JSON.stringify(reads));
+ok('its tail is read once the card is open and on screen: the newest page', reads.length === 1 && /\/runs\/26\/view\?limit=8&bytes=131072$/.test(reads[0].url), JSON.stringify(reads));
 ok('the task and the plan', (await text(`${card(26)} .task`)).includes('one file per resource')
   && (await page.$$(`${card(26)} .hkplan .pe`)).length === 3 && (await text(`${card(26)} .hkplan .pe.in_progress`)).includes('Split the router'));
 const tailKeys = () => page.$$eval(`${card(26)} .hktail > [data-k]`, (els) => els.map((e) => e.dataset.k));

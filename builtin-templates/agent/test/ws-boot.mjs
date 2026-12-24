@@ -39,7 +39,7 @@ const BOOT = (o) => {
     const part = async (path) => { const r = await raw('/api/xbin/wsagent' + path); return r.ok ? r.json() : null; };
     const b = { state: await part('/ws/state'), sessions: await part('/ws/sessions'), prefs: await part('/ws/prefs') };
     b.session = (b.prefs && b.prefs.lastSession) || b.sessions.sessions.find((s) => s.main).id;
-    b.view = await part(`/runs/${b.session}/view?limit=50&compacted=1`);
+    b.view = await part(`/runs/${b.session}/view?limit=60&bytes=131072&compacted=1`);
     b.cards = await part(`/ws/sessions/${b.session}/cards`);
     if (!b.view.messages.length) b.empty = await part(`/ws/empty?session=${b.session}`);
     if (o.noModels) delete b.state.models;
@@ -101,7 +101,7 @@ const up = (f) => until(() => f.evaluate(() => { const ta = document.querySelect
 {
   const { ctx, f, errors } = await open({ boot: { drop: ['sessions', 'prefs', 'view', 'cards', 'session'] } });
   const sel = await up(f), c = await calls(f);
-  ok('parts left out are asked for by themselves', sel === 1 && ['GET /ws/sessions', 'GET /ws/prefs', 'GET /runs/1/view?limit=50&compacted=1', 'GET /ws/sessions/1/cards'].every((x) => c.includes(x)), c.join('\n'));
+  ok('parts left out are asked for by themselves', sel === 1 && ['GET /ws/sessions', 'GET /ws/prefs', 'GET /runs/1/view?limit=60&bytes=131072&compacted=1', 'GET /ws/sessions/1/cards'].every((x) => c.includes(x)), c.join('\n'));
   ok('no page errors (parts)', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }

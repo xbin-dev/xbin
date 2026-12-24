@@ -61,7 +61,7 @@ func TestWsBootIsThePagesFirstReads(t *testing.T) {
 		t.Helper()
 		same("sessions", b.Sessions, "/ws/sessions")
 		same("prefs", b.Prefs, "/ws/prefs")
-		same("view", b.View, fmt.Sprintf("/runs/%d/view?limit=50&compacted=1", b.Session))
+		same("view", b.View, fmt.Sprintf("/runs/%d/view?limit=60&bytes=131072&compacted=1", b.Session))
 		same("cards", b.Cards, fmt.Sprintf("/ws/sessions/%d/cards", b.Session))
 		same("state", b.State, "/ws/state?models=known")
 	}

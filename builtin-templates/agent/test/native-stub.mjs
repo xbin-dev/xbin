@@ -27,7 +27,7 @@ export default function setup({ data, touch: t }) {
     const r = await stub.fetch(`/api/${stub.self}/runs/${m[1]}/view`);
     const v = await r.json();
     const paged = (data.seed.pages || {})[m[1]];
-    return json({ hasOlder: false, compacted: 0, linkCount: (v.links || []).length, ...v, ...(paged || {}) });
+    return json({ previews: 'auto', hasOlder: false, compacted: 0, linkCount: (v.links || []).length, ...v, ...(paged || {}) });
   });
   // a person's two homes (seed.homeRows = {'': [rows], global: [rows]}, a
   // partitioned page): each conversation list and view answers from the home

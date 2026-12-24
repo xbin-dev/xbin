@@ -309,7 +309,7 @@ test('native: an open card reads the child\'s newest page and draws its last 3 b
     { event: [CARD('Split the router'), 'open', {}] }, { wait: 50 },
     { snapshot: 'child' },
   ], 'c=25');
-  assert.deepEqual(reads(r, /\/runs\/26\/view/).slice(0, 1), ['/api/apps/agent/runs/26/view?limit=8']);
+  assert.deepEqual(reads(r, /\/runs\/26\/view/).slice(0, 1), ['/api/apps/agent/runs/26/view?limit=8&bytes=131072']);
   const card = find(r.snapshots.open.root, CARD('Split the router'));
   const inner = all(card, { t: 'transcript' })[0];
   const drawn = (inner.c || []).filter((c) => c.t !== 'plan').map((c) => (c.t === 'toolcard' ? c.p.title : c.t));

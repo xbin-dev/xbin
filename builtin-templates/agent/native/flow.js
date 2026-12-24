@@ -18,7 +18,7 @@
 // xbind, the call is drawn as the call it is (native/blocks.js).
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, push, clip } from './ui.js';
-import { isOpen, setOpen, thinkTpl, assistantTpl, noticeTpl, toolTpl, agentTpl } from './blocks.js';
+import { isOpen, setOpen, thinkTpl, assistantTpl, noticeTpl, toolTpl, agentTpl, olderTpl } from './blocks.js';
 import { flowKit } from '../model/flows.js';
 import { cancelTree } from '../model/actions.js';
 import { access } from '../model/rules.js';
@@ -119,7 +119,7 @@ function flowScreen(s) {
   </screen>`;
 }
 
-const stepTpl = (b, depth = 0) => (b.k === 'think' ? thinkTpl(b) : b.k === 'assistant' ? assistantTpl(b) : b.k === 'notice' ? noticeTpl(b) : b.k === 'tool' ? toolTpl(b, depth, stepTpl) : b.k === 'agent' ? agentTpl(b, depth, stepTpl) : nothing);
+const stepTpl = (b, depth = 0) => (b.k === 'think' ? thinkTpl(b) : b.k === 'assistant' ? assistantTpl(b) : b.k === 'notice' ? noticeTpl(b) : b.k === 'tool' ? toolTpl(b, depth, stepTpl) : b.k === 'agent' ? agentTpl(b, depth, stepTpl) : b.kind === 'older' ? olderTpl(b) : nothing);
 
 // one agent: what it did, what it answered, its steps once asked for — and, where conversations open, its own
 function flowAgentScreen(s) {

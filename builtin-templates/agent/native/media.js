@@ -4,9 +4,12 @@
 // (the web's page-media.js and xbind's chat kit; the rules: model/media.js).
 //
 // Drawn with the vocabulary there is. A picture is the version the call
-// showed (`v=`), a sized copy in the cards and the grid, the file itself in
-// the large view, whose tap opens the app's own viewer (`image preview`:
-// zoom, share, save). Two things the vocabulary can't do: a `toolcard`'s
+// showed (`v=`): a preview as wide as its box in the cards and the grid
+// (D417; fmt=auto, at most 512 px, tens of KB), the file itself in the large
+// view, whose tap opens the app's own viewer (`image preview`: zoom, share,
+// save) — the preview it was opened from in its place until it is there
+// (`low`). An app of `image` revision 2 is told a picture's size (`w`,
+// `h`), so its box doesn't move when it arrives. Two things the vocabulary can't do: a `toolcard`'s
 // line holds words only (its chips), so the picture's size is a chip and the
 // thumbnail is inside the card; and an `image` can't say why it drew
 // nothing, so the large view asks the route once and says it.
@@ -14,17 +17,27 @@
 //   sizeChip(b)      the chip of a call that showed pictures (null: none)
 //   shotsTpl(b)      an opened card's pictures
 //   openMedia(run)   push the gallery; mediaCount(run) how many it has
-//   mediaScreens     {media, shot}, for native/tools.js's stack
+//   openPicture(img) push one picture by itself, large (a session file's: native/tools.js)
+//   mediaScreens     {media, shot, pic}, for native/tools.js's stack
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
-import { ctx, push, thumb, raw, guard } from './ui.js';
+import { ctx, push, picture, raw, base, guard } from './ui.js';
 import { WORDS, PATH_ONLY, imagesOf, mediaItems, sizeOf, factsOf, standingWords } from '../model/media.js';
 import { nameOf } from '../model/harness.js';
 import { homeFetch } from '../model/home-api.js';
+import { PREVIEW } from '../model/shown.js';
 
 const can = (name, n = 1) => { try { return !!native.supports?.(name, n); } catch { return false; } };
 
-// a picture's address: a copy at most w pixels wide (a WebP isn't scaled there), or the file — of the version shown
-const src = (img, w = 0) => (w && img.mime !== 'image/webp' ? thumb(img.run, img.path, w) : raw(img.run, img.path)) + (img.version ? `&v=${img.version}${img.sha ? `&sha=${img.sha}` : ''}` : '');
+// How wide a preview is asked for: a card's and a file's box takes the screen's width; a cell of the gallery is half of
+// a phone's or a third of an iPad's. The app asks for every cell it is given at once (its grid isn't lazy), so the
+// gallery gives a step of them at a time, 400 to 550 KB: "Load older" shows the next.
+export const CARD = PREVIEW;
+const small = () => native.width === 'compact';
+const cellWidth = () => (small() ? 256 : PREVIEW), step = () => (small() ? 40 : 15);
+/** side(n): one side of a picture as its `image` is told it — left out where it isn't known, or the app wouldn't take it. */
+export const side = (n) => (n > 0 && can('image', 2) ? n : nothing);
+/** largeTpl(img, w, alt): the picture itself, over the preview it was opened from (w: that one's width). */
+const largeTpl = (img, w, alt) => html`<image src=${picture(img)} low=${can('image', 2) ? picture(img, w) : nothing} w=${side(img.w)} h=${side(img.h)} alt=${alt} height="xl" preview/>`;
 
 /** sizeChip(b): what the card's line says of its pictures. */
 export function sizeChip(b) {
@@ -39,7 +52,7 @@ const facts = (list) => html`<stack axis="h" gap="m" wrap>${list.filter(Boolean)
 /** shotsTpl(b): an opened card's pictures, each with its facts; a tap shows it large. */
 export function shotsTpl(b) {
   return imagesOf(b).map((img, i) => (img.standing === 'path' ? html`<text style="footnote" tone="muted">${PATH_ONLY}</text>`
-    : html`<image src=${src(img, 1024)} alt=${img.path} height="l" @tap=${img.standing === 'unseen' ? nothing : () => push({ kind: 'shot', run: ctx.app.sel, key: `${b.id}:${i}` })}/>
+    : html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${img.path} height="l" @tap=${img.standing === 'unseen' ? nothing : () => push({ kind: 'shot', run: ctx.app.sel, key: `${b.id}:${i}`, w: CARD })}/>
       <text style="caption" tone="muted">${[...factsOf(img), standingWords(img.standing)].join(', ')}</text>`));
 }
 
@@ -60,8 +73,7 @@ export const mediaCount = (run) => itemsOf(run).length;
 /** openMedia(run): Recent media, over the conversation. */
 export function openMedia(run) {
   push({ kind: 'media', run, filter: 'all' });
-  // the subagents whose steps are not held yet: read, as opening their cards reads them
-  for (const b of (ctx.app.session.blocks(run) || []).filter((x) => x.k === 'agent' && x.childId && !x.blocks).slice(-20)) ctx.app.session.loadChild(b.childId);
+  ctx.app.session.loadChildren(ctx.app.session.blocks(run));
 }
 
 const time = (at) => {
@@ -74,10 +86,11 @@ const said = (it) => [it.name, sizeOf(it.img), time(it.at) && `read ${time(it.at
 function mediaTpl(s) {
   const all = itemsOf(s.run), sub = all.filter((x) => x.sub).length, own = all.length - sub, both = own > 0 && sub > 0;
   const list = !both || s.filter === 'all' ? all : all.filter((x) => x.sub === (s.filter === 'sub'));
+  const shown = list.slice(0, s.n ||= step()), held = list.length > shown.length;
   const v = ctx.app.session.current(), older = !!(v && v.run.id === s.run && v.hasOlder);
   const cell = (it) => html`<stack gap="xs">
     ${it.img.standing === 'path' ? html`<text style="footnote" tone="muted">${PATH_ONLY}</text>`
-      : html`<image src=${src(it.img, 480)} alt=${said(it)} height="m" @tap=${() => push({ kind: 'shot', run: s.run, key: it.key })}/>`}
+      : html`<image src=${picture(it.img, cellWidth())} w=${side(it.img.w)} h=${side(it.img.h)} alt=${said(it)} height="m" @tap=${() => push({ kind: 'shot', run: s.run, key: it.key, w: cellWidth() })}/>`}
     <text style="footnote" lines=${2}>${it.name}</text>
     ${facts([it.who, time(it.at), it.img.standing === 'now' ? WORDS.now : ''])}
   </stack>`;
@@ -85,9 +98,9 @@ function mediaTpl(s) {
     ${both ? html`<picker label="Whose" style="segmented" value=${s.filter} options=${[['all', WORDS.all, all.length], ['own', WORDS.own, own], ['sub', WORDS.sub, sub]].map(([value, w, n]) => ({ value, label: `${w} ${n}` }))}
       @change=${(e) => { s.filter = e.value; ctx.paint(); }}/>` : nothing}
     ${!list.length ? html`<empty icon="photo" title=${WORDS.noneHere}/>`
-      : can('grid') ? html`<grid columns=${native.width === 'compact' ? 2 : 3} gap="m">${repeat(list, (x) => x.key, cell)}</grid>` : repeat(list, (x) => x.key, cell)}
-    ${older ? html`<text style="footnote" tone="muted">${WORDS.notAll}</text>
-      <button ?busy=${!!s.busy} @tap=${guard(async () => { s.busy = true; ctx.paint(); try { await ctx.app.session.loadOlder(s.run); } finally { s.busy = false; } })}>${WORDS.older}</button>` : nothing}
+      : can('grid') ? html`<grid columns=${small() ? 2 : 3} gap="m">${repeat(shown, (x) => x.key, cell)}</grid>` : repeat(shown, (x) => x.key, cell)}
+    ${held || older ? html`${held ? nothing : html`<text style="footnote" tone="muted">${WORDS.notAll}</text>`}
+      <button ?busy=${!!s.busy} @tap=${guard(async () => { s.n += step(); if (held) return; s.busy = true; ctx.paint(); try { await ctx.app.session.loadOlder(s.run); } finally { s.busy = false; } })}>${WORDS.older}</button>` : nothing}
   </screen>`;
 }
 
@@ -96,7 +109,7 @@ function probe(s, it) {
   if (s.asked === it.key) return;
   s.asked = it.key;
   s.why = '';
-  homeFetch(src(it.img, 16)).then((r) => {
+  homeFetch(picture(it.img, 64)).then((r) => {
     const why = r.ok || r.status === 415 || r.status === 422 ? '' : r.status === 410 ? WORDS.goneVersion : r.status === 404 ? WORDS.gone : WORDS.bad;
     if (why && s.asked === it.key) { s.why = why; ctx.paint(); }
   }, () => {});
@@ -108,7 +121,7 @@ function shotTpl(s) {
   probe(s, it);
   const go = (d) => () => { s.key = list[i + d].key; ctx.paint(); };
   return html`<screen title=${it.name} subtitle=${list.length > 1 ? WORDS.of(i + 1, list.length) : nothing} style="scroll">
-    ${s.why ? html`<notice tone="info" text=${s.why}/>` : html`<image src=${src(it.img)} alt=${said(it)} height="xl" preview/>`}
+    ${s.why ? html`<notice tone="info" text=${s.why}/>` : largeTpl(it.img, s.w || CARD, said(it))}
     ${facts([...factsOf(it.img), time(it.at) && `read ${time(it.at)} by ${it.who}`])}
     <text style="footnote">${standingWords(it.img.standing)}</text>
     ${list.length > 1 ? html`<stack axis="h" gap="s">
@@ -118,4 +131,12 @@ function shotTpl(s) {
   </screen>`;
 }
 
-export const mediaScreens = { media: mediaTpl, shot: shotTpl };
+/** openPicture(img): a session file's picture, large. */
+export const openPicture = (img) => push({ kind: 'pic', run: img.run, path: img.path, img });
+const picTpl = (s) => html`<screen title=${base(s.path)} style="scroll">
+  ${largeTpl(s.img, CARD, s.path)}
+  ${facts(factsOf(s.img))}
+  <button icon="share" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share / export</button>
+</screen>`;
+
+export const mediaScreens = { media: mediaTpl, shot: shotTpl, pic: picTpl };

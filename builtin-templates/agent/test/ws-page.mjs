@@ -669,7 +669,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   await page.waitForSelector('.wsp-compacted');
   await page.waitForTimeout(300);
   const reads = await calls(page, 'GET', /\/runs\/1\/view/);
-  ok('the page asks for the summarised turns too (compacted=1), a page at a time', reads.length >= 1 && reads.every((c) => /[?&]limit=50/.test(c.url) && /[?&]compacted=1/.test(c.url)), JSON.stringify(reads.map((c) => c.url)));
+  ok('the page asks for the summarised turns too (compacted=1), a page at a time', reads.length >= 1 && reads.every((c) => /[?&]limit=60&bytes=131072/.test(c.url) && /[?&]compacted=1/.test(c.url)), JSON.stringify(reads.map((c) => c.url)));
   const line = await page.$eval('.wsp-compacted', (e) => ({ t: e.querySelector('.wsp-cl > span').textContent, btn: e.querySelector('.wsp-sumb').textContent.trim(), exp: e.querySelector('.wsp-sumb').getAttribute('aria-expanded'), dim: !!e.closest('.wsp-sum') }));
   ok('opened: the line says after how long', line.t === 'Earlier turns were summarised after 9 hours without activity' && !line.dim, JSON.stringify(line));
   ok('…with "Show the summary" beside it, folded', line.btn === 'Show the summary' && line.exp === 'false' && !(await page.$('.wsp-summary')), JSON.stringify(line));

@@ -46,6 +46,7 @@ export const IMPLEMENTS = {
   'chat.tool.images': 'chat-kit.js — the kit\'s thumbView, imagesView; page-media.js openImage, loadImage',
   'chat.tool.resultCut': 'chat-kit.js — the kit\'s clipView (show all)',
   'chat.agent': 'chat-kit.js — the kit\'s agentView (ChatCtx.loadAgent, agentError)',
+  'chat.agent.older': 'chat-kit.js — lineOf `older` (model/fold.js OLDER_STEPS), ChatCtx.act → model/session.js loadOlder',
   'chat.agent.open': 'chat-kit.js — the kit\'s agentView: open (ChatCtx.openAgent)',
   'chat.agent.approval': 'chat-kit.js — the agent block\'s tail: kitPark with the child\'s run (the chat kit\'s request card)',
   'chat.agent.crowd': 'chat-kit.js — markRows (the kit\'s markCrowd, revision 13); chat-cards.js sessionTpl calls it',

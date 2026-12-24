@@ -58,7 +58,8 @@ import { createCI } from './ci.js';
  *   visible()  is the tile on screen (an unread conversation you look at is read)
  *   frame(fn)  the repaint batcher (default: requestAnimationFrame)
  *   deltas     stream drafts as deltas (the native view; API.md "Deltas")
- *   page       read the open conversation in pages of this many messages (Session.loadOlder)
+ *   page       read the open conversation in pages of this many messages (Session.loadOlder)…
+ *   bytes      …weighing this at most
  */
 export function createApp(opts = {}) {
   const base = opts.base || `/api/${globalThis.xbin?.self ?? ''}`;
@@ -487,7 +488,7 @@ export function createApp(opts = {}) {
     event: (ev) => app.event(ev),
     reset: () => { app.convs.load().catch(() => {}); app.loadNeeds(); app.board.reset(); },
     frame: opts.frame,
-  }, { deltas: opts.deltas, page: opts.page });
+  }, { deltas: opts.deltas, page: opts.page, bytes: opts.bytes });
   // picked: a new ask's model — only when you picked one (none = the agent's
   // default) — and its sandbox, while the ask's class has the sandbox toolset
   // (D115; app.sbx.pick). No class read yet: no sandbox. A coding agent

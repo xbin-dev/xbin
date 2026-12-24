@@ -42,7 +42,8 @@ async function open(viewport = { width: 1280, height: 800 }, s = seed, hash = '#
       files: { 1: { 'notes.md': { content: 'hello', version: 3 }, 'out/r.html': { content: '<p id="r">the report</p>', version: 1 }, 'data.csv': { content: 'a,b', version: 1 } }, 2: {}, 3: { 'found.md': { content: 'here', version: 1 } } },
     };
     const j = window.__json, at = (id) => S.files[id] || (S.files[id] = {});
-    window.__route('GET', /\/runs\/(\d+)$/, (m) => j({ run: { id: +m[1] }, memory: S.memory[m[1]] || {} }));
+    // (its newest page of one message: what the panel reads the memory from, and the head its counts)
+    window.__route('GET', /\/runs\/(\d+)\/view\?limit=1$/, (m) => j({ run: { id: +m[1] }, messages: [], steps: [], links: [], memory: S.memory[m[1]] || {}, files: Object.keys(at(m[1])).map((path) => ({ path })) }));
     window.__route('PUT', /\/runs\/(\d+)\/memory$/, (m, o) => { const b = JSON.parse(o.body); S.memory[m[1]][b.key] = b.value; return j({ ok: 'true' }); });
     window.__route('DELETE', /\/runs\/(\d+)\/memory\?key=(.*)$/, (m) => { delete S.memory[m[1]][decodeURIComponent(m[2])]; return j({ ok: 'true' }); });
     window.__route('GET', /\/runs\/(\d+)\/files$/, (m) => j(Object.entries(at(m[1])).map(([path, f]) => ({ path, bytes: f.content.length, version: f.version, mime: 'text/markdown' }))));
