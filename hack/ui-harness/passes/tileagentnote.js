@@ -54,7 +54,7 @@ async function tileAgentNote(browser) {
   // the events socket, through the pass: (d) holds a session's `term` status events back while holdFor names it
   const heldEv = [];
   let holdFor = null;
-  await page.routeWebSocket(/\/ws\/events$/, (ws) => {
+  await page.routeWebSocket(/\/ws\/events(\?|$)/, (ws) => {
     const server = ws.connectToServer();
     server.onMessage((m) => {
       let d = null;

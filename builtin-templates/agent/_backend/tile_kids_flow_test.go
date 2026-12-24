@@ -112,6 +112,7 @@ func TestTileFlowCard(t *testing.T) {
 		}
 		return out
 	}
+	h.waitEvent(from, 20*time.Second, "the first view", func(_ acp.Event, d map[string]any) bool { return d["workflow"] != nil }) // (it was sent; it crosses the wire)
 	if got := views(h, from); fmt.Sprint(got) != "[running 0 review: running, 0 of 3]" {
 		t.Fatalf("views while it runs: %q", got)
 	}

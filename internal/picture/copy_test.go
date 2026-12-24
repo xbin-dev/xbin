@@ -116,7 +116,7 @@ func TestCopy(t *testing.T) {
 		return b.Bytes()
 	}
 	small := pngOf(t, quarters(200, 100, 255, 0))
-	heavy := pngOf(t, quarters(200, 150, 255, 30))
+	heavy := pngOf(t, quarters(200, 300, 255, 30)) // (twice the limit: Go releases compress a little differently)
 	if len(small) > smallAsIs || len(heavy) < smallAsIs {
 		t.Fatalf("the cases weigh %d and %d", len(small), len(heavy))
 	}
@@ -132,7 +132,7 @@ func TestCopy(t *testing.T) {
 		"see-through":                            {pngOf(t, faint), 512, Info{Mime: PNG, W: 512, H: 307}, "rgbw"},
 		"tall":                                   {pngOf(t, quarters(300, 3000, 255, 30)), 64, Info{Mime: JPEG, W: 64, H: 640}, "rgbw"},
 		"a sliver: at least a pixel high":        {pngOf(t, quarters(6000, 2, 255, 30)), 64, Info{Mime: JPEG, W: 64, H: 1}, ""},
-		"narrow enough, but heavy":               {heavy, 256, Info{Mime: JPEG, W: 200, H: 150}, "rgbw"},
+		"narrow enough, but heavy":               {heavy, 256, Info{Mime: JPEG, W: 200, H: 300}, "rgbw"},
 		"narrow enough and light":                {small, 256, Info{}, "rgbw"},
 		"narrow enough, its copy heavier":        {flat, 256, Info{}, "rgbw"},
 		"light, and wider than asked":            {small, 128, Info{Mime: JPEG, W: 128, H: 64}, "rgbw"},

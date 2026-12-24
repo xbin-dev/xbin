@@ -116,13 +116,21 @@ func TestTileFlowStopAndCrash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	working := func() bool {
-		s, _ := open().db.treeState(open().root)
-		return resting(s.status) && s.live == 3
+	working := func(calls int) func() bool { // its two agents work, and their calls (counted from the first) have reached the model: one that comes later isn't one made later
+		return func() bool {
+			s, _ := open().db.treeState(open().root)
+			n := 0
+			for _, r := range f.calls("turn") {
+				if r.kid() {
+					n++
+				}
+			}
+			return resting(s.status) && s.live == 3 && n == calls
+		}
 	}
 	from := h.send("first, please")
 	h.said(from, "It runs.")
-	waitFor(t, "its agents' calls", working)
+	waitFor(t, "its agents' calls", working(2))
 	if err := h.c.Cancel(); err != nil {
 		t.Fatal(err)
 	}
@@ -140,7 +148,7 @@ func TestTileFlowStopAndCrash(t *testing.T) {
 	if !told {
 		t.Fatal("the next message doesn't say the workflow was stopped")
 	}
-	waitFor(t, "its agents' calls", working)
+	waitFor(t, "its agents' calls", working(4))
 	sid, _ := h.c.Session()
 	h.close()
 	calls := len(f.calls("turn"))
