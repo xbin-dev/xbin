@@ -94,14 +94,15 @@ test('a view imports by /vendor/ URL only, and reaches no host', () => {
     assert.equal(text.match(/\b(?:a|host|el)\._[a-zA-Z]/g), null, `${f} reaches into a host element`);
     assert.ok(!/\/api\/xbin\//.test(text), `${f} calls xbind's API: the host does the sending`);
   }
-  for (const f of ['chat/css.js', 'chat/blocks.js', 'chat/tools.js', 'chat/ask.js', 'chat/copy.js', 'chat/workflow-model.js', 'chat/workflow-css.js']) assert.ok(!/lit-all|from 'lit'/.test(code(f)), `${f} stays pure`);
+  for (const f of ['chat/css.js', 'chat/blocks.js', 'chat/tools.js', 'chat/ask.js', 'chat/copy.js', 'chat/workflow-model.js', 'chat/workflow-css.js', 'chat/gauge-model.js', 'chat/gauge-css.js', 'chat/model-name.js', 'chat/tip.js']) assert.ok(!/lit-all|from 'lit'/.test(code(f)), `${f} stays pure`);
   assert.ok(!/^import /m.test(code('chat/copy.js')), 'chat/copy.js imports nothing: a reducer (agent-fold.js) loads it in node');
 });
 
 test('every kind of the model has a view, and the kit says its revision', () => {
   const views = code('chat/views.js');
   for (const kind of model.KINDS) assert.match(views, new RegExp(`case '${kind}':`), `blockView draws ${kind}`);
-  assert.equal(KIT, 13);
+  assert.equal(KIT, 14);
+  assert.match(src('chat/rev.js'), /\n \* {2}14 {2}words, tips and gauges/);
   assert.match(src('chat/rev.js'), /\n \* {2}13 {2}workflows, forks and sub-agents side by side/);
   assert.match(src('chat/rev.js'), /\n \* {2}11 {2}facts side by side are elements/);
   assert.match(src('chat/rev.js'), /\n \* {3}3 {2}the views/);

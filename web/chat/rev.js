@@ -113,5 +113,12 @@
  *      while they work); a sub-agent whose call waits on a person says so;
  *      ChatCtx's stopWorkflow, loadWorkflow, workflowError, agentBlocks and
  *      agentTail, each optional
+ *  14  words, tips and gauges (D414): /vendor/chat/tip.js (`data-tip`,
+ *      `data-tip-title`, `data-tip-doc`: a tip after the pointer has rested,
+ *      or on keyboard focus, in shadow roots and dialogs too; hideTip,
+ *      syncTips, tipDocs), /vendor/chat/gauge.js (ring, bar) with
+ *      gauge-model.js (share, toneOf, amount, figures; pure) and
+ *      gauge-css.js, in chatCssText too; /vendor/chat/model-name.js
+ *      (modelName: a model's short name)
  */
-export const KIT = 13;
+export const KIT = 14;

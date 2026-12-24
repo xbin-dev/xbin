@@ -38,6 +38,7 @@ import { liveCssText } from '../bx-live.js';
 import { factsCssText } from '../bx-facts.js';
 import { mediaCssText } from './media-css.js';
 import { workflowCssText } from './workflow-css.js';
+import { gaugeCssText } from './gauge-css.js';
 
 const F = {
   body: 'var(--bx-font-body, 450 15.5px/20px "Atkinson Hyperlegible Next", system-ui, sans-serif)',
@@ -298,6 +299,7 @@ export const chatCssText = `
   .bxc-tool.bxc-sub .bxc-answer { border-top: 1px solid var(--bx-border, #33353F); padding-top: 8px; }
 
   ${workflowCssText.trim()}
+  ${gaugeCssText.trim()}
 
   /* ---- a request: attention, in the warn tint, its glyph and word ---- */
   .bxc-perm { border: 1px solid var(--bx-warn, #F2994A); border-radius: var(--bx-radius, 2px); padding: 8px 12px; margin: 0 0 12px;

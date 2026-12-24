@@ -292,6 +292,32 @@ spans rows and a host measures them as the scroller's children; only the
 widgets with state of their own are elements, and those are light DOM —
 they wear the stylesheet of the root they sit in.
 
+### Tips, gauges, a model's name
+
+Revision 14 (D414). An agent's page has labels, values, states, errors and
+actions; it explains nothing in the open.
+
+- **`/vendor/chat/tip.js`** — import it once. An element with
+  `data-tip="…"` shows that text after the pointer has rested on it for
+  600 ms, at once when the keyboard reaches it, and on a tap; Escape, a
+  click or a scroll hides it. Its first sentence is its title (or
+  `data-tip-title`). `data-tip-doc="/docs/…"` puts **Learn more** under it,
+  and the pointer can go to such a tip; in a tile's frame, which opens no
+  tabs, the link shows once the page has called `tipDocs(open)` with who
+  does. It works inside shadow roots and over an open `<dialog>`. At most
+  two short sentences, and no `title` on the same element.
+- **`/vendor/chat/gauge.js`** — `ring({used, of, label})`, 16 px, for a
+  head or a chip, and `bar({used, of, marks, label})` with its figures
+  beside it (`16k / 985k`): lit templates, `role="meter"`, amber from 70 %,
+  red from 90 %, dashed while `of` isn't known. Their CSS is in
+  `chatCssText`; a page without the kit's takes `gaugeCssText`
+  (`gauge-css.js`). `gauge-model.js` has the figures alone, for a native
+  view.
+- **`/vendor/chat/model-name.js`** — `modelName(ref, among)`:
+  `default/deepseek/deepseek-v4.1-flash-1214` is `deepseek-v4.1-flash`,
+  unless another of `among` would read the same. The whole reference goes
+  in the tip.
+
 ### Show Pretty: a value laid out for reading
 
 `/vendor/chat/pretty.js` (kit revision 9, D364) is the pop-up xbind's own

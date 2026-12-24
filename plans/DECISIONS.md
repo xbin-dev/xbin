@@ -8482,3 +8482,31 @@ here: cut from the old end, never reword.
   Rejected: a graph in JSON (loops and what depends on an answer don't fit), a
   tool for each step (that is `after:`), a script in the sandbox (it would hold
   a credential, and dies with it).
+- **D412 The workspace agent has one head: one row, one menu, no Pause.** The
+  chrome's parts lie over the top edge of the agent's frame and the page keeps
+  clear of them (`xbin:agent-chrome {left, right}`), so that xbin's controls
+  and the page's share a row while the frame still can't draw on xbin's. One ⋯,
+  the chrome's, holds both sides' items; Diagnose is there and nowhere else.
+  What waits for a decision is called Approvals and shares its panel with the
+  standing ones. Pause is no longer offered: Stop ends a turn and what it
+  started; an agent that is paused (from before, or by the API) can be resumed.
+  Rejected: the chrome drawing the page's words (a session's name is model
+  text), the page drawing the approvals count (it could lie), a head that hides
+  while one scrolls.
+- **D413 The agent template's settings are the whole agent's, in a dialog;
+  what is one conversation's is beside it.** Memory and Files moved out of the
+  settings into This conversation, a panel at the transcript's edge. Settings
+  save as they are changed. In the head a button says what it does (Share, not
+  Private), a state shows only when there is one, and the model is the
+  composer's alone. Rejected: a settings page with a back button (it reads as
+  another place), a Save for each page (a closed dialog loses edits).
+- **D414 An agent's UI explains nothing in the open.** Labels, values, states,
+  errors, actions; a word more is a tip after the pointer has rested, with a
+  link to a page of the docs with a picture where that isn't enough. How full
+  something is is drawn. What an approval lets happen, why something was
+  refused and what a destructive act loses stay said. Chat kit revision 14
+  (`tip.js`, `gauge.js`, `model-name.js`). Rejected: a help mode (one more
+  state), `title` attributes (slow, unstyled, nothing by keyboard or touch).
+- **D415 Opening the workspace agent never waits for a compile or a model
+  list.** Its backend runs before the click; stock tiles whose source is the
+  release's run the release's build.
