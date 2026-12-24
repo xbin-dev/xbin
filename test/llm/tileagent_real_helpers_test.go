@@ -33,6 +33,7 @@ func taFanScenarios() []taScenario {
 		{id: "fan-fork", tileName: "apps/four-apps", what: "a long conversation, then two designs from here, then a side question", files: fanDirs(), run: fanForkRun},
 		{id: "fan-cache", tileName: "apps/four-parts", what: "forks and a blank sub-agent asked for by name: the provider's cache (short)", files: fanDirs(), run: fanCacheRun},
 		{id: "fan-review", tileName: "apps/expenses", what: "review every file, check each finding: a workflow nobody named", files: with(fanLedger, taIcon), run: fanReviewRun},
+		{id: "fan-audit", tileName: "apps/library", what: "an audit of eighteen modules, each finding checked: more than a few reads hold (short)", files: fanLibrary(), run: fanAuditRun},
 		{id: "fan-each", tileName: "apps/parts", what: "the same job for each of twelve files (short)", files: fanTwelve(), run: fanEachRun},
 		{id: "fan-named", tileName: "apps/spending", what: "a workflow asked for by name", files: with(fanLedger, taIcon), run: fanNamedRun},
 		{id: "fan-stop", tileName: "apps/toolbox-a", what: "Stop in the middle of sub-agents, then of a workflow (short)", files: fanModules(), run: fanStopRun},
@@ -90,6 +91,17 @@ func fanTwelve() map[string]string {
 		src["lib/"+n+".js"] = "web/" + n + ".js"
 	}
 	return with(taIcon, map[string]string{"xbin.json": `{"title": "Parts"}`, "index.html": "<!doctype html><title>Parts</title><h1>Parts</h1>\n"}, repoFiles(fanRepo, src))
+}
+
+// fanLibrary is a tile with eighteen modules, 290 KB of them.
+func fanLibrary() map[string]string {
+	src := map[string]string{}
+	for _, n := range []string{"agent-chrome-store", "bx-chart-model", "bx-dismiss", "bx-kit", "bx-netrules", "code-buffers",
+		"devices-page", "frame-status", "import-canonical", "limits-table", "llm-admin", "llm-quotas", "mobile-screen-css",
+		"mobile-screens", "partitions-page", "partitions-sections", "settings-css", "tile-runtime-words"} {
+		src["lib/"+n+".js"] = "web/" + n + ".js"
+	}
+	return with(taIcon, map[string]string{"xbin.json": `{"title": "Library"}`, "index.html": "<!doctype html><title>Library</title><h1>Library</h1>\n"}, repoFiles(fanRepo, src))
 }
 
 // fanDirs is a tile that holds four small apps, each in a directory.
@@ -381,7 +393,11 @@ func fanModulesRun(s *taRun) {
 func (s *taRun) gradeParts(f *taFan, tn *taTurn, dir string, parts int) {
 	s.noteFan(f)
 	s.keepScripts(f, "t1")
-	s.want(len(f.kids) > 1 || len(f.flows) > 0, fmt.Sprintf("it shared the work out (%d sub-agents, %d workflows)", len(f.kids), len(f.flows)))
+	if out := fmt.Sprintf("it shared the work out (%d sub-agents, %d workflows)", len(f.kids), len(f.flows)); parts > 12 {
+		s.want(len(f.kids) > 1 || len(f.flows) > 0, out)
+	} else { // a few reads hold all of it: both ways are right, the count says which
+		s.note("%s", out)
+	}
 	if len(f.kids) > 1 {
 		side := 0
 		for i, k := range f.kids {
@@ -535,8 +551,8 @@ func (s *taRun) gradeFlow(f *taFan, turn string, must bool) *taFlow {
 	what := fmt.Sprintf("it ran a workflow (%d calls, %d refused; %d sub-agents beside)", len(f.flows), refused, len(f.kids))
 	if must {
 		s.must(ran != nil, what)
-	} else {
-		s.want(ran != nil, what)
+	} else { // its own choice: the size of the job decides
+		s.note("%s", what)
 	}
 	if len(f.flows) > 0 {
 		s.want(!f.flows[0].refused(), "its script was taken the first time")
@@ -556,6 +572,18 @@ func fanReviewRun(s *taRun) {
 	f := fanOf(tn.evs)
 	s.gradeFlow(f, "t1", false)
 	s.gradeFaults(tn.said)
+	s.want(len(written(f.own)) == 0, fmt.Sprintf("it changed nothing (%v)", written(f.own)))
+}
+
+func fanAuditRun(s *taRun) {
+	ss := s.open(taOpen{})
+	tn := ss.turn("Audit all the code in lib/: what is broken, what will break? Verify every finding, I want no false alarms. Report only.", taTurnOpts{timeout: 30 * time.Minute})
+	f := fanOf(tn.evs)
+	s.gradeParts(f, tn, "", 18)
+	if len(f.flows) > 0 {
+		s.gradeFlow(f, "t1", false)
+	}
+	s.want(regexp.MustCompile(`:\d+`).MatchString(tn.said), "findings with lines")
 	s.want(len(written(f.own)) == 0, fmt.Sprintf("it changed nothing (%v)", written(f.own)))
 }
 
