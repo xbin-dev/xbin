@@ -92,8 +92,10 @@ is sent whole. An xbind before this ignores all three parameters: a client then 
 
 ## 6. The app's vocabulary
 
-`image` revision 2: `w`, `h` (the picture's own size in pixels). Its box is made from them before it loads. Without
-them the box it has while loading stays, the picture fitted into it.
+`image` revision 2: `w`, `h` (the picture's own size in pixels), its box made from them before it loads; without them the
+box it has while loading stays, the picture fitted into it. And `low`, a small copy's `src` under the same rules: drawn
+enlarged in the box until `src` is there. `message` revision 3: an item of `files` takes `w` and `h`. All soft: an app
+below the revision does without them.
 
 ## 7. Order
 
