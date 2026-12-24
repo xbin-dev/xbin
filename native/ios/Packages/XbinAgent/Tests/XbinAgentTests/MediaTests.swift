@@ -68,6 +68,19 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         }
     }
 
+    /// A JPEG lies on its side for the EXIF orientations 5 to 8; one past 8 is no orientation.
+    @Test func turnedByItsOrientation() {
+        func jpeg(_ o: UInt8) -> Data {
+            let exif: [UInt8] = Array("Exif\0\0MM".utf8) + [0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, o, 0, 0, 0, 0, 0, 0]
+            return Data([0xFF, 0xD8, 0xFF, 0xE1, 0, UInt8(exif.count + 2)] + exif + [0xFF, 0xC0, 0, 17, 8, 0, 90, 0, 160] + [UInt8](repeating: 0, count: 16))
+        }
+        for o in UInt8(0)...12 {
+            let h = PictureHead(jpeg(o)), side = (5...8).contains(o)
+            #expect(h?.width == (side ? 90 : 160) && h?.height == (side ? 160 : 90), "orientation \(o)")
+        }
+        #expect(PictureHead(jpeg(255))?.width == 160)
+    }
+
     @Test func whenItWasRead() throws {
         let utc = try #require(TimeZone(identifier: "UTC")), at: Int64 = 1_766_400_000_000 // 2025-12-22 10:40
         #expect(MediaWords.time(at, now: Date(timeIntervalSince1970: 1_766_440_000), timeZone: utc) == "10:40")

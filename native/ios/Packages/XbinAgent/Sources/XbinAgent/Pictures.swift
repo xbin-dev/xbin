@@ -74,7 +74,7 @@ public struct PictureHead: Sendable, Hashable {
                 let h = be16(b, i + 5), w = be16(b, i + 7)
                 return turned ? (h, w) : (w, h)
             }
-            if m == 0xE1, at(b, i + 4, Array("Exif\0\0".utf8)) { turned = orientation(b, i + 10) >= 5 }
+            if m == 0xE1, at(b, i + 4, Array("Exif\0\0".utf8)) { turned = (5...8).contains(orientation(b, i + 10)) } // (past 8 it says nothing)
             i += 2 + be16(b, i + 2)
         }
         return (0, 0)

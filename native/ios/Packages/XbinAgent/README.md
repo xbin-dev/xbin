@@ -20,7 +20,8 @@ cd native/ios/Packages/XbinAgent && swift build && swift test
 | `Transcript.swift`, `TranscriptItems.swift` | `AgentTranscript` — the reducer (the web's `_blocks()`, incremental) and the items it produces; seq discipline (`receiveLive`, `receiveStream`, `apply(page:since:)` → `SyncAction.refetch(since:)`) |
 | `Workflow.swift`, `WorkflowFigures.swift` | a workflow as its call's updates carry it (D411), and what a card says of it in words and figures: the port of `web/chat/workflow-model.js`. Of a workflow's views the log keeps the newest alone (`keepView`), as xbind's does |
 | `SubagentCall.swift` | the agent's own sub-agents (D409, D410): which were started together (`SubagentCrowd`, web `markCrowd`), a fork, steps and tokens, what waits for the person, which cards start open |
-| `Pictures.swift` | the pictures a call answered with (D398): what an image is by its bytes (`PictureHead`), and `AgentEvent.lifted`, which takes a picture's base64 out of an event as it is folded — the bytes go to a file (`PictureStore`, 256 MB at most) that goes with its last reference, the log and the items hold a `ToolImage` |
+| `Pictures.swift` | the pictures a call answered with: a `ToolImage` is a picture's facts and either where xbind has it (`PictureRef`, D416: `images=ref`) or its bytes — an older xbind's event carries them, and `AgentEvent.lifted` (D398) takes them out as it is folded, into a file (`PictureStore`, 256 MB at most) that goes with its last reference; what an image is by its bytes (`PictureHead`) |
+| `PictureLoader.swift`, `PictureClient.swift` | fetching what is drawn of them (D416): `PictureLoader.need` (the copy a box asks for, 512 pixels at most), `copy` (three at a time, dropped when the box leaves), `whole` (the picture itself, its progress), `kept`/`best` (what is here); all of it goes with the loader, which a screen holds |
 | `Media.swift` | the web's `web/chat/media-model.js`: its words, the path a read reported alone, a transcript's images as gallery items (`Media.items`), `MediaShelf` |
 | `SessionState.swift` | `AgentSessionState` — status, modes, settings pickers, slash commands, sign-in, usage, title |
 | `Headline.swift` | D77 headlines: `ToolReading.headline/command/describeCommand/rawText/…` (port of web/agent-tools.js) |
@@ -34,7 +35,7 @@ cd native/ios/Packages/XbinAgent && swift build && swift test
 | `Client.swift` | `AgentClient` over an injected `AgentTransport`; `NDJSONLines`; `AgentAPIError`; `PromptAttachment` (a prompt's files: xbind's limits, the byte-built body, image sniffing and `imagePlan` for photos) |
 | `Window.swift` | `AgentWindow` — the part of the log the app holds (D130, the port of web/agent-pages.js): segments (pages, each folded from its state header), prepend older, unload far segments either way, fetch them back, the live tail detached with a "N new" count, a split of a long live tail; the session digest (`state`, pending requests) |
 | `Rows.swift` | `AgentRows` (main actor, `@Observable`) — a window diffed into one observable `AgentRow` per item (by id, by value), plus the session facts a few views read; open cards remembered by id |
-| `Feed.swift` | `AgentSessionFeed` — one session kept current: the tail page then follow with reconnect, live frames, refetch on gaps, `replayed` re-reads the tail, older/newer pages and unloading for the screen, actions, plan-feedback follow-up; publishes only on a change |
+| `Feed.swift` | `AgentSessionFeed` — one session kept current, or a past one read (`past:`): a small tail page, then its own follow stream, the one source of its events (D416): opened anew on a drop, when the app is in front again (`reconnect`) or when the directory tells of a status it didn't bring (`told`), given up for the tail page when it brings more than a page of what was missed (`Flood`); an older xbind's socket frames (`receive`), older/newer pages and unloading for the screen, actions, plan-feedback follow-up; publishes only on a change |
 
 ## How the screen uses it
 
@@ -47,8 +48,8 @@ let rows = AgentRows()                                            // @MainActor,
 for await w in await feed.updates() { rows.apply(w) }             // AgentWindow → rows.rows, rows.status, rows.state…
 // the list: at the top await feed.loadOlder(); at the bottom await feed.loadNewer();
 // what the reader sees: await feed.keep(visible: firstID, lastID); await feed.setAtBottom(b); the pill: await feed.jumpToLatest()
-// /ws/events frames: if let h = SessionHubEvent(json: frame) { await feed.receive(h) }
-// foreground / socket reconnect: await feed.catchUp()
+// foreground / socket reconnect: await feed.reconnect(); the directory's `term` status: await feed.told(status: s)
+// its pictures: PictureLoader(client:), a box's copy try await loader.copy(image, width:), the large view's try await loader.whole(image)
 // actions: feed.send(text), feed.send(text, attachments: [PromptAttachment]), feed.cancel(), feed.answer(card, choice:), feed.keepPlanning(card, choice:, feedback:),
 //          feed.answer(questionCard, action:, values:), feed.set(picker.id, to: value)
 ```
