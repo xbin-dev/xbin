@@ -41,11 +41,12 @@ const (
 	maxPixels = 50_000_000
 	maxMemory = 144 << 20
 
-	// decodeTime is how long one picture may take: its bytes can ask for
-	// hours within its pixels (a progressive JPEG's scans).
-	decodeTime = 10 * time.Second
-	readPiece  = 512 // bytes a decoder is given at a time: it is stopped between two
+	readPiece = 512 // bytes a decoder is given at a time: it is stopped between two
 )
+
+// decodeTime is how long one picture may take: its bytes can ask for hours
+// within its pixels (a progressive JPEG's scans).
+var decodeTime = 10 * time.Second
 
 // ErrNoCopy is a picture no smaller copy is made of, and that is too heavy
 // to be sent in its place.
@@ -105,8 +106,7 @@ func scaled(ctx context.Context, src []byte, mime string, w int) ([]byte, error)
 		orient = readJPEG(src).orient
 	}
 	dw, dh := fit(sw, sh, orient, w)
-	if px := float64(sw) * float64(sh); sw > maxSide || sh > maxSide || px > maxPixels ||
-		px*bytesPerPixel(src, mime, cfg)+2*4*float64(dw)*float64(dh) > maxMemory {
+	if !affordable(cfg, bytesPerPixel(src, mime, cfg), orient, dw, dh) {
 		return nil, fmt.Errorf("%d × %d pixels are more than are decoded here", sw, sh)
 	}
 	ctx, done := context.WithTimeout(ctx, decodeTime)
@@ -133,6 +133,16 @@ func scaled(ctx context.Context, src []byte, mime string, w int) ([]byte, error)
 		return nil, ErrTooLong
 	}
 	return out.Bytes(), err
+}
+
+// affordable holds a picture, from its header alone, to maxSide, maxPixels
+// and, with its copy of dw × dh pixels, maxMemory.
+func affordable(cfg image.Config, perPixel float64, orient, dw, dh int) bool {
+	px, out := float64(cfg.Width)*float64(cfg.Height), 4*float64(dw)*float64(dh)
+	if orient > 1 { // turned into a second one
+		out *= 2
+	}
+	return max(cfg.Width, cfg.Height) <= maxSide && px <= maxPixels && px*perPixel+out <= maxMemory
 }
 
 // fit is what a stored picture of sw × sh pixels, shown as orient says, is

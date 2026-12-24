@@ -18,7 +18,7 @@ var eventsUpgrader = websocket.Upgrader{
 }
 
 // eventsAsk is what a subscriber asked to be spared (docs/protocol/events.md
-// §Fewer and lighter events): whole types of events, a session's pictures.
+// §Lighter and fewer events): whole types of events, a session's pictures.
 type eventsAsk struct {
 	skip map[string]bool
 	refs bool
