@@ -36,12 +36,14 @@ const log = process.env.HARNESS_LOG_TIME ? (...a) => console.log('[shots]', ...a
 // (one without --hide-scrollbars, one with tile pages out of process) — in
 // a network namespace of its own with xbind's port (and the journey
 // passes' own xbind's: passes/journey.js) relayed in (quietnet.js), so no
-// network change on this machine fails one of its requests
+// network change on this machine fails one of its requests; and whose
+// routed pages keep a route, so that taking one off loses none
+// (standroute.js)
 // HARNESS_LAYOUT_AUDIT=1: every screenshot also writes down the text that
 // doesn't fit its box (audit.js)
 const launch = async (opts = {}) => {
-  const browser = await require('./quietnet').launch(pw, opts,
-    [+new globalThis.URL(URL).port || 80, +process.env.JOURNEY_PORT || +(process.env.PORT || 8697) + 3], log);
+  const browser = require('./standroute').routesStand(await require('./quietnet').launch(pw, opts,
+    [+new globalThis.URL(URL).port || 80, +process.env.JOURNEY_PORT || +(process.env.PORT || 8697) + 3], log));
   return process.env.HARNESS_LAYOUT_AUDIT ? require('./audit').watch(browser, log) : browser;
 };
 
