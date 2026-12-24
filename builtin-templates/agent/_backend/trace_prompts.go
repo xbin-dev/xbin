@@ -18,8 +18,8 @@ var promptSources = map[string]promptDecl{
 	"reminderText":     {"asks.go", 321},
 	"liveRule":         {"live_prompt.go", 34},
 	"taskBlock":        {"asks.go", 209},
-	"maskStub":         {"compact.go", 493},
-	"summarizerSystem": {"compact.go", 623},
+	"maskStub":         {"compact.go", 523},
+	"summarizerSystem": {"compact.go", 660},
 	"judgePrompt":      {"judge.go", 40},
 	"titlePrompt":      {"title.go", 14},
 	"tileBasePrompt":   {"tile_prompt.go", 165},
@@ -40,8 +40,8 @@ var promptSources = map[string]promptDecl{
 	"assembleContext":  {"context.go", 26},
 	"withImages":       {"attach.go", 383},
 	"tileSystemPrompt": {"tile_prompt.go", 358},
-	"forkHere":         {"fork.go", 71},
-	"forkElsewhere":    {"fork.go", 72},
+	"forkHere":         {"fork.go", 75},
+	"forkElsewhere":    {"fork.go", 76},
 }
 
 func promptFile(name string) string { return promptSources[name].file }

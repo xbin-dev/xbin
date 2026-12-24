@@ -694,7 +694,8 @@ func TestWsForkOfALongConversation(t *testing.T) {
 	fx.say(t, s, "first: "+strings.Repeat("the ledger says 42. ", 300))
 	fx.idle(t, s)
 	f.on(lastUser("Your job: JOB"), used(59_000, callTools(tc("l", "tile_logs", `{"tile":"apps/orders"}`)))).once()
-	f.on(forkReq(toolSaid("l", "")), used(61_000, callTools(tc("l2", "tile_logs", `{"tile":"apps/orders"}`)))).once()
+	// (its log is past the budget with what was counted before it: compacted then, and counted smaller after)
+	f.on(forkReq(toolSaid("l", "")), used(56_000, callTools(tc("l2", "tile_logs", `{"tile":"apps/orders"}`)))).once()
 	f.on(forkReq(func(LLMRequest) bool { return true }), say("Done."))
 	f.on(isWsKid(lastUser("KID-LIMITED")), func(LLMRequest) (LLMReply, error) {
 		return LLMReply{}, &llmFailed{err: fmt.Errorf("llm 429: too many requests"), Status: 429, Transient: true, Held: 90 * time.Second, HeldTries: 4}

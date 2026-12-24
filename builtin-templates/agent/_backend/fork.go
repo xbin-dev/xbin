@@ -42,6 +42,10 @@ type forkOrigin struct {
 	// that made it included): its own begin at Seq+1, with its directive.
 	Seq  int    `json:"seq"`
 	Call string `json:"call,omitempty"` // the tool call that made it
+	// Prompt is the size of the prompt that call was made on, as its provider
+	// counted it (0: not known): what the fork's own limit is above
+	// (child_context.go).
+	Prompt int `json:"prompt,omitempty"`
 	// Answer is the schema that run's answer must fit (Config.Answer), which
 	// words its finish. The fork's own is its own Config.Answer.
 	Answer json.RawMessage `json:"answer,omitempty"`

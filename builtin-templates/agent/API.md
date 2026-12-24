@@ -1424,7 +1424,8 @@ interface bound (`bx bind <this component> net=internet`); unbound, they return
                                //   context window as its provider lists it (or an admin set it in
                                //   the LLM connector), at least 32000 (when its provider doesn't
                                //   say: 32000, or the fixed prompt + 24000 where that is more; none
-                               //   while its window isn't known yet). See **The task and compaction**
+                               //   while its window isn't known yet); a child run's then at most
+                               //   100000. See **The task and compaction**
   "idleCompactAfter": "",      // compact a conversation idle this long before it goes on: "6h",
                                //   "90m", "2d" (a minute to a year), "off"; "" = off (a workspace
                                //   agent: its person's choice, six hours unless set). Read live; a
@@ -2022,8 +2023,9 @@ What it starts with, in the transaction that makes it:
   the fork's own, first its directive (what it is, its job, how a fork works —
   what a subagent is told in its system prompt).
 - **The task ledger, the notes and the summary**, and which files each message
-  carried. The size the provider last counted comes too, so a fork compacts
-  when its parent would, not at its start.
+  carried. The size the provider last counted comes too (`config.fork.prompt`),
+  so a fork isn't compacted at its start, and may add 50000 tokens to it (**The
+  task and compaction**).
 - What had been **compacted away** is not copied: `recall` and `message_get`
   read it from the parent, up to where the fork was made. Neither finds what
   the conversation said since.
@@ -2436,7 +2438,17 @@ lists the model `described: false` (its upstream's own list not read yet) or
 names its upstream in `upstreams_not_read` — there is no budget and nothing
 is compacted for size (D329, D332): "not read yet" is never taken for "not
 said". A window once read stays known to the process, and a read cut off by
-its asker (a page that closed) is not cached. The stages:
+its asker (a page that closed) is not cached.
+
+**A child has a limit of its own**: a sub-agent, a fork, a workflow's agent and
+a research sub-agent keep at most 100000 tokens (60000 over the prompt's fixed
+part where that is more), or the budget above where that is less, also while
+the window isn't known. A `tokenBudget` is a manager's and stands as it is; a
+workspace agent's setting bounds its children too. A fork's limit is 50000 above
+what it began with, until it was compacted once; before its first answer it has
+no limit but the budget above, since its first request repeats its parent's
+(§Forks). A child's size is judged with what its last step added. The stages,
+with what a child does differently after each:
 
 1. **Masking.** Tool results older than the newest 5 steps (and over 1200
    bytes) are shown to the model as a stub — `[bash output, 41.3 KB — hidden
@@ -2445,6 +2457,11 @@ its asker (a page that closed) is not cached. The stages:
    and last words. The message keeps its content (`masked: true` in the view;
    the chat still shows it) and stays searchable. If that brings the prompt
    under 75% of the budget, compaction stops here.
+   *A child*: only the oldest results go, until half its room is free: one
+   large step, because each compaction makes the provider read the rest anew.
+   Never a failed call's result up to 8 KB, nor a file (`read`, `file_read`)
+   that the newest steps still name. Where the newest 5 steps are too much by
+   themselves, only the newest 2 are kept whole.
 2. **Summary.** Otherwise the oldest turns — all but those that fit in half the
    budget, at least the newest 6 messages — are folded into a summary by the
    `memory` model, and leave the window (`compacted`). The summarizer is shown
@@ -2462,6 +2479,10 @@ its asker (a page that closed) is not cached. The stages:
    its summary, after a line saying they outrank it where they differ. Each
    summary is kept (`summaries`, searched by `recall`); `runs.summary` is
    the latest.
+   *A child*: the summarizer also reads the reasoning of what it folds, when
+   the same model writes the summary: a sub-agent writes nothing before it
+   answers, so what it has found stands only there. Reasoning is never cut out
+   of a message that stays.
 
 The journal's `compaction` step says what happened, why and with what
 (D332): `{messages?, summaryTokens?, masked?, savedTokens?, budget,
