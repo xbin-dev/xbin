@@ -163,10 +163,11 @@ const sideways = await page.evaluate(() => {
 });
 ok('a wide code line in a thought or a Task prompt does not widen the chat', sideways.note && sideways.task && sideways.tl === 0, JSON.stringify(sideways));
 
-// --- the top bar: usage, changes, the plan pin ----------------------------------------------------------
-ok('usage: ctx and the cost, each its own element', (await factsIn('#top .husage')) === JSON.stringify(['ctx 26%', '$0.41'])
-  && (await page.getAttribute('#top .husage', 'title')).includes('52 000 of 200 000 tokens'), await factsIn('#top .husage'));
-ok('what it changed, each its own element', (await factsIn('#top .hcounts')) === JSON.stringify(['13 tool calls', '4 files +5 −15']), await factsIn('#top .hcounts'));
+// --- the head: usage, changes; the plan pin -------------------------------------------------------------
+const tip = (sel) => page.getAttribute(sel, 'data-tip');
+await page.waitForSelector('#top .husage .bxc-ring');
+ok('usage: the context as a gauge, the cost beside it', (await page.getAttribute('#top .husage .bxc-ring', 'aria-valuetext')) === 'Context: 52k / 200k' && (await text('#top .husage')) === '$0.41', await text('#top .husage'));
+ok('…its tip has the figures and what the conversation changed', (await tip('#top .husage')) === 'Context 52k / 200k. 13 tool calls, 4 files +5 −15, $0.41.', await tip('#top .husage'));
 ok('the plan pin, folded: its progress and where it is', (await factsIn('#top .planpin .tasktoggle')) === JSON.stringify(['Plan', '3/3'])
   && (await text('#top .planpin .taskline')) === 'all done');
 await flip('#top .planpin .tasktoggle', '#top .planpin.open');
@@ -177,9 +178,9 @@ await push({ type: 'harness', run: 21, root: 21, data: { ...h21, state: 'working
     { content: 'Run the tests 50 times', status: 'in_progress', priority: 'high' }, { content: 'Write it up', status: 'pending' }] } } });
 await page.waitForFunction(() => document.querySelector('#top .planpin .tasktoggle')?.textContent.includes('2/4'));
 ok('the harness event: the plan follows', (await page.$$('#top .planpin .planlist li')).length === 4
-  && (await text('#top .planpin li.in_progress .pt')) === 'Run the tests 50 times' && (await page.getAttribute('#top .planpin li.in_progress .pg', 'title')) === 'in progress'
+  && (await text('#top .planpin li.in_progress .pt')) === 'Run the tests 50 times' && (await tip('#top .planpin li.in_progress .pg')) === 'in progress'
   && await has('#top .planpin li.in_progress .pp'));
-ok('…and the usage (a full context warns)', (await text('#top .husage')) === 'ctx 92%' && await has('#top .husage.bad'));
+ok('…and the usage (a full context warns)', await has('#top .husage.bad .bxc-ring.bad') && (await tip('#top .husage')).startsWith('Context 184k / 200k.'), await tip('#top .husage'));
 await flip('#top .planpin .tasktoggle', '#top .planpin.open');
 ok('…folded: now: the entry in progress', (await text('#top .planpin .taskline')) === 'now: Run the tests 50 times');
 
@@ -187,11 +188,11 @@ ok('…folded: now: the entry in progress', (await text('#top .planpin .taskline
 await page.evaluate(() => { location.hash = '#c=22'; });
 await page.waitForSelector('[data-k="ch2:toolu_02"]');
 ok('a parked call needs your approval', (await text('[data-k="ch2:toolu_02"] .bxc-st.bxc-warn')) === 'needs approval');
-ok('no plan, no usage: nothing in the top bar', !(await has('#top .planpin')) && !(await has('#top .husage')));
+ok('no plan, no usage: no plan, no gauge in the head', !(await has('#top .planpin')) && !(await has('#top .husage .bxc-ring')));
 // the built-in agent's conversation: none of it
 await page.evaluate(() => { location.hash = '#c=25'; });
 await page.waitForSelector('.acard');
-ok('the built-in agent\'s conversation: no harness chips', !(await has('#top .hcounts')) && !(await has('.hcard')));
+ok('the built-in agent\'s conversation: no harness chips', !(await has('#top .husage')) && !(await has('.hcard')));
 
 // --- the highlighter: /vendor/bx-code.js's diffHTML when the page can import it --------------------------
 const web = process.env.BX_WEB || join(dirname(fileURLToPath(import.meta.url)), '..', '..', '..', 'web');

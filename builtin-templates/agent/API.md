@@ -544,15 +544,16 @@ What a partitioned instance does differently:
     `threads_list`, `thread_inspect`, `skills_*`): they would keep state
     outside the conversation — in its host's partition, or in `team` where
     every hosted conversation reads it. One called anyway is refused.
-  - The page shows a hosted conversation with a **not private** chip (the warning glyph) (its
-    header and its row) and opens the warning — who can read it (its
+  - The page marks a hosted conversation **not private** (the warning glyph: its
+    head and its row) and opens the warning — who can read it (its
     members, the agent's managers, workspace admins, anyone who can change
     the agent's code) and whose private resources it uses — every time it is
     opened into a page session, with **Start anyway** / **Open without
     sending** and no "don't show again"; the composer stays locked until it
-    is started, while it is paused or moving, and once hosting ended. Its
-    top bar has no Compact or Learn skill, and neither its bar nor its
-    composer the sandbox badge or picker (the sandboxes its run uses are its
+    is started, while it is paused or moving, and once hosting ended; the
+    head's ⋯ → **Who can read it…** opens the warning again. Its
+    ⋯ has no Compact or Learn skill, and neither its head nor its
+    composer the sandbox button or picker (the sandboxes its run uses are its
     host's). A
     shared conversation's share dialog offers **Use my private resources…**
     (the same warning first). The native view opens the warning as a modal
@@ -915,13 +916,48 @@ activity, unread in bold, a search box, and a row menu (right-click or ⋯) to
 rename, pin, share, archive or delete. A switch above the list picks the
 view — **Mine**, **Shared** (what you shared, then what was shared with
 you) or **Archived** — and a shared row says how in chips (the team, to
-read or write; how many people; from whom). The open conversation's top bar
-says who can see it (private · team can read/write · shared with N · from
-its owner) and opens the share dialog. **New chat** goes
+read or write; how many people; from whom). **New chat** goes
 home; **⋯** opens "New chat with options" (a title, instructions that
 replace the system prompt, the class). A link to a conversation is the
 tile's URL with `#c=<id>`. Automation runs (schedules, watchers) are not in
 this list.
+
+**The head** (D413; `head.js`, its words `model/head.js`) is one row at any
+width: the title, small marks — the class's icon, a coding agent's monogram
+and its context as a gauge, "not private", "can move internal data out",
+"view only", a grant and its Revoke —, the state while there is one
+(working, waiting, failed with Retry, stopped; nothing at rest), then
+**Files**, **Runs** and what else the conversation has (its sandbox, Coding
+agents, CI, hidden terminals), **Share** and the **⋯**: Memory, Compact,
+Learn skill, Recent media, Terminal, Diagnose context, and Delete apart. A
+mark or a state is never a button, and a button says what it does: Share,
+tinted when others can see the conversation, says who in its tip; where only
+a copy can be shared (your own conversation in a partitioned agent) there is
+no Share and the ⋯ has **Share a copy…**. The model is the composer's. When
+the row is short the title shortens first, then words go, then the buttons
+go into the ⋯ (`head-fit.js`); a phone has the menu, the title, the state,
+Share and the ⋯. A **second row** is there only for what is pinned: the task,
+once there is more to it than the request on screen (several requests, the
+first no longer in what is loaded, a project's task), a coding agent's plan,
+a project task's branch, pull requests and settling.
+
+**This conversation** (`conv-panel.js`) is the open conversation's **Files**
+(`conv-files.js`) and **Memory**, in a panel under the head at the page's
+right edge: beside the transcript from 920 px, over it below, the whole
+width of a phone. Files opens it, as does a file named in the chat and the
+render pane's Source; it follows the open conversation and closes with it,
+with ✕ or Escape. The Coding agents dock is the same side of the page: one
+of the two at a time. The render pane and the run tree share the
+transcript's column and never take the panel's room; where the panel lies
+over that column, opening one of them closes it. A value of the memory is
+saved when it is left; a file with Save, which sends back the version it was
+typed over.
+
+**Menus and tips.** Every menu of the page — the ⋯, a row's, a right-click's
+— is `menu.js`'s `openMenu(at, items)`. What needs a word more has it in a
+tip: `data-tip` on any element (`tooltips.js`, xbind's
+[/docs/frontend-kit.md](/docs/frontend-kit.md) §Tips, gauges, a model's
+name), the browser's own tooltip on an xbind from before it.
 
 **Slash commands** (D316). Typing `/` in the composer lists xbin's own
 commands, each a shortcut to what the page already has, with an "xbin" chip
@@ -1102,14 +1138,14 @@ A row from before has no `images`: its text names the file (`Showing <path>
 
 The page draws them with the chat kit's revision 12 (a thumbnail on the
 call's line, the picture in its card, one large) and has **Recent media**
-in the top bar beside Diagnose (`page-media.js`): this conversation's
+in the head's ⋯ (`page-media.js`): this conversation's
 and its subagents', newest first, Load older included — without a number
 while only a subagent whose steps are not read yet may have some. The native view
 (`native/media.js`, its rules in `model/media.js`: it loads without the kit)
 has them too: the size as a chip on the call's card, the picture inside it,
 one large with the newer and the older, Recent media in the conversation's ⋯. On an older xbind
-there is no button and the cards are as they were. A workspace agent has no
-vision and no such button.
+there is no such item and the cards are as they were. A workspace agent has no
+vision and none either.
 
 ### Attachments
 
@@ -1372,7 +1408,8 @@ class is refused (400).
 **In the tile.** The composer's class picker (at home, where a new chat
 starts) shows the classes you may use — icon and name, each one's
 description in its menu, a warning on one that can move internal data out; the
-open conversation's top bar shows its class, with the same warning (a
+open conversation's head shows its class as its icon, the name and what it is
+for in the tip, with the same warning in words (a
 conversation's class is fixed, so there is no picker there). Your last pick
 is your default for new chats, kept per person at `/api/xbin/prefs/class`;
 with no pick yet, the lane picked before classes (`/api/xbin/prefs/toolset`:
@@ -1656,7 +1693,7 @@ returns a pointer to the REPL's byte API. Text over the 64 KiB text cap (held
 as a blob) reads as text, clipped at 64 KiB per call — page it with
 `offset`/`limit`. The REPL's `files.read` throws on binary
 (`files.readBytes` returns it), and `files.remove` refuses attachments
-(delete them from the Files tab) — files a tool wrote may be removed.
+(delete them in This conversation → Files) — files a tool wrote may be removed.
 
 Known limitation: whether a model can see is a name heuristic
 (`modelHasVision`), and the `vlm` tier's last fallback is any gateway model,
@@ -2798,7 +2835,7 @@ from 50 % to 300 %; the % goes back to 100. The zoom is kept per person and
 tile in the prefs API (`/api/xbin/prefs/preview-zoom`, a number).
 
 File versions are monotonic. Clicking an older render chip shows the file's
-current content, with the header noting the difference. The tile's Files tab
+current content, with the header noting the difference. This conversation → Files
 edits them too, sending back the version it loaded so a write the agent made
 in between comes back as a 409 instead of being lost. Every file downloads
 from its row (the app: Share, through `/dl/`), and picked files — or all of
@@ -3359,7 +3396,7 @@ the calls); the web draws it in `sandboxes.js`, the native view in
   sandbox keeps the typed message, drops the pick and says why — the next
   new chat goes without one until another is picked. New sandbox is not
   offered in a conversation you may only read.
-- **The sandbox badge** (the box glyph) in the top bar: the active sandbox and its `cwd` — or,
+- **The sandbox** (the box glyph) in the head: a button with the active sandbox and its `cwd` — or,
   marked, why the binding no longer resolves (its class no longer allows it,
   its manager is unbound or unavailable, its manager no longer has it). Its
   popover sets the working directory (absolute; empty is the sandbox's
@@ -4206,9 +4243,9 @@ with others, that they act as you). The ask carries `harness: {provider,
 options?}`, the resolved `class` and the `sandbox` — never a `mode`: the
 backend applies your Auto / Always approve. A coding agent's conversation
 carries its monogram in the list (the app: its name before the subtitle),
-and its top bar (the app: the start of its subtitle) says which coding
+and its head (the app: the start of its subtitle) says which coding
 agent, its state and — its sandbox being shared — that the sandbox's users
-can read what it does. The top bar leaves out Memory and Learn skill (the
+can read what it does (the web: in the mark's tip). The ⋯ leaves out Memory and Learn skill (the
 built-in agent's; the engine turns memory and skills off for a coding
 agent) and offers Compact only when the coding agent advertises `/compact`
 (`POST /runs/{id}/compact` sends it); Retry (`POST /runs/{id}/resume`)
@@ -4288,7 +4325,7 @@ new chat in another sandbox, or Retry once its manager is back; someone the conv
 with to read sees what it waits for and no actions (nor the app's ⋯ →
 Sign in… or Terminal). While it waits, the composer says to sign in first
 and the activity line has no spinner. A coding agent's conversation also
-has **>_ Terminal** (web: the top bar; the app: ⋯ → Terminal) — a shell
+has **⋯ → Terminal** — a shell
 in its sandbox at its working directory. Only a harness run parked on
 `login` gets the card (`signin.js`, `native/terminal.js`); other parks are
 their own cards' — and a park of a kind no module draws falls back to the
@@ -4338,7 +4375,7 @@ credentials.
   composer is off and says why, there is no Retry, and its mode and
   options are shown but not switched. Stop, Cancel and the log stay.
 - **A coding agent's conversation never moves between homes.** Its row
-  and top bar offer no Share a copy…, and its top-bar chip says it stays
+  and head offer no Share a copy…, and its mark's tip says it stays
   in your own space. A shared one's dialog offers no Copy to my own space
   and no "Use my private resources…"; adding a copy of your files is still
   offered. Nor is it left shared with no one, which would move it: "Only
@@ -4514,10 +4551,10 @@ is delivered. A conversation row says `?` while it or a run below it waits
 conversation's tree — at home, every one of yours that runs or needs you:
 your coding-agent conversations and those the agent started below your
 conversations — in one place (`harness-board.js`, `native/harness-board.js`;
-the rows are `app.board`'s, `model/harness-board.js`). The top bar's chip
-(the app: a toolbar button while one needs you, ⋯ → Coding agents in a
+the rows are `app.board`'s, `model/harness-board.js`). **Coding agents** in
+the head (the app: a toolbar button while one needs you, ⋯ → Coding agents in a
 conversation and in the main menu at home)
-says "⌨ 3 coding agents" and "1 needs you" and opens it: on the web a dock at
+says how many there are and how many need you, and opens it: on the web a dock at
 the right (over the chat in a narrow window), rows in the order they
 started — never re-sorted as they change — each a child card as above (its
 park answered in place, on its own run; Open ↗, Stop, Cancel, Message),
@@ -4593,8 +4630,8 @@ agent among the tile's own files.
 
 The context debugger (D355; the trajectory model and its reads are
 [/docs/protocol/trace.md](/docs/protocol/trace.md)) opens on a
-conversation from its row's menu, a right-click on the top bar's title and
-its Diagnose button, a project's row, card and coordinator, a workflow
+conversation from its row's menu, the head's ⋯ (a right-click on the title
+opens it too), a project's row, card and coordinator, a workflow
 row, a coding agent's card, the chat's Diagnose / Inspect request / Why?,
 Ctrl/⌘+Shift+D, and the address `#trace=<run>&…`. Where they are and what
 they say is `model/debug-menu.js` (set a place false to drop it).
@@ -5846,9 +5883,11 @@ stdin closes or after 60 s with no request.
 
 The tile's state and behaviour live in **`model/`** — plain ES modules with no
 lit and no DOM — and each way of showing the tile is a thin view over it. The
-web view is the files you know (`agent.js`, `chat-cards.js`, `sidebar.js`,
-`home.js`, `share.js`, `classes.js`, `settings*.js`, `sandboxes.js`,
-`automations.js`, `auto-*.js`, `index.html`); the
+web view is the files you know (`agent.js`, `head.js`, `conv-panel.js`,
+`chat-cards.js`, `sidebar.js`,
+`home.js`, `share.js`, `classes.js`, `settings*.js`,
+`sandboxes.js`, `automations.js`,
+`auto-*.js`, `index.html`); the
 **native view** is `native.js` and `native/` — what the xbin app draws with
 platform controls (`/vendor/xb-native.js`, docs/frontend-kit.md). Both draw
 the same model.
@@ -5923,7 +5962,8 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `conv-list.js`, `conv-groups.js` | the conversation list: paging, search, pins, read state, live updates; date groups |
 | `stream.js` | the live connection (`GET /stream`, resumable) |
 | `actions.js` | the calls a view makes: ask, send, attachments, control, halt, the class pick, row actions, sharing, joining, and the settings (config, models, features, classes), a run's memory and files, the skill library |
-| `rules.js` | who may do what and what the controls say: the top bar, the composer's state, the halt switch, a row's menu, the share dialog |
+| `head.js`, `model-name.js` | the head's words: the state when there is one (`headState`), who sees the conversation (`whoSees`), whether the task is pinned (`taskPinned`); a model's short name (`shortModel`) |
+| `rules.js` | who may do what and what the controls say: the head (`topBar`), the composer's state, the halt switch, a row's menu, the share dialog |
 | `router.js` | addresses: `#c=<id>`, `#auto[=kind:id]`, `#join=<token>` |
 | `auto.js`, `auto-channels.js`, `auto-triggers.js` | the Automations page's state, its kinds (`registerKind`), and each kind's actions |
 | `home.js` | `HOME` — the home view's words — and what "Needs you" says |
@@ -5932,7 +5972,7 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `classes.js` | agent classes (D116): the composer's picker and your pick, the conversation's badge, the managers' editor (a class as a form, its checks, what a save sends), an automation's class (its forms' choices, what its card says, a channel's two classes) |
 | `harness.js`, `harness-heads.js`, `harness-store.js` | coding agents (Claude Code, Codex, Gemini CLI, opencode in a coding sandbox — §Coding agents): a harness run's summary (`run.harness`) in words — its state, park, activity, counts, usage, plan, mode — and the catalog (`GET /harnesses`: why one isn't available, the class a conversation starts in, whether a sandbox fits); a harness call (`acp:<kind>`) as tool-heads.js says a built-in one — `harness-heads.js` is the adapter from its row (the name, the arguments with `summary`, the tool row's `acp`) to xbind's chat kit's tool record (`acpRecord`), and the headline (`acpHeadline`: the agent's label, else its command read deterministically, else its title's first line, else a reading by kind), the command under it, the outcome and state chips, the output's tail and the diffs are the kit's (`/vendor/chat/tools.js`); `app.harness` — the catalog, "Who answers" (`prefs/agent`), the sandbox last used per harness (`prefs/harness-sandbox`), Auto / Always approve per harness (`/prefs/harness-mode`), what a new ask carries, and a harness run's calls (mode, options, a permission's option, a question's answer, sign-in, the adapter's log, a message that interrupts) |
 | `harness-manage.js` | the Coding agents catalog as the managers' view says it (`catalogRows`, `modesWords`, `probeTargets`); the class editor's toolset and checklist are `classes.js`'s (`harnessNames`, `harnessWhy`) |
-| `harness-start.js` | starting a conversation with a coding agent: "Who answers" (`agentPicker`), the sandbox it starts in (`sandboxOptions`, `preferredSandbox`, `createPrefill`), the home's setup card (`setupOf`), a row's kind and the top bar's chip (`kindOf`, `topChip`), the new-chat dialog's part of the ask (`newChatPick`); `keepSandbox` keeps the next chat's sandbox one the coding agent picked fits (wired by `createApp`; `app.newClassId()` is the class a new ask starts in) |
+| `harness-start.js` | starting a conversation with a coding agent: "Who answers" (`agentPicker`), the sandbox it starts in (`sandboxOptions`, `preferredSandbox`, `createPrefill`), the home's setup card (`setupOf`), a row's kind and the head's mark (`kindOf`, `topChip`), the new-chat dialog's part of the ask (`newChatPick`); `keepSandbox` keeps the next chat's sandbox one the coding agent picked fits (wired by `createApp`; `app.newClassId()` is the class a new ask starts in) |
 | `harness-ask.js` | a coding harness asking and driven, in words both views draw (below) — the cards' words, the form, the slash menu's rule and the composer's words are xbind's chat kit's (`/vendor/chat/ask.js`); this module converts a park to the kit's blocks (`permBlock`, `askBlock`) and keeps its exports: a permission request as its own options (`permission`: reject first when it defaults to no, an explicit option the owner's only, the call, a diff preview, what "always" remembers; a plan approval with its plan), a question (`question`, `formFields`/`formContent`/`missingRequired`, `nativeSchema`/`nativeContent` for the native `question`; url mode), the live mode and options (`controls`), Auto / Always approve (`settingOf`), the slash menu (`slashCommands`, `slashMatches`: names that start with what is typed, then names or descriptions containing it, at most eight), and the composer while a turn runs (`steerWords`; `steerTrack` notices a message steered into it) |
 | `ext.js` | seams: named hooks a view calls at fixed points of its drawing, filled by feature modules (below) |
 | `sandboxes.js`, `sandbox-store.js` | coding sandboxes (D115): the composer's picker, the sandbox badge and why a binding no longer resolves, the Sandboxes dialog's rows and their actions, the create form, a terminal onto one (its manager's `tty` — or, for the native view, the tile's relay (`RELAY`, `relaySrc`): the route, a command, whether it is offered and why not), sharing one with a terminal tile (`shareForm`), a project's new sandbox (`projectSandbox`: the manager's defaults, internet when offered); `app.sbx` — the list (in a person's partition, where the open conversation lives: `listAt(home)`), the next new chat's pick, binding, the working directory, detaching, creating, the lifecycle, sharing (`shareTerminal`, `unshare`), the run events that carry a binding, ending a terminal's shell |
@@ -5998,15 +6038,17 @@ home sends the draft (`POST /ask {draft, files}`).
 
 **Seams.** A feature can land as a module of its own instead of edits to the
 views' hot files: it registers hooks on a view's seams when imported —
-`web-ext.js` (`ext.register({block, end, top, paint, newChat, task})`;
+`web-ext.js` (`ext.register({block, end, head, menu, top, pin, paint, newChat, task})`;
 `ctx.app`, `ctx.paint()` once agent.js starts) for the web, imported from
 `harness-web.js`; `native/ext.js` (`block`, `end`, `toolbar`, `subtitle`,
 `menu`, `main`, `composer`, `newChat`, `screen`, `task`; the native `ctx`
 as before) for the native view, imported from `native/harness-all.js`. A hook answers a template, or
 null when the block, run or screen isn't its: `block` replaces the built-in
 card of a transcript block, `end` adds to the end of the transcript (a
-coding harness's park is then its to draw), `top`/`toolbar`/`menu` add
-controls (`main`: the main ⋯ menu — the conversation list's), `subtitle`
+coding harness's park is then its to draw), `head` adds a control to the
+web's head (a `HeadItem`: a button there while the row has room, an item of
+the ⋯ when not), `menu` one to the ⋯ alone, `top` a mark, `pin` a part of the
+second row; `toolbar`/`menu` the native controls (`main`: the main ⋯ menu — the conversation list's), `subtitle`
 words for a conversation's subtitle, `composer` a placeholder, slash commands and buttons, `newChat`
 a field of the new-chat dialog and its part of the ask, `screen` a pushed
 native screen of its own kind, `task` a part of the unfolded pinned task
@@ -6022,7 +6064,7 @@ producing one; regenerate the file as its header says), and
 the STUB serves that the file lacks.
 
 **A coding agent's transcript** (the chat kit's tool card on the web —
-`chat-kit.js`, with `harness-cards.js` for the top bar —
+`chat-kit.js`, with `harness-cards.js` for the head —
 `native/harness-cards.js`; the words are `model/harness-heads.js` and
 `model/harness.js`). Each `acp:<kind>` call is a card of its kind, drawn
 from its tool row's `acp`: a command (the command, its output without
@@ -6033,9 +6075,10 @@ import it, else draws them plain; native uses `diff`), read, search, fetch,
 delete, move, think, switch_mode and other; its chip says pending, running,
 needs approval, failed or cancelled, and a failed one opens by itself. A
 Claude Task's steps and text sit inside its card (the fold's `kids`); one
-whose Task is paged out shows flat, marked ↳. The top bar (native: a
-subtitle, and ⋯ → Progress) carries the context in use and the cost,
-what the conversation changed (`counts`), and the plan, pinned under the
+whose Task is paged out shows flat, marked ↳. The head (native: a
+subtitle, and ⋯ → Progress) carries the context in use as a gauge and the
+cost, with the figures and what the conversation changed (`counts`) in its
+tip, and the plan, pinned beside the
 task (unfolding to its entries); all follow the `harness` stream event.
 
 **A coding agent asking and driven** (the chat kit's request card through

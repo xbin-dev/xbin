@@ -202,7 +202,7 @@ export function kindOf(r) {
 
 // topChip: the open conversation's coding agent for its top bar —
 // {mono, name, state, word, tone, label ([name, word]: a view draws each its own
-// element), title, shared} — else null. shared says
+// element), title, tip (the web's), shared} — else null. shared says
 // who can read what it does (§2.2 Privacy: its sandbox's co-users). In a
 // person's partition its title also says that it stays in their own space
 // (it has no Share there: model/rules.js topBar).
@@ -215,6 +215,9 @@ export function topChip(v) {
   const where = sb.name || (sb.ref ? splitRef(sb.ref).id : '');
   const shared = sb.shared ? `${where} is shared — the people who may use it can read what ${name} does here` : '';
   return { mono: monogram(h.provider), name, state: st.state, word: st.word, tone: st.tone, label: [name, st.word],
+    // the web's tip under its name: where it works, then who reads along or that it stays yours
+    tip: [where ? `Works in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}.` : 'Answers this conversation.', sb.shared ? `The people who may use ${where} can read what it does.` : '',
+      keepsHome(v && v.run) && publishes(v.run.id) ? 'It stays in your own space, with its sandbox and sign-in.' : ''].filter(Boolean).join(' '),
     title: [`${name} answers this conversation${where ? ` in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}` : ''} — fixed for its life`,
       st.title, shared, keepsHome(v && v.run) && publishes(v.run.id) ? KEEPS_HOME : ''].filter(Boolean).join('\n'), shared };
 }

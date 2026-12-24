@@ -68,7 +68,7 @@ ok('the list: a red count of what really waits, then the ready one', await until
   const b = row && [...row.querySelectorAll('.badge')].map((x) => `${x.className}:${x.textContent}`);
   return b && b.join('|') === 'badge pneedb:3|badge unread:1';
 }), await page.innerHTML('#projsec').catch(() => ''));
-ok('…its tooltip says which', (await page.getAttribute('#projsec .projrow[data-pid="7"] .pneedb', 'title') || '').includes('1 failed'));
+ok('…its tooltip says which', (await page.getAttribute('#projsec .projrow[data-pid="7"] .pneedb', 'data-tip') || '').includes('1 failed'));
 
 await page.goto(`${ORIGIN}/#proj=7`);
 ok('Waiting for you atop the project\'s page', await until(() => document.querySelectorAll('#pneeds .pneed').length === 3));

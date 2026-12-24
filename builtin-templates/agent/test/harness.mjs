@@ -8,7 +8,7 @@
 // over), top, paint, newChat.
 //
 //   node test/harness.mjs        (needs playwright + a chromium build)
-import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
+import { ORIGIN, STUB, serveTile, launch, checker, headMenu, headClose } from './backend.mjs';
 import { harnessSeed } from './harness-fixtures.mjs';
 
 const { ok, done } = checker();
@@ -39,10 +39,10 @@ ok('a Task\'s calls are inside it, not beside it', !(await page.$('#timeline [da
 await page.click('[data-k="ch1:toolu_03"] summary');
 await page.waitForSelector('[data-k="ch1:toolu_03"] [data-k="ch1:toolu_04"]');
 ok('…and open with it, its text too', !!(await page.$('[data-k="ch1:toolu_03"] .msg.assistant')));
-// the top bar: Memory, Learn skill and Compact are the built-in agent's (Compact: a coding agent's own /compact only)
-const topBtns = () => page.$$eval('#top button', (els) => els.map((e) => e.textContent.trim()));
-ok('a coding agent\'s top bar: no Memory or Learn skill; Compact, as Claude Code has /compact', !(await topBtns()).some((t) => /^(Memory|Learn skill)/.test(t))
-  && (await topBtns()).includes('Compact'), (await topBtns()).join(' | '));
+// the head's ⋯: Memory, Learn skill and Compact are the built-in agent's (Compact: a coding agent's own /compact only)
+const more = async () => { const m = (await headMenu(page)).map((x) => x.label); await headClose(page); return m; };
+let acts = await more();
+ok('a coding agent\'s ⋯: no Memory or Learn skill; Compact, as Claude Code has /compact', !acts.some((t) => ['Memory', 'Learn skill'].includes(t)) && acts.includes('Compact'), acts.join(' | '));
 
 // a park: its module (harness-ask.js, U4) draws it — the built-in card is only the fallback while none answers
 await go(22, '.hask');
@@ -66,7 +66,8 @@ await page.waitForSelector('.hask');
 // the direct-steering notice and three coding agents under the built-in one
 await go(25, '.acard');
 ok('three child cards', (await page.$$('.acard')).length === 3);
-ok('…the built-in agent\'s top bar keeps Compact, Learn skill and Memory', await topBtns().then((ts) => ['Compact', 'Learn skill', 'Memory'].every((b) => ts.some((t) => t.startsWith(b)))), (await topBtns()).join(' | '));
+acts = await more();
+ok('…the built-in agent\'s ⋯ has Compact, Learn skill and Memory', ['Compact', 'Learn skill', 'Memory'].every((b) => acts.includes(b)), acts.join(' | '));
 ok('a person\'s message to a child is told as a notice', (await page.textContent('.notice summary')).includes('direct message to #26 (Claude Code) from admin'));
 
 // --- the seams: a module hooks each one -------------------------------------------------

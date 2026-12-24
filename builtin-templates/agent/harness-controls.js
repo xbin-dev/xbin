@@ -36,7 +36,7 @@ import { factsLine } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 const st = { open: false, busy: false, err: '', note: '', timer: 0 };
-let hctl, pop, steer, stopTitle = '';
+let hctl, pop, steer, stopTip = '';
 const track = steerTrack();
 const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
@@ -51,7 +51,7 @@ function mount() {
     document.body.append(Object.assign(document.createElement('div'), { id, className: cls, hidden: true }));
   }
   pop = $('hctl-pop'); steer = $('hsteer');
-  stopTitle = $('stop').title;
+  stopTip = $('stop').dataset.tip;
 }
 
 // /mode, /model, /effort on a coding agent's run (page-commands.js): the popover opens
@@ -78,7 +78,7 @@ ext.register({
     // the composer's words on a harness run (null: the built-in ones stand)
     const w = steerWords(v);
     if (w && !$('msg').disabled) $('msg').placeholder = w.placeholder;
-    $('stop').title = h ? `Stop — interrupts ${nameOf(h)}'s turn; messages still queued come back here` : stopTitle;
+    $('stop').dataset.tip = h ? `Stop ${nameOf(h)}'s turn. Messages still queued come back here.` : stopTip;
     drawSteered(v, h);
   },
 });

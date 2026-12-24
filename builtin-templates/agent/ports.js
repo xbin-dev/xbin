@@ -29,26 +29,26 @@ export function makePorts(app, { openLive, repaint }) {
   };
   const line = (p) => {
     const w = probeWords(p);
-    return html`<div class="pres ${w.tone}" title=${w.text}>${facts(w.parts)}${w.tail}${w.hint ? html`<div class="hint">${w.hint}</div>` : nothing}</div>`;
+    return html`<div class="pres ${w.tone}">${facts(w.parts)}${w.tail}${w.hint ? html`<div class="hint">${w.hint}</div>` : nothing}</div>`;
   };
   // tpl(b): the section for the badge b (model/sandboxes.js sandboxBadge); close closes the popover.
   function tpl(b, close) {
     if (!b.talk || app.sel == null) return nothing; // participants only, as the routes (a coding agent's fixed sandbox too)
     if (st.run !== app.sel) { st.run = app.sel; st.list = null; st.probe = null; }
     const open = (det) => { close?.(); openLive(det); };
-    return html`<div class="field sbxports" id="sbx-ports"><label>Ports — live previews, and what a port answers now</label>
+    return html`<div class="field sbxports" id="sbx-ports"><label data-tip="Ports. The live previews of this conversation, and what a port answers now.">Ports</label>
       ${!st.list && !st.busy && !st.err ? html`<button class="btn ghost btnsm" id="ports-load" @click=${() => load(app.sel)}>Check the live previews</button>` : nothing}
-      ${st.busy ? html`<div class="hint">probing…</div>` : nothing}
+      ${st.busy ? html`<div class="hint">Probing…</div>` : nothing}
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
-      ${st.list && !st.list.length ? html`<div class="hint" id="ports-none">No live previews in this conversation yet (the agent's preview_port).</div>` : nothing}
+      ${st.list && !st.list.length ? html`<div class="hint" id="ports-none">No live previews yet</div>` : nothing}
       ${(st.list || []).map((p) => html`<div class="prow" data-port=${p.port}>
         <span class="mono">${p.name || p.sandbox}:${p.port}${p.path}</span>
-        <button class="btn ghost btnsm" title="show it live in the preview pane" @click=${() => open(p)}>Open</button>
+        <button class="btn ghost btnsm" aria-label=${`Open ${p.name || p.sandbox}:${p.port}`} @click=${() => open(p)}>Open</button>
         ${line(p)}</div>`)}
       ${st.list ? html`<button class="lnk" id="ports-again" @click=${() => load(app.sel)}>Probe again</button>` : nothing}
-      <div class="sbxcwd pprobe"><input id="ports-port" class="mono" inputmode="numeric" placeholder="port" .value=${st.port}
+      <div class="sbxcwd pprobe"><input id="ports-port" class="mono" inputmode="numeric" placeholder="port" aria-label="Port" .value=${st.port}
           @input=${(e) => { st.port = e.target.value.trim(); }} @keydown=${(e) => { if (e.key === 'Enter') probe(b); }}>
-        <input id="ports-path" class="mono" placeholder="/" .value=${st.path} @input=${(e) => { st.path = e.target.value; }}
+        <input id="ports-path" class="mono" placeholder="/" aria-label="Path" .value=${st.path} @input=${(e) => { st.path = e.target.value; }}
           @keydown=${(e) => { if (e.key === 'Enter') probe(b); }}>
         <button class="btn btnsm" id="ports-probe" ?disabled=${!!(st.probe && st.probe.busy)} @click=${() => probe(b)}>Probe</button></div>
       ${st.probe && !st.probe.busy ? html`<div class="prow" id="ports-result">${line(st.probe)}

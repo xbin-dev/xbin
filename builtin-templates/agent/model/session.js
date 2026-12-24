@@ -291,6 +291,15 @@ export class Session {
     this.changed();
   }
 
+  // tell: a part of a held view that was read by itself — its files, its
+  // memory (conv-panel.js) — as it is now; the rest stays.
+  tell(id, part) {
+    const v = this.views.get(id);
+    if (!v) return;
+    Object.assign(v, part);
+    this.changed();
+  }
+
   // latest: the newest page again, as when the conversation opened (the
   // "jump to latest" pill): whatever was held goes.
   async latest(id = this.sel) {

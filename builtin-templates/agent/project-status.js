@@ -29,8 +29,8 @@ const dot = (tone) => html`<span class="pdot" data-tone=${tone || 'idle'}></span
 
 /** foldTpl(o): the top bar's Status ▾ — folds the strip to one line. */
 export function foldTpl(o) {
-  return html`<button class="btn ghost btnsm povfold" id="pov-fold" aria-expanded=${o.folded ? 'false' : 'true'}
-    data-tip=${TIPS.fold} @click=${() => o.setFolded(!o.folded)}>Status${caret(!o.folded)}</button>`;
+  return html`<button class="btn ghost btnsm povfold" id="pov-fold" aria-label="Status" aria-expanded=${o.folded ? 'false' : 'true'}
+    data-tip=${TIPS.fold} @click=${() => o.setFolded(!o.folded)}><bx-icon name="gauge"></bx-icon><span class="w">Status</span>${caret(!o.folded)}</button>`;
 }
 
 /** stripTpl(o, it, pid): the strip, its folded line, or its placeholder. */

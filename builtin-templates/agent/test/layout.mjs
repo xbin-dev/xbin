@@ -33,15 +33,13 @@ const html = readFileSync(join(here, '..', 'index.html'), 'utf8')
     '<style>:root{--bx-border:#ccc;--bx-panel:#fff;--bx-panel-2:#f4f4f4;--bx-text:#111;' +
     '--bx-muted:#777;--bx-accent:#b57e10;--bx-mono:monospace;--bx-red:#c33;--bx-green:#3a3}</style>');
 
-// What loadDetail() actually puts in the top bar: controls that wrap onto
-// several rows at the 480px the tile has in a minimum-width column.
-const TOPBAR = `<span class="title">a fairly long run title that takes room</span>
-  <span class="badge">🔒 private</span><span class="badge running">running</span>
-  <button class="btn ghost btnsm">Resume</button><button class="btn ghost btnsm">Interrupt</button>
-  <button class="btn ghost btnsm">Compact</button><button class="btn ghost btnsm">Learn skill</button>
-  <button class="btn ghost btnsm">Memory (3)</button><button class="btn ghost btnsm">Files (2)</button>
-  <button class="btn rm btnsm">Delete</button>
-  <span class="badge wfchip" data-a="wf">⑂ 7 · 2▶ · 402 331</span>`;
+// What head.js puts at the top, folded as head-fit.js folds it at the 480px
+// the tile has in a minimum-width column (its own test: test/head.mjs).
+const TOPBAR = `<div class="headrow" data-fold="4"><button class="btn ghost btnsm icon navbtn">≡</button><span class="title" style="min-width:64px">a fairly long run title that takes room</span>
+  <span class="hstate bx-working" data-state="working">working</span><span class="hsp"></span>
+  <button class="btn ghost btnsm hbtn"><span class="w">Files</span><span class="n"> 2</span></button><button class="btn ghost btnsm hbtn sharebtn"><span class="w">Share</span></button>
+  <button class="btn ghost btnsm icon hmore">…</button></div>
+  <div class="pins"><div class="taskpin"><button class="tasktoggle">Task +2</button><span class="taskline">the latest request, which is long enough that its line has to be cut short with an ellipsis</span></div></div>`;
 
 let failures = 0;
 const ok = (name, cond, extra = '') => {
@@ -80,6 +78,10 @@ const SCENARIOS = [
     document.getElementById('workflow').hidden = false;
     document.getElementById('main').classList.add('wfon');
     document.getElementById('preview').hidden = false;
+  }],
+  ['this conversation open', () => {
+    document.getElementById('conv').hidden = false;
+    document.getElementById('conv').innerHTML = '<div class="cvhd"><b class="cvt">a fairly long run title that takes room</b></div><div class="cvbd"><div style="flex:none;height:3000px">tall files</div></div>';
   }],
   ['settings open', () => {
     document.getElementById('setdlg').showModal();

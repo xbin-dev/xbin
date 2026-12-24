@@ -1,6 +1,6 @@
 // model/docs.js — the documents the agent's document tools read (D201:
 // doc_read — PDF, Word, Excel, PowerPoint, CSV), for the words a file's
-// screen says about it (web settings-files.js, native/tools.js).
+// screen says about it (web conv-files.js, native/tools.js).
 const DOC = /\.(pdf|docx|docm|xlsx|xlsm|pptx|pptm|csv|tsv)$/i;
 const DOC_MIME = /^(application\/pdf|text\/csv|application\/vnd\.openxmlformats-officedocument\.)/;
 

@@ -89,7 +89,8 @@ async function traceAnalyse(browser) {
     await f.press('#msg', 'Enter');
     await until(() => answered(2), 'the second answer');
     // ---- 1. the debugger, its Analyses view ----
-    await f.waitForSelector('#top [data-diagnose]', { timeout: 15000, state: 'attached' });
+    // the page knows this xbind has the debugger (debug-open.js asks once)
+    await f.waitForFunction(() => import(new URL('debug-open.js', location.href).href).then((m) => m.traceReady()), null, { timeout: 15000, polling: 100 });
     await f.locator('#runs .run.on').first().click({ button: 'right' });
     await f.locator('.rowmenu .mi[data-action="diagnose"]').click();
     const dbg = await until(async () => page.frames().find((x) => x.url().includes(`/c/${TILE}/`) && x.url().includes('#debug&')), 'the debug window');

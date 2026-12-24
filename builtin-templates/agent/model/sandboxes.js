@@ -137,7 +137,7 @@ export const INTERNAL_LABEL = 'xbin.agent/internal';
 const reachesOut = (cls) => !!cls && ((cls.toolsets || []).includes('web') || (hasSandbox(cls) && egressOf(cls).some((e) => e !== 'none')));
 export function taintWhy(cls, s) {
   if (!s || !s.labels || !s.labels[INTERNAL_LABEL] || !reachesOut(cls) || (cls.toolsets || []).includes('internal')) return '';
-  return `it has held data from an internal-reach conversation — the ${clsName(cls)} class reaches outside`;
+  return `it has held data from an internal-reach conversation, and the ${clsName(cls)} class reaches outside`;
 }
 
 // classAllows: '' when a conversation of cls may bind a sandbox of provider
@@ -176,7 +176,7 @@ export function sharedConv(v) {
 
 // VIEW_ONLY: why someone who may only read a conversation can't make or bind
 // a sandbox for it.
-export const VIEW_ONLY = 'you may only read this conversation — someone who may talk in it can make it a sandbox';
+export const VIEW_ONLY = 'you may only read this conversation';
 // sentence: a reason ("why …" above) said on its own.
 export const sentence = (why) => (why ? why[0].toUpperCase() + why.slice(1) + (/[.!?]$/.test(why) ? '' : '.') : '');
 
@@ -198,7 +198,7 @@ export function bindConfirm(list, conv, ref) {
   if (!conv || !ref || !sharedConv(conv)) return '';
   const s = find(list, ref);
   if (!s || s.visibility === 'team' || heldHere(conv, s)) return '';
-  return `“${nameOf(s)}” is private — people in this conversation will be able to work in it. Use it here?`;
+  return `“${nameOf(s)}” is private. People in this conversation will be able to work in it. Use it here?`;
 }
 
 // askRefusal: why POST /ask refused the sandbox it named ('' = the refusal
@@ -231,7 +231,7 @@ export function brokenWhy(b, cls, list) {
   const m = list.managers.find((x) => x.provider === provider);
   if (!m) return `its manager (${b.manager || provider}) is no longer bound`;
   if (m.ok === false) return `its manager (${m.title || provider}) is unavailable${m.error ? ': ' + one(m.error, 120) : ''}`;
-  if (!find(list, b.ref)) return 'gone — its manager no longer has it';
+  if (!find(list, b.ref)) return 'gone: its manager no longer has it';
   return '';
 }
 
@@ -260,7 +260,7 @@ export function sandboxPicker(list, conv, me, opts = {}) {
   // making one active takes the right to use it — an attached one someone
   // else bound works on for everyone, but only they can make it active again
   const row = (s) => {
-    const why = !s.canUse && s.ref !== value ? 'someone else bound it — you may not use it yourself'
+    const why = !s.canUse && s.ref !== value ? 'someone else bound it and you may not use it yourself'
       : classAllows(cls, s.provider || splitRef(s.ref).provider, firewallEgress(s), s.manager) || taintWhy(cls, s) || notHomed(s) || (opts.fits ? opts.fits(s) : '');
     return { value: s.ref, name: nameOf(s), label: `${nameOf(s)} (${STATES[s.state] || s.state || '?'})`, detail: detailOf(s),
       state: s.state || '', egress: s.egress || '', on: s.ref === value, disabled: !!why, why };
@@ -291,7 +291,7 @@ export function sandboxPicker(list, conv, me, opts = {}) {
   if (value && !groups.some((g) => g.rows.some((r) => r.value === value))) {
     const b = active;
     const name = b.name || splitRef(value).id;
-    stale = list && list.loaded ? brokenWhy(b, cls, list) || (find(list, value) ? 'you may no longer use it' : 'gone — its manager no longer has it') : '';
+    stale = list && list.loaded ? brokenWhy(b, cls, list) || (find(list, value) ? 'you may no longer use it' : 'gone: its manager no longer has it') : '';
     groups.unshift({ id: 'picked', label: conv ? 'This conversation' : 'Picked', rows: [{ value, name,
       label: `${name}${stale ? ' (unavailable)' : ''}`, detail: '', state: '', egress: b.egress || '', on: true, disabled: false, why: stale }] });
   }
@@ -299,7 +299,7 @@ export function sandboxPicker(list, conv, me, opts = {}) {
   const talk = talks(conv);
   const newWhy = !talk ? VIEW_ONLY : !managers.length ? (list && list.loaded ? 'no sandbox manager this class allows is available' : '') : '';
   const notes = ((list && list.managers) || []).filter((m) => m.ok === false).map((m) => `${m.title || m.provider}: ${m.error || 'unavailable'}`);
-  if (stale) notes.unshift(`${active.name || splitRef(value).id}: ${stale} — pick another`);
+  if (stale) notes.unshift(`${active.name || splitRef(value).id}: ${stale}. Pick another.`);
   return {
     shown, value, cls: cls || null,
     loading: !!list && !list.loaded,
@@ -447,11 +447,11 @@ export function terminal(list, ref, eps, cwd = '', cmd = '') {
     cmd: String(cmd || '').trim(), manager: (s && s.manager) || (m && m.title) || provider, label: 'Open terminal' };
   if (!out.shown) return { ...out, why: !eps ? 'this view opens no terminals' : `its manager (${out.manager}) offers no terminals` };
   const ep = relay ? null : endpointOf(eps, (s && s.provider) || provider);
-  const why = !s ? 'gone — its manager no longer has it'
+  const why = !s ? 'gone: its manager no longer has it'
     : m.ok === false ? `its manager (${out.manager}) is unavailable`
-    : !ep && !relay ? 'this page is not bound to its manager — reload it'
+    : !ep && !relay ? 'this page is not bound to its manager: reload it'
     : !s.canUse ? 'you may not use it yourself'
-    : !TTY_STATES.has(s.state || '') ? `it is ${STATES[s.state] || s.state || 'not ready'}${s.state === 'archived' ? ' — thaw it first' : ''}`
+    : !TTY_STATES.has(s.state || '') ? `it is ${STATES[s.state] || s.state || 'not ready'}${s.state === 'archived' ? ': thaw it first' : ''}`
     : '';
   if (why) return { ...out, why };
   if (relay) return { ...out, src: relaySrc(out.ref, out.cwd, out.cmd) };
@@ -512,7 +512,7 @@ export function sandboxRows(list, me, opts = {}) {
     if (canShareOut(s)) acts.push({ id: 'shareTerm', label: 'Share with a terminal tile…' });
     if (s.canManage) {
       acts.push({ id: 'delete', label: 'Delete', danger: true, confirm: `Delete the sandbox “${name}”? Everything in it is gone for good${bound
-        ? ` — ${bound === 1 ? 'a conversation' : bound + ' conversations'} you see ${bound === 1 ? 'loses' : 'lose'} it` : ''}.` });
+        ? `, and ${bound === 1 ? 'a conversation' : bound + ' conversations'} you see ${bound === 1 ? 'loses' : 'lose'} it` : ''}.` });
     }
     const owner = s.owner && s.owner.user;
     return {
@@ -570,12 +570,12 @@ export function shareForm(s, me, f = {}, self = '') {
   const users = team || (prior && prior.users === '*') ? '*'
     : [...new Set([...(prior && Array.isArray(prior.users) ? prior.users : []), user])].filter(Boolean);
   let error = '';
-  if (!s) error = 'gone — its manager no longer has it';
+  if (!s) error = 'gone: its manager no longer has it';
   else if (!canShareOut(s)) error = s.shared ? 'it was shared with this agent: only its home can share it on' : 'only its owner shares it';
   else if (!tile) error = 'Name the terminal tile: its path, like apps/sandbox-terminal.';
   else if (!TILE_PATH.test(tile) || tile.split('/').some((x) => x === '..' || x === '.')) error = 'A tile\'s path is like apps/sandbox-terminal.';
-  else if (self && tile === self) error = 'That is this agent — name the terminal tile.';
-  else if (!team && !user) error = 'Who you are isn\'t known yet — try again in a moment.';
+  else if (self && tile === self) error = 'That is this agent. Name the terminal tile.';
+  else if (!team && !user) error = 'Who you are isn\'t known yet. Try again in a moment.';
   return {
     tile, users,
     usersLabel: team ? 'everyone who may use it (a team sandbox)' : usersWords(users, user),
@@ -636,7 +636,7 @@ export function createForm(managers, cls, f = {}, opts = {}) {
     cwd: f.cwd ?? '',
   };
   let error = '';
-  if (!usable.length) error = (managers || []).length ? 'No sandbox manager is available right now.' : 'No sandbox manager is bound — bind one to this agent\'s sandboxes slot.';
+  if (!usable.length) error = (managers || []).length ? 'No sandbox manager is available right now.' : 'No sandbox manager is bound to this agent\'s sandboxes slot.';
   else if (!provider) error = `No manager the ${clsName(limit)} class allows is available.`;
   else if (!v.egress) error = `This manager offers no egress the ${clsName(limit)} class allows.`;
   else if (!String(v.name).trim()) error = 'Name the sandbox.';

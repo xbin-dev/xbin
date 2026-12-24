@@ -148,9 +148,9 @@ async function transcript(a, check, box) {
   check(ex && ex.hl.includes('go test') && ex.oc === 'exit 0', `the execute card: its command and exit 0 (${ex && `${ex.hl} · ${ex.oc}`})`);
   check(ed && ed.hl === 'Edit hello.txt' && ed.oc === '+1 −1', `the edit card: its file and +1 −1 (${ed && `${ed.hl} · ${ed.oc}`})`);
   check(rd && rd.hl === 'Read hello.txt', `the read card: its file (${rd && rd.hl})`);
-  // its monogram, then who answers and its state, each its own element (facts.js)
-  const chip = await a.$eval('#hchip', (e) => JSON.stringify([e.querySelector('.kind')?.textContent.trim(), ...[...e.querySelectorAll('.fact')].map((f) => f.textContent.trim())])).catch(() => '');
-  check(chip === JSON.stringify(['FA', 'Fake agent (tests)', 'ready']), `the top bar's chip: who answers and its state (${chip})`);
+  // its monogram and who answers; at rest no state is said
+  const chip = await a.$eval('#hchip', (e) => JSON.stringify([e.querySelector('.kind')?.textContent.trim(), e.querySelector('.w')?.textContent.trim(), document.querySelector('#top .hstate')?.textContent.trim() || ''])).catch(() => '');
+  check(chip === JSON.stringify(['FA', 'Fake agent (tests)', '']), `the head's mark: who answers, and no state at rest (${chip})`);
   // open the edit's patch and the command's output
   await a.click('#timeline .tcard[data-tool="acp:edit"] summary');
   await a.click('#timeline .tcard[data-tool="acp:execute"] summary');
@@ -176,10 +176,10 @@ async function transcript(a, check, box) {
   await a.click('.planpin .tasktoggle');
   const entries = await text(a, '.planpin .pe');
   check(entries.length === 3 && (await a.$$('.planpin .pe.completed')).length === 3, `…and unfolds to its 3 entries, all done (${entries.join(' | ')})`);
-  const usage = await a.$eval('.husage', (e) => e.textContent.trim()).catch(() => '');
-  check(/^ctx \d+%/.test(usage), `the usage badge: the context in use (${usage})`);
-  const counts = await a.$eval('.hcounts', (e) => JSON.stringify([...e.querySelectorAll('.fact')].map((f) => f.textContent.trim()))).catch(() => '');
-  check(counts === JSON.stringify(['9 tool calls', '1 file +1 −1']), `what the conversation did, each its own element (${counts})`);
+  const gauge = await a.$eval('.husage .bxc-ring', (e) => e.getAttribute('aria-valuetext')).catch(() => '');
+  check(/^Context: \S+ \/ \S+$/.test(gauge), `the context in use, a gauge (${gauge})`);
+  const did = await a.$eval('.husage', (e) => e.dataset.tip).catch(() => '');
+  check(did.includes('9 tool calls, 1 file +1 −1'), `…its tip says what the conversation did (${did})`);
   await shots(a, 'plan-pin');
   await a.click('.planpin .tasktoggle');
   // no "steered" note for messages sent while no turn ran
@@ -194,7 +194,10 @@ async function transcript(a, check, box) {
   check(sizes.includes('1600 × 900') && sizes.includes('1280 × 800'), `"media": the line of a read that came with its picture ends with it (${sizes.join(', ')})`);
   const kept = await a.evaluate(async (r) => { const v = await (await xbin.fetch(`/api/${xbin.self}/runs/${r}/view`)).json(); return { raw: JSON.stringify(v).includes('iVBOR'), images: v.messages.flatMap((m) => (m.images || []).map((x) => `${x.path} v${x.version}`)) }; }, id);
   check(!kept.raw && kept.images.join(' ') === 'seen/board-before.png v1 seen/board-after.jpg v1 seen/float.png v1 seen/minimized.png v1', `…its rows name files, no base64 (${kept.images.join(', ')})`);
-  check(/^Recent media \(7\)$/.test((await a.textContent('#top [data-media]')).trim()), `Recent media has them, its sub-agent's, and the three reads that left a path alone (two reported no more; an SVG is not kept) (${await a.textContent('#top [data-media]')})`);
+  await a.click('#head-more');
+  const media = (await a.textContent('.rowmenu [data-action="media"]')).trim();
+  await a.keyboard.press('Escape');
+  check(media === 'Recent media 7', `Recent media has them, its sub-agent's, and the three reads that left a path alone (two reported no more; an SVG is not kept) (${media})`);
   return id;
 }
 
@@ -374,7 +377,7 @@ async function children(a, check, box, stamp) {
   // the board: chip, the needs-you filter, the park answered from it
   await a.waitForSelector('#hbchip', { timeout: 15000 });
   const chip = (await a.textContent('#hbchip')).trim();
-  check(/3|need/.test(chip), `the top bar's Coding agents chip (${chip})`);
+  check(/3|need/.test(chip), `the head's Coding agents (${chip})`);
   await a.click('#hbchip');
   await a.waitForSelector('#hboard .hbrow', { timeout: 15000 });
   const rows = await a.$$eval('#hboard .hbrow', (els) => els.map((e) => `${e.dataset.row}:${e.dataset.section}`));

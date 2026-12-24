@@ -18,7 +18,15 @@
 //                        end. A harness park (run.pendingState.harness) is
 //                        left to these hooks: while any answers, the built-in
 //                        approval card and question are not drawn for it
-//   top(v)               chips in the top bar (v the open view; null at home)
+//   head(v)              controls of the head (v the open view; null at home): a
+//                        HeadItem or a list of them (head.js) — a button there
+//                        while the row has room, an item of the ⋯ when not
+//   menu(v, folded)      items of the ⋯ alone (menu.js); folded: the second
+//                        row had no room for what a module draws there
+//   top(v)               a mark in the head after the class's: small, no
+//                        button, never folded (.w in it: words that go first)
+//   pin(v)               the second row, beside the pinned task (its own line
+//                        of a plan, a project task's chips; at home a card)
 //   paint(v)             after every paint (agent.js paint()), for a module
 //                        that keeps DOM of its own in sync; answers nothing
 //   newChat(redraw)      when the new-chat dialog opens: {tpl(), body()} —
@@ -42,12 +50,13 @@
 //                        sandboxes.js; b the conversation's binding, close()
 //                        closes the popover; the conversation is
 //                        ctx.app.session.current())
-// Their call sites: side, page and crumb in agent.js (the Projects page),
+// Their call sites: head, menu, top, pin and crumb in head.js, side and page
+// in agent.js (the Projects page),
 // listTop in sidebar.js (projects.js: your active projects, D209),
 // dock in harness-board.js, card in projects.js (the board), childStatus in
 // harness-child.js, sbx in sandboxes.js.
 import { makeExt } from './model/ext.js';
 
-export const ext = makeExt({ block: 'first', end: 'all', top: 'all', paint: 'each', newChat: 'all', task: 'all',
+export const ext = makeExt({ block: 'first', end: 'all', top: 'all', head: 'all', menu: 'all', pin: 'all', paint: 'each', newChat: 'all', task: 'all',
   side: 'all', listTop: 'all', page: 'first', crumb: 'first', dock: 'all', card: 'all', childStatus: 'all', sbx: 'all' });
 export const ctx = { app: null, paint: () => {} };

@@ -15,13 +15,14 @@ const NEED_ICON = { failed: 'warning', login: 'key', unfinished: 'pause', action
 export function homeTpl(HOME, needs, ui) {
   return html`<div class="home">
     <div class="hi">${HOME.hi}</div>
-    <div class="sub">${HOME.sub}${ui.mcpBound || !ui.openMcp ? nothing : html` <button class="lnk nomcp" @click=${ui.openMcp}>Add an MCP server</button>`}</div>
-    <div class="exs">${HOME.examples.map((e) => html`<span class="ex" @click=${() => ui.pick(e)}>${e}</span>`)}</div>
+    ${HOME.sub ? html`<div class="sub">${HOME.sub}</div>` : nothing}
+    <div class="exs">${HOME.examples.map((e) => html`<button class="ex" @click=${() => ui.pick(e)}>${e}</button>`)}</div>
+    ${ui.mcpBound || !ui.openMcp ? nothing : html`<button class="lnk nomcp" @click=${ui.openMcp}>Add an MCP server</button>`}
     ${needs && needs.length ? html`<h5>Needs you</h5>${needs.map((n) => html`
       <div class="qa need" data-r=${n.run.id} data-reason=${n.reason} @click=${() => ui.select(n.subRun || n.run.id)}>
         <div class="q"><bx-icon name=${NEED_ICON[n.reason] || 'question'}></bx-icon>${n.run.title || 'run ' + n.run.id}
           <span class="when">${needWords(n)}</span>
-          ${n.reason === 'unfinished' && ui.dismissUnfinished ? html`<button class="btn ghost btnsm" title="take the mark down, for everyone"
+          ${n.reason === 'unfinished' && ui.dismissUnfinished ? html`<button class="btn ghost btnsm" data-tip="Take the mark down, for everyone"
             @click=${(e) => { e.stopPropagation(); ui.dismissUnfinished(n.run.id); }}>Mark as finished</button>` : nothing}</div>
       </div>`)}` : nothing}
   </div>`;

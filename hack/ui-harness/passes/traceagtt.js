@@ -39,6 +39,9 @@ async function keep(page, name) {
 
 // the instance's default model (fakeopenai's), through its own config API, and new chats in the internal class —
 // as the agentTemplate pass sets them
+// traceKnown: the page knows whether this xbind has the debugger (debug-open.js asks once), and it does
+const traceKnown = (f, timeout) => f.waitForFunction(() => import(new URL('debug-open.js', location.href).href).then((m) => m.traceReady()), null, { timeout, polling: 100 });
+
 async function prep(f) {
   // the page's markup (#msg) is there before its injected client (a module script) has run: wait for xbin itself
   await f.waitForFunction(() => typeof globalThis.xbin?.fetch === 'function', null, { timeout: 30000, polling: 100 });
@@ -78,7 +81,9 @@ async function traceAgtt(browser) {
     await f.waitForSelector('#runs .run.on', { timeout: 15000 });
     await f.locator('#runs .run.on').first().click({ button: 'right' });
     const items = await f.$$eval('.rowmenu .mi', (els) => els.map((e) => e.textContent.trim()));
-    const top = await f.locator('#top [data-diagnose]').count();
+    await f.press('.rowmenu', 'Escape');
+    await f.click('#head-more');
+    const top = await f.locator('.rowmenu [data-action="diagnose"]').count();
     const acts = await f.locator('[data-diagnose]').count();
     check(!items.includes('Diagnose context') && top === 0 && acts === 0, `an xbind whose kit can't draw the debugger: no entry (${items}; top ${top}; ${acts})`);
     await closeCtx(A.ctx, A.page);
@@ -110,7 +115,7 @@ async function traceAgtt(browser) {
     await f.waitForFunction(() => document.querySelector('#top .title')?.textContent.includes('traceAgtt two'), null, { timeout: 20000, polling: 100 });
     await f.waitForSelector('#runs .run.on', { timeout: 15000 }); // (the list follows the new conversation a moment after its title)
     const run = Number(await f.$eval('#runs .run.on', (e) => e.dataset.id));
-    await f.waitForSelector('#top [data-diagnose]', { timeout: 10000, state: 'attached' }) // (the top bar's Diagnose: folded under ⋯ in a narrow card)
+    await traceKnown(f, 10000)
       .catch(async (e) => {
         const why = await f.evaluate(() => Promise.all([import('/vendor/trace/rev.js').then((m) => m.TRACE, (x) => 'err ' + x.message),
           import(new URL('debug/ext.js', location.href).href).then(() => 'ok', (x) => 'err ' + x.message), typeof xbin.window,
@@ -150,12 +155,15 @@ async function traceAgtt(browser) {
     check(await page.locator('.spawn').count() === 1, 'Ctrl+Shift+D: the debugger window, one at a time');
     const closeWin = async () => { await page.locator('.spawn .wc.close').first().click(); await until(async () => (await page.locator('.spawn').count()) === 0, 'the window closed'); };
     await closeWin();
-    // the top bar: its title's right-click, its Diagnose
+    // the head: its ⋯, and the same at its title's right-click
+    await f.click('#head-more');
+    const more = await f.$$eval('.rowmenu .mi', (els) => els.map((e) => e.textContent.trim()));
+    await f.press('.rowmenu', 'Escape');
     await f.locator('#top .title').click({ button: 'right' });
-    const tm = await f.$$eval('[data-debug-menu] .mi', (els) => els.map((e) => e.textContent.trim()));
-    check(tm.join() === 'Diagnose context', `the title's right-click: Diagnose context (${tm})`);
+    const tm = await f.$$eval('.rowmenu .mi', (els) => els.map((e) => e.textContent.trim()));
+    check(tm.filter((x) => x === 'Diagnose context').length === 1 && tm.join() === more.join(), `the head's ⋯ and the title's right-click are one menu, Diagnose context once in it (${tm})`);
     await keep(page, `trace-agtt-title-menu-${THEME}`);
-    await f.press('[data-debug-menu] .mi', 'Escape');
+    await f.press('.rowmenu', 'Escape');
     // a message's Inspect request
     const msg = f.locator('.bxc-row[data-kind="assistant"]').last();
     await msg.waitFor({ timeout: 20000 });

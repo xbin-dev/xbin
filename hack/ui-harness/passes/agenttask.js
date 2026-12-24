@@ -53,7 +53,7 @@ async function agentTask(browser) {
     await xbin.fetch(`${base}/config`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
   });
 
-  // 1. a conversation: its request is pinned in the header
+  // 1. a conversation: its one request is on screen, and nothing is pinned
   const goal = `TASK-PIN ${since}: reconcile the ledger with the bank export and flag every mismatch`;
   await page.click('#newopts');
   await page.fill('#n-title', 'pinned task');
@@ -61,12 +61,13 @@ async function agentTask(browser) {
   await page.click('#n-create');
   await until(page, () => document.querySelector('#top .title')?.textContent === 'pinned task');
   await answered(page, 'ok: task-pin');
-  await until(page, () => document.querySelector('#top .taskpin .taskline'), null, 10000);
-  check((await page.textContent('#top .taskpin .taskline')) === goal, 'the header pins the request, verbatim, on one line');
+  check(!(await page.$('#top .taskpin')), 'one request, on screen: nothing is pinned');
 
   // 2. the model reports a huge prompt; the next step compacts
   await say(page, 'pretend a huge context');
   await answered(page, 'ok: pretend a huge context');
+  await until(page, () => /\+1/.test(document.querySelector('#top .taskpin .tasktoggle')?.textContent || ''), null, 10000);
+  check(true, 'a second request: the task is pinned under the head');
   const at = Date.now();
   await say(page, 'and now carry on');
   await answered(page, 'ok: and now carry on');

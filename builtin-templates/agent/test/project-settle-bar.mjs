@@ -93,7 +93,7 @@ async function bar(n) {
 }
 {
   const p1 = await bar(1);
-  ok('to settle: a chip of its own', (await chips(p1)).includes('settle:to settle') && /coordinator settles it/.test(await p1.getAttribute('#ptchips .pchip[data-kind="settle"]', 'title')));
+  ok('to settle: a chip of its own', (await chips(p1)).includes('settle:to settle') && /coordinator settles it/.test(await p1.getAttribute('#ptchips .pchip[data-kind="settle"]', 'data-tip')));
   ok('…with your Done there', !!(await p1.$('#ptask-done')) && !(await p1.$('#ptask-open')));
   if (SHOTS) await p1.screenshot({ path: `${SHOTS}/bar-to-settle.png` });
   await p1.click('#ptask-done');
@@ -103,7 +103,7 @@ async function bar(n) {
 
   const p2 = await bar(2);
   ok('blocked on #3: said whole, why in its tip', (await chips(p2)).includes('blocked:blocked on #3')
-    && (await p2.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'title')) === 'blocked on #3: it needs the endpoint #3 adds');
+    && (await p2.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'data-tip')) === 'blocked on #3: it needs the endpoint #3 adds');
 
   const p4 = await bar(4);
   ok('done: its chip, and the one line of what it delivered an element of its own', (await chips(p4)).includes('done:done')
@@ -119,11 +119,11 @@ async function bar(n) {
     && (await text(p5, '#ptask-line[data-kind="needs"]')) === 'REST or RPC? It compared both; the choice is yours' && !!(await p5.$('#ptask-done')));
 
   const p6 = await bar(6);
-  ok('blocked on you', (await chips(p6)).includes('blocked:blocked on you') && /API key/.test(await p6.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'title')));
+  ok('blocked on you', (await chips(p6)).includes('blocked:blocked on you') && /API key/.test(await p6.getAttribute('#ptchips .pchip[data-kind="blocked"]', 'data-tip')));
 
   const p7 = await bar(7);
   ok('a rest that is yours unasked: "yours", saying no one asks', (await chips(p7)).includes('yours:yours')
-    && /no one asks/.test(await p7.getAttribute('#ptchips .pchip[data-kind="yours"]', 'title')));
+    && /no one asks/.test(await p7.getAttribute('#ptchips .pchip[data-kind="yours"]', 'data-tip')));
 
   for (const [n, pg] of [[1, p1], [2, p2], [4, p4], [5, p5], [6, p6], [7, p7]]) {
     ok(`#${n}: no "·" in the settling's elements`, !(await pg.$$eval('#ptchips .pchip:not([data-kind="branch"]), #ptask-line', (els) => els.some((e) => e.textContent.includes('·')))));

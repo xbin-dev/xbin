@@ -14,7 +14,7 @@
 //   node test/media.mjs        (needs playwright + a chromium build)
 import { deflateSync, crc32 } from 'node:zlib';
 import { mkdirSync } from 'node:fs';
-import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
+import { ORIGIN, STUB, serveTile, launch, checker, headMenu, headAct, headClose } from './backend.mjs';
 
 const { ok, done } = checker();
 const SHOTS = process.env.MEDIA_SHOTS || '';
@@ -111,7 +111,8 @@ async function open(theme, prep) {
   const shot = async (n) => { if (SHOTS) await page.screenshot({ path: `${SHOTS}/agtt-${n}.png` }); };
   await page.click('#runs .run:has-text("no pictures here")');
   await page.waitForSelector('.msg.assistant');
-  ok('a conversation without images has no Recent media', await page.locator('#top [data-media]').count() === 0);
+  const recent = async () => { const m = (await headMenu(page)).find((x) => x.action === 'media'); await headClose(page); return m ? `${m.label}${m.count ? ` ${m.count}` : ''}` : ''; };
+  ok('a conversation without images has no Recent media', await recent() === '');
   await page.click('#runs .run:has-text("compare the charts")');
   const card = (t) => page.locator(`#timeline .bxc-tool:has(> summary:has-text("${t}"))`).first();
   await card('Look at the chart').waitFor();
@@ -156,9 +157,8 @@ async function open(theme, prep) {
   ok('a click shows it large: the same version, whole', await colour(big.locator('.stage img')) === 'red' && await big.locator('.stage img').evaluate((i) => i.naturalWidth) === 640);
   await page.keyboard.press('Escape');
 
-  const btn = page.locator('#top [data-media]');
-  ok('Recent media is in the top bar', /^Recent media \(\d\)$/.test(await btn.innerText()), await btn.innerText());
-  await btn.click();
+  ok('Recent media is in the ⋯, with how many', /^Recent media \d$/.test(await recent()), await recent());
+  await headAct(page, 'media');
   await gal.waitFor();
   await until(async () => /Sub-agents 1/.test(await gal.innerText()), 'the subagent\'s steps are read once it opens');
   ok('its filters', /All 6\s*This agent 5\s*Sub-agents 1/.test(await gal.innerText()), (await gal.innerText()).slice(0, 80));
@@ -176,11 +176,11 @@ async function open(theme, prep) {
   if (SHOTS) await shot('goto');
   ok('…the pop-ups closed', await page.locator('[data-bx-media]').count() === 0);
   await page.click('#runs .run:has-text("only a helper looked")');
-  await until(async () => (await btn.innerText()) === 'Recent media', 'a conversation whose subagent alone may have looked: the button, no number');
-  await btn.click();
+  await until(async () => (await recent()) === 'Recent media', 'a conversation whose subagent alone may have looked: the item, no number');
+  await headAct(page, 'media');
   await until(async () => (await gal.locator('.it:has-text("h.png")').count()) === 1, 'what the subagent looked at is read once it opens');
   await page.keyboard.press('Escape');
-  ok('…and counted then', (await btn.innerText()) === 'Recent media (1)', await btn.innerText());
+  ok('…and counted then', (await recent()) === 'Recent media 1', await recent());
   ok('no page error', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
@@ -190,13 +190,13 @@ async function open(theme, prep) {
   await page.click('#runs .run:has-text("compare the charts")');
   await page.waitForSelector('#timeline .bxc-tool');
   await page.waitForTimeout(300);
-  ok('on an older xbind: no Recent media, no error', await page.locator('#top [data-media]').count() === 0 && errors.length === 0, errors.join(' | '));
+  ok('on an older xbind: no Recent media, no error', !(await headMenu(page)).some((x) => x.action === 'media') && errors.length === 0, errors.join(' | '));
   await ctx.close();
 }
 {
   const { ctx, page } = await open('light');
   await page.click('#runs .run:has-text("compare the charts")');
-  await page.locator('#top [data-media]').click();
+  await headAct(page, 'media');
   await page.locator('[data-bx-media] .it bx-chat-image canvas').first().waitFor();
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/agtt-gallery-light.png` });
   await ctx.close();

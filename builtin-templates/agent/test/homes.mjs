@@ -21,7 +21,7 @@
 //     and sends hers.
 //
 //   node test/homes.mjs        (needs playwright + a chromium build)
-import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
+import { ORIGIN, STUB, serveTile, launch, checker, headAct } from './backend.mjs';
 import { harnessSeed } from './harness-fixtures.mjs';
 
 const { ok, done } = checker();
@@ -125,7 +125,7 @@ await page.waitForFunction(() => window.__calls.some((c) => /\/stream\?/.test(c.
 ok('the stream following it is global\'s', true);
 ok('her own stream follows the list meanwhile', (await calls(/\/stream\?/)).some((c) => c.home === '' && !/run=/.test(c.url)));
 ok('a shared conversation: Share…', (await menu(1)).includes('Share…') || (await menu(2)).includes('Share…'));
-await page.click('#top .sharepill');
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg #sh-copy');
 ok('its share dialog reads its members at global', (await calls(/\/runs\/1\/members/)).every((c) => c.home === 'global'));
 await page.click('#sharedlg #sh-copy');
@@ -140,12 +140,12 @@ ok('her own: "Share a copy…", not "Share…"', mine.includes('Share a copy…'
 await page.evaluate((id) => { location.hash = 'c=' + id; }, MINE);
 await page.waitForFunction((id) => window.__calls.some((c) => c.url.includes(`/runs/${id}/view`)), MINE);
 ok('her own is read at home', (await calls(new RegExp(`/runs/${MINE}/view`))).every((c) => c.home === ''));
-await page.waitForSelector('#top .sharepill');
-await page.click('#top .sharepill');
+ok('her own has no Share in the head: only a copy can be', !(await page.$('#head-share')));
+await headAct(page, 'publish');
 await page.waitForSelector('#pubdlg #pub-go');
 const note = (await page.$eval('#pubnote', (e) => e.textContent)).replace(/\s+/g, ' ');
-ok('the copy\'s dialog says what goes where — the whole transcript, what its tools returned too', /everything its tools returned/.test(note) &&
-  /session files go too only if you add them/.test(note), note);
+ok('the copy\'s dialog says who can read what: the whole transcript, what its tools returned too', /the agent's managers, can read the whole transcript/.test(note) &&
+  /its tools returned from your private files/.test(note), note);
 await page.click('#pubdlg #pub-go');
 await page.waitForFunction(() => location.hash === '#c=7');
 const pub = await calls(/\/publish$/);
@@ -210,8 +210,8 @@ ok('at home: her own sandbox is the next chat\'s; the team\'s is disabled, in th
   hopts.some((o) => o.v === TEAM_REF && o.off && o.t.includes('the backend\'s words')), JSON.stringify(hopts));
 await page.evaluate((id) => { location.hash = 'c=' + id; }, MINE_H);
 await page.waitForSelector('#top #hchip');
-ok('…nor Share in its top bar; its chip says it stays in her own space', !(await page.$('#top .sharepill')) &&
-  /stays in your own space/.test(await page.getAttribute('#top #hchip', 'title')));
+ok('…nor Share in its head; its mark says it stays in her own space', !(await page.$('#head-share')) &&
+  /stays in your own space/.test(await page.getAttribute('#top #hchip', 'data-tip')));
 await page.evaluate((id) => { location.hash = 'c=' + id; }, TEAM_H);
 await page.waitForSelector('.hask [data-option="allow"]');
 await page.click('.hask [data-option="allow"]');
@@ -219,15 +219,15 @@ await page.waitForFunction((id) => window.__calls.some((c) => c.url.endsWith(`/r
 const ap = await calls(new RegExp(`/runs/${TEAM_H}/approve$`));
 ok('a shared coding agent\'s permission is answered at global', ap.length === 1 && ap[0].home === 'global' && JSON.parse(ap[0].body).option === 'allow',
   JSON.stringify(ap));
-await page.click('#top .sharepill');
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg #copy-mine');
 ok('its share dialog: no Copy to my own space, no "Use my private resources…" — a copy of her files still',
   !(await page.$('#sharedlg #sh-copy')) && !(await page.$('#sharedlg #host-use')));
 await page.click('#sharedlg .dlg-ft .btn');
 // hers in the shared space: never left shared with no one — that would move it (the backend refuses: 409)
 await page.evaluate(() => { location.hash = 'c=4'; });
-await page.waitForSelector('#top .sharepill');
-await page.click('#top .sharepill');
+await page.waitForSelector('#head-share');
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg #sh-stays');
 const privOff = () => page.$eval('#sharedlg input[name="vis"]', (e) => e.disabled);
 const radios = () => page.$$eval('#sharedlg input[name="vis"]', (els) => els.map((e) => e.disabled));
@@ -235,9 +235,9 @@ ok('her coding agent\'s in the shared space: "Only you…" with no one below is 
   JSON.stringify(await radios()) === '[true,false,false]' && /would move to your own space/.test(await page.textContent('#sharedlg #sh-stays')), JSON.stringify(await radios()));
 await page.click('#sharedlg .dlg-ft .btn');
 await page.evaluate(() => { window.__acl4 = { ...window.__acl4, visibility: 'private', members: [{ user: 'carol', role: 'participant' }] }; });
-await page.click('#top .sharepill');
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg .prow .btn.ghost');
-const rm = await page.$$eval('#sharedlg .prow button', (els) => els.filter((e) => e.textContent.trim() === 'Remove').map((e) => ({ off: e.disabled, t: e.title })));
+const rm = await page.$$eval('#sharedlg .prow button', (els) => els.filter((e) => e.textContent.trim() === 'Remove').map((e) => ({ off: e.disabled, t: e.dataset.tip })));
 ok('…private with carol: "Only you…" is fine, but carol, the last one, can\'t be removed', !(await privOff()) && rm.length === 1 && rm[0].off && /stays shared/.test(rm[0].t),
   JSON.stringify(rm));
 await page.click('#sharedlg .dlg-ft .btn');

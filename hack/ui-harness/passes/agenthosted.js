@@ -30,7 +30,12 @@ const call = (page, p, { method = 'GET', body, global } = {}) => page.evaluate(a
 }, [p, method, body ?? null, !!global]);
 const answered = (page, t, timeout = 60000) => until(page, ([t]) => [...document.querySelectorAll('#timeline .msg.assistant:not(.live)')]
   .some((e) => e.textContent.includes(t)), [t], timeout);
-const compactShown = (page) => page.evaluate(() => [...document.querySelectorAll('#top button')].some((b) => /^(Compact|Learn skill)$/.test(b.textContent.trim())));
+const compactShown = async (page) => {
+  await page.click('#head-more');
+  const acts = await page.$$eval('.rowmenu [data-action]', (els) => els.map((e) => e.dataset.action));
+  await page.keyboard.press('Escape');
+  return acts.includes('compact') || acts.includes('learn');
+};
 const dialogOpen = (page) => page.evaluate(() => !!document.querySelector('#hostdlg')?.open);
 const composer = (page) => page.evaluate(() => ({ disabled: document.getElementById('msg').disabled, placeholder: document.getElementById('msg').placeholder,
   bar: !document.getElementById('hostbar')?.hidden && (document.getElementById('hostbar')?.textContent || '').replace(/\s+/g, ' ').trim() }));
@@ -64,11 +69,11 @@ async function agentHosted(browser) {
   const shared = made.body.id;
   await go(A, shared);
   await answered(A.page, 'Hello from the fake model.');
-  check(await compactShown(A.page), 'a plain shared conversation\'s top bar has Compact (the control for the hosted one below)');
+  check(await compactShown(A.page), 'a plain shared conversation\'s ⋯ has Compact (the control for the hosted one below)');
 
   // the admin lets it use their private resources: the warning, then hosting
-  await A.page.waitForSelector('#top .sharepill');
-  await A.page.click('#top .sharepill');
+  await A.page.waitForSelector('#head-share');
+  await A.page.click('#head-share');
   await A.page.waitForSelector('#sharedlg #host-use');
   await shot(A.page, 'agent-hosted-share-dialog');
   await A.page.click('#sharedlg #host-use');
@@ -83,7 +88,7 @@ async function agentHosted(browser) {
     .then((h) => h.jsonValue(), () => 0);
   check(hid >= T39 && hid < B, `hosting moved it into the non-secure space (#${shared} → #${hid})`);
   await until(A.page, () => !!document.querySelector('#top #hosted-chip'), null, 20000).catch(() => {});
-  check(await A.page.evaluate(() => (document.querySelector('#top #hosted-chip')?.textContent || '').includes('not private')), 'the ⚠ "not private" chip on its header');
+  check(await A.page.evaluate(() => (document.querySelector('#top #hosted-chip')?.textContent || '').includes('not private')), 'the ⚠ "not private" mark on its head');
   check(!(await composer(A.page)).disabled && !(await dialogOpen(A.page)), 'its host, who just read the warning, may write at once');
   await shot(A.page, 'agent-hosted-admin');
 
@@ -95,7 +100,7 @@ async function agentHosted(browser) {
   await shot(D.page, 'agent-hosted-start-warning');
   await D.page.click('#hostdlg #host-nosend');
   let c = await composer(D.page);
-  check(c.disabled && /without sending/.test(c.placeholder) && !!c.bar, `"Open without sending": the composer is locked (${JSON.stringify(c)})`);
+  check(c.disabled && /^Not private: start it/.test(c.placeholder) && !!c.bar, `"Open without sending": the composer is locked (${JSON.stringify(c)})`);
   await shot(D.page, 'agent-hosted-locked');
   // a new page session: the warning again; Start anyway unlocks
   await D.page.reload();
@@ -110,7 +115,7 @@ async function agentHosted(browser) {
   await until(D.page, (id) => !!document.querySelector(`#runs .run[data-id="${id}"] .chip.notprivate`), hid, 20000).catch(() => {});
   check(await D.page.evaluate((id) => !!document.querySelector(`#runs .run[data-id="${id}"] .chip.notprivate`), hid), 'dev1\'s list row has the ⚠ chip');
   check(!(await compactShown(D.page)) && !(await D.page.$('#top #sbxbadge')),
-    'its top bar offers no Compact / Learn skill and no sandbox badge (the global instance answers them 409)');
+    'its head offers no Compact / Learn skill and no sandbox (the global instance answers them 409)');
 
   // dev1 writes; the admin's partition runs it; both watch it stream
   await D.page.fill('#msg', 'paras 8');

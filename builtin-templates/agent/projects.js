@@ -61,6 +61,7 @@ import { projectHome } from './model/project-api.js';
 import { wikiTpl } from './project-wiki.js';
 import { WIKI_TIP } from './model/project-wiki.js';
 import { facts } from './facts.js';
+import { crumbTpl } from './head.js';
 
 // keys(fn): Enter and Space on the element itself (not a control inside it) do what a click does —
 // a clickable card, entry or crumb, reached by Tab
@@ -79,8 +80,8 @@ ext.register({
 
 // needBadges: a project's count, split (#56) — red, what really waits on you (a question, an approval, a
 // sign-in, a failure, your coordinator's question); then the pull requests ready for your review
-const needBadges = (w, scope = '') => html`${w.asks ? html`<span class="badge ${w.split ? 'pneedb' : 'unread'}" title=${w.tip ? `${w.tip}${scope}` : `tasks that need you${scope}`}>${w.asks}</span>` : nothing}${w.ready
-  ? html`<span class="badge unread" title=${`pull requests ready for your review${scope}`}>${w.ready}</span>` : nothing}`;
+const needBadges = (w, scope = '') => html`${w.asks ? html`<span class="badge ${w.split ? 'pneedb' : 'unread'}" data-tip=${w.tip ? `${w.tip}${scope}` : `Tasks that need you${scope}`}>${w.asks}</span>` : nothing}${w.ready
+  ? html`<span class="badge unread" data-tip=${`Pull requests ready for your review${scope}`}>${w.ready}</span>` : nothing}`;
 
 function listTopTpl() {
   const app = ctx.app;
@@ -92,17 +93,17 @@ function listTopTpl() {
   const fold = () => p.setFolded(!p.folded);
   if (pin.none) { // no project yet: one quiet row to the page, where New project is
     return html`<div class="projsec" id="projsec"><div class="prow projall ${at ? 'on' : ''}" id="projentry" role="button" tabindex="0"
-        title="a sandbox, its repos and a conversation per task" @click=${() => app.openProjects()} @keydown=${keys(() => app.openProjects())}>
+        @click=${() => app.openProjects()} @keydown=${keys(() => app.openProjects())}>
       <span class="pic"><bx-icon name="folder"></bx-icon></span><div class="t">Projects</div></div></div>`;
   }
   return html`<div class="projsec" id="projsec">
-    <button class="grp projgrp" id="projfold" aria-expanded=${p.folded ? 'false' : 'true'} title=${p.folded ? 'show your projects' : 'fold your projects'} @click=${fold}>
+    <button class="grp projgrp" id="projfold" aria-expanded=${p.folded ? 'false' : 'true'} @click=${fold}>
       <bx-icon name=${p.folded ? 'caret-right' : 'caret-down'}></bx-icon><span>Projects</span>${p.folded ? needBadges({ asks: pin.asks, ready: pin.ready, split: pin.split }, ', across your projects') : nothing}</button>
     ${p.folded ? nothing : repeat(pin.items, (x) => x.id, (x) => {
       const w = pinWords(x);
       const go = () => app.openProjects(x.id);
       return html`<div class="prow projrow ${at && p.opened === x.id ? 'on' : ''}" data-pid=${x.id} role="button" tabindex="0"
-          title=${[w.repos, w.detail, x.kind === 'membership' ? 'a team project — your half' : x.kind === 'team' ? 'a team project' : ''].filter(Boolean).join('\n') || w.name}
+          data-tip-title=${w.name} data-tip=${[w.repos, w.detail, x.kind === 'membership' ? 'your half of a team project' : x.kind === 'team' ? 'a team project' : ''].filter(Boolean).join(', ')}
           @click=${go} @keydown=${keys(go)} @contextmenu=${(e) => projDebug(e, x.id, w.name)}>
         <span class="pic"><bx-icon name=${w.team ? 'people' : 'folder'}></bx-icon></span>
         <div class="t">${w.name}</div>
@@ -111,7 +112,7 @@ function listTopTpl() {
     })}
     <div class="prow projall ${at && p.opened == null ? 'on' : ''}" id="projentry" role="button" tabindex="0" @click=${() => app.openProjects()} @keydown=${keys(() => app.openProjects())}>
       <span class="pic"><bx-icon name="list"></bx-icon></span><div class="t">All projects${pin.total ? html` <span class="muted">(${pin.total})</span>` : nothing}</div>
-      ${pin.more && !p.folded ? html`<span class="muted small pmore" title="active projects not shown above">${pin.more} more</span>` : nothing}
+      ${pin.more && !p.folded ? html`<span class="muted small pmore">${pin.more} more</span>` : nothing}
     </div>
   </div>`;
 }
@@ -126,25 +127,27 @@ function toTop(v) {
   shownKey = key;
 }
 
-// --- the top bar -----------------------------------------------------------------------
+// --- the head ---------------------------------------------------------------------------
+// (one row, head-fit.js: the words of Status and the tabs go before their icons do)
 
 function topTpl() {
   const p = pj();
   const pv = p.view();
-  if (p.form) return html`<a class="crumb" role="button" tabindex="0" @click=${() => p.closeForm()} @keydown=${keys(() => p.closeForm())}>Projects ›</a><span class="title">New project</span>`;
-  if (p.opened == null) return html`<span class="title">Projects</span><span class="muted small">a sandbox, its repos and task conversations</span>`;
-  const crumb = html`<a class="crumb" role="button" tabindex="0" @click=${() => p.open(null)} @keydown=${keys(() => p.open(null))}>Projects ›</a>`;
+  if (p.form) return html`${crumbTpl('Projects', () => p.closeForm())}<span class="title">New project</span>`;
+  if (p.opened == null) return html`<span class="title">Projects</span>`;
+  const crumb = crumbTpl('Projects', () => p.open(null));
   const badge = pv && pv.state !== 'active' ? html`<span class="badge">${pv.state}</span>` : nothing;
   if (!onOverview(p)) return html`${crumb}<span class="title">${pv ? pv.name : '#' + p.opened}</span>${badge}`;
   // the overview (D214): its repos beside the name, Status (the strip's fold) and the tabs up here
-  return html`${crumb}<span class="title">${pv.name}<span class="prepos">${(pv.repos || []).map((r) => r.repo).join(', ')}</span></span>${badge}
+  return html`${crumb}<span class="title">${pv.name}<span class="prepos">${(pv.repos || []).map((r) => r.repo).join(', ')}</span></span>${badge}<span class="hsp"></span>
     ${p.tab === 'board' ? foldTpl(projectOverview(ctx.app)) : nothing}${tabsTpl(p, pv, true)}`;
 }
 
+const TAB_ICON = { board: 'columns', events: 'clock', wiki: 'doc', settings: 'settings' };
 // the tabs: Board (the overview's: Overview), Activity and Wiki (not a team definition's), Settings
 function tabsTpl(p, pv, ov) {
-  const tab = (key, word, tip) => html`<button class="btn ghost btnsm" role="tab" data-tab=${key} aria-selected=${p.tab === key ? 'true' : 'false'}
-    data-tip=${ov ? tip : nothing} @click=${() => p.showTab(key)}>${word}</button>`;
+  const tab = (key, word, tip) => html`<button class="btn ghost btnsm" role="tab" data-tab=${key} aria-label=${word} aria-selected=${p.tab === key ? 'true' : 'false'}
+    data-tip=${ov ? tip : nothing} @click=${() => p.showTab(key)}><bx-icon name=${TAB_ICON[key]}></bx-icon><span class="w">${word}</span></button>`;
   return html`<span class="ptabs" role="tablist">${tab('board', ov ? 'Overview' : 'Board', TIPS.overview)}${pv.kind !== 'team' ? tab('events', 'Activity', TIPS.activity) : nothing}${pv.kind !== 'team' ? tab('wiki', 'Wiki', WIKI_TIP) : nothing}${tab('settings', 'Settings', TIPS.settings)}</span>`;
 }
 
@@ -162,14 +165,14 @@ const errTpl = (p) => html`${p.err ? html`<div class="err" id="proj-err">${p.err
 
 function listTpl(p) {
   return html`<div class="autos-page projs-page">
-    <div class="ahd"><h3>Projects</h3><span class="muted small">a coding sandbox, its repos, and a conversation per task</span>
+    <div class="ahd"><h3 data-tip="Projects. A coding sandbox, its repos, and a conversation per task." data-tip-doc="/docs/agent-chat.md#projects">Projects</h3>
       <span style="flex:1"></span>
       ${p.supported ? html`<button class="btn btnsm" id="proj-new" @click=${() => p.newProject()}>New project</button>` : nothing}</div>
     ${errTpl(p)}
     ${!p.supported ? html`<div class="muted small empty-line">This agent has no Projects yet.</div>`
       : p.sections().map((s) => html`<h5>${s.title}</h5>
         ${s.items.length ? repeat(s.items, (x) => x.id, (x) => projCardTpl(p, x))
-          : html`<div class="muted small empty-line">${p.loaded ? 'none yet — a project groups tasks around one sandbox and its repos' : 'loading…'}</div>`}`)}
+          : html`<div class="muted small empty-line">${p.loaded ? 'None yet' : 'Loading…'}</div>`}`)}
   </div>`;
 }
 
@@ -320,7 +323,7 @@ function taskCardTpl(t, it = null, pid = null) {
         : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
       ${ext.card(t) || nothing}</div>` : nothing}
     ${acts.done || acts.open || acts.followUp ? html`<div class="pta">
-      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" title="settle it done yourself" @click=${settle('done')}>Done</button>` : nothing}
+      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" data-tip="Settle it yourself" @click=${settle('done')}>Mark done</button>` : nothing}
       ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" title="open it again: your message starts its next turn" @click=${again}>Back to work</button>` : nothing}
       ${acts.followUp ? html`<button class="btn ghost btnsm" data-act="followup" title="its workspace was cleaned up: a new task does the follow-up, its answer attached" @click=${again}>New task from it</button>` : nothing}</div>` : nothing}
   </div>`;

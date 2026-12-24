@@ -1,8 +1,8 @@
 // hosted-ui.js — the web view's part of non-secure (hosted) conversations
 // (model/hosted.js; API.md "Non-secure conversations"). In a person's
 // partition of a partitioned agent:
-//   - a hosted conversation carries a ⚠ "not private" chip — on its header
-//     and on its row in the lists;
+//   - a hosted conversation carries a ⚠ "not private" mark, on its head
+//     and on its row in the lists; who can read it is in the head's ⋯;
 //   - opening one into this page session shows the warning (who can read it,
 //     whose private resources it uses) with "Start anyway" / "Open without
 //     sending" — no "don't show again": a reload is a new page session — and
@@ -35,8 +35,8 @@ const CSS = `
 #hostbar { flex: none; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 4px 12px;
   border-top: 1px solid var(--bx-border); background: var(--bx-warn-bg); }
 #hostbar > bx-icon { color: var(--bx-warn); }
-.badge.notprivate, .chip.notprivate { color: var(--bx-warn); border-color: var(--bx-warn); }
-.badge.notprivate { cursor: pointer; }
+.hmark.notprivate { color: var(--bx-warn); }
+.chip.notprivate { color: var(--bx-warn); border-color: var(--bx-warn); }
 #hostdlg .warnhd { display: flex; gap: 8px; align-items: center; color: var(--bx-warn); }
 #hostdlg ul { margin: 4px 0 0 18px; padding: 0; }
 #hostdlg .files { max-height: 180px; overflow: auto; }`;
@@ -64,18 +64,20 @@ function dialog() {
 const me = () => (app && app.me && app.me.user) || '';
 const open = (id) => { location.hash = 'c=' + id; };
 
-/** hostedChipTpl: the warning chip on an open hosted conversation's header (its warning, again, on a click). */
-export function hostedChipTpl(v) {
+/** hostedMarkTpl: the warning on an open hosted conversation's head: a mark, its words while there is room. */
+export function hostedMarkTpl(v) {
   const h = hostingOf(v);
   if (!h) return nothing;
-  return html`<span class="badge notprivate" id="hosted-chip" title=${`not private: it uses ${exposed(h)} — click for who can read it`}
-    @click=${() => openWarning('start', v)}><bx-icon name="warning"></bx-icon>not private</span>`;
+  return html`<span class="hmark notprivate" id="hosted-chip" role="img" aria-label="not private" data-tip=${`Not private. It uses ${exposed(h)}.`} data-tip-doc="/docs/agent-chat.md#not-private"><bx-icon name="warning"></bx-icon><span class="w3">not private</span></span>`;
 }
 
-/** hostedRowChip: the warning chip on a hosted conversation's row in a list. */
+/** hostedItem: the head's ⋯: who can read a hosted conversation, the warning again. */
+export const hostedItem = (v) => (hostingOf(v) ? { label: 'Who can read it…', icon: 'warning', action: 'readers', run: () => openWarning('start', v) } : null);
+
+/** hostedRowChip: the warning on a hosted conversation's row in a list. */
 export function hostedRowChip(r) {
   if (!r || !r.hosted) return nothing;
-  return html`<span class="chip notprivate" title=${`not private: it uses ${exposed(r.hosted)}`}><bx-icon name="warning"></bx-icon>not private</span>`;
+  return html`<span class="chip notprivate" data-tip=${`Not private. It uses ${exposed(r.hosted)}.`}><bx-icon name="warning"></bx-icon>not private</span>`;
 }
 
 /**
@@ -113,15 +115,15 @@ function barTpl(v, lk) {
   switch (lk.kind) {
     case 'start':
       return html`<bx-icon name="warning"></bx-icon><span>${lk.why}.</span>
-        <button class="btn btnsm" id="host-start" @click=${() => openWarning('start', v)}>Read the warning and start…</button>`;
+        <button class="btn btnsm" id="host-start" @click=${() => openWarning('start', v)}>Start…</button>`;
     case 'paused':
       if (lk.isHost) {
-        return html`<span id="host-ask">New in this conversation: <b>${lk.pending.join(', ') || 'a wider audience'}</b>.
-          Let the agent keep using your private resources with them here?</span>
+        return html`<span id="host-ask">New here: <b>${lk.pending.join(', ') || 'a wider audience'}</b>.
+          Keep letting the agent use your private resources with them?</span>
           <button class="btn btnsm" id="host-confirm" ?disabled=${!h.pendingKey} @click=${act(async () => {
             if (h.pendingKey) await homeApi('', `/hosting/${root}/confirm`, jbody({ seen: h.pendingKey }, 'POST'));
           })}>Confirm</button>
-          <button class="btn ghost btnsm" id="host-decline" @click=${act(async () => {
+          <button class="btn ghost btnsm" id="host-decline" data-tip="Take your resources back. The conversation can go on without them." @click=${act(async () => {
             await homeApi('', `/hosting/${root}/decline`, { method: 'POST' });
           })}>Decline</button>`;
       }
@@ -167,19 +169,15 @@ function warnTpl() {
     <div class="dlg-hd warnhd"><bx-icon name="warning"></bx-icon>“${title}” is not private</div>
     <div class="dlg-bd">
       <div id="host-exposed">${st.mode === 'host'
-        ? html`Letting the agent use <b>your</b> private sandboxes, your data in other tiles and your vault here makes this conversation
-          non-secure: the agent acts with them in it, and what it reads or writes with them goes into a transcript all of the people below can read.`
-        : html`This conversation uses <b>${exposed(h)}</b>: the agent acts with them here, and what it reads or writes with them goes into
-          a transcript all of the people below can read.`}</div>
+        ? html`The agent will act with <b>your</b> private sandboxes, your data in other tiles and your vault here. What it reads or writes with them goes into a transcript these people can read.`
+        : html`The agent acts with <b>${exposed(h)}</b> here. What it reads or writes with them goes into a transcript these people can read.`}</div>
       <div class="field"><label>Who can read it</label>
         <ul id="host-readers">${readers(acl).map((r) => html`<li>${r}</li>`)}</ul></div>
-      ${st.mode === 'host' ? html`<div class="muted small">It has no join links. Adding people later pauses it until you confirm them;
-        you can take your resources back at any time (then it continues without them).</div>` : nothing}
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     </div>
     <div class="dlg-ft">${st.mode === 'host'
       ? html`<button class="btn ghost" @click=${close}>Cancel</button>
-        <button class="btn" id="host-go" ?disabled=${st.busy} @click=${startHosting}>${st.busy ? 'Moving it…' : 'Use my private resources'}</button>`
+        <button class="btn" id="host-go" data-tip="Yours to take back. Adding people pauses it until you confirm them." ?disabled=${st.busy} @click=${startHosting}>${st.busy ? 'Moving it…' : 'Use my private resources'}</button>`
       : html`<button class="btn ghost" id="host-nosend" @click=${close}>Open without sending</button>
         <button class="btn" id="host-anyway" @click=${start}>Start anyway</button>`}</div>
   </form>`;
@@ -219,21 +217,16 @@ export function hostTpl(runId, d, who, title, close, onChange, { host = true } =
     const h = d.hosted || {};
     if (!who || h.host !== who.user || (h.state !== 'active' && h.state !== 'paused')) return nothing;
     return html`<div class="field"><label>Your private resources</label>
-      <div class="prow"><span class="muted">This conversation uses your private resources. Take them back: it pauses until someone
-        continues it without them.</span>
-      <button class="btn rm btnsm" id="host-stop" @click=${async () => {
+      <div class="prow"><button class="btn rm btnsm" id="host-stop" data-tip="Take them back. It pauses until someone continues it without them." @click=${async () => {
         try { await homeApi('', `/hosting/${id}`, { method: 'DELETE' }); close(); onChange?.(); } catch (e) { alert(e.message); }
       }}>Take them back</button></div></div>`;
   }
-  return html`<div class="field"><label>Not private: your own resources</label>
-    ${host ? html`<div class="prow"><span class="muted">Let the agent use your sandboxes, your data in other tiles and your vault in this conversation.
-      It becomes non-secure — you are warned first.</span>
-    <button class="btn ghost btnsm" id="host-use" @click=${() => {
+  return html`<div class="field"><label>Bring in your own</label>
+    <div class="prow">${host ? html`<button class="btn ghost btnsm" id="host-use" data-tip="Your sandboxes, your data in other tiles and your vault. The conversation is then not private." @click=${() => {
       close();
       openWarning('host', null, { runId: id, acl: d, title, onDone: onChange });
-    }}>Use my private resources…</button></div>` : nothing}
-    <div class="prow"><span class="muted">${host ? 'Or add' : 'Add'} copies of your own session files; your originals stay private.</span>
-    <button class="btn ghost btnsm" id="copy-mine" @click=${() => { close(); openCopyIn(id, d, onChange); }}>Add a copy of my files…</button></div></div>`;
+    }}>Use my private resources…</button>` : nothing}
+    <button class="btn ghost btnsm" id="copy-mine" data-tip="Copies of your own session files. The originals stay private." @click=${() => { close(); openCopyIn(id, d, onChange); }}>Add a copy of my files…</button></div></div>`;
 }
 
 // --- add a copy of my … -----------------------------------------------------------------
@@ -278,15 +271,15 @@ function copyTpl() {
     <div class="dlg-hd">Add a copy of my files</div>
     <div class="dlg-bd">
       <div class="field"><label>From your conversation</label>
-        ${!st.convs ? html`<div class="muted">loading…</div>` : html`<select id="copy-conv" @change=${(e) => pickConv(e.target.value)}>
-          <option value="">choose one of your own conversations…</option>
+        ${!st.convs ? html`<div class="muted">Loading…</div>` : html`<select id="copy-conv" aria-label="From your conversation" @change=${(e) => pickConv(e.target.value)}>
+          <option value="">Choose one…</option>
           ${st.convs.map((c) => html`<option value=${c.id} ?selected=${c.id === st.pick}>${c.title || 'conversation ' + c.id}</option>`)}</select>`}</div>
-      ${st.pick ? html`<div class="field files"><label>Its session files</label>
-        ${!st.files ? html`<div class="muted">loading…</div>` : !st.files.length ? html`<div class="muted">none</div>`
+      ${st.pick ? html`<div class="field files"><label>Its files</label>
+        ${!st.files ? html`<div class="muted">Loading…</div>` : !st.files.length ? html`<div class="muted">none</div>`
           : st.files.map((f) => html`<label class="chk"><input type="checkbox" data-path=${f.path} .checked=${st.chosen.has(f.path)}
             @change=${(e) => { if (e.target.checked) st.chosen.add(f.path); else st.chosen.delete(f.path); }}> <span class="mono">${f.path}</span></label>`)}</div>` : nothing}
       <div class="field"><label>Who can read the copies</label><ul id="copy-readers">${readers(st.acl).map((r) => html`<li>${r}</li>`)}</ul>
-        <div class="muted small">They go into this shared conversation as its session files. Your originals stay private, where they are.</div></div>
+</div>
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     </div>
     <div class="dlg-ft"><button class="btn ghost" @click=${() => dialog().close()}>Cancel</button>

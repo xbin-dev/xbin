@@ -171,7 +171,8 @@ const ask = await page.evaluate(() => window.__calls.find((c) => c.url.endsWith(
 ok('home sends POST /ask with the class (and its lane)', ask && JSON.parse(ask.body).class === 'coding' && JSON.parse(ask.body).toolset === 'web' &&
   JSON.parse(ask.body).text === 'is the build green?', JSON.stringify(ask));
 ok('…and opens the new run', (await page.textContent('#top .title')) === 'is the build green?');
-ok('its top bar says its class', (await page.textContent('#top .clsbadge')) === 'Coding' && !!(await page.$('#top .clsbadge bx-icon[name="terminal"]')), await page.textContent('#top .clsbadge'));
+ok('its head says its class: an icon, its name in words for who can\'t see it and in the tip', (await page.getAttribute('#top .clsbadge', 'aria-label')) === 'Class: Coding'
+  && (await page.getAttribute('#top .clsbadge', 'data-tip')).startsWith('Coding') && !!(await page.$('#top .clsbadge bx-icon[name="terminal"]')), await page.getAttribute('#top .clsbadge', 'data-tip'));
 ok('…and a conversation has no class picker (its class is fixed)', await page.$eval('#cpick', (e) => e.hidden));
 ok('no warning for a class that does not mix', !(await page.$('#top .clswarn')));
 

@@ -2,11 +2,10 @@
 // conversation), inside the coding agents' UI (harness-board.js), not beside
 // it. The words and the data are app.ci's (model/ci.js).
 //
-//   top          the CI chip after the coding agents chip: "CI running 3/5
-//                jobs" and its time, "CI passed", "CI failed: test (ubuntu)", each
-//                after its status glyph (D184), "CI —" (nothing
-//                reported yet, or nothing watched but you may) — opens the
-//                right dock on its CI tab; absent at home
+//   head         the button CI after Coding agents: its outcome's glyph (D184)
+//                and, while it runs, how many jobs are done; in its tip the
+//                whole ("CI failed: test (ubuntu)") — opens the right dock on
+//                its CI tab; absent at home
 //   dock         the CI section of the right dock (#hboard): per watch its
 //                branch (↗), PR (↗), state, since when, ✕ unwatch (not a
 //                task's own); per run its name, event, attempt, state, time
@@ -50,7 +49,7 @@ const st = { root: null, open: new Set(), notes: new Map(), log: null, form: { r
 const read = new Set(); // conversations read once on opening
 
 ext.register({
-  top: (v) => chipTpl(v),
+  head: (v) => ciItem(v),
   dock: (v) => {
     const app = ctx.app;
     const root = rootOf(v);
@@ -72,17 +71,16 @@ export function openCI(root, { job = '', watch = 0 } = {}) {
   openDock('ci');
 }
 
-// --- the chip, the child's glyph, the board's chip ------------------------------------------
+// --- the head's button, the child's glyph, the board's chip ---------------------------------
 
-function chipTpl(v) {
+function ciItem(v) {
   const app = ctx.app;
   const root = rootOf(v);
   const c = app && root != null ? app.ci.chip(root) : null;
   if (!c) return null;
-  const on = dockTab() === 'ci';
-  const go = () => openCI(root);
-  return html`<span class="badge cichip" id="cichip" role="button" tabindex="0" data-tone=${c.tone} aria-pressed=${on ? 'true' : 'false'} title=${c.title}
-    @click=${go} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } }}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</span>`;
+  const words = c.tone === 'idle' ? 'CI: nothing reported yet' : c.text;
+  return { key: 'ci', id: 'cichip', cls: 'cichip', icon: ICON[c.tone] || 'minus', word: 'CI', count: c.short || '', tone: c.tone, pressed: dockTab() === 'ci', name: words,
+    tip: `${words}.${c.now ? ` Now ${c.now}.` : ''}`, run: () => openCI(root) };
 }
 
 function childTpl(r) {

@@ -19,7 +19,6 @@ import { ext, ctx } from './web-ext.js';
 import * as HS from './model/harness-start.js';
 import { AGENT } from './model/harness-start.js';
 import { sharedNewChat } from './model/harness-homes.js';
-import { factsLine } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -32,14 +31,10 @@ const CSS = `
   .clsmenu .mi.off:hover { background: none; }
   .clsmenu .clssec { padding: 8px 12px 4px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); border-top: 1px solid var(--bx-border); margin-top: 4px; }
   .clsmenu .clsempty { padding: 4px 12px 8px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-  .top .hsetup { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; border-radius: var(--bx-radius);
+  .top .hsetup { flex: 1 1 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 8px 12px; border-radius: var(--bx-radius);
                  background: var(--bx-info-bg); border: 1px solid var(--bx-border); }
   .top .hsetup .tx { flex: 1; min-width: 200px; }
   .top .hsetup .why { color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-  .badge.hchip { text-transform: none; letter-spacing: 0; }
-  .badge.hchip .kind { border: 0; padding: 0; }
-  .badge.hchip.warn { color: var(--bx-warn); border-color: var(--bx-warn); } .badge.hchip.bad { color: var(--bx-danger); border-color: var(--bx-danger); }
-  .badge.hchip.run { color: var(--bx-text); }
   /* a narrow composer (a 480px tile beside the list): the class picker keeps its icon (their row is index.html's
      .cpicks); the model picker keeps its words — squeezed to 50px it read "a…" — and the message row wraps instead */
   .composer { container-type: inline-size; }
@@ -96,14 +91,14 @@ function setupTpl(app, st) {
 let redrawNew = null; // the open new-chat dialog's redraw
 
 ext.register({
-  // top: at home the setup card; in a conversation a coding agent answers, its chip
+  // top: which coding agent answers this conversation (its state is the head's: model/head.js headState)
   top: (v) => {
-    const app = ctx.app;
-    if (!app) return null;
-    if (!v) return app.page ? null : setupTpl(app, HS.startOf(app));
-    const t = HS.topChip(v);
-    return t ? html`<span class="badge hchip ${t.tone}" id="hchip" title=${t.title}><span class="kind">${t.mono}</span>${factsLine(t.label)}${t.shared ? html`<bx-icon name="people" label="shared"></bx-icon>` : nothing}</span>` : null;
+    const t = v && ctx.app ? HS.topChip(v) : null;
+    return t ? html`<span class="hmark hchip" id="hchip" role="img" aria-label=${`${t.name}${t.shared ? ', shared sandbox' : ''}`} data-tip-title=${t.name} data-tip=${t.tip}><span class="kind">${t.mono}</span><span class="w">${t.name}</span>${t.shared
+      ? html`<bx-icon name="people"></bx-icon>` : nothing}</span>` : null;
   },
+  // pin: at home, what the coding agent picked for new chats still needs
+  pin: (v) => (v || !ctx.app || ctx.app.page || !HS.startOf(ctx.app).setup ? null : setupTpl(ctx.app, HS.startOf(ctx.app))),
   // paint: the composer at home — "Who answers", and what a coding agent hides
   paint: (v) => {
     const app = ctx.app;

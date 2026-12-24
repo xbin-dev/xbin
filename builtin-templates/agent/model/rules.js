@@ -11,6 +11,8 @@ import { hostingOf } from './hosted.js';
 import { idleCompacted, idleSpan } from './idle.js';
 import { keepsHome, barredWhy, BARRED_WORDS } from './harness-homes.js';
 import { debugItem } from './debug-menu.js';
+import { headState, whoSees, runsBelow } from './head.js';
+import { shortModel } from './model-name.js';
 
 // access: what you may do in a conversation (its view's `access`: owner |
 // system | participant | viewer; absent from an older backend = everything).
@@ -39,6 +41,8 @@ export function topBar(v, row, me) {
     crumb: ['schedule', 'watcher'].includes(r.origin) && r.originId ? { kind: r.origin, id: r.originId } : null,
     title: r.title || 'run ' + r.id,
     status: r.status,
+    // its state as the head says it: null at rest (model/head.js)
+    state: headState(r),
     // the tool mode — not who may see it (that is Share)
     lane: web ? 'web' : 'private',
     laneLabel: web ? 'web' : 'internal',
@@ -57,6 +61,7 @@ export function topBar(v, row, me) {
     memory: harness || script ? null : Object.keys(v.memory || {}).length, // null: no Memory
     files: (v.files || []).length,
     tree: !!(r.parentId || (v.links || []).length || v.linkCount), // linkCount: a paged view's total
+    runs: runsBelow(v),
     // the model it was switched to (a pick); '' = the agent's default
     model: modelName((v.config && v.config.pick) || ''),
     // its task, pinned (D133): pinnedTask below; null when it has none
@@ -159,7 +164,7 @@ export function grantAsk(run, me) {
     cap: ps.grant,
     lead: `The agent asks to ${grantWords(ps.grant, { ask: ps.grantAsk }).ask}`,
     canAllow,
-    note: canAllow ? 'Allow it once, or in this conversation for an hour.' : `Only ${owner || 'its owner'} can allow this — you may deny it.`,
+    note: canAllow ? 'Allow it once, or in this conversation for an hour.' : `Only ${owner || 'its owner'} can allow this. You may deny it.`,
   };
 }
 
@@ -198,11 +203,11 @@ export function composer(v, HOME) {
     stop: isBusy,
     disabled: viewOnly || barred || script,
     placeholder: !v ? HOME.placeholder
-      : viewOnly ? 'view only — shared with you to read'
+      : viewOnly ? 'View only'
       : barred ? BARRED_WORDS
-      : script ? 'a workflow takes no messages: open the conversation that started it'
-      : isBusy ? 'steer — delivered at the agent\'s next step…'
-      : v.run.status === 'waiting_input' && (v.run.pendingState || {}).kind !== 'approval' ? 'answer the question…' : 'follow up…',
+      : script ? 'A workflow takes no messages'
+      : isBusy ? 'Steer it…'
+      : v.run.status === 'waiting_input' && (v.run.pendingState || {}).kind !== 'approval' ? 'Answer the question…' : 'Follow up…',
   };
 }
 
@@ -212,9 +217,9 @@ const ACTIVE = new Set(['running', 'awaiting', 'sleeping', 'waiting_input', 'que
 export function halt(me, on, rows) {
   return {
     shown: !!me.manager && (!!on || rows.some((r) => ACTIVE.has(r.status) && r.status !== 'waiting_input')),
-    label: on ? 'HALTED' : '', // the web draws the power glyph before it (D184), as the native view does
+    label: on ? 'Halted: resume' : '', // the web draws the power glyph before it (D184), as the native view does
     icon: 'power',
-    title: on ? 'Resume — the agent is halted' : 'Stop every running agent now',
+    title: on ? 'Every agent is halted. Resume them.' : 'Stop every running agent now',
   };
 }
 
@@ -244,25 +249,26 @@ export function rowShared(r) {
   return { byMe, chips, title: byMe ? `you shared it: ${chips.map((c) => c.label).join(', ')}` : `shared with you by ${r.owner || 'the team'}` };
 }
 
-// shareStatus: who can see the open conversation, said plainly for the top
-// bar — Private, the team (to read or write), how many people, or whose it is
-// when it was shared with you. Its owner changes it from there. icon is a
-// glyph name (D184: people, lock) the views draw before the words.
+// shareStatus: who can see the open conversation: Private, the team (to read
+// or write), how many people, or whose it is when it was shared with you
+// (label, icon: a glyph name — the native view's subtitle); title the same
+// as a sentence, the tip of what changes it. action: that control's word —
+// a label says what a click does, never the state (D413): Share for its
+// owner, People for someone it was shared with, who sees who else does.
+// tone: '' | on (others see it) | in (another's).
 export function shareStatus(v, row) {
   const r = v.run;
-  const { own } = access(v);
+  const { own, talk } = access(v);
   const vis = (row && row.visibility) || r.visibility;
   const role = (row && row.teamRole) || r.teamRole;
   const n = (row && row.members) || 0;
   const people = n === 1 ? '1 person' : `${n} people`;
-  if (!own) return { icon: 'people', label: `from ${r.owner || 'the team'}`, tone: 'in', title: 'Shared with you — see who else can see it' };
-  if (vis === 'team') {
-    return { icon: 'people', label: `team can ${role === 'participant' ? 'write' : 'read'}${n ? `, ${people}` : ''}`, tone: 'on',
-      title: 'Everyone who can open this agent can see it — change who can see it' };
-  }
-  if (n) return { icon: 'people', label: `shared with ${people}`, tone: 'on', title: 'Shared with people — change who can see it' };
-  if (publishes(r.rootId || r.id)) return { icon: 'lock', label: 'private', tone: '', title: 'Only you can see it — share a copy of it in the shared space' };
-  return { icon: 'lock', label: 'private', tone: '', title: 'Only you can see it — share it' };
+  const say = (icon, label, tone) => ({ icon, label, tone, action: own ? 'Share' : 'People',
+    title: whoSees({ own, talk, team: vis === 'team', role, members: n, owner: r.owner }) });
+  if (!own) return say('people', `from ${r.owner || 'the team'}`, 'in');
+  if (vis === 'team') return say('people', `team can ${role === 'participant' ? 'write' : 'read'}${n ? `, ${people}` : ''}`, 'on');
+  if (n) return say('people', `shared with ${people}`, 'on');
+  return say('lock', 'private', '');
 }
 
 // rowMenu: a row's actions — its owner renames, shares and deletes; anyone
@@ -317,14 +323,17 @@ export function modelPicker(v, homePick, catalog) {
   const data = (catalog && catalog.data) || [];
   const provs = [...new Set(data.map((m) => m.provider))];
   const value = v ? ((v.config && v.config.pick) || '') : (homePick || '');
-  const options = [{ value: '', label: 'default model', group: '' }, // the agent's own (its config): a short label, it shows in a narrow picker
-    ...data.map((m) => ({ value: m.ref || m.id, label: provs.length > 1 ? `${m.id} (${providerName(m.provider)})` : m.id, group: m.provider || '' }))];
-  if (value && !options.some((o) => o.value === value)) options.push({ value, label: `${modelName(value)} (not listed now)`, group: '' });
+  // (short: the name a control says, D414, its whole reference being the value; the web's picker draws it)
+  const refs = data.map((m) => m.ref || m.id);
+  const options = [{ value: '', label: 'default model', short: 'Default model', group: '' }, // the agent's own (its config): a short label, it shows in a narrow picker
+    ...data.map((m, i) => ({ value: refs[i], label: provs.length > 1 ? `${m.id} (${providerName(m.provider)})` : m.id, short: shortModel(refs[i], refs), group: m.provider || '' }))];
+  if (value && !options.some((o) => o.value === value)) options.push({ value, label: `${modelName(value)} (not listed now)`, short: `${shortModel(value, refs)} (not listed)`, group: '' });
   return {
     value, options,
     groups: provs.length > 1 ? provs.map((p) => ({ path: p, label: providerName(p) })) : [],
     shown: (data.length > 0 || !!value) && !(v && v.run.engine === 'harness'), // a coding agent's model is its option (#hctl)
     disabled: !!v && !access(v).talk,
     title: v ? 'the model this conversation uses from its next turn' : 'the model for your next new chat',
+    tip: `${value ? modelName(value) : 'The agent\'s default model'}. Used from ${v ? 'the next turn' : 'your next new chat'}.`,
   };
 }

@@ -63,13 +63,16 @@ async function agentConvs(browser) {
   check(!(found.body.items || []).some((r) => r.id === id), 'dev1 search finds nothing of it');
 
   // shared with the team, to read
-  await admin.page.click('#top .sharepill');
+  check((await admin.page.getAttribute('#head-share', 'data-tip')) === 'Only you can see it.', 'Share says who sees it now: only the admin');
+  await admin.page.click('#head-share');
   await admin.page.waitForSelector('#sharedlg .prow');
   await admin.page.click('#sharedlg input[type=radio] >> nth=1');
   await until(admin.page, () => document.querySelector('#sharedlg input[type=radio]:nth-of-type(1)') !== null);
   await sleep(300);
   await admin.page.click('#sharedlg button:has-text("Done")');
-  check((await admin.page.textContent('#top .sharepill')).includes('team can read'), 'admin\'s top bar says the team can read it');
+  await until(admin.page, () => document.getElementById('head-share')?.dataset.who === 'on', null, 10000).catch(() => {});
+  const who = await admin.page.getAttribute('#head-share', 'data-tip');
+  check(who.startsWith('Everyone who can open this agent can read it'), `admin's Share says the team can read it now (${who})`);
   await dev.page.click('#views .seg:has-text("Shared")');
   await until(dev.page, (t) => document.getElementById('runs').textContent.includes(t), title);
   check(true, 'dev1 finds it under "Shared"');

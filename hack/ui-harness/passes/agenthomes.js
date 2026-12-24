@@ -102,8 +102,9 @@ async function agentHomes(browser) {
   // Share a copy: the admin's own conversation, published
   await A.page.evaluate((id) => { location.hash = 'c=' + id; }, mine);
   await until(A.page, (t) => document.querySelector('#top .title')?.textContent.includes(t), tok.mine, 20000);
-  await A.page.waitForSelector('#top .sharepill');
-  await A.page.click('#top .sharepill');
+  check(!(await A.page.$('#head-share')), 'their own conversation has no Share: only a copy can be shared');
+  await A.page.click('#head-more');
+  await A.page.click('.rowmenu [data-action="publish"]');
   await A.page.waitForSelector('#pubdlg #pub-go');
   await shot(A.page, 'agent-homes-publish');
   await A.page.click('#pubdlg input[name=pubvis] >> nth=0'); // the team, to read
@@ -121,8 +122,8 @@ async function agentHomes(browser) {
 
   // Copy to my own space: dev1 takes a private copy of the shared chat
   await D.page.evaluate((id) => { location.hash = 'c=' + id; }, team);
-  await D.page.waitForSelector('#top .sharepill');
-  await D.page.click('#top .sharepill');
+  await D.page.waitForSelector('#head-share');
+  await D.page.click('#head-share');
   await D.page.waitForSelector('#sharedlg #sh-copy');
   await D.page.click('#sharedlg #sh-copy');
   const own = await until(D.page, (b) => { const m = /#c=(\d+)/.exec(location.hash); return m && +m[1] >= b && +m[1]; }, B, 30000).then((h) => h.jsonValue(), () => 0);

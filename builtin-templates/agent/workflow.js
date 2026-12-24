@@ -4,7 +4,7 @@
 // subagents and theirs (GET /runs/{root}/tree) — a row per run with its
 // status, its spend and what it waits on; a click opens that run, Stop
 // cancels the whole subtree. makeWorkflow({selectRun}) wires the pane and
-// answers open(rootId) (the top bar's runs chip), close(), dirty() (re-read
+// answers open(rootId) (the head's Runs), close(), dirty() (re-read
 // after the stream reported a change: agent.js paint), load() and shown.
 import { esc } from '/vendor/bx-kit.js';
 import * as actions from './model/actions.js';
@@ -17,12 +17,11 @@ const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n
 // Group digits for readability: 123123 → "123 123" (narrow no-break space).
 const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 
-const WF_WORDS = { dep: 'waiting on', slot: 'queued — at the concurrency limit',
-                   human: 'waiting on you', sleeping: 'sleeping', cancelling: 'cancelling…' };
+const WF_WORDS = { dep: 'waiting on', slot: 'queued: at the limit of model calls',
+                   human: 'waiting for you', sleeping: 'sleeping', cancelling: 'cancelling…' };
 
-// A run with no relatives gets no chip at all, so the tree costs a
-// plain single run nothing: no extra element in an already-crowded top bar,
-// and no /tree request.
+// A run with no relatives gets no button at all, so the tree costs a
+// plain single run nothing: no extra element in the head, and no /tree request.
 function wfCostOf(n) { return num(n.promptTokens) + num(n.completionTokens); }
 
 // nodeRow is a row of the pane; wfSel: the selected run.
@@ -100,12 +99,13 @@ export function makeWorkflow({ selectRun }) {
     const by = (t.totals && t.totals.byStatus) || {};
     const root = (t.nodes || []).find((n) => n.id === t.root);
     $('wf-title').textContent = root ? (root.title || 'run ' + t.root) : 'runs';
-    $('wf-title').title = $('wf-title').textContent;
+    $('wf-title').dataset.tip = $('wf-title').textContent;
     const parts = [];
     for (const k of ['running', 'queued', 'blocked', 'done', 'error', 'cancelled']) {
       if (by[k]) parts.push(`${by[k]} ${k}`);
     }
-    $('wf-counts').textContent = `${(t.totals || {}).nodes || 0} nodes: ${parts.join(', ') || 'idle'}`;
+    const n = (t.totals || {}).nodes || 0;
+    $('wf-counts').textContent = [`${n} run${n === 1 ? '' : 's'}`, ...parts].join(', ');
     const tot = t.totals || {};
     // A rate, not just a total: a total is alarming, a rate is actionable. Each fact its own element, as facts.js's
     // factsLine draws them (#wf-cost is a .facts.line: one line)
@@ -134,7 +134,7 @@ export function makeWorkflow({ selectRun }) {
     };
     walk(byParent.get(-1));
     const body = $('wf-body');
-    body.innerHTML = out.join('') || '<div class="empty">no background runs</div>';
+    body.innerHTML = out.join('') || '<div class="empty">No runs below it</div>';
     body.querySelectorAll('[data-n]').forEach((el) => {
       el.onclick = () => selectRun(+el.dataset.n);
       el.oncontextmenu = (e) => debugMenu(e, +el.dataset.n, el.textContent.trim().slice(0, 80), 'workflow');

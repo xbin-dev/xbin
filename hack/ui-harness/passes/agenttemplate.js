@@ -122,9 +122,11 @@ async function agentTemplate(browser) {
   await page.click('.tcard[data-tool="file_view"] summary');
   await until(page, () => window.__has('.bxc-shot[data-standing="seen"]', 'As the agent saw it'));
   await until(page, () => !!document.querySelector('.bxc-shotb bx-chat-image[data-state="ok"] canvas'));
-  await until(page, () => window.__has('#top [data-media]', 'Recent media (1)'));
-  check(true, 'opened, it is said to be what the agent saw; Recent media (1) is in the top bar');
+  await page.click('#head-more');
+  const media = (await page.textContent('.rowmenu [data-action="media"]')).trim();
+  check(media === 'Recent media 1', `opened, it is said to be what the agent saw; Recent media 1 is in the ⋯ (${media})`);
   await shot(page, 'agent-template-image', { fullPage: false });
+  await page.keyboard.press('Escape');
 
   // 3. a subagent, inline and never in the sidebar
   await newRun(page, 'delegation', 'please delegate this');
@@ -183,12 +185,14 @@ async function agentTemplate(browser) {
   await setModel(page, 'fake/fake-chat');
 
   // 7. the composer's model picker (D111): a pick is the conversation's,
-  // from its next turn, and says so in the top bar
+  // from its next turn, and the picker says it, by its short name
   await ask(page, 'hello picker');
   await answered(page, 'Hello from the fake model.', 30000);
   await until(page, () => [...document.querySelectorAll('#msel option')].some((o) => o.value === 'fake/gpt-5-fake'), null, 15000);
   await page.selectOption('#msel', 'fake/gpt-5-fake');
-  await until(page, () => window.__has('#top .badge', 'gpt-5-fake'), null, 10000);
+  await until(page, () => document.getElementById('msel').selectedOptions[0].textContent.trim() === 'gpt-5-fake', null, 10000);
+  const said = await until(page, () => (document.getElementById('msel').dataset.tip || '').startsWith('fake/gpt-5-fake.'), null, 10000).then(() => true, () => false);
+  check(said && !(await page.textContent('#top')).includes('gpt-5-fake'), `the model is the composer's, the whole of it in its tip, not the head's (${await page.getAttribute('#msel', 'data-tip')})`);
   const pickAt = Date.now();
   await say(page, 'hello again');
   await until(page, () => document.querySelectorAll('#timeline .msg.assistant:not(.live)').length >= 2, null, 30000);
@@ -211,7 +215,7 @@ async function agentTemplate(browser) {
   const found = (await text(page, '#timeline .msg.assistant:not(.live)')).filter((t) => t.includes('Found:')).pop();
   check(/Found: #\d+ \[/.test(found || ''), `allowed, the agent lists the owner's threads (${found})`);
   await until(page, () => document.querySelector('#top .grantchip'), null, 10000);
-  check((await page.textContent('#top .grantchip')).includes('reads your threads'), 'the top bar shows the grant in force');
+  check((await page.textContent('#top .grantchip')).includes('reads your threads'), 'the head shows the grant in force');
   await say(page, 'all my threads once more');
   await until(page, () => [...document.querySelectorAll('#timeline .msg.assistant:not(.live)')].filter((e) => e.textContent.includes('Found:')).length >= 3, null, 30000);
   check(!(await page.$('.ask.approve.grant')), 'within the hour it is not asked again');

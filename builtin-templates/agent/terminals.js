@@ -1,14 +1,14 @@
 // terminals.js — the terminal dock on the web (D147 §2.1, §8 U5): one
 // pane docked under the top bar, holding a tab per terminal — a shell in a
 // coding sandbox (the ▣ popover's Open terminal, a Sandboxes row's
-// Terminal, ＋ another one here, the top bar's >_ Terminal in a coding
-// agent's conversation: a shell at its cwd) or a login tab running a coding
+// Terminal, ＋ another one here, Terminal in the ⋯ of a coding agent's
+// conversation: a shell at its cwd) or a login tab running a coding
 // agent's sign-in command (signin.js). Each tab is a <bx-terminal src>
 // dialling the sandbox manager's tty route with the page's own credential
 // (xbin.ws — the manager sees the verified person). The tabs are the page's,
 // not a conversation's: they survive switching conversations. ✕ ends a
 // tab's shell (DELETE its exec at the manager); ▾ Hide folds the dock away
-// with the shells still running, leaving a pill in the top bar; Escape
+// with the shells still running, leaving a button in the head; Escape
 // stays with the shell. What the tabs say is model/terminals.js.
 import { html, render, nothing, repeat } from '/vendor/lit-all.min.js';
 import { termsOf, tabLabel, tabIcon, tabHead } from './model/terminals.js';
@@ -18,14 +18,14 @@ import { ext, ctx } from './web-ext.js';
 let dock = null;
 
 // termDock(app): the page's dock, made the first time something opens a
-// terminal or the top bar asks — {open(spec), close(key), terms}.
+// terminal or the head asks — {open(spec), close(key), terms}.
 export function termDock(app) {
   if (dock) return dock;
   const T = termsOf(app);
   const el = document.getElementById('sbxterm') || document.body.appendChild(Object.assign(document.createElement('div'), { id: 'sbxterm' }));
   let loading = null;
   const draw = () => render(tpl(), el);
-  // the dock draws itself; the top bar carries its pill
+  // the dock draws itself; the head carries its button
   app.on('terms', () => { draw(); ctx.paint(); });
 
   // open shows a new tab for spec (app.sbx.terminal()'s answer; a login tab
@@ -114,23 +114,24 @@ function focusShown() {
   });
 }
 
-// The top bar: the pill of a hidden dock, and in a coding agent's
-// conversation >_ Terminal — a shell in its sandbox at its cwd.
+// The head: a hidden dock's button, which brings its terminals back; in the
+// ⋯ of a coding agent's conversation, Terminal: a shell in its sandbox at its cwd.
 ext.register({
-  top(v) {
-    const app = ctx.app;
-    if (!app) return null;
-    const d = termDock(app);
-    const pill = d.terms.pill();
-    const h = v && isHarness(v.run) ? harnessOf(v) : null;
-    const sb = h && h.sandbox && h.sandbox.ref ? h.sandbox : null;
-    const tt = sb ? app.sbx.terminal(sb.ref, sb.cwd) : null;
-    if (tt) app.sbx.ensure();
-    if (!pill && !(tt && tt.shown)) return null;
-    // a real button: Enter and Space bring the dock back too — and the keys go to its shell
-    return html`${pill ? html`<button class="badge termpill" id="sbxterm-pill" title="Show the terminals — their shells kept running"
-        @click=${() => { d.terms.show(); focusShown(); }}><bx-icon name="terminal"></bx-icon>${pill}</button>` : nothing}${tt && tt.shown ? html`<button class="btn ghost btnsm" id="hterm" ?disabled=${!!tt.why}
-        title=${tt.why ? `No terminal: ${tt.why}` : `A shell in ${tt.name} at ${tt.cwd || 'its workdir'}, as you`}
-        @click=${() => d.open(tt)}><bx-icon name="terminal"></bx-icon>Terminal</button>` : nothing}`;
+  head() {
+    const d = ctx.app && termDock(ctx.app), n = d && d.terms.pill() ? d.terms.tabs.length : 0;
+    // (the keys go to its shell)
+    return n ? { key: 'terminals', id: 'sbxterm-pill', cls: 'termpill', icon: 'terminal', word: 'Terminals', count: n, tip: 'Show the terminals. Their shells kept running.',
+      run: () => { d.terms.show(); focusShown(); } } : null;
   },
+  menu(v) {
+    const app = ctx.app;
+    const h = app && v && isHarness(v.run) ? harnessOf(v) : null;
+    const sb = h && h.sandbox && h.sandbox.ref ? h.sandbox : null;
+    if (!sb) return null;
+    const tt = app.sbx.terminal(sb.ref, sb.cwd);
+    return tt.shown ? { label: 'Terminal', icon: 'terminal', action: 'terminal', off: tt.why ? `No terminal: ${tt.why}` : '',
+      tip: `A shell, as you. In ${tt.name} at ${tt.cwd || 'its workdir'}.`, run: () => termDock(app).open(tt) } : null;
+  },
+  // its manager is asked for before the menu is opened: whether it offers terminals
+  paint(v) { if (ctx.app && v && isHarness(v.run) && (harnessOf(v).sandbox || {}).ref) ctx.app.sbx.ensure(); },
 });

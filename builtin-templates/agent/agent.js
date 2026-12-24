@@ -3,7 +3,9 @@
 // view of what needs you, the chat of the selected conversation, the render
 // pane for render_html output (sandboxed, see frameDoc), the workflow tree
 // (workflow.js), the Automations page (automations.js: schedules, watchers),
-// and the agent's settings, a dialog over all of it (settings.js).
+// and the agent's settings, a dialog over all of it (settings.js). The open
+// conversation's head is head.js; its files and memory have a panel beside
+// it (conv-panel.js).
 //
 // The state lives in model/ (shared with the native view): model/app.js wires
 // the Session (chat-view.js adds its lit template), the conversation list and
@@ -12,7 +14,7 @@
 // the backend. This file draws and wires the DOM. No framework beyond lit's
 // render(), no build step; xbin.fetch attributes calls to this element.
 // Feature modules draw into it through the seams (web-ext.js: the chat's
-// blocks and end, the top bar, each paint, the new-chat dialog) —
+// blocks and end, the head, each paint, the new-chat dialog) —
 // harness-web.js imports them.
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 
@@ -30,9 +32,12 @@ import { AutoPage, autoPageTpl, sideEntryTpl } from './automations.js';
 import './auto-channels.js'; // draws the Channels kind on that page
 import './auto-triggers.js'; // …and Triggers
 import { openShare } from './share.js';
+import { makeHead, keys } from './head.js';
+import { makePanel } from './conv-panel.js'; // This conversation: its files and memory
+import { syncTips } from './tooltips.js'; // data-tip: what a control is, after a rest of the pointer
+import { loadNames } from './model/model-name.js';
 import { makeClassPicker, classOptionsTpl } from './classes.js';
 import { makeSettings } from './settings.js'; // the gear's dialog: what is the whole agent's
-import './tooltips.js'; // data-tip
 import { makeSandboxUI } from './sandboxes.js';
 import { createApp } from './model/app.js';
 import { HOME } from './model/home.js';
@@ -42,12 +47,11 @@ import * as actions from './model/actions.js';
 import { liveURL, liveFrame, liveLabel } from './live.js';
 import { mountLive, unmountLive } from './live-status.js';
 import { makePorts } from './ports.js';
-import { tabFiles, selectFile } from './settings-files.js';
 import { makeZoom, watchFrame } from './preview-frame.js'; // the preview's zoom, and its file links' watch (D207)
 import { stepLinks, frameLinks, dropTicket } from './model/report-links.js';
 import { mountPartitionUI } from './partition-ui.js';
 import { mountNewShare } from './homes-ui.js'; // a person's partition: who can see a new chat (two homes)
-import { hostedChipTpl, hostedPaint } from './hosted-ui.js'; // non-secure (hosted) conversations: the chip, the warning, the lock
+import { hostedPaint } from './hosted-ui.js'; // non-secure (hosted) conversations: the warning, the lock
 import { pageComposer, paintPageComposer, sendPage } from './page-composer.js'; // a page's own bar (a project's: its coordinator) or none
 import { makeWorkflow } from './workflow.js';
 import { ext, ctx as extCtx } from './web-ext.js';
@@ -56,10 +60,8 @@ import './project-web.js'; // Projects' modules: the page (ext.page; atop Mine, 
 import './effort-chip.js'; // the composer's reasoning-effort chip beside the model (D249)
 import { typed } from './page-commands.js'; // the slash menu and xbin's own commands (D316): /compact, /clear, /stop, …
 import { steerWords } from './model/harness-ask.js'; // a coding harness's queued chips
-import { clsIcon } from './classes.js'; // a class's glyph (or its admin's emoji) before its name
-import { facts } from './facts.js'; // facts side by side, each its own element
 import { makeMedia } from './page-media.js'; // Recent media (D398)
-import { traceReady, onTraceReady, openDebug, debugKey, debugMenu, followTrace, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js'; // Diagnose context (D355)
+import { onTraceReady, debugKey, followTrace } from './debug-open.js'; // Diagnose context (D355)
 import { onPrettyReady } from './pretty-open.js'; // Show Pretty (D364): Settings' prompts, on an xbind that serves it
 // The drawn glyphs (<bx-icon name>, D184). An xbind from before them serves
 // no /vendor/bx-icons.js: the buttons and badges keep their words.
@@ -100,12 +102,11 @@ globalThis.agentChat = { testApi: () => win.testApi() }; // the UI harness's vie
 // localStorage: tile frames are sandboxed opaque origins with no localStorage
 // at all, and touching it throws — at module scope that kills the whole tile.
 const classPicker = makeClassPicker(app, $('cpick'));
-// The coding sandbox (D115): #ssel beside the model, the top bar's sandbox badge, the Sandboxes dialog.
+// The coding sandbox (D115): #ssel beside the model, the head's sandbox button, the Sandboxes dialog.
 const ports = makePorts(app, { openLive: (det) => openLive(det), repaint: () => paint() }); // the popover's Ports section
 const sbxUI = makeSandboxUI(app, { sel: $('ssel'), dlg: $('sbxdlg'), repaint: () => paint(), popExtra: ports.tpl });
 const media = extCtx.media = makeMedia({ session, win, paint: () => paint() }); // chat-kit.js opens a card's picture through it
 extCtx.sbxUI = sbxUI; // the seams' modules open its dialog (harness-start.js: Create, prefilled)
-const isHtmlPath = (p) => /\.html?$/i.test(p || '');
 
 // --- the session ----------------------------------------------------------
 //
@@ -115,7 +116,7 @@ const isHtmlPath = (p) => /\.html?$/i.test(p || '');
 
 app.on('change', () => paint());
 app.on('runs', () => { paintSide(); if (app.sel == null) paint(); settings.sync(); });
-app.on('list', () => { paintSide(); paint(); settings.sync(); }); // the top bar's sharing reads the list row
+app.on('list', () => { paintSide(); paint(); settings.sync(); }); // the head's sharing reads the list row
 app.on('autos', () => { paintSide(); if (app.page) paint(); });
 app.on('needs', () => { if (app.sel == null) paint(); });
 app.on('me', () => { $('gear').hidden = false; settings.sync(); syncHalt(); }); // everyone: a person's own MCP servers (mcp-direct.js)
@@ -149,7 +150,7 @@ app.on('home', () => {
 });
 app.on('page', () => { paintSide(); paint(); });
 app.on('projects', () => { paintSide(); if (app.page || app.sel != null) paint(); }); // app.projects
-session.ui.act.openFile = (path) => { selectFile(path); openSettings('files'); };
+session.ui.act.openFile = (path) => panel.openFile(path);
 Object.assign(session.ui.act, { openPreview: (path, ver, run, links) => openPreview(path, ver, false, run, links), openLive, downloadFile: async (run, path) => xbin.download(path.split('/').pop(), await rawBlob(run || app.sel, path)) }); // the rendered / live lines (a subagent's: its run); a written document's download (D201)
 
 // --- the conversation list -------------------------------------------------
@@ -198,79 +199,11 @@ function setHash(h) {
 // --- painting -------------------------------------------------------------------
 
 // The narrow layout (index.html, max-width 560px): the conversation list is
-// a drawer the top bar's menu button opens, closed again by picking a
-// conversation, going home or tapping beside it; "more" unfolds the top bar's
-// less frequent controls (.tmore). Wider, neither button shows and nothing folds.
-let topMore = false;
+// a drawer the head's menu button opens, closed again by picking a
+// conversation, going home or tapping beside it.
 function sideOpen(on) { document.querySelector('.wrap').classList.toggle('sideopen', on); }
 $('sideback').onclick = () => sideOpen(false);
 for (const ev of ['select', 'home', 'page']) app.on(ev, () => sideOpen(false));
-const navTpl = () => html`<button class="btn ghost btnsm icon navbtn" title="Conversations" aria-label="Conversations"
-  @click=${() => sideOpen(true)}><bx-icon name="menu"></bx-icon></button>`;
-const moreTpl = () => html`<button class="btn ghost btnsm icon navmore" title=${topMore ? 'fewer controls' : 'more controls'}
-  aria-label=${topMore ? 'fewer controls' : 'more controls'}
-  @click=${() => { topMore = !topMore; $('top').classList.toggle('more', topMore); paint(); }}><bx-icon name=${topMore ? 'chevron-left' : 'ellipsis'}></bx-icon></button>`;
-// a run's state as a badge (product-ui 6): its glyph, its word, its colour
-const STATUS_ICON = { running: 'live', sleeping: 'wait', waiting_input: 'warning', done: 'ok', error: 'error', canceled: 'stop' };
-
-function topTpl(v) {
-  if (!v) return app.page === 'automations' ? html`${navTpl()}<span class="title">Automations</span>` : app.page ? html`${navTpl()}${ext.page(app.page)?.top || nothing}`
-    : html`${navTpl()}<span class="title">${HOME.title}</span><span class="tagline">${HOME.tagline}</span>${ext.top(null) || nothing}`;
-  const r = v.run;
-  const t = rules.topBar(v, convs.find(r.rootId || r.id), app.me);
-  // a count shows once there is something to count
-  const n = (k) => (k ? ` (${k})` : '');
-  return html`${navTpl()}${t.crumb ? html`<a class="crumb" @click=${() => app.openAutomations(t.crumb.kind, t.crumb.id)}>Automations ›</a>` : ext.crumb(v) || nothing}
-    <span class="title" title=${r.title || ''} @contextmenu=${(e) => debugMenu(e, r.id, r.title || '')}>${t.title}</span>
-    <span class="badge clsbadge" title=${t.cls.title}>${clsIcon(t.cls)}${t.cls.name}</span>
-    ${hostedChipTpl(v)}
-    ${t.cls.warn ? html`<span class="badge clswarn" title=${t.cls.warnTitle}><bx-icon name="warning"></bx-icon>${t.cls.warn}</span>` : nothing}
-    ${sbxUI.badgeTpl(v)}
-    ${t.model ? html`<span class="badge" title="the model this conversation was switched to (the composer's picker)">${t.model}</span>` : nothing}
-    <span class="badge ${r.status}">${STATUS_ICON[r.status] ? html`<bx-icon name=${STATUS_ICON[r.status]}></bx-icon>` : nothing}${r.status}</span>
-    ${t.viewOnly ? html`<span class="badge" title="shared with you to read">view only</span>` : nothing}
-    ${t.retry ? html`<button class="btn ghost btnsm" @click=${() => control('resume')} title="Drive the run again">Retry</button>` : nothing}
-    ${t.compact ? html`<button class="btn ghost btnsm tmore" @click=${() => control('compact')}>Compact</button>` : nothing}
-    ${t.learn ? html`<button class="btn ghost btnsm tmore" @click=${() => control('learn')} title="Distill this run into a reusable skill">Learn skill</button>` : nothing}
-    ${t.memory != null ? html`<button class="btn ghost btnsm tmore" @click=${() => control('mem')} title="What the agent remembers">Memory${n(t.memory)}</button>` : nothing}
-    <button class="btn ghost btnsm tmore" @click=${() => control('files')} title="This run's session files">Files${n(t.files)}</button>
-    ${media.button(v)}
-    ${traceReady() && DEBUG_AT.top ? html`<button class="btn ghost btnsm tmore" data-diagnose @click=${() => openDebug({ run: r.id, title: r.title || '' })} title=${DEBUG_WORDS.itemTitle}>${DEBUG_WORDS.top}</button>` : nothing}
-    ${t.tree ? html`<span class="badge wfchip" @click=${() => control('wf')} title="this conversation's runs: its subagents and theirs, what each does and costs, Stop"><bx-icon name="branch"></bx-icon>runs</span>` : nothing}
-    ${ext.top(v) || nothing}
-    ${t.sharing || t.publish ? html`<button class="btn ghost btnsm sharepill ${t.share.tone}" @click=${() => openShare(t.shareRun, app.me, () => convs.load())}
-      title=${t.share.title}><bx-icon name=${t.share.icon}></bx-icon>${t.share.label}</button>` : nothing}
-    ${t.grants.map((g) => html`<span class="badge grantchip" title=${g.title}><bx-icon name=${g.icon}></bx-icon>${g.label}${g.revoke
-      ? html`<button class="linkbtn" title="stop it now" @click=${() => session.revokeGrant(g.run, g.cap).catch((e) => alert(e.message))}>Revoke</button>` : nothing}</span>`)}
-    ${t.del ? html`<button class="btn ghost btnsm tmore delbtn" @click=${() => control('delete')} title="Delete this conversation and its history">Delete</button>` : nothing}
-    ${moreTpl()}
-    ${taskTpl(v)}`;
-}
-
-// The pinned task (D133): the current request — the latest one it was given
-// — folded to a line under the controls; unfolded (the toggle, "+N"), every
-// request — the task ledger (GET /runs/{id}/asks), read-only.
-let taskOpen = 0;    // the run whose task is unfolded
-let taskAsks = null; // {run, count, list, err}: its ledger, read when unfolded
-function taskTpl(v) {
-  const p = rules.pinnedTask(v);
-  if (!p) return nothing;
-  const id = v.run.id, open = taskOpen === id;
-  if (open && !(taskAsks && taskAsks.run === id && taskAsks.count === p.count)) {
-    const mine = taskAsks = { run: id, count: p.count, list: null, err: '' };
-    actions.asks(id).then((list) => { mine.list = list; }).catch((e) => { mine.err = e.message; }).finally(() => paint());
-  }
-  const toggle = () => { taskOpen = open ? 0 : id; paint(); };
-  return html`<div class="taskpin ${open ? 'open' : ''}">
-    <button class="tasktoggle" @click=${toggle} title=${open ? 'fold the task'
-      : 'the task, pinned: every request this conversation was given, verbatim — the agent always sees them'}><bx-icon name="pin"></bx-icon>Task${p.more ? ` (+${p.more})` : ''}<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
-    ${open ? html`<div class="asks">${taskAsks.err ? html`<span class="err">${taskAsks.err}</span>`
-      : !taskAsks.list ? html`<span class="muted">loading…</span>`
-      : taskAsks.list.map((a) => html`<div class="taskreq"><div class="askhead">${facts([`#${a.seq}`, rules.askFrom(a), new Date(a.at * 1000).toLocaleString(), a.live ? '' : 'compacted (the agent sees it pinned)'])}</div>
-        <div class="asktext">${a.text}</div></div>`)}${ext.task(v) || nothing}</div>`
-    : html`<span class="taskline" title=${p.text}>${p.line}</span>`}
-  </div>`;
-}
 
 // paint draws everything that depends on the session. lit patches only what
 // changed, and the chat renders a window of its blocks (chat-window.js:
@@ -279,7 +212,9 @@ function taskTpl(v) {
 let shownPage = '';
 function paint() {
   const v = session.current();
-  render(topTpl(v), $('top'));
+  media.sync(v); // (its pictures: a card opens one among the others, and the ⋯ counts them)
+  panel.draw(v);
+  render(head.tpl(v), $('top'));
   const tl = $('timeline');
   if (v) {
     win.attach(tl);
@@ -308,13 +243,16 @@ function paint() {
   if (v) syncPreview(v);
   if (wf.shown) wf.dirty();
   ext.paint(v);
+  syncTips();
 }
 
 // The composer's model (model/rules.js modelPicker): the open conversation's,
 // from its next turn — or, at home, the next new chat's; your last pick is
-// your default. Grouped by provider when several are bound (D111).
+// your default. Grouped by provider when several are bound (D111). Each by
+// its short name, the whole reference in its tip (D414).
+loadNames().then(() => paint());
 function modelOptsTpl(p) {
-  const opt = (o) => html`<option value=${o.value} ?selected=${o.value === p.value}>${o.label}</option>`;
+  const opt = (o) => html`<option value=${o.value} title=${o.value ? rules.modelName(o.value) : nothing} ?selected=${o.value === p.value}>${o.short}</option>`;
   if (!p.groups.length) return html`${p.options.map(opt)}`;
   return html`${p.options.filter((o) => !o.group).map(opt)}${p.groups.map((g) => html`<optgroup label=${g.label}>
     ${p.options.filter((o) => o.group === g.path).map(opt)}</optgroup>`)}`;
@@ -324,7 +262,7 @@ function syncModelPicker(v) {
   const el = $('msel');
   el.hidden = !p.shown;
   el.disabled = p.disabled;
-  el.title = p.title;
+  el.dataset.tip = p.tip;
   render(modelOptsTpl(p), el);
   if (el.value !== p.value) el.value = p.value;
 }
@@ -332,9 +270,13 @@ $('msel').onchange = () => app.pickModel($('msel').value).catch((e) => { alert(e
 
 // --- the run tree ------------------------------------------------------
 //
-// The tree of the conversation's runs (workflow.js), from the top bar's runs badge.
+// The tree of the conversation's runs (workflow.js), from the head's Runs.
 
 const wf = makeWorkflow({ selectRun });
+
+// The conversation's panel and the head. Who has which room: conv-panel.js.
+const panel = makePanel({ app, session, rawBlob: (run, path) => rawBlob(run, path), openPreview: (path, ver, live) => openPreview(path, ver, live), closePreview: () => closePreview(), preview: () => preview, paint: () => paint() });
+const head = makeHead({ app, session, convs, control: (a) => control(a), media, sbxUI, wf, panel, paint: () => paint(), atEnd: () => win.atBottom });
 
 // app.me is who the tile is talking for (GET /me, D83): settings, the brake
 // and oversight are the managers' — people with write access to the tile.
@@ -344,7 +286,7 @@ function syncHalt() {
   const h = rules.halt(app.me, app.halted, convs.all());
   b.hidden = !h.shown;
   render(html`<bx-icon name=${h.icon}></bx-icon>${h.label}`, b);
-  b.title = h.title;
+  b.dataset.tip = h.title;
   b.setAttribute('aria-label', h.title);
   b.dataset.on = app.halted ? '1' : '';
 }
@@ -463,7 +405,7 @@ async function openLive(det, run) {
   $('prev-src').hidden = $('prev-zoom').hidden = true;
   $('prev-reload').hidden = false;
   $('prev-icon').setAttribute('name', 'signal');
-  $('prev-path').textContent = $('prev-path').title = liveLabel(det);
+  $('prev-path').textContent = $('prev-path').dataset.tip = liveLabel(det);
   $('prev-ver').textContent = '';
   $('prev-warn').hidden = true;
   if (win.atBottom) win.toBottom();
@@ -487,7 +429,7 @@ async function openPreview(path, ver, live, run, links) {
   preview = { runId: app.sel, run: run || app.sel, path, ver: num(ver), live: !!live, links };
   $('preview').hidden = false;
   $('prev-path').textContent = path;
-  $('prev-path').title = path;
+  $('prev-path').dataset.tip = path;
   // The pane just took height from the timeline: a chat that followed its
   // end still does.
   if (win.atBottom) win.toBottom();
@@ -522,7 +464,7 @@ async function paintPreview() {
   $('prevframe').srcdoc = html;
   const stale = p.ver && f.version && f.version !== p.ver;
   $('prev-ver').textContent = f.version ? 'v' + f.version : '';
-  $('prev-ver').title = stale ? `this chip rendered v${p.ver}; showing the current v${f.version}` : '';
+  $('prev-ver').dataset.tip = stale ? `It was rendered at v${p.ver}. This is the file now, v${f.version}.` : '';
   const warns = [];
   if (blocked) warns.push(`${blocked} external resource${blocked > 1 ? 's' : ''} blocked`);
   if (stale) warns.push(`showing v${f.version} (chip was v${p.ver})`);
@@ -548,7 +490,7 @@ function syncPreview(d) {
   prevSeen = last.seq;
   if (!fresh) return;
   if (prevDismissed === last.seq) return;          // the user closed this one
-  if (conv.shown || wf.shown) return;            // don't yank an open view away
+  if (wf.shown || panel.over) return; // don't yank an open view away
   if (document.visibilityState !== 'visible') return;
   if (preview && !preview.live) return;            // the user pinned an older chip
   if (last.kind === 'live') return openLive(det);  // preview_port (live.js, D135)
@@ -564,20 +506,16 @@ makeZoom($); // the header's − % + (#49)
 
 const rawBlob = (run, path) => actions.rawFile(base, run, path);
 
-// refreshView re-reads the selected run's state after an edit the stream does
-// not carry (memory blocks, session files); the transcript held stays.
-function refreshView() {
-  if (app.sel != null) session.refresh(app.sel).then(paint).catch(() => {});
-}
-
 async function control(action) {
-  if (action === 'mem') return openSettings('memory');
-  if (action === 'files') return openSettings('files');
-  if (action === 'wf') { const v = session.current(); return wf.open(v ? (v.run.rootId || v.run.id) : app.sel); }
+  if (action === 'wf') {
+    const v = session.current();
+    if (panel.over) panel.close();
+    if (wf.shown) wf.close(); else wf.open(v ? (v.run.rootId || v.run.id) : app.sel);
+    return paint();
+  }
   if (action === 'delete') {
-    if (!confirm('Delete this run and its history?')) return;
+    if (!confirm('Delete this conversation and its history?')) return;
     try { await actions.deleteRun(app.sel); } catch (e) { return alert(e.message); }
-    if (conv.shown && conv.tab === 'memory') conv.redraw();
     session.runs.delete(app.sel);
     return goHome();
   }
@@ -597,9 +535,9 @@ function renderAttach() {
   const attachments = app.attach.items;
   host.hidden = attachments.length === 0;
   // a failed upload leads with the error glyph, an uploaded one ends with a check (D184)
-  host.innerHTML = attachments.map((a) => `<span class="chip ${a.state || ''}" title="${esc(a.err || a.type || '')}">
+  host.innerHTML = attachments.map((a) => `<span class="chip ${a.state || ''}" data-tip="${esc(a.err || a.type || '')}">
     ${a.state === 'bad' ? '<bx-icon name="error"></bx-icon>' : ''}<span class="nm">${esc(a.name)}</span><span class="sz">${a.state === 'up' ? 'uploading…' : a.err ? esc(a.err) : fmtBytes(a.size)}</span>${a.state === 'done' ? '<bx-icon name="check" label="uploaded"></bx-icon>' : ''}
-    <button data-rm="${a.key}" title="remove" aria-label="remove" ${app.sending ? 'disabled' : ''}><bx-icon name="xmark"></bx-icon></button></span>`).join('');
+    <button data-rm="${a.key}" aria-label="Remove ${esc(a.name)}" ${app.sending ? 'disabled' : ''}><bx-icon name="xmark"></bx-icon></button></span>`).join('');
   host.querySelectorAll('[data-rm]').forEach((b) => b.onclick = () => app.attach.remove(+b.dataset.rm));
 }
 
@@ -679,19 +617,20 @@ $('prev-max').onclick = () => {
 };
 $('prev-reload').onclick = () => { if (preview?.kind === 'live') openLive(preview.det, preview.run); };
 $('prev-src').onclick = () => {
-  if (!preview) return;
-  selectFile(preview.path);
-  openSettings('files');
+  if (preview) panel.openFile(preview.path);
 };
 document.addEventListener('keydown', (e) => { const v = session.current(); if (v) debugKey(e, v.run.id, v.run.title || ''); }); // Ctrl/⌘+Shift+D
 document.addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settings.shown || conv.shown) return;
+  if (e.key !== 'Escape' || $('newdlg').open || $('sbxdlg').open || settings.shown) return;
   if (classPicker.open) { classPicker.close(); return; }
   if (sbxUI.closePop()) return;
+  if (panel.over) { panel.close(); return; }
   if (preview) { prevDismissed = prevSeen; closePreview(); return; }
-  if (wf.shown) wf.close();
+  if (wf.shown) { wf.close(); paint(); return; }
+  panel.close();
 });
 $('home').onclick = goHome;
+$('home').onkeydown = keys(goHome);
 
 // --- new chat ------------------------------------------------------------
 
@@ -729,67 +668,9 @@ $('csearch').oninput = () => {
 // --- settings ------------------------------------------------------------
 
 const settings = makeSettings(app, { dlg: $('setdlg'), gear: $('gear'), setHalt });
+const openSettings = (id) => settings.open(id); // one page of it (model/settings.js PAGES)
 // something was opened behind it (a link): there it is
 for (const ev of ['select', 'home', 'page']) app.on(ev, () => settings.close());
-
-// A conversation's Memory and Files, over its transcript.
-const conv = {
-  shown: false, tab: '',
-  open(tab) {
-    Object.assign(conv, { shown: true, tab });
-    $('settings').hidden = false;
-    document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
-    conv.redraw();
-  },
-  close() { conv.shown = false; $('settings').hidden = true; },
-  async redraw() { // each into a box of its own: one whose reads land late writes into a box no longer in the page
-    const box = Object.assign(document.createElement('div'), { className: 'tabbox', innerHTML: '<div class="empty">loading…</div>' });
-    $('sbd').replaceChildren(box);
-    try { await (conv.tab === 'memory' ? tabMemory(box) : tabFiles(box, filesCtx)); } catch (e) { box.textContent = e.message; }
-  },
-};
-$('settings-close').onclick = conv.close;
-document.querySelectorAll('#tabs .tab[data-tab]').forEach((b) => { b.onclick = () => conv.open(b.dataset.tab); });
-// what the Files tab (settings-files.js) needs of the page
-const filesCtx = { app, $, rawBlob, closeSettings: conv.close, openPreview, closePreview, refreshView, get preview() { return preview; } };
-// openSettings(id): one page of the settings (model/settings.js PAGES), or a conversation's memory or files
-const openSettings = (id) => (id === 'memory' || id === 'files' ? conv.open(id) : settings.open(id));
-
-// Memory tab: the SELECTED run's memory blocks (key→value): edit/add/delete.
-async function tabMemory(bd) {
-  if (app.sel == null) { bd.innerHTML = '<div class="empty">select a run to edit its memory blocks</div>'; return; }
-  const entries = Object.entries(await actions.memory(app.sel));
-  const keys = entries.map((e) => e[0]);
-  bd.innerHTML = `<div class="sec"><h4>Memory of run ${app.sel}</h4>
-    ${entries.length ? entries.map(([k, v], i) => `
-      <div class="kv"><span class="mono" title="${esc(k)}">${esc(k)}</span>
-        <input value="${esc(v)}" data-v="${i}">
-        <span><button class="btn ghost btnsm" data-set="${i}">Set</button>
-        <button class="btn rm btnsm" data-del="${i}">Del</button></span></div>`).join('') : '<div class="hint">no memory blocks yet</div>'}
-    <div class="kv" style="margin-top:10px">
-      <input id="mk" placeholder="new key"><input id="mv" placeholder="value">
-      <button class="btn btnsm" id="madd">Add</button></div>
-  </div>`;
-  bd.querySelectorAll('[data-set]').forEach((b) => b.onclick = async () => {
-    const i = +b.dataset.set;
-    try { await actions.setMemory(app.sel, keys[i], bd.querySelector(`[data-v="${i}"]`).value); }
-    catch (e) { return alert(e.message); }
-    tabMemory(bd); refreshView();
-  });
-  bd.querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
-    const i = +b.dataset.del;
-    try { await actions.deleteMemory(app.sel, keys[i]); }
-    catch (e) { return alert(e.message); }
-    tabMemory(bd); refreshView();
-  });
-  $('madd').onclick = async () => {
-    const k = $('mk').value.trim();
-    if (!k) return;
-    try { await actions.setMemory(app.sel, k, $('mv').value); }
-    catch (e) { return alert(e.message); }
-    tabMemory(bd); refreshView();
-  };
-}
 
 // --- start ------------------------------------------------------------------
 

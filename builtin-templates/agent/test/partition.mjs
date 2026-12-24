@@ -15,7 +15,7 @@
 //   - the global instance ("global"): the note to sign in as a person.
 //
 //   node test/partition.mjs        (needs playwright + a chromium build)
-import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
+import { ORIGIN, STUB, serveTile, launch, checker, headMenu, headClose } from './backend.mjs';
 
 const { ok, done } = checker();
 const seed = {
@@ -86,8 +86,9 @@ const hide = (page, hidden) => page.evaluate((h) => {
   ok('unpartitioned: the Shared view', (await segs(page)).includes('Shared'), (await segs(page)).join(','));
   ok('unpartitioned: Share in the row menu', (await menu(page)).includes('Share…'));
   await page.click('#runs .run[data-id="1"]');
-  await page.waitForSelector('#top .sharepill');
-  ok('unpartitioned: the top bar\'s sharing pill', true);
+  await page.waitForSelector('#head-share');
+  ok('unpartitioned: Share in the head, none in the ⋯', !(await headMenu(page)).some((x) => x.action === 'publish'));
+  await headClose(page);
   ok('unpartitioned: GET /sandboxes isn\'t read at start', !(await page.evaluate(() => window.__calls.some((c) => /\/sandboxes/.test(c.url)))));
   await hide(page, true);
   await page.waitForTimeout(150);
@@ -110,8 +111,9 @@ const hide = (page, hidden) => page.evaluate((h) => {
   const items = await menu(page, MINE);
   ok('partition: her own conversation is shared by a copy', items.includes('Share a copy…') && !items.includes('Share…'), items.join(','));
   await page.click(`#runs .run[data-id="${MINE}"]`);
-  await page.waitForSelector('#top .sharepill');
-  ok('partition: the top bar\'s pill offers the copy', /share a copy/.test(await page.$eval('#top .sharepill', (e) => e.title)));
+  await page.waitForSelector('#head-more');
+  ok('partition: no Share in the head; the ⋯ offers the copy', !(await page.$('#head-share')) && (await headMenu(page)).some((x) => x.action === 'publish' && x.label === 'Share a copy…'));
+  await headClose(page);
   await hide(page, true);
   await page.waitForFunction(() => window.__streams() === 0);
   ok('partition: a hidden page closes its stream', true);

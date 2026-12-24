@@ -280,8 +280,8 @@ async function agentSandbox(browser) {
     await a.fill('#msg', 'quick, internal');
     await a.press('#msg', 'Enter');
     await until(a, () => [...document.querySelectorAll('#timeline .msg.assistant:not(.live)')].some((e) => e.textContent.includes('Quick answer.')), null, 30000);
-    check(/Internal/.test(await a.textContent('#top .clsbadge')), `the new chat is in the internal class (${(await a.textContent('#top .clsbadge')).trim()})`);
-    check(await hidden(a, '#ssel') && !(await a.$('#sbxbadge')), 'an internal chat: no sandbox picker, no sandbox badge');
+    check((await a.getAttribute('#top .clsbadge', 'aria-label')) === 'Class: Internal', `the new chat is in the internal class (${await a.getAttribute('#top .clsbadge', 'aria-label')})`);
+    check(await hidden(a, '#ssel') && !(await a.$('#sbxbadge')), 'an internal chat: no sandbox picker, no sandbox in the head');
     await pickClass(a, 'coding');
     check(!(await hidden(a, '#ssel')), 'at home in the coding class: the sandbox picker shows');
 
@@ -317,7 +317,7 @@ async function agentSandbox(browser) {
     check(pwdCard && pwdCard.fam === 'box' && pwdCard.ic === 'box', `bash is a sandbox card, the box glyph (${JSON.stringify(pwdCard)})`);
     check(pwdCard && /^exit 0\b/.test(pwdCard.oc) && /\bok\b/.test(pwdCard.tone), `its reading says how it ended: "${pwdCard && pwdCard.oc}"`);
     check(pwdCard && pwdCard.hl.includes('Where am I') && pwdCard.hl.includes('$ pwd'), `headed by the summary, the command under it (${pwdCard && pwdCard.hl})`);
-    check((await badge(a)).startsWith(BOX), `the top bar's badge names the sandbox (${await badge(a)})`);
+    check((await badge(a)).startsWith(BOX), `the head's button names the sandbox (${await badge(a)})`);
     check(await a.$eval('#sbxbadge', (e) => e.querySelector(':scope > bx-icon')?.getAttribute('name')).catch(() => '') === 'box',
       'its glyph is drawn (bx-icon box), not a ▣ in the words (D184)');
 

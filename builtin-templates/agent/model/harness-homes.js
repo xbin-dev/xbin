@@ -99,7 +99,7 @@ const inShared = (id, state) => state === 'global' || (state === 'user' && homeO
 
 /** BARRED / BARRED_WORDS: why a coding agent's run in the shared space isn't driven (the card, the composer). */
 export const BARRED = 'Coding agents work only in a person\'s own conversations: this one is in the shared space, so it doesn\'t run again — read it, or start one in your own space.';
-export const BARRED_WORDS = 'a coding agent doesn\'t run in the shared space — start one in your own conversations';
+export const BARRED_WORDS = 'Coding agents don\'t run in the shared space';
 
 /**
  * barredWhy: '' when harness run r (a run, or a row: {id, engine}) may be

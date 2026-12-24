@@ -47,8 +47,9 @@ await page.waitForSelector('#mcpd-list');
 ok('a non-manager\'s settings are their own MCP servers, no managers\' page beside them', !(await page.$('#setdlg nav')) && (await page.$eval('#setdlg .spage', (b) => b.dataset.page)) === 'mcp');
 await page.click('#set-close');
 
-ok('the top bar says it is private', (await page.textContent('#top .sharepill')).includes('private'));
-await page.click('#top .sharepill');
+const share = () => page.$eval('#head-share', (e) => [e.getAttribute('aria-label'), e.dataset.tip, e.dataset.who]);
+ok('the head has Share, whose tip says who sees it now: only you', JSON.stringify(await share()) === JSON.stringify(['Share', 'Only you can see it.', 'only']), JSON.stringify(await share()));
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg .prow');
 ok('the people it is shared with are listed', (await page.textContent('#sharedlg')).includes('bob'));
 await page.fill('#sh-user', 'Carol');
@@ -64,8 +65,8 @@ const link = await page.$eval('#sharedlg .linkout', (e) => e.value);
 ok('the invite link carries the token', link.endsWith('#join=TOKEN123'), link);
 ok('…and never the frame token in the query string', !link.includes('SECRET') && !link.includes('?'), link);
 await page.click('#sharedlg button:has-text("Done")');
-await page.waitForFunction(() => document.querySelector('#top .sharepill')?.textContent.includes('team can read'));
-ok('…and the top bar says so at once', true);
+await page.waitForFunction(() => document.querySelector('#head-share')?.dataset.tip.startsWith('Everyone who can open this agent can read it.'));
+ok('…and Share says so at once, tinted', (await share())[2] === 'on' && (await share())[0] === 'Share', JSON.stringify(await share()));
 ok('…as does its row', (await page.$$eval('#runs .run[data-id="1"] .chip', (els) => els.map((e) => e.textContent))).includes('team can read'));
 
 // Opening an invite joins and opens the conversation.

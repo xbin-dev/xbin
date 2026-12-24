@@ -98,7 +98,8 @@ export function jobProgress(job) {
 /** chipWords(summary, now, failed?): the top bar's chip — "CI running 3/5
  * jobs" and "2:14", "CI passed", "CI failed: test (ubuntu)", "CI —" —
  * {parts (a web view draws each its own element), text (the parts in one
- * line, for a view that draws text), tone, title}, the views drawing the
+ * line, for a view that draws text), short (a run's progress, "3/5": the
+ * head's button), now (the job at work), tone, title}, the views drawing the
  * tone's glyph (ICON) before it; null with no summary. failed: the first
  * failing job's name, when known. */
 export function chipWords(summary, now = Date.now(), failed = '') {
@@ -108,7 +109,7 @@ export function chipWords(summary, now = Date.now(), failed = '') {
     case 'pending': {
       const t = summary.startedAt ? elapsed(now - summary.startedAt) : '';
       const parts = [`CI running ${j.done || 0}/${j.total || 0} jobs`, t].filter(Boolean);
-      return { parts, text: parts.join(', '), tone: 'run', title: summary.current ? `running: ${summary.current}` : 'CI is running — open it' };
+      return { parts, text: parts.join(', '), short: `${j.done || 0}/${j.total || 0}`, now: summary.current || '', tone: 'run', title: summary.current ? `running: ${summary.current}` : 'CI is running — open it' };
     }
     case 'success':
       return { parts: ['CI passed'], text: 'CI passed', tone: 'ok', title: `CI passed${j.total ? ` (${j.total} job${j.total === 1 ? '' : 's'})` : ''} — open it` };

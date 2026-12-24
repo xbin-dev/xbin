@@ -130,7 +130,7 @@ await page.evaluate((ref) => { window.__sbx.sandboxes = window.__sbx.sandboxes.f
 await page.selectOption('#ssel', '+manage');
 await page.waitForFunction(() => document.querySelector('#sbxdlg[open] .sbxrow') && !document.querySelector('#sbxdlg .sbxrow[data-ref$="|old-box"]'));
 await page.click('#sbx-close');
-const stale = await page.$eval('#ssel', (el) => ({ value: el.value, text: el.selectedOptions[0].textContent.trim(), why: el.selectedOptions[0].title, title: el.title }));
+const stale = await page.$eval('#ssel', (el) => ({ value: el.value, text: el.selectedOptions[0].textContent.trim(), why: el.selectedOptions[0].title, title: el.dataset.tip }));
 ok('a pick the list no longer has says why in the picker', stale.value === `${MGR}|old-box` && stale.text.endsWith('old-box (unavailable)')
   && /^gone/.test(stale.why) && stale.title.includes('old-box: gone'), JSON.stringify(stale));
 await page.fill('#msg', 'a long first message');
@@ -380,7 +380,7 @@ await page.waitForSelector('#sbxbadge.broken');
 ok('a sandbox its manager no longer has: the badge says so', !!(await page.$('#sbxbadge bx-icon[name="warning"]')));
 await page.click('#sbxbadge');
 await page.waitForSelector('#sbx-broken');
-ok('…and why, in the popover', (await page.textContent('#sbx-broken')).includes('gone'), await page.textContent('#sbx-broken'));
+ok('…and why, in the popover', (await page.textContent('#sbx-broken')).startsWith('Gone: its manager no longer has it.'), await page.textContent('#sbx-broken'));
 
 // --- sandbox_create asks the owner: the generic grant card ------------------------------------
 await page.goto(`${ORIGIN}/#c=4`);
@@ -409,7 +409,7 @@ const toSix = () => calls('PATCH', /\/runs\/6$/);
 dismissNext = true;
 await page.selectOption('#ssel', `${MGR}|web`);
 await page.waitForFunction(() => document.getElementById('ssel').value === '');
-ok('a private one in a team conversation asks first', /^“web” is private — people in this conversation will be able to work in it/.test(dialogs.at(-1)), dialogs.at(-1));
+ok('a private one in a team conversation asks first', /^“web” is private. People in this conversation will be able to work in it/.test(dialogs.at(-1)), dialogs.at(-1));
 ok('…declined: nothing is bound', (await toSix()).length === 0);
 await page.selectOption('#ssel', `${MGR}|web`);
 await page.waitForSelector('#sbxbadge');
@@ -418,7 +418,7 @@ await page.selectOption('#ssel', '+manage');
 await page.waitForSelector(`#sbxdlg[open] .sbxrow[data-ref="${MGR}|sb-fresh"] [data-act="use"]`);
 await page.click(`#sbxdlg .sbxrow[data-ref="${MGR}|sb-fresh"] [data-act="use"]`);
 await page.waitForSelector('#sbx-msg');
-ok('"Use here" asks too', /^“fresh” is private — people in this conversation/.test(dialogs.at(-1)), dialogs.at(-1));
+ok('"Use here" asks too', /^“fresh” is private. People in this conversation/.test(dialogs.at(-1)), dialogs.at(-1));
 ok('…then binds it', JSON.parse((await toSix()).pop().body).sandbox.ref === `${MGR}|sb-fresh`);
 await page.click('#sbx-close');
 

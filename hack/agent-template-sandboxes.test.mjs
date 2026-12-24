@@ -110,7 +110,7 @@ test('the picker: only where the class has the sandbox toolset; grouped; the rea
   assert.match(gone.stale, /^gone/);
   assert.deepEqual(gone.groups[0].rows.map((r) => [r.value, r.on, r.label]), [[`${MGR}|x`, true, 'x (unavailable)']]);
   assert.match(gone.groups[0].rows[0].why, /^gone/);
-  assert.match(gone.notes[0], /^x: gone .* — pick another$/);
+  assert.match(gone.notes[0], /^x: gone: .*\. Pick another\.$/);
   // listed, but no longer yours to use (made private, you removed): not "gone"
   const locked = S.sandboxPicker(list([sb('x', { mine: false, canUse: false, canManage: false })]), null, {}, { cls: coding, pick: { ref: `${MGR}|x`, name: 'x' } });
   assert.equal(locked.stale, 'you may no longer use it');
@@ -135,7 +135,7 @@ test('who may make one here; binding a private one into a shared conversation; w
   assert.equal(S.sharedConv(team), true);
   assert.equal(S.sharedConv(conv({}, { acl: { visibility: 'private', members: [{ user: 'bob', role: 'participant' }] } })), true, 'shared with people');
   assert.equal(S.sharedConv(conv({})), false);
-  assert.match(S.bindConfirm(L, team, `${MGR}|priv`), /^“priv” is private — people in this conversation will be able to work in it/);
+  assert.match(S.bindConfirm(L, team, `${MGR}|priv`), /^“priv” is private. People in this conversation will be able to work in it/);
   assert.equal(S.bindConfirm(L, team, `${MGR}|team`), '', 'a team one: nothing to ask');
   assert.equal(S.bindConfirm(L, team, `${MGR}|held`), '', 'one it already holds: nothing to ask');
   assert.equal(S.bindConfirm(L, conv({}), `${MGR}|priv`), '', 'a private conversation: nothing to ask');
@@ -259,7 +259,7 @@ test('the dialog\'s rows: state, owner, the actions your rights allow', () => {
   // "Use here" of a private one in a conversation other people are in asks first
   const team = conv({ sandbox: bind('run') }, { run: { id: 5, rootId: 5, status: 'idle', visibility: 'team' } });
   const tr = Object.fromEntries(S.sandboxRows(L, {}, { conv: team }).map((r) => [r.name, r.actions.find((a) => a.id === 'use')]));
-  assert.match(tr.stop.confirm, /^“stop” is private — people in this conversation will be able to work in it/);
+  assert.match(tr.stop.confirm, /^“stop” is private. People in this conversation will be able to work in it/);
   assert.equal(tr.theirs.confirm, undefined, 'a team one: no question');
 
   // the order a view shows them in is kept; the ones it hasn't shown come after
@@ -578,12 +578,12 @@ test('terminals: offered where the manager has tty and the page is bound to it; 
   assert.deepEqual([t.shown, t.why, t.src, t.base, t.name, t.cwd], [true, '', '/api/apps/coding-sandbox/sbx/sandboxes/run/tty?cwd=%2Fwork%2Fapi',
     '/api/apps/coding-sandbox', 'run', '/work/api']);
   assert.equal(S.terminal(L, `${MGR}|stop`, EPS).why, '', 'a stopped one starts on it');
-  assert.match(S.terminal(L, `${MGR}|arch`, EPS).why, /^it is archived — thaw it first$/);
+  assert.match(S.terminal(L, `${MGR}|arch`, EPS).why, /^it is archived: thaw it first$/);
   assert.match(S.terminal(L, `${MGR}|busy`, EPS).why, /^it is deleting…$/);
   assert.equal(S.terminal(L, `${MGR}|bobs`, EPS).why, 'you may not use it yourself', 'managing it is not using it: the manager checks you');
   assert.deepEqual([S.terminal(L, `${MGR}|notty`, EPS).shown], [false], 'the sandbox leaves tty out');
-  assert.equal(S.terminal(L, `${MGR}|run`, []).why, 'this page is not bound to its manager — reload it');
-  assert.equal(S.terminal(L, `${MGR}|gone`, EPS).why, 'gone — its manager no longer has it');
+  assert.equal(S.terminal(L, `${MGR}|run`, []).why, 'this page is not bound to its manager: reload it');
+  assert.equal(S.terminal(L, `${MGR}|gone`, EPS).why, 'gone: its manager no longer has it');
   assert.equal(S.terminal(L, `${MGR}|run`, null).shown, false, 'a view without terminals (the native one): not shown');
   assert.equal(S.terminal(list([sb('run', { caps: undefined })]), `${MGR}|run`, EPS).shown, false, 'no tty in hello: not shown');
   assert.equal(S.terminal(null, `${MGR}|run`, EPS).shown, false, 'not read yet: not shown');
@@ -710,7 +710,7 @@ test('the store: sharing with a terminal tile PATCHes the sandbox\'s shares (its
   const ref = `${MGR}|api`;
   assert.match(app.sbx.shareForm(ref, { tile: 'apps/agent' }).error, /That is this agent/, 'the agent knows its own path');
   const said = await app.sbx.shareTerminal(ref, {});
-  assert.match(said, /^api is shared with apps\/sandbox-terminal — you can open terminals onto it there/);
+  assert.match(said, /^api is shared with apps\/sandbox-terminal: you can open terminals onto it there/);
   const patch = calls.filter((c) => c.method === 'PATCH');
   assert.deepEqual(patch.map((c) => [c.url, JSON.parse(c.body)]),
     [[`/api/apps/agent/sandboxes/apps/coding-sandbox%7Capi`, { shares: [{ consumer: 'apps/sandbox-terminal', users: ['alice'] }] }]]);

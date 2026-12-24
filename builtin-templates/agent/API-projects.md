@@ -2008,10 +2008,10 @@ client that falls behind gets the latest only) and not replayed — nothing
 in it is a one-shot cue: every watch's outcome rides each event and each
 read.
 
-**In the conversation (web).** The **CI chip** comes right after the
-coding agents chip in the top bar — "CI running 3/5 jobs" beside "2:14", "CI
-passed", "CI failed: test (ubuntu)", each after its status glyph, "CI —"
-(nothing reported yet, or nothing
+**In the conversation (web).** **CI** comes right after Coding agents in
+the head — its status glyph, "3/5" while it runs, and in its tip the whole:
+"CI running 3/5 jobs, 2:14", "CI
+passed", "CI failed: test (ubuntu)", "CI: nothing reported yet" (or nothing
 watched but you may) — and opens the right dock (the coding agents'
 dock, now with tabs **Coding agents · CI**) on its CI tab; with no
 coding agents the dock opens on CI alone. The CI section lists each watch
@@ -2110,7 +2110,7 @@ coordinator); it says so ("Coordinator", with its state's mark).
    an `https` link; the project's PRs, failing and awaiting review; open
    issues and what merged in 7 days when the provider serves repo stats);
    the **sandbox** (state, commands running, size, disk, and CPU and
-   memory over the last hour). **Status** in the top bar folds it to one
+   memory over the last hour). **Status** in the head folds it to one
    line (a click on the line unfolds it), kept per person
    (`/api/xbin/prefs/project-status-folded`). While it is first read the
    strip's place says so; a read that failed says why, with Retry.
@@ -2158,7 +2158,7 @@ bar beside Status.
   says it) and the chips other modules add (`ext.card(task)`: CI's); D272:
   "to settle", what a blocked task waits on ("on #5"), a done task's line
   and what one handed to you needs, each an element of its own, and your
-  **Done** (a rest) or **Back to work** (a done one; it opens the task;
+  **Mark done** (a rest; the app: Done) or **Back to work** (a done one; it opens the task;
   once its workspace was cleaned up, **New task from it**: New task filled
   in with the backend's `followUp`, its answer attached); a rest that is
   yours unasked (`settle` `person`) says "yours", not "needs you" —
@@ -2398,9 +2398,9 @@ projects' credentials from their sandboxes first.
 **A task's conversation** (a run with origin `project`, kept out of the
 conversation list) shows its project:
 
-- before its title, **‹project› ›** — back to the project's board (`project`
+- before its title, **‹project›** — back to the project's board (`project`
   in the run view);
-- in the top bar, its **branch** (↗ to it on the platform), each **pull
+- in the head's second row (`ext.pin`), beside the pinned task, its **branch** (↗ to it on the platform), each **pull
   request** with its state (↗; its checks while the task has no CI summary)
   and the setup outcome; **Open PR** on a task with a branch and no open
   pull request, for people who may act on it, once the backend is known to
@@ -2409,8 +2409,9 @@ conversation list) shows its project:
   settling (D272), each an element of its own: **to settle**, what it is
   **blocked on** ("blocked on #5", "blocked on PR #12" ↗, "blocked on
   you"), **done** with its line of what it delivered, **handed to you**
-  with what it needs, **yours** (a rest yours unasked), and your **Done**,
-  **Back to work** or **New task from it** (as on the board) — the app's
+  with what it needs, **yours** (a rest yours unasked), and your **Mark done**,
+  **Back to work** or **New task from it** (as on the board); in a short row
+  the branch and the pull requests are in the head's ⋯ — the app's
   task menu is titled with the first of them and holds the rest;
 - at the end of the transcript, while its workspace is prepared, the
   **prep card**: what is under way, a step per repo (its checkout, its
@@ -2437,7 +2438,7 @@ events coalesced for 250 ms into one read each.
 | `model/projects.js` | `createProjects(app)` → `app.projects`: `list`, `load()`, `open(pid, tab)` (`opens` counts them), `opened`, `pinned(n)` (atop the conversations: `{items, total, need, asks, ready, split, shown, none}`), `folded`/`setFolded(on)` (prefs/projects-folded) — both from `model/project-pins.js` (`pinnedOf`, `readFold`, `writeFold`, `pinWords`, `needSplit`, `PINNED`), `board(pid)`, `tasks(pid, filter)`, `take(ev)`, `create(body)`, `createTask(pid, spec)`, `batch(pid, issues)`, `patch(pid, body)`, `remove(pid, sandbox)`, `status(pid)`, `warm(pid)`, `issues(pid, q)`, `signin(scm)`, `forget(scm)`, `pending(pid)`, `accept(pid, hash)`, `settleTask(pid, run, state)`, `backToWork(pid, run)` (`{opened}`, or `{followUp}` once its workspace is gone), `recreateSandbox(pid, force)` (a failed workspace's Retry), the forms (`newProject`, `newTask`, `fillTask(followUp)`, `openPicker`, `editPolicy`, Recreate sandbox's `resbx`: `openResandbox(pid)`, `setResandbox(key, value)`, `submitResandbox(list)`, `closeResandbox()`) and `POLICY` (the policy's keys, grouped); it emits `projects` |
 | `model/project-resandbox.js` | Settings' Recreate sandbox: `resandboxStart(status)` (the form's first values: the sandbox's settings), `resandboxForm(f, start, list, status, {force})` (`{sb, choices, changed, notes, standing, force, title, lost, label, short, error}` — the choice resolved as the wizard's, what the one Recreate says and sends), `sandboxSettingsWords(spec, managers)` (the settings as Status shows them, `[{key, label, text}]`) |
 | `model/project-policy.js` | `POLICY` (the policy's keys as the settings show them), `policyGet(policy, path)`, `policySet(policy, path, value)`, `fieldValue(field, raw)`, `fieldText(field, value)` — re-exported by `model/projects.js` |
-| `model/project-task.js` | a task's words: `columns`, `columnOf`, `cardWords`, `stateWords`, `taskChips(view, project)`, `settleBar(task, canAct)` (its settling in its top bar: `{chips, line, actions}`), `settleActions` (`done`, `open`, `followUp`), `prChip`, `setupOutcome`, `prepCard(view, me)`, `prButton(view, route)`, `crumb(view)`, `taskSection(view)` |
+| `model/project-task.js` | a task's words: `columns`, `columnOf`, `cardWords`, `stateWords`, `taskChips(view, project)`, `settleBar(task, canAct)` (its settling in its head: `{chips, line, actions}`), `settleActions` (`done`, `open`, `followUp`), `prChip`, `setupOutcome`, `prepCard(view, me)`, `prButton(view, route)`, `crumb(view)`, `taskSection(view)` |
 | `model/project-api.js` | `projectApi(app, pid)` (`needs()` among its calls), `taskApi(runId)`, `scmApi(home)`, `listProjects`, `createProject` — each call at its home, a refusal kept whole (`e.status`, `e.refusal`, `e.data`) |
 | `model/router.js` | `#proj`, `#proj=<id>` (`parse().proj`, `projHash`); `app.openProjects(pid)` |
 | `model/project-feed.js` | `projectFeed(app)`: a project's events (`load(pid)`, `items(pid)`, read since the last one on a `project` event) and your coordinator (`coord(pid)`, `openCoordinator(pid)`, `messageCoordinator(pid, text)`, `preview(pid)` — the card's small chat: `{shown, run, state, line, tail, more, loading, err}`, `readTail(pid)`); `coordTail(blocks, n)`, `coordState(run)`, `COORD_EMPTY`, `feedWords(ev)`, `plain(text)`, `httpsUrl(url)`; `model/projects.js` `pinWords(view)` |
@@ -2452,7 +2453,7 @@ for you, `project-feed.js`'s
 coordinator card and Activity tab and `project-team.js`'s team board and
 cards), `project-new.js` (the form, and Make this a project… through
 `ext.sbx` in the ▣ popover), `project-settings.js` and `project-chips.js`
-(`ext.top`, `ext.crumb`, `ext.end`, `ext.task` on a project's
+(`ext.pin`, `ext.menu`, `ext.crumb`, `ext.end`, `ext.task` on a project's
 conversation).
 
 **Natively** (`native/project-all.js` lists the modules) the same model

@@ -228,7 +228,7 @@ test('the app: start, a conversation, the stream, send, stop, home, addresses', 
   const v = app.session.current();
   assert.equal(app.root, 1);
   assert.deepEqual(app.session.queued().map((q) => q.text), ['queued one']);
-  assert.equal(rules.composer(v, HOME).placeholder, 'follow up…');
+  assert.equal(rules.composer(v, HOME).placeholder, 'Follow up…');
   assert.equal(rules.topBar(v).share.label, 'private');
 
   // the stream: a draft streams into the blocks, a status change reaches the list
@@ -248,7 +248,7 @@ test('the app: start, a conversation, the stream, send, stop, home, addresses', 
   assert.equal(app.session.fileState(901, { path: 'a.pdf', mime: 'application/pdf' }).linked, true, 'a live message\'s attachment is linked');
   await until(() => seen.includes('change'));
   const busy = app.session.current();
-  assert.equal(rules.composer(busy, HOME).placeholder, 'steer — delivered at the agent\'s next step…');
+  assert.equal(rules.composer(busy, HOME).placeholder, 'Steer it…');
   assert.equal(rules.composer(busy, HOME).stop, true);
 
   // send (queued while it works), stop gives the queue back
@@ -283,7 +283,7 @@ test('the app: start, a conversation, the stream, send, stop, home, addresses', 
   await app.follow('#join=TOKEN_1');
   await until(() => app.session.current()?.run.id === 2);
   assert.equal(JSON.parse(called('POST', '/join').pop().body).token, 'TOKEN_1');
-  assert.equal(rules.composer(app.session.current(), HOME).placeholder, 'answer the question…');
+  assert.equal(rules.composer(app.session.current(), HOME).placeholder, 'Answer the question…');
   await app.follow('#c=1');
   assert.equal(app.sel, 1);
 
@@ -582,6 +582,11 @@ test('rules: who may do what', () => {
   assert.equal(mine({ visibility: 'team', teamRole: 'participant' }, { members: 2 }), 'team can write, 2 people');
   assert.equal(mine({ visibility: 'private' }, { members: 1 }), 'shared with 1 person');
   assert.equal(rules.topBar(v('viewer', { owner: 'bob' })).share.label, 'from bob');
+  // …and as its control says it (D413): a click's word, never the state, and a tip that says who sees it now
+  const says = (x) => [x.action, x.title];
+  assert.deepEqual(says(rules.topBar(v('owner', { visibility: 'team', teamRole: 'participant' }), { members: 2 }).share), ['Share', 'Everyone who can open this agent can read and write it. Also shared with 2 people.']);
+  assert.deepEqual(says(rules.topBar(v('owner'), { members: 1 }).share), ['Share', 'Shared with 1 person.']);
+  assert.deepEqual(says(rules.topBar(v('viewer', { owner: 'bob' })).share), ['People', 'Shared by bob. You can read.']);
   // a shared row's chips
   assert.equal(rules.rowShared({ visibility: 'private', members: 0 }), null);
   assert.deepEqual(rules.rowShared({ access: 'owner', visibility: 'team', teamRole: 'viewer', members: 3 }).chips.map((c) => c.label), ['team can read', '3 people']);
@@ -615,7 +620,7 @@ test('rules: who may do what', () => {
   assert.equal(rules.halt({ manager: false }, true, []).shown, false);
   assert.equal(rules.halt({ manager: true }, false, [{ status: 'waiting_input' }]).shown, false, 'waiting for a person is not running');
   assert.equal(rules.halt({ manager: true }, false, [{ status: 'running' }]).shown, true);
-  assert.deepEqual([rules.halt({ manager: true }, true, []).label, rules.halt({ manager: true }, true, []).icon], ['HALTED', 'power']);
+  assert.deepEqual([rules.halt({ manager: true }, true, []).label, rules.halt({ manager: true }, true, []).icon], ['Halted: resume', 'power']);
 
   const d = { owner: 'bob', visibility: 'team', teamRole: 'viewer', members: [{ user: 'alice', role: 'viewer' }] };
   assert.deepEqual(rules.share(d, { user: 'alice' }), { own: false, vis: 'team-viewer', leave: true });

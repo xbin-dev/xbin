@@ -269,7 +269,7 @@ export function createSandboxStore(app) {
       });
       emit();
       const s = find(ref);
-      return `${(s && s.name) || S.splitRef(ref).id} is shared with ${vm.tile} — ${vm.users === '*' ? 'everyone who may use it' : 'you'} can open terminals onto it there`;
+      return `${(s && s.name) || S.splitRef(ref).id} is shared with ${vm.tile}: ${vm.users === '*' ? 'everyone who may use it' : 'you'} can open terminals onto it there`;
     },
     // unshare takes consumer's share of ref away.
     async unshare(ref, consumer) {
@@ -292,7 +292,7 @@ export function createSandboxStore(app) {
     },
     // created: what to say once create() made s (bind: as it was asked).
     created(s, bind) {
-      return `created ${s.name}${bind ? (conv() ? ' — this conversation works in it from its next turn' : ' — your next new chat starts in it') : ''}`;
+      return `created ${s.name}${bind ? (conv() ? ': this conversation works in it from its next turn' : ': your next new chat starts in it') : ''}`;
     },
     // remove deletes it; every conversation that had it loses it.
     async remove(ref) {
@@ -313,7 +313,7 @@ export function createSandboxStore(app) {
       if (!why || !sbx.pick) return false;
       const name = sbx.pick.name || S.splitRef(sbx.pick.ref).id;
       sbx.pick = null;
-      e.message = `The sandbox ${name} can't be used: ${why}. Your next new chat starts without one — pick another, or send again.`;
+      e.message = `The sandbox ${name} can't be used: ${why}. Your next new chat starts without one: pick another, or send again.`;
       emit();
       return true;
     },
