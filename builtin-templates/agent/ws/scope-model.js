@@ -149,7 +149,7 @@ export function heldWords(h) {
   const back = h.offer && h.offer.model;
   return {
     bold: `This session can’t go on on ${m}.`,
-    text: `It holds data from ${who}${h.reason ? `, and ${h.reason}` : ', whose rules no longer allow that model'}. Nothing is read, changed or sent to a model in it until it moves.`,
+    text: `It holds data from ${who}${h.reason ? `, and ${h.reason}` : ', whose rules no longer allow that model'}.`,
     back: back ? { label: `Move back to ${short(back)}`, model: back } : null,
     fresh: { label: `New session on ${m}`, model: (h.offer && h.offer.newSession && h.offer.newSession.model) || h.model },
   };
@@ -167,8 +167,8 @@ export function refusedWords({ model, orgs = [], reason = '', current = '' }) {
   const who = orgs.length ? orgs.join(', ') : 'an org';
   return {
     title: `This session can’t move to ${m}`,
-    body: `This conversation already holds data from ${who}${reason ? `, and ${reason}` : ', whose rules don’t allow that model'}. So the conversation can’t be sent to ${m}.`,
-    after: `A new session on ${m} starts empty. It won’t carry anything from this one${orgs.length ? `, and ${who}’s tiles won’t be connected to it` : ''}.`,
+    body: `It holds data from ${who}${reason ? `, and ${reason}` : ', whose rules don’t allow that model'}.`,
+    after: `A new session on ${m} starts empty${orgs.length ? `, without ${who}’s tiles` : ''}.`,
     start: `Start a new session on ${m}`,
     stay: current ? `Stay on ${String(current).replace(/^.*\//, '')}` : 'Stay on this model',
     model,

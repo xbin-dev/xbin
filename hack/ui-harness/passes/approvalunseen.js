@@ -8,6 +8,8 @@
 //      (xbin:agent-open-request) and a real click where Allow appears is not taken; 600 ms in view, it is.
 //  [2] the same, the dock reopened by the person's own click on the shell's chip.
 //  [6] the window loses the person's attention and gets it back: the click that brings it back is not taken.
+//  [7] the Approvals panel covers the conversation for longer than the arming takes (D412): back at it, the foot's
+//      approval is a new one — a click on it at once is not taken.
 //  [3] a plan applied from the foot: ✕ (what Esc does) while it says it is closing closes it as applied — the
 //      foot goes, the created tile is handed to the shell (D281).
 //  [4] a narrow screen, where the dock is the whole page: the PAGE closes the dock (xbin:open-session), says
@@ -15,10 +17,11 @@
 //  [5] the sheet (the path older than D302), closed and reopened by the page the same way — not taken.
 const { URL, sleep, login, checker, log } = require('../lib');
 const { fakeDelegation } = require('./agentchrome');
+const { openApprovals, closeApprovals } = require('./dockpanel');
 
 const NOW = Date.now();
 const iso = (ms) => new Date(NOW + ms).toISOString();
-const A = 'a1d0c0000000000000000a01', B = 'b2d0c0000000000000000b02', P = 'c3d0c0000000000000000c03';
+const A = 'a1d0c0000000000000000a01', B = 'b2d0c0000000000000000b02', P = 'c3d0c0000000000000000c03', C = 'd4d0c0000000000000000d04';
 const callReq = (id, tile, what, x = {}) => ({ id, user: 'admin', agent: 'system/agent', kind: 'call', method: 'PUT', target: `/api/${tile}/note`, tile, contentType: 'application/json',
   body: JSON.stringify({ note: what }), bodyShown: 20 + what.length, bodySize: 20 + what.length, bodySha256: 'ab', summary: `Set the note to “${what}”, as you asked`,
   preview: { class: 'write', tile, level: 'write', standing: { call: `PUT to /note on ${tile}, whatever it sends, without asking again.`, tile: `Any create, change or delete in ${tile} that you could do yourself, without asking again.` } },
@@ -143,6 +146,25 @@ async function approvalUnseen(browser) {
     for (let i = 0; i < 40 && state(B) !== 'approved'; i++) await sleep(50);
     check(state(B) === 'approved', `[6] after the arming time with their attention here, the same click allows (state ${state(B)})`);
     await page.evaluate(() => { delete document.hasFocus; });
+
+    // ---- [7] a view of the chrome's covers the conversation, and is left again ----
+    S.requests.push(callReq(C, 'apps/mail', 'seven'));
+    await page.evaluate(() => import('/vendor/agent-chrome-store.js').then((m) => m.agentStore().refresh()));
+    await say({ ids: [C], busy: false, draft: false });
+    await waitIn(page, ALLOW); await armedAt(page, ALLOW);
+    const c7 = await rectOf(page, ALLOW);
+    await openApprovals(page);
+    await sleep(900); // (the arming time passes with the conversation covered)
+    check(!(await rectOf(page, FOOT)), '[7] under the Approvals panel the foot is not there');
+    await closeApprovals(page);
+    await waitIn(page, ALLOW);
+    await page.mouse.click(c7.x + c7.w / 2, c7.y + c7.h / 2);
+    await sleep(300);
+    check(state(C) === 'pending', `[7] back at the conversation: a click on Allow at once allows nothing (state ${state(C)})`);
+    await armedAt(page, ALLOW);
+    await page.mouse.click(c7.x + c7.w / 2, c7.y + c7.h / 2);
+    for (let i = 0; i < 40 && state(C) !== 'approved'; i++) await sleep(50);
+    check(state(C) === 'approved', `[7] …in view for the arming time, the same click allows (state ${state(C)})`);
 
     // ---- [3] a plan applied from the foot; Esc while "closing…" shows ----
     const made = 'apps/dice-unseen';

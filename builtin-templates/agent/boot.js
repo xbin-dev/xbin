@@ -39,8 +39,8 @@
 // answers its mode. A normal instance is asked nothing more than before.
 // The workspace agent's page needs `ws` (revision 5: a plan and a question
 // in the host's words; 7: a message's Copy as Markdown, views.js copyView,
-// on the person's messages it draws itself); it ships with xbind, so the
-// two always match.
+// on the person's messages it draws itself; 14: tips, gauges and a model's
+// short name, D414); it ships with xbind, so the two always match.
 //
 // While it starts. On a sealed path the page is the workspace agent's until
 // the backend says otherwise, and a first start takes seconds — xbind holds
@@ -57,17 +57,18 @@
 //     loading state says what each try that didn't decide met.
 // At any other path none of this happens: nothing is hidden, nothing more
 // is loaded, and the shell is the page as before.
-export const NEEDS = Object.freeze({ kit: 4, ws: 7, xbind: 'v0.3.80' });
+export const NEEDS = Object.freeze({ kit: 4, ws: 14, xbind: 'v0.3.80' });
 
 // What xbin's chrome said before the page listened: the dock tells a workspace agent's page what it was opened about
 // (xbin:agent-context) once, when its frame has loaded — and the conversation to show, a notification's (xbin:agent-
-// conversation, D347) — and ws/page.js is asked for only after /ws/state answered, later than that. The last such
+// conversation, D347), and how much of the page's top row its parts cover (xbin:agent-chrome, D412) — and ws/page.js is asked for only after /ws/state answered, later than that. The last such
 // message of each kind from the framing window is kept here; ws/dock.js listen() takes them first.
 if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
   window.addEventListener('message', (e) => {
     if (e.source !== window.parent || !e.data) return;
     if (e.data.type === 'xbin:agent-context') globalThis.wsEarlyContext = e.data;
     else if (e.data.type === 'xbin:agent-conversation') globalThis.wsEarlyConversation = e.data;
+    else if (e.data.type === 'xbin:agent-chrome') globalThis.wsEarlyChrome = e.data;
   });
 }
 

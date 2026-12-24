@@ -9,7 +9,7 @@
 // stays as low as its words allow; the status keeps its own. What a status means
 // beyond its word is a line under the details. From the dock's narrowest
 // (432 px) up: the details wrap inside their column, a long path breaks with
-// its full text in a title, nothing scrolls sideways, and a status never
+// its full text in a tip, nothing scrolls sideways, and a status never
 // wraps under the text.
 import { html, nothing } from '/vendor/lit-all.min.js';
 import { planRows, TEMPLATE_GLYPH } from './plan-rows.js';
@@ -20,11 +20,11 @@ const TONE = { ok: 'wsc-ok', warn: 'wsc-warn', bad: 'wsc-bad' };
 
 function el(e) {
   switch (e.t) {
-    case 'tpl': return html`<span class="wsc-ptpl" title=${`made from the template ${e.of}`}>${icon(TEMPLATE_GLYPH)}<span>${e.text}</span></span>`;
+    case 'tpl': return html`<span class="wsc-ptpl" data-tip=${`Template ${e.of}`}>${icon(TEMPLATE_GLYPH)}<span>${e.text}</span></span>`;
     case 'chip': return html`<span class="wsc-chip ${e.part === 'harness' ? 'wsc-harness' : ''}" data-part=${e.part}>${e.text}</span>`;
-    case 'slot': return html`<span class="wsc-pslot" title="the slot">${e.text}</span>`;
+    case 'slot': return html`<span class="wsc-pslot" data-tip="The slot">${e.text}</span>`;
     case 'arrow': return html`<span class="wsc-parrow">${icon('arrow-right', 'to')}</span>`;
-    case 'prov': return html`<span class="wsc-pprov" title=${e.text}>${e.text}</span>`;
+    case 'prov': return html`<span class="wsc-pprov" data-tip=${e.text}>${e.text}</span>`;
   }
   return nothing;
 }
@@ -32,8 +32,8 @@ function el(e) {
 function rowView(r) {
   return html`<li data-n=${r.n} data-result=${r.result} data-kind=${r.kind} data-shape=${r.shape}>
     <span class="wsc-pn">${r.n}</span>
-    <span class="wsc-pact" title=${r.act.label}>${icon(r.act.glyph, r.act.label)}</span>
-    ${r.shape === 'parts' ? html`<span class="wsc-pmain"><b class="wsc-ptile" title=${r.tile}>${tileIcon(r.tile)}${r.tile}</b><span class="wsc-pwhat">${r.els.map(el)}</span></span>`
+    <span class="wsc-pact" data-tip=${r.act.label}>${icon(r.act.glyph, r.act.label)}</span>
+    ${r.shape === 'parts' ? html`<span class="wsc-pmain"><b class="wsc-ptile" data-tip=${r.tile}>${tileIcon(r.tile)}${r.tile}</b><span class="wsc-pwhat">${r.els.map(el)}</span></span>`
     : html`<span class="wsc-ptext">${r.text}</span>`}
     <span class="wsc-pst ${TONE[r.status.tone] || ''}">${icon(r.status.glyph)}<span>${r.status.word}</span></span>
     ${r.subs.map((s) => html`<span class="wsc-psub ${TONE[s.tone] || ''}">${s.text}</span>`)}

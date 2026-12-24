@@ -22,6 +22,8 @@ web/agent-chrome-words.js  state  Its conversations and notebook stay encrypted 
 web/agent-chrome-words.js  state  A newer xbin saved your agent's data: it stays off until [...]
 web/agent-chrome-words.js  state  It can't run here now{why}. Your conversations and notebook [...]
 web/agent-decide-words.js  approval  Your workspace agent directs them and reads what they [...]
+web/agent-foot-words.js  state  Until then your agent can still change or withdraw it.
+web/agent-foot-words.js  state  Your agent can still change or withdraw this until it [...]
 web/agent-signin-device.js  error  Not the provider's own sign-in page (…). Don't open it or [...]
 web/agent-signin-list.js  loss  Remove …? Coding agents running on it are ended. The … [...]
 web/agent-signin-list.js  loss  Delete …'s home on ……? It can't be brought back.

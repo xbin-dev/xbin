@@ -30,6 +30,7 @@
 const path = require('path');
 const { fs, checker, log } = require('../lib');
 const J0 = require('./journey');
+const { openApprovals, closeApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock';
 const DLG = 'bx-agent-changes';
@@ -167,21 +168,21 @@ async function journeyAgent(browser) {
 
     const sessionsOf = async () => [].concat((await call('GET', '/term/sessions?origin=agent&compact=1')).data || []).filter((x) => x && x.cwd === J0.DICE);
     J.section('the tile agent\'s permissions');
-    // the coding agent asks before its first command: answered where the person is — the dock's Needs you — never in the agent's page
+    // the coding agent asks before its first command: answered where the person is — the dock's Approvals — never in the agent's page
     await J.wait('the tile agent asks for a permission', () => page.waitForFunction(async () => { const r = await fetch('/api/xbin/term/sessions?origin=agent&compact=1'); return [].concat(await r.json()).some((s) => s && (s.pending > 0 || s.status === 'waiting_permission')); }, null, { timeout: 120000, polling: 500 }));
-    await J.click('the dock: "Needs you"', async () => { await page.click(`${DOCK} button[data-needs]`); await page.waitForSelector(`${DOCK} bx-agent-permits .bxc-perm button.bxc-primary`, { timeout: 30000 }); });
+    await J.click('the dock: Approvals', async () => { await page.click(`${DOCK} button[data-needs]`); await page.waitForSelector(`${DOCK} bx-agent-permits .bxc-perm button.bxc-primary`, { timeout: 30000 }); });
     const perm = (await page.locator(`${DOCK} bx-agent-permits .bxc-perm`).first().innerText()).replace(/\s+/g, ' ');
     const offered = await page.locator(`${DOCK} bx-agent-permits .bxc-btns button`).allInnerTexts();
     check(/curl -fsS/.test(perm) && /docs\/mcp\.md/.test(perm) && /asks to run a command/.test(perm) && offered.join('|') === 'Reject|Allow always|Allow once',
       `the permission is drawn by xbin in the dock, as the tile's window draws it: the command exactly, and its choices — the rejection left, the primary allow right (D250) (${offered.join(', ')}; ${perm.slice(0, 120)})`);
     check((await f.locator('bx-agent-permits, .bxc-perm').count()) === 0, 'the agent\'s page draws no permission card: it can\'t answer for the person');
     const waitingRow = (await page.locator(`${DOCK} bx-agent-needs li[data-kind="changeset"]`).first().innerText().catch(() => '')).replace(/\s+/g, ' ');
-    check(/Waiting: Bind apps\/assistant's mcp to apps\/dice/.test(waitingRow) && /xbin applies it once apps\/dice provides mcp\s+lapses in 23 h/.test(waitingRow) && !waitingRow.includes('·'), `Needs you also lists the line that waits (${waitingRow})`);
+    check(/Waiting: Bind apps\/assistant's mcp to apps\/dice/.test(waitingRow) && /xbin applies it once apps\/dice provides mcp\s+lapses in 23 h/.test(waitingRow) && !waitingRow.includes('·'), `Approvals also lists the line that waits (${waitingRow})`);
     await page.screenshot({ path: path.join(J0.SHOTS, 'plan-permission.png') }).catch(() => {});
     // the card is armed like every control of xbin's that allows something (review finding 3): the agent's page can
-    // open the tray when it likes and the coding agent it briefed decides when a request appears, so a click that
+    // open Approvals when it likes and the coding agent it briefed decides when a request appears, so a click that
     // was on its way elsewhere must not land on "Allow". Not a script's click, not Enter, not before it is armed —
-    // and a page that opens the tray again finds the card unarmed again.
+    // a panel the page opens is unarmed; and while the panel covers the page, what the page asks moves nothing (D412).
     const pendingNow = async () => ([].concat((await call('GET', '/term/sessions?origin=agent&compact=1')).data || []).find((x) => x && x.cwd === J0.DICE) || {}).pending || 0;
     const allowBtn = `${DOCK} bx-agent-permits .bxc-perm button[data-kind="allow_always"]`;
     await page.locator(allowBtn).first().evaluate((b) => b.click());
@@ -193,23 +194,34 @@ async function journeyAgent(browser) {
     await page.keyboard.press('Enter');
     await page.waitForTimeout(600);
     check((await pendingNow()) === 1, 'Enter on a focused "Allow always" answers nothing');
-    // the agent's page asks the dock to open the session (what its card's Answer does): the tray is open already — the card is unarmed again
+    // the page under the panel: it asks for the sign-in card, another view, the session again — nothing on the panel moves
     const sid = (await sessionsOf())[0].id;
+    const shot0 = () => page.locator(`${DOCK} bx-agent-permits .bxc-perm button.bxc-primary`).first().boundingBox();
+    const at0 = await shot0();
+    await f.evaluate((id) => { for (const m of [{ type: 'xbin:agent-open-signin', harness: 'claude' }, { type: 'xbin:agent-open', view: 'activity' }, { type: 'xbin:open-session', tile: 'apps/dice', session: id }]) window.parent.postMessage(m, '*'); }, sid);
+    await page.waitForTimeout(400);
+    check(!(await page.$(`${DOCK} [data-signin]`)) && JSON.stringify(await shot0()) === JSON.stringify(at0) && !!(await page.$(`${DOCK} bx-agent-needs`)), 'while Approvals covers the agent\'s page, what the page asks moves nothing under the person\'s pointer');
+    // back at the conversation, the page asks the dock to open the session (what its card's Answer does): Approvals opens, its card unarmed
+    await closeApprovals(page);
     await f.evaluate((id) => window.parent.postMessage({ type: 'xbin:open-session', tile: 'apps/dice', session: id }, '*'), sid);
+    await page.waitForSelector(`${DOCK} bx-agent-permits`, { timeout: 5000 }).catch(() => {});
     const unarmed = await page.waitForSelector(`${DOCK} bx-agent-permits:not([armed])`, { timeout: 3000 }).then(() => true, () => false);
     check(unarmed, 'a message from the agent\'s page finds no armed card: it waits again');
     await page.click(allowBtn, { timeout: 2000, force: true }).catch(() => {}); // a real click, at once: not yet
     await page.waitForTimeout(300);
     check((await pendingNow()) === 1, 'a click before the card is armed answers nothing');
     await page.waitForSelector(`${DOCK} bx-agent-permits[armed]`, { timeout: 5000 }).catch(() => {});
-    // the page asks for the sign-in card (D230): the chrome draws it for the coding agent the page named and takes nothing else
-    // of the message — no field filled, no tile, no saved sign-in picked — and the permission card beside it is unarmed again
+    // the page asks for the sign-in card (D230), from the conversation: the chrome draws it for the coding agent the page
+    // named and takes nothing else of the message — no field filled, no tile, no saved sign-in picked — and the
+    // permission card in Approvals, opened beside it, is unarmed
+    await closeApprovals(page);
     await f.evaluate(() => window.parent.postMessage({ type: 'xbin:agent-open-signin', harness: 'claude', component: 'apps/dice', sid: 'sg-1', view: 'manage',
       spec: { command: 'x' }, code: 'ABCD-1234', key: 'not-a-key', name: 'pre-filled', value: 'pre-filled' }, '*'));
     const cardUp = await page.waitForSelector(`${DOCK} [data-signin] bx-agent-signin`, { timeout: 3000 }).then(() => true, () => false);
     check(cardUp, 'the page\'s message opens the chrome\'s sign-in card');
+    await openApprovals(page);
     const unarmedBySignin = await page.waitForSelector(`${DOCK} bx-agent-permits:not([armed])`, { timeout: 3000 }).then(() => true, () => false);
-    check(unarmedBySignin, 'the sign-in card opening leaves no permission card armed');
+    check(unarmedBySignin, 'with the sign-in card up, Approvals opens with no permission card armed');
     if (cardUp) {
       const card = await page.locator(`${DOCK} [data-signin] bx-agent-signin`).evaluate((el) => ({
         harness: el.harness || '', component: el.component || '', sid: el.sid || '', view: el.view || '', spec: el.spec == null,
@@ -235,7 +247,7 @@ async function journeyAgent(browser) {
       const cmd = (await card.locator('.bxc-cmd').first().innerText().catch(() => '')).replace(/\s+/g, ' ').slice(0, 60);
       const pid = await card.getAttribute('data-pid');
       await page.waitForSelector(`${DOCK} bx-agent-permits[armed]`, { timeout: 5000 });
-      await J.click(`Needs you: "${label}" (${cmd}…)`, async () => { await btn.click(); await page.locator(`${DOCK} bx-agent-permits .bxc-perm[data-pid="${pid}"]`).waitFor({ state: 'detached', timeout: 20000 }); });
+      await J.click(`Approvals: "${label}" (${cmd}…)`, async () => { await btn.click(); await page.locator(`${DOCK} bx-agent-permits .bxc-perm[data-pid="${pid}"]`).waitFor({ state: 'detached', timeout: 20000 }); });
       answers++;
     }
     check(answers === 1, `the person answered the coding agent's permission request in the dock (${answers} answer(s): "Allow always")`);

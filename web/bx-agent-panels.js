@@ -4,16 +4,16 @@
  * dock (and /xbin/agent) hosts, each reading the document's store
  * (agent-chrome-store.js) — trusted chrome, the person's own session:
  *
- *   <bx-agent-needs>      the one batch of what waits for the person (D250):
- *                         "Waiting for you" and its count, each pending act
- *                         once, oldest first, one action each — requests,
+ *   <bx-agent-needs>      Approvals, Pending (D250, D412): the one batch of
+ *                         what waits for the person, with its count, each
+ *                         act once, oldest first, one action each — requests,
  *                         plans and admin changes, a start that failed to
  *                         open (Try again), tile agent sessions that wait —
  *                         and Review all when more than one opens a review.
  *                         `held`: the ids the dock's foot holds while the
  *                         agent's turn runs (D381) — their rows say the
  *                         agent may still change them, and stay live: the
- *                         tray is the way to them whatever the page says.
+ *                         panel is the way to them whatever the page says.
  *                         A follow-up (a message, a continue) is allowed on
  *                         its row (D251): its chips, its first lines and
  *                         Show all, Send and Deny beside Review… — and so
@@ -26,7 +26,8 @@
  *                         saved sign-in's tick with that tick, unticked
  *                         (D267); Deny
  *                         (Reject) is on every row that decides
- *   <bx-agent-approvals>  the standing approvals, each with Take back
+ *   <bx-agent-approvals>  Approvals, Always allowed: the standing ones, each
+ *                         with Take back (the dock puts it under Pending)
  *   <bx-agent-activity>   "What my agent did": the audit log in sentences
  *                         (Changes · Refused · Everything)
  *   <bx-agent-prefs>      what a tile agent the agent starts gets — the coding
@@ -44,12 +45,13 @@
  *
  * Events (bubbling, composed): bx-agent-review {kind, id} (a row's
  * Review…), bx-agent-review-all {items: [{kind, id}]} (the batch's Review
- * all), bx-agent-open-session {tile, session} (a waiting session's Open),
- * bx-agent-back (a panel's Back).
+ * all), bx-agent-open-session {tile, session} (a waiting session's Open).
+ * A panel's title and the way back are the dock's row (agent-dock-head.js).
  */
 import { LitElement, html, css, nothing, repeat } from '/vendor/lit-all.min.js';
 import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
 import '/vendor/bx-icons.js';
+import '/vendor/chat/tip.js'; // data-tip (D414)
 import '/vendor/bx-tile-icon.js'; // a standing approval's tile, named with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
@@ -57,8 +59,8 @@ import { WidenGuard, shown, hiddenLine, signinName, noteBox, standingEl } from '
 import { NOTE, GROUP, pickable, pickSig, barFor, groupsOf, outcome, carries, selectAll, selectThese } from '/vendor/agent-decide-words.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import '/vendor/bx-agent-permits.js';
-import { standingRow, STANDING_NOTE, didByDay, DID_FILTERS, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
-import { batch, batchTitle, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
+import { standingRow, didByDay, DID_FILTERS, clock, stateWords, setupSteps, SETUP_INTRO, dockState, sessionModes, notOffered, MODE_DEFAULT, netPrefs, CHOICES, stopWords } from '/vendor/agent-chrome-words.js';
+import { batch, batchTitle, PENDING_TIP, STANDING_TIP, APPROVALS_DOC, rowText, rowSeen, withSeenText, SHEET, SIGNED_OUT } from '/vendor/agent-start-words.js';
 import { rows as needRows } from '/vendor/agent-row-words.js';
 import { HOLD } from '/vendor/agent-foot-words.js';
 import { IDLE, idleChoice, idlePatch, NUDGE, nudgeOn, nudgePatch, SCREENS, screensOn, screensPatch } from '/vendor/agent-prefs.js';
@@ -75,19 +77,19 @@ class StoreView extends LitElement {
   connectedCallback() { super.connectedCallback(); this._off = this.store.subscribe(() => this.requestUpdate()); }
   disconnectedCallback() { super.disconnectedCallback(); this._off?.(); this._off = null; }
   fire(type, detail = {}) { this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true, composed: true })); }
-  head(title, extra = nothing) {
-    return html`<div class="ph"><button class="quiet" data-back aria-label="Back to the conversation" @click=${() => this.fire('bx-agent-back')}><bx-icon name="arrow-left"></bx-icon></button><h2>${title}</h2>${extra}</div>`;
-  }
 }
+
+// the two parts of the Approvals panel (D412): a heading each, their lists one under the other
+const sectionCss = css`.hd { min-height: 36px; box-sizing: border-box; padding: 4px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .hd h3 { color: var(--bx-text, #E9EAF0); } .hd .n { color: var(--bx-muted, #A3A6B6); font-variant-numeric: tabular-nums; } .empty { padding: 4px 12px 12px; }`;
 
 export class BxAgentNeeds extends StoreView {
   static properties = { held: { attribute: false }, // ids of the conversation on screen filed while its turn runs (D381): their rows say so, and stay live
     _err: { state: true }, _busy: { state: true }, _all: { state: true }, _stop: { state: true }, _rowErr: { state: true }, _ticked: { state: true },
     _notes: { state: true }, // _notes: the rows whose "Ask for changes…" is open, id → the words so far (D269)
     _sel: { state: true }, _done: { state: true } }; // _sel: the rows selected, id → what each was selected for (pickSig); _done: a group decision's outcome, as parts
-  static styles = [chromeCss, css`:host { display: block; background: var(--bx-panel-2, #262730); border-bottom: 1px solid var(--bx-border-strong, #666A7E);
-    box-shadow: var(--bx-shadow-pop, 0 12px 32px rgba(0, 0, 0, 0.6)); max-height: 60vh; overflow: auto; }
-    .hd { padding: 8px 12px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .hd h3 { color: var(--bx-text, #E9EAF0); } .hd .grow { flex: 1; }
+  static styles = [chromeCss, sectionCss, css`:host { display: block; flex: none; }
+    .hd .grow { flex: 1; }
     .list > li .tx { display: flex; flex-direction: column; gap: 2px; } .list > li .tx b bx-tile-icon { margin-right: 6px; } .list > li > button { flex: none; }
     /* a row that decides (D266): its actions on one line at its end where the dock is wide, under its text where it is narrow */
     .list > li.dec { flex-wrap: wrap; } .list > li.dec .tx { flex: 1 1 280px; min-width: 0; }
@@ -397,8 +399,8 @@ export class BxAgentNeeds extends StoreView {
     const noEnter = (e) => { if (e.key === 'Enter') e.preventDefault(); };
     const barOn = performance.now() - this._barAt >= CHOICES.armMs; // (drawn as waiting; the click is checked again)
     if (bar && !barOn) setTimeout(() => this.requestUpdate(), CHOICES.armMs + 20);
-    return html`<div class="hd"><h3 data-batch-title>${t.title}</h3>${t.count ? html`<span class="count" data-batch-count>${t.count}</span>` : nothing}
-        <span class="small muted grow">oldest first</span>
+    return html`<div class="hd"><h3 data-batch-title data-tip=${PENDING_TIP} data-tip-doc=${APPROVALS_DOC} tabindex="0">${t.title}</h3>${t.count ? html`<span class="count" data-batch-count>${t.count}</span>` : nothing}
+        <span class="grow"></span>
         ${canAllow.length > 1 ? html`<button data-select-all ?disabled=${!!this._busy} @click=${() => this._select(canAllow, true)}>${GROUP.selectAll(canAllow.length)}</button>` : nothing}
         ${t.reviewAll ? html`<button class="primary" data-review-all @click=${() => this.fire('bx-agent-review-all', { items: list.filter((r) => r.review).map((r) => ({ kind: r.kind, id: r.id })) })}>${t.reviewAll}</button>` : nothing}</div>
       ${w ? html`<div class="banner warn stopped" role="status" data-stopped=${stop}><bx-icon name="pause"></bx-icon><span><b>${w.title}.</b> ${w.text} ${w.still}</span></div>` : nothing}
@@ -410,7 +412,7 @@ export class BxAgentNeeds extends StoreView {
           ${bar.allow ? html`<button class="primary" data-bar-allow aria-disabled=${barOn && !this._busy ? 'false' : 'true'} @click=${(e) => this._group(e, 'allow')} @keydown=${noEnter}>${bar.allow}</button>` : nothing}</div>` : nothing}
       ${this._done.length ? html`<div class="banner" role="status" data-group-done><bx-icon name="info"></bx-icon><span class="parts">${this._done.map((x) => html`<span>${shown(x)}</span>`)}</span></div>` : nothing}
       ${list.length ? html`<ul class="list" aria-label=${t.title}>${repeat(items, (x) => (x.group ? `g:${x.group.ids[0]}` : `${x.r.kind}:${x.r.id}`), (x) => (x.group ? this._groupHead(x.group, list, kinds) : this._row(x.r, kinds)))}</ul>`
-        : html`<div class="empty" data-empty>Nothing waits for you</div>`}
+        : html`<div class="empty" data-empty>Nothing pending</div>`}
       ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}`;
   }
 
@@ -426,7 +428,7 @@ export class BxAgentNeeds extends StoreView {
     return html`<li data-kind=${r.kind} data-id=${r.id} class=${r.deny || this._d(r) ? 'dec' : ''}
           data-inline=${(r.inline || r.allow) ? (r.inline || r.allow).kind : nothing}>
         ${r.deny && this._picks ? html`<input type="checkbox" class="pick" data-pick=${k || 'none'} .checked=${this._sel.has(r.id)} ?disabled=${!k || !!this._busy}
-          aria-label=${`${GROUP.select}: ${r.title}`} title=${k ? GROUP.select : 'Show all of it to select it'} @change=${(e) => this._select([r], e.target.checked)}>` : nothing}
+          aria-label=${`${GROUP.select}: ${r.title}`} data-tip=${k ? GROUP.select : 'Show all of it to select it'} @change=${(e) => this._select([r], e.target.checked)}>` : nothing}
         <span class="tx">${r.danger ? html`<span class="tag bad" data-row-danger=${r.danger}><bx-icon name="warning"></bx-icon>${r.danger}</span> ` : nothing}<b>${r.title}</b>
           ${(r.allow ? r.allow.chips : r.chips).length ? html`<span class="chips" data-chips>${(r.allow ? r.allow.chips : r.chips).map((c) => html`<span class="chip">${shown(c)}</span>`)}${signinName(r.signInId)}</span>` : nothing}
           ${this._shows(r)}
@@ -446,7 +448,7 @@ export class BxAgentNeeds extends StoreView {
 
 export class BxAgentApprovals extends StoreView {
   static properties = { _busy: { state: true }, _err: { state: true } };
-  static styles = [chromeCss, css`:host { display: flex; flex-direction: column; min-height: 0; flex: 1; }`];
+  static styles = [chromeCss, sectionCss, css`:host { display: block; flex: none; border-top: 1px solid var(--bx-border, #33353F); }`];
   constructor() { super(); this._busy = ''; this._err = ''; }
   connectedCallback() { super.connectedCallback(); this.store.readApprovals(); }
 
@@ -460,14 +462,13 @@ export class BxAgentApprovals extends StoreView {
 
   render() {
     const list = this.store.approvals || [];
-    return html`<div class="panel">${this.head('Approvals', html`<span class="small muted">${list.length} standing</span>`)}
-      <div class="pb">${list.length ? html`<ul class="list">${list.map((a) => { const r = standingRow(a); return html`<li data-id=${a.id} data-scope=${a.scope}>
+    return html`<div class="hd"><h3 data-standing-title data-tip=${STANDING_TIP} data-tip-doc=${APPROVALS_DOC} tabindex="0">Always allowed</h3>${list.length ? html`<span class="small n" data-standing-count>${list.length}</span>` : nothing}</div>
+      ${list.length ? html`<ul class="list" aria-label="Always allowed">${list.map((a) => { const r = standingRow(a); return html`<li data-id=${a.id} data-scope=${a.scope}>
           <span class="tx"><b>${a.tile && !a.server ? html`<bx-tile-icon tile=${a.tile} size="16"></bx-tile-icon>` : nothing}${r.tile}</b> <span class="mono small muted">${r.path}</span>
             <div>${r.wider ? html`<bx-icon name="warning" label="wider"></bx-icon> ` : nothing}${r.text}</div><div class="small muted"><span class="bx-facts">${[r.since, r.until].filter(Boolean).map((x) => html`<span>${x}</span>`)}</span></div></span>
           <button ?disabled=${this._busy === a.id} @click=${(e) => this._take(e, a.id)}>Take back</button></li>`; })}</ul>`
-        : html`<div class="empty" data-empty>No standing approvals. Your agent asks each time.</div>`}
-        ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}</div>
-      <div class="pf small muted">${STANDING_NOTE}</div></div>`;
+        : html`<div class="empty" data-empty>Nothing: it asks each time</div>`}
+      ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}`;
   }
 }
 
@@ -486,7 +487,7 @@ export class BxAgentActivity extends StoreView {
 
   render() {
     const days = didByDay(this._rows || [], this._filter);
-    return html`<div class="panel">${this.head('What my agent did')}
+    return html`<div class="panel">
       <div class="ph"><div class="seg" role="group" aria-label="Show">${DID_FILTERS.map((f) => html`<button aria-pressed=${this._filter === f.id ? 'true' : 'false'} data-filter=${f.id}
         @click=${() => { this._filter = f.id; }}>${f.label}</button>`)}</div><span class="small muted kept tipped" data-kept data-tip=${DID_TIP} data-tip-doc="/docs/workspace-agent.md#approvals">${DID_KEPT}</span></div>
       <div class="pb">${this._rows == null ? html`<div class="empty">Reading…</div>` : !days.length ? html`<div class="empty" data-empty>Nothing here yet.</div>`
@@ -506,12 +507,12 @@ function harnessOptions(provs, prefs, cur) {
 }
 
 export class BxAgentPrefs extends StoreView {
-  // layout="settings": the settings window's section (D341) — no head of its own (the window's title says it), each part a
+  // layout="settings": the settings window's section (D341) — each part a
   // row of the window's grid: its name left, its controls and their lines right; the filter hides a part ([data-bxs-hide])
   static properties = { layout: { type: String, reflect: true }, _prefs: { state: true }, _provs: { state: true }, _err: { state: true } };
   static styles = [chromeCss, css`:host { display: flex; flex-direction: column; min-height: 0; flex: 1; } .sec { padding: 12px; display: flex; flex-direction: column; gap: 8px; border-bottom: 1px solid var(--bx-border, #33353F); }
     [data-bxs-hide] { display: none !important; }
-    :host([layout="settings"]) { display: block; flex: none; } :host([layout="settings"]) .panel > .ph { display: none; } :host([layout="settings"]) .panel > .pb { overflow: visible; }
+    :host([layout="settings"]) { display: block; flex: none; } :host([layout="settings"]) .panel > .pb { overflow: visible; }
     :host([layout="settings"]) .sec { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); column-gap: 32px; row-gap: 8px; align-items: start; padding: 12px 0; }
     :host([layout="settings"]) .sec:first-child { padding-top: 4px; }
     :host([layout="settings"]) .sec > h3 { grid-column: 1; grid-row: 1; font: var(--bx-font, 14.5px/18px "Atkinson Hyperlegible Next", system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em);
@@ -605,7 +606,7 @@ export class BxAgentPrefs extends StoreView {
     const a = (this._prefs && this._prefs.agentSessions) || {};
     const st = this.store.state || {};
     const start = a.start === 'allow' ? 'allow' : 'ask';
-    return html`<div class="panel">${this.head('Preferences')}<div class="pb">
+    return html`<div class="panel"><div class="pb">
       ${this._prefs == null ? html`<div class="empty">Reading…</div>` : html`
       <div class="sec" data-bxs-row role="radiogroup" aria-labelledby="ps"><h3 id="ps">When my agent wants to start a tile agent</h3>
         <label class="row"><input type="radio" name="start" data-start="ask" .checked=${start === 'ask'} @change=${() => this._save({ start: 'ask' })}><span>Ask me each time</span></label>

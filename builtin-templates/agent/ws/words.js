@@ -14,10 +14,9 @@ import { idleCompacted, idleSpan } from '../model/idle.js';
  *   typeWhilePaused  the composer takes no message while the agent is paused (Q10)
  *   sessionCap       no cap on sessions; archived ones fold under Older (Q17)
  *   offlineAfterMs   how long a dropped connection is "reconnecting" before the page says it can't reach the workspace
- *   narrow           below this width (px) the scope chip shortens to "14 connected" and "6 not"
  *   tick             how often running times move (ms) — a running time is the only progress shown (no animation)
  */
-export const CHOICES = Object.freeze({ starterSends: false, typeWhilePaused: false, sessionCap: 0, offlineAfterMs: 3000, narrow: 420, tight: 560, tick: 1000 });
+export const CHOICES = Object.freeze({ starterSends: false, typeWhilePaused: false, sessionCap: 0, offlineAfterMs: 3000, tick: 1000 });
 
 /** W — fixed words of the page (the copy deck's, sentence case). */
 export const W = Object.freeze({
@@ -32,13 +31,13 @@ export const W = Object.freeze({
   // a request that waited, withdrawn because its person wrote instead of deciding it (D335)
   insteadWithdrawn: 'Withdrawn: you told your agent what to do instead',
   insteadNotStarted: 'Not started: you told your agent what to do instead',
-  hint: 'Say what you want and how you’ll know it’s done. The agent works out the steps.',
+  hint: 'Say what you want and how you’ll know it’s done. The agent works out the steps.', // (the app's; the web's box has none)
   paused: 'Resume to send a message',
   reconnecting: 'Reconnecting…',
-  keptOffline: 'Your message is kept here and is not sent until you’re connected.',
+  keptOffline: 'Kept here, unsent, until it reconnects',
   keptPaused: 'Kept here, unsent. Resume your agent to send it.',
   answer: 'Answer',
-  skip: 'Skip — let the agent look around first',
+  skip: 'Skip, look around first',
   skipSent: '(Skipped the question: look around first, and ask again only if you still need to.)',
   somethingElse: 'Something else',
   somethingElseHint: 'Say what you mean…',
@@ -51,7 +50,7 @@ export const W = Object.freeze({
   // …a quiet line and one button, at the end of the turn that filed it (D302): xbin shows it where the input is (or,
   // in an older chrome, in its sheet) — the words point nowhere
   markerShow: 'Show it',
-  retryMarker: 'Try again in Waiting for you',
+  retryMarker: 'Try again in Approvals',
   open: 'Open',
   // a decided plan's card that kept a failure mark: the person's way to quiet it (kept by the backend; the agent isn't told)
   dismiss: 'Dismiss',
@@ -62,12 +61,13 @@ export const W = Object.freeze({
   start: 'Start',
   onlyYou: 'Only you can answer.',
   needsConnection: 'Approvals need a connection.',
+  // (the app's sheets: the web has these on demand, ws/head-words.js TIPS)
   scopeFoot: 'Scope is where this session looks. It is not a permission — blocked stays blocked whatever you tick.',
   sessionsFoot: 'A new session starts empty, with its own scope and model. The notebook is shared by all of them, within each one’s scope.',
   // a notification named a conversation that isn't in the list (xbin:agent-conversation, D347)
-  conversationGone: 'The conversation that notification was about is gone: it was deleted, or it isn’t yours. Your sessions are below.',
+  conversationGone: 'That conversation is gone: deleted, or not yours.',
   notebookFoot: 'You can open, edit or delete any page. Deleting a page makes the agent forget it.',
-  // a page's org marks: nothing takes them off — the way to is to delete the page and have it written again (API.md §Workspace mode)
+  // a page's org marks, in the app: nothing takes them off — the way to is to delete the page and have it written again (API.md §Workspace mode)
   marksNote: (orgs) => `Marked with ${orgs.join(', ')}: it may hold their data, so sessions on a model their rules keep out can’t read it. Your edits keep the marks. To clear them, delete the page and have a session that holds none of their data write it again.`,
   whatCanItDo: 'What can it do?',
   diagnose: 'Diagnose context', // the context debugger on this conversation (D355): the chrome opens it
@@ -197,6 +197,7 @@ export function summarisedLine(d, { figures = false, note = true } = {}) {
 }
 
 // ---- the context: what a conversation keeps, and the model's window (D246, D332) ---------------
+// (the app's: the web page shows it as a gauge and values, ws/head-words.js contextSaid, D414)
 
 /** tok(n): a token count in short — "980", "31k", "985k", "1.05M". */
 export function tok(n) {
@@ -285,8 +286,8 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
   const waits = !!a.waits && live;
   const base = { tile: tileName(a.tile) || a.tile, path: a.tile, harness: harness(a.harness), waits, live, line: a.last || '', note: '', button: W.open };
   // it came up signed out (xbind's needsSignin, D267 — the backend's `waiting: "xbin:sign-in"`): only its person signs it in
-  if (waits && a.waiting === SIGNIN_WAIT) return { ...base, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', line: `${base.harness} isn’t signed in here. Its brief is held and goes in once you sign in.`, note: 'Only you can sign it in.', button: 'Sign in…' };
-  if (waits) return { ...base, glyph: 'bell', word: 'waiting for you', tone: 'warn', line: a.waiting ? `Asks: ${a.waiting}` : 'It waits for your answer.', note: W.onlyYou, button: W.answer };
+  if (waits && a.waiting === SIGNIN_WAIT) return { ...base, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', line: `${base.harness} isn’t signed in here`, note: 'Its brief goes in once you sign in.', button: 'Sign in…' };
+  if (waits) return { ...base, glyph: 'bell', word: 'waiting for you', tone: 'warn', line: a.waiting ? `Asks: ${a.waiting}` : '', note: W.onlyYou, button: W.answer };
   // ended by the workspace agent itself (session_end, D321): quiet, with the time — it no longer holds a slot
   if (a.status === 'ended' && a.endedBy === 'agent') return { ...base, glyph: 'minus', word: a.endedMs ? `ended by your agent at ${clock(a.endedMs)}` : 'ended by your agent', tone: '', button: W.open };
   switch (a.status) {
@@ -295,8 +296,8 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
     case 'idle': case 'ended': return { ...base, glyph: 'check', word: 'finished', tone: 'ok' };
     case 'failed': return { ...base, glyph: 'error', word: 'failed', tone: 'bad' };
     // an xbin restart cut it off mid-turn: it did not finish (the agent offers to continue it)
-    case 'stopped': return { ...base, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: 'It didn’t finish, and it can’t be continued: xbin has no transcript of it. Brief a new one.' };
-    case 'lost': return { ...base, glyph: 'error', word: 'couldn’t continue', tone: 'bad', line: 'Its transcript is kept. Open it to see where it stopped.' };
+    case 'stopped': return { ...base, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: 'It can’t be continued: no transcript was kept. Brief a new one.' };
+    case 'lost': return { ...base, glyph: 'error', word: 'couldn’t continue', tone: 'bad', line: 'Open it to see where it stopped' };
   }
   return { ...base, glyph: 'pause', word: 'stopped', tone: '' };
 }
@@ -417,9 +418,9 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
     case 'used':
       return { ...out, head: grantWords(r, tile), glyph: 'check', tone: 'ok', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
     case 'failed':
-      return { ...out, head: `${grantWords(r, tile)} — it failed`, glyph: 'error', tone: 'bad', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
+      return { ...out, head: `${grantWords(r, tile)}: it failed`, glyph: 'error', tone: 'bad', ...said([...when(r.decidedMs), call, r.resultStatus ? String(r.resultStatus) : ''].filter(Boolean)), result: r.result || '' };
     case 'denied': return { ...out, head: r.by === 'agent' ? 'Withdrawn by the agent' : 'Denied by you', glyph: 'xmark', ...said(when(r.decidedMs)) };
-    case 'expired': return { ...out, head: 'Expired — not approved within 24 hours.', glyph: 'clock', button: 'Ask again' };
+    case 'expired': return { ...out, head: 'Expired: not approved within 24 hours', glyph: 'clock', button: 'Ask again' };
     // (D265; withdrawn because its person wrote instead of deciding it: D335)
     case 'withdrawn': return { ...out, head: r.by === 'person' ? W.insteadWithdrawn : r.replacedBy ? 'Replaced by the agent with a newer request' : 'Withdrawn by the agent', glyph: 'xmark' };
   }
@@ -430,7 +431,7 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   const lines = planLines(r);
   const open = lines.some((l) => l.open);
   const dismissed = open && r.dismissedMs ? { dismissed: W.dismissed, dismissedAt: clock(r.dismissedMs) } : null;
-  return { ...out, head: r.result || (r.state ? `Decided — ${r.state}` : 'Decided'), ...said(when(r.decidedMs)), lines,
+  return { ...out, head: r.result || (r.state ? `Decided: ${r.state}` : 'Decided'), ...said(when(r.decidedMs)), lines,
     ...(lines.length && r.ref ? { button: W.open } : {}),
     ...(open && !dismissed ? { settled: false, tone: 'bad', glyph: 'error', dismiss: true, todo: 'A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.' } : {}),
     ...(dismissed || {}) };
@@ -529,12 +530,12 @@ export function briefCard(b, tileName = (p) => p, sd = null) {
     // Try again; decided — what came of it
     request: q, waiting: !!(rc && rc.waits && rc.button === W.review), parts: rc ? rc.parts : [],
     retry: !!(rc && q.state === 'retry'),
-    outcome: rc && !rc.waits ? `Its start: ${[rc.head.charAt(0).toLowerCase() + rc.head.slice(1), rc.result].filter(Boolean).join(' — ')}` : rc && q.state === 'retry' ? `Its start: approved, and the tile agent didn’t start — ${rc.result}` : '',
+    outcome: rc && !rc.waits ? `Its start: ${[rc.head.charAt(0).toLowerCase() + rc.head.slice(1), rc.result].filter(Boolean).join(': ')}` : rc && q.state === 'retry' ? `Its start: approved, and the tile agent didn’t start: ${rc.result}` : '',
   };
 }
 
 /** briefCard's word for a brief xbind wrote: its start names it, and xbind sends the text. */
-export const BRIEF_BY_XBIN = "xbin's update brief — written by xbin for this tile's update, not by your agent";
+export const BRIEF_BY_XBIN = "Written by xbin, for this tile's update";
 
 // ---- the plan ---------------------------------------------------------------------------
 
@@ -542,7 +543,7 @@ export const BRIEF_BY_XBIN = "xbin's update brief — written by xbin for this t
  * planBlock(steps, k): the session's plan (cards → plan: [{text, kind:
  * reads | asks, state: todo | working | waiting | done | dropped}]) as the
  * kit's plan block — numbered, each step tagged with what it does or where
- * it stands — and whether it waits for a go-ahead.
+ * it stands — and whether it waits for a go-ahead (goTip: what that starts).
  */
 export function planBlock(steps, k = 'ws:plan', meta = '') {
   const list = Array.isArray(steps) ? steps : [];
@@ -553,9 +554,9 @@ export function planBlock(steps, k = 'ws:plan', meta = '') {
     status: s.state === 'done' || s.state === 'dropped' ? 'completed' : s.state === 'working' || s.state === 'waiting' ? 'in_progress' : 'pending',
     tag: stepTag(s),
   }));
-  const note = !started && asks.length && list.length > 1
-    ? `Saying go ahead starts step 1. It does not approve ${asks.length === 1 ? `step ${asks[0]}` : `steps ${asks.join(', ')}`}: ${asks.length === 1 ? 'it asks' : 'each asks'} when it is reached.` : '';
-  return { block: { k, v: 0, kind: 'plan', title: 'Plan', numbered: true, meta, note, entries }, waitsForGo: !started && list.length > 0 };
+  // what Go ahead starts, and what still asks: its tip
+  const goTip = !started && asks.length && list.length > 1 ? `Starts step 1. ${asks.length === 1 ? `Step ${asks[0]} still asks` : `Steps ${asks.join(', ')} still ask`} when reached.` : '';
+  return { block: { k, v: 0, kind: 'plan', title: 'Plan', numbered: true, meta, note: '', entries }, waitsForGo: !started && list.length > 0, goTip };
 }
 function stepTag(s) {
   switch (s.state) {
@@ -582,29 +583,29 @@ export function refusalCard(r, tileName = (p) => p) {
   const reason = String(r.reason || '').replace(/\.$/, '');
   switch (r.kind) {
     case 'policy': return { kind: 'policy', icon: 'lock', title: tile ? `${tile} is blocked by a rule` : 'Blocked by a rule', text: reason ? `${reason}.` : '',
-      note: 'This is a rule set by an admin, not something the agent can work around.', ways: ['model', 'scope'] };
+      note: '', ways: ['model', 'scope'] };
     case 'cannot': return { kind: 'cannot', icon: 'info', title: 'Can’t do this', text: `${reason ? reason + '. ' : ''}It’s yours to do yourself${tile ? `, in ${tile}` : ''}.`, ways: ['whatCan'] };
-    case 'hidden': return { kind: 'hidden', icon: 'eye-slash', title: 'Not connected in this session', text: `You left ${tile || 'this tile'} out of this session’s scope. Widen the scope, or use another session.`, ways: ['scope'] };
-    case 'not-connected': return { kind: 'not-connected', icon: 'plug', title: `${tile || 'That tile'} isn’t connected in this session`, text: 'It isn’t there, or this session can’t see it.', ways: ['scope'] };
-    case 'taint': return { kind: 'taint', icon: 'lock', title: 'This session’s model can’t hold that data', text: reason ? `${reason}.` : '', note: 'A session on a model that is allowed can.', ways: ['model'] };
+    case 'hidden': return { kind: 'hidden', icon: 'eye-slash', title: 'Not connected in this session', text: `You left ${tile || 'this tile'} out of its scope`, ways: ['scope'] };
+    case 'not-connected': return { kind: 'not-connected', icon: 'plug', title: `${tile || 'That tile'} isn’t connected in this session`, text: 'It isn’t there, or this session can’t see it', ways: ['scope'] };
+    case 'taint': return { kind: 'taint', icon: 'lock', title: 'This session’s model can’t hold that data', text: reason ? `${reason}.` : '', note: '', ways: ['model'] };
     case 'brief-taint': return { kind: 'brief-taint', icon: 'lock', title: `${tile ? possessive(tile) : 'That tile’s'} agent can’t be told this`, text: reason ? `${reason}.` : '',
-      note: 'This conversation holds data from an org whose rules don’t allow the model that tile agent runs on, so nothing from it may go there. Start the tile agent on the workspace’s connector, on a model the org allows — or ask from a new session that hasn’t read that data.', ways: [] };
+      note: 'Start it on a model the org allows, or ask from a new session.', ways: [] };
     case 'mode': return { kind: 'mode', icon: 'lock', title: 'That tile agent takes no more messages from your agent', text: reason ? `${reason}.` : '',
-      note: 'You switched it to a mode that doesn’t ask before it acts, so only you can drive it now. Switch it back to a mode that asks to let your agent message it again.', ways: [] };
-    case 'command': return { kind: 'command', icon: 'lock', title: 'Not sent: it began with “/”', text: 'A coding agent reads a message that begins with “/” as one of its own commands, and those are yours to give. Your agent should say it in words.', ways: [] };
+      note: 'Switch it back to a mode that asks before acting.', ways: [] };
+    case 'command': return { kind: 'command', icon: 'lock', title: 'Not sent: it began with “/”', text: 'A coding agent’s own commands are yours to give', ways: [] };
     // the person's sessions at the limit (D321): xbind's sentence names routes, so the card says it in its own words
-    case 'limit': return { kind: 'limit', icon: 'info', title: 'Too many sessions open', text: 'You have as many terminals and coding-agent sessions open as one person may, so a new tile agent can’t start.',
-      note: 'Your agent ends the tile agents it started that are done. Close any of your own you no longer need.', ways: [] };
+    case 'limit': return { kind: 'limit', icon: 'info', title: 'Too many sessions open', text: 'A new tile agent can’t start: you are at the limit of open terminals and sessions.',
+      note: 'Close one you no longer need', ways: [] };
     // the web (D239): a page xbin didn't read — the policy, your setting, an org's rule, or the address itself
     case 'web': return { kind: 'web', icon: 'globe', title: 'xbin didn’t read that web page', text: reason ? `${reason}.` : '',
-      note: 'What your agent may read of the web is set by an admin for the workspace, by you in Preferences, and by the orgs whose data this conversation holds.', ways: ['whatCan'] };
+      note: '', ways: ['whatCan'] };
     case 'mcp': return { kind: 'mcp', icon: 'plug', title: 'xbin didn’t run that tool', text: reason ? `${reason}.` : '',
-      note: 'What MCP tools your agent may use is set by an admin for the workspace, by you in Preferences, by the tile, and by the orgs whose data this conversation holds.', ways: ['whatCan'] };
-    case 'no-agent': return { kind: 'no-agent', quiet: true, icon: 'power', text: 'You haven’t been given a workspace agent — an admin chooses who has one. Nothing was read or changed.' };
-    case 'held': return { kind: 'held', quiet: true, icon: 'power', text: 'Your agent is held on this xbin — an admin can clear it. Nothing was read or changed.' };
-    case 'paused': return { kind: 'paused', quiet: true, icon: 'pause', text: 'Paused — nothing was read or changed.' };
-    case 'off': return { kind: 'off', quiet: true, icon: 'power', text: 'Workspace agents are turned off — nothing was read or changed.' };
-    case 'slow': return { kind: 'slow', quiet: true, icon: 'clock', text: 'Slowing down — the agent is doing a lot at once.' };
+      note: '', ways: ['whatCan'] };
+    case 'no-agent': return { kind: 'no-agent', quiet: true, icon: 'power', text: 'You have no workspace agent: an admin chooses who does' };
+    case 'held': return { kind: 'held', quiet: true, icon: 'power', text: 'Your agent is held on this xbin: an admin can clear it' };
+    case 'paused': return { kind: 'paused', quiet: true, icon: 'pause', text: 'Paused: nothing was read or changed' };
+    case 'off': return { kind: 'off', quiet: true, icon: 'power', text: 'Workspace agents are off: nothing was read or changed' };
+    case 'slow': return { kind: 'slow', quiet: true, icon: 'clock', text: 'Slowed down: too much at once' };
   }
   return { kind: r.kind || 'refused', icon: 'lock', title: 'xbin refused this', text: reason ? `${reason}.` : '', ways: [] };
 }
@@ -640,16 +641,17 @@ export function blankAt(text) {
 // ---- sessions -------------------------------------------------------------------------------
 
 /**
- * sessionRow(s, now): the switcher's line for a session — {name, scope,
+ * sessionRow(s, now, name): the switcher's line for a session — {name, scope,
  * status: {glyph, word, tone}}; scope its facts, each its own element:
- * ["14 tiles", "3 orgs", "big"]; no orgs, no org fact.
+ * ["14 tiles", "3 orgs", "big"]; no orgs, no org fact. name: how a model is
+ * said (the web's: the kit's modelName).
  */
-export function sessionRow(s, now = Date.now()) {
+export function sessionRow(s, now = Date.now(), name = short) {
   const c = (s.connection && s.connection.counts) || {};
-  const scope = [c.tiles != null ? `${c.tiles} tile${c.tiles === 1 ? '' : 's'}` : '', c.orgs ? `${c.orgs} org${c.orgs === 1 ? '' : 's'}` : '', short(s.model)].filter(Boolean);
+  const scope = [c.tiles != null ? `${c.tiles} tile${c.tiles === 1 ? '' : 's'}` : '', c.orgs ? `${c.orgs} org${c.orgs === 1 ? '' : 's'}` : '', name(s.model)].filter(Boolean);
   let status;
   // held (GET /ws/sessions → held): nothing runs in it until it moves — its banner says why and the ways forward
-  if (s.held) status = { glyph: 'lock', word: `held: can’t go on on ${short(s.held.model || s.model)}`, tone: 'bad' };
+  if (s.held) status = { glyph: 'lock', word: `held: can’t go on on ${name(s.held.model || s.model)}`, tone: 'bad' };
   else if (s.status === 'waiting_input' || s.requests > 0) status = { glyph: 'bell', word: 'waiting for you', tone: 'warn' };
   else if (['running', 'awaiting', 'sleeping'].includes(s.status)) status = { glyph: 'clock', word: `working${s.agents ? ` with ${s.agents} tile agent${s.agents === 1 ? '' : 's'}` : ''}`, tone: '' };
   else if (s.agents) status = { glyph: 'clock', word: `${s.agents} tile agent${s.agents === 1 ? '' : 's'} working`, tone: '' };
@@ -658,6 +660,7 @@ export function sessionRow(s, now = Date.now()) {
 }
 
 // ---- the scope chip -------------------------------------------------------------------------
+// (the app's: the web page's scope, model and context are three controls, ws/head-words.js, D412)
 
 /**
  * chipWords(counts, model, narrow): the chip's segments — connected ("14
@@ -711,7 +714,7 @@ export function quotaOf(state) {
   const at = resets ? clock(resets) : '';
   return {
     resets, until: at ? `Sending resumes at ${at}` : 'Sending resumes when the limit resets',
-    words: `${q.limitWords ? `You've used ${q.limitWords}. ` : ''}${at ? `It resets at ${at}. ` : ''}You can still read everything here; tile agents on your own sign-in keep working.`,
+    words: `${q.limitWords ? `You've used ${q.limitWords}. ` : ''}${at ? `It resets at ${at}.` : ''}`.trim(),
     raise: q.raise ? `${q.raise[0].toUpperCase()}${q.raise.slice(1)} can raise your limit.` : 'An admin can raise your limit.',
   };
 }

@@ -10,21 +10,35 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wsp bx-icon { flex: none; }
 
-/* the strip: the session, the scope chip, the page's menu */
-.wsp-strip { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; min-height: var(--bx-topbar-h);
-  box-sizing: border-box; border-bottom: 1px solid var(--bx-border); background: var(--bx-panel); }
-.bx .wsp-sess { display: inline-flex; align-items: center; gap: 4px; border-color: transparent; background: transparent; font-weight: 600; max-width: 40%; }
+/* the one row at the dock's top (D412): the page's part of it, 36px as the chrome's, inset by what the chrome's own
+   parts cover at its two ends (ws/dock.js makeRoom; the fallbacks are its ROOM, until the chrome has said) */
+.wsp-strip { position: relative; flex: none; height: 36px; box-sizing: border-box; display: flex; padding: 0 var(--wsp-right, 152px) 0 var(--wsp-left, 40px);
+  border-bottom: 1px solid var(--bx-border); background: var(--bx-panel); }
+.wsp-row { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; padding-left: 4px; container: wsp-row / inline-size; }
+.bx .wsp-row > button { height: 28px; min-height: 0; flex: none; }
+.bx .wsp-row > .wsp-sess { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-color: transparent; background: transparent; font-weight: 600; flex: 0 1 auto; min-width: 64px; max-width: 50%; }
 .wsp-sess .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bx .wsp-chip { display: flex; align-items: stretch; padding: 0; min-width: 0; flex: 0 1 auto; margin-left: auto; overflow: hidden; }
-.wsp-chip .seg { display: inline-flex; align-items: center; gap: 4px; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wsp-chip .seg + .seg { border-left: 1px solid var(--bx-border); }
-.wsp-chip .seg.model { color: var(--bx-muted); }
-/* the context beside the model (D332): tokens in use of the budget, in figures */
-.wsp-chip .seg.ctx { color: var(--bx-muted); font-variant-numeric: tabular-nums; flex-shrink: 0; }
-.wsp-chip .seg.model { flex-shrink: 4; min-width: 6ch; } /* where room is short, the model's name gives way first (title, label, panel say it) */
-.wsp-chip .seg.ctx.unknown, .wsp-chip .seg.ctx.assumed { color: var(--bx-warn); }
-.wsp-chip.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
-.bx .wsp-menu-b { border-color: transparent; background: transparent; padding: 4px 6px; }
+/* what the session uses, at the row's other end: the tiles, the model, the context. Short of room the model's name
+   gives way first (it is in the tip, the label and the pop-over), then the numbers, and the session's name last */
+.bx .wsp-use { position: relative; display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; border-color: transparent; background: transparent; font-weight: 400; white-space: nowrap; }
+.bx .wsp-row > .wsp-scopeb { margin-left: auto; font-variant-numeric: tabular-nums; }
+.wsp-use bx-icon { color: var(--bx-muted); }
+.bx .wsp-row > .wsp-modelb { flex: 0 1000 auto; min-width: 7ch; }
+.wsp-modelb .nm { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.wsp-modelb .cp { display: none; } .wsp-modelb .lk { display: inline-flex; }
+.bx .wsp-row > .wsp-ctxb { padding: 0 5px; }
+.bx .wsp-sess:hover, .bx .wsp-use:hover { background: var(--bx-hover); }
+.bx .wsp-sess.on, .bx .wsp-use.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
+/* a mark on a control: something is left out of the scope; the model's window isn't what its provider lists */
+.wsp-mk { position: absolute; right: 2px; top: 5px; width: 5px; height: 5px; background: var(--bx-muted); } .wsp-mk.warn { background: var(--bx-warn); }
+@container wsp-row (max-width: 560px) { .wsp-agents-b .w { display: none; } }
+@container wsp-row (max-width: 330px) {
+  .wsp-row:has(> .wsp-agents-b) .wsp-modelb { flex: none; min-width: 0; } .wsp-row:has(> .wsp-agents-b) .wsp-modelb .nm { display: none; }
+  .wsp-row:has(> .wsp-agents-b) .wsp-modelb .cp { display: inline-flex; } .wsp-row:has(> .wsp-agents-b .seg + .seg) .wsp-scopeb .n { display: none; }
+}
+@container wsp-row (max-width: 230px) {
+  .wsp-scopeb .n, .wsp-modelb .nm { display: none; } .wsp-modelb { min-width: 0; } .wsp-modelb .cp { display: inline-flex; }
+}
 /* the session's tile agents at work or waiting for the person, whatever the scroll (D313): one control, a segment a
    state — what waits first, on the warning's tint; what works under the live line — counts and words, the glyph and
    the count alone in a narrow strip */
@@ -35,29 +49,23 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-agents-b .wsp-ag-needs bx-icon { color: var(--bx-warn); }
 .wsp-agents-b .wsp-ag-work bx-icon { color: var(--bx-muted); }
 .wsp-agents-b.on { background: var(--bx-selection); color: var(--bx-selection-text); box-shadow: inset 0 -2px 0 var(--bx-accent); }
-.wsp-agents-b.narrow .w { display: none; }
-@media (max-width: 600px) { .wsp-agents-b .w { display: none; } }
 
-/* pop-overs inside the page (the scope panel, the sessions, the menu) */
+/* pop-overs inside the page, under the row */
 .wsp-pop { position: absolute; z-index: 20; left: 8px; right: 8px; top: calc(100% + 4px); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
   border-radius: var(--bx-radius); box-shadow: var(--bx-shadow-pop); max-height: calc(100vh - 96px); overflow: auto; }
-.wsp-menu { left: auto; right: 8px; min-width: 200px; padding: 4px 0; }
-.bx .wsp-menu button { display: flex; width: 100%; gap: 8px; align-items: center; border: 0; background: transparent; text-align: left; padding: 4px 12px; }
-.bx .wsp-menu button:hover { background: var(--bx-hover); }
-.wsp-pop-h { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--bx-border); }
+.wsp-scope { left: auto; width: min(560px, calc(100% - 16px)); } .wsp-models, .wsp-refused { left: auto; width: min(440px, calc(100% - 16px)); } .wsp-context { left: auto; width: min(320px, calc(100% - 16px)); }
+.wsp-pop-h { display: flex; align-items: center; gap: 8px; min-height: 36px; box-sizing: border-box; padding: 3px 4px 3px 12px; border-bottom: 1px solid var(--bx-border); }
 .wsp-pop-h b { flex: 1; }
 .wsp-pop-f { position: sticky; bottom: 0; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-top: 1px solid var(--bx-border); background: var(--bx-panel); }
-.wsp-pop-f p { flex: 1; margin: 0; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.bx .wsp-pop-f button, .bx .wsp-sacts button, .bx .wsp-nb-h button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .wsp-pop-f.col { flex-direction: column; align-items: stretch; }
 .wsp-pad { padding: 8px 12px; }
-.wsp-foot { margin: 8px 12px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 
 /* the scope panel */
-.wsp-totals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 8px 12px; }
-.wsp-total { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 6px 8px; display: flex; flex-direction: column; min-width: 0; }
-.wsp-total b { font: var(--bx-font-heading); letter-spacing: var(--bx-tracking-heading); font-variant-numeric: tabular-nums; }
-.wsp-total span { display: inline-flex; gap: 4px; align-items: center; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-.wsp-modelrow, .wsp-filter { display: flex; align-items: center; gap: 6px; padding: 4px 12px; flex-wrap: wrap; }
+.wsp-filter { display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; flex-wrap: wrap; }
+.wsp-filter .n { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+.wsp-facts { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 2px 12px 8px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+.wsp-facts > span { display: inline-flex; align-items: center; gap: 4px; } .wsp-facts b { color: var(--bx-text); font-weight: 400; }
 .bx .wsp-filter button { padding: 2px 8px; }
 .bx .wsp-filter button.on { background: var(--bx-selection); color: var(--bx-selection-text); border-color: var(--bx-accent); }
 .wsp-tree { padding: 4px 0; border-top: 1px solid var(--bx-border); }
@@ -87,8 +95,11 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .wsp-model > span:first-of-type { flex: 1; min-width: 0; }
 .wsp-win { margin-left: auto; white-space: nowrap; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); font-variant-numeric: tabular-nums; }
 .wsp-win.assumed, .wsp-win.unknown { color: var(--bx-warn); }
-.wsp-ctxrow b { font-variant-numeric: tabular-nums; }
-.wsp-budget { padding: 2px 12px 6px; }
+/* the context: the gauge, then its values in two columns */
+.wsp-bar { padding: 10px 12px 6px; }
+.wsp-rows { display: grid; grid-template-columns: 1fr max-content; gap: 4px 12px; margin: 0; padding: 2px 12px 10px; }
+.wsp-rows dt { color: var(--bx-muted); } .wsp-rows dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; } .wsp-rows dd.warn { color: var(--bx-warn); }
+.wsp-rows dd bx-icon { margin-right: 4px; } .wsp-win bx-icon { margin-right: 4px; }
 .wsp-tag { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 0 6px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta);
   color: var(--bx-muted); white-space: nowrap; }
 .wsp-tag.ok { color: var(--bx-ok); } .wsp-tag.warn { color: var(--bx-warn); }
@@ -262,7 +273,7 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 .bx .wsc-open { display: inline-flex; gap: 4px; align-items: center; }
 .wsc-err { color: var(--bx-danger); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
 .wsc-p { margin: 0; }
-.wsc-quote { font-style: italic; }
+.wsc-quote { font-style: italic; } .wsc-warn { color: var(--bx-warn); }
 .wsc-wrap { white-space: normal; }
 .wsc-pick { display: inline-flex; gap: 6px; align-items: center; }
 /* facts, each an element of its own (D250: never a line joined with "·") */
@@ -297,8 +308,5 @@ body.bx { margin: 0; overflow: hidden; background: var(--bx-panel); color: var(-
 /* narrow: the dock at its narrowest, a phone */
 @media (max-width: 480px) {
   .wsp-main { padding: 8px; --bxc-top: -8px; }
-  .wsp-totals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .wsp-strip { gap: 4px; padding: 4px; }
-  .wsp-chip .seg { padding: 0 6px; }
 }
 `;

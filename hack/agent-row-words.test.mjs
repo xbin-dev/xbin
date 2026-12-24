@@ -1,4 +1,4 @@
-// hack/agent-row-words.test.mjs — what a row of "Waiting for you" lets its
+// hack/agent-row-words.test.mjs — what a pending row of Approvals lets its
 // person decide (D266): web/agent-row-words.js. A row offers Allow only
 // where it shows everything the approval binds, and allows exactly what the
 // sheet would as it first shows; Deny is on every row that decides. Run with

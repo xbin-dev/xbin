@@ -12,6 +12,7 @@
 
 const { shotEl } = require('../lib');
 const { afterDecision } = require('./agentchrome-settle');
+const { openApprovals, closeApprovals } = require('./dockpanel');
 
 const DOCK = 'bx-agent-dock', TRAY = `${DOCK} bx-agent-needs`, DLG = 'bx-agent-changes';
 const row = (id) => `${TRAY} li[data-id="${id}"]`;
@@ -45,8 +46,8 @@ function fixtures(iso) {
 async function rowChecks({ page, S, check, refresh, sentTo, armed, text, shot, width, tag, iso, SHEET }) {
   const F = fixtures(iso);
   const L = `[${width}]`;
-  const open = async () => { if (!(await page.$(TRAY))) await page.click(`${DOCK} [data-needs]`); await page.waitForSelector(`${TRAY} .hd`); };
-  const close = async () => { if (await page.$(TRAY)) await page.click(`${DOCK} [data-needs]`); };
+  const open = async () => { await openApprovals(page); await page.waitForSelector(`${TRAY} .hd`); };
+  const close = () => closeApprovals(page);
   const acts = (id) => page.$$eval(`${row(id)} .acts button:not([data-ask-changes])`, /* (D269: the words, agentdecide.js) */ (bs) => bs.map((b) => b.textContent.trim())).catch(() => []);
   const gone = (id) => page.waitForFunction((i) => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-needs')?.shadowRoot.querySelector(`li[data-id="${i}"]`), id, { timeout: 5000 }).then(() => true, () => false);
   const settle = () => page.waitForTimeout(700); // a row's buttons are armed CHOICES.armMs after they show, and again after the list changed

@@ -8,7 +8,7 @@
 //     byte (an init script samples every mutation and animation frame);
 //   - the loading state at once: the page's strip and conversation as inert
 //     placeholders, one status line with the live line, a real box to type
-//     into, Send waiting, the hint that the message stays;
+//     into, Send waiting;
 //   - one swap once the page can draw: the box's text, caret and focus in
 //     the composer, the strip and the box where they were (840 and 432 px);
 //   - the chrome's early context (xbin:agent-context) puts the keys in the
@@ -105,7 +105,7 @@ const loadingNow = (page) => page.evaluate((boxSrc) => {
   return {
     status: st.querySelector('.wsp-bt').textContent.trim(), working: st.classList.contains('bx-working'), action: btn.hidden ? '' : btn.textContent.trim(),
     focusable: [...root.querySelectorAll('[aria-hidden="true"]')].flatMap((r) => [...r.querySelectorAll('a, button, input, textarea, select, [tabindex]')]).length,
-    inert: root.querySelectorAll('[aria-hidden="true"]').length, send: root.querySelector('.bxc-send').disabled, hint: root.querySelector('#wsl-hint').textContent,
+    inert: root.querySelectorAll('[aria-hidden="true"]').length, send: root.querySelector('.bxc-send').disabled,
     strip: bx(root.querySelector('.wsp-strip')), ta: bx(root.querySelector('textarea')), focus: document.activeElement === root.querySelector('textarea'),
   };
 }, box.toString());
@@ -133,7 +133,7 @@ for (const [width, height] of [[840, 1000], [432, 800]]) {
     await ctx.close();
     continue;
   }
-  ok(`[${width}] …inert placeholders nothing can focus, Send waits, the hint`, l.inert >= 2 && l.focusable === 0 && l.send && l.hint === 'Your message stays here while the agent starts.', JSON.stringify(l));
+  ok(`[${width}] …inert placeholders nothing can focus, Send waits`, l.inert >= 2 && l.focusable === 0 && l.send, JSON.stringify(l));
   await page.click('#ws-loading textarea');
   await page.keyboard.type(TEXT);
   await page.keyboard.press('Enter'); // nothing to send yet: no new line, nothing sent
@@ -210,8 +210,8 @@ for (const [width, height] of [[840, 1000], [432, 800]]) {
   ok('Try again asks at once', !!(await until(async () => (await tries()) >= 6, 2000)));
   await next(7);
   await page.clock.fastForward(21000);
-  const slow = await said(/^Still starting your workspace agent\./);
-  ok('a try held past 20 s: taking longer, said with why, the live line on', !!slow && slow.working && !slow.action && /compile/.test(slow.status), JSON.stringify(slow));
+  const slow = await said(/^Still starting your workspace agent/);
+  ok('a try held past 20 s: taking longer, the live line on', !!slow && slow.working && !slow.action && /^Still starting/.test(slow.status), JSON.stringify(slow));
   await page.evaluate(() => window.__release());
   const after = await until(async () => { const p = await pageNow(page); return p.ws && !p.loading ? p : null; });
   ok('…released: the workspace agent\'s page', !!after && !after.wrap && after.title === 'Workspace agent', JSON.stringify(after));
@@ -223,7 +223,7 @@ for (const [width, height] of [[840, 1000], [432, 800]]) {
 {
   const { ctx, page } = await open({ state: [] }, { before: (c) => c.route(`${ORIGIN}/ws/page.js`, (r) => r.fulfill({ status: 404, body: '' })) });
   const l = await until(async () => { const s = await loadingNow(page); return s && /did not load/.test(s.status) ? s : null; });
-  ok('ws/page.js did not load: the loading state says so, with Reload, no live line', !!l && l.action === 'Reload' && !l.working && /^The workspace agent’s page did not load: .*Reload to try again\.$/.test(l.status), JSON.stringify(l));
+  ok('ws/page.js did not load: the loading state says so, with Reload, no live line', !!l && l.action === 'Reload' && !l.working && /^The workspace agent’s page did not load: /.test(l.status), JSON.stringify(l));
   await ctx.close();
 }
 

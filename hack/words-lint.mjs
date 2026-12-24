@@ -38,29 +38,16 @@ export const TIP_SENTENCES = 2;
 export const WHY = ['approval', 'error', 'loss', 'state', 'data'];
 
 // the agents' web files: xbin's chrome for the workspace agent and the
-// Agent tab, the settings' agent sections
-const SCOPE = [/^web\/(bx-)?agent[a-z-]*\.js$/, /^web\/harness-[a-z-]+\.js$/, /^web\/(settings-sections|workflow-words|subagent-words|keep-requests)\.js$/];
+// Agent tab, the settings' agent sections, the agent template's pages
+// (its native view, native/, has the app's own habits: a section's footer)
+const SCOPE = [/^web\/(bx-)?agent[a-z-]*\.js$/, /^web\/harness-[a-z-]+\.js$/, /^web\/(settings-sections|workflow-words|subagent-words|keep-requests)\.js$/,
+  /^builtin-templates\/agent\/(?:model\/|ws\/)?(?!(?:web-|native-)?features\.js)[a-z-]+\.js$/]; // (features.js: the lists that hold the two views together)
 
-// What other branches of the declutter change now, read here once they are
-// merged. TODO(D414): empty this list at the merge of ux/wshead, ux/head and
-// ux/settings, and add the agent template to SCOPE and TREES (its pages:
-// builtin-templates/agent/*.js, model/, ws/).
-export const PENDING = [
-  { file: 'web/bx-agent-dock.js' },   // ux/wshead: the head, the tray, the foot
-  { file: 'web/agent-foot-words.js' },
-  { file: 'web/agent-dock-trace.js' },
-  { file: 'web/bx-agent-panels.js', from: 'class BxAgentNeeds', to: 'class BxAgentActivity' }, // …and Approvals
-];
-const TREES = ['web'];
+const TREES = ['web', 'builtin-templates/agent', 'builtin-templates/agent/model', 'builtin-templates/agent/ws'];
 
-export function inScope(file) { return SCOPE.some((re) => re.test(file)) && !PENDING.some((p) => p.file === file && !p.from); }
-// pendingLines(file, src): the lines of it that are pending: [first, last] ([] none)
-function pendingLines(file, src) {
-  const p = PENDING.find((x) => x.file === file && x.from);
-  if (!p) return [];
-  const line = (s) => { const i = src.indexOf(s); return i < 0 ? Infinity : src.slice(0, i).split('\n').length; };
-  return [line(p.from), line(p.to)];
-}
+// TODO(D414): the agent template's pages are swept next (branch ux/sweep): take this out then.
+const PENDING = /^builtin-templates\/agent\//;
+export function inScope(file) { return SCOPE.some((re) => re.test(file)) && !PENDING.test(file); }
 
 // ---- the strings of a file -------------------------------------------------
 
@@ -142,9 +129,10 @@ export function pieces(html) {
     if (!m[1]) continue;
     if (!INLINE.test(m[1])) flush();
     for (const a of (m[2] || '').matchAll(/([\w-]+)\s*=\s*("([^"]*)"|'([^']*)')/g)) {
-      if (SEEN_ATTR.test(a[1])) out.push({ text: a[3] ?? a[4] ?? '', attr: a[1].toLowerCase(), off: m.index + m[0].indexOf(a[0]) });
+      if (SEEN_ATTR.test(a[1]) && m[1] !== 'iframe') out.push({ text: a[3] ?? a[4] ?? '', attr: a[1].toLowerCase(), off: m.index + m[0].indexOf(a[0]) });
     }
-    for (const a of (m[2] || '').matchAll(/\btitle=\u0001/g)) out.push({ text: HOLE, attr: 'title', off: m.index + m[0].indexOf(a[0]) });
+    if (m[1] !== 'iframe') for (const a of (m[2] || '').matchAll(/(?<![\w-])title=\u0001/g)) // (a frame's title is its name)
+      out.push({ text: HOLE, attr: 'title', off: m.index + m[0].indexOf(a[0]) });
   }
   if (!run.trim()) off = i;
   run += html.slice(i);
@@ -228,9 +216,8 @@ export function lint({ root = ROOT, paths = [], allow = [], all = false } = {}) 
   const files = paths.length ? paths.map((p) => relative(root, resolve(p))) : TREES.flatMap((t) => readdirSync(join(root, t)).map((f) => `${t}/${f}`)).filter(inScope);
   const used = new Set(), found = [];
   for (const file of files.sort()) {
-    const src = readFileSync(join(root, file), 'utf8'), [from, to] = pendingLines(file, src);
+    const src = readFileSync(join(root, file), 'utf8');
     for (const f of findings(file, src)) {
-      if (f.line >= from && f.line < to) continue;
       const r = all || f.check !== 'long' ? null : allow.find((x) => holds(x, f));
       if (r) used.add(r); else found.push(f);
     }

@@ -78,7 +78,7 @@ async function ctxReal(browser) {
     const models = await call('GET', '/llm/v1/models');
     say(`the connector's models: ${JSON.stringify(((models.data || {}).data || []).map((m) => ({ id: m.id, contextWindow: m.contextWindow, from: m.contextWindowFrom, described: m.described })))}; not read: ${JSON.stringify((models.data || {}).upstreams_not_read || [])}`);
     const session = async () => (((await agentAPI('/ws/sessions')) || {}).sessions || [])[0] || null;
-    const chip = async () => f.$eval('.wsp-chip [data-context]', (e) => ({ text: e.textContent.trim(), title: e.title })).catch(() => null);
+    const chip = async () => f.$eval('[data-use="context"]', (e) => ({ text: e.dataset.tip, title: e.getAttribute('aria-label') })).catch(() => null);
 
     // an approval the agent asked for docks where the input is (D302): the person sets it aside — nothing is decided
     const aside = async () => {
@@ -122,18 +122,15 @@ async function ctxReal(browser) {
     const failed = out.turns.filter((t) => t.status === 'error').map((t) => t.n);
     check(!failed.length, `every turn ended without an error (${failed.length ? `turns ${failed.join(', ')} did not — a quota? out/ctx-real.json says why` : 'all twelve'})`);
 
-    // the scope panel: the context and the window, each a row, and the budget's sentence
-    await f.click('.wsp-chip');
-    await f.waitForSelector('.wsp-scope [data-budget]', { timeout: 15000 });
+    // the context's pop-over: its gauge and its values (D414)
+    await f.click('[data-use="context"]');
+    await f.waitForSelector('.wsp-context dl', { timeout: 15000 });
     const txt = (sel) => f.$eval(sel, (e) => e.textContent.replace(/\s+/g, ' ').trim()).catch(() => '');
-    out.panel = { ctx: await txt('.wsp-scope [data-ctx]'), window: await txt('.wsp-scope [data-window]'), budget: await txt('.wsp-scope [data-budget]') };
-    say(`the scope panel: ${JSON.stringify(out.panel)}`);
-    check(/as its provider lists it/.test(out.panel.window), `the window is the provider's (${out.panel.window})`);
+    out.panel = { ctx: await txt('.wsp-context .bxc-gfig'), window: await txt('.wsp-context [data-row="window"] + dd'), from: await f.getAttribute('.wsp-context [data-row="window"] + dd', 'data-tip') };
+    say(`the context's pop-over: ${JSON.stringify(out.panel)}`);
+    check(/As its provider lists it/.test(out.panel.from), `the window is the provider's (${out.panel.window})`);
     await shot(page, 'ctx-real-scope', { fullPage: false });
-    await f.press('.wsp-scope', 'Escape').catch(() => {});
-    await f.click('.wsp-chip').catch(() => {}); // (closed, whichever way it was)
-    await sleep(500);
-    if (await f.$('.wsp-scope')) await f.click('.wsp-chip');
+    await f.click('.wsp-context .wsp-pop-h button');
 
     // the person's /compact: the line says why
     await aside();

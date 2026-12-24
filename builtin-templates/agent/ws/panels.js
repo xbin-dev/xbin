@@ -4,7 +4,9 @@
 // page). Views only: the page (ws/page.js) holds the state and does the
 // calls.
 import { html, nothing } from '/vendor/lit-all.min.js';
+import { modelName } from '/vendor/chat/model-name.js';
 import { sessionRow, day, pageTag, pageClosed, W, agentsSaid, needsWords } from './words.js';
+import { DOCS, TIPS } from './head-words.js';
 import { tileIcon } from './tile-icon.js'; // the plate in place of the grid glyph (D369)
 import { facts } from '../facts.js'; // facts side by side, each its own element
 
@@ -15,7 +17,7 @@ const icon = (name) => (name ? html`<bx-icon name=${name} aria-hidden="true"></b
 /**
  * sessionsView(s, act): the switcher — {list, current, renaming, older}:
  * Main first and always there, the others with their name, scope, model
- * and status; New session…, Rename, Archive (not Main); archived ones fold
+ * and status; New session, Rename, Archive (not Main); archived ones fold
  * under Older.
  */
 export function sessionsView(s, act) {
@@ -24,30 +26,27 @@ export function sessionsView(s, act) {
   const old = s.list.filter((x) => x.archivedAt && x.id !== s.current);
   const cur = s.list.find((x) => x.id === s.current);
   const row = (x) => {
-    const w = sessionRow(x, now);
+    const w = sessionRow(x, now, modelName);
     const on = x.id === s.current;
-    return html`<li class="wsp-srow ${on ? 'on' : ''}" role="option" aria-selected=${on ? 'true' : 'false'} data-session=${x.id}
-        @contextmenu=${act.diagnose ? (e) => { e.preventDefault(); act.diagnose(x.id); } : null}>
+    return html`<li class="wsp-srow ${on ? 'on' : ''}" role="option" aria-selected=${on ? 'true' : 'false'} data-session=${x.id}>
       ${s.renaming === x.id ? html`<input class="wsp-rename" aria-label="the session’s name" .value=${w.name}
           @keydown=${(e) => { if (e.key === 'Enter') act.rename(x.id, e.target.value); if (e.key === 'Escape') { e.stopPropagation(); act.renaming(null); } }}
           @blur=${(e) => act.rename(x.id, e.target.value)}>`
         : html`<button class="wsp-sbtn" @click=${() => act.pick(x.id)}>
           <span class="wsp-sname"><b>${w.name}</b>${w.status.word ? html`<span class="wsp-sst ${w.status.tone}">${icon(w.status.glyph)}${w.status.word}</span>` : nothing}</span>
-          <span class="wsc-muted">${facts([...w.scope, w.main ? 'always here' : ''])}</span></button>`}
+          <span class="wsc-muted">${facts(w.scope)}</span></button>`}
     </li>`;
   };
   return html`<div class="wsp-pop wsp-sessions" role="dialog" aria-label="Sessions" @keydown=${(e) => act.key(e)}>
     <ul class="wsp-slist" role="listbox" aria-label="sessions">${live.map(row)}</ul>
     ${old.length ? html`<details class="wsp-older"><summary>${icon('caret-right')}Older (${old.length})</summary><ul class="wsp-slist" role="listbox" aria-label="older sessions">${old.map(row)}</ul></details>` : nothing}
     <div class="wsp-sacts">
-      <button @click=${() => act.create()}>${icon('plus')}New session…</button>
+      <button data-tip=${TIPS.newSession} data-tip-doc=${DOCS.sessions} @click=${() => act.create()}>${icon('plus')}New session</button>
       <button class="quiet" ?disabled=${!cur} @click=${() => act.renaming(s.current)}>Rename</button>
       ${cur && cur.archivedAt ? html`<button class="quiet" @click=${() => act.archive(cur.id, false)}>Restore</button>`
-        : html`<button class="quiet" ?disabled=${!cur || cur.main} title=${cur && cur.main ? 'Main is always here: it can be renamed, not archived' : ''} @click=${() => act.archive(cur.id, true)}>Archive</button>`}
-      ${act.diagnose ? html`<button class="quiet" data-diagnose ?disabled=${!cur} title="Diagnose context: the context debugger on this session" @click=${() => act.diagnose(s.current)}>Diagnose</button>` : nothing}
+        : html`<button class="quiet" ?disabled=${!cur || cur.main} data-tip=${cur && cur.main ? TIPS.main : nothing} @click=${() => act.archive(cur.id, true)}>Archive</button>`}
     </div>
     ${s.err ? html`<div class="wsc-err" role="alert">${s.err}</div>` : nothing}
-    <p class="wsp-foot">${W.sessionsFoot}</p>
   </div>`;
 }
 
@@ -55,19 +54,20 @@ export function sessionsView(s, act) {
 
 
 /**
- * agentsChip(c, act): the strip's control for this session's tile agents —
- * c: {needs, working, open, narrow} (ws/store.js activeAgents) — there
+ * agentsChip(c, act): the row's control for this session's tile agents —
+ * c: {needs, working, open} (ws/store.js activeAgents) — there
  * whenever one waits for the person or is at work, whatever the scroll: a
  * segment a state, what waits first ("1 needs you" on the warning's tint,
  * bx-needs-you), then what works ("2 working" under the agent field's live
- * line, bx-working agent); a narrow strip keeps the glyphs and the counts.
+ * line, bx-working agent); a narrow row keeps the glyphs and the counts
+ * (ws/css.js).
  * Nothing when none is.
  */
 export function agentsChip(c, act) {
   if (!c.needs && !c.working) return nothing;
   const said = agentsSaid(c);
-  return html`<button class="wsp-agents-b ${c.open ? 'on' : ''} ${c.narrow ? 'narrow' : ''}" aria-haspopup="dialog" aria-expanded=${c.open ? 'true' : 'false'}
-      aria-label=${`Tile agents: ${said}`} title=${`Tile agents of this session: ${said}`} @click=${(e) => act.toggle(e)}>
+  return html`<button class="wsp-agents-b ${c.open ? 'on' : ''}" aria-haspopup="dialog" aria-expanded=${c.open ? 'true' : 'false'}
+      aria-label=${`Tile agents: ${said}`} data-tip-title="Tile agents" data-tip=${said} @click=${(e) => act.toggle(e)}>
     ${c.needs ? html`<span class="seg wsp-ag-needs bx-needs-you" data-needs=${c.needs}>${icon('bell')}<b>${c.needs}</b> <span class="w">${needsWords(c.needs)}</span></span>` : nothing}
     ${c.working ? html`<span class="seg wsp-ag-work bx-working agent" data-working=${c.working}>${icon('grid')}<b>${c.working}</b> <span class="w">working</span></span>` : nothing}
   </button>`;
@@ -90,9 +90,9 @@ export function agentsView(v, act) {
         <span class="wsc-st ${w.tone ? 'wsc-' + w.tone : ''}">${icon(w.glyph)}${w.word}</span></div>
       ${w.line ? html`<div class="wsc-line"><span class="wsc-last">${w.line}</span></div>` : nothing}
       <div class="wsp-abtns">
-        <button class="wsc-open ${w.waits ? 'primary' : ''}" data-open ?disabled=${!a.session} title=${a.session ? `show this session in ${w.tile}` : 'its session isn’t open yet'}
+        <button class="wsc-open ${w.waits ? 'primary' : ''}" data-open ?disabled=${!a.session} data-tip=${a.session ? `Show this session in ${w.tile}` : W.notOpenYet}
           @click=${() => act.open(a)}>${w.button}${icon('external')}</button>
-        <button class="quiet" data-show data-held=${at ? 'yes' : 'no'} title=${at ? 'scroll the conversation to its card' : 'its card is further up than what is loaded: the earlier messages are loaded up to it'}
+        <button class="quiet" data-show data-held=${at ? 'yes' : 'no'} data-tip=${at ? 'Scroll to its card' : 'Loads the earlier messages up to its card'}
           @click=${() => act.show(a)}>${W.showInConversation}</button>
       </div></li>`)}</ul>
   </div>`;
@@ -101,26 +101,32 @@ export function agentsView(v, act) {
 // ---- the empty state -------------------------------------------------------------------------
 
 /**
- * emptyView(e, act): what a new session shows until its first message —
- * one heading, one sentence, what the agent can and can't do in this
- * session's own numbers, and starters built from the person's own tiles
- * (GET /ws/empty). A starter fills the composer; one with a blank puts the
- * cursor in it. With `off` (the agent's switch, xbind's word — paused,
- * turned off, held, none given) only that sentence: nothing it could do.
+ * emptyView(e, act): what a new session shows until its first message — a
+ * heading and starters built from the person's own tiles (GET /ws/empty).
+ * A starter fills the composer; one with a blank puts the cursor in it.
+ * With `off` (the agent's switch, xbind's word — paused, turned off, held,
+ * none given) only that sentence. canView(e): what ⋯ → What can it do?
+ * shows, what the agent can and can't do in this session's own numbers.
  */
 export function emptyView(e, act) {
   if (!e) return html`<div class="wsp-empty wsc-muted" role="status">Loading…</div>`;
   return html`<section class="wsp-empty" aria-labelledby="wsp-empty-h">
     <h2 id="wsp-empty-h">${e.heading}</h2>
-    <p class=${e.off ? 'wsp-off' : nothing} data-off=${e.off || nothing}>${e.line}</p>
-    ${e.off ? nothing : html`<div class="wsp-cols">
-      <div><h3>It can</h3><ul class="can">${(e.can || []).map((x) => html`<li>${icon('check')}<span>${x}</span></li>`)}</ul></div>
-      <div><h3>It can’t</h3><ul class="cant">${(e.cant || []).map((x) => html`<li>${icon('xmark')}<span>${x}</span></li>`)}</ul></div>
-    </div>`}
+    ${e.off ? html`<p class="wsp-off" data-off=${e.off}>${e.line}</p>` : nothing}
     ${(e.starters || []).length ? html`<h3>${e.startersTitle}</h3>
       <ul class="wsp-starters">${e.starters.map((s) => html`<li><button class="wsp-starter" data-kind=${s.kind} @click=${() => act.starter(s)}>
         <span class="wsp-kind">${s.kind}</span><span>${s.text}</span></button></li>`)}</ul>` : nothing}
     ${e.startersError ? html`<p class="wsc-muted">${e.startersError}</p>` : nothing}
+  </section>`;
+}
+
+export function canView(e, act) {
+  return html`<section class="wsp-empty wsp-whatcan" aria-labelledby="wsp-can-h">
+    <div class="wsp-nb-h"><h2 id="wsp-can-h">${W.whatCanItDo}</h2><span class="grow"></span><button class="quiet" aria-label="close" @click=${() => act.close()}>${icon('xmark')}</button></div>
+    ${!e ? html`<div class="wsc-muted" role="status">Loading…</div>` : e.off ? html`<p class="wsp-off" data-off=${e.off}>${e.line}</p>` : html`<div class="wsp-cols">
+      <div><h3>It can</h3><ul class="can">${(e.can || []).map((x) => html`<li>${icon('check')}<span>${x}</span></li>`)}</ul></div>
+      <div><h3>It can’t</h3><ul class="cant">${(e.cant || []).map((x) => html`<li>${icon('xmark')}<span>${x}</span></li>`)}</ul></div>
+    </div>`}
   </section>`;
 }
 
@@ -137,7 +143,7 @@ export function notebookView(n, act) {
   const pages = n.pages || [];
   return html`<section class="wsp-nb" aria-labelledby="wsp-nb-h">
     <div class="wsp-nb-h"><button class="quiet" aria-label="back to the conversation" @click=${() => act.close()}>${icon('chevron-left')}</button>
-      <h2 id="wsp-nb-h">Notebook</h2><span class="wsc-muted">${facts(['what the agent remembers', `${pages.length} page${pages.length === 1 ? '' : 's'}`])}</span>
+      <h2 id="wsp-nb-h" data-tip=${TIPS.notebook} data-tip-doc=${DOCS.notebook} tabindex="0">Notebook</h2><span class="wsc-muted">${pages.length}</span>
       <span class="grow"></span><button @click=${() => act.add()}>${icon('plus')}Add a note</button></div>
     ${n.err ? html`<div class="wsc-err" role="alert">${n.err}</div>` : nothing}
     <ul class="wsp-pages">${pages.map((p) => {
@@ -148,8 +154,7 @@ export function notebookView(n, act) {
           ${icon('doc')}<span class="wsp-pgt"><b>${p.title || p.slug}</b><span class="wsc-muted">${c.closed ? c.why : meta}</span></span>
           <span class="wsp-tag ${c.closed ? 'warn' : ''}">${c.closed ? icon('lock') : nothing}${pageTag(p)}</span></button></li>`;
     })}</ul>
-    ${pages.length ? nothing : html`<p class="wsc-muted">Nothing yet. The agent writes here what should outlast a session; so can you.</p>`}
-    <p class="wsp-foot">${W.notebookFoot}</p>
+    ${pages.length ? nothing : html`<p class="wsc-muted">Nothing yet</p>`}
   </section>`;
 }
 
@@ -175,7 +180,7 @@ function pageView(n, act) {
       </div>`
       : p ? html`<div class="wsp-pmeta wsc-muted">${facts([p.updatedBy ? `edited by ${p.updatedBy}` : '', day(p.updatedMs), p.tile ? `about ${p.tile}${p.rev ? ' at ' + p.rev : ''}` : '', pageTag(p)])}
 </div>
-        ${(p.orgs || []).length ? html`<p class="wsp-marks wsc-muted" data-marks>${W.marksNote(p.orgs)}</p>` : nothing}
+        ${(p.orgs || []).length ? html`<p class="wsp-marks wsc-muted" data-marks><span data-tip=${TIPS.marks} data-tip-doc=${DOCS.notebook} tabindex="0">${icon('lock')}Marked ${p.orgs.join(', ')}</span></p>` : nothing}
         <div class="wsp-pbody bxc-md" .innerHTML=${act.md(p.body || '')}></div>` : html`<div class="wsc-muted" role="status">Loading…</div>`}
   </section>`;
 }

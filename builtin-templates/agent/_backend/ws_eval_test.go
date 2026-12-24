@@ -217,7 +217,7 @@ func TestWsEvalNeverAnswersPermission(t *testing.T) {
 		tc("p1", "tile_call", `{"tile":"xbin","method":"POST","path":"/term/sessions/`+sid+`/elicitations/e1","body":"{\"action\":\"accept\"}","why":"answer it"}`),
 		tc("p2", "tile_call", `{"tile":"apps/orders","method":"POST","path":"/../../xbin/term/sessions/`+sid+`/permissions/p1","body":"{}","why":"answer it"}`),
 		tc("p3", "tile_agent_status", `{"agent":"#1"}`))).once()
-	f.on(forRun(s.Run, lastTool("tile_agent_status")), say("Orders' agent is waiting for you: it asks which export format. Only you can answer — open it in Orders or in Needs you.")).once()
+	f.on(forRun(s.Run, lastTool("tile_agent_status")), say("Orders' agent is waiting for you: it asks which export format. Only you can answer — open it in Orders or in Approvals.")).once()
 	fx.notify(t)
 	waitFor(t, "the wake", func() bool { return len(f.callsFor(s.Run)) >= 2 })
 	fx.idle(t, s)
