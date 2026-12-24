@@ -132,6 +132,10 @@ public final class PictureLoader {
         guard let i = widest ? all.max(by: { size(have[$0].key.width) < size(have[$1].key.width) })
             : all.min(by: { size(have[$0].key.width) < size(have[$1].key.width) }) else { return nil }
         let e = have.remove(at: i)
+        if let f = e.bytes.file, !FileManager.default.fileExists(atPath: f.path) { // (the store passed its limit: xbind has it still)
+            held -= e.bytes.count
+            return use(r, widest: widest, fits)
+        }
         have.append(e)
         return e.bytes
     }

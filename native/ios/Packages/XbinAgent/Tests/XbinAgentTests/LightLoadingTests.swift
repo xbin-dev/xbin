@@ -335,6 +335,16 @@ import Testing
         #expect(store.held == (0, 0))
     }
 
+    /// One whose file went because the store was full is asked for again: xbind has it still.
+    @Test func whatTheStoreLetGoIsAskedForAgain() async throws {
+        let x = xbind(2), store = PictureStore(limit: 300_000), l = PictureLoader(client: AgentClient(transport: x), store: store), all = images(x)
+        _ = try await l.whole(all[0])
+        _ = try await l.whole(all[1]) // (past the limit: the first's file goes)
+        #expect(l.best(all[0]) == nil && l.best(all[1]) != nil)
+        #expect(try await l.whole(all[0]).data()?.count == 200_000)
+        #expect(x.sent.count == 3)
+    }
+
     /// An older xbind's picture is here: nothing is asked for.
     @Test func whatIsHereIsNotAskedFor() async throws {
         let x = xbind(1), l = PictureLoader(client: AgentClient(transport: x))
