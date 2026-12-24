@@ -634,7 +634,7 @@ func (s *Server) mcpRequestPreview(ctx context.Context, p auth.Principal, body [
 	return map[string]any{"class": "mcp", "tile": c.Server, "server": c.Server, "serverName": name, "tool": tool.Name,
 		"title": orStr(tool.Title, tool.Annotations.Title), "description": clipText(tool.Description, 1000), "readOnly": tool.Annotations.ReadOnlyHint,
 		"arguments": string(argsText), "reversible": false, "pin": tool.pin(), "changed": orNone(tool.changed),
-		"standing": map[string]string{delegation.ScopeTool: tool.Name + " on " + name + " — this tool again, as it is described now, with any arguments, without asking"}}, c.Server, 0, ""
+		"standing": map[string]string{delegation.ScopeTool: tool.Name + " on " + name + ", as it is described now, with any arguments"}}, c.Server, 0, ""
 }
 
 func orArgs(a map[string]any) map[string]any {
