@@ -360,7 +360,8 @@ export class XbView extends LitElement {
     return '';
   }
 
-  showImage(url, alt) { this._overlay = { kind: 'image', url, alt }; this.requestUpdate(); }
+  // the image full screen; `low`, a small copy, stands there until it is
+  showImage(src, alt, low = '') { this._overlay = { kind: 'image', src, alt, low }; this.requestUpdate(); }
 
   // screens report `appear` once each time they come on screen
   shown(n, cx) { if (cx.on(n, 'appear')) this._shownNow.add(n); }

@@ -185,7 +185,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `buttons` | `button` in every role, with icons, disabled, busy (a request in flight), `confirm`, `copy`; a `toolbar` holding a picker, a badge, a menu and a button; row actions |
 | `text` | `text` in all twelve type roles and five tones, `mono`, `selectable`, `lines`; `Intl` times in a pinned zone and locale |
 | `markdown` | a runbook through `markdown`: headings 1–6, emphasis, strikethrough, code spans, links, breaks, bullet/ordered (from 3)/loose/task lists, code with and without a language, a quote, an aligned table, a rule |
-| `media` | `image` (tile-relative and `data:`, fill and fit, every height, preview, tap to switch) and `icon` in every tone |
+| `media` | `image` (tile-relative and `data:`, fill and fit, heights, a box of its own shape from `w` and `h`, a small copy standing in (`low`), preview, tap to switch) and `icon` in every tone |
 | `icons` | every icon name of the vocabulary, grouped and captioned |
 | `charts` | `chart`: line over time (percent) and numbers, area (bytes), bar (categories), sparklines in rows; every height; the source from `xbin.iface` |
 | `notices-empty-progress` | `notice` in every tone, `progress` with a value and indeterminate, `badge` in every tone (one pulsing), a `list` mixing progress, notice, rows and a section with load-more, `empty` states |
@@ -196,7 +196,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `sheet-open` | a `fragment` root: a `nav` plus two `sheet`s and a drawer — one open (`edge` bottom, medium and large detents, its own toolbar, a validating field), one closed, and a closed `edge="leading"` drawer |
 | `drawer` | a `sheet edge="leading"` drawer open over a chat (a `fragment` of the chat screen and the drawer): a searchable conversation list by day, badges, the selected row, row `actions` folded behind ⋯ |
 | `folded-actions` | a review's threads beside the open thread (`split`): every row and message carries several actions (a confirmed delete, a native copy), folded behind a ⋯ instead of a line of buttons |
-| `message-files` | `message` `files`: image thumbnails from tile-relative sources and a `data:` image (tap for Quick Look), documents and a source-less image as chips |
+| `message-files` | `message` `files`: image thumbnails from tile-relative sources (one with its size, `w` and `h`) and a `data:` image (tap for Quick Look), documents and a source-less image as chips |
 | `ime-field` | a Japanese address form typed with an input method: committed text only, a full-width postal code normalized by the tile (a set back), an address filled from a lookup |
 | `tabs` | segmented `tabs` with icons and badges; only the selected tab is materialized |
 | `tabs-bar` | a tab bar (`tabs style="bar"`) at the root, a `nav` per tab, the last tab restored from `xbin.native.state` |

@@ -69,11 +69,17 @@
  * one line), `row` rev 4 `level` and `open` (a tree: an agent's files),
  * `meter` rev 2 `marks` (a tick on the bar). And
  * `screen` rev 3's event `title`: the title is the switcher of what is shown.
+ * D416 (pictures on a slow link), all soft: `image` rev 2 — `w`, `h`, the
+ * picture's own size, from which its box is made before it loads, and `low`,
+ * a small copy that stands in it meanwhile — and `message` rev 3, `w` and `h`
+ * on an entry of `files`, which is a soft FIELD: `since` and `soft` on a
+ * field of a shape mean there what they mean on a prop.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
  *              enum?: [...], token?: <tokens key>, of?: <prop>, shape?: {field: <prop>},
- *              since?: <rev>, enumSince?: {<enum value>: <rev>},
+ *              since?: <rev>, soft?: true (a prop, or a field of a prop's shape:
+ *              an app below `since` does without it), enumSince?: {<enum value>: <rev>},
  *              features?: {<enum value>: <feature flag>},
  *              runtime?: true (set by the runtime, never by a tile), doc?}
  *   event:    {payload?: {field: type}, reports?: {prop, from?, value?}, since?: <rev>}
@@ -281,8 +287,11 @@ const P = {
     props: { source: { ...S, doc: 'lexed by the runtime; the wire carries tokens instead' },
       streaming: B, tokens: { type: 'array', runtime: true, doc: 'native/spec/tree.md "Markdown tokens"' } },
     events: { link: { payload: { href: 'string' } } }, children: NONE },
-  image: { rev: 1, group: 'content', doc: 'a tile-relative or data: (≤ 256 KiB) image, loaded by the app',
-    props: { src: S, alt: S, aspect: en('fit', 'fill'), height: tok('height'), preview: B },
+  image: { rev: 2, group: 'content', doc: 'a tile-relative or data: (≤ 256 KiB) image, loaded by the app',
+    props: { src: S, alt: S, aspect: en('fit', 'fill'), height: tok('height'), preview: B,
+      w: soft(2, { ...N, doc: 'the picture\'s own width in pixels, with `h`: without a `height` its box is of that shape before it loads, as wide as there is room and never wider than `w` points' }),
+      h: soft(2, { ...N, doc: 'the picture\'s own height in pixels' }),
+      low: soft(2, { ...S, doc: 'a small copy, by `src`\'s rules: drawn in the box, enlarged, until `src` is there and takes its place; it stays when `src` can\'t be loaded' }) },
     events: { tap: {} }, children: NONE },
   icon: { rev: 1, group: 'content', props: { name: tok('icon'), tone: tok('tone') }, events: {}, children: NONE },
   badge: { rev: 1, group: 'content', text: 'text',
@@ -351,9 +360,11 @@ const P = {
     children: { only: ['message', 'thinking', 'toolcard', 'approval', 'question', 'plan', 'diff',
       'activity', 'step', 'notice', 'text', 'markdown', 'image', 'progress', 'card', 'request', 'session'],
     since: { card: 3, request: 3, session: 3 } } },
-  message: { rev: 2, group: 'chat',
+  message: { rev: 3, group: 'chat',
     props: { role: en('user', 'assistant', 'system'), sender: S, text: S, markdown: B, streaming: B,
-      time: { type: ['string', 'number'] }, files: arr(obj({ name: S, mime: S, src: S })), queued: B,
+      time: { type: ['string', 'number'] }, queued: B,
+      files: arr(obj({ name: S, mime: S, src: S, w: soft(3, { ...N, doc: 'an image\'s own width in pixels, with `h`: its thumbnail\'s box is made from them before it loads' }),
+        h: soft(3, { ...N, doc: 'an image\'s own height in pixels' }) })),
       tokens: { type: 'array', runtime: true, doc: 'added by the runtime when markdown is set' }, muted: MUTED },
     events: { tap: {}, link: { payload: { href: 'string' } } }, children: only('actions') },
   thinking: { rev: 2, group: 'chat', props: { text: S, live: B, seconds: N, open: B, muted: MUTED },

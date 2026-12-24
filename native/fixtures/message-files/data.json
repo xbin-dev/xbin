@@ -9,7 +9,7 @@
       "messages": [
         {"id": "m1", "from": "Ana", "at": "2026-09-21T09:12:00Z", "text": "The parcel arrived crushed and the mug inside is broken. Photos attached.",
          "files": [
-           {"name": "box-front.jpg", "mime": "image/jpeg", "src": "api/apps/support/files/f-81/thumb"},
+           {"name": "box-front.jpg", "mime": "image/jpeg", "src": "api/apps/support/files/f-81/thumb", "w": 4032, "h": 3024},
            {"name": "mug.jpg", "mime": "image/jpeg", "src": "api/apps/support/files/f-82/thumb"}
          ]},
         {"id": "m2", "from": "Chloé", "at": "2026-09-21T09:20:00Z", "text": "I'm sorry about that! Could you also send a photo of the shipping label?"},

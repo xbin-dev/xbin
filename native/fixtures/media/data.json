@@ -1,5 +1,5 @@
 {
-  "about": "image (tile-relative and data:, fill/fit, every height, preview, tap) and icon in every tone; tapping a thumbnail switches the hero",
+  "about": "image (tile-relative and data:, fill/fit, every height, its box from its own size, a small copy meanwhile, preview, tap) and icon in every tone; tapping a thumbnail switches the hero",
   "self": "apps/inspections",
   "routes": {
     "GET /api/apps/inspections/inspections/218": {
@@ -32,7 +32,7 @@
           {"id": "f4", "level": "blocker", "text": "No carbon-monoxide detector near the boiler"},
           {"id": "f5", "level": "na", "text": "Pool: not present"}
         ],
-        "plan": "plans/218/ground-floor.png",
+        "plan": {"src": "plans/218/ground-floor.png", "w": 1600, "h": 1100},
         "signature": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABgAAAAICAYAAADjoT9jAAAAJElEQVR42mNgoBeQk9P4j0xTKk4Xy4iyhFJxFAXUxCMgDqgFAPEvQ/SGaFkBAAAAAElFTkSuQmCC"
       }
     }

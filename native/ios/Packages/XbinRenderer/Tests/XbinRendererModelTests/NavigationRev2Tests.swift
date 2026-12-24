@@ -154,6 +154,10 @@ import XbinCore
             for (_, s) in p["events"]?.objectValue ?? [:] where s["since"]?.intValue == 2 { rev2.insert(name) }
             if p["children"]?["since"] != nil { rev2.insert(name) }
             for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == 3 { rev3.insert(name) }
+            // (a field of a prop's shape: a message's files)
+            for (_, s) in p["props"]?.objectValue ?? [:] {
+                for (_, f) in s["of"]?["shape"]?.objectValue ?? [:] where f["since"]?.intValue == 3 { rev3.insert(name) }
+            }
             for (_, s) in p["events"]?.objectValue ?? [:] where s["since"]?.intValue == 3 { rev3.insert(name) }
             for (_, s) in p["children"]?["since"]?.objectValue ?? [:] where s.intValue == 3 { rev3.insert(name) }
         }
@@ -164,14 +168,14 @@ import XbinCore
         // plan and composer (D233), the docked request (D302), a summarised
         // turn's muted rows and the live marks (D324), the app's own tile agent card muted there too, the
         // actions of a row, a toggle and a picker (D350), and a stat's valueTone and a time's hour12 (its second round),
-        // a section's and a field's tip, a meter's ticks (D414)
+        // a section's and a field's tip, a meter's ticks (D414), an image's size and small copy (D416)
         #expect(rev2 == ["screen", "toolbar", "list", "actions", "sheet", "split", "menu", "transcript", "button", "canvas",
                          "question", "plan", "composer", "request", "message", "thinking", "toolcard", "card", "session",
-                         "row", "toggle", "picker", "stat", "time", "section", "field", "meter"])
+                         "row", "toggle", "picker", "stat", "time", "section", "field", "meter", "image"])
         // split's halves (D208), the transcript's empty slot (D233), a decided request muted in a summarised turn (D324),
         // a button's style, size and action (D350), a row's line limits and moments (its second round), a composer's own
-        // controls, a toggle's and a picker's tip, a screen's title that switches it (D412-D414)
-        #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker", "screen"])
+        // controls, a toggle's and a picker's tip, a screen's title that switches it (D412-D414), a message's image's size (D416)
+        #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker", "screen", "message"])
         // a button's time in its label (D350's second round), its gauge (D414); a row of a tree (D414)
         for (rev, names) in [(4, ["button", "row"]), (5, ["button"])] as [(Int, Set<String>)] {
             var at: Set<String> = []

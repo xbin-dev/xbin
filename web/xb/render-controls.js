@@ -220,7 +220,9 @@ export function overlays(view) {
         ${doc ? html`<a href=${doc} target="_blank" rel="noopener noreferrer">Learn more</a>` : nothing}</div></div>`;
   }
   if (o.kind === 'image') {
-    return html`<div class="ov ov-img" @click=${() => view.closeOverlay()}><img src=${o.url} alt=${o.alt || ''}></div>`;
+    const url = view.image(o.src), low = o.low ? view.image(o.low) : '';
+    return html`<div class="ov ov-img" @click=${() => view.closeOverlay()}>${low && !o.there ? html`<img class="low" src=${low} alt="">` : nothing}${url
+      ? html`<img class="full" src=${url} alt=${o.alt || ''} style=${low && !o.there ? 'visibility:hidden' : nothing} @load=${() => { o.there = true; view.requestUpdate(); }}>` : nothing}</div>`;
   }
   return nothing;
 }
@@ -377,4 +379,5 @@ export const OVERLAY_CSS = css`
   .pop-sep { height: 8px; background: var(--xb-fill); }
   .ov-img { background: var(--xb-lightbox); display: flex; align-items: center; justify-content: center; cursor: zoom-out; }
   .ov-img img { max-width: 100%; max-height: 100%; object-fit: contain; }
+  .ov-img .low { position: absolute; inset: 0; width: 100%; height: 100%; }
 `;

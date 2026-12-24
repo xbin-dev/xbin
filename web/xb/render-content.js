@@ -8,7 +8,7 @@
  * tile-relative sources with the tile's own credentials); `data:` rasters
  * draw directly. A terminal is a placeholder here — previews never connect.
  */
-import { css } from '/vendor/lit-all.min.js';
+import { css, keyed } from '/vendor/lit-all.min.js';
 import { html, nothing, P, cls, tone, icon, spinner, str } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 
@@ -34,22 +34,30 @@ function markdown(n, cx) {
 
 // An image that fails to load shows the placeholder (as the native renderer
 // does), not the browser's broken-image glyph with its alt text spilling out.
-const failed = (e) => e.currentTarget.setAttribute('data-failed', '');
-const loaded = (e) => e.currentTarget.removeAttribute('data-failed');
+// `data-is` on what the box holds says which it is: there, failed or (none) on its way.
+const state = (is) => (e) => { e.currentTarget.parentElement.dataset.is = is; };
 
+// The box is the image's before it loads and after (D416): its height token,
+// else its own shape from `w` and `h`, else the plate it has while it loads.
+// `low`, a small copy, stands in it until `src` is there.
 function image(n, cx) {
   const p = P(n);
-  const url = cx.v.image(p.src);
-  const tappable = (p.preview && url) || cx.on(n, 'tap');
+  const url = cx.v.image(p.src), low = p.low ? cx.v.image(p.low) : '';
+  const shown = url || low;
+  const tappable = (p.preview && shown) || cx.on(n, 'tap');
   const tap = () => {
-    if (p.preview && url) cx.v.showImage(url, str(p.alt));
+    if (p.preview && shown) cx.v.showImage(p.src, str(p.alt), p.low);
     if (cx.on(n, 'tap')) cx.emit(n, 'tap', {});
   };
-  const h = HEIGHTS.has(p.height) ? `height:var(--xb-h-${p.height})` : '';
-  return html`<xb-image data-k=${n.k} class=${cls('image', p.height && 'fixed', tappable && 'tap', cell(cx))} style=${h}>
-    ${url ? html`<img src=${url} alt=${str(p.alt)} style=${`object-fit:${p.aspect === 'fill' ? 'cover' : 'contain'}`} @click=${tap}
-        @error=${failed} @load=${loaded}><div class="img-ph" aria-hidden="true">${icon('photo')}</div>`
-      : html`<div class="img-ph" role="img" aria-label=${str(p.alt) || 'image'}>${icon('photo')}</div>`}
+  const own = p.w > 0 && p.h > 0;
+  const box = HEIGHTS.has(p.height) ? `height:var(--xb-h-${p.height})` : own ? `aspect-ratio:${p.w}/${p.h};max-width:${p.w}px` : '';
+  const fit = `object-fit:${p.aspect === 'fill' ? 'cover' : 'contain'}`;
+  return html`<xb-image data-k=${n.k} class=${cls('image', !HEIGHTS.has(p.height) && !own && 'plain', tappable && 'tap', cell(cx))} style=${box}>
+    ${keyed(str(p.src), html`<div class="img-in">${low ? html`<img class="low" src=${low} alt="" aria-hidden="true" style=${fit}>` : nothing}
+    ${url ? html`<img class="full" src=${url} alt=${str(p.alt)} style=${fit} @click=${tap}
+        @error=${state('failed')} @load=${state('there')}>` : nothing}
+    <div class="img-ph" role=${url ? nothing : 'img'} aria-hidden=${url ? 'true' : nothing} aria-label=${url ? nothing : str(p.alt) || 'image'}>${icon('photo')}</div>
+    ${low ? html`<span class="img-way" aria-hidden="true">Loading…</span><span class="img-not">The picture did not load</span>` : nothing}</div>`)}
   </xb-image>`;
 }
 
@@ -221,17 +229,21 @@ export const CONTENT_CSS = css`
   .md.streaming > :last-child::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--xb-accent); animation: xb-blink 1s steps(2) infinite; }
   @keyframes xb-blink { 50% { opacity: 0; } }
 
-  xb-image { display: block; overflow: hidden; border-radius: var(--xb-radius); background: var(--xb-fill); }
+  xb-image { display: block; position: relative; width: 100%; overflow: hidden; border-radius: var(--xb-radius); background: var(--xb-fill); }
+  xb-image.plain { height: var(--xb-h-m); }
   xb-image.cell { border-radius: 0; background: none; padding: 0; }
-  xb-image img { display: block; width: 100%; height: auto; max-height: var(--xb-h-xl); }
-  xb-image.fixed img { height: 100%; max-height: none; }
+  xb-image img { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
   xb-image.tap img { cursor: zoom-in; }
-  .img-ph { display: flex; align-items: center; justify-content: center; min-height: var(--xb-h-s); height: 100%; color: var(--xb-muted); }
+  .img-in { position: absolute; inset: 0; }
+  .img-ph { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--xb-muted); }
   /* images side by side share the row (thumbnails), as the native renderer's do */
   xb-stack.h > xb-image { flex: 1 1 0; min-width: 0; }
-  xb-image img + .img-ph, xb-image img[data-failed] { display: none; }
-  xb-image img[data-failed] + .img-ph { display: flex; }
-  xb-image.fixed .img-ph { min-height: 0; }
+  /* the plate until it is there, or a small copy in its place; one that failed keeps what stood there */
+  .img-in[data-is='there'] .img-ph, .img-in .low ~ .img-ph, .img-in[data-is='failed'] .full { display: none; }
+  .img-in:not([data-is='there']) .full { opacity: 0; }
+  .img-way, .img-not { position: absolute; right: 8px; bottom: 8px; padding: 3px 8px; border: 1px solid var(--xb-separator); border-radius: var(--xb-radius); background: var(--xb-surface); color: var(--xb-text); font: var(--xb-font-caption); }
+  .img-not, .img-in[data-is] .img-way { display: none; }
+  .img-in[data-is='failed'] .img-not { display: block; }
   .img-ph .ic { width: 32px; height: 32px; opacity: 0.6; }
 
   xb-icon { display: inline-flex; color: inherit; }
