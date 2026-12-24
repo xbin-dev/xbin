@@ -114,7 +114,7 @@ export class BxAgentDock extends LitElement {
     iframe { flex: 1; min-height: 0; width: 100%; border: 0; background: var(--bx-bg, #0B0C12); }
     /* covered by a view of the chrome's: still loaded (a draft, a scroll), and neither seen nor reached */
     iframe.covered { position: absolute; inset: 0; height: 100%; visibility: hidden; }
-    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+    .pane { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; background: var(--bx-panel, #1F2028); } /* the page's own ground */
     /* what the chrome says beside the page: under the row, over the page */
     .notes { flex: none; } header.atop ~ .notes { position: absolute; top: 36px; left: 0; right: 0; z-index: 2; max-height: 60%; overflow: auto; }
     .over { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; padding: 8px; }
