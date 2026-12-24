@@ -35,6 +35,7 @@ import { openDock, dockTab } from './harness-board.js';
 import { signinTpl } from './project-new.js';
 import { chipWords, elapsed, ICON } from './model/ci.js';
 import { facts, factsLine } from './facts.js';
+import { when } from './model/when.js';
 
 const rootOf = (v) => (v ? v.run.rootId || v.run.id : null);
 const safe = (u) => (/^https?:\/\//i.test(String(u || '')) ? u : '');
@@ -151,7 +152,7 @@ function sectionTpl(v) {
 }
 
 function watchTpl(app, root, view, w) {
-  const since = w.since ? new Date(w.since).toLocaleString() : '';
+  const since = when(w.since);
   return html`<div class="ciwatch" data-watch=${w.watch} data-state=${w.state}>
     <div class="ciwh">
       ${mark(w.tone)}

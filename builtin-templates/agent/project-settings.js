@@ -32,6 +32,7 @@ import { resandboxForm, sandboxSettingsWords } from './model/project-resandbox.j
 import { TIPS } from './model/project-overview.js';
 import { sentence } from './model/sandboxes.js';
 import { facts } from './facts.js';
+import { clock } from './model/when.js';
 
 const seen = new Set(); // projects whose provider and sign-in were read for the tab
 
@@ -53,7 +54,7 @@ export function settingsTpl(p, pv) {
 // --- status ------------------------------------------------------------------------------
 
 const when = (ms) => (ms ? ago(Math.round(ms / 1000)) : 'never');
-const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${new Date(ms).toLocaleTimeString()}`);
+const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${clock(ms)}`);
 const prot = (b) => (b === true ? 'protected' : b === false ? 'not protected' : 'protection unknown');
 
 function statusTpl(p, pv, c) {

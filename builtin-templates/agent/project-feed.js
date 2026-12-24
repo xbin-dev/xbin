@@ -37,9 +37,9 @@ import { TIPS, TIP_DOCS, coordPlaceholder } from './model/project-overview.js';
 import { traceReady, openDebug, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js';
 import { projectHome } from './model/project-api.js';
 import { facts } from './facts.js';
+import { when } from './model/when.js';
 
 const feed = () => projectFeed(ctx.app);
-const ago = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
 
 /**
  * diagnoseBtn(pv, pr): the coordinator's Diagnose — its context debugger
@@ -127,7 +127,7 @@ export function feedTpl(p, pv) {
       return html`<div class="pev" data-kind=${w.kind} data-tone=${w.tone} data-n=${w.n || ''}>
         <span class="pevg">${ICON[w.tone] ? html`<bx-icon name=${ICON[w.tone]}></bx-icon>` : html`<span class="pevsq"></span>`}</span>
         <span class="pevb"><span class="pevh">${w.n ? (t && t.run ? html`<a class="lnk" data-tip=${t.title || nothing} @click=${() => ctx.app.select(t.run)}>#${w.n}</a>` : html`<span>#${w.n}</span>`) : html`<span class="muted">project</span>`}
-          ${facts([html`<b>${w.label}</b>`, w.by && html`<span class="muted">${w.by}</span>`, html`<span class="muted small">${ago(w.when)}</span>`])}
+          ${facts([html`<b>${w.label}</b>`, w.by && html`<span class="muted">${w.by}</span>`, html`<span class="muted small">${when(w.when)}</span>`])}
           ${w.wake ? html`<span class="badge" data-tip="It woke the coordinator">coordinator</span>` : nothing}
           ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" aria-label="Open it at the provider" data-tip="Open it at the provider">↗</a>` : nothing}</span>
           ${w.text ? html`<span class="pevt">${w.text}</span>` : nothing}

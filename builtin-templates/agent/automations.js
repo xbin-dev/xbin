@@ -10,6 +10,7 @@ import { choices, ofAutomation } from './model/classes.js';
 import { classFieldTpl, clsBadgeTpl } from './classes.js';
 import { facts } from './facts.js'; // facts side by side, each its own element
 import { openMenu, SEP } from './menu.js';
+import { when } from './model/when.js';
 
 // The page's state, kinds and schedule actions are model/auto.js (shared with
 // the native view); what is drawn here, and the "are you sure?" before a delete.
@@ -80,7 +81,7 @@ function detailTpl(p, it) {
     <h5>${spec.runsLabel || 'Runs'}</h5>
     ${p.runs.length ? repeat(p.runs, (r) => r.id, (r) => html`<div class="run ${r.unread ? 'unread' : ''}" data-id=${r.id} @click=${() => p.on.select(r.id)}>
         <div class="t">${r.title || 'run ' + r.id}</div>
-        <span class="gl">${new Date(r.activityMs).toLocaleString()}</span>
+        <span class="gl" data-tip=${when(r.activityMs)}>${ago(r.activityMs / 1000)}</span>
         ${r.status === 'error' ? html`<span class="gl err">!</span>` : r.status === 'running' ? html`<span class="spin"></span>` : nothing}
       </div>`) : html`<div class="muted small empty-line">None yet</div>`}
     ${p.next ? html`<button class="btn ghost btnsm" @click=${() => p.loadRuns(true)}>More</button>` : nothing}
