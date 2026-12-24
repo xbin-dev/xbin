@@ -12,6 +12,27 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-24
 
+- **Long conversations open at once on a slow link** (D416, D417), a tile's
+  agent, the agent template and the workspace agent alike. A conversation opens
+  at its end with a small first page, the ones before it come as you scroll up,
+  and pictures are small copies in boxes of the right size, so nothing jumps;
+  a picture itself is read only when you open it large, over its copy. On
+  1.5 Mbit/s a day's session with screenshots can be read after 0.3 s and 23 KB,
+  where it took 29 s and 5.4 MB. Recent media fills its first view by itself.
+- session events: `images=ref` on `GET /term/sessions/<id>/events`, `GET
+  /agent/history/<id>/events` and `/ws/events` names a picture (type, size,
+  `ref`) instead of sending its bytes; `GET /term/sessions/<id>/image` and `GET
+  /agent/history/<id>/image` (`?ref=`, `&w=` for a small copy) serve it to
+  whoever may read its event. `bytes=` beside `limit` and `before` bounds a page
+  by weight, `/ws/events?skip=<type,type>` leaves types out. Without them every
+  answer is what it was ([protocol/agents.md](/docs/protocol/agents.md)).
+- agent template: `GET /runs/{id}/view?bytes=`, `part=transcript`,
+  `/thumb?fmt=auto` (a JPEG where the picture is opaque), `w` and `h` on files,
+  `pictures` on a message's row, and its own JSON compressed for a client that
+  asks (its API.md). A subagent's card opens with its newest steps.
+- Chat kit revision 15: pictures by reference, `/vendor/chat/previews.js`,
+  `loadImage`'s `signal`, `plate` and `again`; `imageRead` is no longer called
+  ([frontend-kit.md](/docs/frontend-kit.md)).
 - **The workspace agent opens at once** (D415): on a new workspace of eight
   CPUs a quarter of a second after the click, where it took up to ten. xbind
   starts it before its person clicks, for people who were given it by name or
@@ -57,6 +78,22 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 - for an agent's page: `xbin:agent-chrome {left, right}`, `xbin:agent-show
   {view}` ([protocol/delegation.md](/docs/protocol/delegation.md)); keep the
   top 36 px clear at both ends. `GET /delegate/state` may answer `ahead`.
+- app: **one bar and one ⋯ with icons on the agent screens** (D412, D413). The
+  workspace agent's holds Notebook, What can it do?, Approvals, What my agent
+  did, Preferences and Diagnose context, and nothing pauses it any more. The
+  agent template has its model and class by the message box, its settings in a
+  sheet over the conversation and its files as a tree. What a setting means is
+  behind an info button, with Learn more into the docs; context is a ring.
+- native views: a composer's own controls, gauges, tips, tree rows, inline
+  values and a title that switches the screen; an `image` takes its size and a
+  small copy to draw first, a message's file its size ([native.md](/docs/native.md)).
+  A tile's first screen with a ⋯ of its own no longer gets the tile's inner
+  screens added to it.
+- coding agents: "Send now" is "Interrupt and send" on the web too.
+- fixed: a prompt sent the moment a turn was over could be refused with "a turn
+  is running"; in the app at the largest text sizes, approval buttons were cut
+  off, a message's actions lay off the screen and a picker's rows over each
+  other.
 - fixed: the Agent tab lost the mark that events are missing, and put a
   sub-agent's thoughts into the conversation, on a page that starts midway; a
   notice dismissed while the list was read came back; some IPv6 addresses were
