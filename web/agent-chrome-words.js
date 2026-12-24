@@ -146,7 +146,7 @@ export function sends(req, all = false) {
   const pb = req.preview && req.preview.body;
   if (req.bodyBinary || (pb && pb.binary)) {
     const sha = (pb && pb.sha256) || req.bodySha256 || '';
-    return { text: '', binary: true, clipped: false, note: `not text — ${bytes((pb && pb.size) || size)}${sha ? `, sha256 ${sha}` : ''}` };
+    return { text: '', binary: true, clipped: false, note: `not text: ${bytes((pb && pb.size) || size)}${sha ? `, sha256 ${sha}` : ''}` };
   }
   if (!size && !req.body) return { text: '', binary: false, clipped: false, note: 'nothing: the call has no body' };
   // xbind's bodyShown is a boolean — true: `body` is the whole body, as text (delegation.Request); a count is a part of it
@@ -175,7 +175,7 @@ export function sends(req, all = false) {
 const HIDDEN = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 const hidden = (c) => c !== '\n' && c !== '\t' && HIDDEN.test(c);
 /** HIDDEN_NOTE: the line above text that holds any. */
-export const HIDDEN_NOTE = 'contains hidden characters — shown as ⟨U+…⟩';
+export const HIDDEN_NOTE = 'contains hidden characters, shown as ⟨U+…⟩';
 /** hiddenCode(c): "U+202E" for one character. */
 export const hiddenCode = (c) => `U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`;
 
@@ -200,8 +200,8 @@ export function reveal(text) {
 /** revealed(text): the text with each hidden character written as its escape, ⟨U+202E⟩ — for what reads it aloud. */
 export const revealed = (text) => reveal(text).parts.map((p) => (p.hidden ? `⟨${p.hidden}⟩` : p.text)).join('');
 
-/** undoWords(req): what xbin can say about undoing it. */
-export const undoWords = (req) => `xbin can't undo this. Whether ${tileOf(req).name || 'the tile'} can is up to ${tileOf(req).name || 'the tile'}.`;
+/** undoWords(): what xbin can say about undoing it (the tile, or the tool's server, may have a way of its own). */
+export const undoWords = () => "xbin can't undo this";
 
 /**
  * grantChoices(req): the three ways to allow a tile call — once, always
@@ -212,20 +212,22 @@ export const undoWords = (req) => `xbin can't undo this. Whether ${tileOf(req).n
 export function grantChoices(req) {
   if (req.kind === 'mcp') {
     const m = mcpOf(req);
-    const once = { id: 'once', scope: '', label: 'Once', text: 'This call only. The agent has 15 minutes to make it.', wider: false };
+    const once = { id: 'once', scope: '', label: 'Once', text: 'This call, within 15 minutes', wider: false };
     return m.each ? [once] : [once, // an outside server's call from a conversation holding an org's data: once only (D240)
-      { id: 'tool', scope: 'tool', label: 'Always, this tool', text: m.standing || `${m.tool} on ${m.server}, as it is described now, with any arguments, without asking again.`, wider: false }];
+      { id: 'tool', scope: 'tool', label: 'Always, this tool', text: m.standing || `${m.tool} on ${m.server}, as described now, with any arguments`, wider: false }];
   }
   if (req.kind !== 'call') return [];
   const t = tileOf(req).name || 'this tile';
   const st = (req.preview && req.preview.standing) || {};
   return [
-    { id: 'once', scope: '', label: 'Once', text: 'This request only. The agent has 15 minutes to use it.', wider: false },
-    { id: 'call', scope: 'call', label: 'Always, this exact action', text: st.call || `${req.method} to this path on ${t}, whatever it sends, without asking again.`, wider: false },
-    { id: 'tile', scope: 'tile', label: `Always, every change to ${t}`, text: st.tile || `Any create, change or delete in ${t} that you could do yourself, without asking again.`, wider: true },
+    { id: 'once', scope: '', label: 'Once', text: 'This request, within 15 minutes', wider: false },
+    { id: 'call', scope: 'call', label: 'Always, this exact action', text: st.call || `${req.method} to this path on ${t}, whatever it sends`, wider: false },
+    { id: 'tile', scope: 'tile', label: `Always, every change to ${t}`, text: st.tile || `Any create, change or delete in ${t} that you could do yourself`, wider: true },
   ];
 }
 
+/** BACK_TIP: how a standing approval ends early, the tip of its durations. */
+export const BACK_TIP = 'You can take it back at any time, under Approvals.';
 /** DURATIONS: how long a standing approval lasts — the contract's `hour` and `always`. */
 export const DURATIONS = Object.freeze([{ id: 'hour', label: 'For one hour' }, { id: 'always', label: 'Until I take it back' }]);
 
@@ -284,21 +286,19 @@ export function widerWords(req) {
   const t = tileOf(req).name || 'this tile';
   return {
     heading: `Allow every change to ${t}?`,
-    means: `From now on your agent can create, change and delete anything in ${t} that you can, without asking.`,
-    ends: 'It ends by itself after the time you pick. You can take it back sooner in Approvals.',
+    means: `Your agent can then create, change and delete anything in ${t} that you can, without asking`,
     back: 'Go back', allow: 'Allow every change',
   };
 }
 
 /** Who wrote what a tile agent is told first: xbind's update brief, or the agent (anything else). */
-export const BRIEF_BY_XBIN = "xbin's update brief — written by xbin for this tile's update, not by your agent";
+export const BRIEF_BY_XBIN = "Written by xbin for this tile's update";
 export const BRIEF_BY_AGENT = 'Written by your agent';
 /** …the agent's own text, ending with the standing lines xbin adds to every brief (xbind's briefBy "agent+xbin"). */
 export const BRIEF_BY_AGENT_XBIN = "Written by your agent, ending with xbin's standing lines";
 
-
 /** MODE_FACT: what a mode that acts without asking means, said plainly where it is picked or shown (D251) — a fact, not a warning. */
-export const MODE_FACT = "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.";
+export const MODE_FACT = "Edits files and runs commands in this tile's sandbox";
 /** The session's home, as a fact (D255; preview.session.home): the web's sheet asks it as its Home line, the app says it. */
 export const HOME_FACT = { fresh: 'A fresh home on this tile', trusted: 'Your real home (you trust this tile)' };
 
@@ -332,11 +332,11 @@ export function sessionRows(req) {
     signin: typeof s.signInId === 'string' && s.signInId
       ? { offer: true, id: s.signInId, name: who, without: s.signIn || '', trust: s.signInTrust && typeof s.signInTrust === 'object' ? s.signInTrust : null,
         ...(s.signInWithStart === true ? { withStart: true } : {}) } // (D268: the start's Start accepts it — a warning, no tick)
-      : s.signIn === 'needed' && typeof s.provider === 'string' ? { harness: s.provider, name: who, text: `Needs your ${who} sign-in: without it the tile agent starts signed out.` } : null,
-    mode: asks ? { tag: 'asks before acting', tone: '', text: 'It asks you before it edits a file or runs a command.', name: s.mode || '' }
+      : s.signIn === 'needed' && typeof s.provider === 'string' ? { harness: s.provider, name: who, text: `Starts signed out without your ${who} sign-in` } : null,
+    mode: asks ? { tag: 'asks before acting', tone: '', text: 'Asks you before each edit and command', name: s.mode || '' }
       : { tag: 'acts without asking', tone: '', text: MODE_FACT, name: s.mode || '' },
     network: !s.net || s.net === 'none' ? 'Its model only. No internet.' : `Network: ${s.net}`,
-    others: s.api === false ? 'It can call no other tile.' : 'It can call the tile APIs this tile is granted.',
+    others: s.api === false ? 'It can call no other tile.' : 'It can call the tile APIs this tile is granted',
     brief,
     // who wrote it, as xbind says (D248 review): xbind's update brief is xbin's; any other text the agent's, whatever it says
     // ("agent+xbin": the agent's text with xbin's standing block at its end — the agent's words all the same; any other
@@ -344,10 +344,10 @@ export function sessionRows(req) {
     briefBy: !brief ? '' : s.briefBy === 'xbin' ? BRIEF_BY_XBIN : s.briefBy === 'agent+xbin' ? BRIEF_BY_AGENT_XBIN : BRIEF_BY_AGENT,
     // briefText, standing: the brief apart where xbind marked xbin's standing lines (briefParts; none: the brief is one text)
     ...(parts.standing ? { briefText: parts.text, standing: parts.standing } : {}),
-    comes: `Its questions and permission requests come to you, in ${t} and in Needs you. Your workspace agent can't answer them.`,
+    tip: "Its questions come to you. Your workspace agent can't answer them.",
     // a resume whose last mode was a bypass one resumes in its coding agent's work mode: said (D251 review M2)
     resumed: typeof s.resumeModeNotTaken === 'string' && s.resumeModeNotTaken
-      ? `It was in ${s.resumeModeNotTaken}, which skips every check; it resumes in ${s.mode || 'its own default mode'}.` : '',
+      ? `Resumes in ${s.mode || 'its own default mode'}, not ${s.resumeModeNotTaken} (skips every check)` : '',
     // which home it has (D255): a tile's fresh home, or — on a tile the person trusts — their real one; nothing on their own tile
     home: !s.home || typeof s.home !== 'object' ? '' : s.home.mode === 'fresh' || s.home.mode === 'copy' ? HOME_FACT.fresh : s.home.trusted === true ? HOME_FACT.trusted : '',
   };
@@ -360,7 +360,7 @@ export function settled(req) {
     case 'approved': return `Allowed${req.grant === 'once' || !req.grant ? ' once' : ''} by you${at}`;
     case 'used': return `Allowed by you, and used${at}`;
     case 'denied': return `Denied by you${req.note ? ', with a note for your agent' : ''}${at}`; // (D269: the words are yours, not repeated here)
-    case 'expired': return 'Expired — not approved within 24 hours.';
+    case 'expired': return 'Expired after 24 hours';
     case 'withdrawn': return req.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped' : req.replacedBy ? 'Replaced by your agent with a newer request' : 'Withdrawn by the agent';
     case 'pending': return 'Waiting for your approval';
     case 'failed': return req.failure && req.failure.why ? `${FAILED_HEAD}: ${req.failure.why}` : FAILED_HEAD;
@@ -386,8 +386,8 @@ const SET_STATES = ['proposed', 'applying', 'applied', 'partial', 'rejected', 'e
  * which can be older than the workspace, the web (app).
  */
 export const UNKNOWN_STATE = Object.freeze({
-  pageTitle: "A state this page doesn't know", page: 'This page is older than the workspace — reload it to decide.',
-  title: "A state this app doesn't know", app: 'This app is older than the workspace — open it on the web.',
+  pageTitle: "A state this page doesn't know", page: 'This page is out of date: reload it to decide',
+  title: "A state this app doesn't know", app: 'This app is out of date: open it on the web',
 });
 /** knownState(x, kind): x's state is one this chrome knows ('request' | 'changeset'). */
 export const knownState = (x, kind = 'request') => (kind === 'changeset' ? SET_STATES : REQUEST_STATES).includes(x && x.state);
@@ -410,10 +410,10 @@ export function stopRefusal(state) {
 }
 
 const STOPPED = {
-  'workspace-off': 'Workspace agents are turned off for this workspace, so nothing can be allowed until an admin turns them on again.',
-  paused: 'Your agent is paused. Resume it first; then this can be allowed.',
-  held: 'Your agent is held on this xbin right now, so nothing can be allowed.',
-  'no-agent': 'You no longer have a workspace agent, so nothing can be allowed for it.',
+  'workspace-off': 'An admin turned workspace agents off.',
+  paused: 'Your agent is paused: resume it first.',
+  held: 'Your agent is held on this xbin.',
+  'no-agent': 'You no longer have a workspace agent.',
 };
 /**
  * stopWords(refusal, kind): what a sheet says in place of Allow (kind
@@ -426,7 +426,7 @@ export function stopWords(refusal, kind = 'request') {
   const sets = kind === 'changeset';
   return {
     title: sets ? "Can't be applied now" : "Can't be allowed now",
-    text: STOPPED[refusal] || "Your agent can't act on this xbin right now, so nothing can be allowed.",
+    text: STOPPED[refusal] || "Your agent can't act on this xbin now.",
     still: sets ? 'You can still reject it.' : 'You can still deny it.',
   };
 }
@@ -440,12 +440,12 @@ export function standingRow(a, now = Date.now()) {
     tile: srv ? String(srv.name || srv.server || '') : lastOf(a.tile) || a.tile || '',
     path: srv ? String(srv.server || '') : a.tile || '',
     wider: a.scope === 'tile',
-    text: a.scope === 'tile' ? 'Always, for every change' : a.scope === 'tool' ? `Always, for this tool: ${a.path || ''}${srv ? ` — outside this workspace (${srv.host || ''})` : ''}` : `Always, for this action: ${a.method || ''} ${a.path || ''}`.trim(),
+    text: a.scope === 'tile' ? 'Always, for every change' : a.scope === 'tool' ? `Always, for this tool: ${a.path || ''}${srv ? `, outside this workspace (${srv.host || ''})` : ''}` : `Always, for this action: ${a.method || ''} ${a.path || ''}`.trim(),
     since: toMs(a.created) ? `since ${new Date(toMs(a.created)).toLocaleDateString()} ${clock(toMs(a.created))}` : '',
     until: until ? (until > now ? `ends in ${left(until - now)}` : 'ended') : 'until you take it back',
   };
 }
-export const STANDING_NOTE = 'Starting a tile agent, creating a tile and reading a web page are asked every time. Taking an approval back stops a change that is running under it.';
+export const STANDING_NOTE = 'Tile agents, new tiles and web pages always ask';
 
 // ---- change sets -------------------------------------------------------------------------
 
@@ -503,13 +503,17 @@ export function initialTicks(cs) {
   return ((cs && cs.items) || []).filter((it) => tickable(it) && !(CHOICES.warnedStartUnticked && it.warnings && it.warnings.length)).map((it) => it.n);
 }
 
+/** A review's two tips (D414): whose the words of its lines are (on its heading), what a failure does to the rest (on its foot). */
+export const NOT_YET = 'Nothing is applied yet';
+export const LINES_TIP = 'xbin wrote each line, its before and after and its warnings, from the change itself.';
+export const ORDER_TIP = 'If one fails, the later ones are skipped and the earlier ones stay.';
 /** reviewWords(cs, ticked): the review's heading, sub line, footer and Apply button. */
 export function reviewWords(cs, ticked) {
   const total = ((cs && cs.items) || []).length, n = ticked.length;
   return {
     heading: `Your agent proposes ${plural(total, 'admin change')}`,
-    intro: 'Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.',
-    footer: `${n} of ${total} ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.`,
+    intro: NOT_YET, tip: LINES_TIP,
+    footer: `${n} of ${total} ticked, applied in order as you`, footTip: ORDER_TIP,
     apply: n ? `Apply ${plural(n, 'change')}…` : 'Apply none',
     counts: [((cs && cs.items) || []).filter((it) => it.warnings && it.warnings.length).length, ((cs && cs.items) || []).filter((it) => it.blocked).length],
   };
@@ -553,7 +557,7 @@ export function endedWords(cs) {
   switch (cs && cs.state) {
     case 'rejected': return 'Rejected by you. Nothing was applied.';
     case 'expired': return 'Expired. Nothing was applied.';
-    case 'withdrawn': return cs.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped. Nothing was applied.' : 'Withdrawn by the agent. Nothing was applied.';
+    case 'withdrawn': return cs.withdrawnBy === 'xbin' ? 'Withdrawn: your agent was stopped. Nothing was applied.' : 'Withdrawn by the agent. Nothing was applied.';
   }
   return knownState(cs, 'changeset') ? '' : UNKNOWN_STATE.page;
 }
@@ -561,9 +565,9 @@ export function endedWords(cs) {
 /** stepUp(kind): the recent-sign-in step, as the server asked for it. */
 export function stepUp(kind) {
   return kind === 'signin'
-    ? { heading: 'Sign in again first.', text: 'Applying admin changes needs a sign-in from the last ten minutes.', action: 'Sign in again', password: false }
-    : { heading: "Confirm it's you", text: 'Applying admin changes needs your password, or a sign-in from the last ten minutes.', action: 'Continue', password: true,
-      sso: 'Use sign in again instead; your ticks are kept.' };
+    ? { heading: 'Sign in again first.', text: 'Admin changes need a sign-in from the last ten minutes', action: 'Sign in again', password: false }
+    : { heading: "Confirm it's you", text: 'Admin changes need your password, or a new sign-in', action: 'Continue', password: true,
+      sso: 'Your ticks are kept.' };
 }
 
 // ---- the web and MCP tools (D239) -------------------------------------------------------------
@@ -589,27 +593,28 @@ const CHANGED = Object.freeze({ name: 'its name', title: 'its title', descriptio
   outputSchema: 'its answer’s form', annotations: 'its marks (read-only and the like)' });
 
 /** READ_WEB: what a sheet says when the conversation that asks has read the web or an outside server (preview.readWeb). */
-export const READ_WEB = 'This conversation has read the web or an outside server: what your agent asks may come from what it read there.';
-/** webRows(req): a web request as the sheet's rows — {url, host, why, once}. */
+export const READ_WEB = 'This conversation read the web or an outside server: this may come from there';
+/** webRows(req): a web request as the sheet's rows — {url, host, why}. */
 export function webRows(req) {
   const w = webOf(req);
-  return { url: w.url, host: w.host, why: w.why || 'This conversation holds data of an organisation: the address itself can carry it out of the workspace.',
-    once: 'Reading a page is asked every time: the address is the data.' };
+  return { url: w.url, host: w.host, why: w.why || 'The conversation holds an organisation’s data, which an address can carry out' };
 }
 /** mcpRows(req): an MCP request as the sheet's rows. */
 export function mcpRows(req) {
   const m = mcpOf(req);
-  const ro = m.outside && !m.trusted ? 'Its server marks it read-only — an outside server’s word, which your “read-only tools don’t ask me” doesn’t take.' : 'Its server marks it read-only — the server’s word, not xbin’s.';
-  return { ...m, marked: m.readOnly ? ro : 'Its server doesn’t mark it read-only: it may change things.',
-    undo: `xbin can't undo this. Whether ${m.server} can is up to ${m.server}.`, outsideLine: m.outside ? `Outside this workspace: ${m.host || 'an outside server'}` : '',
-    eachLine: m.each ? (m.why ? `${m.why}.` : 'This conversation holds an organisation’s data: what is sent leaves the workspace, so each call is asked every time.') : '',
-    changedLine: m.changed.length ? `Changed since you last allowed it or first met it: ${m.changed.map((k) => CHANGED[k] || k).join(', ')}.` : '' };
+  const ro = m.outside && !m.trusted ? 'Read-only, says its outside server: it still asks you' : 'Read-only, says its server';
+  return { ...m, marked: m.readOnly ? ro : 'Not marked read-only: it may change things',
+    undo: undoWords(), outsideLine: m.outside ? `Outside this workspace: ${m.host || 'an outside server'}` : '',
+    eachLine: m.each ? (m.why ? `${m.why}.` : 'The conversation holds an organisation’s data, and what is sent leaves the workspace') : '',
+    changedLine: m.changed.length ? `Changed since you last saw it: ${m.changed.map((k) => CHANGED[k] || k).join(', ')}` : '' };
 }
 
+const OFF_HERE = 'Off for this workspace: an admin can change it';
 /**
  * netPrefs(state): the two Preferences controls (and the read-only one
- * under MCP) — [{id: 'web' | 'mcp' | 'mcpReadOnly', label, note, on,
- * allowed, why}], from GET /delegate/state: the person's own settings and
+ * under MCP) — [{id: 'web' | 'mcp' | 'mcpReadOnly', label, tip, note, on,
+ * allowed, why}] (tip: what it lets the agent do; note: a line in the open, ''
+ * none — what it narrows, or a warning), from GET /delegate/state: the person's own settings and
  * what the workspace policy lets them turn on (net). Turning one on widens:
  * the chrome arms it like Allow. Off is never held.
  */
@@ -617,16 +622,16 @@ export function netPrefs(state) {
   const st = state || {}, net = st.net || {};
   const web = net.web || {}, mcp = net.mcp || {};
   const webOk = !!web.policy && web.policy !== 'off', mcpOk = !!mcp.policy && mcp.policy !== 'off';
-  const only = Array.isArray(web.only) && web.only.length ? ` Only ${web.only.join(', ')}.` : '';
+  const only = Array.isArray(web.only) && web.only.length ? `Only ${web.only.join(', ')}` : '';
   const servers = (Array.isArray(mcp.servers) ? mcp.servers : []).map((s) => ({ name: String((s && s.name) || (s && s.server) || ''), host: String((s && s.host) || '') })); // the outside ones (D240)
   return [
-    { id: 'web', label: 'Let my agent read web pages', on: !!st.web && webOk, allowed: webOk, why: webOk ? '' : (web.why || 'Off for this workspace — an admin can change it.'),
-      note: `It reads public pages by their address, through xbin: nothing is sent but the address. Once a conversation holds your organisation’s data, each page is one you approve.${only}` },
-    { id: 'mcp', label: servers.length ? 'Let my agent use MCP tools' : 'Let my agent use MCP tools from this workspace’s tiles', on: !!st.mcp && mcpOk, allowed: mcpOk, why: mcpOk ? '' : (mcp.why || 'Off for this workspace — an admin can change it.'),
-      note: servers.length ? 'From this workspace’s tiles, as you, and from the servers outside it listed below: what it sends one leaves the workspace. Each tool asks you the first time.' : 'As you, on the tiles you can reach. Each tool asks you the first time.',
+    { id: 'web', label: 'Let my agent read web pages', on: !!st.web && webOk, allowed: webOk, why: webOk ? '' : (web.why || OFF_HERE),
+      note: only, tip: 'Public pages by their address: nothing else is sent. Once a conversation holds your organisation’s data, you approve each page.' },
+    { id: 'mcp', label: servers.length ? 'Let my agent use MCP tools' : 'Let my agent use MCP tools from this workspace’s tiles', on: !!st.mcp && mcpOk, allowed: mcpOk, why: mcpOk ? '' : (mcp.why || OFF_HERE),
+      note: servers.length ? 'What it sends the servers below leaves the workspace' : '', tip: 'As you, on the tiles you can reach. Each tool asks you the first time.',
       servers },
     { id: 'mcpReadOnly', label: 'MCP tools marked read-only don’t ask me', on: !!st.mcpReadOnly && mcpOk && !!st.mcp, allowed: mcpOk && !!st.mcp, sub: true,
-      why: !mcpOk ? '' : st.mcp ? '' : 'Turn on MCP tools first.', note: `“Read-only” is what the tool’s author says of it — anyone who can change that tile’s code, which here means whoever has a terminal on it — not something xbin checks. A tool that changes, or newly says it is read-only, asks you once; tools that aren’t marked always ask.${servers.length ? ' An outside server’s marks count only where an admin trusts them.' : ''}` },
+      why: !mcpOk ? '' : st.mcp ? '' : 'Turn on MCP tools first.', note: 'The mark is the word of whoever can change that tile’s code', tip: 'xbin doesn’t check it. A tool that changes asks you once more; an outside server’s marks count only where an admin trusts them.' },
   ];
 }
 
@@ -648,7 +653,7 @@ export function needs({ requests = [], changesets = [], sessions = [] } = {}, no
       if (it.result !== 'waiting' || !it.wait) continue;
       const u = toMs(it.wait.until);
       rows.push({ kind: 'changeset', id: c.id, waits: true, title: `Waiting: ${it.line || 'a line of your plan'}`,
-        parts: [it.wait.held ? `not bound — ${it.wait.held}` : `xbin applies it once ${waitWhat(it.wait)}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean), action: 'Open', at: toMs(c.decided || c.created) });
+        parts: [it.wait.held ? `not bound: ${it.wait.held}` : `xbin applies it once ${waitWhat(it.wait)}`, u > now ? `lapses in ${left(u - now)}` : ''].filter(Boolean), action: 'Open', at: toMs(c.decided || c.created) });
     }
     if (c.state !== 'proposed') continue;
     const w = needChangeTitle(c), e = toMs(c.expires);
@@ -763,7 +768,9 @@ export function didByDay(rows, filter = 'change') {
   }
   return out;
 }
-export const DID_NOTE = "Kept by xbin for 13 months. Your agent and its page can't read or change this list. It never holds what was sent, only what was called.";
+/** DID_KEPT, DID_TIP: how far back the log goes, and its tip: whose it is. */
+export const DID_KEPT = 'the last 13 months';
+export const DID_TIP = "Kept by xbin: your agent can't read or change it. It holds what was called, never what was sent.";
 
 // ---- the cards the app draws for the agent's `request` and `session` nodes -------------------------------
 
@@ -805,7 +812,7 @@ export function changeSetCard(cs, now = Date.now()) {
     case 'applied': case 'partial':
       return card(resultsWords(cs).title, '', cs.state === 'applied' ? 'check' : 'warning', cs.state === 'applied' ? 'ok' : 'warn', false, 'Results');
     case 'rejected': return card('Rejected by you', '', 'xmark', '');
-    case 'expired': return card('Expired — not approved within 7 days.', '', 'clock', '');
+    case 'expired': return card('Expired after 7 days', '', 'clock', '');
     case 'withdrawn': return card(cs.withdrawnBy === 'xbin' ? 'Withdrawn by xbin when your agent was stopped' : 'Withdrawn by the agent', '', 'xmark', '');
   }
   return card(UNKNOWN_STATE.title, UNKNOWN_STATE.app, 'info', '');
@@ -828,7 +835,7 @@ export function sessionCard(s, tileName = '', harnessName = '') {
   // it came up signed out (the row's needsSignin, D267): its brief is held, and only its person signs it in
   if (s.needsSignin === true && s.status !== 'ended' && s.status !== 'exited') {
     return { ...c, glyph: 'bell', word: 'waiting for your sign-in', tone: 'warn', waits: true, button: 'Sign in…', note: 'Only you can sign it in.',
-      line: `${harness} isn’t signed in here. Its brief is held and goes in once you sign in.` };
+      line: 'Not signed in. Its brief waits for you.' };
   }
   switch (s.status) {
     case 'starting': return { ...c, glyph: 'clock', word: 'starting' };
@@ -837,7 +844,7 @@ export function sessionCard(s, tileName = '', harnessName = '') {
     case 'error': return { ...c, glyph: 'error', word: 'failed', tone: 'danger' };
     case 'ended': case 'exited':
       return s.endedBy === 'restart'
-        ? { ...c, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: "It didn't finish, and it can't be continued: xbin has no transcript of it. Brief a new one." }
+        ? { ...c, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: "It can't be continued: brief a new one" }
         : { ...c, glyph: 'check', word: 'finished', tone: 'ok' };
   }
   return c;
@@ -917,15 +924,15 @@ export function admins(names) {
  * {title, text, more?}; `{admins}` and `{at}` are filled by stateWords.
  */
 const STATES = {
-  unavailable: { title: 'Not available right now.', text: 'The workspace agent needs a language model, and this workspace has none connected at the moment. Your earlier conversations and the notebook are kept.', more: 'An admin can fix this: {admins}.' },
-  off: { title: 'Turned off for this workspace.', text: 'An admin turned workspace agents off{at}. Nothing an agent started is running on your behalf. Your conversations and notebook are kept for when it is turned on again.' },
-  offHost: { title: 'Turned off by your host.', text: 'Whoever runs this xbin has turned workspace agents off for this workspace, and it isn\'t switched here. Nothing an agent started is running on your behalf. Your conversations and notebook are kept.' },
-  paused: { title: 'Paused by you{at}.', text: "Your agent can't read or change anything in the workspace until you resume. Tile agents that are already running keep going; their questions still come to you." },
-  locked: { title: 'Locked after a restart.', text: "Your agent's conversations and notebook are encrypted, and the workspace was restarted. They stay locked until an admin unlocks the workspace. Nothing is lost.", more: 'An admin can fix this: {admins}.' },
-  older: { title: 'Waiting for a newer xbin.', text: "This workspace is running an older xbin than the one that last saved your agent's data. To keep that data safe the agent stays off until xbin is updated again. Nothing has been changed or removed." },
-  offline: { title: "Can't reach xbin.", text: 'Showing what was loaded before. Approvals need a connection.' },
-  heldOther: { title: 'Not available on this xbin.', text: "The workspace agent can't run here right now{why}. Your conversations and notebook are kept.", more: 'An admin can fix this: {admins}.' },
-  soon: { title: 'Workspace agents are on.', text: "Approvals, what your agent did and your preferences work here already. The agent's own conversation is not part of this xbin yet: it arrives with an update." },
+  unavailable: { title: 'Not available right now.', text: 'No language model is connected. Your conversations and notebook are kept.', more: 'An admin can fix this: {admins}.' },
+  off: { title: 'Turned off by an admin{at}.', text: 'Nothing runs for you; your conversations and notebook are kept.' },
+  offHost: { title: 'Turned off by your host.', text: 'Nothing runs for you; your conversations and notebook are kept.' },
+  paused: { title: 'Paused by you{at}.', text: "It can't read or change anything until you resume. Tile agents already running go on." },
+  locked: { title: 'Locked after a restart.', text: 'Its conversations and notebook stay encrypted until an admin unlocks the workspace. Nothing is lost.', more: 'An admin can fix this: {admins}.' },
+  older: { title: 'Waiting for a newer xbin.', text: "A newer xbin saved your agent's data: it stays off until this one is updated. Nothing is lost." },
+  offline: { title: "Can't reach xbin.", text: 'Showing what was loaded before.' },
+  heldOther: { title: 'Not available on this xbin.', text: "It can't run here now{why}. Your conversations and notebook are kept.", more: 'An admin can fix this: {admins}.' },
+  soon: { title: 'Workspace agents are on.', text: 'Its conversation arrives with an xbin update.' },
 };
 /** stateWords(kind, {admins, at, held, host}): a state's {title, text, more} (host: the host's file set the switch — state.locks.enabled). */
 export function stateWords(kind, x = {}) {
@@ -940,7 +947,8 @@ export function stateWords(kind, x = {}) {
 
 /**
  * setupSteps({llm, state}): the three steps an admin sees before setup — each
- * {title, text, done, enabled, action}; the third has `choices` in place of
+ * {title, tip, text, done, enabled, action} (text: how it stands; tip: what
+ * it means, on demand); the third has `choices` in place of
  * an action: [{who, label, primary}] for PUT /delegate/workspace {who}.
  */
 export function setupSteps({ llm = null, state = null } = {}) {
@@ -948,18 +956,18 @@ export function setupSteps({ llm = null, state = null } = {}) {
   const who = (state && state.who) || null, chosen = !!(who && who.chosen), n = who ? Number(who.entries) || 0 : 0;
   const locks = (state && state.locks) || {}, HOST = 'Set by your host'; // what the host's file sets is read-only here (D237)
   return [
-    { id: 'model', title: 'Connect a language model', done: model, enabled: true, tag: hosted ? HOST : '',
-      text: model ? (hosted ? "Your host provides the models and sets the limits; those can't be changed here." : 'Connected.') : 'None is connected. Use a provider key, or a model your organisation runs itself.', action: model ? '' : 'Connect…' },
-    { id: 'on', title: 'Turn workspace agents on', done: on, enabled: model, tag: locks.enabled ? HOST : '',
-      text: locks.enabled ? `${on ? 'On' : 'Off'}, as your host set it: it isn't switched here.` : on ? 'On. You can turn it off again at any time; every agent stops at once.' : 'Off. You can turn it off again at any time; every agent stops at once.',
+    { id: 'model', title: 'Connect a language model', done: model, enabled: true, tag: hosted ? HOST : '', tip: 'With a provider key, or a model your organisation runs itself.',
+      text: model ? (hosted ? 'Your host sets the models and their limits' : 'Connected') : 'None is connected', action: model ? '' : 'Connect…' },
+    { id: 'on', title: 'Turn workspace agents on', done: on, enabled: model, tag: locks.enabled ? HOST : '', tip: 'You can turn them off at any time: every agent then stops at once.',
+      text: `${on ? 'On' : 'Off'}${locks.enabled ? ', set by your host' : ''}`,
       action: on || locks.enabled ? '' : 'Turn on' },
-    { id: 'who', title: 'Choose who gets one', done: chosen, enabled: on, action: '', tag: locks.who ? HOST : '',
-      text: chosen ? (who.everyone ? 'Everyone in this workspace.' : `${n} ${n === 1 ? 'person or org' : 'people and orgs'} so far.`) + (locks.who ? ' Your host chose this.' : ' Change it under Admin → People: access to “Workspace agent”.')
-        : 'Nobody has one yet. Give everyone one, or start with yourself and add people and orgs later (Admin → People). Orgs can add their own rules.',
+    { id: 'who', title: 'Choose who gets one', done: chosen, enabled: on, action: '', tag: locks.who ? HOST : '', tip: 'Changed later in the admin console: People, access to “Workspace agent”. Orgs can add rules of their own.',
+      text: chosen ? (who.everyone ? 'Everyone in this workspace' : `${n} ${n === 1 ? 'person or org' : 'people and orgs'} so far`) + (locks.who ? ', chosen by your host' : '')
+        : 'Nobody has one yet',
       choices: on && !chosen && !locks.who ? [{ who: 'everyone', label: 'Everyone', primary: true }, { who: 'me', label: 'Just me for now', primary: false }] : [] },
   ];
 }
-export const SETUP_INTRO = { title: 'Set up the workspace agent', text: 'One agent per person that plans work across tiles and asks before anything changes. It is off until you finish these three steps. Nobody else sees it yet.' };
+export const SETUP_INTRO = { title: 'Set up the workspace agent', text: 'One agent per person, which asks before anything changes', tip: 'It plans work across tiles and hands it to their agents. Nobody else sees it until these steps are done.' };
 
 // ---- Preferences: the mode a tile agent your agent starts gets: its own module, re-exported (agent-prefs.js) ----
 

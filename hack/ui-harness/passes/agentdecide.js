@@ -159,7 +159,7 @@ async function agentDecide(browser) {
       .map((n) => n.shadowRoot.textContent.trim()).join(' | '));
     const before = await page.$eval(`${TRAY} [data-bar]`, (b) => { const w = b.querySelector('[data-bar-signin]'), a = b.querySelector('[data-bar-allow]'); return !!w && !!a && (w.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING) > 0; });
     check(/^YOUR SIGN-IN/.test(warn0) && warn0.includes('1 of these runs on your sign-in') && name0 === 'Personal'
-      && warn0.includes('Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.') && before,
+      && warn0.includes('Your workspace agent directs it and reads what it prints: that could expose your sign-in.') && before,
       `${L} the bar's warning, before its Allow: the count, the sign-in's name, the risk (${warn0} / ${name0})`);
     // Show all: the long brief's row can be selected — the bar waits again
     await page.click(`${row('g4')} [data-inline-all]`);

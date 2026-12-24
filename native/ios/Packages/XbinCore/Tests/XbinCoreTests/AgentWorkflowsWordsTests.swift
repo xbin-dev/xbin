@@ -12,9 +12,7 @@ import Testing
         let w = try #require(v["words"])
         #expect(AgentWorkflowsWords.name == w["name"]?.stringValue)
         #expect(AgentWorkflowsWords.about == w["about"]?.stringValue)
-        #expect(AgentWorkflowsWords.off == w["off"]?.stringValue)
-        #expect(AgentWorkflowsWords.said(on: true) == AgentWorkflowsWords.about)
-        #expect(AgentWorkflowsWords.said(on: false).hasSuffix("Off: they work alone or with a few sub-agents."))
+        #expect(AgentWorkflowsWords.tip == w["tip"]?.stringValue)
     }
 
     @Test func onUnlessTurnedOff() throws {

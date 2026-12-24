@@ -125,7 +125,7 @@ public enum PlanWords {
     /// How long a plan's results stay up before its review closes itself.
     public static let closeAfter: TimeInterval = 1.8
     /// What the results say while they close themselves.
-    public static let closingWords = "Applied. This closes by itself — each line’s outcome stays in the conversation."
+    public static let closingWords = "Applied"
 
     /// After Apply the review needs no tap to end: it is the person's own
     /// plan (the conversation's card keeps each line's outcome), every
@@ -144,7 +144,7 @@ public enum PlanWords {
     public static func waitingWords(_ c: AdminChangeSet) -> String {
         let waiting = c.items.filter { $0.result == "waiting" }, n = waiting.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once \(tilesDeclare(waiting)) what you approved. Rejecting the plan from here cancels \(n == 1 ? "it" : "them")."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") once \(tilesDeclare(waiting)) what you approved"
     }
 
     private static func tilesDeclare(_ waiting: [AdminChangeSet.Item]) -> String {
@@ -159,7 +159,7 @@ public enum PlanWords {
     public static func waitingWordsInApp(_ c: AdminChangeSet) -> String {
         let waiting = c.items.filter { $0.result == "waiting" }, n = waiting.count
         guard n > 0 else { return "" }
-        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") by itself once \(tilesDeclare(waiting)) what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
+        return "\(plural(n, "line")) \(n == 1 ? "waits" : "wait"): xbin applies \(n == 1 ? "it" : "them") once \(tilesDeclare(waiting)) what you approved. To cancel \(n == 1 ? "it" : "them"), open this review on the web."
     }
 
     /// What the review says under a line, beside xbind's own words.
@@ -169,14 +169,14 @@ public enum PlanWords {
         let by = neededBy(c, item.n)
         let why: String
         switch st {
-        case .unknown: why = "This page is older than this xbin and does not know this kind of change. Reload the page to review it."
-        case .needsAdmin: why = "Not yours to apply: it takes an admin’s rights. xbin shows what it would change to an admin."
-        case .ok where item.admin: why = "An admin change — applied as you."
+        case .unknown: why = "This page is out of date: reload it to review this"
+        case .needsAdmin: why = "Takes an admin’s rights"
+        case .ok where item.admin: why = "An admin change, applied as you"
         default: why = ""
         }
         return (item.needsAdmin ? "needs an admin" : item.admin ? "admin" : "",
-                item.needs.isEmpty ? "" : "Needs line \(list(item.needs))\(item.deferred ? " — checked again once that exists" : "")",
-                by.isEmpty ? "" : "Needed by line \(list(by)) — unticking this unticks \(by.count == 1 ? "it" : "them")",
+                item.needs.isEmpty ? "" : "Needs line \(list(item.needs))\(item.deferred ? ", checked again once that exists" : "")",
+                by.isEmpty ? "" : "Needed by line \(list(by)): unticking this unticks \(by.count == 1 ? "it" : "them")",
                 why)
     }
 
@@ -210,17 +210,15 @@ public enum PlanWords {
         if !waits.isEmpty {
             ask = .init(text: "\(plural(waits.count, "line")) \(waits.count == 1 ? "needs" : "need") an admin.", button: "Ask an admin", can: blockedBy.isEmpty,
                         why: blockedBy.isEmpty
-                            ? "The workspace’s admins get it as a request from you, in xbin’s words. They apply it with their own rights; you can apply the rest now."
-                            : "Apply line \(list(blockedBy)) first: what waits for an admin needs it.")
+                            ? ""
+                            : "Apply line \(list(blockedBy)) first: it needs that")
         }
-        let these = total == 1 ? "this" : "these", them = total == 1 ? "it" : "them"
         return Words(
             bar: asked ? "xbin: request from \(c.from)" : "xbin: plan",
             heading: asked ? "\(c.from) asks for \(plural(total, "admin change"))" : !c.undoOf.isEmpty ? "Undo: \(plural(total, "change"))" : "Your agent proposes \(plural(total, "change"))",
             intro: asked
-                ? "\(c.from)'s workspace agent proposed \(these), and \(c.from) asked the workspace's admins to apply \(them). Each line, its before and after and its warnings are written by xbin from the change itself, as you would apply it. Nothing has been applied."
-                : "Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.",
-            footer: "\(n) of \(total) ticked, applied in order as you. If one fails, later ones are skipped and earlier ones stay.",
+                ? "Proposed by \(c.from)'s workspace agent. \(DelegationWords.notYet)." : DelegationWords.notYet,
+            footer: "\(n) of \(total) ticked, applied in order as you",
             apply: n > 0 ? "Apply \(plural(n, "change"))…" : "Apply none",
             reject: asked ? "Decline" : "Reject all",
             ask: ask, byHand: c.byHand)
@@ -317,8 +315,8 @@ public enum PlanWords {
     public static func askedWords(_ c: AdminChangeSet) -> String {
         let asked = c.items.filter { $0.result == "asked" }.count
         let waits = c.items.filter { $0.needsAdmin && $0.result.isEmpty }.count
-        return [asked > 0 ? "\(plural(asked, "line")) \(asked == 1 ? "was" : "were") sent to the workspace's admins. You are told here when one of them decides." : "",
-                waits > 0 ? "\(plural(waits, "line")) \(waits == 1 ? "needs" : "need") an admin and \(waits == 1 ? "was" : "were") not applied." : ""]
+        return [asked > 0 ? "\(plural(asked, "line")) sent to the workspace's admins." : "",
+                waits > 0 ? "\(plural(waits, "line")) not applied: \(waits == 1 ? "it needs" : "they need") an admin." : ""]
             .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
@@ -328,7 +326,7 @@ public enum PlanWords {
     /// whose tile the person changed on the web reads `pickWeb`, and the plan
     /// sheet's footer says where a binding is changed (`appPickFoot`).
     public static let pickWeb = "changed on the web"
-    public static let pickWebFoot = "A binding can be changed on the web before you apply."
+    public static let pickWebFoot = "A binding can be changed on the web"
 
     /// A line the web's review offers Change… on: xbind marks it pickable, it is
     /// a line of the person's own plan (their agent's — not a request from

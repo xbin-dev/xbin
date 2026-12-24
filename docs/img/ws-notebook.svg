@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="198" viewBox="0 0 760 198" role="img" aria-label="The notebook: pages the agent wrote, marked with the orgs whose data they hold, and which session may read them">
+  <title>The notebook: pages the agent wrote, marked with the orgs whose data they hold, and which session may read them</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="box" x="0.5" y="0.5" width="430" height="196" rx="2"/>
+  <text class="b" x="14" y="24">Notebook</text>
+  <rect class="box" x="14.5" y="40.5" width="402" height="40" rx="2"/>
+  <text x="26" y="65">preferences</text>
+  <text class="m end" x="404" y="65">in every session</text>
+  <rect class="box" x="14.5" y="90.5" width="402" height="40" rx="2"/>
+  <text x="26" y="115">What my tiles are for</text>
+  <text class="m end" x="404" y="115">no org’s data</text>
+  <rect class="sel" x="14.5" y="140.5" width="402" height="40" rx="2"/>
+  <text x="26" y="165">Q3 margins</text>
+  <text class="w end" x="404" y="165">Finance</text>
+  <rect class="box" x="500.5" y="0.5" width="258" height="88" rx="2"/>
+  <text class="b" x="512" y="24">A session on a private model</text>
+  <text class="ok" x="512" y="46">reads all three</text>
+  <text class="m" x="512" y="68">and then holds Finance’s data</text>
+  <rect class="box" x="500.5" y="108.5" width="258" height="88" rx="2"/>
+  <text class="b" x="512" y="132">A session on another model</text>
+  <text class="w" x="512" y="154">Q3 margins is closed to it</text>
+  <text class="m" x="512" y="176">Finance allows private models only</text>
+  <path class="ln" d="M416 58C460 58 455 44 496 44" marker-end="url(#h)"/>
+  <path class="ln" d="M416 160C460 160 455 44 496 44"/>
+  <path class="ln" d="M416 60C460 60 455 152 496 152" marker-end="url(#h)"/>
+</svg>

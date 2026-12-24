@@ -82,7 +82,7 @@ import Testing
             if let want = c["net"], !want.isNull {
                 if r.kind == .web {
                     let w = DelegationWords.webRows(r)
-                    #expect(w.url == s(want, "url") && w.host == s(want, "host") && w.why == s(want, "why") && w.once == s(want, "once"), "\(id)")
+                    #expect(w.url == s(want, "url") && w.host == s(want, "host") && w.why == s(want, "why"), "\(id)")
                 } else {
                     let m = DelegationWords.mcpRows(r)
                     #expect(m.call.server == s(want, "server") && m.call.path == s(want, "path") && m.call.tool == s(want, "tool") && m.call.title == s(want, "title"), "\(id)")
@@ -95,7 +95,7 @@ import Testing
                 }
             }
             let w = DelegationWords.widerWords(r)
-            #expect(w.heading == s(c["wider"], "heading") && w.means == s(c["wider"], "means") && w.ends == s(c["wider"], "ends")
+            #expect(w.heading == s(c["wider"], "heading") && w.means == s(c["wider"], "means")
                 && w.back == s(c["wider"], "back") && w.allow == s(c["wider"], "allow"), "\(id)")
             if let want = c["session"], !want.isNull {
                 let rows = DelegationWords.sessionRows(r)
@@ -107,7 +107,7 @@ import Testing
                 #expect(r.neverAsks == !rows.modeAsks && (rows.modeAsks || rows.modeText == DelegationWords.modeFact), "\(id)")
                 #expect(DelegationWords.allowLabel(r) == "Start", "\(id)")
                 #expect(rows.network == s(want, "network") && rows.others == s(want, "others"), "\(id)")
-                #expect(rows.brief == s(want, "brief") && rows.comes == s(want, "comes"), "\(id)")
+                #expect(rows.brief == s(want, "brief") && rows.comes == s(want, "tip"), "\(id)")
                 #expect(rows.briefBy == s(want, "briefBy"), "\(id) briefBy")
                 #expect(rows.briefText == s(want, "briefText") && rows.standing == s(want, "standing"), "\(id) standing")
                 #expect(rows.resumed == s(want, "resumed"), "\(id) resumed")
@@ -217,7 +217,7 @@ import Testing
         #expect(DelegationWords.standingNote == v["small"]?["standingNote"]?.stringValue)
         // xbin's standing lines under a brief (D270): the element's label and note, the lines as drawn
         let st = v["small"]?["standing"]
-        #expect(DelegationWords.Standing.label == st?["label"]?.stringValue && DelegationWords.Standing.note == st?["note"]?.stringValue)
+        #expect(DelegationWords.Standing.label == st?["label"]?.stringValue && DelegationWords.Standing.note == st?["tip"]?.stringValue)
         #expect(DelegationWords.standingLines("\n\n" + (st?["block"]?.stringValue ?? "")) == st?["lines"]?.stringValue)
         #expect(DelegationWords.readWeb == v["small"]?["readWeb"]?.stringValue)
         // the Preferences of the web and MCP tools (D239): what the person set, what the policy lets them
@@ -475,7 +475,7 @@ import Testing
         #expect(r.state == .unknown && !r.isPending)
         let card = DelegationWords.requestCard(r)
         #expect(!card.waits && card.button.isEmpty && card.line == DelegationWords.unknownState.text)
-        #expect(DelegationWords.settled(r) == "This app is older than the workspace — open it on the web.")
+        #expect(DelegationWords.settled(r) == "This app is out of date: open it on the web")
         let cs = try #require(AdminChangeSet(json: ["id": "89abcdef0123456789abcdef", "title": "t", "state": "scheduled", "items": [["n": 1, "kind": "grant.add", "line": "x"]]]))
         #expect(cs.state == .unknown && !cs.isProposed)
         let c = DelegationWords.changeSetCard(cs)

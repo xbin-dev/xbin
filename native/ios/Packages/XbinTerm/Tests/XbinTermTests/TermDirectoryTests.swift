@@ -92,7 +92,7 @@ import Testing
         #expect(SessionHomeWords.own == "home: yours")
         #expect(SessionHomeWords.freshShort == "home: fresh here")
         #expect(SessionHomeWords.line("own") == SessionHomeWords.own && SessionHomeWords.line("fresh") == SessionHomeWords.fresh && SessionHomeWords.line("x") == "")
-        #expect(SessionHomeWords.freshMeans == "Nothing from your home is visible to this tile. What you set up here stays here.")
+        #expect(SessionHomeWords.freshMeans == "Nothing from your home is visible to this tile")
         // trust is decided on the web: the app says where, and what it means — two things
         #expect(SessionHomeWords.trustOnWeb.contains("on the web"))
         #expect(SessionHomeWords.trustOnWeb.contains("your saved sign-in is used here"))

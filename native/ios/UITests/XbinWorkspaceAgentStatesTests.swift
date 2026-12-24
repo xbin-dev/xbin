@@ -75,7 +75,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
     @MainActor
     func test02DemoOffAndHeldStates() throws {
         let states: [(demo: String, title: String, says: String)] = [
-            ("off", "Turned off for this workspace.", "An admin turned workspace agents off"),
+            ("off", "Turned off by an admin{at}.", "An admin turned workspace agents off"),
             ("nomodel", "Not available right now.", "needs a language model"),
             ("locked", "Locked after a restart.", "until an admin unlocks the workspace"),
             ("older", "Waiting for a newer xbin.", "until xbin is updated again"),
@@ -267,7 +267,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             XCTAssertLessThan(mode.frame.minY, tile.frame.minY, "\(id): the mode leads the rows")
             if id == "rq_unknown_mode" {
                 // its brief and the agent's words hold characters that reorder or hide text: each is shown as its escape
-                let noted = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "contains hidden characters — shown as ⟨U+…⟩"))
+                let noted = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "contains hidden characters, shown as ⟨U+…⟩"))
                 XCTAssertGreaterThanOrEqual(noted.count, 2, "the line that says so, with the brief and with the agent's words")
                 XCTAssertTrue(e.containing("export the ⟨U+202E⟩invoices⟨U+202C⟩.").exists, "the brief, its bidi controls as escapes")
                 XCTAssertTrue(e.containing("⟨U+2066⟩in a mode⟨U+2069⟩").exists, "the agent's words, likewise")
@@ -397,7 +397,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let bar = e.element("approval-bar")
         XCTAssertEqual(bar.label, "xbin: approval, asking \(e.server.userName)", "the bar, as it is read")
         let later = e.app.buttons.matching(identifier: "approval-later").firstMatch
-        XCTAssertEqual(later.label, "Close — decide later", "Not now, as it is read (D266)")
+        XCTAssertEqual(later.label, "Close, decide later", "Not now, as it is read (D266)")
         let deny = e.app.buttons.matching(identifier: "approval-deny").firstMatch
         let allow = e.app.buttons.matching(identifier: "approval-allow").firstMatch
         XCTAssertEqual(deny.label, "Deny")
@@ -668,7 +668,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         try await server.wsSwitch(on: false)
         let title = e.element("agent-state")
         e.expect(title, 30, "the pane follows the switch")
-        XCTAssertEqual(title.label, "Turned off for this workspace.")
+        XCTAssertEqual(title.label, "Turned off by an admin{at}.")
         XCTAssertTrue(e.containing("An admin turned workspace agents off at").exists, "whose switch, and when")
         XCTAssertTrue(e.containing("kept for when it is turned on again").exists, "nothing is lost")
         XCTAssertFalse(e.wsComposer.exists, "no composer: nothing can be sent")
@@ -798,7 +798,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         let line = e.element("agent-offline")
         e.expect(line, 30, "xbin's line: it can't be reached")
         XCTAssertEqual(line.label, "Can't reach xbin.")
-        XCTAssertTrue(e.containing("Showing what was loaded before. Approvals need a connection.").exists)
+        XCTAssertTrue(e.containing("Showing what was loaded before.").exists)
         XCTAssertTrue(review.exists, "the conversation and its card stay")
         XCTAssertTrue(e.until(10) { !review.isEnabled }, "Review… waits for the connection")
         XCTAssertTrue(e.containing("Approvals need a connection.").exists)
@@ -858,7 +858,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         // the tile's own agent, behind the sheet: its launcher, with what waits for the session picked
         let label = e.element("agent-draft-suggested")
         e.expect(label, 90, "the suggested draft, labelled, on the launcher")
-        XCTAssertTrue(label.label.contains("Suggested by your agent’s page — not your words"), label.label)
+        XCTAssertTrue(label.label.contains("Suggested by your agent’s page, not your words"), label.label)
         XCTAssertTrue(label.label.contains("Rename the note’s heading to “Shopping”.\nKeep the rest as it is."), "the text, line ends made plain: \(label.label)")
         XCTAssertFalse(label.label.contains("\u{202E}"), "…and nothing invisible left in it")
         XCTAssertTrue(label.label.contains("nothing is sent until you press Send"), label.label)

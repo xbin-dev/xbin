@@ -20,7 +20,7 @@ struct WorkflowsSection: View {
             Toggle(isOn: Binding(get: { on }, set: { v in Task { await model.setWorkflows(v) } })) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: AgentWorkflowsWords.name).font(.body.weight(.semibold))
-                    Text(verbatim: AgentWorkflowsWords.said(on: on)).font(.footnote).foregroundStyle(XbinColor.muted)
+                    Text(verbatim: AgentWorkflowsWords.about).font(.footnote).foregroundStyle(XbinColor.muted)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("workflows-about")
                 }

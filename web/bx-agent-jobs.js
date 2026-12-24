@@ -29,7 +29,8 @@ import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js'; // the Tile column names the tile with its icon (D369)
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
-import { jobsApi, outcomeOf, WHO_RUNS, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
+import { tipCss } from '/vendor/agent-tip.js'; // data-tip (D414)
+import { jobsApi, outcomeOf, WHO_RUNS, WHO_TIP, JOBS_DOC, liveClass, when, full, lastOf, openSessionHref, browserZone } from '/vendor/agent-jobs.js';
 import { seenWhile } from '/vendor/inbox-seen.js';
 import { openSessionTrace, TRACE_WORDS } from '/vendor/agent-trace.js'; // a run's session in the context debugger (D355)
 
@@ -58,7 +59,7 @@ export class BxAgentJobs extends LitElement {
     _msg: { state: true },   // {id?, tone, text}
   };
 
-  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), css`
+  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), tipCss, css`
     :host { display: block; min-width: 0; color: var(--bx-text, #E9EAF0); font: var(--bx-font-ui, 450 14.5px/18px system-ui, sans-serif); letter-spacing: var(--bx-tracking-ui, 0.04em); }
     :host(:not([compact]):not([all])) { height: 100%; overflow: auto; box-sizing: border-box; padding: 12px 16px; background: var(--bx-panel, #1F2028); }
     :host { container-type: inline-size; }
@@ -189,7 +190,7 @@ export class BxAgentJobs extends LitElement {
     const run = ++this._run;
     const r = await this._api.list(this.all ? '' : this.tile);
     if (run !== this._run) return;
-    if (!r.ok) { this._err = r.status === 404 ? 'This xbind keeps no scheduled jobs: it is older than them.' : r.error; return; }
+    if (!r.ok) { this._err = r.status === 404 ? 'Scheduled jobs need a newer xbind' : r.error; return; }
     this._err = '';
     this._v = r.data;
     if (this._open && !(r.data.jobs || []).some((j) => j.id === this._open)) { this._open = ''; this._draft = null; }
@@ -282,13 +283,13 @@ export class BxAgentJobs extends LitElement {
         <span class="t">${this.all ? 'Your scheduled jobs' : 'Scheduled'}</span>${jobs.length ? html`<span class="bxs-chip">${jobs.length}</span>` : nothing}
         <span class="grow"></span>
         ${this.compact ? html`<button data-open-tab @click=${() => this._ask('bx-agent-jobs-open', {})}>All scheduled jobs</button>`
-          : !this.all ? html`<button class="primary" data-new ?disabled=${!v.on || !!this._new} title=${v.on ? 'a prompt xbin Agent runs here on a schedule' : 'scheduled jobs are switched off for this workspace'}
+          : !this.all ? html`<button class="primary" data-new ?disabled=${!v.on || !!this._new} data-tip=${v.on ? 'A prompt xbin Agent runs here on a schedule.' : nothing} data-tip-doc=${JOBS_DOC}
               @click=${() => { this._new = { ...EMPTY }; }}><bx-icon name="plus"></bx-icon>New job</button>` : nothing}
       </div>
-      ${!v.on ? html`<div class="note warn" role="status" data-switched-off><bx-icon name="warning"></bx-icon><span>Scheduled jobs are switched off for this workspace: nothing runs, and no job can be created or switched on. A workspace admin turns them on in Settings, Workspace, Coding agents.</span></div>` : nothing}
+      ${!v.on ? html`<div class="note warn" role="status" data-switched-off><bx-icon name="warning"></bx-icon><span class="tipped" data-tip="A workspace admin turns them on in Settings, Workspace, Coding agents." data-tip-doc=${JOBS_DOC}>Scheduled jobs are switched off for this workspace: nothing runs</span></div>` : nothing}
       ${top ? html`<div class=${`note ${top.tone}`} role="status">${top.text}</div>` : nothing}
       ${this._new ? this._form(v) : nothing}
-      ${jobs.length ? this._table(v, jobs) : html`<div class="muted" data-empty>${this.all ? 'You have no scheduled jobs. A tile’s window makes one under Scheduled, and xbin Agent can propose one.' : 'No scheduled jobs of yours here. New job makes one, and xbin Agent can propose one when you ask it to do something on a schedule.'}</div>`}`;
+      ${jobs.length ? this._table(v, jobs) : html`<div class="muted" data-empty>${this.all ? 'No scheduled jobs' : 'No scheduled jobs of yours here'}</div>`}`;
   }
 
   _table(v, jobs) {
@@ -305,17 +306,17 @@ export class BxAgentJobs extends LitElement {
     return html`<tr class=${`jrow ${liveClass(j)} ${this._open === j.id ? 'on' : ''}`} data-job=${j.id} data-state=${j.state} tabindex="0"
         @click=${() => this._openJob(j.id)} @keydown=${(e) => { if (e.key === 'Enter' && e.target === e.currentTarget) this._openJob(j.id); }}>
       ${this.all ? html`<td class="tile mono"><bx-tile-icon tile=${j.tile} size="16" style="margin-right:6px;vertical-align:-3px"></bx-tile-icon>${j.tile}</td>` : nothing}
-      <td class="name"><span class="n" title=${j.name}>${j.name}</span>${j.state === 'proposed' ? html`<span class="bxs-chip warn" data-proposed>Proposed</span>` : nothing}</td>
-      <td class="cad" title=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
-      <td class="when" title=${full(j.next) || nothing}>${j.next ? when(j.next) : html`<span class="muted">none</span>`}</td>
+      <td class="name"><span class="n" data-tip-title="" data-tip=${j.name}>${j.name}</span>${j.state === 'proposed' ? html`<span class="bxs-chip warn" data-proposed>Proposed</span>` : nothing}</td>
+      <td class="cad" data-tip=${`${j.cadence}${j.timezone ? ` (${j.timezone})` : ''}`}>${j.every}${j.timezone && j.timezone !== browserZone() ? html`<span class="muted zone">${j.timezone}</span>` : nothing}</td>
+      <td class="when" data-tip=${full(j.next) || nothing}>${j.next ? when(j.next) : html`<span class="muted">none</span>`}</td>
       <td class="last" data-last=${last ? last.outcome : ''}>${j.queued && !j.running ? html`<span class="bxs-chip">Waiting its turn</span>`
-        : last ? html`<span class=${`bxs-chip ${o.tone}`}>${o.word}</span><span class="muted t" title=${full(last.start)}>${when(last.start)}</span>` : html`<span class="muted">never ran</span>`}</td>
+        : last ? html`<span class=${`bxs-chip ${o.tone}`}>${o.word}</span><span class="muted t" data-tip=${full(last.start)}>${when(last.start)}</span>` : html`<span class="muted">never ran</span>`}</td>
       ${this.compact ? nothing : html`<td class="c-on" @click=${stop}>${j.state === 'proposed'
         ? html`<button class="primary" data-enable ?disabled=${busy || !v.on} @click=${() => this._switch(j, true)}>Enable</button>`
-        : html`<label class="bxs-switch" title=${j.state === 'on' ? 'switch it off' : 'switch it on'}><input type="checkbox" role="switch" data-switch .checked=${j.state === 'on'}
+        : html`<label class="bxs-switch" data-tip=${j.state === 'on' ? 'Switch it off' : 'Switch it on'}><input type="checkbox" role="switch" data-switch .checked=${j.state === 'on'}
             ?disabled=${busy || (!v.on && j.state !== 'on')} aria-label=${`${j.name}: on`} @change=${(e) => this._switch(j, e.target.checked)}><span class="bxs-track"></span></label>`}</td>
       ${this.all ? nothing : html`<td class="c-on" @click=${stop}><button data-run ?disabled=${busy || j.state !== 'on' || !!j.running || j.queued || !v.on}
-          title=${j.state !== 'on' ? 'switch it on first' : j.running ? 'its run goes on' : 'run it now, outside its schedule'} aria-label="Run now" @click=${() => this._runNow(j)}><bx-icon name="play"></bx-icon><span class="rnl">Run now</span></button></td>`}`}
+          data-tip=${j.state !== 'on' ? 'Switch it on first' : j.running ? 'It runs now' : 'Run it now, outside its schedule'} aria-label="Run now" @click=${() => this._runNow(j)}><bx-icon name="play"></bx-icon><span class="rnl">Run now</span></button></td>`}`}
     </tr>`;
   }
 
@@ -326,10 +327,10 @@ export class BxAgentJobs extends LitElement {
     const changed = this._draft && FIELDS.some((k) => String(this._draft[k] ?? '') !== String(fieldOf(j, k)));
     const runs = [...(j.running ? [j.running] : []), ...(j.runs || [])];
     return html`
-      ${j.state === 'proposed' ? html`<div class="note warn bx-needs-you" data-proposal><span>Proposed by xbin Agent${j.proposedIn ? html` in <a class="open" href=${openSessionHref(j.tile, j.proposedIn)} @click=${(e) => this._openSession(e, j.tile, j.proposedIn)}>its session</a>` : nothing}. It runs nothing until you enable it.</span>
+      ${j.state === 'proposed' ? html`<div class="note warn bx-needs-you" data-proposal><span>Proposed by xbin Agent${j.proposedIn ? html` in <a class="open" href=${openSessionHref(j.tile, j.proposedIn)} @click=${(e) => this._openSession(e, j.tile, j.proposedIn)}>its session</a>` : nothing}: off until you enable it</span>
           <button class="primary" data-enable ?disabled=${busy || !v.on} @click=${() => this._switch(j, true)}>Enable</button></div>` : nothing}
-      ${j.offWhy && j.state === 'off' ? html`<div class="note warn" data-off-why>Switched off by xbin after three skips in a row: ${j.offWhy}</div>` : nothing}
-      ${j.running && j.running.outcome === 'needs-you' ? html`<div class="note warn bx-needs-you" data-waits>Its run waits for you: <a class="open" href=${openSessionHref(j.tile, j.running.session)} @click=${(e) => this._openSession(e, j.tile, j.running.session)}>open its session</a> and answer there.</div>` : nothing}
+      ${j.offWhy && j.state === 'off' ? html`<div class="note warn" data-off-why>Switched off after three skips in a row: ${j.offWhy}</div>` : nothing}
+      ${j.running && j.running.outcome === 'needs-you' ? html`<div class="note warn bx-needs-you" data-waits>Its run waits for you <a class="open" href=${openSessionHref(j.tile, j.running.session)} @click=${(e) => this._openSession(e, j.tile, j.running.session)}>open its session</a></div>` : nothing}
       ${msg ? html`<div class=${`note ${msg.tone}`} role="status">${msg.text}</div>` : nothing}
       <div class="det">
         <label for="jn">Name</label><input id="jn" .value=${d.name ?? ''} maxlength="80" @input=${set('name')}>
@@ -341,7 +342,7 @@ export class BxAgentJobs extends LitElement {
         <label for="jt">Notify me</label>${this._notifyPick('jt', d.notify ?? 'always', set('notify'))}
         <label for="jp">Prompt</label><textarea id="jp" .value=${d.prompt ?? ''} @input=${set('prompt')}></textarea>
         <div class="acts"><button class="primary" data-save ?disabled=${!changed || busy} @click=${() => this._save(j)}>Save</button>
-          <span class="muted">${WHO_RUNS}</span><span class="grow"></span>
+          <span class="muted tipped" data-tip=${WHO_TIP} data-tip-doc=${JOBS_DOC}>${WHO_RUNS}</span><span class="grow"></span>
           <button class="danger" data-remove ?disabled=${busy} @click=${() => this._remove(j)}><bx-icon name="trash"></bx-icon>Remove</button></div>
       </div>
       <div class="runs"><div class="h">Last runs</div>${runs.length ? html`<table class="bxs-table" aria-label="Last runs">
@@ -349,11 +350,11 @@ export class BxAgentJobs extends LitElement {
         <tbody>${runs.map((r) => {
           const o = outcomeOf(r.outcome);
           return html`<tr data-run-row=${r.id} class=${r.outcome === 'needs-you' ? 'bx-needs-you' : r.outcome === 'running' ? 'bx-working agent' : ''}>
-            <td class="when" title=${full(r.start)}>${when(r.start)}</td>
+            <td class="when" data-tip=${full(r.start)}>${when(r.start)}</td>
             <td><span class=${`bxs-chip ${o.tone}`}>${o.word}</span>${r.trigger === 'now' ? html` <span class="muted">Run now</span>` : r.trigger === 'missed' ? html` <span class="muted">missed while xbind was down</span>` : nothing}</td>
-            <td class="said" title=${r.reason || r.summary || ''}>${r.reason || (r.summary || '').split('\n')[0] || html`<span class="muted">none</span>`}</td>
+            <td class="said" data-tip-title="" data-tip=${r.reason || r.summary || ''}>${r.reason || (r.summary || '').split('\n')[0] || html`<span class="muted">none</span>`}</td>
             <td>${r.session ? html`<a class="open" data-session=${r.session} href=${openSessionHref(j.tile, r.session)} @click=${(e) => this._openSession(e, j.tile, r.session)}>Open</a>
-              <button class="link" data-diagnose=${r.session} title=${TRACE_WORDS.itemTitle} @click=${() => this._diagnose(j, r)}>${TRACE_WORDS.item}</button>` : html`<span class="muted">none</span>`}</td></tr>`;
+              <button class="link" data-diagnose=${r.session} data-tip=${TRACE_WORDS.itemTitle} @click=${() => this._diagnose(j, r)}>${TRACE_WORDS.item}</button>` : html`<span class="muted">none</span>`}</td></tr>`;
         })}</tbody></table>` : html`<div class="muted">It hasn’t run yet.</div>`}</div>`;
   }
 
@@ -363,12 +364,12 @@ export class BxAgentJobs extends LitElement {
     return html`<div class="form" data-new-form>
       <label for="nn">Name</label><input id="nn" .value=${d.name} maxlength="80" placeholder="Nightly dependency check" @input=${set('name')}>
       <label for="nc">Cadence</label><div><input id="nc" class="mono" style="max-width:240px" .value=${d.cadence} @input=${set('cadence')}>
-        <span class="muted">5-field cron (minute hour day month weekday) or @every 6h; at least ${v.minEvery || '15 minutes'} apart</span></div>
-      <label for="np">Prompt</label><textarea id="np" .value=${d.prompt} placeholder="What each run is asked: everything a session with no memory of this needs" @input=${set('prompt')}></textarea>
-      <label for="nd">Deployment</label><input id="nd" .value=${d.deployment} placeholder="the default; dev keeps its runs off what people use" @input=${set('deployment')}>
+        <span class="muted tipped" data-tip="Minute, hour, day, month, weekday.">cron, or @every 6h; at least ${v.minEvery || '15 minutes'} apart</span></div>
+      <label for="np">Prompt</label><textarea id="np" .value=${d.prompt} placeholder="What each run is asked" data-tip="Each run starts with no memory of this: say all it needs." @input=${set('prompt')}></textarea>
+      <label for="nd">Deployment</label><input id="nd" .value=${d.deployment} placeholder="the default" @input=${set('deployment')}>
       <label for="nl">Time limit</label><div><input id="nl" class="short" type="number" min="1" max=${v.maxLimitMinutes || 120} .value=${String(d.limitMinutes)} @input=${set('limitMinutes')}><span class="muted"> minutes</span></div>
       <label for="nt">Notify me</label>${this._notifyPick('nt', d.notify, set('notify'))}
-      <div class="who muted">${WHO_RUNS}</div>
+      <div class="who muted"><span class="tipped" data-tip=${WHO_TIP} data-tip-doc=${JOBS_DOC}>${WHO_RUNS}</span></div>
       <div class="acts"><button class="primary" data-create ?disabled=${busy || !d.name.trim() || !d.prompt.trim() || !d.cadence.trim()} @click=${() => this._create()}>Create and switch on</button>
         <button data-cancel @click=${() => { this._new = null; }}>Cancel</button></div>
     </div>`;
@@ -377,7 +378,7 @@ export class BxAgentJobs extends LitElement {
   // when its person is told of a run (D347): one compact choice, the job's value (a new job's default) chosen
   _notifyPick(id, value, onChange) {
     return html`<div><select id=${id} data-notify .value=${value} @change=${onChange}>${NOTIFY.map(([k, w]) => html`<option value=${k} ?selected=${k === value}>${w}</option>`)}</select>
-      <span class="words">${value === 'always' ? 'one notification a run, however it ended' : 'its agent tells you what it finds; a quiet run tells nobody'}</span></div>`;
+      <span class="words">${value === 'always' ? 'once a run' : 'when its agent has something to say'}</span></div>`;
   }
 
   // the harness's handle (hack/ui-harness): what it shows, from its state

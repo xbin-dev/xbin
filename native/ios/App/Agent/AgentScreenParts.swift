@@ -62,7 +62,7 @@ struct AgentSigninWait: View {
                     Text(verbatim: "On this tile xbin asks first whether you trust its source. \(Self.trustOnWeb)").font(.footnote)
                         .accessibilityIdentifier("agent-signin-trust")
                 } else {
-                    Text(verbatim: "Your saved sign-in \(sg.name) can't go into this session: \(m.signInHere?.why ?? "").").font(.footnote)
+                    Text(verbatim: "\(sg.name) can't go into this session: \(m.signInHere?.why ?? "")").font(.footnote)
                         .accessibilityIdentifier("agent-signin-not-here")
                 }
             } else {

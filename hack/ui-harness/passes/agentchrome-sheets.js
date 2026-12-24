@@ -25,7 +25,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     S.state.paused = true; S.state.pausedAt = new Date().toISOString(); await refresh();
     await review(page, 'request', 'p1');
     await page.waitForSelector(`${SHEET} [data-stopped="paused"]`);
-    check(!(await page.$(`${SHEET} button[data-allow]`)) && /Can't be allowed now\. Your agent is paused\. Resume it first; then this can be allowed\. You can still deny it\./.test(await text(`${SHEET} [data-stopped]`))
+    check(!(await page.$(`${SHEET} button[data-allow]`)) && /Can't be allowed now\. Your agent is paused: resume it first\. You can still deny it\./.test(await text(`${SHEET} [data-stopped]`))
       && await page.$eval(`${SHEET} button[data-deny]`, (b) => b.classList.contains('primary')), `[${width}] paused: the reason where Allow was, Deny stays (${await text(`${SHEET} .foot`)})`);
     await shot(page, `agent-chrome-stopped${tag}`, { fullPage: false });
     await page.keyboard.press('Escape');
@@ -45,7 +45,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await page.click(`${SHEET} button[data-allow]`);
     await page.waitForSelector(`${SHEET} [data-stopped="workspace-off"]`);
     await page.waitForTimeout(300); // (a negative: no second Allow)
-    check(sentTo(/p1\/approve$/).length === 1 && !(await page.$(`${SHEET} button[data-allow]`)) && /turned off for this workspace/.test(await text(`${SHEET} [data-stopped]`)),
+    check(sentTo(/p1\/approve$/).length === 1 && !(await page.$(`${SHEET} button[data-allow]`)) && /An admin turned workspace agents off\./.test(await text(`${SHEET} [data-stopped]`)),
       `[${width}] a stale sheet: the 409 shows the reason in place of Allow, no retry (${sentTo(/p1\/approve$/).length} sent)`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
@@ -59,7 +59,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     const hid = await page.$$eval(`${SHEET} .hid`, (els) => els.map((e) => e.textContent));
     const raw = await page.$eval(`${SHEET} [role="dialog"]`, (d) => /[\u202A-\u202E\u2066-\u2069\u200B-\u200F]/.test(d.shadowRoot ? '' : d.textContent));
     check(JSON.stringify(hid) === JSON.stringify(['⟨U+202E⟩', '⟨U+202C⟩', '⟨U+2066⟩', '⟨U+2069⟩', '⟨U+200B⟩']) && !raw
-      && (await page.$$(`${SHEET} [data-hidden]`)).length === 2 && /contains hidden characters — shown as ⟨U\+…⟩/.test(await text(`${SHEET} [data-row="sends"]`)),
+      && (await page.$$(`${SHEET} [data-hidden]`)).length === 2 && /contains hidden characters, shown as ⟨U\+…⟩/.test(await text(`${SHEET} [data-row="sends"]`)),
       `[${width}] hidden characters in the body and the agent's words: each an escape, as a chip, with the line above (${hid.join(' ')})`);
     await shot(page, `agent-chrome-hidden${tag}`, { fullPage: false });
     await page.keyboard.press('Escape');
@@ -92,7 +92,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await page.waitForSelector(`${SHEET} [data-row="sends"] [data-note]`);
     const clipNote = await text(`${SHEET} [data-row="sends"] [data-note]`);
     // (then the line's Show Pretty, D364: the whole body laid out for reading)
-    check(/first 4000 of 4940 characters — Show all Show Pretty$/.test(clipNote) && !/shown in full/.test(clipNote), `[${width}] a long body: "first 4000 of 4940 characters", not "shown in full" (${clipNote})`);
+    check(/first 4000 of 4940 characters Show all Show Pretty$/.test(clipNote) && !/shown in full/.test(clipNote), `[${width}] a long body: "first 4000 of 4940 characters", not "shown in full" (${clipNote})`);
     await shot(page, `agent-chrome-clipped${tag}`, { fullPage: false });
     // a text is allowed only once all of it was on screen (D251 review H1): Allow waits for Show all, and says so
     await page.waitForTimeout(700); // (past the sheet's own arming)
@@ -112,7 +112,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await refresh();
     await review(page, 'request', 'u2');
     await page.waitForSelector(`${SHEET} [role="dialog"]`);
-    check(!(await page.$(`${SHEET} button[data-allow]`)) && !(await page.$(`${SHEET} button[data-deny]`)) && /This page is older than the workspace — reload it to decide\./.test(await text(`${SHEET} [role="dialog"]`)),
+    check(!(await page.$(`${SHEET} button[data-allow]`)) && !(await page.$(`${SHEET} button[data-deny]`)) && /This page is out of date: reload it to decide/.test(await text(`${SHEET} [role="dialog"]`)),
       `[${width}] an unknown state: no Allow, no Deny, and why (${await text(`${SHEET} [role="dialog"] p`)})`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
@@ -146,7 +146,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await review(page, 'request', 'm2');
     await page.waitForSelector(`${SHEET} [data-row="tool"]`);
     const mcpText = await text(`${SHEET} [role="dialog"]`);
-    check(/Your agent wants to run wipe on Dice/.test(mcpText) && /doesn’t mark it read-only/.test(mcpText) && /"table": "main"/.test(mcpText) && (await page.$$(`${SHEET} [data-choice]`)).length === 2,
+    check(/Your agent wants to run wipe on Dice/.test(mcpText) && /Not marked read-only: it may change things/.test(mcpText) && /"table": "main"/.test(mcpText) && (await page.$$(`${SHEET} [data-choice]`)).length === 2,
       `[${width}] an MCP tool: the server, the tool, its mark, the arguments as sent; once or always for this tool`);
     await page.click(`${SHEET} [data-choice="tool"] input`);
     await shot(page, `agent-chrome-mcp${tag}`, { fullPage: false });
@@ -165,7 +165,7 @@ async function sheetChecks({ page, S, check, refresh, sentTo, armed, text, shot,
     await page.waitForSelector(`${SHEET} [data-row="tool"]`);
     const named = await page.$$eval(`${SHEET} .hid`, (els) => els.map((e) => e.textContent));
     check(named.includes('⟨U+202E⟩') && named.includes('⟨U+200B⟩') && named.includes('⟨U+2066⟩') && !(await page.$eval(`${SHEET} h2`, (h) => /[\u202E\u200B]/.test(h.textContent)))
-      && /Changed since you last allowed it or first met it: its description/.test(await text(`${SHEET} [data-row="changed"]`)),
+      && /Changed since you last saw it: its description/.test(await text(`${SHEET} [data-row="changed"]`)),
       `[${width}] a tool's and its server's names: hidden characters as escapes, the heading included; what changed, said (${named.join(' ')})`);
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
@@ -223,7 +223,7 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
     const label = await page.evaluate(() => { const q = (root, parts) => parts.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), root);
       return q(document, ['bx-agent-dock', 'bx-agent-approve', '[data-row="signin"] bx-agent-signin']).shadowRoot.textContent.trim(); });
     const uses = await text(row);
-    check(/YOUR SIGN-IN/.test(uses) && uses.includes('This session runs on your Claude Code sign-in.') && uses.includes('Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.')
+    check(/YOUR SIGN-IN/.test(uses) && uses.includes('This session runs on your Claude Code sign-in.') && uses.includes('Your workspace agent directs it and reads what it prints: that could expose your sign-in.')
       && /Start without my sign-in/.test(uses) && label === 'Personal' && !/FORGED/.test(uses + label) && (await page.$eval(row, (e) => e.dataset.signinId)) === 'si_harness01'
       && !(await page.$(`${SHEET} input[data-signin]`)) && !(await page.$(`${SHEET} [data-trust-line]`)) && (await text(`${SHEET} button[data-allow]`)) === 'Start',
       `[${width}] a start names the saved sign-in it runs on as a red warning, no tick, named from your own list; Start is the ordinary Start (${uses} / ${label})`);
@@ -241,7 +241,7 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
     await armed(['bx-agent-dock', 'bx-agent-approve', 'button[data-allow]']);
     await page.click(`${SHEET} [data-signin-without="out"]`);
     await page.waitForSelector(`${SHEET} [data-opted-out]`);
-    check(/^Starts without your sign-in\. Starts signed out: Claude Code isn't served by the workspace's model here\./.test(await text(row)) && !!(await page.$(`${SHEET} [data-signed-out]`))
+    check(/^Starts without your sign-in\. Starts signed out: the workspace's model doesn't serve Claude Code here/.test(await text(row)) && !!(await page.$(`${SHEET} [data-signed-out]`))
       && (await page.$eval(`${SHEET} button[data-allow]`, (b) => b.getAttribute('aria-disabled'))) === 'true',
       `[${width}] opted out: the sheet says what it runs on then, the signed-out line is back, and Start waits again (${(await text(row)).slice(0, 120)})`);
     await shot(page, `agent-chrome-approve-signin-optout${tag}`, { fullPage: false });
@@ -267,7 +267,7 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
       const n = q(document, ['bx-agent-dock', 'bx-agent-approve', '[data-row="signin"] bx-agent-signin']); return n && n.shadowRoot.querySelector('button'); });
     const card = await page.evaluate(() => { const q = (root, parts) => parts.reduce((r, p) => r && (r.shadowRoot || r).querySelector(p), root);
       const n = q(document, ['bx-agent-dock', 'bx-agent-approve', '[data-row="signin"] bx-agent-signin']); return { harness: n.harness, buttons: [...n.shadowRoot.querySelectorAll('button')].map((b) => b.textContent.trim()) }; });
-    check(/Needs your Claude Code sign-in/.test(await text(row)) && card.harness === 'claude' && card.buttons.some((b) => /^Sign in/.test(b)), `[${width}] a start that would begin signed out: the sign-in card in the sheet (${card.buttons.join(' | ')})`);
+    check(/Starts signed out without your Claude Code sign-in/.test(await text(row)) && card.harness === 'claude' && card.buttons.some((b) => /^Sign in/.test(b)), `[${width}] a start that would begin signed out: the sign-in card in the sheet (${card.buttons.join(' | ')})`);
     await shot(page, `agent-chrome-approve-needs-signin${tag}`, { fullPage: false });
     await page.keyboard.press('Escape');
     await page.waitForFunction(() => !document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve'));
@@ -284,13 +284,13 @@ async function signinChecks({ page, S, check, refresh, sentTo, armed, text, shot
       await page.waitForSelector(`${SHEET} [data-trust-line]`);
       const tl = await text(`${SHEET} [data-trust-line]`);
       if (!both) {
-        check(/NOT ONLY YOURS/.test(tl) && /This tile belongs to mallory \(Dev Admin\)\. carol \(Carol C\.\), dave, erin and 2 more can also change it\./.test(tl) && /could read it and use your Claude Code account\./.test(tl)
-          && /I trust this tile's source/.test(tl) && /Without it, the session starts without your sign-in\./.test(tl) && /Show all 5/.test(tl),
+        check(/NOT ONLY YOURS/.test(tl) && /This tile belongs to mallory \(Dev Admin\)\. carol \(Carol C\.\), dave, erin and 2 more can also change it\./.test(tl) && /Whoever can change the tile could use your Claude Code account\./.test(tl)
+          && /I trust this tile's source/.test(tl) && /Without it, it starts without your sign-in/.test(tl) && /Show all 5/.test(tl),
           `[${width}] a start on a tile that isn't only yours: the trust line, in xbind's words — account ids, display names beside them (${tl})`);
         await shot(page, `agent-chrome-approve-trust-line${tag}`, { fullPage: false });
       }
       const t1 = await tickOf('input[data-trust]');
-      check(t1.disabled === true && /Show everyone who can change this tile before you trust it/.test(await text(`${SHEET} [data-unticked]`)), `[${width}] with five people able to change it, the trust line waits for "Show all" (${JSON.stringify(t1)})`);
+      check(t1.disabled === true && /Show everyone before you trust it/.test(await text(`${SHEET} [data-unticked]`)), `[${width}] with five people able to change it, the trust line waits for "Show all" (${JSON.stringify(t1)})`);
       if (both) {
         await page.click(`${SHEET} [data-show-all-editors]`);
         await page.waitForFunction(() => /carol \(Carol C\.\), dave, erin, frank and gus can also change it/.test(document.querySelector('bx-agent-dock').shadowRoot.querySelector('bx-agent-approve').shadowRoot.querySelector('[data-whose]').textContent));

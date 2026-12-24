@@ -131,7 +131,7 @@ async function states(browser, check) {
     // ---- 1. unavailable ----
     await S.set(page, 'unavailable');
     const why = await page.locator(`${EL} [data-unavailable]`).innerText().catch(() => '');
-    check(/need isolation \(xbind --isolate\)/.test(why) && /Nothing is looked up or installed/.test(why), `unavailable: the reason, plainly (${why.slice(0, 160)})`);
+    check(/need isolation \(xbind --isolate\)/.test(why), `unavailable: the reason, plainly (${why.slice(0, 160)})`);
     check(await page.locator(`${EL} [data-auto], ${EL} [data-check], ${EL} [data-update], ${EL} button.x`).count() === 0
       && await page.locator(`${EL} input[data-shown]`).count() === 5
       && JSON.stringify(await page.locator(`${EL} table.ht thead th`).allInnerTexts()) === JSON.stringify(['Shown', 'Coding agent', '']),
@@ -159,7 +159,7 @@ async function states(browser, check) {
       && await page.locator(`${ROW('xbin')} button[data-update]`).count() === 0, `xbin Agent's row: first, Part of xbin, Updates with xbin, no Update (${xIds}; ${await rowText(page, 'xbin')})`);
     await page.locator(`${ROW('xbin')} button.x`).click();
     await page.locator(`${ROW('xbin')} [data-part-of]`).waitFor({ timeout: 5000 }).catch(() => {});
-    check(/^xbin Agent is part of xbin: it runs xbind's own build/.test(await page.locator(`${ROW('xbin')} [data-part-of]`).innerText().catch(() => '')),
+    check(/^xbind's own build: it updates when xbin does$/.test(await page.locator(`${ROW('xbin')} [data-part-of]`).innerText().catch(() => '')),
       'its details: one line, part of xbin');
     await shot(page, `harness-admin-xbin-agent-${THEME}-1440`, { fullPage: false });
     await page.locator(`${ROW('xbin')} button.x`).click();
@@ -175,12 +175,12 @@ async function states(browser, check) {
     await S.set(page, 'installing');
     S.posts = []; S.post = () => ({ status: 202, body: S.view });
     const inst = await page.locator(`${ROW('claude')} .sw.work.bx-working`).innerText().catch(() => '');
-    const held = await page.locator(`${ROW('codex')} button[data-update]`).evaluate((b) => [b.getAttribute('aria-disabled'), b.title]);
-    check(inst.trim() === 'Installing 2.1.347' && held[0] === 'true' && held[1] === 'One install runs at a time: Claude Code is being installed.',
+    const held = await page.locator(`${ROW('codex')} button[data-update]`).evaluate((b) => [b.getAttribute('aria-disabled'), b.dataset.tip]);
+    check(inst.trim() === 'Installing 2.1.347' && held[0] === 'true' && held[1] === 'Claude Code is being installed: one at a time',
       `installing: the working mark with "Installing 2.1.347"; the other Updates held, with why (${inst}; ${held})`);
     await page.locator(`${ROW('codex')} button[data-update]`).click({ force: true }); // (aria-disabled: Playwright would wait for it to be enabled)
     await settle(page);
-    check(S.posts.length === 0 && /One install runs at a time: Claude Code is being installed\. Codex can be updated when it is done\./.test(await noteOf(page, 'codex')),
+    check(S.posts.length === 0 && /Claude Code is being installed: one at a time/.test(await noteOf(page, 'codex')),
       `a held Update pressed sends nothing and says why, under its row (${S.posts.length}; ${await noteOf(page, 'codex')})`);
     await shot(page, `harness-admin-installing-${THEME}-1440`, { fullPage: false });
 
@@ -212,7 +212,7 @@ async function states(browser, check) {
     const olderLines = await page.locator(`${EL} [data-older-images]`).allInnerTexts();
     const rowNotes = (await Promise.all(olderRows.map((id) => noteOf(page, id)))).filter(Boolean);
     check(JSON.stringify(olderRows) === '["codex","gemini","opencode"]' && /Up to date here Update 1 older image$/.test(await rowText(page, 'codex')) && !rowNotes.length
-      && olderLines.length === 1 && /^Up to date here: the current base image already runs the latest\. Sandboxes still on an older image \(tile sandboxes and terminals not yet moved to the current one\) run that image's own version; Update installs the latest for them\.$/.test(olderLines[0].replace(/\s+/g, ' ').trim()),
+      && olderLines.length === 1 && /^Up to date on the current image; Update serves sandboxes on an older image$/.test(olderLines[0].replace(/\s+/g, ' ').trim()),
     `updateScope "olderImages" on three rows: each says "Up to date here" and "Update 1 older image" on its line alone; what an older image is, said once for the table (${olderRows}; ${olderLines.length} line(s): ${olderLines.join(' | ').slice(0, 160)}; row lines: ${rowNotes.length})`);
     // a release in force for older images while this image runs its own: said, not a contradiction
     await api(page, (t) => t.open('claude'));
@@ -220,7 +220,7 @@ async function states(browser, check) {
     const od = await page.locator(`${ROW('claude')} tr.more tbody tr`).evaluateAll((trs) => trs.map((tr) => [tr.dataset.source, tr.classList.contains('cur'), !!tr.querySelector('[data-for-older]')]));
     const kept = await page.locator(`${ROW('claude')} [data-kept]`).innerText();
     check(/^Claude Code 2\.1\.350 Built in 2\.1\.350 Up to date$/.test(await rowText(page, 'claude')) && JSON.stringify(od) === JSON.stringify([['builtin', true, false], ['r1797444300', false, true], ['latest', false, false]])
-      && /^This image carries 2\.1\.350 itself, so its new sessions run the built-in one; the active release stays in force for sandboxes on older images/.test(kept),
+      && /New sessions run the image's own 2\.1\.350; older images run the release/.test(kept),
     `a release kept in force for older images: In use Built in, the release marked "Older images", said in words (${JSON.stringify(od)}; ${kept.slice(0, 120)})`);
     await shot(page, `harness-admin-older-${THEME}-1440`, { fullPage: false });
     await page.locator(`${ROW('claude')} button.x`).click(); // closed again
@@ -262,7 +262,7 @@ async function states(browser, check) {
       await page.locator(`${ROW('claude')} input[data-shown] + .bxs-track`).click();
       const pol = await until(async () => { const p = await (await ctx.request.get(`${URL}/api/xbin/agents/policy`)).json(); return Array.isArray(p.harnesses) && !p.harnesses.length ? p : null; }, 'the bound empty').catch(() => null);
       const banner = await page.locator(`${EL} [data-none-shown]`).innerText().catch(() => '');
-      check(!!pol && /^No coding agent is shown: nobody in this workspace is offered one, and new agent sessions are refused until you show one again\./.test(banner),
+      check(!!pol && /^None is shown: new agent sessions are refused, running ones go on/.test(banner),
         `the last shown one switched off: PUT /agents/policy {harnesses: []}, and what it means said (${JSON.stringify(pol && pol.harnesses)}; ${banner})`);
       await shot(page, `harness-admin-none-shown-${THEME}-1440`, { fullPage: false });
       // and on again: the bound back to every one of them? Claude alone — the rest stay off

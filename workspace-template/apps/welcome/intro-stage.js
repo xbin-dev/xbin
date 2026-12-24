@@ -71,10 +71,10 @@ export const WAITING = Object.freeze({
   after: (tile, slot, to) => `${to}, once ${tile} declares ${slot}`,
   effect: (tile, slot) => `applies once ${tile} declares the slot ${slot}; nothing is bound until then`, // the first of its effects
   word: 'waiting', // its result word on the review's results
-  text: (tile, slot) => `xbin applies it by itself once ${tile} declares the slot ${slot}; nothing is bound until then.`,
-  results: (n) => `${n} lines wait: xbin applies them by itself once the tile declares what you approved. Rejecting the plan from here cancels them.`,
+  text: (tile, slot) => `Applied once ${tile} declares the slot ${slot}`,
+  results: (n) => `${n} lines wait: xbin applies them once the tile declares what you approved`,
   card: (tile, slot) => `waits for ${tile} to declare its ${slot} slot`, // its word on the plan's card in the conversation
-  needs: [1, 2], // the lines it needs ("Needs line 1 and 2 — checked again once that exists")
+  needs: [1, 2], // the lines it needs ("Needs line 1 and 2, checked again once that exists")
   rows: 1, // its row in Waiting for you while it waits, as a line that waits for a provider is today (agent-start-words.js batch)
   // the quiet control at the end of a binding line's After row on the review: bind the slot to another tile instead
   // (the person's pick of a provider, D280; never pointed at in the tour)
@@ -105,8 +105,8 @@ function notes(items, n) {
   let grew = true;
   while (grew) { grew = false; for (const [i, x] of items.entries()) if (!by.includes(i + 1) && (x.needs || []).some((d) => d === n || by.includes(d))) { by.push(i + 1); grew = true; } }
   by.sort((a, b) => a - b);
-  return [it.needs ? `Needs line ${list(it.needs)} — checked again once that exists` : '', // (deferred: a tile this plan creates)
-    by.length ? `Needed by line ${list(by)} — unticking this unticks ${by.length === 1 ? 'it' : 'them'}` : ''].filter(Boolean);
+  return [it.needs ? `Needs line ${list(it.needs)}, checked again once that exists` : '', // (deferred: a tile this plan creates)
+    by.length ? `Needed by line ${list(by)}: unticking this unticks ${by.length === 1 ? 'it' : 'them'}` : ''].filter(Boolean);
 }
 // what a decided plan's card says of a line (ws/words.js planLines)
 const lineWord = (it, r) => (r === 'applied' ? ['check', 'ok', 'applied'] : ['clock', 'warn', WAITING.card(WB, it.waits[0])]);
@@ -386,7 +386,7 @@ function planItemHTML(items, it, n, res) {
       ${it.start ? '<div class="sm ef" data-m="3"><i class="ln w0"></i><i class="ln w3"></i></div>' : ''}
       ${review ? `<div class="sm mu nt" data-m="4">${notes(items, n).map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
       ${!review && it.byHand ? `<div class="sm mu bh" data-m="2">${it.byHand}</div>` : ''}
-      <div class="quote" data-m="1"><span class="ql">Agent's reason — not checked by xbin</span><span class="qt">${it.why}</span></div>
+      <div class="quote" data-m="1"><span class="ql">The agent's reason, not checked by xbin</span><span class="qt">${it.why}</span></div>
     </div></li>`;
 }
 function planHTML(id) {
@@ -395,8 +395,8 @@ function planHTML(id) {
     <div class="pl-bar">${I('shield')}<span>xbin: plan</span><span class="sp"></span><span class="x" data-k="plan-x">${I('xmark')}</span></div>
     <div class="pl-views">
       <div class="pl-in pl-rev"><h4>Your agent proposes ${n} changes</h4>
-        <div class="quote" data-m="1"><span class="ql">The agent's title — not checked by xbin</span><span class="qt">${p.title}</span></div>
-        <p class="mu" data-m="2">Each line, its before and after and its warnings are written by xbin from the change itself. Nothing has been applied.</p>
+        <div class="quote" data-m="1"><span class="ql">The agent's title, not checked by xbin</span><span class="qt">${p.title}</span></div>
+        <p class="mu" data-m="2">Nothing is applied yet</p>
         <ul class="pl-items">${p.items.map((it, i) => planItemHTML(p.items, it, i + 1, null)).join('')}</ul></div>
       <div class="pl-in pl-res"><h4>${resultsTitle(res)}</h4>
         ${waits ? `<p class="mu" data-m="6">${WAITING.results(waits)}</p>` : ''}
@@ -404,7 +404,7 @@ function planHTML(id) {
     </div>
     <div class="pl-feet">
       <div class="pl-foot pl-frev"><span class="fw">${n} of ${n} ticked</span><span class="pb">Reject all</span><span class="pb">Ask for changes…</span><span class="pb primary" data-k="plan-apply">Apply ${n} changes…</span></div>
-      <div class="pl-foot pl-fres"><span class="fw">Applied. This closes by itself — each line’s outcome stays in the conversation.</span></div>
+      <div class="pl-foot pl-fres"><span class="fw">Applied</span></div>
     </div></div>`;
 }
 

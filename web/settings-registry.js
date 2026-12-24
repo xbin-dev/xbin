@@ -37,10 +37,8 @@ const own = () => import('/vendor/settings-sections.js');
 
 export const SECTIONS = [
   { id: 'coding-agents', group: 'you', order: 40, title: 'Coding agents', terms: 'coding agent harness xbin agent claude codex gemini opencode default model mode hidden shown sign in scheduled jobs cron model requests keep diagnose context trace',
-    about: 'Which coding agents you are offered, which one starts by default, what each starts with, its saved sign-ins, your scheduled jobs, and whether your sessions\' model requests are kept.',
     when: (ctx) => ctx.me?.kind === 'user', load: () => import('/vendor/harness-prefs.js').then(() => document.createElement('bx-harness-prefs')) },
   { id: 'sign-ins', group: 'you', order: 50, title: 'Sign-ins', terms: 'coding agent sign in key token claude codex gemini opencode trust home',
-    about: 'The coding-agent sign-ins xbind keeps sealed for you, and the tiles you trust with them.',
     when: (ctx) => ctx.me?.kind === 'user', badge: () => own().then((m) => m.signinsBadge()), load: () => own().then((m) => m.signinsEl()) },
   // the inbox's sources and quiet hours (D347), joined by the shell's own Notifications rows (what was dismissed);
   // first, whether phone notifications reach anyone here, with Turn on for an admin (D396) — and the needs-you mark
@@ -52,13 +50,10 @@ export const SECTIONS = [
     badge: () => own().then((m) => m.notificationsBadge()),
     load: () => import('/vendor/inbox-prefs.js').then(() => document.createElement('bx-inbox-prefs')) },
   { id: 'workspace-agent', group: 'you', order: 60, title: 'Workspace agent', terms: 'agent preferences start mode model web mcp',
-    about: 'What your workspace agent may do without asking, and what the tile agents it starts run on.',
     when: (ctx) => own().then((m) => m.agentShown(ctx)), load: () => own().then((m) => m.agentEl()) },
   { id: 'workspace-coding-agents', group: 'workspace', order: 50, admin: true, title: 'Coding agents', terms: 'coding agent harness version update auto-update latest release built in xbin agent claude codex gemini opencode shown hold reload rebuild build turn save scheduled jobs cron model requests keep diagnose context trace',
-    about: "The coding agents' versions: auto-update, updates and going back, which ones people in this workspace are offered, whether saves wait for an agent's turn, and whether sessions' model requests are kept.",
     badge: () => own().then((m) => m.harnessBadge()), load: () => import('/vendor/harness-admin.js').then(() => document.createElement('bx-harness-admin')) },
-  { id: 'admin-console', group: 'workspace', order: 90, admin: true, title: 'Admin console',
-    about: "The workspace's own settings, users, organisations, grants and tiles.",
+  { id: 'admin-console', group: 'workspace', order: 90, admin: true, title: 'Admin console', terms: 'admin workspace settings users organisations grants tiles limits',
     load: () => own().then((m) => m.adminEl()) },
 ];
 

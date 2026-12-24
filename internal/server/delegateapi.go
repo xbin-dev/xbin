@@ -571,8 +571,8 @@ func (s *Server) apiDelegateRequestNew(w http.ResponseWriter, r *http.Request) {
 		// what each standing choice would let the agent do from now on, in
 		// xbind's words: the wider one says that it is
 		preview["standing"] = map[string]string{
-			delegation.ScopeCall: method + " " + u.EscapedPath() + " — this call again, with any body or query, without asking",
-			delegation.ScopeTile: "EVERY write to " + v.tile + "'s API — any method, any path, any body — without asking",
+			delegation.ScopeCall: method + " " + u.EscapedPath() + ", with any body or query",
+			delegation.ScopeTile: "EVERY write to " + v.tile + "'s API: any method, any path, any body",
 		}
 	case v.pattern == "POST /term/sessions":
 		req.Kind = delegation.KindSession

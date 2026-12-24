@@ -88,10 +88,10 @@ final class KeepRequestsModel {
                 asking = false
                 Haptics.settle()
             } else {
-                said = (false, (try? r.json())?["error"]?.stringValue ?? "They couldn't be deleted (\(r.status)).", "keep")
+                said = (false, (try? r.json())?["error"]?.stringValue ?? "They couldn't be deleted (\(r.status))", "keep")
             }
         } catch {
-            said = (false, "xbind could not be reached. Check the connection and try again.", "keep")
+            said = (false, "xbind could not be reached. Try again.", "keep")
         }
     }
 

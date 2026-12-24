@@ -98,7 +98,7 @@ export function credentialsPatch(provider, value) {
 
 export const IDLE = {
   title: 'Summarise a conversation after it has rested',
-  line: 'The older turns are folded into a summary your agent works from. They stay readable on the page, dimmed. It happens when you next open or message the conversation.',
+  tip: 'Your agent then works from a summary of the older turns; they stay readable, dimmed. It happens when you next open or message the conversation.',
   // in this order, everywhere
   choices: [
     { value: '1h', name: '1 hour' },
@@ -108,7 +108,7 @@ export const IDLE = {
     { value: 'off', name: 'Never' },
   ],
   unset: '6h', // what an absent preference means
-  custom: (span) => `${span} — set through the API`,
+  custom: (span) => `${span} (set through the API)`,
 };
 
 const MIN = 60000, HOUR = 60 * MIN, DAY = 24 * HOUR;
@@ -150,7 +150,7 @@ export function idleSpan(ms) {
 // idleChoice(prefs) → the control: {value, options: [{value, name, custom?}],
 // custom}. An absent preference is "6 hours (default)"; a value of the same
 // length as a choice is that choice ("24h": 1 day); any other is one more
-// option, in its place by length — "90 minutes — set through the API" —
+// option, in its place by length — "90 minutes (set through the API)" —
 // kept until the person picks another.
 export function idleChoice(p) {
   const raw = String(p?.idleCompact ?? '').trim().toLowerCase();
@@ -180,7 +180,7 @@ export function idlePatch(p, value) {
 export const NUDGE = {
   title: 'Tile agents after a failure',
   label: 'Let my agent send its tile agents on after a failure',
-  line: 'With xbin’s own words, never its own: continue after an error that passed, or say where it stands. At most twice in a row; if the error comes back, it tells you.',
+  tip: 'In xbin’s own words: continue after an error that passed, or say where it stands. At most twice in a row; then it tells you.',
 };
 
 // nudgeOn(prefs) → whether the switch is on: absent (never set) and true are on.
@@ -201,7 +201,7 @@ export function nudgePatch(p, on) {
 export const SCREENS = {
   title: 'Screens',
   label: 'Let my agent see and arrange my screens',
-  line: 'It reads your own screens and proposes new ones and arrangements as plan lines you approve. Off, it sees only shared screens.',
+  tip: 'New screens and arrangements are plan lines you approve. Off, it sees only shared screens.',
 };
 
 // screensOn(prefs) → whether the switch is on: absent (never set) and true are on.
@@ -313,7 +313,7 @@ export const agentPrefs = () => (shared ||= makeAgentPrefs());
  * {id, name, value, options: [{id, name}], never: [name]}. options are the
  * catalog's non-explicit modes, asking or not (D251: the ones xbind saves
  * there); never names its bypass (explicit) ones, which xbind refuses
- * there — shown with why, picked only on an approval. value '' is the
+ * there — named, with why in a tip; picked only on an approval. value '' is the
  * coding agent's default (MODE_DEFAULT; also for a stored mode that isn't
  * offered).
  */
@@ -327,7 +327,8 @@ export function sessionModes(providers, modes) {
   });
 }
 
-/** notOffered(names): why those modes (a coding agent's bypass ones) aren't a preference for tile agents the agent starts. */
-export const notOffered = (names) => `Not offered here: ${names.join(', ')} — ${names.length === 1 ? 'it skips' : 'they skip'} every check of the coding agent's own. You can pick ${names.length === 1 ? 'it' : 'one'} on an approval, for that start.`;
+/** notOffered(names): the modes (a coding agent's bypass ones) that aren't a preference for tile agents the agent starts; NEVER_TIP: why. */
+export const notOffered = (names) => `Not offered: ${names.join(', ')}`;
+export const NEVER_TIP = "Skips every check of the coding agent's own. You can pick it on an approval, for that start.";
 /** MODE_DEFAULT: the Preferences mode picker's "" — each coding agent's ordinary mode for a task, which acts without asking (D251). */
 export const MODE_DEFAULT = 'Its default, which acts without asking';

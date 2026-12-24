@@ -212,7 +212,7 @@ final class XbinDiagnoseTests: XCTestCase {
             del.tap()
             let said = any(e, "keep-requests-said")
             XCTAssertTrue(said.waitForExistence(timeout: 15), "what the delete came to")
-            XCTAssertEqual(said.label, "Deleted. Nothing your agent sessions sent their models is kept now.")
+            XCTAssertEqual(said.label, "Deleted")
             XCTAssertFalse(del.exists, "the offer goes")
             e.shot("diag-07-keep-deleted")
             sw.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()

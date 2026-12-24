@@ -75,7 +75,7 @@ export class AgentMedia {
     const n = this.shelf.items().length;
     // (a sub-agent that is a session of its own: what it read is known once the gallery opens and reads its log)
     const maybe = !n && this.a._blocks().some((b) => b.kind === 'sub' || b.sub);
-    return n || maybe ? html`<button class="media" data-media title=${W.buttonTitle} @click=${(e) => this.open(e.currentTarget)}><bx-icon name="photo"></bx-icon>${W.button}${n ? html`<span class="n">${n}</span>` : nothing}</button>` : nothing;
+    return n || maybe ? html`<button class="media" data-media data-tip=${W.buttonTitle} @click=${(e) => this.open(e.currentTarget)}><bx-icon name="photo"></bx-icon>${W.button}${n ? html`<span class="n">${n}</span>` : nothing}</button>` : nothing;
   }
 
   /** open(from, key): the gallery — or, with an item's key, that image large. */

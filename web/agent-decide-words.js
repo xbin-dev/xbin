@@ -34,7 +34,7 @@ export const NOTE_MAX = 2000;
 export const NOTE = Object.freeze({
   ask: 'Ask for changes…',
   label: 'What should change?',
-  hint: 'Your agent gets these words with the denial, as yours, and nothing is allowed. It can ask again with the change.',
+  tip: 'Your agent gets these words, as yours, with the denial. It can ask again with the change.',
   deny: 'Deny and tell my agent',
   reject: 'Reject and tell my agent',
   long: (n) => `${n.toLocaleString('en-US')} of ${NOTE_MAX.toLocaleString('en-US')} bytes: make it shorter to send it`,
@@ -73,13 +73,13 @@ export const GROUP = Object.freeze({
   // the outcome, each fact an element of its own
   allowed: (n) => `${n} allowed`,
   denied: (n) => `${n} denied`,
-  changed: (title, why) => `Not decided: ${title}${why ? ` — ${why}` : ''}`,
+  changed: (title, why) => `Not decided: ${title}${why ? ` (${why})` : ''}`,
   stopped: (n) => `${n} not decided: your agent is stopped`,
   gone: (n) => `${n} already decided elsewhere or withdrawn`,
   // the bar's warning (D268, D269): the selection's starts that run on the person's sign-in, before Allow selected
   signin: (n) => `${n} of these ${n === 1 ? 'runs' : 'run'} on your sign-in`,
   risk: (n) => (n === 1 ? offerWords({}).risk
-    : 'Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.'),
+    : 'Your workspace agent directs them and reads what they print: that could expose your sign-in.'),
 });
 
 /**

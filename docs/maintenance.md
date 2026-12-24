@@ -1432,6 +1432,29 @@ sits in an element marked `data-bx-content` and isn't counted as an emoji.
 kind of document, the relay, the hint cookie, density, fonts in every
 asset mode.
 
+**The words guard** (D414): an agent's UI has labels, values, states, errors
+and actions, and explains nothing in the open. `hack/words-lint.mjs` reads
+the strings of the agents' web files (comments, styles and what only a
+screen reader hears aside) and finds a string of over 12 words, or of over 8
+that ends in a full stop; a tip of over two sentences or 30 words; and a
+`title=` where `data-tip` belongs. To satisfy it: say it shorter, or make it
+a tip (`data-tip`, or a constant whose name ends in *tip*), with
+`data-tip-doc` for a page of the docs with a picture. A sentence that has to
+stay in the open — what an approval does, why something failed, what is lost,
+what stops the agent — has a line in `hack/words-allow.txt` with that word;
+`node hack/words-lint.mjs --lines` prints the lines to choose from, and a
+line that holds nothing any more fails too. `hack/words-lint.test.mjs` runs
+it (`make js-test`), and checks that every `/docs/<page>.md#<anchor>` the
+agents' pages name is there.
+
+**Pictures in the docs** are SVG files in `docs/img/`, each a markdown image
+on a line of its own whose text says what it shows: xbind serves them as
+images alone (`static.go` `handleDocs`), the viewer at their own size.
+Their colours are the theme's Day values, and Night's under `@media
+(prefers-color-scheme: dark)`, which an image follows from its page; no
+text under 13 px, at most 760 px wide, under 30 KB. The harness's
+`docsPage` pass opens every one, in both themes.
+
 [theme-tokens.md](/docs/theme-tokens.md) is generated from `web/theme.css`:
 every custom property the sheet defines, with its value in Night, in Day
 and in the other blocks that set it, and the comment beside it — so "does

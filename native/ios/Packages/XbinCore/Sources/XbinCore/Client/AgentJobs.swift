@@ -331,7 +331,7 @@ public enum AgentJobWords {
         public static let label = "Notify me"
         public static let choices: [(String, String)] = [("failures", "Failures, and when its agent tells me"), ("always", "Every run’s end")]
         public static func words(_ v: String) -> String {
-            v == "always" ? "one notification a run, however it ended" : "its agent tells you what it finds; a quiet run tells nobody"
+            v == "always" ? "once a run" : "when its agent has something to say"
         }
     }
 
@@ -359,7 +359,7 @@ public enum AgentJobWords {
     }
 
     /// What a job is, in one line (the form's and the job view's).
-    public static let whoRuns = "Runs as a new xbin Agent session of yours on this tile, with nobody watching: on the workspace\u{2019}s models, never with a saved sign-in. Its changes build when its turn ends."
+    public static let whoRuns = "Runs unattended, as a session of yours; its changes build"
 
     // MARK: times
 
@@ -409,10 +409,10 @@ public enum AgentJobWords {
     public static let lastRuns = "Last runs"
     public static let notRunYet = "It hasn\u{2019}t run yet."
     public static let open = "Open"
-    public static let older = "This xbind keeps no scheduled jobs: it is older than them."
+    public static let older = "Scheduled jobs need a newer xbind"
     public static let reading = "Reading the scheduled jobs\u{2026}"
-    public static let emptyTile = "No scheduled jobs of yours here. New job makes one, and xbin Agent can propose one when you ask it to do something on a schedule."
-    public static let emptyAll = "You have no scheduled jobs. A tile\u{2019}s window makes one under Scheduled, and xbin Agent can propose one."
+    public static let emptyTile = "No scheduled jobs of yours here"
+    public static let emptyAll = "No scheduled jobs"
     public static let switchedOff = "Scheduled jobs are switched off for this workspace: nothing runs, and no job can be created or switched on. A workspace admin turns them on in Settings, Workspace, Coding agents."
     public static let runNowTrigger = "Run now"
     public static let missedTrigger = "missed while xbind was down"
@@ -452,10 +452,10 @@ public enum AgentJobWords {
     // MARK: the proposal's card (agent-job-card.js)
 
     public static let cardReading = "Reading the proposed job\u{2026}"
-    public static let cardGone = "This proposal is no longer there, or isn\u{2019}t yours to enable."
-    public static let cardProposed = "It runs nothing until you enable it: then as a new xbin Agent session of yours on this tile at each due time, with nobody watching, on the workspace\u{2019}s models. Its changes build when its turn ends."
-    public static let cardOn = "Enabled. It is in the tile\u{2019}s Scheduled list, where you can change it, run it now or switch it off."
-    public static let cardOff = "Switched off. The tile\u{2019}s Scheduled list switches it on again."
+    public static let cardGone = "This proposal is gone, or isn’t yours"
+    public static let cardProposed = whoRuns
+    public static let cardOn = "In the tile\u{2019}s Scheduled list"
+    public static let cardOff = cardOn
     public static func cardSentence(_ s: AgentJob.State) -> String {
         switch s {
         case .proposed: return cardProposed

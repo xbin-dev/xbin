@@ -83,8 +83,8 @@ async function agentSavedSignin(browser) {
   await waitFor(page, (t, a) => { const g = t.frameFor(a.tile)?.testApi().agent(a.i)?.signin; return !!g && g.data && g.primary === 'saved'; }, { tile: TILE, i: idx }, { timeout: 15000, label: 'the signed-out agent shows the card, with xbind\'s sign-in first' });
   const card = () => fr(page, TILE, (f, t, i) => { const s = f.agent(i).signin; return s && { phase: s.phase, how: s.how, url: s.url, code: s.code, status: s.status, hint: s.hint, primary: s.primary, session: s.session, saved: s.saved }; }, idx);
   let s = await card();
-  check(s.phase === 'idle' && /Not signed in to Fake agent/.test(s.status) && /keeps the sign-in sealed/.test(s.hint) && /on a tile that isn't only yours, once you trust it/.test(s.hint) && /without sandboxes/.test(s.hint),
-    `the card says what Sign in does, where a saved sign-in is used, and that this workspace runs without sandboxes (${JSON.stringify(s)})`);
+  check(s.phase === 'idle' && /Not signed in to Fake agent/.test(s.status) && /without sandboxes/.test(s.hint),
+    `the card says that this workspace runs without sandboxes (${JSON.stringify(s)})`);
   const links = await page.locator(`${CARD} .links button`).allTextContents();
   check(['Paste a key instead', 'Sign in on this tile only', 'Use a terminal instead', 'Saved sign-ins…'].every((l) => links.includes(l)), `…and the other ways beside it (${JSON.stringify(links)})`);
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'signin-card-idle');
@@ -102,7 +102,7 @@ async function agentSavedSignin(browser) {
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'signin-card-link');
   await page.locator(`${CARD} input.code`).fill('garbage');
   await page.keyboard.press('Enter');
-  await waitFor(page, (t, a) => { const g = t.frameFor(a.tile)?.testApi().agent(a.i)?.signin; return !!g && g.phase === 'waiting' && /not the whole code/.test(g.status); }, { tile: TILE, i: idx }, { timeout: 20000, label: 'a code without # is refused and asked again' });
+  await waitFor(page, (t, a) => { const g = t.frameFor(a.tile)?.testApi().agent(a.i)?.signin; return !!g && g.phase === 'waiting' && /the whole code: copy it again/.test(g.status); }, { tile: TILE, i: idx }, { timeout: 20000, label: 'a code without # is refused and asked again' });
   check(true, 'a malformed code is refused, and the card asks for it again');
   await shotEl(page, `bx-frame[src="${TILE}"] .pop`, 'signin-card-invalid');
   await page.locator(`${CARD} input.code`).fill(`  ${CODE} `);
@@ -185,7 +185,7 @@ async function agentSavedSignin(browser) {
   // remove: it says what that does first
   await page.locator(`${DLG} .item[data-id="${work.id}"] button.remove-it`).click();
   const warn = await page.locator(`${DLG} .confirm`).textContent();
-  check(/Coding agents running on it are ended/.test(warn) && /stays valid/.test(warn) && /revoke it there/.test(warn), `Remove says what it does and doesn't do (${warn.replace(/\s+/g, ' ').trim().slice(0, 160)})`);
+  check(/Coding agents running on it are ended/.test(warn) && /stays valid/.test(warn), `Remove says what it does and doesn't do (${warn.replace(/\s+/g, ' ').trim().slice(0, 160)})`);
   await shotEl(page, DLG, 'signin-list-remove');
   await page.locator(`${DLG} .confirm button.remove-yes`).click();
   await page.locator(`${DLG} .item[data-id="${work.id}"]`).waitFor({ state: 'detached', timeout: 10000 });
@@ -207,7 +207,7 @@ async function agentSavedSignin(browser) {
   await page.locator(`${DLG} .banner.why-not`).waitFor({ timeout: 10000 });
   const off = await page.locator(`${DLG} .banner.why-not`).textContent();
   const refused = await ctx.request.post(API, { data: { harness: 'fake', secret: PASTED } });
-  check(/switched off/.test(off) && refused.status() === 403 && (await page.locator(`${DLG} button.add`).count()) === 0, `switched off: nothing can be added, and the list says why (${off.trim()}; a paste answers ${refused.status()})`);
+  check(/Saving sign-ins is off here/.test(off) && refused.status() === 403 && (await page.locator(`${DLG} button.add`).count()) === 0, `switched off: nothing can be added, and the list says why (${off.trim()}; a paste answers ${refused.status()})`);
   await shotEl(page, DLG, 'signin-list-off');
   await page.locator(`${DLG} input.policy`).click();
   await page.locator(`${DLG} .banner.why-not`).waitFor({ state: 'detached', timeout: 10000 });

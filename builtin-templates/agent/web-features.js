@@ -125,7 +125,7 @@ export const IMPLEMENTS = {
   // Run tools
   'tools.panel': 'conv-panel.js — makePanel: #conv beside the transcript from 920 px, over it below, all of a phone\'s page',
   'tools.memory': 'conv-panel.js — memoryTpl: a value is saved when it is left',
-  'tools.files': 'conv-files.js — listTpl, in the panel This conversation (conv-panel.js)',
+  'tools.files': 'conv-files.js — listTpl, in the panel This conversation (conv-panel.js): the tree of model/file-tree.js, #fl-flat one list',
   'tools.files.editor': 'conv-files.js — fileTpl',
   'tools.files.attachments': 'conv-files.js — fileTpl',
   'tools.media': 'page-media.js — makeMedia: the ⋯\'s Recent media (the kit\'s openMedia)',

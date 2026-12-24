@@ -62,7 +62,7 @@ export function lineOf(req, opened = false) {
     // "Always, this exact action": a rule two lines share is the same call
     options: [{ optionId: 'once', kind: 'allow_once' }, { optionId: 'call', name: 'Always, this exact action', kind: 'allow_always' }],
     rule: { kind: 'call', title: callKey(req) },
-    defaultToNo: !!hidden, description: hidden ? 'Its words hold hidden characters: open it and read them before you allow it.' : '',
+    defaultToNo: !!hidden, description: hidden ? 'Holds hidden characters: open it and read it first' : '',
     hold: inline || opened ? '' : 'open it to read what it sends',
   };
 }
@@ -121,8 +121,8 @@ export const GROUP = Object.freeze({
   heading: (n, tiles) => `Your agent asks for ${n} changes${tiles > 1 ? ` in ${tiles} tiles` : ''}`,
   allow: (n) => (n ? `Allow ${n}` : 'Tick one to allow'),
   deny: (n, all) => (all || !n ? 'Deny all' : `Deny ${n}`),
-  unticked: (n) => `${n === 1 ? 'One request' : `${n} requests`} not ticked ${n === 1 ? 'stays' : 'stay'} waiting: ${n === 1 ? 'it is' : 'they are'} not allowed or denied.`,
-  held: 'Open it to read what it sends — then it can be allowed',
+  unticked: (n) => `${n} not ticked: still waiting`,
+  held: 'Open it to read what it sends first',
   call: (n) => `Always, this exact action (${n})`,
   tile: (name, n) => `Always, every change to ${name} (${n})`,
   late: 'new',

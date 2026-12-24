@@ -57,7 +57,7 @@ async function codexSignin(browser) {
     const idx = await signedOutTab(page, ctx, TILE);
     let c = await cardOf(page, TILE, idx);
     check(c.primary === 'device' && c.label === 'Sign in with ChatGPT', `the card's one click is Sign in with ChatGPT (${c.primary}, "${c.label}")`);
-    check(/signs in in your home on this workspace/.test(c.hint) && /xbind keeps no copy/.test(c.hint), `the card says where the login goes ("${c.hint}")`);
+    check(/^Kept in your home here, for your tiles and those you trust$/.test(c.hint), `the card says where the login goes ("${c.hint}")`);
     await settle(page);
     await shotEl(page, CARD, 'codex-signin-idle-light');
 

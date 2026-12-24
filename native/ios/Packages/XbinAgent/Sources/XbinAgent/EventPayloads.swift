@@ -681,7 +681,7 @@ public enum AgentSignInWords {
     public static let tileOnly = "Signs in on this tile, in a terminal. To save a sign-in that works on your other tiles too: Settings → Sign-ins."
     /// Above it, on a session on the tile's fresh home (D255): where the
     /// login goes — the web's words (agent-signins.js homeLoginNote).
-    public static let freshHome = "This session has this tile's fresh home: signing in here stores the login in it, where this tile's code can read it."
+    public static let freshHome = "This tile's code can read a login made here"
     /// A card whose coding agent would start signed out (the workspace
     /// agent's brief or plan): the truth, and where to go.
     public static func needed(_ agent: String) -> String {

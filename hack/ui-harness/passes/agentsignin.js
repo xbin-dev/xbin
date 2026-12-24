@@ -74,7 +74,7 @@ async function agentSignin(browser) {
 
   // ---- (c) a malformed code, then the right one ----
   await fr(page, TILE, (f, t, i) => f.agent(i).signin.finish('garbage'), idx);
-  await waitFor(page, (t, i) => { const g = t.frameFor('apps/crawler')?.testApi().agent(i)?.signin; return !!g && g.phase === 'waiting' && /not the whole code/.test(g.status); }, idx, { timeout: 15000, label: 'a code without # is refused and asked again' });
+  await waitFor(page, (t, i) => { const g = t.frameFor('apps/crawler')?.testApi().agent(i)?.signin; return !!g && g.phase === 'waiting' && /the whole code: copy it again/.test(g.status); }, idx, { timeout: 15000, label: 'a code without # is refused and asked again' });
   check(true, 'a malformed code is refused, and the strip asks for it again');
   await fr(page, TILE, (f, t, i) => f.agent(i).signin.finish('harness-code#harness-state'), idx);
   await waitFor(page, (t, i) => { const a = t.frameFor('apps/crawler')?.testApi().agent(i); return !!a && !a.signin && /^Signed in to Fake agent/.test(a.signedNote); }, idx, { timeout: 15000, label: 'Finish signs in; the strip goes' });

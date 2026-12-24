@@ -826,6 +826,15 @@ func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if strings.HasSuffix(rel, ".svg") {
+		// a page's picture: the viewer shows it as an <img>, where an SVG runs
+		// nothing and loads nothing; opened by itself it can't either
+		h.Set("Content-Type", "image/svg+xml")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+		serveValidated(w, r, b)
+		return
+	}
 	h.Set("Content-Type", "text/plain; charset=utf-8")
 	serveValidated(w, r, b)
 }
@@ -833,7 +842,11 @@ func (s *Server) handleDocs(w http.ResponseWriter, r *http.Request) {
 // docViewerHTML is the docs' reader (%[1]s the doc, %[2]s the person's
 // appearance metas, as the injection's): it follows the person (D184), on
 // theme.css's tokens only — body type 14/20, code on the code well, links in
-// the link colour.
+// the link colour. Its headings carry their anchors (slugOf's rule, a second
+// one of a name -1, -2…), and it goes to the one the address names once the
+// page is drawn: a tip's Learn more lands on its section (D414). A picture is
+// an SVG file beside the page, an <img> that follows the page's colour scheme,
+// at its own size: a narrow page scrolls it, so its words stay legible.
 const docViewerHTML = `<!doctype html><html lang="en" data-bx-theme="auto"><head><meta charset="utf-8">
 %[2]s<title>xbin docs — %[1]s</title>
 <link rel="icon" type="image/svg+xml" href="/vendor/favicon.svg">
@@ -848,11 +861,23 @@ table{border-collapse:collapse;font:var(--bx-font-ui); letter-spacing:var(--bx-t
 td,th{border:1px solid var(--bx-border);padding:4px 8px;text-align:left;vertical-align:top}th{background:var(--bx-panel-2);font-weight:600}
 a{color:var(--bx-link);text-decoration:none}a:hover{text-decoration:underline}
 :focus-visible{outline:var(--bx-focus-outline);outline-offset:var(--bx-focus-offset);box-shadow:var(--bx-focus-halo)}
+p:has(>img){overflow-x:auto}img{display:block}h1,h2,h3,h4{scroll-margin-top:12px}
 blockquote{margin:0 0 12px;padding:0 12px;border-left:2px solid var(--bx-border-strong);color:var(--bx-muted)}hr{border:0;border-top:1px solid var(--bx-border)}
 .crumb{font:var(--bx-font-meta); letter-spacing:var(--bx-tracking-meta);color:var(--bx-muted)}</style></head><body>
 <p class="crumb"><a href="/docs/index.md">← docs index</a></p><div id="doc">loading…</div>
 <script type="module">
 import {marked} from '/vendor/marked.esm.js';
 const md = await (await fetch('/docs/%[1]s?raw=1')).text();
-document.getElementById('doc').innerHTML = marked.parse(md);
+const doc = document.getElementById('doc');
+doc.innerHTML = marked.parse(md);
+const seen = new Map();
+for (const h of doc.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
+  const s = [...h.textContent.toLowerCase()].map((c) => /[\p{L}\p{Nd}]/u.test(c) ? c : /[ _-]/.test(c) ? '-' : '').join('').replace(/^-+|-+$/g, '');
+  const n = seen.get(s) || 0; seen.set(s, n + 1); h.id = n ? s + '-' + n : s;
+}
+const go = () => { let a = ''; try { a = decodeURIComponent(location.hash.slice(1)); } catch { return; } if (a) document.getElementById(a)?.scrollIntoView(); };
+addEventListener('hashchange', go); go();
+let moved = false; // (a picture above the section came in: there again, unless its reader has moved on)
+for (const e of ['wheel', 'keydown', 'pointerdown', 'touchstart']) addEventListener(e, () => { moved = true; }, { once: true, passive: true });
+Promise.all([...doc.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))).then(() => { if (!moved) go(); });
 </script></body></html>`

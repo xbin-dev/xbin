@@ -36,7 +36,7 @@ import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
 import { shown, hiddenLine, heldLine, described } from '/vendor/bx-agent-approve.js';
-import { sends, undoWords, widerWords, levelWords, DURATIONS, CHOICES, stopRefusal, READ_WEB } from '/vendor/agent-chrome-words.js';
+import { sends, undoWords, widerWords, levelWords, DURATIONS, BACK_TIP, CHOICES, stopRefusal, READ_WEB } from '/vendor/agent-chrome-words.js';
 import { groupView, onceBody, standingBody, readsWeb, GROUP } from '/vendor/agent-group-words.js';
 
 // what the group keeps between draws — the person's ticks, the lines opened, when each line was first shown — one per
@@ -177,7 +177,7 @@ export class BxAgentGroup extends LitElement {
     return html`<div class="sheet" role="dialog" aria-labelledby="h" aria-roledescription="xbin approval" data-group data-count=${n} @keydown=${this._key}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>xbin</span><span>approval</span><span data-position>${n} requests</span>
         ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
-        <button class="xclose" data-close aria-label="Close — decide later" title="Close — decide later" @click=${() => this._later()}><bx-icon name="xmark"></bx-icon></button></div>
+        <button class="xclose" data-close aria-label="Close, decide later" data-tip="Close, decide later" @click=${() => this._later()}><bx-icon name="xmark"></bx-icon></button></div>
       ${this._wider ? this._widerStep(dis) : html`<div class="in">
         <h2 id="h" tabindex="-1">${GROUP.heading(n, tiles)}</h2>
         ${v.readWeb ? html`<div class="banner warn" data-read-web><bx-icon name="globe"></bx-icon><span>${READ_WEB}</span></div>` : nothing}
@@ -187,8 +187,8 @@ export class BxAgentGroup extends LitElement {
       </div>
       ${hold ? heldLine() : nothing}
       <div class="foot">
-        <button data-group-deny ?disabled=${this._busy || !v.deny.count || hold} aria-describedby=${by} title="denies the requests shown here — one that has only just arrived stays" @click=${this._denyAll}>${GROUP.deny(v.deny.count, v.deny.count === n)}</button>
-        ${v.standing.map((a) => html`<button data-always=${a.key} data-armed=${a.armed ? 'yes' : 'no'} ?disabled=${hold} aria-describedby=${by} aria-disabled=${dis(a.armed)} title="this method on this path, whatever it sends, without asking again: these and every later one"
+        <button data-group-deny ?disabled=${this._busy || !v.deny.count || hold} aria-describedby=${by} data-tip="Denies the requests shown here; one that has only just arrived stays." @click=${this._denyAll}>${GROUP.deny(v.deny.count, v.deny.count === n)}</button>
+        ${v.standing.map((a) => html`<button data-always=${a.key} data-armed=${a.armed ? 'yes' : 'no'} ?disabled=${hold} aria-describedby=${by} aria-disabled=${dis(a.armed)} data-tip="This method on this path, whatever it sends: these and every later one."
           @click=${(e) => this._always(e, a.key)}>${GROUP.call(a.count)}</button>`)}
         ${v.tiles.map((t) => html`<button data-always-tile=${t.tile} data-armed=${t.armed ? 'yes' : 'no'} ?disabled=${hold} aria-describedby=${by} aria-disabled=${dis(t.armed)}
           @click=${(e) => this._tile(e, t.key)}><bx-icon name="warning"></bx-icon>${GROUP.tile(t.name, t.count)}</button>`)}
@@ -204,11 +204,11 @@ export class BxAgentGroup extends LitElement {
     return html`<li class=${r.late ? 'late' : ''} data-id=${r.pid} data-armed=${r.armed ? 'yes' : 'no'} ?data-late=${r.late} ?data-ticked=${r.ticked} ?data-held=${!!r.held} ?data-caution=${!!r.caution} ?data-read-web=${web}>
       <div class="row">
         <input type="checkbox" .checked=${r.ticked} ?disabled=${!!r.held || this._busy || this.hold} aria-describedby=${described(this.hold)} aria-label=${`${t.name}: ${req.method} ${req.target}`} @change=${(e) => this._tick(r.pid, e.target.checked)}>
-        ${r.late ? html`<span class="new small" title=${GROUP.lateTitle}>${GROUP.late}</span>` : nothing}
-        <b class="t">${shown(t.name)}</b><span class="a mono small" title=${`${req.method} ${req.target}`}>${shown(`${req.method} ${req.target}`)}</span>
-        ${web ? html`<bx-icon class="webic" name="globe" title=${READ_WEB}></bx-icon>` : nothing}
-        ${r.caution ? html`<bx-icon class="warnic" name="warning" title=${r.caution}></bx-icon>` : nothing}
-        <button class="more" aria-expanded=${open ? 'true' : 'false'} title="what exactly it sends" @click=${() => this._open(r.pid)}><bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
+        ${r.late ? html`<span class="new small" data-tip=${GROUP.lateTitle}>${GROUP.late}</span>` : nothing}
+        <b class="t">${shown(t.name)}</b><span class="a mono small" data-tip=${`${req.method} ${req.target}`}>${shown(`${req.method} ${req.target}`)}</span>
+        ${web ? html`<bx-icon class="webic" name="globe" data-tip=${READ_WEB}></bx-icon>` : nothing}
+        ${r.caution ? html`<bx-icon class="warnic" name="warning" data-tip=${r.caution}></bx-icon>` : nothing}
+        <button class="more" aria-expanded=${open ? 'true' : 'false'} aria-label="What exactly it sends" data-tip="What exactly it sends" @click=${() => this._open(r.pid)}><bx-icon name=${open ? 'chevron-down' : 'chevron-right'}></bx-icon></button>
         <button data-deny ?disabled=${this._busy || this.hold} aria-describedby=${described(this.hold)} @click=${(e) => this._denyOne(e, r.pid)}>Deny</button>
       </div>
       <div class="sub">
@@ -222,7 +222,7 @@ export class BxAgentGroup extends LitElement {
           <dt>Sends</dt><dd>${sends(req, true).text ? html`${hiddenLine(req.body)}<pre class="body">${shown(sends(req, true).text)}</pre>` : html`<span class="small muted">${sends(req, true).note}</span>`}</dd>
           <dt>Undo</dt><dd>${shown(undoWords(req))}</dd>
         </dl>
-        ${req.summary ? html`<div class="quote"><span class="ql">The agent's own words — not checked by xbin</span>${hiddenLine(req.summary)}<span class="qt">${shown(req.summary)}</span></div>` : nothing}
+        ${req.summary ? html`<div class="quote"><span class="ql">The agent's own words, not checked by xbin</span>${hiddenLine(req.summary)}<span class="qt">${shown(req.summary)}</span></div>` : nothing}
       </div>` : nothing}
     </li>`;
   }
@@ -233,10 +233,9 @@ export class BxAgentGroup extends LitElement {
     return html`<div class="in" data-wider>
         <h2 id="h" tabindex="-1">${shown(words.heading)}</h2>
         <div class="banner warn"><bx-icon name="warning"></bx-icon><span>${shown(words.means)}</span></div>
-        <p class="small">It also allows the ${w.count - 1} other ${w.count - 1 === 1 ? 'request' : 'requests'} for this tile waiting here.</p>
-        <div class="dur" role="radiogroup" aria-label="For how long">${DURATIONS.map((d) => html`<label><input type="radio" name="dur" .checked=${w.duration === d.id}
+        <p class="small">Also the ${w.count - 1} other ${w.count - 1 === 1 ? 'request' : 'requests'} for this tile waiting here</p>
+        <div class="dur" role="radiogroup" aria-label="For how long" data-tip=${BACK_TIP} data-tip-doc="/docs/workspace-agent.md#approvals">${DURATIONS.map((d) => html`<label><input type="radio" name="dur" .checked=${w.duration === d.id}
           @change=${() => { this._wider = { ...w, duration: d.id }; }}> ${d.label}</label>`)}</div>
-        <p class="small muted">${words.ends}</p>
       </div>
       <div class="foot"><button data-back @click=${() => { this._wider = null; this.rearm(); }}>${words.back}</button>
         <button class="primary danger" data-wider-allow aria-disabled=${dis(armed)} @click=${this._widerAllow}>${words.allow}</button></div>`;

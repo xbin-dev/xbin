@@ -51,8 +51,8 @@ async function keepRequests(browser) {
     await page.locator(sw).waitFor({ timeout: 15000 });
     await settle(page);
     check(await page.locator(sw).isChecked() && !(await page.locator(sw).isDisabled()), 'on by default, and the person\'s to change');
-    const about = (await page.locator(`${P} [data-keep-about]`).innerText()).trim();
-    check(/for you alone/.test(about) && /deleted with the session/.test(about), `it says whose and for how long (${about})`);
+    const about = await page.locator(`${P} [data-setting="keep-requests"] .bxs-row`).getAttribute('data-tip');
+    check(/for you alone/.test(about) && /Deleted with the session/.test(about), `its tip says whose and for how long (${about})`);
     await into(page, `${P} [data-setting="keep-requests"]`);
     await shot(page, `keep-requests-on-${THEME}-1440`, { fullPage: false });
     await page.locator(`${sw} + .bxs-track`).click(); // one click
@@ -67,7 +67,7 @@ async function keepRequests(browser) {
     await page.locator(`${ask} [data-keep-delete]`).click();
     await until(async () => deletes.length === 1, 'DELETE /agent/requests');
     const said = await until(async () => (await page.locator(`${P} [data-setting="keep-requests"] .why.ok`).innerText().catch(() => '')).trim() || null, 'said');
-    check(/^Deleted\./.test(said) && !(await page.locator(ask).count()), `done, said (${said})`);
+    check(/^Deleted$/.test(said) && !(await page.locator(ask).count()), `done, said (${said})`);
     await into(page, `${P} [data-setting="keep-requests"]`);
     await shot(page, `keep-requests-deleted-${THEME}-1440`, { fullPage: false });
     await page.locator(`${sw} + .bxs-track`).click();
@@ -87,12 +87,12 @@ async function keepRequests(browser) {
     await into(page, `${A} [data-setting="keep-requests"]`);
     await shot(page, `keep-requests-workspace-off-${THEME}-1440`, { fullPage: false });
     const words2 = await page.locator(`${A} [data-setting="keep-requests"]`).innerText();
-    check(!words2.includes('·') && /no admin reads it/.test(words2), `the workspace's row says what it means (${words2.slice(0, 120)})`);
+    check(!words2.includes('·') && /no admin reads it/.test(await page.locator(`${A} [data-setting="keep-requests"]`).getAttribute('data-tip')), `the workspace's row, and what it means in its tip (${words2.slice(0, 120)})`);
     await sh(page, (t) => t.openSettings('coding-agents'));
     await page.locator(sw).waitFor({ timeout: 15000 });
     await until(async () => (await page.locator(sw).isDisabled()) || null, 'the person\'s switch follows');
     const offAbout = (await page.locator(`${P} [data-keep-about]`).innerText()).trim();
-    check(!(await page.locator(sw).isChecked()) && /keeps no agent session/.test(offAbout), `off for everyone: disabled, with why (${offAbout})`);
+    check(!(await page.locator(sw).isChecked()) && /^A workspace admin switched it off$/.test(offAbout), `off for everyone: disabled, with why (${offAbout})`);
     await into(page, `${P} [data-setting="keep-requests"]`);
     await shot(page, `keep-requests-person-workspace-off-${THEME}-1440`, { fullPage: false });
     await put('/llm/config', { sessions: { keep: true } });

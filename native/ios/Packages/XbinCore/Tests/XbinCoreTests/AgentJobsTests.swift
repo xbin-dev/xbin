@@ -90,7 +90,7 @@ import Testing
         #expect(AgentJobWords.switchedOn(j, now: now, zone: z) == "Log digest is on: next run Today 16:00.")
         #expect(AgentJobWords.created(j, now: now, zone: z) == "Log digest: every 6 hours, next run Today 16:00.")
         #expect(AgentJobWords.next(j.next, now: now, zone: z) == "next Today 16:00" && AgentJobWords.next(nil).isEmpty)
-        #expect(AgentJobWords.cardSentence(.proposed).hasPrefix("It runs nothing until you enable it"))
+        #expect(AgentJobWords.cardSentence(.proposed) == "Runs unattended, as a session of yours; its changes build")
         // no middot in any of them
         for w in [AgentJobWords.whoRuns, AgentJobWords.switchedOff, AgentJobWords.emptyAll, AgentJobWords.emptyTile, AgentJobWords.cardProposed,
                   AgentJobWords.cardOn, AgentJobWords.cardOff, AgentJobWords.limits(v), AgentJobWords.cadenceHint(""), AgentJobWords.waits,
@@ -119,8 +119,8 @@ import Testing
         let cw = try parse(#"{"tile":"apps/crawler","name":"Nightly","cadence":"0 9 * * 1-5","prompt":"Check go.mod.","limitMinutes":30,"notify":"failures","timezone":"UTC"}"#)
         #expect(cb == cw)
         #expect(AgentJobWords.Notify.choices.map(\.0) == ["failures", "always"])
-        #expect(AgentJobWords.Notify.words("always") == "one notification a run, however it ended")
-        #expect(AgentJobWords.Notify.words("failures") == "its agent tells you what it finds; a quiet run tells nobody")
+        #expect(AgentJobWords.Notify.words("always") == "once a run")
+        #expect(AgentJobWords.Notify.words("failures") == "when its agent has something to say")
         d.deployment = "dev"
         let db = try JSONValue(parsing: try #require(AgentJobRoute.create(d, tile: "apps/crawler", timezone: "").body))
         #expect(db["deployment"]?.stringValue == "dev")

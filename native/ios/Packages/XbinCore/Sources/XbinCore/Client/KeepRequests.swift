@@ -10,17 +10,17 @@ import Foundation
 public enum KeepRequests {
     // The person's switch (keep-requests.js `KEEP`).
     public static let name = "Keep my agent sessions' model requests for Diagnose context"
-    public static let about = "What Codex, OpenCode and the other coding agents on the workspace's models send their model, kept exactly as sent with each session: sealed, for you alone, deleted with the session. xbin Agent keeps its own."
-    public static let offWorkspace = "This workspace keeps no agent session's model requests: a workspace admin switched it off."
-    public static let ask = "Delete the model requests kept so far? The sessions and their transcripts stay."
+    public static let about = "Of coding agents on the workspace's models: exactly what they sent, sealed, for you alone. Deleted with the session."
+    public static let offWorkspace = "A workspace admin switched it off"
+    public static let ask = "Delete those kept so far? Transcripts stay."
     public static let deleteWord = "Delete them"
     public static let leaveWord = "Keep them"
-    public static let deleted = "Deleted. Nothing your agent sessions sent their models is kept now."
-    public static let offSaid = "New sessions keep nothing, and running ones stop keeping."
+    public static let deleted = "Deleted"
+    public static let offSaid = "Nothing is kept from now on."
 
     // The workspace's switch (keep-requests.js `KEEP_WS`).
     public static let wsName = "Model requests of agent sessions"
-    public static let wsAbout = "Keep: what each coding agent on the workspace's models sends its model is kept, sealed, with its session, for that session's person alone — no admin reads it — and deleted with the session. People can switch it off for their own. Off: nobody's is kept from now on."
+    public static let wsAbout = "What each coding agent sends its model, sealed, for that session's person alone: no admin reads it. People can switch it off for their own."
     public static let wsLabel = "Keep for Diagnose context"
     public static let wsHost = "Set by your host"
 

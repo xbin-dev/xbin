@@ -9,11 +9,11 @@
 
 const RESULT = {
   applied: { word: 'applied', icon: 'ok', tone: 'ok' }, failed: { word: 'failed', icon: 'error', tone: 'bad' }, skipped: { word: 'skipped', icon: 'minus', tone: '' },
-  stale: { word: 'out of date', icon: 'refresh', tone: 'warn', text: 'Someone changed this after the agent proposed it. What you ticked no longer matches, so xbin left it alone.' },
+  stale: { word: 'out of date', icon: 'refresh', tone: 'warn', text: 'Changed since the agent proposed it: xbin left it alone' },
   rejected: { word: 'left out by you', icon: 'minus', tone: '' }, blocked: { word: "couldn't be applied", icon: 'lock', tone: 'warn' },
   asked: { word: 'sent to an admin', icon: 'clock', tone: '' },
   // a plan's line that waits (item.wait): approved, applied by xbin once its tile declares what was approved — or never
-  waiting: { word: 'waiting', icon: 'clock', tone: 'warn' }, lapsed: { word: 'lapsed — never applied', icon: 'clock', tone: '' }, cancelled: { word: 'cancelled — never applied', icon: 'minus', tone: '' },
+  waiting: { word: 'waiting', icon: 'clock', tone: 'warn' }, lapsed: { word: 'lapsed, never applied', icon: 'clock', tone: '' }, cancelled: { word: 'cancelled, never applied', icon: 'minus', tone: '' },
 };
 /**
  * waitWhat(wait): what a waiting line waits for, from xbind's fields — "apps/dice provides mcp", for a slot wait
@@ -31,7 +31,7 @@ export function waitText(item) {
   const w = item && item.wait;
   if (!w || item.result !== 'waiting') return '';
   const what = waitWhat(w);
-  return w.held ? `Not bound — ${w.held}. xbin applies it once ${what} as you approved it.` : `xbin applies it by itself once ${what}; nothing is bound until then.`;
+  return w.held ? `Not bound: ${w.held}. Applied once ${what}` : `Applied once ${what}`;
 }
 /**
  * builtinText(item): what an applied builtin.update line made (D248), from
@@ -43,7 +43,7 @@ export function builtinText(item) {
   if (!o || typeof o !== 'object') return '';
   const tile = String(o.tile || 'its tile'), files = Number(o.files) || 0, f = `${files} file${files === 1 ? '' : 's'}`;
   switch (o.update) {
-    case 'proposed': return `It conflicts with changes made in ${tile}, so xbin filed it there as change proposal #${Number(o.proposal) || 0} instead: nothing in the tile changed. The tile's coding agent applies it in the tile — your agent can start one on xbin's brief — and its changes show in the tile's Agent tab and history.`;
+    case 'proposed': return `Conflicts with changes in ${tile}: filed there as change proposal #${Number(o.proposal) || 0} instead`;
     case 'installed': return `Installed in ${tile}: ${f}.`;
     case 'updated': return `Updated ${tile}: ${f}, keeping its own changes.`;
   }
@@ -67,19 +67,19 @@ export function importText(item) {
     case 'tile.import': {
       if (!o.path) return '';
       const gs = (Array.isArray(o.pendingGrants) ? o.pendingGrants : []).filter((g) => g && g.target).map((g) => (g.role ? `${g.target} as ${g.role}` : String(g.target)));
-      const waits = gs.length ? ` What its code asks for waits for ${gs.length === 1 ? 'an approval' : `${gs.length} approvals`}: ${andList(gs)}.` : '';
+      const waits = gs.length ? ` It asks for ${andList(gs)}, which ${gs.length === 1 ? 'waits' : 'wait'} for ${gs.length === 1 ? 'an approval' : `${gs.length} approvals`}.` : '';
       return `Imported as ${o.path}.${waits}`;
     }
     case 'import.update':
       if (!o.tile || !o.version) return '';
-      return o.held ? `Rolling ${o.tile} back to ${o.version}${dep}; updates are held there.` : `Installing ${o.version} in ${o.tile}${dep}: main moves to it once it is healthy.`;
+      return o.held ? `Rolling ${o.tile} back to ${o.version}${dep}, held there` : `Installing ${o.version} in ${o.tile}${dep}: live once it is healthy`;
     case 'import.settings':
       return o.tile ? `Changed how ${o.tile} is updated.` : '';
     case 'import.attach':
       if (!o.tile) return '';
-      return dep ? `${o.tile} follows the repository now: its version is deploying to main${dep}, and ${o.tile} stays as it was if that deploy doesn't go through.` : `${o.tile} follows the repository now.`;
+      return dep ? `${o.tile} follows the repository now, whose version is deploying${dep}` : `${o.tile} follows the repository now.`;
     case 'import.detach':
-      return o.tile ? `${o.tile} stopped following its repository: it keeps running the version it ran.` : '';
+      return o.tile ? `${o.tile} stopped following its repository and keeps its version` : '';
   }
   return '';
 }

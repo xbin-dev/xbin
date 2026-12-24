@@ -1762,9 +1762,8 @@ tells the coding agent could expose a sign-in the session holds.
   the person's own choice; their default under own-first. `signInWithStart:
   true` says that **approving the start is accepting it**: the sheet names
   the sign-in as a warning — "This session runs on your Claude Code
-  sign-in", the label from the person's own list, "Your workspace agent
-  directs it and reads what it prints, so what it tells the coding agent
-  could expose your sign-in" — and its Start is the acceptance: `POST
+  sign-in", the label from the person's own list, "Your workspace agent directs it and reads what it prints:
+  that could expose your sign-in" — and its Start is the acceptance: `POST
   …/requests/<id>/approve {grant, knows: ["signin-with-start", …], seen:
   {signInId, net, …}}`. **Start without my sign-in**, the sheet's one
   quiet control, sends `signin: false`. Several starts at once (the dock's
@@ -3635,6 +3634,9 @@ session:
 ```
 xbin:agent-open-request   {id}             open the approval of one request
 xbin:agent-open-changeset {id}             open the review of one change set
+xbin:open-docs            {href}           open a page of xbin's docs in a tab
+                                           (a tip's Learn more; read as a
+                                           tile's is, protocol.md)
 xbin:open-session         {session, tile}  show one of the person's sessions
                                            in its tile's window
 xbin:open-session         {session: "new", a new session of the tile's own

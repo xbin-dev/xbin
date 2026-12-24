@@ -35,9 +35,11 @@ import { LitElement, html, nothing, unsafeCSS } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { liveCssText } from '/vendor/bx-live.js';
 import { settingsCssText } from '/vendor/settings-css.js';
+import { factsCssText } from '/vendor/bx-facts.js';
+import { tipCss } from '/vendor/agent-tip.js'; // data-tip (D414)
 import { harnessCssText } from '/vendor/harness-css.js';
 import {
-  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, olderWords, busyWords, sources, pkgCols, keptWords, shownValue, full, PART_OF,
+  AUTO, NONE_SHOWN, checkedWords, stateOf, working, inUse, latestOf, notesOf, olderWords, busyWords, sources, pkgCols, keptWords, KEPT_TIP, shownValue, full, PART_OF,
 } from '/vendor/harness-words.js';
 import { KEEP_WS, wsKeep } from '/vendor/keep-requests.js';
 
@@ -64,7 +66,7 @@ export class BxHarnessAdmin extends LitElement {
     _act: { state: true },         // the action on its way: 'auto' | 'check' | 'update:<id>' | 'use:<id>' | 'shown:<id>'
   };
 
-  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText)];
+  static styles = [unsafeCSS(settingsCssText), unsafeCSS(liveCssText), unsafeCSS(harnessCssText), unsafeCSS(factsCssText), tipCss];
 
   constructor() {
     super();
@@ -124,7 +126,7 @@ export class BxHarnessAdmin extends LitElement {
       const m = this._msg;
       if (m && m.id && m.sig != null && m.sig !== sigOf(this._v, m.id)) this._msg = null;
     } catch (e) {
-      if (run === this._run) this._err = { status: 0, text: 'xbind could not be reached. Check the connection and try again.' };
+      if (run === this._run) this._err = { status: 0, text: 'xbind could not be reached. Try again.' };
     } finally {
       if (run === this._run) this._schedule();
     }
@@ -150,7 +152,7 @@ export class BxHarnessAdmin extends LitElement {
       else if (ok) this._msg = { id, tone: 'ok', text: ok };
       if (r.ok && b && Array.isArray(b.harnesses)) this._v = b;
     } catch {
-      this._msg = { id, tone: 'bad', text: 'xbind could not be reached. Check the connection and try again.' };
+      this._msg = { id, tone: 'bad', text: 'xbind could not be reached. Try again.' };
     } finally {
       this._act = '';
     }
@@ -185,7 +187,7 @@ export class BxHarnessAdmin extends LitElement {
       else { box.checked = !on; this._msg = { tone: 'bad', text: b.error || `That didn't work (${r.status}).` }; }
     } catch {
       box.checked = !on;
-      this._msg = { tone: 'bad', text: 'xbind could not be reached. Check the connection and try again.' };
+      this._msg = { tone: 'bad', text: 'xbind could not be reached. Try again.' };
     } finally { this._act = ''; }
   }
 
@@ -193,7 +195,7 @@ export class BxHarnessAdmin extends LitElement {
 
   _update(h) {
     const busy = busyWords(this._v, h);
-    if (busy) { this._msg = { id: h.id, tone: 'warn', text: `${busy} ${h.name} can be updated when it is done.`, sig: sigOf(this._v, h.id) }; return; }
+    if (busy) { this._msg = { id: h.id, tone: 'warn', text: busy, sig: sigOf(this._v, h.id) }; return; }
     this._do(`update:${h.id}`, () => this._f(`/agent/harnesses/${encodeURIComponent(h.id)}/update`, { method: 'POST' }), { id: h.id });
   }
 
@@ -225,23 +227,23 @@ export class BxHarnessAdmin extends LitElement {
   _first(v) {
     if (!v.available) {
       return html`<div class="bxs-block" data-setting="harness-updates"><div class="banner warn" role="status" data-unavailable><bx-icon name="warning"></bx-icon>
-        <span><b>Updates are unavailable here.</b> ${v.reason} Nothing is looked up or installed; the Shown switches below still work.</span></div></div>`;
+        <span><b>Updates are unavailable here.</b> ${v.reason}</span></div></div>`;
     }
     const checking = this._act === 'check' || (v.harnesses || []).some((h) => h.state === 'checking');
-    return html`<div class="bxs-row" data-setting="harness-updates">
-      <div class="bxs-label"><span class="bxs-name" id="ha-auto">${AUTO.name}</span><span class="bxs-about">${AUTO.about}</span></div>
+    return html`<div class="bxs-row" data-setting="harness-updates" data-tip=${AUTO.tip} data-tip-doc="/docs/harnesses.md">
+      <div class="bxs-label"><span class="bxs-name" id="ha-auto">${AUTO.name}</span></div>
       <div class="bxs-ctl" role="group" aria-labelledby="ha-auto">
         <label class="bxs-switch"><input type="checkbox" role="switch" data-auto .checked=${!!v.autoUpdate} ?disabled=${this._act === 'auto'} @change=${(e) => this._auto(e)}><span class="bxs-track"></span>${AUTO.label}</label>
         <button data-check ?disabled=${checking || !!this._act} @click=${() => this._check()}>${checking ? AUTO.checking : AUTO.check}</button>
-        <span class="bxs-note bxs-num" data-checked title=${full(v.checkedAt) || nothing}>${checkedWords(v)}</span></div></div>`;
+        <span class="bxs-note bxs-num" data-checked data-tip=${full(v.checkedAt) || nothing}>${checkedWords(v)}</span></div></div>`;
   }
 
   // the turn hold (D344): an xbind before it says nothing of it, and gets no row
   _hold() {
     const w = this._ws;
     if (!w || typeof w.agentTurnHold !== 'boolean') return nothing;
-    return html`<div class="bxs-row" data-setting="agent-turn-hold">
-      <div class="bxs-label"><span class="bxs-name" id="ha-hold">Builds while an agent works</span><span class="bxs-about">Hold: while a coding agent works on a tile, its saves and people's wait for the end of its turn, and the tile then reloads and rebuilds once; the tile window offers Reload now. Off: every save reloads and rebuilds at once.</span></div>
+    return html`<div class="bxs-row" data-setting="agent-turn-hold" data-tip="A tile then reloads and rebuilds once, when its coding agent's turn ends. Its window offers Reload now.">
+      <div class="bxs-label"><span class="bxs-name" id="ha-hold">Builds while an agent works</span></div>
       <div class="bxs-ctl" role="group" aria-labelledby="ha-hold">
         <label class="bxs-switch"><input type="checkbox" role="switch" data-turn-hold .checked=${w.agentTurnHold} ?disabled=${this._act === 'hold'} @change=${(e) => this._turnHold(e)}><span class="bxs-track"></span>Hold until the turn ends</label></div></div>`;
   }
@@ -250,8 +252,8 @@ export class BxHarnessAdmin extends LitElement {
   _jobsRow() {
     const w = this._ws;
     if (!w || typeof w.agentJobs !== 'boolean') return nothing;
-    return html`<div class="bxs-row" data-setting="agent-jobs">
-      <div class="bxs-label"><span class="bxs-name" id="ha-jobs">Scheduled jobs</span><span class="bxs-about">On: people's scheduled jobs run as xbin Agent sessions of theirs at their times, on the workspace's models. Off: no job runs, and none can be created or switched on.</span></div>
+    return html`<div class="bxs-row" data-setting="agent-jobs" data-tip="People's jobs run as xbin Agent sessions of theirs, on the workspace's models. Off, none runs and none can be made." data-tip-doc="/docs/agent-jobs.md">
+      <div class="bxs-label"><span class="bxs-name" id="ha-jobs">Scheduled jobs</span></div>
       <div class="bxs-ctl" role="group" aria-labelledby="ha-jobs">
         <label class="bxs-switch"><input type="checkbox" role="switch" data-agent-jobs .checked=${w.agentJobs} ?disabled=${this._act === 'jobs'} @change=${(e) => this._jobs(e)}><span class="bxs-track"></span>Run scheduled jobs</label></div></div>`;
   }
@@ -261,8 +263,8 @@ export class BxHarnessAdmin extends LitElement {
     const lc = this._lc, keep = wsKeep(lc);
     if (keep === null) return nothing;
     const locks = lc.locks || {}, lock = (locks['sessions.keep'] || locks['*'] || {}).locked;
-    return html`<div class="bxs-row" data-setting="keep-requests">
-      <div class="bxs-label"><span class="bxs-name" id="ha-keep">${KEEP_WS.name}</span><span class="bxs-about">${KEEP_WS.about}</span></div>
+    return html`<div class="bxs-row" data-setting="keep-requests" data-tip=${KEEP_WS.tip} data-tip-doc="/docs/llm.md#what-is-kept-of-an-agent-sessions-calls">
+      <div class="bxs-label"><span class="bxs-name" id="ha-keep">${KEEP_WS.name}</span></div>
       <div class="bxs-ctl" role="group" aria-labelledby="ha-keep">
         <label class="bxs-switch"><input type="checkbox" role="switch" data-keep-ws .checked=${keep} ?disabled=${!!lock || this._act === 'keep'} @change=${(e) => this._keepWs(e)}><span class="bxs-track"></span>${KEEP_WS.label}</label>
         ${lock ? html`<span class="bxs-chip" data-keep-host>${KEEP_WS.host}</span>` : nothing}</div></div>`;
@@ -272,12 +274,12 @@ export class BxHarnessAdmin extends LitElement {
     const s = stateOf(h, v), act = this._act === `update:${h.id}`;
     const busy = busyWords(v, h);
     switch (s.kind) {
-      case 'update': return html`<button data-update aria-disabled=${busy || this._act ? 'true' : 'false'} title=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button>`;
+      case 'update': return html`<button data-update aria-disabled=${busy || this._act ? 'true' : 'false'} data-tip=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button>`;
       case 'older': return html`<span class="st-cell"><span class="sw ok"><bx-icon name="ok"></bx-icon><span>${s.text}</span></span>
-        <button data-update aria-disabled=${busy || this._act ? 'true' : 'false'} title=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button></span>`;
-      case 'working': return html`<span class="sw work bx-working" role="status" title=${s.title || nothing}><bx-icon name="clock"></bx-icon>${s.text}</span>`;
+        <button data-update aria-disabled=${busy || this._act ? 'true' : 'false'} data-tip=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button></span>`;
+      case 'working': return html`<span class="sw work bx-working" role="status" data-tip=${s.tip || nothing}><bx-icon name="clock"></bx-icon>${s.text}</span>`;
       case 'failed': return html`<span class="st-cell"><span class="sw bad"><bx-icon name="error"></bx-icon><span>${s.text}</span></span>
-        <button data-retry aria-disabled=${busy || this._act ? 'true' : 'false'} title=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button></span>`;
+        <button data-retry aria-disabled=${busy || this._act ? 'true' : 'false'} data-tip=${busy || nothing} @click=${() => this._update(h)}>${act ? 'Starting' : s.action}</button></span>`;
       case 'ok': return html`<span class="sw ok"><bx-icon name="ok"></bx-icon><span>${s.text}</span></span>`;
       case 'idle': return html`<span class="sw muted">${s.text}</span>`;
       default: return nothing;
@@ -298,16 +300,16 @@ export class BxHarnessAdmin extends LitElement {
     const locked = working(h) || !!this._act;
     return html`<div class="det" id=${`ha-more-${h.id}`}>
       <div class="scroll-x"><table class="bxs-table srcs" aria-label=${`${h.name}: its versions`}>
-        <thead><tr><th>Release</th>${cols.map((c) => html`<th title=${c.name}>${c.role}<span class="sub">${c.name.split('/').pop()}</span></th>`)}<th>Installed</th><th>Stopped</th><th class="act"><span class="vh">Use</span></th></tr></thead>
+        <thead><tr><th>Release</th>${cols.map((c) => html`<th data-tip=${c.name}>${c.role}<span class="sub">${c.name.split('/').pop()}</span></th>`)}<th>Installed</th><th>Stopped</th><th class="act"><span class="vh">Use</span></th></tr></thead>
         <tbody>${rows.map((r) => html`<tr class=${r.active ? 'cur' : ''} data-source=${r.key}>
           <th scope="row">${r.mono ? html`<span class="mono">${r.label}</span>` : r.label}${r.active ? html` <span class="bxs-chip ok">In use</span>` : nothing}${
-            r.forOlder ? html` <span class="bxs-chip" data-for-older title="In force for sandboxes on older images">Older images</span>` : nothing}</th>
+            r.forOlder ? html` <span class="bxs-chip" data-for-older data-tip="In force for sandboxes on older images">Older images</span>` : nothing}</th>
           ${cols.map((c) => (r.pkgs[c.name] ? html`<td class="mono">${r.pkgs[c.name]}</td>` : html`<td class="unk">unknown</td>`))}
-          <td title=${r.installedTitle || nothing}>${r.installed}</td><td title=${r.retiredTitle || nothing}>${r.retired}</td>
-          <td class="act">${r.act ? html`<button data-use=${r.act.release} aria-disabled=${locked ? 'true' : 'false'} title=${working(h) ? `${h.name} is being installed: switch when it is done` : nothing}
+          <td data-tip=${r.installedTitle || nothing}>${r.installed}</td><td data-tip=${r.retiredTitle || nothing}>${r.retired}</td>
+          <td class="act">${r.act ? html`<button data-use=${r.act.release} aria-disabled=${locked ? 'true' : 'false'} data-tip=${working(h) ? `${h.name} is being installed` : nothing}
             @click=${() => { if (!locked) this._use(h, r.act.release, r.act.label); }}>${r.act.label}</button>` : nothing}</td></tr>`)}</tbody>
       </table></div>
-      <p class="bxs-note" data-kept>${keptWords(h)}</p>
+      <p class="bxs-note bx-facts" data-kept><span class="tipped" data-tip=${KEPT_TIP} data-tip-doc="/docs/harnesses.md">Kept releases</span>${keptWords(h).map((w) => html`<span>${w}</span>`)}</p>
     </div>`;
   }
 
@@ -316,17 +318,17 @@ export class BxHarnessAdmin extends LitElement {
     const use = inUse(h), lat = latestOf(h);
     return html`<tbody data-bxs-row data-harness=${h.id} class=${shown ? '' : 'off'}>
       <tr class="h">
-        <td class="c-sw"><label class="bxs-switch" title=${shown ? `People in this workspace are offered ${h.name}` : `${h.name} is offered to nobody, and its sessions are refused`}>
+        <td class="c-sw"><label class="bxs-switch" data-tip=${shown ? `People are offered ${h.name}` : 'Offered to nobody; new sessions are refused'}>
           <input type="checkbox" role="switch" data-shown .checked=${shown} aria-label=${`Show ${h.name} to people in this workspace`}
             ?disabled=${this._act === `shown:${h.id}`} @change=${(e) => this._shown(h, e.target.checked, e.target)}><span class="bxs-track"></span></label></td>
         <th scope="row">${h.name}${shown ? nothing : html`<span class="bxs-chip nm-chip">Not shown</span>`}</th>
         ${avail ? html`
-          <td class="ver c-in ${use.ver ? '' : 'none'}" data-label="In use" title=${use.title}>${use.ver || 'unknown'}</td>
-          <td class="src c-in2"><span class="bxs-chip ${use.managed ? 'ok' : ''}" title=${use.title}>${use.chip}</span></td>
-          <td class="ver c-wide ${lat.ver ? '' : 'none'}" data-label="Latest" title=${full(h.latest && h.latest.checkedAt) ? `Looked up ${full(h.latest.checkedAt)}` : nothing}>${lat.ver || lat.text}</td>
+          <td class="ver c-in ${use.ver ? '' : 'none'}" data-label="In use" data-tip=${use.tip}>${use.ver || 'unknown'}</td>
+          <td class="src c-in2"><span class="bxs-chip ${use.managed ? 'ok' : ''}" data-tip=${use.tip}>${use.chip}</span></td>
+          <td class="ver c-wide ${lat.ver ? '' : 'none'}" data-label="Latest" data-tip=${full(h.latest && h.latest.checkedAt) ? `Looked up ${full(h.latest.checkedAt)}` : nothing}>${lat.ver || lat.text}</td>
           <td class="st c-wide">${this._state(h, v)}</td>
           <td class="c-x"><button class="quiet x" aria-expanded=${open ? 'true' : 'false'} aria-controls=${`ha-more-${h.id}`} aria-label=${`${open ? 'Hide' : 'Show'} the versions of ${h.name}`}
-            title="Packages and releases" @click=${() => this._toggle(h.id)}><bx-icon name="chevron-down"></bx-icon></button></td>` : html`<td class="c-wide"></td>`}
+            data-tip="Packages and releases" @click=${() => this._toggle(h.id)}><bx-icon name="chevron-down"></bx-icon></button></td>` : html`<td class="c-wide"></td>`}
       </tr>
       ${this._notes(h, v, span)}
       ${avail && open ? html`<tr class="more"><td></td><td colspan=${span}>${this._details(h)}</td></tr>` : nothing}
@@ -353,8 +355,8 @@ export class BxHarnessAdmin extends LitElement {
   render() {
     if (this._err && !this._v) {
       const e = this._err;
-      const text = e.status === 404 ? 'This xbind keeps no coding-agent versions: it is older than them. Update xbind to manage them here.'
-        : e.status === 403 ? 'The coding agents\' versions are a workspace admin\'s, in their own session.' : e.text;
+      const text = e.status === 404 ? 'This needs a newer xbind'
+        : e.status === 403 ? 'For a workspace admin, in their own session' : e.text;
       return html`<div class="bxs-rows"><div class="bxs-block" data-unreadable=${e.status}><div class="banner ${e.status === 404 ? 'info' : 'bad'}" role="status">
         <bx-icon name=${e.status === 404 ? 'info' : 'error'}></bx-icon><span>${text}</span>${e.status === 404 || e.status === 403 ? nothing : html`<button @click=${() => this._load(true)}>Try again</button>`}</div></div></div>`;
     }

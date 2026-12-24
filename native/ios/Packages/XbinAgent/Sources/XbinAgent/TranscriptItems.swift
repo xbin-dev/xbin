@@ -338,7 +338,7 @@ public struct GapMarker: Sendable, Hashable, Identifiable {
 /// gapView; held to them by js-parity.json's keptWords, ParityTests).
 public enum KeptWords {
     public static let ring = "… earlier events dropped (log limit)"
-    public static let cap = "… earlier messages are not kept: this conversation passed its 64 MiB limit"
+    public static let cap = "… earlier messages are not kept (over 64 MiB)"
     public static let reader = "… earlier messages are kept for this session’s person alone"
     public static let disk = "… earlier messages are not kept: the disk refused them"
     public static let loading = "loading earlier messages…"

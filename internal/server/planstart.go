@@ -369,10 +369,10 @@ func (s *Server) previewStart(a planAgent, op delegation.ChangeOp, planned []del
 		pv.Effects = append(pv.Effects, h)
 	}
 	if asks {
-		pv.Effects = append(pv.Effects, "It asks you before it edits a file or runs a command: its questions and permission requests come to you, never to your workspace agent.")
+		pv.Effects = append(pv.Effects, "Asks you before each edit and command")
 	} else {
 		// a fact, not a warning: an ordinary line, ticked like the others (D251)
-		pv.Effects = append(pv.Effects, "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.")
+		pv.Effects = append(pv.Effects, "Edits files and runs commands in this tile's sandbox")
 	}
 	return pv, nil
 }

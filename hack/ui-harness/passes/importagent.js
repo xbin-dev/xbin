@@ -160,7 +160,7 @@ async function drive({ check, page, call, folder, source, base }) {
     `the review shows xbind's line ticked, its CODE: as a note (${await ticks()}, ${JSON.stringify(marks)})`);
   await shot(page, 'import-agent-review', { fullPage: false });
   const results = await apply(page);
-  check(results.results === 'applied' && results.text.includes(`Imported as ${tile}. What its code asks for waits for an approval: apps/welcome as reader.`),
+  check(results.results === 'applied' && results.text.includes(`Imported as ${tile}. It asks for apps/welcome as reader, which waits for an approval.`),
     `applied: xbin imported it, and says what its code asks for waits (${results.text.slice(0, 240)})`);
   await shot(page, 'import-agent-results', { fullPage: false });
 

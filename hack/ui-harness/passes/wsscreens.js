@@ -309,7 +309,7 @@ async function org(browser, check) {
     // (a line only an admin may apply is described to an admin; of a shared screen the person sees, they read xbind's sentence — the screen by its name, never its raw ref)
     check(ml.startsWith(`Arrange the screen “${board.name}”`) && !ml.includes(`org/sales/${board.id}`) && /screen layout/i.test(await K.itemText(M.page, 1)), `…the person's review names the screen by its name, and the kind (${ml})`);
     const why = await M.page.locator(`${DLG} .item[data-n="1"] [data-why]`).innerText().catch(() => '');
-    check((await K.ticks(M.page)) === '1-' && await M.page.$eval(`${DLG} .item[data-n="1"] input`, (e) => e.disabled) && /takes an admin/.test(why),
+    check((await K.ticks(M.page)) === '1-' && await M.page.$eval(`${DLG} .item[data-n="1"] input`, (e) => e.disabled) && /^Takes an admin’s rights/.test(why),
       `…unticked, can't be ticked, and says why (${why})`);
     await K.themes(M.page, (s) => keep(M.page, `ws-screens-org-member-${s}`));
   } finally {
@@ -337,7 +337,7 @@ async function old(browser, check) {
     check(P.status === 200, `filed (${P.status} ${P.text.slice(0, 160)})`);
     await K.review(page, P.set.id);
     const why = await page.locator(`${DLG} .item[data-n="1"] [data-why]`).innerText().catch(() => '');
-    check((await K.ticks(page)) === '1-' && await page.$eval(`${DLG} .item[data-n="1"] input`, (e) => e.disabled) && (await page.getAttribute(`${DLG} .item[data-n="1"]`, 'data-line')) === 'unknown' && /older than this xbin/.test(why),
+    check((await K.ticks(page)) === '1-' && await page.$eval(`${DLG} .item[data-n="1"] input`, (e) => e.disabled) && (await page.getAttribute(`${DLG} .item[data-n="1"]`, 'data-line')) === 'unknown' && /^This page is out of date: reload it to review this/.test(why),
       `an older page shows the screen line, can't tick it, and says why (${why})`);
     await K.themes(page, (s) => keep(page, `ws-screens-old-page-${s}`));
     const oldKnows = ['access.set', 'builtin.update', 'tile.import', 'import.update', 'import.settings', 'import.attach', 'import.detach', 'tile.disable', 'tile.delete', 'notes'];

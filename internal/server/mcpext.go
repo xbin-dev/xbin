@@ -506,7 +506,7 @@ func (s *Server) mcpExtRequestPreview(ctx context.Context, p auth.Principal, h d
 		// what leaves the workspace from such a conversation is approved call by call
 		out["each"], out["orgs"], out["why"] = true, j.each, eachWhy(j.m, j.each)
 	} else {
-		out["standing"] = map[string]string{delegation.ScopeTool: j.tool.Name + " on " + j.m.Name + " (outside this workspace: " + j.m.Host() + ") — this tool again, as it is described now, with any arguments, without asking"}
+		out["standing"] = map[string]string{delegation.ScopeTool: j.tool.Name + " on " + j.m.Name + " (outside this workspace: " + j.m.Host() + "), as it is described now, with any arguments"}
 	}
 	return out, j.m.Key(), 0, ""
 }

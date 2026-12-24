@@ -106,7 +106,7 @@ final class XbinWorkspaceAgentSigninTests: XCTestCase {
         e.fuChoose(e.fuPick("harness"), "Gemini CLI")
         XCTAssertTrue(e.until(10) { e.containing("where the tile's trust line is ticked with it").exists }, "the trust line is the web's")
         XCTAssertFalse(warning.exists)
-        XCTAssertTrue(e.until(10) { allow.label == "Start signed out — it will wait for you to sign in" }, allow.label)
+        XCTAssertTrue(e.until(10) { allow.label == "Start signed out" }, allow.label)
         let out = e.element("approval-signed-out")
         XCTAssertTrue(out.exists && out.label.hasPrefix("Without your sign-in Gemini CLI would start signed out"), out.label)
         e.shot("signin-03-sheet-trust-on-web")

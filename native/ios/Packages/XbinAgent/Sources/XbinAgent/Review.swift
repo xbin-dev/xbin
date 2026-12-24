@@ -329,7 +329,7 @@ public actor ReviewLoader {
     /// The route's requests, in order (the tests read them).
     public private(set) var loads: [String] = []
 
-    public static let notKept = "This file is past what the transcript keeps of the change, and the session no longer has it"
+    public static let notKept = "The transcript didn’t keep this file’s change"
 
     public init(client: AgentClient, max: Int = 32) {
         self.client = client

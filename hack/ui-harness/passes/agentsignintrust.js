@@ -82,9 +82,9 @@ async function agentSigninTrust(browser) {
   });
   check(words.title === 'Use your Fake agent (tests) sign-in on this tile?' && /^This tile belongs to the org .+\. .*dev1.* can also change it\.$/.test(words.whose),
     `the card: whose tile it is and who can change it (${words.title} / ${words.whose})`);
-  check(words.risk === "Trusting means your sign-in is used here and this tile's code can read and change your home. People who can change this tile could read it and use your Fake agent (tests) account.",
+  check(words.risk === "Your sign-in is used here, and this tile's code can read and change your home. Whoever can change the tile could use your Fake agent (tests) account.",
     `…the risk, in two sentences (${words.risk})`);
-  check(words.yes === 'Trust this tile — use my sign-in' && words.no === 'Start without my sign-in' && words.sameSize && words.sameLook && words.focused === '' && /^Without it, the agent /.test(words.then),
+  check(words.yes === 'Trust this tile and use my sign-in' && words.no === 'Start without my sign-in' && words.sameSize && words.sameLook && words.focused === '' && /^Without it: /.test(words.then),
     `…and two choices of the same size and weight, neither focused; what happens without (${JSON.stringify({ yes: words.yes, no: words.no, sameSize: words.sameSize, sameLook: words.sameLook, then: words.then })})`);
   // (87: D255 added "read and" — on a tile the person trusts the tile's code reads the home, and the card says so)
   check(words.text.split(' ').length <= 87, `the whole card is ${words.text.split(' ').length} words: read in a few seconds (the harness agent's name is three words long, twice)`);
@@ -218,7 +218,7 @@ async function agentSigninTrust(browser) {
       return { whose: q('[data-whose]').textContent.replace(/\s+/g, ' ').trim(), disabled: yes.disabled, armed: yes.getAttribute('aria-disabled'), basis: q('.box').dataset.basis,
         hint: q('[data-then]').textContent.replace(/\s+/g, ' ').trim(), alert: q('[role="alert"]') ? q('[role="alert"]').textContent.trim() : '', sent: window.S.sent.slice(), trusted: window.S.trusted, event: window.S.event || 0 }; });
     let c = await card();
-    check(/^This tile belongs to mallory \(Dev Admin\)\. carol \(Dev Admin\), dave, erin and 2 more can also change it\. Show all 5$/.test(c.whose) && c.disabled === true && /Show everyone who can change this tile before you trust it/.test(c.hint),
+    check(/^This tile belongs to mallory \(Dev Admin\)\. carol \(Dev Admin\), dave, erin and 2 more can also change it\. Show all 5$/.test(c.whose) && c.disabled === true && /Show everyone before you trust it/.test(c.hint),
       `people are named by account id, a display name only beside it — and with more than three, "Trust this tile" waits for Show all (${c.whose})`);
     await pp.screenshot({ path: `${OUT}/trust-card-many.png` });
     // Show all: every one of them, and the button — now usable — waits again
@@ -233,7 +233,7 @@ async function agentSigninTrust(browser) {
     await pp.locator('bx-agent-signin button.trust-yes').click();
     await pp.waitForFunction(() => document.querySelector('bx-agent-signin').shadowRoot.querySelector('.box')?.dataset.basis === 'tb_2');
     c = await card();
-    check(c.sent.join() === 'tb_1' && c.trusted === 0 && c.event === 0 && /changed while you were deciding/.test(c.alert) && /and 3 more/.test(c.whose) && c.disabled === true,
+    check(c.sent.join() === 'tb_1' && c.trusted === 0 && c.event === 0 && /just changed: look again/.test(c.alert) && /and 3 more/.test(c.whose) && c.disabled === true,
       `the question changed under her: refused, nothing trusted, the card redraws it and asks to look again (${JSON.stringify({ sent: c.sent, alert: c.alert, whose: c.whose })})`);
     await pp.screenshot({ path: `${OUT}/trust-card-changed.png` });
     const again = await pp.evaluate(async () => { const el = document.querySelector('bx-agent-signin'); el.shadowRoot.querySelector('button.show-all').click(); await el.updateComplete; await el.updateComplete;

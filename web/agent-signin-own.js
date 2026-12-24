@@ -8,10 +8,10 @@
  */
 import { SIGNIN_PURPOSE } from '/vendor/term-sessions.js';
 
-/** ownWords(own, name): {text, title} — what the Sign-in column and the row say of it. */
+/** ownWords(own, name): {text, tip} — what the Sign-in column and the row say of it. */
 export function ownWords(own, name = 'The agent') {
   const text = own && own.via === 'chatgpt' ? 'ChatGPT, signed in in your home' : 'Signed in in your home';
-  return { text, title: `${name}'s own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it.${own && own.wins ? ' It comes before a saved sign-in there.' : ''}` };
+  return { text, tip: `${name}'s own login, in your home here: for your own tiles and those you trust.${own && own.wins ? ' It comes before a saved sign-in.' : ''}` };
 }
 
 /**

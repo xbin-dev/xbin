@@ -454,3 +454,29 @@ func TestSignOutClearsTheBrowserCache(t *testing.T) {
 		t.Errorf("/login with a live session: %d, Clear-Site-Data %q", rec.Code, rec.Header().Get("Clear-Site-Data"))
 	}
 }
+
+// covers D414 — a page's picture: an SVG as an image, which by itself runs
+// and loads nothing; the viewer gives headings their anchors
+func TestDocsPictures(t *testing.T) {
+	w := newAssetWS(t, TileAssetsLegacy)
+	svg := `<svg xmlns="http://www.w3.org/2000/svg"><script>x</script></svg>`
+	w.s.DocsFS = fstest.MapFS{"a.md": {Data: []byte("# A\n\n![p](img/p.svg)\n")}, "img/p.svg": {Data: []byte(svg)}, "notes.txt": {Data: []byte("x")}}
+	ana := w.session("ana")
+	rec := w.do("/docs/img/p.svg", ana)
+	h := rec.Header()
+	if rec.Code != 200 || rec.Body.String() != svg || h.Get("Content-Type") != "image/svg+xml" || h.Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("a picture: %d %v", rec.Code, h)
+	}
+	if csp := h.Get("Content-Security-Policy"); !strings.Contains(csp, "default-src 'none'") || !strings.Contains(csp, "sandbox") || strings.Contains(csp, "script-src") || strings.Contains(csp, "allow-scripts") {
+		t.Fatalf("a picture opened by itself could run: %q", csp)
+	}
+	if ct := w.do("/docs/notes.txt", ana).Header().Get("Content-Type"); ct != "text/plain; charset=utf-8" {
+		t.Fatalf("another file: %q", ct)
+	}
+	if rec := w.do("/docs/img/p.svg"); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("a picture, signed out: %d", rec.Code)
+	}
+	if page := w.do("/docs/a.md", ana, hdr("Accept", "text/html")).Body.String(); !strings.Contains(page, "h.id = ") || strings.Contains(page, "%!") {
+		t.Fatalf("the viewer:\n%s", page)
+	}
+}

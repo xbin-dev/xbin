@@ -26,7 +26,7 @@ import { noticeOffer } from '/vendor/agent-fold.js';
 
 export const NOTICE_WORDS = Object.freeze({
   label: "Don't show this again",
-  title: "Don't show this again: hide this line here and in every session that says the same, on all your devices (Settings, Notifications brings it back)",
+  tip: "Hidden in every session, on all your devices. Settings, Notifications brings it back.",
 });
 
 /**

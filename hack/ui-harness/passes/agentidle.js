@@ -78,10 +78,10 @@ async function faked(browser, check, width) {
   await openPrefs(page);
 
   const c0 = await control(page);
-  const words = await text(`${PREFS} [data-idle]`);
+  const words = await text(`${PREFS} [data-idle]`), tipOf = (sel) => page.$eval(`${PREFS} ${sel}`, (e) => e.dataset.tip || e.querySelector('[data-tip]')?.dataset.tip || ''); // (what it does is its tip, D414)
   check(c0.value === '6h' && c0.options.join(' | ') === '1 hour | *6 hours (default) | 1 day | 1 week | Never' && !c0.custom.length
-    && /Summarise a conversation after it has rested/i.test(words) && /folded into a summary your agent works from\. They stay readable on the page, dimmed\. It happens when you next open or message the conversation\./.test(words),
-  `[${width}] Preferences: when a conversation that has rested is summarised — six hours, the default, marked so; what it does, said under it (${c0.options.join(' | ')})`);
+    && /Summarise a conversation after it has rested/i.test(words) && /works from a summary of the older turns; they stay readable, dimmed\. It happens when you next open or message the conversation\./.test(await tipOf('[data-idle]')),
+  `[${width}] Preferences: when a conversation that has rested is summarised — six hours, the default, marked so; what it does, its tip (${c0.options.join(' | ')})`);
   const fits = await page.$eval(SEL, (sel) => { const d = document.querySelector('bx-agent-dock').getBoundingClientRect(), r = sel.getBoundingClientRect(); return r.right <= d.right + 1 && r.left >= d.left - 1 && r.width >= 180; });
   check(fits && !/·/.test(words), `[${width}] …the control fits the dock, and no middot`);
   await keepShots(page, `agent-idle${tag}`);
@@ -98,7 +98,7 @@ async function faked(browser, check, width) {
   S.prefs.idleCompact = '90m';
   await openPrefs(page);
   const c2 = await control(page);
-  check(c2.value === '90m' && c2.options.join(' | ') === '1 hour | *90 minutes — set through the API | 6 hours (default) | 1 day | 1 week | Never' && c2.custom.join() === '90m',
+  check(c2.value === '90m' && c2.options.join(' | ') === '1 hour | *90 minutes (set through the API) | 6 hours (default) | 1 day | 1 week | Never' && c2.custom.join() === '90m',
     `[${width}] …a duration set through the API is shown as it is (${c2.options.join(' | ')})`);
   await keepShots(page, `agent-idle-custom${tag}`);
   await page.selectOption(SEL, '1h');
@@ -114,8 +114,8 @@ async function faked(browser, check, width) {
   await page.waitForSelector(BOX);
   const n0 = await page.$eval(BOX, (b) => b.checked);
   const nw = await text(`${PREFS} [data-nudge]`);
-  check(n0 && /Let my agent send its tile agents on after a failure/.test(nw) && /With xbin’s own words, never its own/.test(nw) && !/·/.test(nw),
-    `[${width}] Preferences: sending tile agents on after a failure with xbin's words — on by default, said what it is (${nw})`);
+  check(n0 && /Let my agent send its tile agents on after a failure/.test(nw) && /^In xbin’s own words: /.test(await tipOf('[data-nudge]')) && !/·/.test(nw),
+    `[${width}] Preferences: sending tile agents on after a failure with xbin's words — on by default, what it is its tip (${nw})`);
   await page.$eval(PREFS, (el) => el.shadowRoot.querySelector('[data-nudge]').scrollIntoView({ block: 'center' }));
   for (const scheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme: scheme }); await sleep(200); await shot(page, `agent-nudge${tag}-${scheme}`, { fullPage: false }); }
   await page.emulateMedia({ colorScheme: null });
@@ -138,8 +138,8 @@ async function faked(browser, check, width) {
   await page.waitForSelector(SBOX);
   const s0 = await page.$eval(SBOX, (b) => b.checked);
   const sw = await text(`${PREFS} [data-screens]`);
-  check(s0 && /Let my agent see and arrange my screens/.test(sw) && /plan lines you approve/.test(sw) && /Off, it sees only shared screens/.test(sw) && !/·/.test(sw),
-    `[${width}] Preferences: "Let my agent see and arrange my screens" — on by default, said what it is in one line (${sw})`);
+  check(s0 && /Let my agent see and arrange my screens/.test(sw) && /plan lines you approve\. Off, it sees only shared screens/.test(await tipOf('[data-screens]')) && !/·/.test(sw),
+    `[${width}] Preferences: "Let my agent see and arrange my screens" — on by default, what it is its tip (${sw})`);
   await page.$eval(PREFS, (el) => el.shadowRoot.querySelector('[data-screens]').scrollIntoView({ block: 'center' }));
   for (const scheme of ['dark', 'light']) { await page.emulateMedia({ colorScheme: scheme }); await sleep(200); await shot(page, `agent-screens-pref${tag}-${scheme}`, { fullPage: false }); }
   await page.emulateMedia({ colorScheme: null });
@@ -196,7 +196,7 @@ async function real(browser, check, skip) {
     await openPrefs(page);
     const c2 = await control(page);
     const b2 = await R.until(async () => { const b = await backend(); return b.after === '90m' && b; }, "the backend follows the API's value", 30000);
-    check(c2.value === '90m' && c2.options.includes('*90 minutes — set through the API') && b2.from === 'xbin' && b2.afterMs === 90 * 60000,
+    check(c2.value === '90m' && c2.options.includes('*90 minutes (set through the API)') && b2.from === 'xbin' && b2.afterMs === 90 * 60000,
       `[real] a duration set through xbind's API is shown as such and followed (${c2.options.join(' | ')}; ${JSON.stringify(b2)})`);
     await shot(page, 'agent-idle-real', { fullPage: false });
   } finally {

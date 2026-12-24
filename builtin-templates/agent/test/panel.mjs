@@ -85,7 +85,36 @@ const rowOf = (p) => `#conv .frow[data-path="${p}"]`;
   ok('its tabs have icons and counts', (await page.$$eval('#conv .cvtab', (els) => els.map((e) => `${e.querySelector('bx-icon').getAttribute('name')} ${e.textContent.replace(/\s+/g, ' ').trim()}`).join('|'))) === 'file Files 3|database Memory 1',
     await page.$$eval('#conv .cvtab', (els) => els.map((e) => e.textContent).join('|')));
   ok('…and the head\'s count is the list\'s', (await page.textContent('#top [data-key=files] .n')).trim() === '3');
-  ok('the list: a name, its folder', (await paths(page)) === 'notes.md,out/r.html,data.csv' && (await page.textContent(`${rowOf('out/r.html')} .fdir`)) === 'out/');
+  // the tree: directories first, open
+  const tree = () => page.$$eval('#conv .frow', (els) => els.map((e) => (e.dataset.dir ? `${e.querySelector('[aria-expanded]').getAttribute('aria-expanded') === 'true' ? 'v' : '>'}${e.dataset.dir}` : e.dataset.path)).join());
+  const left = (sel) => page.$eval(`${sel} .fn`, (e) => Math.round(e.getBoundingClientRect().left)), dirOf = (d) => `#conv .frow[data-dir="${d}"]`;
+  ok('its files are a tree, directories first and open', (await tree()) === 'vout/,out/r.html,data.csv,notes.md', await tree());
+  ok('…a file steps in under its directory; the boxes stay one column', (await left(rowOf('out/r.html'))) > (await left(dirOf('out/'))) && (await left(rowOf('notes.md'))) === (await left(dirOf('out/')))
+    && new Set(await page.$$eval('#conv .frow input', (els) => els.map((e) => Math.round(e.getBoundingClientRect().left)))).size === 1, JSON.stringify([await left(rowOf('out/r.html')), await left(dirOf('out/')), await left(rowOf('notes.md'))]));
+  await page.click(`${dirOf('out/')} [data-fd]`);
+  ok('a directory closes, and says how many it holds', (await tree()) === '>out/,data.csv,notes.md' && (await page.textContent(`${dirOf('out/')} .fdir`)) === '1', await tree());
+  await page.keyboard.press('ArrowRight');
+  ok('→ opens it', (await tree()) === 'vout/,out/r.html,data.csv,notes.md');
+  await page.keyboard.press('ArrowDown');
+  const on = () => page.evaluate(() => { const r = document.activeElement.closest('.frow'); return r && (r.dataset.dir || r.dataset.path); });
+  ok('↓ goes to the next row', (await on()) === 'out/r.html', await on());
+  await page.keyboard.press('ArrowLeft');
+  ok('← goes to the directory it is in', (await on()) === 'out/', await on());
+  await page.check(`${dirOf('out/')} [data-fp]`);
+  ok('a directory\'s box picks what it holds', (await page.textContent('#fl-n')) === '1 of 3 selected' && await page.isChecked(`${rowOf('out/r.html')} [data-fp]`));
+  await page.uncheck(`${dirOf('out/')} [data-fp]`);
+  await page.click(`${dirOf('out/')} [data-fm]`);
+  ok('its ⋯: a zip, and Delete apart', (await page.$$eval('.rowmenu > *', (els) => els.map((e) => e.dataset.action || 'sep').join())) === 'zip,sep,delete');
+  await page.keyboard.press('Escape');
+  await page.click(`${dirOf('out/')} [data-fdl]`);
+  await page.waitForFunction(() => window.__downloads.length === 1);
+  ok('…its download is one zip of what it holds', (await page.evaluate(() => window.__calls.filter((c) => /\/runs\/1\/zip/.test(c.url)).map((c) => c.url.replace(/^.*\/runs\/1/, '')).join())) === '/zip?path=out%2Fr.html');
+  await page.evaluate(() => { window.__downloads.length = 0; window.__calls = window.__calls.filter((c) => !/\/zip/.test(c.url)); });
+  await page.click('#fl-flat');
+  ok('one list instead: a name, its directory', (await paths(page)) === 'notes.md,out/r.html,data.csv' && (await page.textContent(`${rowOf('out/r.html')} .fdir`)) === 'out/');
+  ok('…kept as your pick', (await page.evaluate(() => window.__calls.filter((c) => c.method === 'PUT' && c.url.endsWith('/prefs/files-flat')).map((c) => c.body).join())) === 'true');
+  await page.click('#fl-flat');
+  ok('…and back', (await tree()) === 'vout/,out/r.html,data.csv,notes.md');
 
   await page.click(`${rowOf('notes.md')} [data-fe]`);
   await page.waitForFunction(() => document.getElementById('fl-body')?.value === 'hello');

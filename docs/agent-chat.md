@@ -27,11 +27,16 @@ task's branch, pull requests and what it waits for.
 
 ## Files and memory
 
+![A conversation's files, its memory and its sandbox](img/agent-files-memory.svg)
+
 **Files**, ⋯ → **Memory**, or a file named in the chat open **This
 conversation** at the right edge: beside the chat on a wide page, over it
 on a narrow one. It follows the conversation you open and closes with it.
 
-- **Files**: what you attached and what the agent wrote. A text file is
+- **Files**: what you attached and what the agent wrote.
+  They are a tree of their directories; a directory folds, and picks,
+  downloads (one zip) or deletes all it holds. The list button shows one
+  list instead, and is kept as your pick. A text file is
   edited in place; if the agent wrote it meanwhile, Save says so and
   **Load the new version** shows its. Tick several for one zip.
 - **Memory**: the short notes the agent keeps in its sight for this
@@ -46,6 +51,28 @@ Managers edit them and add others in Settings → Classes. One that holds
 internal reach together with a way out says **can move internal data out**:
 what the agent reads there can steer it into sending data outside.
 
+## Sharing
+
+![Private, shared with people, or the team's; and what a copy carries](img/agent-sharing.svg)
+
+A new conversation is private. Its owner shares it with people, as viewers
+or participants, or with everybody who can open the agent; a link lets
+anybody who can open it join. Whoever can change the agent's own code or
+read its data can read every conversation in it.
+
+Where each person has a space of their own
+([partitions.md](/docs/partitions.md)), a conversation there can't be shared
+in place: a **copy** is, and goes on separately.
+
+## Context
+
+![What is sent with every message, the budget and the model's window](img/ws-context.svg)
+
+Everything the agent knows of a conversation is sent again with each
+message. Past the token budget (Settings, Limits), or when you choose
+Compact, older turns are folded into a summary it works from. You can still
+read them.
+
 ## Not private
 
 In a partitioned agent a shared conversation can use one person's private
@@ -55,6 +82,8 @@ transcript everyone in the conversation can read. ⋯ → **Who can read it…**
 lists them. Its host takes the resources back in the share dialog.
 
 ## Runs
+
+![Sub-agents, a fork and a workflow under a conversation](img/agent-runs.svg)
 
 What the conversation started: its sub-agents, theirs, workflows and coding
 agents, as a tree: each with its state, what it waits for and what it

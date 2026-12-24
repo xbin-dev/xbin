@@ -102,18 +102,18 @@ test('notesOf: a failure\'s reason, an unreadable registry, an update for older 
 test('olderWords: one line for the table, however many rows update older images alone', () => {
   const ov = ex('older-images');
   assert.equal(ov.harnesses.filter((h) => h.updateScope === 'olderImages').length, 3);
-  assert.equal(olderWords(ov), 'Up to date here: the current base image already runs the latest. Sandboxes still on an older image (tile sandboxes and terminals not yet moved to the current one) run that image\'s own version; Update installs the latest for them.');
+  assert.equal(olderWords(ov), 'Up to date on the current image; Update serves sandboxes on an older image');
   const three = { ...ov, harnesses: ov.harnesses.map((h) => (h.updateScope === 'olderImages' ? { ...h, olderImages: 3 } : h)) };
-  assert.match(olderWords(three), /still on 3 older images .* run their image's own version/);
+  assert.match(olderWords(three), /serves sandboxes on 3 older images$/);
   const mixed = { ...ov, harnesses: ov.harnesses.map((h, i) => (h.updateScope === 'olderImages' ? { ...h, olderImages: i } : h)) };
-  assert.match(olderWords(mixed), /Sandboxes still on older images \(/, 'counts that differ: no number');
+  assert.match(olderWords(mixed), /serves sandboxes on older images$/, 'counts that differ: no number');
   assert.equal(olderWords(ex('builtin-updates-available')), '');
   assert.equal(olderWords(ex('unavailable')), '');
 });
 
 test('busyWords: one install at a time, named', () => {
   const i = ex('installing');
-  assert.equal(busyWords(i, H(i, 'codex')), 'One install runs at a time: Claude Code is being installed.');
+  assert.equal(busyWords(i, H(i, 'codex')), 'Claude Code is being installed: one at a time');
   assert.equal(busyWords(i, H(i, 'claude')), '');
 });
 
@@ -121,9 +121,8 @@ test('sources, keptWords: a release in force for older images under a built-in I
   const o = ex('older-images');
   const rows = sources(H(o, 'claude'));
   assert.deepEqual(rows.map((r) => [r.key, r.active, !!r.forOlder, r.act && r.act.label]), [['builtin', true, false, null], ['r1797444300', false, true, null], ['latest', false, false, null]]);
-  assert.match(keptWords(H(o, 'claude')), /^This image carries 2\.1\.350 itself, so its new sessions run the built-in one; the active release stays in force for sandboxes on older images/);
-  assert.match(keptWords(H(o, 'claude')), /A release of Claude Code takes about 1\.3 GiB on disk\.$/);
-  assert.match(keptWords(H(ex('managed-previous-kept'), 'claude')), /^New sessions run the version in use/);
+  assert.deepEqual(keptWords(H(o, 'claude')), ["New sessions run the image's own 2.1.350; older images run the release", 'about 1.3 GiB each']);
+  assert.deepEqual(keptWords(H(ex('managed-previous-kept'), 'claude')), ['about 1.3 GiB each']);
 });
 
 test('sources, pkgCols: built in, each kept release, the latest; the CLI first', () => {
@@ -202,7 +201,7 @@ test('modeChoice: the agent\'s own default first, never a bypass mode — named 
   assert.deepEqual(m.never, ['Bypass permissions']);
   assert.equal(modeChoice(PROVS[0], { mode: 'bypassPermissions' }).value, '', 'a saved bypass mode reads as the default, as the launcher takes it');
   assert.equal(modeChoice(PROVS[0], null).value, '');
-  assert.match(neverWords(['Yolo'], 'Fake'), /^Not offered as a default: Yolo\. It skips every check Fake has of its own; pick it in a session/);
+  assert.equal(neverWords(['Yolo']), 'Not offered as a default: Yolo');
 });
 
 test('xbin Agent (D342): part of xbin — xbind\'s version, no update, no latest, no sign-in; the default when nothing is picked', () => {
@@ -215,13 +214,13 @@ test('xbin Agent (D342): part of xbin — xbind\'s version, no update, no latest
     assert.equal(x.update, false);
   }
   const x = H(ex('builtin-updates-available'), 'xbin');
-  assert.deepEqual(inUse(x), { ver: '0.3.99', chip: 'Part of xbin', managed: false, title: PART_OF.title });
+  assert.deepEqual(inUse(x), { ver: '0.3.99', chip: 'Part of xbin', managed: false, tip: PART_OF.tip });
   assert.deepEqual(latestOf(x), { ver: '', text: 'with xbin' });
   assert.equal(badgeOf({ available: true, harnesses: [x] }), null, 'never an update to count');
   // a person's section: no sign-in of any kind
   assert.deepEqual([signinChip({ id: 'xbin', connectorOnly: true }, null).text, signinChip({ id: 'xbin', connectorOnly: true }, null).needs], ['Workspace models', false]);
   const un = signinChip({ id: 'xbin', connectorOnly: true, unavailable: 'xbin Agent has no model to run on' }, { harnesses: [] });
-  assert.deepEqual([un.text, un.tone, un.title], ['Not available', 'warn', 'xbin Agent has no model to run on']);
+  assert.deepEqual([un.text, un.tone, un.tip], ['Not available', 'warn', 'xbin Agent has no model to run on']);
   // the default radio: the person's pick, else xbind's `default` row — never decided here
   const provs = [{ id: 'xbin', default: true }, { id: 'claude' }];
   assert.deepEqual(personRows({ providers: provs, prefs: { harnesses: {} }, policy: null }).map((r) => [r.id, r.isDefault, r.picked]), [['xbin', true, false], ['claude', false, false]]);
@@ -245,5 +244,5 @@ test('the Sign-in column names a home login', async () => {
   assert.equal(chip(row, sig({ via: 'chatgpt', wins: true }, saved)).text, 'ChatGPT, signed in in your home');
   assert.equal(chip(row, sig({ via: 'chatgpt' }, saved)).text, 'Saved: Work');
   assert.equal(chip(row, sig(undefined, saved)).text, 'Saved: Work');
-  assert.ok(!chip(row, sig({ via: 'chatgpt', wins: true })).title.includes('·'));
+  assert.ok(!chip(row, sig({ via: 'chatgpt', wins: true })).tip.includes('·'));
 });

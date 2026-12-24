@@ -66,10 +66,11 @@ import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js'; // the Tile row names the tile with its icon (D369)
 import { chromeCss } from '/vendor/agent-chrome-css.js';
 import { prettyLink } from '/vendor/agent-pretty.js'; // Show Pretty (D364)
+import '/vendor/chat/tip.js'; // data-tip (D414): what a fact means, on demand
 import { agentStore } from '/vendor/agent-chrome-store.js';
 import '/vendor/agent-signin.js';
 import { uncovered, onUnsettled } from '/vendor/agent-armed.js';
-import { trustWords, offerWords } from '/vendor/agent-signins.js';
+import { trustWords, offerWords, SHOW_FIRST } from '/vendor/agent-signins.js';
 import { agentPrefs } from '/vendor/agent-prefs.js';
 import { isHidden, onPrefsChanged, HIDDEN } from '/vendor/harness-hidden.js';
 import { homeRow, homeBody, homeQuestion } from '/vendor/agent-home-line.js';
@@ -79,7 +80,7 @@ import { pickOf, picked, startView, choose, contChoice, messageView, askedParts,
 import {
   CHOICES, DURATIONS, tile, levelWords, sends, undoWords, grantChoices, allowLabel, allowSpoken, approveBody, widerWords, sessionRows, settled,
   stopRefusal, stopWords, reveal, HIDDEN_NOTE, clipText, clipNote, ownerWords, webRows, mcpRows, READ_WEB, TRY_AGAIN, STANDING, standingLines, briefShown,
-  endRows, endLabel, END,
+  endRows, endLabel, END, BACK_TIP,
 } from '/vendor/agent-chrome-words.js';
 
 /**
@@ -93,7 +94,7 @@ export const heldLine = () => html`<div class="banner held" id=${HELD_ID} role="
 export const described = (hold) => (hold ? HELD_ID : nothing);
 
 /** shown(text): the agent's text as parts — each hidden character (bidi, zero-width, control) a chip, ⟨U+202E⟩, never interpreted. */
-export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<span class="hid" title=${`hidden character ${p.hidden}`}>⟨${p.hidden}⟩</span>` : p.text));
+export const shown = (text) => reveal(text).parts.map((p) => (p.hidden ? html`<span class="hid" data-tip=${`Hidden character ${p.hidden}`}>⟨${p.hidden}⟩</span>` : p.text));
 /** hiddenLine(text): above text that holds a hidden character, the line that says so (nothing for text that holds none). */
 export const hiddenLine = (text) => (reveal(text).hidden ? html`<div class="small hidnote" data-hidden><bx-icon name="warning"></bx-icon><span>${HIDDEN_NOTE}</span></div>` : nothing);
 
@@ -103,13 +104,12 @@ export { uncovered, onUnsettled }; // (/vendor/agent-armed.js: shared with the s
  * standingEl(standing): xbin's standing lines under a brief's text, where
  * xbind marked them (D270: sessionRows' standing) — ONE element, closed
  * until its person opens it, "+ xbin's standing lines"; open, the lines as
- * the brief carries them (hidden characters escaped, as everywhere) and
- * what they are. A row, the sheet and a plan's line draw it; nothing for a
+ * the brief carries them (hidden characters escaped, as everywhere); what
+ * they are is its tip. A row, the sheet and a plan's line draw it; nothing for a
  * brief xbind marked none in.
  */
 export const standingEl = (standing) => (standing ? html`<details class="standing small" data-brief-standing>
-    <summary data-standing-label>${STANDING.label}</summary><pre class="body" data-standing-lines>${shown(standingLines(standing))}</pre>
-    <div class="small muted note">${STANDING.note}</div></details>` : nothing);
+    <summary data-standing-label data-tip=${STANDING.tip}>${STANDING.label}</summary><pre class="body" data-standing-lines>${shown(standingLines(standing))}</pre></details>` : nothing);
 
 /**
  * WidenGuard: a control that widens what the agent may do — start tile
@@ -168,7 +168,7 @@ export const signinRow = (r, ticks = null) => {
           <div class="small" data-risk>${w.risk}</div>
           ${ticks ? html`<label class="row"><input type="checkbox" data-trust data-widen="on" .checked=${!!t.trust} ?disabled=${!t.signin || w.more > 0} @click=${t.guard.click} @keydown=${t.guard.key}
             @change=${(e) => t.set({ trust: e.target.checked })}><span><b>${w.line}</b></span></label>` : nothing}
-          <div class="small muted" data-unticked>${w.more > 0 ? 'Show everyone who can change this tile before you trust it. ' : ''}${w.unticked}</div>
+          <div class="small muted" data-unticked>${w.more > 0 ? `${SHOW_FIRST}. ` : ''}${w.unticked}</div>
         </div>` : nothing}
       </div></dd>`;
 };
@@ -206,7 +206,7 @@ const signinWithRow = (r, ticks) => {
         <div class="small" data-risk>${w.risk}</div>
         ${ticks ? html`<label class="row"><input type="checkbox" data-trust data-widen="on" .checked=${!!t.trust} ?disabled=${w.more > 0} @click=${t.guard.click} @keydown=${t.guard.key}
           @change=${(e) => { t.set({ trust: e.target.checked }); if (t.rearm) t.rearm(); }}><span><b>${w.line}</b></span></label>` : nothing}
-        <div class="small muted" data-unticked>${w.more > 0 ? 'Show everyone who can change this tile before you trust it. ' : ''}${w.untrusted}</div>
+        <div class="small muted" data-unticked>${w.more > 0 ? `${SHOW_FIRST}. ` : ''}${w.untrusted}</div>
       </div>` : nothing}
       ${ticks ? html`<div class="small"><button class="link" data-signin-without=${t.without ? 'back' : 'out'} @click=${toggle}>${t.without ? o.optIn : o.optOut}</button></div>` : nothing}</dd>`;
 };
@@ -223,9 +223,9 @@ export const noteBox = (n) => {
   const v = noteOf(n.text);
   const key = (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); n.close(); } };
   return html`<div class="notebox" data-note-box>
-      <label class="small" for=${n.id}><b>${NOTE.label}</b></label>
+      <label class="small" for=${n.id} data-tip=${NOTE.tip} data-tip-doc="/docs/workspace-agent.md#approvals"><b>${NOTE.label}</b></label>
       <textarea id=${n.id} data-note rows="3" .value=${n.text || ''} @input=${(e) => n.set(e.target.value)} @keydown=${key}></textarea>
-      <div class="small ${v.too ? 'err' : 'muted'}" data-note-hint>${v.too ? NOTE.long(v.too) : NOTE.hint}</div>
+      ${v.too ? html`<div class="small err" data-note-hint>${NOTE.long(v.too)}</div>` : nothing}
       <div class="btns"><button data-deny-note ?disabled=${n.busy || !v.body} @click=${(e) => { if (v.body) n.send(e, v.body.note); }}>${n.label}</button></div></div>`;
 };
 
@@ -462,7 +462,7 @@ export class BxAgentApprove extends LitElement {
     return html`<div class="sheet" role="dialog" aria-modal=${this.docked ? nothing : 'true'} aria-labelledby="h" aria-roledescription="xbin approval" data-kind=${req.kind} data-step=${this._step} @keydown=${this._key}>
       <div class="xbar"><bx-icon name="shield"></bx-icon><span>xbin</span><span>approval</span>${this.position ? html`<span data-position>${this.position}</span>` : nothing}
         ${this.person ? html`<span class="who">asking ${this.person}</span>` : nothing}
-        ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${pending ? 'Close — decide later' : 'Close'} title=${pending ? 'Close — decide later' : 'Close'}
+        ${/* a way out that decides nothing — what Esc does: it waits in the list (D266) */ ''}<button class="xclose" data-close aria-label=${pending ? 'Close, decide later' : 'Close'} data-tip=${pending ? 'Close, decide later' : 'Close'}
           @click=${() => this._done('later')}><bx-icon name="xmark"></bx-icon></button></div>
       ${!pending ? html`<div class="in"><h2 id="h" tabindex="-1">${shown(h.before)}<b>${shown(h.strong)}</b>${shown(h.after)}</h2><p>${settled(req)}</p></div>
           <div class="foot"><span class="when"></span><button class="primary" @click=${() => this._done('gone')}>Close</button></div>`
@@ -476,7 +476,7 @@ export class BxAgentApprove extends LitElement {
     </div>`;
   }
 
-  _quote(text, label = "The agent's own words — not checked by xbin") {
+  _quote(text, label = "The agent's own words, not checked by xbin") {
     return text ? html`<div class="quote"><span class="ql">${label}</span>${hiddenLine(text)}<span class="qt">${shown(text)}</span></div>` : nothing;
   }
 
@@ -493,8 +493,8 @@ export class BxAgentApprove extends LitElement {
         ${this._tileRow(req)}
         <dt>Action</dt><dd class="mono" data-row="action">${req.method} ${req.target}</dd>
         <dt>Sends</dt><dd data-row="sends">${s.text ? html`${hiddenLine(req.body)}<pre class="body" tabindex="-1">${shown(s.text)}${s.clipped ? '…' : ''}</pre>` : nothing}
-          <div class="small muted" data-note>${s.note}${s.clipped ? html` — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}${s.text && !s.binary ? html` ${prettyLink(() => req.body, 'What it sends')}` : nothing}</div>
-          ${s.binary ? html`<div class="small err">Nobody can read this before it is sent: allowing it approves bytes you have not seen.</div>` : nothing}</dd>
+          <div class="small muted" data-note>${s.note}${s.clipped ? html` <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}${s.text && !s.binary ? html` ${prettyLink(() => req.body, 'What it sends')}` : nothing}</div>
+          ${s.binary ? html`<div class="small err">Not readable: allowing it approves bytes you have not seen</div>` : nothing}</dd>
         <dt>Undo</dt><dd>${shown(undoWords(req))}</dd>
       </dl>
       ${this._quote(req.summary)}
@@ -511,7 +511,7 @@ export class BxAgentApprove extends LitElement {
 
   _durations() {
     const cur = this._duration || CHOICES.duration[this._choice];
-    return html`<div class="dur" role="radiogroup" aria-label="For how long">${DURATIONS.map((d) => html`<label><input type="radio" name="dur" .checked=${cur === d.id}
+    return html`<div class="dur" role="radiogroup" aria-label="For how long" data-tip=${BACK_TIP} data-tip-doc="/docs/workspace-agent.md#approvals">${DURATIONS.map((d) => html`<label><input type="radio" name="dur" .checked=${cur === d.id}
       @change=${() => { this._duration = d.id; }}> ${d.label}</label>`)}</div>`;
   }
 
@@ -522,7 +522,6 @@ export class BxAgentApprove extends LitElement {
         <div class="banner warn"><bx-icon name="warning"></bx-icon><span>${shown(w.means)}</span></div>
         <p class="mono small" data-row="standing">${(req.preview && req.preview.standing && req.preview.standing.tile) || ''}</p>
         ${this._durations()}
-        <p class="small muted">${w.ends}</p>
         ${this._err ? html`<div class="banner bad" role="alert"><bx-icon name="error"></bx-icon><span>${this._err}</span></div>` : nothing}
       </div>
       <div class="foot"><span class="when small muted">${askedParts(req).map((x) => html`<span>${x}</span>`)}</span>
@@ -544,7 +543,7 @@ export class BxAgentApprove extends LitElement {
         <label class=${v.continuing ? '' : 'on'}><input type="radio" name="cont" data-cont="new" .checked=${!v.continuing} @change=${() => { this._pick = contChoice(this._pick, req, false); this._ticks = {}; }}>
           <span>${v.cont.sub}</span></label></div>` : nothing}
       <dl class="rows">
-        ${v && v.pickers.length ? v.pickers.map((pk) => html`<dt><label for=${`pick-${pk.id}`}>${pk.label}</label></dt><dd class="pick" data-pick=${pk.id}>
+        ${v && v.pickers.length ? v.pickers.map((pk) => html`<dt data-tip=${pk.id === 'harness' ? r.tip : nothing}><label for=${`pick-${pk.id}`}>${pk.label}</label></dt><dd class="pick" data-pick=${pk.id}>
             ${/* a new select for new options: one whose options are swapped under it keeps the old (dirty) selection, and
                  showed a blank mode after the coding agent changed (the approvalsUx pass) */ ''}${keyed(`${pk.id}:${pk.options.map((o) => o.value).join('\n')}`, html`<select id=${`pick-${pk.id}`} data-select=${pk.id} .value=${pk.value} @change=${(e) => set(pk.id, e.target.value)}>
               ${pickOptions(pk)}</select>`)}
@@ -552,10 +551,10 @@ export class BxAgentApprove extends LitElement {
             ${pk.id === 'mode' ? html`<span class="chips"><span class="chip" data-mode-chip>${v.modeChip}</span></span>${v.fact ? html`<span class="small" data-mode-fact>${v.fact}</span>` : nothing}` : nothing}
             ${pk.note ? html`<span class="small muted" ?data-mode-held=${!!pk.held}>${pk.note}</span>` : nothing}
             ${pk.warn ? html`<span class="small err" data-not-taken>${pk.warn}</span>` : nothing}</dd>`)
-          : v && v.continuing ? nothing : html`<dt>Coding agent</dt><dd>${r.agent}</dd>`}
-        ${v && v.remember.shown ? html`<dt></dt><dd><label class="small"><input type="checkbox" data-remember .checked=${!!this._pick.remember}
+          : v && v.continuing ? nothing : html`<dt data-tip=${r.tip}>Coding agent</dt><dd>${r.agent}</dd>`}
+        ${v && v.remember.shown ? html`<dt></dt><dd><label class="small" data-tip=${v.remember.tip}><input type="checkbox" data-remember .checked=${!!this._pick.remember}
             @change=${(e) => { this._pick = { ...this._pick, remember: e.target.checked }; }}> ${v.remember.label}</label>
-          <div class="small muted">${v.remember.note}</div></dd>` : nothing}
+          </dd>` : nothing}
         ${v && (v.pickers.length || v.continuing) ? nothing /* the Mode picker says it (and a continued session's chips): not a second Mode row */
           : html`<dt>Mode</dt><dd data-row="mode"><span class="chip" data-mode-chip>${r.mode.tag}</span>${r.mode.name ? html` <span class="mono muted">${r.mode.name}</span>` : nothing}<div class="small" data-mode-fact>${r.mode.text}</div>
             ${r.resumed ? html`<div class="small err" data-resumed>${r.resumed}</div>` : nothing}</dd>`}
@@ -569,11 +568,10 @@ export class BxAgentApprove extends LitElement {
         <dt>Other tiles</dt><dd>${r.others}</dd>`}
         <dt>What it will be told</dt><dd>${r.briefBy ? html`<div class="small" data-row="brief-by">${r.briefBy}</div>` : nothing}${hiddenLine(r.brief)}<pre class="body brief" tabindex="-1" data-row="brief">${r.brief ? html`${shown(brief.box)}${brief.clipped ? '…' : ''}` : '(nothing: it starts without a message)'}</pre>
           ${standingEl(brief.standing)}
-          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} — <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div></dd>
+          <div class="small muted">${brief.clipped ? html`${clipNote(brief)} <button class="link" data-show-all @click=${() => this._showAll('_allBrief')}>Show all</button> ` : nothing}${SHEET.sent}${r.brief ? html` ${prettyLink(() => r.brief, 'What it will be told')}` : nothing}</div></dd>
       </dl>
       <details class="call small" data-details><summary>${SHEET.details}</summary><div class="mono" data-call>${v ? v.details : `${req.method} ${req.target}`}</div></details>
-      ${this._quote(req.summary)}
-      <p class="small muted">${r.comes}</p>`;
+      ${this._quote(req.summary)}`;
   }
 
   // a message to a tile agent that acts without asking (D250): the whole text, sent exactly so, once — one plain
@@ -584,10 +582,9 @@ export class BxAgentApprove extends LitElement {
     return html`<dl class="rows">
         ${this._tileRow(req)}
         <dt>${SHEET.agentRow}</dt><dd><span class="chips">${m.agent.map((c) => html`<span class="chip">${c}</span>`)}${signinName(m.signInId)}</span></dd>
-        <dt>${SHEET.messageRow}</dt><dd>${hiddenLine(m.text)}<pre class="body" tabindex="-1" data-row="message">${shown(t.text)}${t.clipped ? '…' : ''}</pre>
-          <div class="small muted">${t.clipped ? html`${clipNote(t)} — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> ` : nothing}${SHEET.sentOnce} ${prettyLink(() => m.text, 'The message')}</div></dd>
+        <dt data-tip=${m.tip}>${SHEET.messageRow}</dt><dd>${hiddenLine(m.text)}<pre class="body" tabindex="-1" data-row="message">${shown(t.text)}${t.clipped ? '…' : ''}</pre>
+          <div class="small muted">${t.clipped ? html`${clipNote(t)} <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button> ` : nothing}${SHEET.sentOnce} ${prettyLink(() => m.text, 'The message')}</div></dd>
       </dl>
-      <p class="small muted" data-why>${m.why}</p>
       <details class="call small" data-details><summary>${SHEET.details}</summary><div class="mono" data-call>${req.method} ${req.target}</div></details>
       ${this._quote(req.summary)}`;
   }
@@ -597,12 +594,11 @@ export class BxAgentApprove extends LitElement {
     const w = webRows(req);
     return html`<dl class="rows">
         <dt>Address</dt><dd data-row="url">${hiddenLine(w.url)}<pre class="body mono" tabindex="-1">${shown(w.url)}</pre>
-          <div class="small muted">fetched exactly like this — a GET, nothing else sent, no sign-in</div></dd>
+          <div class="small muted">a GET, exactly like this: nothing else sent, no sign-in</div></dd>
         <dt>Site</dt><dd class="mono">${shown(w.host)}</dd>
         <dt>Why xbin asks</dt><dd data-row="why">${shown(w.why)}</dd>
       </dl>
-      ${this._quote(req.summary)}
-      <p class="small muted">${w.once}</p>`;
+      ${this._quote(req.summary)}`;
   }
 
   // one tool of an MCP tile (D239) or of an outside server (D240): the server — outside: its host, said plainly —, the tool, its mark, the
@@ -612,14 +608,14 @@ export class BxAgentApprove extends LitElement {
     const args = clipText(m.arguments, this._all);
     const choices = grantChoices(req);
     return html`${m.outside ? html`<div class="banner warn" data-outside><bx-icon name="globe"></bx-icon><span><b>${shown(m.outsideLine)}</b>
-        <span class="small">What is sent goes out of the workspace, to the server an admin listed.</span></span></div>` : nothing}
+        <span class="small">What is sent leaves the workspace</span></span></div>` : nothing}
       ${m.eachLine ? html`<div class="banner warn" data-each><bx-icon name="warning"></bx-icon><span>${shown(m.eachLine)}</span></div>` : nothing}
       <dl class="rows">
         <dt>Server</dt><dd><b>${shown(m.server)}</b> <span class="mono muted">${shown(m.outside ? m.host : m.path)}</span></dd>
         <dt>Tool</dt><dd data-row="tool"><b class="mono">${shown(m.tool)}</b>${m.title ? html` <span class="muted">${shown(m.title)}</span>` : nothing}
           <div class="small ${m.readOnly ? 'muted' : ''}" data-row="marked">${m.marked}</div>
           ${m.changedLine ? html`<div class="small err" data-row="changed">${m.changedLine}</div>` : nothing}</dd>
-        ${m.description ? html`<dt>It says</dt><dd>${this._quote(m.description, 'The server’s own words — not checked by xbin')}</dd>` : nothing}
+        ${m.description ? html`<dt>It says</dt><dd>${this._quote(m.description, 'The server’s own words, not checked by xbin')}</dd>` : nothing}
         <dt>Arguments</dt><dd data-row="arguments">${hiddenLine(m.arguments)}<pre class="body" tabindex="-1">${shown(args.text)}${args.clipped ? '…' : ''}</pre>
           <div class="small muted"><span class="bx-facts wrap">${args.clipped ? html`<span>${clipNote(args)}</span><button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}<span>sent exactly like this</span>${prettyLink(() => ({ tool: m.tool, ...(m.description ? { description: m.description } : {}), arguments: m.arguments }), `MCP call: ${m.tool}`)}</span></div></dd>
         <dt>Undo</dt><dd>${shown(m.undo)}</dd>
@@ -662,7 +658,7 @@ export class BxAgentApprove extends LitElement {
         <dt>Name and place</dt><dd class="mono" data-row="path">${c.path ? shown(String(c.path)) : '(xbin picks it)'}</dd>
         <dt>Owner</dt><dd data-row="owner">${ownerWords(req)}</dd>
         <dt>Sends</dt><dd>${hiddenLine(req.body)}<pre class="body" tabindex="-1">${shown(s.text)}${s.clipped ? '…' : ''}</pre>
-          <div class="small muted" data-note>${s.note}${s.clipped ? html` — <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}${s.text ? html` ${prettyLink(() => req.body, 'What it sends')}` : nothing}</div></dd>
+          <div class="small muted" data-note>${s.note}${s.clipped ? html` <button class="link" data-show-all @click=${() => this._showAll('_all')}>Show all</button>` : nothing}${s.text ? html` ${prettyLink(() => req.body, 'What it sends')}` : nothing}</div></dd>
       </dl>
       ${this._quote(req.summary)}`;
   }
@@ -673,7 +669,7 @@ export class BxAgentApprove extends LitElement {
     const unread = this._unread(req);
     const none = req.kind === 'end' && !this._ended(req).length; // (D321: nothing ticked, nothing to allow)
     const on = this._armed && !this._busy && !unread && !none;
-    const when = req.kind === 'call' || req.kind === 'mcp' ? askedParts(req) : ['asked every time', ...(req.kind === 'session' ? ['change in Preferences'] : [])];
+    const when = req.kind === 'call' || req.kind === 'mcp' ? askedParts(req) : ['asked every time'];
     // a start that would begin signed out (D267): said above the buttons, and starting so is the secondary choice, in its own words
     const out = this.stopped ? '' : signedOutStart(req, this._pick, this._ticks);
     const label = out ? SIGNED_OUT.start : req.state === 'failed' ? TRY_AGAIN : v ? v.label : req.kind === 'message' ? messageView(req).label

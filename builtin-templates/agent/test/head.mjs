@@ -92,6 +92,7 @@ const read = (page) => page.evaluate(() => {
     // (cut: words past a chip's or a button's own frame; a line that ends in … is none, nor a branch's long name)
     pinKids: pins ? [...pins.children].flatMap((e) => (e.matches('.ptchips') ? [...e.children] : [e])).filter(seen).map((e) => ({ l: Math.round(box(e).l), r: Math.round(box(e).r), b: box(e).b, what: e.id || e.className,
       cut: e.matches('.taskpin, .ptline, [data-kind=branch]') ? 0 : e.scrollWidth - e.clientWidth })) : [],
+    pinSaid: !!pins && [...pins.querySelectorAll('*')].some((e) => !e.closest('.tasktoggle') && !e.children.length && e.textContent.trim() && seen(e)),
     title: (() => { const e = row.querySelector('.title'); return { w: Math.round(e.getBoundingClientRect().width), cut: e.scrollWidth > e.clientWidth, tip: e.dataset.tip || '' }; })(),
     nameless: controls.filter((e) => !name(e)).map((e) => e.outerHTML.slice(0, 120)),
     keys: controls.filter((e) => row.contains(e)).map((e) => e.dataset.key || e.id).filter(Boolean),
@@ -119,6 +120,7 @@ await Promise.all(CASES.map(async ([what, s, id, part, stubs, hash]) => {
     ok(`${tag}: one row`, h.row.h <= 44 && h.kids.every((k) => k.t >= h.row.t - 1 && k.b <= h.row.b + 1), JSON.stringify([h.row.h, h.kids]));
     ok(`${tag}: inside the page, nothing over another`, h.over <= 0 && h.doc <= h.page && h.kids.every((k, i) => k.r <= h.page + 1 && (!i || k.l >= h.kids[i - 1].r - 1)), JSON.stringify({ over: h.over, kids: h.kids.map((k) => [k.what, Math.round(k.l), Math.round(k.r)]) }));
     ok(`${tag}: the second row is one line, nothing over another`, !h.pins || (h.pins.h <= 40 && h.pinsOver <= 0 && h.pinKids.every((k, i) => k.cut <= 1 && k.b <= h.pins.b + 1 && (!i || k.l >= h.pinKids[i - 1].r - 1))), JSON.stringify([h.pins, h.pinsOver, h.pinKids]));
+    ok(`${tag}: the second row says something beside its pin`, !h.pins || h.pinSaid, 'the pin alone');
     ok(`${tag}: a title cut short says it whole in its tip`, h.title.cut === !!h.title.tip && h.title.w >= 16, JSON.stringify(h.title));
     ok(`${tag}: every control has a name`, h.nameless.length === 0, h.nameless.join(' | '));
     ok(`${tag}: no state is a button`, h.stateButtons.length === 0 && h.stateNames.length === 0, [...h.stateButtons, ...h.stateNames].join(' | '));

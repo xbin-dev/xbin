@@ -47,7 +47,7 @@ const SHEET = `${DOCK} bx-agent-approve`;
 const TILE = 'apps/eui';
 const PERSON = { id: 'ada', name: 'Ada Admin', password: require('crypto').randomBytes(12).toString('base64url') }; // (made per run, never logged)
 const BEFORE = !!process.env.APPROVALS_BEFORE;
-const MODE_FACT = "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.";
+const MODE_FACT = "Edits files and runs commands in this tile's sandbox";
 const FAKE = 'fake'; // the scripted coding agent planted in the tile (journey.js boot, XBIN_AGENT_FAKE)
 
 const BRIEF = { tile: TILE, goal: 'Turn the eui page into a playable tic tac toe game: a 3x3 board two people can play on the same screen, X and O alternating, the winner or a draw announced, and a reset button.',
@@ -481,7 +481,7 @@ async function approvalsUx(browser) {
         const L = `${width} px`;
         const before = await V.page.$eval(`${lrow} [data-inline-text]`, (e) => ({ whole: e.dataset.whole, text: e.textContent }));
         const note = await V.page.$eval(`${lrow} [data-inline-note]`, (e) => e.textContent.trim()).catch(() => '');
-        check(before.whole === 'no' && !before.text.includes('curl') && !(await V.page.$(`${lrow} button[data-send]`)) && !!(await V.page.$(`${lrow} button.primary[data-inline-all]`)) && /^16 lines, [\d,]+ characters: show all of it to send it$/.test(note),
+        check(before.whole === 'no' && !before.text.includes('curl') && !(await V.page.$(`${lrow} button[data-send]`)) && !!(await V.page.$(`${lrow} button.primary[data-inline-all]`)) && /^16 lines, [\d,]+ characters$/.test(note),
           `${L}: a long text: its first lines, how long it is, Show all the primary — no Send (${note})`);
       }
       await V.page.click(`${lrow} button[data-inline-all]`);

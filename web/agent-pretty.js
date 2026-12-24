@@ -15,5 +15,5 @@ import { html } from '/vendor/lit-all.min.js';
 import { openPretty, PRETTY_WORDS } from '/vendor/chat/pretty.js';
 
 /** prettyLink(get, title, cls): the button; get() the text or value (read when clicked). */
-export const prettyLink = (get, title, cls = 'link') => html`<button class=${cls} data-pretty title=${PRETTY_WORDS.buttonTitle}
+export const prettyLink = (get, title, cls = 'link') => html`<button class=${cls} data-pretty data-tip=${PRETTY_WORDS.buttonTitle}
   @click=${(e) => { e.preventDefault(); e.stopPropagation(); openPretty(get, { title, from: e.currentTarget }); }}>${PRETTY_WORDS.button}</button>`;

@@ -78,10 +78,10 @@ test('the bar\'s warning: how many of the selection run on the person\'s sign-in
   const bar = D.barFor(list, new Set(['c1', 's1', 's2', 's3']), kinds, of);
   assert.equal(bar.allow, 'Allow selected (4)');
   assert.deepEqual(bar.signin, { count: 3, ids: ['si_1', 'si_2'], fact: '3 of these run on your sign-in',
-    risk: 'Your workspace agent directs these sessions and reads what they print, so what it tells their coding agents could expose your sign-in.', key: '3\nsi_1 si_2' });
+    risk: 'Your workspace agent directs them and reads what they print: that could expose your sign-in.', key: '3\nsi_1 si_2' });
   const one = D.barFor(list, new Set(['c1', 's2']), kinds, of).signin;
   assert.deepEqual([one.count, one.ids, one.fact, one.risk], [1, ['si_1'], '1 of these runs on your sign-in',
-    'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.'], 'one: the sheet\'s and the row\'s own words');
+    'Your workspace agent directs it and reads what it prints: that could expose your sign-in.'], 'one: the sheet\'s and the row\'s own words');
   assert.equal(D.barFor(list, new Set(['c1', 's1', 'w1']), kinds, of).signin, null, 'no Allow selected (a row its list can\'t allow): no warning — Deny selected carries nothing');
   assert.equal(D.barFor(list, new Set(['c1', 's1']), kinds).signin, null, 'told of no sign-in: none said');
   assert.notEqual(D.barFor(list, new Set(['s1', 's2']), kinds, of).signin.key, bar.signin.key, 'its key moves with its count and its sign-ins: the bar waits again');
@@ -99,7 +99,7 @@ test('groups: consecutive requests of one conversation, said as that and no more
 test('the outcome of a group decision: what was decided, and each one that was not, by name', () => {
   const parts = D.outcome([{ verb: 'allow', title: 'Start a tile agent in apps/a', ok: true }, { verb: 'allow', title: 'Start a tile agent in apps/b', ok: false, changed: true, error: 'the network changed since your list showed it' },
     { verb: 'allow', title: 'c', ok: true }, { verb: 'allow', title: 'd', ok: false, gone: true }]);
-  assert.deepEqual(parts, ['2 allowed', 'Not decided: Start a tile agent in apps/b — the network changed since your list showed it', '1 already decided elsewhere or withdrawn']);
+  assert.deepEqual(parts, ['2 allowed', 'Not decided: Start a tile agent in apps/b (the network changed since your list showed it)', '1 already decided elsewhere or withdrawn']);
   assert.deepEqual(D.outcome([{ verb: 'deny', title: 'x', ok: true }, { verb: 'deny', title: 'y', ok: false, stopped: 'paused' }]), ['1 denied', '1 not decided: your agent is stopped']);
   noDot(parts, 'the outcome');
 });

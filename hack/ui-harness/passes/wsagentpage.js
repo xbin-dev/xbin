@@ -401,6 +401,13 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   await pickMain(f);
   const sessions0 = ((await wsCall('GET', '/ws/sessions')).data || {}).sessions || [];
   check(sessions0.length > 0 && sessions0[0].main === true && (await text(f, '.wsp-sess .nm')) === sessions0[0].name, `the session in view is Main, the backend's first (${await text(f, '.wsp-sess .nm')})`);
+  // a tip's Learn more in the agent's page: the dock opens the docs page in a tab, for the person's click in its frame (D414)
+  await f.evaluate(() => { const b = document.body.appendChild(document.createElement('button')); b.id = 'docs-probe'; b.style.cssText = 'position:fixed;top:0;left:0;z-index:999'; b.textContent = 'docs'; b.onclick = () => window.xbin.openDocs('/docs/workspace-agent.md#scope'); });
+  const opened = page.context().waitForEvent('page', { timeout: 10000 }).catch(() => null);
+  await f.click('#docs-probe');
+  const docsTab = await opened;
+  check(!!docsTab && new globalThis.URL(docsTab.url()).pathname === '/docs/workspace-agent.md', `xbin.openDocs from the agent's page: the docs page in a tab of its own (${docsTab && docsTab.url()})`);
+  await docsTab?.close(); await f.evaluate(() => document.getElementById('docs-probe').remove());
   await f.click('.wsp-sess');
   await f.waitForSelector('.wsp-sessions .wsp-srow');
   const rows = await f.$$eval('.wsp-sessions .wsp-slist:not(.wsp-older .wsp-slist) .wsp-srow', (els) => els.map((e) => [e.dataset.session, e.getAttribute('aria-selected'), e.textContent.replace(/\s+/g, ' ').trim()]));

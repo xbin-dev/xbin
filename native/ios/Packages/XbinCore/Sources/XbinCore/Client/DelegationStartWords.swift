@@ -201,7 +201,7 @@ public enum StartWords {
         public static let opensWith = "It opens with: "
         /// The app's, where its workspace's xbind is older than what it would
         /// have to say (``olderRefusal(_:pick:takes:)``).
-        public static let olderXbind = "This workspace's xbin is older than this app: what this sheet shows can't be sent as it shows it. Update xbin, or decide this one on the web."
+        public static let olderXbind = "This xbin is out of date: update it, or use the web"
     }
 
     /// What an approve and a Try again may carry beyond v0.3.84's, as this
@@ -430,7 +430,7 @@ public enum StartWords {
 
     private static func explicitNote(_ m: JSONValue?, _ h: JSONValue) -> String {
         guard let m, m["explicit"]?.boolValue == true else { return "" }
-        return "\(nonEmpty(str(m["name"])) ?? str(m["id"])) skips every check \(str(h["name"])) has of its own, even the ones it keeps in its other modes."
+        return "\(nonEmpty(str(m["name"])) ?? str(m["id"])) skips every check of \(str(h["name"]))'s own"
     }
 
     /// "Remember for this tile" as the sheet offers it: it keeps only what
@@ -446,7 +446,7 @@ public enum StartWords {
         let mode = modes(h).first { str($0["id"]) == pick.mode }
         let explicit = mode?["explicit"]?.boolValue == true
         let note = mode != nil && explicit
-            ? "Your next start here preselects the coding agent and model you changed. A mode that skips every check isn't remembered: you pick it each time."
+            ? "Your next start here preselects the coding agent and model you changed. A mode that skips every check is picked each time."
             : "Your next start here preselects what you changed."
         return .init(shown: !continuing && !agents && !hs.isEmpty && h != nil, label: "Remember for this tile", note: note, keepsMode: mode != nil && !explicit)
     }
@@ -471,7 +471,7 @@ public enum StartWords {
             let m = modes(h).first { str($0["id"]) == pick.mode }
             let was = str(s["resumeModeNotTaken"])
             pickers.append(StartPicker(id: "mode", label: "Mode", value: pick.mode, options: modeOptions(h), from: "", note: explicitNote(m, h),
-                                       warn: was.isEmpty ? "" : "It was in \(was), which skips every check; it resumes in \(nonEmpty(str(s["mode"])) ?? "its own default mode"). Pick it yourself if you want it."))
+                                       warn: was.isEmpty ? "" : "Resumes in \(nonEmpty(str(s["mode"])) ?? "its own default mode"), not \(was) (skips every check)"))
         } else if !isContinuing, !hs.isEmpty {
             let suggested = str(sug?["harness"])
             // whose each coding agent is beside each one not picked — the person's own (remembered, preferred) one pick from the
@@ -494,7 +494,7 @@ public enum StartWords {
                 let notTakenLine = str(s["modelNotTaken"])
                 let modelNotTaken = !notTakenLine.isEmpty && str(h["id"]) == str(s["provider"]) ? notTakenLine : ""
                 pickers.append(StartPicker(id: "model", label: "Model", value: pick.model, options: models, from: fromWords("model"),
-                                           note: h["modelsKnown"]?.boolValue == true ? "" : "\(str(h["name"]))'s own list shows in its session once it runs: these are the models xbin knows of it.",
+                                           note: h["modelsKnown"]?.boolValue == true ? "" : "The models xbin knows of; \(str(h["name"])) lists its own once it runs",
                                            warn: modelNotTaken))
                 let notTakenOf = str(s["modeNotTaken"])
                 let notTaken = !notTakenOf.isEmpty && str(h["id"]) == str(s["provider"]) && pick.mode != notTakenOf ? notTakenOf : ""
@@ -505,7 +505,7 @@ public enum StartWords {
                 // words' place); one with no mode that asks keeps a mode that acts without asking — a warning
                 let asking = !held.isEmpty && str(fromOf?["mode"]) == "held"
                 let m = modes(h).first { str($0["id"]) == pick.mode }
-                let notTakenWords = notTaken.isEmpty ? "" : "Your agent suggested \(notTaken), which skips every check. It isn't picked for you: pick it yourself if you want it."
+                let notTakenWords = notTaken.isEmpty ? "" : "Your agent suggested \(notTaken), which skips every check: not picked."
                 let explicit = explicitNote(m, h)
                 pickers.append(StartPicker(id: "mode", label: "Mode", value: pick.mode, options: modeOptions(h), from: asking ? "" : fromWords("mode"),
                                            note: !explicit.isEmpty ? explicit : asking ? held : "",
@@ -738,17 +738,17 @@ public enum StartWords {
     /// Allow's own words for starting so — the secondary choice.
     public enum SignedOut {
         public static func line(_ name: String) -> String {
-            "\(name) would start signed out, and your workspace agent can't sign it in. Use your sign-in for this session above, or sign in there. Started signed out, it waits for you to sign in, its brief held until you do."
+            "\(name) would start signed out: its brief waits until you sign in"
         }
-        public static let start = "Start signed out — it will wait for you to sign in"
+        public static let start = "Start signed out"
         /// The web's row, where its tick would sign it in.
-        public static func row(_ name: String) -> String { "\(name) would start signed out. Tick your sign-in to start it here." }
+        public static func row(_ name: String) -> String { "\(name) would start signed out: tick your sign-in to start it" }
         /// The web's row, where there is no saved sign-in to tick.
-        public static func review(_ name: String) -> String { "\(name) isn't signed in here — Review… to sign in" }
+        public static func review(_ name: String) -> String { "\(name) isn't signed in here: Review… to sign in" }
         /// A start that names the sign-in, its person chose "Start without my
         /// sign-in" (D268).
         public static func without(_ name: String) -> String {
-            "Without your sign-in \(name) would start signed out, and your workspace agent can't sign it in. Started signed out, it waits for you to sign in, its brief held until you do."
+            "Without your sign-in \(name) starts signed out: its brief waits"
         }
     }
 
@@ -811,17 +811,17 @@ public enum StartWords {
     public static func offerWords(name: String, without: String) -> OfferWords {
         let n = name.isEmpty ? "coding agent" : name
         let runs = without == "connector" ? "Runs on the workspace's model." : without == "own" ? "Runs on this tile's own \(n) login."
-            : without == "needed" ? "Starts signed out: \(n) isn't served by the workspace's model here." : "Runs without your saved sign-in."
+            : without == "needed" ? "Starts signed out: the workspace's model doesn't serve \(n) here" : "Runs without your saved sign-in."
         return OfferWords(runs: runs, line: "Use my \(n) sign-in for this session",
-                          warn: "Your workspace agent directs this session: what it tells the coding agent could expose your sign-in.",
+                          warn: "Your workspace agent directs this session: that could expose your sign-in",
                           fact: "This session runs on your \(n) sign-in.",
-                          risk: "Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.",
+                          risk: "Your workspace agent directs it and reads what it prints: that could expose your sign-in.",
                           optOut: "Start without my sign-in", optedOut: "Starts without your sign-in. \(runs)", optIn: "Use my sign-in")
     }
 
     /// The trust line's words where approving a start accepts its sign-in
     /// (the web's trustWords' `untrusted`).
-    public static let trustUntrusted = "Without it, the session starts without your sign-in."
+    public static let trustUntrusted = "Without it, it starts without your sign-in"
 
     // MARK: A session that waits for its person's sign-in (D267)
 
@@ -874,7 +874,7 @@ public enum StartWords {
                            agent: [provider, mode.isEmpty ? "" : "mode \(mode)", modeChip(false), model.isEmpty ? "" : "model \(model)",
                                    signInId.isEmpty ? "" : "uses your \(provider) sign-in"].filter { !$0.isEmpty },
                            signInId: signInId, text: str(m?["text"]),
-                           why: "Send sends exactly this text to this session, once. It isn't sent if the session's mode or coding agent changed since.",
+                           why: "Not sent if the session's mode or coding agent changed since.",
                            label: "Send")
     }
 
@@ -919,7 +919,7 @@ public enum StartWords {
         if all || !over { return RowText(whole: true, lead: lead, opening: opening, note: all && over ? size : "", shown: text) }
         let first = lead.split(separator: "\n", omittingEmptySubsequences: false).prefix(rowLines).joined(separator: "\n")
         let head = String(String.UnicodeScalarView(first.unicodeScalars.prefix(rowChars)))
-        return RowText(whole: false, lead: head, opening: "", note: "\(size): show all of it to send it", shown: head)
+        return RowText(whole: false, lead: head, opening: "", note: size, shown: head)
     }
 
     /// How much of a row's text was on screen as the row shows it — what

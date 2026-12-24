@@ -61,7 +61,7 @@ public enum DelegationGroup {
     }
 
     public static let heldWhy = "open it to read what it sends"
-    public static let hiddenWhy = "Its words hold hidden characters: open it and read them before you allow it."
+    public static let hiddenWhy = "Holds hidden characters: open it and read it first"
 
     public static func line(_ r: DelegateRequest, opened: Bool = false) -> Line {
         let t = DelegationWords.tile(r), text = StartWords.boundText(r)
@@ -190,9 +190,9 @@ public enum DelegationGroup {
         public static func allow(_ n: Int) -> String { n > 0 ? "Allow \(n)" : "Tick one to allow" }
         public static func deny(_ n: Int, all: Bool) -> String { all || n == 0 ? "Deny all" : "Deny \(n)" }
         public static func unticked(_ n: Int) -> String {
-            "\(n == 1 ? "One request" : "\(n) requests") not ticked \(n == 1 ? "stays" : "stay") waiting: \(n == 1 ? "it is" : "they are") not allowed or denied."
+            "\(n) not ticked: still waiting"
         }
-        public static let held = "Open it to read what it sends — then it can be allowed"
+        public static let held = "Open it to read what it sends first"
         public static func call(_ n: Int) -> String { "Always, this exact action (\(n))" }
         public static func tile(_ name: String, _ n: Int) -> String { "Always, every change to \(name) (\(n))" }
         public static let late = "new"

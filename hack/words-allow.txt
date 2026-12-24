@@ -1,0 +1,39 @@
+# hack/words-allow.txt — the sentences that stay in the open in the agents' UI
+# (D414; hack/words-lint.mjs, docs/maintenance.md → "The words guard"). One a
+# line:
+#
+#   <file>  <why>  <the string, or its start and [...]>
+#
+# why:  approval  what an approval does, to what, on whose data
+#       error     why something failed or was refused, and the way on
+#       loss      what a destructive act takes
+#       state     what stops the agent now, and who can change it
+#       data      never drawn as UI
+# A … is a value put in. Say it as short as it can be said first: at most 12
+# words, 8 with a full stop, need no line here.
+
+web/agent-chrome-words.js  approval  Your agent can then create, change and delete anything in … [...]
+web/agent-chrome-words.js  approval  This conversation read the web or an outside server: this [...]
+web/agent-chrome-words.js  approval  The conversation holds an organisation’s data, and what is [...]
+web/agent-chrome-words.js  state  No language model is connected. Your conversations and [...]
+web/agent-chrome-words.js  state  Nothing runs for you; your conversations and notebook are [...]
+web/agent-chrome-words.js  state  It can't read or change anything until you resume. Tile [...]
+web/agent-chrome-words.js  state  Its conversations and notebook stay encrypted until an [...]
+web/agent-chrome-words.js  state  A newer xbin saved your agent's data: it stays off until [...]
+web/agent-chrome-words.js  state  It can't run here now{why}. Your conversations and notebook [...]
+web/agent-decide-words.js  approval  Your workspace agent directs them and reads what they [...]
+web/agent-signin-device.js  error  Not the provider's own sign-in page (…). Don't open it or [...]
+web/agent-signin-list.js  loss  Remove …? Coding agents running on it are ended. The … [...]
+web/agent-signin-list.js  loss  Delete …'s home on ……? It can't be brought back.
+web/agent-signins.js  approval  Your sign-in is used here, and this tile's code can read [...]
+web/agent-signins.js  state  Until you trust this tile, sessions here are confined like [...]
+web/agent-signins.js  approval  Someone else could change this tile's code before. What may [...]
+web/agent-signins.js  approval  Someone else can change this tile's code. What may it see [...]
+web/agent-signins.js  approval  This tile's code, and whoever can change it, can read and [...]
+web/agent-signins.js  loss  Delete the unencrypted copy of …'s home kept on this host…? [...]
+web/agent-signins.js  loss  Delete the copy of your home kept from before for ……? It [...]
+web/agent-signins.js  loss  Delete …'s home for you…, with what you set up there? Your [...]
+web/agent-signins.js  approval  Your workspace agent directs it and reads what it prints: [...]
+web/agent-start-words.js  approval  Your agent suggested …, which skips every check: not picked.
+web/agent-start-words.js  data  This is a piece of work in this tile, handed to you by
+web/harness-prefs.js  loss  Remove …? Coding agents running on it are ended. The … [...]

@@ -48,7 +48,7 @@ import { onEvent } from '/vendor/events-socket.js';
 import { Transcript, PAGE_LIMIT } from '/vendor/agent-pages.js';
 import { blockOf, llmHint, llmLabel, messageText, waitingGroup } from '/vendor/agent-fold.js';
 import { block } from '/vendor/chat/blocks.js';
-import { rowsView, activityView, usageView } from '/vendor/chat/views.js';
+import { rowsView, activityView } from '/vendor/chat/views.js'; import { contextView } from '/vendor/agent-context.js';
 import { signinView } from '/vendor/chat/asks.js';
 import { useDiffHighlighter } from '/vendor/chat/cards.js';
 import { chatCssText } from '/vendor/chat/css.js';
@@ -530,7 +530,7 @@ export class BxAgent extends LitElement {
   // homeRefused). → false: no window took it (the error is shown instead).
   _homeRefused() {
     const ev = new CustomEvent('bx-home-refused', { bubbles: true, composed: true, cancelable: true,
-      detail: { sure: true, retry: () => { if (!this.session) this._create(); }, fail: () => { this._error = 'This session was not started: xbin could not ask which home it has here.'; } } });
+      detail: { sure: true, retry: () => { if (!this.session) this._create(); }, fail: () => { this._error = 'Not started: xbin could not ask which home it has here'; } } });
     this.dispatchEvent(ev);
     return ev.defaultPrevented;
   }
@@ -766,8 +766,8 @@ export class BxAgent extends LitElement {
         @bx-signin-done=${(ev) => this._signedIn(lg, ev)} @bx-signin-use=${(ev) => this._useHere(ev)} @bx-signin-terminal=${(ev) => this._signinTerminal(lg, ev)}></bx-agent-signin>`;
     }
     // the kit says the agent is signed out; how to sign in is this element's (ChatCtx.signin)
-    this._signinFill = () => html`${note ? html`<span class="bxc-muted" data-home-login>${note}</span>` : nothing}<button class="bxc-primary" @click=${() => this._doSignIn(lg)} title="open a terminal that runs the sign-in command in this agent's home">Sign in to ${lg.provider}</button>
-      ${spec ? html`<button @click=${() => { this._signinTerm = false; }} title="sign in here: a link to open and a code to paste">Guided sign-in</button>` : nothing}`;
+    this._signinFill = () => html`${note ? html`<span class="bxc-muted" data-home-login>${note}</span>` : nothing}<button class="bxc-primary" @click=${() => this._doSignIn(lg)} data-tip="Opens a terminal that runs the sign-in command.">Sign in to ${lg.provider}</button>
+      ${spec ? html`<button @click=${() => { this._signinTerm = false; }} data-tip="A link to open and a code to paste.">Guided sign-in</button>` : nothing}`;
     return signinView(block('signin', 'signin', { provider: lg.provider || '', command: lg.command || '' }), this._ctx);
   }
 
@@ -785,7 +785,7 @@ export class BxAgent extends LitElement {
       get agentName() { return a._provName(); },
       role: 'owner', // whoever may open the tab may answer (the session API decides: creator or admin)
       sessionRules: true, // "always" is xbind's own session rule: offered only when the request can be scoped to one
-      feedbackHint: 'Tell the agent what to change (optional — sent as your next message)',
+      feedbackHint: 'Tell the agent what to change (optional)',
       isOpen: (b, slot, dflt) => !!dflt || a._opened.has(b.k + ':' + slot),
       setOpen: (b, slot, open) => { if (open) a._openSlot(b, slot); else if (slot === 'praw' && a._opened.delete(b.k + ':' + slot)) a._touch(b); }, // (a fold the reader closed keeps its body: opening it again is instant; a small call's raw text goes back to its laid-out one)
       rev: (b) => (b.kind === 'notice' ? `${a._ui.get(b.k) || 0}:${a._notices.epoch}` : a._ui.get(b.k) || 0), // (a notice: what the person hid, too)
@@ -865,8 +865,8 @@ export class BxAgent extends LitElement {
     return html`
       <div class="scroll" tabindex="0" aria-label="the conversation">
         ${topRows(this, from) /* why nothing lies above, "N earlier entries", the grey row while a page comes from disk (agent-top.js) */}
-        ${this.restarting ? html`<div class="hint">Restarting the agent in a new sandbox — the conversation resumes where the agent can reopen it…</div>` : nothing}
-        ${!this.session && !this.provider && !this.history && !this.restarting && !blocks.length ? html`<div class="hint">Start a coding agent in this tile's sandbox. Pick a provider, then send a message.</div>` : nothing}
+        ${this.restarting ? html`<div class="hint">Restarting in a new sandbox…</div>` : nothing}
+        ${!this.session && !this.provider && !this.history && !this.restarting && !blocks.length ? html`<div class="hint">Pick a coding agent, then send a message</div>` : nothing}
         ${!this.session && this.provider && !this.history && !lg ? html`<div class="hint">Starting ${this._provName()}…</div>` : nothing}
         ${rowsView(rows, this._ctx)}
         ${end >= blocks.length && !tx.hasNewer ? activityView(rows, this._ctx) : nothing}
@@ -874,24 +874,24 @@ export class BxAgent extends LitElement {
       <div class="foot">
         ${pill ? html`<button class="bxc-pill" @click=${() => this._jumpLatest()}><bx-icon name="chevron-down"></bx-icon>${pill}</button>` : nothing}
         ${this.ended ? html`<div class="status ended"><span class="dot exited"></span>
-          <span>${this.history ? 'a past session — read-only' : 'this session has ended — the transcript stays until you close the tab'}</span>
+          <span>${this.history ? 'a past session, read-only' : 'this session has ended'}</span>
           ${tx.st.why ? html`<p class="why" data-why>${tx.st.why}</p>` : nothing}
-          ${this.history && this._historyMeta?.loadable && !this._historyMeta.resumeGone ? html`<button @click=${this._doResume} title="reopen this conversation: the agent replays these turns, then continues">Resume</button>` : nothing}
+          ${this.history && this._historyMeta?.loadable && !this._historyMeta.resumeGone ? html`<button @click=${this._doResume} data-tip="Reopens this conversation: the agent replays its turns, then goes on.">Resume</button>` : nothing}
           ${this.history && this._historyMeta?.resumeGone ? html`<span class="bxc-muted" data-resume-gone>${this._historyMeta.resumeGone}</span>` : nothing}
-          ${this.history && this._historyMeta && (!this._historyMeta.loadable || this._historyMeta.resumeGone) ? html`<button @click=${this._doNewHere} title=${this._historyMeta.resumeGone ? 'start a fresh session on this tile' : 'this agent cannot reopen a session — start a fresh one on this tile'}>Start a new session here</button>` : nothing}
+          ${this.history && this._historyMeta && (!this._historyMeta.loadable || this._historyMeta.resumeGone) ? html`<button @click=${this._doNewHere} data-tip=${this._historyMeta.resumeGone ? nothing : 'This agent can’t reopen a session.'}>Start a new session here</button>` : nothing}
         </div>` : nothing}
         <div class="status">
           <span class="dot ${status}"></span>
           <span>${this.history ? 'past session' : this.session ? (status === 'waiting_permission' ? 'waiting for you' : status.replace('_', ' ')) : 'not started'}</span>
           ${this._curMode() && !this._options().length ? html`<span>${this._curMode()}</span>` : nothing}
-          ${tx.st.usage ? html`<span>${usageView(tx.st.usage)}</span>` : nothing}
-          ${this.session && llmLabel(tx.st) ? html`<span title=${llmLabel(tx.st).title}>${llmLabel(tx.st).text}</span>` : nothing}
+          ${tx.st.usage ? html`${contextView(tx.st.usage)}` : nothing}
+          ${this.session && llmLabel(tx.st) ? html`<span data-tip=${llmLabel(tx.st).tip}>${llmLabel(tx.st).text}</span>` : nothing}
           ${this.session && !this.ended && !this.history && this._savable() ? html`<bx-agent-switch session=${this.session} harness=${this.provider || this._provider || ''} provider=${this._provName()} component=${this.component} .sn=${tx.st.signin} ?busy=${busy}></bx-agent-switch>` /* the sign-in line is a menu (D361) */
-            : this.session && signinChip(tx.st.signin, this._provName()) ? html`<span class="signin-chip ${signinChip(tx.st.signin).tone}" title=${signinChip(tx.st.signin, this._provName()).title}>${signinChip(tx.st.signin).text}</span>` : nothing}
+            : this.session && signinChip(tx.st.signin, this._provName()) ? html`<span class="signin-chip ${signinChip(tx.st.signin).tone}" data-tip=${signinChip(tx.st.signin, this._provName()).tip}>${signinChip(tx.st.signin).text}</span>` : nothing}
           ${this.session && !this.history ? html`<bx-agent-usage face="header" session=${this.session}></bx-agent-usage>` : nothing}
-          ${this._followUp ? html`<span title=${this._followUp.text}>your feedback goes in when the turn ends</span>` : nothing}
+          ${this._followUp ? html`<span data-tip-title="" data-tip=${this._followUp.text}>your feedback goes in when the turn ends</span>` : nothing}
           ${this._error || this._statusDetail() ? html`<span class="err">${this._error || this._statusDetail()}</span>` : nothing}
-          ${this._trustNeed(true) && !this._trustNeed() ? html`<button class="link trust-again" title="xbin asks whether you trust this tile's source" @click=${() => this._setDeclined('')}>Use my sign-in here…</button>` : nothing}
+          ${this._trustNeed(true) && !this._trustNeed() ? html`<button class="link trust-again" data-tip="xbin asks whether you trust this tile." @click=${() => this._setDeclined('')}>Use my sign-in here…</button>` : nothing}
           ${!lg && this._savable() ? html`<bx-agent-signin class="signins" view="button" harness=${this.provider || this._provider || ''} component=${this.component}
             @bx-signins-changed=${() => { this._providersP = this._loadProviders(); }}></bx-agent-signin>` : nothing}
           ${this._media.button()}${diagnoseButton(this) /* Diagnose context on this conversation, in plain sight (D355) */}
@@ -904,8 +904,8 @@ export class BxAgent extends LitElement {
           ?disabled=${this.ended} ?busy=${busy} ?sending=${this.restarting} ?attach=${!this.ended && !this.history}
           placeholder=${this.ended ? 'the session has ended' : busy ? 'Add to the running turn (Enter); Ctrl+Enter stops it, then sends' : 'Message the agent (Enter to send, Shift+Enter for a newline)'}
           sendLabel=${this.session ? 'Send' : 'Start'}
-          sendTitle=${!this.session ? 'start the agent — with a message it sends it too; without one you can pick the model first' : busy ? 'add it to the running turn (Enter): the agent takes it at its next step, or it waits for the turn to end. Ctrl+Enter: stop the turn, then send it' : 'send (Enter)'}
-          stopTitle="interrupt the running turn — messages waiting for it come back here first"
+          sendTitle=${!this.session ? 'start the agent, and send the message' : busy ? 'add it to the turn (Enter), or stop it first (Ctrl+Enter)' : 'send (Enter)'}
+          stopTitle="stop the running turn; waiting messages come back here"
           @bx-chat-draft=${(e) => { this._draft = e.detail.text; this._syncDraft(); }}
           @bx-chat-send=${(e) => this._submit(e.detail.interrupt, e.detail.files, e.detail.sent)}
           @bx-chat-stop=${() => stop(this)}
@@ -921,7 +921,7 @@ export class BxAgent extends LitElement {
   _pickers() {
     if (!this.session) {
       // a message pressed while the start is on its way: it waits for it (_submit)
-      if (this._afterStart) return [{ id: 'starting', note: 'starting the agent: your message goes in as soon as it is up' }];
+      if (this._afterStart) return [{ id: 'starting', note: 'starting the agent: your message goes in then' }];
       if (this.provider || this.restarting) return [];
       const ps = this._providers || [];
       const prov = ps.find((p) => p.id === this._provider);
@@ -932,7 +932,7 @@ export class BxAgent extends LitElement {
         // and, where both the person's own sign-in and the workspace's LLM
         // connector can serve, their saved choice between them (agent-prefs.js)
         this._credentials(prov),
-        llmHint(prov) ? { id: 'llm', note: `${llmHint(prov)}${prov.llm.reason ? ` — ${prov.llm.reason}` : ''}` } : null,
+        llmHint(prov) ? { id: 'llm', note: `${llmHint(prov)}${prov.llm.reason ? `: ${prov.llm.reason}` : ''}` } : null,
         savedHint(prov) ? { id: 'signin', note: savedHint(prov) } : null, // their saved sign-in, and whether it is used here (D230)
       ];
     }
@@ -961,7 +961,7 @@ export class BxAgent extends LitElement {
   // the server keeps no preferences for this caller)
   _credentials(prov) {
     const c = prov && agentPrefs().credentialsChoice(prov);
-    return c ? { id: 'credentials', label: 'runs on', title: 'what a new session of this agent runs its model calls on — saved for you', ...c } : null;
+    return c ? { id: 'credentials', label: 'runs on', title: 'what a new session runs its model calls on (saved)', ...c } : null;
   }
 
   _picked(id, value) {

@@ -64,7 +64,7 @@ export const band = (where) => html`<div class="hazard ${where}" aria-hidden="tr
 export function heading(cs, lines) {
   const first = lines[0], more = lines.length - 1;
   return html`<h2 id="h" tabindex="-1" class="dh" data-danger-heading><bx-icon name="warning"></bx-icon><span>The workspace agent wants to
-    <b data-verb>${DANGER.verb(first)}</b> the tile <span class="mono">${dangerTile(first)}</span>${more ? ` — and ${more} more ${more === 1 ? 'tile' : 'tiles'}` : ''}</span></h2>`;
+    <b data-verb>${DANGER.verb(first)}</b> the tile <span class="mono">${dangerTile(first)}</span>${more ? ` and ${more} more ${more === 1 ? 'tile' : 'tiles'}` : ''}</span></h2>`;
 }
 
 /**

@@ -68,8 +68,8 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   check((await ticks()) === '1+ 2+ 3- 4+ 5+' && !(await page.$eval(`${DLG} .item[data-n="3"] input`, (e) => e.disabled)) && (await page.getAttribute(`${DLG} .item[data-n="3"]`, 'data-line')) === 'ok'
     && !(await page.$(`${DLG} [data-optin]`)) && !/Let my agent propose admin changes/.test(dl),
   `[${width}] the person's own lines start ticked; the admin's starts unticked and is theirs to tick — the review asks for no switch (${await ticks()})`);
-  check(/An admin change — applied as you\./.test(await text(`${DLG} .item[data-n="3"] [data-why]`)) && /Needed by line 4 and 5 — unticking this unticks them/.test(await text(`${DLG} .item[data-n="1"] [data-needs]`))
-    && /Needs line 2 — checked again once that exists/.test(await text(`${DLG} .item[data-n="3"] [data-needs]`)) && (await text(`${DLG} .item[data-n="3"] [data-admin]`)) === 'admin',
+  check(/An admin change, applied as you/.test(await text(`${DLG} .item[data-n="3"] [data-why]`)) && /Needed by line 4 and 5: unticking this unticks them/.test(await text(`${DLG} .item[data-n="1"] [data-needs]`))
+    && /Needs line 2, checked again once that exists/.test(await text(`${DLG} .item[data-n="3"] [data-needs]`)) && (await text(`${DLG} .item[data-n="3"] [data-admin]`)) === 'admin',
   `[${width}] the admin's line says whose rights apply it; a line says what it needs and what needs it`);
   const st = await text(`${DLG} .item[data-n="5"] [data-start]`);
   check(/asks before acting/i.test(st) && /Coding agent\s*Codex/.test(st) && /Done when: tools\/list names it\./.test(st) && /sent exactly like this/.test(st), `[${width}] a start line: the mode, the coding agent, the brief as sent (${st.slice(0, 80)})`);
@@ -85,7 +85,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await page.click(`${DLG} button[data-apply]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"] [data-closing]`);
   check(/All 5 changes applied/.test(await text(`${DLG} h2`)) && /deleting apps\/dice is yours to do/.test(await text(`${DLG} .item[data-n="1"] [data-byhand]`)) && !(await page.$(`${DLG} button[data-done]`))
-    && /closes by itself — each line’s outcome stays in the conversation/.test(await text(`${DLG} [data-closing]`)),
+    && /^Applied$/.test(await text(`${DLG} [data-closing]`)),
   `[${width}] the results show in place, with no Done to press (${await text(`${DLG} h2`)}; "${await text(`${DLG} [data-closing]`)}")`);
   await shot(page, `agent-plan-results${tag}`, { fullPage: false });
   const t0 = Date.now();
@@ -133,7 +133,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   const tone = await page.$eval(`${DLG} .item[data-n="1"] [data-row="mode"] .tag`, (e) => e.className);
   check((await ticks()) === '1+ 2-' && /acts without asking/i.test(await text(`${DLG} .item[data-n="1"] [data-row="mode"]`)) && !(await page.$(`${DLG} .item[data-n="1"] [data-warning]`)) && !/\bbad\b/.test(tone) && hid === '⟨U+202E⟩ ⟨U+202C⟩',
     `[${width}] a mode that doesn't ask: an ordinary line, ticked, its mode a fact (D251); the brief's hidden characters are escapes (${hid}; ${tone})`);
-  check((await page.getAttribute(`${DLG} .item[data-n="2"]`, 'data-line')) === 'unknown' && await page.$eval(`${DLG} .item[data-n="2"] input`, (e) => e.disabled) && /does not know this kind of change/.test(await text(`${DLG} .item[data-n="2"] [data-why]`))
+  check((await page.getAttribute(`${DLG} .item[data-n="2"]`, 'data-line')) === 'unknown' && await page.$eval(`${DLG} .item[data-n="2"] input`, (e) => e.disabled) && /out of date: reload it to review this/.test(await text(`${DLG} .item[data-n="2"] [data-why]`))
     && /^Apply 1 change/.test(await text(`${DLG} [data-apply]`)), `[${width}] a kind this page doesn't know is shown and can't be ticked`);
   await shot(page, `agent-plan-acts${tag}`, { fullPage: false });
   await close();
@@ -154,7 +154,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   const bu = await text(`${DLG} [role="dialog"]`);
   check((await ticks()) === '1- 2-' && (await page.getAttribute(`${DLG} .item[data-n="1"]`, 'data-line')) === 'ok' && (await page.getAttribute(`${DLG} .item[data-n="2"]`, 'data-line')) === 'ok'
     && (await text(`${DLG} .item[data-n="1"] .line .tag`)) === 'update' && (await text(`${DLG} .item[data-n="2"] [data-warning]`)).startsWith('SCAFFOLD')
-    && /conflicts with changes made here, so nothing is written: it is filed as a proposal on tiles\/apidocs, which the tile's coding agent applies there/.test(bu) && /An admin change — applied as you\./.test(await text(`${DLG} .item[data-n="1"] [data-why]`)),
+    && /conflicts with changes made here, so nothing is written: it is filed as a proposal on tiles\/apidocs, which the tile's coding agent applies there/.test(bu) && /An admin change, applied as you/.test(await text(`${DLG} .item[data-n="1"] [data-why]`)),
   `[${width}] a builtin's update: an admin's line, unticked; a scaffold page's warned; xbind's verdict in the line (${await ticks()})`);
   await shot(page, `agent-plan-builtin${tag}`, { fullPage: false });
   await page.check(`${DLG} .item[data-n="1"] input`); await page.check(`${DLG} .item[data-n="2"] input`);
@@ -162,7 +162,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await page.click(`${DLG} button[data-apply]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
   check(/Updated apps\/gw: 1 file, keeping its own changes\./.test(await text(`${DLG} .item[data-n="1"]`))
-    && /so xbin filed it there as change proposal #3 instead: nothing in the tile changed/.test(await text(`${DLG} .item[data-n="2"]`))
+    && /filed there as change proposal #3 instead/.test(await text(`${DLG} .item[data-n="2"]`))
     && JSON.stringify(sentTo(/pl6\/approve$/).map((c) => c.body.knows)) === `[${KNOWS}]`,
   `[${width}] applied: what xbind made of each — updated, or filed as a proposal on its tile — and the apply named the kind it shows`);
   await shot(page, `agent-plan-builtin-results${tag}`, { fullPage: false });
@@ -180,19 +180,19 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await review(page, 'pl3');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] [data-ask]`);
   const na = await text(`${DLG} .item[data-n="3"]`);
-  check((await ticks()) === '1+ 2+ 3- 4+ 5+' && await page.$eval(`${DLG} .item[data-n="3"] input`, (e) => e.disabled) && /needs an admin/.test(na) && /Not yours to apply/.test(na) && !/Before|SPEND/.test(na),
+  check((await ticks()) === '1+ 2+ 3- 4+ 5+' && await page.$eval(`${DLG} .item[data-n="3"] input`, (e) => e.disabled) && /needs an admin/.test(na) && /Takes an admin’s rights/.test(na) && !/Before|SPEND/.test(na),
     `[${width}] a line that needs an admin: marked, not tickable, xbind's sentence and nothing of the state behind it (${await ticks()})`);
   check(/1 line needs an admin\./.test(await text(`${DLG} [data-ask]`)) && /Apply line 2 first/.test(await text(`${DLG} [data-ask]`)) && !(await page.$(`${DLG} [data-ask-admin]`)), `[${width}] asking waits for the line it needs: "${await text(`${DLG} [data-ask]`)}"`);
   await shot(page, `agent-plan-needs-admin${tag}`, { fullPage: false });
   await armed(['bx-agent-changes', 'button[data-apply]']);
   await page.click(`${DLG} button[data-apply]`);
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"] [data-ask-admin]`);
-  check(/1 line needs an admin and was not applied\./.test(await text(`${DLG} [data-asked]`)) && (await page.$$eval(`${DLG} .item [data-result]`, (els) => els.map((e) => e.dataset.result).join(' '))) === 'applied applied  applied applied',
+  check(/1 line not applied: it needs an admin\./.test(await text(`${DLG} [data-asked]`)) && (await page.$$eval(`${DLG} .item [data-result]`, (els) => els.map((e) => e.dataset.result).join(' '))) === 'applied applied  applied applied',
     `[${width}] the rest applied with no sign-in step; the line that needs an admin waits (${await text(`${DLG} [data-asked]`)})`);
   await armed(['bx-agent-changes', 'button[data-ask-admin]']);
   await page.click(`${DLG} button[data-ask-admin]`);
   await page.waitForFunction(() => /sent to an admin/.test(document.querySelector('bx-agent-changes').shadowRoot.querySelector('.item[data-n="3"]').textContent));
-  check(sentTo(/POST \/changesets\/pl3\/ask$/).length === 1 && /1 line was sent to the workspace's admins/.test(await text(`${DLG} [data-asked]`)) && !(await page.$(`${DLG} [data-ask-admin]`)), `[${width}] Ask an admin: one request, and the line says it was sent`);
+  check(sentTo(/POST \/changesets\/pl3\/ask$/).length === 1 && /1 line sent to the workspace's admins/.test(await text(`${DLG} [data-asked]`)) && !(await page.$(`${DLG} [data-ask-admin]`)), `[${width}] Ask an admin: one request, and the line says it was sent`);
   await shot(page, `agent-plan-asked${tag}`, { fullPage: false });
   await page.click(`${DLG} button[data-done]`);
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'));
@@ -207,7 +207,7 @@ async function planChecks({ page, S, check, refresh, sentTo, armed, text, shot, 
   await review(page, 'pl4');
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="review"] .item[data-n="1"]`);
   const fr = await text(`${DLG} [role="dialog"]`);
-  check(/xbin: request from bob/i.test(fr) && /bob asks for 1 admin change/.test(fr) && /Their agent's title — not checked by xbin/i.test(fr) && /bob asks for 1 admin change/.test(row) && (await ticks()) === '1-'
+  check(/xbin: request from bob/i.test(fr) && /bob asks for 1 admin change/.test(fr) && /Their agent's title, not checked by xbin/i.test(fr) && /bob asks for 1 admin change/.test(row) && (await ticks()) === '1-'
     && !(await page.$(`${DLG} [data-stopped]`)) && (await text(`${DLG} [data-reject]`)) === 'Decline',
   `[${width}] a request from another person: who asks, their agent's words quoted, a warned line unticked, Decline (${row})`);
   await shot(page, `agent-plan-request${tag}`, { fullPage: false });
@@ -260,10 +260,10 @@ async function importChecks({ page, S, check, refresh, sentTo, armed, text, shot
   await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
   const said = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => e.textContent.replace(/\s+/g, ' ')));
   const sent = JSON.stringify(sentTo(/pl7\/approve$/).map((c) => [c.body.items, c.body.knows]));
-  check(said[0].includes('Imported as apps/calendar. What its code asks for waits for an approval: apps/contacts as reader.')
-    && said[1].includes('Installing v1.3.0 in apps/crm (deploy 12): main moves to it once it is healthy.') && said[2].includes('Changed how apps/crm is updated.')
-    && said[3].includes("apps/notes follows the repository now: its version is deploying to main (deploy 7), and apps/notes stays as it was if that deploy doesn't go through.")
-    && said[4].includes('apps/wiki stopped following its repository: it keeps running the version it ran.') && sent === `[[[1,2,3,4,5],${KNOWS}]]`,
+  check(said[0].includes('Imported as apps/calendar. It asks for apps/contacts as reader, which waits for an approval.')
+    && said[1].includes('Installing v1.3.0 in apps/crm (deploy 12): live once it is healthy') && said[2].includes('Changed how apps/crm is updated.')
+    && said[3].includes('apps/notes follows the repository now, whose version is deploying (deploy 7)')
+    && said[4].includes('apps/wiki stopped following its repository and keeps its version') && sent === `[[[1,2,3,4,5],${KNOWS}]]`,
   `[${width}] applied: what xbind made of each, and the apply named the seven newer kinds (${sent})`);
   await shot(page, `agent-plan-import-results${tag}`, { fullPage: false });
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 }).catch(async () => { await page.click(`${DLG} button[data-done]`); });
@@ -317,8 +317,8 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
   // a pick: xbind's line for it in place, said as the person's change; Apply waits again; the tick stays
   await pickTo('apps/dice2');
   const p1 = await text(`${L4}`), a1 = await ariaApply();
-  check(/After\s*apps\/dice2/.test(p1) && (await text(`${L4} [data-picked]`)) === 'Changed by you — your agent proposed apps/diceUse the proposed one' && a1 === 'true' && (await ticks()) === '1+ 2+ 3- 4+ 5+',
-    `[${width}] a pick: the line as xbind describes it, "Changed by you — your agent proposed apps/dice", Apply waits again, the tick stays (${a1}; ${await ticks()})`);
+  check(/After\s*apps\/dice2/.test(p1) && (await text(`${L4} [data-picked]`)) === 'Changed by you: your agent proposed apps/diceUse the proposed one' && a1 === 'true' && (await ticks()) === '1+ 2+ 3- 4+ 5+',
+    `[${width}] a pick: the line as xbind describes it, "Changed by you: your agent proposed apps/dice", Apply waits again, the tick stays (${a1}; ${await ticks()})`);
   // a warned pick unticks the line; a blocked one can't be ticked; Use the proposed one puts the agent's line back
   await pickTo('apps/pw');
   check((await ticks()) === '1+ 2+ 3- 4- 5+' && !!(await page.$(`${L4} [data-warning]`)), `[${width}] a pick with a warning: unticked, the warning shown (${await ticks()})`);
@@ -344,7 +344,7 @@ async function planPickChecks({ page, S, check, refresh, sentTo, armed, text, sh
   const sent = sentTo(/^POST \/changesets\/pk1\/approve$/).map((c) => c.body).pop() || {};
   check(JSON.stringify(sent.picks) === JSON.stringify({ 4: { provider: 'apps/dice2', pin: 'pin:apps/dice2' } }) && JSON.stringify(sent.items) === '[1,2,4,5]',
     `[${width}] Apply sends the pick with the line (${JSON.stringify(sent)})`);
-  check(/to apps\/dice2/.test(await text(`${L4} .line`)) && (await text(`${L4} [data-picked]`)) === 'Changed by you — your agent proposed apps/dice' && !(await page.$(`${L4} [data-pick-change]`)),
+  check(/to apps\/dice2/.test(await text(`${L4} .line`)) && (await text(`${L4} [data-picked]`)) === 'Changed by you: your agent proposed apps/dice' && !(await page.$(`${L4} [data-pick-change]`)),
     `[${width}] the results: the line as applied, and that the person changed it`);
   await shot(page, `agent-plan-picked${tag}`, { fullPage: false });
   await page.waitForFunction(() => !document.querySelector('bx-agent-changes'), null, { timeout: 6000 }).catch(async () => { await page.click(`${DLG} button[data-done]`); });
@@ -401,7 +401,7 @@ async function createdChecks(browser, check, { width, iso, fakeDelegation, lib }
 }
 
 const SID = 'si_planrows01';
-const RISK = 'Your workspace agent directs it and reads what it prints, so what it tells the coding agent could expose your sign-in.'; // (offerWords)
+const RISK = 'Your workspace agent directs it and reads what it prints: that could expose your sign-in.'; // (offerWords)
 const onSignin = (tile, s = {}) => ({ tile, provider: 'claude', providerName: 'Claude Code', mode: 'default', asks: true, net: 'none', api: true, prompt: BRIEF,
   signIn: 'connector', signInId: SID, signInWithStart: true, ...s });
 const signinPlan = (id, iso, n, extra = []) => ({ ...plan(id, iso), title: 'Three tile agents', items: [...Array.from({ length: n }, (_, i) => ({ n: i + 1, kind: 'agent.start', args: {},

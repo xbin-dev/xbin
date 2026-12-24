@@ -216,7 +216,6 @@ struct AgentGroupSheet: View {
                     ForEach(DelegationWords.durations, id: \.id) { d in Text(verbatim: d.label).tag(d.id) }
                 }
                 .pickerStyle(.inline)
-                Text(verbatim: words.ends).font(.caption).foregroundStyle(XbinColor.muted)
             }
             Section {
                 HStack {

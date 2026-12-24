@@ -71,6 +71,7 @@ import { onEvent, mountedFrames, isReloadTarget } from '/vendor/events-socket.js
 import '/vendor/bx-terminal.js';
 import '/vendor/bx-code.js'; // <bx-code> and <bx-prs> (below) no longer draw in the window (D202), but a page that embeds
 import { frameCopy, COPY_MAX } from '/vendor/copy-rich.js';
+import { frameDocs } from '/vendor/docs-link.js';
 import '/vendor/bx-logs.js';
 import '/vendor/bx-prs.js'; // a <bx-frame> may use them having imported only this module: they stay defined (docs/compat.md)
 import '/vendor/bx-deploy.js';
@@ -647,6 +648,7 @@ export class BxFrame extends LitElement {
       return;
     }
     if (d.type === 'xbin:copy') { frameCopy(this, d); return; } // xbin.copy: this page writes the clipboard (D199, copy-rich.js)
+    if (d.type === 'xbin:open-docs') { frameDocs(this, this._iframe, d); return; } // xbin.openDocs: a page of the docs in a tab (D414)
 
     // Dialog / pop-out window requests — relayed to <bx-shell> with the VERIFIED
     // component id (this.src, not anything the tile claimed). `reply` posts the

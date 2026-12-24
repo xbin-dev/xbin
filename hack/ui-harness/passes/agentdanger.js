@@ -132,7 +132,7 @@ async function agentDanger(browser) {
       `${at} the whole review framed: a ${frame.width} red border, hazard bands at its top and its very bottom saying DANGER (${frame.words.join('/')} in view), nothing moving (${JSON.stringify(frame)})`);
     const dl = await text(`${DLG} [role="dialog"]`);
     check(/The workspace agent wants to DELETE the tile apps\/old-export/.test(await text(`${DLG} [data-danger-heading]`)) && /What xbin says this does/.test(dl)
-      && (await page.$$(`${DLG} [data-danger="1"] [data-facts] li`)).length === 8 && /The agent’s reason — not checked by xbin/.test(dl) && /PUBLIC/.test(await text(`${DLG} [data-danger="1"]`)),
+      && (await page.$$(`${DLG} [data-danger="1"] [data-facts] li`)).length === 8 && /The agent’s reason, not checked by xbin/.test(dl) && /PUBLIC/.test(await text(`${DLG} [data-danger="1"]`)),
     `${at} the plain headline, xbind's facts as a list (8), the warning, the agent's reason as the agent's`);
     const ticks = await page.$$eval(`${DLG} .item`, (els) => els.map((e) => `${e.dataset.n}${e.querySelector('input').checked ? '+' : '-'}`).join(' '));
     check(ticks === '2+' && !(await page.$(`${DLG} [data-danger="1"] input[type="checkbox"]`)) && await page.$eval(`${DLG} button[data-danger-go]`, (b) => b.disabled),
@@ -176,7 +176,7 @@ async function agentDanger(browser) {
     check(!!first && JSON.stringify(first.items) === '[1,2]' && JSON.stringify(first.confirm) === '{"1":"apps/old-export"}' && first.knows.includes('tile.delete') && first.knows.includes('tile.disable'),
       `${at} Space on the armed red button approves: the line and the other ticked one, the tile's path in confirm, the kinds in knows (${JSON.stringify(first)})`);
     check(/unbinds apps\/new-board's slot data/.test(await text(`${DLG} [data-danger="1"] [data-facts]`)) && (await page.inputValue(`${DLG} input[data-danger-type="1"]`)) === ''
-      && await page.$eval(`${DLG} button[data-danger-go]`, (b) => b.disabled) && /changed since your agent proposed it/.test(await text(`${DLG} [data-danger-stale]`)),
+      && await page.$eval(`${DLG} button[data-danger-go]`, (b) => b.disabled) && /Changed since your agent proposed it/.test(await text(`${DLG} [data-danger-stale]`)),
     `${at} a moved preview: the line as it is now, the path cleared, the red button disabled again, and why`);
     await shot(page, `agent-danger-stale${tag}`, { fullPage: false });
     await page.fill(`${DLG} input[data-danger-type="1"]`, TILE);
@@ -184,7 +184,7 @@ async function agentDanger(browser) {
     await page.click(`${DLG} button[data-danger-go]`);
     await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
     await page.waitForTimeout(2200); // (a negative: a deleted tile's results don't close themselves)
-    check(!!(await page.$(`${DLG} [role="dialog"][data-view="results"]`)) && /held until 2026-12-23 21:00 UTC; until then its managers restore it from Deleted tiles \(\/xbin\/deleted\), a workspace admin also from the admin console, or with bx tile restore d20261216T210000Z-0a1b2c3d/.test(await text(`${DLG} [data-danger-done]`)),
+    check(!!(await page.$(`${DLG} [role="dialog"][data-view="results"]`)) && /Held in Deleted tiles until 2026-12-23 21:00 UTC: its managers can restore it there, or with bx tile restore d20261216T210000Z-0a1b2c3d/.test(await text(`${DLG} [data-danger-done]`)),
       `${at} the results say where it is restored, and stay open (${await text(`${DLG} [data-danger-done]`).catch(() => '')})`);
     await shot(page, `agent-danger-done${tag}`, { fullPage: false });
     await page.click(`${DLG} button[data-done]`);
@@ -217,7 +217,7 @@ async function agentDanger(browser) {
     await page.click(`${DLG} .foot button[data-apply]`);
     await page.waitForSelector(`${DLG} [role="dialog"][data-view="results"]`);
     const dis = sent().filter((c) => c.p === '/changesets/dg3/approve').map((c) => c.body);
-    check(dis.length === 2 && JSON.stringify(dis[1].confirm) === '{"1":"apps/spare"}' && dis[1].password === 'right' && /turns it back on in the admin console/.test(await text(`${DLG} [data-danger-done]`)),
+    check(dis.length === 2 && JSON.stringify(dis[1].confirm) === '{"1":"apps/spare"}' && dis[1].password === 'right' && /a workspace admin can turn it back on/.test(await text(`${DLG} [data-danger-done]`)),
       `${at} the disable went with its confirm and the password; the results say how it comes back (${JSON.stringify(dis)})`);
     await page.click(`${DLG} button[data-done]`);
     S.stepUp = '';

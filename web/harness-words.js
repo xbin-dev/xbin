@@ -43,7 +43,7 @@ export function when(t, now = Date.now()) {
 /** day(t, now): the day alone — "today", "yesterday", "Dec 12", "2025-12-12". */
 export const day = (t, now = Date.now()) => when(t, now).replace(/ \d\d:\d\d$/, '');
 
-/** full(t): the exact time, for a title: "2026-12-16 17:05". */
+/** full(t): the exact time, for a tip: "2026-12-16 17:05". */
 export function full(t) {
   const ms = msOf(t);
   if (!ms) return '';
@@ -62,7 +62,7 @@ export function checkedWords(v, now = Date.now()) {
 /** AUTO: the first row's words. */
 export const AUTO = {
   name: 'Updates',
-  about: 'Auto-update installs each new version of the coding agents shown here once a day, after its check in a sandbox. Off, xbin asks the registries only when an admin opens this section (6 hours after the last check) or presses Check now.',
+  tip: 'Installs each new version once a day, after a check in a sandbox. Off, the registries are asked only from this section.',
   label: 'Auto-update',
   check: 'Check now',
   checking: 'Checking',
@@ -85,7 +85,7 @@ export function stateOf(h, v) {
   const latest = (h.latest && h.latest.packages) || [], ver = verOf(latest);
   switch (h.state) {
     case 'installing': return { kind: 'working', text: ver ? `Installing ${ver}` : 'Installing' };
-    case 'verifying': return { kind: 'working', text: ver ? `Checking ${ver}` : 'Checking the release', title: 'Every program it holds must answer --version, and the adapter ACP initialize, in a sandbox with no network, before a session uses it.' };
+    case 'verifying': return { kind: 'working', text: ver ? `Checking ${ver}` : 'Checking the release', tip: 'In a sandbox with no network, before a session uses it.' };
     case 'checking': return { kind: 'working', text: 'Checking for updates' };
     case 'failed': return { kind: 'failed', text: 'Failed', action: 'Try again' };
     default:
@@ -103,15 +103,15 @@ export function stateOf(h, v) {
 export const working = (h) => h.state === 'installing' || h.state === 'verifying' || h.state === 'checking';
 
 /**
- * inUse(h, now): what a new session runs — {ver, chip, title}: the CLI's
+ * inUse(h, now): what a new session runs — {ver, chip, tip}: the CLI's
  * version ('' unknown) and the chip, "Built in" or "Updated Dec 16".
  */
 export function inUse(h, now = Date.now()) {
   const a = h.active || {};
   const ver = verOf(a.packages);
-  if (h.partOf) return { ver, chip: PART_OF.chip, managed: false, title: PART_OF.title };
-  if (a.source === 'managed') return { ver, chip: `Updated ${day(a.installedAt, now)}`.trim(), managed: true, title: `Installed here ${full(a.installedAt)} (release ${a.release})` };
-  return { ver, chip: 'Built in', managed: false, title: ver ? 'The base image\'s own version' : 'The base image doesn\'t say its versions (an image from before its version list): every newer version reads as an update' };
+  if (h.partOf) return { ver, chip: PART_OF.chip, managed: false, tip: PART_OF.tip };
+  if (a.source === 'managed') return { ver, chip: `Updated ${day(a.installedAt, now)}`.trim(), managed: true, tip: `Installed here ${full(a.installedAt)} (release ${a.release})` };
+  return { ver, chip: 'Built in', managed: false, tip: ver ? 'The base image\'s own version' : 'The base image doesn\'t say its versions: every newer one reads as an update' };
 }
 
 /** latestOf(h): the Latest column — {ver, text}: the version, or "unknown" (the state beside it says why). */
@@ -148,7 +148,7 @@ export function olderWords(v) {
   if (!rows.length) return '';
   const ns = [...new Set(rows.map((h) => Number(h.olderImages) || 0))];
   const on = ns.length === 1 && ns[0] ? (ns[0] === 1 ? 'an older image' : `${ns[0]} older images`) : 'older images';
-  return `Up to date here: the current base image already runs the latest. Sandboxes still on ${on} (tile sandboxes and terminals not yet moved to the current one) run ${ns.length === 1 && ns[0] === 1 ? 'that image\'s' : 'their image\'s'} own version; Update installs the latest for them.`;
+  return `Up to date on the current image; Update serves sandboxes on ${on}`;
 }
 
 const sentence = (s) => { const t = String(s || '').trim(); return !t ? '' : /[.!?]$/.test(t) ? t : `${t}.`; };
@@ -157,7 +157,7 @@ const sentence = (s) => { const t = String(s || '').trim(); return !t ? '' : /[.
 export function busyWords(v, h) {
   if (!v || !v.busy || v.busy === h.id) return '';
   const b = (v.harnesses || []).find((x) => x.id === v.busy);
-  return `One install runs at a time: ${(b && b.name) || v.busy} is being installed.`;
+  return `${(b && b.name) || v.busy} is being installed: one at a time`;
 }
 
 /**
@@ -190,28 +190,26 @@ export function sources(h, now = Date.now()) {
  */
 export const PART_OF = {
   chip: 'Part of xbin',
-  title: 'xbind\'s own version: it is part of xbin',
+  tip: 'xbind\'s own version: it is part of xbin',
   latest: 'with xbin',
   state: 'Updates with xbin',
-  details: 'xbin Agent is part of xbin: it runs xbind\'s own build, so its version is xbind\'s and it updates when xbin does. There is nothing to install or go back to here; Shown still decides whether people in this workspace are offered it.',
+  details: 'xbind\'s own build: it updates when xbin does',
 };
 
 /** SIZE: what one release takes on disk, measured 2026-12-15 (docs/harnesses.md): the details say it. */
 export const SIZE = { claude: '1.3 GiB', codex: '0.4 GiB', gemini: '0.1 GiB', opencode: '0.26 GiB' };
 
 /**
- * keptWords(h): the details' line under the releases — what runs where, and
- * what is kept. A release in force for older images while this image runs
- * its own version is said so, never left to look like a contradiction.
+ * keptWords(h): the details' line under the releases: what runs where, when
+ * a release in force for older images stands beside this image's own
+ * version, and what a release takes on disk ('' neither). KEPT_TIP: what is
+ * kept, on demand.
  */
 export function keptWords(h) {
   const older = (h.releases || []).find((r) => r.active) && (!h.active || h.active.source !== 'managed');
-  const size = SIZE[h.id] ? ` A release of ${h.name || h.id} takes about ${SIZE[h.id]} on disk.` : '';
-  const head = older
-    ? `This image carries ${verOf(h.active && h.active.packages) || 'the version in use'} itself, so its new sessions run the built-in one; the active release stays in force for sandboxes on older images, until none needs it.`
-    : 'New sessions run the version in use; sessions already running keep theirs.';
-  return `${head} xbind keeps the release in use and the one before it, so going back is one click; others are removed 72 hours after they stopped being used.${size}`;
+  return [older ? `New sessions run the image's own ${verOf(h.active && h.active.packages) || 'version'}; older images run the release` : '', SIZE[h.id] ? `about ${SIZE[h.id]} each` : ''].filter(Boolean);
 }
+export const KEPT_TIP = 'Running sessions keep their version. The release before the one in use is kept; others go after 72 hours.';
 
 /** pkgCols(h): the details' package columns, the CLI first — [{name, role}]. */
 export function pkgCols(h) {
@@ -254,12 +252,12 @@ export function shownValue(policy, ids, id, on) {
 export const isShown = (policy, id) => !policy || !Array.isArray(policy.harnesses) || policy.harnesses.includes(id);
 
 /** NONE_SHOWN: what it means when no coding agent is shown. */
-export const NONE_SHOWN = 'No coding agent is shown: nobody in this workspace is offered one, and new agent sessions are refused until you show one again. Sessions already running go on.';
+export const NONE_SHOWN = 'None is shown: new agent sessions are refused, running ones go on';
 
 // ---- a person's section ----
 
 /**
- * signinChip(row, signins, now): the Sign-in column — {text, tone: '' | 'ok' | 'warn', needs, title}:
+ * signinChip(row, signins, now): the Sign-in column — {text, tone: '' | 'ok' | 'warn', needs, tip}:
  *   a saved sign-in (its name), one that must be signed in again, the
  *   workspace's LLM connector, a sign-in needed, or none saved — what
  *   GET /agent/providers (llm, saved) and GET /agent/signins say.
@@ -267,31 +265,31 @@ export const NONE_SHOWN = 'No coding agent is shown: nobody in this workspace is
 export function signinChip(row, signins, now = Date.now()) {
   // xbin Agent (D342): no sign-in of any kind — the workspace's models, or not at all
   if (row && row.connectorOnly) {
-    return row.unavailable ? { text: 'Not available', tone: 'warn', needs: false, title: row.unavailable }
-      : { text: 'Workspace models', tone: '', needs: false, title: 'It runs on the workspace\'s LLM connector, metered to you: no sign-in' };
+    return row.unavailable ? { text: 'Not available', tone: 'warn', needs: false, tip: row.unavailable }
+      : { text: 'Workspace models', tone: '', needs: false, tip: 'It runs on the workspace\'s LLM connector, metered to you: no sign-in' };
   }
   const h = signins && (signins.harnesses || []).find((x) => x.id === row.id);
   const saved = h ? (h.signins || []) : [];
   const def = saved.find((s) => s.default) || saved[0] || null;
   if (def && (def.refusedAt || (def.expiresAt && def.expiresAt <= now))) {
-    return { text: 'Sign in again', tone: 'warn', needs: true, title: def.refusedAt ? `${def.name} was refused${def.refused ? `: ${def.refused}` : ''}` : `${def.name} expired` };
+    return { text: 'Sign in again', tone: 'warn', needs: true, tip: def.refusedAt ? `${def.name} was refused${def.refused ? `: ${def.refused}` : ''}` : `${def.name} expired` };
   }
   const own = h && h.ownLogin; // the CLI's own login in the person's home (Codex's ChatGPT one): it outranks a saved key where it wins
   if (own && own.wins) return ownChip(own, row.name);
-  if (def) return { text: `Saved: ${def.name}`, tone: 'ok', needs: false, title: `New sessions use your saved sign-in ${def.name}, on your own tiles and on those you trust` };
+  if (def) return { text: `Saved: ${def.name}`, tone: 'ok', needs: false, tip: 'For new sessions on your own tiles and those you trust.' };
   if (own) return ownChip(own, row.name);
   const l = row.llm;
-  if (l && l.use === 'connector') return { text: 'LLM connector', tone: '', needs: false, title: l.forced ? 'The workspace\'s LLM connector serves its model calls, metered to you' : 'Offered the workspace\'s LLM connector, metered to you' };
-  if (l && l.use === 'own-first') return { text: 'LLM connector', tone: '', needs: false, title: 'Your own sign-in where a session has one, else the workspace\'s LLM connector, metered to you' };
-  if (l && l.use === 'signin') return { text: 'Needs a sign-in', tone: 'warn', needs: true, title: l.reason || 'A session needs your sign-in: save one here, or sign in on the tile' };
-  if (l && l.use === 'unavailable') return { text: 'Can\'t run here', tone: '', needs: false, title: l.reason || '' };
-  if (!h) return { text: 'Signs in on each tile', tone: '', needs: false, title: row.login ? `xbind keeps no sign-in for it: ${row.login} in a terminal on the tile` : 'xbind keeps no sign-in for it' };
-  return { text: 'No saved sign-in', tone: '', needs: false, title: 'Save one here, or sign in on each tile' };
+  if (l && l.use === 'connector') return { text: 'LLM connector', tone: '', needs: false, tip: l.forced ? 'The workspace\'s LLM connector serves its model calls, metered to you' : 'Offered the workspace\'s LLM connector, metered to you' };
+  if (l && l.use === 'own-first') return { text: 'LLM connector', tone: '', needs: false, tip: 'Your own sign-in where a session has one, else the workspace\'s models, metered to you.' };
+  if (l && l.use === 'signin') return { text: 'Needs a sign-in', tone: 'warn', needs: true, tip: l.reason || 'A session needs your sign-in: save one here, or sign in on the tile' };
+  if (l && l.use === 'unavailable') return { text: 'Can\'t run here', tone: '', needs: false, tip: l.reason || '' };
+  if (!h) return { text: 'Signs in on each tile', tone: '', needs: false, tip: row.login ? `xbind keeps no sign-in for it: ${row.login} in a terminal on the tile` : 'xbind keeps no sign-in for it' };
+  return { text: 'No saved sign-in', tone: '', needs: false, tip: 'Save one here, or sign in on each tile' };
 }
 
 // ownChip: the column's word on a CLI's own login in the person's home (agent-signin-own.js words)
 const ownChip = (own, name) => ({ text: own.via === 'chatgpt' ? 'ChatGPT, signed in in your home' : 'Signed in in your home', tone: 'ok', needs: false,
-  title: `${name || 'The agent'}'s own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it` });
+  tip: `${name || 'The agent'}'s own login: for your own tiles and those you trust.` });
 
 /**
  * personRows({providers, prefs, signins, policy}): one row a coding agent —
@@ -328,5 +326,7 @@ export function modeChoice(row, saved) {
   return { value: options.some((o) => o.value === cur) ? cur : '', options, never: ms.filter((m) => m.explicit).map((m) => m.name || m.id) };
 }
 
-/** neverWords(names, agent): why a bypass mode isn't offered as a default. */
-export const neverWords = (names, agent) => `Not offered as a default: ${names.join(', ')}. ${names.length === 1 ? 'It skips' : 'They skip'} every check ${agent} has of its own; pick ${names.length === 1 ? 'it' : 'one'} in a session when you want it.`;
+/** neverWords(names): the bypass modes, which aren't offered as a default. */
+export const neverWords = (names) => `Not offered as a default: ${names.join(', ')}`;
+/** NEVER_TIP: …why, on demand. */
+export const NEVER_TIP = 'Skips every check the coding agent has of its own. Pick it in a session when you want it.';

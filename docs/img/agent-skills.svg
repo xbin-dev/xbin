@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="170" viewBox="0 0 760 170" role="img" aria-label="A skill: learned in one conversation, read by a later one of the same person and kind">
+  <title>A skill: learned in one conversation, read by a later one of the same person and kind</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="box" x="0.5" y="42.5" width="170" height="60" rx="2"/>
+  <text class="b mid" x="85" y="66">A conversation</text>
+  <text class="a mid" x="85" y="86">Learn skill</text>
+  <path class="ln" d="M172 72.5h54" marker-end="url(#h)"/>
+  <rect class="sel" x="230.5" y="12.5" width="240" height="120" rx="2"/>
+  <text class="b" x="242" y="36">invoice-export</text>
+  <text class="m" x="242" y="60">When invoices have to leave</text>
+  <text class="m" x="242" y="78">as CSV for the accountant.</text>
+  <path class="ln" d="M242 90.5h216"/>
+  <text x="242" y="112">the steps, read when needed</text>
+  <path class="ln" d="M472 50C500 50 500 32 526 32" marker-end="url(#h)"/>
+  <path class="ln" d="M472 90C500 90 500 112 526 112"/>
+  <rect class="box" x="530.5" y="8.5" width="228" height="48" rx="2"/>
+  <text class="b" x="542" y="28">Your next conversation</text>
+  <text class="m" x="542" y="46">sees its name and description</text>
+  <rect class="dash" x="530.5" y="88.5" width="228" height="48" rx="2"/>
+  <text class="b" x="542" y="108">One that can reach the web</text>
+  <text class="w" x="542" y="126">not a skill from internal data</text>
+  <text class="m" x="0" y="164">A manager can share one with everybody who uses the agent.</text>
+</svg>

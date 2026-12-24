@@ -152,7 +152,7 @@ public enum AgentUsageWords {
     public static let signedOut = "not signed in"
     public static let exceeded = "Plan limit reached"
     public static let showEmail = "Show my account's email"
-    public static let showEmailAbout = "On this device: your coding agents' sign-ins show the account's email (else its name). Off, they show the plan alone — for a shared screen."
+    public static let showEmailAbout = "On this device, beside each sign-in. Off, only the plan shows: for a shared screen."
     public static let usageTitle = "Plan usage, as the coding agent last reported it"
 
     public struct Meter: Sendable, Equatable {

@@ -52,7 +52,8 @@ import { LitElement, html, nothing } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { SigninReader, typedLine, cleanCode } from '/vendor/signin-scan.js';
 import { SIGNIN_PURPOSE } from '/vendor/term-sessions.js';
-import { signinsApi, harnessOf, whyNot, nextStep, trustWords, ACCESS_TOKEN_WHO } from '/vendor/agent-signins.js';
+import { signinsApi, harnessOf, whyNot, nextStep, trustWords, ACCESS_TOKEN_WHO, ACCESS_TOKEN_TIP, SHOW_FIRST, UNSANDBOXED } from '/vendor/agent-signins.js';
+import { tipCss } from '/vendor/agent-tip.js'; // data-tip (D414)
 import { ArmedButtons } from '/vendor/agent-armed.js';
 import { signinCss, manageView, manageInit } from '/vendor/agent-signin-list.js';
 import { deviceApi, deviceBox, DEVICE } from '/vendor/agent-signin-device.js';
@@ -90,7 +91,7 @@ export class BxAgentSignin extends LitElement {
     _open: { state: true }, // the list is open over the card or the button
   };
 
-  static styles = signinCss;
+  static styles = [signinCss, tipCss];
 
   constructor() {
     super();
@@ -201,7 +202,7 @@ export class BxAgentSignin extends LitElement {
     } catch (e) {
       if (e.status === 409 && this._flow) { // malformed: the CLI asks again
         this._phase = 'waiting';
-        this._msg = 'That is not the whole code: copy it again from the sign-in page.';
+        this._msg = 'That isn’t the whole code: copy it again';
         return;
       }
       this._fail(e);
@@ -243,7 +244,7 @@ export class BxAgentSignin extends LitElement {
   _useSaved(sg) {
     const h = this._here;
     if (h && !h.inject && h.trust && h.trust.allowed) { this._use = sg.id; this._useName = sg.name; return; }
-    if (h && !h.inject) { this._phase = 'failed'; this._how = 'saved'; this._msg = `Your saved sign-in ${sg.name} can't go into this session: ${h.why}.`; return; }
+    if (h && !h.inject) { this._phase = 'failed'; this._how = 'saved'; this._msg = `${sg.name} can't go into this session: ${h.why}`; return; }
     this._use = '';
     this.dispatchEvent(new CustomEvent('bx-signin-use', { detail: { signin: sg.id, name: sg.name }, bubbles: true, composed: true }));
   }
@@ -309,7 +310,7 @@ export class BxAgentSignin extends LitElement {
         setTimeout(() => { if (this.isConnected && !this._ws && !this._exited && this._phase !== 'idle') { this._reader.reset(); this._dial(this._id); } }, 400 * this._tries);
         return;
       }
-      this._over(opened ? 'The sign-in lost its terminal.' : 'Could not open a terminal on this tile for the sign-in.');
+      this._over(opened ? 'The sign-in lost its terminal.' : 'Could not open a terminal here for the sign-in');
     };
   }
 
@@ -339,7 +340,7 @@ export class BxAgentSignin extends LitElement {
     if (st.failed) { this._phase = 'failed'; this._msg = st.failed; return; }
     if (this._phase === 'checking' && st.invalid > this._sentAt) {
       this._phase = 'waiting';
-      this._msg = 'That is not the whole code: copy it again from the sign-in page.';
+      this._msg = 'That isn’t the whole code: copy it again';
     }
     // a link from the text shows once the CLI asks for the code (all of it is out then)
     if (this._phase === 'starting' && st.url && (st.link || st.code)) this._phase = 'waiting';
@@ -417,7 +418,7 @@ export class BxAgentSignin extends LitElement {
   }
 
   async _copyCode(code) {
-    try { await navigator.clipboard.writeText(code); this._copied = 'code'; } catch { this._msg = 'Copying was refused here: select the code and copy it with the keyboard.'; }
+    try { await navigator.clipboard.writeText(code); this._copied = 'code'; } catch { this._msg = 'Couldn’t copy: select the code and copy it by hand'; }
   }
 
   _finish(e) {
@@ -440,7 +441,7 @@ export class BxAgentSignin extends LitElement {
     try { await navigator.clipboard.writeText(url); this._copied = true; } catch {
       const el = this.renderRoot?.querySelector('input.url');
       el?.focus(); el?.select(); // the link, selected: copy it by hand
-      this._msg = 'Copying was refused here: the link is selected, copy it with the keyboard.';
+      this._msg = 'Couldn’t copy: the link is selected, copy it by hand';
     }
   }
 
@@ -469,13 +470,13 @@ export class BxAgentSignin extends LitElement {
     switch (this._phase) {
       case 'idle': return ['', `Not signed in to ${name}.`];
       case 'starting': return ['', DEVICE.starting(name)];
-      case 'waiting': return [m ? 'bad' : '', m || (this._how === 'device' ? DEVICE.waiting : 'Open the sign-in page and sign in there, then paste the code it shows and press Finish.')];
-      case 'paste': return [m ? 'bad' : '', m || `Paste ${this._keyWords()}. It is sealed with the workspace vault and never shown again.`];
+      case 'waiting': return [m ? 'bad' : '', m || (this._how === 'device' ? DEVICE.waiting : 'Sign in on that page, then paste the code it shows')];
+      case 'paste': return [m ? 'bad' : '', m || `Paste ${this._keyWords()}`];
       case 'checking': return ['', this._how === 'saved' && !this._flow ? 'Saving…' : 'Checking the code…'];
       case 'done': return ['ok', this._saved ? `Saved as ${this._saved.name}. ${this._usedWords()}` : this._how === 'device' ? DEVICE.done(name) : `Signed in to ${name}.`];
       case 'failed': return ['bad', this._how === 'saved' || this._how === 'device' ? m : `The sign-in failed: ${m}`];
       case 'ended': return ['bad', `The sign-in ended before it finished${m ? `: ${m}` : '.'}`];
-      case 'old': return ['bad', `This ${name} can't sign in here without a terminal${m ? ` (${m})` : ''}.`];
+      case 'old': return ['bad', `This ${name} needs a terminal to sign in${m ? ` (${m})` : ''}`];
       default: return ['bad', m || 'The sign-in could not start.'];
     }
   }
@@ -489,9 +490,9 @@ export class BxAgentSignin extends LitElement {
   _usedWords() {
     const here = this._here;
     if (this.byAgent && this._mayUse) return here && !here.inject ? '' : 'It goes into this session now.';
-    if (here && here.trust && here.trust.allowed) return "xbin asks whether you trust this tile's source before it is used here.";
-    if (here && !here.inject) return `It isn't used on this tile: ${here.why}.`;
-    return "xbind uses it for your coding agents — on a tile that isn't only yours, once you trust it.";
+    if (here && here.trust && here.trust.allowed) return 'Used here once you trust this tile';
+    if (here && !here.inject) return `Not used on this tile: ${here.why}`;
+    return '';
   }
 
   // the line under the status while idle: what the main button will do, or
@@ -502,11 +503,11 @@ export class BxAgentSignin extends LitElement {
     const not = whyNot(this._data);
     if (not) return not;
     const here = this._here, stale = this._stale;
-    const was = stale ? (stale.refusedAt ? `${this.provider || this._harness.name} refused your saved sign-in ${stale.name} when a session last used it: sign in again — the new one becomes your default. ` : `Your saved sign-in ${stale.name} expired: sign in again. `) : '';
-    if (this.session && this._mayUse && (this.byAgent || this._usable)) return `${was}${here && here.trust && !here.inject ? "On this tile xbin asks first whether you trust its source." : ''}`.trim();
-    if (here && here.trust && here.trust.allowed) return "A sign-in saved with xbind is used on this tile once you trust its source — xbin asks after you sign in.";
-    if (here && !here.inject) return `A sign-in saved with xbind isn't used on this tile: ${here.why}.`;
-    if (this._primary === 'saved') return `xbind keeps the sign-in sealed and uses it for your coding agents — on a tile that isn't only yours, once you trust it.${this._data.unisolated ? ' This workspace runs without sandboxes (a development workspace): everything it runs could read it.' : ''}`;
+    const was = stale ? (stale.refusedAt ? `${this.provider || this._harness.name} refused ${stale.name}: sign in again. ` : `${stale.name} expired: sign in again. `) : '';
+    if (this.session && this._mayUse && (this.byAgent || this._usable)) return `${was}${here && here.trust && !here.inject ? "xbin then asks whether you trust this tile" : ''}`.trim();
+    if (here && here.trust && here.trust.allowed) return `${was}xbin then asks whether you trust this tile`;
+    if (here && !here.inject) return `A saved sign-in isn't used on this tile: ${here.why}`;
+    if (this._primary === 'saved') return `${was}${this._data.unisolated ? UNSANDBOXED : ''}`.trim();
     return '';
   }
 
@@ -554,9 +555,9 @@ export class BxAgentSignin extends LitElement {
             <input class="name" autocomplete="off" maxlength="40" aria-label="a name for this sign-in" placeholder="Name it (optional), e.g. Work" ?disabled=${p === 'checking'}>
             <button class="go save" type="submit" ?disabled=${p === 'checking'}>Save</button>
           </div>
-          ${(this._harness?.keys || []).some((k) => k.kind === 'access-token') ? html`<div class="hint" data-access-token>${ACCESS_TOKEN_WHO}</div>` : nothing}
+          ${(this._harness?.keys || []).some((k) => k.kind === 'access-token') ? html`<div class="hint" data-access-token><span class="tipped" data-tip=${ACCESS_TOKEN_TIP} data-tip-doc="/docs/agent-signins.md">${ACCESS_TOKEN_WHO}</span></div>` : nothing}
         </form>` : nothing}
-      ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started>Your workspace agent started this session and reads what it prints: a sign-in goes into it only when you choose it here. A brief you approved for it that it couldn't take signed out is sent once it is signed in.</div>` : nothing}
+      ${this.byAgent && p !== 'done' ? html`<div class="hint" data-agent-started data-tip="It reads what the session prints. A brief you approved for it goes in once it is signed in.">Started by your workspace agent, which reads what it prints</div>` : nothing}
       <div class="status ${cls}" role="status">${cls === 'ok' ? html`<bx-icon name="ok"></bx-icon>` : cls === 'bad' ? html`<bx-icon name="error"></bx-icon>` : nothing}${line}</div>
       ${this.homeNote && p !== 'done' && (this._how === 'tile' || (p === 'idle' && primary === 'tile')) ? html`<div class="hint" data-home-login>${this.homeNote}</div>` : nothing}
       ${hint ? html`<div class="hint">${hint}</div>` : nothing}
@@ -565,7 +566,7 @@ export class BxAgentSignin extends LitElement {
         ${p === 'idle' && primary === 'tile' && guided ? html`<button class="link save-other" @click=${() => this.startSaved()}>Save a sign-in for my other tiles</button>` : nothing}
         ${p === 'idle' && use && guided ? html`<button class="link save-other" @click=${() => this.startSaved()}>Sign in again instead</button>` : nothing}
         ${p === 'idle' && canPaste && primary !== 'paste' ? html`<button class="link paste-instead" @click=${() => this._pasteForm()}>Paste a key instead</button>` : nothing}
-        ${p === 'idle' && primary === 'saved' && this.spec ? html`<button class="link tile-only" @click=${() => this.start()} title="the CLI's own sign-in: its login stays in your home on this workspace">Sign in on this tile only</button>` : nothing}
+        ${p === 'idle' && primary === 'saved' && this.spec ? html`<button class="link tile-only" @click=${() => this.start()} data-tip="The CLI's own login, kept in your home here.">Sign in on this tile only</button>` : nothing}
         ${(this.spec || this.device) && (p === 'idle' || this._how === 'tile' || this._how === 'device') ? html`<button class="link terminal" @click=${() => this._terminal(false)}>Use a terminal instead</button>` : nothing}
         ${p === 'starting' || live || pasting ? html`<button class="link cancel" @click=${() => this._cancel()}>Cancel</button>` : nothing}
         ${p === 'idle' && this._data && this._data.available ? html`<button class="link manage" @click=${() => { this._open = true; }}>Saved sign-ins…</button>` : nothing}
@@ -621,7 +622,7 @@ export class BxAgentSignin extends LitElement {
       // 409 {changed}: the tile is no longer what the card showed — the question as it stands now is drawn (its basis is
       // another, so the button waits again: agent-armed.js) and nothing was trusted
       this._trusting = err.status === 409 && err.data && err.data.reload ? err.message // (a page older than xbind: it says to reload)
-        : err.status === 409 && err.data && err.data.changed ? 'This tile changed while you were deciding — who owns it or who can change it. Look again.' : err.message || String(err);
+        : err.status === 409 && err.data && err.data.changed ? 'Who owns or can change this tile just changed: look again' : err.message || String(err);
       this._trustAll = false;
       await this.reload();
     }
@@ -649,10 +650,10 @@ export class BxAgentSignin extends LitElement {
       ${w.forbidden ? html`<div class="status bad" data-forbidden><bx-icon name="lock"></bx-icon>${w.forbidden}</div>` : nothing}
       <div class="choices">
         ${t.allowed ? html`<button class="choice trust-yes" data-armed=${`${t.basis}|${this._trustAll ? 'all' : ''}`} aria-disabled="true" ?disabled=${busy || w.more > 0}
-          title=${w.more > 0 ? 'Show everyone who can change this tile first' : ''} @click=${(e) => this._trust(e)} @keydown=${this._armed.key}>${w.trust}</button>` : nothing}
+          @click=${(e) => this._trust(e)} @keydown=${this._armed.key}>${w.trust}</button>` : nothing}
         <button class="choice trust-no" ?disabled=${busy} @click=${() => this._without()}>${w.without}</button>
       </div>
-      <div class="hint" data-then>${w.more > 0 ? html`<span data-show-first>Show everyone who can change this tile before you trust it. </span>` : nothing}${w.then}</div>
+      <div class="hint" data-then>${w.more > 0 ? html`<span data-show-first>${SHOW_FIRST}. </span>` : nothing}${w.then}</div>
       ${this._trusting && !busy ? html`<div class="status bad" role="alert"><bx-icon name="error"></bx-icon>${this._trusting}</div>` : nothing}
     </div>`;
   }
@@ -667,7 +668,7 @@ export class BxAgentSignin extends LitElement {
     if (this.view === 'manage') return manageView(this, null);
     if (this.view === 'list') return this._open ? this._dialog() : nothing; // the list alone, opened by its host (openList)
     if (this.view === 'button') {
-      return html`<button class="open-list" @click=${() => { this._open = true; this.reload(); }} title="the coding-agent sign-ins xbind keeps for you">Sign-ins…</button>${this._open ? this._dialog() : nothing}`;
+      return html`<button class="open-list" @click=${() => { this._open = true; this.reload(); }} data-tip="The coding-agent sign-ins xbind keeps for you.">Sign-ins…</button>${this._open ? this._dialog() : nothing}`;
     }
     return html`${this._card()}${this._open ? this._dialog() : nothing}`;
   }

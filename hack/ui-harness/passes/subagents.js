@@ -74,7 +74,7 @@ async function subagents(browser) {
     await until(async () => (await prefs())?.subagents?.use?.claude === 'signin', 'claude on my sign-in');
     await settle(page);
     const note = (await page.locator(`${P} tr[data-sub="claude"] [data-sub-note]`).innerText().catch(() => '')).trim();
-    check(/^No saved sign-in/.test(note), `a choice that can't hold says so (${note})`);
+    check(/^(No saved sign-in|Can't start): /.test(note), `a choice that can't hold says so (${note})`);
     const words = await page.locator(`${P} [data-setting="subagents"]`).innerText();
     check(!words.includes('·'), 'no middot in the block');
     await shot(page, `subagents-settings-on-${THEME}-1440`, { fullPage: false });

@@ -36,7 +36,7 @@ export function splitHidden(rows, keep = '') {
 export const HIDDEN = {
   fold: 'Hidden by you',
   settings: 'Coding agents settings',
-  title: 'You hid these from what you are offered: Settings, Coding agents, Shown to me',
+  tip: 'You hid these from your launchers, in Settings, Coding agents.',
   line: (names) => `Hidden by you: ${names.join(', ')}.`,
 };
 

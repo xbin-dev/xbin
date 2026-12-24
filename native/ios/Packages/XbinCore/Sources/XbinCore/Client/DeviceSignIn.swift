@@ -90,11 +90,11 @@ extension DelegateRoute {
 
 /// web/agent-signin-device.js `DEVICE`, `devicePage`, `deviceCodeOf`.
 public enum DeviceSignInWords {
-    public static func whereWords(_ name: String) -> String {
-        "\(name) signs in in your home on this workspace: your sessions on your own tiles and on the tiles you trust share the login, and xbind keeps no copy."
+    public static func whereWords(_: String) -> String {
+        "Kept in your home here, for your tiles and those you trust"
     }
     public static func starting(_ name: String) -> String { "Starting \(name)'s sign-in…" }
-    public static let waiting = "Open the sign-in page, sign in, and enter the code there. This card finishes by itself."
+    public static let waiting = "Sign in on that page and enter the code there"
     public static let open = "Open sign-in page"
     public static let copyLink = "Copy link"
     public static let copyCode = "Copy code"
@@ -106,10 +106,10 @@ public enum DeviceSignInWords {
     }
     public static func notRecognised(_ page: String) -> String {
         let shown = page.hasPrefix("https://") ? String(page.dropFirst(8)) : page
-        return "xbin doesn't recognise this address: it isn't the provider's own sign-in page (\(shown)). Don't open it or enter the code there."
+        return "Not the provider's own sign-in page (\(shown)). Don't open it or enter the code there."
     }
     public static func done(_ name: String) -> String {
-        "Signed in to \(name). The login is in your home: your sessions on your own tiles and on the tiles you trust use it."
+        "Signed in to \(name)."
     }
     public static func failed(_ why: String) -> String { why.isEmpty ? "The sign-in didn't finish." : "The sign-in didn't finish: \(why)" }
     public static let cancelled = "The sign-in was cancelled."
@@ -135,7 +135,7 @@ public enum DeviceSignInWords {
     }
     /// The line beside it, what it is and where it is used (`ownWords().title`).
     public static func ownTitle(_ own: SignInsList.OwnLogin, name: String) -> String {
-        "\(name)'s own login in your home on this workspace: your sessions on your own tiles and on the tiles you trust use it.\(own.wins ? " It comes before a saved sign-in there." : "")"
+        "\(name)'s own login, in your home here: for your own tiles and those you trust.\(own.wins ? " It comes before a saved sign-in." : "")"
     }
     /// Its Sign out, run for the person; where the app can't run it, the words
     /// that say how.
@@ -143,5 +143,5 @@ public enum DeviceSignInWords {
     public static func signOutByHand(_ line: String) -> String { "Sign out with `\(line)` in a terminal on one of your tiles." }
     /// Who can have a ChatGPT workspace access token (Codex's `access-token`
     /// kind), said where one is pasted (web/agent-signins.js ACCESS_TOKEN_WHO).
-    public static let accessTokenWho = "An at-… token is a ChatGPT workspace access token, for ChatGPT Business and Enterprise: a member makes one on the workspace admin console's Access tokens page, once the workspace's owner allows them; it lasts as long as the owner's policy says. A Plus or Pro account signs in with ChatGPT instead."
+    public static let accessTokenWho = "An at-… token is for ChatGPT Business and Enterprise"
 }

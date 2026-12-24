@@ -78,7 +78,7 @@ func TestPlanStartsATileAgent(t *testing.T) {
 	// ticked like the others, D251)
 	if it.Line != `Start a tile agent in apps/x — Claude Code, in its mode "auto", which acts without asking` || it.Admin || it.Blocked != "" || len(it.Warnings) != 0 ||
 		start["asks"] != false || start["prompt"] != "Goal: fix the bug." || start["provider"] != "claude" || it.UndoByHand == "" || cs.Session == "" ||
-		!strings.Contains(strings.Join(it.Effects, " "), "It edits files and runs commands in this tile's sandbox without asking you. You approve what your agent tells it.") {
+		!strings.Contains(strings.Join(it.Effects, " "), "Edits files and runs commands in this tile's sandbox") {
 		t.Fatalf("the start line: %+v (start %v)", it, start)
 	}
 	// only its person applies it — and it reaches the open with every gate passed (503: no bx in this fixture)

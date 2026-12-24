@@ -21,6 +21,7 @@
  */
 import { LitElement, html, css, nothing } from '/vendor/lit-all.min.js';
 import { USAGE, usageView, headerView } from '/vendor/agent-usage-words.js';
+import '/vendor/chat/tip.js';
 
 const EMAIL_KEY = 'xbin.usage.showEmail';
 const listeners = new Set();
@@ -77,8 +78,8 @@ async function sessionKey(id) {
 /** emailRow(): Settings' "Show my account's email" switch (this device). */
 export function emailRow() {
   const id = 'au-email';
-  return html`<div class="bxs-row" data-setting="usage-email">
-    <div class="bxs-label"><span class="bxs-name" id=${id}>${USAGE.showEmail}</span><span class="bxs-about">${USAGE.showEmailAbout}</span></div>
+  return html`<div class="bxs-row" data-setting="usage-email" data-tip=${USAGE.showEmailTip}>
+    <div class="bxs-label"><span class="bxs-name" id=${id}>${USAGE.showEmail}</span></div>
     <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-usage-email aria-labelledby=${id} .checked=${showEmail()}
       @change=${(e) => setShowEmail(e.target.checked)}><span class="bxs-track"></span></label></div></div>`;
 }
@@ -157,13 +158,13 @@ class BxAgentUsage extends LitElement {
     const v = usageView(snap, { kind: this.kind || '', showEmail: showEmail(), now });
     if (this.face === 'chip') {
       const m = v.exceeded ? null : v.meters.slice().sort((a, b) => (b.fill ?? -1) - (a.fill ?? -1))[0];
-      if (v.exceeded) return html`<span class="ex" data-usage-exceeded title=${v.exceeded.reset}>${v.exceeded.text}</span>`;
+      if (v.exceeded) return html`<span class="ex" data-usage-exceeded data-tip=${v.exceeded.reset || nothing}>${v.exceeded.text}</span>`;
       return m ? this._meter(m, true) : nothing;
     }
     if (!v.plan && !v.account && !v.meters.length && !v.note) return nothing;
     return html`${this.label ? html`<span class="what">${this.label}</span>` : nothing}
       ${v.plan ? html`<span class="plan" data-usage-plan>${v.plan}</span>` : nothing}
-      ${v.account ? html`<span class="acct" data-usage-account title=${v.account}>${v.account}</span>` : nothing}
+      ${v.account ? html`<span class="acct" data-usage-account data-tip-title="" data-tip=${v.account}>${v.account}</span>` : nothing}
       ${v.exceeded ? html`<span class="ex" data-usage-exceeded>${v.exceeded.text}${v.exceeded.reset ? html`<span>${v.exceeded.reset}</span>` : nothing}</span>` : nothing}
       ${v.meters.map((m) => this._meter(m, false))}
       ${v.note ? html`<span class="note" data-usage-note>${v.note}</span>` : nothing}
@@ -171,7 +172,7 @@ class BxAgentUsage extends LitElement {
   }
 
   _meter(m, compact) {
-    return html`<span class="m ${m.tone}" data-usage-meter=${m.id} title=${`${m.label}: ${m.amount}${m.reset ? `, ${m.reset}` : ''}`}>
+    return html`<span class="m ${m.tone}" data-usage-meter=${m.id} data-tip=${`${m.label}: ${m.amount}${m.reset ? `, ${m.reset}` : ''}`}>
       <span class="lbl">${m.label}</span>${m.fill != null ? html`<span class="bar" aria-hidden="true"><i style=${`width:${m.fill}%`}></i></span>` : nothing}<span class="amt">${m.amount}</span>${!compact && m.reset ? html`<span class="reset">${m.reset}</span>` : nothing}</span>`;
   }
 
@@ -181,7 +182,7 @@ class BxAgentUsage extends LitElement {
     if (v.exceeded) {
       return html`<span class="ex" data-usage-exceeded role="status">${v.plan ? html`<span class="plan">${v.plan}</span>` : nothing}<span>${v.exceeded.text}</span>${v.exceeded.reset ? html`<span>${v.exceeded.reset}</span>` : nothing}</span>`;
     }
-    return html`${v.plan ? html`<span class="plan" data-usage-plan title=${USAGE.usageTitle}>${v.plan}</span>` : nothing}${v.meter ? this._meter(v.meter, false) : nothing}`;
+    return html`${v.plan ? html`<span class="plan" data-usage-plan data-tip=${USAGE.usageTitle}>${v.plan}</span>` : nothing}${v.meter ? this._meter(v.meter, false) : nothing}`;
   }
 }
 

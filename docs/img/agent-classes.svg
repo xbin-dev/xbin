@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="258" viewBox="0 0 760 258" role="img" aria-label="The built-in classes: which tools and data each has. Private data and a way out never meet in one">
+  <title>The built-in classes: which tools and data each has. Private data and a way out never meet in one</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="box" x="330.5" y="0.5" width="130" height="150" rx="2"/>
+  <text class="b mid" x="395" y="22">Internal</text>
+  <rect class="box" x="470.5" y="0.5" width="130" height="150" rx="2"/>
+  <text class="b mid" x="535" y="22">Web</text>
+  <rect class="box" x="610.5" y="0.5" width="130" height="150" rx="2"/>
+  <text class="b mid" x="675" y="22">Coding</text>
+  <text x="0" y="50">Your tiles and MCP servers</text>
+  <path class="ln" d="M0 55.5H740"/>
+  <path class="lo" d="M388 44l4 5l8 -10"/>
+  <path class="ln" d="M529 45h12"/>
+  <path class="ln" d="M669 45h12"/>
+  <text x="0" y="72">The web</text>
+  <path class="ln" d="M0 77.5H740"/>
+  <path class="ln" d="M389 67h12"/>
+  <path class="lo" d="M528 66l4 5l8 -10"/>
+  <path class="lo" d="M668 66l4 5l8 -10"/>
+  <text x="0" y="94">A coding sandbox, coding agents</text>
+  <path class="ln" d="M0 99.5H740"/>
+  <path class="ln" d="M389 89h12"/>
+  <path class="ln" d="M529 89h12"/>
+  <path class="lo" d="M668 88l4 5l8 -10"/>
+  <text x="0" y="116">JavaScript</text>
+  <path class="ln" d="M0 121.5H740"/>
+  <path class="lo" d="M388 110l4 5l8 -10"/>
+  <path class="lo" d="M528 110l4 5l8 -10"/>
+  <path class="ln" d="M669 111h12"/>
+  <text x="0" y="138">Files, sub-agents, skills</text>
+  <path class="lo" d="M388 132l4 5l8 -10"/>
+  <path class="lo" d="M528 132l4 5l8 -10"/>
+  <path class="lo" d="M668 132l4 5l8 -10"/>
+  <text class="b" x="0" y="184">Why private data and a way out don’t meet</text>
+  <rect class="box" x="0.5" y="198.5" width="160" height="32" rx="2"/>
+  <text class="mid" x="80.0" y="219">a page it reads</text>
+  <rect class="warn" x="200.5" y="198.5" width="180" height="32" rx="2"/>
+  <text class="mid" x="290.0" y="219">text that steers it</text>
+  <rect class="box" x="420.5" y="198.5" width="150" height="32" rx="2"/>
+  <text class="mid" x="495.0" y="219">your tiles’ data</text>
+  <rect class="warn" x="610.5" y="198.5" width="130" height="32" rx="2"/>
+  <text class="mid" x="675.0" y="219">sent outside</text>
+  <path class="ln" d="M162 214.5H198" marker-end="url(#h)"/>
+  <path class="ln" d="M382 214.5H418" marker-end="url(#h)"/>
+  <path class="ln" d="M572 214.5H608" marker-end="url(#h)"/>
+  <path class="ld" d="M585 205l9 9m0 -9l-9 9"/>
+  <text class="m" x="0" y="252">A class of your own may mix them: saving one asks first, and its conversations say so.</text>
+</svg>

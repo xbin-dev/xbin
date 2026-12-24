@@ -306,7 +306,7 @@ await page.waitForFunction(() => window.__downloaded, { timeout: 3000 }).catch((
 ok('files: download hands the file to the browser', (await page.evaluate(() => window.__downloaded)) === 'shot.png');
 await page.click('#fl-back');
 const rows = await page.$$eval('#conv .frow', (els) => els.map((e) => [e.dataset.path, e.querySelector('bx-icon').getAttribute('name'), e.querySelector('[data-fe]').dataset.tip].join(' | ')));
-ok('files: the way back is the list, each with its type\'s icon and its facts in the tip', rows.length === 2 && rows[0].startsWith('shot.png | photo | shot.png. image/png, 12 B'), rows.join(' || '));
+ok('files: the way back is the list, each with its type\'s icon and its facts in the tip', rows.length === 2 && rows[1].startsWith('shot.png | photo | shot.png. image/png, 12 B'), rows.join(' || '));
 
 await browser.close();
 console.log(failures ? `\n${failures} FAILURE(S)` : 'all attach checks passed');
