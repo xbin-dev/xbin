@@ -158,6 +158,9 @@ func (e *Engine) workflowTool(ctx context.Context, ts *turnState, tc toolCall) (
 	if err != nil {
 		return "", err
 	}
+	if argsLeftOut(w.Script, w.Args) {
+		return "", errArgsLeft
+	}
 	w.Name, w.Description = sc.Meta.Name, sc.Meta.Description
 	for _, p := range sc.Meta.Phases {
 		w.addPhase(p.Title, p.Detail)
