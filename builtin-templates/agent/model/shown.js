@@ -65,9 +65,10 @@ export function attachedPicture(m, path) {
 export const WIDTHS = Object.freeze([64, 128, 256, 512, 1024, 2048]);
 /** The widest copy asked for anywhere but in the large view: past it a screenshot's copy is over 100 KB. */
 export const PREVIEW = 512;
+const NEAR = 0.7; // a copy this near under the pixels there are will do: the next one weighs three times as much
 const widthOf = (px) => WIDTHS.find((w) => w >= px) || WIDTHS.at(-1);
-/** previewWidth(px): the preview for a box that is px device pixels wide. */
-export const previewWidth = (px) => Math.min(PREVIEW, widthOf(px));
+/** previewWidth(px): the preview for a box that is px device pixels wide (the rule of xbind's kit, /vendor/chat/previews.js stepFor). */
+export const previewWidth = (px) => Math.min(PREVIEW, widthOf(px * NEAR));
 /** A picture this heavy is not read unasked where it has no preview (a WebP, one too large to scale). */
 export const PLAIN_MAX = 256 << 10;
 

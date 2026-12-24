@@ -17,7 +17,7 @@ import { zipName } from './model/report-links.js';
 import { openMenu, SEP } from './menu.js';
 import { fileTree, hasDirs, toggled } from './model/file-tree.js';
 import { loadImage } from './page-media.js';
-import { previewWidth } from './model/shown.js';
+import { WIDTHS, PREVIEW } from './model/shown.js';
 import { ctx as page } from './web-ext.js';
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
@@ -91,7 +91,7 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
   // picture: the open file as a preview for its box; whole: the file itself, in its place
   const imgOf = (id, f) => ({ run: id, path: f.path, version: f.version || 0, sha: (f.sha256 || '').slice(0, 12), mime: f.mime || '', bytes: f.bytes || 0, w: f.w || 0, h: f.h || 0, standing: 'now' });
   function picture(s, id, whole) {
-    const w = whole ? 0 : previewWidth(boxOf(s.file)[0] * Math.min(2, globalThis.devicePixelRatio || 1));
+    const w = whole ? 0 : WIDTHS.find((x) => x === PREVIEW || x >= boxOf(s.file)[0] * (globalThis.devicePixelRatio || 1)); // (one picture, looked at: never less than its pixels)
     loadImage(imgOf(id, s.file), w ? { w } : {}).then((b) => { if (sel !== s) return; if (s.img) URL.revokeObjectURL(s.img); s.img = URL.createObjectURL(b); s.word = ''; changed(); })
       .catch((e) => { if (sel === s) { s.word = e.word || e.message; changed(); } });
   }
