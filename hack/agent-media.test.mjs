@@ -70,7 +70,7 @@ test('a picture is asked of its own session, of its history entry once that ende
 test('what a refusal means for the picture\'s box', async () => {
   const { m } = tab([]);
   const said = async (code, want) => { const n = net(() => code); try { await m.loadImage({ ref: '1.0', from: 's1' }, want); return null; } catch (e) { return { word: e.word, plate: e.plate, again: e.again }; } finally { n.done(); } };
-  const W = { gone: 'The picture is no longer kept', bad: 'This image could not be drawn' };
+  const W = { gone: 'The version it read is no longer kept', bad: 'This image could not be drawn' };
   assert.deepEqual(await said(422, { w: 256 }), { word: undefined, plate: true, again: undefined }, 'no copy that small: the box alone');
   assert.equal((await said(422, {})).word, W.bad, '…but not of the picture itself');
   assert.deepEqual(await said(410, { w: 256 }), { word: W.gone, plate: undefined, again: undefined });

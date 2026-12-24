@@ -29,11 +29,10 @@ export const KEPT_WORDS = Object.freeze({
   reader: '… earlier messages are kept for this session’s person alone',
   disk: '… earlier messages are not kept: the disk refused them',
   loading: 'loading earlier messages…',
-  reading: 'loading the conversation…',
 });
 
 /** keptLine(by): the words for a truncatedBy (an unknown one: the ring's). */
-export const keptLine = (by) => KEPT_WORDS[by] && by !== 'loading' && by !== 'reading' ? KEPT_WORDS[by] : KEPT_WORDS.ring;
+export const keptLine = (by) => KEPT_WORDS[by] && by !== 'loading' ? KEPT_WORDS[by] : KEPT_WORDS.ring;
 
 /** topRows(a, from): above the window's first row (from: its index among the blocks held). */
 export function topRows(a, from) {
@@ -51,7 +50,7 @@ export function topRows(a, from) {
 export function readingRows(a) {
   const tx = a._tx;
   if (tx.blocks().length || !(tx.segs.length ? tx.hasOlder : (a.session || a.history) && !a.ended && !a.restarting)) return nothing;
-  return html`<div class="bxc-reading" data-reading aria-busy="true" role="status" aria-label=${KEPT_WORDS.reading}>${[62, 88, 74, 30].map((w) => html`<i style=${`width:${w}%`}></i>`)}</div>`;
+  return html`<div class="bxc-reading" data-reading aria-busy="true" role="status" aria-label="loading the conversation…">${[62, 88, 74, 30].map((w) => html`<i style=${`width:${w}%`}></i>`)}</div>`;
 }
 
 /** topCss: the loading row — grey bars around its words (no working mark: it is loading, not work). */

@@ -71,7 +71,6 @@ export const MEDIA_WORDS = Object.freeze({
   refused: 'You may not open this file',
   goneVersion: 'The version it read is no longer kept',
   bad: 'This image could not be drawn',
-  goneImage: 'The picture is no longer kept',
   show: 'Show it large',
   of: (i, n) => `${i} of ${n}`,
   readBy: (at, who) => (at && who ? `read ${at} by ${who}` : at ? `read ${at}` : who ? `read by ${who}` : ''),

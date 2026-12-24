@@ -97,7 +97,7 @@ export class AgentMedia {
     } catch (e) { throw Object.assign(new Error(String(e)), { again: true }); }
     if (r.status === 422 && want.w) throw Object.assign(new Error('no copy'), { plate: true });
     throw Object.assign(new Error(String(r.status)), r.status >= 500 || r.status === 429 ? { again: true }
-      : { word: r.status === 403 ? W.refused : r.status === 404 || r.status === 410 ? W.goneImage : W.bad, ...(ending ? { again: true } : {}) });
+      : { word: r.status === 403 ? W.refused : r.status === 404 || r.status === 410 ? W.goneVersion : W.bad, ...(ending ? { again: true } : {}) });
   }
 
   /** sync(): the images of what the transcript holds now (before every render; nothing when it did not move). */

@@ -67,9 +67,9 @@ test('a copy that failed is not kept: asked for again', async () => {
 test('a picture that is gone keeps the copy there is', async () => {
   P.copies.clear();
   await P.copyOf(shot('8.1'), async () => png(), 64);
-  const gone = async () => { throw Object.assign(new Error('410'), { word: 'The picture is no longer kept' }); };
+  const gone = async () => { throw Object.assign(new Error('410'), { word: 'The version it read is no longer kept' }); };
   assert.equal((await P.copyOf(shot('8.1'), gone, 512)).step, 64);
-  await assert.rejects(P.copyOf(shot('8.2'), gone, 512), (e) => e.word === 'The picture is no longer kept');
+  await assert.rejects(P.copyOf(shot('8.2'), gone, 512), (e) => e.word === 'The version it read is no longer kept');
   await assert.rejects(P.copyOf(shot('8.1'), async () => { throw Object.assign(new Error('x'), { again: true }); }, 512), (e) => e.again, 'worth asking once more: not settled for');
 });
 
