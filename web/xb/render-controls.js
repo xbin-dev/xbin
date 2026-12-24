@@ -22,7 +22,7 @@
  * icon, a field's `inline` its value at its label's line. A composer's own
  * row of controls is the place 'controls' (small, words beside the icon).
  */
-import { css } from '/vendor/lit-all.min.js';
+import { css, live } from '/vendor/lit-all.min.js';
 import { html, svg, nothing, P, cls, icon, spinner, str, composing, toneVar } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 
@@ -155,9 +155,11 @@ function picker(n, cx) {
       ${group ? rows : html`<div class="group">${rows}</div>`}</xb-picker>`;
   }
   const cur = idx >= 0 ? opts[idx] : null;
+  // (.selected, checked against the page: once a person picked, the browser no longer follows the attribute, and an
+  // option that goes leaves the first one shown)
   const select = html`<select class="pk-native" aria-label=${str(p.label) || 'choose'} @change=${(e) => choose(Number(e.target.value))}>
-    ${idx < 0 ? html`<option value="-1" selected hidden></option>` : nothing}
-    ${opts.map((o, i) => html`<option value=${i} ?selected=${i === idx}>${lbl(o)}</option>`)}</select>`;
+    ${idx < 0 ? html`<option value="-1" .selected=${live(true)} hidden></option>` : nothing}
+    ${opts.map((o, i) => html`<option value=${i} .selected=${live(i === idx)}>${lbl(o)}</option>`)}</select>`;
   return html`<xb-picker data-k=${n.k} class=${cls('picker', 'pk-menu', `in-${place}`, group && 'cell')}>
     ${p.label && place !== 'toolbar' && place !== 'controls' ? html`<span class="pk-label">${p.label}${tipTpl(p.tip, str(p.label), cx)}</span>` : nothing}
     <span class="pk-val">${cur?.icon ? icon(cur.icon) : nothing}<span>${cur ? lbl(cur) : '—'}</span>${icon('ui-updown', 'pk-ud')}</span>

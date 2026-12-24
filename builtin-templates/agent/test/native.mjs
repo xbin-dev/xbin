@@ -211,12 +211,15 @@ await view.locator('xb-row:visible:has-text("fix the build") .row-main').first()
 ok('a coding conversation opens', await titled('fix the build'));
 const boxes = view.locator('xb-composer select[aria-label="Sandbox"]');
 const boxIs = (name) => page.waitForFunction(([sel, n]) => { const s = window.xbnPreview.view.shadowRoot.querySelector(sel); return s && s.selectedOptions[0]?.textContent.trim().startsWith(n); }, ['xb-composer select[aria-label="Sandbox"]', name]).then(() => true, () => false);
-ok('its sandbox, by the message box', await boxIs('api'));
+// what the picker shows and the last calls, for a check that fails
+const boxSays = () => page.evaluate((sel) => { const s = window.xbnPreview.view.shadowRoot.querySelector(sel);
+  return JSON.stringify({ shows: s && [...s.options].map((o) => (o.selected ? '*' : '') + o.textContent.trim()), last: window.__calls.slice(-6).map((c) => `${c.method || 'GET'} ${c.url} ${c.body || ''}`) }); }, 'xb-composer select[aria-label="Sandbox"]');
+ok('its sandbox, by the message box', await boxIs('api'), await boxSays());
 ok('the bash card says what it came to', await shown('xb-toolcard:has-text("exit 1, 14s, job 3")'));
 await boxes.selectOption({ label: 'web (stopped)' });
 ok('the picker binds from the next turn', await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/runs/5')
   && JSON.parse(c.body).sandbox?.ref === 'apps/coding-sandbox|web')).then(() => true, () => false));
-ok('…and it says so', await boxIs('web'));
+ok('…and it says so', await boxIs('web'), await boxSays());
 await view.locator('xb-menu button[aria-label="More"]:visible').first().click();
 await view.locator('.pop button:has-text("Sandbox web")').click();
 ok('⋯ → Sandbox is pushed', await titled('web'));

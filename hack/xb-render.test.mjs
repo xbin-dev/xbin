@@ -536,6 +536,26 @@ test('D414: a tip says its words on a tap, Learn more only to a page of the docs
 // while a composition is in progress, the commit is reported once, and a
 // value the tile sets meanwhile replaces the composed text at the end —
 // the app's TextInputGate, here driven through Chromium's IME emulation.
+test('a menu picker shows its value again after one its options lacked, once the person has picked', { skip }, async () => {
+  const { p, ctx, errors } = await page();
+  await p.goto(`${base}/vendor/xb/fixture.html`);
+  await p.waitForFunction(() => !!window.xbnFixture);
+  const options = ['a', 'b', 'c'].map((value) => ({ value, label: value.toUpperCase() }));
+  const load = (value) => p.evaluate((t) => window.xbnFixture.load(t), { v: 1, root: { k: 'r', t: 'screen', p: { title: 'T', style: 'form' }, c: [
+    { k: 'g', t: 'section', c: [{ k: 'p', t: 'picker', p: { label: 'Box', style: 'menu', value, options }, e: ['change'] }] }] } });
+  const shows = () => p.evaluate(() => document.querySelector('xb-view').shadowRoot.querySelector('select').selectedOptions[0].textContent);
+  await load('b');
+  assert.equal(await shows(), 'B');
+  // (the browser stops following the options' own `selected` once a person picks)
+  await p.locator('xb-view select').selectOption({ label: 'C' });
+  for (const [value, want] of [['gone', ''], ['c', 'C'], ['b', 'B'], ['a', 'A'], ['c', 'C']]) {
+    await load(value);
+    assert.equal(await shows(), want, `value ${value}`);
+  }
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test('text controls hold input back while an input method composes', { skip }, async () => {
   const { p, ctx, errors } = await page();
   await p.goto(`${base}/vendor/xb/fixture.html`);
