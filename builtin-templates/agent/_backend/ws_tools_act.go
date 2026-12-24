@@ -172,7 +172,7 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(c
 	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
-	where := "in xbin, where they see exactly what will happen"
+	where := "in xbin, " + wsWaitsWhere + ", where they see exactly what will happen"
 	if ask == nil {
 		where = "on the brief's card (their preferences let it start without a further approval: pressing Start there is their go-ahead)"
 	}
@@ -185,6 +185,12 @@ func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(c
 		"You are told the outcome as a workspace update as soon as they decide; until then go on with whatever doesn't depend on it, or end your turn with one line saying what waits for them. Don't file it again, and don't treat a message from them as the decision.%s%s",
 		req.ID, req.Title, where, waits, replaced, held), nil
 }
+
+// wsWaitsWhere is where a person finds what waits for them (D412): the
+// foot of the conversation, and Approvals in its head. Told that it waits
+// "in xbin" alone, a real model had nothing else to say to "where do I
+// allow it?" (2026-12-24).
+const wsWaitsWhere = "under this conversation and in Approvals, at the top of its window"
 
 // wsDryWords is xbind's description of a call it did not make, in a
 // sentence each: who and where, whether it asks, whether it can be undone.
@@ -574,7 +580,7 @@ func wsProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall) (s
 		_ = ag.wsReplaced(ctx, s, rp, row, true)
 	}
 	wsArmPoll()
-	return wsChangeSetText(cs) + fmt.Sprintf("\nProposed; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see). Their decision reaches you as a workspace update — don't wait for it here. It is request %d.", row.ID), nil
+	return wsChangeSetText(cs) + fmt.Sprintf("\nProposed; nothing is applied. Your person reviews it in xbin, "+wsWaitsWhere+" (the lines above are xbin's, and what they see). Their decision reaches you as a workspace update — don't wait for it here. It is request %d.", row.ID), nil
 }
 
 // wsChangesTool lists the change sets this conversation proposed: xbind

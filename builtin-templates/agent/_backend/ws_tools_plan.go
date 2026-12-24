@@ -589,7 +589,7 @@ func wsPlanProposeTool(ctx context.Context, ag *Agent, s *wsSession, c coordCall
 	}
 	wsArmPoll()
 	ag.wsChanged(s.Run, "request")
-	return wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin (the lines above are xbin's, and what they see) and applies what they tick, in order. " +
+	return wsChangeSetText(cs) + "\n" + wsBriefsText(briefs) + wsPlanNotes(cs) + "Proposed as one plan; nothing is applied. Your person reviews it in xbin, " + wsWaitsWhere + " (the lines above are xbin's, and what they see), and applies what they tick, in order. " +
 		"Their decision reaches you as a workspace update — don't wait for it here, and don't file any of these steps again as single requests. " + tail, nil
 }
 

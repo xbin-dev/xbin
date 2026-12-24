@@ -89,7 +89,8 @@ func TestWsEvalStartWakeSummarise(t *testing.T) {
 	if got := fx.toolResult(t, s, "tile_agent_brief"); !strings.Contains(got, "It would run on Claude Code, acts without asking") {
 		t.Fatalf("the brief's result: %q", got)
 	}
-	if got := fx.toolResult(t, s, "tile_agent_start"); !strings.HasPrefix(got, "Pending — request 1 (start a tile agent in apps/invoices) waits for your person's decision in xbin") || !strings.Contains(got, "Nothing has run.") {
+	if got := fx.toolResult(t, s, "tile_agent_start"); !strings.HasPrefix(got, "Pending — request 1 (start a tile agent in apps/invoices) waits for your person's decision in xbin, under this conversation and in Approvals, at the top of its window") ||
+		!strings.Contains(got, "Nothing has run.") {
 		t.Fatalf("the start's result: %q", got)
 	}
 	var list struct {
