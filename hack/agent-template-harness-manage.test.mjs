@@ -58,22 +58,22 @@ test('the catalog for managers: availability, images, sandboxes, classes, modes,
   const rows = M.catalogRows(cat, list, state, NOW);
   assert.deepEqual(rows.map((r) => [r.id, r.mono, r.available]), [['claude', 'CC', true], ['codex', 'CX', true], ['gemini', 'GM', false], ['opencode', 'OC', false]]);
   const [claude, codex, gemini, opencode] = rows;
-  assert.deepEqual(claude.images, [{ advertised: true, label: 'Coding sandboxes: base — internet, open network' }]);
+  assert.deepEqual(claude.images, [{ advertised: true, label: 'Coding sandboxes: base (internet, open network)' }]);
   assert.deepEqual(claude.sandboxes, [{ ref: API_DEV, name: 'api-dev', label: 'installed, signed in, 1 h ago', tone: 'ok' }]);
   assert.equal(codex.sandboxes[0].label, 'installed, not signed in, 10 min ago');
   assert.equal(codex.sandboxes[0].tone, 'warn');
-  assert.deepEqual(claude.classes, ['▣ Coding']);
+  assert.deepEqual(claude.classes, ['Coding']);
   assert.deepEqual(M.modesWords(claude), ['default Ask before acting', 'Auto: Accept edits', 'plan: Plan', 'the owner only: Bypass permissions']);
   assert.deepEqual(M.modesWords(codex), ['default Read only', 'Auto: Agent', 'the owner only: Full access'], 'plan the same as the default: not said again');
   assert.equal(claude.login, 'claude auth login');
   assert.deepEqual(claude.options, ['Model', 'Reasoning effort']);
   assert.match(gemini.why, /^needs internet access/);
-  assert.equal(gemini.images[0].label, 'Coding sandboxes: base — no network (egress none only)');
+  assert.equal(gemini.images[0].label, 'Coding sandboxes: base (no network)');
   assert.deepEqual(M.modesWords(opencode), ['no auto mode']);
   const pre = catalogOf({ harnesses: [{ ...seed.harnesses[0], images: [{ provider: SBX, manager: 'Coding sandboxes', image: 'base', advertised: false, egress: ['internet'] }],
     sandboxes: { [`${SBX}|gone`]: { installed: false } } }] });
   const [r] = M.catalogRows(pre, list, state, NOW);
-  assert.match(r.images[0].label, /its manager doesn't say — a check decides/);
+  assert.match(r.images[0].label, /not said by its manager, check one/);
   assert.deepEqual(r.sandboxes[0], { ref: `${SBX}|gone`, name: 'gone', label: 'missing', tone: 'bad' }, 'one the list doesn\'t have: its id');
   assert.deepEqual(M.probeTargets(list).map((t) => t.name), ['api-dev', 'scratch'], 'running ones you may use');
 });
@@ -142,7 +142,7 @@ test('native: Settings → Coding agents — each one, and checking a running sa
   assert.deepEqual(secs, [['Claude Code', 'CC'], ['Codex', 'CX'], ['Gemini CLI', 'GM'], ['opencode', 'OC'], ['Check a running sandbox now', '']]);
   const claude = find(s, { t: 'section', p: { title: 'Claude Code' } });
   assert.equal(claude.p.footer, 'default Ask before acting; Auto: Accept edits; plan: Plan; the owner only: Bypass permissions');
-  assert.deepEqual(all(claude, { t: 'row' }).map((x) => x.p.title), ['Available', 'Coding sandboxes: base — internet, open network', 'api-dev', 'Classes', 'Sign-in']);
+  assert.deepEqual(all(claude, { t: 'row' }).map((x) => x.p.title), ['Available', 'Coding sandboxes: base (internet, open network)', 'api-dev', 'Classes', 'Sign-in']);
   assert.match(JSON.stringify(find(s, { t: 'section', p: { title: 'Gemini CLI' } })), /needs internet access/);
   assert.ok(r.calls.some((c) => c.url.endsWith('/harnesses?probe=' + encodeURIComponent(`${SBX}|sb-9c1d`))), 'checked now');
   const after = topScreen(r.snapshots.checked);

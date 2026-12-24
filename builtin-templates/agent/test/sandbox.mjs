@@ -427,7 +427,7 @@ await page.goto(`${ORIGIN}/#c=1`);
 await page.waitForSelector('#top .clsbadge');
 ok('the coding conversation: no mixed warning', !(await page.$('#top .clswarn')));
 await page.click('#gear');
-await page.click('#tabs .tab[data-tab="classes"]');
+await page.click('#setdlg nav [data-page="classes"]');
 await page.click('[data-edit="coding"]');
 await page.check('[data-ts="internal"]');
 await page.click('#clf-save');

@@ -10,12 +10,12 @@ const NEED_ICON = { failed: 'warning', login: 'key', unfinished: 'pause', action
 /**
  * @param HOME   the words (model/home.js)
  * @param needs  GET /needs items
- * @param ui     {pick(example), select(id), mcpBound, dismissUnfinished?(id)}
+ * @param ui     {pick(example), select(id), mcpBound, openMcp?(), dismissUnfinished?(id)}
  */
 export function homeTpl(HOME, needs, ui) {
   return html`<div class="home">
     <div class="hi">${HOME.hi}</div>
-    <div class="sub">${HOME.sub}${ui.mcpBound ? '' : ' No MCP servers are bound yet — see Settings → MCP.'}</div>
+    <div class="sub">${HOME.sub}${ui.mcpBound || !ui.openMcp ? nothing : html` <button class="lnk nomcp" @click=${ui.openMcp}>Add an MCP server</button>`}</div>
     <div class="exs">${HOME.examples.map((e) => html`<span class="ex" @click=${() => ui.pick(e)}>${e}</span>`)}</div>
     ${needs && needs.length ? html`<h5>Needs you</h5>${needs.map((n) => html`
       <div class="qa need" data-r=${n.run.id} data-reason=${n.reason} @click=${() => ui.select(n.subRun || n.run.id)}>

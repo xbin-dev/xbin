@@ -104,6 +104,8 @@ overview is the map that puts them in context.
   Gemini, OpenCode), which sessions use it, the rule for shared tiles, who
   can read what; its routes are in
   [protocol/signins.md](/docs/protocol/signins.md)
+- [agent-settings.md](/docs/agent-settings.md) — the settings of an agent
+  made from the agent template (D413): what each of them does, page by page
 - [workspace-agent.md](/docs/workspace-agent.md) — the workspace agent
   (D231): one agent per person that plans across tiles and asks before
   anything changes — what it reaches, how its approvals work, what a tile

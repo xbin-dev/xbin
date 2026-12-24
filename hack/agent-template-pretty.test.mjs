@@ -38,7 +38,6 @@ test('an xbind that serves kit revision 9: the button, once known; the page is a
   assert.equal(P.prettyReady(), true);
   const t = P.prettyBtn(() => 'x', 'A title');
   assert.ok(t && t.strings && t.strings.join('').includes('data-pretty'), 'a lit template of the button');
-  assert.match(P.prettyOf('cf-system', 'Base system prompt'), /^<button type="button" class="btn ghost btnsm" data-pretty data-pretty-of="cf-system" data-pretty-title="Base system prompt" title="[^"]*">Show Pretty<\/button>$/);
 });
 
 for (const [name, rev, view] of [
@@ -56,7 +55,6 @@ for (const [name, rev, view] of [
     assert.equal(P.prettyReady(), false);
     assert.equal(painted, 1, 'told: it is known now');
     assert.equal(P.prettyBtn(() => 'x', 't').strings, undefined, 'nothing drawn');
-    assert.equal(P.prettyOf('cf-system', 't'), '');
     assert.equal(P.prettyEl(() => 'x', 't'), null);
   });
 }
@@ -66,7 +64,6 @@ test('before it is known: nothing drawn, and it is asked for once', async () => 
   let asked = 0;
   const p = P.loadPretty(async () => { asked++; return { KIT: 9 }; }, async () => viewer);
   assert.equal(P.prettyReady(), false);
-  assert.equal(P.prettyOf('x', 't'), '');
   await p;
   await P.loadPretty();
   assert.equal(asked, 1);

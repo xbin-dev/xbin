@@ -13,9 +13,6 @@
 //   prettyBtn(get, title, cls)   the button (lit), or nothing when not ready;
 //                          get() the text or value, read when clicked
 //   prettyEl(get, title, cls)    the same as an element (null when not ready)
-//   prettyOf(id, title)    for a page drawn as HTML text (Settings): the
-//                          button's markup ('' when not ready), opening
-//                          the current value of the field #id
 //   NEEDS_PRETTY           the kit revision that brought it
 import { html, nothing } from '/vendor/lit-all.min.js';
 
@@ -66,27 +63,4 @@ export function prettyEl(get, title, cls = 'btn ghost btnsm', doc = globalThis.d
   b.textContent = label();
   b.addEventListener('click', (e) => open(e, get, title));
   return b;
-}
-
-// a click on a prettyOf button: the field's value as it stands now
-let delegated = false;
-function delegate(doc) {
-  if (delegated || !doc || typeof doc.addEventListener !== 'function') return;
-  delegated = true;
-  doc.addEventListener('click', (e) => {
-    const b = e.target && e.target.closest ? e.target.closest('[data-pretty-of]') : null;
-    if (!b || !mod) return;
-    const f = doc.getElementById(b.getAttribute('data-pretty-of'));
-    if (!f) return;
-    e.preventDefault();
-    mod.openPretty(String(f.value ?? f.textContent ?? ''), { title: b.getAttribute('data-pretty-title') || '', from: b });
-  });
-}
-
-/** prettyOf(id, title, cls): the button's markup for a page drawn as HTML text — id and title are this page's own words, never data. */
-export function prettyOf(id, title, cls = 'btn ghost btnsm', doc = globalThis.document) {
-  if (!mod) { if (mod === null) loadPretty(); return ''; }
-  delegate(doc);
-  const a = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-  return `<button type="button" class="${a(cls)}" data-pretty data-pretty-of="${a(id)}" data-pretty-title="${a(title)}" title="${a(tip())}">${a(label())}</button>`;
 }

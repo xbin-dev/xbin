@@ -19,14 +19,14 @@ test('the patch says the word, and nothing when nothing moves', () => {
   assert.equal(workflowsPatch({ workflows: 'off' }, false), null);
 });
 
-test('the words: what it is, its limits as the engine has them, how to stop it', () => {
+test('the words: what it is, its limits as the engine has them, how to stop it', async () => {
   assert.match(WORKFLOWS.about, /8 at a time and at most 200/);
   assert.match(WORKFLOWS.about, /up to 3M a workflow/);
   assert.match(WORKFLOWS.about, /stop them all/);
   for (const w of Object.values(WORKFLOWS)) assert.doesNotMatch(w, /[·!—]/, w);
   // the limits said are the ones the template's settings name as defaults
-  const limits = readFileSync(new URL('../builtin-templates/agent/model/actions.js', import.meta.url), 'utf8');
-  for (const [k, n] of [['maxWorkflowAgents', 200], ['maxWorkflowParallel', 8], ['maxWorkflowTokens', 3000000]]) assert.match(limits, new RegExp(`\\['${k}', '[^']+', ${n},`), k);
+  const { FIELDS } = await import('../builtin-templates/agent/model/settings.js');
+  for (const [k, n] of [['maxWorkflowAgents', 200], ['maxWorkflowParallel', 8], ['maxWorkflowTokens', 3000000]]) assert.equal(FIELDS[k].def, n, k);
 });
 
 test('the Swift port\'s vectors are what the web\'s module says now', async () => {

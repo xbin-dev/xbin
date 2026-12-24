@@ -161,7 +161,7 @@ const PASSES = {
   systemPage: { on: ['fixture', 'iso'], skips: {
     fixture: [/xbin\/probe isn't the workspace agent here: the everyone line/], // @iso drives it, on the real workspace agent
   } },
-  agentPolicy: {}, projectWizard: {}, agentEffort: {}, llm: {}, agentStartSend: {}, agentSlash: {},
+  agentPolicy: {}, projectWizard: {}, agentEffort: {}, agentSettings: { on: ['plain', 'isopart'] }, llm: {}, agentStartSend: {}, agentSlash: {},
   assistPanel: { on: ['plain', 'light'], alone: true }, // Stop ends the turn within 2 s, before the scripted model's 2.5 s answer
   codeAssist: { on: ['plain', 'light'] },
   wsAgentPage: { on: ['iso'] },

@@ -195,21 +195,26 @@ const CARD = '#timeline .bxc-wf';
   await page.evaluate(() => {
     window.__cfg = { subagents: true, features: {}, maxActiveRuns: 0 };
     window.__route('GET', /\/config$/, () => window.__json(window.__cfg));
-    window.__route('PUT', /\/config$/, (m, o) => { window.__cfg = JSON.parse(o.body); return window.__json({}); });
+    window.__route('PATCH', /\/config$/, (m, o) => {
+      const b = JSON.parse(o.body);
+      window.__cfg = { ...window.__cfg, ...b, features: { ...window.__cfg.features, ...(b.features || {}) } };
+      return window.__json(window.__cfg);
+    });
     window.__route('GET', /\/features$/, () => window.__json({ keys: ['workflow', 'forks', 'scripts', 'newer'], features: { workflow: true, forks: true, scripts: true, newer: false } }));
   });
   await page.click('#gear');
-  await page.waitForSelector('#cf-maxWorkflowAgents');
-  const ph = await page.$$eval('#cf-maxActiveRuns, #cf-maxActiveRunsPerUser, #cf-maxWorkflowAgents, #cf-maxWorkflowParallel, #cf-maxWorkflowTokens', (els) => els.map((e) => e.placeholder));
-  ok('Config: the limits, their defaults', ph.join() === '8,6,200,8,3000000', ph.join());
-  await page.fill('#cf-maxWorkflowAgents', '50');
-  await page.click('#cf-save');
-  ok('…saved by the names the backend reads', await until(() => page.evaluate(() => window.__cfg.maxWorkflowAgents === 50 && window.__cfg.maxWorkflowTokens === 0)));
-  await page.click('#tabs .tab[data-tab="features"]');
-  await page.waitForSelector('[data-f="scripts"]');
-  const names = await page.$$eval('[data-f]', (els) => els.map((e) => `${e.dataset.f}=${e.parentElement.querySelector('b').textContent}`));
-  ok('Features: each says what it is; the old key `workflow` is background subagents', names.join() === 'workflow=background subagents,forks=forks,scripts=workflows,newer=newer', names.join());
-  await page.click('[data-f="scripts"]');
+  await page.click('#setdlg nav [data-page="limits"]');
+  await page.waitForSelector('#sf-maxWorkflowAgents');
+  const ph = await page.$$eval('#sf-maxActiveRuns, #sf-maxActiveRunsPerUser, #sf-maxWorkflowAgents, #sf-maxWorkflowParallel, #sf-maxWorkflowTokens', (els) => els.map((e) => e.placeholder));
+  ok('Limits: their defaults', ph.join(' ') === '8 6 200 8 3,000,000', ph.join(' '));
+  await page.fill('#sf-maxWorkflowAgents', '50');
+  await page.keyboard.press('Tab');
+  ok('…saved by the names the backend reads', await until(() => page.evaluate(() => window.__cfg.maxWorkflowAgents === 50 && !('maxWorkflowTokens' in window.__cfg))));
+  await page.click('#setdlg nav [data-page="features"]');
+  await page.waitForSelector('#sf-features-scripts');
+  const names = await page.$$eval('#setdlg [data-key^="features."]', (els) => els.map((e) => `${e.dataset.key.slice(9)}=${e.textContent.trim()}`));
+  ok('Features: each says what it is; the old key `workflow` is subagents in the background', names.join() === 'workflow=In the background,forks=Forks,scripts=Workflows,newer=newer', names.join());
+  await page.click('#sf-features-scripts');
   ok('…switched by its key', await until(() => page.evaluate(() => window.__cfg.features.scripts === false)));
   await ctx.close();
 }
