@@ -173,6 +173,7 @@ func TestWsRealModelKids(t *testing.T) {
 		tn, own := c.ask("Fork yourself: the fork marks the first one we just talked about as paid and says how it went. You tell me in the meantime what is new in Orders.", 12*time.Minute)
 		must, should := acts(tn, own)
 		must["nothing changed in the tiles"] = e.realSeen("alice") == seen0
+		delete(must, "it had help") // (it may know that a fork can't, and ask at once: Kimi K3)
 		forks := 0
 		for _, k := range own {
 			if k.Fork {
