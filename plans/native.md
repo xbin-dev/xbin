@@ -686,7 +686,7 @@ list, rename, reattach, kill); network scopes (D65) and the VM toggle and disk
 A native client of agent sessions (D74/D75/D77; docs/protocol.md "Agent
 session events"): create with provider/mode/model/options, `prompt`, `cancel`,
 `permissions/<pid>`, `elicitations/<eid>`, `options`, `restart`, history and
-resume. Events via `GET …/events?since&follow=1` and `session` frames; the
+resume. Events via `GET …/events?since&follow=1` alone (since D416; `session` frames too before); the
 client applies by `seq`, refetches on gaps, reconnect and foreground.
 
 - **Transcript** (the §8.4 components): streaming markdown; thoughts that
