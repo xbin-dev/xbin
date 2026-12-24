@@ -175,8 +175,9 @@ public struct ToolImage: Sendable, Hashable {
         guard let r = j["ref"]?.string, !r.isEmpty, j["other"]?.bool != true else { return nil }
         mime = j["mimeType"]?.string ?? ""
         guard Self.types[mime] != nil else { return nil }
-        bytes = max(0, j["bytes"]?.int ?? 0)
-        (width, height) = (max(0, j["w"]?.int ?? 0), max(0, j["h"]?.int ?? 0))
+        func count(_ k: String) -> Int { j[k]?.double.map { $0 > 0 && $0 < 1e12 ? Int($0) : 0 } ?? 0 }
+        bytes = count("bytes")
+        (width, height) = (count("w"), count("h"))
         if width == 0 || height == 0 { (width, height) = (0, 0) }
         source = .there(PictureRef(session: "", ref: r))
     }

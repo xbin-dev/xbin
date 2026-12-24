@@ -68,6 +68,25 @@ func imageRead(_ seq: UInt64, _ id: String, _ d: Data, copy: Bool = false) -> [A
         }
     }
 
+    /// An image item by reference reads as the web reads it (D416).
+    @Test func itemsByReference() throws {
+        let cases = try #require(p["refs"]?.array)
+        #expect(cases.count > 8)
+        for c in cases {
+            let item = try #require(c["item"]), name = item.compactString
+            var images: [ToolImage] = [], other = 0
+            switch ToolContent(json: item) {
+            case .picture(let i): images = [i]
+            case .otherPicture: other = 1
+            default: break
+            }
+            #expect(images.map { [$0.ref?.ref ?? "", $0.mime] + $0.facts } == (c["facts"]?.array ?? []).map { f in
+                [f["ref"]?.string ?? "", f["mime"]?.string ?? ""] + (f["facts"]?.array ?? []).compactMap(\.string)
+            }, "\(name)")
+            #expect(other == c["other"]?.int, "\(name)")
+        }
+    }
+
     /// A JPEG lies on its side for the EXIF orientations 5 to 8; one past 8 is no orientation.
     @Test func turnedByItsOrientation() {
         func jpeg(_ o: UInt8) -> Data {

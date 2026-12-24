@@ -184,7 +184,7 @@ public enum ToolContent: Sendable, Hashable {
                     self = .text(t)
                 } else if inner["type"]?.string == "image", let data = inner["data"]?.string {
                     self = .image(mimeType: inner["mimeType"]?.string ?? "", base64: data)
-                } else if inner["type"]?.string == "image", inner["ref"] != nil || inner["other"]?.bool == true {
+                } else if inner["type"]?.string == "image" {
                     self = ToolImage(reference: inner).map(ToolContent.picture) ?? .otherPicture(mimeType: inner["mimeType"]?.string ?? "")
                 } else {
                     self = .other(it)
