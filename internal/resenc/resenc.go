@@ -178,17 +178,17 @@ func dirKeyOK(scopeKey string) bool {
 }
 
 // PartitionVolume reports whether scopeKey is a user partition's directory
-// key: its new volumes take a cheap scrypt cost, and it is unmounted when
-// idle (PD-48).
+// key: it is unmounted when idle (PD-48).
 func PartitionVolume(scopeKey string) bool {
 	return strings.HasPrefix(scopeKey, partitionsLevel+"/") && dirKeyOK(scopeKey)
 }
 
-// partitionScryptN is the scrypt cost (log2 N) of a new user partition's
-// volume (PD-48): its password is already a 256-bit HKDF subkey of the
-// vault DEK, so stretching it buys nothing, while the default (16) costs
-// ~0.3 s and 64 MiB on every init and mount. Existing volumes keep theirs.
-const partitionScryptN = "10"
+// volumeScryptN is the scrypt cost (log2 N) of a new volume (PD-48; every
+// volume's since D415, not only a user partition's): its password is already
+// a 256-bit HKDF subkey of the vault DEK, so stretching it buys nothing,
+// while the default (16) costs ~0.3 s and 64 MiB on every init and mount.
+// Existing volumes keep theirs, which their gocryptfs.conf says.
+const volumeScryptN = "10"
 
 // CipherDir is the on-disk ciphertext directory for a resource.
 func (m *Manager) CipherDir(scopeKey, name string) string {
@@ -312,11 +312,7 @@ func (m *Manager) Ensure(resID, scopeKey, name string, singleTenant bool) (strin
 	}
 
 	if _, err := os.Stat(filepath.Join(cipher, "gocryptfs.conf")); err != nil {
-		args := []string{"-init", "-q", "-passfile", "/dev/stdin"}
-		if PartitionVolume(scopeKey) {
-			args = append(args, "-scryptn", partitionScryptN)
-		}
-		if err := m.run(pw, append(args, cipher)...); err != nil {
+		if err := m.run(pw, "-init", "-q", "-passfile", "/dev/stdin", "-scryptn", volumeScryptN, cipher); err != nil {
 			return "", fmt.Errorf("gocryptfs init %s: %w", resID, err)
 		}
 	}

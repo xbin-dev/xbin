@@ -49,8 +49,8 @@ const partKey = ".partitions/apps~docs/main/u-0123456789abcdef0123456789abcdef/f
 
 // covers PD-48 — volumes lock per (directory key, name), not manager-wide:
 // two people's volumes initialize at the same time (the stand-in's inits
-// each wait for the other); a new user partition's volume is initialized
-// with -scryptn 10, and main's and a deployment's with gocryptfs's default.
+// each wait for the other). Every new volume is initialized with -scryptn 10:
+// a partition's, main's, a deployment's.
 func TestPartitionVolumesInitConcurrently(t *testing.T) {
 	m, log := fakeManager(t, 2)
 	other := strings.Replace(partKey, "u-0123", "u-9999", 1)
@@ -80,7 +80,7 @@ func TestPartitionVolumesInitConcurrently(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if runs := log2(); strings.Contains(runs, "-scryptn") || strings.Count(runs, "-init") != 2 {
+	if runs := log2(); strings.Count(runs, "-init -q -passfile /dev/stdin -scryptn 10 ") != 2 || strings.Count(runs, "-init") != 2 {
 		t.Errorf("main's and a deployment's inits:\n%s", runs)
 	}
 	// An initialized volume isn't initialized again.

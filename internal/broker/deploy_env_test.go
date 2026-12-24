@@ -796,7 +796,7 @@ func TestEnvForPerDeployment(t *testing.T) {
 	}
 	for _, name := range []string{"files", "db", "devonly"} {
 		cipher := filepath.Join(root, "data", "resources-enc", ".deployments", "apps~calendar", "dev", "fs", name)
-		if !strings.Contains(log(), "-init -q -passfile /dev/stdin "+cipher+"\n") || !strings.Contains(log(), cipher+" "+ns(name)+"\n") {
+		if !strings.Contains(log(), "-init -q -passfile /dev/stdin -scryptn 10 "+cipher+"\n") || !strings.Contains(log(), cipher+" "+ns(name)+"\n") {
 			t.Errorf("dev's %s volume wasn't initialized and mounted on its first use:\n%s", name, log())
 		}
 	}
@@ -1232,7 +1232,7 @@ func TestLiveTargetSaveProvisionsOnlyItsNamespace(t *testing.T) {
 	}
 	before := len(log())
 	save(withNew)
-	if !strings.Contains(log()[before:], "-init -q -passfile /dev/stdin "+newfs+"\n") {
+	if !strings.Contains(log()[before:], "-init -q -passfile /dev/stdin -scryptn 10 "+newfs+"\n") {
 		t.Errorf("without a record a save provisions main from the work tree:\n%s", log())
 	}
 }
@@ -1316,7 +1316,7 @@ func TestNamespaceVolumes(t *testing.T) {
 		t.Error("dev is held with its volumes mountable")
 	}
 	for _, name := range []string{"files", "db", "pics", "devonly", "devpics"} {
-		if !strings.Contains(log(), "-init -q -passfile /dev/stdin "+ns(name)+"\n") {
+		if !strings.Contains(log(), "-init -q -passfile /dev/stdin -scryptn 10 "+ns(name)+"\n") {
 			t.Errorf("the spawn hold didn't mount dev's %s on its first use", name)
 		}
 	}
