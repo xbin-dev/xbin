@@ -27,7 +27,8 @@
   <text class="b mid" x="669" y="96">By URL</text>
   <text class="m mid" x="669" y="116">for you, or for everybody</text>
   <path class="ln" d="M578 94.5H464" marker-end="url(#h)"/>
-  <path class="lw" d="M462 112.5H576"/>
+  <path class="lw" d="M462 112.5H570"/>
+  <path class="fw" d="M569 107.5L578 112.5L569 117.5z"/>
   <text class="w mid" x="530" y="150">what is sent</text>
   <text class="w mid" x="530" y="168">leaves</text>
 </svg>

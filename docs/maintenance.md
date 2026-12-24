@@ -1447,12 +1447,13 @@ line that holds nothing any more fails too. `hack/words-lint.test.mjs` runs
 it (`make js-test`), and checks that every `/docs/<page>.md#<anchor>` the
 agents' pages name is there.
 
-**Pictures in the docs** are SVG files in `docs/img/`, shown with
-`![what it shows](img/<name>.svg)`: xbind serves them as images alone
-(`static.go` `handleDocs`), the viewer at their own size. Their colours are
-the theme's Day values, and Night's under `@media (prefers-color-scheme:
-dark)`, which an image follows from its page; no text under 13 px, at most
-760 px wide, under 30 KB.
+**Pictures in the docs** are SVG files in `docs/img/`, each a markdown image
+on a line of its own whose text says what it shows: xbind serves them as
+images alone (`static.go` `handleDocs`), the viewer at their own size.
+Their colours are the theme's Day values, and Night's under `@media
+(prefers-color-scheme: dark)`, which an image follows from its page; no
+text under 13 px, at most 760 px wide, under 30 KB. The harness's
+`docsPage` pass opens every one, in both themes.
 
 [theme-tokens.md](/docs/theme-tokens.md) is generated from `web/theme.css`:
 every custom property the sheet defines, with its value in Night, in Day
