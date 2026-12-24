@@ -173,7 +173,7 @@ func publishHostedEvent(tv *Agent, ev fwdEvent) bool {
 		if err != nil || m.RunID != ev.Run {
 			return false
 		}
-		out.Data = messageView(m)
+		out.Data = e.messageEvent(m)
 	case evStep:
 		st, err := hostedStep(tv.db, eventID(ev.Data))
 		if err != nil || st.RunID != ev.Run {

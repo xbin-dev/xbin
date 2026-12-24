@@ -11,6 +11,16 @@
 // already fits and is in the wanted format is served as it is (a viewer
 // applies its orientation).
 //
+// fmt=auto (D417) is what a page asks for its previews with: the lightest
+// form a picture has at that width, by the rules xbind's own previews of a
+// session's pictures have. w goes up to the next of thumbWidths, so what
+// several boxes ask for is made once; the copy is a JPEG at quality 70
+// where every pixel is opaque (a screenshot's preview is a third of its
+// PNG), else a PNG; a picture already that narrow and at most 32 KiB is
+// served as it is; and one that can't be scaled here — a WebP, one with
+// too many pixels, a broken one — as it is up to 256 KiB, else 422: the
+// page keeps its plate until the person opens the picture itself (/raw).
+//
 // Caps: w and h are clamped to [16, 2048] (w defaults to 320, h to 4·w);
 // an image whose decoded size would pass thumbMaxDecode (by its header,
 // before decoding) is 422; two decodes run at a time. Results are cached in
@@ -32,6 +42,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -46,7 +57,14 @@ const (
 	thumbMaxPixels   = 50_000_000
 	thumbJPEGQuality = 82
 	thumbMaxCached   = 2 << 20 // a bigger result is made again rather than kept
+
+	thumbAutoQuality = 70
+	thumbAutoAsIs    = 32 << 10  // a picture that fits already: no larger than this as it is
+	thumbAutoPlain   = 256 << 10 // one that can't be scaled: no larger than this
 )
+
+// thumbWidths are the widths of fmt=auto.
+var thumbWidths = []int{64, 128, 256, 512, 1024, 2048}
 
 var (
 	thumbs   = newBlobCache(24 << 20) // key → encoded thumbnail
@@ -59,7 +77,7 @@ var (
 // thumbReq is one request, normalized.
 type thumbReq struct {
 	w, h int
-	fmt  string // "", "png", "jpeg"
+	fmt  string // "", "png", "jpeg", "auto"
 }
 
 func parseThumbReq(r *http.Request) (thumbReq, error) {
@@ -79,17 +97,20 @@ func parseThumbReq(r *http.Request) (thumbReq, error) {
 	if err != nil {
 		return thumbReq{}, err
 	}
+	f := strings.ToLower(q.Get("fmt"))
+	if f == "auto" {
+		w = thumbWidths[min(sort.SearchInts(thumbWidths, w), len(thumbWidths)-1)]
+	}
 	h, err := side("h", min(4*w, thumbMaxSide))
 	if err != nil {
 		return thumbReq{}, err
 	}
-	f := strings.ToLower(q.Get("fmt"))
 	switch f {
-	case "", "png", "jpeg":
+	case "", "png", "jpeg", "auto":
 	case "jpg":
 		f = "jpeg"
 	default:
-		return thumbReq{}, fmt.Errorf("fmt must be png or jpeg")
+		return thumbReq{}, fmt.Errorf("fmt must be png, jpeg or auto")
 	}
 	return thumbReq{w: w, h: h, fmt: f}, nil
 }
@@ -130,7 +151,9 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		var asIs bool
-		out, asIs, err = makeThumb(src, tr)
+		if out, asIs, err = makeThumb(src, tr); err != nil && tr.fmt == "auto" {
+			out, asIs, err = plainPicture(src, err)
+		}
 		<-thumbSem
 		switch {
 		case errors.Is(err, errThumbFormat):
@@ -144,15 +167,37 @@ func handleThumb(w http.ResponseWriter, r *http.Request) {
 			thumbs.put(key, out)
 		}
 	}
-	ct := "image/png"
-	if bytes.HasPrefix(out, []byte{0xFF, 0xD8, 0xFF}) {
-		ct = "image/jpeg"
-	}
-	h.Set("Content-Type", ct)
+	h.Set("Content-Type", http.DetectContentType(out)) // (one of the four: its magic says it)
 	h.Set("ETag", etag)
 	h.Set("Cache-Control", "private, no-cache")
 	h.Set("X-Content-Type-Options", "nosniff")
 	_, _ = w.Write(out)
+}
+
+// plainPicture is a picture fmt=auto can't scale (why), as it is where it is
+// light enough for a preview. Anything that is none of the four types stays
+// refused: an SVG is a document.
+func plainPicture(src []byte, why error) ([]byte, bool, error) {
+	mime, _, _ := sniffPicture(src)
+	switch {
+	case mime == "":
+		return nil, false, why
+	case len(src) <= thumbAutoPlain:
+		return src, true, nil
+	case errors.Is(why, errThumbFormat): // (a WebP: too large to send unasked, not a type to fall back from)
+		return nil, false, errThumbLarge
+	}
+	return nil, false, why
+}
+
+// opaque: every pixel is.
+func opaque(m *image.RGBA) bool {
+	for i := 3; i < len(m.Pix); i += 4 {
+		if m.Pix[i] != 0xFF {
+			return false
+		}
+	}
+	return true
 }
 
 // makeThumb scales an encoded image into tr's box. asIs: it already fit, and
@@ -173,7 +218,7 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 		return nil, false, fmt.Errorf("%w: %dx%d", errThumbLarge, cfg.Width, cfg.Height)
 	}
 	want := tr.fmt
-	if want == "" {
+	if want == "" || want == "auto" {
 		want = "png"
 		if format == "jpeg" {
 			want = "jpeg"
@@ -189,8 +234,12 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	if orient >= 5 {
 		sw, sh = sh, sw
 	}
-	if dw, dh := fitInside(sw, sh, tr.w, tr.h); dw == sw && dh == sh && want == format {
-		return src, true, nil // already small enough, and in the wanted format
+	fits := false
+	if dw, dh := fitInside(sw, sh, tr.w, tr.h); dw == sw && dh == sh {
+		fits = tr.fmt == "auto"
+		if fits && len(src) <= thumbAutoAsIs || !fits && want == format {
+			return src, true, nil // already small enough, and in the wanted format
+		}
 	}
 	img, _, err := image.Decode(bytes.NewReader(src))
 	if err != nil {
@@ -208,14 +257,24 @@ func makeThumb(src []byte, tr thumbReq) (out []byte, asIs bool, err error) {
 	}
 	dst := orientRGBA(boxDownscale(img, dw, dh), orient)
 	var buf bytes.Buffer
+	quality, level := thumbJPEGQuality, png.BestSpeed
+	if tr.fmt == "auto" {
+		quality, level, want = thumbAutoQuality, png.DefaultCompression, "png"
+		if opaque(dst) {
+			want = "jpeg"
+		}
+	}
 	if want == "jpeg" {
 		flattenOnWhite(dst)
-		err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: thumbJPEGQuality})
+		err = jpeg.Encode(&buf, dst, &jpeg.Options{Quality: quality})
 	} else {
-		err = (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&buf, dst)
+		err = (&png.Encoder{CompressionLevel: level}).Encode(&buf, dst)
 	}
 	if err != nil {
 		return nil, false, err
+	}
+	if fits && buf.Len() >= len(src) {
+		return src, true, nil // as wide as it was asked for, and lighter as it is
 	}
 	return buf.Bytes(), false, nil
 }

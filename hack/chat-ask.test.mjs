@@ -191,7 +191,7 @@ test('the composer\'s words: steering or waiting while a turn runs, what a reply
   assert.deepEqual(A.composerWords({ name: 'Claude Code', busy: true, steering: true }),
     { busy: true, steering: true, placeholder: 'steer Claude Code — sent into its running turn (⌘/Ctrl+Enter interrupts)', label: 'steering', title: 'being sent into Claude Code\'s running turn' });
   assert.deepEqual(A.composerWords({ name: 'Codex', busy: true, native: true }),
-    { busy: true, steering: false, placeholder: 'queued — sent to Codex when this turn ends (Send now interrupts)', label: 'queued for Codex', title: 'sent to Codex when its current turn ends' });
+    { busy: true, steering: false, placeholder: 'queued — sent to Codex when this turn ends (Interrupt and send sends it now)', label: 'queued for Codex', title: 'sent to Codex when its current turn ends' });
   assert.equal(A.composerWords({ name: 'Codex' }).placeholder, 'message Codex…');
   assert.equal(A.composerWords({ name: 'Codex', waits: 'login' }).placeholder, 'sign in to Codex first — then message it…');
   assert.equal(A.composerWords({ name: 'Codex', waits: 'approval' }).placeholder, 'reply — rejects the request, then goes to Codex');

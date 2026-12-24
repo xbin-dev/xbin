@@ -40,6 +40,7 @@ import { makeClassPicker, classOptionsTpl } from './classes.js';
 import { makeSettings } from './settings.js'; // the gear's dialog: what is the whole agent's
 import { makeSandboxUI } from './sandboxes.js';
 import { createApp } from './model/app.js';
+import { VIEW_PAGE } from './model/session.js';
 import { HOME } from './model/home.js';
 import { leftAfter } from './model/sent.js';
 import * as rules from './model/rules.js';
@@ -79,13 +80,13 @@ const num = (v) => Number(v) || 0;
 // The home view's words are HOME (model/home.js) — an instance that
 // specializes the agent (a persona, a domain) changes those and nothing else.
 // A long conversation (D130): drafts stream as deltas, the open conversation
-// is read in pages of 50 messages, and the timeline renders a window of its
+// is read in pages (VIEW_PAGE), and the timeline renders a window of its
 // blocks (chat-window.js), letting go of what lies far from the reader.
 const app = createApp({
   Session, AutoPage,
   route: (h) => setHash(h),
   visible: () => document.visibilityState === 'visible',
-  deltas: true, page: 50,
+  deltas: true, ...VIEW_PAGE,
 });
 const { session, convs, autos } = app;
 Object.assign(extCtx, { app, paint: () => paint() }); // what the seams' modules share (web-ext.js)

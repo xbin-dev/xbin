@@ -277,7 +277,7 @@ export async function runConfig(id) {
 // --- a run's memory blocks and session files ----------------------------------------------
 
 // memory: a run's memory blocks, {key: value}.
-export const memory = async (runId) => (await api(`/runs/${runId}`)).memory || {};
+export const memory = async (runId) => (await api(`/runs/${runId}/view?limit=1`)).memory || {};
 export const setMemory = (runId, key, value) => api(`/runs/${runId}/memory`, jbody({ key, value }, 'PUT'));
 export const deleteMemory = (runId, key) => api(`/runs/${runId}/memory?key=${encodeURIComponent(key)}`, { method: 'DELETE' });
 

@@ -79,7 +79,7 @@ test('a card says its picture\'s size, and opens to the version the call showed'
   assert.deepEqual(chips.slice(0, 3), [['1600 × 900'], ['no errors', '2 images'], []]);
   const [a, , c] = cards;
   const said = (card) => all(card, 'text').map((t) => t.p.text);
-  assert.match(all(a, 'image')[0].p.src, /\/runs\/1\/thumb\?path=shots%2Fbefore\.png&w=1024&v=3$/);
+  assert.match(all(a, 'image')[0].p.src, /\/runs\/1\/thumb\?path=shots%2Fbefore\.png&v=3&w=512&fmt=auto$/);
   assert.ok(said(a).includes('PNG, 1600 × 900, 212 KB, As the agent saw it'), said(a).join('|'));
   // a row from before versions: the file as it is now, and said so
   assert.doesNotMatch(all(c, 'image')[0].p.src, /v=/);
@@ -98,9 +98,9 @@ test('Recent media: the conversation\'s and its subagents\', by whose; one large
   const { all: g, sub, newest, gone, webp } = r.snapshots;
   assert.equal(top(g).p.title, 'Recent media');
   assert.deepEqual(all(top(g), 'picker')[0].p.options.map((o) => o.label), ['All 5', 'This agent 4', 'Sub-agents 1'], 'the subagent\'s were read as it opened');
-  assert.deepEqual(srcs(g), ['/runs/2/thumb?path=float.png&w=480&v=1', '/runs/1/thumb?path=old.png&w=480', '/runs/1/raw?path=w%2Ftwo.webp&v=2', '/runs/1/thumb?path=w%2Fone.png&w=480&v=1&sha=ab12', '/runs/1/thumb?path=shots%2Fbefore.png&w=480&v=3']);
+  assert.deepEqual(srcs(g), ['/runs/2/thumb?path=float.png&v=1&w=512&fmt=auto', '/runs/1/thumb?path=old.png&w=512&fmt=auto', '/runs/1/thumb?path=w%2Ftwo.webp&v=2&w=512&fmt=auto', '/runs/1/thumb?path=w%2Fone.png&v=1&sha=ab12&w=512&fmt=auto', '/runs/1/thumb?path=shots%2Fbefore.png&v=3&w=512&fmt=auto'], 'no picture itself, a WebP neither');
   assert.ok(all(top(g), 'button').some((b) => b.p.label === 'Load older'));
-  assert.deepEqual(srcs(sub), ['/runs/2/thumb?path=float.png&w=480&v=1']);
+  assert.deepEqual(srcs(sub), ['/runs/2/thumb?path=float.png&v=1&w=512&fmt=auto']);
   assert.equal(top(newest).p.subtitle, '1 of 5');
   assert.deepEqual(srcs(newest), ['/runs/2/raw?path=float.png&v=1'], 'the file itself, at its version');
   assert.equal(all(top(newest), 'image')[0].p.preview, true);

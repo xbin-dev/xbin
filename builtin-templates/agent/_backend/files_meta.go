@@ -68,6 +68,39 @@ type fileSource struct {
 	// Run is the subagent that wrote it into its parent's files through a
 	// read-write grant, or (kind parent) the run a copy was taken from (D358).
 	Run int64 `json:"run,omitempty"`
+	// W and H aren't where it came from: a picture's size, kept here because
+	// a column an older backend doesn't write would go stale, and this
+	// describes one version (meta_ver). On a ReplFile they are its own W and
+	// H (from), never the source's.
+	W int `json:"w,omitempty"`
+	H int `json:"h,omitempty"`
+}
+
+// from sets what a stored source says of f: where it came from, and a
+// picture's size.
+func (f *ReplFile) from(s *fileSource) {
+	f.Source, f.W, f.H = nil, 0, 0
+	if s == nil {
+		return
+	}
+	c := *s
+	f.W, f.H, c.W, c.H = c.W, c.H, 0, 0
+	if c.Kind != "" { // (a picture of unknown source has its size alone)
+		f.Source = &c
+	}
+}
+
+// stored is f's source as its row holds it: from's other half.
+func (f *ReplFile) stored() *fileSource {
+	if f.W == 0 {
+		return f.Source
+	}
+	var c fileSource
+	if f.Source != nil {
+		c = *f.Source
+	}
+	c.W, c.H = f.W, f.H
+	return &c
 }
 
 // byRun is src as written by run into owner's files: the same, naming the
@@ -94,7 +127,7 @@ func decodeSource(s string) *fileSource {
 		return nil
 	}
 	var f fileSource
-	if json.Unmarshal([]byte(s), &f) != nil || f.Kind == "" {
+	if json.Unmarshal([]byte(s), &f) != nil || f.Kind == "" && f.W == 0 {
 		return nil
 	}
 	return &f
@@ -145,7 +178,8 @@ func (m fileMetaCols) apply(f *ReplFile) {
 	if m.ver == 0 || m.ver != f.Version {
 		return
 	}
-	f.SHA256, f.Source, f.Parent = m.sha, decodeSource(m.src), m.parent
+	f.SHA256, f.Parent = m.sha, m.parent
+	f.from(decodeSource(m.src))
 }
 
 func shaHex(b []byte) string {
@@ -188,7 +222,7 @@ func (d *DB) keepVersion(runID int64, cur *ReplFile) error {
 	if _, err := d.q.Exec(`INSERT OR REPLACE INTO repl_file_versions
 		(run_id, path, version, content, bytes, mime, blob, sha256, source, parent, updated)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		runID, cur.Path, cur.Version, cur.Content, cur.Bytes, cur.Mime, cur.Blob, sum, cur.Source.encode(), cur.Parent, cur.Updated); err != nil {
+		runID, cur.Path, cur.Version, cur.Content, cur.Bytes, cur.Mime, cur.Blob, sum, cur.stored().encode(), cur.Parent, cur.Updated); err != nil {
 		return err
 	}
 	_, _ = d.q.Exec(`DELETE FROM repl_file_versions WHERE run_id=? AND path=? AND blob='' AND version<=?`,
@@ -286,7 +320,8 @@ func (d *DB) fileVersions(runID int64, path string) []*ReplFile {
 		f := &ReplFile{Path: path}
 		var src string
 		if rows.Scan(&f.Version, &f.Bytes, &f.Mime, &f.Blob, &f.SHA256, &src, &f.Parent, &f.Updated) == nil {
-			f.Binary, f.Source = f.Blob != "", decodeSource(src)
+			f.Binary = f.Blob != ""
+			f.from(decodeSource(src))
 			out = append(out, f)
 		}
 	}
@@ -316,7 +351,8 @@ func (d *DB) fileVersion(runID int64, path string, v int) (*ReplFile, error) {
 		}
 		return nil, fmt.Errorf("%s has no v%d kept (it is at v%d; earlier ones kept: %s)", path, v, cur.Version, orStr(strings.Join(have, ", "), "none"))
 	}
-	f.Binary, f.Source = f.Blob != "", decodeSource(src)
+	f.Binary = f.Blob != ""
+	f.from(decodeSource(src))
 	return f, nil
 }
 
@@ -341,14 +377,15 @@ func (ag *Agent) putFileData(ctx context.Context, runID int64, name string, data
 	if runID, err = ag.db.writeHome(runID, p); err != nil {
 		return nil, nil, false, err
 	}
-	src = byRun(src, asked, runID)
+	src = byRun(src, asked, runID).sized(data)
 	sum := shaHex(data)
 	cur, curErr := ag.db.replFileAt(runID, p)
 	if curErr == nil && ag.fileSHA(ctx, cur) == sum {
 		if src != nil { // where it is up to date with now
 			_, _ = ag.db.q.Exec(`UPDATE repl_files SET sha256=?, source=?, meta_ver=version WHERE run_id=? AND path=? AND version=?`,
 				sum, src.encode(), runID, p, cur.Version)
-			cur.SHA256, cur.Source = sum, src
+			cur.SHA256 = sum
+			cur.from(src)
 		}
 		return cur, cur, true, nil
 	}

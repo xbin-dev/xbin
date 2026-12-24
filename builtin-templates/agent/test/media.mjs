@@ -45,7 +45,7 @@ const seed = {
         msg(21, 'assistant', '', { toolCalls: [call('a', 'file_view', { path: 'chart.png', summary: 'Look at the chart' }), call('b', 'file_view', { path: 'old.png' }), call('g', 'file_view', { path: 'gone.png' }),
           call('h1:r', 'acp:read', { file_path: '/work/shot.png', summary: 'Read shot.png' }), call('h1:k', 'acp:read', { file_path: '/work/kept.png', summary: 'Read kept.png' }), call('u', 'file_view', { path: 'many.png' }), call('s', 'subagent_spawn', { task: 'look', label: 'the shots' }), call('j', 'mcp:crm:get_account', { account: 'brightwell' })] }),
         msg(22, 'tool', 'Showing chart.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'a', name: 'file_view', images: [image('chart.png', 1)] }),
-        msg(23, 'tool', 'Showing old.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'b', name: 'file_view' }),
+        msg(23, 'tool', 'Showing old.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'b', name: 'file_view', pictures: [{ path: 'old.png', version: 4, mime: 'image/png', bytes: 4321, w: 300, h: 300 }] }),
         msg(24, 'tool', 'Showing gone.png (image/png, 4 KB) — the image is attached after these tool results.', { toolCallId: 'g', name: 'file_view', images: [image('gone.png', 1)] }),
         msg(25, 'tool', 'done', { toolCallId: 'h1:r', name: 'acp:read', acp: { kind: 'read', title: 'Read shot.png', status: 'completed', locations: [{ path: '/work/shot.png' }], files: ['/work/shot.png'] } }),
         msg(29, 'tool', 'done', { toolCallId: 'h1:k', name: 'acp:read', acp: { kind: 'read', title: 'Read kept.png', status: 'completed' }, images: [image('seen/kept.png', 1)] }),
@@ -67,9 +67,14 @@ const seed = {
 const routes = (pics) => {
   const bytes = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
   window.__pics = [];
-  window.__route('GET', /\/runs\/(\d+)\/(raw|thumb)\?(.*)$/, (m) => {
+  // what the test holds back: the pictures of a name, or a route's ('raw'), until it lets them
+  const held = new Map();
+  window.__hold = (what) => { let go; held.set(what, { p: new Promise((r) => { go = r; }), go }); };
+  window.__let = (what) => { held.get(what).go(); held.delete(what); };
+  window.__route('GET', /\/runs\/(\d+)\/(raw|thumb)\?(.*)$/, async (m) => {
     const q = new URLSearchParams(m[3]), v = q.get('v');
     window.__pics.push(`${m[1]} ${m[2]} ${q.get('path')} v${v || ''}`);
+    for (const k of [m[2], q.get('path')]) if (held.has(k)) await held.get(k).p;
     if (q.get('path') === 'gone.png') return new Response('{"error":"gone.png v1 is not kept"}', { status: 410 });
     return new Response(bytes(pics[v === '1' ? 1 : 2]), { headers: { 'Content-Type': 'image/png' } });
   });
@@ -98,6 +103,7 @@ async function open(theme, prep) {
   await ctx.addInitScript(STUB, seed);
   await ctx.addInitScript(routes, PICS);
   if (prep) await prep(ctx);
+  await ctx.addInitScript(() => window.__hold('old.png'));
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -125,7 +131,11 @@ async function open(theme, prep) {
   const facts = async (t) => (await card(t).locator('.bxc-imfacts').innerText()).replace(/\s+/g, ' ');
   ok('its card: the picture and its facts, as the agent saw it', /^PNG 640 × 360 4 KB As the agent saw it$/.test(await facts('Look at the chart')), await facts('Look at the chart'));
   await card('old.png').locator('summary').click();
-  await until(async () => /300 × 300/.test(await facts('old.png')), 'its size is known once it is read');
+  const oldBox = () => card('old.png').locator('.bxc-shotb').boundingBox(), was = await oldBox();
+  ok('a row from before says its picture\'s size, and has its box, before a byte of it', /PNG 300 × 300 4 KB/.test(await facts('old.png')) && Math.abs(was.width - was.height) < 1.5 && !(await card('old.png').locator('.bxc-shotb canvas').count()), `${await facts('old.png')} ${JSON.stringify(was)}`);
+  await page.evaluate(() => window.__let('old.png'));
+  await until(() => colour(card('old.png').locator('.bxc-shotb')), 'the picture of a row from before');
+  ok('…and keeps it when it is there', JSON.stringify(await oldBox()) === JSON.stringify(was), JSON.stringify([was, await oldBox()]));
   ok('a row from before: the file as it is now, said so', /The file as it is now/.test(await facts('old.png')) && !/saw it/.test(await facts('old.png')), await facts('old.png'));
   await card('gone.png').locator('summary').click();
   await until(() => card('gone.png').locator('.bxc-shotb bx-chat-image[data-state=bad]').count(), 'a version no longer kept');
@@ -150,11 +160,17 @@ async function open(theme, prep) {
   await card('get_account').locator('[data-raw]').click();
   await card('get_account').locator('[data-inline]').waitFor();
 
+  await page.evaluate(() => window.__hold('raw'));
   await card('Look at the chart').locator('.bxc-shotb').click();
   const big = page.locator('[data-bx-media] dialog.large[open]'), gal = page.locator('[data-bx-media] dialog.gallery[open]');
   await big.waitFor();
-  await until(() => colour(big.locator('.stage img')), 'the large picture');
-  ok('a click shows it large: the same version, whole', await colour(big.locator('.stage img')) === 'red' && await big.locator('.stage img').evaluate((i) => i.naturalWidth) === 640);
+  const stage = big.locator('.stage img');
+  await until(() => colour(stage), 'the copy, large');
+  const first = { whole: await stage.getAttribute('data-whole'), box: await stage.boundingBox() };
+  await page.evaluate(() => window.__let('raw'));
+  await until(async () => await stage.getAttribute('data-whole') === 'true', 'the picture itself');
+  ok('a click shows it large: the copy that is here, at once, then the same version, whole, in the same box', first.whole === 'false' && JSON.stringify(await stage.boundingBox()) === JSON.stringify(first.box)
+    && await colour(stage) === 'red' && await stage.evaluate((i) => i.naturalWidth) === 640 && (await page.evaluate(() => window.__pics)).includes('1 raw chart.png v1'), JSON.stringify([first, await stage.boundingBox()]));
   await page.keyboard.press('Escape');
 
   ok('Recent media is in the ⋯, with how many', /^Recent media \d$/.test(await recent()), await recent());

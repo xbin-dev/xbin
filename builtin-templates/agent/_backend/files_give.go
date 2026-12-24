@@ -298,7 +298,7 @@ func (p *filePlan) apply(t *DB, child int64) error {
 		}
 	}
 	for _, c := range p.copies {
-		src := &fileSource{Kind: "parent", Path: c.f.Path, Run: p.giver}
+		src := &fileSource{Kind: "parent", Path: c.f.Path, Run: p.giver, W: c.f.W, H: c.f.H}
 		var err error
 		if c.f.Binary {
 			_, err = t.replPutBinaryAt(child, c.f.Path, c.f.Mime, c.f.Bytes, c.blob, c.f.SHA256, src)

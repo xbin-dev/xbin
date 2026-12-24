@@ -138,7 +138,7 @@ test('the list is the root: what needs you first; New chat pushes the greeting, 
   assert.deepEqual(cls.p.options.map((o) => [o.label, o.icon]), [['Internal', 'lock'], ['Web', 'globe'], ['Coding', 'terminal']]);
   assert.equal(find(r.snapshots.picked, { t: 'composer' }).p.value, 'What can you do in this workspace?', 'an example fills the composer');
   assert.deepEqual(titles(r.snapshots.back), ['Agent'], 'back returns to the list');
-  assert.equal(called(r, 'GET', /\/runs\/2\/view\?limit=50$/).length, 1, 'a need opens its conversation, read in pages');
+  assert.equal(called(r, 'GET', /\/runs\/2\/view\?limit=60&bytes=131072$/).length, 1, 'a need opens its conversation, read in pages');
   assert.deepEqual(titles(r.snapshots.need), ['Agent', 'which vendor?'], '…pushed over the list');
   assert.deepEqual(titles(r.tree), ['Agent'], 'back returns to the list');
   assert.equal(r.messages.filter((m) => m.op === 'state').pop().state.hash, '', 'the list has no address');
@@ -258,7 +258,7 @@ test('a subagent opened full screen: pushed over its parent, back goes up', asyn
   assert.equal(topScreen(r.tree).p.title, 'plan the quarter');
   assert.deepEqual(titles(r.tree), ['Agent', 'plan the quarter']);
   assert.ok(find(topScreen(r.tree), { t: 'composer' }), 'back: the parent is open again');
-  assert.equal(called(r, 'GET', /\/runs\/1\/view\?limit=50$/).length, 2, 'and read again');
+  assert.equal(called(r, 'GET', /\/runs\/1\/view\?limit=60&bytes=131072$/).length, 2, 'and read again');
 });
 
 test('the stack comes back in a restarted runtime; a list row, a board row and a run push and pop', async () => {
@@ -515,7 +515,7 @@ test('a shared conversation says who wrote each message; attachments show as thu
   const users = all(r.snapshots.shared.root, { t: 'message', p: { role: 'user' } });
   assert.deepEqual(users.map((m) => m.p.sender ?? null), [null, 'bob']);
   assert.deepEqual(users[1].p.files, [
-    { name: 'shot.png (12 KB)', mime: 'image/png', src: '/api/apps/agent/runs/9/thumb?path=shot.png&w=480' },
+    { name: 'shot.png (12 KB)', mime: 'image/png', src: '/api/apps/agent/runs/9/thumb?path=shot.png&w=512&fmt=auto' },
     { name: 'old.txt (deleted)', mime: 'text/plain' }]);
   assert.ok(find(users[1], { t: 'button', p: { label: 'Open shot.png' } }), 'an attachment opens in Files');
 });

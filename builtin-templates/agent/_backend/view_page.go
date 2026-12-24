@@ -21,6 +21,15 @@
 //     counts all of the run's links;
 //   - `messageFiles` covers the page's messages.
 //
+// &bytes=<n> (D417, 16 KiB to 8 MiB) bounds a page by weight too: tool
+// results are kilobytes each, and the first page of a conversation is what
+// its reader waits for. The page is as long as `limit` says or until its
+// messages, as they are sent, weigh n, whichever is first; it is cut where a
+// page may start, and one call with its results heavier than n is a page of
+// its own. &part=transcript leaves out what is the same in every page (the
+// run and its state: files, memory, config…): a reader that has the newest
+// page asks for the older ones so.
+//
 // Pages carry only what the chat shows: messages compacted out of the live
 // window and the stored system prompt are left out (`compacted` counts the
 // former — the "earlier turns were compacted" line), so `hasOlder` is true
@@ -37,6 +46,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/url"
@@ -46,13 +56,17 @@ import (
 const (
 	defaultViewPage = 50
 	maxViewPage     = 500
+	minViewBytes    = 16 << 10
+	maxViewBytes    = 8 << 20
 )
 
 // viewPage asks for one page (nil: the whole transcript).
 type viewPage struct {
 	before    int // message seq; < 0: from the end
 	limit     int
+	bytes     int  // its messages weigh at most this (0: no bound; ?bytes=)
 	compacted bool // compacted messages are shown too (?compacted=1)
+	only      bool // the transcript alone (?part=transcript)
 }
 
 // parseCompacted reads ?compacted= — "1" on, "" or "0" off.
@@ -66,18 +80,22 @@ func parseCompacted(q url.Values) (bool, error) {
 	return false, errors.New("compacted must be 1 or 0")
 }
 
-// parseViewPage reads ?before=&limit= (nil, nil: neither given) and
-// &compacted= for the page.
+// parseViewPage reads ?before=&limit=&bytes= (nil, nil: none given) and
+// &compacted=, &part= for the page.
 func parseViewPage(q url.Values) (*viewPage, error) {
 	withCompacted, err := parseCompacted(q)
 	if err != nil {
 		return nil, err
 	}
-	b, l := q.Get("before"), q.Get("limit")
-	if b == "" && l == "" {
+	b, l, n := q.Get("before"), q.Get("limit"), q.Get("bytes")
+	part := q.Get("part")
+	if part != "" && part != "transcript" {
+		return nil, errors.New("part must be transcript")
+	}
+	if b == "" && l == "" && n == "" {
 		return nil, nil
 	}
-	pg := &viewPage{before: -1, limit: defaultViewPage, compacted: withCompacted}
+	pg := &viewPage{before: -1, limit: defaultViewPage, compacted: withCompacted, only: part != ""}
 	if b != "" {
 		n, err := strconv.Atoi(b)
 		if err != nil || n < 0 {
@@ -92,6 +110,13 @@ func parseViewPage(q url.Values) (*viewPage, error) {
 		}
 		pg.limit = min(n, maxViewPage)
 	}
+	if n != "" {
+		n, err := strconv.Atoi(n)
+		if err != nil || n < 1 {
+			return nil, errors.New("bytes must be a positive integer")
+		}
+		pg.bytes = max(minViewBytes, min(n, maxViewBytes))
+	}
 	return pg, nil
 }
 
@@ -105,7 +130,7 @@ type transcriptPart struct {
 }
 
 // wholeTranscript is today's view: every message, step and link.
-func (e *Engine) wholeTranscript(id int64) *transcriptPart {
+func (e *Engine) wholeTranscript(ctx context.Context, id int64) *transcriptPart {
 	msgs, _ := e.db.messages(id, false)
 	p := &transcriptPart{messages: make([]map[string]any, 0, len(msgs)), links: []map[string]any{}}
 	for _, m := range msgs {
@@ -119,6 +144,7 @@ func (e *Engine) wholeTranscript(id int64) *transcriptPart {
 		p.links = append(p.links, e.linkView(l))
 	}
 	p.files = e.db.messageFiles(id)
+	e.addPictures(ctx, id, msgs, p.messages, p.files, true)
 	return p
 }
 
@@ -138,10 +164,10 @@ func (pg *viewPage) shownWhere() string {
 }
 
 // pagedTranscript is one page of it.
-func (e *Engine) pagedTranscript(id int64, pg *viewPage) *transcriptPart {
+func (e *Engine) pagedTranscript(ctx context.Context, id int64, pg *viewPage) *transcriptPart {
 	d := e.db
 	shown := pg.shownWhere()
-	msgs, _ := d.pageMessages(id, shown, pg.before, pg.limit)
+	msgs, _ := d.pageMessages(id, shown, pg.before, pg.limit, pg.bytes)
 	hasOlder := false
 	var lo int64 = -1 << 62
 	if len(msgs) > 0 {
@@ -173,6 +199,7 @@ func (e *Engine) pagedTranscript(id int64, pg *viewPage) *transcriptPart {
 			}
 		}
 	}
+	e.addPictures(ctx, id, msgs, p.messages, p.files, true)
 	p.steps = d.stepsBetween(id, lo, hi)
 	for _, s := range p.steps {
 		if s.Kind == "spawn" {
@@ -210,11 +237,26 @@ func (e *Engine) pagedTranscript(id int64, pg *viewPage) *transcriptPart {
 // pageMessages is the newest `limit` shown messages (shown: the WHERE
 // clause, shownWhere) with seq < before (before < 0: no bound), oldest
 // first, reaching back so that the page does not start with a tool result.
-func (d *DB) pageMessages(runID int64, shown string, before, limit int) ([]*Message, error) {
+// bytes (0: no bound): no more of them than weigh that as they are sent,
+// cut where a page may start; a call and its results heavier than that by
+// themselves are the page.
+func (d *DB) pageMessages(runID int64, shown string, before, limit, bytes int) ([]*Message, error) {
 	if before < 0 {
 		before = int(^uint(0) >> 1)
 	}
-	out, err := d.queryMessages(`WHERE `+shown+` AND seq<? ORDER BY seq DESC, id DESC LIMIT ?`, runID, before, limit)
+	weight, cut := 0, 0 // cut: how many of the newest make a page that may start there
+	out, err := d.queryMessagesWhile(func(have []*Message, m *Message) (int, bool) {
+		if bytes <= 0 {
+			return len(have), true
+		}
+		if n := len(have); n > 0 && have[n-1].Role != "tool" {
+			cut = n
+		}
+		if weight += weighs(messageView(m)); weight > bytes && cut > 0 {
+			return cut, false
+		}
+		return len(have), true
+	}, `WHERE `+shown+` AND seq<? ORDER BY seq DESC, id DESC LIMIT ?`, runID, before, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -234,6 +276,12 @@ func (d *DB) pageMessages(runID int64, shown string, before, limit int) ([]*Mess
 }
 
 func (d *DB) queryMessages(where string, args ...any) ([]*Message, error) {
+	return d.queryMessagesWhile(func(have []*Message, _ *Message) (int, bool) { return len(have), true }, where, args...)
+}
+
+// queryMessagesWhile is queryMessages asking more before each row joins
+// those read: how many of them stay, and whether to go on.
+func (d *DB) queryMessagesWhile(more func(have []*Message, m *Message) (keep int, on bool), where string, args ...any) ([]*Message, error) {
 	rows, err := d.q.Query(`SELECT `+msgCols+` FROM messages `+where, args...)
 	if err != nil {
 		return nil, err
@@ -244,6 +292,10 @@ func (d *DB) queryMessages(where string, args ...any) ([]*Message, error) {
 		m, err := scanMessage(rows.Scan)
 		if err != nil {
 			return nil, err
+		}
+		keep, on := more(out, m)
+		if out = out[:keep]; !on {
+			return out, nil
 		}
 		out = append(out, m)
 	}

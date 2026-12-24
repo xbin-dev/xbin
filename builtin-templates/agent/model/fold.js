@@ -42,7 +42,7 @@
 import { headline, family, isSpawn, isFlow, parseArgs, resultState, subline, outcome, argsShown, ICON } from './tool-heads.js';
 import { acpState, acpWords, isAcp, ACP_FAMILY, acpRecord, callIdOf, rawInputOf } from './harness-heads.js';
 import { activityLine, nameOf } from './harness.js';
-import { shownBy } from './shown.js'; // the pictures a call showed the model (D398)
+import { shownBy, attachedPicture } from './shown.js'; // the pictures a call showed the model (D398)
 import { block, newToolRecord, toolState, toolDone, up } from '/vendor/chat/blocks.js';
 
 // Engine-written user messages that are not the owner speaking — a person's
@@ -55,6 +55,9 @@ const ORIGIN_LABEL = { schedule: 'Scheduled', watch: 'Watcher check', learn: 'Le
 // `off`: a workspace agent's switch met a message or a turn, answered
 // without the model (API.md §Workspace mode, "When the agent's switch is off").
 const SHOWN_STEPS = new Set(['note', 'error', 'compaction', 'yield', 'finish', 'render', 'live', 'state_changed', 'cancel', 'ask', 'off']);
+
+/** The line at the top of a subagent's card whose earlier steps aren't read: it reads them. */
+export const OLDER_STEPS = 'Load earlier steps';
 
 const ATTACH_NOTE = /\n\n\[attached: ([^\]]*)\]$/;
 const ATTACH_ITEM = /([A-Za-z0-9._/-]+) \(([^,()]+), ([^()]+)\)/g;
@@ -206,6 +209,9 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
   // A subagent's first user message is its task (shown on its card). A paged
   // view with older pages holds neither the task nor the run's opening message.
   let skippedTask = depth === 0 || !!v.hasOlder;
+  // a subagent's card holds its newest page (Session.loadChild): the line at its top reads the page before
+  // (a coding agent's card shows its last few blocks and links to the rest: model/harness-child.js)
+  if (depth > 0 && v.hasOlder && v.run && v.run.engine !== 'harness') out.push(memo('older' + v.run.id, [v.run.id], () => ({ k: 'step', id: 'older' + v.run.id, kind: 'older', detail: { text: OLDER_STEPS }, created: 0, run: v.run.id })));
   let first = !v.hasOlder;
   const keep = !!v.keepCompacted; // compacted messages folded too, their blocks summarised (D322)
   for (const m of msgs) {
@@ -217,7 +223,9 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
     if (m.role === 'user') {
       if (!skippedTask) { skippedTask = true; continue; }
       out.push(memo('m' + m.id, [m], () => {
-        const { text, files } = splitAttachments(m.content);
+        const { text, files: named } = splitAttachments(m.content);
+        // (a picture among them: its size, for its box — model/shown.js)
+        const files = m.pictures ? named.map((f) => { const pic = attachedPicture(m, f.path); return pic ? { ...f, pic } : f; }) : named;
         if (NOTICE.test(text)) return { k: 'notice', id: 'm' + m.id, text, created: m.created, ...sum };
         if (m.origin && ORIGIN_LABEL[m.origin]) {
           // what an automation delivered, not a person typing (D83)

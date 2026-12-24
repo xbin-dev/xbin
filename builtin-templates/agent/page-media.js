@@ -8,11 +8,13 @@
 // older xbind for good, the ⋯ has no such item and a call's card is as before.
 //
 // Pictures are session files: a run's own routes serve the version the call
-// showed (model/shown.js), with this conversation's own access. A coding
+// showed (model/shown.js), with this conversation's own access — a preview as
+// wide as its box while it is small, the file itself once it is opened large
+// (D417). A coding
 // agent's pictures are session files of its own run (_backend/
 // harness_images.go); one that reports a path alone keeps the path.
 import { blockOf } from './model/fold.js';
-import { imagePath } from './model/shown.js';
+import { imagePath, previewWidth, autoPreviews, PLAIN_MAX } from './model/shown.js';
 import { fold } from './model/fold.js';
 import { nameOf } from './model/harness.js';
 import { PATH_ONLY } from './model/media.js';
@@ -20,25 +22,55 @@ import { homeFetch, runApi } from './model/home-api.js';
 
 export const NEEDS_MEDIA = 12;
 
-let kit = null; // {openMedia, MEDIA_WORDS, Shelf, mediaOf} once here; false: this xbind has none
+let kit = null; // {openMedia, MEDIA_WORDS, Shelf, mediaOf, KIT: its revision} once here; false: this xbind has none
 let asked = null;
 
 /** loadMedia(rev, mods): ask once — the kit's revision, then its modules (each a function returning a promise, for tests). */
 export function loadMedia(rev = () => import('/vendor/chat/rev.js'), mods = () => Promise.all([import('/vendor/chat/media.js'), import('/vendor/chat/media-model.js')])) {
-  return (asked ||= rev().then((m) => (Number(m && m.KIT) >= NEEDS_MEDIA ? mods() : null)).then((m) => (m ? { ...m[1], ...m[0] } : false), () => false).then((k) => (kit = k)));
+  return (asked ||= rev().then(async (m) => { const n = Number(m && m.KIT), x = n >= NEEDS_MEDIA ? await mods() : null; return x ? { ...x[1], ...x[0], KIT: n } : false; }).catch(() => false).then((k) => (kit = k)));
 }
 
-// a refusal in the kit's words
-const refuse = (word) => Object.assign(new Error(word), { word });
+// a refusal in the kit's words; more: `plate` (no copy that small can be had: the box alone), `again` (worth asking once more)
+const refuse = (word = 'This image could not be drawn', more = {}) => Object.assign(new Error(word), { word }, more);
 
-/** loadImage(img, want): a picture's bytes — the version the call showed, a smaller copy where that will do. */
-export async function loadImage(img, want = {}) {
-  const base = `/api/${globalThis.xbin.self}`;
-  let r = want.w ? await homeFetch(base + imagePath(img, want.w)) : null;
-  if (!r || r.status === 415 || r.status === 422) r = await homeFetch(base + imagePath(img)); // (a WebP is not scaled there; nor one too large to)
+// the copies read lately, by their route (a picture's version and width): one scrolled away and back costs nothing
+// (the kit keeps its own from revision 15 on; the files' panel and an older kit have these)
+const copies = new Map(); // path → a promise of its Blob
+const COPIES = 60;
+
+/**
+ * loadImage(img, want): a picture's bytes — the version the call showed.
+ * want.w: a copy that wide; a picture that has none (a WebP, one too large
+ * to scale) comes as it is while it is light, else the Error says `plate`.
+ * Without w: the file itself, for the large view (want.signal: until it is
+ * closed).
+ */
+export function loadImage(img, want = {}) {
+  if (!want.w) return read(img, 0, want.signal);
+  // (a kit before revision 15 asks for the pixels of its box, however many)
+  const w = kit && kit.KIT >= 15 ? want.w : previewWidth(want.w), key = imagePath(img, w);
+  let p = copies.get(key);
+  if (p) copies.delete(key); // (most recently used last)
+  else {
+    p = read(img, w);
+    p.catch(() => { if (copies.get(key) === p) copies.delete(key); });
+    if (copies.size >= COPIES) copies.delete(copies.keys().next().value);
+  }
+  copies.set(key, p);
+  return p;
+}
+
+async function read(img, w, signal) {
+  const base = `/api/${globalThis.xbin.self}`, words = (kit && kit.MEDIA_WORDS) || {};
+  const ask = async (at) => { try { return await homeFetch(base + imagePath(img, at), signal ? { signal } : {}); } catch { throw refuse(words.bad, { again: true }); } };
+  let r = await ask(w);
+  if (w && (r.status === 415 || r.status === 422)) {
+    // (fmt=auto answers a light one itself; a backend from before it scales or refuses)
+    if (autoPreviews() || !(img.bytes <= PLAIN_MAX)) throw refuse(words.show || 'Show it large', { plate: true });
+    r = await ask(0);
+  }
   if (r.ok) return r.blob();
-  const w = (kit && kit.MEDIA_WORDS) || {};
-  throw refuse(r.status === 410 ? w.goneVersion : r.status === 404 ? w.gone : w.bad);
+  throw refuse(r.status === 410 ? words.goneVersion : r.status === 404 ? words.gone : words.bad, r.status >= 500 ? { again: true } : {});
 }
 
 /** imageNow(b): a coding agent's read of an image with no picture on its row: only a path was reported, or it could not be kept. */
@@ -83,7 +115,7 @@ export function makeMedia({ session, win, paint }) {
     const id = v.run.id;
     try {
       const before = back === null ? v.nextBefore : Math.min(back, v.nextBefore || back);
-      const p = await runApi(`/runs/${id}/view?limit=${session.pageSize || 200}&before=${before}`);
+      const p = await runApi(`/runs/${id}/view${session.pq(session.pageSize || 200, before)}`);
       if (run === id) {
         shelf.put(itemsOf(fold({ ...p, run: p.run || v.run }), whoOf(v)));
         more = !!p.hasOlder && p.nextBefore < before;
@@ -116,8 +148,7 @@ export function makeMedia({ session, win, paint }) {
     view = kit.openMedia({ items: () => shelf.items(), loadImage, now: (it) => imageNow({ $src: it.rec && it.standing === 'path' ? { acp: true } : null }), goTo,
       older: () => ({ can: canOlder(), busy, load: older }) }, { from, large: !!key, key, onClose: () => { view = null; } });
     if (key) return;
-    // the subagents whose steps are not held yet: read, as opening their cards reads them
-    for (const b of (last || []).filter((x) => x.k === 'agent' && x.childId && !x.blocks).slice(-20)) session.loadChild(b.childId);
+    session.loadChildren(last);
   }
 
   return {
@@ -131,6 +162,13 @@ export function makeMedia({ session, win, paint }) {
       // (a subagent whose steps are not held yet: what it read is known once the gallery opens and reads them)
       const maybe = !n && (last || []).some((b) => b.k === 'agent' && b.childId && !b.blocks);
       return n || maybe ? { label: kit.MEDIA_WORDS.button, icon: 'photo', action: 'media', count: n || '', run: (el) => open(el) } : null;
+    },
+    /** openFile(img): a session file's picture by itself, large (conv-files.js); false: this xbind draws none. */
+    openFile(img) {
+      if (!kit) return false;
+      const it = { key: 'file', k: '', row: '', rec: null, img, path: img.path, name: img.path, standing: 'now', who: '', at: 0 };
+      kit.openMedia({ items: () => [it], loadImage }, { large: true, key: it.key });
+      return true;
     },
     /** openImage(b, img): a card's picture large, the conversation's others beside it. */
     openImage(b, img) {

@@ -129,6 +129,7 @@ const ctx = {
     if (text) await send(text);
   },
   host: (b) => hostCard(b, act),
+  act: (n) => session.loadOlder(n.run), // a sub-agent's earlier steps: the one line of the kit's with an action here
   // a sub-agent's card reads its steps once it is open, as the template's page does; a workflow's (kit revision 13) its
   // agents' answers, its script, one agent's steps — and Stop stops it and every agent it runs (D409, D411)
   loadAgent: (b, again) => (again ? session.retryRead(b.ref) : session.loadChild(b.ref)),
@@ -194,6 +195,7 @@ function plainOther(kb) {
       case 'finish': return d.result ? say('check', d.result, { md: true }) : say('check', 'finished');
       case 'cancel': return say('stop', `stopped${d.reason ? ': ' + d.reason : ''}`);
       case 'ask': return nothing;
+      case 'older': return noticeView({ k: kb.k, v: kb.v, kind: 'notice', icon: '', text: '', action: { label: d.text }, run: kb.run }, ctx);
       case 'off': return say('pause', d.text || '', { tone: 'warn' }); // the agent's switch: answered without the model (API.md)
     }
     return d.more ? say('agent', d.text || '', { md: true }) : say('', d.text || d.summary || '');

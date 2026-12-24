@@ -25,7 +25,7 @@
 //
 // It grants nothing: a request, a start, a change set are opened in the
 // chrome by id; pausing and resuming are the chrome's.
-import { Session } from '../model/session.js';
+import { Session, VIEW_PAGE } from '../model/session.js';
 import { busy } from '../model/fold.js';
 import { ws, call, state as readState } from './api.js';
 import * as dock from './dock.js';
@@ -73,7 +73,7 @@ export function createStore({ paint = () => {}, post = () => false, frame = null
     event: (ev) => { if (ev.type === 'run') { if (ev.run === S.sel) { soon('cards'); soon('conn', 1500); } soon('sessions'); } },
     reset: () => soon('cards'),
     ...(frame ? { frame } : {}),
-  }, { deltas: true, page: 50, compacted: !!summarised });
+  }, { deltas: true, ...VIEW_PAGE, compacted: !!summarised });
 
   const bag = (k) => { let b = S.bags.get(k); if (!b) { if (S.bags.size > 60) S.bags.delete(S.bags.keys().next().value); S.bags.set(k, (b = {})); } return b; };
 

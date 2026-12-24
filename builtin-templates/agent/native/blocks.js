@@ -11,7 +11,7 @@
 // (what is open: its ui map; a subagent's child read), ctx.app.sel (the open
 // run, for a call opened in full) and ctx.paint.
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
-import { ctx, push, secs, clip, cardState, FAMILY_ICON } from './ui.js';
+import { ctx, push, guard, secs, clip, cardState, FAMILY_ICON } from './ui.js';
 import { argsShown } from '../model/tool-heads.js';
 import { answerOf, spentBy } from '../model/fold.js';
 import { flowKit } from '../model/flows.js';
@@ -47,6 +47,7 @@ function blockTpl(b, depth = 0) {
     case 'tool': return toolTpl(b, depth);
     case 'agent': return agentTpl(b, depth);
     case 'notice': return noticeTpl(b);
+    case 'step': return b.kind === 'older' ? olderTpl(b) : nothing;
   }
   return nothing;
 }
@@ -73,6 +74,10 @@ export function moreTpl(b, d, title, md = false) {
   return html`<toolcard title=${title} icon=${md ? 'agent' : 'info'} family="notice" open=${isOpen(k, false)} @toggle=${setOpen(k)}>
     ${md ? html`<markdown source=${d.more}/>` : html`<text selectable>${d.more}</text>`}</toolcard>`;
 }
+
+// olderTpl: the line at the top of a subagent's card whose earlier steps aren't read (model/fold.js OLDER_STEPS); a
+// card that opens, as a render's line is: a transcript takes no button
+export const olderTpl = (b) => html`<toolcard title=${b.detail.text} icon="clock" family="notice" state="ok" @open=${guard(() => ctx.app.session.loadOlder(b.run))}/>`;
 
 export function noticeTpl(b, o) {
   const lines = b.text.split('\n');

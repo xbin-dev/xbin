@@ -47,6 +47,7 @@ export const IMPLEMENTS = {
   'chat.tool.images': 'native/media.js — sizeChip and shotsTpl in native/blocks.js toolTpl (a toolcard\'s line holds no picture: the size is a chip, the thumbnail inside); a tap pushes the shot screen',
   'chat.tool.resultCut': 'native/chat.js — cut at 1200; ↗ → native/tools.js callTpl',
   'chat.agent': 'native/chat.js — agentTpl (the child\'s transcript inside)',
+  'chat.agent.older': 'native/blocks.js — olderTpl (model/fold.js OLDER_STEPS)',
   'chat.agent.open': 'native/chat.js — openChild: pushed over its parent (native/nav.js), back returns to it',
   'chat.agent.approval': 'native/chat.js — approvalTpl in the card',
   'chat.agent.crowd': 'native/chat.js — markCrowd (model/crowd.js); native/blocks.js agentTpl',

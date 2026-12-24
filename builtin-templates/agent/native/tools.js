@@ -6,7 +6,7 @@
 // screen is an entry of ui.stack ({kind, …}); what it loaded lives on the entry.
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
-import { ui, ctx, push, fmtN, clip, base, when, thumb, raw, dl, zip, IMAGE } from './ui.js';
+import { ui, ctx, push, fmtN, clip, base, when, picture, raw, dl, zip, IMAGE } from './ui.js';
 import { fmtBytes } from '../model/actions.js';
 import { renderDoc } from './render-doc.js';
 import { liveLabel, probeWords } from '../model/live.js';
@@ -21,7 +21,7 @@ import { traceScreens } from './debug.js'; // Diagnose context: the instance's d
 import { flowKit } from '../model/flows.js';
 import { flowScreens } from './flow.js'; // a workflow's agents, one of them, its script (D411)
 import { whyScreens } from './why.js'; // an agent message's Why? (D356)
-import { mediaScreens } from './media.js'; // the images its agents looked at (D398)
+import { mediaScreens, openPicture, side, tall, CARD } from './media.js'; // the images its agents looked at (D398)
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
 
@@ -213,7 +213,7 @@ const fileIcon = (f) => (/^image\//.test(f.mime || '') ? 'photo' : isHtml(f.path
 // closeRenders: a deleted file's render preview (and the file's own screen)
 // come off the stack — the web closes its pane the same way.
 function closeRenders(run, paths) {
-  const gone = (x) => (x.kind === 'render' || x.kind === 'file') && x.run === run && paths.includes(x.path);
+  const gone = (x) => ['render', 'file', 'pic'].includes(x.kind) && x.run === run && paths.includes(x.path);
   for (let i = ui.stack.length - 1; i >= 0; i--) if (gone(ui.stack[i])) ui.stack.splice(i, 1);
 }
 
@@ -224,16 +224,19 @@ function fileTpl(s) {
       const f = await actions.file(s.run, s.path);
       s.text = f.content || '';
       s.version = f.version;
+    } else if (s.meta && IMAGE.test(s.meta.mime || '') && !s.meta.w) { // (stored before its size was: read for this one)
+      const f = await actions.file(s.run, s.path);
+      s.meta = { ...s.meta, w: f.w, h: f.h };
     } else if (!s.meta) { s.text = s.text ?? ''; s.version = 0; s.newPath = s.newPath ?? ''; }
   });
   const m = s.meta;
   const shareBtn = html`<button icon="share" @tap=${() => native.share({ file: raw(s.run, s.path) })}>Share</button>`;
   if (m && m.binary) {
-    const img = IMAGE.test(m.mime || '');
+    const img = IMAGE.test(m.mime || '') ? { run: s.run, path: s.path, version: m.version || 0, sha: (m.sha256 || '').slice(0, 12), mime: m.mime, bytes: m.bytes || 0, w: m.w || 0, h: m.h || 0 } : null;
     return html`<screen title=${base(s.path)} subtitle=${`${m.mime || 'binary'}, ${fmtBytes(Number(m.bytes) || 0)}`} style="scroll">
       <toolbar>${shareBtn}</toolbar>
       ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}
-      ${img ? html`<image src=${/webp$/.test(m.mime) ? raw(s.run, s.path) : thumb(s.run, s.path, 1024)} alt=${base(s.path)} height="xl" preview/>`
+      ${img ? html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${base(s.path)} height=${tall(img, 'xl')} @tap=${() => openPicture(img)}/>`
         : html`<empty icon="file" title="No preview"/>`}
     </screen>`;
   }

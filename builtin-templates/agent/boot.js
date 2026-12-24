@@ -159,6 +159,14 @@ export function needsXbind(doc, kit, need = NEEDS.kit) {
   doc.body.replaceChildren(box);
 }
 
+// faces(doc): the faces a conversation is the first to use — code, and an answer's emphasis — asked for once the page is
+// up. On a slow link they came after its words, and every row in sight moved a few pixels (D417). (An older xbind has no
+// such tokens.)
+function faces(doc) {
+  const s = getComputedStyle(doc.documentElement), of = (token) => s.getPropertyValue(token).trim();
+  for (const f of [of('--bx-font-code'), of('--bx-font') && `italic ${of('--bx-font')}`]) if (f && doc.fonts) doc.fonts.load(f).catch(() => { /* the fallback face */ });
+}
+
 async function boot() {
   // #debug&trace=<run>…: this page is the agent's context debugger (D355, debug/boot.js — its own window, opened by
   // debug-open.js): nothing of the chat loads
@@ -194,10 +202,10 @@ async function boot() {
   const fail = (e) => { if (typeof reportError === 'function') reportError(e); else setTimeout(() => { throw e; }); };
   if (ws) {
     globalThis.wsLoading = loading; // ws/page.js takes over from it: the typed text, its caret, the focus
-    import('./ws/page.js').catch((e) => { if (loading) loading.broken((e && e.message) || e); fail(e); });
+    import('./ws/page.js').then(() => faces(document)).catch((e) => { if (loading) loading.broken((e && e.message) || e); fail(e); });
   } else {
     notThis();
-    import('./agent.js').catch(fail);
+    import('./agent.js').then(() => faces(document)).catch(fail);
   }
 }
 if (typeof document !== 'undefined') boot();

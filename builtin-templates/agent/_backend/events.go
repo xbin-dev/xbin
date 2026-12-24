@@ -397,7 +397,7 @@ func (e *Engine) followTreeWait(root int64) {
 
 func (e *Engine) emitMessage(t *DB, root int64, m *Message) {
 	t.AfterCommit(func() {
-		e.hub.publish(&Event{Type: evMessage, Run: m.RunID, Root: root, Data: messageView(m)})
+		e.hub.publish(&Event{Type: evMessage, Run: m.RunID, Root: root, Data: e.messageEvent(m)})
 	})
 }
 
@@ -405,7 +405,7 @@ func (e *Engine) emitMessage(t *DB, root int64, m *Message) {
 func (e *Engine) emitMessageID(t *DB, root, runID, msgID int64) {
 	t.AfterCommit(func() {
 		if m, err := e.db.messageByID(msgID); err == nil {
-			e.hub.publish(&Event{Type: evMessage, Run: runID, Root: root, Data: messageView(m)})
+			e.hub.publish(&Event{Type: evMessage, Run: runID, Root: root, Data: e.messageEvent(m)})
 		}
 	})
 }

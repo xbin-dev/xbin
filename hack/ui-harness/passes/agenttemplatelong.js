@@ -11,7 +11,8 @@
 // it; a late event above the view moves nothing; the pill brings the latest
 // back, followed; (e) a selection in the answer being streamed survives its
 // next paragraphs; (f) at the bottom a new turn is followed and the window
-// stays a window. Timings (throttled CPU, logged to
+// stays a window. What opening one costs on a phone's link:
+// agenttemplatelight.js. Timings (throttled CPU, logged to
 // $OUT/agent-template-long-perf.txt): the long turn's long tasks, a reload
 // to the bottom, 30 more units at the bottom. AGENT_TEMPLATE_PERF_ONLY=1
 // runs only the timings, reading nothing but the DOM — so the same pass
@@ -22,6 +23,7 @@ const URL = process.env.URL || 'http://127.0.0.1:8697';
 const N = Number(process.env.AGENT_TEMPLATE_UNITS || 240);
 const CPU = Number(process.env.AGENT_TEMPLATE_CPU || 4);
 const PERF_ONLY = !!process.env.AGENT_TEMPLATE_PERF_ONLY;
+const FIRST = '?limit=60&bytes=131072'; // the newest page (builtin-templates/agent/model/session.js VIEW_PAGE)
 
 const until = (page, fn, arg, timeout = 20000) => page.waitForFunction(fn, arg ?? null, { timeout, polling: 50 });
 // the agent's config, patched through its own API (the frame's owner is admin of it)
@@ -139,7 +141,7 @@ async function agentTemplateLong(browser) {
   const reads = views.filter((v) => v.run === run).map((v) => v.q);
   if (!PERF_ONLY) {
     // the newest page, then older ones only while the rows do not fill the view (the window's fill)
-    check(reads[0] === '?limit=50' && reads.length <= 2 && reads.every((q) => /^\?limit=50(&before=\d+)?$/.test(q)),
+    check(reads[0] === FIRST && reads.length <= 2 && reads.slice(1).every((q) => /^\?limit=60&bytes=131072&before=\d+&part=transcript$/.test(q)),
       `open reads the newest page, not the whole conversation (${JSON.stringify(reads)})`);
     check(d.gap < 2, 'the reload lands at the bottom');
   }
@@ -213,7 +215,7 @@ async function agentTemplateLong(browser) {
     after = await probe(page);
     d = await dom(page);
     check(d.gap < 2 && after.atBottom && !after.pill, `jump to latest: at the bottom, following, no pill (${JSON.stringify(d)})`);
-    check(views.some((v) => v.run === run && v.q === '?limit=50'), `…the newest page read again (${JSON.stringify(views.map((v) => v.q))})`);
+    check(views.some((v) => v.run === run && v.q === FIRST), `…the newest page read again (${JSON.stringify(views.map((v) => v.q))})`);
 
     // ---- (e) a selection in the answer being streamed survives its next paragraphs ----
     await page.fill('#msg', 'paras 9');

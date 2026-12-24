@@ -584,7 +584,7 @@ func (ag *Agent) toolThreadInspect(tc *threadCtx, args map[string]any) (string, 
 	if before <= 0 {
 		before = -1
 	}
-	msgs, err := ag.db.pageMessages(r.ID, shownMsgs, before, pageLimit(args["limit"], 30, 100))
+	msgs, err := ag.db.pageMessages(r.ID, shownMsgs, before, pageLimit(args["limit"], 30, 100), 0)
 	if err != nil {
 		return "", err
 	}

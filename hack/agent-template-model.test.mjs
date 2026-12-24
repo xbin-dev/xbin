@@ -72,7 +72,7 @@ const page7 = (limit, before, keep) => {
 };
 let haltSays = () => ({ on: false }); // GET /halt (the halt tests change it)
 const routes = [
-  ['GET', /\/runs\/7\/view\?limit=(\d+)(?:&before=(\d+))?(&compacted=1)?$/, (m) => json(page7(+m[1], m[2] ? +m[2] : Infinity, !!m[3]))],
+  ['GET', /\/runs\/7\/view\?limit=(\d+)(?:&before=(\d+)&part=transcript)?(&compacted=1)?$/, (m) => json(page7(+m[1], m[2] ? +m[2] : Infinity, !!m[3]))],
   // no class picked yet: the lane picked before classes (D116) says which
   ['GET', /\/api\/xbin\/prefs\/toolset$/, () => json('web')],
   ['GET', /\/api\/xbin\/prefs\/class$/, () => json({}, 404)],
@@ -92,7 +92,7 @@ const routes = [
     { id: 1, title: 'plan', status: 'idle', access: 'owner', mine: true, activityMs: 2000, readMs: 1000 },
     { id: 2, title: 'q', status: 'waiting_input', access: 'owner', mine: true, activityMs: 1000, readMs: 1000 }] })],
   // run 5 in pages of two (the native view's paged reads, API.md "Paging the view")
-  ['GET', /\/runs\/5\/view\?limit=2(?:&before=(\d+))?$/, (m) => {
+  ['GET', /\/runs\/5\/view\?limit=2(?:&before=(\d+)&part=transcript)?$/, (m) => {
     const all = [1, 2, 3, 4, 5, 6].map((i) => ({ id: i, seq: i, role: i % 2 ? 'user' : 'assistant', content: 'm' + i, created: 100 + i }));
     const before = m[1] ? +m[1] : 99;
     const older = all.filter((x) => x.seq < before);
@@ -103,7 +103,7 @@ const routes = [
   }],
   // run 6: a long conversation paged as the backend does (view_page.go): the
   // newest `limit` messages below `before`, the steps of the page's span
-  ['GET', /\/runs\/6\/view\?limit=(\d+)(?:&before=(\d+))?$/, (m) => {
+  ['GET', /\/runs\/6\/view\?limit=(\d+)(?:&before=(\d+)&part=transcript)?$/, (m) => {
     const limit = +m[1], before = m[2] ? +m[2] : Infinity;
     const all = long6.messages.filter((x) => !x.compacted);
     const older = all.filter((x) => x.seq < before);
@@ -334,7 +334,7 @@ test('the native view\'s options: drafts as deltas, the open conversation in pag
   assert.deepEqual(s.blocks.map((b) => b.k + ':' + (b.text || b.kind)), ['user:m5', 'assistant:m6', 'step:note'],
     'a page with older ones holds no opening message: its first user message is shown');
   await app.session.loadOlder();
-  assert.ok(called('GET', '/runs/5/view').pop().url.endsWith('before=5'));
+  assert.ok(called('GET', '/runs/5/view').pop().url.endsWith('?limit=2&before=5&part=transcript'), 'an older page: its transcript alone');
   await app.session.loadOlder();
   s = app.session.shown();
   assert.equal(s.hasOlder, false);
@@ -434,7 +434,7 @@ test('a window of a long conversation: let go above and below, read back page by
   // read back a page at a time; the last one is the live tail again
   assert.equal(await s.loadNewer(), true);
   assert.deepEqual(seqs(), range(16, 33));
-  assert.ok(called('GET', '/runs/6/view').pop().url.endsWith('?limit=6&before=34'));
+  assert.ok(called('GET', '/runs/6/view').pop().url.endsWith('?limit=6&before=34&part=transcript'));
   await s.loadNewer();
   assert.equal(v.detached, true);
   await s.loadNewer();
@@ -459,7 +459,7 @@ test('a window of a long conversation: let go above and below, read back page by
   await until(() => s.views.get(6) !== v);
   assert.deepEqual(seqs(), range(16, 33));
   assert.equal(s.views.get(6).detached, true);
-  assert.ok(called('GET', '/runs/6/view').slice(-3).some((c) => c.url.endsWith('before=34')), 'read from where the pages let go start');
+  assert.ok(called('GET', '/runs/6/view').slice(-3).some((c) => c.url.endsWith('before=34&part=transcript')), 'read from where the pages let go start');
   // jump to latest: the newest page, followed
   await s.latest();
   assert.deepEqual(seqs(), range(35, 41));
@@ -698,7 +698,7 @@ test('compacted messages kept (D322): paged in with the rest, counted, folded as
   const seqs = () => v().messages.map((m) => m.seq);
   assert.deepEqual(seqs(), [13, 14, 15, 16]);
   while (s.shown().hasOlder) await s.loadOlder();
-  assert.ok(reads().slice(1).every((q) => /^\?limit=4&before=\d+&compacted=1$/.test(q)), `older pages too: ${reads()}`);
+  assert.ok(reads().slice(1).every((q) => /^\?limit=4&before=\d+&part=transcript&compacted=1$/.test(q)), `older pages too: ${reads()}`);
   assert.deepEqual(seqs(), Array.from({ length: 16 }, (_, i) => i + 1), 'every message but none twice: the compacted ones are reached page by page');
   let sh = s.shown();
   assert.equal(sh.olderHidden, false, 'nothing is hidden');

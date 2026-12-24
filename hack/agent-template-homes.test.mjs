@@ -152,7 +152,7 @@ test('a person\'s page: the list merges both homes; the router opens each at its
 
   // a shared conversation, by address (#c=5): read and followed at global
   await app.follow('#c=5');
-  assert.ok(calls.some((c) => c.url.endsWith('/runs/5/view?limit=50') || (c.url.includes('/runs/5/view') && c.home === 'global')));
+  assert.ok(calls.some((c) => (c.url.includes('/runs/5/view') && c.home === 'global')));
   assert.ok(calls.filter((c) => c.url.includes('/runs/5/')).every((c) => c.home === 'global'), 'every call about it at global');
   await until(() => open('global').some((s) => s.q.get('run') === '5') && open('').some((s) => s.q.get('run') === null));
   // what global streams reaches the open view
@@ -267,9 +267,10 @@ test('a conversation deleted while the list reads its pages is not listed when t
 test('the native view\'s images and exports of a shared conversation ask xbind for global', async () => {
   const nui = await import(new URL('../native/ui.js', MODEL).href);
   nui.ctx.app = { base: '/api/apps/agent' };
-  assert.equal(nui.thumb(5, 'a.png'), '/api/apps/agent/runs/5/thumb?path=a.png&w=480&xbin-partition=global');
+  (await import(new URL('shown.js', MODEL).href)).previewsAre('auto'); // (as the views of this backend say)
+  assert.equal(nui.thumb(5, 'a.png'), '/api/apps/agent/runs/5/thumb?path=a.png&w=512&fmt=auto&xbin-partition=global');
   assert.equal(nui.raw(5, 'a b.png'), '/api/apps/agent/runs/5/raw?path=a%20b.png&xbin-partition=global');
-  assert.equal(nui.thumb(B + 3, 'a.png', 1024), `/api/apps/agent/runs/${B + 3}/thumb?path=a.png&w=1024`, 'her own: at home');
+  assert.equal(nui.thumb(B + 3, 'a.png', 1024), `/api/apps/agent/runs/${B + 3}/thumb?path=a.png&w=1024&fmt=auto`, 'her own: at home');
   const was = globalThis.xbin.partition;
   delete globalThis.xbin.partition;
   assert.equal(nui.raw(5, 'a.png'), '/api/apps/agent/runs/5/raw?path=a.png', 'unpartitioned: as ever');

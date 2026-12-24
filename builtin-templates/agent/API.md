@@ -861,7 +861,7 @@ background tab doesn't keep a partition running.
 | `POST /ask` | `{text, class?, toolset?, model?, effort?, hold?, draft?, files?, share?}` | a quick ask: a run titled from `text`, `kind:"quick"`, driven immediately (`hold`, `draft`: see Attachments; `class`: see **Agent classes**; `effort`: its reasoning effort, §Reasoning effort under **Config, models, features**; `share` — `{visibility: "team", teamRole}` and/or `{members: [{user, role}]}` — shares it at once, as the sharing routes below would right after; not with `draft`) |
 | `PUT /ask/upload?draft=&name=` | raw bytes, the file's own `Content-Type` | attach a file to a new ask before it exists (a native app's upload at home): into the run held for the draft key `{path, mime, bytes, binary, run}` — see Attachments |
 | `GET /runs/{id}` | — | run detail: `{run, messages, steps, memory, config, class, files, draft, messageFiles, slots, queued}` (`class`: the conversation's class, see **Agent classes**) (`draft` = live streaming text; `files` is session-file METADATA only; `messageFiles` = `{msgId: [path…]}`, the files each user message carried; `slots` = `{active, limit}` model calls in flight; `queued` = messages not yet delivered) |
-| `GET /runs/{id}/view` | — | the run as the chat draws it, plus a stream cursor — see **The live view**. `?limit=&before=` pages it, newest first, and `&compacted=1` puts the compacted messages in the pages too — see **Paging the view** |
+| `GET /runs/{id}/view` | — | the run as the chat draws it, plus a stream cursor — see **The live view**. `?limit=&before=` pages it, newest first, `&bytes=` bounds a page by its weight, `&part=transcript` leaves the run's state out of it, and `&compacted=1` puts the compacted messages in the pages too — see **Paging the view** |
 | `GET /stream?run=&since=` · `GET /runs/{id}/stream?since=` | — | SSE: run-list changes plus the whole tree of `run` — see **The live view**. `&deltas=1`: draft text and tool-call arguments as appended pieces |
 | `DELETE /runs/{id}` | — | delete a run, its history, and every subagent run below it. A conversation's sandbox jobs still running are killed in the background (§The coding tools); its sandboxes stay |
 | `POST /runs/{id}/message` | `{text, files?, clientId?}` | send a user message → `{inboxId, queued}`. An idle, finished or failed run starts a new turn; a working run gets it at its next step (`queued:true`). A retried post with the same `clientId` is stored once. `files` names session files (normally just uploaded) the message carries — each must exist, or **400** and nothing is written. `text` may be empty when `files` is not. A workspace agent's session also takes `context` and `instead` (§Workspace mode); anywhere else they are ignored |
@@ -880,8 +880,8 @@ background tab doesn't keep a partition running.
 | `GET /runs/{id}/tree` | — | the whole tree this run belongs to: nodes (each with its `link` and `phase`, `engine`, `fork: true` on a fork — §Forks —, a coding agent's compact `harness` — §Coding agents —, and a workflow's `workflow: {name, state, agents, queued, running, done, failed}`), statuses, blockers, cost. Metadata only |
 | `GET /runs/{id}/workflow` | — | a workflow's view, with its script, its args and its agents' answers — see **Workflows**. **404** for a run that is none |
 | `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns. `GET` also answers `pending: true` in a person's partition that hasn't read `conf` yet: the brake reads as on there, but nobody put it on ("The halt switch in a partition") — a page doesn't show that as halted, and asks again |
-| `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?}]`, no content |
-| `GET /runs/{id}/file?path=` | — | one file with its content — a binary-stored text file up to 2 MiB too (a report over the text cap that `render_html` shows), still `binary: true` |
+| `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?, w?, h?}]`, no content |
+| `GET /runs/{id}/file?path=` | — | one file with its content — a binary-stored text file up to 2 MiB too (a report over the text cap that `render_html` shows), still `binary: true`; a picture's `w` and `h` (§Thumbnails) |
 | `PUT /runs/{id}/file` | `{path, content, version?}` | write a file; a non-zero `version` that no longer matches answers **409** |
 | `DELETE /runs/{id}/file?path=` | — | delete a file (and its blob, for an attachment) |
 | `PUT /runs/{id}/upload?name=` | raw bytes, the file's own `Content-Type` | attach a file: `{path, mime, bytes, binary}`. Never overwrites — a taken name gets `-2`, `-3`…. **413** over 128 MiB, **502** when the blob store fails |
@@ -892,6 +892,16 @@ background tab doesn't keep a partition running.
 
 Content and metadata are separate routes on purpose: a run's detail and view
 must never carry file bodies.
+
+**Compressed for who asks** (D417, `_backend/gz.go`). xbind passes a
+backend's answers on as they come, so this one compresses its own: an
+`application/json` answer of 1 KiB to 8 MiB goes out as `Content-Encoding:
+gzip` when the request names `gzip` in `Accept-Encoding` — a browser, the
+xbin app and Go's `net/http` do by themselves, and undo it — by the rules
+xbind has for its own (/docs/protocol/core.md §Compression): whole answers
+only, never one that was flushed, so the stream, a followed log and a
+proxied page of a sandbox come as they are written; status, type and body
+are the same once undone. Files (`/raw`, `/dl`, `/zip`, `/thumb`) are not.
 
 Every run records who it belongs to and where it came from (D83): `owner`
 (the user id of whoever started it; `""` for runs from before, or from the
@@ -1050,9 +1060,25 @@ parameter the view is the whole run, as always. A page:
   (all links of each such child), and `linkCount`, the run's total;
 - carries `messageFiles` for its messages.
 
+**By weight: `&bytes=<n>`** (D417). Tool results are kilobytes each, and the
+newest page is what a reader waits for, so a page may be bounded by what it
+weighs too: it is as long as `limit` says or until its messages, as they are
+sent, weigh `n` bytes, whichever is first (16 KiB to 8 MiB: a value outside
+is taken as the nearest; not a positive integer is **400**). It is cut where
+a page may start, and one call with its results heavier than `n` is a page
+of its own. Both views of this template read `limit=60&bytes=131072`
+(`model/session.js` `VIEW_PAGE`), draw it at its end, and read the page
+before it once that is drawn and doesn't fill the screen, then as the reader
+nears the top. The answer to a page asked for by weight also says what this
+backend's previews are: `previews: "auto"` (**Thumbnails**).
+
 Everything else — `run`, `drafts`, `queued`, `files`, `memory`, `chain`,
 `config`, `access`, `acl`, `cursor` — is the run's current state in every
-page. Open the stream from the newest page's cursor and merge older pages
+page. With **`&part=transcript`** a page is its own part alone (messages,
+steps, links, `messageFiles`, `hasOlder`, `nextBefore`, `compacted`,
+`linkCount`, `summaries`): what a reader that holds the newest page asks for
+the older ones with. A backend from before `bytes` and `part` ignores both: whole
+pages of `limit` messages, state and all. Open the stream from the newest page's cursor and merge older pages
 into what you hold (upserts by id): the union folds as the whole view does,
 with `compacted` standing in for the compacted messages it leaves out.
 On `reset` or `resync`, drop the older pages and re-read the newest. When
@@ -1094,7 +1120,7 @@ inside `w` × `h` (never enlarged; aspect kept): `w` defaults to 320, `h` to
 4·`w`, both clamped to 16–2048. A JPEG's EXIF orientation is applied, so the
 thumbnail is upright as the photo is shown. It is written in the source's
 format (PNG for PNG and GIF, JPEG for JPEG) or as `fmt=png|jpeg` asks (JPEG
-flattens transparency on white); an image that already fits in the wanted
+flattens transparency on white; `fmt=auto`: below); an image that already fits in the wanted
 format comes back as it is. The answer carries an `ETag` and `Cache-Control:
 private, no-cache` — revalidate with `If-None-Match` for a **304**. **415**
 for what it cannot scale (a text file, WebP, SVG, anything not PNG/JPEG/GIF —
@@ -1104,6 +1130,39 @@ here (over 50 megapixels or ~100 MiB decoded) or a broken one. Access is
 
 `v=` and `sha=` name a version, as on `/raw`.
 
+**Previews: `fmt=auto`** (D417) — the lightest form a picture has at a width,
+as xbind's own previews of a coding session's pictures: `w` goes up to the
+next of 64, 128, 256, 512, 1024 and 2048; the copy is a JPEG at quality 70
+where every pixel is opaque, else a PNG; a picture already that narrow and at
+most 32 KiB comes as it is. One this backend can't scale (WebP, over the
+pixel cap, broken) comes as it is up to 256 KiB, and is **422** past that —
+never megabytes nobody asked for. A 2880×1800 screenshot of 1.4 MB is 1 KB
+at 64, 10 at 256, 34 at 512.
+
+What both views do with it: a call's pictures, Recent media, a file a person
+attached and a picture among the files are asked for at their box's width,
+at most 512 whatever the display's scale; `/raw` is read only once a picture
+is opened large (or saved), where the preview stands until it is there. A
+422 leaves the box a plate until then. On the web the widths are the chat
+kit's (revision 15, `/vendor/chat/previews.js`: its large view asks for 1024
+too on the way to a heavy picture); an older kit asks for its box's pixels,
+and gets the preview for them. `model/shown.js`: `imagePath(img, w)`,
+`previewWidth(px)`; `page-media.js` `loadImage(img, {w, signal})`. A page that asks pages by weight is told whether its
+backend knows the word (`previews`); one from before has its previews in the
+source's format.
+
+**A picture's box is there before its bytes.** Whatever names a picture says
+its width and height as it is shown (EXIF applied): a call's `images`
+(below), a file's row (`GET /runs/{id}/files`, `/file`: `w`, `h`), and
+**`pictures`** on a message row that names files by path alone — a person's
+message its attachments, a call from before `images` what its text says it
+showed: `[{path, version, mime, bytes, w?, h?, sha?}]`, as the files are
+now, in the view and (what is known without reading a file) in the `message`
+event. The size is read from the bytes when a file is stored (kept in its
+row's `source`, which an older backend reads past); of one stored before, its
+first few KB are read once a page names it, and remembered while this
+process runs. Absent: not known.
+
 ### The images a call showed the model (D398)
 
 A tool row whose call named pictures — `file_view`, `doc_view`,
@@ -1111,7 +1170,7 @@ A tool row whose call named pictures — `file_view`, `doc_view`,
 `GET /runs/{id}/view` and the `message` event: `[{path, version, mime, bytes,
 w?, h?, sha?, unseen?}]`, in order: the session file, the **version the
 model's request carried**, its type and size, its width and height as it is
-shown (absent when not known: WebP), the start of its content's sha256. It is
+shown (absent when not known), the start of its content's sha256. It is
 written when the request after the call is put together, from what that
 request holds: a request carries the newest 4 pictures of a conversation,
 none with the `vision` feature off, none over 3 MB. A picture a call named
@@ -1137,13 +1196,17 @@ A row from before has no `images`: its text names the file (`Showing <path>
 **as it is now**, under those words (`model/shown.js`).
 
 The page draws them with the chat kit's revision 12 (a thumbnail on the
-call's line, the picture in its card, one large) and has **Recent media**
+call's line, the picture in its card, one large; previews but for the last) and has **Recent media**
 in the head's ⋯ (`page-media.js`): this conversation's
 and its subagents', newest first, Load older included — without a number
 while only a subagent whose steps are not read yet may have some. The native view
 (`native/media.js`, its rules in `model/media.js`: it loads without the kit)
 has them too: the size as a chip on the call's card, the picture inside it,
-one large with the newer and the older, Recent media in the conversation's ⋯. On an older xbind
+one large with the newer and the older, Recent media in the conversation's ⋯
+(a step of its cells at a time: the app asks for all it is given). An app
+that takes a picture's size is told it (`image` revision 2: `w`, `h`, and
+`low`, the preview that stands in the large view until the file is there;
+`message` revision 3: a file's `w`, `h`). On an older xbind
 there is no such item and the cards are as they were. A workspace agent has no
 vision and none either.
 
@@ -2904,7 +2967,8 @@ the earlier one kept, D136) and an HTML preview beside it (`<path>.html`),
 and journals a `render` step `{path, version, bytes, doc, docVersion,
 docBytes, docMime, links?, skipped?}`: the preview opens in the render pane
 like `render_html`'s, and the chat's line names the document (web:
-**download**; the app: **Share / export**). A Markdown link to a session
+**download**; the app: **Share / export**). The pictures in the preview are
+copies as wide as its page (≤ 1024 px); the document keeps its own. A Markdown link to a session
 file (`[the data](data.csv)`, relative to the document, or `session:<key>`)
 stays a link in the preview, recorded in `links` and downloaded from it
 like a report's (D207); the .docx/.pptx itself keeps web links only. docx and pptx are written whole (to revise
@@ -4578,7 +4642,7 @@ after a while (15 s, doubling to 2 min; 2 s once an event says the child
 moved; at once after a stream reset), never at every repaint — and
 its answer. **Stop** (`POST /runs/{child}/interrupt`), **Cancel** (confirmed;
 `POST /runs/{child}/cancel`) and **Message** (`POST /runs/{child}/message`;
-Enter queues or steers, ⌘/Ctrl+Enter or Send now, the app's Interrupt and send, adds `interrupt: true`)
+Enter queues or steers, ⌘/Ctrl+Enter or **Interrupt and send** adds `interrupt: true`)
 act on the child from its card (the app: an approval card in the open card
 — a message field, Send, Interrupt and send, Stop, Cancel task… confirmed by a second
 card — and from its own chat: its composer, Stop, ⋯ → Cancel task). A person's message to a coding agent the agent
@@ -4783,7 +4847,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 
 | Route | |
 |---|---|
-| `POST /ws/boot` | everything the page opens with, in one answer (D415): `{session, state?, sessions?, prefs?, view?, cards?, empty?}` — `session` the conversation to show (the one last shown, else Main, which a person's first call makes), `state`, `sessions` and `prefs` the answers of the routes of those names, `view`, `cards` and `empty` those of `GET /runs/{session}/view?limit=50&compacted=1`, `/ws/sessions/{session}/cards` and `/ws/empty?session=` (`empty` only where nothing was said yet). Each part is that route's own, gates included; one that was refused is left out, and is asked for by itself. It waits for no model list: `state.models` is there only when it is known already. No body, `{}` |
+| `POST /ws/boot` | everything the page opens with, in one answer (D415): `{session, state?, sessions?, prefs?, view?, cards?, empty?}` — `session` the conversation to show (the one last shown, else Main, which a person's first call makes), `state`, `sessions` and `prefs` the answers of the routes of those names, `view`, `cards` and `empty` those of `GET /runs/{session}/view?limit=60&bytes=131072&compacted=1`, `/ws/sessions/{session}/cards` and `/ws/empty?session=` (`empty` only where nothing was said yet). Each part is that route's own, gates included; one that was refused is left out, and is asked for by itself. It waits for no model list: `state.models` is there only when it is known already. No body, `{}` |
 | `GET /ws/state` | `?models=known`: `models` only when they are known without asking the connector, which asks each provider. `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?, workflows?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
 | `GET /ws/sessions` | `{sessions: [{id, name, main, model, scope, handle, connection, summary, tainted, web, reach, status, waiting?, ask?, held?, archivedAt, agents, requests}]}`, Main first. `web`: the conversation has read the web; `reach`: `{web, search, mcp}`, each `{state: on \| asks \| off, why?, code?, orgs?}` — xbind's answer for the session's handle (§The web, below). `connection.model` is the session's model as xbind names it: `{upstream, model, private}`. `ask` is the question it waits on, in fields (below). `tainted` is the conversation's own record of the orgs whose data it holds. `held` — `{code, model, orgs, reason, atMs, offer: {model?, newSession: {model}}}` — says the session can't go on on its model; `offer.model` is the model it was on, where its model is a name (the agent role's) that now resolves to another. `id` is the conversation: its transcript is `GET /runs/{id}/view` and `/stream` |
 | `POST /ws/sessions` | `{main: true}`, or `{name?, scope?, model?, from?}` (`from`: copy that session's scope and model; no name: named from its first request) → `{session}` |
@@ -5344,7 +5408,7 @@ beside them are the model's, and neither is parsed out of the other.
   transcript's tail, below whatever the agent writes; decided, it stays
   where it waited. Without a call in view, the turn it follows in time.
   A card whose line isn't held — the transcript is paged (the page reads
-  the newest 50 messages first) and its turn is on an earlier page, or a
+  the newest page first) and its turn is on an earlier page, or a
   compaction took it from a reader that leaves compacted messages out (the
   page keeps them, D322) — and that no held line precedes is an earlier card:
   it is drawn above the first row while the transcript's start is on
@@ -6059,10 +6123,12 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `terminals.js` | the terminal dock's tabs (`termsOf(app)`: open, show, hide, close, a New shell in place — page-level, not a conversation's), a coding agent's run relay (`runTerminalSrc`), and the sign-in card (`signIn`): a login park's methods, the sandbox whose home the credentials land in, whether it is shared (a confirm), whom to ask, and whether that sandbox is gone or its manager down (`gone`, `goneText`), and whether it offers the guided sign-in and its Remember (`guided`, `remember`) |
 | `harness-signins.js` | a coding agent's sign-ins (D179): the guided sign-in's steps and words (`newGuided`, `guidedStarted`, `guidedFailed`, `guidedFinished`, `guidedWords`), whether Remember is offered (`rememberOf`), saved sign-ins (`signinsOf`, `signinGroups`, `statusOf`, `keyFor`) and a conversation's account and its switch (`accountOf`) |
 
-`createApp({deltas, page})`: drafts arrive as deltas (`/stream?deltas=1`,
-"Deltas" above) and the open conversation is read in pages (`?limit=`,
-"Paging the view"); both views pass them (without them a view reads whole
-views and full drafts, as an instance's own view may). A long conversation
+`createApp({deltas, page, bytes})`: drafts arrive as deltas (`/stream?deltas=1`,
+"Deltas" above) and the open conversation is read in pages (`?limit=&bytes=`,
+"Paging the view"), a subagent's card too — its newest page, and the one
+before on its first line, **Load earlier steps**; both views pass them
+(without them a view reads whole views and full drafts, as an instance's own
+view may). A long conversation
 is held as a run of consecutive pages: the newest when it opens,
 `Session.loadOlder()` the page before them, and `keep(lo, hi, canDetach)` —
 given the block indices a view draws — lets go of the messages about a page

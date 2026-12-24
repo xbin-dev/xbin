@@ -7,6 +7,7 @@
 import { homeOf } from '../model/homes.js';
 import { dlPath, zipPath, zipName } from '../model/report-links.js';
 import { ext } from './ext.js';
+import { imagePath, autoPreviews } from '../model/shown.js';
 import { ACP_NATIVE_ICON } from '../model/harness-heads.js';
 
 // The state that is the view's, not the model's.
@@ -110,12 +111,15 @@ export function cardState(st) {
   }
 }
 
-// thumb: a sized image of a run's session file (GET /runs/{id}/thumb), which
-// the app loads itself with the tile's frame token; raw: the file's bytes. A
+// picture: the address of a session file's picture (a ToolImage: model/shown.js), which the app loads itself with the
+// tile's frame token — its preview for a box w device pixels wide, or (0) the file itself; raw: any file's bytes. A
 // shared conversation in a person's partition is the global instance's
 // (model/homes.js): its URLs ask xbind for it, as model/app.js uploadTarget.
 const at = (runId) => (homeOf(runId) === 'global' ? '&xbin-partition=global' : '');
-export const thumb = (runId, path, w = 480) => `${ctx.app.base}/runs/${runId}/thumb?path=${encodeURIComponent(path)}&w=${w}${at(runId)}`;
+// (a backend from before fmt=auto refuses a WebP's preview, and an image can't ask twice)
+export const picture = (img, w = 0) => `${ctx.app.base}${imagePath(img, img.mime === 'image/webp' && !autoPreviews() ? 0 : w)}${at(img.run)}`;
+/** thumb(run, path, w): the preview of a session file by its path — for an instance's own modules; the template's say more (picture). */
+export const thumb = (runId, path, w = 480) => picture({ run: runId, path }, w);
 export const raw = (runId, path) => `${ctx.app.base}/runs/${runId}/raw?path=${encodeURIComponent(path)}${at(runId)}`;
 // dl: one file as a download, named by its own name (GET /runs/{id}/dl/<path>);
 // zip: several as one archive (GET /runs/{id}/zip; paths empty: all) — D207.

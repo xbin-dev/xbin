@@ -12,6 +12,7 @@ import { homeOf, twoHomes } from './homes.js';
 import { runApi as api, homeFetch } from './home-api.js';
 import { fold, activity, busy, FoldCache, splitAttachments } from './fold.js';
 import { Live } from './stream.js';
+import { imagePath, previewsAre, WIDTHS } from './shown.js';
 import { Flows } from './flows.js'; // the workflows of what is held (D411)
 
 const cid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -19,13 +20,17 @@ const cid = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
 // where there is no requestAnimationFrame (a view may pass its own: on.frame).
 const nextFrame = (f) => (typeof requestAnimationFrame === 'function' ? requestAnimationFrame(f) : setTimeout(f, 16));
 
+/** A page of the open conversation, as this template's views read it: this many messages, this heavy at most (D417). */
+export const VIEW_PAGE = Object.freeze({ page: 60, bytes: 128 << 10 });
+
 export class Session {
   /**
    * @param {string} base  this backend's prefix (/api/<self>)
    * @param {object} on    {change(), runs(), gone(id, movedTo?, row?), lost?(id), event(ev), reset(), frame?(fn)} — the
    *                       page repaints on change; the conversation list takes every event
-   * @param {object} opts  {deltas, page, compacted}: stream drafts as deltas (API.md "Deltas"), and
-   *                       read the open conversation's view in pages of `page` messages
+   * @param {object} opts  {deltas, page, bytes, compacted}: stream drafts as deltas (API.md "Deltas"), and
+   *                       read the open conversation's view in pages of `page` messages, weighing
+   *                       `bytes` at most (D417: the first is what its reader waits for)
    *                       (API.md "Paging the view"; loadOlder() reads the next older one,
    *                       keep() lets go of what lies far from the reader, loadNewer()
    *                       reads it back). Off by default (whole views, full drafts);
@@ -43,10 +48,11 @@ export class Session {
     this.base = base;
     this.deltas = !!opts.deltas;
     this.pageSize = Math.max(0, Math.floor(Number(opts.page) || 0));
+    this.pageBytes = Math.max(0, Math.floor(Number(opts.bytes) || 0));
     this.keepCompacted = !!opts.compacted;
     // a message a page holds and counts (API.md "Paging the view"): with keepCompacted, a compacted one too
     this.shownMsg = this.keepCompacted ? shownWithCompacted : shown;
-    this.thumbs = new Map(); // "run:path" → object URL ('' while loading)
+    this.thumbs = new Map(); // an attached picture's preview (its path here) → object URL ('' while loading)
     this.sel = null;
     this.views = new Map();  // run id → view (GET /runs/{id}/view, kept current)
     this.drafts = new Map(); // run id → the model call in flight
@@ -115,6 +121,13 @@ export class Session {
   // cq: what a page read adds to ask for the compacted messages too (keepCompacted; D322).
   cq() { return this.keepCompacted ? '&compacted=1' : ''; }
 
+  // pq: a page read's query — `n` messages before seq `before` (null: the newest), or as many of them as weigh
+  // pageBytes (light). An older page is asked for its transcript alone: the run's state is the newest page's
+  // (D417; a backend from before either word answers a whole page of n messages, as it always did).
+  pq(n, before = null, light = true) {
+    return `?limit=${n}${light && this.pageBytes ? `&bytes=${this.pageBytes}` : ''}${before != null ? `&before=${before}&part=transcript` : ''}${this.cq()}`;
+  }
+
   // liveOf: the stream of the home run id lives in.
   liveOf(id) { return this.liveG && homeOf(id) === 'global' ? this.liveG : this.live; }
 
@@ -146,7 +159,8 @@ export class Session {
   // of another size (a coding agent's card reads its child's newest few).
   // view: that answer, read already.
   async fetchView(id, { paged = !!this.pageSize && id === this.sel, limit = this.pageSize, view = null } = {}) {
-    const v = view || await api(`/runs/${id}/view${paged ? `?limit=${limit || 50}${this.cq()}` : ''}`);
+    const v = view || await api(`/runs/${id}/view${paged ? this.pq(limit || 50) : ''}`);
+    if (paged && this.pageBytes) previewsAre(v.previews); // (said to who asks by weight; an older backend says nothing)
     v.messages = v.messages || [];
     v.steps = v.steps || [];
     v.links = v.links || [];
@@ -174,7 +188,7 @@ export class Session {
     this.loading.add(key);
     try {
       const before = v.nextBefore;
-      const p = await api(`/runs/${id}/view?limit=${this.pageSize}&before=${before}${this.cq()}`);
+      const p = await api(`/runs/${id}/view${this.pq(this.pageSize, before)}`);
       if (this.views.get(id) !== v || v.nextBefore !== before) return; // re-read, or let go, meanwhile
       merge(v, [p]);
       v.hasOlder = !!p.hasOlder;
@@ -198,7 +212,8 @@ export class Session {
     v.held = [];
     const [c, next] = v.below;
     try {
-      const pages = next ? [await api(`/runs/${id}/view?limit=${c.n}&before=${next.from}${this.cq()}`)] : await this.pagesDownTo(id, null, c.from);
+      // (all of what went: a lighter page would leave a hole)
+      const pages = next ? [await api(`/runs/${id}/view${this.pq(c.n, next.from, false)}`)] : await this.pagesDownTo(id, null, c.from);
       if (this.views.get(id) !== v || v.below[0] !== c) return false;
       merge(v, pages, (m) => m.seq >= c.from && (!next || m.seq < next.from));
       v.below.shift();
@@ -220,7 +235,7 @@ export class Session {
     const pages = [];
     let before = top;
     for (let i = 0; i < 40; i++) {
-      const p = await api(`/runs/${id}/view?limit=${this.pageSize}${before != null ? `&before=${before}` : ''}${this.cq()}`);
+      const p = await api(`/runs/${id}/view${this.pq(this.pageSize, before, false)}`);
       pages.push(p);
       const ms = p.messages || [];
       if (!p.hasOlder || !ms.length || ms[0].seq <= to) break;
@@ -382,13 +397,23 @@ export class Session {
     return true;
   }
 
-  // loadChild reads a subagent's whole view for its open card — once: a
-  // read that fails is not tried again at the next paint but after a while
-  // (Failures), or on the card's Retry (retryRead).
+  // loadChild reads a subagent's view for its open card — its newest page
+  // where the session pages (the card's first line reads the one before:
+  // fold.js OLDER_STEPS), else all of it. Once: a read that fails is not
+  // tried again at the next paint but after a while (Failures), or on the
+  // card's Retry (retryRead).
   loadChild(id) {
-    if (!id || this.views.has(id) || this.loading.has(id) || !this.failed.due(id)) return;
+    if (!id || this.views.has(id) || this.loading.has(id) || !this.failed.due(id)) return undefined;
     this.loading.add(id);
-    this.fetchView(id, { paged: false }).catch((e) => this.failed.fail(id, e)).finally(() => { this.loading.delete(id); this.flows.rev++; this.changed(); });
+    return this.fetchView(id, { paged: !!this.pageSize }).catch((e) => this.failed.fail(id, e)).finally(() => { this.loading.delete(id); this.flows.rev++; this.changed(); });
+  }
+
+  // loadChildren: the subagents among blocks whose steps aren't held, the newest first and two at a time — what Recent
+  // media looks through, beside the pictures it draws meanwhile.
+  async loadChildren(blocks, most = 20) {
+    const ids = (blocks || []).filter((b) => b.k === 'agent' && b.childId && !b.blocks).slice(-most).map((b) => b.childId).reverse();
+    const next = async () => { for (let id = ids.shift(); id; id = ids.shift()) await this.loadChild(id); };
+    await Promise.all([next(), next()]);
   }
 
   // retryRead: a card's Retry — its child is read again at the next paint.
@@ -620,17 +645,18 @@ export class Session {
   busy() { const v = this.current(); return !!(v && busy(v.run.status)); }
 
   // fileState says whether a sent message's attachment still exists (the
-  // message_files link) and, for an image, its thumbnail — fetched once from
-  // the raw route as an object URL (a sandboxed frame has no other way to
-  // authenticate an <img>), then kept.
+  // message_files link) and, for an image, its thumbnail — the smallest
+  // preview, fetched once as an object URL (a sandboxed frame has no other
+  // way to authenticate an <img>), then kept. One with no preview keeps its
+  // glyph: the file itself is never read for it.
   fileState(msgId, f) {
     const v = this.current();
     const linked = !!(v && ((v.messageFiles || {})[msgId] || []).includes(f.path));
     if (!linked || !/^image\/(png|jpeg|gif|webp)$/.test(f.mime)) return { linked, thumb: '' };
-    const key = `${v.run.id}:${f.path}`;
+    const key = imagePath(f.pic || { run: v.run.id, path: f.path }, WIDTHS[0]);
     if (!this.thumbs.has(key)) {
       this.thumbs.set(key, '');
-      homeFetch(`${this.base}/runs/${v.run.id}/raw?path=${encodeURIComponent(f.path)}`)
+      homeFetch(this.base + key)
         .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))))
         .then((b) => { this.thumbs.set(key, URL.createObjectURL(b)); this.changed(); })
         .catch(() => {});

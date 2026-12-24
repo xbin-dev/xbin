@@ -123,8 +123,9 @@ func main() {
 
 	// a person's workspace agent calling in: the routes in agentMay, whatever
 	// guards a route (wsagent.go); this process as a workspace agent: the
-	// routes in wsMay and no other (ws_mode.go)
-	xbin.Serve(agentRuled(mux, gateReady(ready, wsGate(mux, mux))))
+	// routes in wsMay and no other (ws_mode.go). Around it all, JSON answers
+	// go out compressed to a client that asks (gz.go)
+	xbin.Serve(gzipped(agentRuled(mux, gateReady(ready, wsGate(mux, mux)))))
 	// Serve returns at SIGTERM without waiting for anything; the engine gets
 	// a bounded moment to unwind and hand over.
 	select {

@@ -176,11 +176,11 @@ test('jump to latest: away from the end what arrives is counted, the window grow
   assert.equal(tr('grew').p.anchor, `${tr('open').c.find((n) => n.t === 'message').k.split(':').pop()}`, 'grown up: the row it grew from is anchored');
   const far = rows('far');
   assert.ok(far.at(-1) < 301, `far up, the window is cut below its anchor (ends at m${far.at(-1)})`);
-  assert.ok(called(r, 'GET', /\/runs\/9\/view\?limit=50/).length >= 1);
+  assert.ok(called(r, 'GET', /\/runs\/9\/view\?limit=60/).length >= 1);
   assert.match(pill('far'), /jump to latest$/, 'the pill while what is below was let go');
   const latest = tr('latest');
   assert.deepEqual([latest.p.scrollTo, latest.p.anchor], ['end#1', undefined], 'the pill jumps to the end and follows again');
-  assert.equal(called(r, 'GET', /\/runs\/9\/view\?limit=50$/).length, 2, 'the newest page read again (once to open, once to jump)');
+  assert.equal(called(r, 'GET', /\/runs\/9\/view\?limit=60&bytes=131072$/).length, 2, 'the newest page read again (once to open, once to jump)');
   assert.equal(rows('latest').at(-1), 300, '…as the backend has it (the stub never stored the live one)');
   assert.equal(pill('latest'), '');
 });
@@ -200,7 +200,7 @@ test('jump to latest: an app of rev 1 never lets the end go — no anchor, no pi
 
 // --- a coding agent's card: steering it (chat.harnessChild.steer) -----------------------------------
 
-test('a coding agent\'s card: Send, Send now, Stop and Cancel task (confirmed) from the card, on the child\'s run', async () => {
+test('a coding agent\'s card: Send, Interrupt and send, Stop and Cancel task (confirmed) from the card, on the child\'s run', async () => {
   const { kidsSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const CARD = { t: 'toolcard', p: { title: 'Split the router' } };
   const STEER = { t: 'approval', has: 'Steer' };
@@ -228,7 +228,7 @@ test('a coding agent\'s card: Send, Send now, Stop and Cancel task (confirmed) f
   assert.match(steer.p.text, /^Message Claude Code\nStop Claude Code's turn/);
   assert.equal(find(r.snapshots.empty, STEER).p.text.split('\n')[0], 'Write the message first.');
   const sent = called(r, 'POST', /\/runs\/26\/message$/).map(bodyOf);
-  assert.deepEqual(sent.map((b) => [b.text, !!b.interrupt]), [['use chi for the router', false], ['stop and run the tests', true]], 'straight to the child, Send now interrupting');
+  assert.deepEqual(sent.map((b) => [b.text, !!b.interrupt]), [['use chi for the router', false], ['stop and run the tests', true]], 'straight to the child, Interrupt and send interrupting');
   assert.match(find(r.snapshots.sent, STEER).p.text, /^Sent to Claude Code, #25's agent is told\./);
   assert.equal(called(r, 'POST', /\/runs\/26\/interrupt$/).length, 1, 'Stop: its turn');
   const conf = find(r.snapshots.confirm, { t: 'approval', p: { title: 'Cancel task' } });

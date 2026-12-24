@@ -155,7 +155,7 @@ func (ag *Agent) acceptUploadSrc(ctx context.Context, runID int64, name, declare
 	if err := ag.blobs.Put(ctx, blob, data, m); err != nil {
 		return nil, fmt.Errorf("storing the file failed: %w", err)
 	}
-	f, err := ag.db.replPutBinarySrc(runID, p, m, len(data), blob, shaHex(data), src)
+	f, err := ag.db.replPutBinarySrc(runID, p, m, len(data), blob, shaHex(data), src.sized(data))
 	if err != nil {
 		ag.dropBlobs([]string{blob}) // the row was refused; don't leave the object
 		return nil, err

@@ -37,6 +37,7 @@
 // pages (API.md); images come as sized thumbnails the app loads itself.
 import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
 import { createApp } from '../model/app.js';
+import { VIEW_PAGE } from '../model/session.js';
 import { RELAY } from '../model/sandboxes.js';
 import { ui, ctx, fail, nextFrame } from './ui.js';
 import { chatRouteScreen, chatDrawn } from './chat.js';
@@ -74,7 +75,7 @@ function save() {
   try { native.saveState(st); } catch { /* no app */ }
 }
 
-const app = createApp({ deltas: true, page: 50, route, visible, frame: nextFrame });
+const app = createApp({ deltas: true, ...VIEW_PAGE, route, visible, frame: nextFrame });
 ctx.app = app;
 app.sbx.tty = RELAY; // terminals through the tile's own relay (native/terminal.js: the app's terminal dials only the tile's routes)
 

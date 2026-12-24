@@ -8,10 +8,11 @@
 // native/sandboxes.js. Who may do what is model/rules.js.
 // Feature modules draw into it through the seams (ctx.ext, native/ext.js):
 // a block their way, the transcript's end, the bar, the menu, the composer.
-import { html, repeat, nothing } from '/vendor/xb-native.js';
-import { ui, ctx, fail, guard, push, clip, base, thumb, raw, IMAGE, draftKey, draftOf, setDraft, clearer } from './ui.js';
+import { html, repeat, nothing, native } from '/vendor/xb-native.js';
+import { ui, ctx, fail, guard, push, clip, base, picture, IMAGE, draftKey, draftOf, setDraft, clearer } from './ui.js';
 import { markCrowd } from '../model/crowd.js';
-import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl, moreTpl } from './blocks.js'; // the rows both native views draw
+import { PREVIEW } from '../model/shown.js';
+import { isOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl, moreTpl, olderTpl } from './blocks.js'; // the rows both native views draw
 import { KEEP, winOf, more, anchors, scrolled, edge, pillOf, jump, chatDrawn } from './win.js'; // the window of rows it draws (D130)
 export { chatDrawn };
 import { MAX_ATTACH, fmtBytes } from '../model/actions.js';
@@ -69,10 +70,11 @@ function userTpl(b) {
   const other = b.sender && b.sender !== me; // someone else in a shared conversation: say who
   const v = s.current();
   const files = (b.files || []).map((f) => ({ f, linked: linked(v, b.msgId, f) }));
+  const box = (pic) => (pic && pic.w && pic.h && sizedFiles() ? { w: pic.w, h: pic.h } : {});
   return html`<message role="user" text=${b.text} sender=${other ? b.sender : nothing}
       files=${files.length ? files.map(({ f, linked: ok }) => ({
         name: ok ? `${base(f.path)} (${f.size})` : `${base(f.path)} (deleted)`, mime: f.mime,
-        src: ok && IMAGE.test(f.mime) ? (/webp$/.test(f.mime) ? raw(v.run.id, f.path) : thumb(v.run.id, f.path)) : undefined,
+        src: ok && IMAGE.test(f.mime) ? picture(f.pic || { run: v.run.id, path: f.path, mime: f.mime }, PREVIEW) : undefined, ...(ok ? box(f.pic) : {}),
       })) : nothing}>
     <actions>
       ${b.text ? copyTpl(b.text) : nothing}
@@ -81,6 +83,9 @@ function userTpl(b) {
     </actions>
   </message>`;
 }
+
+// an app that is told a message's pictures' sizes (`message` revision 3): their boxes don't move when they arrive
+const sizedFiles = () => { try { return !!native.supports?.('message', 3); } catch { return false; } };
 
 // linked: the attachment still exists (a message_files link; the web's fileState).
 const linked = (v, msgId, f) => !!(v && ((v.messageFiles || {})[msgId] || []).includes(f.path));
@@ -113,6 +118,7 @@ const STEP = {
 function stepTpl(b) {
   const d = b.detail || {};
   const [glyph, tone, text] = STEP[b.kind] || ['•', 'muted', (x) => x.text || ''];
+  if (b.kind === 'older') return olderTpl(b);
   const run = b.run || ctx.app.sel; // a subagent's step, shown in its parent: the file (the page) is its run's
   if (b.kind === 'render' && d.path && d.doc) return docCardTpl(run, d);
   if (b.kind === 'render' && d.path) {

@@ -590,7 +590,8 @@ a time, sub-paths traversal-stripped. The native runtime document
   files and documents among it), not what your backend answers
   ([protocol/core.md](/docs/protocol/core.md) §Compression, D303). To
   compress an answer, do it yourself and say so (`Content-Encoding`); it is
-  passed through.
+  passed through. The agent template does (its `_backend/gz.go`: its own
+  whole JSON answers, by xbind's rules; copy it).
 - stdout/stderr → `.xbin/log/<compkey>.log` (`bx logs`), where a failed
   deploy of a checkpoint also writes its compiler output; a deployment
   beyond `main` logs to `.xbin/deploy/<tile-key>/d/<name>/backend.log`
