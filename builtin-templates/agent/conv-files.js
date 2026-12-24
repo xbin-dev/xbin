@@ -1,7 +1,9 @@
 // conv-files.js — the Files of the open conversation, in its panel
 // (conv-panel.js): its session files, the store the agent's file_* tools
-// write. A list — a click opens one in place of it, with the way back —
-// and, for several picked, one zip and one Delete (D207).
+// write. The tree of their directories (model/file-tree.js), or one list, a
+// switch kept per person; a click opens a file in place of it, with the way
+// back; and, for several picked or a directory, one zip and one Delete
+// (D207).
 //
 // Editable on purpose: fixing a typo and Render is the fastest debug loop
 // there is. A save sends back the version that was read, so a write the
@@ -13,6 +15,7 @@ import * as actions from './model/actions.js';
 import { whoReads } from './model/docs.js';
 import { zipName } from './model/report-links.js';
 import { openMenu, SEP } from './menu.js';
+import { fileTree, hasDirs, toggled } from './model/file-tree.js';
 
 const isHtml = (p) => /\.html?$/i.test(p || '');
 const isImg = (f) => !!f && f.binary && /^image\/(png|jpeg|gif|webp)$/.test(f.mime || '');
@@ -31,12 +34,15 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
   let list = null;          // the files, null until read
   let err = '';
   let sel = null;           // the one open: {path (null: a new one), file, name, img, busy, err, stale}
+  let folds = { shut: new Set(), open: new Set() }; // the directories the reader closed and opened, in this conversation
+  let flat = false;         // one list instead of the tree: the person's pick
+  actions.loadFilesFlat().then((on) => { if (on !== flat) { flat = on; changed(); } }).catch(() => {});
   const picked = new Set(); // ticked, for one zip or one Delete (paths)
   const drafts = new Map(); // `${run}:${path}` → what is typed and not saved: {text, base: the version it was typed over}
   const key = (p) => `${run}:${p ?? ''}`;
 
   function reset(id) {
-    run = id; list = null; err = ''; sel = null; picked.clear();
+    run = id; list = null; err = ''; sel = null; picked.clear(); folds = { shut: new Set(), open: new Set() };
   }
 
   async function load() {
@@ -115,14 +121,13 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
     gone([f.path]);
     load();
   }
-  async function zip() {
-    const all = picked.size === list.length;
+  async function zip(paths) {
+    const all = paths.length === list.length;
     err = '';
-    try { globalThis.xbin.download(zipName(run), await actions.zipFiles(`/api/${globalThis.xbin.self}`, run, all ? [] : [...picked])); } catch (e) { err = e.message; }
+    try { globalThis.xbin.download(zipName(run), await actions.zipFiles(`/api/${globalThis.xbin.self}`, run, all ? [] : paths)); } catch (e) { err = e.message; }
     changed();
   }
-  async function removePicked() {
-    const paths = list.map((f) => f.path).filter((p) => picked.has(p));
+  async function removeAll(paths) {
     const names = paths.slice(0, 12).join('\n') + (paths.length > 12 ? `\n… and ${paths.length - 12} more` : '');
     if (!paths.length || !confirm(`Delete ${paths.length} file${paths.length > 1 ? 's' : ''}?\n\n${names}`)) return;
     const r = await actions.deleteFiles(run, paths);
@@ -145,11 +150,45 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
     ], { label: f.path });
   }
 
-  function rowTpl(f, can) {
+  // (the names step in, the boxes stay one column; a file stands under its directory's name, past the caret)
+  const indent = (depth, caret = 0) => (depth == null || !(depth || caret) ? nothing : `padding-left:${depth * 16 + caret}px`);
+
+  function dirTpl(d, can) {
+    const n = d.files.filter((p) => picked.has(p)).length;
+    const fold = () => { folds = toggled(folds, d); changed(); };
+    const more = (at) => openMenu(at, [
+      { label: 'Download as zip', icon: 'download', action: 'zip', run: () => zip(d.files) },
+      SEP,
+      can && { label: 'Delete', icon: 'trash', action: 'delete', danger: true, run: () => removeAll(d.files) },
+    ], { label: d.dir });
+    const pick = (e) => { for (const p of d.files) if (e.target.checked) picked.add(p); else picked.delete(p); changed(); };
+    return html`<div class="frow fdirow" data-dir=${d.dir} @contextmenu=${(e) => { e.preventDefault(); more(e); }}>
+      <input type="checkbox" data-fp aria-label=${`Select ${d.dir}`} .checked=${n > 0 && n === d.files.length} .indeterminate=${n > 0 && n < d.files.length} @change=${pick}>
+      <button class="fopen" data-fd style=${indent(d.depth)} aria-expanded=${d.open ? 'true' : 'false'} aria-label=${`${d.name}, ${d.files.length} file${d.files.length === 1 ? '' : 's'}`} @click=${fold}><bx-icon name=${d.open ? 'caret-down' : 'caret-right'}></bx-icon><bx-icon name="folder"></bx-icon><span class="fn">${d.name}</span>${d.open ? nothing : html`<span class="fdir">${d.files.length}</span>`}</button>
+      <span class="fsz">${actions.fmtBytes(d.bytes)}</span>
+      <button class="btn ghost btnsm icon" data-fdl aria-label=${`Download ${d.dir}`} data-tip="Download as zip" @click=${() => zip(d.files)}><bx-icon name="download"></bx-icon></button>
+      <button class="btn ghost btnsm icon" data-fm aria-label=${`More for ${d.dir}`} aria-haspopup="menu" @click=${(e) => more(e.currentTarget)}><bx-icon name="ellipsis"></bx-icon></button></div>`;
+  }
+
+  // ↑ ↓ from row to row, → opens a directory, ← closes it or goes to the one a row is in
+  function arrows(e) {
+    const at = e.target.closest?.('.fopen');
+    if (!at || !/^Arrow/.test(e.key) || e.altKey || e.ctrlKey || e.metaKey) return;
+    const all = [...e.currentTarget.querySelectorAll('.fopen')], i = all.indexOf(at), is = at.getAttribute('aria-expanded');
+    let to = null;
+    if (e.key === 'ArrowDown') to = all[i + 1]; else if (e.key === 'ArrowUp') to = all[i - 1];
+    else if (e.key === 'ArrowRight') { if (is === 'false') at.click(); else if (is) to = all[i + 1]; }
+    else if (is === 'true') at.click();
+    else { const row = at.closest('.frow'), path = row.dataset.dir || row.dataset.path; to = all.slice(0, i).findLast((x) => { const d = x.closest('.frow').dataset.dir; return d && path !== d && path.startsWith(d); }); }
+    e.preventDefault();
+    to?.focus();
+  }
+
+  function rowTpl(f, can, depth = null) {
     const more = (at) => menuOf(f, at, can);
     return html`<div class="frow" data-path=${f.path} @contextmenu=${(e) => { e.preventDefault(); more(e); }}>
       <input type="checkbox" data-fp aria-label=${`Select ${f.path}`} .checked=${picked.has(f.path)} @change=${(e) => { if (e.target.checked) picked.add(f.path); else picked.delete(f.path); changed(); }}>
-      <button class="fopen" data-fe data-tip=${factsOf(f)} @click=${() => open(f.path)}><bx-icon name=${iconOf(f)}></bx-icon><span class="fn">${baseName(f.path)}</span>${dirName(f.path) ? html`<span class="fdir">${dirName(f.path)}</span>` : nothing}</button>
+      <button class="fopen" data-fe style=${indent(depth, hasDirs(list) ? 18 : 4)} data-tip=${factsOf(f)} @click=${() => open(f.path)}><bx-icon name=${iconOf(f)}></bx-icon><span class="fn">${baseName(f.path)}</span>${depth == null && dirName(f.path) ? html`<span class="fdir">${dirName(f.path)}</span>` : nothing}</button>
       <span class="fsz">${actions.fmtBytes(Number(f.bytes) || 0)}</span>
       <button class="btn ghost btnsm icon" data-fdl aria-label=${`Download ${f.path}`} data-tip="Download" @click=${() => download(f)}><bx-icon name="download"></bx-icon></button>
       <button class="btn ghost btnsm icon" data-fm aria-label=${`More for ${f.path}`} aria-haspopup="menu" @click=${(e) => more(e.currentTarget)}><bx-icon name="ellipsis"></bx-icon></button></div>`;
@@ -163,11 +202,13 @@ export function makeFiles({ app, rawBlob, openPreview, closePreview, preview, ch
         ${list.length ? html`<input type="checkbox" id="fl-all" aria-label="Select all files" .checked=${n > 0 && n === list.length} .indeterminate=${n > 0 && n < list.length} @change=${all}>
           <span class="muted" id="fl-n">${n ? `${n} of ${list.length} selected` : `${list.length} file${list.length === 1 ? '' : 's'}`}</span>` : nothing}
         <span class="hsp"></span>
-        ${n ? html`<button class="btn ghost btnsm" id="fl-zip" data-tip="Download them as one zip" @click=${zip}><bx-icon name="download"></bx-icon>Zip</button>
-          ${can ? html`<button class="btn rm btnsm" id="fl-bdel" @click=${removePicked}>Delete</button>` : nothing}`
-        : can ? html`<button class="btn ghost btnsm" id="fl-new" @click=${() => open(null)}><bx-icon name="plus"></bx-icon>New file</button>` : nothing}</div>
+        ${n ? html`<button class="btn ghost btnsm" id="fl-zip" data-tip="Download them as one zip" @click=${() => zip([...picked])}><bx-icon name="download"></bx-icon>Zip</button>
+          ${can ? html`<button class="btn rm btnsm" id="fl-bdel" @click=${() => removeAll(list.map((f) => f.path).filter((p) => picked.has(p)))}>Delete</button>` : nothing}`
+        : can ? html`<button class="btn ghost btnsm" id="fl-new" @click=${() => open(null)}><bx-icon name="plus"></bx-icon>New file</button>` : nothing}
+        ${hasDirs(list) ? html`<button class="btn ghost btnsm icon" id="fl-flat" aria-label=${flat ? 'Show directories' : 'Show one list'} data-tip=${flat ? 'Show directories' : 'Show one list'} @click=${() => { flat = !flat; actions.saveFilesFlat(flat).catch(() => {}); changed(); }}><bx-icon name=${flat ? 'folder' : 'list'}></bx-icon></button>` : nothing}</div>
       ${err ? html`<div class="err cvpad" id="fl-berr">${err}</div>` : nothing}
-      ${list.length ? html`<div class="flist">${repeat(list, (f) => f.path, (f) => rowTpl(f, can))}</div>` : html`<div class="empty">No files yet</div>`}`;
+      ${list.length ? html`<div class="flist" @keydown=${arrows}>${flat ? repeat(list, (f) => f.path, (f) => rowTpl(f, can))
+        : repeat(fileTree(list, folds), (r) => r.dir || r.file.path, (r) => (r.dir ? dirTpl(r, can) : rowTpl(r.file, can, r.depth)))}</div>` : html`<div class="empty">No files yet</div>`}`;
   }
 
   function fileTpl(can) {

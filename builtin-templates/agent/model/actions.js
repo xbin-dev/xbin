@@ -117,6 +117,12 @@ export async function loadToolset() {
   return v === 'web' ? 'web' : v === 'private' ? 'private' : '';
 }
 export const saveToolset = (toolset) => xbin.fetch('/api/xbin/prefs/toolset', { method: 'PUT', body: JSON.stringify(toolset) });
+// A conversation's files as one list instead of the tree of their directories: a person's pick, kept the same way.
+export async function loadFilesFlat() {
+  const r = await xbin.fetch('/api/xbin/prefs/files-flat');
+  return r.ok ? (await r.json()) === true : false;
+}
+export const saveFilesFlat = (on) => xbin.fetch('/api/xbin/prefs/files-flat', { method: 'PUT', body: JSON.stringify(!!on) });
 
 // classes: GET /classes — {classes, default}: the ones you may start a
 // conversation in (a manager sees every one). saveClasses: PUT /classes

@@ -31,7 +31,10 @@ task's branch, pull requests and what it waits for.
 conversation** at the right edge: beside the chat on a wide page, over it
 on a narrow one. It follows the conversation you open and closes with it.
 
-- **Files**: what you attached and what the agent wrote. A text file is
+- **Files**: what you attached and what the agent wrote.
+  They are a tree of their directories; a directory folds, and picks,
+  downloads (one zip) or deletes all it holds. The list button shows one
+  list instead, and is kept as your pick. A text file is
   edited in place; if the agent wrote it meanwhile, Save says so and
   **Load the new version** shows its. Tick several for one zip.
 - **Memory**: the short notes the agent keeps in its sight for this
