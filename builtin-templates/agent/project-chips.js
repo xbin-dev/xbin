@@ -193,6 +193,9 @@ style.textContent = `
   .top .pins:is([data-fold="1"], [data-fold="2"]):has(> .ptchips) > .taskpin:not(.open) { flex: none; min-width: 0; }
   .top .pins:is([data-fold="1"], [data-fold="2"]):has(> .ptchips) > .taskpin .taskline, .top .pins:is([data-fold="1"], [data-fold="2"]) .pchip[data-kind=setup][data-tone=ok],
   .top .pins[data-fold="2"] :is(.pchip.plink, .pchip[data-kind=setup], .pchip[data-kind=branch]), .top .pins[data-fold="2"]:has(> .ptchips) > .taskpin:not(.open) .w2 { display: none; }
+  /* …and where that leaves nothing beside the pin, the request's own line is the row */
+  .top .pins[data-fold="2"]:not(:has(> .ptchips > :not(.plink, [data-kind=setup], [data-kind=branch]))) > .taskpin:not(.open) { flex: 1 1 0; }
+  .top .pins[data-fold="2"]:not(:has(> .ptchips > :not(.plink, [data-kind=setup], [data-kind=branch]))) > .taskpin .taskline { display: inline; }
   .top .badge.pchip[data-kind="branch"] { font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
   .top .pins .ptchips > .ptline { flex: 0 1 auto; min-width: 9em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
   .top .pins[data-fold="2"] .ptchips > .ptline { min-width: 3em; }
