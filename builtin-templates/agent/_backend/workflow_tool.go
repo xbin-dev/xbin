@@ -70,7 +70,7 @@ const workflowToolWords = `Run a JavaScript you write that starts and combines m
 The script is the body of an async function, plain JavaScript without imports, files or network:
 export const meta = { name: 'review', description: 'Review the change', phases: [{ title: 'Find' }, { title: 'Check' }] }
 const BUGS = { type: 'object', required: ['bugs'], properties: { bugs: { type: 'array', items: { type: 'string' } } } }
-const found = await pipeline(args.files,
+const found = await pipeline(['a.js','b.js'],
   (f) => agent(` + "`Look for bugs in ${f}. Answer with …`" + `, { label: f, phase: 'Find', schema: BUGS }),
   (r, f) => r && parallel(r.bugs.map((b) => () => agent(` + "`In ${f}, is this real? ${b}`" + `, { phase: 'Check' }))))
 return found.filter(Boolean)

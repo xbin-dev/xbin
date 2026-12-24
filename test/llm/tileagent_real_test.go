@@ -29,6 +29,8 @@ package llm
 //	                           opencode, codex — the comparison of D342
 //	XBIN_TILEAGENT_REAL_TIMES  how often each scenario runs, on a tile of its own
 //	                           each time (default 1): a rate, not an anecdote
+//	XBIN_TILEAGENT_REAL_FROM   … counted from this one (default 0): a repetition may
+//	                           be asked in other words
 //	XBIN_TILEAGENT_REAL_SHORT  any value: the workspace's AGENTS.md cut to its start,
 //	                           for scenarios that are about how sub-agents run and
 //	                           not about what they are told (a third of the tokens)
@@ -146,9 +148,10 @@ func TestTileAgentReal(t *testing.T) {
 	if len(run) == 0 {
 		t.Fatalf("no scenario matches %q", only)
 	}
-	if n, _ := strconv.Atoi(os.Getenv("XBIN_TILEAGENT_REAL_TIMES")); n > 1 {
+	first, _ := strconv.Atoi(os.Getenv("XBIN_TILEAGENT_REAL_FROM"))
+	if n, _ := strconv.Atoi(os.Getenv("XBIN_TILEAGENT_REAL_TIMES")); n > 1 || first > 0 {
 		var all []taScenario
-		for i := 0; i < n; i++ {
+		for i := first; i < first+max(n, 1); i++ {
 			for _, sc := range run {
 				sc.rep = i
 				sc.tileName = fmt.Sprintf("%s-r%d", sc.tile(), i+1)
