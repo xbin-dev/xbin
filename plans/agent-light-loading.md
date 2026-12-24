@@ -74,8 +74,8 @@ is sent whole. An xbind before this ignores all three parameters: a client then 
   is asked for once that is drawn (when what is loaded is less than two screens), then as the reader nears the top.
 - **Boxes first.** A picture's box is made from `w` and `h`; a plate of the box's shade until it is there. Not known
   (0): a fixed box that stays, the picture fitted into it.
-- **Previews.** `w` = the box's width in CSS pixels × min(2, the display's scale). Asked for only near the view, two or
-  three at a time, dropped from the queue when scrolled away. Kept in memory by session, ref and width.
+- **Previews.** `w` = the box's width in CSS pixels × min(2, the display's scale), 512 at most (a large screenshot is
+  35 KB there, 110 KB at 1024). Asked for only near the view, two or three at a time, dropped from the queue when scrolled away. Kept in memory by session, ref and width.
 - **The picture itself** only when it is opened large (or saved, shared): the preview first, enlarged, then the picture
   in its place, with a mark while it is on its way. Newer and older: that one's preview at once, its picture after.
 - 422: the box keeps its plate and facts; opened large, the picture itself is read.
