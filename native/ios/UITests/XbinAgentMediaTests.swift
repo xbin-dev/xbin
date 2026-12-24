@@ -419,6 +419,11 @@ final class XbinAgentMediaTests: XCTestCase {
             XCTAssertTrue(e.containing("As the agent saw it").exists)
             _ = e.until(2) { false }
             e.shot("media-\(look)-40-agtt-card")
+            // the pinned task over the conversation keeps the cards' margins
+            let pin = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "look at after.png", "+2")).firstMatch
+            e.expect(pin, 10, "the pinned task")
+            XCTAssertGreaterThanOrEqual(pin.frame.minX, 12)
+            XCTAssertLessThanOrEqual(pin.frame.maxX, e.app.windows.firstMatch.frame.maxX - 12)
             let more = e.app.buttons.matching(NSPredicate(format: "label == %@", "More")).allElementsBoundByIndex.last
             more?.tap()
             let item = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
