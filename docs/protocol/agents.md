@@ -1387,10 +1387,10 @@ refs at its history entry.
 - The picture itself is the answer where it is narrow enough and at most
   32 KiB, or lighter than its copy would be.
 - Of some none is made: a WebP, a broken file, one of more than 50 million
-  pixels or whose decoding takes more than 144 MiB (100 million bytes and
-  more: larger than an 8K screen) or ten seconds. Such a picture is sent as
-  it is up to 256 KiB; a heavier one is **422** `{error}` with `w`, and still
-  there without it.
+  pixels, or whose decoding takes more than 144 MiB (a screenshot of an 8K
+  screen takes less) or ten seconds. Such a picture is sent as it is up to
+  256 KiB; a heavier one is **422** `{error}` with `w`, and still there
+  without it.
 - **400** a `ref` or a `w` that is none; **404** no such event, or no picture
   there; **410** the event was there and is not kept any more, or not for the
   caller (what a page says with `truncated`). A refusal of the session or the

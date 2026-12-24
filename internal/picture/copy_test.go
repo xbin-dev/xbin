@@ -232,6 +232,22 @@ func TestCopyRefused(t *testing.T) {
 	}
 }
 
+// What people do have is under the limits, at every width: an 8K screen, a
+// 48 megapixel photo held upright.
+func TestAffordable(t *testing.T) {
+	for name, c := range map[string]struct {
+		w, h, orient int
+		perPixel     float64
+	}{"8K": {7680, 4320, 1, 4}, "a photo": {8064, 6048, 6, 1.5}} {
+		for _, w := range Widths {
+			dw, dh := fit(c.w, c.h, c.orient, w)
+			if !affordable(image.Config{Width: c.w, Height: c.h}, c.perPixel, c.orient, dw, dh) {
+				t.Errorf("%s: no copy %d wide", name, w)
+			}
+		}
+	}
+}
+
 // What a decoder is let take is at least what it takes: for each kind of
 // header, the memory decoding asked for is within what was reckoned.
 func TestBytesPerPixel(t *testing.T) {
