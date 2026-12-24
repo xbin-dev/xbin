@@ -889,8 +889,8 @@ func TestForkDoesNotReachItsParentsSubagents(t *testing.T) {
 
 // A workspace agent's session, whose prompt is its profile's and ends with
 // a live block: a fork of it is offered the same tools under the same
-// words, and refused by its place. (The tools a fork of one may use are
-// the workspace agent's to say.)
+// words, and refused by its place. (Which tools a fork of one may use:
+// ws_kids_test.go.)
 func TestForkOfAWorkspaceSession(t *testing.T) {
 	fx := newWsFix(t)
 	s := fx.main(t)
@@ -918,10 +918,10 @@ func TestForkOfAWorkspaceSession(t *testing.T) {
 	if !strings.Contains(said, `"name":"tile_create"`) || liveOf(calls[0]) == "" {
 		t.Error("the fork's request lacks the session's tools or its live block")
 	}
-	if got := resultIn(calls[1], "p"); !strings.HasPrefix(got, "error: plan: the plan is the conversation's") {
+	if got := resultIn(calls[1], "p"); !strings.HasPrefix(got, "error: plan: ") || !strings.Contains(got, "the plan is the conversation's") {
 		t.Errorf("the fork writes the plan: %q", got)
 	}
-	if got := resultIn(calls[1], "m"); !strings.HasPrefix(got, "error: ") { // until the workspace agent opens its reading tools to its children
-		t.Logf("workspace_map answers a fork: %q", clip(got, 100))
+	if got := resultIn(calls[1], "m"); strings.HasPrefix(got, "error: ") {
+		t.Errorf("a fork can't look: %q", clip(got, 200))
 	}
 }

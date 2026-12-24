@@ -13,7 +13,7 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx, push, secs, clip, cardState, FAMILY_ICON } from './ui.js';
 import { argsShown } from '../model/tool-heads.js';
-import { spentBy } from '../model/fold.js';
+import { answerOf, spentBy } from '../model/fold.js';
 import { flowKit } from '../model/flows.js';
 import { givenWords } from '../model/given.js'; // what a subagent was given of the session files (D358)
 import { sizeChip, shotsTpl } from './media.js'; // the pictures a call showed the model (D398)
@@ -128,9 +128,6 @@ export function toolTpl(b, depth = 0, draw = blockTpl, o = {}) {
 // a count of tokens in xbind's words ("48k"), '' where it has none or none were spent
 const tokenText = (n) => (n && flowKit() ? flowKit().tokenWords(n) : '');
 
-// A delivered child result starts with "--- #id title (outcome) ---".
-const stripHead = (s) => String(s || '').replace(/^--- #\d+ .*? ---\n/, '');
-
 export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open: openIt = null, muted = false } = {}) {
   const running = b.state === 'running' || b.state === 'approval';
   const open = isOpen(b.id, running && !crowded(b)); // (each open card reads its child's whole view)
@@ -150,7 +147,7 @@ export function agentTpl(b, depth = 0, draw = blockTpl, { approval = null, open:
     ...(b.state === 'error' ? [{ text: 'failed', tone: 'danger' }] : b.state === 'stopped' ? [{ text: 'stopped' }] : []),
   ];
   const state = { running: 'running', approval: 'running', error: 'error', stopped: 'canceled', done: 'ok' }[b.state] || 'running';
-  const answer = !running && b.result && !b.result.startsWith('(') ? stripHead(b.result) : '';
+  const answer = !running && b.result && !b.result.startsWith('(') ? answerOf(b.result) : '';
   return html`<toolcard title=${title} icon="branch" family="agent" state=${state} chips=${chips}
       open=${open} @toggle=${(e) => { if (e.open && b.childId) ctx.app.session.failed.clear(b.childId); setOpen(b.id)(e); }}
       @open=${b.childId && openIt ? () => openIt(b.childId) : nothing} muted=${m({ muted })} live=${working(b.state === 'running')}>

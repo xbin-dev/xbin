@@ -4642,11 +4642,11 @@ refuses to serve. In it:
   profile of the coordinator kit (origin `workspace`); nothing else can be
   made, by a route or by the engine (`startRunTx` refuses).
 - **One class**, fixed and built in: `workspace` — the subagent toolset
-  only (for its research subagents). No files, REPL, web toolset,
+  only (its children look and never act: below). No files, REPL, web toolset,
   `xbin_call`, MCP slot, sandbox, schedules, skills or coding agent;
   stored classes are not read. What it reads of the web it reads through
   xbind (`web_read`, below): its sandbox reaches its model and xbind,
-  nothing else. `subagent_spawn`, `yield` and scheduling are denied; tools run in
+  nothing else. `yield` and scheduling are denied; tools run in
   the order the model wrote them (no parallel batch).
 - **A closed route list** (`wsMay`, `ws_mode.go`): of the routes above only
   `GET /me`, `/health`, `/halt`, a conversation's `GET /runs/{id}`,
@@ -4687,7 +4687,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 
 | Route | |
 |---|---|
-| `GET /ws/state` | `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
+| `GET /ws/state` | `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?, workflows?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
 | `GET /ws/sessions` | `{sessions: [{id, name, main, model, scope, handle, connection, summary, tainted, web, reach, status, waiting?, ask?, held?, archivedAt, agents, requests}]}`, Main first. `web`: the conversation has read the web; `reach`: `{web, search, mcp}`, each `{state: on \| asks \| off, why?, code?, orgs?}` — xbind's answer for the session's handle (§The web, below). `connection.model` is the session's model as xbind names it: `{upstream, model, private}`. `ask` is the question it waits on, in fields (below). `tainted` is the conversation's own record of the orgs whose data it holds. `held` — `{code, model, orgs, reason, atMs, offer: {model?, newSession: {model}}}` — says the session can't go on on its model; `offer.model` is the model it was on, where its model is a name (the agent role's) that now resolves to another. `id` is the conversation: its transcript is `GET /runs/{id}/view` and `/stream` |
 | `POST /ws/sessions` | `{main: true}`, or `{name?, scope?, model?, from?}` (`from`: copy that session's scope and model; no name: named from its first request) → `{session}` |
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
@@ -4703,7 +4703,7 @@ orgs, reason, offer: {newSession: {model}}}`.
 | `GET /ws/notebook?session=` | `{pages: [{slug, title, summary, version, updatedBy, updatedMs, orgs, tile, rev, locked?, lockedWhy?}]}` — every page is the person's to see; `locked` says the session's model isn't allowed by an org on the page's stamp (`lockedWhy`: xbind's reason) |
 | `GET` / `PUT` / `DELETE /ws/notebook/{slug}` | read; write `{title?, body, summary?, base}` (`base`: the version seen, `0` for a new page; `409 {current}` when it moved; the page keeps its `orgs`: how they clear, below); delete makes the agent forget (history kept) |
 | `GET` / `PUT /ws/prefs` | `{model, harness, lastSession, idleCompact, idleCompactFrom?}`: the model new sessions start on and the session the page last showed. `harness` is kept for the page and decides nothing: a started tile agent's harness, mode and network are xbind's to resolve (`/agent/prefs`, the tile's org), or the person's pick on the brief. `lastSession` is also the page's word that its person opened that session (sent on each open or pick, by them alone): one idle past its mark is compacted then (§The task and compaction, After a pause; D317). `idleCompact`: after how long idle a session is compacted — `""` six hours, `"off"`, or a duration (`"90m"`, `"12h"`, `"2d"`; a minute to a year, else **400**). Its person's preference in xbin, where set, wins (D327): this field is then made to agree with it — `idleCompactFrom: "xbin"` says so, and an older backend after a downgrade still holds what they chose —, a `PUT` of another value is **409** `{code: "set-in-xbin", idleCompact, error}` (change it in Preferences, or `PUT /api/xbin/agent/prefs {idleCompact}`), and taking the preference back (`null`) takes back the value kept here from it. A value set here while the preference was never set (v0.3.95's only way) holds as before |
-| (out) `POST /api/xbin/notify` | the person's phone (needs_push.go, ws_done.go): kind `question` when the agent asks them something, `done` once per finished request — a turn of a workspace session that ended with nothing of it open (no tile agent starting or running, no request or proposal waiting) after the person wrote; xbind words both itself (D241) |
+| (out) `POST /api/xbin/notify` | the person's phone (needs_push.go, ws_done.go): kind `question` when the agent asks them something, `done` once per finished request — a turn of a workspace session that ended with nothing of it open (no sub-agent, workflow or tile agent starting or running, no request or proposal waiting) after the person wrote; xbind words both itself (D241) |
 | `POST /delegate/notify` | xbind's notice path (`xbin.ReadHolderNotice`: partition mail's principal): `{partition, events: [{kind, id}]}`, never trusted — any notice asks for a reconcile that reads the state again through xbind. Coalescing and idempotent; everything open is also re-read at start-up and by a timer while anything is open |
 
 **Tools** (the profile's; each changing one takes `dry_run`):
@@ -4767,7 +4767,42 @@ phone, mode and tiles, and one screen's layout in the language a
 `screen.layout` line takes; from xbind's `GET /delegate/map`, whose
 `screens` and `ownScreensOff` the map's own "Screens" part reads too) —
 with the core `ask_user` (here it takes `choices`, a `kind` and a `tile`),
-notes and `recall`.
+notes and `recall`, the `subagent_*` tools and `workflow` (below).
+
+**Its children look and never act** (D409–D411; `ws_kids*.go`). The
+conversation delegates, one level down (`maxDepth` 1) and at most 500 times
+(`maxSpawn`): `subagent_spawn {task, label?, wait?, timeout_s?, after?,
+fork?}` — refused with `system`, `files`, `harness`, `sandbox` or `cwd` —,
+`subagent_message`, `workflow` (offered, and accepted, while its person has
+not switched workflows off: `GET /delegate/state`'s `workflows`; `path` is
+the name of a session file of the conversation's; two at once), and research.
+A session a build before these stored has them from its next turn; its stored
+config still denies `subagent_spawn`, which such a build goes on reading.
+
+What a child may call is a list (`wsKidMay`), read when it calls and by what
+its run is — its parent and depth —, never by what it was offered:
+
+| child | may call |
+|---|---|
+| a sub-agent, a workflow's agent | `workspace_map`, `tile_status`, `tile_logs`, `tile_api_doc`, `docs_search`, `docs_read`, `updates`, `sessions`, `screens`, `notebook_read`, `tile_call` with `GET` or `HEAD`, `research` and `research_tiles` (without `save_as`), `subagent_wait`/`_status`/`_result` on what it started; its notes, `recall`, `message_get`, `note`, `finish` |
+| a fork | the same, and `notebook_search` and `file_read` |
+| a research subagent | `read`, `ls`, `glob`, `grep` over its tile; `note`, `message_get`, `finish` |
+
+Every other name, an old one or one added later among them, answers what to
+do instead: say it in the answer, the conversation does it. A call runs with
+the arguments a child is offered and no others. Behind the list, what a
+child's call reaches at xbind is a `GET`, or the session's own record (its
+handle, `…/taint`, `…/allows`): anything else is not sent; and a child's look
+carries out nothing its person approved and sends nothing that is held, which
+the conversation's own `sessions` does on its way. A sub-agent has a prompt of
+its own; a fork is told in its directive and in its live block that it only
+looks. A fork is offered the conversation's list, byte for byte.
+
+A child works through the conversation's session: its handle, its record of
+the orgs whose data it holds, its model — a model change answers 409 while
+one works (`PATCH /ws/sessions/{id}`), and one asked more afterwards is on the
+session's model. A session that is held, deleted, or whose person paused the
+agent makes no more model calls for them either.
 
 **The person's open sessions** (D321). xbind caps the sessions one person
 holds open — terminals and coding-agent sessions together — and a tile
@@ -5342,11 +5377,13 @@ a tile agent afterwards is not approved message by message: the session's
 own mode — asking before it acts — is the guard, and the page should say
 so where it shows a message being sent.
 
-**Research fans out** (D270). 8 research subagents of a session run at
+**Research fans out** (D270). 8 research subagents of a session — the
+conversation's and its children's together — run at
 once and up to 16 more wait their turn — each queued behind one that runs
 (`awaiting`, pending `{kind: "deps", quiet: true}`), started without its
-answer when that one ends, its 10 minutes counted from then; only a full
-queue is refused. A workspace agent's gate holds its session's model call
+answer when that one ends, its 10 minutes counted from then, and again from
+each time it is asked more (`subagent_message`; the page `save_as` kept stays
+its first answer); only a full queue is refused. A workspace agent's gate holds its session's model call
 and 8 of its subagents' side by side (no `maxActiveRunsPerUser` there),
 and the tile-wide cap is 32 calls of every person's agent together —
 xbind's LLM connector bounds each person's calls in flight and spend.
@@ -5359,8 +5396,13 @@ file nothing more; `tile_agent_start`'s, when another start this turn waits
 at xbind, says to make them one plan (withdraw, then `plan_propose`).
 
 **What reaches the model from outside** — a tile's answer, a log, a tile
-agent's report, a research summary, a notebook page — is framed
-`[untrusted — from …]` with the frames' and the updates' markers defused.
+agent's report, a notebook page, and a child's words: a sub-agent's, a
+fork's or a research subagent's answer and a workflow's result, in the call's
+result, the message, `subagent_wait` and `subagent_result`, what one is doing
+in `subagent_status`, what a sub-agent started `after` another is given — is
+framed `[untrusted — from …]` with the frames' and the updates' markers
+defused. xbin's own line about a child (`--- #12 label (done) ---`) stands
+outside the frame. A workflow's script reads its agents' answers unframed.
 **The notebook's rule**, for every page (`preferences` too) and every
 write — `notebook_write`, `notebook_edit`, `notebook_archive` and
 `research`'s `save_as`: a page that exists is written only by a session

@@ -470,11 +470,17 @@ func (ag *Agent) wsPromptFor(run *Run, cfg Config) string {
 	ag.wsRefresh(ctx, s, false)
 	var b strings.Builder
 	b.WriteString("\n\n# This session\n")
-	kind := ""
+	kind, title := "", run.Title
 	if s.Main {
 		kind = " — your person's main, long-lived session —"
 	}
-	fmt.Fprintf(&b, "Session %q%s for %s, on the model %s. Connected: %s.\n", wsPlain(run.Title), kind, s.Owner, s.Model, wsConnLine(s.Conn.Connection))
+	if cfg.Fork != nil { // rendered as its conversation (promptAs), whose session this is
+		_ = ag.db.q.QueryRow(`SELECT title FROM runs WHERE id=?`, s.Run).Scan(&title)
+	}
+	fmt.Fprintf(&b, "Session %q%s for %s, on the model %s. Connected: %s.\n", wsPlain(title), kind, s.Owner, s.Model, wsConnLine(s.Conn.Connection))
+	if cfg.Fork != nil {
+		b.WriteString(wsLiveFork)
+	}
 	b.WriteString(wsRoleLines()) // whether they are a workspace admin (ws_role.go)
 	b.WriteString(wsNotConnected(s.Conn.Connection))
 	if s.Scope != nil {
@@ -488,7 +494,7 @@ func (ag *Agent) wsPromptFor(run *Run, cfg Config) string {
 	if s.Plan != "" {
 		var steps []wsPlanStep
 		if json.Unmarshal([]byte(s.Plan), &steps) == nil && len(steps) > 0 {
-			b.WriteString("Your plan, as your person sees it:\n")
+			b.WriteString(map[bool]string{true: "The conversation's plan", false: "Your plan"}[cfg.Fork != nil] + ", as your person sees it:\n")
 			for i, st := range steps {
 				fmt.Fprintf(&b, "%d. [%s, %s] %s\n", i+1, st.Kind, st.State, wsPlain(st.Text))
 			}
@@ -497,7 +503,7 @@ func (ag *Agent) wsPromptFor(run *Run, cfg Config) string {
 	b.WriteString(ag.db.wsSessFilesLines(s)) // the conversation's session files, in a line; nothing when none (ws_files.go; D379)
 	store, err := ag.db.knowID(wsNotebook(s.Owner), false)
 	if err != nil {
-		b.WriteString("\n# Notebook\nEmpty so far. notebook_write keeps what should outlast this session.\n")
+		b.WriteString("\n# Notebook\nEmpty so far." + map[bool]string{false: " notebook_write keeps what should outlast this session."}[cfg.Fork != nil] + "\n")
 		return strings.TrimRight(b.String(), "\n")
 	}
 	ag.wsAllowKnown(ctx, s, store)

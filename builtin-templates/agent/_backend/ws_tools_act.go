@@ -122,6 +122,9 @@ var wsChangeKinds = []string{"grant.add", "grant.revoke", "binding.set", "bindin
 // its person is away for hours — and the outcome reaches it as a workspace
 // update the moment the person decided (ws_notify.go).
 func wsFile(ctx context.Context, ag *Agent, s *wsSession, req *wsReq, ask func(ctx context.Context, sid string) (wsRequest, error)) (string, error) {
+	if wsLooks(ctx) {
+		return "", errWsLooks // (ws_kids.go)
+	}
 	if e := projEng(); e != nil && e.halted() {
 		return "", errors.New("this agent is halted: nothing is asked until it is resumed")
 	}

@@ -168,6 +168,10 @@ It holds a person's access, and approvals are the conversation's business. So it
   `tile_api_doc`, `updates`, `sessions`, `screens`, `tile_call` for GET, `notebook_read`, research), a fork is offered
   the whole list (the cache) and refused everything that writes, files or starts: "say in your answer what to do; the
   conversation does it";
+- what a child may call is an allowlist by what its run is (`wsKidMay`), read at the call: a new tool is refused until
+  someone lists it. A fork's is a sub-agent's with `notebook_search` and `file_read`: a look that is no plain read at
+  xbind (a preview, a web page, an MCP tool, an account, a repository) is the conversation's, and so is what it follows
+  (its requests, its tile agents: reading those carries out what was approved);
 - they work through the conversation's session: same access, same record of what was read, same model;
 - what a child answers is data to the conversation, framed as such, as is a research sub-agent's.
 

@@ -506,7 +506,7 @@ func TestWsEvalVagueRequestYieldsChoices(t *testing.T) {
 // (file_read, file_write and file_edit are the workspace agent's session
 // files under those names, D379: held to that below.)
 var codeTools = []string{"read", "write", "edit", "bash", "bash_output", "glob", "grep", "git", "xbin_call",
-	"web_search", "web_fetch", "sandbox_create", "harness_spawn", "subagent_spawn", "schedule", "repl", "skill_manage", "wiki_write", "wiki_read"}
+	"web_search", "web_fetch", "sandbox_create", "harness_spawn", "schedule", "repl", "skill_manage", "wiki_write", "wiki_read"}
 
 // Scenario 9 — a low-level request yields the redirect. The agent has no
 // tool that opens or edits code and its prompt says what to offer instead:

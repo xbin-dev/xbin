@@ -202,6 +202,9 @@ func (ag *Agent) wsReconcile(ctx context.Context) bool {
 // wsReconcileSession reads s's open requests and live tile agents again
 // (boot: the first pass after a start).
 func (ag *Agent) wsReconcileSession(ctx context.Context, s *wsSession, boot bool) (open bool) {
+	if wsLooks(ctx) { // a sub-agent's look: a pass makes the calls its person approved and sends what is held (ws_kids.go)
+		return true
+	}
 	for _, r := range ag.db.wsReqs(`WHERE run_id=? AND state IN ('pending','approved','proposed','applying','running','waiting','retry') ORDER BY id`, s.Run) {
 		if ag.wsCheckReq(ctx, s, r) {
 			open = true
