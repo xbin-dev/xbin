@@ -49,7 +49,7 @@ const BOOT = (o) => {
   };
 };
 
-async function open({ seed = SEED(), boot = {}, framed = false, before } = {}) {
+async function open({ seed = SEED(), boot = {}, framed = false, clock = false, before } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 840, height: 900 }, colorScheme: 'dark' });
   await serveWs(ctx);
   await ctx.route('http://dock.test/', (r) => r.fulfill({ contentType: 'text/html', body: `<!doctype html><title>dock</title><iframe style="display:none;width:480px;height:700px;border:0" src="${ORIGIN}/"></iframe>` }));
@@ -60,6 +60,7 @@ async function open({ seed = SEED(), boot = {}, framed = false, before } = {}) {
   const errors = [], got = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('request', (r) => { if (r.url().endsWith('.js')) got.push(new URL(r.url()).pathname); });
+  if (clock) await page.clock.install();
   await page.goto(framed ? 'http://dock.test/' : `${ORIGIN}/`);
   const f = framed ? await until(async () => page.frames().find((x) => x.url().startsWith(ORIGIN))) : page.mainFrame();
   return { ctx, page, f, errors, got };
@@ -130,6 +131,20 @@ const up = (f) => until(() => f.evaluate(() => { const ta = document.querySelect
   await page.evaluate(() => { document.querySelector('iframe').style.display = 'block'; });
   ok('…closed and shown again: the same page', (await up(f)) === 1 && (await calls(f)).filter((x) => x === 'POST /ws/boot').length === 1);
   ok('no page errors (framed)', errors.length === 0, errors.join(' | '));
+  await ctx.close();
+}
+
+// …for as long as it likes: the wait that is said to be long begins when the backend is asked
+{
+  const { ctx, page, f } = await open({ framed: true, clock: true, boot: { hold: '/ws/boot' } });
+  await until(() => f.evaluate(() => !!document.querySelector('#ws-loading')));
+  await page.clock.fastForward(60000);
+  await page.evaluate(() => { document.querySelector('iframe').style.display = 'block'; });
+  await until(() => f.evaluate(() => window.__calls.some((c) => c.held)));
+  const said = () => f.evaluate(() => document.querySelector('#ws-loading .wsp-bt').textContent.trim());
+  ok('shown after a minute in a closed dock: starting, not "still starting"', (await said()) === 'Starting your workspace agent…', await said());
+  await page.clock.fastForward(21000);
+  ok('…and 20 s after it asked, that it takes longer', /^Still starting/.test(await said()), await said());
   await ctx.close();
 }
 
