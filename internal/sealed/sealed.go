@@ -274,6 +274,10 @@ type Component struct {
 	// prebuiltSum is Prebuilt's SHA-256, as the install's manifest gives
 	// it; noBuild is why there is no Prebuilt though a file may be there.
 	prebuiltSum, noBuild string
+	// prebuiltAt is the state of Prebuilt's file whose bytes last had that
+	// SHA-256 (Set.vmu, once open): Verify reads them again when it isn't
+	// the file's now.
+	prebuiltAt fileStamp
 	// dataMode is the partition mode its data was made in, when that is not
 	// the row's (the stamp's Mode; the component is then held: HoldMode).
 	dataMode string
@@ -430,9 +434,9 @@ func Open(specs []Spec, o Options) (*Set, error) {
 			// What boot decides is what the install holds: no file, no
 			// manifest entry for this source, or a file that definitely is
 			// not the one listed — a hold, with the reason. A file that
-			// could not be read just now is not decided here: every spawn
-			// checks the hash again (Verify) and fails that start alone.
-			switch why, unread := man.mismatch(c, p); {
+			// could not be read just now is not decided here: a spawn reads
+			// it again (Verify) and fails that start alone.
+			switch why, unread, read := man.mismatch(c, p); {
 			case !executable(p):
 				c.noBuild = "is missing"
 			case manErr != nil:
@@ -441,6 +445,9 @@ func Open(specs []Spec, o Options) (*Set, error) {
 				c.noBuild = why
 			default:
 				c.Prebuilt, c.prebuiltSum = p, man.Builds[BuildName(c)].SHA256
+				if why == "" {
+					c.prebuiltAt = read
+				}
 			}
 		}
 		s.settle(c)

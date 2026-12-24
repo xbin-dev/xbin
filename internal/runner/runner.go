@@ -321,7 +321,7 @@ func (r *Runner) runCurrent(c *registry.Component, s *state) error {
 // itself for the primary's work tree) and its artifact, kept per checkpoint
 // (resolveGenFor, inspect.go).
 func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error {
-	dep := s.dep
+	dep, began := s.dep, time.Now()
 	r.setPhase(s, "compile")
 	r.emitState(s, "build-start", "")
 
@@ -426,7 +426,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}()
 
 	r.emitState(s, "build-ok", "")
-	slog.Info("backend up", "component", c.Path, "gen", gen)
+	slog.Info("backend up", "component", c.Path, "gen", gen, "took", time.Since(began).Round(time.Millisecond))
 	return nil
 }
 

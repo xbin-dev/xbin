@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 )
 
@@ -96,9 +97,12 @@ func (s *Set) Admit(path string) string {
 // backend runs in is compared with the release's bytes, file by file, and
 // written again when it differs (the copy under .xbin/sealed/ is xbind's
 // own, never mounted into a sandbox; what a browser is sent never comes
-// from it at all, server/sealedfile.go). The prebuilt backend's hash is
-// compared with the install's manifest: a file that is not the one the
-// release shipped is not run.
+// from it at all, server/sealedfile.go). The prebuilt backend's bytes are
+// the ones whose hash the install's manifest gives: hashed at boot, and
+// here again whenever the file is another, or was written, since (its
+// fileStamp). A file that is not the one the release shipped is not run.
+// (Hashing 48 MB at every start was half the time a person waited for an
+// agent that had been stopped for being idle, D415.)
 //
 // A failure fails that start and nothing more: the next start checks
 // again. (It once ran on every proxied request, under the set's mutex — a
@@ -120,13 +124,17 @@ func (s *Set) Verify(path string) error {
 		}
 	}
 	if c.Prebuilt != "" {
-		sum, _, err := FileSum(c.Prebuilt)
+		if now, ok := stampOf(os.Stat(c.Prebuilt)); ok && now == c.prebuiltAt {
+			return nil
+		}
+		sum, _, read, err := sumOf(c.Prebuilt)
 		switch {
 		case err != nil:
 			return fmt.Errorf("%s: its build %s can't be read: %w", c.Path, c.Prebuilt, err)
 		case sum != c.prebuiltSum:
 			return fmt.Errorf("%s: its build %s is not the file this xbin install shipped (its SHA-256 differs from %s) — reinstall the release bundle", c.Path, c.Prebuilt, ManifestName)
 		}
+		c.prebuiltAt = read
 	}
 	return nil
 }

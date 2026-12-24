@@ -331,7 +331,8 @@ and the component's.
 ```
 
 xbind runs a backend only when the file is listed for this source and has
-that SHA-256, checked at boot and before every start; otherwise the
+that SHA-256: hashed at boot, and before a start again whenever the file
+is another or was written since (its inode, size or times); otherwise the
 component is held (`no-build`, the reason says which). `xbind sealed-build`
 writes the directory; `--check --out <dir> --sdk <dir> [--os --arch]`
 verifies it — every file as listed, built against that SDK, for that

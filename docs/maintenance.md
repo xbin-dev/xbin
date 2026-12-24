@@ -1195,7 +1195,10 @@ its SHA-256. xbind runs only a file the manifest lists for its source with
 that hash: checked at boot (a definite mismatch holds the component) and
 where a backend is spawned (`sealed.Set.Verify`, the runner's
 `SealedVerify` hook in `startFor`) — never per request, and a failed check
-there fails that start alone, to be tried again by the next one.
+there fails that start alone, to be tried again by the next one. A start
+reads the 48 MB again only when the file isn't the one last hashed: another
+inode, size, mtime or ctime (`fileStamp`), or one written less than two
+seconds before it was hashed.
 The manifest sits beside the binaries: it catches a build of other source
 or another SDK, a damaged or replaced file and a half-finished install, not
 someone who can write the install prefix (who can replace xbind). The SDK

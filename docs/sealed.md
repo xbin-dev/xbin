@@ -241,7 +241,8 @@ forward the next time it starts.
 The copy of its files under `.xbin/sealed/<name>/` — the directory its
 backend runs in — is compared with the release's, byte for byte, and
 written again if it differs. Its backend binary must be the file the
-install's `bin/sealed/sealed.json` lists, with that hash; if it isn't, the
+install's `bin/sealed/sealed.json` lists, with that hash (hashed at boot,
+and again when the file was replaced or written since); if it isn't, the
 component is held (`no-build`). The pages people load are never read from
 that copy: xbind serves them from the release's own bytes in memory.
 `.xbin` is xbind's own directory; under `--isolate` no tile's sandbox,

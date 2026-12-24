@@ -21,6 +21,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/xbin-dev/xbin/internal/jsonc"
 )
@@ -83,17 +85,53 @@ func ReadManifest(dir string) (BuildManifest, error) {
 
 // FileSum is the hex SHA-256 of the file at p and its size.
 func FileSum(p string) (string, int64, error) {
+	sum, size, _, err := sumOf(p)
+	return sum, size, err
+}
+
+// sumOf is FileSum, and the stamp of the file it read: the zero one, which
+// no file has, when the file changed while it was read, or so shortly before
+// (racyFor) that a write right after could leave the same times.
+func sumOf(p string) (sum string, size int64, stamp fileStamp, err error) {
 	f, err := os.Open(p)
 	if err != nil {
-		return "", 0, err
+		return "", 0, fileStamp{}, err
 	}
 	defer f.Close()
+	before, _ := stampOf(f.Stat())
 	h := sha256.New()
 	n, err := io.Copy(h, f)
 	if err != nil {
-		return "", 0, err
+		return "", 0, fileStamp{}, err
 	}
-	return hex.EncodeToString(h.Sum(nil)), n, nil
+	if after, _ := stampOf(f.Stat()); after == before && time.Since(time.Unix(before.ctime.Unix())) > racyFor {
+		stamp = before
+	}
+	return hex.EncodeToString(h.Sum(nil)), n, stamp, nil
+}
+
+// racyFor is far more than the grain of any file system's times (a var for the
+// tests, whose files are new).
+var racyFor = 2 * time.Second
+
+// fileStamp tells one state of one file from any other: a write, a chmod, a
+// rename over it or a copy put in its place each change it (the kernel sets
+// a ctime; nobody chooses one).
+type fileStamp struct {
+	dev, ino     uint64
+	size         int64
+	mtime, ctime syscall.Timespec
+}
+
+func stampOf(fi os.FileInfo, err error) (fileStamp, bool) {
+	if err != nil {
+		return fileStamp{}, false
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return fileStamp{}, false
+	}
+	return fileStamp{uint64(st.Dev), st.Ino, st.Size, st.Mtim, st.Ctim}, true
 }
 
 // TreeDigest hashes the regular files under dir — each one's slash path
@@ -173,7 +211,7 @@ func (s *Set) CheckBuilds(dir, sdk string, target ...BuildOptions) (int, error) 
 		if !have[n] {
 			return 0, fmt.Errorf("%s has no %s: the release would hold that component (no-build)", dir, n)
 		}
-		if why, _ := man.mismatch(c, filepath.Join(dir, n)); why != "" {
+		if why, _, _ := man.mismatch(c, filepath.Join(dir, n)); why != "" {
 			return 0, fmt.Errorf("%s: %s %s", dir, n, why)
 		}
 		e := man.Builds[n]
@@ -200,23 +238,23 @@ func (s *Set) CheckBuilds(dir, sdk string, target ...BuildOptions) (int, error) 
 // mismatch says why the file at p isn't c's build as m lists it ("" when it
 // is): not listed, built from other source, or not the bytes the manifest
 // names. unread reports that the file could not be read: nothing was
-// decided about its bytes.
-func (m BuildManifest) mismatch(c *Component, p string) (why string, unread bool) {
+// decided about its bytes. read is the stamp of the bytes it is about.
+func (m BuildManifest) mismatch(c *Component, p string) (why string, unread bool, read fileStamp) {
 	e, ok := m.Builds[filepath.Base(p)]
 	switch {
 	case !ok:
-		return "isn't listed in " + ManifestName, false
+		return "isn't listed in " + ManifestName, false, read
 	case e.Source != c.Digest || e.Component != c.Path:
-		return "is listed in " + ManifestName + " as a build of other source", false
+		return "is listed in " + ManifestName + " as a build of other source", false, read
 	}
-	sum, size, err := FileSum(p)
+	sum, size, read, err := sumOf(p)
 	switch {
 	case err != nil:
-		return "can't be read: " + err.Error(), true
+		return "can't be read: " + err.Error(), true, read
 	case sum != e.SHA256 || size != e.Size:
-		return "isn't the file " + ManifestName + " lists (its SHA-256 differs)", false
+		return "isn't the file " + ManifestName + " lists (its SHA-256 differs)", false, read
 	}
-	return "", false
+	return "", false, read
 }
 
 // BuildNames are the files a release's bin/sealed must hold for the set:
