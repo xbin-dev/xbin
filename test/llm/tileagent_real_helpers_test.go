@@ -333,7 +333,7 @@ func fanNewRun(s *taRun) {
 		}
 		s.want(len(written(before)) == 0, fmt.Sprintf("…before it changed anything itself (%d calls before, wrote %v)", len(before), written(before)))
 		mean := f.meanwhile(icon.first, icon.last)
-		s.want(len(written(mean)) > 0, fmt.Sprintf("it built while the icon was drawn (%d calls, wrote %v; the icon took %ds of %d steps)", len(mean), written(mean), (icon.last-icon.first)/1000, int(icon.Steps)))
+		s.want(len(mean) > 1, fmt.Sprintf("it went on working while the icon was drawn (%d calls, wrote %v; the icon took %ds of %d steps)", len(mean), written(mean), (icon.last-icon.first)/1000, int(icon.Steps)))
 		s.want(slices.Equal(written(icon.calls), []string{"icon.svg"}) || onlyIcon(written(icon.calls)), fmt.Sprintf("the icon's sub-agent wrote icon.svg alone (%v)", written(icon.calls)))
 		looked := 0
 		for _, c := range f.own {

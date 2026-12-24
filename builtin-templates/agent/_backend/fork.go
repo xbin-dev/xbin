@@ -186,7 +186,7 @@ func forkSpawnProps(cfg Config, props map[string]any) string {
 	if t, ok := props["task"].(map[string]any); ok {
 		t["description"] = fmt.Sprint(t["description"]) + " (with fork:true it knows all of this conversation: say only what this fork is to do, and what its answer should hold)"
 	}
-	return " With fork:true it starts with this whole conversation instead of blank: for a side job that needs it, or several alternatives from this point."
+	return " With fork:true it starts with this whole conversation instead of blank: for a side job that needs what was said or found here (don't copy that into task: fork), or several views or attempts from this point, one fork each."
 }
 
 // forkAsked: a spawn's arguments ask for a fork. The error is what they
