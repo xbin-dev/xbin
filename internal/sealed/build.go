@@ -27,6 +27,29 @@ import (
 	"github.com/xbin-dev/xbin/internal/jsonc"
 )
 
+// treeStamp is one string for the state of everything under dir, its
+// directories included, as fileStamp is for a file: the same twice, nothing
+// there was written, added, removed or replaced between. "" when it can't be
+// told, or something changed too shortly ago to rely on it (racyFor).
+func treeStamp(dir string) string {
+	h := sha256.New()
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		st, ok := stampOf(d.Info())
+		if !ok || time.Since(time.Unix(st.ctime.Unix())) <= racyFor {
+			return fs.ErrInvalid
+		}
+		_, err = fmt.Fprintf(h, "%q %v\n", p, st)
+		return err
+	})
+	if err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // BuildOptions says where and for what the backends are built.
 type BuildOptions struct {
 	Out string // the directory the binaries land in (bin/sealed)
@@ -203,13 +226,10 @@ func (s *Set) CheckBuilds(dir, sdk string, target ...BuildOptions) (int, error) 
 		}
 		goVersion, goos, goarch = v, t[0], t[1]
 	}
-	for _, c := range s.comps {
-		if c.Runtime != "go" {
-			continue
-		}
+	for _, c := range s.goBuilds() {
 		n := BuildName(c)
 		if !have[n] {
-			return 0, fmt.Errorf("%s has no %s: the release would hold that component (no-build)", dir, n)
+			return 0, fmt.Errorf("%s has no %s: a workspace would hold that component (no-build), or compile that tile", dir, n)
 		}
 		if why, _, _ := man.mismatch(c, filepath.Join(dir, n)); why != "" {
 			return 0, fmt.Errorf("%s: %s %s", dir, n, why)
@@ -257,14 +277,24 @@ func (m BuildManifest) mismatch(c *Component, p string) (why string, unread bool
 	return "", false, read
 }
 
-// BuildNames are the files a release's bin/sealed must hold for the set:
-// one per component with a Go backend.
-func (s *Set) BuildNames() []string {
-	var out []string
+// goBuilds are what the release builds for the set: its components with a
+// Go backend, and the builtin tiles' (AddTiles).
+func (s *Set) goBuilds() []*Component {
+	var out []*Component
 	for _, c := range s.comps {
 		if c.Runtime == "go" {
-			out = append(out, BuildName(c))
+			out = append(out, c)
 		}
+	}
+	return append(out, s.tiles...)
+}
+
+// BuildNames are the files a release's bin/sealed must hold for the set:
+// one per build.
+func (s *Set) BuildNames() []string {
+	var out []string
+	for _, c := range s.goBuilds() {
+		out = append(out, BuildName(c))
 	}
 	sort.Strings(out)
 	return out
@@ -295,10 +325,7 @@ func (s *Set) Build(o BuildOptions) ([]string, error) {
 	man := BuildManifest{Schema: 1, Builds: map[string]BuildEntry{}}
 	sdkSum, goVersion, target := "", "", [2]string{o.GOOS, o.GOARCH}
 	want := map[string]bool{}
-	for _, c := range s.comps {
-		if c.Runtime != "go" {
-			continue
-		}
+	for _, c := range s.goBuilds() {
 		if sdkSum == "" { // once, and only when something is built
 			if sdkSum, err = TreeDigest(sdk); err != nil {
 				return nil, err

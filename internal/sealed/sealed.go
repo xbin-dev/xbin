@@ -278,6 +278,7 @@ type Component struct {
 	// SHA-256 (Set.vmu, once open): Verify reads them again when it isn't
 	// the file's now.
 	prebuiltAt fileStamp
+	entry      string // a builtin tile's (tiles.go): its manifest's entry
 	// dataMode is the partition mode its data was made in, when that is not
 	// the row's (the stamp's Mode; the component is then held: HoldMode).
 	dataMode string
@@ -297,6 +298,7 @@ func (c *Component) data() int { return max(c.Data, 1) }
 type Set struct {
 	opts  Options
 	comps []*Component
+	tiles []*Component // the builtin tiles the release builds too (AddTiles); none of them a component of the set
 
 	vmu    sync.Mutex // Verify: one check, and one rewrite of a tree, at a time
 	mu     sync.Mutex

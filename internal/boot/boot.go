@@ -406,6 +406,7 @@ func (st *State) stepRegistry() error {
 	st.Run.SealedPrebuilt = sealedPrebuilt(set)
 	st.Run.SealedVerify = func(c *registry.Component) error { return set.Verify(c.Path) } // at every spawn, and only there
 	st.Run.SealedCompile = st.sealedDev()                                                 // only a development xbind compiles one (D227)
+	st.Run.StockBuild = sealed.NewTileBuilds(st.sealedBin()).Of                           // a builtin tile nobody changed (D415)
 	st.Sbx = sbx.New()
 	st.Run.Sandboxes = st.Sbx
 	st.bootGoVersions() // before any build: an earlier xbind's builds say the check is due (goversions.go)
@@ -442,16 +443,22 @@ func (st *State) openSealed() (*sealed.Set, error) {
 	if specs == nil {
 		specs = sealed.Table()
 	}
-	bin := st.Cfg.SealedBin
-	if bin == "" {
-		if exe, err := os.Executable(); err == nil {
-			bin = filepath.Join(filepath.Dir(exe), "sealed")
-		}
-	}
 	return sealed.Open(specs, sealed.Options{
 		Workspace: st.WS, Isolate: st.Cfg.Isolate, Dev: st.sealedDev(), NoAuth: st.Cfg.NoAuth,
-		BinDir: bin, Release: st.Cfg.Version,
+		BinDir: st.sealedBin(), Release: st.Cfg.Version,
 	})
+}
+
+// sealedBin is the directory of the release's prebuilt backends.
+func (st *State) sealedBin() string {
+	if bin := st.Cfg.SealedBin; bin != "" {
+		return bin
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(exe), "sealed")
 }
 
 // sealedPrebuilt answers a sealed component's prebuilt backend: the

@@ -338,3 +338,12 @@ writes the directory; `--check --out <dir> --sdk <dir> [--os --arch]`
 verifies it — every file as listed, built against that SDK, for that
 target and by the go version of the toolchain at hand (the release
 pipeline's gate).
+
+A release's directory also holds its builds of the builtin tiles and
+templates with a Go backend, `tile-<name>-<24 hex digits>`, listed in the
+same manifest with `"component": "builtin:<name>"`; `sealed-build` covers
+them with `--tiles`. They are no system components: an unchanged copy of a
+builtin in a workspace runs one instead of compiling the same files, and
+everything else about that copy is a tile's
+([isolation.md](/docs/isolation.md) → Confined tool runs). An install
+without them compiles every tile.

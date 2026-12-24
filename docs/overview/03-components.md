@@ -149,7 +149,8 @@ wakes a sleeping backend exactly like a browser hit does
 
 Every (re)start is a *generation*:
 
-1. **Build** — `go build` (or entry-exists check for interpreters). A failed
+1. **Build** — `go build` (or entry-exists check for interpreters; an
+   unchanged builtin tile runs the release's own build, D415). A failed
    build never touches the running process: the old generation keeps
    serving, the error becomes sticky state (below).
 2. **Start** — the new process gets its own per-generation unix socket

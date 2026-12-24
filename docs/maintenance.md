@@ -1236,6 +1236,25 @@ and 15.1 MB); a warm build takes about ten seconds.
   missing or stray file, one that isn't the file the manifest lists, or a
   build against another SDK tree than the checkout's fails the release.
   `deploy/install.sh` replaces `$PREFIX/bin/sealed` whole.
+- **The builtin tiles' builds** (`internal/sealed/tiles.go`, D415) are in the
+  same directory and manifest, `tile-<name>-<digest>`: every builtin tile
+  and template with a Go backend, as installed at its default path.
+  `sealed-build --tiles` builds them (`make sealed`, `make build`) and
+  `--check --tiles` is the release's gate; the harness's and the tests'
+  `sealed-build` leave them out and their workspaces compile. A build gets
+  only the files the comparison covers (`go.mod`, `go.sum`, everything
+  beneath the entry's directory), so a backend that comes to read another
+  file fails the release's build, never runs stale. The runner asks for one
+  in `stockBuild` (`internal/runner/stock.go`), which also refuses where
+  the workspace or the operator would change what `go build` makes. Whoever
+  touches either file: what decides is written by sandboxes, so it may only
+  ever pick between the install's file and a compile; the attacks thought of
+  are `tiles_test.go`'s and `stock_test.go`'s cases. The ten of them are
+  about 120 MB unpacked, 8.5 MiB in a bundle (they share most of their bytes with
+  one another and with the agent's), and five seconds of a warm `make
+  build`, half a minute of a cold one. A Go security fix reaches an
+  unchanged builtin with the next release, not with the host's next Go;
+  `make vulncheck` judges their code on every release.
 - `make vulncheck` scans a sealed backend as the builtin template or tile
   its source is. A row whose source is neither needs a target of its own in
   `hack/vulncheck`.

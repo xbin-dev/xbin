@@ -155,6 +155,23 @@ may do is the same either way: no capabilities and none to gain, the
 syscall filter, no mount. `XBIN_CONFINE_ROOT=fuse` in xbind's environment
 gives tool runs fuse-overlayfs again ([config.md](/docs/config.md)).
 
+**A builtin tile nobody has changed is not compiled.** What would be built
+from an imported LLM Gateway, or from an agent made of its template, is what
+the release itself was made of, so an installed xbin carries that binary and
+runs it (in the tile's own sandbox, as the tile, like any backend). It is
+used only while every file the build reads is the release's, byte for byte
+— `go.mod`, `go.sum` and everything in the backend's directory, with no
+file more — at the path the builtin installs at by default (`apps/llm-gw`),
+with the release's SDK, no other module of the workspace in the build, no
+line of a hand-managed `go.work`, and no `GOFLAGS`, `GOAMD64`, `GOARM64`,
+`GOEXPERIMENT` or pinned `GOTOOLCHAIN` in xbind's environment. Change one
+byte and your next save compiles, as below; put it back and it runs the
+release's again. Its page and its manifest are yours to edit either way. A
+tile's directory is only compared: nothing read there is run, no link in it
+is followed, and what runs is always the install's own file, checked
+against its manifest's SHA-256. xbind built from source, `make dev`, a
+deployment pinned to a checkpoint and a copy at another path compile.
+
 What that means when you build a **Go backend** (`--isolate` workspaces):
 
 | | |
