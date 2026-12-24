@@ -2297,7 +2297,7 @@
     ],
     "glyph": "error",
     "tone": "bad",
-    "todo": "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.",
+    "todo": "The lines after it were skipped: open it to see why",
     "dismiss": true,
     "dismissed": "",
     "dismissedAt": ""
@@ -2402,7 +2402,7 @@
       "result": "stale",
       "glyph": "error",
       "tone": "bad",
-      "word": "not applied — it changed after you saw it",
+      "word": "not applied: it changed after you saw it",
       "picked": "",
       "note": "it changed after you saw it",
       "open": true
@@ -2410,7 +2410,7 @@
     ],
     "glyph": "error",
     "tone": "bad",
-    "todo": "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.",
+    "todo": "The lines after it were skipped: open it to see why",
     "dismiss": true,
     "dismissed": "",
     "dismissedAt": ""
@@ -2500,7 +2500,7 @@
       "result": "lapsed",
       "glyph": "clock",
       "tone": "",
-      "word": "lapsed — never applied",
+      "word": "lapsed, never applied",
       "picked": "",
       "note": "it lapsed",
       "open": false
@@ -2511,7 +2511,7 @@
       "result": "cancelled",
       "glyph": "xmark",
       "tone": "",
-      "word": "cancelled — never applied",
+      "word": "cancelled, never applied",
       "picked": "",
       "note": "cancelled by you",
       "open": false
@@ -2752,7 +2752,7 @@
     ],
     "glyph": "error",
     "tone": "bad",
-    "todo": "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.",
+    "todo": "The lines after it were skipped: open it to see why",
     "dismiss": true,
     "dismissed": "",
     "dismissedAt": ""

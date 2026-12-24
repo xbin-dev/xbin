@@ -16,7 +16,7 @@
 // text the view takes over), and the backend asked patiently — again, at most
 // 4 s apart, until a 404 or an answer decides — never the normal view because
 // a first start is slow.
-import { pageMode } from './model/mode.js';
+import { pageMode, askBoot } from './model/mode.js';
 // the tile's card on the app's mobile screens (xbin.json "mobile"): booted
 // alone for a card, and here so a runtime opened for the whole tile draws it
 // too — it draws nothing for a sealed path or an app without the kit's
@@ -35,7 +35,7 @@ if (!sealed) {
 } else {
   const start = await import('./native/ws-start.js');
   const loading = start.begin();
-  const ask = (u) => { loading.asking(); return globalThis.xbin.fetch(u); };
+  const ask = (u) => { loading.asking(); return askBoot(globalThis.xbin.self, u); }; // the mode with all that native/ws.js opens with (D415)
   // (not awaited: the starting screen is this view until an answer decides — a first start can take a minute — and the
   // module is loaded meanwhile; what fails from here is said on that screen, with Reload)
   pageMode(ask, globalThis.xbin.self, (ms) => loading.wait(ms), { patient: true, onWait: (w) => loading.waiting(w) })

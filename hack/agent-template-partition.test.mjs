@@ -67,12 +67,12 @@ test('notices: the global note; one banner for old sandbox managers in a person\
   assert.equal(u.length, 1);
   assert.equal(u[0].kind, 'sandbox');
   assert.match(u[0].text, /apps\/old/);
-  assert.match(u[0].text, /bx template updates/);
+  assert.match(u[0].text, /update it, or ask an admin/);
   assert.doesNotMatch(u[0].text, /apps\/down/);
   assert.deepEqual(notices('user', { managers: [{ provider: 'apps/cs', ok: true }] }), []);
   const two = notices('user', { managers: [list.managers[1], { ...list.managers[1], provider: 'apps/old2' }] });
   assert.equal(two.length, 1, 'one banner, however many managers');
-  assert.match(two[0].text, /apps\/old, apps\/old2 aren’t available/);
+  assert.match(two[0].text, /^apps\/old, apps\/old2 can’t keep people’s sandboxes apart: update them/);
 });
 
 test('appNotices reads the sandbox list once in a person\'s partition with managers bound', () => {
@@ -106,7 +106,7 @@ test('static MCP servers: a partitioned instance marks the ones with headers as 
     assert.ok(!JSON.stringify(list).includes('Bearer'), 'never the header itself');
     assert.equal(mcpNote(list), `gh: ${MCP_GLOBAL_ONLY}.`);
   }
-  assert.match(MCP_GLOBAL_ONLY, /shared \(global\) conversations only.*bind it as a tile or a personal bind/);
+  assert.match(MCP_GLOBAL_ONLY, /shared conversations only: bind it as a tile/);
   assert.equal(mcpNote(staticMcp({ mcp: [{ name: 'docs', url: 'u' }] }, 'user')), '');
   assert.deepEqual(staticMcp(null, 'user'), []);
   withPartition('user:alice', () => assert.equal(staticMcp(cfg).length, 3));

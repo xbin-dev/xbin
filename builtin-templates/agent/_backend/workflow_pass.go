@@ -722,10 +722,12 @@ func (e *Engine) closeWorkflowTx(t *DB, run *Run, w *workflowRow, status, result
 func (d *DB) workflowReport(run int64, result, errText, status string) string {
 	rows, _ := d.workflowCalls(run, "''")
 	answered, lost := 0, []string{}
+	var who []string
 	for _, r := range rows {
 		switch r.State {
 		case callDone, callReused:
 			answered++
+			who = append(who, r.Label)
 		case callFailed, callCanceled, callRefused:
 			if r.Why != "" {
 				lost = append(lost, r.Label+": "+flatClip(r.Why, 120))
@@ -748,7 +750,11 @@ func (d *DB) workflowReport(run int64, result, errText, status string) string {
 		out = "the workflow was stopped: " + errText
 	}
 	if answered > 0 {
-		out += fmt.Sprintf("\n%d of its %d agents had answered. workflow with resume: %d runs the script again (or an edited one, given as script) and doesn't ask those again.", answered, len(rows), run)
+		const shown = 12
+		if len(who) > shown {
+			who = append(who[:shown], fmt.Sprintf("%d more", len(who)-shown))
+		}
+		out += fmt.Sprintf("\n%d of its %d agents had answered (%s). workflow with resume: %d runs the script again (or an edited one, given as script) and doesn't ask those again.", answered, len(rows), strings.Join(who, ", "), run)
 	}
 	return out
 }

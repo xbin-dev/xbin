@@ -98,7 +98,8 @@ function lineOf(kb) {
   let n = lines.get(kb);
   if (n) return n;
   const d = kb.detail || {};
-  const say = (icon, text, more = {}) => ({ k: kb.k, v: kb.v, kind: 'notice', icon, text, ...more });
+  // (what the line has behind it — a refusal as it came, answers nobody was told of: folded under it)
+  const say = (icon, text, more = {}) => ({ k: kb.k, v: kb.v, kind: 'notice', icon, text: d.more ? `${text}\n${d.more}` : text, ...(d.more ? { fold: true, title: text } : {}), ...more });
   switch (kb.step) {
     case 'error': n = say('warning', d.error || d.text || '', { tone: 'bad' }); break;
     case 'compaction': n = say('compact', compactionWords(d)); break;
@@ -107,9 +108,9 @@ function lineOf(kb) {
     case 'state_changed': n = say('info', `state changed${d.summary ? ': ' + d.summary : ''}`); break;
     case 'cancel': n = say('stop', `cancelled${d.reason ? ': ' + d.reason : ''}`); break;
     case 'ask': n = say('question', `asked: ${d.question || ''}`); break;
-    case 'render': n = say('photo', '', { action: { label: `rendered ${d.path || ''} v${d.version || ''}`, title: 'show it in the preview pane' } }); break;
-    case 'live': n = say('signal', '', { action: { label: `showing ${d.name || d.sandbox || 'the sandbox'}:${d.port || ''}${d.path || '/'} live`, title: 'show it live in the preview pane' } }); break;
-    default: n = say('', d.text || '');
+    case 'render': n = say('photo', '', { action: { label: `rendered ${d.path || ''} v${d.version || ''}`, title: 'Show it in the preview pane' } }); break;
+    case 'live': n = say('signal', '', { action: { label: `showing ${d.name || d.sandbox || 'the sandbox'}:${d.port || ''}${d.path || '/'} live`, title: 'Show it live in the preview pane' } }); break;
+    default: n = d.more ? say('agent', d.text || '', { md: true }) : say('', d.text || '');
   }
   Object.defineProperty(n, '$step', { value: kb });
   lines.set(kb, n);
@@ -203,7 +204,7 @@ export function kitCtx(ui) {
       if (kb.kind === 'agent') {
         const note = kb.ref && ui.approveNote ? ui.approveNote(kb.ref) : '';
         const files = b.link && b.link.files, given = givenWords(files);
-        return html`${agentView(kb, c, depth, innerView)}${given.length ? html`<div class="agiven muted small" data-given title=${givenTitle(files)}><bx-icon name="file"></bx-icon>${given.map((w) => html`<span>${w}</span>`)}</div>` : nothing}${note ? html`<div class="anote muted small" role="status"><bx-icon name="warning"></bx-icon><span>${note}</span></div>` : nothing}`;
+        return html`${agentView(kb, c, depth, innerView)}${given.length ? html`<div class="agiven muted small" data-given data-tip=${givenTitle(files)}><bx-icon name="file"></bx-icon>${given.map((w) => html`<span>${w}</span>`)}</div>` : nothing}${note ? html`<div class="anote muted small" role="status"><bx-icon name="warning"></bx-icon><span>${note}</span></div>` : nothing}`;
       }
       return null;
     },

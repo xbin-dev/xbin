@@ -60,17 +60,17 @@ test('sectionOf, chipWords, filterWords, sectioned, emptyWords', () => {
   assert.equal(B.chipWords([]), null);
   const c = B.chipWords([r(1, 'running'), r(2, 'needs'), r(3, 'done')]);
   assert.deepEqual([c.parts, c.n, c.needs, c.running, c.done, c.tone], [['⌨ 3 coding agents', '1 needs you'], 3, 1, 1, 1, 'warn']);
-  assert.equal(c.title, '1 waiting for you, 1 running, 1 done — open the Coding agents board');
+  assert.equal(c.title, '1 waiting for you, 1 running, 1 done');
   assert.deepEqual(B.chipWords([r(1, 'needs'), r(2, 'needs')]).parts, ['⌨ 2 coding agents', '2 need you']);
   assert.deepEqual([B.chipWords([r(1, 'running')]).parts, B.chipWords([r(1, 'running')]).tone], [['⌨ 1 coding agent'], 'run']);
   assert.equal(B.chipWords([r(1, 'done')]).tone, '');
   assert.equal(B.filterWords([r(1, 'running')], false), null, 'nothing needs you: no filter');
-  assert.deepEqual(B.filterWords([r(1, 'needs'), r(2, 'needs')], false), { n: 2, on: false, text: '2 need you', title: 'show only the ones waiting for you' });
+  assert.deepEqual(B.filterWords([r(1, 'needs'), r(2, 'needs')], false), { n: 2, on: false, text: '2 need you', title: 'Show only these' });
   assert.equal(B.filterWords([r(1, 'running')], true).text, 'needs you', 'on: it stays, to be turned off');
   assert.deepEqual(B.sectioned([r(3, 'done'), r(1, 'needs'), r(2, 'done')]).map((x) => [x.title, ids(x.rows)]), [['Needs you', [1]], ['Done', [3, 2]]]);
-  assert.equal(B.emptyWords(false, false), 'no coding agents in this conversation');
-  assert.equal(B.emptyWords(true, false), 'none of your coding agents is running or needs you');
-  assert.equal(B.emptyWords(false, true), 'none of them needs you now');
+  assert.equal(B.emptyWords(false, false), 'None in this conversation');
+  assert.equal(B.emptyWords(true, false), 'None running, none needs you');
+  assert.equal(B.emptyWords(false, true), 'None needs you now');
 });
 
 test('Needs you: a sign-in names the coding agent when the item says which', () => {
@@ -268,11 +268,11 @@ test('native: Message (Send, Send now) and Cancel task from a row', async () => 
     { tap: btn('Cancel task', 'Split the router') }, { wait: 50 },
   ], 'c=25');
   const m = find(r.snapshots.msg.root, { t: 'screen', p: { title: 'Message Claude Code' } });
-  assert.equal(find(m, { t: 'field' }).p.placeholder, 'Message Claude Code directly — the agent is told');
+  assert.equal(find(m, { t: 'field' }).p.placeholder, 'Message Claude Code');
   assert.deepEqual(sent(r, 'POST', /\/runs\/26\/message$/).map((b) => [b.text, !!b.interrupt]), [['keep the old routes', false], ['stop, run the tests', true]]);
   const back = find(r.snapshots.sent.root, BOARD);
   assert.ok(back, 'back on the board');
-  assert.match(find(back, { t: 'notice' }).p.text, /^Sent to Claude Code — #25's agent is told\.$/);
+  assert.match(find(back, { t: 'notice' }).p.text, /^Sent to Claude Code, #25's agent is told\.$/);
   assert.equal(sent(r, 'POST', /\/runs\/26\/cancel$/).length, 1);
 });
 

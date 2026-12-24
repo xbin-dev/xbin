@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="196" viewBox="0 0 760 196" role="img" aria-label="A team project and its members' halves: each works in a space of their own">
+  <title>A team project and its members' halves: each works in a space of their own</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="sel" x="230.5" y="0.5" width="300" height="66" rx="2"/>
+  <text class="b mid" x="380" y="24">The team project</text>
+  <text class="m mid" x="380" y="44">repos, policy, members, seed</text>
+  <text class="m mid" x="380" y="60">no tasks of its own</text>
+  <rect class="box" x="0.5" y="116.5" width="238" height="78" rx="2"/>
+  <text class="b" x="12" y="138">Anna's half</text>
+  <text class="m" x="12" y="158">own sandbox, own sign-in</text>
+  <text class="m" x="12" y="178">own tasks</text>
+  <rect class="box" x="260.5" y="116.5" width="238" height="78" rx="2"/>
+  <text class="b" x="272" y="138">Ben's half</text>
+  <text class="m" x="272" y="158">own sandbox, own sign-in</text>
+  <text class="m" x="272" y="178">own tasks</text>
+  <rect class="box" x="520.5" y="116.5" width="238" height="78" rx="2"/>
+  <text class="b" x="532" y="138">Yours</text>
+  <text class="m" x="532" y="158">own sandbox, own sign-in</text>
+  <text class="m" x="532" y="178">own tasks</text>
+  <path class="ln" d="M300 68V92H120V112" marker-end="url(#h)"/>
+  <path class="ln" d="M380 68V112" marker-end="url(#h)"/>
+  <path class="ln" d="M460 68V92H640V112" marker-end="url(#h)"/>
+  <text class="m" x="546" y="28">A change waits until</text>
+  <text class="m" x="546" y="46">each member accepts it.</text>
+</svg>

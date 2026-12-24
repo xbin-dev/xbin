@@ -61,6 +61,11 @@ type budgetFacts struct {
 	// Assumed: the window isn't listed, so the budget is an assumption —
 	// budgetFloor, raised to the agent's own prompt and assumedRoom.
 	Assumed bool
+	// Child: a sub-agent's, by its own rules (child_context.go). Low is the
+	// budget it is cut back to where that is less than the one that triggers
+	// (a fork's, which starts large); 0: the same.
+	Child bool
+	Low   int
 }
 
 // tokenBudget is the compaction trigger in prompt tokens, and where it came
@@ -212,11 +217,23 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 		return compactDone{}
 	}
 
+	low := budget // what it is cut back to is a share of this
+	if facts.Low > 0 {
+		low = facts.Low
+	}
+
 	// Stage 1: mask old tool outputs.
-	mask := maskCandidates(live, keepObsSteps)
+	var mask []*Message
 	saved := 0
+	if facts.Child {
+		mask, saved = childStubs(live, jobs, total, overhead+(low-overhead)/2, low)
+	} else {
+		mask = maskCandidates(live, keepObsSteps)
+		for _, m := range mask {
+			saved += m.Tokens - estimateTokens(maskStub(m, jobs[m.ToolCallID]))
+		}
+	}
 	for _, m := range mask {
-		saved += m.Tokens - estimateTokens(maskStub(m, jobs[m.ToolCallID]))
 		m.Masked = true
 	}
 	// why and with what (D332): what the page says on the line — the budget, the window and where it is from, the
@@ -267,7 +284,7 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 			return nil
 		})
 	}
-	if !force && !idle && total-saved <= budget*maskEnough/100 {
+	if !force && !idle && total-saved <= low*maskEnough/100 {
 		if len(mask) > 0 {
 			write(nil)
 		}
@@ -277,9 +294,9 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	// Stage 2: summarise the oldest turns. An idle compaction keeps the
 	// newest idleKeepTokens and goes on only when what it folds is worth a
 	// call; until it has a summary it writes nothing, masks included.
-	keep := budget*keepAfterSummary/100 - overhead - summaryAllowance
-	if facts.Assumed && budget > budgetFloor { // raised to fit the agent's own prompt: half the conversation's room
-		keep = (budget-overhead)*keepAfterSummary/100 - summaryAllowance
+	keep := low*keepAfterSummary/100 - overhead - summaryAllowance
+	if facts.Child || facts.Assumed && budget > budgetFloor { // raised to fit the agent's own prompt: half the conversation's room
+		keep = (low-overhead)*keepAfterSummary/100 - summaryAllowance
 	}
 	if !force && !idle && keep <= 0 {
 		// the budget leaves no room beyond the agent's own prompt: every compaction folds all but the newest few
@@ -307,7 +324,13 @@ func (e *Engine) compactRun(ctx context.Context, ts *turnState, how compactHow) 
 	asks, _ := e.db.asks(run.ID)
 	status := e.foldStatus(run, live, cut, asks)
 	var sumKey string // the summarizer call's trace (D354)
-	summary, serr := e.summarizeErr(withTraceKeyOut(ctx, &sumKey), run, cfg, taskBlock(asks), run.Summary, foldText(prefix, asks, jobs), status)
+	text := foldText(prefix, asks, jobs, nil)
+	if facts.Child {
+		if thoughts := foldThoughts(prefix, modelFor(ctx, cfg, "memory"), len(text)); thoughts != nil {
+			text = foldText(prefix, asks, jobs, thoughts)
+		}
+	}
+	summary, serr := e.summarizeErr(withTraceKeyOut(ctx, &sumKey), run, cfg, taskBlock(asks), run.Summary, text, status)
 	if summary != "" && len(status) > 0 {
 		summary += "\n\n" + foldStatusHead + "\n" + strings.Join(status, "\n")
 	}
@@ -407,8 +430,15 @@ const (
 // cutting messages can't shrink — and the budget for it.
 func (e *Engine) contextNow(ctx context.Context, run *Run, cfg Config, live []*Message, jobs map[string]int, carry replayCarry) (total, overhead int, b budgetFacts) {
 	total, sent := promptSize(cfg, run, live, jobs, carry)
-	overhead = max(total-sent, 0)
-	return total, overhead, e.budget(ctx, cfg, overhead)
+	since := 0
+	if ownLimit(run) && run.LastPromptTokens > promptStale {
+		since = sinceLast(live, carry)
+	}
+	overhead = max(total+since-sent, 0)
+	if b = e.childBudget(run, cfg, live, overhead, e.budget(ctx, cfg, overhead)); b.Child {
+		total += since // (child_context.go)
+	}
+	return total, overhead, b
 }
 
 // promptSize is the run's prompt as compaction weighs it: the provider's
@@ -504,7 +534,10 @@ func maskStub(m *Message, job int) string {
 	if c == "" {
 		return b.String()
 	}
-	const head, tail = 200, 160
+	head, tail := 200, 160
+	if len(c) > childErrBytes && resultFailed(m.Content) {
+		tail = 1200 // what went wrong stands at the end
+	}
 	if len(c) <= head+tail {
 		fmt.Fprintf(&b, "\n%s", flatClip(c, head+tail))
 		return b.String()
@@ -578,8 +611,9 @@ func (d *DB) addSummary(runID int64, text string, uptoSeq, n int) error {
 
 // foldText is the transcript stage 2 folds, for the summarizer: requests by
 // reference only (they are pinned verbatim), the model's calls with their
-// arguments, tool results cut (or their stubs).
-func foldText(prefix []*Message, asks []*Ask, jobs map[string]int) string {
+// arguments, tool results cut (or their stubs) — and, for a sub-agent's,
+// its reasoning (foldThoughts, child_context.go).
+func foldText(prefix []*Message, asks []*Ask, jobs map[string]int, thoughts map[int64]string) string {
 	isAsk := map[int64]*Ask{}
 	for _, a := range asks {
 		isAsk[a.MsgID] = a
@@ -594,6 +628,9 @@ func foldText(prefix []*Message, asks []*Ask, jobs map[string]int) string {
 				parts = append(parts, fmt.Sprintf("#%d user: %s", m.Seq, clip(m.Content, 2000)))
 			}
 		case "assistant":
+			if t := thoughts[m.ID]; t != "" {
+				parts = append(parts, fmt.Sprintf("#%d assistant's own reasoning, seen by nobody else: %s", m.Seq, t))
+			}
 			s := fmt.Sprintf("#%d assistant: %s", m.Seq, clip(m.Content, 3000))
 			var calls []toolCall
 			if m.ToolCalls != "" && json.Unmarshal([]byte(m.ToolCalls), &calls) == nil {

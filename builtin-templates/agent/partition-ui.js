@@ -19,7 +19,7 @@ export function mountPartitionUI(app) {
   const paint = () => {
     const ns = appNotices(app, state);
     el.hidden = !ns.length;
-    render(html`${ns.map((n) => html`<div class="pn ${n.kind}" title=${n.title || ''}>${n.text}</div>`)}`, el);
+    render(html`${ns.map((n) => html`<div class="pn ${n.kind}" data-tip=${n.title || nothing}>${n.text}</div>`)}`, el);
   };
   app.on('sandboxes', paint);
   paint();

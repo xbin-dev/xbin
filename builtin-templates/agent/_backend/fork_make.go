@@ -131,6 +131,9 @@ func (f *forkStart) read(t *DB, call string) error {
 	if json.Unmarshal(live[at].Meta, &meta) == nil && meta.Usage != nil && meta.Usage.PromptTokens > 0 && f.prompt > promptStale {
 		f.prompt = min(f.prompt, meta.Usage.PromptTokens)
 	}
+	if f.prompt > promptStale {
+		f.cfg.Fork.Prompt = f.prompt
+	}
 	return nil
 }
 

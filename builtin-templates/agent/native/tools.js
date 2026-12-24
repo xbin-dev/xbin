@@ -78,7 +78,7 @@ function taskTpl(s) {
   return html`<screen title="Task" subtitle=${titleOf(s.run)} style="form" refreshable @refresh=${reload(s)}>
     ${errTpl(s)}
     ${!s.asks ? html`<section><progress label="Loading…"/></section>` : s.asks.length ? repeat(s.asks, (a) => a.id, (a) => html`
-      <section title=${`#${a.seq} ${ctx.app.rules.askFrom(a)}`} badge=${a.live ? nothing : 'compacted'} footer=${new Date(a.at * 1000).toLocaleString()}>
+      <section title=${`#${a.seq} ${ctx.app.rules.askFrom(a)}`} badge=${a.live ? nothing : 'compacted'} footer=${when(a.at * 1000)}>
         <text selectable>${a.text}</text>
       </section>`) : html`<section><empty title="No requests recorded"/></section>`}
     ${ctx.ext.task(s) || nothing}

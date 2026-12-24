@@ -103,7 +103,7 @@ const body = () => ({ name: st.draft.name.trim(), visibility: st.draft.visibilit
 
 export function claim(it, page) {
   return act(page, async () => { await api(path(it, '/claim'), jbody(body(), 'POST')); st.draft = null; },
-    'Claimed — it is yours now. Messages to the bot are answered by the rules below.');
+    'Claimed: it is yours now');
 }
 export function save(it, page) {
   return act(page, async () => { await api(path(it), jbody(body(), 'PUT')); st.draft = null; }, 'Saved.');
@@ -130,6 +130,6 @@ export const resetSession = (it, page, key) => act(page, () => api(path(it, '/se
 export const retry = (it, page, oid) => act(page, () => api(path(it, `/outbox/${oid}/retry`), { method: 'POST' }), 'Queued again.');
 
 registerKind('channel', {
-  label: 'Channels', order: 0, open, runsLabel: 'Conversations',
-  empty: 'none — bind a messaging bridge (the agent-messaging-bridge template) to this agent and it shows up here to claim',
+  label: 'Channels', order: 0, tip: 'A chat platform\'s bot, answered by this agent.', open, runsLabel: 'Conversations',
+  empty: 'None yet: bind a messaging bridge to this agent',
 });

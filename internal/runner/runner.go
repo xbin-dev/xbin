@@ -132,6 +132,7 @@ type Runner struct {
 	SpawnUser func(c *registry.Component) *syscall.Credential
 
 	SealedHooks // a sealed component's backend: the release's build, or a development compile (sealed.go, D227)
+	StockHook   // an unchanged builtin tile's: the release's build (stock.go, D415)
 
 	// Isolate + Rootfs enable per-component sandboxing (auth tier 3): each
 	// backend runs in its own user/mount/pid/net namespaces over an overlay of
@@ -200,6 +201,7 @@ type Runner struct {
 	oom             oomState        // oom.go: each leaf's oom_kill count, and its latest kill
 	inUse           inUse           // inspect.go: the trees and artifacts generations use
 	parts           partitionsState // people's partitions (partitions.go, partadmit.go)
+	warm            warming         // …and those being started ahead (partwarm.go)
 
 	mu     sync.Mutex
 	states map[string]*state
@@ -321,7 +323,7 @@ func (r *Runner) runCurrent(c *registry.Component, s *state) error {
 // itself for the primary's work tree) and its artifact, kept per checkpoint
 // (resolveGenFor, inspect.go).
 func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error {
-	dep := s.dep
+	dep, began := s.dep, time.Now()
 	r.setPhase(s, "compile")
 	r.emitState(s, "build-start", "")
 
@@ -426,7 +428,7 @@ func (r *Runner) buildAndStart(c *registry.Component, s *state, code Code) error
 	}()
 
 	r.emitState(s, "build-ok", "")
-	slog.Info("backend up", "component", c.Path, "gen", gen)
+	slog.Info("backend up", "component", c.Path, "gen", gen, "took", time.Since(began).Round(time.Millisecond))
 	return nil
 }
 

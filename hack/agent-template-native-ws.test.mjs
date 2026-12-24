@@ -155,7 +155,7 @@ test('the context chip: what the app says the view was opened about, sent with t
   const not = await run(talking(), [{ call: ['agent', { type: 'xbin:agent-context', tile: 'finance/ledger' }] }, { snapshot: 'chip' },
     { event: { k: { t: 'composer' }, type: 'context', payload: { id: 'about' } } }, { snapshot: 'scope' }, { event: { k: { t: 'sheet' }, type: 'dismiss' } },
     { event: { k: { t: 'composer' }, type: 'remove-context', payload: { id: 'about' } } }]);
-  assert.deepEqual(find(not.snapshots.chip, { t: 'composer' }).p.context, [{ id: 'about', label: 'About Ledger — not connected', icon: 'box', tone: 'warn' }]);
+  assert.deepEqual(find(not.snapshots.chip, { t: 'composer' }).p.context, [{ id: 'about', label: 'About Ledger, not connected', icon: 'box', tone: 'warn' }]);
   assert.ok(find(not.snapshots.scope, { t: 'sheet' }));
   assert.equal(find(not.tree, { t: 'composer' }).p.context, undefined, 'one tap removes it');
   // the address the app opens the view with says the same
@@ -714,7 +714,7 @@ test('D324: an app that draws muted rows but not its own cards quiet (request re
 test('D332: the compaction\'s line says why, as the web says it', async () => {
   const budget = { messages: 14, reason: 'budget', budget: 26214, promptTokens: 33027, budgetFrom: 'the workspace\'s setting (1000000), under flash\'s 32768-token window less 64000', window: 32768, windowFrom: 'listed', overheadTokens: 31000, tight: true, seq: 76 };
   const r = await run(compactedSeed({ detail: budget }), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } }, { snapshot: 'summary' }]);
-  const line = 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is (33k / 26k). Switch this session to a model with a larger window';
+  const line = 'Earlier turns were summarised: this model’s window is too small (33k / 26k). Switch this session to a model with a larger window';
   assert.ok(find(r.snapshots.opened, { t: 'step', p: { text: line } }), 'the line: why, the figures, what to do');
   const open = json(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }));
   assert.ok(open.includes(compactedFrom(budget)) && open.includes('What was asked'), 'the fold: the budget\'s sentence, then the summary');

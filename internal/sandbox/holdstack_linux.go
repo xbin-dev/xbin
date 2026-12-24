@@ -32,7 +32,7 @@ const (
 
 // volumeScryptN is the scrypt cost (log2 N) a new volume is created with:
 // its password is a 256-bit subkey of the vault's key already, so
-// stretching it buys nothing (resenc's partitionScryptN, for the same
+// stretching it buys nothing (resenc's volumeScryptN, for the same
 // reason).
 const volumeScryptN = "10"
 

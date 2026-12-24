@@ -23,11 +23,11 @@ export const WHY_WORDS = Object.freeze({
   about: 'About this message',
   answer: 'The answer',
   loading: 'loading…',
-  empty: 'Say what you want to know: the question is what the analyst answers.',
+  empty: 'Ask a question first',
   noRequests: 'Nothing to analyse: no request of this trajectory was seen.',
   notSupported: 'not supported by the request',
   nothing: 'It wrote nothing.',
-  predates: 'This agent\'s backend predates the debugger: update the template to ask why.',
+  predates: 'This agent\'s backend is older: update the template',
   notStarted: 'It didn\'t start.',
   rejected: 'Citations the host rejected',
 });
@@ -49,7 +49,7 @@ export function tok(v) {
   if (v === null || v === undefined || v < 0 || !Number.isFinite(v)) return '–';
   if (v < 1000) return String(Math.round(v));
   if (v < 10000) return `${(v / 1000).toFixed(1)}k`;
-  if (v < 1e6) return `${Math.round(v / 1000)}k`;
+  if (v < 999500) return `${Math.round(v / 1000)}k`;
   if (v < 1e7) return `${(v / 1e6).toFixed(2)}M`;
   return `${(v / 1e6).toFixed(1)}M`;
 }

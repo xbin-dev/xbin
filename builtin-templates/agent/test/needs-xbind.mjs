@@ -54,8 +54,8 @@ const started = (page) => page.waitForFunction(() => window.__calls.length > 0, 
 // an xbind from before the kit: every /vendor/chat/ URL is a 404
 {
   const { ctx, page, errors, needs, app } = await open({ noKit: true }, null, message);
-  ok('no kit: the page says which xbind it needs', !!needs && needs.text.includes(`This agent needs xbind ≥ ${XBIND} — update xbind`), JSON.stringify(needs));
-  ok('…why, in a sentence', !!needs && needs.text.includes('from before the chat kit') && needs.kit === '0', JSON.stringify(needs));
+  ok('no kit: the page says which xbind it needs', !!needs && needs.text.includes(`This agent needs xbind ${XBIND} or newer`), JSON.stringify(needs));
+  ok('…why, in a sentence', !!needs && needs.text.includes('older than the chat kit') && needs.kit === '0', JSON.stringify(needs));
   ok('…with a link to how to update, in a new tab', !!needs && needs.href === '/docs/install.md' && needs.target === '_blank', JSON.stringify(needs));
   ok('…drawn as a panel on the theme', !!needs && needs.color === 'solid', JSON.stringify(needs));
   await page.waitForTimeout(300);
@@ -83,8 +83,8 @@ const started = (page) => page.waitForFunction(() => window.__calls.length > 0, 
     await ctx.route('**/vendor/chat/rev.js', (r) => r.fulfill({ contentType: 'text/javascript', body: `export const KIT = ${NEED - 1};` }));
     await ctx.route(/\/vendor\/chat\/(tools|ask)\.js$/, (r) => r.fulfill({ status: 404, body: '' }));
   }, message);
-  ok('an older kit: the same message, with both revisions', !!needs && needs.text.includes(`needs xbind ≥ ${XBIND}`)
-    && needs.text.includes(`serves revision ${NEED - 1}`) && needs.text.includes(`needs revision ${NEED}`) && needs.kit === String(NEED - 1), JSON.stringify(needs));
+  ok('an older kit: the same message, with both revisions', !!needs && needs.text.includes(`needs xbind ${XBIND} or newer`)
+    && needs.text.includes(`revision ${NEED - 1} here, ${NEED} needed`) && needs.kit === String(NEED - 1), JSON.stringify(needs));
   await page.waitForTimeout(300);
   ok('…and no app: nothing of it is loaded, so its imports of the newer kit never fail', !app.wrap && app.calls === 0 && errors.length === 0, JSON.stringify(app) + errors.join(' | '));
   await ctx.close();

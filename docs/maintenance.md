@@ -1195,7 +1195,10 @@ its SHA-256. xbind runs only a file the manifest lists for its source with
 that hash: checked at boot (a definite mismatch holds the component) and
 where a backend is spawned (`sealed.Set.Verify`, the runner's
 `SealedVerify` hook in `startFor`) — never per request, and a failed check
-there fails that start alone, to be tried again by the next one.
+there fails that start alone, to be tried again by the next one. A start
+reads the 48 MB again only when the file isn't the one last hashed: another
+inode, size, mtime or ctime (`fileStamp`), or one written less than two
+seconds before it was hashed.
 The manifest sits beside the binaries: it catches a build of other source
 or another SDK, a damaged or replaced file and a half-finished install, not
 someone who can write the install prefix (who can replace xbind). The SDK
@@ -1233,6 +1236,35 @@ and 15.1 MB); a warm build takes about ten seconds.
   missing or stray file, one that isn't the file the manifest lists, or a
   build against another SDK tree than the checkout's fails the release.
   `deploy/install.sh` replaces `$PREFIX/bin/sealed` whole.
+- **The builtin tiles' builds** (`internal/sealed/tiles.go`, D415) are in the
+  same directory and manifest, `tile-<name>-<digest>`: every builtin tile
+  and template with a Go backend, as installed at its default path.
+  `sealed-build --tiles` builds them (`make sealed`, `make build`) and
+  `--check --tiles` is the release's gate; the harness's and the tests'
+  `sealed-build` leave them out and their workspaces compile. A build gets
+  only the files the comparison covers (`go.mod`, `go.sum`, everything
+  beneath the entry's directory), so a backend that comes to read another
+  file fails the release's build, never runs stale. The runner asks for one
+  in `stockBuild` (`internal/runner/stock.go`), which also refuses where
+  the workspace or the operator would change what `go build` makes. Whoever
+  touches either file: what decides is written by sandboxes, so it may only
+  ever pick between the install's file and a compile; the attacks thought of
+  are `tiles_test.go`'s and `stock_test.go`'s cases. The ten of them are
+  about 120 MB unpacked, 8.5 MiB in a bundle (they share most of their bytes with
+  one another and with the agent's), and five seconds of a warm `make
+  build`, half a minute of a cold one. A Go security fix reaches an
+  unchanged builtin with the next release, not with the host's next Go;
+  `make vulncheck` judges their code on every release.
+- **How long the workspace agent takes** from the click to a message sent is
+  `node hack/wsagent-start-bench.mjs --port P` (D415; half a minute a run,
+  its head has the options): a release-shaped xbind held to 8 CPUs, cold
+  caches, five opens from a new workspace to an idle-stopped one. Goals:
+  300 ms on a workspace that runs, 1 s on one whose xbind started a moment
+  ago. `--disk DIR` puts the workspace on a file system whose fsyncs take as
+  long as a customer's (on RAM they are free, and a start that commits 260
+  times looks like one that commits twice), `--rtt 40` the browser at a
+  person's distance, `--load` keeps the CPUs busy. The harness's
+  `agentAhead` pass pins what makes it so, without a clock.
 - `make vulncheck` scans a sealed backend as the builtin template or tile
   its source is. A row whose source is neither needs a target of its own in
   `hack/vulncheck`.
@@ -1438,8 +1470,10 @@ the strings of the agents' web files (comments, styles and what only a
 screen reader hears aside) and finds a string of over 12 words, or of over 8
 that ends in a full stop; a tip of over two sentences or 30 words; and a
 `title=` where `data-tip` belongs. To satisfy it: say it shorter, or make it
-a tip (`data-tip`, or a constant whose name ends in *tip*), with
-`data-tip-doc` for a page of the docs with a picture. A sentence that has to
+a tip (`data-tip`, a constant whose name ends in *tip*, what a `TIPS = {…}`
+holds), with `data-tip-doc` for a page of the docs with a picture. A file
+whose tips have another name says so in a comment of its own: `// tips: hint,
+n()` (a key, a constant, a function's arguments). A sentence that has to
 stay in the open — what an approval does, why something failed, what is lost,
 what stops the agent — has a line in `hack/words-allow.txt` with that word;
 `node hack/words-lint.mjs --lines` prints the lines to choose from, and a

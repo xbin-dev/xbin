@@ -85,11 +85,13 @@ class AgentStore {
 
   /** refresh(): read everything again (the first load, a reconnect, "Check again"). */
   async refresh() {
-    const [me, llm] = await Promise.all([call('/whoami'), call('/llm')]);
+    // all at once: the dock frames the agent's page as soon as the first three are here (D415), whatever waits
+    const lists = Promise.all([this.readRequests(false), this.readChangesets(false), this.readApprovals(false), this.readSessions(false)]);
+    const [me, llm] = await Promise.all([call('/whoami'), call('/llm'), this.readState(false)]);
     if (me.ok) this.me = me.data;
     if (llm.ok) this.llm = llm.data;
-    await this.readState(false);
-    await Promise.all([this.readRequests(false), this.readChangesets(false), this.readApprovals(false), this.readSessions(false)]);
+    this.emit();
+    await lists;
     this.loaded = true;
     this.emit();
   }

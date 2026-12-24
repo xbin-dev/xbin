@@ -176,6 +176,28 @@ public struct ToolCall: Sendable, Hashable, Identifiable {
         if let v = u.exitCode { exitCode = v }
     }
 
+    /// What a sub-agent's card is called until its call's page says (the
+    /// web's agent-fold.js).
+    static let straySubagent = "Sub-agent"
+
+    /// Takes what the call's own card says and this one, made in the middle
+    /// of its work, doesn't know (the web's `nameStray`). Whether it did.
+    @discardableResult
+    mutating func name(from o: ToolCall) -> Bool {
+        var took = false
+        func take<T: Equatable>(_ v: inout T, _ from: T, when: Bool) {
+            if when, v != from { v = from; took = true }
+        }
+        take(&title, o.title, when: (title.isEmpty || title == Self.straySubagent) && !o.title.isEmpty)
+        take(&kind, o.kind, when: kind == .other)
+        take(&name, o.name, when: name.isEmpty)
+        take(&label, o.label, when: label.isEmpty)
+        take(&rawInput, o.rawInput, when: rawInput == nil)
+        take(&isSubagent, true, when: o.isSubagent)
+        take(&fork, true, when: o.fork)
+        return took
+    }
+
     public var isRunning: Bool { status.isRunning }
     public var isExecute: Bool { kind == .execute }
     /// The card's title (D77): the harness's description, else a reading of the
@@ -309,7 +331,6 @@ public struct TurnDivider: Sendable, Hashable, Identifiable {
     public var label: String { facts.joined(separator: ", ") }
 }
 
-/// Events were dropped here (the log's ring outran this client).
 /// A line xbin says in the session (docs/protocol/agents.md → `notice`):
 /// its words, and whether it is information alone (`info`: the person may
 /// hide it by its words, in every later session too — NoticeDismiss).
@@ -320,6 +341,7 @@ public struct NoticeLine: Sendable, Hashable, Identifiable {
     public init(id: String, text: String, info: Bool) { self.id = id; self.text = text; self.info = info }
 }
 
+/// Events were dropped here (the log's ring outran this client).
 public struct GapMarker: Sendable, Hashable, Identifiable {
     public let id: String
     /// The last seq before the gap.

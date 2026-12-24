@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/xbin-dev/xbin/sdk/acp"
 )
@@ -181,5 +182,67 @@ func TestTileFlowOff(t *testing.T) {
 			t.Errorf("switched off %v: %s", off, tools)
 		}
 		h.close()
+	}
+}
+
+// TestTileFlowCutHasItsAnswers: a workflow that is stopped has no result;
+// its card's last view has what its agents had answered, which no other view
+// carries (each would be sent again every second).
+func TestTileFlowCutHasItsAnswers(t *testing.T) {
+	tileTest(t)
+	prev := tileFlowEvery
+	tileFlowEvery = 0
+	t.Cleanup(func() { tileFlowEvery = prev })
+	never := make(chan struct{})
+	defer close(never)
+	f := newTileFakeModel(t, nil)
+	f.script = func(r *tileReq) tileReply {
+		switch {
+		case r.kid() && strings.Contains(r.task(), "look at one"):
+			return tileReply{Text: "ONE has a bug"}
+		case r.kid():
+			return tileReply{Gate: never}
+		case r.results() == 0:
+			return tileReply{Calls: []tileFakeCall{flowCall("w")}}
+		}
+		return tileReply{Text: "It runs."}
+	}
+	h, err := startTile(t, tileTestEnv(t, f), t.TempDir(), tileStart{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	from := h.send("review it")
+	h.waitEvent(from, 20*time.Second, "one agent's answer", func(_ acp.Event, d map[string]any) bool {
+		v, _ := d["workflow"].(map[string]any)
+		return v != nil && v["done"] == float64(1)
+	})
+	if err := h.c.Cancel(); err != nil {
+		t.Fatal(err)
+	}
+	_, end := h.turnEnd(from)
+	answers := func(d map[string]any) (out []string) {
+		v, _ := d["workflow"].(map[string]any)
+		phases, _ := v["phases"].([]any)
+		for _, p := range phases {
+			for _, a := range p.(map[string]any)["agents"].([]any) {
+				if s := str(a.(map[string]any)["answer"]); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+		return out
+	}
+	var last map[string]any
+	for _, d := range h.ofType(from, end, acp.EvToolUpdate) {
+		if d["id"] != "w" || d["workflow"] == nil {
+			continue
+		}
+		if last != nil && len(answers(last)) != 0 {
+			t.Errorf("a view before the end carries answers: %v", last)
+		}
+		last = d
+	}
+	if got := answers(last); len(got) == 0 || got[0] != "ONE has a bug" || last["workflow"].(map[string]any)["script"] != nil {
+		t.Fatalf("the last view's answers %q: %v", got, last)
 	}
 }

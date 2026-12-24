@@ -263,7 +263,7 @@ export class Projects {
       if (this.opened === pid) this.syncTick(pv);
       this.err = '';
     } catch (e) {
-      if (e.status === 404 && this.opened === pid) { this.opened = null; this.route(null); this.err = 'That project is gone, or not yours to see.'; this.changed(); return; }
+      if (e.status === 404 && this.opened === pid) { this.opened = null; this.route(null); this.err = 'It is gone, or not yours to see.'; this.changed(); return; }
       this.err = e.message;
     }
     const def = (this.views.get(pid) || {}).kind === 'team'; // a team project's definition has no tasks (they run in each member's space)
@@ -386,7 +386,7 @@ export class Projects {
     } catch (e) {
       if (e.status === 412) {
         await this.refresh(pid);
-        const x = new Error('Someone changed this project meanwhile: it was read again — check it and save again.');
+        const x = new Error('Someone changed it meanwhile: check it and save again');
         x.status = 412;
         throw x;
       }
@@ -463,7 +463,7 @@ export class Projects {
         const base = (pv && pv.policy) || {};
         let policy = clone(base);
         for (const [path, v] of d.touched) policy = policySet(policy, path, v);
-        this.draft = { ...d, version: pv ? pv.version : d.version, policy, base: clone(base), err: 'Someone changed this policy meanwhile: their changes are shown with yours — check it and save again.' };
+        this.draft = { ...d, version: pv ? pv.version : d.version, policy, base: clone(base), err: 'Someone else changed it too: check both changes and save again' };
       } else d.err = e.message;
     }
     this.changed();
@@ -525,7 +525,7 @@ export class Projects {
     Object.assign(f, { title: String((fu && fu.title) || ''), text: String((fu && fu.text) || ''), deliver: fu && fu.deliver === 'answer' ? 'answer' : 'pr',
       size: fu && fu.size === 'big' ? 'big' : 'small', repos: repos.length ? repos : [...f.all] });
     if (!f.all.length) f.all = [...f.repos];
-    this.flash = 'Its workspace was cleaned up, so a new task does the follow-up — its answer is attached: say what to do, then make it.';
+    this.flash = 'A follow-up task: the answer so far is attached';
     this.changed();
   }
   closeTask() { this.taskForm = null; this.changed(); }
@@ -764,7 +764,7 @@ export class Projects {
       f.next = (r && r.next) || '';
     } catch (e) {
       if (seq !== f.seq) return;
-      f.err = e.refusal === 'signin' ? 'Sign in to the provider to see your repos.' : e.message; f.refusal = e.refusal || ''; }
+      f.err = e.refusal === 'signin' ? 'Sign in to the provider to see your repos' : e.message; f.refusal = e.refusal || ''; }
     f.loading = false;
     this.changed();
   }
@@ -810,7 +810,7 @@ export class Projects {
     } else if (sb.mode === 'none' && team) {
       sandbox = undefined; // a team definition's seed sandbox is optional
     } else {
-      if (!sb.provider) return { error: 'No sandbox manager to make a sandbox with.' };
+      if (!sb.provider) return { error: 'No sandbox manager bound.' };
       sandbox = { new: { provider: sb.provider, ...(sb.image ? { image: sb.image } : {}), ...(sb.size ? { size: sb.size } : {}), ...(sb.egress ? { egress: sb.egress } : {}) } };
     }
     const policy = { maxTasks: Number(f.policy.maxTasks) || 3, autoPR: f.policy.autoPR || 'off', engine: f.policy.engine || 'auto' };
@@ -843,7 +843,7 @@ export class Projects {
       const r = await this.create(body);
       this.form = null;
       if (r && r.project) await this.open(r.project.id);
-      if (body.starter && r && !r.starter) { this.flash = 'This agent\'s backend took no starter work (an older version): make task #1 yourself.'; this.changed(); }
+      if (body.starter && r && !r.starter) { this.flash = 'This agent\'s backend is older: make task #1 yourself'; this.changed(); }
       return r;
     } catch (e) { f.err = e.message; f.busy = false; this.changed(); return null; }
   }

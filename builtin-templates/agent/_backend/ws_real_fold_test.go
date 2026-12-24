@@ -203,7 +203,7 @@ func TestWsRealSummaryKeptTail(t *testing.T) {
 	}
 	asks, _ := db.asks(s.Run)
 	jobs := db.jobsByCall(s.Run, live)
-	fold := foldText(live[:cut], asks, jobs)
+	fold := foldText(live[:cut], asks, jobs, nil)
 	status := fx.ag.eng.foldStatus(run, live, cut, asks)
 	t.Logf("xbin's lines:\n%s", strings.Join(status, "\n"))
 

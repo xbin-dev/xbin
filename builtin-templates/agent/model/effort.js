@@ -14,6 +14,8 @@
 // The backend's half is _backend/llm_effort.go; the connector's mapping is
 // internal/llm/effort.go (the same rule, mirrored here for the label).
 
+import { shortModel } from './model-name.js';
+
 export const LADDER = Object.freeze(['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 export const DEFAULT = 'default';
 const WORDS = { none: 'Off', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' };
@@ -151,10 +153,10 @@ export function chip(v, ctx = {}) {
   const out = { shown: !!k && !harness && !(cls && cls.id === WORKSPACE_CLASS), model, rec, notches: notches(rec), def: defaultLabel(rec),
     always: !!k && rec.can_disable === false, value: DEFAULT, label: '', title: '', note: '', disabled: !!v && ctx.talk === false };
   if (!out.shown) return out;
-  const bare = model.includes('|') ? model.slice(model.indexOf('|') + 1) : model;
+  const bare = shortModel(model);
   if (!intent.value) {
     out.label = out.def;
-    out.title = `Reasoning: the model's own default${rec.default_level ? ` (${word(rec.default_level)})` : ''} — ${bare}`;
+    out.title = `Reasoning: the model's own default${rec.default_level ? ` (${word(rec.default_level)})` : ''}, ${bare}`;
     return out;
   }
   const got = mapLevel(rec, intent.value);
@@ -166,7 +168,7 @@ export function chip(v, ctx = {}) {
     out.label = `${name} (${word(intent.value)} isn't offered)`;
     if (intent.value === 'none') out.label = `${name} (always thinks)`;
   }
-  out.title = `Reasoning: ${name}${intent.from === 'tile' ? ' (the agent\'s default)' : intent.from === 'class' ? ' (the class\'s)' : ''} — ${bare}`;
+  out.title = `Reasoning: ${name}${intent.from === 'tile' ? ' (the agent\'s default)' : intent.from === 'class' ? ' (the class\'s)' : ''}, ${bare}`;
   return out;
 }
 

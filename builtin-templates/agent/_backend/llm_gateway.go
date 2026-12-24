@@ -401,6 +401,9 @@ func (g *gatewayLLM) attempt(ctx context.Context, base string, req LLMRequest, w
 			// spaced retries are what is left, and its note says the call was held
 			f.Held, f.HeldTries, retry = held, tries, false
 		}
+		if !transient {
+			f.Back, _ = llm.RetryAfter(resp.Header, time.Now())
+		}
 		return LLMReply{}, retry, f
 	}
 	for _, f := range llmStatusHooks {
@@ -466,7 +469,11 @@ func (w *watchedReader) Read(p []byte) (int, error) {
 
 // streamError is an error the upstream reported inside a stream (an error
 // chunk, response.failed): final, not a transport hiccup.
-type streamError struct{ msg string }
+type streamError struct {
+	msg  string
+	code string // the error's code, or its type ("" none)
+	raw  string // the error member as it came
+}
 
 func (e *streamError) Error() string { return e.msg }
 

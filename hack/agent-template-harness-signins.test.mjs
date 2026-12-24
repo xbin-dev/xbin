@@ -49,10 +49,10 @@ test('saved sign-ins: read, their state, what they are, grouped per coding agent
   const s = st();
   assert.deepEqual(SIGNINS.map((x) => M.statusOf(x, NOW).state), ['ok', 'expiring', 'refused', 'ok']);
   assert.equal(M.statusOf(SIGNINS[0], NOW).text, `valid until ${new Date(NOW + 65 * DAY).toISOString().slice(0, 10)}`);
-  assert.deepEqual(M.statusOf(SIGNINS[1], NOW), { state: 'expiring', tone: 'warn', text: 'expires in 5 days — sign in again soon' });
-  assert.equal(M.statusOf({ ...SIGNINS[1], expiresAt: NOW + 3600000 }, NOW).text, 'expires in 1 day — sign in again soon', 'never "0 days"');
-  assert.deepEqual(M.statusOf({ ...SIGNINS[1], expiresAt: NOW - 1 }, NOW), { state: 'expired', tone: 'bad', text: 'expired — sign in again' });
-  assert.deepEqual(M.statusOf(SIGNINS[2], NOW), { state: 'refused', tone: 'bad', text: 'refused — sign in again' });
+  assert.deepEqual(M.statusOf(SIGNINS[1], NOW), { state: 'expiring', tone: 'warn', text: 'expires in 5 days' });
+  assert.equal(M.statusOf({ ...SIGNINS[1], expiresAt: NOW + 3600000 }, NOW).text, 'expires in 1 day', 'never "0 days"');
+  assert.deepEqual(M.statusOf({ ...SIGNINS[1], expiresAt: NOW - 1 }, NOW), { state: 'expired', tone: 'bad', text: 'expired: sign in again' });
+  assert.deepEqual(M.statusOf(SIGNINS[2], NOW), { state: 'refused', tone: 'bad', text: 'refused: sign in again' });
   assert.equal(M.statusOf(SIGNINS[3], NOW).text, 'saved', 'a key: no expiry');
   assert.deepEqual(SIGNINS.map((x) => M.usable(x, NOW)), [true, true, false, true]);
   assert.equal(M.usable({ ...SIGNINS[0], expiresAt: NOW - 1 }, NOW), false, 'expired: not usable');
@@ -87,10 +87,10 @@ test('a conversation\'s account: what it uses, and the switch', () => {
   assert.deepEqual(a.choices.map((c) => [c.value, c.label, c.current, c.disabled]), [
     ['default', 'Default (Personal)', true, false], ['hs1', 'Personal', false, false], ['hs2', 'Work', false, false],
     ['hs3', 'Old', false, true], ['sandbox', 'This sandbox\'s own sign-in', false, false]]);
-  assert.equal(a.choices[2].why, 'expires in 5 days — sign in again soon');
-  assert.equal(a.choices[3].why, 'refused — sign in again');
+  assert.equal(a.choices[2].why, 'expires in 5 days');
+  assert.equal(a.choices[3].why, 'refused: sign in again');
   const w = M.accountOf(h({ signin: { pick: 'hs2', using: { id: 'hs2', name: 'Work' } } }), s, NOW);
-  assert.deepEqual([w.label, w.warn, w.choices.find((c) => c.current).value], ['using Work', 'Work: expires in 5 days — sign in again soon', 'hs2']);
+  assert.deepEqual([w.label, w.warn, w.choices.find((c) => c.current).value], ['using Work', 'Work: expires in 5 days', 'hs2']);
   assert.equal(M.accountOf(h({ signin: { pick: 'sandbox', using: null } }), s, NOW).label, 'this sandbox\'s sign-in', 'live, nothing in its environment');
   assert.equal(M.accountOf(h({ state: 'stopped', signin: { pick: 'hs2', using: { id: 'hs1', name: 'Personal' } } }), s, NOW).label, 'Work',
     'stopped: what its next start takes');
@@ -99,7 +99,7 @@ test('a conversation\'s account: what it uses, and the switch', () => {
   assert.equal(M.accountOf(h({ signin: { pick: 'default', using: { id: 'gone', name: '', forgotten: true } } }), s, NOW).label, 'using a forgotten sign-in');
   const none = M.accountOf({ provider: 'opencode', state: 'stopped', signin: { pick: 'default', using: null } }, s, NOW);
   assert.deepEqual([none.label, none.choices.map((c) => c.label)], ['', ['Default (none saved: this sandbox\'s)', 'This sandbox\'s own sign-in']]);
-  assert.equal(M.switchWords('Claude Code', { label: 'Work' }), 'Switched to Work — Claude Code resumes this conversation with it at your next message.');
+  assert.equal(M.switchWords('Claude Code', { label: 'Work' }), 'Switched to Work, from your next message');
 });
 
 test('the switch (D361): the one in use marked, what can\'t be switched to said, the source after a switch', () => {
@@ -114,13 +114,13 @@ test('the switch (D361): the one in use marked, what can\'t be switched to said,
   // none may go into this sandbox (the backend's savedWhy): every saved one shown, not selectable, said once
   const gated = M.accountOf(h({ signin: { pick: 'default', using: null, savedWhy: 'a saved sign-in goes only into a sandbox of your own that no one else uses' } }), s, NOW);
   assert.deepEqual(gated.choices.map((c) => [c.value, c.disabled, c.why]), [['default', false, 'here: this sandbox\'s own'], ['hs1', true, 'not in this sandbox'],
-    ['hs2', true, 'not in this sandbox'], ['hs3', true, 'refused — sign in again'], ['sandbox', false, '']]);
+    ['hs2', true, 'not in this sandbox'], ['hs3', true, 'refused: sign in again'], ['sandbox', false, '']]);
   assert.match(gated.savedWhy, /no one else uses/);
   assert.equal(M.accountOf(h({ state: 'stopped', signin: { pick: 'hs2', using: null, savedWhy: 'x' } }), s, NOW).label, 'this sandbox\'s sign-in',
     'stopped where none may go in: its next start is the sandbox\'s own');
   // a turn at work: nothing switches until it is over (the backend's 409)
   const busy = M.accountOf(h({ state: 'working' }), s, NOW);
-  assert.equal(busy.busy, 'Claude Code is at work — switch once its turn is over');
+  assert.equal(busy.busy, 'Claude Code is at work: switch after its turn');
   assert.ok(busy.choices.every((c) => c.disabled), 'every choice waits for the turn');
   assert.equal(M.accountOf(h(), s, NOW).busy, '');
   // a pick that is gone, refused or expired: its next start is the sandbox's own (credPick), never the default
@@ -157,8 +157,8 @@ test('a big task\'s sign-in card (D221): sign in once for every big task first w
   const base = { task: true, name: 'Claude Code', provider: 'claude', shared: false, guided: true, sandbox: { name: 'web-3' }, remember: { offered: true, why: '' }, save: { ok: true } };
   const mint = M.taskSigninOf(base, { entry, st: st(), state: 'user' });
   assert.deepEqual([mint.primary, mint.title, mint.once.title], ['mint', 'Sign in once for every big task', 'Sign in for this task only']);
-  assert.match(mint.hint, /long-lived sign-in \(Claude Code: setup-token\) in your partition/);
-  assert.match(mint.once.hint, /the next big task asks again/);
+  assert.match(mint.hint, /long-lived sign-in \(setup-token\), kept in your vault/);
+  assert.match(mint.once.hint, /Only in this task's sandbox/);
   assert.equal(M.taskSigninOf({ ...base, save: null }, { entry, st: st(), state: 'user' }).primary, 'mint', 'not judged (an adapter attached after a restart): the card\'s own rules');
   // the gate said no: why, the one-off alone
   const shared = M.taskSigninOf({ ...base, save: { ok: false, why: 'this task\'s sandbox is shared with the project\'s members' } }, { entry, st: st(), state: 'user' });
@@ -169,7 +169,7 @@ test('a big task\'s sign-in card (D221): sign in once for every big task first w
     const t = M.taskSigninOf(base, { entry, st: st(), state });
     assert.deepEqual([t.primary, t.why], ['once', M.NO_PARTITIONS], state);
   }
-  assert.match(M.NO_PARTITIONS, /with partitions on, one saved sign-in serves every big task/);
+  assert.match(M.NO_PARTITIONS, /needs partitions on this agent/);
   // no mint (Codex): a key pasted and saved, its label from the provider's keys
   const codex = M.taskSigninOf({ ...base, name: 'Codex', provider: 'codex', guided: false, remember: { offered: false, why: '' } },
     { entry: { login: { command: 'codex login' } }, st: st(), state: 'user' });
@@ -185,7 +185,7 @@ test('the guided sign-in\'s steps and words', () => {
   assert.deepEqual(M.guidedWords({ ...g, phase: 'starting' }, c), { status: 'Starting Claude Code\'s sign-in in my-dev…', busy: true });
   g = M.guidedStarted({ ...g, phase: 'starting' }, { ok: 'true', signin: { url: 'https://claude.com/x', paste: true } });
   assert.deepEqual([g.phase, g.url, g.paste], ['waiting', 'https://claude.com/x', true]);
-  assert.equal(M.guidedWords(g, c).status, 'Open the sign-in page, sign in, then paste the code it shows here.');
+  assert.equal(M.guidedWords(g, c).status, 'Paste the code the sign-in page shows.');
   assert.equal(M.guidedStarted(g, { signin: { url: 'javascript:alert(1)' } }).url, '', 'never anything but https');
   assert.deepEqual([M.guidedStarted(g, {}).phase, M.guidedStarted(g, {}).err], ['idle', 'No sign-in link came.']);
   // a partial code: the CLI asks again — the link stands
@@ -199,7 +199,7 @@ test('the guided sign-in\'s steps and words', () => {
   const done = M.guidedFinished(g, { ok: 'true', state: 'ready' }, 'Claude Code');
   assert.deepEqual([done.phase, done.msg], ['done', 'Signed in to Claude Code. Sending your message again…']);
   assert.equal(M.guidedFinished(g, { saved: { name: 'Work' } }, 'Claude Code').msg,
-    'Signed in to Claude Code — saved as Work for your other sandboxes. Sending your message again…');
+    'Signed in to Claude Code, saved as Work. Sending your message again…');
   assert.equal(M.cleanCode(' abc#\n def\x07 '), 'abc#def');
 });
 
@@ -264,7 +264,7 @@ test('native: the guided Sign in — start (after the shared sandbox\'s confirm)
     { wait: 50 },
     { tap: { t: 'button', p: { label: 'Sign in' }, in: { t: 'composer' } } },
     { snapshot: 'screen' },
-    { event: [{ t: 'toggle', p: { label: 'api-dev is shared — sign in anyway' } }, 'change', { value: true }] },
+    { event: [{ t: 'toggle', p: { label: 'api-dev is shared: sign in anyway' } }, 'change', { value: true }] },
     { tap: { t: 'button', p: { label: 'Sign in to Codex' } } },
     { wait: 20 },
     { snapshot: 'link' },
@@ -289,7 +289,7 @@ test('native: the guided Sign in — start (after the shared sandbox\'s confirm)
   assert.equal(find(link, { t: 'row', p: { title: 'Open the sign-in page' } }).p.subtitle, URL0);
   assert.equal(find(link, { t: 'button', p: { label: 'Copy link' } }).p.copy, URL0);
   assert.equal(find(link, CODE).p.kind, 'text', 'a code is no secret field');
-  assert.match(find(link, { t: 'section', p: { title: 'Sign in to Codex' } }).p.footer, /paste the code it shows here/);
+  assert.match(find(link, { t: 'section', p: { title: 'Sign in to Codex' } }).p.footer, /Paste the code the sign-in page shows/);
   const partial = topScreen(r.snapshots.partial);
   assert.match(find(partial, { t: 'section', p: { title: 'Sign in to Codex' } }).p.footer, /isn't the whole code/, 'a partial code: asked again');
   assert.ok(find(partial, CODE), '…the link and the field stay');
@@ -331,7 +331,7 @@ test('native: Remember — a person\'s own partition, a sandbox of theirs: minte
   const r2 = await run([{ wait: 50 }, { tap: { t: 'button', p: { label: 'Sign in' }, in: { t: 'composer' } } }, { snapshot: 's' }], `c=${id}`, shared);
   const s2 = topScreen(r2.snapshots.s);
   assert.equal(find(s2, { t: 'toggle', p: { label: 'Remember for my other sandboxes' } }), null);
-  assert.match(find(s2, { t: 'section', p: { title: 'Sign in to Codex' } }).p.footer, /Remember works only in a sandbox of your own that no one else uses — api-dev is shared/);
+  assert.match(find(s2, { t: 'section', p: { title: 'Sign in to Codex' } }).p.footer, /Can't be remembered: api-dev is shared/);
 });
 
 test('native: Coding-agent sign-ins — rows, Make default, Rename, Forget; Add a key or token, the secret in no prop', async () => {
@@ -396,7 +396,7 @@ test('native: a conversation\'s Account — "using Personal", the switch, a refu
   const r = await run([
     { wait: 80 },
     { snapshot: 'chat' },
-    { tap: { t: 'button', p: { label: 'Work (expires in 5 days — sign in again soon)' }, in: MENU } },
+    { tap: { t: 'button', p: { label: 'Work (expires in 5 days)' }, in: MENU } },
     { wait: 50 },
     { snapshot: 'switched' },
   ], 'c=21', acct);
@@ -405,17 +405,17 @@ test('native: a conversation\'s Account — "using Personal", the switch, a refu
   assert.equal(menu.p.label, 'using Personal');
   const labels = all(menu, { t: 'button' }).map((b) => [b.p.label, b.p.icon || '', !!b.p.disabled]);
   assert.deepEqual(labels.slice(0, 5), [['Default (Personal)', 'check', false], ['Personal (in use)', '', false],
-    ['Work (expires in 5 days — sign in again soon)', '', false], ['Old (refused — sign in again)', '', true],
+    ['Work (expires in 5 days)', '', false], ['Old (refused: sign in again)', '', true],
     ['This sandbox\'s own sign-in', '', false]], 'the one in use said; the refused one shown, not selectable (D361)');
   assert.ok(labels.some(([l]) => l === 'Saved sign-ins…'));
   assert.deepEqual(sent(r, 'PUT', /\/runs\/21\/harness\/signin$/), [{ signin: 'hs2' }]);
   assert.equal(find(r.snapshots.switched, MENU).p.label, 'Work', 'the adapter at rest stopped for it: what its next start takes');
   const picked = all(find(r.snapshots.switched, MENU), { t: 'button', p: { icon: 'check' } }).map((b) => b.p.label);
-  assert.deepEqual(picked, ['Work (expires in 5 days — sign in again soon)'], 'the pick is Work now');
+  assert.deepEqual(picked, ['Work (expires in 5 days)'], 'the pick is Work now');
   // where none may go in (the summary's savedWhy) and while a turn runs: said first, the choices not selectable
   for (const [over, lead] of [[{ state: 'ready', signin: { pick: 'default', using: null, savedWhy: 'a saved sign-in goes only into a sandbox of your own that no one else uses' } },
     'No saved sign-in goes in here: a saved sign-in goes only into a sandbox of your own that no one else uses'],
-  [{ state: 'working' }, 'Claude Code is at work — switch once its turn is over']]) {
+  [{ state: 'working' }, 'Claude Code is at work: switch after its turn']]) {
     const r3 = await run([{ wait: 80 }, { snapshot: 'chat' }], 'c=21', (s) => {
       acct(s);
       s.views[21].run.harness = { ...s.views[21].run.harness, ...over };

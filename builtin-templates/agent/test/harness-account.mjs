@@ -66,7 +66,7 @@ let p = await row('hs1');
 ok('the one in use marked (Personal: the default it started with)', p.use && !p.checked && p.text.endsWith('in use'), JSON.stringify(p));
 ok('…the pick is the default', (await row('default')).checked && !(await row('default')).use);
 p = await row('hs3');
-ok('a refused one: shown, not selectable, why', p.disabled && p.text.includes('refused — sign in again') && !p.use, JSON.stringify(p));
+ok('a refused one: shown, not selectable, why', p.disabled && p.text.includes('refused: sign in again') && !p.use, JSON.stringify(p));
 ok('the usage line: Personal\'s', (await text('#hctl-usage')).includes('Claude Max') && (await text('#hctl-usage')).includes('5-hour limit 91%'), await text('#hctl-usage'));
 const pop = await text('#hctl-pop');
 ok('no middle dot in the Account section', !pop.slice(pop.indexOf('Account')).includes('·'), pop);
@@ -77,7 +77,7 @@ await page.waitForFunction((id) => window.__calls.some((c) => c.method === 'PUT'
 const put = (await calls('PUT', `/runs/${MINE}/harness/signin$`))[0];
 ok('PUT {signin: "hs2"}', put.body.signin === 'hs2', JSON.stringify(put));
 await page.waitForSelector('#hctl-note');
-ok('said: switched, resumed at the next message', (await text('#hctl-note')).startsWith('Switched to Work — Claude Code resumes this conversation'), await text('#hctl-note'));
+ok('said: switched, resumed at the next message', (await text('#hctl-note')).startsWith('Switched to Work, from your next message'), await text('#hctl-note'));
 ok('the default untouched', (await calls('PUT', '/prefs/harness-signins/')).length === 0);
 await page.waitForFunction(() => document.getElementById('hctl-acct')?.textContent.trim() === 'Work');
 ok('the adapter at rest stopped for it: #hctl names what its next start takes', true);
@@ -97,7 +97,7 @@ ok('…the sandbox\'s own (in use) and the default still are', !(await row('sand
 // a turn at work: nothing switches until it is over
 await rehome({ state: 'working', signin: { savedWhy: '' } });
 await page.waitForSelector('#hctl-acctbusy');
-ok('at work: said', (await text('#hctl-acctbusy')) === 'Claude Code is at work — switch once its turn is over');
+ok('at work: said', (await text('#hctl-acctbusy')) === 'Claude Code is at work: switch after its turn');
 ok('…no choice selectable', (await page.$$eval('#hctl-pop input[name="hctl-acct"]', (els) => els.every((e) => e.disabled))));
 
 ok('no page errors', errors.length === 0, errors.join(' | '));

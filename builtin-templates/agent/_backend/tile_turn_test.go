@@ -174,7 +174,7 @@ func TestTileTurnStopReachesKids(t *testing.T) {
 	}
 	last := f.calls("turn")
 	msg := msgText(last[len(last)-1].Msgs[len(last[len(last)-1].Msgs)-1])
-	for _, want := range []string{"the person stopped your previous turn", "Your sub-agents were stopped too: #2 (slow one).", "subagent_result reads one): #3 (quick one).", "again, please"} {
+	for _, want := range []string{"the person stopped your previous turn", "Your sub-agents were stopped too: #2 (slow one).", "their answers not read yet: #3 (quick one).", "--- #3 quick one (done) ---\nquick answer", "again, please"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("the next message lacks %q:\n%s", want, msg)
 		}
@@ -421,4 +421,87 @@ func TestTileTurnQuestionDeclinedWithKids(t *testing.T) {
 	if got := h.topText(from, end); got != "Red. And I have the answer." {
 		t.Fatalf("said %q", got)
 	}
+}
+
+// TestTileTurnCutSaysWhatWasAnswered: the conversation's model call is
+// refused (a used-up allowance) with one sub-agent's answer read and another
+// one failed: the end says so without the provider's JSON, which is in a
+// card, and has the answer in a card of its own; a reopened session has the
+// same; and "go on" finds everything in its prompt.
+func TestTileTurnCutSaysWhatWasAnswered(t *testing.T) {
+	tileTest(t)
+	open := tileOpen(t)
+	const refusal = `{"error":{"code":"insufficient_quota","message":"the test allowance is used up","type":"insufficient_quota"}}`
+	var on atomic.Bool
+	f := newTileFakeModel(t, nil)
+	f.script = func(r *tileReq) tileReply {
+		switch {
+		case r.kid() && r.task() == "stores":
+			return tileReply{Text: "1. **boundNotices** keeps the oldest."}
+		case r.kid() && r.lastTool() == "":
+			return tileReply{Calls: []tileFakeCall{fcall("k", "ls", map[string]any{})}}
+		case r.kid(), !on.Load() && r.has("boundNotices"):
+			return tileReply{Status: 402, Body: refusal}
+		case on.Load():
+			return tileReply{Text: "One finding."}
+		case r.lastTool() == "":
+			return tileReply{Calls: []tileFakeCall{spawn("a", "stores", "stores", true), spawn("b", "helpers", "helpers", true)}}
+		}
+		return tileReply{Text: "They work."}
+	}
+	dir := t.TempDir()
+	env := tileTestEnv(t, f)
+	h, err := startTile(t, env, dir, tileStart{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stop, from, end := h.prompt("audit")
+	text := h.topText(from, end)
+	if stop != "end_turn" || !strings.Contains(text, "**The turn stopped.** The allowance of the account at the model's provider is used up. The provider says: the test allowance is used up.") ||
+		strings.ContainsAny(text, "{}") {
+		t.Fatalf("stop %q, said %q", stop, text)
+	}
+	cards := func(h *tileHarness, from, end int) map[string]string {
+		out := map[string]string{}
+		for _, e := range h.ofType(from, end, acp.EvToolCall) {
+			if id := str(e["id"]); strings.HasPrefix(id, "xa-note-") {
+				out[str(e["title"])] = firstTextOf(e)
+			}
+		}
+		return out
+	}
+	check := func(what string, got map[string]string) {
+		t.Helper()
+		if !strings.Contains(got["Details"], `"code": "insufficient_quota"`) {
+			t.Errorf("%s: the refusal's card: %v", what, got)
+		}
+		if a := got["Answered before it stopped: stores"]; !strings.Contains(a, "### stores\n\n1. **boundNotices** keeps the oldest.") || strings.Contains(a, "subagent_") {
+			t.Errorf("%s: the answers' card: %v", what, got)
+		}
+	}
+	check("at the end", cards(h, from, end))
+	h.quiet(f, open())
+
+	on.Store(true)
+	if stop, from, end = h.prompt("go on"); stop != "end_turn" || h.topText(from, end) != "One finding." {
+		t.Fatalf("go on: %q %q", stop, h.topText(from, end))
+	}
+	last := f.calls("turn")
+	raw := string(last[len(last)-1].raw)
+	for _, want := range []string{"boundNotices** keeps the oldest", "(failed) ---", "sets it on from there"} {
+		if n := strings.Count(raw, want); n != 1 {
+			t.Errorf("the next prompt has %q %d times", want, n)
+		}
+	}
+	if len(cards(h, from, end)) != 0 {
+		t.Errorf("a turn that answered says it again: %v", cards(h, from, end))
+	}
+
+	sid, _ := h.c.Session()
+	h.close()
+	h2, err := startTile(t, env, dir, tileStart{resume: sid})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("reopened", cards(h2, 0, len(h2.events())))
 }

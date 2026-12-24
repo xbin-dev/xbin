@@ -20,7 +20,7 @@ import { projCall, qs, projectHome } from './project-api.js';
 const enc = encodeURIComponent;
 
 /** WIKI_TIP: the Wiki tab's tooltip. */
-export const WIKI_TIP = 'Wiki. The project\'s shared notes — how to build and test, where things are, traps and decisions — kept by the coordinator, its research and the tasks as they finish. Every version is kept.';
+export const WIKI_TIP = 'Wiki. What the project\'s agents and people wrote down about it.';
 
 /** wikiApi(pid): the wiki's routes of one project, at its home. */
 export function wikiApi(pid) {
@@ -60,7 +60,7 @@ export const plainLinks = (body) => String(body || '').replace(/\[\[([a-z0-9][a-
 export const kb = (n) => (n >= 10240 ? `${Math.round(n / 1024)} KB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n | 0} B`);
 
 /** tokens(n): a token count in words. */
-const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n | 0));
+const tokens = (n) => (n >= 999500 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : String(n | 0));
 
 /** statsWords(stats): the tab's footer — size, cost and reads (the article's measures): its facts, each its own element ([] none). */
 export function statsWords(s) {
@@ -164,7 +164,7 @@ class Wiki {
       s.err = '';
       if (s.slug == null && !s.edit && s.pages.length) await this.open(pid, s.pages[0].slug, true);
       else if (s.slug != null && s.view !== 'edit') await this.open(pid, s.slug, true);
-    } catch (e) { if (seq === s.seq) s.err = e.status === 404 && !s.loaded ? 'This project\'s backend has no wiki yet (an older version).' : e.message; }
+    } catch (e) { if (seq === s.seq) s.err = e.status === 404 && !s.loaded ? 'This agent\'s backend is older: update the template' : e.message; }
     if (seq !== s.seq) return;
     s.loading = false;
     s.loaded = true;
@@ -242,8 +242,8 @@ class Wiki {
     const s = this.state(pid);
     const e = s.edit;
     if (!e || s.busy) return false;
-    if (!SLUG.test(e.slug)) { e.err = 'The page needs a slug: lowercase letters, digits and dashes.'; this.changed(); return false; }
-    if (!e.body.trim()) { e.err = 'The page needs some text (Archive retires a page).'; this.changed(); return false; }
+    if (!SLUG.test(e.slug)) { e.err = 'A slug has lowercase letters, digits and dashes'; this.changed(); return false; }
+    if (!e.body.trim()) { e.err = 'The page has no text'; this.changed(); return false; }
     s.busy = 'save';
     e.err = '';
     this.changed();

@@ -131,7 +131,7 @@ async function open(theme, prep) {
   await until(() => card('gone.png').locator('.bxc-shotb bx-chat-image[data-state=bad]').count(), 'a version no longer kept');
   ok('a version no longer kept says so, and is not another in its place', await card('gone.png').locator('.bxc-shotb bx-chat-image').getAttribute('data-word') === 'The version it read is no longer kept' && !(await card('gone.png').locator('.bxc-seen').isVisible()));
   await card('shot.png').locator('summary').click();
-  ok('a coding agent\'s read keeps its path alone, and says so', /No picture came with this read, or none was kept: only its path\./.test(await facts('shot.png')), await facts('shot.png'));
+  ok('a coding agent\'s read keeps its path alone, and says so', /Only its path was reported/.test(await facts('shot.png')), await facts('shot.png'));
   await card('kept.png').locator('summary').click();
   await until(() => colour(card('kept.png').locator('.bxc-shotb bx-chat-image')), 'a coding agent\'s picture');
   ok('a coding agent\'s picture, kept as its run\'s file: as the agent saw it', /As the agent saw it/.test(await facts('kept.png')), await facts('kept.png'));

@@ -115,6 +115,7 @@ type turnState struct {
 	overflowRetried bool
 	msgKey          string   // the answer in flight's key: its draft's, then its row's meta (draft.go)
 	leak            turnLeak // a tool call the model wrote as text (leaked_call.go)
+	more            string   // the refusal its turn stopped on, as it came (llm_refused.go)
 }
 
 // --- the pass ------------------------------------------------------------------
@@ -374,13 +375,20 @@ func (e *Engine) stopRun(run *Run, in inboxSet, to string) {
 			return nil // nothing in flight; a resting run stays as it is
 		}
 		// Every unsettled result in the transcript — running tools, parked
-		// approvals, waits — is answered now, so the transcript stays valid.
+		// approvals, waits — is answered now, so the transcript stays valid:
+		// a sub-agent's that had answered while others were waited for with
+		// its answer, the rest with why there is none.
+		fg := t.queryLinks(`WHERE parent_id=? AND mode='fg' AND delivered=0 AND state<>'running' ORDER BY id`, run.ID)
+		for _, l := range fg {
+			e.deliverFg(t, run, rootOf(run), l, formatLinkResult(t, l, inlineBudget(len(fg))))
+		}
 		e.settlePlaceholders(t, run, "("+reason+")")
 		_, _ = t.q.Exec(`UPDATE links SET delivered=1 WHERE parent_id=? AND mode='fg' AND delivered=0`, run.ID)
 		if err := t.setStatus(run.ID, to, 0, reason, ""); err != nil {
 			return err
 		}
 		e.emitStep(t, run.RootID, t.journal(run.ID, "note", map[string]string{"text": reason}))
+		e.sayAnswered(t, run, nil)
 		if run.ParentID != 0 {
 			outcome := outcomeCanceled
 			if to == statusIdle {
@@ -755,6 +763,7 @@ func (e *Engine) modelStep(ctx context.Context, ts *turnState) (LLMReply, bool) 
 			if cfg.Analysis != nil { // an analysis is no chat to write again in (ws_analyses.go, D365)
 				words = analysisStopWords(err, words)
 			}
+			ts.more = refusalDetails(err, words)
 			e.failTurn(ctx, ts, words)
 			return LLMReply{}, false
 		}
@@ -909,11 +918,18 @@ func (e *Engine) endTurnTx(t *DB, ts *turnState, why, result string) error {
 	}
 	switch why {
 	case endError:
-		e.emitStep(t, ts.root, t.journal(run.ID, "error", map[string]string{"error": result}))
+		d := map[string]string{"error": result}
+		if ts.more != "" {
+			d["more"] = ts.more
+		}
+		e.emitStep(t, ts.root, t.journal(run.ID, "error", d))
 	case endCap:
 		e.emitStep(t, ts.root, t.journal(run.ID, "note", map[string]string{"text": result}))
 	case endFinished:
 		e.emitStep(t, ts.root, t.journal(run.ID, "finish", map[string]string{"result": result}))
+	}
+	if why == endError || why == endCap {
+		e.sayAnswered(t, run, nil) // what its sub-agents had answered, which nobody has told the person (answered.go)
 	}
 	// Interrupts that arrived for a turn that has now ended are moot.
 	_, _ = t.q.Exec(`UPDATE inbox SET delivered_at=? WHERE run_id=? AND kind='interrupt' AND delivered_at=0`, now(), run.ID)

@@ -23,7 +23,8 @@ export function givenWords(files) {
   return out;
 }
 
-/** givenTitle(files): the line's tooltip — what each word means for the subagent. */
+/** givenTitle(files): the line's tip: what the words mean for the subagent. */
+// tips: givenTitle
 export const givenTitle = (files) => (givenWords(files).length
-  ? 'the session files this subagent was given: read-only and read-write ones are this conversation\'s own (what it writes there shows here at once); copies are its own'
+  ? 'The files it was given. What it writes in a read-write one is in this conversation\'s at once.'
   : '');

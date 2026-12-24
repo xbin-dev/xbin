@@ -1407,7 +1407,7 @@ class is refused (400).
 
 **In the tile.** The composer's class picker (at home, where a new chat
 starts) shows the classes you may use — icon and name, each one's
-description in its menu, a warning on one that can move internal data out; the
+description in its tip, a warning on one that can move internal data out; the
 open conversation's head shows its class as its icon, the name and what it is
 for in the tip, with the same warning in words (a
 conversation's class is fixed, so there is no picker there). Your last pick
@@ -1466,7 +1466,8 @@ the whole config, so two changes made from the same reading undo each other.
                                //   context window as its provider lists it (or an admin set it in
                                //   the LLM connector), at least 32000 (when its provider doesn't
                                //   say: 32000, or the fixed prompt + 24000 where that is more; none
-                               //   while its window isn't known yet). See **The task and compaction**
+                               //   while its window isn't known yet); a child run's then at most
+                               //   100000. See **The task and compaction**
   "idleCompactAfter": "",      // compact a conversation idle this long before it goes on: "6h",
                                //   "90m", "2d" (a minute to a year), "off"; "" = off (a workspace
                                //   agent: its person's choice, six hours unless set). Read live; a
@@ -1721,8 +1722,9 @@ The tile's **Automations** page (the sidebar entry above the conversations,
 with a count of what is new) lists them by kind: what each does, when, whose
 it is, how its last run went; open one for its runs (opening marks them read;
 a run opens with an "Automations ›" way back), its settings, "Run now", on /
-off, "Start afresh" for a thread, delete. New schedules and watchers are made
-there. `#auto` and
+off, and in its ⋯ Edit, "Start afresh" for a thread, Delete. **New** makes a
+schedule, a watcher or a trigger. What each kind is, for the people who use
+it: [/docs/agent-automations.md](/docs/agent-automations.md). `#auto` and
 `#auto=<kind>:<id>` link to it.
 
 A **session** is "a key names the current run" (`sched:<id>`, `watch:<id>`,
@@ -1979,6 +1981,26 @@ start a new turn on the next message. A background subagent's answer wakes an
 there and rides along with the next message. `queued` and `blocked` are
 pre-D81 values, rewritten on upgrade.
 
+**A turn that stops before the agent has answered** (a refused or failed model
+call, the step cap, the person's Stop) says two things at its end, as journal
+steps:
+
+- `error {error, more?}`: what happened in words (`llm_refused.go`): for a
+  refused call whether trying again helps, whose it is to change and where. A
+  used-up allowance (a 402, `insufficient_quota`, a balance, on either wire,
+  also said inside a stream) is one of the account at the provider, or a quota
+  in xbin with whose it is, when it resets and who can raise it; it isn't tried
+  again. `more` is the answer as it came, shown folded.
+- `note {text, more}`: "Answered before it stopped: stores, helpers": the
+  subagents and workflows whose answers no reply of the agent's came after, with
+  the answers as markdown in `more` (32 KiB together), shown folded. One that
+  answers after the conversation stopped on an error gets such a note then.
+
+The next message's prompt has all of it: an answer that wasn't read arrives as
+any does, one waited for when the person pressed Stop is in its call's result,
+and a failed subagent's end says that `subagent_message` sets it on from where
+it was.
+
 ## Subagents (the run graph)
 
 A tree of subagents **is a root run**: `runs.root_id`/`depth` place every run in a tree,
@@ -2064,8 +2086,9 @@ What it starts with, in the transaction that makes it:
   the fork's own, first its directive (what it is, its job, how a fork works —
   what a subagent is told in its system prompt).
 - **The task ledger, the notes and the summary**, and which files each message
-  carried. The size the provider last counted comes too, so a fork compacts
-  when its parent would, not at its start.
+  carried. The size the provider last counted comes too (`config.fork.prompt`),
+  so a fork isn't compacted at its start, and may add 50000 tokens to it (**The
+  task and compaction**).
 - What had been **compacted away** is not copied: `recall` and `message_get`
   read it from the parent, up to where the fork was made. Neither finds what
   the conversation said since.
@@ -2478,7 +2501,17 @@ lists the model `described: false` (its upstream's own list not read yet) or
 names its upstream in `upstreams_not_read` — there is no budget and nothing
 is compacted for size (D329, D332): "not read yet" is never taken for "not
 said". A window once read stays known to the process, and a read cut off by
-its asker (a page that closed) is not cached. The stages:
+its asker (a page that closed) is not cached.
+
+**A child has a limit of its own**: a sub-agent, a fork, a workflow's agent and
+a research sub-agent keep at most 100000 tokens (60000 over the prompt's fixed
+part where that is more), or the budget above where that is less, also while
+the window isn't known. A `tokenBudget` is a manager's and stands as it is; a
+workspace agent's setting bounds its children too. A fork's limit is 50000 above
+what it began with, until it was compacted once; before its first answer it has
+no limit but the budget above, since its first request repeats its parent's
+(§Forks). A child's size is judged with what its last step added. The stages,
+with what a child does differently after each:
 
 1. **Masking.** Tool results older than the newest 5 steps (and over 1200
    bytes) are shown to the model as a stub — `[bash output, 41.3 KB — hidden
@@ -2487,6 +2520,11 @@ its asker (a page that closed) is not cached. The stages:
    and last words. The message keeps its content (`masked: true` in the view;
    the chat still shows it) and stays searchable. If that brings the prompt
    under 75% of the budget, compaction stops here.
+   *A child*: only the oldest results go, until half its room is free: one
+   large step, because each compaction makes the provider read the rest anew.
+   Never a failed call's result up to 8 KB, nor a file (`read`, `file_read`)
+   that the newest steps still name. Where the newest 5 steps are too much by
+   themselves, only the newest 2 are kept whole.
 2. **Summary.** Otherwise the oldest turns — all but those that fit in half the
    budget, at least the newest 6 messages — are folded into a summary by the
    `memory` model, and leave the window (`compacted`). The summarizer is shown
@@ -2504,6 +2542,10 @@ its asker (a page that closed) is not cached. The stages:
    its summary, after a line saying they outrank it where they differ. Each
    summary is kept (`summaries`, searched by `recall`); `runs.summary` is
    the latest.
+   *A child*: the summarizer also reads the reasoning of what it folds, when
+   the same model writes the summary: a sub-agent writes nothing before it
+   answers, so what it has found stands only there. Reasoning is never cut out
+   of a message that stays.
 
 The journal's `compaction` step says what happened, why and with what
 (D332): `{messages?, summaryTokens?, masked?, savedTokens?, budget,
@@ -4741,7 +4783,8 @@ orgs, reason, offer: {newSession: {model}}}`.
 
 | Route | |
 |---|---|
-| `GET /ws/state` | `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?, workflows?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
+| `POST /ws/boot` | everything the page opens with, in one answer (D415): `{session, state?, sessions?, prefs?, view?, cards?, empty?}` — `session` the conversation to show (the one last shown, else Main, which a person's first call makes), `state`, `sessions` and `prefs` the answers of the routes of those names, `view`, `cards` and `empty` those of `GET /runs/{session}/view?limit=50&compacted=1`, `/ws/sessions/{session}/cards` and `/ws/empty?session=` (`empty` only where nothing was said yet). Each part is that route's own, gates included; one that was refused is left out, and is asked for by itself. It waits for no model list: `state.models` is there only when it is known already. No body, `{}` |
+| `GET /ws/state` | `?models=known`: `models` only when they are known without asking the connector, which asks each provider. `{user, mode, delegation: {workspace, paused, pausedAt?, adminChanges, canAdminChanges, idleCompact?, workflows?} \| delegationError, models: {default, models: [{id, name, upstream?, private?, where?, window?, windowFrom?}]}, quota?, idleCompact: {after, afterMs, from}}` — read-only: pausing is xbind's (`pausedAt`: RFC 3339, while paused). `idleCompact` is when a session that has rested is compacted, as this backend follows it (D327): `after` the value as written (`"6h"`, `"90m"`, `"off"`), `afterMs` it in milliseconds (0: never), `from` whose it is — `xbin` (the person's preference in xbin: their `idleCompact` of xbind's `/api/xbin/agent/prefs`, which xbind says in its state, `delegation.idleCompact`, read before every model call and before a session's rest is judged, at most a second old), `agent` (this backend's own `/ws/prefs idleCompact`, set through that route before the preference was), `config`, or `default` (six hours). A model's `private` and `where` ("hosted" \| "your organisation's own server") are there only when xbind says: the connector's list for that model, or the connection view of a session of theirs that is on it. A model's `window` (tokens) and `windowFrom` — `listed`, `admin`, `assumed` (its provider doesn't list one), `unknown` (its provider's list not read yet) — are what the model picker shows on each row (D332). `quota` is the stopping quota a model call last met (below) |
 | `GET /ws/sessions` | `{sessions: [{id, name, main, model, scope, handle, connection, summary, tainted, web, reach, status, waiting?, ask?, held?, archivedAt, agents, requests}]}`, Main first. `web`: the conversation has read the web; `reach`: `{web, search, mcp}`, each `{state: on \| asks \| off, why?, code?, orgs?}` — xbind's answer for the session's handle (§The web, below). `connection.model` is the session's model as xbind names it: `{upstream, model, private}`. `ask` is the question it waits on, in fields (below). `tainted` is the conversation's own record of the orgs whose data it holds. `held` — `{code, model, orgs, reason, atMs, offer: {model?, newSession: {model}}}` — says the session can't go on on its model; `offer.model` is the model it was on, where its model is a name (the agent role's) that now resolves to another. `id` is the conversation: its transcript is `GET /runs/{id}/view` and `/stream` |
 | `POST /ws/sessions` | `{main: true}`, or `{name?, scope?, model?, from?}` (`from`: copy that session's scope and model; no name: named from its first request) → `{session}` |
 | `PATCH /ws/sessions/{id}` | `{name?, archived?, scope? ({orgs, tiles} or null: everything allowed), model?}` → `{session}`; `409` for Main's archive, a model change while it works, and `model_taint` (with `held: true` and the held fields when the session is held and the call needed its handle) |
@@ -5483,9 +5526,17 @@ only what the writing session holds.
 
 **The page** (`ws/`; D235). In workspace mode the tile's page is another
 one: `boot.js` — on a sealed component's path (`xbin/<name>`) only, once the
-kit is there — asks `GET /ws/state` and, when it answers `mode:
-"workspace"`, loads `ws/page.js` in place of `agent.js`; anywhere else
-nothing more is asked and the normal page loads as before. **While it
+kit is there — asks the backend (`POST /ws/boot`, and `GET /ws/state` of
+one without it) and, when its state says `mode: "workspace"`, loads
+`ws/page.js` in place of `agent.js`; anywhere else nothing more is asked
+and the normal page loads as before. That answer is all the page needs to
+take text and send (`ws/store.js` boot): which tiles and models are
+connected is asked beside it and drawn when it comes. The page's modules
+are fetched meanwhile, all at once (`ws/modules.js`, written by
+`hack/agent-template-ws-modules.test.mjs --write`). **Framed in a closed
+dock** — xbin's shell makes the dock before its person opens it, D415 — the
+page has no size: it draws its loading state, has its modules fetched and
+asks nothing until it is on screen (`onScreen`). **While it
 starts** (a first start builds and starts the person's backend, and xbind
 holds that request meanwhile — seconds), the page on a sealed path is
 already the workspace agent's: `index.html` hides its normal shell there
@@ -5594,7 +5645,7 @@ A message in is taken only from the framing window, and read strictly (a
 path, a short name). Paused, the composer takes nothing ("Resume to send a
 message"); resuming is the chrome's. `globalThis.wsAgentPage.testApi()` is
 what the browser scripts read (`test/ws-page.mjs`, `ws-scope.mjs`,
-`ws-states.mjs`, `ws-loading.mjs`, against `test/ws-stub.mjs`; its
+`ws-states.mjs`, `ws-loading.mjs`, `ws-boot.mjs`, against `test/ws-stub.mjs`; its
 `loading` is true until the page took over from the loading state, and
 its `sel` — the session in view — is null until then).
 
@@ -5814,8 +5865,11 @@ its first answer: before that prompt's answer or after it). A compaction,
 or a note of the engine's (a retry, the step cap), is a finished `tool_call`
 of kind `other`; a turn that stopped on an error says so in an
 `agent_message_chunk` ("The turn stopped. …") and ends `end_turn` — the
-session goes on. What a turn says as it ends — those words, the step cap's
-note — comes before its `session/prompt` answer, never after it.
+session goes on. The refusal as it came is such a card too ("Details"), and
+so are the answers of sub-agents nobody has told the person of ("Answered
+before it stopped: …"), also after a Stop and at the step cap. What a turn says
+as it ends — those words, the step cap's note, those cards — comes before its
+`session/prompt` answer, never after it.
 
 A **sub-agent's** card is its `subagent_spawn` call, `_meta.xbin.subagent:
 true` (and `fork: true` on a fork's), its label as `rawInput.description`
@@ -5829,7 +5883,8 @@ error, blocked, out of steps) or `cancelled` (stopped), its answer as
 sub-agent set to work again (`subagent_message`) works under the card of
 that message. A **workflow's** card is its `workflow` call:
 `_meta.xbin.workflow` is its view, at most once a second and at each change
-of its state, the same in words as `content`; its agents have no cards. A
+of its state, the same in words as `content`; its agents have no cards. The last view of one that ended without a
+result (failed, stopped) has its agents' answers. A
 sub-agent's tokens are never in `usage_update`. `session/load` tells each
 card whole where its call stands.
 

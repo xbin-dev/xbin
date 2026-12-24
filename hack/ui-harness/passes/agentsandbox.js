@@ -290,7 +290,7 @@ async function agentSandbox(browser) {
     check(await a.$('#sbx-nomgr') === null, 'the dialog finds the bound manager (apps/fakesbx)');
     const boxRef = await createInDialog(a, BOX);
     check(boxRef.startsWith('apps/fakesbx|'), `created ${BOX} in the dialog (${boxRef})`);
-    check(/your next new chat starts in it/.test(await a.textContent('#sbx-msg')), `…and it is the next new chat's (${(await a.textContent('#sbx-msg')).trim()})`);
+    check(/used by your next chat/.test(await a.textContent('#sbx-msg')), `…and it is the next new chat's (${(await a.textContent('#sbx-msg')).trim()})`);
     const tag = await a.$eval(`#sbxdlg .sbxrow[data-ref="${boxRef}"] .l1`, (e) => [...e.querySelectorAll('.badge')].map((b) => b.textContent.trim()));
     check(tag.includes('next new chat') && !tag.includes('active here'), `at home its row says it is the next new chat's (${JSON.stringify(tag)})`);
     const teamRef = await createInDialog(a, TEAM, { team: true, bind: false });

@@ -87,7 +87,7 @@ export const fmtN = (n) => String(Math.round(Number(n) || 0)).replace(/\B(?=(\d{
 export const clip = (s, n) => { s = String(s ?? ''); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 export const secs = (ms) => Math.max(1, Math.round((Number(ms) || 0) / 1000));
 export const base = (p) => String(p || '').split('/').pop();
-export const when = (ms) => (ms ? new Date(ms).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : '');
+export { when } from '../model/when.js';
 
 // The icon of a tool family (model/tool-heads.js) — the web draws glyphs.
 export const FAMILY_ICON = {

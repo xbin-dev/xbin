@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"fmt"
 	"log/slog"
+	"os"
 	"path/filepath"
 )
 
@@ -98,7 +99,11 @@ func (s *Set) Admit(path string) string {
 // own, never mounted into a sandbox; what a browser is sent never comes
 // from it at all, server/sealedfile.go). The prebuilt backend's hash is
 // compared with the install's manifest: a file that is not the one the
-// release shipped is not run.
+// release shipped is not run. Both were done at boot, and are done again
+// here only when something of the tree, or the file, was written, added or
+// replaced since they last held (treeStamp, fileStamp).
+// (Hashing 48 MB at every start was half the time a person waited for an
+// agent that had been stopped for being idle, D415.)
 //
 // A failure fails that start and nothing more: the next start checks
 // again. (It once ran on every proxied request, under the set's mutex — a
@@ -113,20 +118,27 @@ func (s *Set) Verify(path string) error {
 	}
 	s.vmu.Lock() // one check, and one rewrite, at a time; requests don't wait on it (s.mu)
 	defer s.vmu.Unlock()
-	if c.Dir != "" && !intact(c.Dir, c.Files) {
-		slog.Warn("sealed: a system component's files on disk were not the release's: rewritten", "component", c.Path, "dir", c.Dir)
-		if err := writeTree(filepath.Dir(c.Dir), c.Dir, c.Files); err != nil {
-			return fmt.Errorf("%s: its files under .xbin/sealed were changed and can't be written again: %w", c.Path, err)
+	if at := treeStamp(c.Dir); c.Dir != "" && (at == "" || at != c.treeAt) {
+		if c.treeAt = at; !intact(c.Dir, c.Files) {
+			c.treeAt = ""
+			slog.Warn("sealed: a system component's files on disk were not the release's: rewritten", "component", c.Path, "dir", c.Dir)
+			if err := writeTree(filepath.Dir(c.Dir), c.Dir, c.Files); err != nil {
+				return fmt.Errorf("%s: its files under .xbin/sealed were changed and can't be written again: %w", c.Path, err)
+			}
 		}
 	}
 	if c.Prebuilt != "" {
-		sum, _, err := FileSum(c.Prebuilt)
+		if now, ok := stampOf(os.Stat(c.Prebuilt)); ok && now == c.prebuiltAt {
+			return nil
+		}
+		sum, _, read, err := sumOf(c.Prebuilt)
 		switch {
 		case err != nil:
 			return fmt.Errorf("%s: its build %s can't be read: %w", c.Path, c.Prebuilt, err)
 		case sum != c.prebuiltSum:
 			return fmt.Errorf("%s: its build %s is not the file this xbin install shipped (its SHA-256 differs from %s) — reinstall the release bundle", c.Path, c.Prebuilt, ManifestName)
 		}
+		c.prebuiltAt = read
 	}
 	return nil
 }

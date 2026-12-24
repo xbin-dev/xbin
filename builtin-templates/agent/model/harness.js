@@ -86,7 +86,7 @@ export function activityLine(r) {
   switch (h.state) {
     case 'starting': return `Starting ${name}…`;
     case 'login': return `${name} needs you to sign in`;
-    case 'lost': return `${name} stopped (${h.error || 'cut off'}) — Retry resumes its session`;
+    case 'lost': return `${name} stopped (${h.error || 'cut off'}): Retry resumes its session`;
     case 'failed': return `${name} couldn't start${h.error ? ': ' + h.error : ''}`;
   }
   const p = pendingOf(r);
@@ -205,7 +205,7 @@ export function sandboxFits(h, s) {
   const home = homedWhy(s);
   if (home) return { ok: false, why: home, signedIn: false };
   if (!(h.images || []).some((i) => i.provider === s.provider && i.image === image)) return out(`${sname}'s image doesn't have ${name}`);
-  if (firewallEgress(s) === 'none') return out(`${name} must reach its provider — ${sname}'s egress is none`);
+  if (firewallEgress(s) === 'none') return out(`${sname} has no network, and ${name} needs one`);
   if (seen && seen.installed === false) return out(`${sname} doesn't have ${name}`);
   return out('');
 }
@@ -221,7 +221,7 @@ export function usageBadge(u) {
   const c = u.cost && u.cost.amount != null ? `${u.cost.currency === 'USD' || !u.cost.currency ? '$' : u.cost.currency + ' '}${Number(u.cost.amount).toFixed(2)}` : '';
   const used = Number(u.used) || 0;
   if (!w && !used && !c) return null;
-  const head = w ? w.text : used ? `${used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
+  const head = w ? w.text : used ? `${used >= 999500 ? Math.round(used / 1e4) / 100 + 'M' : used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
   return {
     parts: [head, c].filter(Boolean), head: head || c, cost: c, pct: w ? w.pct : null,
     tone: w && w.pct >= 90 ? 'bad' : w && w.pct >= 75 ? 'warn' : '',

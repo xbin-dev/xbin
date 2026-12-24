@@ -30,6 +30,19 @@ export async function call(fetchFn, method, path, body) {
 // errorText(answer) → a refusal's words.
 export const errorText = (res) => String(res?.body?.error || `failed (${res?.status ?? '?'})`);
 
+// newest() → read(fn): fn()'s answer (or its error), or null when one asked
+// for later has come already (two reloads at once: the slower one is older).
+export function newest() {
+  let asked = 0, shown = 0;
+  return async (fn) => {
+    const mine = ++asked, r = await fn().then((v) => ({ v }), (err) => ({ err }));
+    if (mine < shown) return null;
+    shown = mine;
+    if (r.err) throw r.err;
+    return r.v;
+  };
+}
+
 const q = encodeURIComponent;
 const arr = (x) => (Array.isArray(x) ? x : []);
 const obj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});

@@ -13,18 +13,16 @@
 //   foldTpl(o)            "Status ▾" for the page's top bar (#pov-fold)
 //   agentLineTpl(a)       a board card's agent line (cardAgent): who works
 //                         on it, what it does, its running subagents
-//   cardTip(t, a)         the card's tooltip
 //
-// Every cell, chip and button carries its tooltip (data-tip, TIPS;
-// tooltips.js shows them). Text from the scm provider is plain, links only
+// A cell's heading carries what it counts (data-tip, TIPS; tooltips.js
+// shows them), with its section of the docs. Text from the scm provider is plain, links only
 // https (the model's words already are).
 import { html, svg, nothing } from '/vendor/lit-all.min.js';
-import { stripWords, foldLine, tokenChart, sparkline, fmtTokens, TIPS } from './model/project-overview.js';
+import { stripWords, foldLine, tokenChart, sparkline, fmtTokens, TIPS, TIP_DOCS } from './model/project-overview.js';
 import { factsLine } from './facts.js';
 import './tooltips.js';
 
 const caret = (open) => html`<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon>`;
-const help = html`<bx-icon class="ihelp" name="question"></bx-icon>`;
 const dot = (tone) => html`<span class="pdot" data-tone=${tone || 'idle'}></span>`;
 
 /** foldTpl(o): the top bar's Status ▾ — folds the strip to one line. */
@@ -40,7 +38,7 @@ export function stripTpl(o, it, pid) {
     return html`<div class="povstrip povwait" id="pov-strip" role="region" aria-label="Project status">
       <div class="povc">${it.err ? html`<span class="err small">Couldn't read the project's status: ${it.err}</span>
         <button class="btn ghost btnsm" id="pov-retry" @click=${() => { it.err = ''; o.load(pid); }}>Retry</button>`
-        : html`<span class="muted small">Reading the project's status…</span>`}</div></div>`;
+        : html`<span class="muted small">Loading…</span>`}</div></div>`;
   }
   if (o.folded) {
     const unfold = () => o.setFolded(false);
@@ -58,8 +56,8 @@ export function stripTpl(o, it, pid) {
 }
 
 function cell(x, body, head = nothing) {
-  return html`<div class="povc" data-cell=${x.key} tabindex="0" role="group" aria-label=${x.title} data-tip=${x.tip}>
-    <h4><span>${x.title}</span>${head}<span class="sp"></span>${x.key === 'tokens' ? nothing : help}</h4>${body}</div>`;
+  return html`<div class="povc" data-cell=${x.key} tabindex="0" role="group" aria-label=${x.title} data-tip=${x.tip} data-tip-doc=${TIP_DOCS[x.key] || nothing}>
+    <h4><span>${x.title}</span>${head}</h4>${body}</div>`;
 }
 
 const kv = (...parts) => html`<div class="kv">${parts}</div>`;
@@ -93,7 +91,7 @@ function subsCell(s) {
 function rangeTpl(o, it, pid) {
   const r = it.range === 'week' ? 'week' : 'day';
   const set = (x) => () => { if (x !== r) o.setRange(pid, x); };
-  return html`<span class="seg" id="pov-range" role="group" aria-label="Range" data-tip=${TIPS.range}>
+  return html`<span class="seg" id="pov-range" role="group" aria-label="Range">
     <button data-range="day" aria-pressed=${r === 'day' ? 'true' : 'false'} @click=${set('day')}>Day</button><button data-range="week" aria-pressed=${r === 'week' ? 'true' : 'false'} @click=${set('week')}>Week</button></span>`;
 }
 
@@ -114,9 +112,9 @@ function scmCell(x) {
   return html`${x.repos.slice(0, REPOS).map((r) => {
     const [tone, icon, word] = (r.checks && CHECK[r.checks.state]) || ['idle', '', ''];
     return html`<div class="repo" data-repo=${r.repo}>${dot(tone)}
-      ${r.url ? html`<a href=${r.url} target="_blank" rel="noopener noreferrer" data-tip=${TIPS.repo}>${r.repo} ↗</a>` : html`<span class="ellip">${r.repo}</span>`}
-      ${r.branch ? html`<span class="muted mono" data-tip=${`${r.branch}. Its checks: ${word || 'none reported'}.`}>${r.branch}${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}</span>` : nothing}
-      ${r.err ? html`<bx-icon class="rerr" name="warning" data-tip=${`Couldn't read it. ${r.err}`}></bx-icon>` : nothing}</div>`;
+      ${r.url ? html`<a href=${r.url} target="_blank" rel="noopener noreferrer" data-tip=${r.repo}>${r.repo} ↗</a>` : html`<span class="ellip" data-tip=${r.repo}>${r.repo}</span>`}
+      ${r.branch ? html`<span class="muted mono" data-tip=${`Default branch, checks ${word || 'not reported'}`}>${r.branch}${icon ? html`<bx-icon name=${icon}></bx-icon>` : nothing}</span>` : nothing}
+      ${r.err ? html`<bx-icon class="rerr" name="warning" data-tip=${r.err}></bx-icon>` : nothing}</div>`;
   })}
     ${x.repos.length > REPOS ? html`<div class="kv muted">+${x.repos.length - REPOS} more</div>` : nothing}
     <div class="kv">${num(pulls.open || 0)}<span class="muted">PRs</span>
@@ -129,21 +127,21 @@ const SB_TONE = { running: 'ok', starting: 'run', creating: 'run', stopping: 'ru
 const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : 'Unknown');
 
 function sandboxCell(sb) {
-  if (sb.none) return html`<div class="ln muted">No sandbox yet: the first task's workspace makes it.</div>`;
+  if (sb.none) return html`<div class="ln muted">No sandbox yet</div>`;
   const cpu = sparkline(sb.series, 'cpu'), mem = sparkline(sb.series, 'mem');
   return html`<div class="big">${dot(SB_TONE[sb.state] || 'idle')}<span>${cap(sb.state)}</span><small>${sb.commands} cmd${sb.commands === 1 ? '' : 's'}</small></div>
-    <div class="kv muted" data-tip=${sb.disk ? `Disk: ${sb.disk} used${sb.diskMax ? ` of ${sb.diskMax}` : ''}.` : nothing}>${factsLine([sb.vcpus ? `${sb.vcpus} vCPU` : '', sb.mem, sb.disk && num(sb.diskShort || sb.disk)])}</div>
+    <div class="kv muted" data-tip=${sb.disk ? 'Cores, memory, disk used of its size' : nothing}>${factsLine([sb.vcpus ? `${sb.vcpus} vCPU` : '', sb.mem, sb.disk && num(sb.diskShort || sb.disk)])}</div>
     ${cpu.length > 1 ? html`<div class="spark2">
       <div data-tip=${TIPS.cpu}><div class="lbl"><span>CPU</span><b>${sb.cpu}</b></div>${lineTpl(cpu, 100, 'run', 'CPU, the last hour')}</div>
       <div data-tip=${TIPS.mem}><div class="lbl"><span>Mem</span><b>${sb.memUsed}</b></div>${lineTpl(mem, sb.memMax || 0, 'coord', 'Memory, the last hour')}</div>
-    </div>` : html`<div class="ln muted">${sb.running ? 'CPU and memory aren\'t reported here.' : ''}</div>`}`;
+    </div>` : html`<div class="ln muted">${sb.running ? 'No CPU or memory reported' : ''}</div>`}`;
 }
 
 // --- charts (SVG, drawn in the theme's colours: .povch [data-tone]) --------------------------
 
 function stackedTpl(ch) {
   const n = ch.t.length;
-  if (n < 2) return html`<div class="ln muted">No tokens counted yet.</div>`;
+  if (n < 2) return html`<div class="ln muted">No tokens yet</div>`;
   const W = 200, H = 34, max = ch.max * 1.08;
   const x = (i) => ((i / (n - 1)) * W).toFixed(1), y = (v) => (H - (v / max) * H).toFixed(1);
   const a = ch.workers, b = a.map((v, i) => v + ch.coordinator[i]), c = b.map((v, i) => v + ch.subagents[i]), z = a.map(() => 0);
@@ -165,13 +163,7 @@ const subs = (n) => `${n} subagent${n === 1 ? '' : 's'}`;
 /** agentLineTpl(a): a board card's agent line (a: model/project-overview.js cardAgent). */
 export function agentLineTpl(a) {
   const line = [a.title, a.state, a.subagents ? subs(a.subagents) : '', a.tokens ? `${a.tokens} tokens` : ''].filter(Boolean);
-  return html`<div class="ptagent">${dot(a.tone)}<span title=${line.join(', ')}>${factsLine(line)}</span></div>`;
-}
-
-/** cardTip(t, a): a card's tooltip (its title is the card's number and title). */
-export function cardTip(t, a) {
-  const who = a ? ` Its agent: ${a.title}, ${a.state}${a.subagents ? `, with ${subs(a.subagents)} running` : ''}.` : '';
-  return `${t.run ? 'Opens its conversation.' : 'Its conversation was deleted.'}${who}`;
+  return html`<div class="ptagent">${dot(a.tone)}<span data-tip=${line.join(', ')}>${factsLine(line)}</span></div>`;
 }
 
 const style = document.createElement('style');
@@ -188,15 +180,13 @@ style.textContent = `
   @container pov (max-width: 1152px) { .pov .povstrip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @container pov (max-width: 672px) { .pov .povstrip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   .pov .povstrip.povwait { grid-template-columns: minmax(0, 1fr); }
-  .pov .povc { background: var(--bx-panel); padding: 5px 8px 6px; height: 124px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; cursor: help; }
-  .pov .povwait .povc { cursor: default; align-items: flex-start; justify-content: center; gap: 6px; }
+  .pov .povc { background: var(--bx-panel); padding: 5px 8px 6px; height: 124px; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow: hidden; }
+  .pov .povwait .povc { align-items: flex-start; justify-content: center; gap: 6px; }
   .pov .povc > * { flex-shrink: 0; }
   .pov .povc:focus-visible { outline: var(--bx-focus-outline); outline-offset: -2px; }
   .pov .povc h4 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted);
     display: flex; align-items: center; gap: 6px; min-height: 20px; }
-  .pov .povc h4 .sp { flex: 1; }
   .pov .povc h4 .nm { text-transform: none; letter-spacing: 0; font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .pov .ihelp { --bx-icon-size: 13px; color: var(--bx-muted); }
   .pov .povc .big { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); display: flex; align-items: center; gap: 5px; white-space: nowrap; overflow: hidden; }
   .pov .povc .big small { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   .pov .povc .ln { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 16px; }

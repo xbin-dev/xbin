@@ -1160,7 +1160,9 @@ xbind mounted for that start unmount within a minute rather than after
 the idle hour ([resources.md](resources.md)). A cron, bus or mail
 start never stops a partition that is in use or streaming, runs at most 4
 at once in the workspace (mail: 6 a minute per tile), and otherwise waits
-and retries. An admin sets the caps, and each person's byte ceiling on a
+and retries. The one partition xbind starts ahead of its person, their
+workspace agent's ([workspace-agent.md](workspace-agent.md)), stops nobody's
+and starts only while less than half of either cap is taken. An admin sets the caps, and each person's byte ceiling on a
 tile, with `POST /api/xbin/partitions/limits` ([protocol/orgs.md](/docs/protocol/orgs.md));
 a tile manager may lower their own tile's.
 

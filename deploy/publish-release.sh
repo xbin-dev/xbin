@@ -148,7 +148,7 @@ if [ "$DRY" = 1 ]; then
       echo "     $a: \$ XBIN_ROOTFS_TAG=xbin-rootfs:dev-$a make rootfs ROOTFS=<work>/$a/rootfs   (engine $ENGINE$([ "$a" != "$host_arch" ] && echo ", PLATFORM=linux/$a"))"
     fi
   done
-  echo "   beside them, one arch after another (${bin_order[*]}): \$ make build$([[ ",$ARCHES," == *",amd64,"* ]] && echo " (amd64: + make vm-assets)"); xbind sealed-build --check → <work>/<arch>/stage"
+  echo "   beside them, one arch after another (${bin_order[*]}): \$ make build$([[ ",$ARCHES," == *",amd64,"* ]] && echo " (amd64: + make vm-assets)"); xbind sealed-build --check --tiles → <work>/<arch>/stage"
   echo "   each arch once its binaries and rootfs are there: \$ tar -C <stage> -cf - bin rootfs sdk | zstd -T0 -19 --long=27 → xbin-$TAG-linux-<arch>.tar.zst.part; refused at ≥ $((MAX_ASSET/1024/1024)) MiB; renamed"
   if [ "$UPLOAD" = 1 ]; then
     echo "   the first bundle packed: \$ gh release view $TAG --json isDraft"
@@ -262,9 +262,11 @@ step_bin() {
   # by `make build` for this arch from the source xbind embeds. A production
   # xbind never compiles one, so a bundle without one of them would ship a
   # component that can't run: checked here against the table (host-run).
+  # Beside them the builtin tiles' (tile-<name>-<digest>, D415): without one
+  # every workspace compiles that tile.
   mkdir -p "$stage/bin/sealed"
   if [ -d "$repo/bin/sealed" ]; then cp -a "$repo/bin/sealed/." "$stage/bin/sealed/"; fi
-  env -u GOOS -u GOARCH CGO_ENABLED=0 go run ./cmd/xbind sealed-build --check --os linux --arch "$arch" --out "$stage/bin/sealed" \
+  env -u GOOS -u GOARCH CGO_ENABLED=0 go run ./cmd/xbind sealed-build --check --tiles --os linux --arch "$arch" --out "$stage/bin/sealed" \
     || { echo "bin/sealed doesn't hold this source's sealed backends"; return 1; }
   cp -a "$repo/sdk" "$stage/sdk"
 }

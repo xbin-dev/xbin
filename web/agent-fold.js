@@ -16,7 +16,11 @@
  * its page — keeps its key: lit's identity, open cards and memos follow it.
  * A fold may start mid-log, at a page the server cut where no block spans
  * the cut (GET …/events?before=&limit=): seed() applies the page's state
- * header first, then push() its events.
+ * header first, then push() its events. A card longer than what the server
+ * reads for one page (a sub-agent that worked for minutes) is cut all the
+ * same: what a fold holds of a call it never saw begin goes into a card made
+ * from what is known (`strays`), which agent-pages.js names once the call's
+ * own page is here — never into the conversation.
  *
  * What the chat kit draws (/vendor/chat/views.js) is its block model
  * (/vendor/chat/blocks.js): blockOf(b) says one of this fold's blocks in it
@@ -38,6 +42,26 @@ import { noticeKey, isDismissed } from './bx-dismiss.js';
 // bump b's version and its enclosing subagent cards' (their bodies render it)
 const bump = (b) => { for (let x = b; x; x = x.up) x.v++; };
 
+// what a sub-agent's card is called until its call's page says
+const STRAY_SUB = 'Sub-agent';
+
+/**
+ * nameStray(t, from): t, a card of a call this fold never saw begin, takes
+ * what the call's own card says and it doesn't know: its title, its label,
+ * what it was given. True when that was something.
+ */
+export function nameStray(t, from) {
+  const d = {};
+  if ((!t.title || t.title === STRAY_SUB) && from.title && from.title !== STRAY_SUB) d.title = from.title;
+  if (t.tk === 'other' && from.tk && from.tk !== 'other') d.kind = from.tk;
+  for (const k of ['name', 'label', 'rawInput']) if (!t[k] && from[k]) d[k] = from[k];
+  if (!t.subagent && from.subagent) d.subagent = true;
+  if (!Object.keys(d).length) return false;
+  foldTool(t, d);
+  bump(t);
+  return true;
+}
+
 export class Fold {
   constructor(events) { this.reset(events); }
 
@@ -49,6 +73,7 @@ export class Fold {
     this.perms = new Map();
     this.asks = new Map();
     this.subs = new Map(); // a sub-agent's card by its id, where no tool call of this fold holds it (D345)
+    this.strays = new Map(); // the cards of calls that began before this fold, by the call's id
     this.plan = null;
     this.cur = null;
     this.turn = 0;
@@ -76,6 +101,28 @@ export class Fold {
     return this;
   }
 
+  // the card a sub-agent's event goes into (null: the conversation): its
+  // call's, or a stray's. Its key is before that of the block the event
+  // itself opens.
+  _box(d) {
+    if (!d.parent) return null;
+    let t = this.byId.get(d.parent);
+    if (!t) {
+      t = this._new(newTool(d.parent));
+      t.key -= 0.5;
+      foldTool(t, { title: STRAY_SUB, status: 'in_progress', subagent: true });
+      this._stray(d.parent, t);
+      this.blocks.push(t);
+    }
+    return t.children ? t : null;
+  }
+
+  _stray(id, t) {
+    this.tools.set(this.turn + '/' + id, t);
+    this.byId.set(id, t);
+    this.strays.set(id, t);
+  }
+
   _done(t, ts) { // a thought ends when anything else arrives: that is its duration
     if (t && t.kind === 'thought' && !t.done) { if (ts) t.t1 = ts; t.done = true; bump(t); }
   }
@@ -91,8 +138,7 @@ export class Fold {
         break;
       case 'message.delta': case 'thought.delta': {
         // a subagent's text goes into its call's card (Part of D77: nesting)
-        const box = d.parent ? this.byId.get(d.parent) : null;
-        const into = box && box.children ? box : null;
+        const into = this._box(d);
         const list = into ? into.children : this.blocks;
         let c = into ? into.cur : this.cur;
         if (c && c.kind === 'thought' && e.type !== 'thought.delta') this._done(c, e.ts);
@@ -114,13 +160,14 @@ export class Fold {
       case 'tool.call': case 'tool.update': {
         const tkey = this.turn + '/' + d.id;
         let t = this.tools.get(tkey);
-        const box = d.parent ? this.byId.get(d.parent) : null;
-        const into = box && box.children && box !== t ? box : null;
+        const box = this._box(d);
+        const into = box !== t ? box : null;
         if (into) { this._done(into.cur); into.cur = null; } else this.cur = null;
         if (!t) {
           t = this._new(newTool(d.id), into);
           t.t0 = e.ts || 0;
           this.tools.set(tkey, t);
+          if (e.type === 'tool.update' && !this.byId.has(d.id)) this.strays.set(d.id, t); // begun before this fold
           (into ? into.children : this.blocks).push(t);
         }
         foldTool(t, d);
@@ -189,7 +236,8 @@ export class Fold {
         break;
       case 'gap':
         this.cur = null;
-        this.blocks.push(this._new({ kind: 'gap' }));
+        // (the events from..to: agent-pages.js, a kept log's page)
+        this.blocks.push(this._new({ kind: 'gap', ...(d.from ? { from: d.from, to: d.to } : {}) }));
         break;
       case 'queue': // the held messages (D197): status, not a row
         foldStatus(this.st, e);

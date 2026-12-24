@@ -35,6 +35,7 @@ coding agent, the workspace agent.
 | children made, lifetime | `maxSpawn` 32 | 500 | 500 |
 | model calls at once | `maxActiveRuns` **8** (was 4); a person's partition **6** (was 2) | 8 | 9 |
 | workflows running at once | 2 a conversation | 2 | 2 |
+| context a child keeps (`child_context.go`) | 100 000 tokens, or its model's budget where that is less; a `tokenBudget` wins; a fork 50 000 above what it began with | same | same, under the workspace's setting |
 
 A stored setting is honoured as it is; only the defaults move.
 

@@ -2128,7 +2128,7 @@ coordinator); it says so ("Coordinator", with its state's mark).
    **conversation** as a window of fixed height (300 px; 200 px on a short
    tile) on its newest messages and tool steps, a step one line: more are
    read than fit (`GET /runs/{id}/view?limit=30`), the oldest are clipped
-   at the top under a fade with "earlier messages are in its chat", a new
+   at the top under a fade with **Earlier messages** (its chat), a new
    one pushes the oldest out and nothing below it moves; no scrollbar of
    its own.
 5. **Height.** On a tile at least 600 px tall the page fits the tile: the
@@ -2140,7 +2140,8 @@ coordinator); it says so ("Coordinator", with its state's mark).
    the board at its own height, and the input ends the coordinator's
    section instead of the bar (what you were writing moves between them).
 
-Every cell, chip and button explains itself in a tooltip — after about
+A cell and a heading have a tip, with its section of
+[/docs/agent-projects.md](/docs/agent-projects.md) behind it — after about
 600 ms of the pointer resting on it (none while it passes over things;
 once one shows, moving to another switches at once), at once on keyboard
 focus (the element is described by it), and on a touch screen a tap shows
@@ -2176,35 +2177,35 @@ bar beside Status.
   plain text, its control, direction and zero-width characters dropped,
   clipped, marked as untrusted; never markdown or HTML (a task's title on
   the board likewise).
-  **Warm** starts the sandbox, fetches and refreshes the credentials. A
+  **⋯ → Warm the sandbox** starts it, fetches and refreshes the credentials. A
   search box and "mine" narrow the board. A team project's definition
   (`kind: "team"`, at the shared space) has no tasks of its own — they run
-  in each member's own space — so its board is a line saying so and the
+  in each member's own space — so its board is the
   team board (below), with no task actions and no read of tasks. On a
   backend without the overview, above a project's board, for its
   participants, the **coordinator card**, a small chat (D209): what the
   coordinator does now (working, waiting for you, failed), its last three
   messages — yours and its own, markdown, newest at the bottom; its tool
-  calls stay in its chat, "earlier messages are in its chat" says when
+  calls stay in its chat, which **Earlier messages** opens when
   there are more; the bar at the bottom writes to it (`POST
   /projects/{pid}/coordinator {text}`); **Open** (the same route without
   text — your coordinator, made on first use; its conversation opens).
   With the overview, its section below the board (above) does all this.
   The coordinator is found with `GET /projects/{pid}/coordinator`, which
-  makes none: before you have one the card (or the section) says your
-  first message starts it. Its messages are read (`GET
+  makes none: before you have one the card (or the section) says there is
+  no conversation yet, and your first message starts it. Its messages are read (`GET
   /runs/{id}/view?limit=30`) when the page opens, after Send and when its
   `run` event says it moved (at a turn's start and end; at most one read a
   second) — so it shows each turn's outcome, not its tokens; while its own
   chat is open the session's view is used. A backend without the `GET`
   (405) shows the card as before, Open and the bar; one without the route
-  at all shows none. **Fork base
+  at all shows none. **⋯ → Fork base
   now** (its owner, where big tasks fork the project's sandbox): `POST
   /projects/{pid}/fork-base {now: true}`, confirmed first — the sandbox
   stops while the snapshot is taken.
 - **Activity** — the project's events (`GET /projects/{pid}/events`,
   which reads oldest first: at most five pages of 200 at a time — when
-  more wait, the page says so and **Read newer** goes on — then only those
+  more wait, **Read newer** goes on — then only those
   after the last one held when a `project` event says something changed),
   newest first: tasks made and
   finished, workspaces, pull requests, CI, reviews and comments, merges,

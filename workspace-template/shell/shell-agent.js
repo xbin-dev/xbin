@@ -4,10 +4,14 @@
  *
  * Everything the chip opens is xbind's own chrome, served with xbind
  * (/vendor/bx-agent-dock.js and what it loads): this module only decides
- * whether the chip shows, counts what waits, and makes room. It loads
- * nothing of the agent until the chip is pressed, and on an xbind from
- * before the workspace agent (no /vendor/agent-chrome-words.js, no
- * /api/xbin/delegate/state) it draws nothing at all.
+ * whether the chip shows, counts what waits, and makes room. For a person
+ * who uses their agent (the state's `ahead`) it makes the dock, closed, once
+ * the shell has settled, so that the chip only has to show it (D415): the
+ * agent's page is framed in it and waits, asking its backend nothing, until
+ * it is on screen. For anyone else nothing of the agent loads until the chip
+ * is pressed, and on an xbind from before the workspace agent (no
+ * /vendor/agent-chrome-words.js, no /api/xbin/delegate/state) it draws
+ * nothing at all.
  *
  *   followAgent(shell)  start: read the state, follow the `delegate` events;
  *                       → stop()
@@ -57,6 +61,7 @@ export function followAgent(shell) {
     if (!a.words) return;
     [a.state, a.llm] = await Promise.all([get('/delegate/state'), get('/llm')]);
     shell.requestUpdate();
+    ahead(shell);
   };
   // xbind's own words for the chip: an xbind without them has no workspace agent, and the shell stays as it was
   import('/vendor/agent-chrome-words.js').then((m) => { a.words = m; read(); }, () => {});
@@ -105,6 +110,30 @@ export async function openCreated(shell, tiles) {
   shell.requestUpdate();
 }
 
+// settled(): the page has loaded and the browser has nothing better to do
+const settled = () => new Promise((resolve) => {
+  const idle = () => (window.requestIdleCallback ? window.requestIdleCallback(resolve, { timeout: 5000 }) : setTimeout(resolve, 1000));
+  if (document.readyState === 'complete') idle(); else window.addEventListener('load', idle, { once: true });
+});
+
+// ahead(shell): the dock made, closed, before it is asked for — once, for a person who uses their agent, and not where
+// the browser was told to save data
+async function ahead(shell) {
+  const a = shell._agent;
+  if (a.ahead || a.loaded || !a.state?.ahead || navigator.connection?.saveData) return;
+  a.ahead = true;
+  await settled();
+  if (!a.loaded) await loadDock(shell);
+}
+
+/** loadDock(shell): xbin's dock (/vendor/bx-agent-dock.js) in this shell, closed until openAgent → false on an older xbind. */
+async function loadDock(shell) {
+  const a = shell._agent;
+  try { await import('/vendor/bx-agent-dock.js'); } catch { return false; }
+  if (!a.loaded) { a.loaded = true; shell.requestUpdate(); }
+  return true;
+}
+
 // what the person has in front when they open the dock: the active tile's window, if any (the page is told: "about <tile>")
 const about = (shell) => (typeof shell._front === 'string' && shell._front.startsWith('tile:') ? { tile: shell._front.slice(5) } : null);
 
@@ -118,9 +147,7 @@ const chipOf = (shell) => {
 export async function openAgent(shell, context = null, open = true) {
   const a = shell._agent;
   if (!a) return;
-  if (open && !a.loaded) {
-    try { await import('/vendor/bx-agent-dock.js'); a.loaded = true; } catch { return; } // an older xbind: nothing to open
-  }
+  if (open && !a.loaded && !(await loadDock(shell))) return; // an older xbind: nothing to open
   a.open = open;
   if (open) a.context = context;
   shell.requestUpdate();
@@ -168,8 +195,11 @@ export function agentDock(shell) {
   if (!a || !a.loaded) return nothing;
   // on a narrow screen the dock is the whole page, over the canvas
   const full = !!shell._mobile;
+  // what the dock is told here: its event says anything else only when it opened or closed itself — a dock just made
+  // says "closed" once, and a click may have opened it meanwhile
+  a.told = a.open;
   return html`<bx-agent-dock ?open=${a.open} ?full=${full} .context=${a.context} style=${full ? 'position:absolute;inset:0;z-index:40' : nothing}
-    @bx-agent-dock=${(e) => { if (a.open !== e.detail.open) { a.open = e.detail.open; shell.requestUpdate(); } }}
+    @bx-agent-dock=${(e) => { if (a.told !== e.detail.open) { a.told = a.open = e.detail.open; shell.requestUpdate(); } }}
     @bx-agent-open-session=${(e) => { openSession(e.detail); if (full) openAgent(shell, null, false); }}
     @bx-agent-new-session=${(e) => { newSession(e); if (full && e.defaultPrevented) openAgent(shell, null, false); }}></bx-agent-dock>`;
 }

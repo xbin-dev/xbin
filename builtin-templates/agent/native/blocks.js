@@ -66,6 +66,14 @@ export const assistantTpl = (b, o) => html`<message role="assistant" markdown te
 export const draftTpl = (b) => html`<message role="assistant" markdown streaming text=${b.text}>
   ${b.text ? html`<actions>${copyTpl(b.text)}</actions>` : nothing}</message>`;
 
+// moreTpl: a journal line that has something behind it (its step's `more`: a refusal as it came; the answers nobody
+// was told of, markdown) as a card folded to `title`
+export function moreTpl(b, d, title, md = false) {
+  const k = b.id + ':more';
+  return html`<toolcard title=${title} icon=${md ? 'agent' : 'info'} family="notice" open=${isOpen(k, false)} @toggle=${setOpen(k)}>
+    ${md ? html`<markdown source=${d.more}/>` : html`<text selectable>${d.more}</text>`}</toolcard>`;
+}
+
 export function noticeTpl(b, o) {
   const lines = b.text.split('\n');
   const head = lines[0].replace(/^\[|\]$/g, '').replace(/ — .*$/, '');

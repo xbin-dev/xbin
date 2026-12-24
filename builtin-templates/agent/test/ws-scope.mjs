@@ -198,7 +198,7 @@ const seed = () => ({
     (await text(page, '.wsp-marks')) === 'Marked Sales' && /To clear a mark, delete the page and have it written again/.test(await page.$eval('.wsp-marks [data-tip]', (m) => m.dataset.tip)));
   ok('…and offers no way to clear them here', !(await page.$('.wsp-pmeta button')) && (await page.$$eval('.wsp-nb button', (bs) => bs.filter((b) => /clear|mark/i.test(b.textContent)).length)) === 0);
   await page.click('.wsp-nb-h button.danger');
-  ok('Delete asks first', (await text(page, '.wsp-confirm')).includes('Delete this page? The agent forgets it'));
+  ok('Delete asks first', (await text(page, '.wsp-confirm')).includes('Delete this page? Your agent forgets it'));
   await page.click('.wsp-confirm button.danger');
   await until(async () => (await calls(page, 'DELETE', /\/ws\/notebook\/orders-code$/)).length === 1);
   ok('…and deletes', await until(async () => (await page.$$('.wsp-pg')).length === 2));

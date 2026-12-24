@@ -134,7 +134,7 @@ await page.click('#ptask-issues');
 await page.waitForSelector('#ppicker .pissue[data-issue="11"]');
 ok('issue text is plain text, never HTML', await page.evaluate(() => !document.querySelector('#ppicker .pissue img') && !window.__pwned
   && document.querySelector('#ppicker .pissue[data-issue="11"] .untrusted').textContent.includes('<img src=x')));
-ok('…and marked as untrusted', (await page.textContent('#ppicker')).includes('anyone may have written it'));
+ok('…and marked as untrusted', (await page.textContent('#ppicker')).includes('Anyone may have written an issue'));
 await page.check('#ppicker .pissue[data-issue="11"] input');
 await page.check('#ppicker .pissue[data-issue="13"] input');
 ok('the button counts the picks', (await page.textContent('#ppick-make')) === 'Make 2 tasks');
@@ -194,7 +194,7 @@ ok('…the wizard\'s choices: every size, said with what it is', JSON.stringify(
   === '["small (2 vCPU, 2 GiB RAM, 20 GiB disk)","large (8 vCPU, 8 GiB RAM, 80 GiB disk)"]');
 const lostW = await page.textContent('#pset-resbx-lost');
 ok('…what stays, said before the one Recreate: the old one is not deleted, what was never pushed stays only there',
-  lostW.includes('left as it is — not deleted') && lostW.includes('never pushed stays only there') && !(await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length, lostW);
+  lostW.includes('web stays, without the project\'s credentials') && lostW.includes('never pushed stays only there') && !(await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length, lostW);
 await page.selectOption('#pset-resbx-size', 'large');
 await page.click('#pset-resbx-go');
 ok('…one Recreate: one POST, the settings chosen, force (the form said it stays)', await waitCall(page, 'POST', '/projects/7/sandbox/recreate$'));
@@ -208,7 +208,7 @@ await page.click('#pset-status button:has-text("Refresh")');
 ok('a gone sandbox: the note says so', await page.waitForSelector('#pset-sbx-gone', { timeout: 5000 }).then(() => true, () => false));
 await page.click('#pset-recreate');
 await page.waitForSelector('#pset-resbx');
-ok('…the form says what went with it, and keeps its size', (await page.textContent('#pset-resbx-lost')).includes('what was never pushed went with it') && (await page.inputValue('#pset-resbx-size')) === 'large');
+ok('…the form says what went with it, and keeps its size', (await page.textContent('#pset-resbx-lost')).includes('What was never pushed is lost') && (await page.inputValue('#pset-resbx-size')) === 'large');
 await page.click('#pset-resbx-go');
 ok('…and Recreate asks once, without force', await page.waitForFunction(() => !document.querySelector('#pset-sbx-gone'), null, { timeout: 5000 }).then(() => true, () => false)
   && (await calls(page, 'POST', '/projects/7/sandbox/recreate$')).length === 2 && !(await calls(page, 'POST', '/projects/7/sandbox/recreate$'))[1].body.force
@@ -274,7 +274,7 @@ await page.evaluate(() => { const p = window.__proj.projects.find((x) => x.id ==
 await page.fill('#pol-maxTasks', '6');
 await page.dispatchEvent('#pol-maxTasks', 'change');
 await page.click('#pol-save');
-ok('a stale version: said, the project read again, the edit kept', await waitText(page, '#pol-err', 'Someone changed this policy meanwhile')
+ok('a stale version: said, the project read again, the edit kept', await waitText(page, '#pol-err', 'Someone else changed it too')
   && (await page.inputValue('#pol-maxTasks')) === '6');
 await page.click('#pol-save');
 ok('…saved again at the version read', await page.waitForSelector('#pol-saved', { timeout: 5000 }).then(() => true, () => false)
@@ -295,7 +295,7 @@ ok('…the team reads it', vb.visibility === 'team' && vb.teamRole === 'viewer',
   const note = (d) => asked.push(d.message());
   page.on('dialog', note);
   await page.click('#pset-members .pmember[data-user="carol"] button');
-  ok('Remove asks first', await waitCall(page, 'DELETE', '/projects/7/members/carol$') && asked.join() === 'Remove carol from Web? They lose their access; you can add them back.', asked.join(' | '));
+  ok('Remove asks first', await waitCall(page, 'DELETE', '/projects/7/members/carol$') && asked.join() === 'Remove carol from Web? They lose their access.', asked.join(' | '));
   page.off('dialog', note);
 }
 // typed, never submitted: it stays this project's (checked on the next project's Settings below)
@@ -357,7 +357,7 @@ await page.waitForSelector('#proj-form[data-step="code"] #pn-q');
 ok('a wizard: Code, Name, Sandbox, How it works, Get started, Review', (await stepWords(page)) === '1Code · 2Name · 3Sandbox · 4How it works · 5Get started · 6Review', await stepWords(page));
 ok('…the step in view is the current one', (await page.getAttribute('#pn-steps .pnstep.on .pnstepb', 'aria-current')) === 'step');
 ok('the provider', (await page.inputValue('#pn-scm')) === 'apps/scm-github');
-ok('the provider: projects work as its bot, no sign-in offered', await waitText(page, '.pnyou', "work as the provider's bot") && !(await page.$('#proj-form #psignin-start')));
+ok('the provider: projects work as its bot, no sign-in offered', await waitText(page, '.pnyou', "Works as the provider's bot") && !(await page.$('#proj-form #psignin-start')));
 ok('Next waits for a repo, saying why', await page.isDisabled('#pn-next') && (await page.textContent('#pn-why')) === 'Choose a repo.'
   && (await page.getAttribute('#pn-next', 'aria-describedby')) === 'pn-why');
 // the repo picker: a combobox
@@ -400,7 +400,7 @@ ok('Escape closes it', !(await page.isVisible('#pn-list')) && (await page.getAtt
 await page.click('.pnrepo[data-repo="acme/api"] button[aria-label="Remove acme/api"]');
 ok('a chosen repo is removable', !(await page.$('.pnrepo[data-repo="acme/api"]')) && !!(await page.$('.pnrepo[data-repo="acme/web"]')));
 ok('its setup script is folded away', !(await page.isVisible('.pnrepo[data-repo="acme/web"] textarea'))
-  && (await page.textContent('.pnrepo[data-repo="acme/web"] summary')).includes('Setup script (optional)'));
+  && (await page.textContent('.pnrepo[data-repo="acme/web"] summary')).includes('Setup script'));
 await page.click('.pnrepo[data-repo="acme/web"] summary');
 await page.fill('.pnrepo[data-repo="acme/web"] textarea', 'make deps');
 ok('Next, now that a repo is chosen', !(await page.isDisabled('#pn-next')) && !(await page.$('#pn-why')));
@@ -422,14 +422,14 @@ await page.click('#pn-next');
 ok('How it works: the policy basics and the wiki\'s dream rounds (on)', await atStep(page, 'how') && await page.isChecked('#pn-dream') && !!(await page.$('#pn-vis')));
 await page.selectOption('#pn-pr', 'draft');
 await page.click('#pn-next');
-ok('Get started: both on, each said in a line', await atStep(page, 'start') && await page.isChecked('#pn-st-build') && await page.isChecked('#pn-st-wiki')
-  && (await page.textContent('#pn-starter')).includes('Clone, build and run the tests') && (await page.textContent('#pn-starter')).includes('Create the initial knowledge base'));
+ok('Get started: both on', await atStep(page, 'start') && await page.isChecked('#pn-st-build') && await page.isChecked('#pn-st-wiki')
+  && (await page.textContent('#pn-starter')).includes('Clone, build and run the tests') && (await page.textContent('#pn-starter')).includes('Write the project wiki'));
 await page.click('#pn-next');
 ok('Review: everything chosen, an Edit per step', await atStep(page, 'review')
   && JSON.stringify(await page.$$eval('#pn-review .pnedit', (els) => els.map((e) => e.dataset.edit))) === '["code","name","sandbox","how","start"]');
 const rv = (await page.textContent('#pn-review')).replace(/\s+/g, ' ');
-ok('…its words', ['GitHub', 'acme/web with a setup script', 'Web 2', 'a new one', 'internet', '3 tasks at work at once', 'pull requests a draft when a task rests',
-  'dream rounds on', 'Clone, build and run the tests', 'Create the initial knowledge base'].every((w) => rv.includes(w)), rv);
+ok('…its words', ['GitHub', 'acme/web with a setup script', 'Web 2', 'a new one', 'internet', '3 tasks at once', 'pull requests a draft when a task rests',
+  'dream rounds on', 'Clone, build and run the tests', 'Write the project wiki'].every((w) => rv.includes(w)), rv);
 await page.click('#pn-review .pnedit[data-edit="name"]');
 ok('Edit: back to its step, Review a click away', await atStep(page, 'name') && !!(await page.$('#pn-toreview')));
 await page.click('#pn-toreview');
@@ -497,10 +497,10 @@ await q.waitForSelector('.pboard .ptask');
 ok('your own project is read at your own partition', (await calls(q, 'GET', `/projects/${B + 7}$`)).every((c) => c.home === ''));
 await q.click('[data-tab="settings"]');
 await q.waitForSelector('#pset-members');
-ok('…and has no members: it is yours alone', (await q.textContent('#pset-members')).includes('yours alone') && (await calls(q, 'GET', '/members$')).length === 0);
+ok('…and has no members: it is yours alone', (await q.textContent('#pset-members')).includes('Only you') && (await calls(q, 'GET', '/members$')).length === 0);
 await q.click('#top .crumb');
 await q.click('.pcard[data-pid="9"]');
-ok('a team project\'s definition: a line saying its tasks run in each member\'s space', await waitText(q, '#pdef-note', "each member's own space"));
+ok('a team project\'s definition: its page is the team board', await waitText(q, '.projs-page .pbar h3', 'Team board'));
 ok('…read at the shared space', (await calls(q, 'GET', '/projects/9$')).every((c) => c.home === 'global') && (await calls(q, 'GET', '/projects/9$')).length > 0);
 ok('…no tasks read, no task actions', (await calls(q, 'GET', '/projects/9/tasks')).length === 0
   && !(await q.$('#ptask-new')) && !(await q.$('#ptask-issues')) && !(await q.$('.pboard')));
@@ -535,10 +535,10 @@ await g.waitForSelector('#proj-new');
 await g.click('#proj-new');
 await g.waitForSelector('#proj-form[data-step="code"] #pn-q');
 ok('the shared space: no Get started — a team project\'s definition has no tasks', (await stepWords(g)) === '1Code · 2Name · 3Sandbox · 4How it works · 5Review', await stepWords(g));
-ok('…no sign-in offered: each member signs in from their own space', await waitText(g, '.pnyou', 'each member signs in') && !(await g.$('#proj-form #psignin-start')));
+ok('…no sign-in offered: each member signs in from their own space', await waitText(g, '.pnyou', 'Works as the provider\'s bot') && /Each member signs in/.test(await g.getAttribute('.pnyou [data-tip]', 'data-tip')) && !(await g.$('#proj-form #psignin-start')));
 await pickRepo(g, 'acme/web');
 await nextTo(g, 'sandbox');
-ok('…a seed sandbox, none at first', (await g.textContent('#proj-form')).includes('Its seed sandbox') && await g.isChecked('#proj-form input[name="pn-sbx"][value="none"]'));
+ok('…a seed sandbox, none at first', (await g.textContent('#proj-form')).includes('Seed sandbox') && await g.isChecked('#proj-form input[name="pn-sbx"][value="none"]'));
 await nextTo(g, 'how');
 ok('…shared with the team at first', (await g.inputValue('#pn-vis')) === 'team');
 await nextTo(g, 'review');
@@ -594,9 +594,9 @@ function signinSeed(save, extra = {}) {
   const { page: sp, errors: se } = await open(signinSeed({ ok: true }), { hash: `#c=${B + 103}`, init: user });
   ok('a big task\'s sign-in: once for every big task first', await sp.waitForSelector('#hl-task[data-primary="mint"]', { timeout: 5000 }).then(() => true, () => false)
     && (await sp.textContent('#hl-all')).trim() === 'Sign in once for every big task'
-    && (await sp.textContent('#hl-all-hint')).includes('a long-lived sign-in (Claude Code: setup-token) in your partition'), await sp.textContent('#hlogin').catch(() => ''));
+    && (await sp.textContent('#hl-all-hint')).includes('A long-lived sign-in (setup-token), kept in your vault'), await sp.textContent('#hlogin').catch(() => ''));
   ok('…then this task only, with its caveat', (await sp.textContent('#hl-once')).trim() === 'Sign in for this task only'
-    && (await sp.getAttribute('#hl-once', 'class')).includes('ghost') && (await sp.textContent('#hl-once-hint')).includes('the next big task asks again'));
+    && (await sp.getAttribute('#hl-once', 'class')).includes('ghost') && (await sp.textContent('#hl-once-hint')).includes('Only in this task\'s sandbox'));
   await sp.click('#hl-all');
   ok('…the guided sign-in with Remember', await waitCall(sp, 'POST', `/runs/${B + 103}/harness/authenticate$`)
     && (await calls(sp, 'POST', '/harness/authenticate$'))[0].body.remember === true, JSON.stringify(await calls(sp, 'POST', '/harness/authenticate$')));
@@ -618,7 +618,7 @@ function signinSeed(save, extra = {}) {
   // an agent without partitions: each big task asks — saved sign-ins need partitions on
   const { page: lp, errors: le } = await open(signinSeed({ ok: false, why: 'saved sign-ins need a partitioned agent' }), { hash: `#c=${B + 103}` });
   ok('no partitions: why, and what changes it', await lp.waitForSelector('#hl-task[data-primary="once"]', { timeout: 5000 }).then(() => true, () => false)
-    && (await lp.textContent('#hl-task-why')).includes('with partitions on, one saved sign-in serves every big task'), await lp.textContent('#hlogin').catch(() => ''));
+    && (await lp.textContent('#hl-task-why')).includes('needs partitions on this agent'), await lp.textContent('#hlogin').catch(() => ''));
   ok('no page errors (no partitions)', le.length === 0, le.join(' | '));
 }
 

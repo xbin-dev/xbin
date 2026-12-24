@@ -147,10 +147,13 @@ func upstreamError(r json.RawMessage) error {
 		return nil
 	}
 	var e llm.Error
-	if r[0] == '{' && json.Unmarshal(r, &e) == nil && e.Message != "" {
-		return &streamError{msg: fmt.Sprintf("llm upstream error: %s", e.Message)}
+	_ = json.Unmarshal(r, &e) // (a shape of its own: as it came)
+	code, _ := e.Code.(string)
+	se := &streamError{msg: "llm upstream error: " + string(r), code: orStr(code, e.Type), raw: string(r)}
+	if r[0] == '{' && e.Message != "" {
+		se.msg = "llm upstream error: " + e.Message
 	}
-	return &streamError{msg: "llm upstream error: " + string(r)}
+	return se
 }
 
 // chatAcc accumulates one assistant reply from chat deltas.

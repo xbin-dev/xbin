@@ -55,14 +55,14 @@ await page.click('#autos .autos-entry');
 await page.waitForSelector('.acard2[data-auto="channel:7"]');
 const groups = await page.$$eval('.autos-page h5', (els) => els.map((e) => e.textContent));
 ok('channels come first', groups[0] === 'Channels', groups.join(' | '));
-ok('an announced channel asks to be claimed', (await page.textContent('.acard2[data-auto="channel:7"]')).includes('claim it'));
+ok('an announced channel asks to be claimed', (await page.textContent('.acard2[data-auto="channel:7"]')).includes('unclaimed'));
 const c8 = await page.textContent('.acard2[data-auto="channel:8"]');
 ok('a channel says who waits and what failed', c8.includes('1 waiting to pair') && c8.includes('1 not delivered'), c8);
 
 // claim, with rules
 await page.click('.acard2[data-auto="channel:7"]');
 await page.waitForSelector('.autos-page button:has-text("Claim")');
-ok('the claim explains what claiming does', (await page.textContent('.autos-page')).includes('ignores every'));
+ok('unclaimed: what that means, said', (await page.textContent('.autos-page .note')).trim() === 'Unclaimed: the bot ignores every message');
 await page.selectOption('.autos-page select >> nth=1', 'allowlist');
 await page.click('.autos-page button:has-text("Claim")');
 await page.waitForFunction(() => window.__calls.some((c) => c.method === 'POST' && c.url.endsWith('/channels/7/claim')));
@@ -85,7 +85,8 @@ await page.waitForSelector('.autos-page .note');
 ok('the right code pairs', (await page.textContent('.autos-page .note')).includes('Paired with Uma'));
 ok('its sessions are listed', (await page.textContent('.autos-page')).includes('chan:8:dm:U2'));
 ok('a linked person shows whose account they are', (await page.textContent('.chrow[data-peer="U3"]')).includes('@cy'));
-await page.click('.chrow[data-peer="U3"] button:has-text("Unlink")');
+await page.click('.chrow[data-peer="U3"] [data-more]');
+await page.click('.rowmenu [data-action="unlink"]');
 await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PUT' && c.url.endsWith('/peers/U3')));
 ok('the owner can unlink them', JSON.parse((await called('PUT', '/peers/U3'))[0]).unlink === true);
 await page.click('.chrow:has-text("the deploy is done") button:has-text("Retry")');
@@ -99,9 +100,10 @@ ok('everyone else\'s class: only classes that reach outside with no internal rea
 ok('…the built-in web until one is picked', (await page.inputValue('.autos-page select[data-cls="webClass"]')) === 'web');
 ok('no trusted class without the private lane', !(await page.$('.autos-page select[data-cls="privateClass"]')));
 await page.selectOption('.autos-page select[data-cls="webClass"]', 'coding');
-await page.check('.autos-page label:has-text("private lane") input');
+await page.check('.autos-page label:has-text("may reach internal systems") input');
 await page.waitForSelector('.chrow[data-peer="U2"] .chk');
 ok('with it, people can be trusted', true);
+ok('…and it says that what is held there can leave', (await page.textContent('.autos-page .chwarn')).includes('Replies leave the workspace'));
 await page.selectOption('.autos-page select[data-cls="privateClass"]', 'bridge');
 await page.click('.autos-page button:has-text("Save rules")');
 await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PUT' && c.url.endsWith('/channels/8')));

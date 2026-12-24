@@ -67,14 +67,13 @@ export function closeForm(page) {
 // A bus event is always private. classes: GET /classes (the app's); without
 // it the form's legacy toolset says the lane. clash: the form cannot be
 // saved as it is; why: what to say.
-export const OUTWARD = 'A class that reaches outside (the web lane) and announcing to a chat both send things out of the workspace, ' +
-  'so this trigger must take public data only — or pick an internal class and read its answers here.';
+export const OUTWARD = 'Its answers leave the workspace. Take public data, or an internal class that announces to nobody.';
 export function firewall(f, classes = null) {
   if (f.source === 'bus') f.dataClass = 'private';
   const c = find(classes, f.class);
   if ((laneFor(classes, f.class, f.toolset) === 'web' || !!f.deliver) && f.dataClass === 'private') return { clash: true, why: OUTWARD };
   if (c && c.mixed && f.dataClass === 'public') {
-    return { clash: true, why: `The ${c.name || c.id} class ${MIXED}, so data from outside must not steer it — pick another class, or take private data.` };
+    return { clash: true, why: `The ${c.name || c.id} class ${MIXED}. Pick another one, or take private data.` };
   }
   return { clash: false, why: '' };
 }
@@ -106,7 +105,7 @@ export async function save(page) {
 export const toggle = (it, page) => act(page, () => api(`/triggers/${it.id}`, jbody({ enabled: !it.enabled }, 'PUT')));
 export const test = (it, page) => act(page, async () => {
   const v = await api(`/triggers/${it.id}/test`, jbody({ text: 'a test event from the Automations page' }, 'POST'));
-  return v.accepted ? 'Fired a test event — its run is below.' : `The test event was refused: ${v.reason}.`;
+  return v.accepted ? 'Test event fired: its run is below' : `The test event was refused: ${v.reason}.`;
 });
 export const reset = (it, page) => act(page, () => api(`/automations/trigger/${it.id}/reset`, { method: 'POST' }), 'Its next event starts a new thread.');
 // del removes a trigger (its runs stay). The view confirms first.
@@ -141,13 +140,13 @@ export function wiring(it) {
 
 // Why an event did not run (GET /triggers/{id}/events items[].reason).
 export const REASONS = {
-  'data-class': 'private data, but this trigger takes public data only', halted: 'the agent was paused',
+  'data-class': 'private data, and it takes public data only', halted: 'the agent was paused',
   rate: 'over its hourly cap', disabled: 'switched off', 'target-gone': 'its conversation is gone',
-  'class-mixed': 'public data, but the class it would run in can move internal data out',
+  'class-mixed': 'public data, in a class that can move internal data out',
 };
 export const MODES = { isolated: 'a new run for each event', persistent: 'one ongoing thread', conversation: 'into a conversation' };
 
 registerKind('trigger', {
-  label: 'Triggers', order: 3, open, load, create: { label: 'New trigger' },
-  empty: 'none — a trigger starts work when a bus event or a push from a bound tile arrives',
+  label: 'Triggers', order: 3, open, load, create: { label: 'New trigger', word: 'Trigger', icon: 'bolt' },
+  tip: 'Runs when an event appears on a bus, or a bound tile pushes one.',
 });

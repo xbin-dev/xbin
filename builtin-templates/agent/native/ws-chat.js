@@ -31,7 +31,7 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, fail } from './ui.js';
 import { markCrowd } from '../model/crowd.js';
-import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl } from './blocks.js';
+import { isOpen, setOpen, thinkTpl, assistantTpl, draftTpl, noticeTpl, toolTpl, agentTpl, copyTpl, moreTpl } from './blocks.js';
 import { winOf, more, anchors, scrolled, edge, pillOf, jump } from './win.js';
 import { W, aboutOf, aboutLabel, agentCard, requestCard, briefCard, refusalCard, possessive, compactedLine, compactedNext, compactedFrom, failureLines, updateMarks, updateMark } from '../ws/words.js';
 import { UPDATES } from '../ws/place.js';
@@ -347,7 +347,7 @@ function plainTpl(b, past = false) {
 function stepTpl(b) {
   const d = b.detail || {};
   switch (b.kind) {
-    case 'error': return html`<notice tone="danger" text=${d.error || d.text || 'It failed.'}/>`;
+    case 'error': return html`<notice tone="danger" text=${d.error || d.text || 'It failed.'}/>${d.more ? moreTpl(b, d, 'Details') : nothing}`;
     case 'compaction': return compactionTpl(b, d); // after how long, when idleness did it (D317); what it means here (D322)
     case 'finish': return d.result ? html`<step glyph="✓" tone="ok" text="finished"/><markdown source=${d.result}/>` : html`<step glyph="✓" tone="ok" text="finished"/>`; // theme-ok: the step primitive's text glyph
     case 'cancel': return html`<step glyph="■" tone="warn" text=${`stopped${d.reason ? ': ' + d.reason : ''}`}/>`;
@@ -356,6 +356,7 @@ function stepTpl(b) {
     case 'off': return html`<step glyph="‖" tone="warn" text=${d.text || ''}/>`;
   }
   const text = d.text || d.summary || '';
+  if (d.more) return moreTpl(b, d, text, true);
   return text ? html`<step glyph="•" tone="muted" text=${text}/>` : nothing;
 }
 

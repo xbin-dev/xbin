@@ -25,8 +25,8 @@ export const HOME = {
 // task its coordinator (or the platform, when it didn't decide) handed to
 // you, or blocked on you (D272) — the item's text says what it needs.
 export const REASON = { question: 'has a question for you', approval: 'wants your approval', failed: 'failed', login: 'needs you to sign in',
-  unfinished: 'stopped before finishing', review: 'passed CI — its pull request is ready for your review',
-  action: 'action required — its coding agent waits for your approval',
+  unfinished: 'stopped before finishing', review: 'passed CI, ready for your review',
+  action: 'its coding agent waits for your approval',
   handed: 'was handed to you', blocked: 'is blocked on you' };
 
 // plainLine: untrusted text as one line — control and format characters out, clipped

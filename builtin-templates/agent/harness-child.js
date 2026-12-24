@@ -92,7 +92,7 @@ function parkTpl(app, b, run, c, who) {
     if (si) { app.sbx.ensure(si.sandbox.ref); return signInTpl(app, si); }
   }
   // a park the summary has only in brief: its own chat answers it
-  return c.park ? html`<div class="hint hkopen">${c.status} — <button class="lnk" @click=${() => app.select(c.id)}>open it<bx-icon name="popout"></bx-icon></button> to answer</div>` : nothing;
+  return c.park ? html`<div class="hint hkopen">${c.status} <button class="lnk" @click=${() => app.select(c.id)}>Open it to answer<bx-icon name="popout"></bx-icon></button></div>` : nothing;
 }
 
 async function act(c, what, fn) {
@@ -115,7 +115,7 @@ const stop = (c) => act(c, 'stop', async (x) => {
 const cancel = (c) => (confirm(cancelWords(c)) ? act(c, 'cancel', async (x) => {
   await ctx.app.harness.cancel(c.id);
   x.msg = false;
-  x.note = `Canceled${c.parent ? ' — the agent is told' : ''}.`;
+  x.note = `Canceled${c.parent ? ', the agent is told' : ''}.`;
 }) : null);
 
 const send = (c, interrupt) => act(c, 'send', async (x) => {
@@ -129,11 +129,11 @@ const send = (c, interrupt) => act(c, 'send', async (x) => {
 function msgTpl(c, x) {
   const w = messageWords(c);
   return html`<div class="hkmsg">
-    <input class="hkin" placeholder=${w.placeholder} title=${w.hint} .value=${x.text} ?disabled=${x.busy === 'send'}
+    <input class="hkin" placeholder=${w.placeholder} data-tip=${w.hint} .value=${x.text} ?disabled=${x.busy === 'send'}
       @input=${(e) => { x.text = e.target.value; }}
       @keydown=${(e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); send(c, e.metaKey || e.ctrlKey); } else if (e.key === 'Escape') { x.msg = false; repaint(); } }}>
     <button class="btn btnsm" data-act="send" ?disabled=${!!x.busy} @click=${() => send(c, false)}>Send</button>
-    <button class="btn ghost btnsm" data-act="send-now" title="interrupt its turn, then send" ?disabled=${!!x.busy} @click=${() => send(c, true)}>Send now</button>
+    <button class="btn ghost btnsm" data-act="send-now" data-tip="Interrupt its turn, then send" ?disabled=${!!x.busy} @click=${() => send(c, true)}>Send now</button>
   </div>`;
 }
 
@@ -146,10 +146,10 @@ function bodyTpl(b, ui, depth, c) {
     ${c.task ? html`<div class="task ${ui.isOpen(b.id + ':task', false) ? 'on' : ''}" @click=${() => ui.toggle(b.id + ':task', false)}>
       <span class="k">task</span> ${c.task}</div>${prettyBtn(() => ({ task: c.task, ...(c.answer ? { answer: c.answer } : {}) }), 'The task it was given')}` : nothing}
     ${c.plan ? html`<div class="hkplan">${c.plan.entries.map((e) => html`<div class="pe ${e.status || 'pending'}"><span class="pm"></span>${e.content}</div>`)}</div>` : nothing}
-    ${tail ? html`<div class="hktail">${more ? html`<div class="muted small hkmore">… <button class="lnk" @click=${() => ui.act.select(c.id)}>all of it in its chat<bx-icon name="popout"></bx-icon></button></div>` : nothing}
+    ${tail ? html`<div class="hktail">${more ? html`<div class="muted small hkmore"><button class="lnk" @click=${() => ui.act.select(c.id)}>Earlier steps<bx-icon name="popout"></bx-icon></button></div>` : nothing}
         ${blocksTpl(tail, ui, depth + 1)}</div>`
       : failed ? html`<div class="small readfail" role="status"><span class="err">${failed}</span>
-          <button class="lnk" data-act="retry" title="read it again" @click=${() => ui.act.retryRead(c.id)}>Retry</button></div>`
+          <button class="lnk" data-act="retry" @click=${() => ui.act.retryRead(c.id)}>Retry</button></div>`
       : html`<div class="muted small">loading…</div>`}
     ${c.answer ? html`<div class="answer"><span class="k">answer</span><div class="md">${unsafeHTML(md(c.answer))}</div></div>` : nothing}
   </div>`;
@@ -172,7 +172,7 @@ function cardTpl(b, ui, depth, opts = {}) {
   const k = c.state.key;
   return html`<div class=${classMap({ acard: true, hkid: true, on: open, ['hk-' + k]: true })} data-k=${b.id} data-child=${c.id} data-state=${k}>
     <div class="ach" @click=${() => ui.toggle(b.id, false)}>
-      <span class="ic"><span class="kind" data-kind=${c.provider} title=${c.name}>${c.mono}</span></span>
+      <span class="ic"><span class="kind" data-kind=${c.provider}>${c.mono}</span></span>
       <span class="hl"><b class="hkn">${c.name}</b> ${c.title}</span>
       ${c.id ? html`<span class="rid">#${c.id}</span>` : nothing}
       ${c.state.tone === 'run' ? html`<span class="spin"></span>` : nothing}
@@ -180,14 +180,14 @@ function cardTpl(b, ui, depth, opts = {}) {
       <span class="tw"><bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></span>
     </div>
     <div class="hkline"><span class="hks" data-tone=${c.state.tone}>${c.status}</span>${ext.childStatus(run) || nothing}</div>
-    ${c.where || c.meta.length ? html`<div class="hkmeta" title=${[c.where, ...c.meta].filter(Boolean).join(', ')}>${factsLine([c.where ? html`<span class="mono">${c.whereIcon ? html`<bx-icon name=${c.whereIcon}></bx-icon>` : nothing}${c.where}</span>` : '', ...c.meta])}</div>` : nothing}
+    ${c.where || c.meta.length ? html`<div class="hkmeta" data-tip=${[c.where, ...c.meta].filter(Boolean).join(', ')}>${factsLine([c.where ? html`<span class="mono">${c.whereIcon ? html`<bx-icon name=${c.whereIcon}></bx-icon>` : nothing}${c.where}</span>` : '', ...c.meta])}</div>` : nothing}
     ${c.park ? html`<div class="hkpark">${parkTpl(app, b, run, c, who)}</div>` : nothing}
     ${note ? html`<div class="anote muted small" role="status"><bx-icon name="warning"></bx-icon><span>${note}</span></div>` : nothing}
     ${open ? bodyTpl(b, ui, depth, c) : nothing}
     ${c.id ? html`<div class="hkact">
-      <button class="lnk" data-act="open" title="its own chat" @click=${() => ui.act.select(c.id)}>Open<bx-icon name="popout"></bx-icon></button>
-      ${traceReady() && DEBUG_AT.child ? html`<button class="lnk" data-act="diagnose" title=${DEBUG_WORDS.itemTitle} @click=${() => openDebug({ run: c.id, title: `${c.name}: ${c.title}` })}>${DEBUG_WORDS.top}</button>` : nothing}
-      ${talk && c.can.stop ? html`<button class="lnk" data-act="stop" title=${stopWords(c)} ?disabled=${!!x.busy} @click=${() => stop(c)}>Stop</button>` : nothing}
+      <button class="lnk" data-act="open" @click=${() => ui.act.select(c.id)}>Open<bx-icon name="popout"></bx-icon></button>
+      ${traceReady() && DEBUG_AT.child ? html`<button class="lnk" data-act="diagnose" data-tip=${DEBUG_WORDS.itemTitle} @click=${() => openDebug({ run: c.id, title: `${c.name}: ${c.title}` })}>${DEBUG_WORDS.top}</button>` : nothing}
+      ${talk && c.can.stop ? html`<button class="lnk" data-act="stop" data-tip=${stopWords(c)} ?disabled=${!!x.busy} @click=${() => stop(c)}>Stop</button>` : nothing}
       ${talk && c.can.cancel ? html`<button class="lnk" data-act="cancel" ?disabled=${!!x.busy} @click=${() => cancel(c)}>Cancel</button>` : nothing}
       ${talk && c.can.message ? html`<button class="lnk" data-act="message" @click=${() => { x.msg = !x.msg; x.note = ''; x.err = ''; repaint(); }}>Message</button>` : nothing}
       ${x.note ? html`<span class="muted small hknote" role="status">${x.note}</span>` : nothing}

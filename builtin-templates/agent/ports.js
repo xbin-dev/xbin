@@ -29,14 +29,14 @@ export function makePorts(app, { openLive, repaint }) {
   };
   const line = (p) => {
     const w = probeWords(p);
-    return html`<div class="pres ${w.tone}">${facts(w.parts)}${w.tail}${w.hint ? html`<div class="hint">${w.hint}</div>` : nothing}</div>`;
+    return html`<div class="pres ${w.tone}" data-tip=${p.error || nothing}>${facts(w.parts)}${w.hint ? html`<div class="hint">${w.hint}</div>` : w.tail}</div>`;
   };
   // tpl(b): the section for the badge b (model/sandboxes.js sandboxBadge); close closes the popover.
   function tpl(b, close) {
     if (!b.talk || app.sel == null) return nothing; // participants only, as the routes (a coding agent's fixed sandbox too)
     if (st.run !== app.sel) { st.run = app.sel; st.list = null; st.probe = null; }
     const open = (det) => { close?.(); openLive(det); };
-    return html`<div class="field sbxports" id="sbx-ports"><label data-tip="Ports. The live previews of this conversation, and what a port answers now.">Ports</label>
+    return html`<div class="field sbxports" id="sbx-ports"><label data-tip="Ports. The live previews of this conversation, and what a port answers now." data-tip-doc="/docs/agent-chat.md#sandbox">Ports</label>
       ${!st.list && !st.busy && !st.err ? html`<button class="btn ghost btnsm" id="ports-load" @click=${() => load(app.sel)}>Check the live previews</button>` : nothing}
       ${st.busy ? html`<div class="hint">Probing…</div>` : nothing}
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}

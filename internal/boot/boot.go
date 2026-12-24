@@ -152,6 +152,7 @@ type State struct {
 	harness         *harness.Service
 	stopHarnessKick func()
 	jobs            atomic.Pointer[agentjobs.Service] // scheduled tile-agent jobs (agentjobs.go, D346)
+	given           agentGiven                        // who has a workspace agent by name (agentwarm.go)
 }
 
 // Step is one named stage of a boot. Steps run in list order; the order is
@@ -406,6 +407,7 @@ func (st *State) stepRegistry() error {
 	st.Run.SealedPrebuilt = sealedPrebuilt(set)
 	st.Run.SealedVerify = func(c *registry.Component) error { return set.Verify(c.Path) } // at every spawn, and only there
 	st.Run.SealedCompile = st.sealedDev()                                                 // only a development xbind compiles one (D227)
+	st.Run.StockBuild = sealed.NewTileBuilds(st.sealedBin()).Of                           // a builtin tile nobody changed (D415)
 	st.Sbx = sbx.New()
 	st.Run.Sandboxes = st.Sbx
 	st.bootGoVersions() // before any build: an earlier xbind's builds say the check is due (goversions.go)
@@ -426,45 +428,6 @@ func (st *State) stepRegistry() error {
 		slog.Warn("go.work", "err", err)
 	}
 	return nil
-}
-
-// sealedDev reports a development xbind for sealed components (--dev or
-// --no-auth): it compiles a backend the install has no build of. (One
-// shared instance of a partitioned component, without sandboxes, is
-// --no-auth's alone: sealed.Options.NoAuth.)
-func (st *State) sealedDev() bool { return st.Cfg.Dev || st.Cfg.NoAuth }
-
-// openSealed opens the sealed components of this xbind on the workspace:
-// the compiled-in table (a test's, with Config.Sealed), the release's
-// prebuilt backends from bin/sealed beside xbind (Config.SealedBin).
-func (st *State) openSealed() (*sealed.Set, error) {
-	specs := st.Cfg.Sealed
-	if specs == nil {
-		specs = sealed.Table()
-	}
-	bin := st.Cfg.SealedBin
-	if bin == "" {
-		if exe, err := os.Executable(); err == nil {
-			bin = filepath.Join(filepath.Dir(exe), "sealed")
-		}
-	}
-	return sealed.Open(specs, sealed.Options{
-		Workspace: st.WS, Isolate: st.Cfg.Isolate, Dev: st.sealedDev(), NoAuth: st.Cfg.NoAuth,
-		BinDir: bin, Release: st.Cfg.Version,
-	})
-}
-
-// sealedPrebuilt answers a sealed component's prebuilt backend: the
-// release's bin/sealed/<name>-<digest>, the digest being that of the source
-// this binary embeds — a file built from any other source has another name
-// and is never run.
-func sealedPrebuilt(set *sealed.Set) func(*registry.Component) (string, bool) {
-	return func(c *registry.Component) (string, bool) {
-		if sc, ok := set.Component(c.Path); ok && sc.Prebuilt != "" {
-			return sc.Prebuilt, true
-		}
-		return "", false
-	}
 }
 
 func (st *State) stepTerminals() error {
@@ -930,6 +893,7 @@ func (st *State) stepServer() error {
 	st.setupDelegation(srv)           // people's workspace agents (delegation.go, D228)
 	srv.AgentHolder = st.Sealed.Agent // which component is the agent here: the table's row (D232), "" in a release without one
 	srv.AgentHeld = st.agentHeld      // …and why it can't run, when it can't (wsagent.go)
+	st.setupAgentWarm(srv)            // …and whose is started before they ask (agentwarm.go, D415)
 	if err := srv.DelegationChromeConflict(); err != nil {
 		return err // a holder that is also trusted chrome: its page would approve its own agent's requests
 	}

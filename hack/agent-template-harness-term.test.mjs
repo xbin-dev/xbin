@@ -36,8 +36,7 @@ test('the dock: tabs open, show, hide behind a pill, close to a neighbour; a New
   assert.deepEqual([T.tabIcon(a), T.tabIcon(b), T.tabHead(a).icon, T.tabHead(b).icon], ['box', '', 'box', '']);
   const hb = T.tabHead(b);
   assert.deepEqual([hb.title, hb.where, hb.retry, hb.done], ['Sign in to Codex in api-dev', 'its workdir', 'Retry Codex', '']);
-  assert.match(hb.hint, /copy it from the terminal/);
-  assert.deepEqual([T.tabHead(a).title, T.tabHead(a).where, T.tabHead(a).retry, T.tabHead(a).hint], ['api-dev', '/work/api', '', '']);
+  assert.deepEqual([T.tabHead(a).title, T.tabHead(a).where, T.tabHead(a).retry], ['api-dev', '/work/api', '']);
   d.hide();
   assert.deepEqual([d.hidden, d.pill()], [true, '2 terminals']);
   d.select(a.key);
@@ -83,8 +82,8 @@ test('the sign-in card: only for a login park; what it offers and says', () => {
   assert.deepEqual(c.sandbox, { ref: API_DEV, name: 'api-dev', cwd: '/work/api' });
   assert.deepEqual(c.methods.map((m) => m.kind), ['terminal', 'api-key', 'device-code']);
   assert.equal(c.title, 'Codex needs you to sign in (in api-dev).');
-  assert.match(c.warn, /^The credentials land in api-dev's home: anyone who may use it acts as you with Codex there/);
-  assert.equal(c.confirmLabel, 'api-dev is shared — sign in anyway');
+  assert.match(c.warn, /^Kept in api-dev's home: anyone who may use it, or a clone of it, acts as you with Codex\.$/);
+  assert.equal(c.confirmLabel, 'api-dev is shared: sign in anyway');
   assert.equal(T.signIn(seed.views[24], { list: list() }).canUse, true, 'a sandbox you may use');
 
   // someone else's: whom to ask
@@ -93,24 +92,24 @@ test('the sign-in card: only for a login park; what it offers and says', () => {
   v.run.harness = { ...v.run.harness, sandbox: { ref: theirs.ref, name: 'bobs', cwd: '/w', shared: false } };
   v.config = { ...v.config, sandbox: { ref: theirs.ref, name: 'bobs', cwd: '/w', by: 'carol' } };
   const t = T.signIn(v, { list: list([theirs]) });
-  assert.deepEqual([t.canUse, t.ask, t.shared], [false, 'Ask carol to sign in — the sandbox is theirs.', false], 'the binder, else the owner');
+  assert.deepEqual([t.canUse, t.ask, t.shared], [false, 'Only carol can sign in here: ask them.', false], 'the binder, else the owner');
   delete v.config.sandbox.by;
-  assert.equal(T.signIn(v, { list: list([theirs]) }).ask, 'Ask bob to sign in — the sandbox is theirs.');
+  assert.equal(T.signIn(v, { list: list([theirs]) }).ask, 'Only bob can sign in here: ask them.');
   // bound by you (a share since taken back): never "Ask admin" of admin — its owner, or another sandbox
   v.config.sandbox.by = 'admin';
   assert.equal(T.signIn(v, { list: list([theirs]), me: { kind: 'user', user: 'admin' } }).ask,
-    'You may no longer use bobs — ask bob to share it with you again, or start a new chat with Codex in another sandbox.');
+    'You may no longer use bobs: ask bob to share it with you again, or start a new chat with Codex in another sandbox.');
   assert.equal(T.signIn(v, { list: list([{ ...theirs, owner: { user: 'admin' } }]), me: 'admin' }).ask,
-    'You may no longer use bobs — start a new chat with Codex in another sandbox.', 'nobody else to ask');
-  assert.equal(T.signIn(v, { list: list([theirs]), me: 'carol' }).ask, 'Ask admin to sign in — the sandbox is theirs.');
+    'You may no longer use bobs: start a new chat with Codex in another sandbox.', 'nobody else to ask');
+  assert.equal(T.signIn(v, { list: list([theirs]), me: 'carol' }).ask, 'Only admin can sign in here: ask them.');
   // not in the list read: not someone else's (the list has every sandbox a conversation you see is bound to) — gone, or its manager down
   const mgr = (extra = {}) => ({ provider: SBX, title: 'Coding sandboxes', ok: true, ...extra });
   const g = T.signIn(v, { list: S.listOf({ sandboxes: seed.sandboxes, managers: [mgr()] }), me: 'admin' });
   assert.deepEqual([g.canUse, g.ask, g.gone], [null, '', 'gone: its manager no longer has it'], 'gone: nobody to ask');
-  assert.equal(g.goneText, 'bobs: gone: its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.');
+  assert.equal(g.goneText, 'bobs: gone: its manager no longer has it. Start a new chat with Codex in another sandbox.');
   const down = T.signIn(v, { list: S.listOf({ sandboxes: [], managers: [mgr({ ok: false, error: 'connection refused' })] }) });
   assert.equal(down.gone, 'its manager (Coding sandboxes) is unavailable: connection refused');
-  assert.match(down.goneText, /Codex can't sign in there — Retry once it is back, or start a new chat with Codex in another sandbox\.$/, 'a manager that may come back: Retry');
+  assert.match(down.goneText, /Retry once it is back, or start a new chat with Codex in another sandbox\.$/, 'a manager that may come back: Retry');
   assert.match(T.signIn(v, { list: list() }).gone, /^its manager \(apps\/coding-sandbox\) is no longer bound/, 'no manager at all');
   assert.deepEqual([T.signIn(v).gone, T.signIn(v).canUse], ['', null], 'not read yet: nothing to say');
   delete v.config.sandbox.by;
@@ -132,7 +131,7 @@ test('the sign-in card: only for a login park; what it offers and says', () => {
   const cd = T.signIn(dev);
   assert.deepEqual(cd.device, { url: 'https://example.invalid/device', message: 'Enter code AB12-CD34' });
   assert.equal(cd.methods.length, 3);
-  assert.deepEqual(cd.methods.map(T.methodLabel), ['Sign in with ChatGPT — in a terminal', 'OpenAI API key', 'Sign in with a device code']);
+  assert.deepEqual(cd.methods.map(T.methodLabel), ['Sign in with ChatGPT, in a terminal', 'OpenAI API key', 'Sign in with a device code']);
   assert.deepEqual(['https://a.b/c', 'http://a.b', 'javascript:alert(1)', 'https://a b'].map(T.isHttps), [true, false, false, false]);
 });
 
@@ -192,8 +191,8 @@ test('native: a login park — the notice, Sign in in the composer and the menu;
 
   const scr = topScreen(r.snapshots.screen);
   assert.deepEqual([scr.p.title, scr.p.subtitle], ['Sign in to Codex', 'in api-dev']);
-  assert.match(find(scr, { t: 'notice', p: { tone: 'warn' } }).p.text, /credentials land in api-dev's home/);
-  assert.equal(find(scr, { t: 'toggle' }).p.label, 'api-dev is shared — sign in anyway');
+  assert.match(find(scr, { t: 'notice', p: { tone: 'warn' } }).p.text, /Kept in api-dev's home/);
+  assert.equal(find(scr, { t: 'toggle' }).p.label, 'api-dev is shared: sign in anyway');
   assert.equal(find(scr, { t: 'row', p: { title: 'Open a login terminal' } }).p.disabled, true, 'shared: the confirm first');
   assert.equal(find(scr, { t: 'field', p: { kind: 'secure' } }).p.label, 'OpenAI API key');
   assert.ok(find(topScreen(r.snapshots.confirmed), { t: 'row', p: { title: 'Open a login terminal' } }).p.disabled !== true, 'confirmed: offered');
@@ -285,17 +284,17 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
   };
   const r = await run([{ wait: 50 }, { snapshot: 'chat' }, { tap: { t: 'button', p: { label: 'Sign in…' }, in: { t: 'menu' } } }, { snapshot: 'screen' }], 'c=24', theirs);
   assert.equal(find(r.snapshots.chat, { t: 'notice', p: { title: 'Sign in to Codex' } }).p.text,
-    'Codex needs you to sign in (in bobs). Ask bob to sign in — the sandbox is theirs.');
+    'Codex needs you to sign in (in bobs). Only bob can sign in here: ask them.');
   assert.equal(find(r.snapshots.chat, { t: 'button', p: { label: 'Sign in' }, in: { t: 'composer' } }), null, 'nothing to tap');
   assert.equal(find(r.snapshots.chat, { t: 'button', p: { label: 'Terminal' }, in: { t: 'menu' } }), null, 'no shell there either');
   const scr = topScreen(r.snapshots.screen);
-  assert.equal(find(scr, { t: 'notice', p: { tone: 'info' } }).p.text, 'Ask bob to sign in — the sandbox is theirs.');
+  assert.equal(find(scr, { t: 'notice', p: { tone: 'info' } }).p.text, 'Only bob can sign in here: ask them.');
   assert.equal(find(scr, { t: 'field' }), null, 'no methods');
 
   // its sandbox gone (not in the list read): said as such — not "ask admin" — with Retry, no methods, no shared-home warning
   const gone = (s) => { s.sandboxes = s.sandboxes.filter((x) => x.ref !== API_DEV); return s; };
   const g = await run([{ wait: 50 }, { snapshot: 'chat' }, { tap: { t: 'button', p: { label: 'Sign in…' }, in: { t: 'menu' } } }, { snapshot: 'screen' }], 'c=24', gone);
-  const GONE = 'api-dev: gone: its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.';
+  const GONE = 'api-dev: gone: its manager no longer has it. Start a new chat with Codex in another sandbox.';
   assert.equal(find(g.snapshots.chat, { t: 'notice', p: { title: 'Sign in to Codex' } }).p.text, `Codex needs you to sign in (in api-dev). ${GONE}`);
   assert.equal(find(g.snapshots.chat, { t: 'button', p: { label: 'Sign in' }, in: { t: 'composer' } }), null, 'nothing to sign in to');
   const gs = topScreen(g.snapshots.screen);

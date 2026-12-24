@@ -55,7 +55,7 @@ export async function run(store, d) {
     S.ses.err = '';
     await store.sessions.create();
     if (S.ses.err) { say(S.ses.err, 'bad'); S.ses.err = ''; return; }
-    if (S.sel !== from) say('A new session was started; the earlier one is in Sessions.', 'ok');
+    if (S.sel !== from) say('A new session is open', 'ok');
     return;
   }
   if (d.name === 'stop') {

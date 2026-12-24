@@ -118,6 +118,13 @@ extension PageWords {
         }
     }
 
+    /// An outcome's word and what follows its first colon or comma ("lapsed", "never applied").
+    private static func outcome(_ word: String) -> (String, String) {
+        guard let at = word.firstIndex(where: { $0 == ":" || $0 == "," }), at > word.startIndex else { return (word, "") }
+        let rest = word[word.index(after: at)...]
+        return rest.first == " " ? (String(word[..<at]), String(rest.dropFirst())) : (word, "")
+    }
+
     /// A decided plan's lines (the backend's shape) as its table's rows.
     public static func rows(_ raw: [JSONValue]) -> [Row] {
         zip(planLines(raw), raw).map { l, src in
@@ -126,11 +133,10 @@ extension PageWords {
             let (glyph, label) = act[kind] ?? ("", kind)
             // the outcome's word: its head in the status column, the rest under the details
             let waiting = l.result == "waiting"
-            let pieces = l.word.components(separatedBy: " — ")
-            let head = pieces.first ?? ""
+            let (head, rest) = outcome(l.word)
             var subs: [Sub] = []
             func add(_ text: String, _ tone: String = "") { if !text.isEmpty, !subs.contains(where: { $0.text == text }) { subs.append(Sub(text: text, tone: tone)) } }
-            add(waiting ? l.word : pieces.dropFirst().joined(separator: " — "))
+            add(waiting ? l.word : rest)
             if let held = src["held"]?.stringValue, !held.isEmpty { add(held, "warn") }
             add(l.note, ["failed", "stale"].contains(l.result) ? "bad" : "")
             add(l.picked)

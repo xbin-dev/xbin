@@ -293,11 +293,11 @@ func TestHeldNote(t *testing.T) {
 		err  error
 		want string
 	}{
-		{plain, "The model's provider failed (llm-gw 502 Bad Gateway: down): trying again in 30s — try 3 of 4."},
-		{held, "The model's provider is rate-limiting this workspace: xbin's connector already held the call for 3m0s and asked the provider 11 times before giving up"},
+		{plain, "The model's provider failed (502: down). Trying again in 30s: try 3 of 4."},
+		{held, "The model's provider is rate-limiting this workspace: xbin's connector already held the call for 3m0s and asked the provider 11 times before giving up (429: tpm)"},
 		{busy, "Too many model calls were in flight for the same person: xbin's connector already held this one for 3m0s waiting for one of them to end"},
 	} {
-		if got := heldNote(c.err, 30*time.Second, 1); !strings.HasPrefix(got, c.want) || !strings.HasSuffix(got, "Trying again in 30s — try 3 of 4.") && c.err != plain {
+		if got := heldNote(c.err, 30*time.Second, 1); !strings.HasPrefix(got, c.want) || !strings.HasSuffix(got, "Trying again in 30s: try 3 of 4.") && c.err != plain {
 			t.Errorf("heldNote(%v) = %q", c.err, got)
 		}
 	}

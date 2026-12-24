@@ -37,17 +37,34 @@ func (d *DB) seedPartitionIDs() error {
 	return err
 }
 
+// addPartitionSchemas makes the tables a partitioned instance has beyond the
+// others, in a new file as one commit (setUp, db.go, says why).
+func (d *DB) addPartitionSchemas() {
+	if d.fresh && d.tx == nil {
+		if err := d.Tx(func(t *DB) error { t.addPartitionSchemas(); return nil }); err != nil {
+			logf("the partition's tables: %v", err)
+		}
+		return
+	}
+	if err := d.addHandoffSchema(); err != nil { // channels and triggers through partition mail (handoff.go)
+		logf("handoff tables: %v", err)
+	}
+	if err := d.addMoveSchema(); err != nil { // un-shared conversations move to their owner's partition (homes_move.go)
+		logf("move tables: %v", err)
+	}
+	if runMode == modeUser {
+		if err := d.addHostedSchema(); err != nil { // the conversations this person hosts (hosted.go)
+			logf("hosted table: %v", err)
+		}
+	}
+}
+
 // startMode wires the mode's plumbing once the db is open.
 func startMode(db *DB) {
 	if !partitioned() {
 		return
 	}
-	if err := db.addHandoffSchema(); err != nil { // channels and triggers through partition mail (handoff.go)
-		logf("handoff tables: %v", err)
-	}
-	if err := db.addMoveSchema(); err != nil { // un-shared conversations move to their owner's partition (homes_move.go)
-		logf("move tables: %v", err)
-	}
+	db.addPartitionSchemas()
 	limit := func() int { return wsTileModelCalls(parseConfig(db.getSetting("config"))) }
 	conf, team := xbin.Resource("conf"), xbin.Resource("team")
 	if conf == "" || team == "" {
@@ -68,9 +85,6 @@ func startMode(db *DB) {
 			go confOut.kick()
 		}
 	case modeUser:
-		if err := db.addHostedSchema(); err != nil { // the conversations this person hosts (hosted.go)
-			logf("hosted table: %v", err)
-		}
 		if !wsMode() {
 			var kv kvStore = emptyKV{}
 			if conf != "" {

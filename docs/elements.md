@@ -2280,7 +2280,7 @@ a child and exits is refused, and so is a socket put there by anyone else.
 
 | runtime | entry default | change behavior |
 |---------|---------------|-----------------|
-| `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → old gets SIGTERM, 30 s drain |
+| `go` | `./backend` package | `go build` (the build's own go.work, made from your go.mod — §Cross-component code access) → new process → health check → atomic swap → old gets SIGTERM, 30 s drain. A builtin tile nobody changed skips the build: it runs the release's own binary of the same files ([isolation.md](isolation.md) → Confined tool runs) |
 | `node` | `backend/server.js` | restart-on-change (same swap dance, no compile) |
 | `python` | `backend/server.py` | restart-on-change |
 

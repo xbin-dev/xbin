@@ -37,6 +37,22 @@ test('a tip may explain, in two short sentences; a title= is no tip', () => {
   assert.deepEqual(of('const v = html`<b title="what it is">x</b><b title=${y}>z</b>`;').map((x) => x[1]), ['title', 'title']);
 });
 
+test('what is a tip by where it stands: in a TIPS = {…}, by a name the file declares; and what follows a tip on its line is not one', () => {
+  const two = 'Your agent then works from a summary of the older turns. It happens when you next open the conversation.';
+  assert.deepEqual(of(`export const TIPS = {\n  a: '${two}',\n  b: { c: '${two}' },\n};`), []);
+  assert.deepEqual(of(`export const HEAD_TIPS = Object.freeze({ a: '${two}' });\nconst b = '${two}';`), [[2, 'long', 19]], 'to its closing brace');
+  assert.deepEqual(of(`const F = [{ hint: '${two}' }];`), [[1, 'long', 19]], 'a hint may be drawn in the open');
+  assert.deepEqual(of(`// tips: hint, n()\nconst F = [{ hint: '${two}' }, n('a', 1, '${two}')];\nconst s = say('${two}');`), [[3, 'long', 19]]);
+  assert.deepEqual(of(`const v = html\`<b data-tip=\${tip('a')} @click=\${() => confirm('${two}')}>x</b>\`;`), [[1, 'long', 19]]);
+});
+
+test('a template of markup is read as markup, with or without html`` before it', () => {
+  const S = 'The older turns are folded into a summary your agent works from, so it stays small';
+  assert.deepEqual(of('const h = `<div class="a" style="--d:${1}"><span class="b">${a}</span><span class="c">${b}</span><i class="d">${c}</i></div>`;'), []);
+  assert.deepEqual(of(`const h = \`<div class="a"><p>${S}</p></div>\`;`), [[1, 'long', 16]]);
+  assert.deepEqual(of(`const h = \`Say what you want to know of it, or type /why <name> and nothing else at all \${x}\`;`), [[1, 'long', 18]], 'a <name> is no markup');
+});
+
 test('the lexer: regexes, nested templates and escapes do not derail it', () => {
   const src = "const r = /['\"`]/.test(x) ? `a ${b ? `in ${c}` : 'no'} z` : 'it\\'s';";
   assert.deepEqual(literals(src).map((l) => l.text), ['a \u0001 z', 'in \u0001', 'no', "it's"]);
@@ -70,7 +86,9 @@ test('every page of the docs the agents\' pages name is there, and its anchor', 
   walk('web'); walk('builtin-templates/agent');
   const bad = [], seen = new Map();
   for (const f of files) {
-    for (const m of readFileSync(ROOT + f, 'utf8').matchAll(/\/docs\/([A-Za-z0-9_/-]+\.md)#([A-Za-z0-9_-]+)/g)) {
+    // (…and `${DOC}#anchor` with the page in a constant of the file)
+    const src = readFileSync(ROOT + f, 'utf8').replace(/\$\{(\w+)\}#/g, (m, name, at, all) => { const c = new RegExp(`const ${name} = '(/docs/[^'#]+)'`).exec(all); return c ? `${c[1]}#` : m; });
+    for (const m of src.matchAll(/\/docs\/([A-Za-z0-9_/-]+\.md)#([A-Za-z0-9_-]+)/g)) {
       const [, page, a] = m;
       if (!seen.has(page)) seen.set(page, existsSync(`${ROOT}docs/${page}`) ? anchors(readFileSync(`${ROOT}docs/${page}`, 'utf8')) : null);
       if (!seen.get(page)?.has(a)) bad.push(`${f}: /docs/${page}#${a}`);

@@ -17,9 +17,9 @@ export function needSplit(pv) {
   const split = c.asks != null;
   const asks = split ? (c.asks || 0) + (c.failed || 0) + (c.coord || 0) : (c['needs-you'] || 0);
   const ready = c.ready || 0;
-  const tip = !split ? 'tasks that need you'
+  const tip = !split ? 'Tasks that need you'
     : [c.asks ? `${c.asks} waiting for your answer, approval or sign-in` : '', c.failed ? `${c.failed} failed` : '',
-      c.coord ? 'your coordinator asks you something' : ''].filter(Boolean).join('; ');
+      c.coord ? 'the coordinator asks you something' : ''].filter(Boolean).join('; ');
   return { asks, ready, total: asks + ready, split, tip };
 }
 // (a task whose PR passed CI — counts.ready, in the PR column — waits for you too)

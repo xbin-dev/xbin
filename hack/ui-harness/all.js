@@ -380,7 +380,7 @@ async function builds(runs, o, runDir) {
   // the coding agents' fixture harness (D339): its xbind, and the scripted agent its release holds — static, it runs in the sandboxes' root
   if (hfix) list.push(['xbind-harnessfixture', ['build', '-tags', 'harnessfixture', '-o', 'bin/harness/harnessfixture/xbind', './cmd/xbind']],
     ['harnessfixture-fakeacp', ['build', '-o', 'bin/harness/harnessfixture/fakeacp', './hack/fakeacp'], cg0]);
-  if (sealed) list.push(['sealed', ['run', './cmd/xbind', 'sealed-build', '--out', 'bin/sealed', '--sdk', 'sdk', '--os', '', '--arch', ''], cg0]);
+  if (sealed) list.push(['sealed', ['run', './cmd/xbind', 'sealed-build', '--tiles', '--out', 'bin/sealed', '--sdk', 'sdk', '--os', '', '--arch', ''], cg0]);
   // one build at a time per checkout: a second run beside this one waits
   // here rather than writing bin/ under this one's feet
   // (bin/ first: a fresh checkout has none, and flock can't open its lock file there — it exited and the run with it, silently)

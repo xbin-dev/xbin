@@ -24,13 +24,13 @@ export async function liveURL(runId, det) {
 }
 
 // liveLabel is the pane's header for a live step.
-export const liveLabel = (det) => `live from the sandbox — ${det.name || det.sandbox}:${det.port}${det.path || '/'}`;
+export const liveLabel = (det) => `Live: ${det.name || det.sandbox}:${det.port}${det.path || '/'}`;
 
 // probeWords says what a check of a live page found — the web pane's fetch
 // of its own URL (live-status.js) or the backend's probe (actions.ports,
 // actions.probePort): {tone: ok | bad, parts, tail, text, hint} — parts the
 // facts each its own element ("HTTP 200", "text/html", "12 ms"; a view that
-// has elements draws them so), tail what went wrong (" — …", or ''), text
+// has elements draws them so), tail what went wrong (": …", or ''), text
 // all of it as one plain line for a view that draws text. The refusals it knows:
 // the manager's (not-listening, state, unsupported — a sandbox agent from
 // before ports), the live route's (not-attached, not-allowed; viewers get a
@@ -39,27 +39,27 @@ export const liveLabel = (det) => `live from the sandbox — ${det.name || det.s
 export function probeWords(p) {
   const type = String(p.contentType || '').split(';')[0];
   const parts = [p.status ? `HTTP ${p.status}` : p.refusal || 'no answer', p.status ? type : '', p.ms != null ? `${p.ms} ms` : ''].filter(Boolean);
-  const tail = !p.ok && p.error ? ' — ' + p.error : '';
+  const tail = !p.ok && p.error ? ': ' + p.error : '';
   return { tone: p.ok ? 'ok' : 'bad', parts, tail, text: parts.join(', ') + tail, hint: p.ok ? '' : probeHint(p) };
 }
 
 function probeHint(p) {
   const e = String(p.error || '');
   switch (p.refusal) {
-    case 'not-listening': return 'nothing listens on that port in the sandbox: its server isn\'t running (the agent starts it with bash, background:true)';
-    case 'state': return 'the sandbox isn\'t running: start it (the sandbox badge → Manage…), then its server';
+    case 'not-listening': return 'no server runs on that port: ask the agent to start one';
+    case 'state': return 'the sandbox is stopped: start it under Manage…';
     case 'unsupported': return /predates|restart/.test(e)
-      ? 'the sandbox was started before its runtime served ports: restart it (the sandbox badge → Manage…: Stop, then Start), then its server'
+      ? 'the sandbox needs a restart: Stop, then Start, under Manage…'
       : 'its manager doesn\'t serve ports (it, or xbind, predates live previews)';
     case 'not-attached': case 'not-found': case 'none': return 'that sandbox isn\'t bound to this conversation any more';
     case 'not-allowed': return 'whoever bound the sandbox may no longer use it here';
     case 'invalid': return 'the page path isn\'t one this route takes';
   }
-  if (p.status === 401) return /expired|sign-in ended/.test(e) ? 'the link expired, or your sign-in did: Reload mints a new one'
-    : 'the link works only from an address that signed in within the hour: sign in again here, then Reload';
+  if (p.status === 401) return /expired|sign-in ended/.test(e) ? 'the link expired: Reload'
+    : 'sign in again at this address, then Reload';
   if (p.status === 403) return /origin/.test(e) ? 'the tile-origin check refused it: the link is another tile\'s'
-    : 'only the people taking part in this conversation may open its sandbox\'s pages';
-  if (p.status === 502 || p.status === 503 || p.status === 504) return 'the sandbox manager didn\'t answer: it, or the sandbox, may be stopped';
+    : 'only people who take part in this conversation may open it';
+  if (p.status === 502 || p.status === 503 || p.status === 504) return 'the sandbox manager didn\'t answer';
   if (p.status >= 400) return 'the server in the sandbox answered with an error: check the path';
-  return 'no answer at all: the network, or xbind, is unreachable';
+  return 'no answer: the network, or xbind, is unreachable';
 }

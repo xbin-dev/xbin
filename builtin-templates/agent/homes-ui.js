@@ -68,8 +68,7 @@ function tpl() {
   return html`<form method="dialog" @submit=${(e) => e.preventDefault()}>
     <div class="dlg-hd">Share a copy of “${st.run.title || 'conversation'}”</div>
     <div class="dlg-bd share">
-      <div class="small" id="pubnote" data-tip="What a copy holds. Your messages, the answers and everything the tools returned." data-tip-doc="/docs/partitions.md#the-global-instance-and-peoples-partitions">Whoever you choose, and the agent's managers, can read the whole transcript,
-        with what its tools returned from your private files, memory and sandbox.</div>
+      <div class="small" id="pubnote" data-tip="What a copy holds. Your messages, the answers and everything the tools returned." data-tip-doc="/docs/partitions.md#the-global-instance-and-peoples-partitions">Whoever you choose, and the agent's managers, can read all of it, also what its tools returned from your private files.</div>
       <div class="field"><label>Who can see the copy</label>
         ${radio('team-viewer', 'Everyone who can open this agent, to read')}
         ${radio('team-participant', 'Everyone who can open this agent, to read and write')}
@@ -82,7 +81,7 @@ function tpl() {
           Copy its files too</label>
         <label class="chk"><input type="checkbox" id="pub-keep" .checked=${st.keep} @change=${(e) => { st.keep = e.target.checked; }}>
           Keep my private original</label>
-        ${st.keep ? nothing : html`<div class="hint" id="pub-loses">Your original is deleted once the copy is made.</div>`}
+        ${st.keep ? nothing : html`<div class="hint" id="pub-loses">Your original is deleted</div>`}
       </div>
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     </div>

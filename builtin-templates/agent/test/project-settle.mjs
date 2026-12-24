@@ -71,14 +71,14 @@ if (SHOTS) await page.screenshot({ path: `${SHOTS}/board-settle.png`, fullPage: 
 
 // to settle: its own chip, its state never joined to what it waits for
 ok('"to settle": a chip of its own while the coordinator decides', (await text(page, '.ptask[data-n="1"] .psettle')) === 'to settle'
-  && /coordinator settles it/.test(await page.getAttribute('.ptask[data-n="1"] .psettle', 'title')));
+  && /the coordinator decides/.test(await page.getAttribute('.ptask[data-n="1"] .psettle', 'data-tip')));
 ok('…its state says its turn ended, with no "·"', (await text(page, '.ptask[data-n="1"] .ptst')) === 'its turn ended');
 ok('…it delivers an answer: said', (await text(page, '.ptask[data-n="1"] .ptm')).includes('answer'));
 // blocked
 ok('blocked on #3: its state, and what it waits on a chip of its own (why in its tip)', (await text(page, '.ptask[data-n="2"] .ptst')) === 'blocked'
-  && (await text(page, '.ptask[data-n="2"] .pblocked')) === 'on #3' && (await page.getAttribute('.ptask[data-n="2"] .pblocked', 'title')) === 'blocked on #3: it needs the endpoint #3 adds');
+  && (await text(page, '.ptask[data-n="2"] .pblocked')) === 'on #3' && (await page.getAttribute('.ptask[data-n="2"] .pblocked', 'data-tip')) === 'Blocked on #3: it needs the endpoint #3 adds');
 ok('blocked on you: in Needs you, its chip "on you"', (await text(page, '.ptask[data-n="6"] .pblocked')) === 'on you'
-  && /API key/.test(await page.getAttribute('.ptask[data-n="6"] .pblocked', 'title')));
+  && /API key/.test(await page.getAttribute('.ptask[data-n="6"] .pblocked', 'data-tip')));
 // handed to you, done
 ok('handed to you: what it needs, a line of its own', (await text(page, '.ptask[data-n="5"] .ptr.ptneeds')) === 'REST or RPC? It compared both; the choice is yours');
 ok('the done answer task: its line of what it delivered', (await text(page, '.ptask[data-n="4"] .ptr')) === 'make test passed: 412 tests in 3m10s; the recipe is in the wiki');

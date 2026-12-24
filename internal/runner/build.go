@@ -22,8 +22,9 @@ import (
 	"github.com/xbin-dev/xbin/internal/util"
 )
 
-// build produces a runnable entry from c's work tree. For go it compiles;
-// for node/python it just validates the entry file exists (the interpreter
+// build produces a runnable entry from c's work tree. For go it compiles,
+// or answers the release's own build of the same files (a sealed component,
+// a builtin tile nobody changed); for node/python it just validates the entry file exists (the interpreter
 // is the "binary"). A checkpoint builds through buildCode.
 func (r *Runner) build(c *registry.Component) (string, error) {
 	switch c.Manifest.Runtime {
@@ -40,6 +41,9 @@ func (r *Runner) build(c *registry.Component) (string, error) {
 			if !r.SealedCompile {
 				return "", &BuildError{Output: c.Path + ": this xbin install has no build of this system component, and it is never compiled on the host"}
 			}
+		}
+		if bin, ok := r.stockBuild(c); ok { // a builtin tile as the release installed it (stock.go)
+			return bin, nil
 		}
 		out := filepath.Join(r.Root, ".xbin", "build", util.CompKey(c.Path), "bin")
 		if err := r.compileGo(c, out, true); err != nil {

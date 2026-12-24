@@ -145,3 +145,28 @@ func TestHeldValue(t *testing.T) {
 		}
 	}
 }
+
+// A used-up allowance is one a person lifts; a request too large for the
+// limit is a hard limit and no used-up allowance; a rate limit is neither.
+func TestUsedUp(t *testing.T) {
+	for _, c := range []struct {
+		status     int
+		body       string
+		used, hard bool
+	}{
+		{402, ``, true, false},
+		{402, `{"error":{"message":"Insufficient Balance"}}`, true, true},
+		{429, `{"error":{"type":"insufficient_quota","message":"You exceeded your current quota"}}`, true, true},
+		{400, `{"error":{"message":"Your credit balance is too low to access the API"}}`, true, true},
+		{429, `{"error":{"message":"Request too large for m on tokens per min (TPM)"}}`, false, true},
+		{429, `{"error":{"message":"Rate limit reached","code":"rate_limit_exceeded"}}`, false, false},
+		{200, `the credit balance of the customer`, false, true},
+	} {
+		if got := UsedUp(c.status, []byte(c.body)); got != c.used {
+			t.Errorf("%d %s: used up %v", c.status, c.body, got)
+		}
+		if got := HardLimit([]byte(c.body)); got != c.hard {
+			t.Errorf("%d %s: a hard limit %v", c.status, c.body, got)
+		}
+	}
+}

@@ -135,6 +135,10 @@ export function ruleLabel(str) {
 /** ruleGlyph('lan:10.0.0.0/8') → 'network': the rule kind's glyph. */
 export const ruleGlyph = (str) => RULE_KINDS.find((k) => k.id === parseRule(str).kind)?.glyph ?? '';
 
+// whether an internet destination is a host's name (pinned by DNS), not an
+// address or a CIDR: an IPv6 one has letters too, but brackets or two colons
+const isName = (v) => !v.startsWith('[') && v.split(':').length < 3 && /[a-z*]/i.test(v.split(':')[0]);
+
 /** setSummary(rules) → {labels, host, text} */
 export function setSummary(rules) {
   const list = rules ?? [];
@@ -145,7 +149,7 @@ export function setSummary(rules) {
       case 'host': return 'HOST networking';
       case 'lan': return p.value;
       case 'provider': return `via ${p.value}`;
-      default: return `${p.value}${p.value.includes('*') || /[a-z]/.test(p.value.split(':')[0]) ? ' (DNS-pinned)' : ''}`;
+      default: return `${p.value}${isName(p.value) ? ' (DNS-pinned)' : ''}`;
     }
   });
   return { labels: list.map(ruleLabel), host: list.some((r) => parseRule(r).kind === 'host'), text: parts.join('; ') };

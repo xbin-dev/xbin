@@ -21,7 +21,7 @@
 //                   it may be shared
 //   5 Get started   the starter work (POST /projects starter): task #1
 //                   builds and runs the tests, the coordinator builds the
-//                   initial wiki — each said in a line, disabled saying why
+//                   initial wiki — each disabled saying why
 //                   where it can't apply; a definition has none: skipped
 //   6 Review        everything chosen, then Create
 //
@@ -51,8 +51,11 @@ import { facts } from './facts.js';
 // internet when it offers it (a project clones and fetches)
 const sandboxOf = (f, managers) => projectSandbox(f.sandbox, managers);
 
-const ENGINES = { auto: 'auto — your pick per task', builtin: 'the built-in agent', harness: 'a coding agent' };
-const PRS = { off: 'opened by hand (Open PR)', draft: 'a draft when a task rests', ready: 'ready for review when a task rests' };
+const ENGINES = { auto: 'your pick per task', builtin: 'the built-in agent', harness: 'a coding agent' };
+const PRS = { off: 'opened by hand', draft: 'a draft when a task rests', ready: 'ready for review when a task rests' };
+
+const SEED_TIP = 'Seed sandbox. Members\' new sandboxes fork from it; it holds no sign-in.';
+const DREAM_TIP = 'A finished task spends one more turn adding what it learned to the wiki.';
 
 // the step drawn last: a new step moves the focus to its heading
 let shownStep = '';
@@ -94,7 +97,6 @@ export function newProjectTpl(p) {
   const body = { code: codeTpl, name: nameTpl, sandbox: sandboxTpl, how: howTpl, start: startTpl, review: reviewTpl }[step];
   const back = prevStep(f, step, state);
   return html`<div class="autos-page projs-page" id="proj-form" data-step=${step}>
-    <div class="ahd"><a class="crumb" role="button" tabindex="0" @click=${() => p.closeForm()} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); p.closeForm(); } }}>Projects</a> › <b>New project</b></div>
     <nav aria-label="Steps of the new project"><ol class="pnsteps" id="pn-steps">${steps.map((s) => {
       const done = s.n < cur.n;
       const can = order(s.key) <= f.reach && s.key !== step;
@@ -126,28 +128,25 @@ function codeTpl({ p, f, provs }) {
   const prov = p.provider(f.scm);
   return html`
     ${p.scm && p.scm.error ? html`<div class="err">${p.scm.error}</div>` : nothing}
-    ${p.scm && !p.scm.error && !provs.length ? html`<div class="note">No scm provider is bound — bind one (such as the scm-github template) to this agent's scm slot.</div>` : nothing}
+    ${p.scm && !p.scm.error && !provs.length ? html`<div class="note" data-tip="Such as a tile from the scm-github template." data-tip-doc="/docs/scm.md#wiring">No source control bound: add a provider in this agent's Interfaces</div>` : nothing}
     ${provs.length ? html`<div class="field"><label for="pn-scm">Provider</label><select id="pn-scm" @change=${(e) => { p.setForm('scm', e.target.value); p.searchRepos(); }}>
-      ${provs.map((x) => html`<option value=${x.scm} ?selected=${x.scm === f.scm} ?disabled=${!!x.error}>${x.title || x.scm}${x.error ? ' — ' + x.error : ''}</option>`)}</select>
+      ${provs.map((x) => html`<option value=${x.scm} ?selected=${x.scm === f.scm} ?disabled=${!!x.error}>${x.title || x.scm}${x.error ? ': ' + x.error : ''}</option>`)}</select>
       ${prov ? providerNoteTpl(p, prov) : nothing}</div>` : nothing}
     ${f.scm ? html`<div class="field"><label for="pn-q">Repos</label>${repoPickerTpl(p, f)}</div>` : nothing}`;
 }
 
 function nameTpl({ p, f, teamDef, state }) {
-  return html`<div class="field"><label for="pn-name">Name</label><input id="pn-name" maxlength="80" .value=${f.name} @input=${(e) => p.setFormName(e.target.value)} placeholder="Web">
-      <div class="muted small">${f.name && f.name === f.autoName ? `From its first repo, ${f.repos[0] ? f.repos[0].repo : ''}, until you type one.` : f.name ? '' : 'From its first repo, until you type one.'}</div></div>
-    ${state === 'user' ? html`<fieldset class="field pnfs" id="pn-kind"><legend>Who it is for</legend>
-      <label class="chk"><input type="radio" name="pn-kind" value="mine" .checked=${!teamDef} @change=${() => p.setForm('teamDef', false)}> Just you — in your own space, with your own sandbox and sign-in</label>
-      <label class="chk"><input type="radio" name="pn-kind" value="team" .checked=${teamDef} @change=${() => p.setForm('teamDef', true)}> A team project — its definition in the shared space; each member works on it in their own space</label></fieldset>
-      ${teamDef ? html`<div class="muted small" id="pn-team-note">A team project's definition holds the repos, the policy and its members; it has no tasks and no sandbox of yours.
-        A seed sandbox members' sandboxes fork from can be set on its page.</div>` : nothing}` : nothing}`;
+  return html`<div class="field"><label for="pn-name">Name</label><input id="pn-name" maxlength="80" .value=${f.name} @input=${(e) => p.setFormName(e.target.value)} placeholder="Web"></div>
+    ${state === 'user' ? html`<fieldset class="field pnfs" id="pn-kind"><legend data-tip="A team project keeps its repos and policy in the shared space. Each member works on it in a space of their own." data-tip-doc="/docs/agent-projects.md#team-projects">Who it is for</legend>
+      <label class="chk"><input type="radio" name="pn-kind" value="mine" .checked=${!teamDef} @change=${() => p.setForm('teamDef', false)}> Just you</label>
+      <label class="chk"><input type="radio" name="pn-kind" value="team" .checked=${teamDef} @change=${() => p.setForm('teamDef', true)}> A team project</label></fieldset>` : nothing}`;
 }
 
 function sandboxTpl({ p, sb, mine, team }) {
   const setSb = (k) => (e) => p.setFormPart('sandbox', k, e.target.value);
   return html`
-    ${team ? html`<div class="muted small">A team project's tasks run in each member's own space; a seed sandbox (optional) is the start their sandboxes fork from. It holds no sign-in.</div>` : nothing}
-    <fieldset class="field pnfs"><legend>${team ? 'Its seed sandbox' : 'Its sandbox'}</legend>
+    <fieldset class="field pnfs">${team ? html`<legend data-tip=${SEED_TIP} data-tip-doc="/docs/agent-projects.md#team-projects">Seed sandbox</legend>`
+      : html`<legend data-tip="Only a private one of yours: the project's credentials are yours." data-tip-doc="/docs/agent-projects.md#sandbox">Its sandbox</legend>`}
       ${team ? html`<label class="chk"><input type="radio" name="pn-sbx" value="none" .checked=${sb.mode === 'none'} @change=${() => p.setFormPart('sandbox', 'mode', 'none')}> None</label>` : nothing}
       <label class="chk"><input type="radio" name="pn-sbx" value="new" .checked=${sb.mode !== 'pick' && !(team && sb.mode === 'none')} @change=${() => p.setFormPart('sandbox', 'mode', 'new')}> A new sandbox</label>
       <label class="chk"><input type="radio" name="pn-sbx" value="pick" .checked=${sb.mode === 'pick'} ?disabled=${!mine.length}
@@ -155,10 +154,9 @@ function sandboxTpl({ p, sb, mine, team }) {
     </fieldset>
     ${team && sb.mode === 'none' ? nothing : sb.mode === 'pick' ? html`<div class="field"><label for="pn-sbx-ref">Sandbox</label><select id="pn-sbx-ref" @change=${setSb('ref')}>
         <option value="" ?selected=${!sb.ref}>pick one…</option>
-        ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === sb.ref}>${s.name} (${s.manager || s.provider}, ${s.state})</option>`)}</select>
-        <div class="muted small">${team ? 'Shared with the team, so members\' sandboxes can fork from it; it holds no sign-in. A private sandbox of yours must be shared with the team first.' : 'Its credentials are yours: a project works only in a private sandbox of your own.'}</div></div>`
+        ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === sb.ref}>${s.name} (${s.manager || s.provider}, ${s.state})</option>`)}</select></div>`
       : sb.usable.length ? sandboxFieldsTpl(sb, (k, v) => p.setFormPart('sandbox', k, v), 'pn-sbx')
-        : html`<div class="note">No sandbox manager is bound — bind one to this agent's sandboxes slot.</div>`}`;
+        : html`<div class="note">No sandbox manager bound: add one in this agent's Interfaces</div>`}`;
 }
 
 /**
@@ -186,7 +184,7 @@ function howTpl({ p, f, team, teamDef, state }) {
   const prov = p.provider(f.scm);
   const setPol = (k) => (e) => p.setFormPart('policy', k, e.target.value);
   return html`<div class="row2">
-      <div class="field"><label for="pn-max">Tasks at work at once</label><input id="pn-max" type="number" min="1" max="16" .value=${String(f.policy.maxTasks)} @input=${setPol('maxTasks')}></div>
+      <div class="field"><label for="pn-max">Tasks at once</label><input id="pn-max" type="number" min="1" max="16" .value=${String(f.policy.maxTasks)} @input=${setPol('maxTasks')}></div>
       <div class="field"><label for="pn-engine">Who answers tasks</label><select id="pn-engine" @change=${setPol('engine')}>
         ${Object.entries(ENGINES).map(([v, l]) => html`<option value=${v} ?selected=${f.policy.engine === v}>${l}</option>`)}</select></div>
       ${f.policy.engine === 'harness' ? html`<div class="field"><label for="pn-harness">Coding agent</label><select id="pn-harness" @change=${setPol('harness')}>
@@ -199,8 +197,7 @@ function howTpl({ p, f, team, teamDef, state }) {
         ${prov.you.identities.map((i) => html`<option value=${i} ?selected=${f.policy.as === i}>${i === 'bot' ? 'the provider\'s bot' : 'you'}</option>`)}</select></div>` : nothing}
     </div>
     ${p.wikiRoute ? html`<div class="field"><label class="chk"><input type="checkbox" id="pn-dream" .checked=${f.policy.dream !== false}
-        @change=${(e) => p.setFormPart('policy', 'dream', e.target.checked)}> Dream rounds: a task adds what it learned to the project wiki</label>
-      <div class="muted small">Once when its pull request opens, and at its end after 3 more turns — a turn of its own. Change it later in Settings.</div></div>` : nothing}
+        @change=${(e) => p.setFormPart('policy', 'dream', e.target.checked)}> <span data-tip=${DREAM_TIP} data-tip-doc="/docs/agent-projects.md#wiki">Dream rounds</span></label></div>` : nothing}
     ${state === 'legacy' || team || teamDef ? html`<div class="row2">
       <div class="field"><label for="pn-vis">Who can see it</label><select id="pn-vis" @change=${(e) => p.setFormPart('share', 'visibility', e.target.value)}>
         <option value="private" ?selected=${f.share.visibility !== 'team'}>${team || teamDef ? 'only the members you add next' : 'only you'}</option>
@@ -213,8 +210,7 @@ function howTpl({ p, f, team, teamDef, state }) {
 
 function startTpl({ p, f }) {
   const offer = p.starterOffer(f);
-  return html`<div class="muted small">Work the project starts with, once its sandbox is ready and its repos are cloned. Both are on by default; untick what you don't want.</div>
-    <fieldset class="field pnfs" id="pn-starter"><legend class="sr">Starter work</legend>
+  return html`<fieldset class="field pnfs" id="pn-starter"><legend class="sr">Starter work</legend>
       ${STARTER.map((s) => {
         const o = offer[s.key];
         return html`<div class="pnstart" data-key=${s.key}>
@@ -240,12 +236,12 @@ function reviewTpl({ p, f, sb, list, team, teamDef, state, go }) {
   const chosen = ['build', 'wiki'].filter((k) => offer[k].ok && f.starter[k]);
   return html`<div class="pnreview" id="pn-review">
     ${row('code', 'Code', html`<div>${prov ? prov.title || prov.scm : f.scm}</div><ul class="pnrevl">${f.repos.map((r) => html`<li><span class="mono">${r.repo}</span>${r.setup.trim() ? html` <span class="muted small">with a setup script</span>` : nothing}</li>`)}</ul>`)}
-    ${row('name', 'Name', html`<div>${f.name}</div>${state === 'user' ? html`<div class="muted small">${teamDef ? 'a team project — its definition in the shared space' : 'just you'}</div>` : nothing}`)}
+    ${row('name', 'Name', html`<div>${f.name}</div>${state === 'user' ? html`<div class="muted small">${teamDef ? 'a team project' : 'just you'}</div>` : nothing}`)}
     ${has('sandbox') ? row('sandbox', team ? 'Seed sandbox' : 'Sandbox', html`<div>${team && sb.mode === 'none' ? 'none'
       : picked ? html`one of your own: <b>${picked.name}</b>`
-      : html`a new one — ${mgr ? mgr.title || mgr.provider : sb.provider}${sb.image ? `, ${sb.image}` : ''}${sb.size ? `, ${sb.size}` : ''}, ${EGRESS[sb.egress] || sb.egress}`}</div>`) : nothing}
+      : html`a new one: ${mgr ? mgr.title || mgr.provider : sb.provider}${sb.image ? `, ${sb.image}` : ''}${sb.size ? `, ${sb.size}` : ''}, ${EGRESS[sb.egress] || sb.egress}`}</div>`) : nothing}
     ${row('how', 'How it works', html`<ul class="pnrevl">
-      <li>${f.policy.maxTasks} task${+f.policy.maxTasks === 1 ? '' : 's'} at work at once</li>
+      <li>${f.policy.maxTasks} task${+f.policy.maxTasks === 1 ? '' : 's'} at once</li>
       <li>answered by ${ENGINES[f.policy.engine] || f.policy.engine}${harness ? ` (${harness})` : ''}</li>
       <li>pull requests ${PRS[f.policy.autoPR] || f.policy.autoPR}</li>
       ${f.policy.as ? html`<li>works as ${f.policy.as === 'bot' ? 'the provider\'s bot' : 'you'}</li>` : nothing}
@@ -253,7 +249,7 @@ function reviewTpl({ p, f, sb, list, team, teamDef, state, go }) {
       ${state === 'legacy' || team || teamDef ? html`<li>${f.share.visibility === 'team' ? `everyone who can open this agent may ${f.share.teamRole === 'participant' ? 'make and steer tasks' : 'read it'}` : team || teamDef ? 'seen by the members you add next' : 'seen by you only'}</li>` : nothing}
     </ul>`)}
     ${has('start') ? row('start', 'Get started', chosen.length ? html`<ul class="pnrevl">${chosen.map((k) => html`<li>${STARTER.find((s) => s.key === k).label}</li>`)}</ul>`
-      : html`<div class="muted">nothing — the project starts empty</div>`) : nothing}
+      : html`<div class="muted">nothing</div>`) : nothing}
   </div>`;
 }
 
@@ -267,8 +263,8 @@ function providerNoteTpl(p, prov) {
   const offer = canSignin(prov);
   const elsewhere = partitionState() === 'global' && (prov.identities || []).includes('person');
   return html`<div class="muted small pnyou">
-    ${you.person ? html`You are ${you.person.login} there.` : offer ? html`You haven't signed in to ${name}.`
-      : elsewhere ? html`The shared space works as the provider's bot; each member signs in to ${name} from their own space.` : html`Projects here work as the provider's bot.`}
+    ${you.person ? html`Signed in as ${you.person.login}` : offer ? nothing
+      : html`<span data-tip=${elsewhere ? `Each member signs in to ${name} in a space of their own.` : nothing} data-tip-doc="/docs/agent-projects.md#signing-in">Works as the provider's bot</span>`}
     ${(prov.notes || []).map((n) => html`<div>${n}</div>`)}
   </div>
   ${offer && !you.person ? signinTpl(p, prov.scm, prov.title) : nothing}`;
@@ -288,12 +284,12 @@ export function signinTpl(p, scm, title = '') {
     return html`<div class="psignin" id="psignin" data-state="pending">
       <div>Open ${url ? html`<a href=${url} target="_blank" rel="noopener noreferrer" id="psignin-link">${url}</a>` : 'the sign-in page'} and enter
         <b class="mono pcode" id="psignin-code">${s.signin.userCode}</b></div>
-      <div class="muted small">Waiting for you to approve it there… (only you see this code)</div></div>`;
+      <div class="muted small">Waiting for you to approve it there…</div></div>`;
   }
   if (s && s.state === 'done') {
     return html`<div class="psignin" data-state="done">Signed in to ${name}${s.identity ? ` as ${s.identity.login}` : ''}.
-      <button type="button" class="btn ghost btnsm" id="psignin-forget" title="forget your sign-in: your projects' credentials are removed from their sandboxes first"
-        @click=${() => { if (confirm(`Forget your sign-in to ${name}? Your projects' credentials are removed from their sandboxes first.`)) p.forget(scm); }}>Forget</button></div>`;
+      <button type="button" class="btn ghost btnsm" id="psignin-forget"
+        @click=${() => { if (confirm(`Forget your sign-in to ${name}? It is taken out of your projects' sandboxes too.`)) p.forget(scm); }}>Forget</button></div>`;
   }
   return html`<div class="psignin" data-state=${(s && s.state) || 'none'}>
     ${s && (s.err || s.error) ? html`<div class="err">${s.err || s.error}</div>` : s && ['denied', 'expired'].includes(s.state) ? html`<div class="err">The sign-in was ${s.state}.</div>` : nothing}
@@ -309,7 +305,7 @@ function upgradeAction(close) {
   const v = app && app.session.current();
   const o = upgradeOffer(v);
   if (!o.shown) return null;
-  return html`<button class="btn ghost btnsm" id="sbx-upgrade" title=${o.title} @click=${() => { close(); openUpgrade(v.run.id); }}>Make this a project…</button>`;
+  return html`<button class="btn ghost btnsm" id="sbx-upgrade" data-tip=${o.title} data-tip-doc="/docs/agent-projects.md" @click=${() => { close(); openUpgrade(v.run.id); }}>Make this a project…</button>`;
 }
 
 let dlg = null;
@@ -339,21 +335,21 @@ function upgradeTpl(f) {
   if (f.done) {
     const pv = f.done.project;
     return html`<div class="dlg-hd">Made a project</div>
-      <div class="dlg-bd" id="pupg-done">This conversation is task #${(f.done.task && f.done.task.n) || 1} of ${pv ? pv.name : 'the project'}: its branch and pull requests show in its top bar, and the project's board holds it.</div>
+      <div class="dlg-bd" id="pupg-done">This conversation is task #${(f.done.task && f.done.task.n) || 1} of ${pv ? pv.name : 'the project'}</div>
       <div class="dlg-ft">${pv ? html`<button class="btn ghost" @click=${() => { close(); ctx.app.openProjects(pv.id); }}>Open the project</button>` : nothing}
         <button class="btn" @click=${close}>Done</button></div>`;
   }
   const picked = f.candidates.filter((c) => f.picked.has(c.path));
   return html`<div class="dlg-hd">Make this a project</div>
     <div class="dlg-bd">
-      <div class="muted small">The conversation becomes the project's first task; its sandbox${f.sandbox ? html` (<b>${f.sandbox}</b>)` : nothing} becomes the project's, and the repos you pick are its repos. A project's tasks push with credentials of their own, never what a remote held.</div>
-      ${f.loading ? html`<div class="muted small">reading the sandbox's repos…</div>` : nothing}
+      <div class="small">${facts([html`<span class="muted">Task #1</span> this conversation`, f.sandbox && html`<span class="muted">Sandbox</span> <b>${f.sandbox}</b>`])}</div>
+      ${f.loading ? html`<div class="muted small">Reading the sandbox's repos…</div>` : nothing}
       ${!f.loading && !f.err && !f.candidates.length ? html`<div class="note">No git repo in ${f.cwd || 'its working directory'}.</div>` : nothing}
-      ${f.candidates.length ? html`<div class="field"><label>Repos</label>${f.candidates.map((c) => html`<div class="pupgc" data-path=${c.path}>
+      ${f.candidates.length ? html`<div class="field"><label data-tip="The project pushes with credentials of its own. A login kept in a remote's address is dropped.">Repos</label>${f.candidates.map((c) => html`<div class="pupgc" data-path=${c.path}>
           <label class="chk"><input type="checkbox" .checked=${f.picked.has(c.path)} ?disabled=${!c.usable} @change=${() => u.toggle(id, c.path)}>
             <b class="mono">${c.title}</b></label>
-          <div class="muted small">${facts(c.detail)}${c.why ? html` — <span class="err">${c.why}</span>` : nothing}</div>
-          ${c.https && f.picked.has(c.path) ? html`<label class="chk small"><input type="checkbox" .checked=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}> Switch its remote to https (the project's own credentials serve it)</label>` : nothing}
+          <div class="muted small">${facts([...c.detail, c.why && html`<span class="err">${c.why}</span>`])}</div>
+          ${c.https && f.picked.has(c.path) ? html`<label class="chk small"><input type="checkbox" .checked=${f.https.has(c.path)} @change=${() => u.toggleHttps(id, c.path)}> Switch its remote to https</label>` : nothing}
         </div>`)}</div>` : nothing}
       ${picked.length ? html`<div class="field"><label>Name</label><input id="pupg-name" .value=${f.name} @input=${(e) => u.set(id, 'name', e.target.value)}></div>
         <div class="field"><label>Its branch</label><select id="pupg-branch" @change=${(e) => u.set(id, 'branch', e.target.value)}>

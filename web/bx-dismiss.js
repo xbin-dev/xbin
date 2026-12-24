@@ -214,8 +214,12 @@ export function dismissStore(fetchFn, { retry = RETRY_MS, sleep = (ms) => new Pr
   const queued = [];                    // changes not stored yet, oldest first
   const subs = new Set(), errs = new Set();
   const missing = new Map();            // kind → keys the last fresh read didn't list (seen)
-  const emit = () => { for (const f of subs) f(value); };
+  // (a listener's own trouble is its own: it keeps no change from being stored, nor the next listener from hearing)
+  const tell = (f, v) => { try { f(v); } catch (e) { console.error('dismissals: a listener failed:', e); } };
+  const emit = () => { for (const f of subs) tell(f, value); };
+  let settled = 0;                      // how many answers were taken: a read that began before the last is older than it
   const settle = (d) => {
+    settled++;
     stored = normDismissed(d);
     value = normDismissed(queued.reduce((v, f) => f(v), stored));
     emit();
@@ -223,15 +227,20 @@ export function dismissStore(fetchFn, { retry = RETRY_MS, sleep = (ms) => new Pr
   const store = {
     get value() { return value; },
     // subscribe(f): f(value) now (once read) and on every change; → unsubscribe
-    subscribe(f) { subs.add(f); if (value) f(value); return () => subs.delete(f); },
+    subscribe(f) { subs.add(f); if (value) tell(f, value); return () => subs.delete(f); },
     // onError(f): f(error) when a change couldn't be stored; → unsubscribe
     onError(f) { errs.add(f); return () => errs.delete(f); },
     // load(): read what is stored (on start, and when a `prefs` event says
-    // another page changed it); the changes still queued stay applied.
+    // another page changed it); the changes still queued stay applied. One
+    // that a stored change (or a later read) overtook is read again: its
+    // answer may be from before.
     async load() {
-      const d = await loadDismissed(fetchFn);
-      if (d) settle(d);
-      return value;
+      for (;;) {
+        const at = settled, d = await loadDismissed(fetchFn);
+        if (d && at !== settled) continue;
+        if (d) settle(d);
+        return value;
+      }
     },
     // change(fn) → the stored value after fn, or null when it couldn't be stored.
     change(fn) {
@@ -248,7 +257,7 @@ export function dismissStore(fetchFn, { retry = RETRY_MS, sleep = (ms) => new Pr
         if (d) { settle(d); return d; }
         const cur = await loadDismissed(fetchFn); // undo it here: what is stored, the rest of the queue on top
         if (cur || stored) settle(cur ?? stored);
-        for (const f of errs) f(new Error('your dismissal could not be saved'));
+        for (const f of errs) tell(f, new Error('your dismissal could not be saved'));
         return null;
       });
       chain = run.catch(() => null);

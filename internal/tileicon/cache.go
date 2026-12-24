@@ -154,6 +154,9 @@ func NewService(r *Renderer) *Service {
 	}
 }
 
+// Warm makes the renderer ready for its first icon (Renderer.Warm).
+func (s *Service) Warm() { s.r.Warm() }
+
 // Lookup is the tile's icon state under key: what is kept, when it was
 // found under the same key; else found now. A key that differs only in its
 // save generation — something in the tile was saved, as an agent at work

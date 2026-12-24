@@ -169,6 +169,7 @@ const PASSES = {
   dockGroup: { on: ['iso'] }, // the workspace agent's tile calls as one approval in the dock's foot (the real holder: sandboxes)
   earlyApproval: { on: ['iso'] }, // D381: the foot's held approval while the workspace agent's turn runs (the real holder: sandboxes)
   wsAgentLoad: { on: ['iso'] },
+  agentAhead: { on: ['own'] },
   importAgent: { on: ['iso'] },
   wsScreens: { on: ['iso', 'isodump'], parts: { iso: ['made', 'org', 'old', 'stale', 'files'], isodump: ['agent'] } }, // D362, D363: screens a workspace agent's plan makes (the real holder: sandboxes); D379: a plan proposed from its session file
   journeyManual: { on: ['own'] },

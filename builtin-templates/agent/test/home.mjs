@@ -147,9 +147,9 @@ ok('no pick yet: the old lane\'s class — its glyph, its name, a caret (D184)',
   && !!(await page.$('#tset bx-icon[name="globe"]')) && !!(await page.$('#tset bx-icon[name="caret-down"]')), await page.textContent('#tset'));
 await page.click('#tset');
 await page.waitForSelector('.clsmenu');
-const menu = await page.$$eval('.clsmenu .mi', (els) => els.map((e) => ({ id: e.dataset.class, text: e.textContent.replace(/\s+/g, ' ').trim(), on: e.getAttribute('aria-checked') })));
-ok('the menu: every class you may use, icon, name and what it is for', menu.map((m) => m.id).join() === 'internal,web,coding,bridge' &&
-  menu[2].text.includes('Coding') && menu[2].text.includes('Works in a coding sandbox.'), JSON.stringify(menu));
+const menu = await page.$$eval('.clsmenu .mi', (els) => els.map((e) => ({ id: e.dataset.class, tip: e.dataset.tip || '', text: e.textContent.replace(/\s+/g, ' ').trim(), on: e.getAttribute('aria-checked') })));
+ok('the menu: every class you may use, icon and name, what it is for in its tip', menu.map((m) => m.id).join() === 'internal,web,coding,bridge' &&
+  menu[2].text.includes('Coding') && menu[2].tip.includes('Works in a coding sandbox.'), JSON.stringify(menu));
 ok('…the one picked is checked', menu.filter((m) => m.on === 'true').map((m) => m.id).join() === 'web', JSON.stringify(menu));
 ok('…a mixed class warns, a managers\' one says so', menu[3].text.includes('can move internal data out') && menu[3].text.includes('managers'), menu[3].text);
 await page.keyboard.press('Escape');

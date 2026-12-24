@@ -83,7 +83,7 @@ const HTML = `
  */
 export function show(doc = globalThis.document, { now = () => Date.now() } = {}) {
   const win = doc.defaultView || globalThis.window;
-  const t0 = now();
+  let t0 = 0; // when the backend was first asked (asking): a page framed in a closed dock waits for its person before it (boot.js onScreen)
   const title = doc.title;
   const style = doc.createElement('style');
   style.dataset.of = 'ws-loading';
@@ -102,7 +102,7 @@ export function show(doc = globalThis.document, { now = () => Date.now() } = {})
   import('/vendor/bx-icons.js').catch(() => { /* an older xbind: words without the glyph */ });
 
   const st = { state: 'starting', error: '' };
-  const base = () => (now() - t0 >= LOADING.slowAfterMs ? 'slow' : 'starting');
+  const base = () => (t0 && now() - t0 >= LOADING.slowAfterMs ? 'slow' : 'starting');
   const timers = new Set();
   const later = (fn, ms) => { const t = setTimeout(() => { timers.delete(t); fn(); }, ms); timers.add(t); return t; };
   const drop = (t) => { if (t) { clearTimeout(t); timers.delete(t); } };
@@ -119,7 +119,6 @@ export function show(doc = globalThis.document, { now = () => Date.now() } = {})
   }
   const set = (state, error = '') => { st.state = state; st.error = error; draw(); };
   draw();
-  later(() => { if (st.state === 'starting') set('slow'); }, LOADING.slowAfterMs);
 
   // the box: as tall as its text, up to 40 % of the page (the kit's composer: _fit); Enter sends nothing yet
   function fit() {
@@ -166,6 +165,7 @@ export function show(doc = globalThis.document, { now = () => Date.now() } = {})
       });
     },
     asking() {
+      if (!t0) { t0 = now(); later(() => { if (st.state === 'starting') set('slow'); }, LOADING.slowAfterMs); }
       drop(back);
       if (st.state === 'offline' || st.state === 'refused') back = later(() => { if (st.state === 'offline' || st.state === 'refused') set(base()); }, LOADING.backAfterMs);
     },

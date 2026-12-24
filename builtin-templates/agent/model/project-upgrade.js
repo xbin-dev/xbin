@@ -35,7 +35,7 @@ export function upgradeOffer(v) {
   if ((r.parentId && r.parentId !== r.id) || (r.rootId && r.rootId !== r.id)) return { shown: false };
   if (!bindingOf(v) || hostingOf(v) || !access(v).own) return { shown: false };
   if (partitionState() === 'global') return { shown: false };
-  return { shown: true, title: 'turn this conversation into a project — it becomes the project\'s first task, its sandbox the project\'s' };
+  return { shown: true, title: 'It becomes the project\'s first task, its sandbox the project\'s' };
 }
 
 /** candidateWords(c): a repo found in the sandbox, as a row — {path, repo, title, detail (its facts, each its own
@@ -80,7 +80,7 @@ class Upgrade {
       for (const c of f.candidates) if (c.usable && (!first || c.scm === first.scm)) { f.picked.add(c.path); if (c.https) f.https.add(c.path); }
       f.name = first ? basename(first.repo) : '';
     } catch (e) {
-      f.err = e.status === 404 && !(e.data && typeof e.data === 'object') ? 'This agent can\'t make a project from a conversation yet.' : e.message;
+      f.err = e.status === 404 && !(e.data && typeof e.data === 'object') ? 'This agent\'s backend is older: update the template' : e.message;
     }
     f.loading = false;
     this.changed();

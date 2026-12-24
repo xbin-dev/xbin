@@ -51,14 +51,14 @@ export function columns(tasks) {
 // What a task delivers (TaskSpec.deliver, D272), as the new task forms offer it.
 export const DELIVERS = [
   { value: 'pr', label: 'a pull request' },
-  { value: 'answer', label: 'its answer — no pull request' },
+  { value: 'answer', label: 'its answer, no pull request' },
 ];
 
 // What a task's state (TaskView.state) is called, and its tone.
 export const STATES = {
   queued: ['queued', 'idle'], preparing: ['preparing the workspace', 'run'], signin: ['needs a sign-in', 'warn'],
   working: ['working', 'run'], 'needs-you': ['needs you', 'warn'], ci: ['CI running', 'run'], 'ci-failed': ['CI failed', 'bad'],
-  'awaiting-review': ['awaiting review', 'idle'], 'ci-passed': ['CI passed — review it', 'ok'], merged: ['merged', 'ok'], closed: ['closed', 'idle'], done: ['done', 'ok'],
+  'awaiting-review': ['awaiting review', 'idle'], 'ci-passed': ['CI passed, review it', 'ok'], merged: ['merged', 'ok'], closed: ['closed', 'idle'], done: ['done', 'ok'],
   failed: ['failed', 'bad'], cancelled: ['cancelled', 'idle'], blocked: ['cleanup refused', 'warn'], deleted: ['deleted', 'idle'],
   // its coding agent waits for a sign-in in the task's sandbox (stateWords names the agent; the
   // conversation's card, signin.js, signs it in)
@@ -83,7 +83,7 @@ export function blockChip(t) {
   const why = plain(b.why || '', 300);
   const what = b.on === 'task' ? `#${b.task}` : b.on === 'pr' ? prOfUrl(b.pr) : 'you';
   return { kind: 'blocked', text: `on ${what}`, words: `blocked on ${what}`, tone: 'warn', n: b.on === 'task' ? b.task : 0,
-    title: why ? `blocked on ${b.on === 'pr' ? b.pr : what}: ${why}` : `blocked on ${what}`, url: b.on === 'pr' ? safeUrl(b.pr) : '' };
+    title: why ? `Blocked on ${b.on === 'pr' ? b.pr : what}: ${why}` : `Blocked on ${what}`, url: b.on === 'pr' ? safeUrl(b.pr) : '' };
 }
 
 /** settleWords(task): how its rest is settled (TaskView.settle) — {marker: 'to settle' while its
@@ -94,7 +94,7 @@ export function settleWords(t) {
   const out = { marker: '', result: '', needs: '', tip: '' };
   if (t && t.state === 'to-settle') {
     out.marker = 'to settle';
-    out.tip = `its turn ended and nothing decides what follows: the coordinator settles it${s && s.note ? ` (${plain(s.note, 200)})` : ''}`;
+    out.tip = `Its turn ended, and the coordinator decides what follows${s && s.note ? `: ${plain(s.note, 200)}` : ''}`;
   }
   if (!s) return out;
   if (s.state === 'done' && t.phase === 'done') out.result = plain(s.note || '', 300);
@@ -134,15 +134,15 @@ export function settleBar(t, canAct = true) {
   if (w.marker) out.chips.push({ kind: 'settle', text: w.marker, tone: 'run', title: w.tip });
   if (b) out.chips.push({ ...b, text: b.words });
   if (t.phase === 'done' && s.state === 'done') {
-    out.chips.push({ kind: 'done', text: 'done', tone: 'ok', title: `settled done by ${plain(s.by || '', 60) || 'its coordinator'}` });
-    if (w.result) out.line = { kind: 'result', text: w.result, title: `what it delivered: ${w.result}` };
+    out.chips.push({ kind: 'done', text: 'done', tone: 'ok', title: `Settled by ${plain(s.by || '', 60) || 'its coordinator'}` });
+    if (w.result) out.line = { kind: 'result', text: w.result, title: w.result };
   } else if (s.state === 'you' && t.state === 'needs-you' && resting(t)) {
     out.chips.push({ kind: 'handed', text: 'handed to you', tone: 'warn',
-      title: s.by === 'platform' ? 'its coordinator didn\'t settle it: it is yours to settle' : 'its coordinator handed it to you' });
-    if (w.needs) out.line = { kind: 'needs', text: w.needs, title: `what it needs from you: ${w.needs}` };
+      title: s.by === 'platform' ? 'Its coordinator didn\'t settle it' : 'By its coordinator' });
+    if (w.needs) out.line = { kind: 'needs', text: w.needs, title: w.needs };
   } else if (yoursUnasked(t)) {
     out.chips.push({ kind: 'yours', text: 'yours', tone: 'idle',
-      title: `its rest is yours, and no one asks: read its answer, write to it or mark it Done${s.note ? ` (${plain(s.note, 200)})` : ''}` });
+      title: `It answered: write to it, or mark it done${s.note ? ` (${plain(s.note, 200)})` : ''}` });
   }
   return out;
 }
@@ -172,7 +172,7 @@ export function prChip(pr, ci = null) {
   const c = !ci && CHECKS[pr.checks];
   return {
     kind: 'pr', text: `PR #${pr.number} ${state}`, tone: c && pr.state === 'open' ? c[0] : PR_TONE[pr.state] || 'idle',
-    title: `${pr.repo}#${pr.number}: ${state}${c ? ' — ' + c[1] : ''}`, url: safeUrl(pr.url), checks: c ? pr.checks : '', checksTone: c ? c[0] : '', checksText: c ? c[1] : '',
+    title: `${pr.repo}#${pr.number}: ${state}${c ? ', ' + c[1] : ''}`, url: safeUrl(pr.url), checks: c ? pr.checks : '', checksTone: c ? c[0] : '', checksText: c ? c[1] : '',
   };
 }
 
@@ -212,7 +212,7 @@ export function taskChips(v, project = null) {
     const mine = repos.filter((r) => !t.repos || !t.repos.length || t.repos.includes(r.slug));
     const links = mine.map((r) => ({ repo: r.repo, url: webUrl(r) ? `${webUrl(r)}/tree/${t.branch.split('/').map(encodeURIComponent).join('/')}` : '' }))
       .filter((l) => l.url);
-    out.push({ kind: 'branch', text: t.branch, icon: 'branch', tone: 'idle', title: `the task's branch${mine.length ? ' in ' + mine.map((r) => r.repo).join(', ') : ''}`,
+    out.push({ kind: 'branch', text: t.branch, icon: 'branch', tone: 'idle', title: `The task's branch${mine.length ? ' in ' + mine.map((r) => r.repo).join(', ') : ''}`,
       url: links.length ? links[0].url : '', links });
   }
   for (const pr of t.prs || []) out.push(prChip(pr, t.ci || null));
@@ -226,9 +226,9 @@ export function setupOutcome(t) {
   const ran = ((t && t.checkouts) || []).filter((c) => c.setupExit != null);
   if (!ran.length) return null;
   const bad = ran.filter((c) => c.setupExit !== 0);
-  if (!bad.length) return { text: 'setup passed', tone: 'ok', title: `setup passed in ${ran.map((c) => c.repo).join(', ')}` };
+  if (!bad.length) return { text: 'setup passed', tone: 'ok', title: `Setup passed in ${ran.map((c) => c.repo).join(', ')}` };
   return { text: `setup failed: ${bad.map((c) => c.repo).join(', ')}`, tone: 'bad',
-    title: `setup failed (exit ${bad.map((c) => `${c.repo}: ${c.setupExit}`).join(', ')}) — the task was told; it works anyway` };
+    title: `Exit ${bad.map((c) => `${c.repo}: ${c.setupExit}`).join(', ')}; the task was told` };
 }
 
 // The workspace's states (TaskView.ws), for the prep card.
@@ -276,7 +276,7 @@ export function prepCard(v, me) {
     error: (t && t.error) || '',
     retry: ws === 'failed',
     signin: si ? { url: safeUrl(si.url), userCode: si.userCode || '', expiresAt: si.expiresAt || 0, pollId: si.pollId || '', intervalMs: si.intervalMs || 5000 } : null,
-    signinElsewhere: ws === 'signin' && !si ? (mine ? 'Sign in to the provider to go on (Projects › the project › Settings).' : `waiting for ${t.createdBy} to sign in`) : '',
+    signinElsewhere: ws === 'signin' && !si ? (mine ? 'Sign in to the provider in the project\'s settings' : `waiting for ${t.createdBy} to sign in`) : '',
   };
 }
 
@@ -291,7 +291,7 @@ export function prButton(v, route, canAct = true) {
   if (!t.branch || ['merged', 'closed', 'done', 'deleted'].includes(t.phase)) return { shown: false };
   if ((t.prs || []).some((p) => p.state === 'open')) return { shown: false };
   const ready = t.ws === 'ready';
-  return { shown: true, disabled: !ready, title: ready ? 'open a pull request for this task\'s branch' : 'its workspace isn\'t ready yet' };
+  return { shown: true, disabled: !ready, title: ready ? '' : 'Its workspace isn\'t ready yet' };
 }
 
 /** crumb(view): the way back to the conversation's project — {pid, name, text, title} — or null. */
@@ -309,7 +309,7 @@ export function taskSection(v) {
   const p = v && v.project;
   if (!t || !p) return null;
   return {
-    pid: p.id, project: p.name || '', n: t.n, size: t.size === 'big' ? 'big — its own sandbox' : 'small — a worktree in the project\'s sandbox',
+    pid: p.id, project: p.name || '', n: t.n, size: t.size === 'big' ? 'big, its own sandbox' : 'small, a worktree',
     repos: (t.repos || []).join(', ') || 'every repo of the project',
     issue: t.issue ? `${t.issue.repo}#${t.issue.number}${t.issue.title ? ' ' + t.issue.title : ''}` : '',
     issueUrl: safeUrl(t.issue && t.issue.url),

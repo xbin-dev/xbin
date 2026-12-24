@@ -72,7 +72,7 @@ test('the composer\'s picker: at home, icon + name, descriptions and warnings in
   const p = C.classPicker(null, st, 'bridge');
   assert.equal(p.shown, true);
   assert.deepEqual([p.value, p.label, p.mixed], ['bridge', '🌉 Bridge', true]);
-  assert.match(p.title, /^Class for your next new chat: Bridge — both \(can move internal data out\)$/);
+  assert.match(p.title, /^Class of your next chat\. both$/);
   assert.deepEqual(p.rows.map((x) => [x.value, x.on, x.mixed, x.managers, x.nativeIcon]), [
     ['internal', false, false, false, 'lock'], ['web', false, false, false, 'globe'], ['coding', false, false, false, 'terminal'],
     ['bridge', true, true, false, 'lock'], ['ops', false, false, true, 'lock']]);
@@ -87,8 +87,8 @@ test('the badge: the conversation\'s class, the warning of a mixed one, the lane
   // the web draws the glyph its admin's emoji names, else the emoji as typed (D184)
   assert.deepEqual([b.name, b.icon, b.glyph], ['Bridge', '🌉', '']);
   assert.equal(C.badge({ class: { id: 'internal', name: 'Internal', icon: '🔒' } }).glyph, 'lock');
-  assert.match(b.title, /^Bridge: both — fixed for this conversation$/);
-  assert.match(b.warnTitle, /steer the agent into sending internal data outside/);
+  assert.match(b.title, /^Bridge: both$/);
+  assert.match(b.warnTitle, /steer it into sending internal data out/);
   assert.equal(C.badge({ class: { id: 'web', name: 'Web', icon: '🌐' } }).warn, '');
   assert.deepEqual([C.badge({ config: { toolset: 'web' } }).label, C.badge({ config: { toolset: 'web' } }).glyph], ['web', 'globe'],
     'no class in the view: its lane — the word, and the glyph the web draws before it');
@@ -129,12 +129,12 @@ test('the editor\'s checks', () => {
   const st = C.listOf(listed());
   const f = (over) => ({ ...C.blankForm(), id: 'research', name: 'Research', ...over });
   assert.equal(C.check(f(), st), '');
-  assert.match(C.check(f({ id: 'Research' }), st), /^The id is a–z/);
-  assert.match(C.check(f({ id: '9x' }), st), /^The id is a–z/);
+  assert.match(C.check(f({ id: 'Research' }), st), /^An id is a–z/);
+  assert.match(C.check(f({ id: '9x' }), st), /^An id is a–z/);
   assert.match(C.check(f({ id: 'web' }), st), /There is a class “web” already/);
   assert.equal(C.check({ ...C.formOf(st.classes[1]) }, st), '', 'editing a class keeps its id');
   assert.match(C.check(f({ name: 'x'.repeat(61) }), st), /name is up to 60/);
-  assert.match(C.check(f({ icon: '🌉🌉🌉🌉🌉🌉🌉🌉🌉' }), st), /icon is a short symbol/, '32 bytes, as the backend counts');
+  assert.match(C.check(f({ icon: '🌉🌉🌉🌉🌉🌉🌉🌉🌉' }), st), /icon is one emoji or symbol/, '32 bytes, as the backend counts');
   assert.match(C.check(f({ description: 'x'.repeat(401) }), st), /description is up to 400/);
 });
 
@@ -156,7 +156,7 @@ test('what a save sends: the stored classes, this one replaced or added, mixed o
   plan = C.savePlan(noMixed, nu);
   assert.deepEqual([plan.mixed, plan.body.confirmMixed], [true, undefined]);
   assert.deepEqual(plan.body.classes.map((c) => c.id), ['coding', 'ops', 'leaky']);
-  assert.match(C.confirmWords(nu), /^Save “Leaky”\? It can move internal data out: /);
+  assert.match(C.confirmWords(nu), /^Save “Leaky”\? It can move internal data out\. /);
   // a class written back is the class it was (the stored ones ride along)
   const ops = plan.body.classes[1];
   assert.deepEqual(ops, { id: 'ops', name: 'Ops', icon: '', description: '', toolsets: ['internal'], model: 'apps/llm|big', system: 'be careful',
@@ -213,7 +213,7 @@ test('an automation\'s class: the forms\' choices, what cards say, the lane sent
   const st = C.listOf(listed());
   assert.deepEqual(C.choices(st, 'web').map((r) => [r.value, r.lane, r.on]),
     [['internal', 'private', false], ['web', 'web', true], ['coding', 'web', false], ['bridge', 'private', false], ['ops', 'private', false]]);
-  assert.match(C.choices(st, 'bridge').find((r) => r.on).label, / — can move internal data out$/);
+  assert.match(C.choices(st, 'bridge').find((r) => r.on).label, / \(can move internal data out\)$/);
   const gone = C.choices(st, 'old-one');
   assert.deepEqual([gone.length, gone.at(-1).value, gone.at(-1).gone, gone.at(-1).on], [6, 'old-one', true, true], 'the one it has stays listed');
   assert.deepEqual(C.choices(st, 'web', 'web').map((r) => r.value), ['web', 'coding'], 'one lane only');

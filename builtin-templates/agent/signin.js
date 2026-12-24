@@ -88,7 +88,7 @@ function cardTpl(app, c, provider = '') {
     // while the sandboxes are still being read there is no "why not" yet (not "offers no terminals")
     const why = app.sbx.list.loaded ? tt.why : '';
     return html`<button class="btn btnsm ${c.guided ? 'ghost' : ''}" data-method=${m.id} data-kind="terminal" ?disabled=${blocked || !tt.src}
-        title=${why ? `No terminal: ${why}` : `Runs ${c.command} in ${c.sandbox.name}, as you`}
+        data-tip=${why ? `No terminal: ${why}` : `Runs ${c.command} in ${c.sandbox.name}, as you`}
         @click=${() => { termDock(app).open({ ...tt, purpose: 'login', run: c.run, harness: c.name }); x.msg = 'Finish signing in in the terminal, then Retry.'; redraw(); }}>${c.guided ? 'Use a terminal instead' : methodLabel(m)}</button>
       ${why && c.command ? html`<div class="hint" id="hl-noterm">No terminal here (${why}): run <span class="mono">${c.command}</span> in a terminal on ${c.sandbox.name}, then Retry.</div>` : nothing}`;
   };
@@ -116,7 +116,7 @@ function cardTpl(app, c, provider = '') {
   return html`<div class="ask hlogin" id="hlogin" data-run=${c.run}>
     <b>${c.title}</b>
     ${c.gone ? html`<div id="hl-gone"><bx-icon name="warning"></bx-icon><span>${c.goneText}</span></div>`
-      : c.task ? nothing : html`<div class="hint" id="hl-warn"><bx-icon name="warning"></bx-icon><span>${x.g.remember ? rememberWarn(c) : c.warn}</span></div>`}
+      : c.task ? nothing : html`<div class="hint" id="hl-warn" data-tip="Its clones and snapshots keep it too. A saved sign-in stays in your vault." data-tip-doc="/docs/agent-chat.md#sandbox"><bx-icon name="warning"></bx-icon><span>${x.g.remember ? rememberWarn(c) : c.warn}</span></div>`}
     ${c.gone ? nothing : c.ask ? html`<div id="hl-ask">${c.ask}</div>` : html`
       ${(c.shared || x.needConfirm) && !x.g.remember ? html`<label class="chk" id="hl-shared"><input type="checkbox" id="hl-confirm" .checked=${!!x.confirm}
         @change=${(e) => { x.confirm = e.target.checked; redraw(); }}> ${c.confirmLabel}</label>` : nothing}
@@ -124,18 +124,18 @@ function cardTpl(app, c, provider = '') {
       <div class="hlm">${shownMethods(c).map((m) => METHOD[m.kind](m))}</div>`}
     ${dev && isHttps(dev.url) ? html`<div class="hldev" id="hl-device">Open <a id="hl-device-link" href=${dev.url} target="_blank" rel="noopener noreferrer">${dev.url}</a>
       ${dev.message ? html`<div class="mono" id="hl-device-msg">${dev.message}</div>` : nothing}
-      <div class="hint">This finishes by itself once you are done there.</div></div>` : nothing}
+      <div class="hint">Waiting for you there…</div></div>` : nothing}
     ${x.err ? html`<div class="err" id="hl-err">${x.err}</div>` : nothing}
     ${x.msg ? html`<div class="muted" id="hl-msg">${x.msg}</div>` : nothing}
-    <div class="acts"><button class="btn btnsm" id="hl-retry" ?disabled=${!!x.busy} title="Start it afresh: it reads the new credentials, and your message is sent again"
+    <div class="acts"><button class="btn btnsm" id="hl-retry" ?disabled=${!!x.busy} data-tip="Starts it again with the new sign-in. Your message is sent again."
       @click=${() => run('retry', async () => { await app.harness.retry(c.run); x.msg = 'Retrying…'; })}>Signed in? Retry</button>
-      ${c.remember.offered ? html`<button class="btn btnsm ghost" id="hl-saved" title="Your saved sign-ins: paste a key or token, rename, Forget"
+      ${c.remember.offered ? html`<button class="btn btnsm ghost" id="hl-saved"
         @click=${() => openSignins(app)}>Saved sign-ins…</button>` : nothing}</div>
   </div>`;
 }
 
 // what the card warns of while Remember is ticked: the token stays yours
-const rememberWarn = (c) => `${c.name} mints a long-lived token for your account in ${c.sandbox.name}; it is kept as your saved sign-in — not in the sandbox's home — and goes only into sandboxes of your own.`;
+const rememberWarn = () => 'A long-lived token for your account, kept in your vault, and used only in sandboxes of your own.';
 
 // the guided sign-in: Sign in (with Remember), then the link, Copy link, the code and Finish
 // startGuided starts the guided sign-in as x.g says (remember: the mint)
@@ -172,7 +172,7 @@ function taskTpl(app, c, x, provider, redraw, opts, run) {
     run('save', async () => {
       await app.harness.saveSignin({ harness: c.provider, secret, isDefault: true });
       await app.harness.retry(c.run);
-      x.msg = `Saved — ${c.name} starts again with it, and so will every later big task.`;
+      x.msg = `Saved. ${c.name} starts again…`;
     });
   };
   return html`<div class="hltask" id="hl-task" data-primary=${t.primary}>
@@ -212,7 +212,7 @@ function guidedTpl(app, c, x, provider, redraw, opts) {
     redraw();
   };
   const copy = () => Promise.resolve().then(() => navigator.clipboard.writeText(g.url))
-    .then(() => { x.g = { ...x.g, msg: 'Link copied.' }; redraw(); }, () => { x.g = { ...x.g, err: 'Couldn\'t copy — select the link and copy it.' }; redraw(); });
+    .then(() => { x.g = { ...x.g, msg: 'Link copied.' }; redraw(); }, () => { x.g = { ...x.g, err: 'Couldn\'t copy it: open the page instead' }; redraw(); });
   const placeholder = nameFor(app.harness.signins, provider) || 'a name, e.g. Work';
   return html`<div class="hlg" id="hl-guided">
     ${g.phase === 'idle' || g.phase === 'starting' ? html`<div class="hlgrow">

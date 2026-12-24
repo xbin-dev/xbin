@@ -112,7 +112,7 @@ export const tabLabel = (t) => (t.purpose === 'login' ? `Sign in to ${t.harness 
 // words say what it is).
 export const tabIcon = (t) => (t.purpose === 'login' ? '' : GLYPH);
 
-// tabHead: the shown tab's header — {title, icon, where, manager, hint}.
+// tabHead: the shown tab's header — {title, icon, where, manager}.
 export function tabHead(t) {
   if (!t) return null;
   const login = t.purpose === 'login';
@@ -121,8 +121,6 @@ export function tabHead(t) {
     icon: tabIcon(t),
     where: t.cwd || 'its workdir',
     manager: t.manager || '',
-    // a sign-in prints a link: opening it needs the tile's open-links grant
-    hint: login ? 'a link in the terminal opens in a new tab — if it doesn\'t, copy it from the terminal' : '',
     // a finished login: "Signed in? Retry ‹name›" (POST /resume) or a New shell
     retry: login && t.run ? `Retry ${t.harness || 'the coding agent'}` : '',
     done: login && t.ended ? 'Finished. Signed in?' : '',
@@ -210,15 +208,15 @@ export function signIn(v, { list = null, entry = null, me = null } = {}) {
     task: !!(v.projectTask), provider: h.provider || '', save: login.save && typeof login.save === 'object' ? login.save : null,
     sandbox: { ref, name: sname, cwd },
     // someone else's: ask them; yours no longer (a share taken back): its owner, or another sandbox
-    ask: canUse !== false ? '' : binder && binder !== who ? `Ask ${binder} to sign in — the sandbox is theirs.`
-      : `You may no longer use ${sname} — ${owner && owner !== who ? `ask ${owner} to share it with you again, or ` : ''}${newChat}.`,
+    ask: canUse !== false ? '' : binder && binder !== who ? `Only ${binder} can sign in here: ask them.`
+      : `You may no longer use ${sname}: ${owner && owner !== who ? `ask ${owner} to share it with you again, or ` : ''}${newChat}.`,
     gone,
-    goneText: gone ? `${sname}: ${gone}. ${name} can't sign in there — ${mgr && mgr.ok === false ? 'Retry once it is back, or ' : ''}${newChat}.` : '',
+    goneText: gone ? `${sname}: ${gone}. ${mgr && mgr.ok === false ? `Retry once it is back, or ${newChat}` : newChat[0].toUpperCase() + newChat.slice(1)}.` : '',
     device: login.device && login.device.url ? { url: login.device.url, message: login.device.message || '' } : null,
     title: talk ? `${name} needs you to sign in (in ${sname}).` : `${name} is waiting for a sign-in (in ${sname}).`,
-    talk, away, view: away || (talk ? '' : 'You may only read this conversation: someone who may write in it signs it in.'),
-    warn: `The credentials land in ${sname}'s home: anyone who may use it acts as you with ${name} there, and its clones and snapshots keep them.`,
-    confirmLabel: `${sname} is shared — sign in anyway`,
+    talk, away, view: away || (talk ? '' : 'You may only read this conversation.'),
+    warn: `Kept in ${sname}'s home: anyone who may use it, or a clone of it, acts as you with ${name}.`,
+    confirmLabel: `${sname} is shared: sign in anyway`,
   };
   // the guided sign-in (D179: a link and a code, the CLI in the sandbox) and
   // its Remember (a saved sign-in, a person's own partition only)
@@ -229,7 +227,7 @@ export function signIn(v, { list = null, entry = null, me = null } = {}) {
 
 // methodLabel: a method's button.
 export function methodLabel(m) {
-  if (m.kind === 'terminal') return `${m.name} — in a terminal`;
+  if (m.kind === 'terminal') return `${m.name}, in a terminal`;
   if (m.kind === 'device-code') return m.name || 'Sign in with a device code';
   return m.name || 'API key';
 }

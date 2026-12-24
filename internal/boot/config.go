@@ -106,7 +106,8 @@ type Config struct {
 	// Listen to the bound address); Ready runs once the console listener
 	// serves; Privileges nil ⇒ the real setuid path; Stdout nil ⇒ os.Stdout;
 	// GoVersionsDelay is how long after boot the D166 upgrade check's first
-	// pass waits (0 ⇒ 30 s; tests shorten it).
+	// pass waits (0 ⇒ 30 s; tests shorten it); IconsAhead makes the tile icon
+	// renderer ready as soon as xbind serves (main; a test's boot draws none).
 	Version string
 	// Sealed replaces the compiled-in table of sealed components
 	// (sealed.Table) — tests only; nil ⇒ the table. Never a setting: no
@@ -123,6 +124,7 @@ type Config struct {
 	Privileges      Privileges
 	Stdout          io.Writer
 	GoVersionsDelay time.Duration
+	IconsAhead      bool
 }
 
 // RegisterFlags declares every `flag`-tagged field on fs, its default being

@@ -92,7 +92,12 @@ overview is the map that puts them in context.
   to the latest, switching back, auto-update, and what leaves the host;
   its routes are in [protocol/harnesses.md](/docs/protocol/harnesses.md)
 - [agent-chat.md](/docs/agent-chat.md) — the Agent tile's conversations:
-  the head, files and memory, classes, runs, projects
+  the head, files and memory, classes, sandboxes, runs
+- [agent-projects.md](/docs/agent-projects.md) — the Agent tile's projects:
+  the coordinator, tasks, the sandbox, the wiki, team projects
+- [agent-automations.md](/docs/agent-automations.md) — what starts its
+  conversations without anyone typing: schedules, watchers, chat channels,
+  triggers, and what each may do with internal and outside data
 - [agent-tools.md](/docs/agent-tools.md) — xbind's tools for coding agents
   (D343): the one MCP server, `xbin`, every agent session on a tile is
   given — what its tools do, as the session, in every network scope

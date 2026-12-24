@@ -73,7 +73,7 @@ test('Projects: settings — the sandbox\'s settings; Recreate sandbox… a scre
   assert.deepEqual(['Manager', 'Image', 'Size', 'Network'].map((l) => val(f, l)), ['apps/coding-sandbox', 'go', 'small', 'internet'], 'the sandbox\'s own settings, not the manager\'s defaults');
   assert.deepEqual(find(f, { t: 'picker', p: { label: 'Size' } }).p.options.map((o) => o.label), ['small (2 vCPU, 2 GiB RAM, 20 GiB disk)', 'large (8 vCPU, 8 GiB RAM, 80 GiB disk)']);
   const stays = find(f, { t: 'notice', p: { title: 'The old sandbox stays' } });
-  assert.match(stays.p.text, /left as it is — not deleted — and the project's credentials are removed from it\. What was never pushed stays only there/);
+  assert.match(stays.p.text, /web stays, without the project's credentials\. What was never pushed stays only there/);
   assert.equal(val(topScreen(r.snapshots.changed), 'Size'), 'large');
   assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/sandbox\/recreate$/),
     [{ force: true, new: { provider: 'apps/coding-sandbox', image: 'go', size: 'large', egress: 'internet' } }], 'one Recreate: the settings chosen, force — the screen said it stays');

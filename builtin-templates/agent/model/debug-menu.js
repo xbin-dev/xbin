@@ -38,7 +38,7 @@ export const ENTRIES = Object.freeze({ row: true, title: true, top: true, projec
 /** The entries' words. */
 export const DEBUG_WORDS = Object.freeze({
   item: 'Diagnose context',
-  itemTitle: 'The context debugger. Every model request of this conversation, what each held, and what was summarised.',
+  itemTitle: 'Every model request of this conversation, and what each held',
   top: 'Diagnose',
   none: 'No coordinator conversation yet',
   window: 'Diagnose context',

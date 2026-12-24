@@ -139,7 +139,7 @@ test('a harness run\'s summary in words', () => {
 test('the activity line of a harness run', () => {
   const mk = (state, extra = {}) => ({ engine: 'harness', status: 'running', harness: { provider: 'claude', name: 'Claude Code', state, ...extra } });
   assert.equal(H.activityLine(mk('starting')), 'Starting Claude Code…');
-  assert.equal(H.activityLine(mk('lost', { error: 'the sandbox stopped' })), 'Claude Code stopped (the sandbox stopped) — Retry resumes its session');
+  assert.equal(H.activityLine(mk('lost', { error: 'the sandbox stopped' })), 'Claude Code stopped (the sandbox stopped): Retry resumes its session');
   assert.equal(H.activityLine(mk('failed', { error: 'claude-agent-acp not found' })), "Claude Code couldn't start: claude-agent-acp not found");
   assert.equal(H.activityLine(mk('working', { activity: { kind: 'tool', title: 'go test' } })), 'Running: go test');
   assert.equal(H.activityLine(mk('working', { activity: { kind: 'thinking' } })), 'Thinking…');
@@ -171,7 +171,7 @@ test('the catalog: availability, classes, modes, sandboxes', () => {
   assert.equal(H.providerMode(opencode, 'auto'), '', 'no auto mode');
   const [apiDev, scratch, goDev] = harnessSeed().sandboxes;
   assert.deepEqual(H.sandboxFits(claude, apiDev), { ok: true, why: '', signedIn: true });
-  assert.equal(H.sandboxFits(claude, scratch).why, "Claude Code must reach its provider — scratch's egress is none");
+  assert.equal(H.sandboxFits(claude, scratch).why, 'scratch has no network, and Claude Code needs one');
   assert.equal(H.sandboxFits(claude, { ...scratch, egressNext: 'internet' }).ok, true, 'the less restrictive of egress/egressNext');
   assert.equal(H.sandboxFits(claude, goDev).why, "go-dev's image doesn't have Claude Code");
   assert.equal(H.sandboxFits({ ...claude, sandboxes: { [apiDev.ref]: { installed: false } } }, apiDev).why, "api-dev doesn't have Claude Code");

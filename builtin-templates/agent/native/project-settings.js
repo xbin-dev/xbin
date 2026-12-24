@@ -26,6 +26,7 @@
 import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, ui, when, push } from './ui.js';
+import { clock } from '../model/when.js';
 import { POLICY, policyGet, fieldValue, fieldText, can, sharable, canSignin, taskClassChoices } from '../model/projects.js';
 import { resandboxForm, sandboxSettingsWords } from '../model/project-resandbox.js';
 import { openUrl } from './project-task.js';
@@ -35,7 +36,7 @@ const pj = () => ctx.app.projects;
 
 ext.register({ screen: (s) => (s.kind === 'project-settings' ? settingsTpl(s) : s.kind === 'project-resandbox' ? resandboxTpl(s) : null) });
 
-const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${new Date(ms).toLocaleTimeString()}`);
+const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${clock(ms)}`);
 const prot = (b) => (b === true ? 'protected' : b === false ? 'not protected' : 'protection unknown');
 
 function settingsTpl(s) {
@@ -182,17 +183,20 @@ function reposTpl(s, p, pv, c) {
 
 function fieldTpl(p, f, val, editable) {
   const set = (raw) => p.setPolicy(f.path, fieldValue(f, raw));
-  if (f.type === 'bool') return html`<toggle label=${f.label} value=${!!val} ?disabled=${!editable} @change=${(e) => set(e.value)}/>`;
+  const tip = f.hint ? { text: f.hint, doc: f.doc } : nothing;
+  if (f.type === 'bool') return html`<toggle label=${f.label} tip=${tip} value=${!!val} ?disabled=${!editable} @change=${(e) => set(e.value)}/>`;
   if (f.type === 'select' || f.type === 'class' || f.type === 'harness') {
     const opts = f.type === 'select' ? f.options.map(([value, label]) => ({ value, label }))
       : f.type === 'class' ? taskClassChoices(ctx.app.classes, val).map((o) => ({ value: o.value, label: o.label }))
         : [{ value: '', label: 'The one you used last' }, ...(ctx.app.harness.catalog.harnesses || []).map((h) => ({ value: h.id, label: h.name }))];
     const v = val ?? '';
     const all = opts.some((o) => o.value === v) ? opts : [{ value: v, label: String(v) }, ...opts];
-    return html`<picker label=${f.label} value=${v} options=${all} @change=${(e) => { if (editable) set(e.value); }}/>`;
+    // what a pick lets happen stands by it (warn, by value)
+    return html`<picker label=${f.label} tip=${tip} value=${v} options=${all} @change=${(e) => { if (editable) set(e.value); }}/>
+      ${f.warn && f.warn[v] ? html`<text style="footnote" tone="warn">${f.warn[v]}</text>` : nothing}`;
   }
   const kind = f.type === 'area' || f.type === 'lines' ? 'multiline' : f.type === 'number' ? 'number' : 'text';
-  return html`<field kind=${kind} label=${f.label} hint=${f.hint || nothing} value=${fieldText(f, val)} ?disabled=${!editable} @change=${(e) => set(e.value)}/>`;
+  return html`<field kind=${kind} label=${f.label} tip=${tip} placeholder=${f.placeholder || nothing} value=${fieldText(f, val)} ?disabled=${!editable} @change=${(e) => set(e.value)}/>`;
 }
 
 function policyTpl(s, p, pv, c) {

@@ -56,13 +56,13 @@ ok('the class picker hides (resolved)', !(await shown('#cpick')));
 ok('…and the built-in model\'s', !(await shown('#msel')));
 await page.waitForFunction((ref) => document.getElementById('ssel')?.value === ref, API_DEV);
 ok('the sandbox picker shows, api-dev preselected', await shown('#ssel'));
-const opts = await page.$$eval('#ssel option', (els) => els.map((e) => ({ v: e.value, off: e.disabled, t: e.title })));
+const opts = await page.$$eval('#ssel option', (els) => els.map((e) => ({ v: e.value, off: e.disabled, t: e.textContent })));
 const opt = (name) => opts.find((o) => o.v.endsWith(name)) || {};
-ok('…a sandbox with no egress disabled, with why', opt('sb-9c1d').off && opt('sb-9c1d').t.includes("egress is none"), JSON.stringify(opt('sb-9c1d')));
+ok('…a sandbox with no egress disabled, with why', opt('sb-9c1d').off && opt('sb-9c1d').t.includes('has no network'), JSON.stringify(opt('sb-9c1d')));
 ok('…one whose image lacks it disabled, with why', opt('sb-2b8e').off && opt('sb-2b8e').t.includes("image doesn't have Claude Code"), JSON.stringify(opt('sb-2b8e')));
 await page.waitForFunction(() => window.__prefs['harness-sandbox']);
 ok('the sandbox is remembered for it (prefs/harness-sandbox)', (await page.evaluate(() => window.__prefs['harness-sandbox'].claude)) === API_DEV);
-ok('the composer says who answers, and where', (await page.getAttribute('#msg', 'placeholder')) === 'ask Claude Code — it works in api-dev…');
+ok('the composer says who answers, and where', (await page.getAttribute('#msg', 'placeholder')) === 'Ask Claude Code in api-dev…');
 ok('signed in there: no setup card', !(await page.$('#hsetup')));
 
 // the ask
@@ -74,7 +74,7 @@ ok('the ask: the harness, its class, its sandbox — no mode, no model', ask.har
   && ask.class === 'coding' && ask.sandbox && ask.sandbox.ref === API_DEV && !('model' in ask) && ask.text === 'fix the flaky test', JSON.stringify(ask));
 ok('the head: which agent, its shared sandbox (the people glyph, D184), and its state beside it', (await text('#hchip .kind')) === 'CC' && (await text('#hchip .w')) === 'Claude Code'
   && (await text('#top .hstate')) === 'starting' && !!(await page.$('#hchip bx-icon[name="people"]')), `${await text('#hchip')} | ${await text('#top .hstate')}`);
-ok('…whose tip says who can read it', (await page.getAttribute('#hchip', 'data-tip')).includes('The people who may use api-dev can read what it does.'), await page.getAttribute('#hchip', 'data-tip'));
+ok('…whose tip says who can read it', (await page.getAttribute('#hchip', 'data-tip')).includes("api-dev's users can read what it does."), await page.getAttribute('#hchip', 'data-tip'));
 ok('no "Who answers" in a conversation', !(await shown('#apick')));
 
 // the rows' kind chips
@@ -87,7 +87,7 @@ await page.waitForSelector('#abtn');
 await page.click('#abtn');
 await page.click('#apick .mi[data-agent="codex"]');
 await page.waitForSelector('#hsetup[data-kind="signin"]');
-ok('not signed in there: the card says the first message asks', (await text('#hsetup')).includes("Codex isn't signed in on api-dev. Your first message asks you to sign in to Codex there")
+ok('not signed in there: the card says the first message asks', (await text('#hsetup')).includes("Codex isn't signed in on api-dev")
   && (await text('#hsetup')).includes('everyone who may use it acts as you with Codex'), await text('#hsetup'));
 
 // no sandbox fits: Create, prefilled — it becomes the next chat's
@@ -110,7 +110,7 @@ await page.waitForFunction(() => document.getElementById('ssel')?.value === 'app
 ok('…and it is the next chat\'s sandbox', !(await page.$('#hsetup[data-kind="create"]')));
 await page.waitForSelector('#hsetup[data-kind="signin"]');
 ok('a running sandbox it wasn\'t looked for in is probed', (await calls('GET', /harnesses\?probe=/)).some((c) => c.url.includes(encodeURIComponent('apps/coding-sandbox|sb-claude-dev'))));
-ok('…and what the probe learned is said: not signed in there yet', (await text('#hsetup')).startsWith("Claude Code isn't signed in on claude-dev."), await text('#hsetup'));
+ok('…and what the probe learned is said: not signed in there yet', (await text('#hsetup')).startsWith("Claude Code isn't signed in on claude-dev"), await text('#hsetup'));
 
 // the new-chat dialog
 await page.click('#newopts');

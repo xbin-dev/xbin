@@ -60,7 +60,7 @@ export function agentPicker(cat, pick, o = {}) {
   };
   const rows = [
     { value: AGENT, name: `${HOME.title} (built in)`, mono: '✦', icon: 'chat', on: !h, disabled: false, why: '',
-      detail: 'this tile\'s agent: your classes\' tools, subagents, schedules' },
+      detail: '' },
     ...hs.map((x) => {
       const cls = x.available ? resolveClass(x, o.classId || '') : '';
       return { value: x.id, name: nameOf(x), mono: monogram(x.id), icon: HARNESSES[x.id]?.icon || 'terminal', on: !!h && h.id === x.id,
@@ -77,14 +77,13 @@ export function agentPicker(cat, pick, o = {}) {
     name,
     mono: h ? monogram(h.id) : '✦',
     label: h ? nameOf(h) : HOME.title,
-    title: h ? `${name} answers your next new chat — in ${clsLabel(o.classes, resolveClass(h, o.classId || ''))}, in a coding sandbox; fixed once the chat starts`
-      : 'Who answers your next new chat — fixed once it starts',
-    header: 'Who answers — fixed once a chat starts',
-    section: 'Coding agents — run in a coding sandbox',
+    title: h ? `${name} answers your next chat, in ${clsLabel(o.classes, resolveClass(h, o.classId || ''))}` : 'Who answers your next chat',
+    header: 'Who answers new chats',
+    section: 'Coding agents',
     rows,
     empty: any ? '' : o.manager
-      ? 'Bind a sandbox manager whose image has Claude Code, Codex, Gemini CLI or opencode, and allow it in Settings → Classes.'
-      : 'Ask a manager of this agent to bind a sandbox manager with coding agents and allow them in a class.',
+      ? 'None yet: bind a sandbox manager whose image has one'
+      : 'None yet: ask a manager of this agent',
   };
 }
 
@@ -151,7 +150,7 @@ export function createPrefill(h, list, cls) {
 /**
  * setupOf: the home's setup card for a new chat with h — or null when there
  * is nothing to set up (or the sandbox list isn't read yet).
- *   {kind: 'create', title, text, create: {label, form} | null, why}
+ *   {kind: 'create', title, text, tip, create: {label, form} | null, why}
  *     no sandbox you may use fits (in a person's partition: none of their
  *     own — the text says why the team's don't): Create opens the create
  *     form prefilled (createPrefill; it becomes the next chat's pick, made
@@ -171,10 +170,10 @@ export function setupOf(h, list, pick, cls) {
     const own = twoHomes() ? ' of your own' : '';
     const others = own && usable(list).some((x) => homedWhy(x));
     return { kind: 'create', title: `${name} needs a coding sandbox${own}`,
-      text: `${name} needs a coding sandbox${own} with internet access. Its sign-in is kept in that sandbox — reuse one to stay signed in.` +
-        (others ? ' The team\'s sandboxes, and ones shared with you, are for shared chats: a sign-in there would serve everyone who uses them.' : ''),
+      text: `${name} needs a coding sandbox${own} with internet access`,
+      tip: others ? 'A sign-in in a team sandbox would serve everyone who uses it.' : 'Its sign-in is kept in the sandbox.',
       create: form ? { label: `Create ${form.name}`, form } : null,
-      why: form ? '' : `no bound sandbox manager can make one for ${name} — ask a manager of this agent` };
+      why: form ? '' : 'No sandbox manager can make one: ask a manager of this agent' };
   }
   const cur = pick && fits.find((r) => r.value === pick);
   if (!cur) return null;
@@ -184,7 +183,7 @@ export function setupOf(h, list, pick, cls) {
   const shared = !!(s && (s.visibility === 'team' || (s.shares || []).length));
   const other = fits.find((r) => r.signedIn && r.value !== cur.value);
   return { kind: 'signin', title: `${name} isn't signed in on ${cur.name}`,
-    text: `Your first message asks you to sign in to ${name} there. The sign-in stays in ${cur.name}${shared ? ' — everyone who may use it acts as you with ' + name : ''}.`,
+    text: shared ? `${cur.name} is shared: everyone who may use it acts as you with ${name}.` : '',
     use: other ? { label: `Use ${other.name} (signed in)`, ref: other.value } : null };
 }
 
@@ -197,7 +196,7 @@ export function kindOf(r) {
   if (!h) return null;
   const name = nameOf(h);
   const where = h.sandbox && (h.sandbox.name || splitRef(h.sandbox.ref).id);
-  return { provider: h.provider || '', mono: monogram(h.provider), name, title: `${name} answers here${where ? ` — in ${where}` : ''}` };
+  return { provider: h.provider || '', mono: monogram(h.provider), name, title: `${name}${where ? `, in ${where}` : ''}` };
 }
 
 // topChip: the open conversation's coding agent for its top bar —
@@ -213,13 +212,14 @@ export function topChip(v) {
   const st = stateWords(h);
   const sb = h.sandbox || {};
   const where = sb.name || (sb.ref ? splitRef(sb.ref).id : '');
-  const shared = sb.shared ? `${where} is shared — the people who may use it can read what ${name} does here` : '';
+  const keeps = keepsHome(v && v.run) && publishes(v.run.id);
+  const shared = sb.shared ? `${where} is shared: who may use it can read what ${name} does` : '';
   return { mono: monogram(h.provider), name, state: st.state, word: st.word, tone: st.tone, label: [name, st.word],
-    // the web's tip under its name: where it works, then who reads along or that it stays yours
-    tip: [where ? `Works in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}.` : 'Answers this conversation.', sb.shared ? `The people who may use ${where} can read what it does.` : '',
-      keepsHome(v && v.run) && publishes(v.run.id) ? 'It stays in your own space, with its sandbox and sign-in.' : ''].filter(Boolean).join(' '),
-    title: [`${name} answers this conversation${where ? ` in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}` : ''} — fixed for its life`,
-      st.title, shared, keepsHome(v && v.run) && publishes(v.run.id) ? KEEPS_HOME : ''].filter(Boolean).join('\n'), shared };
+    // the web's tip under its name: where it works, then who reads along or why it has no Share
+    tip: [where ? `Works in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}.` : 'Answers this conversation.', sb.shared ? `${where}'s users can read what it does${keeps ? '; it can\'t be shared, copied or moved' : ''}.`
+      : keeps ? 'It can\'t be shared, copied or moved.' : ''].filter(Boolean).join(' '),
+    title: [`${name} answers this conversation${where ? ` in ${where}${sb.cwd ? ' at ' + sb.cwd : ''}` : ''}`,
+      st.title, shared, keeps ? KEEPS_HOME : ''].filter(Boolean).join('\n'), shared };
 }
 
 // --- with the app ---------------------------------------------------------------------
@@ -240,7 +240,7 @@ export function startOf(app) {
   return {
     picker, harness: h, cls,
     setup: h ? setupOf(h, app.sbx.list, pick, cls) : null,
-    placeholder: h ? `ask ${nameOf(h)}${s && fitsIn(h, s, cls).ok ? ` — it works in ${sbxName(s)}` : ''}…` : '',
+    placeholder: h ? `Ask ${nameOf(h)}${s && fitsIn(h, s, cls).ok ? ` in ${sbxName(s)}` : ''}…` : '',
   };
 }
 

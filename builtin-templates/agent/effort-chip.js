@@ -13,7 +13,9 @@
 import { html, render, nothing } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { chip, step, DEFAULT } from './model/effort.js';
-import { access } from './model/rules.js';
+import { access, modelName } from './model/rules.js';
+import { shortModel } from './model/model-name.js';
+import './tooltips.js';
 import { facts } from './facts.js';
 
 const $ = (id) => document.getElementById(id);
@@ -82,7 +84,7 @@ ext.register({
     el.hidden = !shown;
     if (!shown) { st.open = false; render(nothing, el); drawPop(null); return; }
     render(html`<button class="btn ghost echipb" type="button" aria-haspopup="dialog" aria-expanded=${st.open ? 'true' : 'false'}
-      title=${c.title} data-effort=${c.value} ?disabled=${c.disabled}
+      data-tip=${c.title} data-effort=${c.value} ?disabled=${c.disabled}
       @click=${(e) => { e.stopPropagation(); st.open = !st.open; st.err = ''; ctx.paint(); if (st.open) setTimeout(focusTrack, 0); }}>
       <bx-icon name="thought"></bx-icon><span class="echipt">${c.label}</span><bx-icon name="caret-down"></bx-icon></button>`, el);
     drawPop(st.open ? c : null, v);
@@ -97,11 +99,10 @@ function drawPop(c, v) {
   pop.hidden = false;
   pop.style.left = Math.max(8, Math.min(r.left, innerWidth - 348)) + 'px';
   pop.style.bottom = Math.max(8, innerHeight - r.top + 6) + 'px';
-  const bare = c.model.includes('|') ? c.model.slice(c.model.indexOf('|') + 1) : c.model;
   const long = !!v && (v.messages || []).length > 12;
   const isDefault = c.value === DEFAULT;
   render(html`
-    <div class="esec">${facts(['Reasoning', html`<span class="mono">${bare}</span>`])}</div>
+    <div class="esec">${facts(['Reasoning', html`<span class="mono" data-tip=${modelName(c.model)}>${shortModel(c.model)}</span>`])}</div>
     <div class="etrack" role="radiogroup" aria-label="reasoning effort">
       ${c.notches.map((n, i) => html`<button type="button" class="enotch ${n.value === c.value ? 'on' : ''}" role="radio" data-notch=${n.value}
           aria-checked=${n.value === c.value ? 'true' : 'false'} tabindex=${n.value === c.value || (isDefault && i === 0) ? '0' : '-1'}
@@ -110,12 +111,12 @@ function drawPop(c, v) {
     <div class="eends muted small"><span>faster, cheaper</span><span>slower, more thorough</span></div>
     <div class="erow">
       <button type="button" class="btn ghost btnsm edef ${isDefault ? 'on' : ''}" data-notch="default" aria-pressed=${isDefault ? 'true' : 'false'}
-        ?disabled=${st.busy || c.disabled} title="send nothing: the model thinks as it does by default" @click=${() => pick(DEFAULT)}>${c.def}</button>
+        ?disabled=${st.busy || c.disabled} data-tip="What the model does by itself" @click=${() => pick(DEFAULT)}>${c.def}</button>
       ${c.always ? html`<span class="muted small" data-always>always thinks</span>` : nothing}
     </div>
     ${c.note ? html`<div class="muted small" data-effort-note>${c.note}</div>` : nothing}
-    ${long ? html`<div class="muted small">Changing it can make the next call re-read the whole conversation (its cache).</div>` : nothing}
-    ${v ? html`<div class="muted small">From the next turn of this conversation.</div>` : html`<div class="muted small">For your next new chat.</div>`}
+    ${long ? html`<div class="muted small">The next call then reads the whole conversation again</div>` : nothing}
+    ${v ? html`<div class="muted small">From the next turn</div>` : html`<div class="muted small">For your next chat</div>`}
     ${st.err ? html`<div class="err small" data-effort-err>${st.err}</div>` : nothing}`, pop);
 }
 

@@ -63,13 +63,13 @@ export function stepProblem(f, key, ctx = {}) {
   if (!f) return 'closed';
   switch (key) {
     case 'code':
-      if (!f.scm) return ctx.providers === 0 ? 'No scm provider is bound to this agent.' : 'Pick a provider.';
+      if (!f.scm) return ctx.providers === 0 ? 'No source control bound' : 'Pick a provider.';
       if (!f.repos.length) return 'Choose a repo.';
       return '';
     case 'name': {
       const n = String(f.name || '').trim();
       if (!n) return 'Name the project.';
-      if ([...n].length > 80) return 'A name is at most 80 characters.';
+      if ([...n].length > 80) return 'At most 80 characters.';
       return '';
     }
     case 'sandbox': {
@@ -77,11 +77,11 @@ export function stepProblem(f, key, ctx = {}) {
       const mode = sb.mode || 'new';
       if (mode === 'none' && state === 'global') return '';
       if (mode === 'pick') return sb.ref ? '' : 'Pick a sandbox, or make a new one.';
-      return sb.provider ? '' : 'No sandbox manager to make a sandbox with.';
+      return sb.provider ? '' : 'No sandbox manager bound.';
     }
     case 'how': {
       const n = Number(f.policy.maxTasks);
-      return Number.isInteger(n) && n >= 1 && n <= 16 ? '' : 'Tasks at work at once: 1 to 16.';
+      return Number.isInteger(n) && n >= 1 && n <= 16 ? '' : 'Tasks at once: 1 to 16.';
     }
     case 'review':
       for (const s of wizardSteps(f, state)) {
@@ -108,19 +108,19 @@ export function starterOffer(f, ctx = {}) {
   const no = (why) => ({ ok: false, why });
   const yes = { ok: true, why: '' };
   if (teamDefOf(f, state)) {
-    const why = 'A team project\'s definition has no tasks and no coordinator: each member\'s own project of it can start with its own.';
+    const why = 'A team project has no tasks of its own';
     return { applies: false, build: no(why), wiki: no(why) };
   }
   if (f && f.sandbox && f.sandbox.mode === 'none') {
-    const why = 'The starter works in the project\'s sandbox.';
+    const why = 'Needs a sandbox';
     return { applies: false, build: no(why), wiki: no(why) };
   }
   if (ctx.wiki == null) {
-    const why = 'Checking what this agent\'s backend offers…';
+    const why = 'Checking…';
     return { applies: true, build: no(why), wiki: no(why) };
   }
   if (ctx.wiki === false) {
-    const why = 'This agent\'s backend is older: it has no project wiki and no starter work.';
+    const why = 'This agent\'s backend is older: update the template';
     return { applies: false, build: no(why), wiki: no(why) };
   }
   return { applies: true, build: yes, wiki: coordProblem(ctx.classes) ? no(coordProblem(ctx.classes)) : yes };
@@ -131,8 +131,8 @@ export function starterOffer(f, ctx = {}) {
 function coordProblem(classes) {
   if (!classes || classes.fallback) return '';
   const web = find(classes, 'web');
-  if (!web) return 'The coordinator\'s class (Web) is kept for the agent\'s managers: the initial wiki needs your coordinator.';
-  if (reach(web).internal) return 'The coordinator\'s class (Web) has internal reach, so no coordinator is made in it.';
+  if (!web) return 'Needs the Web class, which is kept for the agent\'s managers';
+  if (reach(web).internal) return 'The Web class has internal reach: no coordinator runs in it';
   return '';
 }
 
@@ -148,7 +148,7 @@ export function starterBody(f, offer) {
 /** STARTER: the starter's choices, each said in a line. */
 export const STARTER = [
   { key: 'build', label: 'Clone, build and run the tests',
-    hint: 'Task #1: its agent finds how each repo is built and tested, runs it in the sandbox and says what worked and what failed — no code changed.' },
-  { key: 'wiki', label: 'Create the initial knowledge base',
-    hint: 'Your coordinator maps the code with research subagents and writes the project wiki — after task #1 when both are chosen, building on what it verified.' },
+    hint: 'Task #1, changes no code' },
+  { key: 'wiki', label: 'Write the project wiki',
+    hint: 'By the coordinator, after task #1' },
 ];

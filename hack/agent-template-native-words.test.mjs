@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { findings, literals, plain, WHY, RULE } from './words-lint.mjs';
+import { findings, judge, literals, plain, WHY, RULE } from './words-lint.mjs';
 
 const DIR = new URL('../builtin-templates/agent/native/', import.meta.url);
 
@@ -35,8 +35,11 @@ const STAYS = {
 test('the native view: labels, values, states, errors and actions; a sentence only where a person decides by it', () => {
   const used = new Set(), found = [];
   for (const f of readdirSync(DIR).filter((x) => x.endsWith('.js'))) {
-    for (const x of findings(f, readFileSync(new URL(f, DIR), 'utf8'))) {
-      if (x.check === 'title') continue;
+    const src = readFileSync(new URL(f, DIR), 'utf8');
+    // a control's tip here is {text: '…', doc}: a tip's length, not a line's
+    const tips = new Set([...src.matchAll(/\btext: ('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`[^`]*`)(?=,? ?(?:doc\b|\}))/g)].map((m) => plain(m[1].slice(1, -1).replace(/\\'/g, "'").replace(/\$\{(?:[^{}]|\{[^}]*\})*\}/g, '…'))));
+    for (const x of findings(f, src)) {
+      if (x.check === 'title' || (tips.has(x.text) && !judge(x.text, true))) continue;
       const line = (STAYS[f] || []).find(([, start]) => x.text.startsWith(start));
       if (line) used.add(line); else found.push(`native/${f}:${x.line}: ${x.words} words: ${x.text}`);
     }

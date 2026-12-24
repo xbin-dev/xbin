@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="190" viewBox="0 0 760 190" role="img" aria-label="A project: the coordinator makes tasks, each works in a worktree of the project's sandbox and ends in a pull request or an answer">
+  <title>A project: the coordinator makes tasks, each works in a worktree of the project's sandbox and ends in a pull request or an answer</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="sel" x="0.5" y="60.5" width="150" height="64" rx="2"/>
+  <text class="b mid" x="75" y="84">Coordinator</text>
+  <text class="m mid" x="75" y="104">makes the tasks</text>
+  <text class="m mid" x="75" y="20">Issues, your messages</text>
+  <path class="ln" d="M75 28V56" marker-end="url(#h)"/>
+  <path class="ln" d="M152 92.5H186" marker-end="url(#h)"/>
+  <rect class="box" x="190.5" y="0.5" width="336" height="186" rx="2"/>
+  <text class="b" x="202" y="20">The project's sandbox</text>
+  <rect class="sel" x="202.5" y="32.5" width="312" height="40" rx="2"/>
+  <text class="b" x="214" y="57">Task #1</text>
+  <text class="m" x="292" y="57">worktree, branch …/1</text>
+  <rect class="sel" x="202.5" y="82.5" width="312" height="40" rx="2"/>
+  <text class="b" x="214" y="107">Task #2</text>
+  <text class="m" x="292" y="107">worktree, branch …/2</text>
+  <rect class="dash" x="202.5" y="132.5" width="312" height="40" rx="2"/>
+  <text class="b" x="214" y="157">Task #3</text>
+  <text class="m" x="292" y="157">queued: no slot free</text>
+  <path class="ln" d="M528 52.5H562" marker-end="url(#h)"/>
+  <path class="ln" d="M528 102.5H562" marker-end="url(#h)"/>
+  <rect class="box" x="566.5" y="32.5" width="192" height="40" rx="2"/>
+  <text x="578" y="57">Pull request, CI</text>
+  <rect class="box" x="566.5" y="82.5" width="192" height="40" rx="2"/>
+  <text x="578" y="107">Its answer</text>
+  <text class="m" x="566" y="146">You review and merge.</text>
+  <text class="m" x="566" y="164">A big task gets a fork</text>
+  <text class="m" x="566" y="182">of the sandbox.</text>
+</svg>

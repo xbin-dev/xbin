@@ -15,6 +15,7 @@ import { blockOf } from './model/fold.js';
 import { imagePath } from './model/shown.js';
 import { fold } from './model/fold.js';
 import { nameOf } from './model/harness.js';
+import { PATH_ONLY } from './model/media.js';
 import { homeFetch, runApi } from './model/home-api.js';
 
 export const NEEDS_MEDIA = 12;
@@ -41,7 +42,7 @@ export async function loadImage(img, want = {}) {
 }
 
 /** imageNow(b): a coding agent's read of an image with no picture on its row: only a path was reported, or it could not be kept. */
-export const imageNow = (b) => (b.$src && b.$src.acp ? { state: 'none', note: 'No picture came with this read, or none was kept: only its path.' } : null);
+export const imageNow = (b) => (b.$src && b.$src.acp ? { state: 'none', note: PATH_ONLY } : null);
 
 /**
  * makeMedia({session, win, paint}) → {item(v), sync(v), openImage(b, img)}:

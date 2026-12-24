@@ -591,7 +591,7 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   await shot(page, 'wsagent-page-notebook-page', { fullPage: false });
   await f.click('.wsp-nb-h button.danger');
   await f.waitForSelector('.wsp-confirm[role="alertdialog"]');
-  check(/The agent forgets it; its history is kept/.test(await text(f, '.wsp-confirm')), 'Delete asks first, and says what it means');
+  check(/Your agent forgets it/.test(await text(f, '.wsp-confirm')), 'Delete asks first, and says what it means');
   await f.click('.wsp-confirm button.danger');
   await f.waitForSelector('.wsp-nb .wsp-pages');
   await f.waitForFunction((slug) => !document.querySelector(`.wsp-pg[data-slug="${slug}"]`), mine);
@@ -680,9 +680,8 @@ const cardsAt = (f, refs) => f.evaluate((rs) => {
 /** loadEarlier(f, until): "load earlier" until the page shows what until() waits for, or there is nothing earlier. */
 async function loadEarlier(f, until) {
   for (let i = 0; i < 12 && !(await until()); i++) {
-    const b = await f.$('.wsp-earlier button');
-    if (!b) break;
-    await b.click();
+    // (found and pressed at once: the page reads earlier messages by itself too, and the button goes with the last of them)
+    if (!await f.evaluate(() => { const b = document.querySelector('.wsp-earlier button'); b?.click(); return !!b; })) break;
     await sleep(600);
   }
   return until();

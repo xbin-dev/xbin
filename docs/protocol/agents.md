@@ -1211,7 +1211,11 @@ so it holds no cut). So folding the pages one by one gives the blocks the
 whole log gives; a card longer than `limit` makes its page longer, and so
 does a snapshot still to be reported: until it is, the page starts at or
 before its call (a sandboxed xbind takes tens of milliseconds a snapshot:
-after a burst of such calls, seconds). `{events, hasOlder, nextBefore,
+after a burst of such calls, seconds). One exception: a card longer than what
+is read of the kept log for a page (about 16 MiB) is cut all the same, so a
+page can start in the middle of a sub-agent's work. Events whose `parent` a
+client never saw begin belong in a card for that call, named once the page
+with it is loaded, not in the conversation. `{events, hasOlder, nextBefore,
 truncated, truncatedBy?, next, last, state}`: `hasOlder` events before the page can be
 read (the ring holds them, or the session's kept log — below), `nextBefore`
 its first seq (0 when none), `truncated` the oldest page, and events before
