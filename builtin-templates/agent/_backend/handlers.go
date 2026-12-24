@@ -609,6 +609,7 @@ func handleFileGet(w http.ResponseWriter, r *http.Request) {
 		}
 		f.Content = string(data) // (JSON makes invalid UTF-8 U+FFFD)
 	}
+	f.W, f.H = agent.pictureSize(r.Context(), f, true)
 	xbin.WriteJSON(w, 200, f)
 }
 

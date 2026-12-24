@@ -2,7 +2,9 @@
 // snapshot the render pane shows (D201): a .docx from the same Markdown
 // blocks the writer drew, a deck as 16:9 slides. The pane runs no script and
 // loads nothing (its CSP allows only inline styles and data: images), so the
-// pictures a document embeds ride in as data: URIs, at most a few MB.
+// pictures a document embeds ride in as data: URIs — copies as wide as the
+// page they are drawn on (the document itself keeps the pictures), so a
+// preview is read over a phone's link too.
 package main
 
 import (
@@ -12,7 +14,10 @@ import (
 	"strings"
 )
 
-const previewImageBudget = 1536 << 10 // data: bytes one preview may embed
+const (
+	previewImageBudget = 1536 << 10 // data: bytes one preview may embed
+	previewImageWidth  = 1024       // px: the page is 800 wide at most (previewHead)
+)
 
 func previewHead(title, css string) string {
 	return `<!doctype html><html><head><meta charset="utf-8"><title>` + html.EscapeString(title) + `</title><style>
@@ -43,7 +48,14 @@ type previewImages struct {
 
 func (p *previewImages) uri(src string) string {
 	img, ok := p.images[src]
-	if !ok || len(img.data) > p.left || !visionMimes[img.mime] {
+	if !ok || !visionMimes[img.mime] {
+		return ""
+	}
+	if b, _, err := makeThumb(img.data, thumbReq{w: previewImageWidth, h: thumbMaxSide, fmt: "auto"}); err == nil && len(b) < len(img.data) {
+		img.data = b
+		img.mime, _, _ = sniffPicture(b)
+	}
+	if len(img.data) > p.left {
 		return ""
 	}
 	p.left -= len(img.data)

@@ -48,6 +48,10 @@ type ReplFile struct {
 	Updated int64  `json:"updated"`
 	// Mime is set for attachments; empty means a text file written by the model.
 	Mime string `json:"mime,omitempty"`
+	// W and H are a picture's size as it is shown, where it was read when the
+	// file was stored (picture_size.go); 0: not known here.
+	W int `json:"w,omitempty"`
+	H int `json:"h,omitempty"`
 	// Binary files keep their bytes in the blob resource at Blob, with an empty
 	// Content. The path is internal, so it never goes on the wire.
 	Binary bool   `json:"binary,omitempty"`
@@ -288,8 +292,10 @@ func (d *DB) replPutBinaryAt(runID int64, path, mime string, size int, blob, sum
 		 VALUES (?, ?, '', ?, 1, ?, ?, ?, ?, ?, ?, 0, 1)`, runID, path, size, ts, ts, mime, blob, sum, src.encode()); err != nil {
 		return nil, err
 	}
-	return &ReplFile{Path: path, Bytes: size, Version: 1, Created: ts, Updated: ts,
-		Mime: mime, Binary: true, Blob: blob, SHA256: sum, Source: src}, nil
+	f := &ReplFile{Path: path, Bytes: size, Version: 1, Created: ts, Updated: ts,
+		Mime: mime, Binary: true, Blob: blob, SHA256: sum}
+	f.from(src)
+	return f, nil
 }
 
 // replDeleteFile removes a file and returns its blob path (empty for a text

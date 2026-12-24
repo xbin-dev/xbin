@@ -3,6 +3,8 @@
 //	GET /runs/{id}/view            one run as the chat shows it (+ a cursor)
 //	  ?before=<seq>&limit=<n>      one page of it, newest first (view_page.go)
 //	  &compacted=1                 the compacted messages too, and the summaries (D322)
+//	  &bytes=<n>                   …until its messages weigh n
+//	  &part=transcript             …the page's own part alone
 //	GET /stream?run=<id>&since=c   SSE: run-list changes + that run's tree
 //	GET /runs/{id}/stream?since=c  the same, run from the path
 //	  …&deltas=1                   draft text as appended pieces (stream_deltas.go)
@@ -16,8 +18,10 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 
@@ -94,11 +98,13 @@ func legacyMessages(msgs []*Message) []*Message {
 }
 
 // runView is the chat's snapshot of one run.
-func (e *Engine) runView(id int64) (map[string]any, error) { return e.runViewPage(id, nil) }
+func (e *Engine) runView(id int64) (map[string]any, error) {
+	return e.runViewPage(context.Background(), id, nil)
+}
 
 // runViewPage is the snapshot with one page of the transcript (pg nil: all
 // of it) — view_page.go.
-func (e *Engine) runViewPage(id int64, pg *viewPage) (map[string]any, error) {
+func (e *Engine) runViewPage(ctx context.Context, id int64, pg *viewPage) (map[string]any, error) {
 	cursor := e.hub.cursor(e.hub.now()) // BEFORE the reads
 	run, err := e.db.getRun(id)
 	if err != nil {
@@ -106,9 +112,14 @@ func (e *Engine) runViewPage(id int64, pg *viewPage) (map[string]any, error) {
 	}
 	var tp *transcriptPart
 	if pg == nil {
-		tp = e.wholeTranscript(id)
+		tp = e.wholeTranscript(ctx, id)
 	} else {
-		tp = e.pagedTranscript(id, pg)
+		tp = e.pagedTranscript(ctx, id, pg)
+	}
+	if pg != nil && pg.only {
+		v := map[string]any{"messages": tp.messages, "steps": tp.steps, "links": tp.links, "messageFiles": tp.files}
+		maps.Copy(v, tp.extra)
+		return v, nil
 	}
 	var chain []map[string]any // root … parent, for the breadcrumb
 	for p := run; p.ParentID != 0; {
@@ -153,6 +164,9 @@ func (e *Engine) runViewPage(id int64, pg *viewPage) (map[string]any, error) {
 	if own != nil {
 		v["ownLink"] = e.linkView(own)
 	}
+	if pg != nil && pg.bytes > 0 {
+		v["previews"] = "auto" // a page that pages by weight asks for its pictures so (thumb.go fmt=auto); any other's answer is what it was
+	}
 	return v, nil
 }
 
@@ -166,9 +180,13 @@ func viewWith(w http.ResponseWriter, r *http.Request, ag *Agent, more func(v map
 		xbin.WriteError(w, 400, err.Error())
 		return
 	}
-	v, err := ag.eng.runViewPage(pathID(r), pg)
+	v, err := ag.eng.runViewPage(r.Context(), pathID(r), pg)
 	if err != nil {
 		xbin.WriteError(w, 404, "no such run")
+		return
+	}
+	if pg != nil && pg.only {
+		xbin.WriteJSON(w, 200, v)
 		return
 	}
 	// the whole view holds the compacted messages already; compacted=1 adds what they were folded into (D322)

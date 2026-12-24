@@ -15,11 +15,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
-	"image"
 	"net/http"
 	"strconv"
 	"strings"
@@ -33,7 +31,7 @@ type shownImage struct {
 	Version int    `json:"version"`
 	Mime    string `json:"mime"`
 	Bytes   int    `json:"bytes"`
-	W       int    `json:"w,omitempty"` // as it is shown (a turned photo's sides swapped); absent: not known (WebP)
+	W       int    `json:"w,omitempty"` // as it is shown (a turned photo's sides swapped); absent: not known
 	H       int    `json:"h,omitempty"`
 	// SHA is the start of its content's sha256: a file deleted and written
 	// again counts its versions from 1, and v1 is then another picture.
@@ -49,11 +47,8 @@ func shownOf(f *ReplFile, data []byte) shownImage {
 	if im.SHA == "" && data != nil {
 		im.SHA = shortSHA(shaHex(data))
 	}
-	if c, format, err := image.DecodeConfig(bytes.NewReader(data)); err == nil {
-		im.W, im.H = c.Width, c.Height
-		if format == "jpeg" && jpegOrientation(data) >= 5 {
-			im.W, im.H = im.H, im.W
-		}
+	if _, im.W, im.H = sniffPicture(data); im.W == 0 {
+		im.W, im.H = f.W, f.H
 	}
 	return im
 }
