@@ -2185,7 +2185,15 @@ tile API, the door from Codex and OpenCode.
 `XBIN_TILEAGENT_REAL_WITH=xbin,opencode` runs the coding scenarios with
 each agent for a comparison (time, model calls, tokens, memory). Its
 header says how to run it so the memory figures are the sessions' cgroup
-leaves.
+leaves. Its `fan-…` scenarios are about xbin Agent's own sub-agents,
+forks and workflows (D409–D411): whether a model shares work out where
+that helps and not where it doesn't, what its scripts get wrong, Stop, a
+message and Ask before changes in the middle. They are about rates:
+`XBIN_TILEAGENT_REAL_TIMES=3`, and `XBIN_TILEAGENT_REAL_SHORT=1` where
+what the workspace's AGENTS.md says doesn't matter. `TestAgentReal` asks
+the same of an instance of the agent template, on both wires, and
+`TestWsRealModelKids` of the workspace agent
+(`hack/wsagent-real-run.sh … --scenarios k1,…,k8`).
 `firstRun` asserts that sheet (D237, D276) and a new workspace's first
 screen (D277) on xbinds of its own, booted the journeys' way
 (`boot(name, {llm, host, vault, insecure, fakeKey, prepare, demo,
