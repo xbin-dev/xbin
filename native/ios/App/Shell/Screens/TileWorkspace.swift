@@ -133,6 +133,8 @@ final class TileWorkspaceModel: SessionTabHost {
         case .first: if pane == .launcher { apply(focus) }
         case .launcher, .deployments, .prs, .scheduled: break
         }
+        // an agent's conversation in front: its last page first, on a slow link (D416)
+        if case .tab(let k) = pane, tabs.tab(k)?.kind == .agent { await link(k).untilOpened() }
         // what may start here, the rest with why not, the default marked (D229, D342)
         async let p: [AgentProvider] = (try? await workspace.agents.providers(cwd: tile, all: true)) ?? []
         async let h: [HistoryEntry] = (try? await workspace.agents.history(cwd: tile)) ?? []

@@ -15,6 +15,8 @@ import XbinAgent
 final class AgentOpenProbe {
     @ObservationIgnored private let born = ContinuousClock.now
     private(set) var ms = -1
+    /// The list: its offset, its content's height, its own.
+    var list: [Int] = []
 
     func drew(_ row: AgentRow, in rows: AgentRows) {
         guard ms < 0, rows.shown.last === row else { return }

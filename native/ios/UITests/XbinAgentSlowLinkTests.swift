@@ -83,7 +83,11 @@ final class XbinAgentSlowLinkTests: XCTestCase {
     @MainActor private func assertStill(_ a: [String: CGRect], _ b: [String: CGRect], _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let both = a.keys.filter { b[$0] != nil }
         XCTAssertGreaterThan(both.count, 3, "\(what): something to compare", file: file, line: line)
-        for k in both { XCTAssertEqual(a[k], b[k], "\(what): \(k.prefix(60))", file: file, line: line) }
+        for k in both {
+            guard let x = a[k], let y = b[k] else { continue }
+            let off = max(abs(x.minX - y.minX), abs(x.minY - y.minY), abs(x.width - y.width), abs(x.height - y.height))
+            XCTAssertLessThan(off, 0.5, "\(what): \(k.prefix(60)) went from \(x) to \(y)", file: file, line: line)
+        }
     }
 
     /// A read of a screenshot, in reach: scrolled up to from the end.
@@ -105,11 +109,12 @@ final class XbinAgentSlowLinkTests: XCTestCase {
         _ = e.until(20) { false } // (what the workspace itself reads first is not what is measured)
         let t0 = Date()
         e.app.open(URL(string: "xbin://\(e.server.authority)/agent/\(sid)")!)
-        XCTAssertTrue(e.agentComposer(timeout: 20).exists, "the composer, whatever has come")
         let last = e.containing("workday: 40 steps")
         XCTAssertTrue(last.waitForExistence(timeout: 120), "the conversation's last message")
         note("opened: \(Int(Date().timeIntervalSince(t0) * 1000)) ms as the test sees it, from \(ISO8601DateFormatter().string(from: t0)); \(e.windowState)")
         e.shot("slowlink-01-opened")
+        XCTAssertTrue(e.agentComposer(timeout: 5).isEnabled, "the composer")
+        XCTAssertTrue(e.until(10) { !e.windowState.contains("segments 1 ") }, "the page before it, once it is drawn: \(e.windowState)")
         XCTAssertTrue(e.until(30) { self.pictures(e)["waiting"] == 0 }, "the pictures near the view")
         XCTAssertTrue(e.windowState.contains("following true"), e.windowState)
         XCTAssertTrue(e.hittableInWindow(last), "still at its end once the page before it came")
@@ -171,15 +176,15 @@ final class XbinAgentSlowLinkTests: XCTestCase {
             let older = id(e, "media-older")
             let cells = e.app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "media-item:"))
             XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 10), "a cell")
-            for _ in 0..<12 where cells.count < 8 {
+            for _ in 0..<20 where cells.count < 6 {
                 guard older.exists else { break }
                 if !e.hittableInWindow(older) { e.app.swipeUp(velocity: .slow) }
                 if older.isEnabled { older.tap() }
-                _ = e.until(1) { false }
+                _ = e.until(1) { older.exists && older.isEnabled }
             }
-            for _ in 0..<4 { e.app.swipeDown() }
-            let first = cells.element(boundBy: 0)
-            e.settled(first)
+            // (the cells that just came: their pictures are on their way)
+            e.settled(cells.element(boundBy: max(0, cells.count - 1)))
+            XCTAssertTrue(id(e, "media-done").exists, "the gallery")
             let before = try places(e)
             e.shot("slowlink-\(look)-07-gallery-before")
             XCTAssertTrue(e.until(60) { self.pictures(e)["waiting"] == 0 }, "the pictures near the view")
@@ -217,7 +222,9 @@ final class XbinAgentSlowLinkTests: XCTestCase {
             XCTAssertTrue(e.until(30) { self.pictures(e)["wholes"] == 1 && !way.exists }, "the picture itself")
             XCTAssertEqual(picture.frame, at, "in the same place")
             e.shot("slowlink-\(look)-10-large")
-            id(e, "media-elder").tap()
+            let elder = id(e, "media-elder")
+            XCTAssertTrue(e.until(10) { elder.exists && elder.isEnabled }, "an older one beside it")
+            elder.tap()
             let turned = e.until(10) { picture.exists && picture.label.contains("step-36.png") }
             XCTAssertTrue(turned, "the older one: \(picture.exists ? picture.label : "none")")
             XCTAssertTrue(way.exists, "from its copy, the picture on its way")

@@ -39,6 +39,7 @@ import Testing
         func item(_ s: String) -> ToolContent { ToolContent(json: ["type": "content", "content": j(s)]) }
         #expect(item(#"{"type":"image","mimeType":"","other":true}"#) == .otherPicture(mimeType: ""))
         #expect(item(#"{"type":"image","mimeType":"image/png","ref":""}"#) == .otherPicture(mimeType: "image/png"))
+        #expect(item(#"{"type":"image","mimeType":"image/svg+xml","ref":"4.0"}"#) == .otherPicture(mimeType: "image/svg+xml"))
         guard case .picture(let p) = item(#"{"type":"image","mimeType":"image/gif","ref":"4.1","bytes":-3,"w":-5,"h":20}"#) else { Issue.record("no picture"); return }
         #expect(p.bytes == 0 && p.width == 0 && p.height == 0 && p.facts == ["GIF"])
         // one that stands in the list by itself
@@ -244,7 +245,7 @@ import Testing
 
     @Test func widths() {
         #expect(PictureLoader.width(points: 46, scale: 3) == 128, "a row's thumbnail")
-        #expect(PictureLoader.width(points: 165, scale: 3) == 256 && PictureLoader.width(points: 180, scale: 2) == 512, "a gallery's cell")
+        #expect(PictureLoader.width(points: 165, scale: 3) == 256 && PictureLoader.width(points: 190, scale: 2) == 512, "a gallery's cell")
         #expect(PictureLoader.width(points: 340, scale: 3) == 512, "an opened card on a phone")
         #expect(PictureLoader.width(points: 20, scale: 1) == 64 && PictureLoader.width(points: 900, scale: 2) == 512, "never more: the large view reads the picture itself")
     }

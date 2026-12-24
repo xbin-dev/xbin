@@ -37,10 +37,10 @@ public final class PictureLoader {
     public nonisolated static let widths = [64, 128, 256, 512]
 
     /// The copy a box `points` wide is drawn from on a display of `scale`:
-    /// the first that has at least three quarters of the pixels it could
-    /// use, counted at two to a point — a gallery's cell on a phone takes 256.
+    /// the first that has at least 70 % of the pixels it could use, counted
+    /// at two to a point — a gallery's cell on a phone takes 256.
     public nonisolated static func width(points: Double, scale: Double) -> Int {
-        let want = max(1, points) * min(2, max(1, scale)) * 0.75
+        let want = max(1, points) * min(2, max(1, scale)) * 0.7
         return widths.first { Double($0) >= want } ?? widths.last!
     }
 

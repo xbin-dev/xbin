@@ -76,7 +76,10 @@ extension AgentScreenModel {
     /// Waits until the conversation's last page is there, or can't be: three
     /// seconds at most, the rest of the screen comes then all the same.
     private func lastPage() async {
-        defer { opened = true }
+        defer {
+            opened = true
+            tabLink?.hasOpened()
+        }
         guard let feed else { return }
         await withTaskGroup(of: Void.self) { g in
             g.addTask { for await w in await feed.updates() where w.isOpen { return } }

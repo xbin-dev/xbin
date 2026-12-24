@@ -67,12 +67,15 @@ struct LargeMediaView: View {
         #endif
     }
 
-    /// The width of the copy a picture starts from when nothing of it is here.
-    private static let first = 512
+    /// The width of the copy a picture starts from when nothing of it is
+    /// here; and of the better one, a second's wait on a phone's slow link,
+    /// for a picture heavier than `heavy`, which takes many.
+    private static let first = 512, better = 1024, heavy = 256 << 10
 
-    /// What there is of it at once, enlarged; else a small copy of it. Then
-    /// the picture itself in its place (never kept decoded: one large picture
-    /// at a time), the copies of those beside it meanwhile.
+    /// What there is of it at once, enlarged; else a small copy of it. Then a
+    /// better copy of a heavy one, then the picture itself, each in the same
+    /// place (never kept decoded: one large picture at a time), the copies of
+    /// those beside it meanwhile.
     private func show(_ pic: ToolImage, beside: [ToolImage]) async {
         let from = media.pictures, decoder = PictureDecoder.shared
         problem = nil
@@ -86,6 +89,9 @@ struct LargeMediaView: View {
             }
             try Task.checkCancellation()
             if !from.hasWhole(pic) { part = 0 }
+            if !from.hasWhole(pic), pic.bytes > Self.heavy, let copy = try? await from.copy(pic, width: Self.better),
+               let i = try? await decoder.image(copy, side: Self.better, keep: false) { drawn = (pic.name, i) }
+            try Task.checkCancellation()
             let others = Task { for i in beside { _ = try? await from.copy(i, width: Self.first) } }
             defer { others.cancel() }
             let bytes = try await from.whole(pic) { if part != nil { part = $0 } }
@@ -119,7 +125,7 @@ struct LargeMediaView: View {
         .clipped()
         .overlay(alignment: .top) {
             if let part {
-                ProgressView(value: part).progressViewStyle(.linear)
+                ProgressView(value: max(0.03, part)).progressViewStyle(.linear).tint(.accentColor)
                     .accessibilityLabel(Text(verbatim: MediaWords.loading))
                     .accessibilityIdentifier("media-large-progress")
             }

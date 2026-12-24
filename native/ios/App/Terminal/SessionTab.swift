@@ -31,6 +31,29 @@ final class SessionTabLink {
         self.host = host
     }
 
+    /// The conversation's last page is on screen, or it had its time (D416):
+    /// what else the sessions screen asks for doesn't stand before it.
+    private var opened = false
+    private var waiting: [Int: CheckedContinuation<Void, Never>] = [:]
+
+    func hasOpened() {
+        opened = true
+        for c in waiting.values { c.resume() }
+        waiting = [:]
+    }
+
+    /// Returns once it has, after four seconds all the same.
+    func untilOpened() async {
+        guard !opened else { return }
+        let n = waiting.count
+        let late = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled { self?.hasOpened() }
+        }
+        await withCheckedContinuation { waiting[n] = $0 }
+        late.cancel()
+    }
+
     func shows(session id: String) { host?.tab(key, showsSession: id) }
     func titled(_ title: String) { host?.tab(key, title: title) }
     /// Another session of the tile in front, in its tab (false: not here).

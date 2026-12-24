@@ -55,7 +55,7 @@ final class AgentMediaModel {
 
     /// The oldest seq "Load older" read back to (0: none yet), and whether more lies before it.
     private var back: UInt64 = 0
-    private var more = false
+    private var hasMore = false
     @ObservationIgnored private var kids: [String: Bool] = [:] // a sub-agent's session → read (false: it failed)
     @ObservationIgnored private var reading: Set<String> = []
     /// The call to show once the pop-ups are gone.
@@ -81,7 +81,7 @@ final class AgentMediaModel {
         partial = false
         files = [:]
         back = 0
-        more = false
+        hasMore = false
         kids = [:]
         reading = []
     }
@@ -100,6 +100,7 @@ final class AgentMediaModel {
     func open() {
         gallery = true
         Task { await children() }
+        Task { await older(to: Self.view) }
     }
 
     /// A call's picture, large, the others beside it.
@@ -132,28 +133,34 @@ final class AgentMediaModel {
     /// (the transcript reads older pages too as its reader nears the top: whichever went further back knows)
     var canOlder: Bool {
         guard let rows = screen?.rows, screen?.feed != nil else { return false }
-        return back > 0 && back < rows.window.firstSeq ? more : rows.hasOlder
+        return back > 0 && back < rows.window.firstSeq ? hasMore : rows.hasOlder
     }
 
-    /// Events of an older page, and what they may weigh: a page of a long
-    /// log's words and references, a second on a phone's slow link.
-    private static let weight = 1 << 20
+    /// The pictures a gallery opens with where there are as many, what a press
+    /// of Load older brings, and the pages read for them at most (the web's).
+    private static let view = 12, more = 4, turns = 4
 
-    func older() async {
-        guard let screen, let feed = screen.feed, !busy, canOlder else { return }
+    /// Load older: on until there are a few more pictures — a page without
+    /// one must not leave the press unanswered.
+    func older() async { await older(to: items.count + Self.more) }
+
+    /// Older pages until the gallery has `n` pictures (as it opens: the
+    /// transcript's first page is small).
+    private func older(to n: Int) async {
+        guard let screen, let feed = screen.feed, !busy, items.count < n, canOlder else { return }
         busy = true
-        let e = epoch, first = screen.rows.window.firstSeq, before = back > 0 ? min(back, first) : first, who = agentName, tile = self.tile
-        do {
-            let (list, from, older) = try await Self.page(client, feed.sessionID, past: feed.past, before: before, who: who, tile: tile,
-                                                          limit: AgentScreenModel.pageLimit)
+        let e = epoch, who = agentName, tile = self.tile
+        defer { if e == epoch { busy = false } }
+        for _ in 0..<Self.turns where gallery && items.count < n && canOlder {
+            let first = screen.rows.window.firstSeq, before = back > 0 ? min(back, first) : first
+            // (one that fails: the button stays, to ask again)
+            guard let (list, from, older) = try? await Self.page(client, feed.sessionID, past: feed.past, before: before, who: who, tile: tile,
+                                                                 limit: AgentScreenModel.pageLimit) else { return }
             guard e == epoch else { return }
             if from > 0 { back = from }
-            more = older && from > 0
+            hasMore = older && from > 0
             put(list)
-        } catch {
-            guard e == epoch else { return } // the button stays: asked again
         }
-        busy = false
     }
 
     /// A page of a session's log read and folded off the main thread.
@@ -161,12 +168,12 @@ final class AgentMediaModel {
                                          from: String = "", tile: String, limit: Int) async throws -> ([MediaItem], UInt64, Bool) {
         let p: EventsPage
         if past {
-            p = try await client.historyPage(id, before: before, limit: limit, bytes: weight).page
+            p = try await client.historyPage(id, before: before, limit: limit, bytes: AgentWindow.pageBytes).page
         } else {
             do {
-                p = try await client.page(id, before: before, limit: limit, bytes: weight)
+                p = try await client.page(id, before: before, limit: limit, bytes: AgentWindow.pageBytes)
             } catch let e as AgentAPIError where e.isNotFound && sub {
-                p = try await client.historyPage(id, limit: limit, bytes: weight).page // one that ended
+                p = try await client.historyPage(id, limit: limit, bytes: AgentWindow.pageBytes).page // one that ended
             }
         }
         let fold = AgentTranscript(seed: p.state, events: p.events)

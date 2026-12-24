@@ -174,6 +174,7 @@ public struct ToolImage: Sendable, Hashable {
     init?(reference j: JSONValue) {
         guard let r = j["ref"]?.string, !r.isEmpty, j["other"]?.bool != true else { return nil }
         mime = j["mimeType"]?.string ?? ""
+        guard Self.types[mime] != nil else { return nil }
         bytes = max(0, j["bytes"]?.int ?? 0)
         (width, height) = (max(0, j["w"]?.int ?? 0), max(0, j["h"]?.int ?? 0))
         if width == 0 || height == 0 { (width, height) = (0, 0) }
@@ -192,16 +193,9 @@ public struct ToolImage: Sendable, Hashable {
 
     /// "1600 × 900" ("" not known).
     public var sizeText: String { width > 0 && height > 0 ? "\(width) × \(height)" : "" }
+    private static let types = ["image/png": "PNG", "image/jpeg": "JPEG", "image/gif": "GIF", "image/webp": "WebP"]
     /// PNG, JPEG, GIF, WebP.
-    public var typeText: String {
-        switch mime {
-        case "image/png": return "PNG"
-        case "image/jpeg": return "JPEG"
-        case "image/gif": return "GIF"
-        case "image/webp": return "WebP"
-        default: return ""
-        }
-    }
+    public var typeText: String { Self.types[mime] ?? "" }
     /// Its type, its size, its weight: an element each.
     public var facts: [String] { [typeText, sizeText, Self.bytesText(bytes)].filter { !$0.isEmpty } }
 

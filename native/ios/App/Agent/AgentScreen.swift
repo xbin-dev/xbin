@@ -661,15 +661,19 @@ struct AgentTranscriptList: View {
             ForEach(rows.shown) { row in AgentRowView(model: model, row: row) }
             AgentActivityLine(rows: rows)
         }
+        .overlay { if rows.shown.isEmpty, !rows.ended, !rows.loaded || rows.hasOlder { AgentFirstWords() } }
         .onGeometryChange(for: CGFloat.self) { AgentFlowModel.names(in: $0.size.width) } action: { model.flows.names = $0 }
         #if DEBUG
+        .onScrollGeometryChange(for: [Int].self) { g in
+            [Int(g.contentOffset.y), Int(g.contentSize.height), Int(g.containerSize.height)]
+        } action: { _, g in model.opening.list = g }
         // The window as the UI tests read it (nothing for a person).
         .overlay(alignment: .topLeading) {
             let w = rows.window
             Color.clear.frame(width: 1, height: 1)
                 .accessibilityElement()
                 .accessibilityIdentifier("agent-window")
-                .accessibilityLabel("rows \(rows.rows.count) segments \(w.segmentCount) following \(w.following) detached \(w.detached) fresh \(rows.fresh) older \(rows.hasOlder) newer \(rows.hasNewer) last \(w.lastSeq) opened \(model.opening.ms)")
+                .accessibilityLabel("rows \(rows.rows.count) segments \(w.segmentCount) following \(w.following) detached \(w.detached) fresh \(rows.fresh) older \(rows.hasOlder) newer \(rows.hasNewer) last \(w.lastSeq) opened \(model.opening.ms) list \(model.opening.list.map(String.init).joined(separator: "/"))")
         }
         #endif
         #if DEBUG

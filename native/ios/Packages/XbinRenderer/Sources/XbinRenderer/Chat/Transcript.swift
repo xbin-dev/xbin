@@ -47,6 +47,14 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
 
     @State private var position: ScrollPosition
     @State private var atBottom = true
+    /// Something moved the list (a finger, VoiceOver, a jump). Until then a
+    /// transcript that follows IS at its bottom: a small first page lands in
+    /// an empty list, and what a frame of that layout says — estimated
+    /// heights, an offset not caught up — is no reader who left (2026-12-24:
+    /// it then stopped following, and never asked for the page before).
+    @State private var moved = false
+    /// The geometry's own word on the bottom, while nothing moved the list.
+    @State private var settling = false
     /// The pill was tapped while rows below were unloaded: scroll to the
     /// bottom again once the host brought them back.
     @State private var jumping = false
@@ -124,6 +132,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .defaultScrollAnchor(follow && atBottom && anchor == nil ? .bottom : nil, for: .sizeChanges)
             .onAppear { if let anchor { position.scrollTo(id: anchor, anchor: .top) } }
             .onChange(of: jump?.token ?? "") { _, _ in
+                (moved, settling) = (true, false)
                 switch jump?.target {
                 case .start?: withAnimation { position.scrollTo(edge: .top) }
                 case .end?: withAnimation { position.scrollTo(edge: .bottom) }
@@ -152,8 +161,20 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 32
             } action: { _, bottom in
+                settling = !bottom && follow && anchor == nil && !moved
+                guard !settling else { return }
                 atBottom = bottom
                 scrolled?(bottom)
+            }
+            .task(id: settling) {
+                guard settling else { return }
+                for _ in 0..<20 {
+                    position.scrollTo(edge: .bottom)
+                    try? await Task.sleep(for: .milliseconds(60))
+                    if Task.isCancelled { return }
+                }
+                (settling, atBottom) = (false, false) // (it can't get there: said as it is)
+                scrolled?(false)
             }
             .onScrollGeometryChange(for: Near.self) { geo in
                 let reach = geo.containerSize.height * 1.5
@@ -184,6 +205,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             }
             .onScrollPhaseChange { _, phase in
                 idle = phase == .idle
+                if !idle { (moved, settling) = (true, false) }
                 if idle { visible?(seen) } // unloading waits for rest too
             }
             .onChange(of: newer) { _, more in
