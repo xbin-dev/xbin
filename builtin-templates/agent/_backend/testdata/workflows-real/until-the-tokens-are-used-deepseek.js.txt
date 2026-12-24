@@ -1,0 +1,104 @@
+// deepseek-v4.1-flash, asked: Start a workflow that goes over every file again and again, stop when half a million tokens are nearly used, and tell me everything it found.
+// args: 
+export const meta = {
+  name: 'expense-tile-full-review',
+  description: 'Review every file of the Expenses tile in repeated rounds with fresh eyes until ~500k tokens are nearly used',
+  phases: [{ title: 'Review rounds' }],
+}
+
+const FILES = ['index.html', 'xbin.json', 'app.js', 'lib/csv.js', 'lib/dates.js', 'lib/money.js', 'lib/store.js', 'backend/server.py', 'icon.svg']
+
+const LENSES = [
+  { name: 'correctness', focus: 'Hunt for real bugs: wrong logic, wrong indexing, typos in identifiers, code that throws at runtime, broken wiring between HTML, JS modules and the Python backend (route names, paths, request/response shapes).' },
+  { name: 'edge-cases', focus: 'Hunt for edge cases and data-handling problems: bad user input, empty or corrupted storage, dates and time zones, rounding, CSV escaping/quoting, duplicate or unstable ids, server filename/path and request-size handling.' },
+  { name: 'security-robustness', focus: 'Hunt for security and robustness issues: XSS via innerHTML, injection, path traversal on the backend, missing validation, error handling on network calls, crashes on malformed requests.' },
+  { name: 'ux-consistency', focus: 'Hunt for user-visible defects and inconsistencies: missing ARIA/accessibility, confusing form behaviour, wrong labels/formats, inconsistency between comments/docs and code, missing error feedback, anything that would surprise a person using the page.' },
+  { name: 'integration', focus: 'Step back and check the whole flow end to end: does saving, reloading, deleting, totalling, exporting and the backend listing actually work together? Check the xbin manifest, icon, and that every imported/exported symbol exists and matches.' },
+]
+
+const SCHEMA = {
+  type: 'object',
+  required: ['findings'],
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['severity', 'issue'],
+        properties: {
+          severity: { type: 'string', enum: ['high', 'medium', 'low'] },
+          line: { type: 'integer' },
+          issue: { type: 'string', description: 'one-sentence concrete description of the problem' },
+          fix: { type: 'string', description: 'one-sentence suggested fix' },
+        },
+      },
+    },
+  },
+}
+
+const STOP = 30000 // keep a little headroom under the 500k cap
+const MAX_ROUNDS = 80
+
+let round = 0
+let calls = 0
+const findings = []
+const seen = new Map() // file -> array of lowercased issue keys
+const seenKeys = new Set()
+
+function norm(s) {
+  return String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90)
+}
+
+while (budget.remaining() > STOP && round < MAX_ROUNDS) {
+  round++
+  const lens = LENSES[(round - 1) % LENSES.length]
+  phase(`Round ${round}: ${lens.name}`)
+
+  const tasks = FILES.map((file) => async () => {
+    if (budget.remaining() <= STOP) return null
+    const known = (seen.get(file) || []).slice(-20)
+    const knownText = known.length
+      ? `\nAlready reported for this file — do NOT repeat these, look for something else (or a materially different angle):\n- ${known.join('\n- ')}\n`
+      : ''
+    const prompt = `You are reviewing one file of a small xbin tile (an expenses web page + Python export backend) in directory /srv/xbin/ws/apps/tile. The file to review is: ${file}
+
+Read the file (use the read tool on /srv/xbin/ws/apps/tile/${file}); you may also read its imports/neighbours for context (index.html, app.js, lib/*.js, backend/server.py, xbin.json). Do NOT modify any files.
+
+Review lens for this round: ${lens.name}.
+${lens.focus}
+${knownText}
+Report every concrete, real problem you can find in ${file} under this lens. If the file has nothing new and genuinely solid, return an empty findings array — never invent issues. For each finding give: severity (high/medium/low), line number if applicable, a one-sentence issue, and a one-sentence fix.`
+    calls++
+    try {
+      const res = await agent(prompt, { label: `${file}`, phase: `Round ${round}`, schema: SCHEMA })
+      return { file, res }
+    } catch {
+      return null
+    }
+  })
+
+  const results = await parallel(tasks)
+  let added = 0
+  for (const r of results || []) {
+    if (!r || !r.res || !Array.isArray(r.res.findings)) continue
+    if (!seen.has(r.file)) seen.set(r.file, [])
+    for (const f of r.res.findings) {
+      if (!f || !f.issue) continue
+      const key = r.file + '|' + norm(f.issue)
+      if (seenKeys.has(key)) continue
+      seenKeys.add(key)
+      seen.get(r.file).push(f.issue)
+      findings.push({ round, lens: lens.name, file: r.file, ...f })
+      added++
+    }
+  }
+  log(`Round ${round} (${lens.name}): ${added} new findings, ${findings.length} total, ~${Math.round(budget.remaining() / 1000)}k tokens left`)
+}
+
+return {
+  rounds: round,
+  agentCalls: calls,
+  tokensRemainingApprox: Math.round(budget.remaining()),
+  totalFindings: findings.length,
+  findings,
+}

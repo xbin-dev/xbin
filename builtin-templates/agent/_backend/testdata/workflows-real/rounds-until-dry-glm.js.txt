@@ -1,0 +1,122 @@
+// glm-5.2, asked: Run a workflow that keeps looking for bugs in this tile in rounds until two rounds in a row find nothing new.
+// args: 
+export const meta = {
+  name: 'bug-hunt',
+  description: 'Hunt bugs in the Expenses tile round after round until two empty rounds in a row',
+  phases: [{ title: 'Hunt' }]
+};
+
+const AREAS = [
+  { label: 'ui-state', files: 'app.js, index.html, lib/store.js', focus: 'the form submit flow, adding/removing expense items, localStorage load/save, table rendering, and id assignment' },
+  { label: 'money-csv', files: 'lib/money.js, lib/csv.js', focus: 'parsing typed amounts into cents, formatting cents back to a readable string, and CSV generation including escaping and delimiters' },
+  { label: 'dates', files: 'lib/dates.js', focus: 'monthOf and sameMonth: month numbering, year handling, and same-month comparison edge cases' },
+  { label: 'backend', files: 'backend/server.py', focus: 'the Python HTTP server: query parsing, reading the request body, writing export files, error handling, and security' }
+];
+
+const BUGS = {
+  type: 'object',
+  required: ['bugs'],
+  properties: {
+    bugs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'file', 'detail', 'severity'],
+        properties: {
+          title: { type: 'string', description: 'a short stable title naming the bug' },
+          file: { type: 'string', description: 'the file the bug is in' },
+          detail: { type: 'string', description: 'what is wrong and why, mentioning the line(s)' },
+          severity: { type: 'string', enum: ['low', 'medium', 'high'] }
+        }
+      }
+    }
+  }
+};
+
+const NEW = {
+  type: 'object',
+  required: ['new_bugs'],
+  properties: {
+    new_bugs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'file', 'detail', 'severity'],
+        properties: {
+          title: { type: 'string' },
+          file: { type: 'string' },
+          detail: { type: 'string' },
+          severity: { type: 'string', enum: ['low', 'medium', 'high'] }
+        }
+      }
+    }
+  }
+};
+
+const known = [];
+let emptyStreak = 0;
+let round = 0;
+const history = [];
+
+while (true) {
+  round++;
+  const knownText = known.length ? known.map((b) => '- ' + b.title + ' (' + b.file + ')').join('\n') : '(none yet)';
+  phase('Round ' + round + ' — ' + known.length + ' known, empty streak ' + emptyStreak);
+
+  const finds = await parallel(
+    AREAS.map((a) => () => agent(
+      'You are a careful code reviewer hunting for REAL bugs in an xbin tile called "apps/tile", an Expenses app.\n' +
+      'The tile directory is your working directory. Its files: app.js (frontend), index.html (markup), ' +
+      'lib/money.js (cents parse/format), lib/dates.js (month logic), lib/store.js (localStorage), ' +
+      'lib/csv.js (CSV export), backend/server.py (Python server over a unix socket).\n\n' +
+      'Focus area: ' + a.focus + '.\n' +
+      'Read these files: ' + a.files + '. You may also read any other file in the tile for context on how they are used.\n\n' +
+      'Report ONLY genuine bugs: logic errors, crashes, wrong types, data corruption, off-by-one, security issues, ' +
+      'and real edge-case failures. Do NOT report style, naming, missing features, or speculative issues.\n\n' +
+      'Bugs already known (do not report these again):\n' + knownText + '\n\n' +
+      'For each NEW bug you find, give a short stable title, the file, a detail explaining what is wrong with the line(s), ' +
+      'and a severity (low/medium/high). If you find nothing new, return bugs: [].',
+      { label: a.label, phase: 'Hunt', schema: BUGS }
+    ))
+  );
+
+  const raw = [];
+  for (const r of finds) {
+    if (r && Array.isArray(r.bugs)) raw.push.apply(raw, r.bugs);
+  }
+
+  let newOnes = [];
+  if (raw.length > 0) {
+    const knownForJudge = known.length ? known.map((b) => '- ' + b.title + ' :: ' + b.detail).join('\n') : '(none)';
+    const judged = await agent(
+      'You are deduplicating bug reports for the Expenses tile.\n' +
+      'Bugs already on the known list:\n' + knownForJudge + '\n\n' +
+      'Bugs newly reported this round (JSON):\n' + JSON.stringify(raw, null, 2) + '\n\n' +
+      'Return, in new_bugs, ONLY the newly reported bugs that are NOT already covered by a known bug — match by meaning, not exact wording. ' +
+      'Also drop duplicates within the new list itself (keep one). Keep title, file, detail, severity for each. ' +
+      'If everything is already known or duplicates, return new_bugs: [].',
+      { label: 'judge', phase: 'Hunt', schema: NEW }
+    );
+    if (judged && Array.isArray(judged.new_bugs)) newOnes = judged.new_bugs;
+  }
+
+  history.push({ round, found: raw.length, new: newOnes.length, titles: newOnes.map((b) => b.title) });
+
+  if (newOnes.length === 0) {
+    emptyStreak++;
+    log('Round ' + round + ': 0 new (empty streak ' + emptyStreak + ')');
+    if (emptyStreak >= 2) break;
+  } else {
+    emptyStreak = 0;
+    known.push.apply(known, newOnes);
+    log('Round ' + round + ': ' + newOnes.length + ' new — ' + newOnes.map((b) => b.title).join('; '));
+  }
+}
+
+return {
+  rounds: round,
+  totalBugs: known.length,
+  emptyStreakAtStop: emptyStreak,
+  history,
+  bugs: known
+};

@@ -1,0 +1,45 @@
+// glm-5.2, asked: Use a workflow to translate the page's texts to German, Polish and French in separate files; check each translation with a second agent.
+// args: 
+export const meta = { name: 'translate', description: 'Translate page texts to German, Polish, French', phases: [{ title: 'Translate' }, { title: 'Check' }] }
+
+const strings = {
+  "Expenses": "Expenses",
+  "What": "What",
+  "Amount": "Amount",
+  "Add": "Add",
+  "This month:": "This month:",
+  "Export CSV": "Export CSV",
+  "Exported": "Exported"
+};
+
+const langs = [
+  { code: 'de', name: 'German' },
+  { code: 'pl', name: 'Polish' },
+  { code: 'fr', name: 'French' }
+];
+
+const CHECK_SCHEMA = {
+  type: 'object',
+  required: ['ok', 'issues'],
+  properties: {
+    ok: { type: 'boolean', description: 'true if all translations are correct and natural' },
+    issues: { type: 'array', items: { type: 'string' }, description: 'issues found and fixed, if any' }
+  }
+};
+
+const translations = await parallel(langs.map((l) => () => agent(
+  `You are a professional translator. Translate these English UI strings to ${l.name}. Write the result as a JSON object whose keys are the English strings and whose values are the ${l.name} translation, to the file i18n/${l.code}.json in your working directory. Create the i18n directory if it does not exist. Use natural UI-label capitalization for ${l.name}.\n\nThe strings to translate:\n${JSON.stringify(strings, null, 2)}`,
+  { label: `translate-${l.code}`, phase: 'Translate' }
+)));
+
+const checks = await parallel(langs.map((l) => () => agent(
+  `You are a translation reviewer. Read the file i18n/${l.code}.json in your working directory. It should contain ${l.name} translations of these English UI strings:\n${JSON.stringify(strings, null, 2)}\n\nVerify that every key is present, that each value is an accurate and natural ${l.name} translation of its key, and that the capitalization suits a UI label. If you find any problem, rewrite i18n/${l.code}.json with the corrected translations. Then report whether it is correct (ok) and list any issues you found and fixed.`,
+  { label: `check-${l.code}`, phase: 'Check', schema: CHECK_SCHEMA }
+)));
+
+return langs.map((l, i) => ({
+  language: l.name,
+  code: l.code,
+  ok: checks[i] ? checks[i].ok : false,
+  issues: checks[i] ? checks[i].issues : ['checker agent failed']
+}));

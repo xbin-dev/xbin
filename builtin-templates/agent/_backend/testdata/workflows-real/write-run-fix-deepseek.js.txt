@@ -1,0 +1,71 @@
+// deepseek-v4.1-flash, asked: Run a workflow that writes a test file for each module in lib/, runs it, and sends it back to a fixer until it passes, three times at most.
+// args: {"modules": ["money.js", "dates.js", "store.js", "csv.js"], "dir": "/srv/xbin/ws/apps/tile"}
+export const meta = {
+  name: 'test-and-fix-lib',
+  description: 'Write a test file for each module in lib/, run it, and send failures to a fixer (max 3 rounds)',
+  phases: [{ title: 'Write tests' }, { title: 'Run and fix' }],
+}
+
+const DIR = args.dir
+const MODULES = args.modules
+const MAX_FIX_ROUNDS = 3
+
+const RUN_SCHEMA = {
+  type: 'object',
+  required: ['passed', 'output'],
+  properties: {
+    passed: { type: 'boolean' },
+    output: { type: 'string' },
+  },
+}
+
+const results = []
+
+for (const mod of MODULES) {
+  const testFile = `test/${mod.replace(/\.js$/, '')}.test.js`
+  const testPath = `${DIR}/${testFile}`
+  const libPath = `${DIR}/lib/${mod}`
+
+  phase(`Write test: ${mod}`)
+  await agent(
+    `In the directory ${DIR}, write a test file at ${testPath} for the module ${libPath}. ` +
+    `Read ${libPath} (and any modules it imports) first. Use node:test and node:assert/strict as plain ES modules. ` +
+    `Test the behavior documented in the module's comments and the ordinary correctness of its exported functions, including realistic edge cases. ` +
+    `For store.js, stub globalThis.localStorage in the test (it runs under Node, not a browser). ` +
+    `Only create ${testPath}; do not modify anything under lib/ or any other file. ` +
+    `The test must fail on buggy behavior and pass once the module is correct. Answer with a one-line summary of what you tested.`,
+    { label: `write ${mod} test`, phase: 'Write tests' }
+  )
+
+  const runCmd =
+    `Run the test file ${testFile} from ${DIR} with: cd ${DIR} && node --test ${testFile}. ` +
+    `Capture the exit code and the full combined output. Report passed=true only if the exit code was 0 and every test passed. ` +
+    `Do not modify any files.`
+
+  let round = 0
+  let run = await agent(runCmd, { label: `run ${mod} tests`, phase: 'Run and fix', schema: RUN_SCHEMA })
+  while (run && !run.passed && round < MAX_FIX_ROUNDS) {
+    round++
+    log(`${mod}: tests failed, fix round ${round}/${MAX_FIX_ROUNDS}`)
+    await agent(
+      `In the directory ${DIR}, the tests in ${testPath} fail for the module ${libPath}. ` +
+      `Run: cd ${DIR} && node --test ${testFile} — read the failure output, read ${libPath} and its imported modules, and fix the bug(s) in ${libPath} so the tests pass. ` +
+      `Only modify lib files needed to fix this module (prefer ${libPath}; if a bug is in an imported lib module you may fix that too, explaining why). ` +
+      `Do not weaken or rewrite the tests unless a test clearly contradicts the module's documented behavior; if you do change the test, say so explicitly. ` +
+      `Previous test output:\n${run.output}\n` +
+      `Answer with what you changed and the test result after your fix.`,
+      { label: `fix ${mod} r${round}`, phase: 'Run and fix' }
+    )
+    phase(`Verify: ${mod} (round ${round})`)
+    run = await agent(runCmd, { label: `rerun ${mod} r${round}`, phase: 'Run and fix', schema: RUN_SCHEMA })
+  }
+
+  const passed = !!(run && run.passed)
+  log(`${mod}: ${passed ? 'PASS' : 'FAIL'} after ${round} fix round(s)`)
+  results.push({ module: mod, testFile, passed, fixRounds: round, output: run ? run.output : 'no run result' })
+}
+
+return {
+  results: results.map((r) => ({ module: r.module, testFile: r.testFile, passed: r.passed, fixRounds: r.fixRounds })),
+  failed: results.filter((r) => !r.passed).map((r) => ({ module: r.module, output: r.output })),
+}

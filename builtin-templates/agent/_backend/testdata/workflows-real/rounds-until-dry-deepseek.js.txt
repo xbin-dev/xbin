@@ -1,0 +1,225 @@
+// deepseek-v4.1-flash, asked: Run a workflow that keeps looking for bugs in this tile in rounds until two rounds in a row find nothing new.
+// args: 
+export const meta = {
+  name: 'bug-rounds',
+  description: 'Find and fix concrete bugs in the expenses tile in repeated review/fix/verify rounds until two rounds in a row find no confirmed bugs.',
+  phases: [
+    { title: 'Review' },
+    { title: 'Triage' },
+    { title: 'Fix' },
+    { title: 'Verify' }
+  ]
+}
+
+const TILE = '/srv/xbin/ws/apps/tile'
+const MAX_ROUNDS = 8
+
+const REVIEW_SCHEMA = {
+  type: 'object',
+  required: ['findings'],
+  properties: {
+    findings: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'file', 'summary', 'repro', 'severity'],
+        properties: {
+          key: { type: 'string' },
+          file: { type: 'string' },
+          summary: { type: 'string' },
+          repro: { type: 'string' },
+          severity: { enum: ['high', 'medium', 'low'] }
+        }
+      }
+    }
+  }
+}
+
+const TRIAGE_SCHEMA = {
+  type: 'object',
+  required: ['bugs', 'rejected'],
+  properties: {
+    bugs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'file', 'summary', 'repro', 'fix_hint', 'severity'],
+        properties: {
+          key: { type: 'string' },
+          file: { type: 'string' },
+          summary: { type: 'string' },
+          repro: { type: 'string' },
+          fix_hint: { type: 'string' },
+          severity: { enum: ['high', 'medium', 'low'] }
+        }
+      }
+    },
+    rejected: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['key', 'summary', 'reason'],
+        properties: {
+          key: { type: 'string' },
+          summary: { type: 'string' },
+          reason: { type: 'string' }
+        }
+      }
+    }
+  }
+}
+
+const FIX_SCHEMA = {
+  type: 'object',
+  required: ['fixed', 'files_changed', 'notes'],
+  properties: {
+    fixed: { type: 'array', items: { type: 'string' } },
+    files_changed: { type: 'array', items: { type: 'string' } },
+    notes: { type: 'string' }
+  }
+}
+
+const VERIFY_SCHEMA = {
+  type: 'object',
+  required: ['ok', 'checks', 'failures'],
+  properties: {
+    ok: { type: 'boolean' },
+    checks: { type: 'array', items: { type: 'string' } },
+    failures: { type: 'array', items: { type: 'string' } }
+  }
+}
+
+const scope = `
+The tile is in ${TILE}. It is a small static ES-module frontend plus a Python backend:
+- index.html, app.js
+- lib/money.js, lib/dates.js, lib/store.js, lib/csv.js
+- backend/server.py
+- xbin.json, icon.svg
+
+Only concrete defects in the current code count as bugs: wrong results, crashes/data loss on realistic user input, state corruption, security vulnerabilities (for example injection or path traversal), or broken API behavior. Do not report style, naming, refactoring preferences, missing features, or purely hypothetical concerns without a concrete failing scenario. Keep the review focused on this small tile; do not propose new dependencies or architecture. Agents other than the Fixer must not modify any file.
+`
+
+const axes = [
+  {
+    name: 'money-dates-csv',
+    prompt: `You are reviewing the money, date, and CSV logic in this tile for concrete bugs. Read the actual files carefully. Run small Node snippets in bash if useful to prove behavior. Check parsing, formatting, rounding, negative values, empty/invalid input, month matching/year handling, timezone behavior, and CSV escaping. Return only concrete candidate bugs with a stable key, file, summary, exact reproduction, and severity. Do not edit files.\n${scope}`
+  },
+  {
+    name: 'ui-store-browser',
+    prompt: `You are reviewing the browser UI, app state, and localStorage persistence in this tile for concrete bugs. Read all frontend files carefully. Run small Node snippets in bash if useful to prove behavior. Check initialization, DOM rendering/escaping, user input validation, totals, deletion, item IDs, state updates, export behavior, and browser API edge cases. Return only concrete candidate bugs with a stable key, file, summary, exact reproduction, and severity. Do not edit files.\n${scope}`
+  },
+  {
+    name: 'backend-api-security',
+    prompt: `You are reviewing the Python backend and the frontend-backend contract in this tile for concrete bugs. Read the actual files carefully. Check request parsing, filenames and path traversal, query handling, headers, content length, file writes, response status/body, concurrency/lifecycle, and how app.js calls the backend. Run Python snippets in bash if useful to prove behavior, but do not leave server processes running. Return only concrete candidate bugs with a stable key, file, summary, exact reproduction, and severity. Do not edit files.\n${scope}`
+  }
+]
+
+function dedupeByKey(items) {
+  const seen = new Set()
+  const out = []
+  for (const it of items || []) {
+    if (!it || !it.key) continue
+    const k = String(it.key).trim().toLowerCase()
+    if (!k || seen.has(k)) continue
+    seen.add(k)
+    out.push(it)
+  }
+  return out
+}
+
+let knownBugs = []
+let rejectedBugs = []
+let cleanStreak = 0
+let stoppedReason = 'max-rounds'
+const history = []
+
+for (let round = 1; round <= MAX_ROUNDS && cleanStreak < 2; round++) {
+  log(`Round ${round}: independent reviews (clean streak ${cleanStreak}/2)`)
+  phase('Review')
+  const reviews = await parallel(axes.map((axis) => () =>
+    agent(axis.prompt, { label: `review-${axis.name}`, phase: 'Review', schema: REVIEW_SCHEMA })
+  ))
+  const candidates = dedupeByKey(reviews.filter(Boolean).flatMap((r) => r.findings || []))
+
+  phase('Triage')
+  const triage = await agent(
+    `You are the triage reviewer for a bug-finding round. Validate every candidate bug against the CURRENT files in ${TILE}. Read the code and run reproductions where possible. Reject duplicates, style/feature requests, and anything not demonstrably a concrete defect. A candidate is still valid if the same defect was previously known and remains reproducible; only reject it if it is fixed, not reproducible, or out of scope.
+
+Previously confirmed bugs (for context; re-confirm only if still present):
+${JSON.stringify(knownBugs, null, 2)}
+
+Previously rejected candidates (do not re-confirm the same concern unless you have a concrete new failing case):
+${JSON.stringify(rejectedBugs, null, 2)}
+
+Candidates this round:
+${JSON.stringify(candidates, null, 2)}
+
+Return confirmed current bugs with concrete reproduction and a short fix hint, plus rejected candidates with reasons. Do not edit files.\n${scope}`,
+    { label: `triage-r${round}`, phase: 'Triage', schema: TRIAGE_SCHEMA }
+  )
+
+  const bugs = dedupeByKey(triage && triage.bugs)
+  rejectedBugs = dedupeByKey([...rejectedBugs, ...((triage && triage.rejected) || [])])
+
+  if (bugs.length === 0) {
+    cleanStreak++
+    history.push({ round, confirmed: [], fixed: [], verified: true, cleanStreak })
+    log(`Round ${round}: no confirmed bugs (clean streak ${cleanStreak}/2)`)
+    continue
+  }
+
+  cleanStreak = 0
+  log(`Round ${round}: ${bugs.length} confirmed bug(s); fixing`)
+  phase('Fix')
+  const fix = await agent(
+    `You are the Fixer for a small tile in ${TILE}. Fix ONLY these confirmed bugs in the current files. Make minimal, idiomatic edits to existing files; do not add features, dependencies, refactors, or new files, and do not touch icon.svg or xbin.json. Preserve intended behavior and ensure fixes work together. After editing, run whatever quick checks you can in bash. Report which bug keys you fixed and which files changed.
+
+Confirmed bugs:
+${JSON.stringify(bugs, null, 2)}`,
+    { label: `fix-r${round}`, phase: 'Fix', schema: FIX_SCHEMA }
+  )
+
+  phase('Verify')
+  const verify = await agent(
+    `You are the Verifier for the tile in ${TILE}. Do NOT edit files. Independently verify that all confirmed bugs below are fixed in the CURRENT files, and that core existing behavior still works. Use Node/Python commands in bash for targeted reproductions and syntax checks. For the backend, avoid leaving long-running processes behind. Return ok=true only if every listed bug is genuinely fixed and no obvious regression was introduced; otherwise list concrete failures.
+
+Confirmed bugs:
+${JSON.stringify(bugs, null, 2)}
+
+Fixer report:
+${JSON.stringify(fix, null, 2)}
+
+Checks to cover at minimum:
+- money parsing/formatting with valid, empty, negative, comma, and floating-point edge inputs
+- date month matching across year boundaries and local timezone behavior
+- CSV escaping for commas, quotes, and newlines
+- app initialization with missing/corrupt storage, XSS-safe rendering, unique IDs after deletion, invalid form input
+- backend filename validation/path traversal and basic POST/GET behavior`,
+    { label: `verify-r${round}`, phase: 'Verify', schema: VERIFY_SCHEMA }
+  )
+
+  knownBugs = dedupeByKey([...knownBugs, ...bugs])
+  history.push({
+    round,
+    confirmed: bugs.map((b) => ({ key: b.key, file: b.file, summary: b.summary })),
+    fixed: (fix && fix.fixed) || [],
+    files_changed: (fix && fix.files_changed) || [],
+    verified: !!(verify && verify.ok),
+    verify_failures: (verify && verify.failures) || [],
+    cleanStreak
+  })
+  if (!(verify && verify.ok)) {
+    log(`Round ${round}: verification reported failures; they will be re-reviewed next round`)
+  }
+}
+
+if (cleanStreak >= 2) stoppedReason = 'two-clean-rounds'
+log(`Workflow stopped: ${stoppedReason} after ${history.length} round(s)`)
+return {
+  stoppedReason,
+  rounds: history.length,
+  cleanStreak,
+  knownBugs: knownBugs.map((b) => ({ key: b.key, file: b.file, summary: b.summary })),
+  rejected: rejectedBugs.map((b) => ({ key: b.key, summary: b.summary })),
+  history
+}

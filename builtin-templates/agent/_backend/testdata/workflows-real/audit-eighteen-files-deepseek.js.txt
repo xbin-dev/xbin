@@ -1,0 +1,80 @@
+// deepseek-v4.1-flash, asked: Review every file in lib/ thoroughly for bugs, and check each finding before you tell me: I only want what is really wrong. Don't change anything.
+// args: {"files": ["lib/agent-chrome-store.js", "lib/bx-chart-model.js", "lib/bx-dismiss.js", "lib/bx-kit.js", "lib/bx-netrules.js", "lib/code-buffers.js", "lib/devices-page.js", "lib/frame-status.js", "lib/import-canonical.js", "lib/limits-table.js", "lib/llm-admin.js", "lib/llm-quotas.js", "lib/mobile-screen-css.js", "lib/mobile-screens.js", "lib/partitions-page.js", "lib/partitions-sections.js", "lib/settings-css.js", "lib/tile-runtime-words.js"]}
+export const meta = {
+  name: 'lib-bug-review',
+  description: 'Find and verify bugs in every file of lib/',
+  phases: [{ title: 'Find' }, { title: 'Verify' }],
+}
+
+const FIND = {
+  type: 'object',
+  required: ['bugs'],
+  properties: {
+    bugs: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['line', 'title', 'detail'],
+        properties: {
+          line: { type: 'number' },
+          title: { type: 'string' },
+          detail: { type: 'string' },
+          scenario: { type: 'string' },
+        },
+      },
+    },
+  },
+}
+
+const CHECK = {
+  type: 'object',
+  required: ['confirmed'],
+  properties: {
+    confirmed: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['line', 'title', 'why'],
+        properties: {
+          line: { type: 'number' },
+          title: { type: 'string' },
+          why: { type: 'string' },
+          severity: { type: 'string' },
+        },
+      },
+    },
+    rejected: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: ['title', 'why'],
+        properties: { title: { type: 'string' }, why: { type: 'string' } },
+      },
+    },
+  },
+}
+
+const result = await pipeline(
+  args.files,
+  async (file) => {
+    const prompt = `You are reviewing a plain ES module (browser, no build step) at ${file} in the current working directory /srv/xbin/ws/apps/tile, for REAL bugs.
+
+Read the whole file carefully (use the read tool). Other files in lib/ may be read for context if this file imports or references them. Note: imports starting with /vendor/ are outside this fixture and not available; do not report missing /vendor/ files as bugs. Likewise, do not report style issues, missing tests, missing features, or hypothetical refactors — only actual behavioral bugs: wrong results, off-by-one, broken edge cases, incorrect comparisons/conditions, state that never updates, wrong CSS/JS logic, crashes on valid inputs, data loss, incorrect math, wrong string handling, event/listener leaks that cause wrong behavior, mismatched keys/fields, etc. For each bug, verify the logic carefully yourself: trace concrete inputs mentally and check callers in the same file. Only report bugs you are confident are real; an empty list is fine if the file is clean.
+
+Answer with the schema: bugs = array of { line (line number of the buggy code), title (short), detail (what is wrong and why, with the exact code), scenario (concrete input/sequence that triggers it) }.`
+    return agent(prompt, { label: file, phase: 'Find', schema: FIND })
+  },
+  async (found, file) => {
+    if (!found || !found.bugs || !found.bugs.length) return { file, confirmed: [], rejected: [] }
+    const prompt = `A reviewer reported candidate bugs in the plain ES module ${file} (in /srv/xbin/ws/apps/tile). Read the file (and nearby code as needed) and try hard to REFUTE each candidate: is it actually reachable and actually wrong, given the real calling code, the data shapes used, JavaScript semantics (e.g. short-circuiting, string coercion, NaN, ?? vs ||, event semantics, Lit reactivity), and surrounding conventions? Report a candidate as confirmed ONLY if you can show a concrete input/sequence in which the code does the wrong thing AND it is not prevented elsewhere in the file. Drop anything speculative, stylistic, or unreachable.
+
+Candidates:
+${JSON.stringify(found.bugs, null, 2)}
+
+Answer with schema: confirmed = [{line, title, why (why it is definitely a real bug, including concrete trigger), severity}], rejected = [{title, why rejected}].`
+    const check = await agent(prompt, { label: 'check ' + file, phase: 'Verify', schema: CHECK })
+    return { file, ...(check || { confirmed: [], rejected: [] }) }
+  },
+)
+
+return result
