@@ -31,6 +31,10 @@ package llm
 //	                           each time (default 1): a rate, not an anecdote
 //	XBIN_TILEAGENT_REAL_FROM   … counted from this one (default 0): a repetition may
 //	                           be asked in other words
+//	XBIN_TILEAGENT_REAL_QUOTA  the person's tokens a day on the connector (default
+//	                           12 M), which counts what the provider had cached:
+//	                           one new tile, built and tried in a browser, was
+//	                           6 M and 12 M here
 //	XBIN_TILEAGENT_REAL_SHORT  any value: the workspace's AGENTS.md cut to its start,
 //	                           for scenarios that are about how sub-agents run and
 //	                           not about what they are told (a third of the tokens)
@@ -70,6 +74,14 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/xbin-dev/xbin/test/xbindtest"
 )
+
+// taDayQuota is the person's tokens a day on the connector.
+func taDayQuota() int64 {
+	if n, err := strconv.ParseInt(os.Getenv("XBIN_TILEAGENT_REAL_QUOTA"), 10, 64); err == nil && n > 0 {
+		return n
+	}
+	return taQuota
+}
 
 // taRig is one xbind for a run of scenarios.
 type taRig struct {
@@ -219,7 +231,7 @@ func startTARig(t *testing.T, base, model, keyFile, key, out string, run []taSce
 	host, _ := json.Marshal(map[string]any{
 		"upstreams": map[string]any{"real": up(nil), "tiny": up(map[string]any{model: taWindow})},
 		"defaults":  map[string]any{"model": "real/" + model},
-		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": taQuota}},
+		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": taDayQuota()}},
 	})
 	hostFile := filepath.Join(dir, "llm.json")
 	if err := os.WriteFile(hostFile, host, 0o600); err != nil {

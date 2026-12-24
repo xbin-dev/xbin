@@ -59,7 +59,7 @@ func TestAgentReal(t *testing.T) {
 	host, _ := json.Marshal(map[string]any{
 		"upstreams": map[string]any{"real": map[string]any{"baseURL": base, "keyFile": keyFile, "models": []string{model}, "private": true}},
 		"defaults":  map[string]any{"model": "real/" + model},
-		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": taQuota}},
+		"quotas":    map[string]any{"default": map[string]any{"tokensPerDay": taDayQuota()}},
 	})
 	hostFile := filepath.Join(dir, "llm.json")
 	if err := os.WriteFile(hostFile, host, 0o600); err != nil {
