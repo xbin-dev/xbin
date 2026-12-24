@@ -78,7 +78,7 @@ final class XbinWorkspaceAgentTests: XCTestCase {
         e.expect(e.wsComposer, 60, "the agent's conversation with its composer")
         let window = e.app.windows.firstMatch.frame
         if !e.isPad {
-            XCTAssertLessThan(e.wsClose.frame.minY, window.height * 0.2, "the sheet opens large")
+            XCTAssertLessThan(e.wsTitle.frame.minY, window.height * 0.2, "the sheet opens large") // (its Close is on the side bar of a closed Duo, under the clock)
         }
         XCTAssertFalse(e.containing("About ").exists, "opened from Home: no context chip")
         e.shot("wsagent-02-sheet-large")
