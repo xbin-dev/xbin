@@ -907,10 +907,11 @@ The checks against the app's revisions stay authoritative (§Fallback):
   `titleLines`, `subtitleLines`, `detailAt`, `detailFormat`, `titleAt`,
   `titleFormat` and `hour12` (rev 3), `stat`'s `valueTone` (rev 2),
   `time`'s `hour12` (rev 2), `button`'s `labelAt`, `labelFormat` and
-  `hour12` (rev 4) and its `gauge` (rev 5), a `tip` (`field` and `section`
-  rev 2, `toggle` and `picker` rev 3), `field`'s `inline` (rev 2). An app
+  `hour12` (rev 4), its `gauge` and `spoken` (rev 5), a `tip` (`field` and
+  `section` rev 2, `toggle` and `picker` rev 3), `field`'s `inline` (rev 2),
+  `row`'s `level` and `open` (rev 4), `meter`'s `marks` (rev 2). An app
   below that revision gets your tree without them
-  — no line limit, no tone on the value, no info button — and a moment it can't format
+  — no line limit, no tone on the value, no info button, a flat list — and a moment it can't format
   arrives as words the runtime wrote when it rendered: the row's
   `detailAt` in its `detail` (yours wins when you set one), the `{time}`
   of a title or a label filled in. That app draws the card it always
