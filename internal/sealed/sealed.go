@@ -278,6 +278,7 @@ type Component struct {
 	// SHA-256 (Set.vmu, once open): Verify reads them again when it isn't
 	// the file's now.
 	prebuiltAt fileStamp
+	treeAt     string // Dir's treeStamp when it last held Files (as prebuiltAt); "" = compare
 	entry      string // a builtin tile's (tiles.go): its manifest's entry
 	// dataMode is the partition mode its data was made in, when that is not
 	// the row's (the stamp's Mode; the component is then held: HoldMode).
@@ -489,7 +490,8 @@ func (s *Set) Materialize(ws string) error {
 	for _, c := range s.comps {
 		base := Dir(ws, c.Name)
 		dir := filepath.Join(base, c.ID())
-		if !intact(dir, c.Files) {
+		if c.treeAt = treeStamp(dir); !intact(dir, c.Files) {
+			c.treeAt = ""
 			if err := writeTree(base, dir, c.Files); err != nil {
 				return fmt.Errorf("sealed component %s: %w", c.Path, err)
 			}

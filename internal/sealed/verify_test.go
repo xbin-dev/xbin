@@ -9,6 +9,52 @@ import (
 	"time"
 )
 
+// TestVerifyComparesATreeOncePerChange: the copy of a component's files its
+// backend runs in is put right before a start whatever was done to it —
+// written in place with its size and times put back, a file more, one less
+// — and isn't read again while nothing was.
+func TestVerifyComparesATreeOncePerChange(t *testing.T) {
+	was := racyFor
+	racyFor = 0
+	t.Cleanup(func() { racyFor = was })
+	ws := t.TempDir()
+	open(t, ws, Options{Dev: true}, spec("one"))
+	time.Sleep(10 * time.Millisecond)
+	s := open(t, ws, Options{Dev: true}, spec("one")) // (a boot that finds the tree there)
+	c := s.Components()[0]
+	page := filepath.Join(c.Dir, "index.html")
+	for what, harm := range map[string]func() error{
+		"written in place": func() error {
+			fi, err := os.Stat(page)
+			if err != nil {
+				return err
+			}
+			b, _ := os.ReadFile(page)
+			_ = os.Chmod(page, 0o644)
+			if err := os.WriteFile(page, []byte(strings.ToUpper(string(b))), 0o644); err != nil {
+				return err
+			}
+			return os.Chtimes(page, fi.ModTime(), fi.ModTime())
+		},
+		"a file more": func() error { return os.WriteFile(filepath.Join(c.Dir, "more.js"), nil, 0o644) },
+		"a file less": func() error { return os.Remove(page) },
+	} {
+		if err := harm(); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Verify(c.Path); err != nil || !intact(c.Dir, c.Files) {
+			t.Errorf("%s: %v, and the tree is not the release's", what, err)
+		}
+		time.Sleep(10 * time.Millisecond)
+		if err := s.Verify(c.Path); err != nil { // (compared once more, and stamped)
+			t.Fatal(err)
+		}
+	}
+	if c.treeAt == "" || c.treeAt != treeStamp(c.Dir) {
+		t.Fatal("a tree nobody touches is compared at every start")
+	}
+}
+
 // TestVerifyReadsABuildOncePerChange: a start doesn't hash the release's
 // build again while the file is the one boot hashed, and does after anything
 // touched it: written in place with its size and times put back, another

@@ -97,10 +97,11 @@ func (s *Set) Admit(path string) string {
 // backend runs in is compared with the release's bytes, file by file, and
 // written again when it differs (the copy under .xbin/sealed/ is xbind's
 // own, never mounted into a sandbox; what a browser is sent never comes
-// from it at all, server/sealedfile.go). The prebuilt backend's bytes are
-// the ones whose hash the install's manifest gives: hashed at boot, and
-// here again whenever the file is another, or was written, since (its
-// fileStamp). A file that is not the one the release shipped is not run.
+// from it at all, server/sealedfile.go). The prebuilt backend's hash is
+// compared with the install's manifest: a file that is not the one the
+// release shipped is not run. Both were done at boot, and are done again
+// here only when something of the tree, or the file, was written, added or
+// replaced since they last held (treeStamp, fileStamp).
 // (Hashing 48 MB at every start was half the time a person waited for an
 // agent that had been stopped for being idle, D415.)
 //
@@ -117,10 +118,13 @@ func (s *Set) Verify(path string) error {
 	}
 	s.vmu.Lock() // one check, and one rewrite, at a time; requests don't wait on it (s.mu)
 	defer s.vmu.Unlock()
-	if c.Dir != "" && !intact(c.Dir, c.Files) {
-		slog.Warn("sealed: a system component's files on disk were not the release's: rewritten", "component", c.Path, "dir", c.Dir)
-		if err := writeTree(filepath.Dir(c.Dir), c.Dir, c.Files); err != nil {
-			return fmt.Errorf("%s: its files under .xbin/sealed were changed and can't be written again: %w", c.Path, err)
+	if at := treeStamp(c.Dir); c.Dir != "" && (at == "" || at != c.treeAt) {
+		if c.treeAt = at; !intact(c.Dir, c.Files) {
+			c.treeAt = ""
+			slog.Warn("sealed: a system component's files on disk were not the release's: rewritten", "component", c.Path, "dir", c.Dir)
+			if err := writeTree(filepath.Dir(c.Dir), c.Dir, c.Files); err != nil {
+				return fmt.Errorf("%s: its files under .xbin/sealed were changed and can't be written again: %w", c.Path, err)
+			}
 		}
 	}
 	if c.Prebuilt != "" {
