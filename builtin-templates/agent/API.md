@@ -1143,8 +1143,11 @@ What both views do with it: a call's pictures, Recent media, a file a person
 attached and a picture among the files are asked for at their box's width,
 at most 512 whatever the display's scale; `/raw` is read only once a picture
 is opened large (or saved), where the preview stands until it is there. A
-422 leaves the box a plate until then. `model/shown.js`: `imagePath(img, w)`,
-`previewWidth(px)`. A page that asks pages by weight is told whether its
+422 leaves the box a plate until then. On the web the widths are the chat
+kit's (revision 15, `/vendor/chat/previews.js`: its large view asks for 1024
+too on the way to a heavy picture); an older kit asks for its box's pixels,
+and gets the preview for them. `model/shown.js`: `imagePath(img, w)`,
+`previewWidth(px)`; `page-media.js` `loadImage(img, {w, signal})`. A page that asks pages by weight is told whether its
 backend knows the word (`previews`); one from before has its previews in the
 source's format.
 

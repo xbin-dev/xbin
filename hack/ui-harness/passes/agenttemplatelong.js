@@ -11,10 +11,8 @@
 // it; a late event above the view moves nothing; the pill brings the latest
 // back, followed; (e) a selection in the answer being streamed survives its
 // next paragraphs; (f) at the bottom a new turn is followed and the window
-// stays a window; (g) what opening it costs with a screenshot of over a
-// megabyte in it, a person's and the agent's, in bytes on the wire (D417):
-// one page, compressed, previews, never the picture itself until it is
-// opened large, and nothing moves once the first words are there. Timings (throttled CPU, logged to
+// stays a window. What opening one costs on a phone's link:
+// agenttemplatelight.js. Timings (throttled CPU, logged to
 // $OUT/agent-template-long-perf.txt): the long turn's long tasks, a reload
 // to the bottom, 30 more units at the bottom. AGENT_TEMPLATE_PERF_ONLY=1
 // runs only the timings, reading nothing but the DOM — so the same pass
@@ -75,57 +73,6 @@ async function internalClass(page) {
   if (!(await page.$('.clsmenu'))) await page.click('#tset');
   await page.click('.clsmenu .mi[data-class="internal"]');
   await until(page, () => !document.querySelector('.clsmenu'));
-}
-
-// light: a screenshot a person sends and the agent looks at, at the end of the long conversation; then the page anew
-async function light(page, cdp, run, check, note) {
-  const size = await page.evaluate(async ([run]) => {
-    const b = `/api/${location.pathname.split('/').slice(2, -1).join('/')}`;
-    const c = document.createElement('canvas'); c.width = 2400; c.height = 1500;
-    const g = c.getContext('2d'); g.fillStyle = '#262832'; g.fillRect(0, 0, 2400, 1500);
-    const im = g.createImageData(1400, 900); // (a photograph: grain is most of a screenshot's weight)
-    for (let i = 0; i < im.data.length; i += 4) { const n = Math.floor(Math.random() * 23); im.data[i] = 90 + n + ((i / 4) % 1400) / 12; im.data[i + 1] = 80 + n; im.data[i + 2] = 140 - n; im.data[i + 3] = 255; }
-    g.putImageData(im, 500, 300);
-    const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-    const up = await xbin.fetch(`${b}/runs/${run}/upload?name=shot.png`, { method: 'PUT', headers: { 'Content-Type': 'image/png' }, body: blob });
-    if (!up.ok) throw new Error(`PUT upload: ${up.status}`);
-    const r = await xbin.fetch(`${b}/runs/${run}/message`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: 'look at shot.png', files: ['shot.png'] }) });
-    if (!r.ok) throw new Error(`POST message: ${r.status}`);
-    return blob.size;
-  }, [run]);
-  await answered(page, 'done with file_view', 60000);
-  const got = new Map(); // the backend's answers (a preflight is none): {url, sent, enc}
-  await cdp.send('Network.enable');
-  cdp.on('Network.responseReceived', (e) => { if (e.response.status === 200 && /\/api\/apps\/agent\//.test(e.response.url)) got.set(e.requestId, { url: e.response.url.split('/api/apps/agent')[1], enc: e.response.headers['Content-Encoding'] || e.response.headers['content-encoding'] || '', sent: 0 }); });
-  cdp.on('Network.loadingFinished', (e) => { const r = got.get(e.requestId); if (r) r.sent = e.encodedDataLength; });
-  await page.addInitScript(() => { window.__moved = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__moved.push({ at: e.startTime, by: e.value, input: e.hadRecentInput }); }).observe({ type: 'layout-shift', buffered: true }); });
-  await page.reload();
-  await answered(page, 'done with file_view', 30000);
-  const words = await page.evaluate(() => performance.now());
-  await page.waitForSelector('#timeline .bxc-att-file img', { timeout: 15000 });
-  await page.waitForSelector('#timeline summary bx-chat-image canvas', { timeout: 15000 });
-  await sleep(500);
-  const mine = () => [...got.values()].filter((r) => r.url.startsWith(`/runs/${run}/`)), kb = (n) => `${(n / 1024).toFixed(1)} KB`;
-  const view = mine().find((r) => r.url === `/runs/${run}/view${FIRST}`), sent = mine().reduce((a, r) => a + r.sent, 0);
-  note(`opening it with a screenshot of ${kb(size)} in it twice: ${kb(sent)} in ${mine().length} answers, the first page ${view ? kb(view.sent) : '?'}`);
-  check(size > 1 << 20, `(the screenshot is ${kb(size)})`);
-  check(!!view && view.enc === 'gzip', `the page came compressed, through xbind (${view && view.enc})`);
-  check(sent > 0 && sent < 120 << 10, `opened for ${kb(sent)}, pictures included (${JSON.stringify(mine().map((r) => [r.url.slice(0, 80), r.sent]))})`);
-  check(!mine().some((r) => /\/raw\?/.test(r.url)), 'no picture itself was read');
-  const moved = await page.evaluate((words) => window.__moved.filter((m) => m.at > words && !m.input), words);
-  check(moved.length === 0, `nothing moved once the first words were there (${JSON.stringify(moved)})`);
-  const card = page.locator('#timeline .bxc-tool:has(summary bx-chat-image)').last();
-  await card.locator('summary').click();
-  await card.locator('.bxc-shotb canvas').waitFor({ timeout: 15000 });
-  const box = await card.locator('.bxc-shotb').boundingBox();
-  const copies = mine().filter((r) => /\/thumb\?/.test(r.url));
-  check(copies.length > 0 && copies.every((r) => r.sent < 41 << 10) && Math.abs(box.width / box.height - 1.6) < 0.03, `every preview is under 40 KB, in the picture's own box (${copies.map((r) => kb(r.sent)).join(', ')}; ${JSON.stringify(box)})`);
-  await shot(page, 'agent-template-long-light', { fullPage: false });
-  await card.locator('.bxc-shotb').click();
-  await page.locator('[data-bx-media] dialog.large[open] img').waitFor({ timeout: 15000 });
-  for (let i = 0; i < 50 && !mine().some((r) => /\/raw\?/.test(r.url) && r.sent >= size); i++) await sleep(100);
-  check(mine().filter((r) => /\/raw\?/.test(r.url)).length === 1, 'opened large, the picture itself is read, once');
-  await page.keyboard.press('Escape');
 }
 
 async function agentTemplateLong(browser) {
@@ -301,7 +248,6 @@ async function agentTemplateLong(browser) {
     const w = await probe(page);
     check(d.gap < 2 && w.atBottom, `at the bottom the view follows the new turn (${JSON.stringify(d)})`);
     check(windowed(w), `following the bottom keeps a window (${span(w)})`);
-    await light(page, cdp, run, check, note);
   }
   note(`the DOM at the bottom: ${d.rows} rows`);
 
