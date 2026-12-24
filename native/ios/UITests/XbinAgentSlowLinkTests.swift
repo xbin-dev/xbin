@@ -128,7 +128,7 @@ final class XbinAgentSlowLinkTests: XCTestCase {
         note("opened: \(Int(Date().timeIntervalSince(t0) * 1000)) ms as the test sees it, from \(ISO8601DateFormatter().string(from: t0)); \(e.windowState)")
         e.shot("slowlink-01-opened")
         XCTAssertTrue(e.agentComposer(timeout: 5).isEnabled, "the composer")
-        XCTAssertEqual(last.frame.minX, 16, "the list lies at its margin: \(last.frame)")
+        XCTAssertEqual(last.frame.minX - id(e, "agent-window").frame.minX, 16, "the list lies at its margin: \(last.frame)")
         XCTAssertTrue(e.until(30) { self.pictures(e)["waiting"] == 0 }, "the pictures near the view")
         XCTAssertTrue(e.windowState.contains("following true"), e.windowState)
         XCTAssertTrue(e.hittableInWindow(last), "still at its end")
