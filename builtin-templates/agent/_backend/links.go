@@ -138,6 +138,7 @@ func (e *Engine) settleOwnLink(t *DB, child *Run, state, outcome, result string)
 	// Mirror onto the run row for readers of the old columns (the tree view).
 	_, _ = t.q.Exec(`UPDATE runs SET outcome=?, settled_at=? WHERE id=?`, outcome, e.unix(), child.ID)
 	e.emitLink(t, rootOf(child), id)
+	e.answeredLate(t, parent, id) // (answered.go)
 	deps := scanIDs(t.q.Query(`SELECT child_id FROM link_deps WHERE dep_link=?`, id))
 	t.AfterCommit(func() {
 		e.Poke(parent)
@@ -429,7 +430,21 @@ func formatLinkResult(t *DB, l *Link, budget int) string {
 			label = r.Title
 		}
 	}
+	if l.State == linkError && t.keptChild(l.ChildID) {
+		more += fmt.Sprintf("\n(its work so far is kept: subagent_message {\"id\": %d} sets it on from there)", l.ChildID)
+	}
 	return fmt.Sprintf("--- #%d %s (%s) ---\n%s%s", l.ChildID, label, outcomeWord(l), body, more)
+}
+
+// keptChild: a sub-agent of this engine that worked before it failed, so a
+// message can set it on again with all it has read and found.
+func (d *DB) keptChild(id int64) bool {
+	r, err := d.getRun(id)
+	if err != nil || r.Engine != "" {
+		return false
+	}
+	steps, _ := d.runSpend(id)
+	return steps > 0
 }
 
 func outcomeWord(l *Link) string {

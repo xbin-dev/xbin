@@ -158,6 +158,12 @@ func (t *tileTranslator) endFlow(k *tileKid, u map[string]any, result string) st
 			k.flow.view = v
 		}
 	}
+	if v := k.flow.view; v != nil && tileFlowView != nil && u["status"] != acp.ToolCompleted && v.Done > 0 {
+		// it ended without a result: what its agents had answered is all there is of it, and nobody else has it to show
+		if d, err := tileFlowView(t.s.db, k.run, true); err == nil && d != nil {
+			k.flow.view = d.answersWithin(tileKidAnswer)
+		}
+	}
 	if v := k.flow.view; v != nil && v.State == "running" { // the last event came before the end
 		c := *v
 		switch u["status"] {

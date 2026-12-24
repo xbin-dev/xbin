@@ -1938,6 +1938,26 @@ start a new turn on the next message. A background subagent's answer wakes an
 there and rides along with the next message. `queued` and `blocked` are
 pre-D81 values, rewritten on upgrade.
 
+**A turn that stops before the agent has answered** (a refused or failed model
+call, the step cap, the person's Stop) says two things at its end, as journal
+steps:
+
+- `error {error, more?}`: what happened in words (`llm_refused.go`): for a
+  refused call whether trying again helps, whose it is to change and where. A
+  used-up allowance (a 402, `insufficient_quota`, a balance, on either wire,
+  also said inside a stream) is one of the account at the provider, or a quota
+  in xbin with whose it is, when it resets and who can raise it; it isn't tried
+  again. `more` is the answer as it came, shown folded.
+- `note {text, more}`: "Answered before it stopped: stores, helpers": the
+  subagents and workflows whose answers no reply of the agent's came after, with
+  the answers as markdown in `more` (32 KiB together), shown folded. One that
+  answers after the conversation stopped on an error gets such a note then.
+
+The next message's prompt has all of it: an answer that wasn't read arrives as
+any does, one waited for when the person pressed Stop is in its call's result,
+and a failed subagent's end says that `subagent_message` sets it on from where
+it was.
+
 ## Subagents (the run graph)
 
 A tree of subagents **is a root run**: `runs.root_id`/`depth` place every run in a tree,
@@ -5760,8 +5780,11 @@ its first answer: before that prompt's answer or after it). A compaction,
 or a note of the engine's (a retry, the step cap), is a finished `tool_call`
 of kind `other`; a turn that stopped on an error says so in an
 `agent_message_chunk` ("The turn stopped. …") and ends `end_turn` — the
-session goes on. What a turn says as it ends — those words, the step cap's
-note — comes before its `session/prompt` answer, never after it.
+session goes on. The refusal as it came is such a card too ("Details"), and
+so are the answers of sub-agents nobody has told the person of ("Answered
+before it stopped: …"), also after a Stop and at the step cap. What a turn says
+as it ends — those words, the step cap's note, those cards — comes before its
+`session/prompt` answer, never after it.
 
 A **sub-agent's** card is its `subagent_spawn` call, `_meta.xbin.subagent:
 true` (and `fork: true` on a fork's), its label as `rawInput.description`
@@ -5775,7 +5798,8 @@ error, blocked, out of steps) or `cancelled` (stopped), its answer as
 sub-agent set to work again (`subagent_message`) works under the card of
 that message. A **workflow's** card is its `workflow` call:
 `_meta.xbin.workflow` is its view, at most once a second and at each change
-of its state, the same in words as `content`; its agents have no cards. A
+of its state, the same in words as `content`; its agents have no cards. The last view of one that ended without a
+result (failed, stopped) has its agents' answers. A
 sub-agent's tokens are never in `usage_update`. `session/load` tells each
 card whole where its call stands.
 

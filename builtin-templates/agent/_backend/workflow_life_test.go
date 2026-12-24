@@ -417,7 +417,7 @@ func TestWorkflowStops(t *testing.T) {
 				}
 			}
 			l := db.latestLink(wf)
-			if l.State != linkCanceled || !strings.Contains(l.Result, fmt.Sprintf("1 of its 4 agents had answered. workflow with resume: %d", wf)) {
+			if l.State != linkCanceled || !strings.Contains(l.Result, fmt.Sprintf("1 of its 4 agents had answered (j0). workflow with resume: %d", wf)) {
 				t.Fatalf("%+v", l)
 			}
 		})
