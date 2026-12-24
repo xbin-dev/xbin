@@ -153,6 +153,8 @@ type DB struct {
 	// team, nor while migrate() rewrites legacy rows, so a hook that reads a
 	// feature's tables (runStatusHooks) runs only where they exist.
 	features bool
+	// fresh: this process made the file (setUp)
+	fresh bool
 	// track: the status writes whose transactions aren't done (events.go
 	// statusTrack); nil: none tracked
 	track *statusTrack
@@ -183,18 +185,39 @@ func openDB(path string) (*DB, error) {
 	// and a second connection in this process would only add lock contention.
 	sq.SetMaxOpenConns(1)
 	d := &DB{sql: sq, q: sq, track: newStatusTrack()}
-	if err := d.migrate(); err != nil {
+	if err := d.setUp(); err != nil {
 		return nil, err
-	}
-	if err := d.addFeatureSchemas(); err != nil { // each feature's own tables (projects_seams.go); never on team
-		return nil, err
-	}
-	if userMode() { // a person's partition numbers its conversations from 2^40 (partition_start.go)
-		if err := d.seedPartitionIDs(); err != nil {
-			return nil, err
-		}
 	}
 	return d, nil
+}
+
+// setUp makes and migrates the schema. A new file's whole set-up is one
+// transaction: some 260 statements, each otherwise a commit of its
+// own and each commit three or four fsyncs — on a network volume the first
+// start of a person's agent spent 8 s in them (D415). A file that holds
+// anything keeps a commit per statement: during a blue/green swap another
+// process writes it too, and none may hold its lock for the time a large
+// store's migration takes (busy_timeout, dsn).
+func (d *DB) setUp() error {
+	all := func(t *DB) error {
+		if err := t.migrate(); err != nil {
+			return err
+		}
+		if err := t.addFeatureSchemas(); err != nil { // each feature's own tables (projects_seams.go); never on team
+			return err
+		}
+		if userMode() { // a person's partition numbers its conversations from 2^40 (partition_start.go)
+			return t.seedPartitionIDs()
+		}
+		return nil
+	}
+	var has int
+	if err := d.q.QueryRow(`SELECT count(*) FROM sqlite_master`).Scan(&has); err != nil || has > 0 {
+		return all(d)
+	}
+	err := d.Tx(all)
+	d.features, d.fresh = err == nil, err == nil
+	return err
 }
 
 // Tx runs fn in one transaction. Nested calls join the outer one. Functions
