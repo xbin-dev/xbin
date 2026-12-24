@@ -140,7 +140,7 @@ const row = '#runs .run[data-id="25"]';
 await page.waitForSelector(row);
 ok('the row: ? while a run below waits, the agents glyph and N coding agents at work', !!(await page.$(`${row} .gl.ask`))
   && (await text(`${row} .kids`)) === '3' && !!(await page.$(`${row} .kids bx-icon[name="agent"]`))
-  && (await page.getAttribute(`${row} .kids`, 'title')).includes('3 coding agents at work in this conversation'));
+  && (await page.getAttribute(`${row} .kids`, 'data-tip')).includes('3 coding agents at work in this conversation'));
 
 // --- Open ↗ ------------------------------------------------------------------------------------
 await page.click(`${card(27)} [data-act="open"]`);

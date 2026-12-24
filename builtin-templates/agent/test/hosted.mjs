@@ -88,7 +88,7 @@ ok('no "don\'t show again"', !/show again/i.test(await page.$eval('#hostdlg', (e
 ok('the header\'s ⚠ chip', /not private/.test(await page.$eval('#top #hosted-chip', (e) => e.textContent)));
 await page.click('#hostdlg #host-nosend');
 let c = await composer();
-ok('"Open without sending": the composer is locked', c.disabled && /without sending/.test(c.placeholder) && c.bar, JSON.stringify(c));
+ok('"Open without sending": the composer is locked', c.disabled && /^Not private: start it/.test(c.placeholder) && c.bar, JSON.stringify(c));
 await page.click('#hostbar #host-start');
 await page.waitForSelector('#hostdlg[open] #host-anyway');
 await page.click('#hostdlg #host-anyway');
@@ -115,8 +115,8 @@ ok('Confirm goes to her own partition with what she saw', conf.home === '' && JS
 
 // a plain shared conversation's share dialog: use my private resources
 await page.evaluate(() => { location.hash = 'c=2'; });
-await page.waitForSelector('#top .sharepill');
-await page.click('#top .sharepill');
+await page.waitForSelector('#head-share');
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg #host-use');
 await page.click('#sharedlg #host-use');
 await page.waitForSelector('#hostdlg[open] #host-go');
@@ -132,13 +132,13 @@ ok('the moved one opens started (she just read the warning)', !(await page.evalu
 // add a copy of my files
 await page.evaluate(() => { location.hash = 'c=2'; });
 await page.waitForFunction(() => document.querySelector('#top .title')?.textContent.includes('with bob'));
-await page.click('#top .sharepill');
+await page.click('#head-share');
 await page.waitForSelector('#sharedlg #copy-mine');
 await page.click('#sharedlg #copy-mine');
 await page.waitForFunction(() => document.querySelectorAll('#hostdlg[open] #copy-conv option').length > 1);
 await page.selectOption('#hostdlg #copy-conv', String(MINE));
 await page.waitForSelector('#hostdlg input[data-path="plan.md"]');
-ok('the copy dialog says the originals stay private', /originals stay private/.test(await page.$eval('#hostdlg', (e) => e.textContent)));
+ok('the copy dialog says who can read them', /bob/.test(await page.$eval('#hostdlg #copy-readers', (e) => e.textContent)));
 await page.check('#hostdlg input[data-path="plan.md"]');
 await page.click('#hostdlg #copy-go');
 await page.waitForFunction(() => window.__calls.some((x) => /\/copyin$/.test(x.url)));

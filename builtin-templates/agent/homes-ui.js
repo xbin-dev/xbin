@@ -42,7 +42,7 @@ export function openPublish(run, onChange) {
 
 async function publish() {
   const share = shareOf(st.vis, st.people);
-  if (!share) { st.err = 'Choose who can see the copy: the team, or people.'; paint(); return; }
+  if (!share) { st.err = 'Name the people who can see the copy.'; paint(); return; }
   st.busy = true; st.err = ''; paint();
   try {
     const r = await actions.publish(st.run.id, { share, files: st.files, keep: st.keep });
@@ -68,22 +68,21 @@ function tpl() {
   return html`<form method="dialog" @submit=${(e) => e.preventDefault()}>
     <div class="dlg-hd">Share a copy of “${st.run.title || 'conversation'}”</div>
     <div class="dlg-bd share">
-      <div class="muted small" id="pubnote">This conversation is in your own space, which only you can open. A copy of its whole
-        transcript goes to the shared space — your messages, the agent's answers and everything its tools returned, which can
-        quote your private files, memory or sandbox — where the people you choose and the agent's managers can read it. Its
-        session files go too only if you add them.</div>
+      <div class="small" id="pubnote" data-tip="What a copy holds. Your messages, the answers and everything the tools returned." data-tip-doc="/docs/partitions.md">Whoever you choose, and the agent's managers, can read the whole transcript,
+        with what its tools returned from your private files, memory and sandbox.</div>
       <div class="field"><label>Who can see the copy</label>
-        ${radio('team-viewer', 'Everyone who can open this agent — to read')}
-        ${radio('team-participant', 'Everyone who can open this agent — to read and write')}
+        ${radio('team-viewer', 'Everyone who can open this agent, to read')}
+        ${radio('team-participant', 'Everyone who can open this agent, to read and write')}
         ${radio('people', 'Only the people below')}
       </div>
-      <div class="field"><label>People (user ids, comma-separated) — they can write</label>
-        <input id="pub-people" autocomplete="off" .value=${st.people} @input=${(e) => { st.people = e.target.value; }}></div>
+      <div class="field"><label for="pub-people">People who can write</label>
+        <input id="pub-people" placeholder="user ids, comma-separated" autocomplete="off" .value=${st.people} @input=${(e) => { st.people = e.target.value; }}></div>
       <div class="field">
         <label class="chk"><input type="checkbox" id="pub-files" .checked=${st.files} @change=${(e) => { st.files = e.target.checked; }}>
-          Add its session files to the copy</label>
+          Copy its files too</label>
         <label class="chk"><input type="checkbox" id="pub-keep" .checked=${st.keep} @change=${(e) => { st.keep = e.target.checked; }}>
-          Keep my private original (else it is deleted once the copy is made)</label>
+          Keep my private original</label>
+        ${st.keep ? nothing : html`<div class="hint" id="pub-loses">Your original is deleted once the copy is made.</div>`}
       </div>
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     </div>
@@ -97,8 +96,7 @@ function tpl() {
 export function copyTpl(runId, close, onChange) {
   if (!twoHomes() || homeOf(runId) !== 'global') return nothing;
   return html`<div class="field"><label>Your own copy</label>
-    <div class="prow"><span class="muted">A private copy in your own space: only you can open it; this one goes on without it.</span>
-    <button class="btn ghost btnsm" id="sh-copy" @click=${async () => {
+    <div class="prow"><button class="btn ghost btnsm" id="sh-copy" data-tip="A private copy in your own space. This conversation goes on without it." @click=${async () => {
       try { const r = await actions.copyToMine(runId); close(); onChange?.(); open(r.id); } catch (e) { alert(e.message); }
     }}>Copy to my own space</button></div></div>`;
 }
@@ -115,14 +113,14 @@ export function mountNewShare(dlgBody) {
   if (!twoHomes() || !dlgBody) return () => ({});
   const f = Object.assign(document.createElement('div'), { className: 'field', id: 'n-share-f' });
   let vis = 'mine';
-  const draw = (err = '') => render(html`<label>Who can see it</label><select id="n-share" @change=${(e) => { vis = e.target.value; draw(); }}>
-      <option value="mine">Only you — in your own space</option>
-      <option value="team-participant">Everyone who can open this agent — to read and write (shared space)</option>
-      <option value="team-viewer">Everyone who can open this agent — to read (shared space)</option>
-      <option value="people">Only the people you name (shared space)</option>
+  const draw = (err = '') => render(html`<label for="n-share">Who can see it</label><select id="n-share" @change=${(e) => { vis = e.target.value; draw(); }}>
+      <option value="mine">Only you</option>
+      <option value="team-participant">Everyone who can open this agent, to read and write</option>
+      <option value="team-viewer">Everyone who can open this agent, to read</option>
+      <option value="people">Only the people you name</option>
     </select>
-    <input id="n-share-people" ?hidden=${vis === 'mine'} autocomplete="off"
-      placeholder=${vis === 'people' ? 'user ids, comma-separated — they can write' : 'and people too (optional): user ids, comma-separated'}>
+    <input id="n-share-people" ?hidden=${vis === 'mine'} autocomplete="off" aria-label="People who can write"
+      placeholder=${`user ids, comma-separated${vis === 'people' ? '' : ' (optional)'}`}>
     ${err ? html`<div class="err" id="n-share-err">${err}</div>` : nothing}`, f);
   draw();
   dlgBody.insertBefore(f, dlgBody.children[1] || null);
@@ -130,7 +128,7 @@ export function mountNewShare(dlgBody) {
     vis = f.querySelector('select').value;
     if (vis === 'mine') { draw(); return {}; }
     const s = shareOf(vis, f.querySelector('#n-share-people').value);
-    draw(s ? '' : 'Name the people who can see it (their user ids).');
+    draw(s ? '' : 'Name the people who can see it.');
     return s ? { share: s } : null;
   };
 }

@@ -120,16 +120,15 @@ await push({ type: 'run', run: 2, root: 1, data: { id: 2, title: 'research', sta
 await page.waitForTimeout(100);
 ok('a subagent never appears in the sidebar', (await page.$$('#runs .run')).length === 1);
 
-// The pinned task (D133): the current (latest) request on a line under the
-// top bar's controls; unfolded, the whole ledger (GET /runs/1/asks) — read-only.
+// The pinned task (D133): the current (latest) request on the head's second row, once there is more to it than the
+// request on screen (D413); unfolded, the whole ledger (GET /runs/1/asks) — read-only.
 await page.evaluate(() => window.__route('GET', /\/runs\/1\/asks$/, () => window.__json({ asks: [
   { id: 1, seq: 1, source: 'human', who: 'alice', text: 'plan it\nwith the whole team', at: 1700000000, live: false },
   { id: 2, seq: 9, source: 'schedule', who: 'nudge', text: 'check the budget', at: 1700000100, live: true }] })));
 await push({ type: 'run', run: 1, root: 1, data: { id: 1, title: 'plan the quarter', status: 'running', parentId: 0, rootId: 1,
   task: { count: 1, first: { seq: 1, source: 'human', who: 'alice', text: 'plan it\nwith the whole team' } } } });
-await page.waitForSelector('.taskpin .taskline');
-ok('one request: it is the pinned line', (await page.textContent('.taskpin .taskline')) === 'plan it with the whole team'
-  && !(await page.textContent('.taskpin .tasktoggle')).includes('+'), await page.textContent('.taskpin'));
+await page.waitForFunction(() => !!document.querySelector('#top .hstate[data-state=working]'));
+ok('one request, on screen: nothing is pinned', !(await page.$('.taskpin')) && (await page.textContent('#top .hstate')) === 'working');
 await push({ type: 'run', run: 1, root: 1, data: { id: 1, title: 'plan the quarter', status: 'running', parentId: 0, rootId: 1,
   task: { count: 2, first: { seq: 1, source: 'human', who: 'alice', text: 'plan it\nwith the whole team' },
     latest: { seq: 9, source: 'schedule', who: 'nudge', text: 'check the budget' } } } });

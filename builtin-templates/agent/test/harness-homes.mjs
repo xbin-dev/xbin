@@ -23,7 +23,7 @@ const { ok, done } = checker();
 const browser = await launch();
 const SIGNIN_GLOBAL = /this shared instance holds no one's credentials/;
 const SIGNIN_SHARED = /This conversation is in the shared space: a coding agent signs in only in your own conversations/;
-const BARRED = 'a coding agent doesn\'t run in the shared space — start one in your own conversations';
+const BARRED = 'Coding agents don\'t run in the shared space';
 
 async function open(partition) {
   const seed = harnessSeed();
@@ -44,7 +44,7 @@ async function open(partition) {
 }
 const go = async (page, id, sel) => { await page.evaluate((h) => { location.hash = h; }, '#c=' + id); await page.waitForSelector(sel); };
 const text = (page, sel) => page.textContent(sel).then((t) => (t || '').replace(/\s+/g, ' ').trim());
-const retryShown = (page) => page.$('#top button[title="Drive the run again"]').then((b) => !!b);
+const retryShown = (page) => page.$('#head-retry').then((b) => !!b);
 
 // read, not driven: the sign-in card of 24 (a Codex login), and 21 (cut off) — as either page shows them
 async function readOnly(page, label, signin) {

@@ -306,7 +306,7 @@ await page.selectOption('#pset-member-role', 'viewer');
 // --- a task's conversation ------------------------------------------------------------------------------------------------
 await page.evaluate(() => { location.hash = '#c=101'; });
 await page.waitForSelector('#ptchips');
-ok('the crumb: back to its project', (await page.textContent('#projcrumb')) === 'Web ›');
+ok('the crumb: back to its project', (await page.textContent('#projcrumb')) === 'Web' && (await page.getAttribute('#projcrumb', 'aria-label')) === 'Back to Web');
 const chips = await page.$$eval('#ptchips .pchip', (els) => els.map((e) => `${e.dataset.kind}:${e.textContent.trim()}`));
 ok('the branch, the PR with its checks, the setup', JSON.stringify(chips) === '["branch:xbin/k3x9qa/1-task-1 ↗","pr:PR #42 open ↗","setup:setup passed"]'
   && JSON.stringify(await page.$$eval('#ptchips .pchip bx-icon', (els) => els.map((e) => e.getAttribute('name')))) === '["branch","error","ok"]', JSON.stringify(chips));
@@ -464,7 +464,7 @@ await p2.waitForSelector('#ptask-pr');
 ok('Open PR, where the route exists', true);
 await p2.click('#ptask-pr');
 ok('…confirmed, posted', await waitCall(p2, 'POST', '/runs/102/task/pr$'));
-ok('#c=102 on load opens the task', (await p2.textContent('#projcrumb')) === 'Web ›');
+ok('#c=102 on load opens the task', (await p2.textContent('#projcrumb')) === 'Web');
 ok('no page errors (Open PR)', e2.length === 0, e2.join(' | '));
 
 // #proj=7 on load

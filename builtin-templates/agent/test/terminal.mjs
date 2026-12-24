@@ -156,7 +156,7 @@ await page.click('#sbxbadge');
 await page.waitForSelector('#sbxpop');
 await until(() => !!document.getElementById('sbx-term'));
 ok('an archived sandbox: Open terminal disabled, and why', await page.$eval('#sbx-term', (b) => b.disabled)
-  && /archived — thaw it first/.test(await page.textContent('#sbx-term-why')), await page.textContent('#sbx-term-why'));
+  && /archived: thaw it first/.test(await page.textContent('#sbx-term-why')), await page.textContent('#sbx-term-why'));
 await page.keyboard.press('Escape');
 await page.goto(`${ORIGIN}/#c=3`);
 await page.waitForSelector('#sbxbadge');

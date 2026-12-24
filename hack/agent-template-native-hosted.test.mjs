@@ -53,7 +53,7 @@ test('a hosted conversation: the warning heads it, the composer is locked until 
   assert.match(notice.p.text, /anyone who can change this agent's code/);
   const c = find(open, { t: 'composer' });
   assert.equal(c.p.disabled, true, 'locked until started');
-  assert.match(c.p.placeholder, /without sending/);
+  assert.match(c.p.placeholder, /^Not private: start it/);
   const c2 = find(r.snapshots.started, { t: 'composer' });
   assert.ok(!c2.p.disabled, 'Start anyway unlocks it');
   assert.equal(find(r.snapshots.started, { t: 'button', p: { label: 'Start anyway' } }), null);

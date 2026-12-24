@@ -2,8 +2,9 @@
 // §8 U7): the coding agents in the open conversation's tree — at home, every
 // one of yours that runs or needs you — in one place.
 //
-//   top   the chip "⌨ 3 coding agents", "1 needs you" (a conversation with
-//         coding agents below it; at home yours at work) — opens the board
+//   head  the button Coding agents and how many (a conversation with coding
+//         agents below it; at home yours at work), in the needs-you tone with
+//         how many while any waits for you — opens the board
 //   dock  #hboard, a right dock (.wrap's third column from 1100 px; over the
 //         chat below that): a row per coding agent in the order they started —
 //         never re-sorted as they change, so nothing moves under the pointer —
@@ -26,7 +27,6 @@ import { ext, ctx } from './web-ext.js';
 import { cardTpl } from './harness-child.js';
 import { loadTail } from './model/harness-child.js';
 import { filterWords, emptyWords, delegatedWords } from './model/harness-board.js';
-import { factsLine } from './facts.js';
 
 const st = { open: false, needs: false, tab: 'agents' }; // the dock is open; only the ones that need you; its tab ('agents' or a section's key)
 let dock = null;
@@ -36,23 +36,24 @@ const toggle = () => { st.open = !(st.open && st.tab === 'agents'); st.tab = 'ag
 /** openDock(key): the right dock open on a tab ('agents', or a section ext.dock answers); dockTab(): the one shown ('' closed). */
 export function openDock(key = 'agents') { st.open = true; st.tab = key; ctx.paint(); }
 export const dockTab = () => (st.open ? st.tab : '');
-const onKey = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } };
+/** closeDock(): the dock goes; a panel that takes its side of the page asks (conv-panel.js: one at a time). */
+export function closeDock() { if (st.open) { st.open = false; ctx.paint(); } }
 
 ext.register({
-  top: (v) => chipTpl(v),
+  head: (v) => boardItem(v),
   paint: (v) => paintDock(v),
   task: (v) => delegatedTpl(v),
 });
 
-// --- the chip -------------------------------------------------------------------------
+// --- the head's button ----------------------------------------------------------------
 
-function chipTpl(v) {
+function boardItem(v) {
   const app = ctx.app;
-  if (!app) return null;
-  const c = app.board.chip(rootOf(v));
+  const c = app && app.board.chip(rootOf(v));
   if (!c) return null;
-  return html`<span class="badge hbchip" id="hbchip" role="button" tabindex="0" data-tone=${c.tone} aria-pressed=${st.open && st.tab === 'agents' ? 'true' : 'false'}
-    title=${c.title} @click=${toggle} @keydown=${onKey}>${factsLine(c.parts)}</span>`;
+  const by = [c.needs ? `${c.needs} waiting for you` : '', c.running ? `${c.running} running` : '', c.done ? `${c.done} done` : ''].filter(Boolean).join(', ');
+  return { key: 'agents', id: 'hbchip', cls: 'hbchip', icon: 'agent', word: 'Coding agents', count: c.n, tone: c.tone, pressed: st.open && st.tab === 'agents', tip: by ? `${by}.` : '',
+    name: `Coding agents ${c.n}${c.needs ? `, ${c.needs} waiting for you` : ''}`, after: c.needs ? html`<span class="hneed"><bx-icon name="question"></bx-icon>${c.needs}</span>` : nothing, run: toggle };
 }
 
 // --- the dock -------------------------------------------------------------------------
@@ -78,7 +79,7 @@ function boardTpl(v) {
   const secs = ext.dock(v) || [], sec = secs.find((x) => x.key === st.tab);
   const tabs = secs.length ? html`<div class="hbtabs" role="tablist">${[{ key: 'agents', title: 'Coding agents' }, ...secs].map((x) => html`<button class="hbtab" role="tab"
     data-tab=${x.key} aria-selected=${(sec ? sec.key : 'agents') === x.key ? 'true' : 'false'} @click=${() => { st.tab = x.key; ctx.paint(); }}>${x.title}${x.badge ? html` <span class="hbbadge">${x.badge}</span>` : nothing}</button>`)}</div>` : html`<b>Coding agents</b>`;
-  const close = html`<button class="btn ghost btnsm icon" data-act="close" title="close the dock" aria-label="close the dock" @click=${() => { st.open = false; ctx.paint(); }}><bx-icon name="xmark"></bx-icon></button>`;
+  const close = html`<button class="btn ghost btnsm icon" data-act="close" aria-label="Close" @click=${() => { st.open = false; ctx.paint(); }}><bx-icon name="xmark"></bx-icon></button>`;
   if (sec) return html`<div class="hbhd">${tabs}<span class="hbsp"></span>${close}</div><div class="hbbody hbsec" data-sec=${sec.key}>${sec.tpl()}</div>`;
   const all = app.board.rows(root);
   const f = filterWords(all, st.needs);
@@ -125,9 +126,6 @@ function delegatedTpl(v) {
 // theme.css's tokens (D184); a chip that needs you says so in its colour and words, still
 const style = document.createElement('style');
 style.textContent = `
-  .badge.hbchip { cursor: pointer; text-transform: none; letter-spacing: 0; color: var(--bx-text); border-color: var(--bx-border-strong); }
-  .badge.hbchip[data-tone="warn"] { color: var(--bx-warn); border-color: var(--bx-warn); }
-  .badge.hbchip[aria-pressed="true"] { background: var(--bx-selection); color: var(--bx-selection-text); }
   .wrap.dockon { grid-template-columns: 220px minmax(0, 1fr) 340px; }
   .hboard { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--bx-border); background: var(--bx-panel); }
   @media (max-width: 1099px) {

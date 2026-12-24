@@ -193,7 +193,7 @@ export function signIn(v, { list = null, entry = null, me = null } = {}) {
   // not in the list read: not "someone else's" (the list has every sandbox a
   // conversation you see is bound to) — gone, or its manager unbound or down
   const listed = !!(list && list.loaded);
-  const gone = !row && listed && ref ? brokenWhy({ ref, manager: hs.manager || bound.manager || '' }, null, list) || 'gone — its manager no longer has it' : '';
+  const gone = !row && listed && ref ? brokenWhy({ ref, manager: hs.manager || bound.manager || '' }, null, list) || 'gone: its manager no longer has it' : '';
   const mgr = gone ? (list.managers || []).find((m) => m.provider === splitRef(ref).provider) : null;
   const canUse = row ? !!row.canUse : null;
   const who = typeof me === 'string' ? me : (me && me.user) || '';

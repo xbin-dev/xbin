@@ -74,49 +74,49 @@ function tpl() {
   const lastWhy = st.stays && d && vis === 'private' && d.members.length === 1 ? st.stays : '';
   const radio = (v, label) => {
     const why = v === 'private' ? privWhy : '';
-    return html`<label class="chk" title=${why || nothing}><input type="radio" name="vis" .checked=${vis === v} ?disabled=${!own || !!why}
+    return html`<label class="chk" data-tip=${why || nothing}><input type="radio" name="vis" .checked=${vis === v} ?disabled=${!own || !!why}
       @change=${() => setVis(v)}> ${label}</label>`;
   };
   return html`<form method="dialog" @submit=${(e) => e.preventDefault()}>
     <div class="dlg-hd">Share “${st.title || 'conversation'}”</div>
     <div class="dlg-bd share">
-      ${!d ? html`<div class="muted">loading…</div>` : html`
+      ${!d ? (st.err ? nothing : html`<div class="muted">Loading…</div>`) : html`
       <div class="field"><label>Who can see it</label>
         ${radio('private', 'Only you and the people below')}
-        ${radio('team-viewer', 'Everyone who can open this agent — to read')}
-        ${radio('team-participant', 'Everyone who can open this agent — to read and write')}
+        ${radio('team-viewer', 'Everyone who can open this agent, to read')}
+        ${radio('team-participant', 'Everyone who can open this agent, to read and write')}
         ${own && st.stays ? html`<div class="hint" id="sh-stays">${st.stays}.</div>` : nothing}
       </div>
       <div class="field"><label>People</label>
         ${d.owner ? html`<div class="prow"><span class="mono">${d.owner}</span><span class="muted">owner</span></div>` : nothing}
         ${d.members.map((m) => html`<div class="prow"><span class="mono">${m.user}</span>
-          ${own ? html`<select @change=${(e) => act(() => actions.setMember(st.runId, m.user, e.target.value))}>
+          ${own ? html`<select aria-label=${`${m.user} can`} @change=${(e) => act(() => actions.setMember(st.runId, m.user, e.target.value))}>
               <option value="viewer" ?selected=${m.role === 'viewer'}>can read</option>
               <option value="participant" ?selected=${m.role === 'participant'}>can write</option></select>
-            <button class="btn ghost btnsm" ?disabled=${!!lastWhy} title=${lastWhy || nothing} @click=${() => act(() => actions.removeMember(st.runId, m.user))}>Remove</button>`
+            <button class="btn ghost btnsm" ?disabled=${!!lastWhy} aria-label=${`Remove ${m.user}`} data-tip=${lastWhy || nothing} @click=${() => act(() => actions.removeMember(st.runId, m.user))}>Remove</button>`
           : html`<span class="muted">${m.role === 'participant' ? 'can write' : 'can read'}</span>`}</div>`)}
         ${own ? html`<div class="prow add">
-          <input id="sh-user" placeholder="user id (their login name)" autocomplete="off">
-          <select id="sh-role"><option value="participant">can write</option><option value="viewer">can read</option></select>
+          <input id="sh-user" aria-label="User id" placeholder="user id" autocomplete="off">
+          <select id="sh-role" aria-label="Can"><option value="participant">can write</option><option value="viewer">can read</option></select>
           <button class="btn btnsm" @click=${() => {
             const user = document.getElementById('sh-user').value.trim().toLowerCase();
             if (user) act(() => actions.setMember(st.runId, user, document.getElementById('sh-role').value));
           }}>Add</button></div>` : nothing}
       </div>
-      ${own ? html`<div class="field"><label>Invite link — anyone who can open this agent and has the link joins</label>
+      ${own ? html`<div class="field"><label data-tip="Invite link. Whoever has it and can open this agent joins.">Invite link</label>
         <div class="prow add">
-          <select id="sh-lrole"><option value="participant">can write</option><option value="viewer">can read</option></select>
-          <select id="sh-lexp"><option value="604800">for 7 days</option><option value="86400">for a day</option><option value="0">no expiry</option></select>
+          <select id="sh-lrole" aria-label="Whoever joins can"><option value="participant">can write</option><option value="viewer">can read</option></select>
+          <select id="sh-lexp" aria-label="Valid"><option value="604800">for 7 days</option><option value="86400">for a day</option><option value="0">no expiry</option></select>
           <button class="btn btnsm" @click=${() => act(async () => {
             const r = await actions.createLink(st.runId, document.getElementById('sh-lrole').value,
               +document.getElementById('sh-lexp').value);
             st.link = linkFor(r.token);
           })}>Create link</button></div>
-        ${st.link ? html`<input class="mono linkout" readonly .value=${st.link} @focus=${(e) => e.target.select()}>
-          <div class="muted small">shown once — copy it now</div>` : nothing}
+        ${st.link ? html`<input class="mono linkout" readonly aria-label="The link" .value=${st.link} @focus=${(e) => e.target.select()}>
+          <div class="muted small">Shown once: copy it now</div>` : nothing}
         ${(d.links || []).map((l) => html`<div class="prow"><span class="muted">${facts([`link #${l.id}`, l.role === 'participant' ? 'can write' : 'can read',
             `used ${l.uses}${l.maxUses ? '/' + l.maxUses : ''}`, l.expires ? 'until ' + new Date(l.expires * 1000).toLocaleDateString() : ''])}</span>
-          <button class="btn ghost btnsm" @click=${() => act(() => actions.revokeLink(st.runId, l.id))}>Revoke</button></div>`)}
+          <button class="btn ghost btnsm" aria-label=${`Revoke link ${l.id}`} @click=${() => act(() => actions.revokeLink(st.runId, l.id))}>Revoke</button></div>`)}
       </div>` : leave ? html`<div class="field">
         <button class="btn rm btnsm" @click=${() => act(async () => {
           await actions.removeMember(st.runId, st.me.user);

@@ -1,17 +1,16 @@
 // page-media.js — Recent media: the images this conversation's agent and its
-// subagents looked at (D398), beside Diagnose in the top bar, and what the
-// chat kit asks of its host for a picture (chat-kit.js).
+// subagents looked at (D398), in the head's ⋯, and what the chat kit asks of
+// its host for a picture (chat-kit.js).
 //
 // The kit's own (/vendor/chat/media.js, revision 12) draws them; this page
 // is an instance's copy and may run on an older xbind, so it asks first —
 // the kit's revision, then the modules — and until they are here, on an
-// older xbind for good, no button is drawn and a call's card is as before.
+// older xbind for good, the ⋯ has no such item and a call's card is as before.
 //
 // Pictures are session files: a run's own routes serve the version the call
 // showed (model/shown.js), with this conversation's own access. A coding
 // agent's pictures are session files of its own run (_backend/
 // harness_images.go); one that reports a path alone keeps the path.
-import { html, nothing } from '/vendor/lit-all.min.js';
 import { blockOf } from './model/fold.js';
 import { imagePath } from './model/shown.js';
 import { fold } from './model/fold.js';
@@ -45,7 +44,7 @@ export async function loadImage(img, want = {}) {
 export const imageNow = (b) => (b.$src && b.$src.acp ? { state: 'none', note: 'No picture came with this read, or none was kept: only its path.' } : null);
 
 /**
- * makeMedia({session, win, paint}) → {button(v), open(key), openImage(b, img)}:
+ * makeMedia({session, win, paint}) → {item(v), sync(v), openImage(b, img)}:
  * session: model/session.js's; win: chat-window.js's (Go to the call).
  */
 export function makeMedia({ session, win, paint }) {
@@ -121,14 +120,16 @@ export function makeMedia({ session, win, paint }) {
   }
 
   return {
-    /** button(v): Recent media and how many, for the top bar; nothing while there is none, or on an older xbind. */
-    button(v) {
-      if (!kit || !v) return nothing;
+    /** sync(v): what the conversation holds now is on the shelf (agent.js paint). */
+    sync(v) { if (kit && v) sync(v); },
+    /** item(v): Recent media and how many, for the head's ⋯ (menu.js); null while there is none, or on an older xbind. */
+    item(v) {
+      if (!kit || !v) return null;
       sync(v);
       const n = shelf.items().length;
       // (a subagent whose steps are not held yet: what it read is known once the gallery opens and reads them)
       const maybe = !n && (last || []).some((b) => b.k === 'agent' && b.childId && !b.blocks);
-      return n || maybe ? html`<button class="btn ghost btnsm tmore" data-media title=${kit.MEDIA_WORDS.buttonTitle} @click=${(e) => open(e.currentTarget)}>${kit.MEDIA_WORDS.button}${n ? ` (${n})` : ''}</button>` : nothing;
+      return n || maybe ? { label: kit.MEDIA_WORDS.button, icon: 'photo', action: 'media', count: n || '', run: (el) => open(el) } : null;
     },
     /** openImage(b, img): a card's picture large, the conversation's others beside it. */
     openImage(b, img) {

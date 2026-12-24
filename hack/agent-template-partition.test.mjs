@@ -46,7 +46,7 @@ test('sharing in every layout (B2b); a person\'s own conversation is shared by a
     assert.deepEqual([topBar(v(1), null, {}).sharing, topBar(v(1), null, {}).publish], [true, false]);
     const t = topBar(v(2 ** 40 + 3), null, {});
     assert.deepEqual([t.sharing, t.publish], [false, true]);
-    assert.match(t.share.title, /share a copy/);
+    assert.deepEqual([t.share.action, t.share.title], ['Share', 'Only you can see it.']);
   });
 });
 

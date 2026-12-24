@@ -120,8 +120,10 @@ export const IMPLEMENTS = {
   'top.grant': 'native/chat.js — in the header subtitle; runMenu Revoke',
   'top.share': 'native/chat.js — in the header subtitle; runMenu → native/share.js',
   'top.delete': 'native/chat.js — runMenu, confirmed',
+  'top.menu': 'native/chat.js — runMenu',
 
   // Run tools
+  'tools.panel': 'native/tools.js — screens of their own, pushed from the conversation\'s ⋯ (native/chat.js runMenu)',
   'tools.memory': 'native/tools.js — memoryTpl',
   'tools.files': 'native/tools.js — filesTpl',
   'tools.files.editor': 'native/tools.js — fileTpl',

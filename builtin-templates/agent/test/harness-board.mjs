@@ -32,8 +32,8 @@ const row = (id) => `#hboard .hbrow[data-row="${id}"]`;
 const order = () => page.$$eval('#hboard .hbrow', (els) => els.map((e) => +e.dataset.row));
 const waitOrder = (want) => page.waitForFunction((w) => JSON.stringify([...document.querySelectorAll('#hboard .hbrow')].map((e) => +e.dataset.row)) === w,
   JSON.stringify(want), { timeout: 5000 }).then(() => true, () => false);
-// the chip's facts, each its own element (facts.js)
-const chipIs = (want) => page.waitForFunction((x) => JSON.stringify([...document.querySelectorAll('#hbchip .fact')].map((e) => e.textContent)) === x, JSON.stringify(want),
+// the head's button: its word, how many, how many need you
+const chipIs = (want) => page.waitForFunction((x) => JSON.stringify([...document.querySelectorAll('#hbchip :is(.w, .n, .hneed)')].map((e) => e.textContent.trim())) === x, JSON.stringify(want),
   { timeout: 5000 }).then(() => true, () => false);
 const noHScroll = () => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth && document.body.scrollWidth <= window.innerWidth);
 
@@ -41,8 +41,9 @@ await page.goto(`${ORIGIN}/#c=25`);
 await page.waitForSelector('#hbchip');
 
 // --- the chip ---------------------------------------------------------------------------------
-ok('the chip: its coding agents, and how many need you', await chipIs(['⌨ 3 coding agents', '2 need you']), await text('#hbchip'));
-ok('…its title says each count', (await page.getAttribute('#hbchip', 'title')).startsWith('2 waiting for you, 1 running'));
+ok('the button: its coding agents, and how many need you', await chipIs(['Coding agents', '3', '2']), await text('#hbchip'));
+ok('…its tip says each count, its name how many wait', (await page.getAttribute('#hbchip', 'data-tip')).startsWith('2 waiting for you, 1 running')
+  && (await page.getAttribute('#hbchip', 'aria-label')) === 'Coding agents 3, 2 waiting for you');
 ok('the tree is read once for it', (await calls('GET', '/runs/25/tree$')).length === 1);
 ok('the board starts closed', !(await page.$('#hboard:not([hidden])')));
 
@@ -73,7 +74,7 @@ await push({ type: 'run', run: 26, root: 25, data: { id: 26, status: 'waiting_in
   harness: { ...h26, activity: { kind: 'waiting', at: 1 }, pending: { park: 'Q26', kind: 'question', title: 'Keep the old routes as aliases?' } } } });
 await page.waitForFunction(() => document.querySelector('#hboard .hkid[data-child="26"]')?.dataset.state === 'question');
 ok('26 now asks: its row stays first', JSON.stringify(await order()) === '[26,27,28]');
-ok('the chip counts it', await chipIs(['⌨ 3 coding agents', '3 need you']));
+ok('the chip counts it', await chipIs(['Coding agents', '3', '3']));
 const n29 = { id: 29, parentId: 25, depth: 1, created: 99, title: 'Write the tests', status: 'running', rawStatus: 'running', engine: 'harness',
   harness: { provider: 'codex', name: 'Codex', state: 'starting', mode: { current: 'agent' }, counts: { tools: 0, files: 0, add: 0, del: 0 } } };
 await page.evaluate(({ nodes, n }) => {
@@ -85,7 +86,7 @@ await push({ type: 'link', run: 25, root: 25, data: { id: 4, parentId: 25, child
   created: 1790000000, child: { id: 29, title: 'Write the tests', status: 'running', parentId: 25, rootId: 25, engine: 'harness', harness: n29.harness } } });
 ok('a new coding agent: the tree is read again, the new row comes last', await waitOrder([26, 27, 28, 29]), JSON.stringify(await order()));
 ok('…one read more', (await calls('GET', '/runs/25/tree$')).length === reads + 1);
-ok('…the chip counts it', await chipIs(['⌨ 4 coding agents', '3 need you']));
+ok('…the chip counts it', await chipIs(['Coding agents', '4', '3']));
 
 // --- the "needs you" filter -------------------------------------------------------------------------
 ok('the filter chip says how many need you', (await text('#hboard .hbfilter')) === '3 need you');
@@ -103,7 +104,7 @@ ok('27\'s permission answered from the board: on 27, {park, option}', ap.park ==
 ok('…never on the parent', (await calls('POST', '/runs/25/approve')).length === 0);
 await page.waitForFunction(() => document.querySelector('#hboard .hkid[data-child="27"]')?.dataset.state === 'working');
 ok('it works again, and keeps its place', JSON.stringify(await order()) === '[26,27,28,29]');
-ok('the chip follows', await chipIs(['⌨ 4 coding agents', '2 need you']));
+ok('the chip follows', await chipIs(['Coding agents', '4', '2']));
 
 // --- the pinned task: Delegated -------------------------------------------------------------------------
 await page.click('.taskpin .tasktoggle');
@@ -133,7 +134,7 @@ await page.click('#home');
 await page.waitForSelector('.home .need');
 const login = await page.textContent('.home .need[data-r="24"]');
 ok('Needs you: the sign-in, naming the coding agent', login.includes('needs you to sign in to Codex') && !!(await page.$('.home .need[data-r="24"] bx-icon[name="key"]')), login);
-ok('home\'s chip: every one of yours at work', await chipIs(['⌨ 7 coding agents', '5 need you']), await text('#hbchip'));
+ok('home\'s chip: every one of yours at work', await chipIs(['Coding agents', '7', '5']), await text('#hbchip'));
 ok('the board follows home', (await text('#hboard .hbscope')).startsWith('yours'));
 ok('…coding-agent conversations, then the ones below yours, in the order they started', await waitOrder([22, 23, 24, 26, 27, 28, 29]), JSON.stringify(await order()));
 ok('…a child says which conversation it is in', (await text(`${row(26)} .hbin`)) === 'in Refactor the API' && !(await page.$(`${row(22)} .hbin`)));

@@ -213,7 +213,7 @@ await page.evaluate(() => {
 });
 await page.waitForFunction(() => document.getElementById('msg').placeholder.startsWith('steer'));
 ok('while its turn runs: steer, and what interrupts', (await page.getAttribute('#msg', 'placeholder')).includes('⌘/Ctrl+Enter interrupts'));
-ok('Stop says it interrupts the harness', (await page.getAttribute('#stop', 'title')).includes('interrupts Claude Code'));
+ok('Stop says it interrupts the harness', (await page.getAttribute('#stop', 'data-tip')).startsWith('Stop Claude Code\'s turn.'));
 await page.setViewportSize({ width: 700, height: 720 }); // the tile's narrowest column (480px beside the sidebar), Stop showing
 await page.waitForTimeout(100);
 const fit = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, msg: document.getElementById('msg').getBoundingClientRect().width,

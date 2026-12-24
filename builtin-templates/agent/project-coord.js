@@ -89,15 +89,15 @@ export function tall() { watch(); return mainH >= CHAT.tall; }
 const isShort = () => shortAs ?? !tall();
 
 // fits: the overview's least — its fixed parts, the board's 120 px, the coordinator's header and goal and
-// the chat's 100 px — within the tile less its top bar (and notices) and the bottom bar. Its parts are
+// the chat's 100 px — within the column under the head (and notices) less the bottom bar. Its parts are
 // measured as they are: none of them depends on the layout (the board and the chat are counted at their least)
 function fits() {
-  const main = $('main'), tl = $('timeline'), pg = $('pov');
-  if (!main || !tl || !pg) return true;
-  const bar = main.querySelector(':scope > .composer');
+  const tl = $('timeline'), pg = $('pov'), col = tl && tl.parentElement;
+  if (!col || !pg) return true;
+  const bar = col.querySelector(':scope > .composer');
   if (bar && !bar.hidden && bar.offsetHeight) barH = barH ? Math.min(barH, bar.offsetHeight) : bar.offsetHeight; // its least: one line
-  let avail = main.clientHeight - (barH || 52);
-  for (const el of main.children) if (el !== tl && el !== bar && el.offsetParent !== null && getComputedStyle(el).position !== 'absolute') avail -= el.offsetHeight;
+  let avail = col.clientHeight - (barH || 52);
+  for (const el of col.children) if (el !== tl && el !== bar && el.offsetParent !== null && getComputedStyle(el).position !== 'absolute') avail -= el.offsetHeight;
   const ps = getComputedStyle(pg);
   let need = parseFloat(ps.paddingTop) + parseFloat(ps.paddingBottom);
   for (const el of pg.children) {

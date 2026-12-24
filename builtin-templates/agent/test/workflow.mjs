@@ -34,7 +34,7 @@ const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 page.on('dialog', (d) => d.accept());
 await page.goto(`${ORIGIN}/#c=1`);
-await page.click('#top .wfchip');
+await page.click('#top [data-key=runs]');
 await page.waitForSelector('#wf-body [data-n]');
 
 const rows = () => page.$$eval('#wf-body [data-n]', (els) => els.map((e) => ({
@@ -48,10 +48,10 @@ ok('rows in creation order within a parent, depth-first', r.map((x) => x.n).join
 ok('…indented by depth', r.map((x) => x.d).join() === '0,1,2,1', r.map((x) => x.d).join());
 ok('an error says its result', r[1].sub === 'boom' && r[1].cls === 'sub bad' && r[1].ic === 'warning', JSON.stringify(r[1]));
 ok('a dependency wait names what it waits on', r[3].sub === 'waiting on #2' && r[3].cls === 'sub blk' && r[3].ic === 'error', JSON.stringify(r[3]));
-ok('a slot wait says so', r[2].sub === 'queued — at the concurrency limit' && r[2].ic === 'wait', r[2].sub);
+ok('a slot wait says so', r[2].sub === 'queued: at the limit of model calls' && r[2].ic === 'wait', r[2].sub);
 ok('spend with a share of the largest', r[0].bar === '100%' && r[1].bar === '41%' && r[2].cost === '', JSON.stringify(r.map((x) => [x.cost, x.bar])));
 const head = await page.evaluate(() => ['wf-title', 'wf-counts', 'wf-cost'].map((id) => document.getElementById(id).textContent));
-ok('the header: the root, counts', head[0] === 'root task' && head[1] === '4 nodes: 1 running, 2 queued, 1 error', head.join(' | '));
+ok('the header: the root, counts', head[0] === 'root task' && head[1] === '4 runs, 1 running, 2 queued, 1 error', head.join(' | '));
 const costFacts = await page.$$eval('#wf-cost .fact', (els) => els.map((e) => e.textContent));
 ok('…and spend as a rate, each fact its own element', /^Σ 1.500↑ 234↓ 7 calls 1\/4 running$/.test(head[2]) && costFacts.length === 3
   && /^Σ 1.500↑ 234↓$/.test(costFacts[0]) && costFacts[1] === '7 calls' && costFacts[2] === '1/4 running', JSON.stringify(costFacts));
@@ -90,11 +90,11 @@ ok('…and reads the tree again', true);
 const shown = () => page.evaluate(() => !document.getElementById('workflow').hidden);
 await page.click('#wf-close');
 ok('✕ closes the pane', !(await shown()) && !(await page.evaluate(() => document.getElementById('main').classList.contains('wfon'))));
-await page.click('#top .wfchip');
+await page.click('#top [data-key=runs]');
 await page.waitForFunction(() => !document.getElementById('workflow').hidden);
 await page.keyboard.press('Escape');
 ok('Esc closes it', !(await shown()));
-await page.click('#top .wfchip');
+await page.click('#top [data-key=runs]');
 await page.waitForSelector('#wf-body [data-n="2"]');
 await page.click('#wf-body [data-n="2"]');
 await page.waitForFunction(() => location.hash === '#c=2');

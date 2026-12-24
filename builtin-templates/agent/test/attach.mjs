@@ -294,18 +294,19 @@ const thumb = await page.$eval('.bxc-att-file img', (i) => i.src).catch(() => ''
 ok('an attached image gets a thumbnail from the raw route', thumb.startsWith('blob:'), thumb);
 ok('a non-image attachment gets no thumbnail fetch', !(await page.evaluate(() => window.__calls.some((c) => c.path.includes('raw?path=doc.pdf')))));
 
-// 10. Clicking a chip opens it in the Files tab: a preview and a download, no
-//     textarea editor.
+// 10. Clicking a chip opens it in This conversation: a preview and a download,
+//     no textarea editor.
 await page.click('.bxc-att-file[data-path="shot.png"]');
 await page.waitForFunction(() => !!document.getElementById('fl-dl'), { timeout: 3000 });
-ok('files tab: no text editor for an attachment', !(await page.$('#fl-body')));
+ok('files: no text editor for an attachment', !(await page.$('#fl-body')) && (await page.getAttribute('#conv .cvtab[aria-selected=true]', 'data-conv')) === 'files');
 await page.waitForFunction(() => (document.getElementById('fl-img')?.src || '').startsWith('blob:'), { timeout: 3000 }).catch(() => {});
-ok('files tab: an image previews', (await page.$eval('#fl-img', (i) => i.src).catch(() => '')).startsWith('blob:'));
-const rows = await page.$$eval('#sbd table.tbl tr', (trs) => trs.slice(1).map((t) => t.textContent.replace(/\s+/g, ' ').trim()));
-ok('files tab: rows show the type and View', rows.some((r) => r.includes('image/png') && r.includes('View')), rows.join(' | '));
+ok('files: an image previews', (await page.$eval('#fl-img', (i) => i.src).catch(() => '')).startsWith('blob:'));
 await page.click('#fl-dl');
 await page.waitForFunction(() => window.__downloaded, { timeout: 3000 }).catch(() => {});
-ok('files tab: download hands the file to the browser', (await page.evaluate(() => window.__downloaded)) === 'shot.png');
+ok('files: download hands the file to the browser', (await page.evaluate(() => window.__downloaded)) === 'shot.png');
+await page.click('#fl-back');
+const rows = await page.$$eval('#conv .frow', (els) => els.map((e) => [e.dataset.path, e.querySelector('bx-icon').getAttribute('name'), e.querySelector('[data-fe]').dataset.tip].join(' | ')));
+ok('files: the way back is the list, each with its type\'s icon and its facts in the tip', rows.length === 2 && rows[0].startsWith('shot.png | photo | shot.png. image/png, 12 B'), rows.join(' || '));
 
 await browser.close();
 console.log(failures ? `\n${failures} FAILURE(S)` : 'all attach checks passed');

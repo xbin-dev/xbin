@@ -12,12 +12,13 @@
 //   onTraceReady(paint)       paint again once that is known
 //   openDebug({run, ...})     the window, on that conversation (call, part, range, at, view: where to start)
 //   debugKey(e, run, title)   Ctrl/⌘+Shift+D: the conversation on screen
-//   debugMenu(e, run, title)  a right-click's menu of one item (the top bar's title, a project's row): Diagnose context
+//   debugMenu(e, run, title)  a right-click's menu of one item (a project's row, a run's): Diagnose context
 //   followTrace(address, sel) a deep link #trace=<run>&… shows that conversation and opens the window there
 //
 // Where the entries are, and their words, are model/debug-menu.js's.
 import { NEEDS_TRACE, ENTRIES, DEBUG_WORDS, isDebugKey, windowTitle, traceRevision as askTrace } from './model/debug-menu.js';
 import { parse, traceHash } from './model/router.js';
+import { openMenu } from './menu.js';
 
 export { ENTRIES, DEBUG_WORDS };
 
@@ -62,52 +63,19 @@ export function debugKey(e, run, title = '') {
   return true;
 }
 
-// ---- a one-item menu at the pointer (the top bar's title) ------------------------------------
-
-let menuEl = null;
-const closeMenu = () => { menuEl?.remove(); menuEl = null; };
-
 /**
- * debugMenu(e, run, title, place): a right-click's menu — Diagnose context —
- * in the row menu's look (index.html .rowmenu). run: the conversation, or a
- * function that finds it when the item is chosen (a project's coordinator:
- * null when it has none yet, which the item then says).
+ * debugMenu(e, run, title, place): a right-click's menu: Diagnose context
+ * (menu.js). run: the conversation, or a function that finds it when the
+ * item is chosen (a project's coordinator: null when it has none yet, which
+ * is then said).
  */
-export function debugMenu(e, run, title = '', place = 'title') {
+export function debugMenu(e, run, title = '', place = 'project') {
   if (!ENTRIES[place] || !run || !traceReady()) return; // the browser's own menu, as before
   e.preventDefault();
-  closeMenu();
-  const doc = document;
-  const back = doc.createElement('div');
-  back.className = 'mback';
-  back.addEventListener('click', closeMenu);
-  back.addEventListener('contextmenu', (ev) => { ev.preventDefault(); closeMenu(); });
-  const m = doc.createElement('div');
-  m.className = 'rowmenu';
-  m.setAttribute('role', 'menu');
-  m.style.left = `${Math.min(e.clientX, innerWidth - 180)}px`;
-  m.style.top = `${Math.min(e.clientY, innerHeight - 60)}px`;
-  const it = doc.createElement('div');
-  it.className = 'mi';
-  it.setAttribute('role', 'menuitem');
-  it.tabIndex = 0;
-  it.dataset.action = 'diagnose';
-  it.title = DEBUG_WORDS.itemTitle;
-  it.textContent = DEBUG_WORDS.item;
-  const go = async () => {
+  openMenu(e, [{ label: DEBUG_WORDS.item, icon: 'chart', action: 'diagnose', tip: DEBUG_WORDS.itemTitle, run: async () => {
     const id = typeof run === 'function' ? await run() : run;
-    if (!id) { it.textContent = DEBUG_WORDS.none; it.setAttribute('aria-disabled', 'true'); return; }
-    closeMenu();
-    openDebug({ run: id, title });
-  };
-  it.addEventListener('click', go);
-  it.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); go(); } if (ev.key === 'Escape') closeMenu(); });
-  m.append(it);
-  menuEl = doc.createElement('div');
-  menuEl.dataset.debugMenu = '';
-  menuEl.append(back, m);
-  doc.body.append(menuEl);
-  it.focus();
+    if (id) openDebug({ run: id, title }); else globalThis.xbin?.notify?.('info', DEBUG_WORDS.none);
+  } }], { label: title || 'Actions' });
 }
 
 /** followTrace(address, select): a link to a conversation's debugger (#trace=<run>&…) shows the conversation (select(run)) and opens the window there; true when it named one */

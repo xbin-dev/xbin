@@ -6,13 +6,13 @@ export const HOME = {
   title: 'Agent',
   tagline: 'conversations and cron-agents',
   hi: 'What do you need?',
-  sub: 'Ask below — every question starts a conversation of its own (yours, until you share it); recurring work becomes a cron-agent.',
+  sub: '', // a line under it, an instance's own
   examples: [
     'What can you do in this workspace?',
     'Every morning at 8, check…',
     'Call apps/… and summarize what it returns',
   ],
-  placeholder: 'ask anything…',
+  placeholder: 'Ask anything…',
 };
 
 // REASON: why a conversation is in "Needs you" (GET /needs items[].reason);

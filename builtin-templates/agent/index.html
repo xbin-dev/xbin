@@ -7,7 +7,7 @@
   thinking and tools — the controls to steer it (a message while it works is
   queued for its next step; Stop; approve; compact; learn), a render pane for
   the HTML files the agent shows, the workflow tree, and a tabbed settings area
-  (config / features / memory / files / skills / MCP), the Automations page. Pure
+  (config / features / skills / MCP), the open conversation's files and memory in a panel beside it, the Automations page. Pure
   frontend talking to this component's own backend via xbin.fetch over one
   live stream (no polling). No build step: plain ES modules and lit's render().
   It follows the person's light or dark theme on theme.css's tokens (D184).
@@ -79,11 +79,21 @@
     .run .ren { width: 100%; }
     .bx .runs .more { display: flex; margin: 8px auto; }
     .mback { position: fixed; inset: 0; z-index: 30; }
-    .rowmenu { position: fixed; z-index: 31; min-width: 140px; background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
-               border-radius: var(--bx-radius); box-shadow: var(--bx-shadow-pop); padding: 4px 0; }
-    .rowmenu .mi { box-sizing: border-box; min-height: var(--bx-row); display: flex; align-items: center; padding: 4px 12px; cursor: pointer; }
-    .rowmenu .mi:hover { background: var(--bx-hover); }
-    .rowmenu .mi.rm { color: var(--bx-danger); }
+    /* the page's menu (menu.js): the head's ⋯, a row's, a right-click's */
+    [data-menu] > .mback { z-index: 50; }
+    .rowmenu { position: fixed; z-index: 51; box-sizing: border-box; min-width: 180px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
+               background: var(--bx-panel); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); box-shadow: var(--bx-shadow-pop); padding: 4px 0; outline: 0; }
+    .rowmenu .mi { box-sizing: border-box; min-height: var(--bx-row); display: flex; align-items: center; gap: 8px; padding: 4px 12px; cursor: pointer; color: var(--bx-text); text-decoration: none; outline: 0; }
+    .bx .rowmenu:focus-visible { outline: none; }
+    .rowmenu .mi > bx-icon { flex: none; color: var(--bx-muted); }
+    .rowmenu .ml { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .rowmenu .mn { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+    .rowmenu .mi:hover, .rowmenu .mi:focus { background: var(--bx-hover); }
+    .rowmenu .mi[aria-disabled] { opacity: .5; cursor: default; }
+    .rowmenu .mi.rm, .rowmenu .mi.rm > bx-icon { color: var(--bx-danger); }
+    .rowmenu .mi.tone-warn > bx-icon { color: var(--bx-warn); } .rowmenu .mi.tone-bad > bx-icon { color: var(--bx-danger); } .rowmenu .mi.tone-ok > bx-icon { color: var(--bx-ok); }
+    .rowmenu .mi.fact { cursor: default; color: var(--bx-muted); } .rowmenu .mi.fact:hover { background: none; }
+    .rowmenu .msep { height: 1px; margin: 4px 0; background: var(--bx-border); }
     /* the Automations entry and page (automations.js) */
     .autos-entry { box-sizing: border-box; min-height: var(--bx-row); display: flex; gap: 8px; align-items: center; margin: 8px 4px 0; padding: 4px 10px;
                    border-radius: var(--bx-radius); cursor: pointer; }
@@ -130,7 +140,7 @@
     .chip.from { color: var(--bx-text); }
     /* the composer's model picker (model/rules.js modelPicker) */
     .bx .msel { max-width: 180px; align-self: flex-end; text-overflow: ellipsis; }
-    /* the composer's class picker and the top bar's class (classes.js, model/classes.js) */
+    /* the composer's class picker (classes.js, model/classes.js) */
     .clspick { position: relative; align-self: flex-end; flex: none; }
     .clsbtn { max-width: 204px; } /* (a harness's name of 18 characters, whole: D305) */
     .clsbtn .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -159,13 +169,10 @@
     .clsmixed { display: flex; gap: 8px; align-items: baseline; margin: 8px 0; padding: 8px 12px; border-radius: var(--bx-radius);
                 background: var(--bx-warn-bg); border: 1px solid var(--bx-warn); }
     .clsmixed > bx-icon { color: var(--bx-warn); align-self: center; }
-    /* coding sandboxes (sandboxes.js, model/sandboxes.js): the composer's #ssel, the top bar's sandbox badge and its popover, the dialog */
-    .sbxwrap { position: relative; display: inline-flex; }
-    .badge.sbxbadge { cursor: pointer; text-transform: none; letter-spacing: 0; max-width: 260px; overflow: hidden; text-overflow: ellipsis;
-                      white-space: nowrap; font: var(--bx-font-code); }
-    .badge.sbxbadge.broken { color: var(--bx-danger); border-color: var(--bx-danger); }
-    .sbxpop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 31; width: min(408px, 86vw); padding: 12px; display: grid;
-              grid-template-columns: minmax(0, 1fr); gap: 8px; background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
+    /* coding sandboxes (sandboxes.js, model/sandboxes.js): the composer's #ssel, the head's sandbox button and its popover, the dialog */
+    .bx .hbtn.sbxbadge .w { max-width: 200px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
+    .sbxpop { position: fixed; z-index: 31; box-sizing: border-box; width: min(408px, 86vw); max-height: calc(100vh - 60px); overflow: auto; padding: 12px; display: grid;
+              grid-template-columns: minmax(0, 1fr); gap: 8px; font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); background: var(--bx-panel); border: 1px solid var(--bx-border-strong);
               border-radius: var(--bx-radius); box-shadow: var(--bx-shadow-pop); }
     .sbxhd { display: flex; flex-direction: column; gap: 2px; }
     .sbxhd b { display: inline-flex; align-items: center; gap: 4px; }
@@ -218,7 +225,7 @@
     .sbxthd { display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--bx-border); min-width: 0; white-space: nowrap; }
     .sbxthd > .mono, .sbxthd > .muted { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
     .sbxtbody { flex: 1 1 0; min-height: 0; display: flex; padding: 4px 2px 2px 8px; background: var(--bx-term-bg); }
-    /* the dock's tabs (terminals.js): text tabs, one per terminal; hiding the dock leaves a top-bar pill to bring it back */
+    /* the dock's tabs (terminals.js): text tabs, one per terminal; hiding the dock leaves a button in the head to bring it back */
     .sbxttabs { display: flex; gap: 4px; padding: 0 8px; overflow-x: auto; border-bottom: 1px solid var(--bx-border); scrollbar-width: thin; }
     .sbxtab { display: inline-flex; align-items: center; gap: 4px; min-height: var(--bx-row); box-sizing: border-box; padding: 2px 2px 0 8px;
               white-space: nowrap; cursor: pointer; border-bottom: 2px solid transparent; color: var(--bx-muted); }
@@ -232,7 +239,6 @@
     .sbxthd > .btn, .sbxthd > .badge, .sbxthd > #sbxterm-done { flex: none; }
     /* a narrow window: the header wraps rather than cut its buttons off (close included) */
     @media (max-width: 640px) { .sbxthd { flex-wrap: wrap; row-gap: 4px; } }
-    .bx .termpill { min-height: 0; padding: 0 6px; cursor: pointer; background: none; color: var(--bx-text); border-color: var(--bx-border-strong); }
     /* a coding agent's sign-in (signin.js): its methods, the shared-HOME warning, a device code */
     .hlogin .hlm { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 4px; }
     .hlogin .hlm form { display: flex; gap: 8px; align-items: center; }
@@ -247,24 +253,66 @@
     .bx .hlogin .hlcode { flex: 1 1 auto; min-width: 0; max-width: 340px; font-family: var(--bx-mono); letter-spacing: var(--bx-tracking-code); }
     .hlogin .hlname { width: 14em; max-width: 100%; }
     #hl-warn, #hl-gone { display: flex; gap: 4px; align-items: baseline; }
-    /* a grant the owner gave this conversation (model/rules.js grantChips) */
-    .grantchip { color: var(--bx-warn); border-color: var(--bx-warn); }
-    .bx .grantchip .linkbtn { min-height: 0; background: none; border: 0; padding: 0 0 0 4px; color: inherit; text-decoration: underline;
-                              cursor: pointer; font: inherit; letter-spacing: inherit; text-transform: inherit; }
     .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
-    /* Top bar and composer never shrink: when .main runs out of height the
+    /* under the head: the conversation's column, and beside it its panel (#conv) */
+    .mid { flex: 1; min-height: 0; display: flex; position: relative; }
+    .col { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+    /* The head and the composer never shrink: when .main runs out of height the
        squeeze has to land on the timeline, never on the controls. The
        timeline is flex:1 with a 0 basis, so it collapses first. */
-    .top { flex: none; padding: 8px 12px; border-bottom: 1px solid var(--bx-border); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .top .title { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); flex: 1; min-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .top .tagline { color: var(--bx-muted); }
+    /* The head (head.js): one row, and under it at most one more for what is
+       pinned. Neither wraps: head-fit.js sets data-fold on them, step by step,
+       until what they hold fits (its header says the steps). */
+    .top { flex: none; border-bottom: 1px solid var(--bx-border); }
+    .top .headrow { box-sizing: border-box; min-height: var(--bx-topbar-h); padding: 4px 12px; display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+    .top .headrow > * { flex: none; }
+    .top .title { font: var(--bx-font-title); letter-spacing: var(--bx-tracking-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .top .headrow > .title { flex: 0 1 auto; }
+    .hsp { flex: 1 1 0; }
+    .top .headrow > .hsp { flex: 1 1 0; margin: 0 -4px; }
+    .top .headrow:is([data-fold="1"], [data-fold="2"], [data-fold="3"], [data-fold="4"]) .w,
+    .top .headrow:is([data-fold="2"], [data-fold="3"], [data-fold="4"]) :is(.w2, .cw),
+    .top .headrow:is([data-fold="3"], [data-fold="4"]) .w3,
+    .top .headrow[data-fold="4"]:has(> .hmore) > :is(.hbtn:not(.sharebtn), .clsbadge, .husage, .hchip) { display: none; }
+    .top .crumb { display: inline-flex; align-items: center; max-width: 14em; min-height: 24px; }
+    .top .crumb .cw { overflow: hidden; text-overflow: ellipsis; }
+    .top .crumb .cw::after { content: "/"; margin-left: 8px; color: var(--bx-muted); }
+    .top .headrow:not([data-fold="2"], [data-fold="3"], [data-fold="4"]) .crumb .ci { display: none; }
+    /* a mark: what this conversation is, never a control: an icon, its words while there is room, the rest in its tip */
+    .hmark { display: inline-flex; align-items: center; gap: 4px; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    .hmark.clswarn, .hmark.grantchip { color: var(--bx-warn); }
+    .hmark.husage.bad { color: var(--bx-danger); } .hmark.husage.warn { color: var(--bx-warn); }
+    .hmark .kind { color: var(--bx-text); }
+    .bx .grantchip .linkbtn { min-height: 0; background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; letter-spacing: inherit; }
+    /* the run's state: working moves (theme.css .bx-working), waiting and failed say so in their tone */
+    .hstate { display: inline-flex; align-items: center; gap: 4px; box-sizing: border-box; height: 20px; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); --bx-icon-size: 14px; }
+    .hstate[data-state=working] { padding: 0 8px; background: var(--bx-panel-2); }
+    .hstate[data-tone=warn] { color: var(--bx-warn); } .hstate[data-tone=bad] { color: var(--bx-danger); } .hstate[data-tone=idle] { color: var(--bx-muted); }
+    /* the head's buttons (HeadItem): framed, as no mark is */
+    .bx .btn.hbtn { font-weight: 450; padding: 2px 6px; }
+    .bx .btn.hbtn .w { overflow: hidden; text-overflow: ellipsis; }
+    .hbtn .n { color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+    .bx .btn.hbtn[aria-pressed="true"], .bx .btn.hbtn[aria-expanded="true"], .bx .btn.hmore[aria-expanded="true"] { background: var(--bx-selection); color: var(--bx-selection-text); }
+    .hbtn[data-tone=ok] > bx-icon { color: var(--bx-ok); } .hbtn[data-tone=run] > bx-icon { color: var(--bx-accent); }
+    .bx .hbtn[data-tone=warn] > bx-icon, .hbtn .hneed, .bx .hmore[data-tone=warn] { color: var(--bx-warn); }
+    .bx .hbtn[data-tone=bad] > bx-icon, .bx .hmore[data-tone=bad] { color: var(--bx-danger); }
+    .hbtn .hneed { display: inline-flex; align-items: center; gap: 2px; }
+    .bx .btn.sharebtn.on, .bx .btn.sharebtn.in { border-color: var(--bx-accent); color: var(--bx-link); }
     .timeline { overflow: auto; flex: 1; padding: 12px; min-height: 0; }
     /* a partitioned instance's notices above the main pane (partition-ui.js) */
     .partnote { flex: none; }
     .partnote .pn { padding: 4px 12px; border-bottom: 1px solid var(--bx-border); color: var(--bx-muted); }
     .partnote .pn.sandbox { color: var(--bx-text); background: var(--bx-warn-bg); }
-    /* the pinned task (D133, agent.js taskTpl): a line under the controls, unfolding to every request */
-    .top .taskpin { flex-basis: 100%; display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+    /* the second row: the pinned task (D133, head.js taskTpl), a coding agent's plan, a project task's chips.
+       One line; what is unfolded (.open) takes a line of its own under it */
+    .top .pins { display: flex; align-items: center; gap: 4px 16px; padding: 0 12px 6px; min-width: 0; }
+    .top .pins:has(> .open) { flex-wrap: wrap; }
+    .top .pins > * { flex: none; }
+    .top .pins .plink, .top .pins .pchip { min-width: 0; }
+    .top .pins[data-fold="1"] .w, .top .pins[data-fold="2"] .w, .top .pins[data-fold="2"] .plink, .top .pins[data-fold="2"] .pchip[data-kind=setup] { display: none; }
+    .top .taskpin { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+    .top .pins > .taskpin { flex: 1 1 0; min-width: 88px; }
+    .top .pins > .taskpin.open { flex: 1 1 100%; order: 2; }
     .bx .top .taskpin .tasktoggle { flex: none; align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; min-height: 0;
                                     background: none; border: 0; padding: 0; cursor: pointer; font: inherit; letter-spacing: inherit; color: var(--bx-muted); }
     .bx .top .taskpin .tasktoggle:hover { color: var(--bx-text); }
@@ -330,10 +378,10 @@
     .bx .btn.icon { padding: 0; min-width: var(--bx-control-h); }
     .bx .btn.btnsm.icon { min-width: 24px; }
     .bx .btn:disabled { opacity: .5; cursor: default; }
-    /* a badge (product-ui 6): square, 20px, micro caps, 1px border; a status one adds its glyph */
+    /* a badge (product-ui 6): square, 20px, 1px border, as written (upper case is a label's alone, .bx-label); a status one adds its glyph */
     .badge { box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 6px; vertical-align: middle;
-             border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); font: var(--bx-font-micro);
-             letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; white-space: nowrap; --bx-icon-size: 12px; }
+             border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); font: var(--bx-font-meta);
+             letter-spacing: var(--bx-tracking-meta); white-space: nowrap; --bx-icon-size: 12px; }
     .badge.running, .badge.sleeping { color: var(--bx-info); border-color: var(--bx-info); }
     .badge.running bx-icon { color: var(--bx-accent); }
     .badge.waiting_input { color: var(--bx-warn); border-color: var(--bx-warn); }
@@ -404,7 +452,6 @@
     .wfn .sub bx-icon { --bx-icon-size: 12px; margin-right: 4px; }
     .wfn .sub.blk { color: var(--bx-warn); }
     .wfn .sub.bad { color: var(--bx-danger); }
-    .badge.wfchip { cursor: pointer; }
 
     /* Render pane — an in-flow split of .main, above the composer. The basis
        is clamp(px, vh, px) and never a %: .wrap is height:100vh with a
@@ -565,14 +612,45 @@
     .card { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; margin-bottom: 8px; background: var(--bx-panel-2); }
     .card .ch { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .card .ch .nm { font-weight: 600; flex: 1; min-width: 80px; }
-    .kv { display: grid; grid-template-columns: 150px 1fr auto; gap: 8px; align-items: center; margin-bottom: 4px; }
-    .kv .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .tblwrap { overflow-x: auto; }
-    /* the Files tab's bulk bar and pick column (settings-files.js, D207) */
-    .fbulk { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
-    .fbulk .muted { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
-    table.tbl .fpick { width: 1px; padding-right: 6px; }
-    table.tbl .fpick input { margin: 2px 0 0; }
+    /* This conversation (conv-panel.js): its files and memory beside the transcript; over it under 920px; all of a phone's page */
+    .conv { flex: none; width: clamp(320px, 32vw, 460px); box-sizing: border-box; display: flex; flex-direction: column; min-height: 0; background: var(--bx-panel); border-left: 1px solid var(--bx-border); }
+    @media (max-width: 919px) { .conv { position: absolute; top: 0; right: 0; bottom: 0; z-index: 20; width: min(420px, 100%); box-shadow: var(--bx-shadow-pop); } }
+    @media (max-width: 560px) { .conv { width: 100%; border-left: 0; box-shadow: none; } }
+    .cvhd { flex: none; display: flex; align-items: center; gap: 8px; padding: 6px 8px 0 12px; }
+    .cvhd .cvt { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bx .cvhd .btn.icon { border-color: transparent; }
+    .cvtabs { flex: none; display: flex; gap: 4px; padding: 0 8px; border-bottom: 1px solid var(--bx-border); }
+    .bx .cvtab { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 2px 6px 0; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent; border-radius: 0;
+                 background: none; color: var(--bx-muted); font: var(--bx-font); letter-spacing: var(--bx-tracking-ui); cursor: pointer; }
+    .bx .cvtab:hover { background: none; color: var(--bx-text); }
+    .bx .cvtab[aria-selected=true] { color: var(--bx-text); font-weight: 600; border-bottom-color: var(--bx-accent); }
+    .cvtab .n { font-weight: 400; color: var(--bx-muted); font-variant-numeric: tabular-nums; }
+    .cvbd { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; }
+    .cvbar { flex: none; box-sizing: border-box; min-height: 36px; display: flex; align-items: center; gap: 8px; padding: 4px 8px 4px 12px; }
+    .cvbar .muted { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    .cvbar > input:not([type=checkbox]) { flex: 1; min-width: 0; }
+    .cvbar.cvft { border-top: 1px solid var(--bx-border); } .cvft .err { min-width: 0; overflow-wrap: anywhere; }
+    .cvpad { padding: 4px 12px; }
+    .cvbd input[type=checkbox] { flex: none; width: 15px; height: 15px; margin: 0; }
+    .frow { box-sizing: border-box; min-height: var(--bx-row); display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; }
+    .frow:hover { background: var(--bx-hover); }
+    .bx .frow .fopen { flex: 1; min-width: 0; min-height: var(--bx-row); display: flex; align-items: center; gap: 6px; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; padding: 0 0 0 4px; cursor: pointer; text-align: left; }
+    .frow .fopen > bx-icon { flex: none; color: var(--bx-muted); }
+    .frow .fn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .frow .fdir { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); }
+    .frow .fsz { flex: none; color: var(--bx-muted); font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); font-variant-numeric: tabular-nums; }
+    .bx .frow .btn.icon, .bx .cvbar .btn.icon, .bx .mrow .btn.icon { border-color: transparent; background: none; color: var(--bx-muted); }
+    .bx .frow .btn.icon:hover, .bx .cvbar .btn.icon:hover, .bx .mrow .btn.icon:hover { color: var(--bx-text); background: var(--bx-control-hover); }
+    .fpath { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+    .bx .cvbd > textarea { flex: 1; min-height: 120px; margin: 0; padding: 8px 12px; border: 0; border-top: 1px solid var(--bx-border); border-radius: 0; resize: none; }
+    .cvmem { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px; }
+    .mrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+    .mrow label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--bx-muted); }
+    .mrow .msaved { display: inline-flex; color: var(--bx-ok); }
+    .bx .mrow textarea { flex: 1 1 100%; box-sizing: border-box; field-sizing: content; max-height: 40vh; }
+    @supports (field-sizing: content) { .bx .mrow textarea { resize: none; } }
+    .madd { display: flex; gap: 8px; align-items: center; } .madd #mk { flex: 0 1 9em; min-width: 0; } .madd #mv { flex: 1; min-width: 0; }
     table.tbl td .btn.icon { vertical-align: middle; }
     table.tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
     table.tbl th { text-align: left; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase;
@@ -611,9 +689,10 @@
     .home .hi { font: var(--bx-font-heading); letter-spacing: var(--bx-tracking-heading); margin-bottom: 4px; }
     .home .sub { color: var(--bx-muted); margin-bottom: 16px; }
     .home .exs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-    .home .ex { color: var(--bx-text); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 4px 8px;
+    .home .nomcp { margin-bottom: 16px; }
+    .bx .home .ex { min-height: var(--bx-control-h); font: inherit; letter-spacing: inherit; color: var(--bx-text); border: 1px solid var(--bx-border-strong); border-radius: var(--bx-radius); padding: 4px 8px;
                 cursor: pointer; background: var(--bx-panel); }
-    .home .ex:hover { background: var(--bx-hover); }
+    .bx .home .ex:hover { background: var(--bx-hover); }
     .home h5 { margin: 0 0 8px; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
     .qa { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px 12px; margin-bottom: 8px;
           background: var(--bx-panel); cursor: pointer; }
@@ -628,10 +707,9 @@
     .brand:hover { color: var(--bx-text); }
     /* A narrow tile (a phone's stacked card, a slim window): one column —
        the open conversation, or home, at full width; the conversation list
-       slides in over it from the top bar's menu button (agent.js sideToggle), and the
-       conversation's less frequent controls fold behind its "more" button. */
-    .bx .top .delbtn:hover { color: var(--bx-danger); border-color: var(--bx-danger); }
-    .bx .btn.navbtn, .bx .btn.navmore { display: none; }
+       slides in over it from the head's menu button (head.js nav), and the
+       head's own controls are in its ⋯ (head-fit.js). */
+    .bx .btn.navbtn { display: none; }
     .sideback { display: none; }
     @media (max-width: 560px) {
       .wrap { grid-template-columns: minmax(0, 1fr); }
@@ -639,24 +717,22 @@
               transform: translateX(-102%); transition: transform var(--bx-dur-panel) var(--bx-ease-out); box-shadow: var(--bx-shadow-pop); }
       .wrap.sideopen .side { transform: none; }
       .wrap.sideopen .sideback { display: block; position: fixed; inset: 0; z-index: 35; background: var(--bx-scrim); }
-      .bx .btn.navbtn, .bx .btn.navmore { display: inline-flex; }
-      .top:not(.more) .tmore { display: none; }
-      .top .title { min-width: 80px; }
+      .bx .btn.navbtn { display: inline-flex; }
     }
   </style>
 </head>
 <body class="bx">
   <div class="wrap">
     <div class="side">
-      <div class="hd"><b class="brand" id="home" title="Home — what needs you"><bx-icon name="home"></bx-icon>Home</b>
-        <button class="btn ghost btnsm icon" id="gear" title="Settings" aria-label="Settings" hidden><bx-icon name="settings"></bx-icon></button>
+      <div class="hd"><b class="brand" id="home" role="button" tabindex="0" data-tip="What needs you"><bx-icon name="home"></bx-icon>Home</b>
+        <button class="btn ghost btnsm icon" id="gear" data-tip="Settings" aria-label="Settings" hidden><bx-icon name="settings"></bx-icon></button>
         <!-- The brake lives here, not in .main: .settings overlays .main but
              never .side, so it stays one click away from every view state. -->
-        <button class="btn rm btnsm" id="halt" title="Stop every running agent now" aria-label="Stop every running agent now" hidden></button>
+        <button class="btn rm btnsm" id="halt" data-tip="Stop every running agent now" aria-label="Stop every running agent now" hidden></button>
       </div>
-      <div class="sq"><div class="newrow"><button class="btn ghost btnsm" id="new" title="New chat">New chat</button>
-        <button class="btn ghost btnsm icon" id="newopts" title="New chat with options: a title, instructions, the tool mode" aria-label="New chat with options"><bx-icon name="ellipsis"></bx-icon></button></div>
-        <input id="csearch" type="search" placeholder="Search conversations…" autocomplete="off"></div>
+      <div class="sq"><div class="newrow"><button class="btn ghost btnsm" id="new">New chat</button>
+        <button class="btn ghost btnsm icon" id="newopts" data-tip="New chat with options" aria-label="New chat with options"><bx-icon name="ellipsis"></bx-icon></button></div>
+        <input id="csearch" type="search" placeholder="Search conversations…" aria-label="Search conversations" autocomplete="off"></div>
       <div id="autos"></div>
       <div id="sideext"></div>
       <div class="views" id="views"></div>
@@ -665,6 +741,7 @@
     <div class="sideback" id="sideback"></div>
     <div class="main" id="main">
       <div class="top" id="top"></div>
+      <div class="mid"><div class="col">
       <div class="timeline" id="timeline"></div>
 
       <!-- Workflow view. A SIBLING of #timeline that takes the SAME flex slot:
@@ -678,9 +755,9 @@
           <span class="wft" id="wf-title"></span>
           <span class="badge" id="wf-counts"></span>
           <span style="flex:1"></span>
-          <span class="wfcost mono facts line" id="wf-cost"></span>
-          <button class="btn rm btnsm" id="wf-stop" title="Stop this conversation and every run below it">Stop</button>
-          <button class="btn ghost btnsm icon" id="wf-close" title="Back to the timeline (Esc)" aria-label="Back to the timeline"><bx-icon name="xmark"></bx-icon></button>
+          <span class="wfcost mono facts line" id="wf-cost" data-tip="What it cost. Tokens in and out, model calls, and how many run now of the most that may."></span>
+          <button class="btn rm btnsm" id="wf-stop" data-tip="Stop them all. This conversation and every run below it.">Stop</button>
+          <button class="btn ghost btnsm icon" id="wf-close" aria-label="Back to the conversation" data-tip="Back to the conversation"><bx-icon name="xmark"></bx-icon></button>
         </div>
         <div class="wfbody" id="wf-body"></div>
       </div>
@@ -709,19 +786,19 @@
           <span class="badge" id="prev-ver"></span>
           <span class="pwarn" id="prev-warn" hidden><bx-icon name="warning"></bx-icon><span id="prev-warn-t"></span></span>
           <span style="flex:1"></span>
-          <button class="btn ghost btnsm" id="prev-reload" title="Reload the live page" hidden><bx-icon name="refresh"></bx-icon>Reload</button>
+          <button class="btn ghost btnsm" id="prev-reload" hidden><bx-icon name="refresh"></bx-icon>Reload</button>
           <span class="pzoom" id="prev-zoom" role="group" aria-label="Zoom">
-            <button class="btn ghost btnsm icon" id="prev-zout" title="Zoom out" aria-label="Zoom out"><bx-icon name="minus"></bx-icon></button>
-            <button class="btn ghost btnsm" id="prev-zreset" title="The report at its own size">100%</button>
-            <button class="btn ghost btnsm icon" id="prev-zin" title="Zoom in" aria-label="Zoom in"><bx-icon name="plus"></bx-icon></button>
+            <button class="btn ghost btnsm icon" id="prev-zout" aria-label="Zoom out"><bx-icon name="minus"></bx-icon></button>
+            <button class="btn ghost btnsm" id="prev-zreset" data-tip="Its own size">100%</button>
+            <button class="btn ghost btnsm icon" id="prev-zin" aria-label="Zoom in"><bx-icon name="plus"></bx-icon></button>
           </span>
-          <button class="btn ghost btnsm" id="prev-src" title="Open this file in the Files tab">Source</button>
-          <button class="btn ghost btnsm icon" id="prev-max" title="Maximize / restore" aria-label="Maximize or restore"><bx-icon name="maximize"></bx-icon></button>
-          <button class="btn ghost btnsm icon" id="prev-close" title="Close (Esc)" aria-label="Close"><bx-icon name="xmark"></bx-icon></button>
+          <button class="btn ghost btnsm" id="prev-src" data-tip="The file itself, in Files">Source</button>
+          <button class="btn ghost btnsm icon" id="prev-max" aria-label="Maximize or restore" data-tip="Maximize or restore"><bx-icon name="maximize"></bx-icon></button>
+          <button class="btn ghost btnsm icon" id="prev-close" aria-label="Close"><bx-icon name="xmark"></bx-icon></button>
         </div>
         <div class="pbody">
           <iframe id="prevframe" class="prevframe" sandbox="allow-downloads" referrerpolicy="no-referrer"
-                  title="rendered output — static, no scripts"></iframe>
+                  title="rendered output, static"></iframe>
         </div>
       </div>
 
@@ -731,16 +808,20 @@
         <span class="cpicks" id="cpicks">
           <span class="clspick apick" id="apick" hidden></span>
           <span class="clspick" id="cpick" hidden></span>
-          <select class="msel" id="msel" title="the model" hidden></select>
-          <bx-icon class="sselic" id="sselic" name="box" hidden></bx-icon><select class="msel ssel" id="ssel" title="the coding sandbox" hidden></select>
+          <select class="msel" id="msel" aria-label="Model" hidden></select>
+          <bx-icon class="sselic" id="sselic" name="box" hidden></bx-icon><select class="msel ssel" id="ssel" aria-label="Coding sandbox" hidden></select>
         </span>
         <span class="cinput">
-          <button class="btn ghost icon" id="clip" title="Attach files (or drop / paste them) — they land in the run's session files" aria-label="Attach files"><bx-icon name="paperclip"></bx-icon></button>
+          <button class="btn ghost icon" id="clip" data-tip="Attach files. Or drop or paste them." aria-label="Attach files"><bx-icon name="paperclip"></bx-icon></button>
           <input type="file" id="clipin" multiple hidden>
-          <textarea id="msg" rows="1" placeholder="ask anything…" autocomplete="off"></textarea>
-          <button class="btn rm" id="stop" title="Stop the agent — messages still queued come back here" hidden>Stop</button>
+          <textarea id="msg" rows="1" aria-label="Message" placeholder="Ask anything…" autocomplete="off"></textarea>
+          <button class="btn rm" id="stop" data-tip="Stop it. Messages still queued come back here." hidden>Stop</button>
           <button class="btn" id="send">Send</button>
         </span>
+      </div>
+      </div>
+      <!-- This conversation: its files and memory (conv-panel.js) -->
+      <aside class="conv" id="conv" aria-label="This conversation" hidden></aside>
       </div>
 
       <!-- Tabbed settings, overlaying the run view. -->
@@ -750,8 +831,6 @@
           <button class="tab" data-tab="features">Features</button>
           <button class="tab" data-tab="classes">Classes</button>
           <button class="tab" data-tab="harnesses">Coding agents</button>
-          <button class="tab" data-tab="memory">Memory</button>
-          <button class="tab" data-tab="files">Files</button>
           <button class="tab" data-tab="skills">Skills</button>
           <button class="tab" data-tab="mcp">MCP</button>
           <span style="flex:1"></span>
@@ -766,11 +845,11 @@
     <form method="dialog">
       <div class="dlg-hd">New chat</div>
       <div class="dlg-bd">
-        <div class="field"><label>First message</label><textarea id="n-goal" rows="3" placeholder="what should the agent do?"></textarea></div>
-        <div class="field"><label>Class — fixed once it starts</label><select id="n-class"></select></div>
+        <div class="field"><label for="n-goal">First message</label><textarea id="n-goal" rows="3"></textarea></div>
+        <div class="field"><label for="n-class" data-tip="Class. Fixed once the chat starts.">Class</label><select id="n-class"></select></div>
         <div id="n-ext" style="display:contents"></div>
-        <div class="field"><label>Title (optional)</label><input id="n-title"></div>
-        <div class="field"><label>Instructions — replaces the system prompt (optional)</label><textarea id="n-system" rows="3"></textarea></div>
+        <div class="field"><label for="n-title">Title</label><input id="n-title" placeholder="optional"></div>
+        <div class="field"><label for="n-system" data-tip="Instructions. In place of the agent's system prompt.">Instructions</label><textarea id="n-system" rows="3" placeholder="optional"></textarea></div>
       </div>
       <div class="dlg-ft"><button class="btn ghost" value="cancel">Cancel</button><button class="btn" id="n-create" value="ok">Start</button></div>
     </form>

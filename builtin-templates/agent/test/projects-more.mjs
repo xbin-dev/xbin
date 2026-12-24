@@ -153,7 +153,7 @@ const ub = (await calls(u, 'POST', '/runs/1/project$'))[0].body;
 ok('…its body', JSON.stringify(ub) === JSON.stringify({ name: 'API', scm: 'apps/scm-github', repos: [{ path: '/work/api', repo: 'acme/api' }, { path: '/work/web', repo: 'acme/web' }], branch: 'new', switchHttps: ['/work/api'] }), JSON.stringify(ub));
 ok('…done, said', await waitText(u, '#pupg-done', 'task #1 of API'));
 await u.click('#pupg .dlg-ft .btn:not(.ghost)');
-ok('the conversation is the project\'s task now: its crumb', await waitText(u, '#projcrumb', 'API ›'));
+ok('the conversation is the project\'s task now: its crumb', await waitText(u, '#projcrumb', 'API'));
 ok('…and no more upgrade', await (async () => { await u.click('#sbxbadge'); await u.waitForSelector('#sbxpop'); return !(await u.$('#sbx-upgrade')); })());
 ok('no page errors (upgrade)', ue.length === 0, ue.join(' | '));
 

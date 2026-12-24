@@ -67,10 +67,10 @@ test('an edit\'s diffs: per file, one patch for native, each line\'s class', () 
 
 test('the usage badge and the plan\'s entries', () => {
   assert.deepEqual(H.usageBadge({ used: 52000, size: 200000, cost: { amount: 0.41, currency: 'USD' } }),
-    { parts: ['ctx 26%', '$0.41'], head: 'ctx 26%', pct: 26, tone: '', title: '52 000 of 200 000 tokens of context, $0.41 so far' });
+    { parts: ['ctx 26%', '$0.41'], head: 'ctx 26%', cost: '$0.41', pct: 26, tone: '', title: '52 000 of 200 000 tokens of context, $0.41 so far' });
   assert.equal(H.usageBadge({ used: 160000, size: 200000 }).tone, 'warn');
   assert.equal(H.usageBadge({ used: 190000, size: 200000 }).tone, 'bad');
-  assert.deepEqual(H.usageBadge({ used: 12400 }), { parts: ['12k tokens'], head: '12k tokens', pct: null, tone: '', title: '12 400 tokens of context' });
+  assert.deepEqual(H.usageBadge({ used: 12400 }), { parts: ['12k tokens'], head: '12k tokens', cost: '', pct: null, tone: '', title: '12 400 tokens of context' });
   assert.deepEqual(H.usageBadge({ cost: { amount: 1.5, currency: 'EUR' } }).parts, ['EUR 1.50']);
   assert.equal(H.usageBadge({ cost: { amount: 1.5, currency: 'EUR' } }).head, 'EUR 1.50', 'the cost, when that is all it says');
   assert.equal(H.usageBadge({}), null);

@@ -127,7 +127,7 @@ test('the list is the root: what needs you first; New chat pushes the greeting, 
   const scr = topScreen(nw);
   assert.ok(texts(scr, 'text', 'text').includes('What do you need?'));
   const composer = find(scr, { t: 'composer' });
-  assert.equal(composer.p.placeholder, 'ask anything…');
+  assert.equal(composer.p.placeholder, 'Ask anything…');
   assert.match(composer.p.upload.path, /^\/api\/apps\/agent\/ask\/upload\?draft=[\w-]{8,64}&name=\{name\}$/, 'a new chat: the app uploads into the new ask\'s draft');
   const cls = find(scr, { t: 'picker', p: { label: 'Class' } });
   assert.equal(cls.p.value, 'internal', 'the class for new chats, in the toolbar');
@@ -319,7 +319,7 @@ test('the composer: queued messages taken back, Stop returns queued text, attach
   ], { state: { hash: 'c=1' } });
   const c = find(r.snapshots.open, { t: 'composer' });
   assert.equal(c.p.busy, true, 'Stop while it works');
-  assert.equal(c.p.placeholder, 'steer — delivered at the agent\'s next step…');
+  assert.equal(c.p.placeholder, 'Steer it…');
   assert.deepEqual(c.p.upload, { method: 'PUT', path: '/api/apps/agent/runs/1/upload?name={name}' }, 'the app uploads into the run itself');
   assert.equal(called(r, 'DELETE', /\/runs\/1\/inbox\/7$/).length, 1, 'a queued message is taken back');
   assert.deepEqual(find(r.snapshots.attached, { t: 'composer' }).p.attachments.map((a) => a.name), ['shot.png', 'huge.mov — too large (max 128.0 MB)']);
@@ -427,7 +427,7 @@ test('asking: the approval card has Approve and Deny; the question is answered b
   const qn = find(q.snapshots.asked, { t: 'question' });
   assert.equal(qn.p.title, 'The agent is asking');
   assert.equal(qn.p.schema.description, 'Which vendor?', 'the question as text');
-  assert.equal(find(q.snapshots.asked, { t: 'composer' }).p.placeholder, 'answer the question…');
+  assert.equal(find(q.snapshots.asked, { t: 'composer' }).p.placeholder, 'Answer the question…');
   assert.equal(JSON.parse(called(q, 'POST', /\/runs\/9\/message$/)[0].body).text, 'Acme');
 });
 
@@ -489,7 +489,7 @@ test('view only: a disabled composer, no uploads, the words say so', async () =>
   const t = r.snapshots.viewer;
   const c = find(t, { t: 'composer' });
   assert.equal(c.p.disabled, true);
-  assert.equal(c.p.placeholder, 'view only — shared with you to read');
+  assert.equal(c.p.placeholder, 'View only');
   assert.equal(c.p.upload, undefined);
   assert.match(topScreen(t).p.subtitle, /view only/);
   const menu = menuOf(t);

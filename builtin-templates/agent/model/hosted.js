@@ -84,7 +84,7 @@ export function lockOf(v, me, started) {
   }
   if (!started || !started.has(root)) {
     return { locked: true, kind: 'start', isHost, pending, root,
-      why: "Opened without sending: this conversation isn't private — start it to write" };
+      why: "Not private: start it to write" };
   }
   return { locked: false, kind: '', isHost, pending, root, why: '' };
 }

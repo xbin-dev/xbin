@@ -13,7 +13,7 @@
 // board's CI chip (ext.card) opening the task on CI; a phone's width.
 //
 //   node test/ci.mjs        (needs playwright + a chromium build)
-import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
+import { ORIGIN, STUB, serveTile, launch, checker, headAct } from './backend.mjs';
 import { kidsSeed } from './harness-fixtures.mjs';
 import { CI_STUB, ciSeed, ciView, SHA1, TOKEN } from './ci-stub.mjs';
 
@@ -52,7 +52,8 @@ ok('the chip comes after the coding agents chip', await page.evaluate(() => {
   const a = document.getElementById('hbchip'), b = document.getElementById('cichip');
   return !!a && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 }));
-ok('the chip says what failed', await waitText(page, '#cichip', 'CI failed: codecov/patch'), await page.textContent('#cichip'));
+ok('the button is CI, what failed in its name and tip', await page.waitForFunction(() => document.getElementById('cichip')?.dataset.tip === 'CI failed: codecov/patch.', null, { timeout: 5000 }).then(() => true, () => false)
+  && (await page.textContent('#cichip .w')) === 'CI' && (await page.getAttribute('#cichip', 'aria-label')) === 'CI failed: codecov/patch', await page.getAttribute('#cichip', 'data-tip'));
 ok('…in the failing tone', (await page.getAttribute('#cichip', 'data-tone')) === 'bad');
 ok('the conversation\'s CI is read once on opening (not fresh)', await page.evaluate(() => window.__ci.reads.length === 1 && !window.__ci.reads[0].fresh),
   JSON.stringify(await page.evaluate(() => window.__ci.reads)));
@@ -170,7 +171,7 @@ await page.click('#hboard [data-act="close"]');
 ok('✕ closes the dock', !(await page.$('#hboard:not([hidden])')));
 ok('no errors', errors.length === 0, errors.join(' | '));
 
-// === no CI: no chip; a sandbox but nothing watched: CI —, the section only the form ====================================
+// === no CI: no chip; a sandbox but nothing watched: CI says so, the section only the form ====================================
 {
   const seed = kidsSeed();
   const { page: p2, errors: e2 } = await open(seed);
@@ -183,7 +184,7 @@ ok('no errors', errors.length === 0, errors.join(' | '));
   seed3.views[25].ci = { summary: null, canWatch: true };
   const { page: p3, errors: e3 } = await open(seed3);
   await p3.waitForSelector('#cichip');
-  ok('a sandbox, nothing watched: CI —', (await p3.textContent('#cichip')) === 'CI —');
+  ok('a sandbox, nothing watched: CI, saying so', (await p3.getAttribute('#cichip', 'data-tip')) === 'CI: nothing reported yet.' && (await p3.getAttribute('#cichip', 'data-tone')) === 'idle');
   await p3.click('#cichip');
   await p3.waitForSelector('#ciform');
   ok('…its section: only "Watch CI for…"', (await p3.textContent('#cisec')).includes('Nothing watched yet') && (await p3.$$('.ciwatch')).length === 0);
@@ -217,10 +218,11 @@ ok('no errors', errors.length === 0, errors.join(' | '));
 // === a phone: the dock over the chat ==============================================================
 {
   const { page: p4, errors: e4 } = await open(ciSeedFor(), { width: 390 });
-  await p4.waitForSelector('#cichip');
+  await p4.waitForSelector('#cichip', { state: 'attached' });
+  ok('a phone: CI is in the ⋯, not in the row', !(await p4.isVisible('#cichip')));
   const width = () => p4.evaluate(() => document.documentElement.scrollWidth);
   const before = await width(); // the conversation's own (its long rows)
-  await p4.click('#cichip');
+  await headAct(p4, 'ci');
   await p4.waitForSelector('#cisec');
   ok('a phone: the dock is an overlay', await p4.evaluate(() => getComputedStyle(document.getElementById('hboard')).position === 'fixed'));
   ok('a phone: the dock fits, adding no horizontal scroll', (await width()) <= before

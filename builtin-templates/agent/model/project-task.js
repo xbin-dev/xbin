@@ -294,12 +294,13 @@ export function prButton(v, route, canAct = true) {
   return { shown: true, disabled: !ready, title: ready ? 'open a pull request for this task\'s branch' : 'its workspace isn\'t ready yet' };
 }
 
-/** crumb(view): the way back to the conversation's project — {pid, text, title} — or null. */
+/** crumb(view): the way back to the conversation's project — {pid, name, text, title} — or null. */
 export function crumb(v) {
   const p = v && v.project;
   if (!p || !p.id) return null;
   const role = p.role === 'coordinator' ? 'its coordinator' : p.n ? `task #${p.n}` : 'a task';
-  return { pid: p.id, text: `${p.name || 'project ' + p.id} ›`, title: `back to the project (this conversation is ${role})` };
+  const name = p.name || 'project ' + p.id;
+  return { pid: p.id, name, text: `${name} ›`, title: `Back to the project. This conversation is ${role}.` };
 }
 
 /** taskSection(view): the pinned task's project section — project, task, size, repos, checkouts. */

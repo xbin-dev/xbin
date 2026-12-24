@@ -199,7 +199,7 @@ test('prButton, crumb, taskSection', () => {
   assert.equal(W.prButton({ projectTask: F.task(7, 2, { prs: [{ state: 'open', number: 1 }] }) }, true).shown, false, 'an open PR');
   assert.equal(W.prButton({ projectTask: F.task(7, 2, { ws: 'preparing' }) }, true).disabled, true);
   assert.equal(W.prButton({ projectTask: F.task(7, 2, { phase: 'merged' }) }, true).shown, false);
-  assert.deepEqual(W.crumb(v), { pid: 7, text: 'Web ›', title: 'back to the project (this conversation is task #2)' });
+  assert.deepEqual(W.crumb(v), { pid: 7, name: 'Web', text: 'Web ›', title: 'Back to the project. This conversation is task #2.' });
   assert.match(W.crumb({ project: { id: 7, name: 'Web', role: 'coordinator' } }).title, /its coordinator/);
   assert.equal(W.crumb({}), null);
   const s = W.taskSection({ ...v, projectTask: F.task(7, 2, { ports: { base: 20010, span: 10 }, issue: { repo: 'acme/web', number: 11, title: 'Login', url: 'https://github.com/acme/web/issues/11' } }) });

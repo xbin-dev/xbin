@@ -61,7 +61,7 @@ const calls = (page, method, re) => page.evaluate(([m, s]) => window.__calls.fil
   await page.click('#gear');
   await page.waitForSelector('#mcpd #mcpd-list');
   const tabs = await page.$$eval('#tabs .tab[data-tab]', (bs) => bs.filter((b) => !b.hidden).map((b) => b.dataset.tab));
-  ok('…opened on MCP, with a conversation\'s Memory and Files beside it, and none of the managers\' tabs', tabs.join() === 'memory,files,mcp'
+  ok('…opened on MCP, and none of the managers\' tabs', tabs.join() === 'mcp'
     && (await page.$eval('#tabs .tab.on', (b) => b.dataset.tab)) === 'mcp', tabs.join());
   ok('no call for the managers\' config', (await calls(page, 'GET', '/config$')).length === 0);
   const g = page.locator('.mcpd-row[data-id="mcpg1"]');

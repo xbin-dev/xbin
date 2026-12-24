@@ -13,7 +13,7 @@
 // badge answer the keyboard; a coding agent's badge offers no change.
 //
 //   node test/harness-term.mjs        (needs playwright + a chromium build)
-import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
+import { ORIGIN, STUB, serveTile, launch, checker, headMenu, headAct, headClose } from './backend.mjs';
 import { harnessSeed, SBX, API_DEV } from './harness-fixtures.mjs';
 import { FAKE_TTY, serveTerminal } from './fake-tty.mjs';
 
@@ -99,8 +99,8 @@ ok('no built-in card beside it', !(await page.$('.ask.approve')) && (await page.
 ok('the composer says sign in (not "answer the question")', (await page.getAttribute('#msg', 'placeholder')) === 'sign in to Codex first — then message it…',
   await page.getAttribute('#msg', 'placeholder'));
 ok('…the activity line too, with no spinner: it waits on you', (await text('.activity')) === 'Codex needs you to sign in' && !(await page.$('.activity .spin')));
-ok('…and the top bar has no Memory, Learn skill or Compact (Codex has no /compact)',
-  !(await page.$$eval('#top button', (els) => els.some((e) => /^(Memory|Learn skill|Compact)/.test(e.textContent.trim())))));
+ok('…and the ⋯ has no Memory, Learn skill or Compact (Codex has no /compact)', !(await headMenu(page)).some((x) => ['memory', 'learn', 'compact'].includes(x.action)));
+await headClose(page);
 ok('a shared sandbox: every method waits for the confirm', await page.$$eval('#hlogin [data-kind="terminal"], #hlogin [data-kind="device-code"], #hlogin [data-kind="api-key"] button',
   (els) => els.every((e) => e.disabled)) && (await text('#hl-shared')).includes('api-dev is shared — sign in anyway'));
 await page.check('#hl-confirm');
@@ -135,7 +135,7 @@ ok('a tab shows its own terminal and header', (await text('#sbxterm-pane .sbxthd
 // ▾ Hide: the shells keep running; the pill brings them back, in any conversation
 await page.click('#sbxterm-hide');
 await page.waitForSelector('#sbxterm-pill');
-ok('Hide: the dock goes, a pill says how many', await page.$eval('#sbxterm-pane', (p) => p.style.display === 'none') && (await text('#sbxterm-pill')) === '2 terminals');
+ok('Hide: the dock goes, a button in the head says how many', await page.$eval('#sbxterm-pane', (p) => p.style.display === 'none') && (await text('#sbxterm-pill')) === 'Terminals 2');
 ok('…their sockets stay open', await page.evaluate(() => window.__tty.sockets.filter((s) => s.readyState === 1).length === 2));
 const nDials = (await dials()).length;
 await go(21, '[data-k="ch1:toolu_10"]');
@@ -179,11 +179,11 @@ await until(() => !document.getElementById('sbxterm-pane'));
 ok('Retry posts /resume for its run; the tab closes', JSON.stringify((await calls('POST', /\/resume$/)).map((c) => c.url)) === '["/api/apps/agent/runs/24/resume"]');
 ok('…an ended shell is not ended again', (await calls('DELETE', /execs/)).length === 1);
 
-// the top bar's >_ Terminal: a shell at the coding agent's cwd
-await page.click('#hterm');
+// Terminal in the ⋯: a shell at the coding agent's cwd
+await headAct(page, 'terminal');
 await page.waitForSelector('#sbxterm-pane bx-terminal');
 await until((n) => window.__tty.dials.length > n, nDials + 0);
-ok('>_ Terminal: a shell in its sandbox at its cwd', (await dials()).at(-1) === SHELL_SRC && (await text('#sbxterm-pane .sbxthd b')) === 'api-dev', (await dials()).at(-1));
+ok('⋯ Terminal: a shell in its sandbox at its cwd', (await dials()).at(-1) === SHELL_SRC && (await text('#sbxterm-pane .sbxthd b')) === 'api-dev', (await dials()).at(-1));
 await page.click('#sbxterm-close');
 await until(() => !document.getElementById('sbxterm-pane'));
 
@@ -262,11 +262,11 @@ ok('a sandbox you may not use: whom to ask, no methods', (await text('#hl-ask'))
 await go(33, '#hlogin');
 await page.waitForSelector('#hl-gone');
 ok('a sandbox that is gone: what is wrong and what to do, Retry — no methods, no one to ask, no shared-home warning',
-  (await text('#hl-gone')) === 'gone-box: gone — its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.'
+  (await text('#hl-gone')) === 'gone-box: gone: its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.'
   && !(await page.$('#hl-ask')) && !(await page.$('#hl-warn')) && !(await page.$('#hlogin [data-kind]')) && !!(await page.$('#hl-retry')), await text('#hlogin'));
 await page.click('#sbxbadge');
 await page.waitForSelector('#sbx-broken');
-ok('…its badge says the way out is a new chat', (await text('#sbx-broken')) === 'gone — its manager no longer has it — start a new chat with Codex in another sandbox',
+ok('…its badge says the way out is a new chat', (await text('#sbx-broken')) === 'Gone: its manager no longer has it. Start a new chat with Codex in another sandbox.',
   await text('#sbx-broken'));
 await page.click('.mback');
 

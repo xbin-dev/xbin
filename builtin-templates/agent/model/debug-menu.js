@@ -14,8 +14,8 @@
 // Where the entries are (each opens the debugger on that conversation):
 //   row       a conversation's row menu (right-click, its ⋯; the app's
 //             context menu and swipe actions: rowMenu, model/rules.js)
-//   title     a right-click on the conversation's title in the top bar
-//   top       the top bar's Diagnose button (folded under ⋯ when narrow)
+//   title     a right-click on the conversation's title: its ⋯, at the pointer
+//   top       the head's ⋯
 //   project   a project's row and card: the coordinator's conversation
 //   workflow  a workflow tree's rows: that run
 //   child     a coding agent's card under its parent: that agent's run
@@ -38,7 +38,7 @@ export const ENTRIES = Object.freeze({ row: true, title: true, top: true, projec
 /** The entries' words. */
 export const DEBUG_WORDS = Object.freeze({
   item: 'Diagnose context',
-  itemTitle: 'Open the context debugger on this conversation: every model request, what each held, compactions, findings',
+  itemTitle: 'The context debugger. Every model request of this conversation, what each held, and what was summarised.',
   top: 'Diagnose',
   none: 'No coordinator conversation yet',
   window: 'Diagnose context',

@@ -223,7 +223,7 @@ export function usageBadge(u) {
   if (!w && !used && !c) return null;
   const head = w ? w.text : used ? `${used >= 1000 ? Math.round(used / 1000) + 'k' : used} tokens` : '';
   return {
-    parts: [head, c].filter(Boolean), head: head || c, pct: w ? w.pct : null,
+    parts: [head, c].filter(Boolean), head: head || c, cost: c, pct: w ? w.pct : null,
     tone: w && w.pct >= 90 ? 'bad' : w && w.pct >= 75 ? 'warn' : '',
     title: w ? w.title : [used ? `${fmtN(used)} tokens of context` : '', c ? `${c} so far` : ''].filter(Boolean).join(', '),
   };

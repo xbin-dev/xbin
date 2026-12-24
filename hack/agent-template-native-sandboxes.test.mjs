@@ -92,7 +92,7 @@ test('coding sandboxes (D115): a re-pick keeps its cwd; a private one into a tea
   // a private one into a team conversation: the sheet asks, Cancel binds nothing, Use it here binds it
   const ask = find(r.snapshots.ask, sheet);
   assert.equal(ask.p.title, 'Use “private-box” here?');
-  assert.match(find(ask, { t: 'notice' }).p.text, /^“private-box” is private — people in this conversation will be able to work in it/);
+  assert.match(find(ask, { t: 'notice' }).p.text, /^“private-box” is private. People in this conversation will be able to work in it/);
   assert.equal(find(r.snapshots.cancelled, sheet), null, 'Cancel closes it');
   assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|private-box` } }], 'only Use it here bound it');
   assert.equal(find(r.snapshots.used, sheet), null);
@@ -129,7 +129,7 @@ test('coding sandboxes: a coding agent\'s conversation keeps its sandbox — its
   seed.sandboxes = seed.sandboxes.filter((x) => !x.ref.endsWith('|sb-7f3a'));
   const g = await run(seed, [{ wait: 50 }, { snapshot: 'chat' }], { state: { hash: 'c=21' } });
   const n = find(g.snapshots.chat, { t: 'notice', p: { title: 'Sandbox api-dev' } });
-  assert.equal(n && n.p.text, 'gone — its manager no longer has it — start a new chat with Claude Code in another sandbox');
+  assert.equal(n && n.p.text, 'gone: its manager no longer has it — start a new chat with Claude Code in another sandbox');
 });
 
 test('coding sandboxes (D115): a viewer makes no sandbox for the conversation', async () => {
@@ -320,7 +320,7 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   const made = bodies(r, 'POST', /\/sandboxes$/);
   assert.deepEqual({ ...made[0], clientId: 'x' }, { name: 'scratch', provider: MGR, egress: 'internet', visibility: 'private', image: 'base', size: 'small', clientId: 'x' });
   assert.equal(topScreen(r.snapshots.created).p.title, 'Sandboxes');
-  assert.ok(texts(r.snapshots.created, 'notice', 'text').includes('created scratch — your next new chat starts in it'));
+  assert.ok(texts(r.snapshots.created, 'notice', 'text').includes('created scratch: your next new chat starts in it'));
   assert.equal(find(r.snapshots.created, { t: 'picker', p: { label: 'Sandbox' } }).p.value, `${MGR}|sb-scratch`, 'the picker has it');
   // the new chat starts in it
   const ask = bodies(r, 'POST', /\/ask$/)[0];
@@ -338,7 +338,7 @@ test('coding sandboxes (D115): a binding that no longer resolves is marked; a vi
   ], { state: { hash: 'c=9' } });
   assert.match(topScreen(r.snapshots.chat).p.subtitle, /sandbox vanished at \/srv \(broken\)/);
   const warn = find(r.snapshots.chat, { t: 'notice', p: { tone: 'warn', title: 'Sandbox vanished' } });
-  assert.match(warn.p.text, /^gone — its manager no longer has it — pick another sandbox, or detach it/);
+  assert.match(warn.p.text, /^gone: its manager no longer has it — pick another sandbox, or detach it/);
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Sandbox' } }), null, 'a viewer gets no picker');
   const box = topScreen(r.snapshots.box);
   assert.equal(find(box, { t: 'notice', p: { tone: 'warn' } }).p.title, 'The binding no longer resolves');

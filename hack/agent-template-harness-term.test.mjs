@@ -106,8 +106,8 @@ test('the sign-in card: only for a login park; what it offers and says', () => {
   // not in the list read: not someone else's (the list has every sandbox a conversation you see is bound to) — gone, or its manager down
   const mgr = (extra = {}) => ({ provider: SBX, title: 'Coding sandboxes', ok: true, ...extra });
   const g = T.signIn(v, { list: S.listOf({ sandboxes: seed.sandboxes, managers: [mgr()] }), me: 'admin' });
-  assert.deepEqual([g.canUse, g.ask, g.gone], [null, '', 'gone — its manager no longer has it'], 'gone: nobody to ask');
-  assert.equal(g.goneText, 'bobs: gone — its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.');
+  assert.deepEqual([g.canUse, g.ask, g.gone], [null, '', 'gone: its manager no longer has it'], 'gone: nobody to ask');
+  assert.equal(g.goneText, 'bobs: gone: its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.');
   const down = T.signIn(v, { list: S.listOf({ sandboxes: [], managers: [mgr({ ok: false, error: 'connection refused' })] }) });
   assert.equal(down.gone, 'its manager (Coding sandboxes) is unavailable: connection refused');
   assert.match(down.goneText, /Codex can't sign in there — Retry once it is back, or start a new chat with Codex in another sandbox\.$/, 'a manager that may come back: Retry');
@@ -295,7 +295,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
   // its sandbox gone (not in the list read): said as such — not "ask admin" — with Retry, no methods, no shared-home warning
   const gone = (s) => { s.sandboxes = s.sandboxes.filter((x) => x.ref !== API_DEV); return s; };
   const g = await run([{ wait: 50 }, { snapshot: 'chat' }, { tap: { t: 'button', p: { label: 'Sign in…' }, in: { t: 'menu' } } }, { snapshot: 'screen' }], 'c=24', gone);
-  const GONE = 'api-dev: gone — its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.';
+  const GONE = 'api-dev: gone: its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.';
   assert.equal(find(g.snapshots.chat, { t: 'notice', p: { title: 'Sign in to Codex' } }).p.text, `Codex needs you to sign in (in api-dev). ${GONE}`);
   assert.equal(find(g.snapshots.chat, { t: 'button', p: { label: 'Sign in' }, in: { t: 'composer' } }), null, 'nothing to sign in to');
   const gs = topScreen(g.snapshots.screen);

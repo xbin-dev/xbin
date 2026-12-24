@@ -663,6 +663,17 @@ export async function launch() {
   return chromium.launch();
 }
 
+// headMenu(page): the open conversation's ⋯ (head.js, menu.js): its actions, in order; the menu stays open.
+export async function headMenu(page) {
+  if (!(await page.$('.rowmenu'))) await page.click('#head-more');
+  await page.waitForSelector('.rowmenu');
+  return page.$$eval('.rowmenu [data-action]', (els) => els.map((e) => ({ action: e.dataset.action, label: e.querySelector('.ml').textContent, count: (e.querySelector('.mn')?.textContent || '').trim(),
+    icon: e.querySelector('bx-icon')?.getAttribute('name') || '', off: e.getAttribute('aria-disabled') === 'true', tip: e.dataset.tip || '' })));
+}
+// headAct(page, action): one of them, chosen. headClose: the menu gone, nothing chosen.
+export async function headAct(page, action) { await headMenu(page); await page.click(`.rowmenu [data-action="${action}"]`); }
+export async function headClose(page) { if (await page.$('.rowmenu')) { await page.click('[data-menu] > .mback', { position: { x: 2, y: 2 } }); await page.waitForSelector('.rowmenu', { state: 'detached' }); } }
+
 export function checker() {
   let failures = 0;
   return {

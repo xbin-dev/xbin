@@ -1,7 +1,7 @@
 // sandboxes.js — coding sandboxes (D115) on the web: the composer's sandbox
 // picker (#ssel, beside the model picker — only where the class has the
-// sandbox toolset: the open conversation's, or the next new chat's), the top
-// bar's sandbox badge (#sbxbadge) with its popover (#sbxpop: the working
+// sandbox toolset: the open conversation's, or the next new chat's), the head's
+// sandbox button (#sbxbadge, item(v)) with its popover (#sbxpop: the working
 // directory, switching among the attached sandboxes, Detach, Manage… — a
 // coding agent's conversation keeps its sandbox: its cwd read-only, no
 // switch, no Detach), and
@@ -24,10 +24,10 @@ const MANAGE = '+manage';
 
 /**
  * makeSandboxUI wires the picker (sel: the composer's <select id="ssel">) and
- * the dialog (dlg: <dialog id="sbxdlg">); repaint() redraws the page (the top
- * bar carries the badge); popExtra(b, close) adds a section to the popover
- * (ports.js). The page calls paint(v) with its own paint,
- * badgeTpl(v) in its top bar, and closePop() on Escape.
+ * the dialog (dlg: <dialog id="sbxdlg">); repaint() redraws the page (the
+ * head carries the button); popExtra(b, close) adds a section to the popover
+ * (ports.js). The page calls paint(v) with its own paint, item(v) and
+ * popTpl(v) in its head (head.js), and closePop() on Escape.
  */
 export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
   const pop = { open: false, ref: '', cwd: '', err: '' }; // cwd: the field, for the sandbox ref
@@ -63,22 +63,29 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     if (!p.shown) return;
     app.sbx.ensure();
     sel.disabled = p.disabled;
-    sel.title = p.notes.length ? `${p.title}\n${p.notes.join('\n')}` : p.title;
+    sel.dataset.tip = [S.sentence(p.title), ...p.notes].join(' ');
     render(optionsTpl(p), sel);
     if (sel.value !== p.value) sel.value = p.value;
   }
 
-  // --- the top bar's badge and its popover ------------------------------------------------
+  // --- the head's button and its popover ----------------------------------------------------
 
-  function badgeTpl(v) {
+  // item: the open conversation's sandbox as a HeadItem (head.js), its name and working directory
+  function item(v) {
     const b = app.sbx.badge(v);
-    if (!b) { pop.open = false; return nothing; }
+    if (!b) { pop.open = false; return null; }
     app.sbx.ensure();
     // another sandbox became the active one: the field is its directory
     if (pop.open && pop.ref !== b.ref) { pop.ref = b.ref; pop.cwd = b.cwd; }
-    return html`<span class="sbxwrap"><span class="badge sbxbadge ${b.broken ? 'broken' : ''}" id="sbxbadge" role="button" tabindex="0"
-        aria-expanded=${pop.open ? 'true' : 'false'} title=${b.title} @click=${() => toggle(b)}
-        @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(b); } }}><bx-icon name=${b.icon}></bx-icon>${factsLine(b.label)}${b.broken ? html`<bx-icon name="warning" label="broken"></bx-icon>` : nothing}</span>${pop.open ? popTpl(b) : nothing}</span>`;
+    return { key: 'sandbox', id: 'sbxbadge', cls: `sbxbadge ${b.broken ? 'broken' : ''}`, icon: b.icon, word: factsLine(b.label), menuWord: `Sandbox ${b.name}`, name: `Sandbox ${b.name}`, tone: b.broken ? 'bad' : '',
+      expanded: pop.open, tip: b.broken ? `${b.name}: ${b.broken}.` : `Sandbox ${b.name}. ${[b.cwd && `Works at ${b.cwd}`, b.detail].filter(Boolean).join(', ')}.`,
+      after: b.broken ? html`<bx-icon name="warning"></bx-icon>` : nothing, run: () => toggle(b) };
+  }
+  // under its button, or under the ⋯ while the row has no room for it
+  function popAt() {
+    const at = [document.getElementById('sbxbadge'), document.getElementById('head-more')].map((e) => e && e.getBoundingClientRect()).find((r) => r && r.width);
+    const w = Math.min(408, innerWidth * 0.86);
+    return at ? `left:${Math.round(Math.max(8, Math.min(at.left, innerWidth - 8 - w)))}px;top:${Math.round(at.bottom + 4)}px` : 'left:8px;top:48px';
   }
   function toggle(b) {
     pop.open = !pop.open;
@@ -102,33 +109,34 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
   };
   const setCwd = (b) => run(() => app.sbx.setCwd(pop.cwd).then(() => { pop.cwd = S.bindingOf(app.session.current())?.cwd || pop.cwd; }));
 
-  function popTpl(b) {
+  function popTpl(v) {
+    const b = pop.open && app.sbx.badge(v);
+    if (!b) return nothing;
     const tt = app.sbx.terminal(b.ref, b.cwd);
+    const choose = (a) => { if (!a.on && b.canChange) run(() => app.sbx.choose(a.ref, a.cwd)); };
     return html`<div class="mback" @click=${closePop}></div>
-      <div class="sbxpop" id="sbxpop" role="dialog" aria-label="This conversation's sandbox">
+      <div class="sbxpop" id="sbxpop" role="dialog" aria-label="This conversation's sandbox" style=${popAt()}>
         <div class="sbxhd"><b><bx-icon name="box"></bx-icon>${b.name}</b><span class="muted">${b.detail}</span></div>
-        ${b.broken ? html`<div class="err" id="sbx-broken"><bx-icon name="warning"></bx-icon><span>${b.broken} — ${b.advice}</span></div>` : nothing}
-        ${b.fixed ? html`<div class="field"><label>Working directory</label>
-          <div class="mono" id="sbx-cwd-fixed">${b.cwd || 'its workdir'}</div>
-          <div class="hint">Fixed for this conversation: a coding agent keeps the sandbox and directory it started in.</div></div>`
-        : html`<div class="field"><label>Working directory</label>
+        ${b.broken ? html`<div class="err" id="sbx-broken"><bx-icon name="warning"></bx-icon><span>${S.sentence(b.broken)} ${S.sentence(b.advice)}</span></div>` : nothing}
+        ${b.fixed ? html`<div class="field"><label data-tip="Fixed for this conversation. A coding agent keeps the sandbox and directory it started in.">Working directory</label>
+          <div class="mono" id="sbx-cwd-fixed">${b.cwd || 'its workdir'}</div></div>`
+        : html`<div class="field"><label for="sbx-cwd" data-tip="Where the tools work. From the agent's next turn.">Working directory</label>
           <div class="sbxcwd"><input id="sbx-cwd" class="mono" .value=${pop.cwd} placeholder="the sandbox's workdir" ?disabled=${!b.canChange}
               @input=${(e) => { pop.cwd = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') setCwd(b); }}>
-            <button class="btn btnsm" id="sbx-cwd-set" ?disabled=${!b.canChange} @click=${() => setCwd(b)}>Set</button></div>
-          <div class="hint">The tools work there from the agent's next turn.</div></div>`}
-        ${b.attached.length > 1 && !b.fixed ? html`<div class="field"><label>Attached — the agent works in one at a time</label>
-          ${b.attached.map((a) => html`<div class="sbxatt ${a.on ? 'on' : ''}" data-ref=${a.ref} title=${a.broken || (a.on ? 'the active one' : 'make it the active one')}
-              @click=${() => { if (!a.on && b.canChange) run(() => app.sbx.choose(a.ref, a.cwd)); }}>
-            <span class="dot ${a.on ? 'on' : ''}"></span>${a.name}${a.cwd ? html` <span class="mono muted cwd" title=${a.cwd}>${a.cwd}</span>` : nothing}${a.broken
+            <button class="btn btnsm" id="sbx-cwd-set" ?disabled=${!b.canChange} @click=${() => setCwd(b)}>Set</button></div></div>`}
+        ${b.attached.length > 1 && !b.fixed ? html`<div class="field"><label data-tip="Attached to this conversation. The agent works in one at a time.">Attached</label>
+          ${b.attached.map((a) => html`<div class="sbxatt ${a.on ? 'on' : ''}" data-ref=${a.ref} role="button" tabindex="0" aria-pressed=${a.on ? 'true' : 'false'} aria-label=${`Work in ${a.name}`} data-tip=${a.broken || nothing}
+              @click=${() => choose(a)} @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(a); } }}>
+            <span class="dot ${a.on ? 'on' : ''}"></span>${a.name}${a.cwd ? html` <span class="mono muted cwd">${a.cwd}</span>` : nothing}${a.broken
               ? html`<bx-icon class="gone" name="warning" label=${a.broken}></bx-icon>` : nothing}</div>`)}</div>` : nothing}
         ${pop.err ? html`<div class="err" id="sbx-err">${pop.err}</div>` : nothing}
         ${popExtra ? popExtra(b, closePop) : nothing}
         ${tt.shown && tt.why ? html`<div class="hint" id="sbx-term-why">No terminal: ${tt.why}.</div>` : nothing}
         <div class="sbxacts">
-          ${b.fixed ? nothing : html`<button class="btn rm btnsm" id="sbx-detach" ?disabled=${!b.canChange} title="Take it off this conversation (the sandbox stays)"
+          ${b.fixed ? nothing : html`<button class="btn rm btnsm" id="sbx-detach" ?disabled=${!b.canChange} data-tip="Take it off this conversation. The sandbox stays."
             @click=${() => run(() => app.sbx.detach(b.ref), true)}>Detach</button>`}
           ${tt.shown ? html`<button class="btn btnsm" id="sbx-term" ?disabled=${!!tt.why}
-            title=${tt.why || `a shell in ${b.name} at ${b.cwd || 'its workdir'}, as you`}
+            data-tip=${tt.why || `A shell, as you. In ${b.name} at ${b.cwd || 'its workdir'}.`}
             @click=${() => { pop.open = false; repaint(); openTerm(tt); }}>Open terminal</button>` : nothing}
           <span style="flex:1"></span>
           <button class="btn ghost btnsm" id="sbx-manage" @click=${() => { pop.open = false; open(); }}>Manage…</button>
@@ -183,19 +191,18 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     dl.order = rows.map((r) => r.ref);
     const cant = app.sbx.createWhy();
     return html`<div class="dlg-hd sbxdhd"><bx-icon name="box"></bx-icon>Sandboxes<span style="flex:1"></span>
-        <button class="btn ghost btnsm icon" id="sbx-refresh" title="Read them again from their managers" aria-label="Read them again" @click=${() => app.sbx.load(true)}><bx-icon name="refresh"></bx-icon></button>
-        <button class="btn ghost btnsm icon" id="sbx-close" title="Close" aria-label="Close" @click=${() => dlg.close()}><bx-icon name="xmark"></bx-icon></button></div>
+        <button class="btn ghost btnsm icon" id="sbx-refresh" data-tip="Read them again" aria-label="Read them again" @click=${() => app.sbx.load(true)}><bx-icon name="refresh"></bx-icon></button>
+        <button class="btn ghost btnsm icon" id="sbx-close" aria-label="Close" @click=${() => dlg.close()}><bx-icon name="xmark"></bx-icon></button></div>
       <div class="dlg-bd sbxbd">
         ${app.sbx.error ? html`<div class="err">${app.sbx.error}</div>` : nothing}
         ${L.managers.filter((m) => m.ok === false).map((m) => html`<div class="err">${m.title || m.provider}: ${m.error || 'unavailable'}</div>`)}
-        ${!L.loaded && !app.sbx.error ? html`<div class="muted">loading…</div>` : nothing}
-        ${L.loaded && !L.managers.length ? html`<div class="hint" id="sbx-nomgr">No sandbox manager is bound — bind one to this agent's
-          <span class="mono">sandboxes</span> slot (the binding panel, or <span class="mono">bx bind</span>).</div>` : nothing}
+        ${!L.loaded && !app.sbx.error ? html`<div class="muted">Loading…</div>` : nothing}
+        ${L.loaded && !L.managers.length ? html`<div class="muted" id="sbx-nomgr" data-tip="Bind one to this agent. In its binding panel, or with bx bind." data-tip-doc="/docs/sandbox-manager.md">Nothing is bound to the <span class="mono">sandboxes</span> slot</div>` : nothing}
         <div class="sbxlist" id="sbx-list">${rows.map((r) => rowTpl(r))}</div>
-        ${L.loaded && !rows.length ? html`<div class="muted" id="sbx-empty">No sandboxes yet.</div>` : nothing}
+        ${L.loaded && !rows.length ? html`<div class="muted" id="sbx-empty">No sandboxes yet</div>` : nothing}
         ${dl.msg ? html`<div class="muted" id="sbx-msg">${dl.msg}</div>` : nothing}
         ${dl.err && !dl.form && !dl.share ? html`<div class="err" id="sbx-err">${dl.err}</div>` : nothing}
-        ${dl.share ? shareTpl() : dl.form ? formTpl() : html`<div><button class="btn btnsm" id="sbx-new" ?disabled=${!!cant} title=${cant}
+        ${dl.share ? shareTpl() : dl.form ? formTpl() : html`<div><button class="btn btnsm" id="sbx-new" ?disabled=${!!cant} data-tip=${cant || nothing}
           @click=${() => { dl.form = {}; dl.err = ''; dl.msg = ''; draw(); }}><bx-icon name="plus"></bx-icon>New sandbox</button>
           ${cant === S.VIEW_ONLY ? html`<span class="hint" id="sbx-new-why">${S.sentence(cant)}</span>` : nothing}</div>`}
       </div>`;
@@ -209,7 +216,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     return html`<div class="sbxrow ${r.active ? 'on' : ''}" data-ref=${r.ref}>
       <div class="l1">
         <div class="hd"><b class="nm">${r.name}</b>
-          <span class="badge sbxst ${r.state}" title=${r.stateDetail}>${r.stateLabel}</span>
+          <span class="badge sbxst ${r.state}" data-tip=${r.stateDetail || nothing}>${r.stateLabel}</span>
           <span class="badge">${r.visLabel}</span>
           ${r.where ? html`<span class="badge ${r.active ? 'sbxon' : ''}">${r.where}</span>` : nothing}</div>
         ${r.actions.length ? html`<div class="acts">${r.actions.map((a) => html`<button class="btn btnsm ${a.danger ? 'rm' : 'ghost'}"
@@ -225,14 +232,14 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
     const here = !!app.session.current();
     const set = (k, redraw = true) => (e) => { dl.form = { ...vm.f, ...dl.form, [k]: e.target.value }; if (redraw) draw(); };
     const opts = (list, value) => list.map((o) => html`<option value=${o.value} ?selected=${o.value === value} ?disabled=${o.disabled}
-      title=${o.why || ''}>${o.label}${o.disabled ? ' — not in this class' : ''}</option>`);
-    return html`<div class="sec sbxform" id="sbx-form"><h4>New sandbox${here ? ' — for this conversation' : ''}</h4>
+      title=${o.why || ''}>${o.label}${o.disabled ? ' (not in this class)' : ''}</option>`);
+    return html`<div class="sec sbxform" id="sbx-form"><h4>New sandbox${here ? ' for this conversation' : ''}</h4>
       ${vm.managers.length > 1 ? html`<div class="field"><label>Manager</label>
         <select id="sbxf-provider" @change=${set('provider')}>${opts(vm.managers, f.provider)}</select></div>` : nothing}
       <div class="row2">
         <div class="field"><label>Name</label><input id="sbxf-name" .value=${f.name} placeholder="api-dev" @input=${set('name', false)}></div>
-        <div class="field"><label>Working directory — optional</label>
-          <input id="sbxf-cwd" class="mono" .value=${f.cwd} placeholder="its workdir" @input=${set('cwd', false)}></div>
+        <div class="field"><label>Working directory</label>
+          <input id="sbxf-cwd" class="mono" .value=${f.cwd} placeholder="optional" @input=${set('cwd', false)}></div>
       </div>
       <div class="grid4">
         ${vm.images.length ? html`<div class="field"><label>Image</label><select id="sbxf-image" @change=${set('image')}>${opts(vm.images, f.image)}</select></div>` : nothing}
@@ -268,10 +275,8 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
       dl.busy = ''; draw();
     };
     return html`<div class="sec sbxform" id="sbx-share" data-ref=${ref}><h4>Share “${(row && row.name) || S.splitRef(ref).id}” with a terminal tile</h4>
-      <div class="hint">A terminal tile — the builtin <span class="mono">sandbox-terminal</span> — gives people terminals onto it in the
-        browser and over SSH. It checks who may use the sandbox as well: a share never widens that.</div>
       <div class="row2">
-        <div class="field"><label>The terminal tile's path</label><input id="sbxs-tile" class="mono" .value=${vm.tile}
+        <div class="field"><label data-tip="A sandbox-terminal tile. Terminals onto this sandbox in the browser and over SSH, for people who may use it already." data-tip-doc="/docs/sandbox-manager.md">The terminal tile's path</label><input id="sbxs-tile" class="mono" .value=${vm.tile}
           placeholder=${S.TERMINAL_TILE} @input=${(e) => { dl.share.f = { tile: e.target.value }; draw(); }}></div>
         <div class="field"><label>For</label><div class="muted" id="sbxs-who">${vm.usersLabel}</div></div>
       </div>
@@ -289,7 +294,7 @@ export function makeSandboxUI(app, { sel, dlg, repaint, popExtra }) {
   // openTerm shows a terminal for t (app.sbx.terminal(): its src) in a new tab.
   const openTerm = (t) => termDock(app).open(t);
 
-  return { paint, badgeTpl, closePop, open, openTerm, get popOpen() { return pop.open; } };
+  return { paint, item, popTpl, closePop, open, openTerm, get popOpen() { return pop.open; } };
 }
 
 // optionsTpl: the picker's <option>s — none, the groups, then the actions.

@@ -74,7 +74,7 @@ for (const hl of [true, false]) {
     // the judge's mark: the row's glyph, Needs you, and the row menu's Mark as finished
     ok('a marked row says "not finished"', !!(await page.$('#runs .run .gl.unf')),
       await page.$eval('#runs .run', (r) => r.innerHTML.slice(0, 300)).catch(() => ''));
-    ok('its title says why', ((await page.getAttribute('#runs .run .gl.unf', 'title')) || '').includes('it only made a plan'));
+    ok('its title says why', ((await page.getAttribute('#runs .run .gl.unf', 'data-tip')) || '').includes('it only made a plan'));
     await page.waitForSelector('.home .need[data-reason="unfinished"]', { timeout: 5000 }).catch(() => {});
     ok('Needs you lists it, with the reason', ((await page.textContent('.home .need[data-reason="unfinished"]').catch(() => '')) || '').includes('stopped before finishing: it only made a plan'));
   }
