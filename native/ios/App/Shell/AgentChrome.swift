@@ -14,8 +14,10 @@ import XbinRenderer
 // like any native tile). Everything that GRANTS — an approval, an admin
 // batch, resuming after a pause — is this chrome's: drawn by the app from
 // what xbind answers for an id, sent with the device's session
-// (AgentApproval.swift, AgentChangeSet.swift). The chrome's own controls
-// sit behind the shield in the pane's bar.
+// (AgentApproval.swift, AgentChangeSet.swift). The bar is the chrome's
+// (D412): close, Approvals while something is pending, and one ⋯; the
+// agent's view puts its session's name there and nothing else, and what the
+// session uses by the message box.
 
 /// The agent glyph: one node above three — a parent and its delegates.
 /// Squares, as every dot of the theme is.
@@ -148,8 +150,8 @@ struct AgentSheet: View {
     }
 }
 
-/// The agent's container, whatever holds it: a bar of its own (close, the
-/// chrome's shield menu) over the conversation, or over what xbin says in
+/// The agent's container, whatever holds it: a bar of its own (close,
+/// Approvals, ⋯) over the conversation, or over what xbin says in
 /// its place — not set up, turned off, held, out of reach.
 struct AgentPane: View {
     let workspace: WorkspaceModel
@@ -175,20 +177,21 @@ struct AgentPane: View {
                 .concreteBackground()
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    // xbin's own controls lead the bar — close, and the shield —
-                    // apart from the agent's view's, which trail it.
                     ToolbarItem(placement: .topBarLeading) {
                         Button { scene.showAgent = false } label: { Image(systemName: "xmark") }
                             .accessibilityLabel("Close the workspace agent")
                             .accessibilityIdentifier("agent-close")
                     }
-                    ToolbarItem(placement: .topBarLeading) { AgentChromeMenu(workspace: workspace) }
+                    if agent.usable {
+                        if agent.count > 0 { ToolbarItem(placement: .topBarTrailing) { AgentApprovalsButton(workspace: workspace) } }
+                        ToolbarItem(placement: .topBarTrailing) { AgentChromeMenu(workspace: workspace, box: box) }
+                    }
                 }
         }
         // Over a sheet, the sheet presents the chrome's own sheets; beside
         // the panels (a column), the window does (WorkspaceView).
         .modifier(AgentChromeSheets(workspace: workspace, active: asSheet))
-        // the context debugger the view or the shield asked for (D355)
+        // the context debugger the view or the menu asked for (D355)
         .diagnoseCover(Binding(get: { agent.trace }, set: { agent.trace = $0 }), workspace: workspace)
         .task(id: scene.agentOpened) { await agent.refresh() }
         // Back in front: what waits, and whether xbind can be reached, are read again.
@@ -235,57 +238,58 @@ struct AgentPane: View {
     }
 }
 
-/// xbin's own controls for the agent, behind a shield: what waits, the
-/// standing approvals, the log, the preferences, and Pause — the last item,
-/// always there. None of it is the agent's to draw.
-struct AgentChromeMenu: View {
+/// Approvals (D412): in the bar only while something is pending, with its
+/// count, in the tone of what waits for the person.
+struct AgentApprovalsButton: View {
     let workspace: WorkspaceModel
     @Environment(SceneModel.self) private var scene
-    @State private var problem: String?
+
+    var body: some View {
+        let n = workspace.agent.count
+        Button { scene.agentPanel = .approvals } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "checkmark.shield")
+                Text(verbatim: "\(n)").font(.subheadline.weight(.bold).monospacedDigit())
+            }
+            .foregroundStyle(XbinColor.warn)
+        }
+        .accessibilityLabel(Text(verbatim: "Approvals, \(n) pending"))
+        .accessibilityIdentifier("agent-approvals")
+    }
+}
+
+/// The agent's one menu (D412), the chrome's own: two views of the
+/// conversation's page, which it is asked for; then what waits and what is
+/// always allowed, the log, the preferences; then the debugger. Nothing the
+/// view says puts an item here.
+struct AgentChromeMenu: View {
+    let workspace: WorkspaceModel
+    let box: AgentRuntimeBox
+    @Environment(SceneModel.self) private var scene
 
     var body: some View {
         let agent = workspace.agent
         Menu {
-            if agent.dock == .page || agent.dock == .paused || agent.dock == .soon {
-                if agent.count > 0 {
-                    // (its own flag: over the agent's sheet the inbox is the sheet's to present)
-                    Button("Needs you (\(agent.count))", systemImage: "tray.full") { scene.showAgentInbox = true }
+            if box.live {
+                Section {
+                    Button("Notebook", systemImage: "book.closed") { box.show(.notebook) }
+                    Button("What can it do?", systemImage: "questionmark.circle") { box.show(.can) }
                 }
-                Button("Approvals", systemImage: "checkmark.shield") { scene.agentPanel = .approvals }
+            }
+            Section {
+                Button(agent.count > 0 ? "Approvals (\(agent.count))" : "Approvals", systemImage: "checkmark.shield") { scene.agentPanel = .approvals }
                 Button("What my agent did", systemImage: "list.bullet.rectangle") { scene.agentPanel = .activity }
                 Button("Preferences", systemImage: "slider.horizontal.3") { scene.agentPanel = .prefs }
-                // the conversation on screen, in its own page's debugger (D355): only where the view says one
-                if let run = agent.shownRun, case let tile = agent.holderPath, !tile.isEmpty, TraceFeature.served(workspace.whoami) {
-                    DiagnoseMenuItem { agent.trace = TraceOpen(.run(tile: tile, run: run), title: "your workspace agent") }
-                }
-                Divider()
-                if agent.state?.paused == true {
-                    Button("Resume my agent", systemImage: "play.fill") { set(paused: false) }
-                } else {
-                    Button("Pause my agent", systemImage: "pause.fill") { set(paused: true) }
-                }
-            } else {
-                Button("Check again", systemImage: "arrow.clockwise") { Task { await agent.refresh() } }
+            }
+            // the conversation on screen, in its own page's debugger (D355): only where the view says one
+            if let run = agent.shownRun, case let tile = agent.holderPath, !tile.isEmpty, TraceFeature.served(workspace.whoami) {
+                Section { DiagnoseMenuItem { agent.trace = TraceOpen(.run(tile: tile, run: run), title: "your workspace agent") } }
             }
         } label: {
-            Image(systemName: "shield.lefthalf.filled")
+            Image(systemName: "ellipsis.circle")
         }
-        .accessibilityLabel("xbin's controls for your agent")
+        .accessibilityLabel("Menu")
         .accessibilityIdentifier("agent-chrome-menu")
-        .alert("That didn't work", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(verbatim: problem ?? "")
-        }
-    }
-
-    /// Pausing is immediate and asks nothing (the safe direction).
-    /// Resuming is the person's own tap, here or on the paused bar.
-    private func set(paused: Bool) {
-        Task {
-            problem = await workspace.agent.setPaused(paused)
-            if problem == nil { Haptics.settle() }
-        }
     }
 }
 
@@ -438,8 +442,6 @@ struct AgentSetupView: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
-            } footer: {
-                Text("Setup is done on the web. Nothing here changes the workspace.")
             }
             Section {
                 Button {
@@ -465,7 +467,6 @@ struct AgentChromeSheets: ViewModifier {
     func body(content: Content) -> some View {
         let review = Binding<AgentReview?>(get: { active ? scene.agentReview : nil }, set: { if active { scene.agentReview = $0 } })
         let panel = Binding<AgentPanel?>(get: { active ? scene.agentPanel : nil }, set: { if active { scene.agentPanel = $0 } })
-        let inbox = Binding<Bool>(get: { active && scene.showAgentInbox }, set: { if active { scene.showAgentInbox = $0 } })
         content
             .sheet(item: review) { r in
                 Group {
@@ -481,11 +482,13 @@ struct AgentChromeSheets: ViewModifier {
                 .id(r.id)
                 .environment(scene)
             }
-            // Needs you, asked for from the shield: presented where the
-            // chrome's sheets are (over the agent's own sheet, or the window).
-            .sheet(isPresented: inbox, onDismiss: { scene.inboxDismissed() }) { InboxView().environment(scene) }
-            .sheet(item: panel) { p in
-                AgentPanelSheet(workspace: workspace, panel: p).environment(scene)
+            // (Approvals opens a review once it has gone: SceneModel.review)
+            .sheet(item: panel, onDismiss: { scene.inboxDismissed() }) { p in
+                if p == .approvals {
+                    InboxView(approvals: workspace).environment(scene)
+                } else {
+                    AgentPanelSheet(workspace: workspace, panel: p).environment(scene)
+                }
             }
     }
 }

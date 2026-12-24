@@ -319,11 +319,12 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
         addTeardownBlock { try? await s.putAgentPrefs(["workflows": NSNull()]) }
         let e = try launch()
         openCodingAgents(e)
-        let sw = toggle(e, "workflows-on"), about = e.app.descendants(matching: .any).matching(identifier: "workflows-about").firstMatch
+        let sw = toggle(e, "workflows-on")
         XCTAssertTrue(e.revealSwitch(sw), "Let xbin Agent run workflows")
         reveal(e, sw)
         XCTAssertEqual(sw.value as? String, "0", "off, as the server has it")
-        XCTAssertTrue(sw.label.contains("Up to 200 agents and 3M tokens a workflow"), "what it may cost: \(sw.label) \(about.exists)")
+        XCTAssertTrue(e.containing("Up to 200 agents and 3M tokens a workflow").exists, "what it may cost")
+        e.wsTip("Let xbin Agent run workflows", says: "runs many agents", shot: "agents-60-workflows-tip") // what one is, on demand
         e.shot("agents-60-workflows-off")
         e.setSwitch(sw, true)
         await e.eventually("workflows on, on the server", timeout: 15) { (try await s.agentPrefs()["workflows"] as? String ?? "on") == "on" }

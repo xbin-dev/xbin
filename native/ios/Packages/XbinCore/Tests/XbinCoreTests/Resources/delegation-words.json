@@ -17013,8 +17013,6 @@
     ]
    }
   ],
-  "standingNote": "Tile agents, new tiles and web pages always ask",
-  "didNote": "Kept by xbin: your agent can't read or change it. It holds what was called, never what was sent.",
   "arm": 600,
   "duration": {
    "call": "always",

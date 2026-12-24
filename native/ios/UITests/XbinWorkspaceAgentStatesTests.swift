@@ -95,11 +95,8 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             XCTAssertTrue(e.app.buttons["Check again"].exists, "\(s.demo): Check again")
             XCTAssertFalse(e.wsComposer.exists, "\(s.demo): no composer — nothing can be sent to an agent that is off")
             XCTAssertFalse(e.app.buttons.matching(identifier: "agent-resume").firstMatch.exists, "\(s.demo): not the person's to resume")
-            // the shield has nothing that would act on an agent that can't run
-            e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch.tap()
-            XCTAssertTrue(e.app.buttons["Check again"].waitForExistence(timeout: 10))
-            XCTAssertFalse(e.app.buttons["Pause my agent"].exists || e.app.buttons["Preferences"].exists, "\(s.demo): no Pause, no Preferences")
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+            // no menu: nothing in it would act on an agent that can't run
+            XCTAssertFalse(e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch.exists, "\(s.demo): no menu")
             e.shot(String(format: "wsagent2-%02d-%@", 2 + i, s.demo))
             e.app.terminate()
         }
@@ -346,7 +343,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         e.app.buttons.matching(identifier: "approval-later").firstMatch.tap()
         XCTAssertTrue(e.until(10) { !allow.exists })
 
-        // Preferences (from the shield alone): "Start without asking" and the admin opt-in
+        // Preferences (from the app's own menu alone): "Start without asking" and the admin opt-in
         e.wsOpen()
         e.wsChromeMenu("Preferences")
         let ask = e.app.buttons.matching(identifier: "prefs-start-ask").firstMatch
@@ -455,43 +452,31 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
         later.tap()
         XCTAssertTrue(e.until(10) { !heading.exists })
 
-        // the shield and its items
+        // the one menu and its items
         e.wsOpen()
         let menu = e.app.buttons.matching(identifier: "agent-chrome-menu").firstMatch
-        XCTAssertEqual(menu.label, "xbin's controls for your agent")
+        XCTAssertEqual(menu.label, "Menu")
+        XCTAssertEqual(e.app.buttons.matching(identifier: "agent-approvals").firstMatch.label, "Approvals, 5 pending")
         XCTAssertEqual(e.wsClose.label, "Close the workspace agent")
         menu.tap()
-        for item in ["Needs you (5)", "Approvals", "What my agent did", "Preferences", "Pause my agent"] {
-            XCTAssertTrue(e.app.buttons[item].waitForExistence(timeout: 10), "the shield's “\(item)”")
+        for item in ["Approvals (5)", "What my agent did", "Preferences"] {
+            XCTAssertTrue(e.app.buttons[item].waitForExistence(timeout: 10), "the menu's “\(item)”")
         }
-        e.shot("wsagent2-18-shield-menu")
-        e.app.buttons["Approvals"].tap()
-        e.expect(e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch, 20, "the standing approvals")
+        XCTAssertFalse(e.app.buttons["Pause my agent"].exists, "nothing pauses here")
+        e.shot("wsagent2-18-menu")
+        e.app.buttons["Approvals (5)"].tap()
+        e.expect(e.containing("Pending 5"), 20, "Approvals: Pending first")
+        let standing = e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch
+        for _ in 0..<12 where !(standing.exists && standing.isHittable) { e.app.swipeUp() } // (a list draws its rows as they come near)
+        e.expect(standing, 20, "…over what is always allowed")
+        e.shot("wsagent2-18-approvals")
         XCTAssertEqual(e.app.buttons.matching(identifier: "approval-takeback:ap_1").firstMatch.label, "Take back")
         XCTAssertTrue(e.containing("Always, for this action: POST apps/invoices/links/rebuild").exists)
         e.app.buttons["Done"].tap()
         e.wsChromeMenu("What my agent did")
         e.expect(e.containing("You allowed a request"), 20, "the log in sentences")
-        // (the list's closing note: a lazy list has it once it is scrolled to)
-        let note = e.containing("can't read or change this list")
-        // drag inside the list (on an iPad it is a form sheet in the middle of the screen,
-        // whose bottom is above the screen's lower quarter)
-        let listRow = e.containing("You allowed a request").frame
-        let middle = CGPoint(x: listRow.midX, y: listRow.midY)
-        let list = e.app.collectionViews.allElementsBoundByIndex.last { $0.frame.contains(middle) } ?? e.app
-        var swipes = 0
-        while !note.exists, swipes < 12 {
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2)))
-            swipes += 1
-        }
-        XCTAssertTrue(note.exists, "…and whose it is")
         e.shot("wsagent2-19-activity")
-        // On an iPhone Duo the sheet's bar minimizes as the list scrolls down (iOS 27's bar minimization, the system's
-        // own on the Duo's outer screen) and comes back when it scrolls the other way: a short drag back first.
         let done = e.app.buttons["Done"]
-        if !(done.exists && done.isHittable) {
-            list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.4)).press(forDuration: 0.05, thenDragTo: list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
-        }
         XCTAssertTrue(e.until(10) { done.exists && done.isHittable }, "the sheet's Done")
         done.tap()
     }
@@ -827,7 +812,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
             e.wsOpen()
             e.expect(e.wsComposer, 90, "the conversation")
             if ask == "approvals" {
-                e.expect(e.containing("asked every time"), 30, "an ask for Approvals opens them")
+                e.expect(e.element("approvals-none-standing"), 30, "an ask for Approvals opens them")
                 XCTAssertTrue(e.app.navigationBars["Approvals"].exists)
                 e.app.buttons["Done"].tap()
             } else {
@@ -835,7 +820,7 @@ final class XbinWorkspaceAgentStatesTests: XCTestCase {
                                "an ask for Preferences opens nothing")
                 // …they open from the app's own menu alone
                 e.wsChromeMenu("Preferences")
-                e.expect(e.app.buttons.matching(identifier: "prefs-start-allow").firstMatch, 20, "Preferences, from the shield")
+                e.expect(e.app.buttons.matching(identifier: "prefs-start-allow").firstMatch, 20, "Preferences, from the menu")
                 e.app.buttons["Done"].tap()
             }
             e.app.terminate()

@@ -389,7 +389,7 @@ final class XbinAgentNativeTests: XCTestCase {
         let answer = e.containing("Hello from the fake model.")
         e.expect(answer, 60, "the conversation")
         e.agentMenu("Delete")
-        let ask = e.app.staticTexts["Delete this run and its history?"]
+        let ask = e.app.staticTexts["Delete this conversation and its history?"]
         e.expect(ask, 10, "the Delete confirmation shows over the conversation")
         e.shot("agent-15-confirm-pushed")
         // iOS 27 draws it on an iPhone as a popover over the bar's More,

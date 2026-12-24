@@ -214,7 +214,6 @@ import Testing
             #expect(d.detail == (c["detail"]?.arrayValue ?? []).compactMap(\.stringValue), "\(s(c["json"], "path"))")
             #expect(d.icon == s(c, "icon") && d.group == s(c, "group"), "\(s(c["json"], "path"))")
         }
-        #expect(DelegationWords.standingNote == v["small"]?["standingNote"]?.stringValue)
         // xbin's standing lines under a brief (D270): the element's label and note, the lines as drawn
         let st = v["small"]?["standing"]
         #expect(DelegationWords.Standing.label == st?["label"]?.stringValue && DelegationWords.Standing.note == st?["tip"]?.stringValue)
@@ -234,7 +233,6 @@ import Testing
             }
         }
         #expect(DelegateRoute.setNet("web", true)?.method == "PUT" && DelegateRoute.setNet("paused", true) == nil, "only the three settings")
-        #expect(DelegationWords.didNote == v["small"]?["didNote"]?.stringValue)
     }
 
     @Test func states() throws {

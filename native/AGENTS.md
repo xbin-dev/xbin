@@ -1318,7 +1318,12 @@ the list (an iPad: both columns, the sidebar button), deep links `#c=<id>`
 cold and into the running view, New chat → the started conversation in its
 place, a subagent's card → the subagent pushed → Back, More → Automations →
 a schedule's run pushed → Back, the jump-to-latest pill, and `test06Gallery`
-(`agent-<light|dark>-NN-<screen>.png`). The agent's data are encrypted
+(`agent-<light|dark>-NN-<screen>.png`). `XbinAgentHeadTests` (D413, D414) seed
+a conversation with files in directories: its one ⋯, the controls by the
+message box, Files as a tree (folded, one list, Select), Settings in a sheet
+over the conversation (a value saved by leaving, and by pulling it away), and
+`test03Gallery` in light, dark and the largest text
+(`head-<light|dark|largest>-NN-<screen>.png`). The agent's data are encrypted
 resources: an xbind without gocryptfs holds the tile, so e2e-xbind.sh leaves
 it out (the tests skip) unless it finds one (`XBIN_GOCRYPTFS`,
 `bin/gocryptfs`, PATH); where fusermount3's setuid can't work (a sandbox with
@@ -1376,9 +1381,11 @@ model (`ws: tile_call …` sent to the agent's own API) → the app-drawn card
 it never shortens it) → Allow once → the card settled and the note
 changed; Deny; the wider grant's second sheet — Go back first, then
 `-XbinAgentGate allow` (Debug: the Face ID gate's answer; `deny` approves
-nothing) → the standing approval under the shield → Take back; a tile
+nothing) → the standing approval in Approvals → Take back; a tile
 agent's start (the Mode row leading) → its card → Open → the app's agent
-screen; Needs you; the scope panel; Pause and Resume; that the next
+screen; Needs you, and Approvals from the agent's bar; the scope, the model
+and the context by the message box, a tip and the docs behind it; paused by
+the API, and Resume; that the next
 request opens on Once with Allow unarmed; that a screen the view pushes
 keeps the cards; on an iPad (`XBIN_SIM_ENSURE=xbin-e2e-w2-ipad`) the
 trailing column and an approval over it; and `test10Gallery`

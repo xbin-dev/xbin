@@ -238,10 +238,7 @@ final class XbinWorkspaceAgentScreensTests: XCTestCase {
         e.wsScrollTo(toggle)
         XCTAssertTrue(toggle.label.contains("Let my agent see and arrange my screens"), "its words: \(toggle.label)")
         XCTAssertTrue(e.until(10) { toggle.value as? String == "1" }, "on by default: \(toggle.value ?? "")")
-        let words = e.containing("It reads your own screens and proposes new ones")
-        for _ in 0..<4 where !(words.exists && words.isHittable) { e.app.swipeUp() }
-        XCTAssertTrue(e.until(5) { words.exists }, "what it does, under it")
-        e.shot("wsscreens-prefs-01-on")
+        e.wsTip("Let my agent see and arrange my screens", says: "plan lines you approve", shot: "wsscreens-prefs-01-on")
         e.wsScrollTo(toggle)
         XbinWorkspaceAgentNudgeTests.flip(toggle, in: e) // off: narrowing is never held
         XCTAssertTrue(e.until(10) { toggle.value as? String == "0" }, "off: \(toggle.value ?? "")")

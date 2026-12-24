@@ -28,8 +28,8 @@ import Testing
         let p = try #require(v["prefs"])
         #expect(AgentNudgeWords.title == p["title"]?.stringValue)
         #expect(AgentNudgeWords.label == p["label"]?.stringValue)
-        #expect(AgentNudgeWords.line == p["line"]?.stringValue)
-        for w in [AgentNudgeWords.title, AgentNudgeWords.label, AgentNudgeWords.line] { #expect(!w.contains("·")) }
+        #expect(AgentNudgeWords.tip == p["line"]?.stringValue)
+        for w in [AgentNudgeWords.title, AgentNudgeWords.label, AgentNudgeWords.tip] { #expect(!w.contains("·")) }
         for c in try #require(p["on"]?.arrayValue) {
             #expect(AgentNudgeWords.on(c["prefs"]) == (c["on"]?.boolValue == true), "\(c["prefs"]?.jsonString ?? "")")
         }

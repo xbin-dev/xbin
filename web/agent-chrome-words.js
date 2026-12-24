@@ -445,7 +445,6 @@ export function standingRow(a, now = Date.now()) {
     until: until ? (until > now ? `ends in ${left(until - now)}` : 'ended') : 'until you take it back',
   };
 }
-export const STANDING_NOTE = 'Tile agents, new tiles and web pages always ask';
 
 // ---- change sets -------------------------------------------------------------------------
 

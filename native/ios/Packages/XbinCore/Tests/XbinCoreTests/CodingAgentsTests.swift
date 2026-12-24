@@ -198,8 +198,8 @@ import Testing
         #expect(CodingAgents.Words.hiddenLine(["Codex", "OpenCode"]) == "Hidden by you: Codex and OpenCode")
         #expect(CodingAgents.Words.hiddenLine(["Codex", "Gemini CLI", "OpenCode"]) == "Hidden by you: Codex, Gemini CLI and OpenCode")
         #expect(CodingAgents.Words.agentDefaultMode("Auto") == "The agent's own default (Auto)")
-        let all = [CodingAgents.Words.title, CodingAgents.Words.lead, CodingAgents.Words.shownFooter, CodingAgents.Words.startsFooter,
-                   CodingAgents.Words.bypassFooter, CodingAgents.Words.olderXbind, CodingAgents.Words.allHidden, CodingAgents.Words.noneDefault]
+        let all = [CodingAgents.Words.title, CodingAgents.Words.shownTip, CodingAgents.Words.startsTip,
+                   CodingAgents.Words.bypassTip, CodingAgents.Words.olderXbind, CodingAgents.Words.allHidden, CodingAgents.Words.noneDefault]
         for w in all { #expect(!w.contains("·"), "\(w)") }
     }
 }

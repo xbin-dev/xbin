@@ -824,8 +824,6 @@ public enum DelegationWords {
             until: a.until.map { $0 > now ? "ends in \(left($0.timeIntervalSince(now)))" : "ended" } ?? "until you take it back")
     }
 
-    public static let standingNote = "Tile agents, new tiles and web pages always ask"
-
     // MARK: Change sets
 
     /// "grant", "binding", "org share", "limit".
@@ -1121,7 +1119,6 @@ public enum DelegationWords {
     }
 
     public static let didFilters: [(id: String, label: String)] = [("change", "Changes"), ("refused", "Refused"), ("all", "Everything")]
-    public static let didNote = "Kept by xbin: your agent can't read or change it. It holds what was called, never what was sent."
 
     // MARK: The agent's own state
 

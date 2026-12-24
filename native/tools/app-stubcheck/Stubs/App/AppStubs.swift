@@ -301,6 +301,9 @@ final class WebTileController: NSObject {
                      fragment: String? = nil) {
         self.init(workspace: workspace, tile: tile, canOpenLinks: canOpenLinks, url: nil)
     }
+    convenience init(docs href: String, workspace: WorkspaceModel) {
+        self.init(workspace: workspace, tile: "", canOpenLinks: true, url: nil, chromePath: href)
+    }
     convenience init(page: XbindPage, workspace: WorkspaceModel) {
         self.init(workspace: workspace, tile: "", canOpenLinks: true, url: nil, page: page)
     }
@@ -366,6 +369,8 @@ struct SSOButton: View {
 
 // Tiles/AgentTile.swift (D233): the workspace agent's native view in its container.
 @MainActor @Observable final class AgentRuntimeBox {
+    var live: Bool { false }
+    func show(_ view: AgentBridge.PageView) {}
     func close() {}
 }
 struct AgentTileView: View {
