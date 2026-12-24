@@ -82,8 +82,8 @@ const SCENARIOS = [
     document.getElementById('preview').hidden = false;
   }],
   ['settings open', () => {
-    document.getElementById('settings').hidden = false;
-    document.getElementById('sbd').innerHTML = '<div style="height:3000px">tall settings</div>';
+    document.getElementById('setdlg').showModal();
+    document.getElementById('setdlg').innerHTML = '<div style="height:3000px">tall settings</div>';
   }],
 ];
 
