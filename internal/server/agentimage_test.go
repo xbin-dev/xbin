@@ -240,7 +240,7 @@ func TestAgentImageReadersAreTheEventsReaders(t *testing.T) {
 					switch {
 					case refusal != nil:
 						if w.Code != refusal.Code || w.Body.String() != refusal.Body.String() || small.Code != refusal.Code {
-							t.Errorf("%s, %s, picture %s: %d %s; its events: %d %s", kind, name, ref, w.Code, w.Body, refusal.Code, refusal.Body)
+							t.Errorf("%s, %s, picture %s: %d %.120q; its events: %d %s", kind, name, ref, w.Code, w.Body, refusal.Code, refusal.Body)
 						}
 					case reads:
 						got++
@@ -354,4 +354,148 @@ func pngOf(t *testing.T, w, h int, alpha uint8) []byte {
 		t.Fatal(err)
 	}
 	return b.Bytes()
+}
+
+// entry writes a past session of bob's on apps/u whose log is one event, seq
+// 7, with these image items.
+func (g *imageRig) entry(id string, items ...any) {
+	g.t.Helper()
+	dir := filepath.Join(g.root, "data", "agent-history", "bob", util.CompKey("apps/u"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		g.t.Fatal(err)
+	}
+	f := fmt.Sprintf(`{"meta":{"id":%q,"cwd":"apps/u","provider":"fake","created":"x","ended":"y","turns":1},"events":[{"seq":7,"ts":1,"type":"tool.update","data":%s}]}`,
+		id, agent.New(agent.EvToolUpdate, map[string]any{"id": "t", "content": items}).Data)
+	if err := os.WriteFile(filepath.Join(dir, id+".json"), []byte(f), 0o644); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+// The answer: the bytes, typed by what they are and never by what was
+// declared, with a header under which nothing in them runs, and a tag that
+// spares them the second time, to whoever may still read them.
+func TestAgentImageAnswer(t *testing.T) {
+	g := newImageRig(t)
+	bob, eve := g.s.Auth.NewSession("bob", ""), g.s.Auth.NewSession("eve", "")
+	shot := pngOf(t, 900, 600, 255)
+	webp := append([]byte("RIFF\x00\x00\x00\x00WEBPVP8X\x0a\x00\x00\x00\x00\x00\x00\x00\x3f\x06\x00\x83\x03\x00"), make([]byte, 300<<10)...)
+	torn := imageItem(shot)
+	torn["content"].(map[string]any)["data"] = base64.StdEncoding.EncodeToString(shot) + "?"
+	g.entry("b1", imageItem(shot), imageItem([]byte(`<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`)), imageItem(webp), torn)
+	const at = "/agent/history/b1/image"
+	for q, want := range map[string]struct {
+		code int
+		body any // the bytes; a copy's Info; words of the refusal
+	}{
+		"?ref=7.0":        {200, shot},
+		"?ref=7.0&w=200":  {200, picture.Info{Mime: picture.JPEG, W: 256, H: 171}},
+		"?ref=7.0&w=256":  {200, picture.Info{Mime: picture.JPEG, W: 256, H: 171}},
+		"?ref=7.0&w=9999": {200, shot},              // never enlarged, and light: itself
+		"?ref=7.1":        {404, "no such picture"}, // an SVG is a document: it is served as nothing
+		"?ref=7.2":        {200, webp},
+		"?ref=7.2&w=64":   {422, "WebP"},
+		"?ref=7.3":        {422, "not base64"},
+		"?ref=7.3&w=64":   {422, "not base64"},
+		"?ref=7.4":        {404, "no such picture"},
+		"?ref=8.0":        {404, "no such event"},
+		"?ref=6.0":        {410, "no longer kept"},
+		"":                {400, "need ?ref="}, "?ref=7": {400, "need"}, "?ref=7.0&w=": {400, "need"}, "?ref=7.0&w=0": {400, "need"}, "?ref=7.0&w=x": {400, "need"},
+	} {
+		w := g.do(bob, "GET", at+q, "")
+		h, b := w.Header(), w.Body.Bytes()
+		if w.Code != want.code {
+			t.Errorf("%s: %d %.200q, want %d", q, w.Code, b, want.code)
+			continue
+		}
+		if want.code != 200 {
+			if !strings.Contains(string(b), want.body.(string)) || h.Get("Content-Type") != "application/json" || h.Get("ETag") != "" {
+				t.Errorf("%s: %q %v", q, b, h)
+			}
+			continue
+		}
+		info, _ := picture.Sniff(b)
+		if raw, ok := want.body.([]byte); ok && !bytes.Equal(b, raw) || !ok && info != want.body {
+			t.Errorf("%s: %d bytes, %+v", q, len(b), info)
+		}
+		tag := h.Get("ETag")
+		if h.Get("Content-Type") != info.Mime || h.Get("X-Content-Type-Options") != "nosniff" || h.Get("Content-Security-Policy") != "default-src 'none'; sandbox" ||
+			h.Get("Cache-Control") != "private, no-cache" || tag == "" || h.Get("Content-Length") != fmt.Sprint(len(b)) {
+			t.Errorf("%s: its header: %v", q, h)
+		}
+		if w := g.do(bob, "GET", at+q, "", "If-None-Match", `"x", `+tag); w.Code != 304 || w.Body.Len() != 0 || w.Header().Get("ETag") != tag {
+			t.Errorf("%s again: %d, %d bytes, %v", q, w.Code, w.Body.Len(), w.Header())
+		}
+		if w := g.do(eve, "GET", at+q, "", "If-None-Match", tag); w.Code != 404 || w.Header().Get("ETag") != "" {
+			t.Errorf("%s to someone else who knows its tag: %d %v", q, w.Code, w.Header())
+		}
+		if w := g.do(bob, "HEAD", at+q, ""); w.Code != 200 || w.Body.Len() != 0 {
+			t.Errorf("HEAD %s: %d, %d bytes", q, w.Code, w.Body.Len())
+		}
+	}
+	if a, b := g.do(bob, "GET", at+"?ref=7.0", "").Header().Get("ETag"), g.do(bob, "GET", at+"?ref=7.0&w=64", "").Header().Get("ETag"); a == b {
+		t.Error("the picture and its copy have one tag")
+	}
+}
+
+// Two copies are made at a time: a third request waits for its turn, holding
+// nothing, and goes when its client does.
+func TestAgentImageTwoAtATime(t *testing.T) {
+	g := newImageRig(t)
+	bob := g.s.Auth.NewSession("bob", "")
+	g.entry("b1", imageItem(pngOf(t, 901, 601, 255)))
+	for range cap(imagesScaled) {
+		imagesScaled <- struct{}{}
+	}
+	ctx, gone := context.WithCancel(context.Background())
+	done := make(chan *httptest.ResponseRecorder)
+	go func() {
+		w := httptest.NewRecorder()
+		g.h.ServeHTTP(w, withCookie("GET", "/api/xbin/agent/history/b1/image?ref=7.0&w=64", "", bob).WithContext(ctx))
+		done <- w
+	}()
+	// what needs no scaling is answered meanwhile
+	if w := g.do(bob, "GET", "/agent/history/b1/image?ref=7.0", ""); w.Code != 200 {
+		t.Errorf("the picture itself, while two copies are made: %d", w.Code)
+	}
+	select {
+	case w := <-done:
+		t.Fatalf("a third copy was made: %d", w.Code)
+	default:
+	}
+	gone()
+	if w := <-done; w.Body.Len() != 0 {
+		t.Errorf("a request that went: %d %q", w.Code, w.Body)
+	}
+	for range cap(imagesScaled) {
+		imagesScaled.give()
+	}
+	if w := g.do(bob, "GET", "/agent/history/b1/image?ref=7.0&w=64", ""); w.Code != 200 {
+		t.Errorf("once the two are made: %d", w.Code)
+	}
+	if len(imagesScaled) != 0 || len(imagesInHand) != 0 {
+		t.Errorf("slots still taken: %d scaling, %d in hand", len(imagesScaled), len(imagesInHand))
+	}
+}
+
+// The copies kept are the last used, within their bytes.
+func TestCopyCache(t *testing.T) {
+	c := &copyCache{max: 10000}
+	key := func(i int) copyKey { return copyKey{width: i} }
+	for i := range 30 {
+		c.put(&copyEntry{key: key(i), body: make([]byte, 744)}) // 1000 each, with itself
+		c.put(&copyEntry{key: key(i), body: make([]byte, 744)}) // (made twice at once: kept once)
+		c.get(key(0))
+	}
+	var kept []int
+	for i := range 30 {
+		if _, ok := c.byKey[key(i)]; ok {
+			kept = append(kept, i)
+		}
+	}
+	if fmt.Sprint(kept) != "[0 21 22 23 24 25 26 27 28 29]" || c.size != 10000 || c.order.Len() != 10 {
+		t.Errorf("kept %v, %d bytes, %d entries", kept, c.size, c.order.Len())
+	}
+	if c.put(&copyEntry{key: key(99), body: make([]byte, 5000)}); c.order.Len() != 10 {
+		t.Error("one copy took the place of many")
+	}
 }

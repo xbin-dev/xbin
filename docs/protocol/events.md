@@ -12,6 +12,8 @@ the filters. An agent session's events are in
 ```
 GET    /ws/events?frame=<token>    WebSocket upgrade → the event stream (below;
                                    ?frame= only for elements — humans use the cookie)
+                                   &images=ref &skip=<type,type>: lighter and
+                                   fewer events (§Lighter and fewer events)
 ```
 
 Auth: cookie (owner), a bearer session (`Authorization: Bearer` — the xbin
@@ -205,6 +207,19 @@ events broadcast like the build events (the shell renders each only for tiles
 it shows; the `GET /tile-report` snapshot (protocol/tiles.md) is read-filtered per caller).
 Slow consumers are disconnected; reconnect with backoff (the bundled clients
 do).
+
+**Lighter and fewer events** (D416). A subscriber says at the upgrade what it
+is spared; without either parameter every frame is as it always was, and an
+xbind before D416 ignores both.
+
+- `images=ref`: `session` events come without the bytes of the pictures in
+  them, each named by a reference instead, to be fetched when it is drawn
+  ([agents.md](/docs/protocol/agents.md), "Images a call answered with"). One
+  screenshot is otherwise a frame of about 2.8 MB.
+- `skip=<type,type>`: events of those types aren't sent — `skip=session` for a
+  client that follows its one session with `follow=1`, `skip=log,build-start`
+  for one that shows no builds. A type xbind doesn't know is no error. What is
+  skipped doesn't count towards falling behind either.
 
 **Partitioned tiles** ([partitions.md](/docs/partitions.md)). An event that
 belongs to a person's partition carries `"partition":"user:<id>"` — a `bus`

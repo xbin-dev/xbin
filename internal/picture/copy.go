@@ -41,11 +41,12 @@ const (
 	maxPixels = 50_000_000
 	maxMemory = 144 << 20
 
-	// decodeTime is how long one picture may take: its bytes can ask for
-	// hours within its pixels (a progressive JPEG's scans).
-	decodeTime = 10 * time.Second
-	readPiece  = 512 // bytes a decoder is given at a time: it is stopped between two
+	readPiece = 512 // bytes a decoder is given at a time: it is stopped between two
 )
+
+// decodeTime is how long one picture may take: its bytes can ask for hours
+// within its pixels (a progressive JPEG's scans).
+var decodeTime = 10 * time.Second
 
 // ErrNoCopy is a picture no smaller copy is made of, and that is too heavy
 // to be sent in its place.

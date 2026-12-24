@@ -1255,6 +1255,16 @@ absent where the workspace's LLM connector isn't offered to it), with
 ignores both parameters and answers the whole replay — a client tells
 them apart by `hasOlder`.
 
+`&bytes=<n>` beside them bounds the page's weight too (D416): the page is as
+long as `limit` says or until its events, as they are sent, weigh `n` bytes,
+whichever is first — cut at the same safe cuts, so the pages fold as before.
+`n` is held to 16 KiB–8 MiB. A card that weighs more by itself is sent whole,
+in a page of its own, and the page after it can be a single event: read
+`hasOlder`, not how much came. With `images=ref` (below) a picture weighs
+what its reference does. On a slow link a client asks for its first page with
+`limit=60&bytes=131072&images=ref`. `bytes` alone selects no page, and an xbind
+before D416 ignores it.
+
 **The kept log.** The live log is a ring in memory (8 MiB, an event
 counted as its data and 256 bytes; at most 40 000 events). From a
 session's first prompt (a resumed session's: its start — its replay is the
@@ -1339,12 +1349,68 @@ a native client follows the same rules):
 - a picture is never put into markdown, and is drawn from a `data:` URL: the
   pages' `img-src` allows `'self' data:`.
 
+**By reference** (D416). With `images=ref` a client gets the events without
+the pictures' bytes: on every form of `GET /term/sessions/<id>/events` (a
+page, `since=`, `follow=1`) and of `GET /agent/history/<id>/events`, and on
+`/ws/events` for its `session` events. The image item is then
+
+```
+{type:"content", content:{type:"image", mimeType, ref:"<seq>.<i>", bytes, w, h}}
+```
+
+without `data`: `mimeType`, `w` and `h` are what a client would read from the
+bytes by the rules above (0 and 0: not known), `bytes` the picture's size, so
+its box can be drawn before it is there. An item that is no picture is
+`{type:"image", mimeType:"", other:true}`: it counts in `otherImages`, and
+there is nothing to fetch. `ref` is taken as it is, never put together: `i`
+is the item's place among all of the event's image items. What else is
+different in such an event: a run of base64 of more than 16 KiB in `rawInput`
+or `rawOutput` is `(<n> bytes not sent)`, `n` its length there. Everything
+else is the same, byte for byte, in every event; so are its `seq` and its
+place. A `permission.request` is never changed. The log itself keeps the
+pictures: another client gets them in `data` as ever, and so does this one
+from an xbind before D416, which ignores the parameter. A client reads both
+forms.
+
+**Fetching one.** `GET /term/sessions/<id>/image?ref=<ref>` and `GET
+/agent/history/<id>/image?ref=<ref>` answer the picture; with `&w=<px>` a copy
+of it at most that wide, for a preview. Whoever may read the event through
+that session's or that entry's `events` may read its picture there, and nobody
+else: an admin following a session gets the pictures of the events the ring
+holds, its person those of the kept log too. A session that ended has the same
+refs at its history entry.
+
+- A copy is never enlarged. `w` goes up to the next of 64, 128, 256, 512,
+  1024 and 2048 (more is 2048). It is a JPEG of quality 70 where every pixel is
+  opaque, else a PNG; turned as a photo's EXIF says, without the EXIF; of a
+  GIF, its first frame.
+- The picture itself is the answer where it is narrow enough and at most
+  32 KiB, or lighter than its copy would be.
+- Of some none is made: a WebP, a broken file, one of more than 50 million
+  pixels or whose decoding takes more than 144 MiB (100 million bytes and
+  more: larger than an 8K screen) or ten seconds. Such a picture is sent as
+  it is up to 256 KiB; a heavier one is **422** `{error}` with `w`, and still
+  there without it.
+- **400** a `ref` or a `w` that is none; **404** no such event, or no picture
+  there; **410** the event was there and is not kept any more, or not for the
+  caller (what a page says with `truncated`). A refusal of the session or the
+  entry is what its `events` answer.
+- `Content-Type` is what the bytes are, one of the four types; the answer has
+  `nosniff` and a `Content-Security-Policy` that loads and runs nothing.
+  `Cache-Control: private, no-cache` with an `ETag`: a client that kept it
+  asks again and gets a 304, once xbind has judged again that it may.
+
+Two copies are made at a time across xbind (one takes about 50 ms of a
+2880 × 1800 screenshot), and the last 24 MiB of them are kept in memory. A
+client asks for what is near the view, two or three at a time.
+
 **What they weigh.** A 2 MB screenshot is one event of about 2.8 MB. The
 ring (8 MiB) then holds two or three of them, and a session's kept log
 (64 MiB) about 23 — its oldest part, words included, goes when it is full.
-A page has no byte limit of its own: `limit=200` answers what the ring holds,
-or up to about 16 MiB (and what one card spans) read back from the kept log.
-A client that wants the images alone still pages the same way.
+Without `bytes` a page has no limit on its weight: `limit=200` answers what
+the ring holds, or up to about 16 MiB (and what one card spans) read back
+from the kept log. By reference a picture is some 130 bytes of its page, and a
+copy of a 1.4 MB screenshot 10 KB at 256 px, 35 KB at 512 and 110 KB at 1024.
 
 The live log is in memory; an `exited` or `error` status is final and the
 session leaves the directory (`term` event `close`). Its transcript does not
