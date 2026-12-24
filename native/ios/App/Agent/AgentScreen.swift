@@ -867,7 +867,7 @@ struct AgentTranscriptList: View {
             ForEach(rows.shown) { row in AgentRowView(model: model, row: row) }
             AgentActivityLine(rows: rows)
         }
-        .onGeometryChange(for: Bool.self) { $0.size.width >= AgentFlowModel.wideFrom } action: { model.flows.wide = $0 }
+        .onGeometryChange(for: CGFloat.self) { AgentFlowModel.names(in: $0.size.width) } action: { model.flows.names = $0 }
         #if DEBUG
         // The window as the UI tests read it (nothing for a person).
         .overlay(alignment: .topLeading) {

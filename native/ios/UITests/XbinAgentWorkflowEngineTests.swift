@@ -10,8 +10,9 @@ import XCTest
 ///   an agent at work): the card in the conversation; opened, every agent;
 ///   one of them, its answer; back, twice; Stop, confirmed, ends it.
 /// - test02: the Agent tab through xbind, the fake agent's "workflow N"
-///   script (sdk/acp/acptest/flow.go): the card follows, folds when it is
-///   done, and is the same after a relaunch.
+///   script (sdk/acp/acptest/flow.go): one that is done as xbind's log has
+///   it, its line; then one followed as it runs.
+/// - test03: the workspace agent's native view, as test01.
 /// Each skips where the xbind's agents run no workflows.
 /// Shots: `flow-real-NN-<what>.png`.
 final class XbinAgentWorkflowEngineTests: XCTestCase {
@@ -22,7 +23,9 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
     }
 
     /// Three agents that answer at once, then three that work for a few minutes (the scripted model sleeps a minute at most).
-    private var script: String {
+    private var script: String { script(step: "note") }
+
+    private func script(step: String) -> String {
         """
         export const meta = { name: 'review', description: 'Review the change', phases: [{ title: 'Find' }, { title: 'Check', detail: 'refute each finding' }, { title: 'Report' }] }
         phase('Find')
@@ -30,7 +33,7 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         const found = await parallel(['main.go', 'router.go', 'store/migrate.go'].map((f) => () => agent('quick look at ' + f, { label: f })))
         log(found.filter(Boolean).length + ' findings')
         phase('Check')
-        const r = await parallel(['The timeout is never cleared when the caller goes away', 'A second start reuses the buffer', 'An encoded slash reaches the wrong handler'].map((c) => () => agent('ws: ' + [1, 2, 3, 4].map((k) => 'sleep 55000 \\u003b\\u003b note {"text":"' + c + ' ' + k + '"}').join(' \\u003b\\u003b '), { label: c })))
+        const r = await parallel(['The timeout is never cleared when the caller goes away', 'A second start reuses the buffer', 'An encoded slash reaches the wrong handler'].map((c) => () => agent('ws: ' + [1, 2, 3, 4].map((k) => 'sleep 55000 \\u003b\\u003b \(step) {"text":"' + c + ' ' + k + '"}').join(' \\u003b\\u003b '), { label: c })))
         return { holds: r.filter(Boolean).length }
         """
     }
@@ -109,6 +112,45 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.shot("flow-real-07-tab-running")
         await e.server.end(id)
     }
+
+    /// The workspace agent's native view (native/ws-chat.js, native/ws.js), which draws the same card and screens.
+    @MainActor
+    func test03TheWorkspaceAgentsView() async throws {
+        try XCTSkipIf(ProcessInfo.processInfo.environment["XBIN_E2E_WSAGENT"] != "1", "no workspace agent on this xbind (XBIN_E2E_WSAGENT=1: e2e-xbind.sh)")
+        let e = try E2E(self)
+        let id = try await e.server.wsPrepare("E2E workflow")
+        let call = String(decoding: try JSONSerialization.data(withJSONObject: ["script": script(step: "workspace_map"), "summary": "Review the change"], options: [.withoutEscapingSlashes]), as: UTF8.self)
+        _ = try await e.server.wsCall("POST", "/runs/\(id)/message", json: ["text": "Review it all.\nws: workflow \(call)"])
+        guard try await e.server.wsWorkflow(of: id) else { throw XCTSkip("this xbind's workspace agent runs no workflows") }
+        e.launch()
+        e.ensureWorkspace()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/xbin/agent#c=\(id)")!)
+        let card = e.containing("Workflow: review")
+        e.expect(card, 90, "the workflow's card in the conversation")
+        e.expect(e.containing("3 of 6 agents"), 20, "how far it is")
+        e.shot("flow-real-08-ws-card")
+        let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch
+        XCTAssertTrue(e.until(10) { open.exists && open.isHittable }, "the card's Open")
+        open.tap()
+        let work = e.agentRow("The timeout is never cleared")
+        e.expect(work, 20, "every agent, those at work first")
+        e.shot("flow-real-09-ws-all")
+        work.tap()
+        e.expect(e.containing("Show its steps"), 20, "one of them")
+        e.shot("flow-real-10-ws-agent")
+        e.navBack(timeout: 5)?.tap()
+        e.expect(work, 10, "back: every agent")
+        let stop = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop")).firstMatch
+        XCTAssertTrue(e.until(10) { stop.exists && stop.isHittable }, "Stop in its bar")
+        stop.tap()
+        let sure = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop it")).firstMatch
+        e.expect(sure, 10, "it asks first")
+        sure.tap()
+        e.expect(e.containing("stopped after"), 30, "stopped, and says so")
+        e.navBack(timeout: 5)?.tap()
+        e.expect(card, 10, "back: the conversation")
+        e.shot("flow-real-11-ws-stopped")
+    }
 }
 
 extension E2EServer {
@@ -122,6 +164,16 @@ extension E2EServer {
             try await Task.sleep(for: .milliseconds(500))
         }
         return nil
+    }
+
+    /// Whether the workspace agent's conversation started a workflow whose first three agents answered (within 20 s).
+    func wsWorkflow(of id: Int) async throws -> Bool {
+        for _ in 0..<40 {
+            if let run = (try await wsCall("GET", "/runs/\(id)/view")["links"] as? [[String: Any]])?.first?["childId"] as? Int,
+               let v = try? await wsCall("GET", "/runs/\(run)/workflow"), v["done"] as? Int == 3 { return true }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+        return false
     }
 
     func workflowState(_ run: Int) async throws -> String {

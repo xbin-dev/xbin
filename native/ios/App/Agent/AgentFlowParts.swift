@@ -188,13 +188,14 @@ struct FlowClock: View, Equatable {
 /// another at the accessibility text sizes.
 struct FlowAgentLines: View, Equatable {
     let row: WorkflowRow
-    var wide = false
+    /// The names' column of a table's row (0: two lines).
+    var names: CGFloat = 0
     /// What it waits for is in this session: the row leads there.
     var leads = false
     @Environment(\.dynamicTypeSize) private var type
     @ScaledMetric(relativeTo: .footnote) private var side: CGFloat = 11
 
-    nonisolated static func == (a: FlowAgentLines, b: FlowAgentLines) -> Bool { a.row == b.row && a.wide == b.wide && a.leads == b.leads }
+    nonisolated static func == (a: FlowAgentLines, b: FlowAgentLines) -> Bool { a.row == b.row && a.names == b.names && a.leads == b.leads }
 
     var body: some View {
         #if DEBUG
@@ -215,8 +216,8 @@ struct FlowAgentLines: View, Equatable {
                     facts
                 }
                 Spacer(minLength: 0)
-            } else if wide {
-                HStack(alignment: .firstTextBaseline, spacing: 8) { name.lineLimit(1); fork }.frame(maxWidth: .infinity, alignment: .leading)
+            } else if names > 0 {
+                HStack(alignment: .firstTextBaseline, spacing: 8) { name.lineLimit(1); fork }.frame(width: names, alignment: .leading)
                 line.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                 word.fixedSize()
                 FlowColumns(steps: a.steps, tokens: a.tokens, started: row.timed ? a.started : 0, ended: a.ended)

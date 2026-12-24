@@ -244,6 +244,7 @@ struct CodingAgentSignInLabel: View {
                 }
                 if !state.name.isEmpty { AgentTag(text: state.name, symbol: "key") }
             }
+            .multilineTextAlignment(.leading) // (a button's label centres its lines)
             .padding(.horizontal, state.needsYou ? 6 : 0)
             .padding(.vertical, state.needsYou ? 3 : 0)
             .liveMark(state.needsYou ? .needs : nil)

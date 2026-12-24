@@ -47,13 +47,15 @@ final class AgentFlowModel {
     }
 
     var open: Open?
-    /// The transcript is wide enough for a card's figures in columns.
-    var wide = false
+    /// The transcript is wide enough for a card's rows to be a table's: how
+    /// wide the names' column is (0: two lines a row). Steps of 20 pt, so a
+    /// window resized draws the cards a few times, not at each point.
+    var names: CGFloat = 0
     /// The request to bring into view once the sheet is gone.
     @ObservationIgnored var next: String?
     @ObservationIgnored private var cards: [String: FlowCardState] = [:]
 
-    static let wideFrom: CGFloat = 592
+    nonisolated static func names(in width: CGFloat) -> CGFloat { width < 592 ? 0 : min(320, (width * 0.36 / 20).rounded(.down) * 20) }
 
     func card(_ id: String) -> FlowCardState {
         if let c = cards[id] { return c }
@@ -81,9 +83,10 @@ struct AgentFlowCard: View {
     let tool: ToolCall
     let flow: Workflow
     let isOpen: Binding<Bool>
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let w = flow, open = isOpen.wrappedValue, kept = model.flows.card(tool.id), wide = model.flows.wide
+        let w = flow, open = isOpen.wrappedValue, kept = model.flows.card(tool.id), names = type.isAccessibilitySize ? 0 : model.flows.names
         let head = FlowHead(flow: w, name: name, isOpen: open)
         // what waits is on its row; folded, the card wears the mark
         let mark: LiveMark? = head.waits && !open ? .needs : w.isOver ? nil : .agent
@@ -112,7 +115,7 @@ struct AgentFlowCard: View {
                         FlowValue(text: r.text) { model.memo.blocks(id: "flow:\(tool.id)", text: $0) }
                     }
                 }
-                phases(kept, wide: wide)
+                phases(kept, names: names)
                 log(kept)
                 if let script = FlowScript(tool: tool, flow: w) {
                     Divider()
@@ -150,25 +153,25 @@ struct AgentFlowCard: View {
     /// The reader opened something in it: it stays open when the workflow ends.
     private func touched() { isOpen.wrappedValue = true }
 
-    @ViewBuilder private func phases(_ kept: FlowCardState, wide: Bool) -> some View {
+    @ViewBuilder private func phases(_ kept: FlowCardState, names: CGFloat) -> some View {
         let all = flow.phases
         if !all.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 Divider()
-                if wide {
+                if names > 0 {
                     HStack { Spacer(); FlowColumns(head: true) }.padding(.horizontal, 12).padding(.top, 6).accessibilityHidden(true)
                 }
                 ForEach(all) { p in
                     if p.id != all.first?.id { Divider().padding(.leading, 12) }
-                    phase(p, kept, wide: wide)
+                    phase(p, kept, names: names)
                 }
             }
         }
     }
 
-    @ViewBuilder private func phase(_ p: WorkflowPhaseFigures, _ kept: FlowCardState, wide: Bool) -> some View {
+    @ViewBuilder private func phase(_ p: WorkflowPhaseFigures, _ kept: FlowCardState, names: CGFloat) -> some View {
         let open = !p.rows.isEmpty && (kept.phases[p.id] ?? (p.state == .running || (flow.state == .failed && !p.failed.isEmpty)))
-        let head = FlowPhaseHead(phase: p, isOpen: open, wide: wide)
+        let head = FlowPhaseHead(phase: p, isOpen: open, names: names)
         if p.rows.isEmpty {
             head.equatable()
                 .accessibilityElement(children: .ignore)
@@ -189,7 +192,7 @@ struct AgentFlowCard: View {
         if open {
             let shown = Workflow.shown(p, lanes: &kept.lanes[p.id, default: []])
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(shown.rows) { r in agent(r, wide: wide) }
+                ForEach(shown.rows) { r in agent(r, names: names) }
                 if shown.hidden > 0 {
                     HStack(spacing: 8) {
                         FlowLead { Color.clear.frame(height: 1) }
@@ -211,13 +214,13 @@ struct AgentFlowCard: View {
             .accessibilityIdentifier("\(id):\(phase)")
     }
 
-    private func agent(_ r: WorkflowRow, wide: Bool) -> some View {
+    private func agent(_ r: WorkflowRow, names: CGFloat) -> some View {
         let request = model.request(of: r, in: tool)
         return Button {
             if let request { model.show(request: request) } else { show([.agent(r.id)]) }
         } label: {
-            FlowAgentLines(row: r, wide: wide, leads: request != nil).equatable()
-                .padding(.horizontal, 12).padding(.vertical, wide ? 5 : 7)
+            FlowAgentLines(row: r, names: names, leads: request != nil).equatable()
+                .padding(.horizontal, 12).padding(.vertical, names > 0 ? 5 : 7)
                 .liveMark(r.state == .waiting ? .needs : nil)
         }
         .buttonStyle(.plain)
@@ -423,15 +426,16 @@ struct FlowHead: View, Equatable {
 struct FlowPhaseHead: View, Equatable {
     let phase: WorkflowPhaseFigures
     let isOpen: Bool
-    let wide: Bool
+    /// The names' column in a table (0: two lines).
+    var names: CGFloat = 0
     @Environment(\.dynamicTypeSize) private var type
 
     /// What its agents do now is on their rows: the phase's line is the same.
     nonisolated static func == (a: FlowPhaseHead, b: FlowPhaseHead) -> Bool {
-        a.isOpen == b.isOpen && a.wide == b.wide && a.phase.title == b.phase.title && a.phase.detail == b.phase.detail && a.phase.state == b.phase.state
+        a.isOpen == b.isOpen && a.names == b.names && a.phase.title == b.phase.title && a.phase.detail == b.phase.detail && a.phase.state == b.phase.state
             && a.phase.count == b.phase.count && a.phase.failed == b.phase.failed && a.phase.waiting == b.phase.waiting
             && a.phase.started == b.phase.started && a.phase.ended == b.phase.ended && a.phase.counts == b.phase.counts
-            && (!a.wide || (a.phase.steps == b.phase.steps && a.phase.tokens == b.phase.tokens))
+            && (a.names == 0 || (a.phase.steps == b.phase.steps && a.phase.tokens == b.phase.tokens))
             && a.phase.rows.elementsEqual(b.phase.rows) { $0.state == $1.state }
     }
 
@@ -440,7 +444,7 @@ struct FlowPhaseHead: View, Equatable {
         let _ = FlowDraws.count("phase")
         #endif
         let p = phase, none = p.rows.isEmpty, stacked = type.isAccessibilitySize
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
+        HStack(alignment: names > 0 ? .center : .firstTextBaseline, spacing: 8) {
             FlowLead {
                 Image(systemName: XbinIcons.UI.chevronForward).font(.caption2.weight(.semibold)).foregroundStyle(XbinColor.muted)
                     .rotationEffect(.degrees(isOpen ? 90 : 0)).opacity(none ? 0 : 1)
@@ -455,9 +459,9 @@ struct FlowPhaseHead: View, Equatable {
                     time
                 }
                 Spacer(minLength: 0)
-            } else if wide {
-                title.lineLimit(1).frame(width: 132, alignment: .leading)
-                cells.frame(maxWidth: .infinity, alignment: .leading)
+            } else if names > 0 {
+                title.lineLimit(1).frame(width: names, alignment: .leading)
+                HStack(spacing: 0) { cells; Spacer(minLength: 0) }
                 counts
                 FlowColumns(steps: p.steps, tokens: p.tokens, started: p.started, ended: p.ended)
             } else {

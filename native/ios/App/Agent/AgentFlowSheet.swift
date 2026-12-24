@@ -111,7 +111,7 @@ struct FlowAllView: View {
                     ForEach(w.phases) { p in
                         let open = phases[p.id] ?? (p.id == phase || (p.state == .running && p.rows.count <= Workflow.rowLimit))
                         Section {
-                            let line = FlowPhaseHead(phase: p, isOpen: open && !p.rows.isEmpty, wide: false)
+                            let line = FlowPhaseHead(phase: p, isOpen: open && !p.rows.isEmpty)
                             Button { withAnimation { phases[p.id] = !open } } label: { line.equatable() }
                                 .buttonStyle(.plain)
                                 .disabled(p.rows.isEmpty)

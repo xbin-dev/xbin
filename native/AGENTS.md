@@ -2126,9 +2126,9 @@ plans/agent-fanout.md §4-§5, the app's part of docs/protocol/agents.md
   `WorkflowsSection` where `GET /agent/prefs` has the key `workflows`.
 - **UI tests**: `XbinAgentWorkflowTests` plays the fixtures (they are
   resources of the bundle, project.yml); `XbinAgentWorkflowEngineTests` runs a
-  workflow on apps/agent (the template's native view, which draws it with
-  primitives: builtin-templates/agent/native/flow.js) and the fake agent's
-  `workflow N`. Shots `flow-*.png`.
+  workflow on apps/agent and in the workspace agent, whose native views draw
+  it with primitives (builtin-templates/agent/native/flow.js), and the fake
+  agent's `workflow N`. Shots `flow-*.png`.
 
 ### Scheduled tile-agent jobs (D346)
 
