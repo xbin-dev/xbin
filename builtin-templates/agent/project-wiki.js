@@ -34,8 +34,7 @@ export function wikiTpl(p, pv) {
   const write = can(pv).act;
   const list = s.hits || s.pages;
   return html`<div class="pwiki" id="pwiki">
-    <div class="pbar"><span class="muted small">The project's shared notes: what its agents verified — how to build and test, where things are, traps and decisions.
-      The coordinator and its research keep it; tasks read it and add what they learned when their work goes to review${s.dream ? '' : ' (dream rounds are off in this project\'s policy)'}.</span></div>
+    ${s.dream ? nothing : html`<div class="muted small" data-tip="A task then adds nothing to the wiki when it ends." data-tip-doc="/docs/agent-projects.md#wiki">Dream rounds are off</div>`}
     ${s.err ? html`<div class="err" id="pwiki-err">${s.err}</div>` : nothing}
     <div class="pwgrid">
       <div class="pwlist" id="pwiki-list">
@@ -52,24 +51,24 @@ export function wikiTpl(p, pv) {
           </div>`;
         })}
         ${s.loading && !list.length ? html`<div class="muted small">loading…</div>`
-          : !list.length ? html`<div class="muted small empty-line" id="pwiki-empty">${s.q ? 'No page matches.' : 'No pages yet — the coordinator, its research and tasks write them as they learn.'}</div>` : nothing}
+          : !list.length ? html`<div class="muted small empty-line" id="pwiki-empty">${s.q ? 'No page matches' : 'No pages yet'}</div>` : nothing}
       </div>
       <div class="pwmain" id="pwiki-main">${s.view === 'edit' && s.edit ? editTpl(pv, s, w) : s.view === 'history' ? historyTpl(pv, s, w) : pageTpl(pv, s, w, write)}</div>
     </div>
-    ${s.stats ? html`<div class="muted small pwfoot" id="pwiki-stats" title="size, reads and the tokens dream rounds used — the wiki's own measures">${facts(statsWords(s.stats))}</div>` : nothing}
+    ${s.stats ? html`<div class="muted small pwfoot" id="pwiki-stats">${facts(statsWords(s.stats))}</div>` : nothing}
   </div>`;
 }
 
 function pageTpl(pv, s, w, write) {
   const pg = s.page;
-  if (!pg) return html`<div class="muted small">${s.pages.length ? 'Pick a page.' : ''}</div>`;
-  const archive = () => { if (confirm(`Archive “${pg.title}”? It leaves the list and search; its history stays.`)) w.archive(pv.id); };
+  if (!pg) return html`<div class="muted small">${s.pages.length ? 'Pick a page' : ''}</div>`;
+  const archive = () => { if (confirm(`Archive “${pg.title}”? Its history stays.`)) w.archive(pv.id); };
   return html`<div class="pwpage" id="pwiki-page" data-slug=${pg.slug} data-version=${pg.version}>
     <div class="pwh"><h3>${pg.title}</h3><span style="flex:1"></span>
       <button class="btn ghost btnsm" id="pwiki-history" @click=${() => w.history(pv.id)}>History</button>
       ${write ? html`<button class="btn ghost btnsm" id="pwiki-edit" @click=${() => w.edit(pv.id)}>Edit</button>
         ${pg.archived ? nothing : html`<button class="btn ghost btnsm" id="pwiki-archive" ?disabled=${s.busy === 'archive'} @click=${archive}>Archive</button>`}` : nothing}</div>
-    <div class="muted small pwmeta">${facts([pg.slug, `version ${pg.version}`, `by ${pg.updatedBy || '—'}`, ago(pg.updatedMs), pg.archived && 'archived', pg.at && `checked at ${pg.at}`, pg.reads && `read ${pg.reads}×`])}</div>
+    <div class="muted small pwmeta">${facts([pg.slug, `version ${pg.version}`, pg.updatedBy && `by ${pg.updatedBy}`, ago(pg.updatedMs), pg.archived && 'archived', pg.at && `checked at ${pg.at}`, pg.reads && `read ${pg.reads}×`])}</div>
     ${(pg.sources || []).length ? html`<div class="muted small pwsrc">sources: ${facts(pg.sources)}</div>` : nothing}
     <div class="md pwbody" @click=${linkClick(pv.id)}>${unsafeHTML(wikiLinks(md(pg.body)))}</div>
   </div>`;
@@ -79,7 +78,7 @@ function historyTpl(pv, s, w) {
   const d = w.diff(pv.id);
   const n = diffCount(d);
   return html`<div class="pwhist" id="pwiki-hist">
-    <div class="pwh"><h3>${s.page ? s.page.title : s.slug} — history</h3><span style="flex:1"></span>
+    <div class="pwh"><h3>${s.page ? s.page.title : s.slug} <span class="muted small">history</span></h3><span style="flex:1"></span>
       <button class="btn ghost btnsm" @click=${() => w.open(pv.id, s.slug)}>Back to the page</button></div>
     <div class="pwrevs">${repeat(s.revs || [], (r) => r.version, (r) => html`<div class="pwrev ${s.rev && s.rev.version === r.version ? 'on' : ''}" data-v=${r.version}
         role="button" tabindex="0" @click=${() => w.showRev(pv.id, r.version)} @keydown=${(e) => { if (e.key === 'Enter') w.showRev(pv.id, r.version); }}>
@@ -102,12 +101,12 @@ function editTpl(pv, s, w) {
     ${e.isNew ? html`<label class="small">Slug <input class="pwslug" id="pwiki-slug" .value=${e.slug} placeholder="build-and-test" @input=${(x) => w.set(pv.id, 'slug', x.target.value)}></label>` : nothing}
     <textarea class="pwtext" id="pwiki-body" rows="18" aria-label="The page, Markdown" placeholder="Markdown; [[slug]] links another page"
       .value=${e.body} @input=${(x) => w.set(pv.id, 'body', x.target.value)}></textarea>
-    ${e.mine ? html`<details class="pwmine" open><summary class="small">What you had typed (the page above is as it is now: merge your change in)</summary>
+    ${e.mine ? html`<details class="pwmine" open><summary class="small">What you had typed</summary>
       <pre class="pwminet">${e.mine}</pre></details>` : nothing}
     <label class="small">Why <input class="pwnote" id="pwiki-note" .value=${e.note} placeholder="what changed, in a line" @input=${(x) => w.set(pv.id, 'note', x.target.value)}></label>
     <div class="pwbtns"><button class="btn btnsm" id="pwiki-save" ?disabled=${s.busy === 'save'} @click=${() => w.save(pv.id)}>${s.busy === 'save' ? 'Saving…' : 'Save'}</button>
       <button class="btn ghost btnsm" id="pwiki-cancel" @click=${() => w.cancel(pv.id)}>Cancel</button>
-      <span class="muted small">${e.body.length} characters (at most 16 KB)</span></div>
+      <span class="muted small">${(e.body.length / 1024).toFixed(1)} / 16 KB</span></div>
   </div>`;
 }
 

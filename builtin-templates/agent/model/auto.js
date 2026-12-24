@@ -14,11 +14,11 @@ export const KINDS = new Map();
 /**
  * registerKind adds a kind of automation to the page.
  * @param kind  the API's kind (GET /automations items[].kind)
- * @param spec  {label, order, empty?: text when there are none,
+ * @param spec  {label, order, tip?: what the kind is, empty?: text when there are none,
  *   card?(page, item), head?(item, page) — the detail's header actions,
  *   detail?(item, page) — above its runs, runsLabel?: what its runs are called,
  *   open?(item id, page) — load what the detail shows (on open and on every
- *   refresh), create?: {label, start(page)} — a header button (start may set
+ *   refresh), create?: {label, word?, icon?, start(page)} — an item of New ▾ (start may set
  *   page.custom, a page of its own: custom(page) → template), load?(page) —
  *   extra data on every refresh, listExtra?(page) — below its cards}
  */
@@ -123,7 +123,7 @@ export class AutoPage {
 
   async save() {
     const f = this.form;
-    if (!f.cron.trim() || !f.goal.trim()) { this.err = 'a cadence and what to do are needed'; this.changed(); return; }
+    if (!f.cron.trim() || !f.goal.trim()) { this.err = 'Say when, and what to do'; this.changed(); return; }
     // the class, and beside it its lane as the legacy toolset (an older backend reads that)
     const body = { name: f.name.trim(), cron: f.cron.trim(), goal: f.goal.trim(), mode: f.watcher ? '' : f.mode,
       visibility: f.visibility, watcher: f.watcher, class: f.class, toolset: laneFor(this.classes(), f.class, f.toolset),
@@ -152,8 +152,8 @@ export class AutoPage {
   }
 }
 
-registerKind('schedule', { label: 'Schedules', order: 1 });
-registerKind('watcher', { label: 'Watchers', order: 2 });
+registerKind('schedule', { label: 'Schedules', order: 1, tip: 'Runs at a time, or again and again.' });
+registerKind('watcher', { label: 'Watchers', order: 2, tip: 'Looks again and again, and speaks up only when something changed.' });
 
 // scheduleCan: what you may do with a schedule or watcher — its owner runs,
 // edits and restarts it; a manager overseeing it may switch it off or delete it.

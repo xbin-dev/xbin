@@ -24,7 +24,7 @@ export function needsStripTpl(app, pid) {
           ${r.age ? html`<span class="pnage muted">${r.age}</span>` : nothing}</div>
         ${r.text ? html`<div class="pntext">${r.text}</div>` : nothing}
       </div>
-      <button class="btn btnsm pnopen" title="open the conversation it waits in" @click=${() => app.select(r.run)}>Open</button>
+      <button class="btn btnsm pnopen" @click=${() => app.select(r.run)}>Open</button>
     </div>`)}
   </section>`;
 }

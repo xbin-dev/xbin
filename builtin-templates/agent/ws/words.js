@@ -27,15 +27,15 @@ export const W = Object.freeze({
   placeholderBrief: 'Or say what to change…',
   placeholderWaits: 'Or ask for something else…',
   // the person chose "Or tell your agent what to do instead…" on what waits (D335): sending withdraws it
-  placeholderInstead: 'Say what to do instead — sending withdraws what waits',
+  placeholderInstead: 'Say what to do instead: this withdraws what waits',
   // a request that waited, withdrawn because its person wrote instead of deciding it (D335)
   insteadWithdrawn: 'Withdrawn: you told your agent what to do instead',
   insteadNotStarted: 'Not started: you told your agent what to do instead',
-  hint: 'Say what you want and how you’ll know it’s done. The agent works out the steps.', // (the app's; the web's box has none)
+  hint: 'Say what you want and how you’ll know it’s done', // (the app's; the web's box has none)
   paused: 'Resume to send a message',
   reconnecting: 'Reconnecting…',
   keptOffline: 'Kept here, unsent, until it reconnects',
-  keptPaused: 'Kept here, unsent. Resume your agent to send it.',
+  keptPaused: 'Kept here, unsent: resume your agent to send it',
   answer: 'Answer',
   skip: 'Skip, look around first',
   skipSent: '(Skipped the question: look around first, and ask again only if you still need to.)',
@@ -62,13 +62,13 @@ export const W = Object.freeze({
   onlyYou: 'Only you can answer.',
   needsConnection: 'Approvals need a connection.',
   // (the app's sheets: the web has these on demand, ws/head-words.js TIPS)
-  scopeFoot: 'Scope is where this session looks. It is not a permission — blocked stays blocked whatever you tick.',
-  sessionsFoot: 'A new session starts empty, with its own scope and model. The notebook is shared by all of them, within each one’s scope.',
+  scopeFoot: 'A blocked tile stays blocked',
+  sessionsFoot: 'All sessions share the notebook',
   // a notification named a conversation that isn't in the list (xbin:agent-conversation, D347)
   conversationGone: 'That conversation is gone: deleted, or not yours.',
-  notebookFoot: 'You can open, edit or delete any page. Deleting a page makes the agent forget it.',
-  // a page's org marks, in the app: nothing takes them off — the way to is to delete the page and have it written again (API.md §Workspace mode)
-  marksNote: (orgs) => `Marked with ${orgs.join(', ')}: it may hold their data, so sessions on a model their rules keep out can’t read it. Your edits keep the marks. To clear them, delete the page and have a session that holds none of their data write it again.`,
+  notebookFoot: 'A page you delete is forgotten',
+  // a page's org marks, in the app: nothing takes them off (API.md §Workspace mode)
+  marksNote: (orgs) => `Marked ${orgs.join(', ')}: not readable on a model they keep out`,
   whatCanItDo: 'What can it do?',
   diagnose: 'Diagnose context', // the context debugger on this conversation (D355): the chrome opens it
   diagnoseShort: 'Diagnose',
@@ -78,14 +78,14 @@ export const W = Object.freeze({
   answerBelow: 'Answer in the message box.',
   replaced: 'A newer question replaced this one.',
   // the summarised turns a page keeps readable (D322)
-  summarisedNote: 'Your agent now works from a summary of the dimmed turns above.',
+  summarisedNote: 'The dimmed turns are in a summary now.',
   showSummary: 'Show the summary',
   hideSummary: 'Hide the summary',
   // a compaction's line says why (D332): where the time after which a rested conversation is summarised is set, and
   // what to do when the model's window leaves no room; a line without a summary folds the budget's sentence alone
-  idleWhere: 'Set when this happens in Preferences: Summarise a conversation after it has rested',
+  idleWhere: 'Set in Preferences: Summarise a conversation after it has rested',
   tightWhat: 'Switch this session to a model with a larger window',
-  tightAdmin: 'or ask an admin to correct this model’s window in the LLM connector',
+  tightAdmin: 'or ask an admin to correct its window',
   showBudget: 'Show the budget',
   hideBudget: 'Hide the budget',
   staleQuestion: 'Not answered before these turns were summarised.',
@@ -94,9 +94,9 @@ export const W = Object.freeze({
   showInConversation: 'Show in conversation',
   notOpenYet: 'Its session isn’t open yet.',
   loadingEarlier: 'Loading earlier messages…',
-  cardNotLoaded: 'Its card isn’t in the part of the conversation loaded now.',
-  updateToReview: 'Something waits for your approval. Update the app to review it.',
-  needsApp: 'That opens in xbin’s own panels: update the app, or use xbin on the web.',
+  cardNotLoaded: 'Its card isn’t in the part loaded now',
+  updateToReview: 'Something waits for your approval: update the app',
+  needsApp: 'Update the app, or use xbin on the web',
   startFromBrief: 'Start it from the brief.',
   readyToStart: 'Ready to start',
   askAgain: 'Ask again',
@@ -105,9 +105,9 @@ export const W = Object.freeze({
   // the agent's switch, where xbind says it can't act (GET /ws/empty → off) and no other banner says so: a
   // notice's title above the backend's sentence (which switch, who changes it, where); offWhy when it gave none
   offTitle: Object.freeze({ 'no-agent': 'No workspace agent for you yet', held: 'Your agent is held on this xbin', 'no-sandbox': 'Your agent can’t act on this xbin' }),
-  offWhy: Object.freeze({ 'no-agent': 'An admin chooses who has one: Admin → People → access, or the workspace agent’s set-up in the dock.',
-    held: 'It does nothing until that is cleared. An admin can see why and clear it: Admin → Runtime, or the workspace agent’s dock.',
-    'no-sandbox': 'This xbin runs tiles without sandboxes, where a workspace agent can’t act. An admin can run it with sandboxes.' }),
+  offWhy: Object.freeze({ 'no-agent': 'An admin chooses who has one: Admin, People, access',
+    held: 'An admin can see why and clear it: Admin, Runtime',
+    'no-sandbox': 'It runs tiles without sandboxes: an admin can change that' }),
 });
 
 // ---- time ----------------------------------------------------------------------------
@@ -147,7 +147,7 @@ export function compactedLine(d) {
   const lead = 'Earlier turns were summarised';
   if (idleCompacted(d)) return `${lead} after ${idleSpan(d.idleMs)} without activity`;
   if (!d) return lead;
-  if (d.tight) return `${lead}: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is`;
+  if (d.tight) return `${lead}: this model’s window is too small`;
   if (d.reason === 'budget') return `${lead} when the conversation reached its context budget`;
   if (d.reason === 'asked') return `${lead} because you asked`;
   return lead;
@@ -221,7 +221,7 @@ export function windowWords(w) {
   switch (w && w.windowFrom) {
     case 'listed': return `${num(w.window)} tokens, as its provider lists it`;
     case 'admin': return `${num(w.window)} tokens, set by an admin`;
-    case 'assumed': return `not listed by its provider${Number(w.tokens) > 0 ? `: xbin works within ${num(w.tokens)}` : ''}; an admin can set this model’s window in the LLM connector`;
+    case 'assumed': return `not listed by its provider${Number(w.tokens) > 0 ? `: xbin works within ${num(w.tokens)}` : ''}; an admin can set it`;
     case 'unknown': return 'not known yet';
   }
   return '';
@@ -232,11 +232,11 @@ export function budgetWords(b) {
   const n = (x) => Number(x || 0).toLocaleString('en-US');
   const set = b.setting ? ` The workspace's setting is ${n(b.setting)}.` : '';
   // known: false — the model's window isn't learned yet (its provider's list couldn't be read): nothing is folded for size meanwhile (D329)
-  if (b.known === false) return `Keeps all of this conversation for now — this model's window isn't known yet (its provider's model list couldn't be read just now), so nothing is folded away for size until it is.${set}`;
+  if (b.known === false) return `Keeps all of it until this model's window is known.${set}`;
   // assumed (D332): the window isn't listed — the budget is xbin's assumption, at least the agent's own instructions and 24,000 tokens of conversation
-  if (b.windowFrom === 'assumed') return `Keeps up to ${n(b.tokens)} tokens of this conversation — an assumption: this model's provider doesn't list its window, so xbin keeps your agent's own instructions and room for the conversation. An admin can set the window in the LLM connector. Older parts are folded away past that.${set}`;
+  if (b.windowFrom === 'assumed') return `Keeps up to ${n(b.tokens)} tokens, assumed: its window isn't listed.${set}`;
   const win = b.window ? `this model's window is ${n(b.window)} tokens${b.windowFrom === 'admin' ? ', set by an admin' : ''}` : 'its provider doesn’t say this model’s window';
-  return `Keeps up to ${n(b.tokens)} tokens of this conversation — ${b.setting ? `the workspace's setting is ${n(b.setting)}, and ` : ''}${win}. Older parts are folded away past that.`;
+  return `Keeps up to ${n(b.tokens)} tokens: ${b.setting ? `the workspace's setting is ${n(b.setting)}, and ` : ''}${win}.`;
 }
 
 /**
@@ -251,7 +251,7 @@ export function contextChip(b) {
   const win = windowWords(b);
   const known = b.known !== false && Number(b.tokens) > 0;
   const text = known ? `${tok(b.inUse)} of ${tok(b.tokens)}` : `${tok(b.inUse)} in use`;
-  const head = known ? `Context: ${num(b.inUse)} tokens in use of a ${num(b.tokens)}-token budget.` : `Context: ${num(b.inUse)} tokens in use; no budget until this model’s window is known, so nothing is folded away for size.`;
+  const head = known ? `Context: ${num(b.inUse)} of ${num(b.tokens)} tokens.` : `Context: ${num(b.inUse)} tokens.`;
   return { text, title: win ? `${head} This model’s window: ${win}.` : head, tone: b.windowFrom === 'assumed' ? 'assumed' : known ? '' : 'unknown' };
 }
 
@@ -296,7 +296,7 @@ export function agentCard(a, now = Date.now(), tileName = (p) => p) {
     case 'idle': case 'ended': return { ...base, glyph: 'check', word: 'finished', tone: 'ok' };
     case 'failed': return { ...base, glyph: 'error', word: 'failed', tone: 'bad' };
     // an xbin restart cut it off mid-turn: it did not finish (the agent offers to continue it)
-    case 'stopped': return { ...base, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: 'It can’t be continued: no transcript was kept. Brief a new one.' };
+    case 'stopped': return { ...base, glyph: 'pause', word: 'stopped for the update', tone: 'warn', line: 'It can’t be continued: brief a new one' };
     case 'lost': return { ...base, glyph: 'error', word: 'couldn’t continue', tone: 'bad', line: 'Open it to see where it stopped' };
   }
   return { ...base, glyph: 'pause', word: 'stopped', tone: '' };
@@ -433,14 +433,14 @@ export function requestCard(r, now = Date.now(), tileName = (p) => p) {
   const dismissed = open && r.dismissedMs ? { dismissed: W.dismissed, dismissedAt: clock(r.dismissedMs) } : null;
   return { ...out, head: r.result || (r.state ? `Decided: ${r.state}` : 'Decided'), ...said(when(r.decidedMs)), lines,
     ...(lines.length && r.ref ? { button: W.open } : {}),
-    ...(open && !dismissed ? { settled: false, tone: 'bad', glyph: 'error', dismiss: true, todo: 'A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left.' } : {}),
+    ...(open && !dismissed ? { settled: false, tone: 'bad', glyph: 'error', dismiss: true, todo: 'The lines after it were skipped: open it to see why' } : {}),
     ...(dismissed || {}) };
 }
 
 const LINE_WORD = Object.freeze({
   applied: ['check', 'ok', 'applied'], rejected: ['xmark', '', 'left out'], failed: ['error', 'bad', 'failed'],
-  stale: ['error', 'bad', 'not applied — it changed after you saw it'], skipped: ['xmark', 'warn', 'skipped'], asked: ['clock', '', 'sent to an admin'],
-  lapsed: ['clock', '', 'lapsed — never applied'], cancelled: ['xmark', '', 'cancelled — never applied'],
+  stale: ['error', 'bad', 'not applied: it changed after you saw it'], skipped: ['xmark', 'warn', 'skipped'], asked: ['clock', '', 'sent to an admin'],
+  lapsed: ['clock', '', 'lapsed, never applied'], cancelled: ['xmark', '', 'cancelled, never applied'],
 });
 
 /**
@@ -497,7 +497,7 @@ export function briefCard(b, tileName = (p) => p, sd = null) {
   const words = { draft: '', asked: 'Waiting for your approval', started: 'Started', denied: 'Denied by you', replaced: 'Replaced by a newer brief', aside: W.insteadNotStarted };
   // xbind says which run on the workspace's model with no sign-in (noSignIn): the picker says so
   const harnesses = (sd && sd.defaults && Array.isArray(sd.defaults.harnesses) ? sd.defaults.harnesses : [])
-    .map((h) => ({ id: h.id, name: `${h.name || harness(h.id)}${h.signIn === 'saved' ? ' — your saved sign-in' : h.signIn === 'needed' ? ' — needs your sign-in' : h.noSignIn ? ' — no sign-in' : ''}`, noSignIn: !!h.noSignIn, signIn: h.signIn || '' }));
+    .map((h) => ({ id: h.id, name: `${h.name || harness(h.id)}${h.signIn === 'saved' ? ', your saved sign-in' : h.signIn === 'needed' ? ', needs your sign-in' : h.noSignIn ? ', no sign-in' : ''}`, noSignIn: !!h.noSignIn, signIn: h.signIn || '' }));
   const pickedId = (sd && sd.harness) || b.harness || '';
   const needs = sd && sd.needsSignIn && (st === 'draft' || st === 'asked') ? (sd.defaults.harnesses || []).find((h) => h.id === pickedId) : null;
   const runsOn = sd ? sd.line || '' : [b.harness ? harness(b.harness) : ''].filter(Boolean).join('');
@@ -518,14 +518,14 @@ export function briefCard(b, tileName = (p) => p, sd = null) {
     // xbind says a session of the picked coding agent would start signed out (D230): sign in first, in xbin's own card
     signin: needs ? { harness: needs.id, name: needs.name || harness(needs.id), button: `Sign in to ${needs.name || harness(needs.id)}…`,
       // where no chrome can draw the sign-in (the app's native view): the truth, and where to go
-      elsewhere: `Needs your ${needs.name || harness(needs.id)} sign-in — set it up on the web: open this workspace in a browser and sign in to ${needs.name || harness(needs.id)} there. A saved sign-in is then used here too.` } : null,
+      elsewhere: `Sign in to ${needs.name || harness(needs.id)} on the web first` } : null,
     // only xbind's word that the mode asks (a harness's ask or plan mode) says it asks — unknown is not "asks"; acting
     // without asking is the ordinary default (D251), said as a fact, and so is who sees what the agent sends it later
-    note: `This is what the tile agent is told first.${sd && sd.asks === true ? ' It asks you before it acts, so what your agent sends it later goes straight to it.' : sd && sd.asks === false ? ' It acts without asking you, in this tile’s sandbox. What your agent sends it later comes to you first.' : ' Whether it asks you before it acts shows once xbin says what it runs on.'}`,
+    note: sd && sd.asks === true ? 'It asks you before it acts' : sd && sd.asks === false ? 'It acts without asking, in this tile’s sandbox' : '',
     edited: !!b.edited,
     // who wrote it (D248 review): xbind's update brief, word for word, or the agent's (a person's edit makes it theirs)
     by: b.xbin ? BRIEF_BY_XBIN : 'Written by your agent',
-    chips, pickNote: st === 'draft' || st === 'asked' ? 'You pick the coding agent, its model and its mode on the approval.' : '',
+    chips, pickNote: st === 'draft' || st === 'asked' ? 'You pick it on the approval.' : '',
     // the request it carries (D250): waiting — the marker that opens xbin's approval; failed to start — the way to
     // Try again; decided — what came of it
     request: q, waiting: !!(rc && rc.waits && rc.button === W.review), parts: rc ? rc.parts : [],
@@ -589,12 +589,12 @@ export function refusalCard(r, tileName = (p) => p) {
     case 'not-connected': return { kind: 'not-connected', icon: 'plug', title: `${tile || 'That tile'} isn’t connected in this session`, text: 'It isn’t there, or this session can’t see it', ways: ['scope'] };
     case 'taint': return { kind: 'taint', icon: 'lock', title: 'This session’s model can’t hold that data', text: reason ? `${reason}.` : '', note: '', ways: ['model'] };
     case 'brief-taint': return { kind: 'brief-taint', icon: 'lock', title: `${tile ? possessive(tile) : 'That tile’s'} agent can’t be told this`, text: reason ? `${reason}.` : '',
-      note: 'Start it on a model the org allows, or ask from a new session.', ways: [] };
+      note: 'Start it on an allowed model, or ask from a new session', ways: [] };
     case 'mode': return { kind: 'mode', icon: 'lock', title: 'That tile agent takes no more messages from your agent', text: reason ? `${reason}.` : '',
-      note: 'Switch it back to a mode that asks before acting.', ways: [] };
+      note: 'Switch it back to a mode that asks before acting', ways: [] };
     case 'command': return { kind: 'command', icon: 'lock', title: 'Not sent: it began with “/”', text: 'A coding agent’s own commands are yours to give', ways: [] };
     // the person's sessions at the limit (D321): xbind's sentence names routes, so the card says it in its own words
-    case 'limit': return { kind: 'limit', icon: 'info', title: 'Too many sessions open', text: 'A new tile agent can’t start: you are at the limit of open terminals and sessions.',
+    case 'limit': return { kind: 'limit', icon: 'info', title: 'Too many sessions open', text: 'You are at the limit of open terminals and sessions',
       note: 'Close one you no longer need', ways: [] };
     // the web (D239): a page xbin didn't read — the policy, your setting, an org's rule, or the address itself
     case 'web': return { kind: 'web', icon: 'globe', title: 'xbin didn’t read that web page', text: reason ? `${reason}.` : '',
@@ -625,11 +625,11 @@ export function aboutOf(c) {
   return null;
 }
 
-/** aboutLabel(c): the chip's words in one line — "About Orders", "About the Sales desk screen", "About Ledger — not connected" (c: aboutOf's, or the composer's {tile, name, not}). */
+/** aboutLabel(c): the chip's words in one line — "About Orders", "About the Sales desk screen", "About Ledger, not connected" (c: aboutOf's, or the composer's {tile, name, not}). */
 export function aboutLabel(c) {
   if (!c) return '';
   if (!c.tile) return `About the ${c.screen} screen`;
-  return `About ${c.name || c.tile}${c.not || c.connected === false ? ' — not connected' : ''}`;
+  return `About ${c.name || c.tile}${c.not || c.connected === false ? ', not connected' : ''}`;
 }
 
 /** blankAt(text): where a starter's blank is ([start, end] of "___"), or null. */

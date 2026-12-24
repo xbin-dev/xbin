@@ -134,7 +134,7 @@ const until = async (f, ms = 4000) => { for (const t0 = Date.now(); Date.now() -
   ok('…the earlier one still in the list', await page.evaluate(() => [...document.querySelectorAll('.run[data-id="1"]')].some((e) => e.textContent.includes('the plan'))));
   ok('…nothing deleted', (await callsOf(page, 'DELETE', '/runs/')).length === 0);
   await until(async () => (await said(page)).startsWith('New conversation'));
-  ok('…said', (await said(page)).includes('your next message starts it') && (await said(page)).includes('The earlier one stays in the list'), await said(page));
+  ok('…said', /^A new conversation with .+, set like the last one$/.test(await said(page)), await said(page));
   ok('no page errors', errors.length === 0, errors.join(' | '));
   await ctx.close();
 }

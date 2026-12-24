@@ -76,7 +76,7 @@ test('words: tones, elapsed, ANSI stripped, a job\'s progress', () => {
 test('the chip: running, passed, failed, nothing yet', () => {
   const now = 1789990134000;
   const run = C.chipWords({ state: 'pending', jobs: { total: 5, done: 3 }, startedAt: 1789990000000, current: 'test › go test' }, now);
-  assert.deepEqual(run, { parts: ['CI running 3/5 jobs', '2:14'], text: 'CI running 3/5 jobs, 2:14', short: '3/5', now: 'test › go test', tone: 'run', title: 'running: test › go test' });
+  assert.deepEqual(run, { parts: ['CI running 3/5 jobs', '2:14'], text: 'CI running 3/5 jobs, 2:14', short: '3/5', now: 'test › go test', tone: 'run', title: 'Running: test › go test' });
   assert.equal(C.chipWords({ state: 'success', jobs: { total: 2 } }, now).text, 'CI passed');
   assert.equal(C.chipWords({ state: 'success', jobs: {} }, now).tone, 'ok');
   const bad = C.chipWords({ state: 'failure', jobs: { total: 5, failed: 1 } }, now, 'test (ubuntu)');
@@ -111,7 +111,7 @@ test('rows: watches → runs → jobs (steps, progress, annotations), other chec
 test('cards: one per outcome, the failing job and step, dismissed for good', async () => {
   const fail = F.ciView(9, { failed: true }).watches[0];
   const c = C.cardOf(fail);
-  assert.deepEqual(c, { key: `4:${F.SHA1}:failure`, tone: 'bad', text: 'CI failed on feature — test (ubuntu) › go test ./...', watch: 4, job: '88001' });
+  assert.deepEqual(c, { key: `4:${F.SHA1}:failure`, tone: 'bad', text: 'CI failed on feature: test (ubuntu) › go test ./...', watch: 4, job: '88001' });
   assert.equal(C.cardOf({ ...fail, outcome: `${F.SHA1}:success` }).text, 'CI passed on feature');
   assert.equal(C.cardOf({ ...fail, outcome: '' }), null);
   assert.equal(C.cardOf({ ...fail, outcome: `${F.SHA2}:failure` }).text, 'CI failed on feature', 'an older head: no job of this snapshot named');

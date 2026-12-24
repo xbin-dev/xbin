@@ -92,7 +92,7 @@ ok('while the sandboxes are still being read: the login terminal waits, no "no t
   && await page.$eval('#hlogin [data-kind="terminal"]', (b) => b.disabled && !/No terminal/.test(b.title)));
 await page.evaluate(() => window.__sbxGo());
 ok('a login park: the sign-in card, saying where', (await text('#hlogin b')) === 'Codex needs you to sign in (in api-dev).', await text('#hlogin b'));
-ok('…the shared home\'s warning', /credentials land in api-dev's home: anyone who may use it acts as you with Codex there/.test(await text('#hl-warn')), await text('#hl-warn'));
+ok('…the shared home\'s warning', /Kept in api-dev's home: anyone who may use it, or a clone of it, acts as you with Codex/.test(await text('#hl-warn')), await text('#hl-warn'));
 ok('…its three methods', JSON.stringify(await page.$$eval('#hlogin [data-kind]', (els) => els.map((e) => [e.dataset.kind, e.dataset.method])))
   === JSON.stringify([['terminal', 'chatgpt'], ['api-key', 'openai-api-key'], ['device-code', 'device-code']]));
 ok('no built-in card beside it', !(await page.$('.ask.approve')) && (await page.$$('#timeline div.ask')).length === 1);
@@ -102,7 +102,7 @@ ok('…the activity line too, with no spinner: it waits on you', (await text('.a
 ok('…and the ⋯ has no Memory, Learn skill or Compact (Codex has no /compact)', !(await headMenu(page)).some((x) => ['memory', 'learn', 'compact'].includes(x.action)));
 await headClose(page);
 ok('a shared sandbox: every method waits for the confirm', await page.$$eval('#hlogin [data-kind="terminal"], #hlogin [data-kind="device-code"], #hlogin [data-kind="api-key"] button',
-  (els) => els.every((e) => e.disabled)) && (await text('#hl-shared')).includes('api-dev is shared — sign in anyway'));
+  (els) => els.every((e) => e.disabled)) && (await text('#hl-shared')).includes('api-dev is shared: sign in anyway'));
 await page.check('#hl-confirm');
 await until(() => !document.querySelector('#hlogin [data-kind="terminal"]').disabled);
 ok('…and are offered once confirmed', true);
@@ -112,7 +112,7 @@ await page.click('#hlogin [data-kind="terminal"]');
 await page.waitForSelector('#sbxterm-pane bx-terminal');
 await until((s) => window.__tty.dials.includes(s), LOGIN_SRC);
 ok('the login tab dials the manager\'s tty with the agent\'s sign-in command, at its cwd', (await dials()).at(-1) === LOGIN_SRC, (await dials()).at(-1));
-ok('…its header says what it signs in, where', (await text('#sbxterm-pane .sbxthd b')) === 'Sign in to Codex in api-dev' && (await text('.sbxthint')).includes('copy it'));
+ok('…its header says what it signs in, where', (await text('#sbxterm-pane .sbxthd b')) === 'Sign in to Codex in api-dev');
 await until(() => document.querySelector('#sbxterm-pane bx-terminal').testApi().text().includes('running: codex login'));
 ok('…and runs it', true);
 ok('…with Signed in? Retry at hand', (await text('#sbxterm-retry')) === 'Signed in? Retry Codex');
@@ -256,13 +256,13 @@ ok('…confirmed, it is sent again with confirm: true', JSON.stringify(b30) === 
 // someone else's sandbox: whom to ask
 await go(31, '#hlogin');
 await page.waitForSelector('#hl-ask');
-ok('a sandbox you may not use: whom to ask, no methods', (await text('#hl-ask')) === 'Ask bob to sign in — the sandbox is theirs.' && !(await page.$('#hlogin [data-kind]')) && !!(await page.$('#hl-retry')));
+ok('a sandbox you may not use: whom to ask, no methods', (await text('#hl-ask')) === 'Only bob can sign in here: ask them.' && !(await page.$('#hlogin [data-kind]')) && !!(await page.$('#hl-retry')));
 
 // a sandbox that is gone: said as such (not "Ask admin" — admin bound it), with Retry
 await go(33, '#hlogin');
 await page.waitForSelector('#hl-gone');
 ok('a sandbox that is gone: what is wrong and what to do, Retry — no methods, no one to ask, no shared-home warning',
-  (await text('#hl-gone')) === 'gone-box: gone: its manager no longer has it. Codex can\'t sign in there — start a new chat with Codex in another sandbox.'
+  (await text('#hl-gone')) === 'gone-box: gone: its manager no longer has it. Start a new chat with Codex in another sandbox.'
   && !(await page.$('#hl-ask')) && !(await page.$('#hl-warn')) && !(await page.$('#hlogin [data-kind]')) && !!(await page.$('#hl-retry')), await text('#hlogin'));
 await page.click('#sbxbadge');
 await page.waitForSelector('#sbx-broken');

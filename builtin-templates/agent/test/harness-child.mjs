@@ -87,7 +87,7 @@ ok('the card goes on: working, the card gone', true);
 // --- 28's sign-in: on its card, for run 28 ----------------------------------------------------
 const login = `${card(28)} .hlogin`;
 ok('28\'s sign-in is on its card: the warning, the confirm (a shared sandbox), its methods', !!(await page.$(login))
-  && (await text(login)).includes('credentials land in api-dev') && !!(await page.$(`${login} #hl-confirm`))
+  && (await text(login)).includes('Kept in api-dev') && !!(await page.$(`${login} #hl-confirm`))
   && JSON.stringify(await page.$$eval(`${login} [data-kind]`, (els) => els.map((e) => e.dataset.kind))) === '["terminal","api-key"]');
 await page.check(`${login} #hl-confirm`);
 await page.fill(`${login} form[data-kind="api-key"] input`, 'sk-ant-test');
@@ -103,7 +103,7 @@ await page.click(`${card(26)} [data-act="stop"]`);
 await waitCall('POST', '/runs/26/interrupt$', 1);
 ok('Stop interrupts its turn', (await text(`${card(26)} .hknote`)).includes('Stopped'));
 await page.click(`${card(26)} [data-act="message"]`);
-ok('Message: a box saying the agent is told', (await page.getAttribute(`${card(26)} .hkin`, 'placeholder')) === 'Message Claude Code directly — the agent is told');
+ok('Message: a box to it', (await page.getAttribute(`${card(26)} .hkin`, 'placeholder')) === 'Message Claude Code');
 await page.fill(`${card(26)} .hkin`, 'keep the old routes working');
 await page.press(`${card(26)} .hkin`, 'Enter');
 await waitCall('POST', '/runs/26/message$', 1);
@@ -140,7 +140,7 @@ const row = '#runs .run[data-id="25"]';
 await page.waitForSelector(row);
 ok('the row: ? while a run below waits, the agents glyph and N coding agents at work', !!(await page.$(`${row} .gl.ask`))
   && (await text(`${row} .kids`)) === '3' && !!(await page.$(`${row} .kids bx-icon[name="agent"]`))
-  && (await page.getAttribute(`${row} .kids`, 'data-tip')).includes('3 coding agents at work in this conversation'));
+  && (await page.getAttribute(`${row} .kids`, 'data-tip')).includes('3 coding agents at work'));
 
 // --- Open ↗ ------------------------------------------------------------------------------------
 await page.click(`${card(27)} [data-act="open"]`);

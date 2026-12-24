@@ -93,6 +93,7 @@ export async function pageClasses(box, ctx) {
     const check = (on, change, label, tip, data) => html`<label class="chk" data-tip=${tip || nothing}><input type="checkbox" data-ts=${data.ts || nothing} data-eg=${data.eg || nothing} data-harness=${data.harness || nothing}
       .checked=${on} @change=${change}><span>${label}</span></label>`;
     // all of them, or only the ones ticked (or named)
+    // tips: only()
     const only = (mode, label, tip, names) => html`${field(`clf-${mode}`, label, html`<select id=${`clf-${mode}`} @change=${set(mode)}>
         <option value="all" .selected=${f[mode] !== 'only'}>All</option><option value="only" .selected=${f[mode] === 'only'}>Only these</option></select>`, { tip })}
       ${f[mode] === 'only' ? html`<div class="field" style="grid-column: span 2; min-width: 0">${names()}</div>` : nothing}`;

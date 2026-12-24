@@ -55,7 +55,7 @@ ok('…public data into a mixed class, in words', detail.includes('can move inte
 ok('its detail says its class', (await page.textContent('.autos-page [data-cls]')) === 'Internal' && !!(await page.$('.autos-page [data-cls] bx-icon[name="lock"]')));
 await page.click('.autos-page button:has-text("Test")');
 await page.waitForSelector('.autos-page .said');
-ok('test fires it', (await page.textContent('.autos-page .said')).includes('Fired a test event'));
+ok('test fires it', (await page.textContent('.autos-page .said')).includes('Test event fired'));
 
 // create one from the unmatched push
 await page.click('.autos-page .crumb');
@@ -68,7 +68,7 @@ ok('a new one starts in the internal class', (await page.inputValue('.autos-page
 await page.selectOption('.autos-page select[data-cls="class"]', 'coding');
 await page.waitForSelector('.autos-page .err');
 ok('a web-lane class with private data is refused before saving', await page.isDisabled('.autos-page button:has-text("Create")')
-  && (await page.textContent('.autos-page .err')).includes('public data only'));
+  && (await page.textContent('.autos-page .err')).includes('Take public data'));
 await page.selectOption('.autos-page select >> nth=3', 'public');
 await page.selectOption('.autos-page select >> nth=4', 'chan:8:dm:U2');
 ok('public data unblocks it', !(await page.isDisabled('.autos-page button:has-text("Create")')));

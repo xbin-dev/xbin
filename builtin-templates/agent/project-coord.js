@@ -11,9 +11,9 @@
 //                           what wakes it, then the goal); its newest
 //                           messages in a window of fixed height
 //                           (#pcoord-chat: more read than fit, the oldest
-//                           clipped at the top under a fade with "earlier
-//                           messages are in its chat", tool steps one line
-//                           each, no scrollbar of its own, nothing below it
+//                           clipped at the top under a fade with "Earlier
+//                           messages", a link to its chat, tool steps one
+//                           line each, no scrollbar of its own, nothing below it
 //                           moves as one arrives); on a short tile its input
 //                           (#pcoord-msg) ends the section
 //   splitTpl(pv)            the bar between the board and it (#pov-split,
@@ -42,7 +42,8 @@ import { html, nothing, repeat, live } from '/vendor/lit-all.min.js';
 import { ext, ctx } from './web-ext.js';
 import { can } from './model/projects.js';
 import { projectFeed, COORD_EMPTY } from './model/project-feed.js';
-import { projectOverview, coordWords, goalWords, wakeTip, fmtTokens, TIPS, CHAT } from './model/project-overview.js';
+import { shortModel } from './model/model-name.js';
+import { projectOverview, coordWords, goalWords, wakeTip, fmtTokens, TIPS, TIP_DOCS, CHAT } from './model/project-overview.js';
 import { blocksTpl } from './chat-cards.js';
 import { coordComposer, diagnoseBtn } from './project-feed.js';
 import { draftOf, setDraft } from './page-composer.js';
@@ -137,11 +138,11 @@ export function coordSecTpl(p, pv, it) {
   const st = stateOf(pr, cw);
   const job = coordComposer(p);
   const open = async () => { const run = await f.openCoordinator(pv.id); if (run && run.id) ctx.app.select(run.id); };
-  const meta = [cw.model, cw.tokensToday ? `${fmtTokens(cw.tokensToday)} tokens today` : ''].filter(Boolean);
+  const meta = [cw.model && html`<span data-tip=${cw.model}>${shortModel(cw.model)}</span>`, cw.tokensToday ? `${fmtTokens(cw.tokensToday)} tokens today` : ''].filter(Boolean);
   const short = isShort();
   return html`<section class="povco" id="pcoord" data-state=${st.key} aria-label="Coordinator">
-    <div class="pch"><h3 data-tip=${TIPS.coordinator}>Coordinator</h3>
-      <span class="chip pcst" id="pcoord-state" data-tone=${st.tone} data-tip=${TIPS.coordinator}><span class="pdot" data-tone=${st.tone}></span>${st.word}</span>
+    <div class="pch"><h3 data-tip=${TIPS.coordinator} data-tip-doc=${TIP_DOCS.coordinator}>Coordinator</h3>
+      <span class="chip pcst" id="pcoord-state" data-tone=${st.tone}><span class="pdot" data-tone=${st.tone}></span>${st.word}</span>
       ${meta.length ? html`<span class="pcmeta">${facts(meta)}</span>` : nothing}
       ${c.busy === 'send' ? html`<span class="pcnote" id="pcoord-note">Sending…</span>`
         : c.err ? html`<span class="err small" id="pcoord-err">${c.err}</span>` : c.note ? html`<span class="pcnote" id="pcoord-note">${c.note}</span>` : nothing}
@@ -181,10 +182,10 @@ function goalTpl(pid, d, pr) {
   const now = g.now || pr.line || '';
   return html`<div class="pgoal ${open ? 'open' : ''}" id="pcoord-goal" data-kind=${g.kind} role="button" tabindex="0" aria-expanded=${open ? 'true' : 'false'}
       @click=${toggle} @keydown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(e); } }}>
-    ${g.kind === 'idle' ? html`<span class="gl" data-tip=${TIPS.idle}>Idle — wakes on</span>
+    ${g.kind === 'idle' ? html`<span class="gl" data-tip=${TIPS.idle} data-tip-doc=${TIP_DOCS.idle}>Wakes on</span>
         <span class="waits">${g.wakes.map((w) => html`<span class="chip" data-kind=${w.kind} data-tip=${wakeTip(w)}>${w.label}</span>`)}</span>
         ${g.text ? html`<span class="now">Goal: ${g.text}</span>` : nothing}`
-      : html`<span class="gl" data-tip=${TIPS.goal}>Goal</span><span class="gt">${g.text}</span>${now ? html`<span class="now">Now: ${now}</span>` : nothing}`}
+      : html`<span class="gl" data-tip=${TIPS.goal} data-tip-doc=${TIP_DOCS.goal}>Goal</span><span class="gt">${g.text}</span>${now ? html`<span class="now">Now: ${now}</span>` : nothing}`}
     <span class="exp">${caret(open)}</span></div>`;
 }
 
@@ -210,14 +211,14 @@ function chatHeight(short) {
 function chatTpl(pv, pr, f, open, short) {
   const ui = ctx.app.session.ui;
   const one = (text) => html`<div class="muted small pcempty">${text}</div>`;
-  const body = !pr.shown ? one('Its conversation is behind Open chat.')
+  const body = !pr.shown ? one('Its messages are in its chat')
     : !pr.run ? (pr.err ? html`<div class="small pcempty"><span class="err">${pr.err}</span></div>` : one(pr.loading ? 'loading…' : COORD_EMPTY))
-      : pr.recent ? (pr.recent.length ? repeat(pr.recent, (b) => b.id, (b) => (STEP.has(b.k) ? stepTpl(b) : blocksTpl([b], ui, 1))) : one('Nothing said yet.'))
+      : pr.recent ? (pr.recent.length ? repeat(pr.recent, (b) => b.id, (b) => (STEP.has(b.k) ? stepTpl(b) : blocksTpl([b], ui, 1))) : one('Nothing said yet'))
         : pr.err ? html`<div class="small pcempty" role="status"><span class="err">Couldn't read its latest messages: ${pr.err}</span>
             <button class="lnk" data-act="retry" @click=${() => f.readTail(pv.id)}>Retry</button></div>`
           : one('loading…');
   return html`<div class="pcchat" id="pcoord-chat" data-older=${pr.older ? '1' : nothing} style=${`height:${chatHeight(short)}px`}>
-    <div class="pcearlier">earlier messages are in <button class="lnk" data-tip=${TIPS.chat} @click=${open}>its chat</button></div>
+    <div class="pcearlier"><button class="lnk" data-tip=${TIPS.chat} @click=${open}>Earlier messages</button></div>
     <div class="pcmsgs">${body}</div></div>`;
 }
 
@@ -233,7 +234,7 @@ function inputTpl(job) {
     <textarea id="pcoord-msg" rows="1" aria-label="Message the coordinator" placeholder=${job.placeholder} .value=${live(draftOf(job.key))}
       @input=${(e) => { setDraft(job.key, e.target.value); grow(e.target); }}
       @keydown=${(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } }}></textarea>
-    <button class="btn" id="pcoord-sendbtn" data-tip=${TIPS.send} ?disabled=${job.busy} @click=${send}>Send</button></div>`;
+    <button class="btn" id="pcoord-sendbtn" ?disabled=${job.busy} @click=${send}>Send</button></div>`;
 }
 
 // --- the bar between the board and the coordinator -------------------------------------------
@@ -304,7 +305,7 @@ function sync(v) {
   syncTips();
 }
 
-// measure: the window says when it clips its oldest (the fade, "earlier messages…"); the bar, the window's height
+// measure: the window says when it clips its oldest (the fade, "Earlier messages"); the bar, the window's height
 function measure() {
   const ch = $('pcoord-chat');
   if (!ch) return;
@@ -337,7 +338,7 @@ style.textContent = `
   .projs-page.povtab .pfeed, .projs-page.povtab .pset { margin-top: 0; }
   /* 2. the board: the columns side by side (sideways on a narrow page) */
   .projs-page.pov .pbar { margin: 6px 0 4px; gap: 4px; }
-  .projs-page.pov .pbar h3 { margin: 0 8px 0 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); cursor: help; }
+  .projs-page .pbar h3 { margin: 0 8px 0 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
   .projs-page.pov .povboard { overflow-x: auto; }
   .projs-page.pov .pboard { grid-template-columns: repeat(5, minmax(170px, 1fr)); gap: 4px; align-items: stretch; }
   @container pov (max-width: 560px) { .projs-page.pov .pboard { grid-template-columns: repeat(5, 240px); } }
@@ -357,14 +358,14 @@ style.textContent = `
   .pov .povco { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); background: var(--bx-panel); display: flex; flex-direction: column; overflow: hidden; }
   .pov .povco > * { flex-shrink: 0; }
   .pov .pch { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 3px 8px; border-bottom: 1px solid var(--bx-border); }
-  .pov .pch h3 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); cursor: help; }
+  .pov .pch h3 { margin: 0; font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); }
   .pov .pch .sp { flex: 1; }
   .pov .pch .pcst { gap: 5px; }
   .pov .pch .pcmeta, .pov .pch .pcnote { font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   @container pov (max-width: 560px) { .pov .pch .pcmeta { display: none; } .projs-page.pov .pbar .pq { flex: 1 1 120px; width: auto; } }
   .pov .pgoal { display: flex; gap: 8px; padding: 3px 26px 3px 8px; border-bottom: 1px solid var(--bx-border); background: var(--bx-panel-2); align-items: center;
     white-space: nowrap; min-width: 0; overflow: hidden; cursor: pointer; position: relative; }
-  .pov .pgoal .gl { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); flex: none; cursor: help; }
+  .pov .pgoal .gl { font: var(--bx-font-micro); letter-spacing: var(--bx-tracking-micro); text-transform: uppercase; color: var(--bx-muted); flex: none; }
   .pov .pgoal .gt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .pov .pgoal .now { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font: var(--bx-font-meta); letter-spacing: var(--bx-tracking-meta); color: var(--bx-muted); }
   .pov .pgoal .waits { display: inline-flex; gap: 4px; flex: none; }

@@ -68,7 +68,7 @@ export function chipWords(rows) {
   return {
     parts: [`⌨ ${n} coding agent${n === 1 ? '' : 's'}`, need].filter(Boolean), n, ...by,
     tone: by.needs ? 'warn' : by.running ? 'run' : '',
-    title: `${parts.join(', ')} — open the Coding agents board`,
+    title: `${parts.join(', ')}`,
   };
 }
 
@@ -76,15 +76,15 @@ export function chipWords(rows) {
 export function filterWords(rows, on) {
   const n = (rows || []).filter((r) => r.section === 'needs').length;
   if (!n && !on) return null;
-  return { n, on: !!on, text: n ? `${n} need${n === 1 ? 's' : ''} you` : 'needs you', title: on ? 'show every coding agent again' : 'show only the ones waiting for you' };
+  return { n, on: !!on, text: n ? `${n} need${n === 1 ? 's' : ''} you` : 'needs you', title: on ? 'Show all of them' : 'Show only these' };
 }
 
 // sectioned: rows by section, in SECTIONS' order (each keeps the rows' order); empty ones left out.
 export const sectioned = (rows) => SECTIONS.map((s) => ({ ...s, rows: rows.filter((r) => r.section === s.key) })).filter((s) => s.rows.length);
 
 // emptyWords: what an empty board says.
-export const emptyWords = (home, filtered) => (filtered ? 'none of them needs you now'
-  : home ? 'none of your coding agents is running or needs you' : 'no coding agents in this conversation');
+export const emptyWords = (home, filtered) => (filtered ? 'None needs you now'
+  : home ? 'None running, none needs you' : 'None in this conversation');
 
 // delegatedWords: a row in the pinned task's Delegated section — {id, mono,
 // name, title, task (its first line), state, status}.

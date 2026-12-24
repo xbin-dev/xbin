@@ -21,8 +21,8 @@ import { harnessSeed } from './harness-fixtures.mjs';
 
 const { ok, done } = checker();
 const browser = await launch();
-const SIGNIN_GLOBAL = /this shared instance holds no one's credentials/;
-const SIGNIN_SHARED = /This conversation is in the shared space: a coding agent signs in only in your own conversations/;
+const SIGNIN_GLOBAL = /Nobody signs in here: start one in your own space/;
+const SIGNIN_SHARED = /Nobody signs in to a shared conversation: start one of your own/;
 const BARRED = 'Coding agents don\'t run in the shared space';
 
 async function open(partition) {

@@ -35,10 +35,11 @@ import { openDock, dockTab } from './harness-board.js';
 import { signinTpl } from './project-new.js';
 import { chipWords, elapsed, ICON } from './model/ci.js';
 import { facts, factsLine } from './facts.js';
+import { when } from './model/when.js';
 
 const rootOf = (v) => (v ? v.run.rootId || v.run.id : null);
 const safe = (u) => (/^https?:\/\//i.test(String(u || '')) ? u : '');
-const out = (u, label, title) => (safe(u) ? html`<a class="cilink" href=${safe(u)} target="_blank" rel="noopener noreferrer" title=${title || 'on the platform'}>${label}</a>` : nothing);
+const out = (u, label, title) => (safe(u) ? html`<a class="cilink" href=${safe(u)} target="_blank" rel="noopener noreferrer" aria-label=${label === '↗' ? title || 'Open at the provider' : nothing} data-tip=${title || nothing}>${label}</a>` : nothing);
 const repaint = () => ctx.paint();
 // a status's glyph (D184): the tone's bx-icon, a hollow square for one not started
 const glyph = (tone) => (ICON[tone] ? html`<bx-icon name=${ICON[tone]}></bx-icon>` : html`<span class="cisq"></span>`);
@@ -88,7 +89,7 @@ function childTpl(r) {
   if (!app || !r || !r.id) return null;
   const c = app.ci.child(r.rootId || r.id, r.id);
   if (!c) return null;
-  return html` <span class="cichild" role="button" tabindex="0" data-tone=${c.tone} title=${c.title} @click=${(e) => { e.stopPropagation(); openCI(r.rootId || r.id); }}
+  return html` <span class="cichild" role="button" tabindex="0" data-tone=${c.tone} data-tip=${c.title} @click=${(e) => { e.stopPropagation(); openCI(r.rootId || r.id); }}
     @keydown=${(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openCI(r.rootId || r.id); } }}>${ICON[c.tone] ? glyph(c.tone) : nothing}${c.text}</span>`;
 }
 
@@ -102,7 +103,7 @@ function cardTpl(task) {
     await ctx.app.select(task.run);
     openCI(task.run);
   };
-  return html`<button class="badge cicard" data-tone=${c.tone} title=${c.title} @click=${open}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</button>`;
+  return html`<button class="badge cicard" data-tone=${c.tone} data-tip=${c.title} @click=${open}>${ICON[c.tone] ? glyph(c.tone) : nothing}${factsLine(c.parts)}</button>`;
 }
 
 // --- live, read once ----------------------------------------------------------------------
@@ -145,24 +146,24 @@ function sectionTpl(v) {
   return html`<div class="cisec" id="cisec">
     ${st.err ? html`<div class="err small" role="alert">${st.err}</div>` : st.note ? html`<div class="muted small" role="status">${st.note}</div>` : nothing}
     ${rows.length ? repeat(rows, (w) => w.watch, (w) => watchTpl(app, root, view, w))
-      : html`<div class="muted small cimuted">Nothing watched yet${view.canWatch ? ': name a branch or a pull request below, or push one from a coding agent' : ''}.</div>`}
+      : html`<div class="muted small cimuted">Nothing watched yet</div>`}
     ${formTpl(app, root, view)}
   </div>`;
 }
 
 function watchTpl(app, root, view, w) {
-  const since = w.since ? new Date(w.since).toLocaleString() : '';
+  const since = when(w.since);
   return html`<div class="ciwatch" data-watch=${w.watch} data-state=${w.state}>
     <div class="ciwh">
       ${mark(w.tone)}
-      ${safe(w.urls.branch) ? out(w.urls.branch, w.title, 'the branch on the platform') : html`<span class="mono">${w.title}</span>`}
-      ${w.pr ? out(w.urls.pr, `PR #${w.pr}`, 'the pull request') || html`<span>PR #${w.pr}</span>` : nothing}
+      ${safe(w.urls.branch) ? out(w.urls.branch, w.title) : html`<span class="mono">${w.title}</span>`}
+      ${w.pr ? out(w.urls.pr, `PR #${w.pr}`) || html`<span>PR #${w.pr}</span>` : nothing}
       <span class="cistate" data-tone=${w.tone}>${w.state === 'gone' ? 'branch gone' : w.state}</span>
-      ${w.source !== 'task' ? html`<button class="lnk ciun" title="stop watching" @click=${() => act(() => app.ci.unwatch(root, w.watch), 'Stopped watching.')}><bx-icon name="xmark" label="stop watching"></bx-icon></button>` : nothing}
+      ${w.source !== 'task' ? html`<button class="lnk ciun" data-tip="Stop watching" @click=${() => act(() => app.ci.unwatch(root, w.watch), 'Stopped watching.')}><bx-icon name="xmark" label="stop watching"></bx-icon></button>` : nothing}
     </div>
     <div class="muted small ciwsub">${facts([w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed from this conversation' : 'watched by hand',
       since ? `since ${since}` : '', w.sha ? w.sha.slice(0, 7) : ''])}
-      ${out(w.urls.checks, '↗ checks', 'its checks on the platform')}</div>
+      ${out(w.urls.checks, '↗ checks')}</div>
     ${w.refusal === 'signin' ? html`<div class="cisign">${signinTpl(app.projects, w.scm, 'the provider')}
         <button class="lnk" @click=${() => app.ci.load(root, { fresh: true }).catch(() => {})}>Retry</button></div>`
       : w.error ? html`<div class="err small">${w.error}</div>` : nothing}
@@ -172,20 +173,20 @@ function watchTpl(app, root, view, w) {
         ${mark(s.tone)}<span class="ciname">${s.context}</span>
         <span class="muted small cidesc">${s.description}</span>${out(s.url, '↗')}</div>`)}</div>` : nothing}
     ${!w.runs.length && !w.checks.length && !w.statuses.length && !w.error && w.refusal !== 'signin'
-      ? html`<div class="muted small cimuted">${w.state === 'gone' ? 'Its branch is gone.' : 'Nothing reported on it yet.'}</div>` : nothing}
+      ? html`<div class="muted small cimuted">${w.state === 'gone' ? 'Its branch is gone' : 'Nothing reported yet'}</div>` : nothing}
   </div>`;
 }
 
 function runTpl(app, root, view, w, r) {
   const rerun = () => {
-    if (!confirm(`Re-run the failed jobs of ${r.name}? It runs as you, and spends CI time (it may deploy).`)) return;
+    if (!confirm(`Re-run the failed jobs of ${r.name}? They run as you, and may deploy.`)) return;
     act(() => app.ci.rerun(root, { watch: w.watch, runId: r.id, failedOnly: true }), `Re-running the failed jobs of ${r.name}.`);
   };
   return html`<div class="cirun" data-run=${r.id}>
     <div class="cirow cirunh">
       ${mark(r.tone)}<b class="ciname">${r.name}</b>
       <span class="muted small">${facts([r.event, r.attempt > 1 ? `attempt ${r.attempt}` : '', r.state, elapsed(r.elapsedMs)])}</span>
-      ${out(r.url, '↗', 'the run on the platform')}
+      ${out(r.url, '↗', 'Open the run')}
       ${view.canRerun && r.failed ? html`<button class="btn ghost btnsm cirerun" @click=${rerun}>Re-run failed</button>` : nothing}
     </div>
     ${r.jobs.map((j) => jobTpl(app, root, w, j))}
@@ -201,9 +202,9 @@ function jobTpl(app, root, w, j) {
       @keydown=${(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); toggle(k); } }}>
       <span class="tw"><bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></span>${mark(j.tone)}
       <span class="ciname">${j.name}</span>
-      ${p.total ? html`<span class="cibar" title=${`${p.done} of ${p.total} steps`}><span style=${`width:${p.pct}%`}></span></span>` : nothing}
+      ${p.total ? html`<span class="cibar" data-tip=${`${p.done} of ${p.total} steps`}><span style=${`width:${p.pct}%`}></span></span>` : nothing}
       <span class="muted small cicur">${factsLine([p.current || (j.status === 'completed' ? j.conclusion : j.status), elapsed(j.elapsedMs)])}</span>
-      ${out(j.url, '↗', 'the job on the platform')}
+      ${out(j.url, '↗', 'Open the job')}
     </div>
     ${open ? html`<div class="cisteps">
         ${j.steps.length ? j.steps.map((s) => html`<div class="cistep" data-tone=${s.tone}>${mark(s.tone)}
@@ -220,7 +221,7 @@ function jobTpl(app, root, w, j) {
 function checkTpl(app, root, w, k) {
   return html`<div class="cicheck" data-check=${k.id}>
     <div class="cirow">${mark(k.tone)}<span class="ciname">${k.name}</span>
-      <span class="muted small cidesc">${k.title}</span>${out(k.url, '↗', 'where the check says to look')}</div>
+      <span class="muted small cidesc">${k.title}</span>${out(k.url, '↗', 'Open the check')}</div>
     ${k.annotations ? html`<button class="lnk small cinotesbtn" @click=${() => toggleNotes(app, root, w.watch, k.id)}>${k.annotations} annotation${k.annotations === 1 ? '' : 's'}</button>` : nothing}
     ${notesTpl(w.watch, k.id)}
   </div>`;
@@ -254,7 +255,7 @@ function formTpl(app, root, view) {
   const submit = async (e) => {
     e.preventDefault();
     const repo = f.repo.trim(), ref = f.ref.trim().replace(/^#/, '');
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !ref) { f.err = 'Name a repo (owner/name) and a branch or a pull request number.'; repaint(); return; }
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || !ref) { f.err = 'Name a repo (owner/name), and a branch or pull request'; repaint(); return; }
     f.busy = true; f.err = '';
     repaint();
     try {
@@ -359,15 +360,15 @@ function logTpl(app, lg) {
   const name = (j && j.name) || lg.name || lg.job;
   const head = html`<div class="cilogh">
     <button class="lnk" id="ci-back" @click=${back}>← Back</button><b class="ciname">${name}</b>
-    ${out(lg.url || (j && j.url), 'Open live log ↗', 'the job\'s log on the platform')}</div>`;
+    ${out(lg.url || (j && j.url), 'Open live log ↗')}</div>`;
   if (lg.busy && !lg.text) return html`<div class="cilogv">${head}<div class="muted small">loading…</div></div>`;
   if (lg.err) return html`<div class="cilogv">${head}<div class="err small">${lg.err}</div></div>`;
   if (lg.inProgress) {
     return html`<div class="cilogv" id="cilogwait">${head}
-      <div class="small">The job is still running: the log is ready when the job finishes.</div>
+      <div class="small">The log is ready when the job finishes</div>
       ${j ? html`<div class="cisteps">${j.steps.map((s) => html`<div class="cistep" data-tone=${s.tone}>${mark(s.tone)}
         <span class="ciname">${s.name}</span><span class="muted small">${elapsed(s.elapsedMs)}</span></div>`)}</div>` : nothing}
-      ${out(lg.url || (j && j.url), 'Open live log ↗', 'watch it live on the platform')}
+      ${out(lg.url || (j && j.url), 'Open live log ↗')}
     </div>`;
   }
   const body = textTpl(lg); // first: it counts the hits the bar shows
@@ -376,8 +377,8 @@ function logTpl(app, lg) {
       <input id="ci-search" type="search" aria-label="Search the log" placeholder="search the log" .value=${lg.q}
         @input=${(e) => { lg.q = e.target.value; lg.hit = 0; repaint(); }}
         @keydown=${(e) => { if (e.key === 'Enter') { e.preventDefault(); jump(lg, e.shiftKey ? -1 : 1); } }}>
-      <button class="btn ghost btnsm" id="ci-prev" title="previous" @click=${() => jump(lg, -1)}>↑</button>
-      <button class="btn ghost btnsm" id="ci-next" title="next" @click=${() => jump(lg, 1)}>↓</button>
+      <button class="btn ghost btnsm" id="ci-prev" aria-label="Previous" data-tip="Previous" @click=${() => jump(lg, -1)}>↑</button>
+      <button class="btn ghost btnsm" id="ci-next" aria-label="Next" data-tip="Next" @click=${() => jump(lg, 1)}>↓</button>
       <span class="muted small" id="ci-hits">${lg.q ? `${lg.hits ? lg.hit + 1 : 0}/${lg.hits || 0}` : ''}</span>
       ${!lg.complete ? html`<button class="btn ghost btnsm" id="ci-follow" aria-pressed=${lg.follow ? 'true' : 'false'} @click=${() => follow(lg)}>Follow</button>` : nothing}
     </div>

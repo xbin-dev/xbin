@@ -30,6 +30,9 @@ import { projectTeam, boardColumns, securityDiff } from './model/project-team.js
 import { ICON } from './model/ci.js';
 import { chipBody } from './project-chips.js';
 
+const DOC = '/docs/agent-projects.md#team-projects';
+const HALF_TIP = 'Your own half, in your own space. Your sandbox, your tasks and your sign-in.';
+
 const team = () => projectTeam(ctx.app);
 
 /** teamLinkTpl(p, pv): a definition's "your half" / Work on this; a membership's way to the team board. */
@@ -37,15 +40,15 @@ export function teamLinkTpl(p, pv) {
   const t = team();
   if (pv.kind === 'membership') {
     const def = t.definitionOf(pv);
-    return html`<div class="pteamlink muted small" id="pteam-def">Your half of a team project${def ? html` — <a class="lnk" @click=${() => p.open(def.id)}>the team's board ›</a>` : nothing}</div>`;
+    return html`<div class="pteamlink muted small" id="pteam-def"><span data-tip=${HALF_TIP} data-tip-doc=${DOC}>Your half of a team project</span>${def ? html`<a class="lnk" @click=${() => p.open(def.id)}>Team board ›</a>` : nothing}</div>`;
   }
   if (pv.kind !== 'team') return nothing;
   const mine = t.membershipOf(pv.id);
-  if (mine) return html`<div class="pteamlink small" id="pteam-mine">You work on this in your own space: <a class="lnk" @click=${() => p.open(mine.id)}>${mine.name} ›</a></div>`;
+  if (mine) return html`<div class="pteamlink small" id="pteam-mine"><span data-tip=${HALF_TIP} data-tip-doc=${DOC}>Your half</span><a class="lnk" @click=${() => p.open(mine.id)}>${mine.name} ›</a></div>`;
   if (!t.canWork(pv)) return nothing;
   const former = t.formerOf(pv.id);
-  return t.work(pv.id) ? workTpl(p, pv) : html`<div class="pteamlink"><button class="btn btnsm" id="pteam-work" @click=${() => t.startWork(pv.id)}>${former ? 'Work on this again' : 'Work on this'}</button>
-    <span class="muted small">${former ? `your half (${former.name}) is archived: taken up again, with the definition as it is now` : 'your own half, in your own space: your sandbox, your tasks, your sign-in'}</span></div>`;
+  return t.work(pv.id) ? workTpl(p, pv) : html`<div class="pteamlink"><button class="btn btnsm" id="pteam-work" data-tip=${former ? `Your half, ${former.name}, is archived. It is taken up again, with the definition as it is now.` : HALF_TIP} data-tip-doc=${DOC}
+    @click=${() => t.startWork(pv.id)}>${former ? 'Work on this again' : 'Work on this'}</button></div>`;
 }
 
 // "Work on this": your sandbox, then the definition's security part to accept
@@ -60,9 +63,9 @@ function workTpl(p, pv) {
   const seeded = !!t.seedProvider(pv);
   const managers = seeded || former ? [] : t.workManagers();
   return html`<div class="pform" id="pteam-form">
-    <b>Work on ${pv.name} in your own space</b>
-    ${former ? html`<div class="muted small" id="pteam-sbx-keep">Your half keeps its own sandbox.</div>` : html`<div class="field"><label>Its sandbox</label>
-      <label class="chk"><input type="radio" name="pteam-sbx" .checked=${w.sandbox.mode !== 'pick'} @change=${() => t.setWork(pv.id, 'mode', 'auto')}> A new one${seeded ? ' (forked from the team\'s seed where that works for you)' : ''}</label>
+    <b>Work on ${pv.name}</b>
+    ${former ? html`<div class="muted small" id="pteam-sbx-keep">It keeps its own sandbox</div>` : html`<div class="field"><label>Its sandbox</label>
+      <label class="chk"><input type="radio" name="pteam-sbx" .checked=${w.sandbox.mode !== 'pick'} @change=${() => t.setWork(pv.id, 'mode', 'auto')}> A new one${seeded ? ' (from the team\'s seed)' : ''}</label>
       ${w.sandbox.mode !== 'pick' && !seeded ? (managers.length ? html`<select id="pteam-sbx-mgr" @change=${(e) => t.setWork(pv.id, 'provider', e.target.value)}>
         ${managers.map((m, i) => html`<option value=${m.provider} ?selected=${w.sandbox.provider ? m.provider === w.sandbox.provider : i === 0}>${m.title || m.provider}</option>`)}</select>`
         : loading ? html`<span class="muted small" id="pteam-sbx-loading">loading…</span>`
@@ -72,7 +75,7 @@ function workTpl(p, pv) {
       ${w.sandbox.mode === 'pick' ? html`<select id="pteam-sbx-ref" @change=${(e) => t.setWork(pv.id, 'ref', e.target.value)}>
         <option value="" ?selected=${!w.sandbox.ref}>pick one…</option>
         ${mine.map((s) => html`<option value=${s.ref} ?selected=${s.ref === w.sandbox.ref}>${s.name} (${s.state})</option>`)}</select>` : nothing}</div>`}
-    ${w.defHash ? securityTpl(null, w.definition, 'What you accept — it runs in your sandbox, with your sign-in') : nothing}
+    ${w.defHash ? securityTpl(null, w.definition, 'You accept: it runs in your sandbox with your sign-in') : nothing}
     ${w.note ? html`<div class="note">${w.note}</div>` : nothing}
     ${w.err ? html`<div class="err" id="pteam-err">${w.err}</div>` : nothing}
     <div><button class="btn btnsm" id="pteam-go" ?disabled=${w.busy || loading} @click=${() => t.submitWork(pv.id)}>${w.busy ? 'Working…' : w.defHash ? 'Accept and start' : 'Continue'}</button>
@@ -104,32 +107,32 @@ export function reviewCardTpl(p, pv) {
   const owner = pv.level === 'owner';
   return html`<div class="pform pteamreview" id="pteam-review">
     <b>Review the team project's changes</b>
-    <div class="muted small">The team changed what runs in your half — setup scripts, instructions, checks, who it works as. Until you accept, your tasks run what you accepted before.</div>
+    <div class="muted small">Until you accept, your tasks run what you accepted before</div>
     ${r.loading && !r.hash ? html`<div class="muted small">loading…</div>` : nothing}
-    ${r.pending ? securityTpl(r.accepted, r.pending, 'Changes') : !r.loading && !r.err ? html`<div class="muted small">Nothing waits now.</div>` : nothing}
+    ${r.pending ? securityTpl(r.accepted, r.pending, 'Changes') : !r.loading && !r.err ? html`<div class="muted small">Nothing waits now</div>` : nothing}
     ${r.note ? html`<div class="note">${r.note}</div>` : nothing}
     ${r.err ? html`<div class="err" id="pteam-review-err">${r.err}</div>` : nothing}
     ${r.pending && owner ? html`<div><button class="btn btnsm" id="pteam-review-accept" ?disabled=${r.busy} @click=${() => t.acceptReview(pv.id)}>${r.busy ? 'Accepting…' : 'Accept these changes'}</button></div>` : nothing}
   </div>`;
 }
 
+const SEED_TIP = 'Seed sandbox. Members\' new sandboxes fork from it; it holds no sign-in.';
 // the seed sandbox: the definition's owner sets one the team can see (once:
 // the backend keeps the first, so a set seed is shown read-only)
 function seedTpl(pv) {
   const t = team();
   if (pv.kind === 'team' && pv.level === 'owner' && pv.sandboxRef) {
-    return html`<div class="pteamlink small" id="pteam-seed"><span>Seed sandbox: <b class="mono">${pv.sandboxRef}</b></span>
-      <span class="muted">${t.seed(pv.id).note || 'members\' sandboxes fork from it; it holds no sign-in'}</span></div>`;
+    return html`<div class="pteamlink small" id="pteam-seed"><span data-tip=${SEED_TIP} data-tip-doc=${DOC}>Seed sandbox</span><b class="mono">${pv.sandboxRef}</b>
+      ${t.seed(pv.id).note ? html`<span class="muted">${t.seed(pv.id).note}</span>` : nothing}</div>`;
   }
   const mine = t.seedChoices(pv);
   if (!mine) return nothing;
   const sd = t.seed(pv.id);
   const ref = sd.ref || '';
-  return html`<div class="pteamlink small" id="pteam-seed"><span>Seed sandbox: <b class="mono">none</b></span>
+  return html`<div class="pteamlink small" id="pteam-seed"><span data-tip=${SEED_TIP} data-tip-doc=${DOC}>Seed sandbox</span>
     <select id="pteam-seed-ref" @change=${(e) => t.setSeedRef(pv.id, e.target.value)}><option value="" ?selected=${!ref}>${mine.length ? 'one of yours shared with the team…' : '(you have no sandbox shared with the team)'}</option>
       ${mine.map((x) => html`<option value=${x.ref} ?selected=${x.ref === ref}>${x.name} (${x.state})</option>`)}</select>
     <button class="btn ghost btnsm" id="pteam-seed-set" ?disabled=${sd.busy || !ref} @click=${() => t.setSeed(pv.id)}>Set the seed</button>
-    <span class="muted">members' sandboxes fork from it; it holds no sign-in</span>
     ${sd.err ? html`<span class="err">${sd.err}</span>` : sd.note ? html`<span class="muted">${sd.note}</span>` : nothing}</div>`;
 }
 
@@ -141,30 +144,30 @@ export function teamBoardTpl(p, pv) {
   return html`
     ${teamLinkTpl(p, pv)}
     ${seedTpl(pv)}
-    <div class="pbar"><span class="muted small">The team board: each member's tasks, run in their own space. Only a task's own member opens its conversation.</span>
+    <div class="pbar"><h3 data-tip="Team board. Each member's tasks; only its own member can open a task's conversation." data-tip-doc=${DOC}>Team board</h3>
       <span style="flex:1"></span><button class="btn ghost btnsm" id="pteam-refresh" @click=${() => t.load(pv.id)}>Refresh</button></div>
     ${b.err ? html`<div class="err" id="pteam-board-err">${b.err}</div>` : nothing}
     <div class="pteamboard">${cols.map((col) => html`<div class="pcol" data-col=${col.key}>
         <div class="pcolh">${col.title} <span class="muted">${col.rows.length || ''}</span></div>
         ${repeat(col.rows, (w) => w.key, (w) => rowTpl(pv, w))}
       </div>`)}</div>
-    ${!b.items.length && !b.loading && !b.err ? html`<div class="muted small empty-line">No member has a task here yet.</div>` : nothing}`;
+    ${!b.items.length && !b.loading && !b.err ? html`<div class="muted small empty-line">No member has a task yet</div>` : nothing}`;
 }
 
 function rowTpl(pv, w) {
   const t = team();
-  return html`<div class="ptask tbrow ${w.stale ? 'stale' : ''}" data-key=${w.key} title=${w.stale ? 'no longer a member' : ''}>
+  return html`<div class="ptask tbrow ${w.stale ? 'stale' : ''}" data-key=${w.key}>
     <div class="pth"><span class="ptn">${w.n}</span><span class="ptt">${w.title}</span></div>
     <div class="ptm"><span class="muted">${w.member}</span>${w.stale ? html`<span class="badge">no longer a member</span>` : nothing}
       <span class="ptst" data-tone=${w.state.tone}>${w.state.text}</span></div>
     ${w.branch ? html`<div class="ptb mono"><bx-icon name="branch"></bx-icon>${w.branch}</div>` : nothing}
     ${w.prs.length || w.ci ? html`<div class="ptc">
-      ${w.prs.map((c) => (c.url ? html`<a class="badge pchip" data-tone=${c.tone} href=${c.url} target="_blank" rel="noopener noreferrer" title=${c.title}>${chipBody(c)} ↗</a>`
-        : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
+      ${w.prs.map((c) => (c.url ? html`<a class="badge pchip" data-tone=${c.tone} href=${c.url} target="_blank" rel="noopener noreferrer" data-tip=${c.title}>${chipBody(c)} ↗</a>`
+        : html`<span class="badge pchip" data-tone=${c.tone} data-tip=${c.title}>${chipBody(c)}</span>`))}
       ${w.ci ? html`<span class="badge pchip" data-tone=${w.ci.tone}>${ICON[w.ci.tone] ? html`<bx-icon name=${ICON[w.ci.tone]}></bx-icon>` : nothing}${w.ci.text}</span>` : nothing}</div>` : nothing}
     ${w.open || w.hide ? html`<div class="ptc">
       ${w.open ? html`<button class="btn ghost btnsm tbopen" @click=${() => ctx.app.select(w.open)}>Open (yours)</button>` : nothing}
-      ${w.hide ? html`<button class="btn ghost btnsm tbhide" title="hide it from the board" @click=${() => { if (confirm(`Hide ${w.member}'s task ${w.n} from the board?`)) t.hide(pv.id, w.who, w.num); }}>Hide</button>` : nothing}</div>` : nothing}
+      ${w.hide ? html`<button class="btn ghost btnsm tbhide" @click=${() => { if (confirm(`Hide ${w.member}'s task ${w.n} from the board?`)) t.hide(pv.id, w.who, w.num); }}>Hide</button>` : nothing}</div>` : nothing}
   </div>`;
 }
 

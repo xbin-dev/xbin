@@ -151,7 +151,7 @@ export async function run(K, app, v, cmd, ui = {}) {
 
 async function pick(K, app, v, cmd, ui) {
   const S = K.SAY, what = cmd.name;
-  if (!cmd.args) { if (ui.open) { ui.open(what); return { text: S.pickerOpen(what), tone: '' }; } return { text: `Pick the ${what} with its picker, or name it: /${what} <name>.`, tone: '' }; }
+  if (!cmd.args) { if (ui.open) { ui.open(what); return { text: S.pickerOpen(what), tone: '' }; } return { text: `Pick it, or type /${what} <name>`, tone: '' }; }
   const p = choicesOf(app, v, what);
   const r = K.pickName(p.choices, cmd.args);
   if (!r.pick) { if (ui.open) ui.open(what); return { text: r.many ? S.several(what, cmd.args, r.many.map((c) => c.name)) : S.noSuch(what, cmd.args), tone: 'bad' }; }
@@ -193,5 +193,5 @@ export function newLike(app, v) {
   app.emit('class'); app.emit('model'); app.emit('sandboxes'); app.emit('harness');
   app.home();
   const who = h ? nameOf(h) : 'the agent';
-  return { text: `New conversation with ${who}, set like the last one: your next message starts it. The earlier one stays in the list.`, tone: 'ok' };
+  return { text: `A new conversation with ${who}, set like the last one`, tone: 'ok' };
 }

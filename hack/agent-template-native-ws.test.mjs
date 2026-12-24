@@ -206,7 +206,7 @@ test('the scope panel: totals, orgs unfolding to tiles in their four states, tic
   assert.equal(all(finance, { t: 'notice' }).length, 1);
   assert.match(find(finance, { t: 'notice' }).p.text, /^Finance allows private models only \(pinned by a workspace admin\)\.$/);
   assert.match(rows('Supplier portal').p.subtitle, /by its share apps\/\*/);
-  assert.equal(find(sheet, { t: 'text', has: 'not a permission' }).p.text, W.scopeFoot);
+  assert.equal(find(sheet, { t: 'text', has: 'stays blocked' }).p.text, W.scopeFoot);
   assert.equal(find(sheet, { t: 'button', p: { label: 'Apply' } }).p.disabled, true, 'nothing staged yet');
   assert.equal(find(sheet, { t: 'toolbar' }).p.place, 'bottom', 'Apply and Cancel where the thumb is');
   // a tick is staged…
@@ -250,7 +250,7 @@ test('the context chip: what the app says the view was opened about, sent with t
   const not = await run(talking(), [{ call: ['agent', { type: 'xbin:agent-context', tile: 'finance/ledger' }] }, { snapshot: 'chip' },
     { event: { k: { t: 'composer' }, type: 'context', payload: { id: 'about' } } }, { snapshot: 'scope' }, { event: { k: { t: 'sheet' }, type: 'dismiss' } },
     { event: { k: { t: 'composer' }, type: 'remove-context', payload: { id: 'about' } } }]);
-  assert.deepEqual(find(not.snapshots.chip, { t: 'composer' }).p.context, [{ id: 'about', label: 'About Ledger — not connected', icon: 'box', tone: 'warn' }]);
+  assert.deepEqual(find(not.snapshots.chip, { t: 'composer' }).p.context, [{ id: 'about', label: 'About Ledger, not connected', icon: 'box', tone: 'warn' }]);
   assert.ok(find(not.snapshots.scope, { t: 'sheet' }));
   assert.equal(find(not.tree, { t: 'composer' }).p.context, undefined, 'one tap removes it');
   // the address the app opens the view with says the same
@@ -297,7 +297,7 @@ test('the brief: editable, and its one button files the start and asks the app t
     { tap: { t: 'button', p: { label: 'Review and start…' } } }, { wait: 100 }]);
   const card = find(r.snapshots.brief, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
   assert.deepEqual(all(card, { t: 'button' }).map((b) => [b.p.label, b.p.role]), [['Review and start…', 'primary'], ['Edit', 'plain']]);
-  assert.match(card.p.note, /It asks you before it acts, so what your agent sends it later goes straight to it/);
+  assert.match(card.p.note, /^It asks you before it acts$/);
   // what it will run on, from xbind: each fact its own element (D250), never one line joined with "·"
   assert.ok(find(card, { t: 'text', p: { text: 'Claude Code' } }) && find(card, { t: 'text', p: { text: 'asks before acting' } }), 'what it will run on, from xbind');
   assert.ok(!JSON.stringify(card).includes('·'), 'no "·" on the brief');
@@ -345,7 +345,7 @@ test('sessions: Main first, the others with their scope and status; New session�
   assert.deepEqual([rows[0].p.subtitle, rows[0].p.selected, rows[0].p.badge], ['waiting for you, 3 tiles, 2 orgs, big', true, 'always here']);
   assert.deepEqual(all(rows[0], { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label), ['Rename'], 'Main is renamed, never archived');
   assert.deepEqual(all(rows[1], { t: 'button', in: { t: 'actions' } }).map((b) => b.p.label), ['Rename', 'Archive']);
-  assert.deepEqual([find(sheet, { t: 'section', p: { title: 'Older (1)' } }).p.collapsed, find(sheet, { t: 'text', has: 'starts empty' }).p.text], [true, W.sessionsFoot]);
+  assert.deepEqual([find(sheet, { t: 'section', p: { title: 'Older (1)' } }).p.collapsed, find(sheet, { t: 'text', has: 'share the notebook' }).p.text], [true, W.sessionsFoot]);
   assert.equal(find(r.snapshots.switched, { t: 'screen' }).p.title, 'Month-end');
   assert.equal(find(r.snapshots.switched, { t: 'sheet' }), null);
   assert.deepEqual(JSON.parse(sent(r, 'POST', /\/ws\/sessions$/).pop().body), { from: 2 }, 'a new session copies the scope and model of the one in view');
@@ -362,7 +362,7 @@ test('the notebook: every page listed, one a session may not read closed with th
   assert.equal(list.p.title, 'Notebook');
   const [mine, closed] = all(list, { t: 'row' });
   assert.deepEqual([mine.p.badge, mine.p.nav, closed.p.badge, closed.p.disabled, closed.p.icon, closed.p.subtitle], ['yours', true, 'Finance', true, 'lock', 'Not available in this session: Finance isn’t connected.']);
-  assert.equal(find(list, { t: 'text', has: 'forget' }).p.text, W.notebookFoot);
+  assert.equal(find(list, { t: 'text', has: 'is forgotten' }).p.text, W.notebookFoot);
   const page = find(r.snapshots.page, { t: 'nav' }).c[2];
   assert.equal(page.p.title, 'How Ana likes things done');
   assert.ok(find(page, { t: 'markdown' }));
@@ -555,8 +555,8 @@ test('a brief whose mode xbin hasn\'t named: it says so, and nothing says "asks 
   seed.startDefaults = { harness: 'claude', harnessName: 'Claude Code', ticket: true, line: 'Claude Code', defaults: { harness: 'claude', harnesses: [{ id: 'claude', name: 'Claude Code', needsTicket: true }] } };
   const r = await run(seed, [{ wait: 100 }]);
   const card = find(r.tree, { t: 'card', p: { title: 'Brief for Orders’ agent' } });
-  assert.equal(card.p.note, 'This is what the tile agent is told first. Whether it asks you before it acts shows once xbin says what it runs on.');
-  assert.ok(!/asks? (you )?before (it )?act/.test(json(r.tree).replace('Whether it asks you before it acts', '')), 'no promise that it asks');
+  assert.ok(!card.p.note, 'nothing said');
+  assert.ok(!/asks? (you )?before (it )?act/.test(json(r.tree)), 'no promise that it asks');
 });
 
 test('a tool call no card replaces is the kit\'s tool card — its arguments and result folded, never raw JSON in the conversation', async () => {
@@ -722,7 +722,7 @@ function compactedSeed({ unanswered = false, detail = null } = {}) {
   return seedOf({ sessions: fresh(SESSIONS).slice(0, 1).map((s) => ({ ...s, status: 'idle', agents: 0, requests: 1 })),
     views: { 1: { messages: [...summarised, ...kept, ...newest], steps: [step], summaries: [summary] } }, cards: { 1: cards } });
 }
-const LINE = 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested. Your agent now works from a summary of the dimmed turns above.';
+const LINE = 'Earlier turns were summarised after 9 hours without activity. Set in Preferences: Summarise a conversation after it has rested. The dimmed turns are in a summary now.';
 // the transcript's loader, fired until the person's first message is held (as a reader scrolling up)
 const upTo = (text, n = 6) => Array.from({ length: n }, () => [{ event: { k: { t: 'transcript' }, type: 'more', payload: {} } }, { wait: 200 }]).flat();
 
@@ -813,13 +813,13 @@ test('D332: the compaction\'s line says why, as the web says it', async () => {
   const budget = { messages: 14, reason: 'budget', budget: 26214, promptTokens: 33027, budgetFrom: 'the workspace\'s setting (1000000), under flash\'s 32768-token window less 64000', window: 32768, windowFrom: 'listed', overheadTokens: 31000, tight: true, seq: 76 };
   const r = await run(compactedSeed({ detail: budget }), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } }, { snapshot: 'summary' }]);
   const line = summarisedLine(budget, { figures: true });
-  assert.equal(line, 'Earlier turns were summarised: this model’s window leaves no room beyond your agent’s own instructions, so nearly every turn is (33k in use, budget 26k). Switch this session to a model with a larger window. Your agent now works from a summary of the dimmed turns above.');
+  assert.equal(line, 'Earlier turns were summarised: this model’s window is too small (33k in use, budget 26k). Switch this session to a model with a larger window. The dimmed turns are in a summary now.');
   assert.ok(find(r.snapshots.opened, { t: 'step', p: { text: line } }), 'the line: why, the figures, what to do, what it means for the reader');
   const open = json(find(r.snapshots.summary, { t: 'toolcard', p: { title: W.hideSummary } }));
   assert.ok(open.includes(compactedFrom(budget)) && open.includes('What was asked'), 'the fold: the budget\'s sentence, then the summary');
   const asked = { messages: 14, reason: 'asked', budget: 0, seq: 76 };
   const r2 = await run(compactedSeed({ detail: asked }), [{ snapshot: 'opened' }]);
-  assert.ok(find(r2.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised because you asked. Your agent now works from a summary of the dimmed turns above.' } }), 'a person\'s request');
+  assert.ok(find(r2.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised because you asked. The dimmed turns are in a summary now.' } }), 'a person\'s request');
   const old = app();
   Object.assign(old.prims, { message: 1, thinking: 1, toolcard: 1, card: 1 });
   const r3 = await run(compactedSeed({ detail: { ...budget, tight: false } }), upTo('Make me'), { caps: old });
@@ -827,7 +827,7 @@ test('D332: the compaction\'s line says why, as the web says it', async () => {
   assert.ok(find(r3.tree, { t: 'toolcard', p: { title: W.showBudget } }), '…and the budget\'s sentence behind a fold of its own');
   const pre = { messages: 14, budget: 32000, budgetFrom: 'default', promptTokens: 40000, seq: 76 }; // a step from before D332
   const r4 = await run(compactedSeed({ detail: pre }), [{ snapshot: 'opened' }]);
-  assert.ok(find(r4.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised. Your agent now works from a summary of the dimmed turns above.' } }), 'an old step: the words it had');
+  assert.ok(find(r4.snapshots.opened, { t: 'step', p: { text: 'Earlier turns were summarised. The dimmed turns are in a summary now.' } }), 'an old step: the words it had');
   assert.equal(find(r4.snapshots.opened, { t: 'toolcard', p: { title: W.showBudget } }), null, '…and no fold of a budget it never said');
 });
 
@@ -838,7 +838,7 @@ test('D324: an app that draws no muted row gets today\'s view — the summarised
   assert.ok(sent(r, 'GET', /\/runs\/1\/view/).every((c) => !/compacted=1/.test(c.url)), 'not asked for');
   assert.ok(!json(r.tree).includes('"muted":'), 'no muted prop anywhere: its tree validates');
   assert.ok(!json(r.tree).includes('"live":"'), 'no live mark either');
-  assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity. Set when this happens in Preferences: Summarise a conversation after it has rested' } }), 'the line as it was, and where its time is set (D332)');
+  assert.ok(find(r.tree, { t: 'step', p: { text: 'Earlier turns were summarised after 9 hours without activity. Set in Preferences: Summarise a conversation after it has rested' } }), 'the line as it was, and where its time is set (D332)');
   assert.equal(find(r.tree, { t: 'toolcard', p: { title: W.showSummary } }), null);
   assert.ok(!all(r.tree.root, { t: 'message' }).some((n) => /bookkeeping tile, and set/.test(n.p.text || '')), 'the summarised turns are not shown, as before');
 });

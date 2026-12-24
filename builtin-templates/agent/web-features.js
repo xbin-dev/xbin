@@ -284,7 +284,7 @@ export const IMPLEMENTS = {
   'proj.overview.tokens': 'project-status.js — tokensCell, rangeTpl (#pov-range Day/Week: model/project-overview.js setRange), stackedTpl (tokenChart)',
   'proj.overview.scm': 'project-status.js — scmCell (.povc[data-cell="scm"]: .repo rows, https links only, the PR chips; model/project-overview.js stripWords)',
   'proj.overview.sandbox': 'project-status.js — sandboxCell, lineTpl (CPU and memory: model/project-overview.js sparkline)',
-  'proj.overview.cards': 'projects.js — taskCardTpl on the overview: project-status.js agentLineTpl (.ptagent) and cardTip (model/project-overview.js cardAgent)',
+  'proj.overview.cards': 'projects.js — taskCardTpl on the overview: project-status.js agentLineTpl (.ptagent; the whole line in its tip) (model/project-overview.js cardAgent)',
   'proj.overview.goal': 'project-coord.js — goalTpl (#pcoord-goal: a click shows all of it; idle, the wakesOn chips; model/project-overview.js goalWords, wakeTip)',
   'proj.overview.chat': 'project-coord.js — coordSecTpl (#pcoord: state, model, tokens today, #pcoord-stop, #pcoord-open), chatTpl (#pcoord-chat: a fixed-height window, the oldest clipped under .pcearlier, tool steps .pcstep; model/project-feed.js preview recent, COORD_READ, stopCoordinator), the input: the bottom bar (pageBar), on a short tile #pcoord-msg (page-composer.js draftOf, setDraft)',
   'proj.overview.split': 'project-coord.js — splitTpl (#pov-split: drag, Arrow keys, double-click; model/project-overview.js setChatHeight) and sync (#main.pov-fit on a tile CHAT.tall px or taller: the page fits it, the board scrolls in its share)',

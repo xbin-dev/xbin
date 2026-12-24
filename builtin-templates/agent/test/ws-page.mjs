@@ -207,7 +207,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const ph = () => page.$eval('bx-chat-composer textarea', (t) => t.placeholder);
   await asChrome({ type: 'xbin:agent-docked', expanded: false, focus: true, instead: true });
   ok('"tell your agent what to do instead" (D335): armed with what waits here, oldest first', await until(async () => (await armed()) === [REF, PLAN].join()), await armed());
-  ok('…the placeholder says what sending does', (await ph()) === 'Say what to do instead — sending withdraws what waits', await ph());
+  ok('…the placeholder says what sending does', (await ph()) === 'Say what to do instead: this withdraws what waits', await ph());
   ok('…the caret in the box', await page.evaluate(() => !!document.activeElement && !!document.activeElement.closest('bx-chat-composer')));
   await asChrome({ type: 'xbin:agent-docked', expanded: true });
   ok('the chrome shows an approval again: disarmed', await until(async () => (await armed()) === '') && (await page.evaluate(() => window.wsAgentPage.testApi().docked)));
@@ -230,7 +230,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const sent = await calls(page, 'POST', /\/message$/);
   const sentBody = sent.length ? JSON.parse(sent[sent.length - 1].body) : {};
   ok('…it carries what it takes the place of: xbind\'s ids, as `instead` (D335)', sentBody.text === 'Do the other thing first.' && JSON.stringify(sentBody.instead) === JSON.stringify([REF, PLAN]), JSON.stringify(sentBody));
-  ok('…and disarms: the next message takes nothing\'s place', (await armed()) === '' && (await ph()) !== 'Say what to do instead — sending withdraws what waits');
+  ok('…and disarms: the next message takes nothing\'s place', (await armed()) === '' && (await ph()) !== 'Say what to do instead: this withdraws what waits');
   ok('…and nothing of it ever says more than ids and two booleans — and which of the ids its running turn filed (turn: ids of its own, D381)', (await waits()).every((m) => JSON.stringify(Object.keys(m).sort()) === '["busy","draft","ids","turn","type"]'
     && Array.isArray(m.turn) && m.turn.every((x) => m.ids.includes(x))), JSON.stringify((await waits()).slice(-3)));
   ok('NO GRANT on the page (D302)', (await grants(page)).length === 0, (await grants(page)).join(', '));
@@ -369,7 +369,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   ok('…that it is what the tile agent is told first: its title\'s tip, never a sentence (D414)', (await page.$eval('.wsc-brief .wsc-name b', (x) => x.dataset.tip)).includes('told first') && !/told first|goes straight to it/.test(b), b);
   ok('…one button: Review and start…', (await page.$eval('.wsc-start', (x) => x.innerText.trim())) === 'Review and start…');
   // the person's pick is on the approval, not a brief edit (D250): the card has no picker, and says where it is
-  ok('…no coding-agent picker on the brief: the pick is the approval\'s', (await page.$$('.wsc-brief select')).length === 0 && (await page.$eval('.wsc-runs > span', (x) => x.dataset.tip)).includes('You pick the coding agent, its model and its mode on the approval'), b);
+  ok('…no coding-agent picker on the brief: the pick is the approval\'s', (await page.$$('.wsc-brief select')).length === 0 && (await page.$eval('.wsc-runs > span', (x) => x.dataset.tip)).includes('You pick it on the approval'), b);
   await page.click('.wsc-edit');
   await page.fill('.wsc-field[data-field="goal"] textarea', 'Add a CSV export of open orders.');
   await page.click('.wsc-brief button.primary');
@@ -597,7 +597,7 @@ const grants = (page) => page.evaluate(() => [...document.querySelectorAll('butt
   const opened = async () => (await calls(page, 'PUT', /\/ws\/prefs$/)).map((c) => JSON.parse(c.body)).filter((b) => 'lastSession' in b).map((b) => b.lastSession);
   const lines = () => page.$$eval('.wsp-main .bxc-row', (rows) => rows.map((r) => r.innerText.replace(/\s+/g, ' ').trim()).filter((t) => /summarised|small/i.test(t)));
   ok('an idle compaction says after how long, rounded to hours', (await lines()).join('|') === 'Earlier turns were summarised after 9 hours without activity', JSON.stringify(await lines()));
-  ok('…what it means for the reader (D322) and where the time is set: its tip (D414)', /works from a summary of the dimmed turns above\. Set when this happens in Preferences/.test(await page.$eval('.wsp-compacted .wsp-cl > span', (e) => e.dataset.tip)));
+  ok('…what it means for the reader (D322) and where the time is set: its tip (D414)', /The dimmed turns are in a summary now\. Set in Preferences/.test(await page.$eval('.wsp-compacted .wsp-cl > span', (e) => e.dataset.tip)));
   ok('…and the session the page opened is said once (PUT /ws/prefs {lastSession})', JSON.stringify(await opened()) === '[1]', JSON.stringify(await opened()));
   await page.click('.wsp-sess');
   await page.click('.wsp-srow[data-session="2"] button');

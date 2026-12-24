@@ -7,6 +7,7 @@
 // view: no lit, no DOM.
 
 // The toolsets a class may hold, in the editor's order.
+// tips: hint, MIXED_WHY
 export const TOOLSETS = [
   { id: 'files', label: 'Files', hint: 'The conversation’s files and HTML reports.' },
   { id: 'repl', label: 'JavaScript', hint: 'Runs JavaScript in a sandbox without a network.' },
@@ -28,14 +29,14 @@ export const EGRESS = [
 ];
 
 export const MIXED = 'can move internal data out';
-export const MIXED_WHY = 'This class holds internal reach together with egress: content read in one of its conversations can steer the agent into sending internal data outside the workspace.';
+export const MIXED_WHY = 'What it reads there can steer it into sending internal data out of the workspace.';
 
 // A backend with no GET /classes: the two lanes it had, as classes — no
 // emoji of ours: the views draw their glyph (lock, globe) from their reach.
 const FALLBACK = [
-  { id: 'internal', name: 'Internal', icon: '', description: 'Your workspace\'s systems and data — no web.',
+  { id: 'internal', name: 'Internal', icon: '', description: 'Your workspace\'s systems and data, no web.',
     toolsets: ['files', 'repl', 'internal', 'subagents', 'schedule', 'threads', 'skills'], lane: 'private', builtin: true },
-  { id: 'web', name: 'Web', icon: '', description: 'Searches and reads the web — no internal systems.',
+  { id: 'web', name: 'Web', icon: '', description: 'Searches and reads the web, no internal systems.',
     toolsets: ['files', 'repl', 'web', 'subagents', 'schedule', 'threads', 'skills'], lane: 'web', egress: true, builtin: true },
 ];
 const BUILTIN = new Set(['internal', 'web', 'coding']);
@@ -124,7 +125,7 @@ export function classPicker(v, state, pick) {
     name: cur ? cur.name || cur.id : '',
     mixed: !!(cur && cur.mixed),
     nativeIcon: nativeIcon(cur),
-    title: cur ? `Class for your next new chat: ${cur.name || cur.id}${cur.description ? ' — ' + cur.description : ''}${cur.mixed ? ` (${MIXED})` : ''}` : '',
+    title: cur ? ['Class of your next chat', cur.description].filter(Boolean).join('. ') : '',
     rows: pickerRows(state, cur && cur.id),
   };
 }
@@ -136,13 +137,13 @@ export function badge(v) {
   if (c && c.id) {
     return {
       id: c.id, label: label(c), name: c.name || c.id, icon: c.icon || '', glyph: glyph(c), mixed: !!c.mixed, nativeIcon: nativeIcon(c),
-      title: `${c.name || c.id}${c.description ? ': ' + c.description : ''} — fixed for this conversation`,
+      title: `${c.name || c.id}${c.description ? ': ' + c.description : ''}`,
       warn: c.mixed ? MIXED : '', warnTitle: c.mixed ? MIXED_WHY : '',
     };
   }
   const web = (v && v.config && v.config.toolset) === 'web';
   return { id: web ? 'web' : 'internal', label: web ? 'web' : 'internal', name: web ? 'web' : 'internal', icon: '', glyph: web ? 'globe' : 'lock',
-    mixed: false, nativeIcon: web ? 'globe' : 'lock', title: 'tool mode — fixed for this conversation', warn: '', warnTitle: '' };
+    mixed: false, nativeIcon: web ? 'globe' : 'lock', title: '', warn: '', warnTitle: '' };
 }
 
 // --- the editor (managers) ---------------------------------------------------------
@@ -233,10 +234,10 @@ function strip(c) {
 // check: what is wrong with the form ('' = nothing). state: GET /classes.
 export function check(f, state) {
   const id = f.id.trim();
-  if (!ID_RE.test(id)) return 'The id is a–z, 0–9 and -, starting with a letter, up to 32 characters.';
+  if (!ID_RE.test(id)) return 'An id is a–z, 0–9 and -, a letter first';
   if (!f.orig && find(state, id)) return `There is a class “${id}” already.`;
   if (f.name.trim().length > 60) return 'The name is up to 60 characters.';
-  if (bytes(f.icon.trim()) > 32) return 'The icon is a short symbol — an emoji, say.';
+  if (bytes(f.icon.trim()) > 32) return 'An icon is one emoji or symbol.';
   if (f.description.trim().length > 400) return 'The description is up to 400 characters.';
   if ((f.system || '').length > 16000) return 'The system addendum is up to 16000 characters.';
   const bad = [...splitNames(f.mcp), ...splitNames(f.managers)].find((n) => n.length > 200);
@@ -293,7 +294,7 @@ export function editorRows(state) {
 }
 
 // confirmWords: what the person confirms before a mixed class is saved.
-export const confirmWords = (f) => `Save “${f.name.trim() || f.id.trim()}”? It ${MIXED}: ${MIXED_WHY}`;
+export const confirmWords = (f) => `Save “${f.name.trim() || f.id.trim()}”? It ${MIXED}. ${MIXED_WHY}`;
 
 // --- automations: schedules, watchers, triggers, channels ---------------------------
 
@@ -327,7 +328,7 @@ export function ofAutomation(state, cfg) {
 // stays listed (gone) even when you may not pick it now.
 export function choices(state, cur, lane = '') {
   const rows = ((state && state.classes) || []).filter((c) => !lane || laneOf(c) === lane).map((c) => ({
-    value: c.id, label: label(c) + (c.mixed ? ` — ${MIXED}` : ''), name: c.name || c.id, description: c.description || '',
+    value: c.id, label: label(c) + (c.mixed ? ` (${MIXED})` : ''), name: c.name || c.id, description: c.description || '',
     lane: laneOf(c), mixed: !!c.mixed, nativeIcon: nativeIcon(c), on: c.id === cur, gone: false,
   }));
   if (cur && !rows.some((r) => r.on)) {

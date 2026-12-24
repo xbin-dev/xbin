@@ -25,7 +25,7 @@ export const WORDS = Object.freeze({
   subWho: (name) => (name ? `Sub-agent: ${name}` : 'Sub-agent'),
 });
 /** What a coding agent's row says instead of a picture (page-media.js imageNow). */
-export const PATH_ONLY = 'No picture came with this read, or none was kept: only its path.';
+export const PATH_ONLY = 'Only its path was reported';
 
 const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
 const TYPE = { 'image/png': 'PNG', 'image/jpeg': 'JPEG', 'image/gif': 'GIF', 'image/webp': 'WebP' };

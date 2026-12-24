@@ -22,7 +22,7 @@ function cardsTpl() {
     <span class="cimark" data-tone=${c.tone}><bx-icon name=${c.tone === 'ok' ? 'ok' : 'error'}></bx-icon></span>
     <span class="citext">${c.text}</span>
     <button class="lnk" data-act="logs" @click=${() => openCI(root, { job: c.job, watch: c.watch })}>${c.job ? 'Open logs' : 'Open CI'}</button>
-    <button class="lnk" data-act="dismiss" title="dismiss" aria-label="dismiss" @click=${() => app.ci.dismiss(c.key)}><bx-icon name="xmark"></bx-icon></button>
+    <button class="lnk" data-act="dismiss" data-tip="Dismiss" aria-label="Dismiss" @click=${() => app.ci.dismiss(c.key)}><bx-icon name="xmark"></bx-icon></button>
   </div>`)}</div>`;
 }
 

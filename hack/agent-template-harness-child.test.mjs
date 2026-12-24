@@ -100,7 +100,7 @@ test('childCard: done, canceled, failed, cut off, starting', () => {
   const lost = harnessSeed();
   Object.assign(lost.runs.find((r) => r.id === 26).harness, { state: 'lost', error: 'the sandbox stopped' });
   lost.runs.find((r) => r.id === 26).status = 'idle';
-  assert.equal(cardOf(lost, 26).status, 'Claude Code stopped (the sandbox stopped) — its next message resumes it');
+  assert.equal(cardOf(lost, 26).status, 'Claude Code stopped (the sandbox stopped): its next message resumes it');
   const b = { k: 'agent', id: 'cs9', childId: 0, args: '{"task":"write the docs","harness":"codex"}', headline: 'write the docs', state: 'running' };
   const st = K.childCard(b, K.childRun(b), NOW);
   assert.deepEqual([st.state.key, st.status, st.title, st.mono, st.id], ['starting', 'Starting Codex…', 'write the docs', 'CX', 0]);
@@ -110,9 +110,9 @@ test('the words of Stop, Cancel and Message', () => {
   const c = cardOf(kidsSeed(), 26);
   assert.match(K.cancelWords(c), /^Cancel Claude Code's task \(#26\)\? It stops for good/);
   const w = K.messageWords(c);
-  assert.equal(w.placeholder, 'Message Claude Code directly — the agent is told');
-  assert.equal(w.sent(false), 'Sent to Claude Code — #25\'s agent is told.');
-  assert.equal(w.sent(true), 'Sent to Claude Code, its turn interrupted — #25\'s agent is told.');
+  assert.equal(w.placeholder, 'Message Claude Code');
+  assert.equal(w.sent(false), 'Sent to Claude Code, #25\'s agent is told.');
+  assert.equal(w.sent(true), 'Sent to Claude Code, its turn interrupted, #25\'s agent is told.');
   // a coding agent's own conversation (the home board's row): no agent to tell
   const root = { ...c, id: 22, parent: 0 };
   assert.equal(K.cancelWords(root), 'Cancel Claude Code\'s task (#22)? It stops for good.');
@@ -233,8 +233,8 @@ test('a list row: ? for a run waiting below it; the agents glyph and N coding ag
   assert.equal(K.kidsWords({}), null);
   assert.equal(K.kidsWords({ kids: { harness: 0, waiting: 2 } }), null, 'only waiting: the ? says it');
   assert.deepEqual(K.kidsWords({ kids: { harness: 3, waiting: 2 } }),
-    { text: '3', icon: 'agent', label: '3 coding agents', title: '3 coding agents at work in this conversation — 2 runs below wait for you' });
-  assert.equal(K.kidsWords({ kids: { harness: 1, waiting: 1 } }).title, '1 coding agent at work in this conversation — one run below waits for you');
+    { text: '3', icon: 'agent', label: '3 coding agents', title: '3 coding agents at work, 2 wait for you' });
+  assert.equal(K.kidsWords({ kids: { harness: 1, waiting: 1 } }).title, '1 coding agent at work, one waits for you');
 });
 
 // --- the native view over kidsSeed() -----------------------------------------------------------

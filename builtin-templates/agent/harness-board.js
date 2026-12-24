@@ -86,10 +86,10 @@ function boardTpl(v) {
   const rows = st.needs ? all.filter((r) => r.section === 'needs') : all;
   for (const r of rows) if (r.card.park && !r.card.park.harness) loadTail(app.session, r.id); // its park in full, to answer here
   const title = (id) => (app.convs.find(id) || {}).title || '#' + id;
-  const scope = root == null ? 'yours — running or waiting for you' : `in ${title(root)}`;
+  const scope = root == null ? 'running, or waiting for you' : `in ${title(root)}`;
   return html`<div class="hbhd">
-      ${tabs}<span class="muted hbscope" title=${scope}>${secs.length ? '' : scope}</span>
-      ${f ? html`<button class="badge hbfilter" data-on=${f.on ? '1' : ''} aria-pressed=${f.on ? 'true' : 'false'} title=${f.title}
+      ${tabs}<span class="muted hbscope" data-tip=${scope}>${secs.length ? '' : scope}</span>
+      ${f ? html`<button class="badge hbfilter" data-on=${f.on ? '1' : ''} aria-pressed=${f.on ? 'true' : 'false'} data-tip=${f.title}
         @click=${() => { st.needs = !st.needs; ctx.paint(); }}>${f.text}</button>` : nothing}
       ${close}
     </div>
@@ -109,12 +109,12 @@ function delegatedTpl(v) {
   const rows = app && v ? app.board.delegated(v) : [];
   if (!rows.length) return null;
   return html`<div class="taskdel">
-    <div class="askhead">Delegated — the coding agents it started, each with its task</div>
+    <div class="askhead">Delegated</div>
     ${rows.map((r) => {
       const d = delegatedWords(r);
       return html`<div class="deleg" data-child=${d.id}>
-        <span class="kind" title=${d.name}>${d.mono}</span>
-        <a class="lnk" title="its own chat" @click=${() => app.select(d.id)}>#${d.id} ${d.title}</a>
+        <span class="kind" data-tip=${d.name}>${d.mono}</span>
+        <a class="lnk" @click=${() => app.select(d.id)}>#${d.id} ${d.title}</a>
         <span class="hkst" data-tone=${d.state.tone}>${d.state.word}</span>
         ${d.task && d.task !== d.title ? html`<div class="deltask">${d.task}</div>` : nothing}
       </div>`;

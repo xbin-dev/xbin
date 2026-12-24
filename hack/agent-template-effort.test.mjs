@@ -107,7 +107,7 @@ test('the chip: shown for a model that reasons, hidden otherwise; its label and 
   assert.deepEqual([c.label, c.value, c.always], ['Low (always thinks)', 'low', true]);
   c = E.chip(view({ pick: 'house/kimi-k3', effort: 'medium' }), { catalog });
   assert.equal(c.label, 'Low (Medium isn\'t offered)');
-  assert.match(c.note, /Medium isn't offered by house\/kimi-k3: it gets Low/);
+  assert.match(c.note, /Medium isn't offered by kimi-k3: it gets Low/);
   // the class's, then the agent's default (the run's snapshot of it), then nothing
   assert.equal(E.chip(view({ pick: 'house/kimi-k3' }, { id: 'c', effort: 'high' }), { catalog }).label, 'High');
   assert.equal(E.chip(view({ pick: 'house/kimi-k3', reasoningEffort: 'low' }), { catalog }).label, 'Low');

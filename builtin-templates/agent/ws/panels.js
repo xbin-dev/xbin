@@ -171,7 +171,7 @@ function pageView(n, act) {
         <button class="danger" @click=${() => act.confirm(true)}>${icon('trash')}Delete</button>` : nothing}</div>
     ${n.err ? html`<div class="wsc-err" role="alert">${n.err}</div>` : nothing}
     ${n.confirm === true ? html`<div class="wsp-confirm" role="alertdialog" aria-label="Delete this page?">
-      <span>Delete this page? The agent forgets it; its history is kept.</span>
+      <span>Delete this page? Your agent forgets it.</span>
       <button class="danger" @click=${() => act.drop()}>Delete</button><button @click=${() => act.confirm(false)}>Keep</button></div>` : nothing}
     ${editing ? html`<div class="wsp-edit">
         <label>Title<input .value=${d.title ?? (p ? p.title : '')} @input=${(e) => { d.title = e.target.value; }}></label>

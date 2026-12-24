@@ -36,8 +36,7 @@ import { homeOf } from './homes.js';
 export const harnessesHere = (state = partitionState()) => state !== 'global';
 
 /** notOwn: why sandbox `name` can't hold a coding agent's conversation in a person's partition. */
-export const notOwn = (name) => `${name || 'it'} isn't a sandbox of your own space (the team's, or shared with you) — ` +
-  'a coding agent works only in one of your own, where its sign-in stays yours';
+export const notOwn = (name) => `${name || 'it'} isn't a sandbox of your own space`;
 
 /**
  * homedWhy: '' when sandbox row s (GET /sandboxes, where you are) may hold a
@@ -60,8 +59,8 @@ export function homedWhy(s, state = partitionState(), x = globalThis.xbin) {
 }
 
 /** SIGNIN_GLOBAL / SIGNIN_SHARED: why a sign-in card is read-only there. */
-export const SIGNIN_GLOBAL = 'Coding agents sign in only in a person\'s own conversations — this shared instance holds no one\'s credentials. Sign in as a person and start one in your own space.';
-export const SIGNIN_SHARED = 'This conversation is in the shared space: a coding agent signs in only in your own conversations, where its credentials stay yours — start one there.';
+export const SIGNIN_GLOBAL = 'Nobody signs in here: start one in your own space';
+export const SIGNIN_SHARED = 'Nobody signs in to a shared conversation: start one of your own';
 
 /**
  * signInAway: '' when the sign-in of run id may be offered on this page,
@@ -76,7 +75,7 @@ export function signInAway(id, state = partitionState()) {
 }
 
 /** SHARED_BUILTIN: why a new shared chat's "Who answers" is the built-in agent. */
-export const SHARED_BUILTIN = 'A chat shared with others is answered by the built-in agent — coding agents work only in your own conversations';
+export const SHARED_BUILTIN = 'Coding agents work only in your own conversations';
 
 /** sharedNewChat: the new-chat dialog's "Who can see it" (homes-ui.js
  * mountNewShare: 'mine' or a shared choice) → why "Who answers" is fixed
@@ -98,7 +97,7 @@ export const sharedSees = (s) => !!(s && s.shared);
 const inShared = (id, state) => state === 'global' || (state === 'user' && homeOf(id, state) === 'global');
 
 /** BARRED / BARRED_WORDS: why a coding agent's run in the shared space isn't driven (the card, the composer). */
-export const BARRED = 'Coding agents work only in a person\'s own conversations: this one is in the shared space, so it doesn\'t run again — read it, or start one in your own space.';
+export const BARRED = 'Coding agents don\'t run in the shared space: start your own';
 export const BARRED_WORDS = 'Coding agents don\'t run in the shared space';
 
 /**
@@ -113,7 +112,7 @@ export const BARRED_WORDS = 'Coding agents don\'t run in the shared space';
 export const barredWhy = (r, state = partitionState()) => (r && r.engine === 'harness' && inShared(r.id, state) ? BARRED : '');
 
 /** STAYS_SHARED: why a coding agent's conversation in the shared space isn't left shared with no one. */
-export const STAYS_SHARED = 'A coding agent\'s conversation doesn\'t move between spaces: shared with no one, this one would move to your own space — so it stays shared';
+export const STAYS_SHARED = 'A coding agent\'s conversation can\'t move, so it stays shared';
 
 /**
  * unshareWhy: '' when the share dialog of conversation run ({id, engine,
@@ -134,4 +133,4 @@ export const unshareWhy = (run, state = partitionState()) => (state === 'user' &
 export const keepsHome = (r) => !!r && r.engine === 'harness' && !r.parentId;
 
 /** KEEPS_HOME: what a coding agent's conversation says of its sharing, in a person's partition. */
-export const KEEPS_HOME = 'A coding agent\'s conversation stays in your own space: it can\'t be shared, copied or moved — its sandbox and sign-in are yours';
+export const KEEPS_HOME = 'A coding agent\'s conversation can\'t be shared, copied or moved';

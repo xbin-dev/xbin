@@ -137,7 +137,7 @@ export const INTERNAL_LABEL = 'xbin.agent/internal';
 const reachesOut = (cls) => !!cls && ((cls.toolsets || []).includes('web') || (hasSandbox(cls) && egressOf(cls).some((e) => e !== 'none')));
 export function taintWhy(cls, s) {
   if (!s || !s.labels || !s.labels[INTERNAL_LABEL] || !reachesOut(cls) || (cls.toolsets || []).includes('internal')) return '';
-  return `it has held data from an internal-reach conversation, and the ${clsName(cls)} class reaches outside`;
+  return `it has held internal data, and the ${clsName(cls)} class reaches outside`;
 }
 
 // classAllows: '' when a conversation of cls may bind a sandbox of provider
@@ -198,7 +198,7 @@ export function bindConfirm(list, conv, ref) {
   if (!conv || !ref || !sharedConv(conv)) return '';
   const s = find(list, ref);
   if (!s || s.visibility === 'team' || heldHere(conv, s)) return '';
-  return `“${nameOf(s)}” is private. People in this conversation will be able to work in it. Use it here?`;
+  return `Let everyone in this conversation work in “${nameOf(s)}”? It is private.`;
 }
 
 // askRefusal: why POST /ask refused the sandbox it named ('' = the refusal
@@ -305,7 +305,7 @@ export function sandboxPicker(list, conv, me, opts = {}) {
     loading: !!list && !list.loaded,
     label: active ? active.name || splitRef(value).id : 'No sandbox',
     icon: GLYPH,
-    title: conv ? 'the coding sandbox this conversation works in, from its next turn' : 'the coding sandbox your next new chat starts in',
+    title: conv ? 'the sandbox this conversation works in, from its next turn' : 'the sandbox of your next chat',
     disabled: !talk,
     none: { value: '', label: 'No sandbox', on: !value },
     groups,
@@ -342,7 +342,7 @@ export function sandboxBadge(conv, list, now = Date.now(), { fixed = '' } = {}) 
     icon: GLYPH, // drawn before the label (the web's badge)
     broken,
     detail: [manager, EGRESS[egress] || egress, STATES[state] || state].filter(Boolean).join(', '),
-    title: broken ? `${name}: ${broken}` : `works in ${name}${b.cwd ? ' at ' + b.cwd : ''} (${[manager, EGRESS[egress] || egress].filter(Boolean).join(', ')}) — ${fixed ? 'fixed for this conversation' : 'change it here'}`,
+    title: broken ? `${name}: ${broken}` : `works in ${name}${b.cwd ? ' at ' + b.cwd : ''} (${[manager, EGRESS[egress] || egress].filter(Boolean).join(', ')})`,
     canChange: !fixed && talks(conv),
     talk: talks(conv), // a participant (not a viewer): the popover's Ports (D135) — a coding agent's too
     fixed: !!fixed,
@@ -501,7 +501,7 @@ export function sandboxRows(list, me, opts = {}) {
     if (use && st === 'running') acts.push({ id: 'stop', label: 'Stop', ...through });
     if (use && st === 'archived') acts.push({ id: 'thaw', label: 'Thaw', ...through });
     if (s.canManage && (st === 'running' || st === 'stopped') && capsOf(s, L).includes('archive')) {
-      acts.push({ id: 'archive', label: 'Archive', confirm: `Archive the sandbox “${name}”? It stops, and thawing it takes a while.` });
+      acts.push({ id: 'archive', label: 'Archive', confirm: `Archive “${name}”? Thawing it takes a while.` });
     }
     if (opts.tty) {
       const cwd = (conv && attachedOf(conv).find((a) => a.ref === s.ref) || {}).cwd || '';
@@ -511,8 +511,8 @@ export function sandboxRows(list, me, opts = {}) {
     if (s.canEdit) acts.push(s.visibility === 'team' ? { id: 'private', label: 'Make private' } : { id: 'team', label: 'Share with the team' });
     if (canShareOut(s)) acts.push({ id: 'shareTerm', label: 'Share with a terminal tile…' });
     if (s.canManage) {
-      acts.push({ id: 'delete', label: 'Delete', danger: true, confirm: `Delete the sandbox “${name}”? Everything in it is gone for good${bound
-        ? `, and ${bound === 1 ? 'a conversation' : bound + ' conversations'} you see ${bound === 1 ? 'loses' : 'lose'} it` : ''}.` });
+      acts.push({ id: 'delete', label: 'Delete', danger: true, confirm: `Delete “${name}” and everything in it?${bound
+        ? ` ${bound === 1 ? 'A conversation' : bound + ' conversations'} you see ${bound === 1 ? 'loses' : 'lose'} it.` : ''}` });
     }
     const owner = s.owner && s.owner.user;
     return {
@@ -571,11 +571,11 @@ export function shareForm(s, me, f = {}, self = '') {
     : [...new Set([...(prior && Array.isArray(prior.users) ? prior.users : []), user])].filter(Boolean);
   let error = '';
   if (!s) error = 'gone: its manager no longer has it';
-  else if (!canShareOut(s)) error = s.shared ? 'it was shared with this agent: only its home can share it on' : 'only its owner shares it';
+  else if (!canShareOut(s)) error = s.shared ? 'only the agent it was made in can share it' : 'only its owner shares it';
   else if (!tile) error = 'Name the terminal tile: its path, like apps/sandbox-terminal.';
   else if (!TILE_PATH.test(tile) || tile.split('/').some((x) => x === '..' || x === '.')) error = 'A tile\'s path is like apps/sandbox-terminal.';
   else if (self && tile === self) error = 'That is this agent. Name the terminal tile.';
-  else if (!team && !user) error = 'Who you are isn\'t known yet. Try again in a moment.';
+  else if (!team && !user) error = 'Who you are isn\'t known yet: try again';
   return {
     tile, users,
     usersLabel: team ? 'everyone who may use it (a team sandbox)' : usersWords(users, user),
@@ -597,7 +597,7 @@ const withVersion = (s, body) => (s && Number.isInteger(s.version) ? { ...body, 
 
 // --- the create form ---------------------------------------------------------------
 
-const imgLabel = (i) => (i.title && i.title !== i.id ? `${i.id} — ${i.title}` : i.id);
+const imgLabel = (i) => (i.title && i.title !== i.id ? `${i.title} (${i.id})` : i.id);
 const pickOf = (opts, want, dflt) => {
   const ok = opts.filter((o) => !o.disabled);
   if (ok.some((o) => o.value === want)) return want;
@@ -636,9 +636,9 @@ export function createForm(managers, cls, f = {}, opts = {}) {
     cwd: f.cwd ?? '',
   };
   let error = '';
-  if (!usable.length) error = (managers || []).length ? 'No sandbox manager is available right now.' : 'No sandbox manager is bound to this agent\'s sandboxes slot.';
+  if (!usable.length) error = (managers || []).length ? 'No sandbox manager is available now' : 'No sandbox manager bound: add one in this agent\'s Interfaces';
   else if (!provider) error = `No manager the ${clsName(limit)} class allows is available.`;
-  else if (!v.egress) error = `This manager offers no egress the ${clsName(limit)} class allows.`;
+  else if (!v.egress) error = `It offers no network the ${clsName(limit)} class allows.`;
   else if (!String(v.name).trim()) error = 'Name the sandbox.';
   else if (String(v.name).trim().length > 64) error = 'The name is up to 64 characters.';
   else error = cwdCheck(v.cwd);

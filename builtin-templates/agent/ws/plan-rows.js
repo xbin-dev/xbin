@@ -106,10 +106,10 @@ export function planRows(r) {
     const [glyph, label] = ACT[src.kind] || ['', str(src.kind)];
     // the outcome's word: its head in the status column, the rest under the details
     const waiting = l.result === 'waiting';
-    const [head, ...rest] = l.word.split(' — ');
+    const [, head = l.word, rest = ''] = /^([^:,]+)(?:[:,] (.*))?$/.exec(l.word) || [];
     const subs = [];
     const add = (text, tone = '') => { if (text && !subs.some((s) => s.text === text)) subs.push({ text, tone }); };
-    add(waiting ? l.word : rest.join(' — '));
+    add(waiting ? l.word : rest);
     if (str(src.held)) add(src.held, 'warn');
     add(l.note, ['failed', 'stale'].includes(l.result) ? 'bad' : '');
     add(l.picked);

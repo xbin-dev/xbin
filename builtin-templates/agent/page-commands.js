@@ -94,7 +94,7 @@ function sync() {
   slash.style.width = width + 'px';
   render(html`${st.shown.map((c, i) => html`<div class="hsl ${i === st.sel ? 'on' : ''} ${c.disabled ? 'off' : ''}" role="option" aria-selected=${i === st.sel ? 'true' : 'false'}
       aria-disabled=${c.disabled ? 'true' : nothing} data-cmd=${c.name} data-by=${c.xbin ? 'xbin' : 'agent'} @mousedown=${(e) => { e.preventDefault(); pick(c); }}>
-    <span class="mono">/${c.name}</span>${c.xbin ? html`<span class="bxc-xb" title="xbin runs this here: it is not sent to the agent">xbin</span>` : nothing}${c.hint ? html` <span class="muted">${c.hint}</span>` : nothing}
+    <span class="mono">/${c.name}</span>${c.xbin ? html`<span class="bxc-xb" data-tip="Run by xbin, not sent to the agent">xbin</span>` : nothing}${c.hint ? html` <span class="muted">${c.hint}</span>` : nothing}
     <span class="muted small hsd">${c.disabled ? `not now: ${c.disabled}` : c.description || ''}</span></div>`)}`, slash);
   slash.querySelector('.hsl.on')?.scrollIntoView?.({ block: 'nearest' });
 }
@@ -197,7 +197,7 @@ function drawHelp() {
   help.hidden = !h;
   if (!h) { render(nothing, help); return; }
   place(help);
-  render(html`<div class="bxc-hh"><b>${h.title}</b><button class="bxc-qx" type="button" title="close the list (Esc)" aria-label="close the list"
+  render(html`<div class="bxc-hh"><b>${h.title}</b><button class="bxc-qx" type="button" data-tip="Close" aria-label="Close"
       @click=${() => { st.help = null; drawHelp(); $('msg').focus(); }}><bx-icon name="xmark"></bx-icon></button></div>
     <dl>${h.rows.map((r) => html`<dt data-cmd=${r.name} data-by=${r.by === 'xbin' ? 'xbin' : 'agent'} class=${r.disabled ? 'bxc-off' : ''}><b>/${r.name}</b>${r.also.map((a) => html`<b class="bxc-also">/${a}</b>`)}${r.by === 'xbin' ? html`<span class="bxc-xb">xbin</span>` : nothing}</dt>
       <dd>${r.text}${r.disabled ? html`<span class="bxc-why">Not now: ${r.disabled}.</span>` : nothing}</dd>`)}</dl>

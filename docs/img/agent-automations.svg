@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="206" viewBox="0 0 760 206" role="img" aria-label="What starts a conversation: a schedule, a watcher, a channel or a trigger, each in the class it was given">
+  <title>What starts a conversation: a schedule, a watcher, a channel or a trigger, each in the class it was given</title>
+  <style>
+    svg { --t: #0B0C12; --m: #4B4D5C; --l: #7E8194; --p: #F7F8FA; --a: #1F3DFF; --s: #DDE2FF; --ok: #436C0C; --w: #9A4A06; --wb: #FBEEDF; --d: #C81E1E }
+    @media (prefers-color-scheme: dark) { svg { --t: #E9EAF0; --m: #A3A6B6; --l: #666A7E; --p: #262730; --a: #8C9BFF; --s: #262C5C; --ok: #A3CF5E; --w: #F2994A; --wb: #382F2C; --d: #FF7A7A } }
+    text { font: 14px "Atkinson Hyperlegible Next", system-ui, sans-serif; fill: var(--t) }
+    .b { font-weight: 700 } .m { fill: var(--m) } .a { fill: var(--a) } .ok { fill: var(--ok) } .w { fill: var(--w) } .d { fill: var(--d) } .mid { text-anchor: middle } .end { text-anchor: end } .strike { text-decoration: line-through }
+    .box { fill: var(--p); stroke: var(--l) } .sel { fill: var(--s); stroke: var(--a) } .warn { fill: var(--wb); stroke: var(--w) } .dash { fill: none; stroke: var(--l); stroke-dasharray: 4 4 }
+    .ln { fill: none; stroke: var(--l); stroke-width: 1.5 } .la { fill: none; stroke: var(--a); stroke-width: 2 } .lo { fill: none; stroke: var(--ok); stroke-width: 2 } .lw { fill: none; stroke: var(--w); stroke-width: 2 } .ld { fill: none; stroke: var(--d); stroke-width: 2 }
+    .fa { fill: var(--a) } .fl { fill: var(--l) } .fo { fill: var(--ok) } .fw { fill: var(--w) } .fs { fill: var(--s) }
+  </style>
+  <defs><marker id="h" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path class="fl" d="M0 0L8 4L0 8z"/></marker></defs>
+  <rect class="box" x="0.5" y="0.5" width="220" height="42" rx="2"/>
+  <text class="b" x="12" y="26">Schedule</text>
+  <text class="m" x="100" y="26">a time comes</text>
+  <path class="ln" d="M222 21.5C262 21.5 250 102.5 288 102.5" marker-end="url(#h)"/>
+  <rect class="box" x="0.5" y="54.5" width="220" height="42" rx="2"/>
+  <text class="b" x="12" y="80">Watcher</text>
+  <text class="m" x="100" y="80">it looks again</text>
+  <path class="ln" d="M222 75.5C262 75.5 250 102.5 288 102.5" marker-end="url(#h)"/>
+  <rect class="box" x="0.5" y="108.5" width="220" height="42" rx="2"/>
+  <text class="b" x="12" y="134">Channel</text>
+  <text class="m" x="100" y="134">somebody writes</text>
+  <path class="ln" d="M222 129.5C262 129.5 250 102.5 288 102.5" marker-end="url(#h)"/>
+  <rect class="box" x="0.5" y="162.5" width="220" height="42" rx="2"/>
+  <text class="b" x="12" y="188">Trigger</text>
+  <text class="m" x="100" y="188">an event arrives</text>
+  <path class="ln" d="M222 183.5C262 183.5 250 102.5 288 102.5" marker-end="url(#h)"/>
+  <rect class="sel" x="292.5" y="72.5" width="176" height="62" rx="2"/>
+  <text class="b mid" x="380" y="97">A conversation</text>
+  <text class="m mid" x="380" y="117">in its class</text>
+  <path class="ln" d="M470 88.5H520" marker-end="url(#h)"/>
+  <path class="ln" d="M470 118.5H520" marker-end="url(#h)"/>
+  <rect class="box" x="524.5" y="40.5" width="235" height="60" rx="2"/>
+  <text class="b" x="536" y="64">Internal class</text>
+  <text class="m" x="536" y="84">answers stay in the workspace</text>
+  <rect class="warn" x="524.5" y="112.5" width="235" height="60" rx="2"/>
+  <text class="b" x="536" y="136">Web class</text>
+  <text class="m" x="536" y="156">public data only</text>
+  <text class="m" x="292" y="196">Each run is listed under its automation.</text>
+</svg>

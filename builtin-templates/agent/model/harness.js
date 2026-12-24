@@ -86,7 +86,7 @@ export function activityLine(r) {
   switch (h.state) {
     case 'starting': return `Starting ${name}…`;
     case 'login': return `${name} needs you to sign in`;
-    case 'lost': return `${name} stopped (${h.error || 'cut off'}) — Retry resumes its session`;
+    case 'lost': return `${name} stopped (${h.error || 'cut off'}): Retry resumes its session`;
     case 'failed': return `${name} couldn't start${h.error ? ': ' + h.error : ''}`;
   }
   const p = pendingOf(r);
@@ -205,7 +205,7 @@ export function sandboxFits(h, s) {
   const home = homedWhy(s);
   if (home) return { ok: false, why: home, signedIn: false };
   if (!(h.images || []).some((i) => i.provider === s.provider && i.image === image)) return out(`${sname}'s image doesn't have ${name}`);
-  if (firewallEgress(s) === 'none') return out(`${name} must reach its provider — ${sname}'s egress is none`);
+  if (firewallEgress(s) === 'none') return out(`${sname} has no network, and ${name} needs one`);
   if (seen && seen.installed === false) return out(`${sname} doesn't have ${name}`);
   return out('');
 }

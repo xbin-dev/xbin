@@ -114,7 +114,8 @@ async function agentConvs(browser) {
   // there (with what is new), not among admin's conversations; dev1 sees none
   // of it
   await admin.page.click('#autos .autos-entry');
-  await admin.page.click('.autos-page button:has-text("New schedule")');
+  await admin.page.click('#auto-new');
+  await admin.page.click('.rowmenu [data-action="schedule"]');
   await admin.page.fill('.autos-page input[placeholder="Morning digest"]', 'harness digest');
   await admin.page.fill('.autos-page textarea', 'a quick digest');
   await admin.page.click('.autos-page button:has-text("Create")');

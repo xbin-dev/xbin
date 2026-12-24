@@ -207,7 +207,7 @@ public enum PageWords {
     /// A decided plan's line whose provider the person changed on xbin's review (D280).
     public static let picked = "changed by your person"
     /// Under a plan's card that kept a failure mark.
-    public static let todo = "A line was not applied, so the lines after it were skipped; the earlier ones stay. Open it to read why in xbin’s words, then ask your agent for what is left."
+    public static let todo = "The lines after it were skipped: open it to see why"
 
     /// One line of a decided plan, as its card lists it.
     public struct Line: Sendable, Equatable, Identifiable {
@@ -230,8 +230,8 @@ public enum PageWords {
 
     private static let lineWord: [String: (String, String, String)] = [
         "applied": ("check", "ok", "applied"), "rejected": ("xmark", "", "left out"), "failed": ("error", "bad", "failed"),
-        "stale": ("error", "bad", "not applied — it changed after you saw it"), "skipped": ("xmark", "warn", "skipped"), "asked": ("clock", "", "sent to an admin"),
-        "lapsed": ("clock", "", "lapsed — never applied"), "cancelled": ("xmark", "", "cancelled — never applied"),
+        "stale": ("error", "bad", "not applied: it changed after you saw it"), "skipped": ("xmark", "warn", "skipped"), "asked": ("clock", "", "sent to an admin"),
+        "lapsed": ("clock", "", "lapsed, never applied"), "cancelled": ("xmark", "", "cancelled, never applied"),
     ]
 
     /// Lines in the backend's shape (`{n, kind, line, result, error,

@@ -18,6 +18,7 @@ export function headState(r) {
   if (!r) return null;
   const h = harnessOf(r);
   const hs = h ? stateWords(h) : null;
+  // tips: say()
   switch (r.status) {
     case 'waiting_input': {
       const kind = (r.pendingState || {}).kind || (pendingOf(r) || {}).kind || '';

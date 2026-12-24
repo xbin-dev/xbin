@@ -131,7 +131,7 @@ test('an issue in the picker and a task\'s title on a card: plain — direction 
 
 test('prChip: a PR\'s checks only while the task has no CI summary; links only https', () => {
   const pr = { repo: 'acme/web', number: 42, url: 'https://github.com/acme/web/pull/42', state: 'open', draft: false, checks: 'failure' };
-  assert.deepEqual(W.prChip(pr), { kind: 'pr', text: 'PR #42 open', tone: 'bad', title: 'acme/web#42: open — checks failed', url: pr.url, checks: 'failure',
+  assert.deepEqual(W.prChip(pr), { kind: 'pr', text: 'PR #42 open', tone: 'bad', title: 'acme/web#42: open, checks failed', url: pr.url, checks: 'failure',
     checksTone: 'bad', checksText: 'checks failed' });
   assert.equal(W.prWords(W.prChip(pr)), 'PR #42 open (checks failed)', 'in words alone (the native view)');
   const withCI = W.prChip(pr, { state: 'failure' });
@@ -194,7 +194,7 @@ test('prButton, crumb, taskSection', () => {
   const v = { projectTask: F.task(7, 2), project: { id: 7, name: 'Web', n: 2, role: 'task' } };
   assert.equal(W.prButton(v, null).shown, false, 'unknown route: hidden');
   assert.equal(W.prButton(v, false).shown, false, 'no route: hidden');
-  assert.deepEqual(W.prButton(v, true), { shown: true, disabled: false, title: 'open a pull request for this task\'s branch' });
+  assert.deepEqual(W.prButton(v, true), { shown: true, disabled: false, title: '' });
   assert.equal(W.prButton(v, true, false).shown, false, 'a viewer');
   assert.equal(W.prButton({ projectTask: F.task(7, 2, { prs: [{ state: 'open', number: 1 }] }) }, true).shown, false, 'an open PR');
   assert.equal(W.prButton({ projectTask: F.task(7, 2, { ws: 'preparing' }) }, true).disabled, true);
@@ -343,7 +343,7 @@ test('atop the conversations (D209): your active projects, needs-you first, at m
   ];
   assert.deepEqual(pj.pinned(3).items.map((p) => p.id), [2, 1, B + 4], 'needs you, then by activity; the definition behind your half left out');
   assert.deepEqual(M.pinWords({ id: 2, name: 'Web', kind: 'membership', state: 'active', counts: { 'needs-you': 2, working: 1, pr: 3 }, repos: [{ repo: 'a/web' }] }),
-    { name: 'Web', need: 2, asks: 2, ready: 0, tip: 'tasks that need you', split: false, detail: '1 working, 3 in PR', repos: 'a/web', team: true });
+    { name: 'Web', need: 2, asks: 2, ready: 0, tip: 'Tasks that need you', split: false, detail: '1 working, 3 in PR', repos: 'a/web', team: true });
   // #56: a backend with the split counts what really waits (asks + failed + coord), never an idle task, beside the ready ones
   const split = M.pinWords({ id: 2, name: 'Web', state: 'active', counts: { 'needs-you': 4, asks: 1, failed: 1, coord: 1, ready: 2 } });
   assert.deepEqual([split.need, split.asks, split.ready], [5, 3, 2]);
@@ -386,7 +386,7 @@ test('a project\'s page: open, the board, a new task\'s spec, a stale PATCH', as
   assert.equal(pj.flash, 'Task #9 made.');
   // a stale version: read again, said, nothing overwritten
   b.setVersion(9);
-  await assert.rejects(pj.patch(B + 7, { name: 'x' }), (e) => e.status === 412 && /changed this project meanwhile/.test(e.message));
+  await assert.rejects(pj.patch(B + 7, { name: 'x' }), (e) => e.status === 412 && /changed it meanwhile/.test(e.message));
   assert.equal(pj.find(B + 7).version, 9, 'read again');
   const ok = await pj.patch(B + 7, { name: 'x' });
   assert.equal(ok.project.version, 10);
@@ -408,7 +408,7 @@ test('the policy draft keeps its version: a change made meanwhile is never saved
   await pj.savePolicy();
   const sent = b.calls.filter((c) => c.method === 'PATCH').at(-1).body;
   assert.equal(sent.version, 3, 'the draft\'s version, not the one read since');
-  assert.match(pj.draft.err, /changed this policy meanwhile/);
+  assert.match(pj.draft.err, /changed it too: check both changes/);
   assert.equal(b.stored.policy.autoPR, 'ready', 'nothing saved over');
   assert.equal(pj.draft.policy.autoPR, 'ready', 'their change shown…');
   assert.equal(pj.draft.policy.maxTasks, 5, '…with yours');
@@ -420,7 +420,7 @@ test('the policy draft keeps its version: a change made meanwhile is never saved
   const old = pj.find(B + 7).version;
   b.other({ name: 'Theirs' });
   await pj.rename(B + 7, 'Mine', old);
-  assert.match(pj.err, /changed this project meanwhile/);
+  assert.match(pj.err, /changed it meanwhile/);
   assert.equal(b.stored.name, 'Theirs');
   // a repo: busy re-asks; another 409 is said
   assert.deepEqual(await pj.removeRepo(B + 7, 'api'), { busy: 'open tasks use api' });
@@ -666,7 +666,7 @@ test('the new-project form: what is missing, then the body', async () => {
   assert.equal(pj.formBody().error, 'Add a repo.');
   pj.addFormRepo('acme/web');
   pj.setFormSetup('acme/web', 'npm ci');
-  assert.equal(pj.formBody().error, 'No sandbox manager to make a sandbox with.');
+  assert.equal(pj.formBody().error, 'No sandbox manager bound.');
   pj.form.sandbox = { mode: 'pick', ref: '' };
   assert.equal(pj.formBody().error, 'Pick a sandbox, or make a new one.');
   pj.form.sandbox = { mode: 'pick', ref: 'apps/coding-sandbox|sb-1' };
@@ -682,7 +682,7 @@ test('the new-project form: what is missing, then the body', async () => {
   pj.form.share.visibility = 'private';
   assert.equal(pj.formBody().body.share.visibility, 'private', 'the members added next');
   globalThis.xbin.partition = 'user:alice';
-  assert.equal(pj.formBody().error, 'No sandbox manager to make a sandbox with.', 'a project of your own needs its sandbox');
+  assert.equal(pj.formBody().error, 'No sandbox manager bound.', 'a project of your own needs its sandbox');
 });
 
 test('the new-project wizard: its steps where they apply, what keeps a step from going on, the starter offered and sent', async () => {
@@ -698,15 +698,15 @@ test('the new-project wizard: its steps where they apply, what keeps a step from
   assert.equal(Z.prevStep(f, 'code', 'legacy'), '');
   const why = (key, form, ctx = {}) => Z.stepProblem(form, key, { state: 'legacy', ...ctx });
   assert.equal(why('code', f), 'Pick a provider.');
-  assert.equal(why('code', f, { providers: 0 }), 'No scm provider is bound to this agent.');
+  assert.equal(why('code', f, { providers: 0 }), 'No source control bound');
   assert.equal(why('code', { ...f, scm: 'gh' }), 'Choose a repo.');
   assert.equal(why('code', { ...f, scm: 'gh', repos: [{ repo: 'acme/web', setup: '' }] }), '');
   assert.equal(why('name', { ...f, name: '  ' }), 'Name the project.');
-  assert.equal(why('name', { ...f, name: 'x'.repeat(81) }), 'A name is at most 80 characters.');
-  assert.equal(why('sandbox', f, { sb: { mode: 'new', provider: '' } }), 'No sandbox manager to make a sandbox with.');
+  assert.equal(why('name', { ...f, name: 'x'.repeat(81) }), 'At most 80 characters.');
+  assert.equal(why('sandbox', f, { sb: { mode: 'new', provider: '' } }), 'No sandbox manager bound.');
   assert.equal(why('sandbox', f, { sb: { mode: 'pick', ref: '' } }), 'Pick a sandbox, or make a new one.');
   assert.equal(why('sandbox', f, { sb: { mode: 'none' }, state: 'global' }), '', 'a seed is optional');
-  assert.equal(why('how', { ...f, policy: { maxTasks: '17' } }), 'Tasks at work at once: 1 to 16.');
+  assert.equal(why('how', { ...f, policy: { maxTasks: '17' } }), 'Tasks at once: 1 to 16.');
   assert.equal(why('review', { ...f, scm: 'gh', repos: [{ repo: 'acme/web' }], name: 'Web' }, { sb: { mode: 'new', provider: 'm' } }), '');
   assert.equal(why('review', { ...f, scm: 'gh', repos: [{ repo: 'acme/web' }] }, { sb: { mode: 'new', provider: 'm' } }), 'Name the project.', 'Review: the first step that can\'t go on');
   // the starter
@@ -861,7 +861,7 @@ test('Recreate sandbox: the form starts from the sandbox\'s settings, with the n
   assert.deepEqual(fm.sb.new, { provider: 'apps/cs', image: 'go', size: 'small', egress: 'none' }, 'the sandbox\'s own settings, never the manager\'s defaults (base, internet)');
   assert.deepEqual([fm.changed, fm.notes, fm.error], [[], [], '']);
   assert.deepEqual([fm.standing, fm.force, fm.label], ['there', true, 'Recreate sandbox']);
-  assert.match(fm.lost, /The current sandbox, web, is left as it is — not deleted — and the project's credentials are removed from it\. What was never pushed stays only there, not in the new one\./);
+  assert.match(fm.lost, /^web stays, without the project's credentials\. What was never pushed stays only there\.$/);
   fm = RS.resandboxForm({ ...start, size: 'large' }, start, RS_LIST, st);
   assert.deepEqual([fm.changed, fm.sb.new.size], [['size'], 'large'], 'a bigger size: open, change the size, Recreate');
   fm = RS.resandboxForm({ ...start, provider: 'apps/vm' }, start, RS_LIST, st);
@@ -870,7 +870,7 @@ test('Recreate sandbox: the form starts from the sandbox\'s settings, with the n
   const gone = rsStatus({ ...RS_THERE, state: 'unknown: no such sandbox', gone: true });
   fm = RS.resandboxForm(start, start, RS_LIST, gone);
   assert.deepEqual([fm.standing, fm.force], ['gone', false]);
-  assert.match(fm.lost, /gone at its manager: what was never pushed went with it/);
+  assert.match(fm.lost, /What was never pushed is lost/);
   fm = RS.resandboxForm(start, start, RS_LIST, gone, { force: true });
   assert.equal(fm.force, true, 'said to start over (it was there after all)');
   const none = rsStatus({ ref: '', provider: 'apps/cs', size: 'large', egress: 'internet' }, { workspace: { failed: true, text: 'couldn\'t create the project\'s workspace' } });
@@ -880,12 +880,12 @@ test('Recreate sandbox: the form starts from the sandbox\'s settings, with the n
   const lone = { managers: [{ ...RS_MGR, ok: false }, RS_VM], loaded: true };
   fm = RS.resandboxForm(start, start, lone, st);
   assert.equal(fm.sb.provider, 'apps/vm');
-  assert.match(fm.notes[0], /Its manager, apps\/cs, isn't available now: another one is picked/);
+  assert.match(fm.notes[0], /Manager apps\/cs isn't available: another is picked/);
   fm = RS.resandboxForm({ ...start, size: 'xl' }, { ...start, size: 'xl' }, RS_LIST, st);
   assert.equal(fm.sb.size, 'small');
-  assert.match(fm.notes[0], /Its size, xl, isn't offered any more: the manager's default is picked/);
+  assert.match(fm.notes[0], /Size xl is no longer offered: the default is picked/);
   assert.equal(RS.resandboxForm(start, start, { managers: [], loaded: false }, st).error, 'Reading the sandbox managers…');
-  assert.match(RS.resandboxForm(start, start, { managers: [], loaded: true }, st).error, /No sandbox manager is bound/);
+  assert.match(RS.resandboxForm(start, start, { managers: [], loaded: true }, st).error, /No sandbox manager bound/);
   // the settings as Status shows them: separate words, what a size is
   assert.deepEqual(RS.sandboxSettingsWords(RS_THERE, RS_LIST.managers).map((w) => [w.label, w.text]),
     [['Manager', 'Coding sandboxes'], ['Image', 'Go'], ['Size', 'small (2 vCPU, 2 GiB RAM, 20 GiB disk)'], ['Network', 'no network']]);
@@ -909,7 +909,7 @@ test('Recreate sandbox: the store — opened from the status, one POST with new 
   assert.equal(await pj.submitResandbox(RS_LIST), true);
   assert.deepEqual(posts.pop(), { force: true, new: { provider: 'apps/cs', image: 'go', size: 'large', egress: 'none' } }, 'one POST: the settings chosen, force — the words said it stays');
   assert.equal(pj.resbx, null, 'accepted: the form closes');
-  assert.match(pj.flash, /recreated/);
+  assert.match(pj.flash, /A new sandbox is being made/);
 
   // the status said gone; the manager has it after all: said in the form, the next Recreate starts over
   st = rsStatus({ ...RS_THERE, gone: true, state: 'unknown' });
@@ -918,7 +918,7 @@ test('Recreate sandbox: the store — opened from the status, one POST with new 
   answer = () => json({ error: 'the sandbox apps/cs|sb-1 is still there: send force to start over in a new one (the old one is left as it is)', refusal: 'exists' }, 409);
   assert.equal(await pj.submitResandbox(RS_LIST), false);
   assert.equal(posts.pop().force, undefined, 'gone: no force');
-  assert.match(pj.resbx.err, /still there after all: Recreate again starts over in a new one and leaves it as it is/);
+  assert.match(pj.resbx.err, /still there\. Recreate again to leave it and make a new one/);
   answer = () => json({ error: 'new.size: Coding sandboxes has no size "xl" — it has small, large' }, 400);
   assert.equal(await pj.submitResandbox(RS_LIST), false);
   assert.equal(posts.pop().force, true, 'then forced');

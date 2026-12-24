@@ -18,7 +18,7 @@
 //          no CI summary) and the chips other modules add (ext.card: CI) —
 //          "New task" (what to do, a title, small or big, who works on it,
 //          which repos), "From issues…" (a batch picker of the project's
-//          issues, a task each), Warm; its Settings tab (project-settings.js);
+//          issues, a task each), ⋯ (Warm, Fork base now); its Settings tab (project-settings.js);
 //          the new-project form (project-new.js). Above the board, the
 //          coordinator card, and the bar at the bottom of the page writes to
 //          the coordinator — never a new chat (D212); an Activity tab, the
@@ -51,8 +51,8 @@ import { coordCardTpl, feedTpl } from './project-feed.js';
 import { teamBoardTpl, teamLinkTpl, reviewCardTpl } from './project-team.js';
 import { forkBaseOffer, forkBase } from './model/project-upgrade.js';
 import { chipBody } from './project-chips.js';
-import { projectOverview, cardAgent, TIPS } from './model/project-overview.js';
-import { stripTpl, foldTpl, agentLineTpl, cardTip } from './project-status.js';
+import { projectOverview, cardAgent, TIPS, TIP_DOCS } from './model/project-overview.js';
+import { stripTpl, foldTpl, agentLineTpl } from './project-status.js';
 import { coordSecTpl, splitTpl, pageBar, onOverview } from './project-coord.js';
 import { needsStripTpl } from './project-needs.js';
 import { debugMenu } from './debug-open.js'; // Diagnose context (D355): a project's coordinator conversation
@@ -62,6 +62,7 @@ import { wikiTpl } from './project-wiki.js';
 import { WIKI_TIP } from './model/project-wiki.js';
 import { facts } from './facts.js';
 import { crumbTpl } from './head.js';
+import { openMenu } from './menu.js';
 
 // keys(fn): Enter and Space on the element itself (not a control inside it) do what a click does —
 // a clickable card, entry or crumb, reached by Tab
@@ -146,9 +147,8 @@ function topTpl() {
 const TAB_ICON = { board: 'columns', events: 'clock', wiki: 'doc', settings: 'settings' };
 // the tabs: Board (the overview's: Overview), Activity and Wiki (not a team definition's), Settings
 function tabsTpl(p, pv, ov) {
-  const tab = (key, word, tip) => html`<button class="btn ghost btnsm" role="tab" data-tab=${key} aria-label=${word} aria-selected=${p.tab === key ? 'true' : 'false'}
-    data-tip=${ov ? tip : nothing} @click=${() => p.showTab(key)}><bx-icon name=${TAB_ICON[key]}></bx-icon><span class="w">${word}</span></button>`;
-  return html`<span class="ptabs" role="tablist">${tab('board', ov ? 'Overview' : 'Board', TIPS.overview)}${pv.kind !== 'team' ? tab('events', 'Activity', TIPS.activity) : nothing}${pv.kind !== 'team' ? tab('wiki', 'Wiki', WIKI_TIP) : nothing}${tab('settings', 'Settings', TIPS.settings)}</span>`;
+  const tab = (key, word, tip = '', doc = '') => html`<button class="btn ghost btnsm" role="tab" data-tab=${key} aria-label=${word} aria-selected=${p.tab === key ? 'true' : 'false'} data-tip=${tip || nothing} data-tip-doc=${doc || nothing} @click=${() => p.showTab(key)}><bx-icon name=${TAB_ICON[key]}></bx-icon><span class="w">${word}</span></button>`;
+  return html`<span class="ptabs" role="tablist">${tab('board', ov ? 'Overview' : 'Board')}${pv.kind !== 'team' ? tab('events', 'Activity') : nothing}${pv.kind !== 'team' ? tab('wiki', 'Wiki', WIKI_TIP, '/docs/agent-projects.md#wiki') : nothing}${tab('settings', 'Settings')}</span>`;
 }
 
 // --- the page --------------------------------------------------------------------------
@@ -165,11 +165,11 @@ const errTpl = (p) => html`${p.err ? html`<div class="err" id="proj-err">${p.err
 
 function listTpl(p) {
   return html`<div class="autos-page projs-page">
-    <div class="ahd"><h3 data-tip="Projects. A coding sandbox, its repos, and a conversation per task." data-tip-doc="/docs/agent-chat.md#projects">Projects</h3>
+    <div class="ahd"><h3 data-tip="Projects. A coding sandbox, its repos, and a conversation per task." data-tip-doc="/docs/agent-projects.md">Projects</h3>
       <span style="flex:1"></span>
       ${p.supported ? html`<button class="btn btnsm" id="proj-new" @click=${() => p.newProject()}>New project</button>` : nothing}</div>
     ${errTpl(p)}
-    ${!p.supported ? html`<div class="muted small empty-line">This agent has no Projects yet.</div>`
+    ${!p.supported ? html`<div class="muted small empty-line">This agent has no projects</div>`
       : p.sections().map((s) => html`<h5>${s.title}</h5>
         ${s.items.length ? repeat(s.items, (x) => x.id, (x) => projCardTpl(p, x))
           : html`<div class="muted small empty-line">${p.loaded ? 'None yet' : 'Loading…'}</div>`}`)}
@@ -189,23 +189,23 @@ function projDebug(e, pid, name) {
 
 function projCardTpl(p, x) {
   const s = needSplit(x); // what really waits on you, red, first (#56)
-  const counts = [...(s.split && s.asks ? [html`<span class="pcnt" data-col="asks" title=${s.tip}>${s.asks} waiting for you</span>`] : []),
+  const counts = [...(s.split && s.asks ? [html`<span class="pcnt" data-col="asks" data-tip=${s.tip}>${s.asks} waiting for you</span>`] : []),
     ...COUNTS.filter(([k]) => (x.counts || {})[k]).map(([k, w]) => html`<span class="pcnt" data-col=${k}>${x.counts[k]} ${w}</span>`)];
   return html`<div class="acard2 pcard" data-pid=${x.id} role="button" tabindex="0" @click=${() => p.open(x.id)} @keydown=${keys(() => p.open(x.id))} @contextmenu=${(e) => projDebug(e, x.id, x.name)}>
     <div class="ah"><span class="nm">${x.name}</span>
       ${x.kind !== 'personal' ? html`<span class="badge">team</span>` : nothing}
-      ${x.kind !== 'personal' && x.kind !== 'team' ? html`<span class="badge" title="your half of a team project">yours</span>` : nothing}
+      ${x.kind !== 'personal' && x.kind !== 'team' ? html`<span class="badge" data-tip="Your half of a team project">yours</span>` : nothing}
       ${x.state !== 'active' ? html`<span class="badge">${x.state}</span>` : nothing}
-      ${x.visibility === 'team' ? html`<span class="badge" title="everyone who can open this agent sees it">shared</span>` : nothing}
+      ${x.visibility === 'team' ? html`<span class="badge" data-tip="Everyone who can open this agent sees it">shared</span>` : nothing}
       <span style="flex:1"></span>
       ${x.owner && x.level !== 'owner' ? html`<span class="muted small">${x.owner}'s</span>` : nothing}</div>
-    <div class="as muted small">${facts([(x.repos || []).map((r) => r.repo).join(', ') || 'no repos yet', x.slots && `${x.slots.used}/${x.slots.max} at work`])}</div>
+    <div class="as muted small">${facts([(x.repos || []).map((r) => r.repo).join(', ') || 'no repos', x.slots && `${x.slots.used}/${x.slots.max} at work`])}</div>
     ${counts.length ? html`<div class="as small pcounts">${counts}</div>` : nothing}
   </div>`;
 }
 
 function projectTpl(p, pv) {
-  if (!pv) return html`<div class="autos-page projs-page">${errTpl(p)}<div class="muted small">loading…</div></div>`;
+  if (!pv) return html`<div class="autos-page projs-page">${errTpl(p)}<div class="muted small">Loading…</div></div>`;
   const c = can(pv);
   if (pv.kind !== 'team') projectOverview(ctx.app).ensure(pv.id); // read once: whether this backend serves the overview
   if (onOverview(p)) return overviewTpl(p, pv, c);
@@ -221,8 +221,7 @@ function projectTpl(p, pv) {
 
 function boardPageTpl(p, pv, c) {
   if (pv.kind === 'team') { // a team project's definition: it has no tasks of its own — the team board
-    return html`<div class="note" id="pdef-note">This is the team project's definition. Its tasks run in each member's own space,
-      on their own board — the Settings tab keeps its repos, policy and members.</div>${teamBoardTpl(p, pv)}`;
+    return teamBoardTpl(p, pv);
   }
   return html`
     ${needsStripTpl(ctx.app, pv.id)}
@@ -250,22 +249,23 @@ function overviewTpl(p, pv, c) {
   </div>`;
 }
 
-// the board's bar: New task, From issues…, Warm, Fork base now, find, mine, the slots (ov: the overview's —
-// headed Tasks, each part with its tooltip)
+// the board's bar: New task, From issues…, find, mine, the slots, and the ⋯ with what is done to the sandbox
+// (ov: the overview's, headed Tasks)
 function taskBarTpl(p, pv, c, ov) {
-  const tip = (k) => (ov ? TIPS[k] : nothing);
-  const title = (t) => (ov ? nothing : t);
+  const fork = () => { if (confirm('Snapshot the sandbox now? It stops meanwhile, and running tasks wait.')) p.act(() => forkBase(pv.id), pv.id).then((r) => { if (r) { p.flash = 'The fork base is being taken.'; p.changed(); } }); };
+  const more = (e) => openMenu(e.currentTarget, [
+    { label: 'Warm the sandbox', icon: 'bolt', action: 'warm', tip: TIPS.warm, run: () => p.warm(pv.id) },
+    forkBaseOffer(pv) && { label: 'Fork base now', icon: 'branch', action: 'fork-base', tip: TIPS.forkBase, run: fork },
+  ], { label: 'The project\'s sandbox' });
   return html`<div class="pbar">
-      ${ov ? html`<h3 data-tip=${TIPS.board}>Tasks</h3>` : nothing}
-      ${c.act ? html`<button class="btn btnsm" id="ptask-new" data-tip=${tip('newTask')} @click=${() => p.newTask()}>New task</button>
-        <button class="btn ghost btnsm" id="ptask-issues" data-tip=${tip('fromIssues')} @click=${() => p.openPicker()} ?disabled=${!(pv.repos || []).length}>From issues…</button>
-        <button class="btn ghost btnsm" id="proj-warm" title=${title('start the sandbox, fetch the repos and refresh the credentials')} data-tip=${tip('warm')} @click=${() => p.warm(pv.id)}>Warm</button>` : nothing}
-      ${forkBaseOffer(pv) ? html`<button class="btn ghost btnsm" id="proj-forkbase" title=${title('big tasks fork a snapshot of the project\'s sandbox, taken while it is quiet')} data-tip=${tip('forkBase')}
-        @click=${() => { if (confirm('Snapshot the project\'s sandbox for big tasks now? It stops while the snapshot is taken; running tasks wait.')) p.act(() => forkBase(pv.id), pv.id).then((r) => { if (r) { p.flash = 'The fork base is being taken.'; p.changed(); } }); }}>Fork base now</button>` : nothing}
+      ${ov ? html`<h3 data-tip=${TIPS.board} data-tip-doc=${TIP_DOCS.board}>Tasks</h3>` : nothing}
+      ${c.act ? html`<button class="btn btnsm" id="ptask-new" @click=${() => p.newTask()}>New task</button>
+        <button class="btn ghost btnsm" id="ptask-issues" @click=${() => p.openPicker()} ?disabled=${!(pv.repos || []).length}>From issues…</button>` : nothing}
       <span style="flex:1"></span>
-      <input type="search" class="pq" aria-label="Find a task" placeholder="Find a task…" data-tip=${tip('find')} .value=${p.filter.q} @change=${(e) => p.setFilter({ q: e.target.value })}>
-      <label class="chk small" data-tip=${tip('mine')}><input type="checkbox" .checked=${p.filter.mine} @change=${(e) => p.setFilter({ mine: e.target.checked })}> Mine</label>
-      ${pv.slots ? html`<span class="muted small" title=${title('tasks holding a slot now, of the policy\'s maxTasks')} data-tip=${tip('slots')}>${pv.slots.used}/${pv.slots.max} at work</span>` : nothing}
+      <input type="search" class="pq" aria-label="Find a task" placeholder="Find a task…" .value=${p.filter.q} @change=${(e) => p.setFilter({ q: e.target.value })}>
+      <label class="chk small"><input type="checkbox" .checked=${p.filter.mine} @change=${(e) => p.setFilter({ mine: e.target.checked })}> Mine</label>
+      ${pv.slots ? html`<span class="muted small" data-tip=${TIPS.slots}>${pv.slots.used}/${pv.slots.max} at work</span>` : nothing}
+      ${c.act ? html`<button class="btn ghost btnsm icon" id="proj-more" aria-label="More" aria-haspopup="menu" aria-expanded="false" @click=${more}><bx-icon name="ellipsis"></bx-icon></button>` : nothing}
     </div>`;
 }
 
@@ -282,7 +282,7 @@ function boardTpl(p, pv, c, it) {
         ${repeat(col.tasks, (t) => t.n, (t) => taskCardTpl(t, it, c.act ? pv.id : null))}
       </div>`)}</div>
     ${list.next ? html`<button class="btn ghost btnsm" @click=${() => p.tasks(pv.id, p.filter, true)}>More</button>` : nothing}
-    ${!list.items.length && !list.loading ? html`<div class="muted small empty-line">No tasks yet${c.act ? ' — New task, or From issues…' : ''}.</div>` : nothing}`;
+    ${!list.items.length && !list.loading ? html`<div class="muted small empty-line">No tasks yet</div>` : nothing}`;
 }
 
 // the workspace line: what the project's workspace is doing (model/project-workspace.js), kept once tasks exist
@@ -292,7 +292,7 @@ function workspaceTpl(pv) {
 }
 
 // a task's card: opens its conversation; links (its PRs) open on the platform. On the overview (it) its
-// agent's line (model/project-overview.js cardAgent) and a tooltip instead of a title. D272: "to settle"
+// agent's line (model/project-overview.js cardAgent). D272: "to settle"
 // while its coordinator decides, what it is blocked on, a done task's line of what it delivered, what
 // it needs from you — each its own element — and your Done / Back to work (pid: you may act)
 function taskCardTpl(t, it = null, pid = null) {
@@ -304,28 +304,27 @@ function taskCardTpl(t, it = null, pid = null) {
   const settle = (state) => (e) => { e.stopPropagation(); pj().settleTask(pid, t.run, state); };
   // Back to work: opened again, its conversation shown — or, its workspace gone, New task with its follow-up
   const again = (e) => { e.stopPropagation(); pj().backToWork(pid, t.run).then((r) => { if (r && r.followUp) pj().fillTask(r.followUp); else if (r) open(); }); };
-  return html`<div class="ptask" data-n=${t.n} data-state=${t.state || ''} tabindex="0" title=${it ? nothing : t.placeholder ? 'made once the project workspace is ready' : t.run ? 'open its conversation' : 'its conversation was deleted'}
-      data-tip=${it ? cardTip(t, a) : nothing} data-tip-title=${it ? `${w.n} ${w.title}` : nothing}
+  return html`<div class="ptask" data-n=${t.n} data-state=${t.state || ''} tabindex="0" data-tip=${t.run || t.placeholder ? nothing : 'Its conversation was deleted'}
       @click=${open} @keydown=${(e) => { if (e.key === 'Enter') open(); }}>
     <div class="pth"><span class="ptn">${w.n}</span><span class="ptt">${w.title}</span></div>
     <div class="ptm"><span class="ptst" data-tone=${w.state.tone}>${w.state.text}</span>
       ${w.size ? html`<span class="badge">big</span>` : nothing}
-      ${w.answer ? html`<span class="badge" title="it delivers its answer, no pull request">answer</span>` : nothing}
-      ${w.settle.marker ? html`<span class="badge pchip psettle" data-tone="run" title=${w.settle.tip}>${w.settle.marker}</span>` : nothing}
-      ${w.blocked ? html`<span class="badge pchip pblocked" data-tone=${w.blocked.tone} title=${w.blocked.title}>${w.blocked.text}</span>` : nothing}
-      ${w.agent && !a ? html`<span class="badge" title="a coding agent works on it">${w.agent}</span>` : nothing}</div>
-    ${w.settle.result ? html`<div class="ptr" title="what it delivered">${w.settle.result}</div>` : nothing}
-    ${w.settle.needs ? html`<div class="ptr ptneeds" title="what it needs from you">${w.settle.needs}</div>` : nothing}
+      ${w.answer ? html`<span class="badge" data-tip="Delivers its answer, no pull request">answer</span>` : nothing}
+      ${w.settle.marker ? html`<span class="badge pchip psettle" data-tone="run" data-tip=${w.settle.tip} data-tip-doc="/docs/agent-projects.md#tasks">${w.settle.marker}</span>` : nothing}
+      ${w.blocked ? html`<span class="badge pchip pblocked" data-tone=${w.blocked.tone} data-tip=${w.blocked.title}>${w.blocked.text}</span>` : nothing}
+      ${w.agent && !a ? html`<span class="badge">${w.agent}</span>` : nothing}</div>
+    ${w.settle.result ? html`<div class="ptr">${w.settle.result}</div>` : nothing}
+    ${w.settle.needs ? html`<div class="ptr ptneeds">${w.settle.needs}</div>` : nothing}
     ${a ? agentLineTpl(a) : nothing}
-    ${w.branch ? html`<div class="ptb mono" title="its branch"><bx-icon name="branch"></bx-icon>${w.branch}</div>` : nothing}
+    ${w.branch ? html`<div class="ptb mono" data-tip=${w.branch}><bx-icon name="branch"></bx-icon>${w.branch}</div>` : nothing}
     ${w.prs.length || ext.has('card') ? html`<div class="ptc">
-      ${w.prs.map((c) => (c.url ? html`<a class="badge pchip" data-tone=${c.tone} href=${c.url} target="_blank" rel="noopener noreferrer" title=${c.title} @click=${stop}>${chipBody(c)} ↗</a>`
-        : html`<span class="badge pchip" data-tone=${c.tone} title=${c.title}>${chipBody(c)}</span>`))}
+      ${w.prs.map((c) => (c.url ? html`<a class="badge pchip" data-tone=${c.tone} href=${c.url} target="_blank" rel="noopener noreferrer" data-tip=${c.title} @click=${stop}>${chipBody(c)} ↗</a>`
+        : html`<span class="badge pchip" data-tone=${c.tone} data-tip=${c.title}>${chipBody(c)}</span>`))}
       ${ext.card(t) || nothing}</div>` : nothing}
     ${acts.done || acts.open || acts.followUp ? html`<div class="pta">
-      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" data-tip="Settle it yourself" @click=${settle('done')}>Mark done</button>` : nothing}
-      ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" title="open it again: your message starts its next turn" @click=${again}>Back to work</button>` : nothing}
-      ${acts.followUp ? html`<button class="btn ghost btnsm" data-act="followup" title="its workspace was cleaned up: a new task does the follow-up, its answer attached" @click=${again}>New task from it</button>` : nothing}</div>` : nothing}
+      ${acts.done ? html`<button class="btn ghost btnsm" data-act="done" @click=${settle('done')}>Mark done</button>` : nothing}
+      ${acts.open ? html`<button class="btn ghost btnsm" data-act="open" data-tip="Your message starts its next turn" @click=${again}>Back to work</button>` : nothing}
+      ${acts.followUp ? html`<button class="btn ghost btnsm" data-act="followup" data-tip="This one's workspace was cleaned up. The new task gets its answer." @click=${again}>New task from it</button>` : nothing}</div>` : nothing}
   </div>`;
 }
 
@@ -345,10 +344,10 @@ function taskFormTpl(p, pv) {
   return html`<div class="pform" id="ptask-form">
     <div class="field"><label>What to do</label><textarea aria-label="What to do" rows="3" .value=${f.text} @input=${set('text')} placeholder="Fix the login redirect loop on Safari"></textarea></div>
     <div class="row2">
-      <div class="field"><label>Title</label><input aria-label="Title" .value=${f.title} @input=${set('title')} placeholder="from what to do"></div>
-      <div class="field"><label>Size</label><select aria-label="Size" @change=${set('size')}>
-        <option value="small" ?selected=${f.size !== 'big'}>small — a worktree in the project's sandbox</option>
-        <option value="big" ?selected=${f.size === 'big'}>big — its own sandbox, forked</option></select></div>
+      <div class="field"><label>Title</label><input aria-label="Title" .value=${f.title} @input=${set('title')} placeholder="from the task"></div>
+      <div class="field"><label data-tip="A small task works in a worktree of the project's sandbox, a big one in a fork of it." data-tip-doc="/docs/agent-projects.md#tasks">Size</label><select aria-label="Size" @change=${set('size')}>
+        <option value="small" ?selected=${f.size !== 'big'}>small, a worktree</option>
+        <option value="big" ?selected=${f.size === 'big'}>big, its own sandbox</option></select></div>
       <div class="field"><label>It delivers</label><select aria-label="It delivers" data-f="deliver" @change=${set('deliver')}>
         ${DELIVERS.map((d) => html`<option value=${d.value} ?selected=${(f.deliver || 'pr') === d.value}>${d.label}</option>`)}</select></div>
       <div class="field"><label>Who works on it</label><select aria-label="Who works on it" data-f="agent" @change=${set('agent')}>${agentOptions(f, pv)}</select></div>
@@ -373,7 +372,7 @@ function pickerTpl(p, pv) {
       <div class="field"><label>State</label><select aria-label="State" @change=${set('state', true)}>
         <option value="open" ?selected=${k.state === 'open'}>open</option><option value="closed" ?selected=${k.state === 'closed'}>closed</option></select></div>
     </div>
-    <div class="muted small">Issue text comes from the issue tracker — anyone may have written it. Each picked issue becomes a task (at most 20 at once).</div>
+    <div class="small pinote"><span data-tip="Issues are untrusted text. An agent reads them as data, and can still be misled by one." data-tip-doc="/docs/agent-projects.md#tasks"><bx-icon name="warning"></bx-icon> Anyone may have written an issue</span><span style="flex:1"></span><span class="muted">${k.picked.size}/20 picked</span></div>
     <div class="pissues">
       ${k.items.map((i) => {
         const w = issueWords(i);
@@ -382,11 +381,11 @@ function pickerTpl(p, pv) {
           <span class="pin">#${w.number}</span>
           <span class="pibody"><span class="pititle">${w.title}</span>
             ${w.labels.map((l) => html`<span class="badge">${l}</span>`)}
-            ${w.body ? html`<span class="pitext untrusted" title="untrusted text from the issue tracker">${w.body}</span>` : nothing}</span>
-          ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" title="open the issue">↗</a>` : nothing}
+            ${w.body ? html`<span class="pitext untrusted">${w.body}</span>` : nothing}</span>
+          ${w.url ? html`<a href=${w.url} target="_blank" rel="noopener noreferrer" aria-label=${`Open issue #${w.number}`} data-tip="Open the issue"><bx-icon name="external"></bx-icon></a>` : nothing}
         </label>`;
       })}
-      ${k.loading ? html`<div class="muted small">loading…</div>` : !k.items.length ? html`<div class="muted small">No issues.</div>` : nothing}
+      ${k.loading ? html`<div class="muted small">loading…</div>` : !k.items.length ? html`<div class="muted small">No issues</div>` : nothing}
       ${k.next && !k.loading ? html`<button class="btn ghost btnsm" @click=${() => p.searchIssues(true)}>More</button>` : nothing}
     </div>
     <div class="row2">
@@ -459,6 +458,8 @@ style.textContent = `
   .ptst[data-tone="warn"], .badge.pchip[data-tone="warn"] { color: var(--bx-warn); }
   .ptst[data-tone="idle"] { color: var(--bx-muted); }
   a.badge.pchip { text-decoration: none; text-transform: none; letter-spacing: 0; }
+  .projs-page .pinote { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+  .projs-page .pinote bx-icon { color: var(--bx-warn); vertical-align: -3px; }
   .projs-page .pissues { max-height: 320px; overflow: auto; margin: 6px 0; border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 4px; }
   .projs-page .pissue { display: flex; gap: 6px; align-items: flex-start; padding: 4px; border-bottom: 1px solid var(--bx-border); min-width: 0; }
   .projs-page .pissue .pin { color: var(--bx-muted); flex: none; }

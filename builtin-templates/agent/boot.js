@@ -143,12 +143,12 @@ export function needsXbind(doc, kit, need = NEEDS.kit) {
   box.setAttribute('role', 'alert');
   box.dataset.kit = String(kit);
   const head = doc.createElement('b');
-  head.textContent = `This agent needs xbind ≥ ${NEEDS.xbind} — update xbind`;
+  head.textContent = `This agent needs xbind ${NEEDS.xbind} or newer`;
   const why = doc.createElement('p');
   why.append(kit
-    ? `This workspace's xbind serves revision ${kit} of the chat kit this page is built on; the page needs revision ${need}. `
-    : 'This workspace runs an xbind from before the chat kit this page is built on. ',
-  'Nothing is lost: update xbind, then reload this page. ');
+    ? `Chat kit: revision ${kit} here, ${need} needed. `
+    : 'This xbind is older than the chat kit. ',
+  'Nothing is lost: update xbind, then reload. ');
   const how = doc.createElement('a');
   how.href = `${ws}/docs/install.md`;
   how.target = '_blank';

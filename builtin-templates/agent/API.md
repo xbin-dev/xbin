@@ -1407,7 +1407,7 @@ class is refused (400).
 
 **In the tile.** The composer's class picker (at home, where a new chat
 starts) shows the classes you may use — icon and name, each one's
-description in its menu, a warning on one that can move internal data out; the
+description in its tip, a warning on one that can move internal data out; the
 open conversation's head shows its class as its icon, the name and what it is
 for in the tip, with the same warning in words (a
 conversation's class is fixed, so there is no picker there). Your last pick
@@ -1722,8 +1722,9 @@ The tile's **Automations** page (the sidebar entry above the conversations,
 with a count of what is new) lists them by kind: what each does, when, whose
 it is, how its last run went; open one for its runs (opening marks them read;
 a run opens with an "Automations ›" way back), its settings, "Run now", on /
-off, "Start afresh" for a thread, delete. New schedules and watchers are made
-there. `#auto` and
+off, and in its ⋯ Edit, "Start afresh" for a thread, Delete. **New** makes a
+schedule, a watcher or a trigger. What each kind is, for the people who use
+it: [/docs/agent-automations.md](/docs/agent-automations.md). `#auto` and
 `#auto=<kind>:<id>` link to it.
 
 A **session** is "a key names the current run" (`sched:<id>`, `watch:<id>`,

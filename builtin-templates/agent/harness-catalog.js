@@ -100,7 +100,7 @@ function signinsTpl(st, app, draw) {
     return `Renamed to ${name.trim()}.`;
   });
   const forget = (g, r) => act(`forget:${r.id}`, async () => {
-    if (!confirm(`Forget ${r.name} (${g.name})? It is deleted from your vault, and the coding agents using it stop now; the next message starts them without it.`)) return '';
+    if (!confirm(`Forget ${r.name} (${g.name})? It is deleted from your vault, and coding agents using it stop now.`)) return '';
     const n = ((await app.harness.forgetSignin(r.id)) || {}).stopped;
     return `Forgot ${r.name}.${n ? ` ${n} coding agent${n === 1 ? '' : 's'} stopped.` : ''}`;
   });
@@ -119,7 +119,7 @@ function signinsTpl(st, app, draw) {
     field.value = '';
     const name = f.querySelector('input[name=name]').value.trim();
     if (!secret) return;
-    if (!st.env && !keyFor(s, g.harness, secret)) { st.serr = 'Its prefix is no known key’s: pick which key it is.'; draw(); return; }
+    if (!st.env && !keyFor(s, g.harness, secret)) { st.serr = 'Unknown prefix: pick which key it is.'; draw(); return; }
     act('add', async () => {
       const r = await app.harness.saveSignin({ harness: g.harness, name, secret, env: st.env });
       f.querySelector('input[name=name]').value = '';

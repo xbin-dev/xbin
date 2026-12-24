@@ -127,12 +127,12 @@ export function compactionWords(d) {
   d = d || {};
   const parts = [];
   if (d.messages) parts.push(`compacted ${d.messages} message(s) into the summary`);
-  if (d.masked) parts.push(`hid ${d.masked} old tool output(s) — the agent can restore them`);
+  if (d.masked) parts.push(`hid ${d.masked} old tool output(s)`);
   const line = parts.join('; ') || `compacted ${d.messages || 0} message(s) into the summary`;
-  if (idleCompacted(d)) return `${line}, after ${idleSpan(d.idleMs)} without activity (set in Config: Summarise after it has rested)`;
+  if (idleCompacted(d)) return `${line}, after ${idleSpan(d.idleMs)} without activity`;
   const k = (n) => { const v = Math.round(Number(n) || 0); return v >= 1000 ? `${Math.round(v / 1000)}k` : String(v); };
   const figs = Number(d.budget) > 0 ? ` (${Number(d.promptTokens) > 0 ? `${k(d.promptTokens)} in use, ` : ''}budget ${k(d.budget)})` : '';
-  if (d.tight) return `${line}: the model's window leaves no room beyond the agent's own instructions${figs}, so nearly every turn is — pick a model with a larger window`;
+  if (d.tight) return `${line}: the model's window is too small${figs}, pick a larger one`;
   if (d.reason === 'budget') return `${line}, when the conversation reached its context budget${figs}`;
   if (d.reason === 'asked') return `${line}, because you asked`;
   return line;
@@ -164,7 +164,7 @@ export function grantAsk(run, me) {
     cap: ps.grant,
     lead: `The agent asks to ${grantWords(ps.grant, { ask: ps.grantAsk }).ask}`,
     canAllow,
-    note: canAllow ? 'Allow it once, or in this conversation for an hour.' : `Only ${owner || 'its owner'} can allow this. You may deny it.`,
+    note: canAllow ? 'Once, or in this conversation for an hour' : `Only ${owner || 'its owner'} can allow this`,
   };
 }
 

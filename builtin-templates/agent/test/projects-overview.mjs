@@ -93,7 +93,7 @@ const idleOverview = () => {
   const agentFacts = (n) => page.$$eval(`.ptask[data-n="${n}"] .ptagent .fact`, (els) => els.map((e) => e.textContent));
   ok('a card says its agent, what it does, its subagents, each its own element', JSON.stringify(await agentFacts(2)) === '["agent","working","2 subagents","120 k tokens"]', JSON.stringify(await agentFacts(2)));
   ok('…a coding agent\'s', JSON.stringify((await agentFacts(1)).slice(0, 3)) === '["Claude Code","working","1 subagent"]', JSON.stringify(await agentFacts(1)));
-  ok('…its tooltip instead of a title', (await page.getAttribute('.ptask[data-n="2"]', 'data-tip')).includes('Its agent: agent, working, with 2 subagents running') && !(await page.getAttribute('.ptask[data-n="2"]', 'title')));
+  ok('…the whole line in its tip, cut short as it is', (await page.getAttribute('.ptask[data-n="2"] .ptagent [data-tip]', 'data-tip')) === 'agent, working, 2 subagents, 120 k tokens' && !(await page.$('#pov-board [title], #pov-strip [title]')), await page.getAttribute('.ptask[data-n="2"] .ptagent [data-tip]', 'data-tip'));
 
   // the top bar: the name and repos, Status, the tabs
   ok('the top bar: Status and the tabs', !!(await page.$('#top #pov-fold')) && (await text(page, '#top [data-tab="board"]')) === 'Overview' && !(await page.$('.projs-page .ahd')));
@@ -123,8 +123,8 @@ const idleOverview = () => {
   ok('the window: its newest messages and tool steps (one line each)', await page.$$eval('#pcoord-chat .pcstep', (els) => els.length >= 2 && els.every((e) => getComputedStyle(e).whiteSpace === 'nowrap')));
   ok('…a running step says so', (await text(page, '#pcoord-chat .pcstep:last-child')).includes('task_create') && (await text(page, '#pcoord-chat .pcstep:last-child')).includes('running'));
   ok('…markdown in its messages', !!(await page.$('#pcoord-chat .msg.assistant strong')));
-  ok('…the oldest clipped at the top, under "earlier messages are in its chat"', await until(page, () => document.getElementById('pcoord-chat').dataset.clip === '1')
-    && await page.$eval('#pcoord-chat .pcearlier', (e) => getComputedStyle(e).display !== 'none' && e.textContent.includes('earlier messages are in its chat')));
+  ok('…the oldest clipped at the top, under "Earlier messages"', await until(page, () => document.getElementById('pcoord-chat').dataset.clip === '1')
+    && await page.$eval('#pcoord-chat .pcearlier', (e) => getComputedStyle(e).display !== 'none' && e.textContent.trim() === 'Earlier messages'));
   ok('…no scrollbar of its own', await page.$eval('#pcoord-chat', (e) => ['hidden', 'clip'].includes(getComputedStyle(e).overflowY)));
   ok('…its height the default, 300 px', (await box(page, '#pcoord-chat')).h === 300);
   ok('…its messages read with room to spare', (await calls(page, 'GET', '/runs/900/view\\?limit=30$')).length >= 1);
@@ -265,8 +265,9 @@ const idleOverview = () => {
   // keyboard focus: at once, described by it
   await page.focus('#pov-fold');
   await page.keyboard.press('Tab');
-  const focused = await page.evaluate(() => document.activeElement.dataset.tab);
-  ok('keyboard focus: at once', focused === 'board' && (await tip(page))?.title === 'Overview', `${focused} ${JSON.stringify(await tip(page))}`);
+  await page.keyboard.press('Shift+Tab');
+  const focused = await page.evaluate(() => document.activeElement.id);
+  ok('keyboard focus: at once', focused === 'pov-fold' && (await tip(page))?.text === 'Fold the status to one line', `${focused} ${JSON.stringify(await tip(page))}`);
   ok('…the element described by it', (await page.evaluate(() => document.activeElement.getAttribute('aria-describedby'))) === 'bx-tip'
     && (await page.getAttribute('#bx-tip', 'role')) === 'tooltip');
   await page.keyboard.press('Escape');
@@ -275,11 +276,11 @@ const idleOverview = () => {
   await page.keyboard.press('Tab');
   await page.keyboard.press('Shift+Tab');
   ok('the bar has one too', (await tip(page))?.title === 'Drag to resize');
-  // (the coordinator's conversation is the chat kit's, not the overview's: its rows' controls say what they are in their own
-  // title and label — a message's Copy as Markdown, shown with the pointer)
-  const untipped = await page.evaluate(() => [...document.querySelectorAll('#pov .povc, #pov .chip, #pov button, #top #pov-fold, #top [role="tab"], #pov-split, #pjto')]
-    .filter((e) => e.offsetParent !== null && !e.closest('[data-tip]') && !e.closest('.pcmsgs')).map((e) => e.id || e.className || e.tagName));
-  ok('every cell, chip and button of the overview has one', untipped.length === 0, JSON.stringify(untipped));
+  const untipped = await page.evaluate(() => [...document.querySelectorAll('#pov .povc, #pov-split, #pjto, #pov button, #top button')]
+    .filter((e) => e.offsetParent !== null && !e.closest('[data-tip]') && !e.closest('.pcmsgs') && !(e.localName === 'button' && (e.textContent.trim() || e.getAttribute('aria-label')))).map((e) => e.id || e.className || e.tagName));
+  ok('every cell has one, and every button without a word its name (D414)', untipped.length === 0, JSON.stringify(untipped));
+  ok('…none of over two sentences, a section of the docs behind each cell', await page.evaluate(() => [...document.querySelectorAll('#pov [data-tip]')].every((e) => (e.dataset.tip.match(/[.!?](?=\s|$)/g) || []).length <= 2)
+    && [...document.querySelectorAll('#pov .povc')].every((e) => /^\/docs\/agent-projects\.md#/.test(e.dataset.tipDoc || ''))));
   ok('no page errors (tooltips)', errors.length === 0, errors.join(' | '));
 }
 
@@ -339,8 +340,7 @@ const idleOverview = () => {
   ok('an older backend: no strip, no Status, the Board tab', !(await page.$('#pov-strip')) && !(await page.$('#pov-fold')) && (await text(page, '[data-tab="board"]')) === 'Board');
   ok('…the coordinator card above the board, its small chat', await page.$eval('#pcoord', (e) => !!(e.compareDocumentPosition(document.querySelector('.pboard')) & Node.DOCUMENT_POSITION_FOLLOWING))
     && (await page.$$('#pcoord-prev .msg')).length === 3);
-  ok('…no overview layout, cards as they were', await page.evaluate(() => !document.getElementById('main').classList.contains('pov-on') && !document.querySelector('.ptagent')
-    && document.querySelector('.ptask[data-n="2"]').title === 'open its conversation'));
+  ok('…no overview layout, cards as they were', await page.evaluate(() => !document.getElementById('main').classList.contains('pov-on') && !document.querySelector('.ptagent')));
   ok('…the bar writes to the coordinator', !(await page.$eval('.composer', (e) => e.hidden)) && (await page.getAttribute('#msg', 'placeholder')).startsWith('Message the coordinator'));
   ok('…the overview asked once', JSON.stringify(await page.evaluate(() => window.__more.overviewReads)) === '[]'
     && (await calls(page, 'GET', '/projects/7/overview')).length === 1);

@@ -49,7 +49,7 @@ test('MCP servers: a partitioned instance lists the static ones and marks one wi
   const sec = find(scr, { t: 'section', p: { title: 'Static servers (config)' } });
   assert.ok(sec, 'the static servers are listed');
   assert.deepEqual(all(sec, { t: 'row' }).map((x) => [x.p.title, x.p.detail ?? null]), [['gh', 'shared only'], ['docs', null]]);
-  assert.match(sec.p.footer, /^gh: works in shared \(global\) conversations only — to use it in your own conversations, bind it as a tile or a personal bind/);
+  assert.match(sec.p.footer, /^gh: works in shared conversations only: bind it as a tile/);
   assert.ok(!JSON.stringify(p.snapshots.mcp).includes('secret-token'), 'never the header itself');
   const u = await run(seed(undefined), steps);
   assert.equal(find(topScreen(u.snapshots.mcp), { t: 'section', p: { title: 'Static servers (config)' } }), null, 'unpartitioned: the bound ones only');

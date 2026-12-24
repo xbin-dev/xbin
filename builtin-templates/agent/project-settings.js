@@ -29,8 +29,10 @@ import { POLICY, policyGet, fieldValue, fieldText, can, sharable, canSignin, tas
 import { ago } from './model/auto.js';
 import { signinTpl, sandboxFieldsTpl } from './project-new.js';
 import { resandboxForm, sandboxSettingsWords } from './model/project-resandbox.js';
+import { TIPS } from './model/project-overview.js';
 import { sentence } from './model/sandboxes.js';
 import { facts } from './facts.js';
+import { clock } from './model/when.js';
 
 const seen = new Set(); // projects whose provider and sign-in were read for the tab
 
@@ -52,7 +54,7 @@ export function settingsTpl(p, pv) {
 // --- status ------------------------------------------------------------------------------
 
 const when = (ms) => (ms ? ago(Math.round(ms / 1000)) : 'never');
-const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${new Date(ms).toLocaleTimeString()}`);
+const until = (ms) => (!ms ? '' : ms < Date.now() ? 'expired' : `until ${clock(ms)}`);
 const prot = (b) => (b === true ? 'protected' : b === false ? 'not protected' : 'protection unknown');
 
 function statusTpl(p, pv, c) {
@@ -64,32 +66,32 @@ function statusTpl(p, pv, c) {
   const formOpen = !!(p.resbx && p.resbx.pid === pv.id);
   const set = s ? sandboxSettingsWords(s.sandbox, list.managers) : [];
   return html`<section class="pset" id="pset-status"><h5>Status</h5>
-    ${!s ? html`<div class="muted small">loading…</div>` : html`
+    ${!s ? html`<div class="muted small">Loading…</div>` : html`
       ${(s.warnings || []).map((w) => html`<div class="note pwarn" data-kind=${w.kind}><bx-icon name="warning"></bx-icon> ${w.repo ? html`<b class="mono">${w.repo}</b>: ` : nothing}${w.text}</div>`)}
       <div class="pkv"><span>Sandbox</span><span>${s.sandbox && s.sandbox.ref ? facts([html`<b>${s.sandbox.name || s.sandbox.ref}</b>`, s.sandbox.state,
-        s.sandbox.workdir && html`<span class="mono">${pv.dir || s.sandbox.workdir}</span>`, s.sandbox.shared && html`<span class="err">shared — no credentials go in</span>`]) : 'none yet'}</span></div>
+        s.sandbox.workdir && html`<span class="mono">${pv.dir || s.sandbox.workdir}</span>`, s.sandbox.shared && html`<span class="err">shared: no credentials go in</span>`]) : 'none yet'}</span></div>
       ${set.length ? html`<div class="pkv" id="pset-sbx-settings"><span>Its settings</span><span class="psbxset">${set.map((x) => html`<span class="psbxs" data-key=${x.key}><span class="muted">${x.label}</span> ${x.text}</span>`)}</span></div>` : nothing}
       ${failed ? html`<div class="note pwarn" id="pset-ws-failed"><bx-icon name="warning"></bx-icon> ${sentence(s.workspace.text)}
         ${s.workspace.detail ? html`<details class="pevd"><summary class="muted small">Details</summary><pre class="small">${s.workspace.detail}</pre></details>` : nothing}</div>
-        ${c.settings ? html`<div class="pbtns"><button class="btn btnsm" id="pset-ws-retry" title="its sandbox made again with the same settings" @click=${() => p.recreateSandbox(pv.id, false)}>Retry</button>
-          ${formOpen ? nothing : html`<button class="btn ghost btnsm" id="pset-ws-change" title="pick another manager, image, size or network first" @click=${() => p.openResandbox(pv.id)}>Change settings…</button>`}</div>`
+        ${c.settings ? html`<div class="pbtns"><button class="btn btnsm" id="pset-ws-retry" @click=${() => p.recreateSandbox(pv.id, false)}>Retry</button>
+          ${formOpen ? nothing : html`<button class="btn ghost btnsm" id="pset-ws-change" @click=${() => p.openResandbox(pv.id)}>Change settings…</button>`}</div>`
           : html`<div class="muted small">Its owner can retry.</div>`}` : nothing}
-      ${s.sandbox && s.sandbox.gone ? html`<div class="note pwarn" id="pset-sbx-gone"><bx-icon name="warning"></bx-icon> The project's sandbox is gone at its manager.${c.settings ? ' Recreate it to carry on: the repos are cloned again and open tasks prepared again from their pushed branches.' : ' Its owner can recreate it.'}</div>` : nothing}
+      ${s.sandbox && s.sandbox.gone ? html`<div class="note pwarn" id="pset-sbx-gone"><bx-icon name="warning"></bx-icon> The sandbox is gone at its manager${c.settings ? '' : ': its owner can recreate it'}</div>` : nothing}
       <div class="pkv"><span>Slots</span><span>${s.slots ? `${s.slots.used} of ${s.slots.max} at work` : ''}</span></div>
       <table class="ptable" id="pstatus-repos"><tr><th>Repo</th><th>State</th><th>Fetched</th><th>Head</th><th>Base branch</th></tr>
         ${(s.repos || []).map((r) => html`<tr data-repo=${r.slug}><td class="mono">${r.slug}</td><td>${r.state}${r.error ? html` <span class="err">${r.error}</span>` : nothing}</td>
           <td>${when(r.fetchedMs)}</td><td class="mono">${(r.head || '').slice(0, 9)}</td><td>${prot(r.protected)}</td></tr>`)}</table>
       <table class="ptable" id="pstatus-creds"><tr><th>Credential</th><th>Whose</th><th>State</th><th>Until</th></tr>
         ${(s.creds || []).length ? s.creds.map((k) => html`<tr><td>${k.host} in ${k.sandbox}</td><td>${k.identity === 'bot' ? 'the bot' : k.login || 'you'}${k.identity === 'bot' && k.login ? ` (${k.login})` : ''}</td>
-          <td>${k.state}${k.why ? html` <span class="muted">— ${k.why}</span>` : nothing}</td><td>${until(k.expiresMs)}</td></tr>`)
+          <td>${k.state}${k.why ? html` <span class="muted">${k.why}</span>` : nothing}</td><td>${until(k.expiresMs)}</td></tr>`)
           : html`<tr><td colspan="4" class="muted">none written yet</td></tr>`}</table>
       <table class="ptable" id="pstatus-jobs"><tr><th>Job</th><th>State</th><th>Doing</th><th>When</th></tr>
         ${(s.jobs || []).length ? s.jobs.map((j) => html`<tr data-job=${j.id}><td>${facts([j.kind, j.repo, j.task && 'task'])}</td>
           <td>${j.state}${j.attempts > 1 ? ` (try ${j.attempts})` : ''}</td><td>${j.step || ''}${j.error ? html` <span class="err">${j.error}</span>` : nothing}</td><td>${when(j.updated)}</td></tr>`)
           : html`<tr><td colspan="4" class="muted">none</td></tr>`}</table>`}
     <div class="pbtns">
-      ${c.act ? html`<button class="btn ghost btnsm" id="pset-warm" title="start the sandbox, fetch the repos and refresh the credentials" @click=${() => p.warm(pv.id)}>Warm</button>` : nothing}
-      ${c.settings && !failed && !formOpen ? html`<button class="btn ghost btnsm" id="pset-recreate" title="a new sandbox — its manager, image, size and network chosen first, from the ones it has now" @click=${() => p.openResandbox(pv.id)}>Recreate sandbox…</button>` : nothing}
+      ${c.act ? html`<button class="btn ghost btnsm" id="pset-warm" data-tip=${TIPS.warm} @click=${() => p.warm(pv.id)}>Warm</button>` : nothing}
+      ${c.settings && !failed && !formOpen ? html`<button class="btn ghost btnsm" id="pset-recreate" @click=${() => p.openResandbox(pv.id)}>Recreate sandbox…</button>` : nothing}
       <button class="btn ghost btnsm" @click=${() => p.status(pv.id).catch((e) => p.fail(e))}>Refresh</button>
     </div>
     ${c.settings && formOpen ? resandboxTpl(p, pv, list) : nothing}
@@ -123,7 +125,7 @@ const newRepo = new Map(); // pid → the repo being typed: a project's, never c
 function reposTpl(p, pv, c) {
   const key = (r) => `${pv.id}:${r.slug}`;
   const remove = async (r) => {
-    if (!confirm(`Remove ${r.repo} from the project? Its base clone goes; tasks' branches stay on the remote.`)) return;
+    if (!confirm(`Remove ${r.repo}? Its base clone goes; pushed branches stay.`)) return;
     const res = await p.removeRepo(pv.id, r.slug);
     if (res.busy && confirm(`${res.busy}\n\nRemove it anyway? Open tasks that use it lose their checkout.`)) await p.removeRepo(pv.id, r.slug, true);
   };
@@ -133,11 +135,11 @@ function reposTpl(p, pv, c) {
       return html`<div class="prepo" data-repo=${r.slug}>
         <div class="pnrh"><b class="mono">${r.repo}</b><span class="muted small">${facts([r.slug, r.state, r.defaultBranch, r.mode === 'adopted' && 'adopted'])}</span>
           <span style="flex:1"></span>
-          ${c.settings ? html`<select title="how a task checks it out" @change=${(e) => p.setCheckout(pv.id, r.slug, e.target.value)}>
+          ${c.settings ? html`<select aria-label="Checkout" data-tip="How a task checks it out" @change=${(e) => p.setCheckout(pv.id, r.slug, e.target.value)}>
             <option value="worktree" ?selected=${r.checkout !== 'clone'}>worktree</option><option value="clone" ?selected=${r.checkout === 'clone'}>clone</option></select>
             <button class="btn rm btnsm" data-act="remove" @click=${() => remove(r)}>Remove</button>` : nothing}</div>
         ${r.error ? html`<div class="err">${r.error}</div>` : nothing}
-        <div class="field"><label>Setup script — runs in each task's checkout</label>
+        <div class="field"><label data-tip="Setup script. Runs first in each task's checkout.">Setup script</label>
           <textarea rows="2" class="mono" .value=${edit} ?disabled=${!c.settings} placeholder="npm ci"
             @input=${(e) => { repoEdits.set(key(r), e.target.value); ctx.paint(); }}></textarea></div>
         ${c.settings && edit !== (r.setup || '') ? html`<button class="btn btnsm" data-act="setup" @click=${async () => { await p.setSetup(pv.id, r.slug, edit); repoEdits.delete(key(r)); }}>Save setup</button>` : nothing}
@@ -154,7 +156,7 @@ function fieldTpl(p, f, val, editable) {
   const set = (raw) => p.setPolicy(f.path, fieldValue(f, raw));
   const id = 'pol-' + f.path.replace(/\./g, '-');
   if (f.type === 'bool') {
-    return html`<label class="chk"><input type="checkbox" id=${id} .checked=${!!val} ?disabled=${!editable} @change=${(e) => set(e.target.checked)}> ${f.label}</label>`;
+    return html`<label class="chk"><input type="checkbox" id=${id} .checked=${!!val} ?disabled=${!editable} @change=${(e) => set(e.target.checked)}> <span data-tip=${f.hint || nothing} data-tip-doc=${f.doc || nothing}>${f.label}</span></label>`;
   }
   let input;
   if (f.type === 'area' || f.type === 'lines') {
@@ -170,9 +172,9 @@ function fieldTpl(p, f, val, editable) {
       ${has ? nothing : html`<option value=${val ?? ''} selected>${val ?? ''}</option>`}
       ${opts.map(([v, l]) => html`<option value=${v} ?selected=${v === (val ?? '')}>${l}</option>`)}</select>`;
   } else {
-    input = html`<input id=${id} .value=${fieldText(f, val)} ?disabled=${!editable} @change=${(e) => set(e.target.value)}>`;
+    input = html`<input id=${id} placeholder=${f.placeholder || nothing} .value=${fieldText(f, val)} ?disabled=${!editable} @change=${(e) => set(e.target.value)}>`;
   }
-  return html`<div class="field"><label for=${id}>${f.label}</label>${input}${f.hint ? html`<div class="muted small">${f.hint}</div>` : nothing}</div>`;
+  return html`<div class="field"><label for=${id} data-tip=${f.hint || nothing} data-tip-doc=${f.doc || nothing}>${f.label}</label>${input}${f.warn && f.warn[val] ? html`<div class="small pfwarn" id=${`${id}-warn`}>${f.warn[val]}</div>` : nothing}</div>`;
 }
 
 function policyTpl(p, pv, c) {
@@ -183,10 +185,10 @@ function policyTpl(p, pv, c) {
     ${POLICY.map((g) => html`<details class="pgroup" data-group=${g.key} ?open=${g.key === 'tasks'}><summary>${g.title}</summary>
       <div class="pfields">${g.fields.map((f) => fieldTpl(p, f, policyGet(pol, f.path), c.settings))}</div></details>`)}
     ${d && d.err ? html`<div class="err" id="pol-err">${d.err}</div>` : nothing}
-    ${d && d.saved ? html`<div class="muted small" id="pol-saved">Saved.</div>` : nothing}
+    ${d && d.saved ? html`<div class="muted small" id="pol-saved">Saved</div>` : nothing}
     ${c.settings ? html`<div class="pbtns"><button class="btn btnsm" id="pol-save" ?disabled=${!(d && d.dirty)} @click=${() => p.savePolicy()}>Save policy</button>
       ${d && d.dirty ? html`<button class="btn ghost btnsm" @click=${() => p.editPolicy(pv.id)}>Undo changes</button>` : nothing}</div>`
-      : html`<div class="muted small">Only the project's owner changes its policy.</div>`}
+      : html`<div class="muted small">Only its owner can change it</div>`}
   </section>`;
 }
 
@@ -197,8 +199,7 @@ const newMember = new Map(); // pid → {user, role} being typed: an ACL change 
 function membersTpl(p, pv, c) {
   if (!sharable(pv)) {
     return html`<section class="pset" id="pset-members"><h5>Members</h5>
-      <div class="muted small">${pv.kind === 'membership' ? 'Your own half of a team project: the team project\'s owner keeps its members.'
-        : 'A project in your own space is yours alone — its tasks use your own sign-in. A team project is shared instead.'}</div></section>`;
+      <div class="muted small" data-tip="A project in your own space is yours alone. A team project is for several people." data-tip-doc="/docs/agent-projects.md#team-projects">${pv.kind === 'membership' ? 'Kept by the team project\'s owner' : 'Only you'}</div></section>`;
   }
   const m = p.membersOf.get(pv.id);
   const nm = newMember.get(pv.id) || { user: '', role: 'participant' };
@@ -206,7 +207,7 @@ function membersTpl(p, pv, c) {
   return html`<section class="pset" id="pset-members"><h5>Members</h5>
     <div class="pkv"><span>Owner</span><span>${(m && m.owner) || pv.owner}</span></div>
     ${((m && m.members) || []).map((x) => html`<div class="pkv pmember" data-user=${x.user}><span>${x.user}</span><span>${x.role === 'viewer' ? 'reads' : 'makes and steers tasks'}
-      ${c.settings || x.user === ctx.app.me.user ? html`<button class="btn ghost btnsm" @click=${() => { if (confirm(x.user === ctx.app.me.user ? `Leave ${pv.name}? Only its owner can add you back.` : `Remove ${x.user} from ${pv.name}? They lose their access; you can add them back.`)) p.removeMember(pv.id, x.user); }}>${x.user === ctx.app.me.user ? 'Leave' : 'Remove'}</button>` : nothing}</span></div>`)}
+      ${c.settings || x.user === ctx.app.me.user ? html`<button class="btn ghost btnsm" @click=${() => { if (confirm(x.user === ctx.app.me.user ? `Leave ${pv.name}? Only its owner can add you back.` : `Remove ${x.user} from ${pv.name}? They lose their access.`)) p.removeMember(pv.id, x.user); }}>${x.user === ctx.app.me.user ? 'Leave' : 'Remove'}</button>` : nothing}</span></div>`)}
     ${c.settings ? html`<div class="pbtns"><input id="pset-member" aria-label="A person to add" placeholder="person" .value=${nm.user} @input=${(e) => setNm('user', e.target.value)}>
       <select id="pset-member-role" @change=${(e) => setNm('role', e.target.value)}><option value="participant" ?selected=${nm.role === 'participant'}>makes and steers tasks</option>
         <option value="viewer" ?selected=${nm.role === 'viewer'}>reads</option></select>
@@ -231,7 +232,7 @@ function projectTpl(p, pv, c) {
   const del = () => {
     const sbx = delSandbox.get(pv.id) || 'keep';
     const sb = pv.sandboxMade && sbx === 'delete' ? ' and its sandbox' : ' (its sandbox stays)';
-    if (!confirm(`Delete the project "${pv.name}"${sb}? Its task conversations are deleted, their workspaces cleaned up.`)) return;
+    if (!confirm(`Delete the project "${pv.name}"${sb}? Its task conversations and their workspaces go with it.`)) return;
     p.remove(pv.id, pv.sandboxMade ? sbx : 'keep');
   };
   const nm = newName && newName.pid === pv.id ? newName : null;
@@ -249,8 +250,8 @@ function projectTpl(p, pv, c) {
       <button class="btn ghost btnsm" @click=${rename}>Rename</button></div>
     <div class="pbtns">
       ${pv.state === 'archived' ? html`<button class="btn ghost btnsm" id="pset-unarchive" @click=${() => p.archive(pv.id, false)}>Unarchive</button>`
-        : html`<button class="btn ghost btnsm" id="pset-archive" title="its credentials are removed, its fetches and queue stop; everything else is kept"
-          @click=${() => { if (confirm(`Archive "${pv.name}"? Its credentials are removed from the sandbox; nothing else goes.`)) p.archive(pv.id, true); }}>Archive</button>`}
+        : html`<button class="btn ghost btnsm" id="pset-archive"
+          @click=${() => { if (confirm(`Archive "${pv.name}"? Its credentials leave the sandbox; nothing else goes.`)) p.archive(pv.id, true); }}>Archive</button>`}
     </div>
     <div class="pbtns">
       ${pv.sandboxMade ? html`<select id="pset-del-sbx" @change=${(e) => { delSandbox.set(pv.id, e.target.value); }}>
@@ -273,6 +274,7 @@ style.textContent = `
   .psettings .prepo { border: 1px solid var(--bx-border); border-radius: var(--bx-radius); padding: 8px; margin-bottom: 8px; background: var(--bx-panel); }
   .psettings .pgroup { margin: 4px 0; }
   .psettings .pgroup summary { cursor: pointer; font-weight: 600; padding: 4px 0; }
+  .psettings .pfwarn { color: var(--bx-warn); }
   .psettings .pfields { display: grid; grid-template-columns: repeat(auto-fit, minmax(264px, 1fr)); gap: 4px 12px; padding: 4px 0 6px; } /* (a column as wide as its longest caps label: D305) */
   .psettings .pwarn { border-color: var(--bx-warn); border-left-color: var(--bx-warn); background: var(--bx-warn-bg); }
   .psettings .pwarn > bx-icon { color: var(--bx-warn); vertical-align: -3px; }

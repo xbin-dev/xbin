@@ -30,6 +30,7 @@ import { openMenu, SEP } from './menu.js';
 import { fitRow, foldOf } from './head-fit.js';
 import { traceReady, openDebug, ENTRIES as DEBUG_AT, DEBUG_WORDS } from './debug-open.js';
 import { facts } from './facts.js';
+import { when } from './model/when.js';
 
 // one row each, whatever they hold (head-fit.js)
 const rowFit = fitRow(4), pinsFit = fitRow(2);
@@ -161,7 +162,7 @@ export function makeHead({ app, session, convs, control, media, sbxUI, wf, panel
         data-tip="The task. The agent always sees every request, also after a summary."><bx-icon name="pin"></bx-icon><span class="w2">Task</span>${p.more ? html`<span class="n"> +${p.more}</span>` : nothing}<bx-icon name=${open ? 'caret-down' : 'caret-right'}></bx-icon></button>
       ${open ? html`<div class="asks">${taskAsks.err ? html`<span class="err">${taskAsks.err}</span>`
         : !taskAsks.list ? html`<span class="muted">Loading…</span>`
-        : taskAsks.list.map((a) => html`<div class="taskreq"><div class="askhead">${facts([`#${a.seq}`, rules.askFrom(a), new Date(a.at * 1000).toLocaleString(), a.live ? '' : 'compacted'])}</div>
+        : taskAsks.list.map((a) => html`<div class="taskreq"><div class="askhead">${facts([`#${a.seq}`, rules.askFrom(a), when(a.at * 1000), a.live ? '' : 'compacted'])}</div>
           <div class="asktext">${a.text}</div></div>`)}${more || nothing}</div>`
       : html`<span class="taskline" data-tip=${p.text.length > p.line.length ? p.text.slice(0, 400) : nothing}>${p.line}</span>`}
     </div>`;

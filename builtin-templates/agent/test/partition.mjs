@@ -105,7 +105,7 @@ const hide = (page, hidden) => page.evaluate((h) => {
   const { ctx, page, errors } = await open('user:alice');
   await page.waitForSelector('#partnote .pn.sandbox');
   const text = await page.$eval('#partnote', (e) => e.textContent);
-  ok('partition: one banner naming the old manager and the update', /apps\/old/.test(text) && /bx template updates/.test(text) && !/apps\/cs/.test(text), text);
+  ok('partition: one banner naming the old manager and the update', /apps\/old/.test(text) && /update it, or ask an admin/.test(text) && !/apps\/cs/.test(text), text);
   ok('partition: one banner', (await page.$$('#partnote .pn')).length === 1);
   ok('partition: the Shared view (the shared space\'s)', (await segs(page)).includes('Shared'), (await segs(page)).join(','));
   const items = await menu(page, MINE);

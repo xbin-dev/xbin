@@ -224,7 +224,7 @@ await page.click('#cl-new');
 await page.fill('#clf-id', 'Bridge');
 await page.click('#clf-save');
 const sent = (await puts()).length;
-ok('a bad id is said, not sent', (await text(page, '#clf-err')).startsWith('The id is a–z') && sent === 1);
+ok('a bad id is said, not sent', (await text(page, '#clf-err')).startsWith('An id is a–z') && sent === 1);
 await page.fill('#clf-id', 'bridge');
 await page.fill('#clf-name', 'Bridge');
 await page.fill('#clf-icon', '🌉');

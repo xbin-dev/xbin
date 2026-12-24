@@ -170,7 +170,7 @@ test('native CI: an outcome card (Open logs, Dismiss), Re-run failed, Watch CI f
     { tap: { t: 'button', p: { label: 'Watch' } } }, { wait: 50 },
   ], ciSeed({ failed: true }));
   const card = find(r.snapshots.chat.root, { t: 'message', p: { role: 'system' } });
-  assert.equal(card.p.text, 'CI failed on feature — test (ubuntu) › go test ./...');
+  assert.equal(card.p.text, 'CI failed on feature: test (ubuntu) › go test ./...');
   assert.deepEqual(all(card, { t: 'button' }).map((x) => x.p.label), ['Open logs', 'Dismiss']);
   assert.equal(find(r.snapshots.dismissed.root, { t: 'message', p: { role: 'system', text: card.p.text } }), null, 'dismissed');
   assert.equal(called(r, 'PUT', /\/prefs\/ci-dismissed$/).length, 1, 'kept in your prefs');

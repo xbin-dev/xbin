@@ -45,6 +45,7 @@ export function pageOf(id, me) {
 // (the backend uses no more), def (what empty means, its placeholder: a
 // number, or a word). full: its label where its group's title isn't read
 // with it (the app's rows).
+// tips: n()
 const n = (key, label, def, max, tip, x = {}) => ({ key, kind: 'number', label, def, max, tip, ...x });
 
 export const CONFIG = Object.freeze({

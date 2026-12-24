@@ -54,18 +54,18 @@ function pickerTpl(app, p) {
   const close = () => { open = false; ctx.paint(); };
   const pick = (r) => { if (r.disabled) return; open = false; HS.chooseAgent(app, r.value); ctx.paint(); };
   const row = (r) => html`<div class="mi ${r.on ? 'on' : ''} ${r.disabled ? 'off' : ''}" role="menuitemradio" aria-checked=${r.on ? 'true' : 'false'}
-      aria-disabled=${r.disabled ? 'true' : 'false'} data-agent=${r.value} title=${r.disabled ? r.why : r.detail} @click=${() => pick(r)}>
+      aria-disabled=${r.disabled ? 'true' : 'false'} data-agent=${r.value} @click=${() => pick(r)}>
     <span class="ic">${r.value === AGENT ? html`<bx-icon name="agent"></bx-icon>` : html`<span class="kind">${r.mono}</span>`}</span>
     <span class="tx"><b>${r.name}</b>${r.detail ? html`<span class="ds ${r.disabled ? 'warn' : ''}">${r.detail}</span>` : nothing}</span>
     <span class="ck">${r.on ? html`<bx-icon name="check"></bx-icon>` : nothing}</span></div>`;
-  return html`<button class="btn ghost clsbtn" id="abtn" title=${p.title} aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'}
+  return html`<button class="btn ghost clsbtn" id="abtn" data-tip=${p.title} aria-haspopup="menu" aria-expanded=${open ? 'true' : 'false'}
       @click=${() => { open = !open; if (open) { app.harness.load().catch(() => {}); app.sbx.ensure(); } ctx.paint(); }}>
       <span class="ic">${p.harness ? html`<span class="kind">${p.mono}</span>` : html`<bx-icon name="agent"></bx-icon>`}</span><span class="nm">${p.label}</span><span class="car"><bx-icon name="caret-down"></bx-icon></span></button>
     ${open ? html`<div class="mback" @click=${close}></div>
       <div class="clsmenu" role="menu" aria-label="Who answers new chats" style=${`width:${w}px;left:${left}px`}>
         <div class="clshd">${p.header}</div>
         ${row(p.rows[0])}
-        <div class="clssec">${p.section}</div>
+        <div class="clssec" data-tip="Coding agents. They answer in place of the model, in a coding sandbox." data-tip-doc="/docs/agent-settings.md#coding-agents">${p.section}</div>
         ${p.rows.slice(1).map(row)}
         ${p.empty ? html`<div class="clsempty" id="apick-empty">${p.empty}</div>` : nothing}
       </div>` : nothing}`;
@@ -78,11 +78,11 @@ function setupTpl(app, st) {
   const c = st.setup;
   if (!c) return nothing;
   if (c.kind === 'create') {
-    return html`<div class="hsetup" id="hsetup" data-kind="create"><span class="tx">${c.text}</span>
-      ${c.create ? html`<button class="btn btnsm" id="hsetup-create" title="the create form, filled in for it — it becomes your next chat's sandbox"
+    return html`<div class="hsetup" id="hsetup" data-kind="create"><span class="tx" data-tip=${c.tip || nothing} data-tip-doc="/docs/agent-settings.md#coding-agents">${c.text}</span>
+      ${c.create ? html`<button class="btn btnsm" id="hsetup-create"
         @click=${() => ctx.sbxUI && ctx.sbxUI.open({ create: true })}>${c.create.label}</button>` : html`<span class="why">${c.why}</span>`}</div>`;
   }
-  return html`<div class="hsetup" id="hsetup" data-kind="signin"><span class="tx"><b>${c.title}.</b> ${c.text}</span>
+  return html`<div class="hsetup" id="hsetup" data-kind="signin"><span class="tx"><b>${c.title}</b>${c.text ? html` <span class="why">${c.text}</span>` : nothing}</span>
     ${c.use ? html`<button class="btn ghost btnsm" id="hsetup-use" @click=${() => app.sbx.choose(c.use.ref).catch((e) => alert(e.message))}>${c.use.label}</button>` : nothing}</div>`;
 }
 
@@ -160,18 +160,17 @@ ext.register({
         const opts = h ? HS.sandboxOptions(h, list(), HS.startClass(app, h)) : [];
         const cls = h ? p.rows.find((r) => r.value === h.id)?.detail : '';
         // shared with others: a select of its own (a fresh one again after, so the pick shows as it was)
-        const pick = why ? html`<select id="n-agent" disabled title=${why}><option value=${AGENT} selected>${p.rows[0].name}</option></select>
-            <div class="hint" id="n-agent-shared">${why}.</div>`
+        const pick = why ? html`<select id="n-agent" disabled><option value=${AGENT} selected>${p.rows[0].name}</option></select>
+            <div class="hint" id="n-agent-shared">${why}</div>`
           : html`<select id="n-agent" @change=${(e) => { f.agent = e.target.value; f.ref = ''; redraw(); }}>
-              ${p.rows.map((r) => html`<option value=${r.value} ?selected=${r.value === f.agent} ?disabled=${r.disabled}
-                title=${r.disabled ? r.why : r.detail}>${r.value === AGENT ? r.name : `${r.name} (${r.mono})`}${r.disabled ? ` — ${r.why}` : ''}</option>`)}</select>`;
-        return html`<div class="field"><label>Who answers — fixed once it starts</label>
+              ${p.rows.map((r) => html`<option value=${r.value} ?selected=${r.value === f.agent} ?disabled=${r.disabled}>${r.value === AGENT ? r.name : `${r.name} (${r.mono})`}${r.disabled ? `: ${r.why}` : ''}</option>`)}</select>`;
+        return html`<div class="field"><label data-tip="Fixed once the chat starts.">Who answers</label>
             ${pick}
-            ${h ? html`<div class="hint" id="n-agent-hint">${cls ? cls[0].toUpperCase() + cls.slice(1) + '. ' : ''}A coding agent keeps its own instructions.</div>` : nothing}</div>
-          ${h ? html`<div class="field"><label>Its sandbox — fixed for the conversation</label>
+            ${h && cls ? html`<div class="hint" id="n-agent-hint">${cls[0].toUpperCase() + cls.slice(1)}</div>` : nothing}</div>
+          ${h ? html`<div class="field"><label data-tip="Fixed for the conversation.">Its sandbox</label>
             <select id="n-sandbox" @change=${(e) => { f.ref = e.target.value; redraw(); }}>
-              ${ref ? nothing : html`<option value="" selected>— none it fits: create one with the composer's sandbox picker —</option>`}
-              ${opts.map((o) => html`<option value=${o.value} ?selected=${o.value === ref} ?disabled=${o.disabled} title=${o.why}>${o.label}${o.disabled ? ` — ${o.why}` : ''}</option>`)}</select></div>` : nothing}`;
+              ${ref ? nothing : html`<option value="" selected>none fits: create one in the composer</option>`}
+              ${opts.map((o) => html`<option value=${o.value} ?selected=${o.value === ref} ?disabled=${o.disabled}>${o.label}${o.disabled ? `: ${o.why}` : ''}</option>`)}</select></div>` : nothing}`;
       },
       body() {
         const h = coding();

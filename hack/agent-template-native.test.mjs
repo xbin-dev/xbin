@@ -692,7 +692,7 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
   const form = topScreen(t.snapshots.clash);
   assert.equal(form.p.title, 'Edit trigger');
   assert.equal(find(form, { t: 'button', p: { label: 'Save' } }).p.disabled, true, 'the firewall holds Save');
-  assert.match(find(form, { t: 'notice', p: { tone: 'danger' } }).p.text, /^A class that reaches outside/);
+  assert.match(find(form, { t: 'notice', p: { tone: 'danger' } }).p.text, /^Its answers leave the workspace/);
 
   // a channel to claim: its rules and Claim
   const c = await run(seed, [{ snapshot: 'channel' }], { state: { hash: 'auto=channel:5' } });

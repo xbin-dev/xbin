@@ -69,9 +69,9 @@ function chipsTpl(v) {
     ${chips.map(chip)}
     ${note ? html`<span class="ptline small" id="ptask-note">${note}</span>` : nothing}
     ${pr.shown ? html`<button class="btn ghost btnsm" id="ptask-pr" ?disabled=${pr.disabled || busy === 'pr'} data-tip=${pr.disabled ? pr.title : nothing} @click=${() => openPR(v, t)}>${busy === 'pr' ? 'Opening…' : 'Open PR'}</button>` : nothing}
-    ${sb.actions.done ? html`<button class="btn ghost btnsm" id="ptask-done" ?disabled=${!!busy} data-tip="Settle it yourself. Before its coordinator does." @click=${() => settle(v, 'done')}>Mark done</button>` : nothing}
-    ${sb.actions.open ? html`<button class="btn ghost btnsm" id="ptask-open" ?disabled=${!!busy} data-tip="Open it again. Your message starts its next turn." @click=${() => backToWork(v)}>Back to work</button>` : nothing}
-    ${sb.actions.followUp ? html`<button class="btn ghost btnsm" id="ptask-followup" ?disabled=${!!busy} data-tip="Its workspace was cleaned up. A new task does the follow-up, with this one's answer attached."
+    ${sb.actions.done ? html`<button class="btn ghost btnsm" id="ptask-done" ?disabled=${!!busy} @click=${() => settle(v, 'done')}>Mark done</button>` : nothing}
+    ${sb.actions.open ? html`<button class="btn ghost btnsm" id="ptask-open" ?disabled=${!!busy} data-tip="Your message starts its next turn" @click=${() => backToWork(v)}>Back to work</button>` : nothing}
+    ${sb.actions.followUp ? html`<button class="btn ghost btnsm" id="ptask-followup" ?disabled=${!!busy} data-tip="This one's workspace was cleaned up. The new task gets its answer."
       @click=${() => backToWork(v)}>New task from it</button>` : nothing}
   </span>`;
 }
@@ -107,7 +107,7 @@ async function act(v, what, opts) {
   acts.set(id, { busy: what, note: '' });
   ctx.paint();
   let note = '', failed = false;
-  try { await pj().taskAction(id, what, opts); note = what === 'pr' ? 'the pull request is being opened…' : ''; } catch (e) {
+  try { await pj().taskAction(id, what, opts); note = what === 'pr' ? 'Opening the pull request…' : ''; } catch (e) {
     failed = !(e.status === 404 && what === 'pr'); // the mux's 404: the route isn't here, and the button is gone
     note = failed ? e.message : '';
   }
@@ -130,6 +130,8 @@ function crumbTpl(v) {
 
 // --- the prep and sign-in cards -----------------------------------------------------------------
 
+const SIGNIN_WAITS = 'Waiting for you to approve it there…';
+
 function prepTpl(v) {
   if (!v || !ctx.app) return null;
   const card = prepCard(v, ctx.app.me);
@@ -144,25 +146,23 @@ function prepTpl(v) {
   const st = st0 && pollId && st0.pollId === pollId ? st0 : null;
   // signed in: the task's credentials and workspace are looked at again now, once per sign-in
   if (st && st.state === 'done' && !refreshed.has(`${v.run.id}:${pollId}`)) { refreshed.add(`${v.run.id}:${pollId}`); pj().taskAction(v.run.id, 'refresh').catch(() => {}); }
-  const signinWords = !st ? 'Only you see this code. The task goes on once you approve it there.'
-    : st.state === 'done' ? 'Signed in — the task goes on.'
+  const signinWords = !st ? SIGNIN_WAITS
+    : st.state === 'done' ? 'Signed in'
     : st.state === 'error' ? html`<span class="err">Couldn't learn whether you signed in: ${st.err}.</span>
       <button class="btn ghost btnsm" id="ptask-signin-again" @click=${() => pj().pollSignin(pv.scm, card.signin)}>Check again</button>`
     : ['denied', 'expired'].includes(st.state) ? `The sign-in was ${st.state}.`
-    : st.err ? `Only you see this code. Still waiting (checking again: ${st.err}).`
-    : 'Only you see this code. The task goes on once you approve it there.';
+    : st.err ? `Still waiting (${st.err})` : SIGNIN_WAITS;
   return html`<div class="pprep" id="pprep" data-ws=${card.ws} data-tone=${card.tone}>
     <div class="pprh">${card.tone === 'run' ? html`<span class="spin"></span>` : html`<span class="pglyph">${ico(card.tone === 'bad' ? 'error' : 'warning')}</span>`}
-      <b>${card.title}</b>${card.step ? html`<span class="muted"> — ${card.step}</span>` : nothing}</div>
+      <b>${card.title}</b>${card.step ? html`<span class="muted">${card.step}</span>` : nothing}</div>
     ${card.detail ? html`<div class="small">${card.detail}</div>` : nothing}
     ${card.steps.length ? html`<div class="psteps">${card.steps.map((s) => html`<div class="pstep" data-repo=${s.repo} data-tone=${s.tone}>
         <span class="pglyph">${stepGlyph(s.tone)}</span><span class="mono">${s.repo}</span><span class="muted">${s.text}</span>
         ${s.error ? html`<span class="err">${s.error}</span>` : nothing}</div>`)}</div>` : nothing}
     ${card.error ? html`<div class="err">${card.error}</div>` : nothing}
-    ${card.retry && canAct ? html`<div><button class="btn btnsm" id="pprep-retry" ?disabled=${busy === 'retry'} @click=${() => act(v, 'retry')}>Retry</button>
-      <span class="muted small">the workspace's failed steps run again</span></div>` : nothing}
+    ${card.retry && canAct ? html`<div><button class="btn btnsm" id="pprep-retry" ?disabled=${busy === 'retry'} @click=${() => act(v, 'retry')}>Retry</button></div>` : nothing}
     ${card.signin ? html`<div class="psignin" id="ptask-signin">
-      <div>To push, this task needs your own sign-in. Open
+      <div>Sign in to push: open
         ${card.signin.url ? html`<a href=${card.signin.url} target="_blank" rel="noopener noreferrer" id="ptask-signin-link">${card.signin.url}</a>` : 'the sign-in page'}
         and enter <b class="mono pcode" id="ptask-signin-code">${card.signin.userCode}</b></div>
       <div class="muted small" id="ptask-signin-state">${signinWords}</div>
@@ -177,7 +177,7 @@ function sectionTpl(v) {
   const s = taskSection(v);
   if (!s || !ctx.app) return null;
   return html`<div class="ptasksec" id="ptasksec">
-    <div class="askhead">Project — <a class="lnk" @click=${() => ctx.app.openProjects(s.pid)}>${s.project}</a>, task #${s.n}</div>
+    <div class="askhead">Project <a class="lnk" @click=${() => ctx.app.openProjects(s.pid)}>${s.project}</a>, task #${s.n}</div>
     <div class="small">${facts([s.size, `repos: ${s.repos}`, s.ports && `ports ${s.ports}`])}</div>
     ${s.issue ? html`<div class="small">from ${s.issueUrl ? html`<a href=${s.issueUrl} target="_blank" rel="noopener noreferrer">${s.issue} ↗</a>` : s.issue}</div>` : nothing}
     ${s.checkouts.map((c) => html`<div class="small mono" data-repo=${c.repo}>${c.repo}: ${c.path} (${c.mode}, ${c.state})</div>`)}

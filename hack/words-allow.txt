@@ -12,6 +12,35 @@
 # A … is a value put in. Say it as short as it can be said first: at most 12
 # words, 8 with a full stop, need no line here.
 
+builtin-templates/agent/ci-dock.js  approval  Re-run the failed jobs of …? They run as you, and may [...]
+builtin-templates/agent/harness-catalog.js  loss  Forget … (…)? It is deleted from your vault, and coding [...]
+builtin-templates/agent/homes-ui.js  approval  Whoever you choose, and the agent's managers, can read all [...]
+builtin-templates/agent/hosted-ui.js  approval  Go on using your private resources with … here?
+builtin-templates/agent/hosted-ui.js  approval  The agent will act with your private sandboxes, your data [...]
+builtin-templates/agent/hosted-ui.js  approval  The agent acts with …. What it reads and writes with them [...]
+builtin-templates/agent/model/auto-triggers.js  error  Its answers leave the workspace. Take public data, or an [...]
+builtin-templates/agent/model/auto-triggers.js  error  The … class …. Pick another one, or take private data.
+builtin-templates/agent/model/classes.js  data  the harness toolset needs sandbox and an egress other than [...]
+builtin-templates/agent/model/classes.js  loss  Delete the … class? Its conversations go on as ….
+builtin-templates/agent/model/harness-start.js  approval  … is shared: everyone who may use it acts as you with ….
+builtin-templates/agent/model/project-resandbox.js  loss  What was never pushed is lost. Open tasks go on from their [...]
+builtin-templates/agent/model/project-resandbox.js  loss  … stays, without the project's credentials. What was never [...]
+builtin-templates/agent/model/project-resandbox.js  error  It is still there. Recreate again to leave it and make a [...]
+builtin-templates/agent/model/sandbox-store.js  error  … can't be used: …. Pick another, or send again without one.
+builtin-templates/agent/model/sandboxes.js  approval  Let everyone in this conversation work in “…”? It is [...]
+builtin-templates/agent/model/terminals.js  approval  Kept in …'s home: anyone who may use it, or a clone of it, [...]
+builtin-templates/agent/model/why.js  state  Nothing to analyse: no request of this trajectory was seen.
+builtin-templates/agent/model/why.js  error  You may read this trajectory, but starting an analysis is a [...]
+builtin-templates/agent/project-chips.js  approval  Open a pull request for …? People outside xbin will see it.
+builtin-templates/agent/project-new.js  loss  Forget your sign-in to …? It is taken out of your projects' [...]
+builtin-templates/agent/project-settings.js  loss  Remove …? Its base clone goes; pushed branches stay.
+builtin-templates/agent/project-settings.js  loss  … Remove it anyway? Open tasks that use it lose their [...]
+builtin-templates/agent/project-settings.js  loss  Leave …? Only its owner can add you back.
+builtin-templates/agent/project-settings.js  loss  Delete the project "…"…? Its task conversations and their [...]
+builtin-templates/agent/project-settings.js  loss  Archive "…"? Its credentials leave the sandbox; nothing [...]
+builtin-templates/agent/projects.js  approval  Snapshot the sandbox now? It stops meanwhile, and running [...]
+builtin-templates/agent/signin.js  approval  A long-lived token for your account, kept in your vault, [...]
+builtin-templates/agent/ws/words.js  data  (Skipped the question: look around first, and ask again [...]
 web/agent-chrome-words.js  approval  Your agent can then create, change and delete anything in … [...]
 web/agent-chrome-words.js  approval  This conversation read the web or an outside server: this [...]
 web/agent-chrome-words.js  approval  The conversation holds an organisation’s data, and what is [...]

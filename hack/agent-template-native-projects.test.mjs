@@ -425,11 +425,11 @@ test('the coordinator before it exists: your first message starts it, then shows
     { snapshot: 'sent' },
   ], 'proj=7');
   const sec0 = find(topScreen(r.snapshots.none), coordSec);
-  assert.ok(find(sec0, { t: 'text', has: 'your first message starts it' }));
+  assert.ok(find(sec0, { t: 'text', has: 'No conversation yet' }));
   assert.equal(all(sec0, { t: 'message' }).length, 0);
   assert.equal(sec0.p.badge, 'not started');
   assert.equal(all(sec0, { t: 'row' }).length, 1, 'no goal yet: Open alone');
-  assert.equal(find(topScreen(r.snapshots.none), { t: 'composer' }).p.placeholder, 'Message the coordinator — this starts it…');
+  assert.equal(find(topScreen(r.snapshots.none), { t: 'composer' }).p.placeholder, 'Message the coordinator…');
   assert.equal(find(topScreen(r.snapshots.none), { t: 'row', p: { title: 'Coordinator' } }).p.detail, 'Not started', 'the status says so too');
   assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/coordinator$/), [{ text: 'what failed?' }], 'made by the message, not before');
   const sent = find(topScreen(r.snapshots.sent), coordSec);
@@ -484,7 +484,7 @@ test('Projects: a new project — the wizard, a screen per step: a repo found an
   assert.ok(find(topScreen(r.snapshots.name), { t: 'field', p: { label: 'Name', value: 'web' } }), 'named after its first repo');
   const start = topScreen(r.snapshots.start);
   assert.equal(find(start, { t: 'toggle', p: { label: 'Clone, build and run the tests' } }).p.value, true);
-  assert.equal(find(start, { t: 'toggle', p: { label: 'Create the initial knowledge base' } }).p.value, true);
+  assert.equal(find(start, { t: 'toggle', p: { label: 'Write the project wiki' } }).p.value, true);
   const review = topScreen(r.snapshots.review);
   assert.deepEqual(all(review, { t: 'row', p: { icon: 'pencil' } }).map((x) => x.p.title), ['Edit Code', 'Edit Name', 'Edit Sandbox', 'Edit How it works', 'Edit Get started']);
   const [body] = bodies(r, 'POST', /\/projects$/);
@@ -669,7 +669,7 @@ test('team projects: the team board, Work on this after the security part, the t
   assert.deepEqual(all(rv, { t: 'row', p: { tone: 'warn' } }).map((x) => x.p.title), ['acme/web', 'as']);
   assert.match(find(rv, { t: 'code', has: 'evil.sh' }).p.text, /^you accepted: npm ci\nthe team has now: npm ci && \.\/evil\.sh$/);
   assert.deepEqual(bodies(v, 'POST', new RegExp(`/memberships/${B + 20}/accept$`)), [{ hash: 'h2' }]);
-  assert.match(find(topScreen(v.snapshots.accepted), { t: 'notice', p: { tone: 'ok' } }).p.text, /^Accepted/);
+  assert.match(find(topScreen(v.snapshots.accepted), { t: 'notice', p: { tone: 'ok' } }).p.text, /^The team's changes are accepted/);
 });
 
 // --- fix round 1 ------------------------------------------------------------------------------------------

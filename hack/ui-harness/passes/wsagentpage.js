@@ -591,7 +591,7 @@ async function drive(browser, { check, ctx, page, call, stamp }) {
   await shot(page, 'wsagent-page-notebook-page', { fullPage: false });
   await f.click('.wsp-nb-h button.danger');
   await f.waitForSelector('.wsp-confirm[role="alertdialog"]');
-  check(/The agent forgets it; its history is kept/.test(await text(f, '.wsp-confirm')), 'Delete asks first, and says what it means');
+  check(/Your agent forgets it/.test(await text(f, '.wsp-confirm')), 'Delete asks first, and says what it means');
   await f.click('.wsp-confirm button.danger');
   await f.waitForSelector('.wsp-nb .wsp-pages');
   await f.waitForFunction((slug) => !document.querySelector(`.wsp-pg[data-slug="${slug}"]`), mine);

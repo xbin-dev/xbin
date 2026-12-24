@@ -124,7 +124,7 @@ export function coordState(run) {
 }
 
 /** The preview's words: no coordinator yet, and what Send does then. */
-export const COORD_EMPTY = 'No conversation with it yet — your first message starts it.';
+export const COORD_EMPTY = 'No conversation yet';
 
 // At most this many pages of 200 read at once. The events route reads
 // oldest first only (since=), so a project with more than 1,000 events in

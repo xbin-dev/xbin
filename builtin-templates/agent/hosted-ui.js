@@ -118,8 +118,7 @@ function barTpl(v, lk) {
         <button class="btn btnsm" id="host-start" @click=${() => openWarning('start', v)}>Start…</button>`;
     case 'paused':
       if (lk.isHost) {
-        return html`<span id="host-ask">New here: <b>${lk.pending.join(', ') || 'a wider audience'}</b>.
-          Keep letting the agent use your private resources with them?</span>
+        return html`<span id="host-ask">Go on using your private resources with <b>${lk.pending.join(', ') || 'a wider audience'}</b> here?</span>
           <button class="btn btnsm" id="host-confirm" ?disabled=${!h.pendingKey} @click=${act(async () => {
             if (h.pendingKey) await homeApi('', `/hosting/${root}/confirm`, jbody({ seen: h.pendingKey }, 'POST'));
           })}>Confirm</button>
@@ -169,10 +168,9 @@ function warnTpl() {
     <div class="dlg-hd warnhd"><bx-icon name="warning"></bx-icon>“${title}” is not private</div>
     <div class="dlg-bd">
       <div id="host-exposed">${st.mode === 'host'
-        ? html`The agent will act with <b>your</b> private sandboxes, your data in other tiles and your vault here. What it reads or writes with them goes into a transcript these people can read.`
-        : html`The agent acts with <b>${exposed(h)}</b> here. What it reads or writes with them goes into a transcript these people can read.`}</div>
-      <div class="field"><label>Who can read it</label>
-        <ul id="host-readers">${readers(acl).map((r) => html`<li>${r}</li>`)}</ul></div>
+        ? html`The agent will act with <b>your</b> private sandboxes, your data in other tiles and your vault. What it reads and writes with them can be read by:`
+        : html`The agent acts with <b>${exposed(h)}</b>. What it reads and writes with them can be read by:`}</div>
+      <ul id="host-readers" aria-label="Who can read it">${readers(acl).map((r) => html`<li>${r}</li>`)}</ul>
       ${st.err ? html`<div class="err">${st.err}</div>` : nothing}
     </div>
     <div class="dlg-ft">${st.mode === 'host'

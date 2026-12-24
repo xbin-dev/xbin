@@ -42,13 +42,13 @@ test('who answers: the built-in agent, then each coding agent — monogram, clas
   assert.equal(p.empty, '');
   const c = HS.agentPicker(cat, 'claude', { classes, classId: 'internal' });
   assert.deepEqual([c.value, c.mono, c.label, c.rows[1].on], ['claude', 'CC', 'Claude Code', true]);
-  assert.match(c.title, /in ▣ Coding, in a coding sandbox; fixed once the chat starts/);
+  assert.match(c.title, /^Claude Code answers your next chat, in ▣ Coding$/);
   const g = HS.agentPicker(cat, 'gemini', {});
   assert.equal(g.value, 'agent', 'a pick that isn\'t available: the built-in agent answers');
   const none = catalogOf({ harnesses: seed.harnesses.map((h) => ({ ...h, available: false, reason: 'no-class' })) });
   assert.equal(HS.agentPicker(none, 'agent', {}).shown, false, 'nothing to choose: no picker');
-  assert.match(HS.agentPicker(none, 'agent', { manager: true }).empty, /^Bind a sandbox manager/);
-  assert.match(HS.agentPicker(none, 'agent', {}).empty, /^Ask a manager/);
+  assert.match(HS.agentPicker(none, 'agent', { manager: true }).empty, /^None yet: bind a sandbox manager/);
+  assert.match(HS.agentPicker(none, 'agent', {}).empty, /^None yet: ask a manager/);
   assert.equal(HS.agentPicker(none, 'claude', {}).shown, true, 'still shown while a stale pick is there');
 });
 
@@ -57,7 +57,7 @@ test('its sandbox: the ones it fits first; the one last used with it; the create
   const opts = HS.sandboxOptions(claude, list);
   assert.deepEqual(opts.map((o) => [o.name, o.disabled]), [['api-dev', false], ['scratch', true], ['go-dev', true]]);
   assert.equal(opts[0].label, 'api-dev (running, signed in)');
-  assert.match(opts[1].why, /egress is none/);
+  assert.match(opts[1].why, /has no network/);
   assert.match(opts[2].why, /image doesn't have Claude Code/);
   assert.equal(HS.preferredSandbox(claude, list, '', '').value, API_DEV);
   assert.equal(HS.preferredSandbox(claude, list, `${SBX}|sb-9c1d`, '').value, API_DEV, 'a remembered one it no longer fits is passed over');
@@ -78,7 +78,7 @@ test('its sandbox: one the class it starts in may not use is passed over — a r
   const two = listOf({ sandboxes: [held, other, ...seed.sandboxes.slice(1)], managers: list.managers });
   assert.equal(HS.preferredSandbox(claude, two, API_DEV, '').value, API_DEV, 'the harness alone fits it');
   const opts = HS.sandboxOptions(claude, two, CODING);
-  assert.match(opts.find((o) => o.value === API_DEV).why, /held data from an internal-reach conversation/);
+  assert.match(opts.find((o) => o.value === API_DEV).why, /it has held internal data/);
   assert.equal(HS.preferredSandbox(claude, two, API_DEV, API_DEV, CODING).value, `${SBX}|sb-other`, 'its class may not use it: the next that fits');
   const only = { ...CODING, managers: ['apps/other-sandboxes'] };
   assert.equal(HS.preferredSandbox(claude, list, API_DEV, '', only), null, 'a class that allows none of its managers: none');
@@ -100,7 +100,8 @@ test('the setup card: no sandbox fits → Create; not signed in there → say so
   const empty = listOf({ sandboxes: seed.sandboxes.filter((s) => s.ref !== API_DEV), managers: list.managers });
   const c = HS.setupOf(claude, empty, '', CODING);
   assert.equal(c.kind, 'create');
-  assert.equal(c.text, 'Claude Code needs a coding sandbox with internet access. Its sign-in is kept in that sandbox — reuse one to stay signed in.');
+  assert.equal(c.text, 'Claude Code needs a coding sandbox with internet access');
+  assert.equal(c.tip, 'Its sign-in is kept in the sandbox.');
   assert.deepEqual(c.create, { label: 'Create claude-dev', form: { provider: SBX, image: 'base', egress: 'internet', name: 'claude-dev' } });
   const s = HS.setupOf(codex, list, API_DEV, CODING);
   assert.equal(s.kind, 'signin');
@@ -114,13 +115,13 @@ test('the setup card: no sandbox fits → Create; not signed in there → say so
 
 test('a row\'s kind, the top bar\'s chip', () => {
   const rows = Object.fromEntries(seed.runs.map((r) => [r.id, r]));
-  assert.deepEqual(HS.kindOf(rows[21]), { provider: 'claude', mono: 'CC', name: 'Claude Code', title: 'Claude Code answers here — in api-dev' });
+  assert.deepEqual(HS.kindOf(rows[21]), { provider: 'claude', mono: 'CC', name: 'Claude Code', title: 'Claude Code, in api-dev' });
   assert.equal(HS.kindOf(rows[24]).mono, 'CX');
   assert.equal(HS.kindOf(rows[25]), null, 'the built-in agent\'s: none');
   const t = HS.topChip(seed.views[21]);
   assert.deepEqual([t.mono, t.label, t.tone], ['CC', ['Claude Code', 'ready'], 'ok']);
-  assert.match(t.title, /^Claude Code answers this conversation in api-dev at \/work\/api — fixed for its life/);
-  assert.equal(t.shared, 'api-dev is shared — the people who may use it can read what Claude Code does here');
+  assert.match(t.title, /^Claude Code answers this conversation in api-dev at \/work\/api$/m);
+  assert.equal(t.shared, 'api-dev is shared: who may use it can read what Claude Code does');
   assert.equal(HS.topChip(seed.views[25]), null);
 });
 
@@ -184,7 +185,7 @@ test('native: "Who answers" at the top of the home page; picking a coding agent 
   assert.equal(find(c, { t: 'picker', p: { label: 'Model' } }), null, 'a coding agent\'s model is its own');
   assert.equal(find(c, { t: 'picker', p: { label: 'Sandbox' } }).p.value, API_DEV, 'its sandbox, preselected');
   assert.match(JSON.stringify(find(c, { t: 'picker', p: { label: 'Sandbox' } }).p.options), /scratch · egress none — unavailable|scratch — unavailable/);
-  assert.equal(find(c, { t: 'composer' }).p.placeholder, 'ask Claude Code — it works in api-dev…');
+  assert.equal(find(c, { t: 'composer' }).p.placeholder, 'Ask Claude Code in api-dev…');
   const [ask] = asks(r);
   assert.deepEqual([ask.harness, ask.class, ask.sandbox, 'model' in ask], [{ provider: 'claude' }, 'coding', { ref: API_DEV }, false], JSON.stringify(ask));
   assert.equal(find(r.snapshots.chat, { t: 'badge', in: { t: 'toolbar' } }), null, 'no toolbar badge, so More stays on the bar');
@@ -232,7 +233,7 @@ test('native: no sandbox fits — the setup notice, Create filled in; a harness 
   ], { mut: noDev });
   const sec = find(r.snapshots.setup, { t: 'section', p: { title: 'Claude Code needs a coding sandbox' } });
   assert.ok(sec, 'the setup notice');
-  assert.match(JSON.stringify(sec), /Its sign-in is kept in that sandbox/);
+  assert.match(JSON.stringify(sec), /needs a coding sandbox with internet access/);
   const form = JSON.stringify(r.snapshots.form);
   assert.match(form, /"value":"claude-dev"/, 'the create form, its name filled in');
   assert.match(form, /"value":"internet"/, '…internet');

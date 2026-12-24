@@ -10,13 +10,16 @@
 //
 // A finding is a string a person can read that is
 //   long   over 12 words, or over 8 and ending in a full stop
-//   tip    a tip (data-tip, or a name ending in "tip") of over two
-//          sentences or 30 words: that is a page of the docs
+//   tip    a tip (data-tip, a name ending in "tip", what a TIPS = {…}
+//          holds) of over two sentences or 30 words: that is a page of the
+//          docs. A file whose tips have another name says so in a comment
+//          of its own, `// tips: hint, n()` (a key's or a constant's name,
+//          a function whose arguments are; several with commas)
 //   title  a title= in a template: the browser's own slow tip; data-tip
 //
 // Read: string literals, template literals (a ${…} is one word, the strings
 // in it are read apart) and the text and the visible attributes of html``
-// templates. Not read: css``, comments, aria-* (nobody sees it; what a
+// templates and of plain ones that hold tags (an innerHTML's). Not read: css``, comments, aria-* (nobody sees it; what a
 // screen reader needs may be longer), and a string that is code.
 //
 // A sentence that has to stay goes in hack/words-allow.txt, with what it is:
@@ -45,9 +48,7 @@ const SCOPE = [/^web\/(bx-)?agent[a-z-]*\.js$/, /^web\/harness-[a-z-]+\.js$/, /^
 
 const TREES = ['web', 'builtin-templates/agent', 'builtin-templates/agent/model', 'builtin-templates/agent/ws'];
 
-// TODO(D414): the agent template's pages are swept next (branch ux/sweep): take this out then.
-const PENDING = /^builtin-templates\/agent\//;
-export function inScope(file) { return SCOPE.some((re) => re.test(file)) && !PENDING.test(file); }
+export function inScope(file) { return SCOPE.some((re) => re.test(file)); }
 
 // ---- the strings of a file -------------------------------------------------
 
@@ -157,7 +158,25 @@ export function judge(text, tip = false) {
 }
 
 // a tip by its name: data-tip=${…'text'…}, tip: 'text', const SCOPE_TIP = 'text'
-const TIPPED = /(?:data-tip(?:-title)?=\$\{[^}]*|\b\w*tip\w*\s*[:=]\s*(?:\([^)]*\)\s*=>\s*)?[^,;'"`]*|\b\w*Tip\([^)]*)$/i;
+// (within data-tip=${…}'s own braces: what follows them on the line is another attribute's)
+const tippedAs = (names, calls) => new RegExp(`(?:data-tip(?:-title)?=\\$\\{[^}]*|\\b(?:${names.join('|')})\\s*[:=](?!\\$\\{)\\s*(?:\\([^)]*\\)\\s*=>\\s*)?[^,;'"\`]*|\\b(?:${calls.join('|')})\\([^)]*)$`, 'i');
+const NAMED = '\\w*tip\\w*', CALLED = '\\w*Tip';
+// the other names a file gives its tips: a comment's `// tips: hint, n()`
+const declared = (src) => [...src.matchAll(/^\s*\/\/ tips: ([\w, ()]+)$/gm)].flatMap((m) => m[1].split(',')).map((x) => x.trim()).filter(Boolean);
+// where a TIPS = {…} (or tips: {…}, Object.freeze({…})) begins and ends
+function tipsIn(src, lits) {
+  const s = [...stripJS(src)];
+  for (const l of lits) for (let i = l.at; i < l.end; i++) s[i] = ' '; // (a brace in a string is no brace)
+  const code = s.join(''), out = [];
+  for (const m of code.matchAll(/\b\w*TIPS\s*[:=]\s*(?:Object\.freeze\(\s*)?\{/gi)) {
+    let k = m.index + m[0].length, depth = 1;
+    for (; k < code.length && depth; k++) { if (code[k] === '{') depth++; else if (code[k] === '}') depth--; }
+    out.push([m.index, k]);
+  }
+  return out;
+}
+// a template that is markup with no html`` before it
+const MARKUP = /<\/[a-z][\w-]*>/i;
 // what nobody sees: an accessible name, a log, a comparison
 const UNSEEN = /(?:\baria-[a-z]+=\$\{[^}]*|\bspoken\w*\s*[:=]\s*[^,;]*|console\.\w+\([^)]*|(?:===|!==|includes\(|startsWith\(|test\()\s*)$/i;
 
@@ -165,9 +184,11 @@ const UNSEEN = /(?:\baria-[a-z]+=\$\{[^}]*|\bspoken\w*\s*[:=]\s*[^,;]*|console\.
 export function findings(file, src) {
   const out = [];
   const add = (at, check, text) => out.push({ file, line: src.slice(0, at).split('\n').length, check, words: wordsOf(text).length, text: plain(text) });
-  for (const l of literals(src)) {
+  const lits = literals(src), tips = tipsIn(src, lits), own = declared(src);
+  const TIPPED = tippedAs([NAMED, ...own.filter((x) => !x.endsWith('()'))], [CALLED, ...own.filter((x) => x.endsWith('()')).map((x) => x.slice(0, -2))]);
+  for (const l of lits) {
     if (l.tag === 'css') continue;
-    if (l.tag === 'html' || l.tag === 'svg') {
+    if (l.tag === 'html' || l.tag === 'svg' || (!l.tag && MARKUP.test(l.text))) {
       for (const p of pieces(l.text)) {
         // (where it is in the source: the template's start and the lines before it in its own text — near enough to click)
         const at = near(src, l, p);
@@ -180,7 +201,7 @@ export function findings(file, src) {
     if (UNSEEN.test(l.before)) continue;
     // (a condition's other strings aside; and, for one inside a tip's own template, that template's text)
     const before = l.before.replace(/'(?:[^'\\\n]|\\.)*'|"(?:[^"\\\n]|\\.)*"|`[^`]*`/g, '_');
-    const why = judge(l.text, TIPPED.test(before) || TIPPED.test(before.replace(/`[^`]*\$\{/g, '_')));
+    const why = judge(l.text, tips.some(([a, z]) => l.at > a && l.at < z) || TIPPED.test(before) || TIPPED.test(before.replace(/`[^`]*\$\{/g, '_')));
     if (why) add(l.at, why, l.text);
   }
   return out;

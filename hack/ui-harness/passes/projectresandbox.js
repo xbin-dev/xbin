@@ -97,7 +97,7 @@ async function projectResandbox(browser) {
     check(vals.join(',') === 'apps/coding-sandbox,go,small,internet', `${scheme}: …from the settings the sandbox has (${vals})`);
     await page.selectOption('#pset-resbx-size', 'large');
     const lost = await page.textContent('#pset-resbx-lost');
-    check(lost.includes('left as it is — not deleted') && lost.includes('never pushed stays only there'), `${scheme}: …says what stays before the one Recreate`);
+    check(/ stays, without the project's credentials/.test(lost) && lost.includes('never pushed stays only there'), `${scheme}: …says what stays before the one Recreate`);
     await settle(page);
     await page.$eval('#pset-resbx', (e) => e.scrollIntoView({ block: 'center' }));
     await shot(page, `project-resandbox-form-${scheme}`, { fullPage: false });
