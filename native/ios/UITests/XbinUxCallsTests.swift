@@ -203,7 +203,7 @@ final class XbinUxCallsTests: XCTestCase {
         if tabs.exists { XCTAssertLessThanOrEqual(file.frame.maxY, tabs.frame.minY + 1, "its bottom toolbar stands above the tabs") }
         e.shot("calls-09-search")
         search.tap()
-        let field = e.app.searchFields.firstMatch
+        let field = e.app.searchFields["Search"] // (Home, kept aside, has "Search tiles")
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the field")
         field.typeText("ab")
         heard(e, "search: ab")
