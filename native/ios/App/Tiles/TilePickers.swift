@@ -59,8 +59,8 @@ final class TilePicker: NSObject {
         case pages(Data)
     }
 
-    static var hasCamera: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
-    static var hasScanner: Bool { VNDocumentCameraViewController.isSupported }
+    static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
+    static let hasScanner = VNDocumentCameraViewController.isSupported
 
     /// The places of `from` that can give what `accept` allows.
     static func sources(_ from: [AttachSource], accept: String?) -> [AttachSource] {

@@ -19,7 +19,11 @@ enum TileMedia {
     static func open(_ r: XbinPlayerRequest, loader: TileFileLoader, progress: @escaping @MainActor @Sendable (Double) -> Void) async throws -> XbinMedia {
         do {
             let ref = XbinFileRef(src: r.src, name: r.src.hasPrefix("data:") ? "media" : TileResource.shareName(r.src), mime: r.src.hasPrefix("data:") ? DataURL.mime(r.src) : nil)
-            let got = try await loader.fetch(ref, range: r.src.hasPrefix("data:") ? nil : ByteRangeAnswer.header(from: 0, to: first), progress: progress)
+            var got = try await loader.fetch(ref, range: r.src.hasPrefix("data:") ? nil : ByteRangeAnswer.header(from: 0, to: first), progress: progress)
+            if let part = got.range, part.total == nil { // (a part of it doesn't say of how much: the whole, then)
+                TileFilesFolder.remove(got.url)
+                got = try await loader.fetch(ref, progress: progress)
+            }
             if let total = got.range?.total, total > Int64(got.bytes) {
                 defer { TileFilesFolder.remove(got.url) }
                 let feed = MediaFeed(loader: loader, src: r.src, start: try Data(contentsOf: got.url), total: total, type: type(got, video: r.video))

@@ -278,6 +278,13 @@ stays true (no handler runs; `xbn.event` returns `false`).
 | `sheet` | `dismiss` → `open: false` |
 | `screen` | `search {value}` → `search` |
 
+**Files pasted or dropped** (D419). An app with `button` rev 6 uploads a file
+pasted or dropped into a `composer` with `upload`, and into a multiline `field`
+whose nearest `screen` or `sheet` holds a `button` with `attach` that can be
+pressed (the first in order, none inside a further `screen` or `sheet`), as if
+it had been picked there: `uploaded {name, response}` on the composer, or on
+that button. What can be read as words goes into the text instead.
+
 A prop the tile binds is **controlled** (the tile owns it); an unbound one is
 the renderer's. The runtime keeps a shadow of what the app shows: a report
 for a bound prop updates the shadow first, so

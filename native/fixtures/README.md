@@ -197,6 +197,9 @@ the fixtures, `expected.json` and the renderers in one change
 | `drawer` | a `sheet edge="leading"` drawer open over a chat (a `fragment` of the chat screen and the drawer): a searchable conversation list by day, badges, the selected row, row `actions` folded behind ⋯ |
 | `folded-actions` | a review's threads beside the open thread (`split`): every row and message carries several actions (a confirmed delete, a native copy), folded behind a ⋯ instead of a line of buttons |
 | `message-files` | `message` `files`: image thumbnails from tile-relative sources (one with its size, `w` and `h`) and a `data:` image (tap for Quick Look), documents and a source-less image as chips |
+| `files` | an insurance claim (D419): `files` as a list (kinds, sizes, one on its way, one that failed, `remove`), a `grid` from small copies (`open` answered by the tile) and `chips`; `button` `attach` with every source, with `scan` and one file at a time, with pictures alone (`uploaded`) |
+| `sound-film-map` | a walking tour's stop (D419): `player` with sound (titled with a length, and neither) and film (its poster in a box of its own shape), `ended`; `map` standing still and `interactive`, markers in every tone, a `tap` |
+| `chat-media` | a conversation with `files` and a `player` between its messages (`transcript` rev 4), and a picture pasted into the `composer` reported as `uploaded` |
 | `ime-field` | a Japanese address form typed with an input method: committed text only, a full-width postal code normalized by the tile (a set back), an address filled from a lookup |
 | `tabs` | segmented `tabs` with icons and badges; only the selected tab is materialized |
 | `tabs-bar` | a tab bar (`tabs style="bar"`) at the root, a `nav` per tab, the last tab restored from `xbin.native.state` |
