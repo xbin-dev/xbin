@@ -186,6 +186,30 @@ final class XbinUxCallsTests: XCTestCase {
         big.shot("calls-02-largest")
     }
 
+    /// A tile that is a bar of tabs: the app's bar has the buttons and the
+    /// search of the tab in front.
+    @MainActor
+    func test09TheBarOfEachTab() async throws {
+        let e = try await open()
+        let move = e.app.buttons["Move"], file = e.app.buttons["File"], search = e.app.buttons["Search"]
+        XCTAssertFalse(move.exists || search.exists, "the first has none")
+        tab(e, "Chat")
+        XCTAssertTrue(move.waitForExistence(timeout: 5), "Chat's")
+        XCTAssertLessThan(move.frame.maxY, 130, "…in the app's bar")
+        tab(e, "Bar")
+        XCTAssertTrue(search.waitForExistence(timeout: 5), "Bar's search")
+        XCTAssertTrue(e.until(5) { !move.exists }, "Chat's are gone")
+        let tabs = e.app.tabBars.firstMatch
+        if tabs.exists { XCTAssertLessThanOrEqual(file.frame.maxY, tabs.frame.minY + 1, "its bottom toolbar stands above the tabs") }
+        e.shot("calls-09-search")
+        search.tap()
+        let field = e.app.searchFields["Search"] // (Home, kept aside, has "Search tiles")
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the field")
+        field.typeText("ab")
+        heard(e, "search: ab")
+        e.shot("calls-09-searching")
+    }
+
     /// The system's sheet of actions: an option, one that can't be taken,
     /// Cancel; one at a time; over the tile's own sheet; a tile that asks
     /// again and again is told no.

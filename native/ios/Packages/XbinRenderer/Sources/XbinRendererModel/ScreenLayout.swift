@@ -417,6 +417,14 @@ public struct TabsState {
 
     public var current: XbinNode? { tabs.first { $0.props.string("key") == selected } }
 
+    /// The screen a tab stands on: its one child, or its `nav`'s first (nil:
+    /// something else, or not built yet).
+    public static func screen(_ tab: XbinNode) -> XbinNode? {
+        guard tab.children.count == 1 else { return nil }
+        let child = tab.children[0].type == "nav" ? tab.children[0].children.first : tab.children[0]
+        return child?.type == "screen" ? child : nil
+    }
+
     public static func key(_ tab: XbinNode) -> String { tab.props.string("key") ?? "" }
 
     public static func title(_ tab: XbinNode) -> String {

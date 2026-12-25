@@ -1,0 +1,86 @@
+// A tile whose whole view is a bar of tabs, on the app's own stack (D419): the
+// bar's buttons are those of the tab in front. They were nowhere: a stack of
+// the tab's own inside a TabView says nothing to the app's bar.
+//
+// The hosted run alone (XbinSnapshots): without a scene there is no bar.
+#if XBIN_SNAPSHOT_HOST
+import Foundation
+import SwiftUI
+import Testing
+import UIKit
+import XbinCore
+import XbinRenderer
+import XbinRendererModel
+
+@MainActor
+@Suite(.serialized) struct BarTabsTests {
+    static func tree(nav: Bool) -> String {
+        let screens = [
+            #"{"k":"s0","t":"screen","p":{"title":"Inbox","style":"list"},"c":[{"k":"r0","t":"row","p":{"title":"A letter"}}]}"#,
+            #"{"k":"s1","t":"screen","p":{"title":"Chat"},"c":[{"k":"b1","t":"toolbar","c":[{"k":"move","t":"button","p":{"icon":"archive","label":"Move"},"e":["tap"]}]},{"k":"tr","t":"transcript","c":[{"k":"m","t":"message","p":{"role":"user","text":"Hello"}}]},{"k":"co","t":"composer","p":{"placeholder":"Message"}}]}"#,
+            #"{"k":"s2","t":"screen","p":{"title":"Files","style":"list","search":""},"c":[{"k":"b2","t":"toolbar","p":{"place":"bottom"},"c":[{"k":"file","t":"button","p":{"icon":"archive","label":"File"},"e":["tap"]},{"k":"w","t":"text","p":{"text":"Updated just now"}},{"k":"new","t":"button","p":{"icon":"compose","label":"New"},"e":["tap"]}]},{"k":"r2","t":"row","p":{"title":"A file"}}]}"#,
+        ]
+        let tabs = screens.enumerated().map { i, s in
+            #"{"k":"t\#(i)","t":"tab","p":{"key":"\#(i)","title":"Tab \#(i)","icon":"inbox"},"c":[\#(nav ? #"{"k":"n\#(i)","t":"nav","c":[\#(s)]}"# : s)]}"#
+        }
+        return #"{"k":"tabs","t":"tabs","p":{"style":"bar","selected":"0"},"e":["change"],"c":[\#(tabs.joined(separator: ","))]}"#
+    }
+
+    static func all<T: UIView>(_ v: UIView, _ t: T.Type) -> [T] { ((v as? T).map { [$0] } ?? []) + v.subviews.flatMap { all($0, t) } }
+
+    /// The bar as it comes to stand: its title, and how many groups of buttons it has at its end.
+    static func bar(_ w: UIWindow, title: String, groups: Int) async -> (String?, Int?) {
+        var seen: (String?, Int?) = (nil, nil)
+        for _ in 0..<200 {
+            let item = all(w, UINavigationBar.self).last?.topItem
+            seen = (item?.title, item?.trailingItemGroups.count)
+            if seen == (title, groups) { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        return seen
+    }
+
+    static func picture(_ w: UIWindow, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["SNAPSHOT_DIR"] else { return }
+        let png = UIGraphicsImageRenderer(bounds: w.bounds).pngData { _ in w.drawHierarchy(in: w.bounds, afterScreenUpdates: true) }
+        try? png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("bar-tabs-\(name).png"))
+    }
+
+    @Test(arguments: [false, true])
+    func theBarIsOfTheTabInFront(_ nav: Bool) async throws {
+        let store = TreeStore()
+        store.apply(.mount(version: 1, root: try Node(parsing: Self.tree(nav: nav)), n: 1))
+        let view = NavigationStack {
+            XbinTreeView(store: store, send: { _ in }, options: XbinRenderOptions(hostNavigation: true))
+                .navigationTitle("The tile")
+                .toolbar { ToolbarItem(placement: .primaryAction) { Menu { Button("Reload") {} } label: { Image(systemName: "ellipsis.circle") } } }
+        }
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let w = UIWindow(windowScene: scene)
+        w.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        w.rootViewController = UIHostingController(rootView: view)
+        w.isHidden = false
+        w.layoutIfNeeded()
+        defer {
+            w.isHidden = true
+            w.rootViewController = nil
+        }
+        let how = nav ? "nav" : "screen"
+        #expect(await Self.bar(w, title: "Inbox", groups: 1) == ("Inbox", 1), "the app's ⋯ alone")
+        let tabBar = try #require(Self.all(w, UITabBar.self).first)
+        let stood = tabBar.convert(tabBar.bounds, to: nil)
+        store.apply(.patch([.set(key: "tabs", props: ["selected": "1"])], n: 2))
+        #expect(await Self.bar(w, title: "Chat", groups: 2) == ("Chat", 2), "Move beside it")
+        Self.picture(w, "\(how)-chat")
+        store.apply(.patch([.set(key: "tabs", props: ["selected": "2"])], n: 3))
+        #expect(await Self.bar(w, title: "Files", groups: 2) == ("Files", 2), "its search is a button there")
+        #expect(tabBar.convert(tabBar.bounds, to: nil) == stood, "a bottom toolbar stands above the tabs, which stay where they were (a search field pushed them up)")
+        Self.picture(w, "\(how)-files")
+        guard nav else { return }
+        let deep = #"{"k":"s3","t":"screen","p":{"title":"A file","style":"list"},"c":[{"k":"b3","t":"toolbar","c":[{"k":"drop","t":"button","p":{"icon":"trash","label":"Delete"},"e":["tap"]}]},{"k":"r3","t":"row","p":{"title":"Its size"}}]}"#
+        store.apply(.patch([.insert(parent: "n2", index: 1, node: try Node(parsing: deep))], n: 4))
+        #expect(await Self.bar(w, title: "A file", groups: 1) == ("A file", 1), "pushed onto the app's stack, over the tabs")
+        Self.picture(w, "\(how)-pushed")
+    }
+}
+#endif

@@ -495,6 +495,9 @@ struct XbinNavFlags: Sendable, Equatable {
     /// Another screen is pushed over this one: its bottom toolbar stays
     /// down (iOS kept a covered screen's bottom bar up over the pushed one).
     var covered = false
+    /// In a tab of a tile's own bar of tabs, on the app's stack: its bar is
+    /// said for it (``TabScreenBar``).
+    var inTab = false
 }
 
 private struct ContextKey: EnvironmentKey {

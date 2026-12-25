@@ -328,7 +328,10 @@ public struct ViewDimensions {
 extension HorizontalAlignment { public static let listRowSeparatorLeading = HorizontalAlignment() }
 
 // Liquid Glass (iOS 26): the plate over the keyboard (D419).
-public struct Glass: Equatable, Sendable { public static let regular = Glass(), clear = Glass() }
+public struct Glass: Equatable, Sendable {
+    public static let regular = Glass(), clear = Glass()
+    public func interactive(_ isEnabled: Bool = true) -> Glass { self }
+}
 extension View {
     public func glassEffect(_ glass: Glass = .regular, in shape: some Shape) -> some View { _V(self) }
 }

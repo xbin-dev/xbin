@@ -94,6 +94,25 @@ import XbinCore
         #expect(MenuItems.flat(menu).map(\.words) == ["Copy", "Remind me: Tonight", "Delete"])
     }
 
+    @Test func whatScrollsSidewaysIsScrolledFirst() {
+        // code 1470 points long in a bubble of 282: at its start only the left end is to be had, scrolled both
+        let start = SidewaysRoom(offset: 0, content: 1470, width: 282), midway = SidewaysRoom(offset: 128, content: 1470, width: 282)
+        #expect(start.scrolls && !start.gives(toTheRight: true) && start.gives(toTheRight: false), "at its start a drag to the right is a reply, or Back")
+        #expect(midway.gives(toTheRight: true) && midway.gives(toTheRight: false), "scrolled, it is the code's")
+        let end = SidewaysRoom(offset: 1188, content: 1470, width: 282)
+        #expect(end.gives(toTheRight: true) && !end.gives(toTheRight: false))
+        // a hair off its start is its start; so is a bounce past it
+        #expect(!SidewaysRoom(offset: 0.6, content: 1470, width: 282).gives(toTheRight: true))
+        #expect(!SidewaysRoom(offset: -20, content: 1470, width: 282).gives(toTheRight: true))
+        // margins: a line of chips starts at minus its margin
+        #expect(!SidewaysRoom(offset: -16, content: 900, width: 402, before: 16, after: 16).gives(toTheRight: true))
+        #expect(SidewaysRoom(offset: 0, content: 900, width: 402, before: 16, after: 16).gives(toTheRight: true))
+        // what fits, and the transcript itself, never are
+        for fits in [SidewaysRoom(offset: 0, content: 200, width: 282), SidewaysRoom(offset: 0, content: 402, width: 402)] {
+            #expect(!fits.scrolls && !fits.gives(toTheRight: true) && !fits.gives(toTheRight: false))
+        }
+    }
+
     @Test func aSwipeToReply() {
         // to the right and clearly so; the rest is the transcript's scrolling, or a swipe the other way
         #expect(ReplySwipe.begins(vx: 300, vy: 40) && ReplySwipe.begins(vx: 300, vy: -199))

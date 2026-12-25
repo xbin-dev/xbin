@@ -99,6 +99,8 @@ public struct ToolbarSpacer: _ToolbarLeaf {
     public init(_ sizing: SpacerSizing = .flexible, placement: ToolbarItemPlacement = .automatic) {}
 }
 public struct ToolbarDefaultItemKind: Sendable { public static let search = ToolbarDefaultItemKind(), sidebarToggle = ToolbarDefaultItemKind() }
+public struct SearchToolbarBehavior: Sendable { public static let automatic = SearchToolbarBehavior(), minimize = SearchToolbarBehavior() }
+extension View { public func searchToolbarBehavior(_ behavior: SearchToolbarBehavior) -> some View { _V(self) } }
 public struct DefaultToolbarItem: _ToolbarLeaf {
     public init(kind: ToolbarDefaultItemKind, placement: ToolbarItemPlacement = .automatic) {}
 }

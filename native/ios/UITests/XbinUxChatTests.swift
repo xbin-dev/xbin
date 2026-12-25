@@ -6,13 +6,15 @@ import XCTest
 /// - test01: a long press opens the message's menu — the reactions, Reply,
 ///   the tile's items with a submenu — and Select text the words, selectable.
 /// - test02: a swipe to the right answers, and the composer takes the caret;
-///   a short one doesn't, nor one on a wide code block, which scrolls; the
-///   transcript still scrolls under a finger on a message, and a swipe from
-///   the edge goes back.
+///   a short one doesn't, nor one on a wide code block scrolled away from
+///   its start, which scrolls back; the transcript still scrolls under a
+///   finger on a message, and a swipe from the edge goes back.
 /// - test03: a reaction, what it answers (the tile jumps there), Try again
 ///   and a file, by a tap.
 /// - test04: 500 messages scroll.
-/// - test05: a room of plain messages opens at its end, as these do.
+/// - test05: a room of plain messages opens at its end, as these do, and its
+///   code block scrolls back under a finger.
+/// - test06: at its start a code block leaves the swipe to the message.
 final class XbinUxChatTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -53,23 +55,32 @@ final class XbinUxChatTests: XCTestCase {
         from.press(forDuration: 0.02, thenDragTo: from.withOffset(CGVector(dx: dx, dy: dy)), withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 0.1)
     }
 
-    /// The code block goes left under a finger, and back.
-    @MainActor private func leftThenRight(_ e: E2E, held: Bool = true, file: StaticString = #filePath, line: UInt = #line) {
+    /// The code block goes left under a finger (and on, let go of), and back
+    /// to its start under as many as it takes: scrolling it back is never a
+    /// reply nor the way out of the room.
+    @MainActor private func leftThenRight(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) {
         let code = e.containing("const wide")
         XCTAssertTrue(code.exists, "the code", file: file, line: line)
-        let was = code.frame.minX
+        let start = code.frame.minX, before = said(e)
         pull(code, -120, at: 0.1)
         e.settled(code)
-        XCTAssertLessThan(code.frame.minX, was - 40, "the code went left", file: file, line: line)
+        var at = code.frame.minX
+        XCTAssertLessThan(at, start - 40, "the code went left", file: file, line: line)
         let window = e.app.windows.firstMatch // (the code itself begins left of the screen now)
         let y = code.frame.midY / window.frame.height
-        window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
-            .press(forDuration: 0.02, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y)),
-                   withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 0.1)
-        e.settled(code)
-        print("ux-chat: the code began at \(was), is back at \(code.exists ? "\(code.frame.minX)" : "nothing: the room was left")")
-        guard held else { return }
-        XCTAssertGreaterThan(code.frame.minX, was - 20, "…and back", file: file, line: line)
+        for _ in 0..<8 where at < start - 1 {
+            window.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: y))
+                .press(forDuration: 0.02, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: y)),
+                       withVelocity: XCUIGestureVelocity(400), thenHoldForDuration: 0.1)
+            guard code.waitForExistence(timeout: 5) else { break }
+            e.settled(code)
+            print("ux-chat: the code, from \(start), stood at \(at), is back at \(code.frame.minX)")
+            XCTAssertGreaterThan(code.frame.minX, min(at + 60, start - 1), "…and back", file: file, line: line)
+            at = code.frame.minX
+        }
+        XCTAssertTrue(code.exists, "still in the room", file: file, line: line)
+        XCTAssertGreaterThan(at, start - 1.5, "…to its start", file: file, line: line)
+        XCTAssertEqual(said(e), before, "it answered nothing", file: file, line: line)
     }
 
     @MainActor private func press(_ e: E2E, _ text: String) {
@@ -123,8 +134,6 @@ final class XbinUxChatTests: XCTestCase {
         XCTAssertEqual(said(e), "nothing yet")
         // a wide code block scrolls under the finger, and answers nothing
         leftThenRight(e)
-        XCTAssertEqual(said(e), "nothing yet")
-        XCTAssertTrue(key.exists, "still in the room")
         // up and down is the transcript's, from a message too
         let y = key.frame.minY
         pull(key, 10, dy: 160)
@@ -142,8 +151,8 @@ final class XbinUxChatTests: XCTestCase {
         let composer = e.app.textViews["Message"]
         composer.typeText("Me")
         XCTAssertEqual(composer.value as? String, "Me", "typed where the caret is")
-        // from the screen's edge it is
-        e.edgeSwipe(fromLeft: true, fraction: 0.7)
+        // from the screen's edge it is (a finger that stops before two thirds of the way, iOS takes for a change of mind)
+        e.edgeSwipe(fromLeft: true, fraction: 0.92)
         XCTAssertTrue(e.until(10) { e.app.navigationBars["Rooms"].exists && !e.app.navigationBars["Allotment"].exists }, "the edge goes back")
     }
 
@@ -183,14 +192,24 @@ final class XbinUxChatTests: XCTestCase {
         XCTAssertEqual(said(e), "nothing yet", "no flick answered anything")
     }
 
-    /// …and what a sideways drag does on a code block nobody can answer is
-    /// written down, held to nothing: that is the system's swipe back
-    /// against the block's own scrolling, no rule of a message's.
+    /// …and a code block nobody can answer scrolls back too: iOS's swipe back
+    /// over the content leaves it that drag.
     @MainActor
     func test05PlainMessagesOpenAtTheEnd() throws {
         let e = try room("The plain one", last: "Plain line 29")
+        leftThenRight(e)
+        XCTAssertTrue(e.app.navigationBars["The plain one"].exists, "the room")
+    }
+
+    /// At its start a code block has nothing to scroll back to: the swipe is
+    /// the message's, a reply, and not iOS's way out of the room.
+    @MainActor
+    func test06ACodeBlockAtItsStart() throws {
+        let e = try room()
         let code = e.containing("const wide")
         XCTAssertTrue(code.exists, "the code")
-        leftThenRight(e, held: false)
+        pull(code, 110, at: 0.1)
+        heard(e, "reply code")
+        XCTAssertTrue(e.app.navigationBars["Allotment"].exists, "the swipe wasn't Back")
     }
 }

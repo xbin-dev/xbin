@@ -30,22 +30,58 @@ private struct ScreenContent: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
-    @Environment(\.xbinHostMenu) private var hostMenu
 
     var body: some View {
         let layout = ScreenLayout(node)
+        let foot = nav.inTab ? layout.bottomToolbar?.children ?? [] : []
+        bar(ScreenBody(node: node, layout: layout).modifier(RefreshModifier(node: node)))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if !layout.docked.isEmpty || !foot.isEmpty {
+                    VStack(spacing: 0) {
+                        ForEach(layout.docked) { NodeView(node: $0) }
+                        if !foot.isEmpty { TabBottomBar(items: foot) }
+                    }
+                    .environment(\.xbinPlacement, .dock)
+                }
+            }
+            // Drawers the container doesn't draw (a split's column) go over
+            // the content.
+            .modifier(SheetsModifier(sheets: layout.sheets, drawers: nav.drawersHosted ? [] : layout.drawers))
+            .onAppear { if node.listens(to: "appear") { cx?.emit(node, "appear") } }
+    }
+
+    /// Its bar — said for it where it stands in a tab (``TabScreenBar``).
+    @ViewBuilder private func bar(_ content: some View) -> some View {
+        if nav.inTab { content } else { content.modifier(ScreenBar(node: node)) }
+    }
+}
+
+/// What a screen says of the navigation bar it is under: its title, its
+/// buttons, its search field, whether it takes the host's ⋯.
+struct ScreenBar: ViewModifier {
+    let node: XbinNode
+    /// Said beside the bar of tabs the screen stands in (BarTabs.swift):
+    /// no large title (nothing scrolls it away there), the bottom toolbar
+    /// is the screen's own to draw, its search is a button of the bar.
+    var inTab = false
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinNav) private var nav
+    @Environment(\.xbinHostMenu) private var hostMenu
+
+    func body(content: Content) -> some View {
+        let layout = ScreenLayout(node)
         let p = node.props
-        let large = ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: nav.inSheet)
+        let large = !inTab && ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: nav.inSheet)
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        ScreenBody(node: node, layout: layout)
+        content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
             .navigationBarTitleDisplayMode(large ? .large : .inline)
             .toolbar {
                 ScreenToolbar(toolbar: layout.toolbar, leading: layout.leadingToolbar,
-                              bottom: nav.covered ? nil : layout.bottomToolbar, search: node.value("search") != nil,
+                              bottom: nav.covered || inTab ? nil : layout.bottomToolbar, search: node.value("search") != nil,
                               hostMenu: takes ? host : nil)
                 if node.listens(to: "title") {
                     // rev 3: the title switches what the screen shows (its words stay the back button's)
@@ -56,18 +92,8 @@ private struct ScreenContent: View {
             }
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
-            .modifier(RefreshModifier(node: node))
             .modifier(SearchModifier(node: node))
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !layout.docked.isEmpty {
-                    VStack(spacing: 0) { ForEach(layout.docked) { NodeView(node: $0) } }
-                        .environment(\.xbinPlacement, .dock)
-                }
-            }
-            // Drawers the container doesn't draw (a split's column) go over
-            // the content.
-            .modifier(SheetsModifier(sheets: layout.sheets, drawers: nav.drawersHosted ? [] : layout.drawers))
-            .onAppear { if node.listens(to: "appear") { cx?.emit(node, "appear") } }
+            .modifier(TabSearch(active: inTab && node.value("search") != nil))
     }
 }
 
@@ -295,7 +321,7 @@ private struct BottomBarWithWords: ToolbarContent {
 
 /// A `text` in a toolbar (rev 3): small and quiet, on two lines at most, as
 /// large as a bar has room for.
-private struct BarWords: View {
+struct BarWords: View {
     let node: XbinNode
 
     var body: some View {

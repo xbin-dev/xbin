@@ -270,7 +270,8 @@ extension View {
     /// panels sit on it (PanelStack); a sheet's or a navigation page's own
     /// list takes it here.
     public func concreteBackground() -> some View {
-        scrollContentBackground(.hidden).background(XbinColor.background)
+        // (over the keyboard too, behind the bar there: the strip was the window's white)
+        scrollContentBackground(.hidden).background { XbinColor.background.ignoresSafeArea() }
     }
 
     /// A Base Two card: the panel, 2 pt corners, a hairline edge.
