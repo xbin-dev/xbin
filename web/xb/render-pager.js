@@ -13,6 +13,8 @@ import { tileKey, pagerIndex, pagerMarks, pagerBuilt, pagerWords } from '/vendor
 // xb-pages: the track that scrolls. It goes to the page `front` names, says
 // `page` (detail: its index) when a swipe has come to rest on another, and
 // keeps the height of the one in front where nothing gives it one (`fixed`).
+// A turn of its own (`_to`: where it goes) that stops on the way, as on a busy
+// machine, is no swipe: it is waited for, then finished at once.
 if (typeof HTMLElement !== 'undefined' && !customElements.get('xb-pages')) {
   customElements.define('xb-pages', class extends HTMLElement {
     set front(i) { const was = this._front; this._front = i; if (this.isConnected && was !== i) queueMicrotask(() => this.go(was !== undefined)); }
@@ -20,15 +22,24 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('xb-pages')) {
       this._ro = new ResizeObserver(() => { this.fit(); if (this.clientWidth !== this._w) { this._w = this.clientWidth; this.go(false); } });
       this._ro.observe(this);
       this.addEventListener('scroll', this._scroll = () => { clearTimeout(this._rest); this._rest = setTimeout(() => this.rest(), 140); });
+      this._hand = () => { this._to = undefined; }; // the person's from here
+      for (const t of ['pointerdown', 'wheel']) this.addEventListener(t, this._hand, { passive: true });
       queueMicrotask(() => this.go(false));
     }
-    disconnectedCallback() { this._ro?.disconnect(); this.removeEventListener('scroll', this._scroll); clearTimeout(this._rest); this._w = undefined; }
+    disconnectedCallback() {
+      this._ro?.disconnect(); this.removeEventListener('scroll', this._scroll); clearTimeout(this._rest); this._w = this._to = undefined;
+      for (const t of ['pointerdown', 'wheel']) this.removeEventListener(t, this._hand);
+    }
     at(i) { const p = this.children[i]; return p ? p.offsetLeft - (Number.parseFloat(getComputedStyle(this).scrollPaddingLeft) || 0) : 0; }
     go(smooth) {
       const p = this.children[this._front];
       if (!p) return;
       const left = Math.min(this.at(this._front), this.scrollWidth - this.clientWidth);
-      if (Math.abs(this.scrollLeft - left) > 1) this.scrollTo({ left, behavior: smooth ? 'smooth' : 'instant' });
+      this._to = undefined;
+      if (Math.abs(this.scrollLeft - left) > 1) {
+        if (smooth) { this._to = left; this._on = undefined; }
+        this.scrollTo({ left, behavior: smooth ? 'smooth' : 'instant' });
+      }
       this.fit();
     }
     fit() {
@@ -38,10 +49,18 @@ if (typeof HTMLElement !== 'undefined' && !customElements.get('xb-pages')) {
       this.style.height = p && !this.hasAttribute('fixed') ? `${p.offsetHeight}px` : '';
     }
     rest() {
+      if (this._to !== undefined && Math.abs(this.scrollLeft - this._to) > 1) {
+        if (this._on === this.scrollLeft) return this.go(false);
+        this._on = this.scrollLeft;
+        this._rest = setTimeout(() => this.rest(), 140);
+        return undefined;
+      }
+      this._to = undefined;
       const mid = this.scrollLeft + this.clientWidth / 2;
       let best = 0;
       [...this.children].forEach((c, i) => { if (Math.abs(c.offsetLeft + c.offsetWidth / 2 - mid) < Math.abs(this.children[best].offsetLeft + this.children[best].offsetWidth / 2 - mid)) best = i; });
       if (best !== this._front) this.dispatchEvent(new CustomEvent('page', { detail: best }));
+      return undefined;
     }
   });
 }

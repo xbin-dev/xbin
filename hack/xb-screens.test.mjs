@@ -174,6 +174,31 @@ test('a pager: a swipe turns the page, only the neighbours are built, a wide tab
   await c.done();
 });
 
+test('a pager: a turn that stops on its way is no swipe back; a finger put on it is', { skip }, async () => {
+  for (const [name, finger, want] of [['stops', false, ['wed']], ['stops, then goes on', false, ['wed']], ['a finger', true, ['wed', 'tue']]]) {
+    const c = await open(fixture('pager-cards'));
+    // a busy machine: the smooth scroll makes a tenth of its way and stands there longer than a swipe takes to rest
+    await c.p.evaluate(([goesOn, finger]) => {
+      const t = document.querySelector('xb-view').shadowRoot.querySelector('xb-pages');
+      const real = t.scrollTo.bind(t);
+      t.style.scrollSnapType = 'none';
+      t.scrollTo = (o) => {
+        if (o.behavior !== 'smooth') return real(o);
+        t.scrollLeft += (o.left - t.scrollLeft) / 10;
+        if (finger) t.dispatchEvent(new PointerEvent('pointerdown'));
+        if (goesOn) setTimeout(() => real({ left: o.left, behavior: 'instant' }), 200);
+      };
+      window.pagerRest = () => { const p = t.children[t._front]; return Math.abs(t.scrollLeft - Math.min(t.at(t._front), t.scrollWidth - t.clientWidth)) <= 1 && !!p; };
+    }, [name.endsWith('goes on'), finger]);
+    await c.v.locator('.pgr-marks.dots').first().click({ position: { x: 300, y: 10 } });
+    if (finger) await c.p.waitForFunction(() => window.xbnFixture.events.length === 2);
+    else await c.p.waitForFunction(() => window.pagerRest());
+    await c.p.waitForTimeout(320); // (two rests: nothing more is said)
+    assert.deepEqual((await c.events()).map((e) => e[2].key), want, name);
+    await c.done();
+  }
+});
+
 test('search: its words, a token deleted by a Backspace, the caret put in; a sheet that holds; a banner', { skip }, async () => {
   const s = await open(fixture('search-tokens'));
   const field = s.v.getByRole('searchbox', { name: 'Search mail' });
