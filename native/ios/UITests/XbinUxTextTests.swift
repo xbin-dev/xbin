@@ -80,8 +80,8 @@ final class XbinUxTextTests: XCTestCase {
         XCTAssertTrue(line.waitForExistence(timeout: 20), "the letter drawn")
         XCTAssertTrue(e.until(10) { page.frame.height > 300 }, "as tall as its page (\(page.frame.height))")
         let tall = page.frame.height, wide = page.frame.width
-        // 600 wide in a phone's row: scaled down whole
-        XCTAssertLessThan(tall, 56 * 15 * wide / 600 + 60, "scaled to the row (\(tall) at \(wide))")
+        // 600 wide (and then 912 tall) in a phone's row: scaled down whole; in an iPad's as it is
+        XCTAssertLessThan(tall, 912 * min(1, wide / 600) + 20, "scaled to the row (\(tall) at \(wide))")
         e.shot("ux-text-03-letter")
         page.links["Track the parcel"].tap()
         hears(e, "link https://shop.example/track/77120", "a link in it is the tile's")
@@ -101,10 +101,10 @@ final class XbinUxTextTests: XCTestCase {
         for _ in 0..<8 where !(e.containing("Before the letter").exists && e.containing("Before the letter").isHittable) { e.app.swipeDown(velocity: .fast) }
         XCTAssertTrue(page.exists && abs(page.frame.height - tall) <= 1, "the same height at once (\(page.frame.height), \(tall))")
         XCTAssertTrue(line.waitForExistence(timeout: 5), "and drawn")
-        // the phone turned: a wider row, a taller letter, never wider than its 600
+        // turned: a wider row, and on a phone a taller letter; on an iPad the letter has its 600 either way
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait } // (a failed step ends the test there: no `defer` runs)
         XCUIDevice.shared.orientation = .landscapeLeft
-        defer { XCUIDevice.shared.orientation = .portrait }
-        let turned = e.until(15) { page.exists && page.frame.width > wide + 100 && page.frame.height > tall * 1.2 }
+        let turned = e.until(15) { page.exists && page.frame.width > wide + 100 && (wide < 600 ? page.frame.height > tall * 1.2 : abs(page.frame.height - tall) <= 1) }
         e.shot("ux-text-05-letter-turned")
         XCTAssertTrue(turned, "turned: \(page.frame) after \(tall) at \(wide)")
         XCUIDevice.shared.orientation = .portrait

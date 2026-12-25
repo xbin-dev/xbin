@@ -1576,6 +1576,11 @@ with `E2E.tapAfterTyping` (Connect, the agent's Send; the terminal's key
 row waits in `keyRowAboveKeyboard`). Where a tap landed is in the
 simulator's log (`xcrun simctl spawn <udid> log show`): testmanagerd's
 "Synthesizing event … Touch down at x, y".
+`typeKey` is a hardware keyboard, plugged in by the first one of a launch:
+with the software keyboard up that press reaches no app (nothing in
+`UIApplication.sendEvent`), so a test about ⌘V in a field starts with
+`E2E.plugInKeyboard`. On an iPad the last 20 points of a split's list column
+are where the system resizes it: swipe a row from inside.
 `XBIN_E2E_AGENT_PARTITION=1` (with `XBIN_E2E_XBIND_ARGS="--isolate
 --rootfs …"`, `XBIN_FUSE_OVERLAYFS` and gocryptfs) keeps `apps/agent`
 partitioned, as a workspace runs it: the e2e account's conversations live

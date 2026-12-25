@@ -261,7 +261,8 @@ final class XbinUxMTests: XCTestCase {
         let note = e.app.textViews["Note"].firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 20))
         note.tap()
-        note.typeText("Look: ")
+        note.typeText("Look:")
+        e.plugInKeyboard(pasting: " ", into: note)
         let picture = orange()
         UIPasteboard.general.image = picture
         paste(e, note)
