@@ -1,0 +1,28 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Offsite in Gdańsk","style":"form"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"icon":"archive","disabled":false,"label":"Archive"},"e":["tap"]},
+    {"k":"r.0.1","t":"button","p":{"icon":"clock","label":"Snooze"},"e":["tap"]}
+  ]},
+  {"k":"r.2","t":"section","p":{"title":"From"},"c":[
+    {"k":"r.2.0","t":"row","p":{"title":"Ada Nowak","subtitle":"ada@example.com","icon":"mail","action":{"link":"mailto:ada@example.com?subject=Re%3A%20Offsite%20in%20Gda%C5%84sk"}}},
+    {"k":"r.2.1","t":"row","p":{"title":"Call","detail":"+48221234567","icon":"phone","action":{"link":"tel:+48221234567"}}},
+    {"k":"r.2.2","t":"row","p":{"title":"Message","detail":"+48221234567","icon":"chat","action":{"link":"sms:+48221234567"}}},
+    {"k":"r.2.3","t":"row","p":{"title":"Archived","detail":"No"}},
+    {"k":"r.2.4","t":"row","p":{"title":"Snoozed","detail":"Tomorrow, 9:00"}}
+  ]},
+  {"k":"r.3","t":"section","p":{"title":"Files"},"c":[
+    {"k":"r.3.0.0","t":"row","p":{"title":"Agenda.pdf","icon":"doc","nav":true},"e":["tap"]},
+    {"k":"r.3.0.1","t":"row","p":{"title":"Rooms.xlsx","icon":"doc","nav":true},"e":["tap"]}
+  ]},
+  {"k":"r.4","t":"section","p":{"title":"Send it on"},"c":[
+    {"k":"r.4.0.0","t":"row","p":{"title":"Grace Lis","detail":"grace@example.com"}},
+    {"k":"r.4.0.1","t":"row","p":{"title":"Jan Lis","detail":"jan@example.com"}},
+    {"k":"r.4.1","t":"button","p":{"icon":"person-plus","label":"To…"},"e":["tap"]},
+    {"k":"r.4.2","t":"row","p":{"title":"Parcel","detail":"PL-4417-0093","mono":"detail"}},
+    {"k":"r.4.3","t":"button","p":{"icon":"qr","label":"Scan the parcel"},"e":["tap"]}
+  ]},
+  {"k":"r.5","t":"section","p":{"title":"Invitation"},"c":[
+    {"k":"r.5.0","t":"row","p":{"title":"Offsite","subtitle":"Gdańsk","detail":"In your calendar"}},
+    {"k":"r.5.1","t":"button","p":{"icon":"calendar","label":"Add to calendar"},"e":["tap"]}
+  ]}
+]}}

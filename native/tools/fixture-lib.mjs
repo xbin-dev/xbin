@@ -19,9 +19,9 @@ const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 // data.json keys: what the runner (hack/xbn/node.mjs) takes, plus the
 // fixture's own. Anything else is a typo and an error.
 const RUN_KEYS = ['self', 'now', 'tz', 'locale', 'iface', 'routes', 'calls', 'dialog', 'hash'];
-const OWN_KEYS = ['about', 'caps', 'state', 'widget', 'card', 'textScale', 'store', 'agent', 'interactions', 'allowDiagnostics', 'expectUnsupported', 'expectActions'];
+const OWN_KEYS = ['about', 'caps', 'state', 'widget', 'card', 'textScale', 'store', 'agent', 'interactions', 'allowDiagnostics', 'expectUnsupported', 'expectActions', 'expectCalls'];
 const STEP_KEYS = ['after', 'k', 'select', 'type', 'payload', 'n', 'target', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent',
-  'changed', 'refresh', 'cardBox', 'note'];
+  'changed', 'refresh', 'cardBox', 'undo', 'note'];
 
 // A card fixture's box: a card of a mobile screen on a 390-point phone
 // (xb/kit-format.js cardBox — what the app tells the tile, tree.md §15).
@@ -97,7 +97,7 @@ export function toSteps(list, name = 'fixture') {
     const after = Number(it.after ?? 0);
     if (!Number.isFinite(after) || after < 0) throw new Error(`${at}.after must be a non-negative number of ms`);
     if (after > 0) steps.push({ wait: after });
-    const acts = ['k', 'select', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent', 'changed', 'refresh', 'cardBox'].filter((k) => own(it, k));
+    const acts = ['k', 'select', 'bus', 'visibility', 'resolve', 'widgetSize', 'navigate', 'agent', 'changed', 'refresh', 'cardBox', 'undo'].filter((k) => own(it, k));
     if (acts.includes('k') && acts.includes('select')) throw new Error(`${at}: give k or select, not both`);
     const kinds = acts.filter((k) => k !== 'select' || !acts.includes('k'));
     if (kinds.length > 1) throw new Error(`${at}: one action per interaction (got ${kinds.join(', ')})`);
@@ -135,6 +135,9 @@ export function toSteps(list, name = 'fixture') {
       const box = typeof it.cardBox === 'object' && it.cardBox ? cardBoxOf(it.cardBox.card, it.cardBox.textScale) : cardBoxOf(it.cardBox);
       if (!box) throw new Error(`${at}.cardBox is "<span>x<rows>" or {card, textScale}`);
       steps.push({ card: box });
+    } else if (own(it, 'undo')) {
+      if (it.undo !== true && typeof it.undo !== 'string') throw new Error(`${at}.undo is true (the newest) or an undo's label`);
+      steps.push({ undo: it.undo });
     } else if (own(it, 'resolve')) {
       if (!Array.isArray(it.resolve)) throw new Error(`${at}.resolve is [callId, value]`);
       steps.push({ resolve: it.resolve });

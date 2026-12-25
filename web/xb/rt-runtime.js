@@ -36,12 +36,18 @@
  * the app delivers `tile-changed` (xbn.changed; otherwise on('changed')
  * listens to the document's own event stream). ready() and on('refresh')
  * need no feature.
+ *
+ * What the app does when a tile's code asks (D421, D422; xb/calls.js): toast,
+ * undo, haptic, choose, preview, contact, scan, addEvent — each a wire feature
+ * of its own; without it the call rejects at once (haptic does nothing).
  */
 import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
 import { buildTree } from '/vendor/xb/rt-build.js';
 import { diff, cloneJSON } from '/vendor/xb/rt-diff.js';
 import { MarkdownCache } from '/vendor/xb/rt-markdown.js';
 import { createMemoryStore, checkKey, jsonText } from '/vendor/xb/store-memory.js';
+import { checkOpen } from '/vendor/xb/actions.js';
+import { checkCall, UNDO_MAX } from '/vendor/xb/calls.js';
 
 const own = (o, k) => o != null && Object.prototype.hasOwnProperty.call(o, k);
 export const TREE_V = 1;
@@ -56,6 +62,8 @@ const AGENT_FEATURE = 'agent';
 const CARD_FEATURE = VOCAB.card.feature;
 const STORE_FEATURE = 'store';
 const CHANGED_FEATURE = 'changed';
+// D420's: `open` takes http, mailto, tel and sms addresses too
+const SCHEMES_FEATURE = 'open.schemes';
 // cardState's states, and meta's live marks (D313)
 const CARD_STATES = ['loading', 'error', 'empty'];
 const LIVE_MARKS = ['work', 'agent', 'needs'];
@@ -164,6 +172,11 @@ export function createRuntime(opts = {}) {
   const diagnostics = [];
   const calls = new Map();
   let callSeq = 0;
+  // The undos the app may ask for (xbn.undo): id -> fn. The ids are this
+  // runtime's own: one an earlier runtime of the tile gave names nothing here.
+  const undos = new Map();
+  let undoSeq = 0;
+  const undoTag = Math.random().toString(36).slice(2, 8) || '0';
   let visibility = 'visible';
 
   const send = (m) => {
@@ -350,6 +363,37 @@ export function createRuntime(opts = {}) {
     });
   }
 
+  // ask(what, args) — one of D421's calls: its feature, its arguments
+  // checked (xb/calls.js; the app checks them again), then the message.
+  const refused = (what, why) => Promise.reject(new Error(`xbin.native.${what}: ${why}`));
+  const cannot = 'this version of the app can\'t do it (update the app)';
+  function ask(what, args) {
+    if (!caps.features.includes(what)) return refused(what, cannot);
+    const c = checkCall(what, args, { self });
+    return c.error ? refused(what, c.error) : call(what, c.ok);
+  }
+
+  // keepUndo(fn) → its id: at most UNDO_MAX wait, the oldest goes first.
+  function keepUndo(fn) {
+    const id = `u${undoTag}.${++undoSeq}`;
+    undos.set(id, fn);
+    while (undos.size > UNDO_MAX) undos.delete(undos.keys().next().value);
+    return id;
+  }
+
+  // xbn.undo(id) — the person asked for it: a toast's button, a shake, three
+  // fingers, ⌘Z. It runs once, whichever way; returns whether it ran.
+  function undo(id) {
+    const fn = undos.get(id);
+    if (!fn) return false;
+    undos.delete(id);
+    try {
+      const r = fn();
+      if (r && typeof r.then === 'function') r.then(null, (e) => fail('uncaught', e, 'undo'));
+    } catch (e) { fail('uncaught', e, 'undo'); }
+    return true;
+  }
+
   // xbn.widgetSize(size) — the app shows the widget at another size class.
   function setWidgetSize(size) {
     if (!widgetOn || !VOCAB.widget.sizes.includes(size) || size === widgetSize) return false;
@@ -507,11 +551,57 @@ export function createRuntime(opts = {}) {
       for (const f of ['text', 'url', 'file']) if (o[f] != null) args[f] = String(o[f]);
       return call('share', args);
     },
+    // open(url): a page, a draft, a call, a message — in the system's own app,
+    // where the person sends or calls, or doesn't (D420; xb/actions.js checkOpen)
     open(url) {
-      url = String(url ?? '');
-      if (!/^https:\/\//i.test(url)) return Promise.reject(new Error('xbin.native.open: https URLs only'));
-      return call('open', { url });
+      const o = checkOpen(String(url ?? ''));
+      const all = caps.features.includes(SCHEMES_FEATURE);
+      if (!all && o.scheme !== 'https') return refused('open', o.error && /^https:\/\//i.test(String(url)) ? o.error : 'https URLs only');
+      return o.error ? refused('open', o.error) : call('open', { url: o.url });
     },
+    // toast({text, action, undo, icon, tone, seconds}) → 'action' | 'gone' |
+    // 'replaced': a bar at the foot of the screen for a moment. `undo`, a
+    // function, is its button and the system's undo too (undo()): it runs once.
+    toast(o = {}) {
+      const fn = typeof o?.undo === 'function' ? o.undo : null;
+      const c = checkCall('toast', { ...(o && typeof o === 'object' ? o : {}), undo: undefined });
+      if (!caps.features.includes('toast')) return refused('toast', cannot);
+      if (c.error) return refused('toast', c.error);
+      const id = fn ? keepUndo(fn) : undefined;
+      return ask('toast', { ...o, undo: id }).then((how) => {
+        if (how === 'action' && id) undo(id); // (the app asked for it already: once)
+        return how === 'action' || how === 'replaced' ? how : 'gone';
+      });
+    },
+    // undo(label, fn) → a function that withdraws it: the system's "Undo
+    // <label>" (a shake, three fingers, ⌘Z) while the tile's screen is open.
+    undo(label, fn) {
+      if (typeof fn !== 'function') throw new Error('xbin.native.undo: (label, fn), fn a function');
+      if (!caps.features.includes('undo')) throw new Error(`xbin.native.undo: ${cannot}`);
+      const c = checkCall('undo', { id: 'x', label });
+      if (c.error) throw new Error(`xbin.native.undo: ${c.error}`);
+      const id = keepUndo(fn);
+      const none = () => {}; // an app that refuses (the tile isn't in front): there is nothing to undo with
+      call('undo', { id, label: c.ok.label }).then(null, () => { undos.delete(id); });
+      return () => { if (undos.delete(id)) call('undo', { id, drop: true }).then(none, none); };
+    },
+    // haptic(kind): a tap in the hand; nothing to wait for, nothing without it.
+    haptic(kind) {
+      if (!caps.features.includes('haptic')) return;
+      const c = checkCall('haptic', { kind });
+      if (c.error) { diag('warn', 'bad-value', `xbin.native.haptic: ${c.error}`); return; }
+      send({ op: 'call', id: `c${++callSeq}`, what: 'haptic', args: c.ok });
+    },
+    // choose({title, message, options, cancel}) → the chosen option's id, or null
+    choose: (o) => ask('choose', o),
+    // preview(files, index) → true when the system's viewer shows them
+    preview: (files, index) => ask('preview', { files, index }),
+    // contact({kind, multiple}) → [{name, value}], or null
+    contact: (o) => ask('contact', o),
+    // scan() → {text, format}, or null
+    scan: () => ask('scan', {}),
+    // addEvent({title, start, end, allDay, location, notes, url}) → 'saved' | 'cancelled'
+    addEvent: (o) => ask('addEvent', o),
     // agent(msg): the workspace agent's view asks the app's chrome to show
     // something of its own — an approval or a change set by id, one of the
     // person's sessions, a panel (the messages of docs/protocol/delegation.md
@@ -556,6 +646,7 @@ export function createRuntime(opts = {}) {
     card: setCard,
     changed,
     refresh,
+    undo,
   };
 
   return {

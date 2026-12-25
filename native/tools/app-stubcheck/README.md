@@ -17,7 +17,10 @@ covers, in Swift 6 mode:
   VisionKit/AuthenticationServices, Network.framework, IrohLib), and
   `Model/TunnelPairing.swift` (CryptoKit: `native/tools/app-check` compiles
   and runs it; `Stubs/App/AppStubs.swift` mirrors its signatures);
-- `FILES` in `run.sh`: a native tile's escape hatches (`Tiles/TileAttach`,
+- `FILES` in `run.sh`: what the app does when a tile's code asks
+  (`Tiles/TileCalls`, `TileToast`, `TileUndo`, D421; `TileScan` and
+  `TileEventSheet` need VisionKit and EventKitUI: stand-ins), a native
+  tile's escape hatches (`Tiles/TileAttach`,
   `TileTerminal`, `TileCanvas`, `TileHatches`; `Terminal/KeyRow`, the key
   row's bar, and `Terminal/TerminalViewSync` with `SwiftTermLines`, the
   view's sync to its buffer (D331), shared with the shell's terminal), a

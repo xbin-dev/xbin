@@ -124,6 +124,7 @@ of `r.1`; `r.1.0:3.1` is slot 1 of the multi-root template item `3` renders;
 | `xbn.open()` | a runtime the app opened for a card (`xbin.native.surface = 'card'` at document start, D348) imports the tile's full entry now, into the same document — when the person opens the tile or one of its inner screens from the card. A promise of whether it loaded. |
 | `xbn.card(box)` | the card is shown at another box (D350, §15): `box` is `{span, rows, cols, width, height}`; the tile hears `xbin.native.on('card')`, and `widgetsize` when the size class changed. Only with the wire feature `cards`. Returns whether the box changed. Call it as `xbn.card?.(…)`. |
 | `xbn.changed({keys})` | the tile's backend said its data changed (the `tile-changed` event, D349; §17): the tile hears `xbin.native.on('changed')` with `{keys}` (strings, at most 32; `[]`: anything may have). Only an app whose caps list `changed` calls it. Returns whether a listener heard it. Call it as `xbn.changed?.(…)`. |
+| `xbn.undo(id)` | the person asked for an undo the tile offered (D421): the button of a toast, a shake, three fingers, ⌘Z. `id` is the one the runtime sent with `undo` or `toast` (§5). The function runs once; an id that already ran, was taken back, or is an earlier runtime's does nothing. Returns whether it ran. Call it as `xbn.undo?.(…)`. |
 | `xbn.refresh(reason)` | the card is to refresh (D350): `"pull"` — the person pulled the screen of cards — or `"action"` — an action's call came back with `then: "refresh"` (§14). The tile hears `xbin.native.on('refresh')` with `{reason}`. Returns whether a listener heard it. Call it as `xbn.refresh?.(…)`. |
 
 The tile's handler receives `{type, value, ...payload}` (`value` is
@@ -202,16 +203,48 @@ only to an app whose caps list `cards`.
 
 ### `call`
 
-`{"op": "call", "id": "c1", "what": "copy"|"share"|"open"|"agent", "args": {…}}` — app
+`{"op": "call", "id": "c1", "what": "copy"|"share"|"open"|"agent"|"toast"|…, "args": {…}}` — app
 UI acting on data the tile hands over; answer with `xbn.resolve(id, …)`:
 
 | `what` | `args` | Resolve with |
 |---|---|---|
 | `copy` | `{text}` | `true` when copied |
 | `share` | `{text?, url?, file?}` — `file` is a tile-relative path the app downloads with the frame token | `true` when shared, `false` when dismissed |
-| `open` | `{url}` — `https:` only (the runtime refuses others); the app also requires `cap:open-links` | `true` when opened; reject when not allowed |
+| `open` | `{url}` — `https:`; with the feature `open.schemes` (§8) also `http:`, `mailto:`, `tel:`, `sms:` (D420, below); the app also requires `cap:open-links`, and the tile on screen — its card alone: one for each event of the person's | whether it opened; reject when not allowed |
+| `toast` | `{text, action?, undo?, icon?, tone?, seconds?}` — a bar above what the screen keeps at its foot; one at a time. `text` one line of at most 200 characters; `action` its button's words (at most 30); `undo` an undo's id: the button asks for it (`xbn.undo`), and the app offers it as an `undo` call does, labelled with the text; `tone` a `tone` token; `seconds` 2–30 (absent: 4, with a button 8; longer with VoiceOver, and never while it is read or held) | `"action"` (the button, or its undo asked for another way), `"gone"` (its time, a swipe, the tile's screen left; at once for a tile not in front), `"replaced"` |
+| `undo` | `{id, label}` — offer “Undo <label>” with the system's own undo, until `{id, drop: true}`, the tile's screen or its runtime goes; at most 20, the oldest dropped. `label` one line, at most 60 characters | `true`; reject for a tile not in front (the runtime forgets the function) |
+| `haptic` | `{kind}`: `success`, `warning`, `error`, `light`, `medium`, `heavy`, `selection` — by the person's setting, for the tile in front, at most 10 a second | nothing: the runtime waits for no answer |
+| `choose` | `{title?, message?, options: [{id, label, icon?, role?: "destructive", disabled?}], cancel}` — the system's sheet of actions; 1 to 12 options with ids of their own | the chosen `id`, or `null`; `null` at once while one is open |
+| `preview` | `{files: [{src, name?, mime?}], index}` — 1 to 100 paths of the tile's (`assetPath`, as an image's), in the system's viewer | `true` when shown |
+| `contact` | `{kind: "email"|"tel", multiple}` — the system's own list of contacts | `[{name, value}]` of who was picked, or `null` |
+| `scan` | `{}` — one QR or bar code through the camera, on a screen titled with the tile's name. A code of xbin's own (an `xbin:` link, an invite, a sign-in ticket) is not taken: the screen says so and looks on | `{text, format}`, or `null` |
+| `addEvent` | `{title, start, end, allDay, location?, notes?, url?}` — the system's own sheet for a calendar entry. `start` and `end`: ms since the epoch, or with `allDay` a day, `"2026-12-25"`, `end` the last one; `url` http(s) | `"saved"` or `"cancelled"` |
 | `store` | `{op, key?, value?, prefix?}` — `xbin.native.store` (D350, §16); only to an app whose caps list `store` | `get`: the value or `null`; `set`: `true`; `delete`: whether it was there; `keys`: the keys with `prefix`, sorted. Reject with the error's message, which starts with its code (`bad-key:`, `bad-value:`, `too-big:`, `full:`, `bad-op:`) |
 | `agent` | `{msg}` — `xbin.native.agent(msg)` (D233): the workspace agent's view asks the app's chrome to show something of its own, **by id**. `msg` is one of the messages a workspace agent's page sends xbin's chrome (docs/protocol/delegation.md §The chrome): `{"type": "xbin:agent-open-request", "id"}` (the approval of one request), `{"type": "xbin:agent-open-changeset", "id"}` (the review of one change set), `{"type": "xbin:open-session", "session", "tile"[, "draft"]}` (one of the person's sessions on the app's own agent screen; `session: "new"` with `draft`: a new session of the tile's own agent with that text waiting, unsent, labelled as the agent's view's suggestion — never as the person's words), `{"type": "xbin:agent-open", "view"}` (`needs` \| `approvals` \| `activity`: a view that changes nothing — never Preferences) | `true` when the app showed it, `false` when it had nothing to show (an id that isn't the person's, an unknown `type` or `view`); reject for a tile the app doesn't show as the person's workspace agent |
+
+**What leaves the app** (D420): `web/xb/actions.js` `checkOpen` and XbinCore
+`NativeLink.checkOpen` answer alike ([`action-vectors.json`](action-vectors.json)
+`opens`), and every way out goes by it: `open`, a `link` action (all but
+`http:`), a tapped link of the tile's words. `http:`/`https:` by a link's
+rules (§14). `mailto:` at most 64 KiB, with `to`, `cc`, `bcc` (plain
+addresses, commas between), `subject`, `body` and `in-reply-to` alone, each
+once, percent-encoded; decoded, a line break is allowed in `body` only.
+`tel:` digits after an optional `+`, then also `* # , ;`, at most 64; `sms:`
+such a number (or none, with a body) and `?body=`. No space, control or
+format character unencoded; no other scheme, whatever its case or what
+blank stands before it.
+
+**The calls of D421 and D422** — `toast` to `addEvent` — are wire features by
+their own names (§8): without one the runtime rejects at once with a plain
+sentence naming the call (`undo` throws it, `haptic` does nothing). It checks
+the arguments (`web/xb/calls.js` `checkCall`), and **the app checks them
+again**, whatever posted them (XbinCore `NativeTileCall.check`; the vectors'
+`calls`): words are cut and made one line, a path that isn't the tile's own
+is refused. The five that open a screen are refused unless the tile's own
+screen is in front — nothing of the app's over it, no other tile — while
+another of a tile's screens is up, and past the third in a row with no
+event of the person's (§6) in between. An answer goes only to the runtime
+that asked: after a reload the ids are another runtime's.
 
 The runtime sends an `agent` call only when the caps list the wire feature
 `agent` (§8); otherwise `xbin.native.agent` rejects without a message. The
@@ -395,6 +428,11 @@ calling it with nothing pending is cheap.
   memory); `changed` — the app delivers `tile-changed` with `xbn.changed`
   (without it the runtime listens on its document's event stream, the
   tile's own events only).
+- **D421's and D422's wire features**: `toast`, `undo`, `haptic`, `choose`,
+  `preview`, `contact`, `scan`, `addEvent` — the app answers the call of
+  that name (§5). `open.schemes` is a vocabulary feature (`vocab.json`
+  `features`): `open` and a `link` action take D420's other schemes; a
+  `link` action holding one for an app without it is `unsupported`.
 - `card` (optional, with `cards`): the card's box `{span, rows, cols,
   width, height}` (§15); later changes come as `xbn.card`.
 - `width` (optional, `"compact"` | `"regular"`): the horizontal size class of
@@ -413,6 +451,10 @@ calling it with nothing pending is cheap.
 | `supports(name[, rev])` | local |
 | `meta({title, icon, badge})` | `{op:"meta"}` |
 | `copy(text)` / `share({text, url, file})` / `open(url)` | `{op:"call"}` → a promise settled by `xbn.resolve` |
+| `toast(o)` | `{op:"call", what:"toast"}`; `o.undo`, a function, travels as an id of the runtime's (`xbn.undo`); it runs once, also when the app only answers `"action"` |
+| `undo(label, fn)` | `{op:"call", what:"undo", args:{id, label}}`; returns a function that sends `{id, drop: true}` |
+| `haptic(kind)` | `{op:"call", what:"haptic"}`; no promise |
+| `choose(o)` / `preview(files, index)` / `contact(o)` / `scan()` / `addEvent(o)` | `{op:"call"}` of that name → a promise settled by `xbn.resolve` |
 | `state` / `saveState(obj)` | the injected blob / `{op:"state"}` |
 | `widgetSize` | the widget's size class, `"small"` \| `"wide"` (§13) — `caps.widgetSize`, then `xbn.widgetSize` |
 | `on('widgetsize', fn)` | `fn(size)` after each `xbn.widgetSize` change; returns an unsubscribe function |
@@ -567,9 +609,9 @@ exactly one kind:
 | `copy` | text, at most 64 KiB | the clipboard |
 | `share` | `{text?, url?, file?}`, one at least: `text` at most 64 KiB, `url` an `http:`/`https:` URL, `file` a path of the tile (`assetPath`) | the share sheet; the file downloaded with the tile's frame token |
 | `call` | `{method?, path, body?, confirm?, then?}` | below |
-| `link` | an https URL (D350's second round; the feature `action.link`) | opens it in the system browser — never a web view of the app's, never with the tile's credential or the person's session — only when the tile holds `cap:open-links`, after naming its host on the control (`NativeLink.accessibilityWords`) |
+| `link` | an https URL (D350's second round; the feature `action.link`); with `open.schemes` (D420) also a `mailto:`, `tel:` or `sms:` address by §5's rules | opens it in the system browser — never a web view of the app's, never with the tile's credential or the person's session — or in Mail, the phone, Messages; only when the tile holds `cap:open-links`, after naming where it goes on the control (`NativeLink.accessibilityWords`: "opens github.com outside the app", "opens Mail", "calls +48…") |
 
-A `link` is refused (nothing opens) unless it is `https://` (any case)
+An https `link` is refused (nothing opens) unless it is `https://` (any case)
 followed by a host: never another scheme, a scheme-relative (`//host`) or
 relative URL; no user or password before the host (`@` in the authority);
 no space, backslash, C0 or C1 control, DEL or format character (bidi
@@ -577,7 +619,8 @@ overrides, zero-widths) anywhere; a host of ASCII letters, digits and
 hyphens in labels of 1–63 that don't begin or end with a hyphen, or a
 bracketed IPv6 address; a port 1–65535; at most 2048 UTF-16 units. The
 resolved action is `{kind: "link", url, host}`: the URL with its scheme
-lower-cased, its host and port lower-cased. A valued control's action is
+lower-cased, its host and port lower-cased; another scheme's is `{kind:
+"link", url, scheme, number?}`; `http:` is never a link action. A valued control's action is
 never a link. XbinCore: `NativeCardAction.check` (the link and every other
 kind; `NativeAction.check` is unchanged and refuses a link), `NativeLink`,
 `NativeCaps.linkFeature`.

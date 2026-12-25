@@ -341,8 +341,8 @@ public struct BridgeCall: Sendable, Equatable {
     /// The runtime's id for the call, echoed verbatim in the answer.
     public var id: JSONValue
     /// What is asked: `copy {text}`, `share {text?, url?, file?}`,
-    /// `open {url}` (https only), `agent {msg}` (``agentWhat``), or a later
-    /// addition.
+    /// `open {url}` (``NativeLink/checkOpen(_:)``), `agent {msg}`
+    /// (``agentWhat``), D421's (``NativeTileCall/names``), or a later addition.
     public var what: String
     /// The arguments as the runtime sent them.
     public var args: JSONValue
@@ -462,6 +462,10 @@ public enum RuntimeCall: Sendable, Equatable {
     /// person pulled the screen of cards), `action` (an action's call came
     /// back with `then: "refresh"`). The tile hears `on('refresh')`.
     case refresh(String)
+    /// `xbn.undo(id)` — the person asked for an undo the tile offered (D421):
+    /// a toast's button, a shake, three fingers, ⌘Z. It runs once; an id of an
+    /// earlier runtime names nothing.
+    case undo(String)
 
     /// The call expression, e.g. `xbn.event("r.0.1","tap",{})`.
     public var javaScript: String {
@@ -500,6 +504,8 @@ public enum RuntimeCall: Sendable, Equatable {
             return "xbn.changed?.(\(JSONValue.object(["keys": .array(keys.map(JSONValue.string))]).jsLiteral()))"
         case .refresh(let reason):
             return "xbn.refresh?.(\(JSONValue.string(reason == "action" ? "action" : "pull").jsLiteral()))"
+        case .undo(let id):
+            return "xbn.undo?.(\(JSONValue.string(id).jsLiteral()))"
         }
     }
 
@@ -637,6 +643,14 @@ public struct NativeCaps: Sendable, Equatable {
     public func withStoreAndChanged() -> NativeCaps {
         var c = self
         for f in [Self.storeFeature, Self.changedFeature] where !c.features.contains(f) { c.features.append(f) }
+        return c
+    }
+
+    /// These caps with what the app does when a tile's code asks (D421,
+    /// D422): a wire feature for each call it answers.
+    public func withCalls() -> NativeCaps {
+        var c = self
+        for f in NativeTileCall.names where !c.features.contains(f) { c.features.append(f) }
         return c
     }
 

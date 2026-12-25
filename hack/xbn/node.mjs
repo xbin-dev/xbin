@@ -30,7 +30,10 @@
 //            sse frames with `after` (virtual ms after the previous frame) stream as the clock
 //            moves; `open: true` keeps the stream open after the last frame
 //            an array answers successive calls in turn (the last one repeats)
-//   calls    {copy|share|open: value} how xbin.native calls resolve (default null)
+//   calls    {copy|share|open|choose|…: value} how xbin.native calls resolve
+//            (default null; a toast 'gone', a preview true, an addEvent
+//            'cancelled'); 'action' for a toast runs its undo, as its button
+//            does. false: nothing answers them ({resolve} steps do)
 //   dialog   what xbin.dialog() resolves to
 //   hash     the fragment the runtime document is loaded with (a deep link:
 //            location.hash as the tile starts)
@@ -55,7 +58,12 @@
 //   A key in tap/input/event may be a matcher instead: {t?, p?: {prop: value},
 //   has?: substring of the props' JSON, in?: an ancestor's matcher, nth?} — the
 //   first (nth) node in tree order that matches.
-// caps / state: what the app would inject (default: the full vocabulary, null).
+//   {undo: true | "<label>"} (the person shakes the phone: the newest undo
+//   waiting, or the one with that label — xbn.undo)
+// caps / state: what the app would inject (default: the full vocabulary and
+// every call of D421, null).
+// r.calls: every xbin.native call the app got, [{what, args, refused?}], its
+// arguments as the app reads them (xb/calls.js); r.undos: the labels waiting.
 // widget: true | "small" | "wide" — play an app that shows widgets: the caps
 // list the "widget" feature (widgetSize: the initial size, default small) and
 // r.widget is the widget tree (native/spec/tree.md §13).

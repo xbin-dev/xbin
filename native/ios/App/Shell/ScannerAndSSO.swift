@@ -31,21 +31,24 @@ struct QRScanButton: View {
             }
         }
         .sheet(isPresented: $scanning) {
-            QRScanner { text in
+            QRScanner { text, _ in
                 scanning = false
                 found(text)
+                return true
             }
             .ignoresSafeArea()
         }
     }
 }
 
-/// VisionKit's QR scanner; hands back the first code's text.
+/// VisionKit's code scanner: QR codes, or with `bars` every code it knows.
+/// Hands `found` a code's text and kind until it takes one (true).
 struct QRScanner: UIViewControllerRepresentable {
-    let found: (String) -> Void
+    var bars = false
+    let found: (String, String) -> Bool
 
     func makeUIViewController(context: Context) -> DataScannerViewController {
-        let vc = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced,
+        let vc = DataScannerViewController(recognizedDataTypes: [bars ? .barcode() : .barcode(symbologies: [.qr])], qualityLevel: .balanced,
                                            recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false,
                                            isHighlightingEnabled: true)
         vc.delegate = context.coordinator
@@ -58,17 +61,17 @@ struct QRScanner: UIViewControllerRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(found: found) }
 
     final class Coordinator: NSObject, DataScannerViewControllerDelegate {
-        let found: (String) -> Void
+        let found: (String, String) -> Bool
         private var done = false
-        init(found: @escaping (String) -> Void) { self.found = found }
+        init(found: @escaping (String, String) -> Bool) { self.found = found }
 
         func dataScanner(_ scanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
             guard !done else { return }
             for item in addedItems {
-                if case .barcode(let b) = item, let s = b.payloadStringValue {
+                if case .barcode(let b) = item, let s = b.payloadStringValue,
+                   found(s, b.observation.symbology.rawValue.replacingOccurrences(of: "VNBarcodeSymbology", with: "").lowercased()) {
                     done = true
                     scanner.stopScanning()
-                    found(s)
                     return
                 }
             }

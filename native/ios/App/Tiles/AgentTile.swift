@@ -102,6 +102,7 @@ struct AgentTileView: View {
                 XbinTreeView(store: rt.store, send: { rt.call($0) }, services: rt.services,
                              options: XbinRenderOptions(hostNavigation: true))
                     .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rt.calls.pane = $0 }
                     .environment(\.horizontalSizeClass, compact ? .compact : .regular)
             } else {
                 ProgressView().controlSize(.large).navigationTitle("Workspace agent")

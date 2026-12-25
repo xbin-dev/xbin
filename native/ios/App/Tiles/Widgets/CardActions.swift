@@ -7,7 +7,7 @@ import XbinRenderer
 /// control's change does when no live handler of the tile takes it: the
 /// action is checked first (``NativeCardAction/check(_:tile:known:valued:)``:
 /// a call only to this tile's own API, a page or a file of its own, a plain
-/// https link), then run as the tile — a call with its frame token through
+/// https link, an address of Mail's, the phone's or Messages'), then run as the tile — a call with its frame token through
 /// the workspace's transport, never the person's session. The renderer
 /// asked a call's `confirm` already. `open` (an inner screen) and `web`
 /// (the tile's web page at that path) go to the screen's navigation;
@@ -42,7 +42,7 @@ struct CardActionRunner {
                 UIApplication.shared.open(url, options: [:], completionHandler: nil)
                 return nil
             case .failure(let why):
-                CardNotice.shared.say(Self.noLinkWords(workspace.tile(tile)?.title ?? TileInfo.humanize(tile), host: link.host))
+                CardNotice.shared.say(Self.noLinkWords(workspace.tile(tile)?.title ?? TileInfo.humanize(tile), place: link.place))
                 return NativeActionResult(ok: false, status: 0, body: .string(why.reason))
             }
         case .success(.action(let action)):
@@ -51,8 +51,8 @@ struct CardActionRunner {
     }
 
     /// The line a refused link says: whose, where it went, why.
-    static func noLinkWords(_ title: String, host: String) -> String {
-        "Not opened: \(title) may not open links outside the app (\(host)). Its “open links” grant allows it."
+    static func noLinkWords(_ title: String, place: String) -> String {
+        "Not opened: \(title) may not open links outside the app (\(place)). Its “open links” grant allows it."
     }
 
     private func run(_ action: NativeAction, _ req: XbinActionRequest) async -> NativeActionResult? {

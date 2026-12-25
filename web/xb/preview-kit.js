@@ -26,10 +26,21 @@
  *     the trees as a kept copy (view.live = false: actions run, handlers
  *     aren't asked)
  *
- * window.xbnPreviewKit = {store, actions, cardStates, ready}: what happened.
+ * What the app does when a tile's code asks (D421, D422; tree.md §5) is
+ * played too, its caps listing each call: a toast and a choice are drawn as
+ * the app draws them (xb/render-calls.js; ⌘Z runs the newest undo), and what
+ * would open a screen of the phone's — files, contacts, the camera, the
+ * calendar — is said in the strip and answered from `&calls=<JSON object>` or
+ * window.xbnPreviewSeed.calls ({contact: [{name, value}], scan: {…}, …}; a
+ * toast's or a choice's answer there is taken at once, with nothing drawn).
+ * The arguments pass the app's own check first (xb/calls.js).
+ *
+ * window.xbnPreviewKit = {store, actions, calls, cardStates, ready}: what happened.
  */
 import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
-import { runAction } from '/vendor/xb/actions.js';
+import { runAction, checkOpen, openWords } from '/vendor/xb/actions.js';
+import { CALLS, checkCall } from '/vendor/xb/calls.js';
+import { callWords } from '/vendor/xb/render-calls.js';
 import { createMemoryStore } from '/vendor/xb/store-memory.js';
 import { cardBox, atMs, LARGE_TEXT_SCALE } from '/vendor/xb/kit-format.js';
 
@@ -52,7 +63,7 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
   if (inj && Object.isExtensible(inj)) {
     const c = inj.caps ?? fullCaps();
     const features = new Set(c.features || []);
-    features.add('store');
+    for (const f of ['store', ...CALLS]) features.add(f);
     // a preview plays the newest app: a widget is a kit card (its box from
     // &card=, else the size class's: small 2 × 3, wide 4 × 3)
     let card = null;
@@ -69,7 +80,17 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
 
   const pinned = atMs(/^\d+$/.test(q.get('now') ?? '') ? Number(q.get('now')) : q.get('now'));
   const kept = q.get('kept') === '1';
-  const kit = { store, actions: [], cardStates: [], ready: false };
+  const kit = { store, actions: [], calls: [], cardStates: [], ready: false };
+  let said = G.xbnPreviewSeed?.calls ?? null;
+  try { if (q.get('calls')) said = JSON.parse(q.get('calls')); } catch { note('&calls= is not JSON: nothing is answered from it'); }
+  said = said && typeof said === 'object' && !Array.isArray(said) ? said : {};
+  const calls = document.createElement('xb-calls');
+  calls.view = view;
+  calls.theme = view.theme;
+  calls.text = view.text;
+  calls.onundo = (id) => G.xbn?.undo?.(id);
+  calls.style.position = 'fixed';
+  if (!widgetView) view.after(calls);
 
   const onaction = async (n, action, { value }) => {
     const self = String(G.xbin?.self ?? '');
@@ -82,7 +103,7 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
       open: async (route) => { await G.xbn?.open?.(); G.xbn?.navigate?.(route); },
       web: (path) => { G.open(path, '_blank', 'noopener'); },
       // a link leaves the app for the system browser: never the tile's credential, no referrer (tree.md §14)
-      link: (url, host) => { note(`link: opens ${host} outside the app`); G.open(url, '_blank', 'noopener,noreferrer'); },
+      link: (url, host, words) => { note(`link: ${words}`); if (host) G.open(url, '_blank', 'noopener,noreferrer'); },
       refresh: () => { G.xbn?.refresh?.('action'); },
     });
     kit.actions.push({ k: n.k, action, result: r });
@@ -109,6 +130,31 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
   };
   // a {op:"call", what:"store"}: the answer, or throws (its message is the error)
   kit.call = (args) => store.handle(args);
+  // a tile's other calls: open, and D421's by the app's own check
+  kit.has = (what) => what === 'open' || CALLS.includes(what);
+  kit.ask = async (what, args) => {
+    if (what === 'open') {
+      const o = checkOpen(String(args?.url ?? ''));
+      if (o.error) throw new Error(`open: ${o.error}`);
+      if (o.host) G.open(o.url, '_blank', 'noopener'); else note(`open: ${openWords(o)}`); // (noopener: open() returns null)
+      return true;
+    }
+    const c = checkCall(what, args, { self: String(G.xbin?.self ?? ''), known: await known() });
+    if (c.error) throw new Error(`${what}: ${c.error}`);
+    kit.calls.push({ what, args: c.ok });
+    const answered = Object.hasOwn(said, what);
+    if (widgetView && !answered && what !== 'haptic') throw new Error(`${what}: only while the tile's own screen is in front`);
+    if (what === 'undo') { if (c.ok.drop) calls.drop(c.ok.id); else calls.keep(c.ok.id, c.ok.label); return true; }
+    if (what === 'toast') {
+      if (!answered) return calls.toast(c.ok);
+      if (c.ok.undo) { calls.keep(c.ok.undo, c.ok.text); if (said.toast === 'action') calls.ask(c.ok.undo); }
+      return said.toast;
+    }
+    if (what === 'choose') return answered ? (c.ok.options.some((o) => o.id === said.choose && !o.disabled) ? said.choose : null) : calls.choose(c.ok);
+    if (what === 'haptic') { note(callWords(what, c.ok)); return true; }
+    note(callWords(what, c.ok));
+    return answered ? said[what] : { preview: true, addEvent: 'cancelled' }[what] ?? null;
+  };
   G.xbnPreviewKit = kit;
   return kit;
 }

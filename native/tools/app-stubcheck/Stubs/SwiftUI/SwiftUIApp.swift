@@ -368,3 +368,10 @@ extension View {
 extension Text {
     public init(_ image: Image) {}
 }
+
+// A SwiftUI view in a UIKit one (Tiles/TileToast.swift: the toast's bar).
+@MainActor public struct UIHostingConfiguration<Content: View> {
+    public init(@ViewBuilder content: () -> Content) {}
+    public func margins(_ edges: Edge.Set = .all, _ length: CGFloat) -> UIHostingConfiguration<Content> { self }
+    public func makeContentView() -> UIView { UIView() }
+}
