@@ -343,8 +343,11 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
         XCTAssertTrue(e.containing("Stop past: From 1,000 to 1,000,000,000 tokens").waitForExistence(timeout: 10), "why it can't be saved")
         let none = try await kept("max")
         XCTAssertNil(none, "nothing changed")
-        most.tap()
-        most.typeText("000000\n")
+        XCTAssertEqual(most.value as? String, "12", "what was typed stays, to be put right")
+        most.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap() // (after its last digit: the words stand at the right)
+        most.typeText("000000")
+        XCTAssertEqual(most.value as? String, "12000000")
+        most.typeText("\n")
         await e.eventually("the limit, on the server", timeout: 15) { try await kept("max") == 12_000_000 }
         e.shot("agents-61-workflows-on")
 
