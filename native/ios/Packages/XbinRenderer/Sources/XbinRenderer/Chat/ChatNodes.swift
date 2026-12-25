@@ -26,7 +26,7 @@ struct TranscriptNodeView: View {
                        idType: ObjectIdentifier.self,
                        onMore: cx?.action(node, "more"),
                        onScrolled: cx?.action(node, "scrolled") { (atBottom: Bool) in ["atBottom": .bool(atBottom)] },
-                       anchor: anchor, jump: jump, onEdge: onEdge) {
+                       anchor: anchor, jump: jump, onEdge: onEdge, holdsEnd: true) {
             // Rev 3 (D233): with no children, the `empty` slot — a heading,
             // short lists, suggestions that report `suggestion {id}`.
             if node.children.isEmpty, let empty = TranscriptEmpty(props: p) {

@@ -63,7 +63,6 @@ extension UIViewController {
 }
 @MainActor public protocol UIViewControllerTransitionCoordinator {}
 @MainActor open class UIAlertController: UIViewController {}
-@MainActor open class UINavigationController: UIViewController {}
 public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public var rawValue: UInt
     public init(rawValue: UInt) { self.rawValue = rawValue }
@@ -166,9 +165,6 @@ extension UIImage {
 // UIScreenEdgePanGestureRecognizer, UIRectEdge, UIPanGestureRecognizer.velocity: swiftui-stubcheck's Gestures.swift
 extension UIGestureRecognizer {
     public func addTarget(_ target: Any, action: Selector) {}
-}
-extension UIResponder {
-    public var next: UIResponder? { nil }
 }
 extension UIView {
     public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }

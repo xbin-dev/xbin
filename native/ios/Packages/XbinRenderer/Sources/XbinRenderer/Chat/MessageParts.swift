@@ -219,6 +219,7 @@ struct MessagePress: ViewModifier {
                 }
             }
             .controlGroupStyle(.palette)
+            .menuActionDismissBehavior(.enabled) // (a palette's buttons leave the menu open by themselves)
         }
         if let reply = extras.onReply { ReplyItem(reply: reply) }
         if let items = extras.items { items }
@@ -358,10 +359,11 @@ struct MessageReplySwipe: ViewModifier {
 }
 
 /// The pan of a swipe to reply. It begins only clearly to the right
-/// (``ReplySwipe/begins(vx:vy:)``), never on something of the message that
-/// scrolls sideways itself (a wide code block, a table), and waits for a
-/// swipe from the screen's edge; the system's own back swipe over the
-/// content waits for it.
+/// (``ReplySwipe/begins(vx:vy:)``) and waits for a swipe from the screen's
+/// edge; the system's swipe back from anywhere in the content waits for it.
+/// On something of the message that scrolls sideways itself (a wide code
+/// block, a table) it never replies: where that was scrolled, it runs beside
+/// its scrolling only to keep the swipe back away.
 private struct ReplyPan: UIGestureRecognizerRepresentable {
     let onMove: @MainActor (CGFloat) -> Void
     let onEnd: @MainActor (_ cancelled: Bool) -> Void
@@ -381,6 +383,7 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
+        guard context.coordinator.sideways == nil else { return }
         switch g.state {
         case .began, .changed: onMove(g.translation(in: g.view).x)
         case .ended: onEnd(false)
@@ -390,6 +393,9 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
     }
 
     final class Rules: NSObject, UIGestureRecognizerDelegate {
+        /// What scrolls sideways under the finger, when it isn't at its start.
+        private(set) weak var sideways: UIScrollView?
+
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let pan = g as? UIPanGestureRecognizer else { return false }
             let v = pan.velocity(in: pan.view)
@@ -397,23 +403,54 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            sideways = nil
             var v = touch.view
             while let at = v {
                 if let s = at as? UIScrollView {
                     if s.alwaysBounceVertical || s.contentSize.height > s.bounds.height + 1 { return true } // (the transcript)
-                    if s.contentSize.width > s.bounds.width + 1 { return false }
+                    if s.contentSize.width > s.bounds.width + 1 {
+                        guard s.contentOffset.x > 1 else { return false }
+                        sideways = s
+                        return true
+                    }
                 }
                 v = at.superview
             }
             return true
         }
 
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+            sideways != nil && other === sideways?.panGestureRecognizer
+        }
+
+        /// The system's swipes back: from the screen's edge, and (iOS 26)
+        /// from anywhere in the content — two recognizers of one class, so
+        /// their navigation controller tells which is which.
+        private enum Back { case edge, content }
+
+        private func back(_ g: UIGestureRecognizer) -> Back? {
+            var r: UIResponder? = g.view
+            while let at = r {
+                if let nc = at as? UINavigationController {
+                    if nc.interactiveContentPopGestureRecognizer === g { return .content }
+                    if nc.interactivePopGestureRecognizer === g { return .edge }
+                    break
+                }
+                r = at.next
+            }
+            return g is UIScreenEdgePanGestureRecognizer ? .edge : nil
+        }
+
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
-            other is UIScreenEdgePanGestureRecognizer
+            back(other) == .edge
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            other is UIPanGestureRecognizer && !(other is UIScreenEdgePanGestureRecognizer) && !(other.view is UIScrollView)
+            switch back(other) {
+            case .content?: true
+            case .edge?: false
+            case nil: other is UIPanGestureRecognizer && !(other.view is UIScrollView)
+            }
         }
     }
 }

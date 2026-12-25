@@ -24,6 +24,9 @@ public struct UIRectEdge: OptionSet, Sendable {
 }
 extension UIScrollView {
     public var alwaysBounceVertical: Bool { get { false } set {} }
+    public var isTracking: Bool { false }
+    public var panGestureRecognizer: UIPanGestureRecognizer { UIPanGestureRecognizer(target: nil, action: nil) }
+    public var isDecelerating: Bool { false }
 }
 extension UITextView {
     public var adjustsFontForContentSizeCategory: Bool { get { false } set {} }
@@ -33,3 +36,10 @@ extension UIImage {
     public func withRenderingMode(_ renderingMode: RenderingMode) -> UIImage { self }
 }
 extension UIEdgeInsets { public init(top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat) { self.init() } }
+extension UIResponder {
+    public var next: UIResponder? { nil }
+}
+@MainActor open class UINavigationController: UIViewController {
+    public var interactivePopGestureRecognizer: UIGestureRecognizer? { nil }
+    public var interactiveContentPopGestureRecognizer: UIGestureRecognizer? { nil } // (iOS 26)
+}

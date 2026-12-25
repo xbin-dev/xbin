@@ -91,7 +91,8 @@ const paint = () => render(html`<screen title="Allotment" style="scroll">
 - **Files.** A tap on a file with a `src` opens it, a swipe goes to the
   message's next one. Listen for `file` to answer the tap yourself.
 - **Between messages**: `separator` (a day, "New"), `files`, `player`, `edits`.
-  A key on a separator works in `anchor` and `scrollTo`: open a room at "New".
+  A separator has a key as a message does: with `anchor` a room opens at "New",
+  with `scrollTo` it goes there.
 
 **An older app** leaves out the picture, the quote, reactions, status, the
 swipe and the caret, and shows the ⋯: keep `sender`, so it is plain whom a

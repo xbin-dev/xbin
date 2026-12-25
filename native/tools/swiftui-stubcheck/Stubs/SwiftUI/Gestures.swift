@@ -42,7 +42,12 @@ public struct ContentShapeKinds: OptionSet, Sendable {
     public static let interaction = ContentShapeKinds(rawValue: 1), contextMenuPreview = ContentShapeKinds(rawValue: 2)
 }
 
+public struct MenuActionDismissBehavior: Sendable, Equatable {
+    public static let automatic = MenuActionDismissBehavior(), enabled = MenuActionDismissBehavior(), disabled = MenuActionDismissBehavior()
+}
+
 extension View {
+    public func menuActionDismissBehavior(_ behavior: MenuActionDismissBehavior) -> some View { _V(self) }
     public func gesture(_ representable: some UIGestureRecognizerRepresentable) -> some View { _V(self) }
     public func controlGroupStyle<S: ControlGroupStyle>(_ style: S) -> some View { _V(self) }
     public func contentShape<S: Shape>(_ kind: ContentShapeKinds, _ shape: S, eoFill: Bool = false) -> some View { _V(self) }
@@ -50,3 +55,11 @@ extension View {
 }
 
 extension Rectangle { public func inset(by amount: CGFloat) -> some Shape { self } }
+
+extension ScrollGeometry { public var contentInsets: EdgeInsets { EdgeInsets() } }
+extension EdgeInsets {
+    public var top: CGFloat { 0 }
+    public var leading: CGFloat { 0 }
+    public var bottom: CGFloat { 0 }
+    public var trailing: CGFloat { 0 }
+}

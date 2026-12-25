@@ -43,6 +43,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     public var jump: TranscriptJump<ID>?
     /// Rev 2: `(edge, at)` — "start"/"end" reached (true) or left.
     public var onEdge: (@MainActor (String, Bool) -> Void)?
+    /// A tile's: with `follow`, held at its end until something moves it (``EndKeeper``).
+    public var holdsEnd: Bool
     let content: Content
 
     @State private var position: ScrollPosition
@@ -58,6 +60,9 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     @State private var said = Said()
 
     private final class Said { var bottom = true }
+
+    /// Puts a list nothing has moved at its end again (`holdsEnd`).
+    @State private var end = EndKeeper()
 
     /// The pill was tapped while rows below were unloaded: scroll to the
     /// bottom again once the host brought them back.
@@ -85,6 +90,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 onScrolled: (@MainActor (Bool) -> Void)? = nil, onVisible: (@MainActor ([ID]) -> Void)? = nil,
                 onJump: (@MainActor () -> Void)? = nil,
                 anchor: ID? = nil, jump: TranscriptJump<ID>? = nil, onEdge: (@MainActor (String, Bool) -> Void)? = nil,
+                holdsEnd: Bool = false,
                 @ViewBuilder content: () -> Content) {
         self.follow = follow
         self.older = older
@@ -99,6 +105,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
         self.anchor = anchor
         self.jump = jump
         self.onEdge = onEdge
+        self.holdsEnd = holdsEnd
         self.content = content()
         // No edge: defaultScrollAnchor places it (an edge-based position
         // re-anchored the first drag by a row's worth — seen on iOS 27).
@@ -129,6 +136,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .background { if holdsEnd { EndProbe(keeper: end) } }
             }
             .scrollPosition($position, anchor: .top)
             .scrollDismissesKeyboard(.interactively) // a drag down takes the composer's keyboard with it (#30)
@@ -167,6 +175,15 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled else { return }
                 for e in edges.update(start: at[0], end: at[1]) { onEdge(e.edge, e.at) }
+            }
+            .onScrollGeometryChange(for: EndKeeper.Room.self) { geo in
+                EndKeeper.Room(top: geo.contentInsets.top, bottom: geo.contentInsets.bottom, height: geo.containerSize.height, content: geo.contentSize.height,
+                               away: abs(geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height - geo.contentOffset.y) > 1)
+            } action: { _, _ in
+                guard holdsEnd, follow, anchor == nil, !moved else { return }
+                end.keep()
+                // (a layout pass under way may put its own offset back)
+                Task { @MainActor in if !moved { end.keep() } }
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 32
@@ -232,6 +249,45 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .animation(.snappy, value: follow && !atBottom && (fresh > 0 || newer))
         }
     }
+}
+
+/// Holds a transcript that nothing has moved yet at its end while the bars
+/// around it come and its rows are laid out. A room pushed with its messages
+/// there already opened 150 points short of its end (2026-12-25): the bottom
+/// anchor placed it before the navigation bar's inset was there, and the
+/// inset then moved it down. It is moved by its UIScrollView: a jump of the
+/// ScrollPosition re-anchors the reader's first drag (see `moved`).
+@MainActor
+final class EndKeeper {
+    /// What moves the end — the bars' insets, the view's height, the rows' —
+    /// and whether the list has left it.
+    struct Room: Equatable {
+        var top, bottom, height, content: CGFloat
+        var away: Bool
+    }
+
+    fileprivate(set) weak var probe: UIView?
+
+    func keep() {
+        var v = probe?.superview
+        while let at = v, !(at is UIScrollView) { v = at.superview }
+        guard let s = v as? UIScrollView, !s.isTracking, !s.isDecelerating else { return }
+        let inset = s.adjustedContentInset
+        let end = max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height)
+        if abs(end - s.contentOffset.y) > 1 { s.contentOffset.y = end }
+    }
+}
+
+private struct EndProbe: UIViewRepresentable {
+    let keeper: EndKeeper
+
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView()
+        v.isUserInteractionEnabled = false
+        return v
+    }
+
+    func updateUIView(_ v: UIView, context: Context) { keeper.probe = v }
 }
 
 /// A transcript's jump (rev 2 `scrollTo`): where to, and the value whose

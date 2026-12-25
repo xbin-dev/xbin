@@ -134,7 +134,7 @@ export const PEOPLE_CSS = css`
   .m-person.muted .m-bubble { background: none; }
   .m-av { position: absolute; left: -37px; bottom: -1px; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; overflow: hidden;
     border-radius: 50%; /* theme-ok: a person's picture is round, as the app draws it */
-    background: color-mix(in srgb, var(--av) 16%, var(--xb-surface)); color: var(--av); font-size: 12px; font-weight: 600; line-height: 1; }
+    background: color-mix(in srgb, var(--av) 16%, var(--xb-surface)); color: var(--av); font-size: calc(28px * 0.43); font-weight: 600; line-height: 1; } /* (a part of the picture, whatever the text size) */
   .m-av img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
   .m-av img[data-failed] { display: none; }
   .m-av .ic { width: 16px; height: 16px; }

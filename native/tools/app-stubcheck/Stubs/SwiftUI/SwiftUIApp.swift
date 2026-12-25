@@ -374,12 +374,6 @@ extension Gesture {
 extension PresentationDetent {
     public static func height(_ height: CGFloat) -> PresentationDetent { .medium }
 }
-extension EdgeInsets {
-    public var top: CGFloat { 0 }
-    public var leading: CGFloat { 0 }
-    public var bottom: CGFloat { 0 }
-    public var trailing: CGFloat { 0 }
-}
 
 // A workflow's card (Agent/AgentFlow*.swift): an agent's mark stands on the
 // line of its name, a part is drawn again when its values changed, a glyph
