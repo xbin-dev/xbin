@@ -23,7 +23,6 @@ public struct KeyPress: Sendable {
 }
 extension View {
     public func onKeyPress(phases: KeyPress.Phases = [.down, .repeat], action: @escaping (KeyPress) -> KeyPress.Result) -> some View { _V(self) }
-    public func minimumScaleFactor(_ factor: CGFloat) -> some View { _V(self) }
     public func statusBarHidden(_ hidden: Bool = true) -> some View { _V(self) }
     public func persistentSystemOverlays(_ visibility: Visibility) -> some View { _V(self) }
     // toolbar(_:for:) and ToolbarPlacement: in the renderer's stubs since D189
