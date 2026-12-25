@@ -89,7 +89,7 @@ private final class WebLook: UIViewController, WKNavigationDelegate {
             first = false
             return .allow
         }
-        if link, links, ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased() ?? "") { await UIApplication.shared.open(url) }
+        if link, links { TileCalls.openExternally(url) } // (by the rule of every link out: no other scheme, no forwarding code)
         return .cancel
     }
 
@@ -165,5 +165,8 @@ private final class SystemLook: UIViewController, QLPreviewControllerDataSource,
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { file as NSURL }
     func previewControllerDidDismiss(_ controller: QLPreviewController) {}
-    func previewController(_ controller: QLPreviewController, shouldOpen url: URL, for item: any QLPreviewItem) -> Bool { links }
+    func previewController(_ controller: QLPreviewController, shouldOpen url: URL, for item: any QLPreviewItem) -> Bool {
+        if links { TileCalls.openExternally(url) }
+        return false // (opened here, by that rule, or not at all)
+    }
 }
