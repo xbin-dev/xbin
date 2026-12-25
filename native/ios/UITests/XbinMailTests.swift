@@ -87,7 +87,7 @@ final class XbinMailTests: XCTestCase {
         e.shot("mail-06-files")
         file.tap()
         // (its way out is a cross or a word, by the iOS)
-        let out = e.app.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close'}")).firstMatch
+        let out = e.app.buttons.matching(NSPredicate(format: "label ==[c] 'done' OR label ==[c] 'close'")).firstMatch
         XCTAssertTrue(out.waitForExistence(timeout: 20), "the viewer")
         e.shot("mail-07-viewer")
         out.tap()
