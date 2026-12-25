@@ -91,5 +91,8 @@ func specVectors(_ name: String) throws -> JSONValue {
         let e = TextChange(from: "👩‍👩‍👧", to: "👩‍👩‍👦") // (a family is one character: replaced whole)
         #expect(e?.range == 0..<8 && e?.replacement == "👩‍👩‍👦")
         #expect(TextChange(from: "aa", to: "aaa")?.replacement == "a")
+        for (a, b) in [("a two b", "a **two** b"), ("", "x"), ("👩‍👩‍👧", "👩‍👩‍👦"), ("one\r\ntwo", "one\ntwo")] {
+            #expect(TextChange(from: a, to: b)?.applied(to: a) == b)
+        }
     }
 }

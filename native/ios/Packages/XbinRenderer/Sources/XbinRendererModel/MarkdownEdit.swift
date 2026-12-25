@@ -623,4 +623,10 @@ public struct TextChange: Sendable, Equatable {
         range = start..<(start + gone)
         replacement = String(b[p..<(b.count - q)])
     }
+
+    public func applied(to text: String) -> String {
+        let u = Array(text.utf16)
+        let a = min(range.lowerBound, u.count), b = min(range.upperBound, u.count)
+        return String(decoding: u[..<a] + Array(replacement.utf16) + u[b...], as: UTF16.self)
+    }
 }

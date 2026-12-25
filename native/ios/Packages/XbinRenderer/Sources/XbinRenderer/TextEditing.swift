@@ -164,7 +164,10 @@ final class TextInputWorker {
     }
 
     private func replace(_ c: TextChange, in view: any UIView & UITextInput) {
+        let before = read()
         if let r = view.xbinRange(c.range) { view.replace(r, withText: c.replacement) }
+        // (a field nobody types in may have no ranges to replace)
+        if read() == before { write(c.applied(to: before)) }
     }
 
     // MARK: What the handle asks
