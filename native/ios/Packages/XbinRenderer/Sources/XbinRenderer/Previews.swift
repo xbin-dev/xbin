@@ -66,6 +66,7 @@ public struct XbinFixturePreview: View {
 #Preview("pager-letters") { XbinFixturePreview("pager-letters") }
 #Preview("picker-styles") { XbinFixturePreview("picker-styles") }
 #Preview("search-tokens") { XbinFixturePreview("search-tokens") }
+#Preview("search-tokens-plain") { XbinFixturePreview("search-tokens-plain") }
 #Preview("sheet-hold-fit") { XbinFixturePreview("sheet-hold-fit") }
 #Preview("search-toolbars") { XbinFixturePreview("search-toolbars") }
 #Preview("sections-rows") { XbinFixturePreview("sections-rows") }

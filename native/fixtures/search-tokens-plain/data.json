@@ -1,0 +1,7 @@
+{
+  "about": "a scroll screen whose body is a line of chips (several chosen) and one plain list: the filters are the lazy list's first line",
+  "self": "apps/mail",
+  "interactions": [
+    {"select": "picker", "type": "select", "payload": {"values": ["2026", "2024"]}, "note": "a second year"}
+  ]
+}

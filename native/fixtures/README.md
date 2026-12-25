@@ -205,6 +205,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `search-toolbars` | `screen` rev 2: search `scopes`, `suggestions`, `submit`; toolbars `place`d leading (a menu with a submenu), trailing and bottom; `refreshing` held through a reload; leading and trailing `full` swipe `actions`; a list `anchor`, `scrollTo`, `edge` |
 | `sheet-stack` | `sheet` rev 2: a full-screen sheet (`detents="full"`) with a second sheet stacked over it |
 | `search-tokens` | `screen` rev 4 (D419): `searchPlaceholder`, `searchTokens` (one deleted), `searchFocus`; a `picker style="chips"` as the list's filters; words and a filled button in a bottom `toolbar`; a `notice` with buttons, a tap and a close button |
+| `search-tokens-plain` | a scroll screen of a line of chips (several chosen) and one plain `list`: the lazy list, the filters its first line |
 | `picker-styles` | `picker` rev 4: `sheet` (sections, a line under an option, tones, a search over thirteen), several at once in a sheet, as chips and inline (`multiple`, `values`, `select`), `wheel` |
 | `menu-choices` | `menu` rev 3: `tap` with the menu behind a long press, `style`, `role`, `disabled`, a `picker` and a `toggle` among its items; `time format="timer"` |
 | `pager-cards` | `pager`: `cards` with the next at the edge, pictures in a `height`, `dots` on and off; a `stack` that scrolls sideways |
