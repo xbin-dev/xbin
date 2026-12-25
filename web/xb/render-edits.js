@@ -63,12 +63,13 @@ export const EDITS_CSS = css`
   .ed del + ins { margin-left: 0.15em; }
   .ed.on { outline: 2px solid var(--xb-accent); outline-offset: 1px; }
   .ed-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin-top: 8px; }
-  .ed-nav, .ed-says { display: flex; align-items: center; gap: 8px; }
+  .ed-nav, .ed-says { display: flex; align-items: center; }
+  .ed-says { gap: 8px; }
   .ed-step { width: 44px; height: 44px; margin-right: -8px; display: flex; align-items: center; justify-content: center; color: var(--xb-accent-text); }
   .ed-step:first-child { margin-left: -12px; }
   .ed-step:disabled, .ed-say:disabled { opacity: 0.4; }
-  .ed-at { font: var(--xb-font-subheadline); color: var(--xb-muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 8px; }
-  .ed-say { min-height: 44px; padding: 0 12px; display: flex; align-items: center; gap: 6px; border-radius: var(--xb-radius); font: var(--xb-font-subheadline); font-weight: 600; white-space: nowrap; }
+  .ed-at { font: var(--xb-font-subheadline); color: var(--xb-muted); font-variant-numeric: tabular-nums; white-space: nowrap; margin-left: 12px; }
+  .ed-say { min-height: 44px; padding: 0 10px; display: flex; align-items: center; gap: 6px; border-radius: var(--xb-radius); font: var(--xb-font-subheadline); font-weight: 600; white-space: nowrap; }
   .ed-say .ic { width: 18px; height: 18px; }
   .ed-say.ed-reject { color: var(--xb-danger); box-shadow: inset 0 0 0 1px currentColor; }
   .ed-say.ed-accept { color: var(--xb-ok); box-shadow: inset 0 0 0 1px currentColor; }

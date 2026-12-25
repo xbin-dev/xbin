@@ -156,9 +156,9 @@ private struct EditsBar: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 8) {
+            HStack(spacing: 0) {
                 steps
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
                 choices
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -184,7 +184,7 @@ private struct EditsBar: View {
                 .monospacedDigit()
                 .foregroundStyle(XbinColor.muted)
                 .fixedSize()
-                .padding(.leading, 8)
+                .padding(.leading, 4)
         }
     }
 
@@ -212,7 +212,7 @@ private struct EditsBar: View {
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1)
                 .fixedSize()
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 10)
                 .frame(minHeight: 44)
                 .foregroundStyle(on ? XbinColor.surface : color)
                 .background(on ? color : Color.clear, in: RoundedRectangle.xbinPlate)
