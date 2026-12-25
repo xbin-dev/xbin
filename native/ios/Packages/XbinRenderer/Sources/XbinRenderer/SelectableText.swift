@@ -1,4 +1,7 @@
 #if canImport(UIKit)
+#if canImport(CoreText)
+import CoreText
+#endif
 import SwiftUI
 import UIKit
 import XbinCore
