@@ -89,7 +89,7 @@ struct ButtonNodeView: View {
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
         .disabled(p.bool("disabled") || busy)
-        .keyboardShortcut(KeyShortcut(p)?.keys) // (rev 6; none: nil)
+        .modifier(ButtonKeys(node: node)) // (rev 6)
         .accessibilityLabel(Text(verbatim: copied ? text : p.nonEmpty("spoken") ?? text)) // (spoken: rev 5)
         .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive

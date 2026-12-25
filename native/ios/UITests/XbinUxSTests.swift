@@ -46,7 +46,7 @@ final class XbinUxSTests: XCTestCase {
         XCTAssertTrue(e.until(5) { unread.isSelected && !all.isSelected }, "…and now Unread, said to VoiceOver too")
         // sideways, to the screen's edge
         let sent = e.app.buttons["Sent"]
-        for _ in 0..<4 where !(sent.exists && sent.frame.maxX <= window.maxX) { e.app.buttons["Flagged"].swipeLeft() }
+        for _ in 0..<4 where !(sent.exists && sent.frame.maxX <= window.maxX && sent.frame.minX > 0) { e.app.buttons["Flagged"].swipeLeft() }
         sent.tap()
         heard(e, #"2 chips {"value":"sent"}"#)
         e.shot("ux-s-02-filters-scrolled")
@@ -74,7 +74,7 @@ final class XbinUxSTests: XCTestCase {
     @MainActor
     func test02SearchTokensAndFocus() throws {
         let e = try scene("filters")
-        let field = e.app.searchFields.firstMatch
+        let field = e.app.searchFields["Search mail"]
         e.app.buttons["Open search"].tap()
         XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the search opens with the keyboard up")
         heard(e, "1 open search")
@@ -113,6 +113,7 @@ final class XbinUxSTests: XCTestCase {
         view.tap()
         let sender = e.app.buttons["Sender"]
         XCTAssertTrue(sender.waitForExistence(timeout: 5))
+        XCTAssertTrue(e.app.staticTexts["Sort by"].exists, "its label over the choices")
         XCTAssertTrue(e.app.buttons["Date"].isSelected && !sender.isSelected, "the choice is ticked")
         e.shot("ux-s-07-menu-choices")
         sender.tap()
@@ -306,7 +307,7 @@ final class XbinUxSTests: XCTestCase {
         heard(e, #"2 day {"key":"wed"}"#)
 
         let far = e.app.buttons["Kronborg"]
-        for _ in 0..<4 where !(far.exists && far.isHittable) { e.app.buttons["The Round Tower"].swipeLeft() }
+        for _ in 0..<4 where !e.hittableInWindow(far) { e.app.buttons["The Round Tower"].swipeLeft() }
         far.tap()
         heard(e, "3 place Kronborg")
 

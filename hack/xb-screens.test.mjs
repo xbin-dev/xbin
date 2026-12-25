@@ -132,6 +132,13 @@ test('shortcuts: the first enabled button on screen, not while a field is typed 
   assert.deepEqual((await s.events()).filter((e) => e[1] === 'tap'), [['c', 'tap', {}]]);
   assert.equal(await s.v.getByRole('button', { name: 'Reply' }).getAttribute('aria-keyshortcuts'), 'Meta+R');
   await s.done();
+
+  // a button on each page: the one in front has the keys
+  const g = await open({ v: 1, root: { k: 'r', t: 'screen', p: { title: 'T' }, c: [{ k: 'g', t: 'pager', p: { selected: 'b' }, c: [
+    { k: 'g.0:a', t: 'stack', c: [b('g.0:a.0', 'One', { shortcut: 'cmd+r' })] }, { k: 'g.0:b', t: 'stack', c: [b('g.0:b.0', 'Two', { shortcut: 'cmd+r' })] }] }] } });
+  await g.p.keyboard.press('Meta+r');
+  assert.deepEqual(await g.events(), [['g.0:b.0', 'tap', {}]]);
+  await g.done();
 });
 
 test('a pager: a swipe turns the page, only the neighbours are built, a wide table keeps its swipes', { skip }, async () => {

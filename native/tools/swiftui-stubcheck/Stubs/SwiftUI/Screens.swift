@@ -104,6 +104,7 @@ extension ScrollTargetBehavior where Self == ViewAlignedScrollTargetBehavior {
 public struct ListSectionSpacing: Sendable { public static let `default` = ListSectionSpacing(), compact = ListSectionSpacing() }
 extension View {
     public func contentMargins(_ edges: Edge.Set = .all, _ length: CGFloat?, for placement: ContentMarginPlacement = .automatic) -> some View { _V(self) }
+    public func scrollEdgeEffectHidden(_ hidden: Bool = true, for edges: Edge.Set = .all) -> some View { _V(self) }
     public func scrollTargetBehavior(_ behavior: some ScrollTargetBehavior) -> some View { _V(self) }
     public func scrollPosition(id: Binding<(some Hashable)?>, anchor: UnitPoint? = nil) -> some View { _V(self) }
     public func listSectionMargins(_ edges: Edge.Set = .all, _ length: CGFloat?) -> some View { _V(self) }
@@ -116,6 +117,10 @@ public struct SpatialTapGesture: Gesture {
 }
 
 // MARK: Bars
+
+extension View { public func onDisappear(perform action: (() -> Void)? = nil) -> some View { _V(self) } }
+
+extension View { public func toolbarBackgroundVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { _V(self) } }
 
 extension ToolbarContent {
     public func sharedBackgroundVisibility(_ visibility: Visibility) -> some ToolbarContent { _ToolbarAxis<Self>() }

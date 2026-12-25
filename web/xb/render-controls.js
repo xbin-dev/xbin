@@ -62,7 +62,8 @@ function keysOf(p) {
 /**
  * pressKeys(view, event): a key pressed on a hardware keyboard — the first
  * button on screen whose `shortcut` it is gets its tap (in the sheet in
- * front, where one is up; nothing while it is disabled). What a person
+ * front, where one is up; not on a pager's page out of sight; nothing while
+ * it is disabled). What a person
  * types in a field stays theirs: there only keys with ⌘ or ⌃ count, and not
  * the ones that edit text.
  */
@@ -78,7 +79,7 @@ export function pressKeys(view, e) {
   const id = shortcutId({ key, cmd: e.metaKey, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey });
   const layers = [...view.renderRoot.querySelectorAll('.sheet-layer, .ov')];
   const top = layers[layers.length - 1] ?? view.renderRoot;
-  const b = [...top.querySelectorAll('[data-keys]')].find((x) => x.dataset.keys === id && x.getClientRects().length);
+  const b = [...top.querySelectorAll('[data-keys]')].find((x) => x.dataset.keys === id && x.getClientRects().length && !x.closest('[inert]'));
   if (!b || b.disabled) return;
   e.preventDefault();
   b.click();

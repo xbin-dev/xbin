@@ -43,6 +43,7 @@ struct SheetView: View {
                     .frame(width: 0, height: 0)
                     .fullScreenCover(isPresented: presented) {
                         SheetContent(node: node)
+                            .modifier(FrontLayer())
                             .environment(\.xbin, context)
                             .environment(\.xbinImages, context?.images)
                             .environment(\.xbinInTabBar, false)
@@ -54,6 +55,7 @@ struct SheetView: View {
                     .frame(width: 0, height: 0)
                     .sheet(isPresented: presented) {
                         SheetContent(node: node)
+                            .modifier(FrontLayer())
                             .modifier(SheetDetents(detents: props.detents))
                             .interactiveDismissDisabled(props.holds)
                             .background {
@@ -266,6 +268,7 @@ private struct DrawerPanel: View {
 
     var body: some View {
         SheetContent(node: node)
+            .modifier(FrontLayer())
             .environment(\.xbinInTabBar, false)
             .modifier(ConfirmHostModifier())
     }
@@ -299,7 +302,7 @@ extension EnvironmentValues {
 /// A sheet's detents. With `fit` among them the sheet starts as tall as its
 /// content and follows it; one taller than the screen allows is held to that
 /// by the system, and its body scrolls.
-private struct SheetDetents: ViewModifier {
+struct SheetDetents: ViewModifier {
     let detents: [SheetProps.Detent]
     @State private var fit = SheetFit()
     /// The detent the person dragged it to; nil: the fitted one.

@@ -28,6 +28,31 @@ import XbinCore
         #expect(KeyShortcut(Props(["shortcut": "cmd+h"])) == nil && KeyShortcut(Props([:])) == nil)
     }
 
+    /// Two buttons with the same keys: the first in the tree has them; a
+    /// sheet in front takes all the keys there are.
+    @Test @MainActor func whoHasTheKeys() throws {
+        let b = { (k: String) in XbinNode(key: k, type: "button") }
+        let root = XbinNode(key: "r", type: "screen", children: [XbinNode(key: "s", type: "section", children: [b("1"), b("2")]), b("3")])
+        let r = try KeyShortcut(parsing: "cmd+r"), d = try KeyShortcut(parsing: "cmd+d")
+        let keys = ShortcutKeys()
+        keys.show("3", r, layer: 0)
+        #expect(keys.has("3", in: root) && !keys.has("2", in: root))
+        keys.show("2", r, layer: 0)
+        keys.show("1", d, layer: 0)
+        #expect(keys.has("2", in: root) && !keys.has("3", in: root) && keys.has("1", in: root))
+        keys.hide("2") // it scrolled away
+        #expect(keys.has("3", in: root))
+        keys.raise(1)
+        keys.show("9", r, layer: 1)
+        #expect(!keys.has("3", in: root) && !keys.has("1", in: root) && keys.has("9", in: root))
+        keys.raise(2) // a sheet over the sheet
+        #expect(!keys.has("9", in: root))
+        keys.lower(2)
+        keys.lower(1)
+        keys.hide("9")
+        #expect(keys.front == 0 && keys.has("3", in: root))
+    }
+
     @Test func focusTokens() throws {
         for x in try #require(try spec("controls-vectors.json")["focus"]?.arrayValue) {
             var token = FocusToken()

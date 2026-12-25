@@ -140,6 +140,7 @@ private struct ScreenBody: View {
             } else if let pager = layout.fillPager {
                 PagerNodeView(node: pager, fills: true, under: layout.bottomToolbar == nil && layout.docked.isEmpty && !inTabBar)
                     .background(XbinColor.background)
+                    .toolbarBackgroundVisibility(.hidden, for: .navigationBar) // (it is never under the bar: Pager.swift)
                     .environment(\.xbinPlacement, .free)
             } else if layout.isChat {
                 // A transcript scrolls itself; the composer docks below it.

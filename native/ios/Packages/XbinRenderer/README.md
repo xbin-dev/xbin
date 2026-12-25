@@ -19,7 +19,7 @@ Sources/XbinRendererModel/   Foundation + Observation + XbinCore — builds and 
                              metrics, flow layout, nav path, date values
   TextInput.swift            TextInputGate: controlled text under IME composition (tree.md §6)
   TextBreaks.swift           long identifiers wrap at characters, not hyphenated
-  KeyShortcut.swift, FocusToken.swift, PickerModel.swift, PagerModel.swift
+  KeyShortcut.swift, ShortcutKeys.swift, FocusToken.swift, PickerModel.swift, PagerModel.swift
                              the rules of screens, menus and pickers (native/spec/controls-vectors.json)
   Preview.swift              Quick Look file names from an image's bytes
   Fixtures.swift             native/fixtures → TreeStore (previews, snapshots, tests)

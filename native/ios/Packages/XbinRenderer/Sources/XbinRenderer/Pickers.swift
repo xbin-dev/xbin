@@ -85,10 +85,8 @@ private struct Chip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: option.badge.map { "\(option.label), \($0)" } ?? option.label))
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityAction { tap() }
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -213,17 +211,16 @@ struct SheetPicker: View {
             }
             Button { show(state) } label: { face(state, label: tipped ? "" : state.label).contentShape(Rectangle()) }
                 .foregroundStyle(XbinColor.text)
-                .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: state.label))
                 .accessibilityValue(state.words)
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { show(state) }
         }
         .modifier(FreePlate(on: placement == .free || placement == .dock))
         .sheet(isPresented: $open, onDismiss: { if PickerState(node).multiple { several() } }) {
             PickSheet(label: state.label, options: state.options, multiple: state.multiple, chosen: $draft) { o in
                 if let e = PickerState(node).tap(o) { cx?.act(node, e.type, e.payload, confirm: confirm) }
             }
+            .modifier(FrontLayer())
+            .environment(\.xbin, cx)
         }
     }
 
@@ -316,6 +313,7 @@ private struct PickSheet: View {
                     }
                 }
                 .concreteBackground()
+                .modifier(SheetFitMeasure(active: !many))
                 .overlay { if hits.isEmpty { Text("No matches").foregroundStyle(XbinColor.muted) } }
                 .onAppear { if let first = options.first(where: { chosen.contains($0.value) }) { proxy.scrollTo(first.id, anchor: .center) } }
             }
@@ -332,7 +330,7 @@ private struct PickSheet: View {
                 }
             }
         }
-        .presentationDetents(many ? [.large] : [.medium, .large])
+        .modifier(SheetDetents(detents: many ? [.large] : [.fit, .large]))
         .tint(XbinColor.tint)
     }
 

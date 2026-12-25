@@ -103,7 +103,8 @@ private struct MenuLook: ViewModifier {
         case nil:
             content
         case .filled where inBar:
-            content.menuStyle(.button).buttonStyle(.glassProminent).tint(XbinColor.tint)
+            // (with `.menuStyle(.button)`, or `.glassProminent`, a bar draws a menu as any other: iOS 27.2)
+            content.buttonStyle(.borderedProminent).tint(XbinColor.tint)
         case _ where inBar: // (a bar draws the other looks by itself, as for a button)
             content
         case .filled:
@@ -167,29 +168,24 @@ private struct MenuPicker: View {
 
     var body: some View {
         let state = PickerState(node, inMenu: true)
-        if state.multiple {
-            Section {
-                ForEach(state.options) { o in
-                    Toggle(isOn: mainBinding(get: { PickerState(node, inMenu: true).isOn(o) }, set: { _ in choose(o) })) { PickerOptionLabel(option: o) }
-                }
-            } header: {
-                if !state.label.isEmpty { Text(verbatim: state.label) }
-            }
-        } else {
-            let selection = mainBinding(get: { node.value("value") ?? .null },
-                                        set: { v in if let o = state.options.first(where: { $0.value == v }) { choose(o) } })
-            let picker = Picker(selection: selection) {
+        if !state.multiple, node.props.string("style") == "menu" {
+            Picker(selection: mainBinding(get: { node.value("value") ?? .null },
+                                          set: { v in if let o = state.options.first(where: { $0.value == v }) { choose(o) } })) {
                 PickerOptionItems(options: state.options)
             } label: {
                 Text(verbatim: state.label)
             }
-            if node.props.string("style") == "menu" {
-                picker.pickerStyle(.menu)
-            } else {
+            .pickerStyle(.menu)
+        } else {
+            // ticked items of the menu's own (an inline Picker leaves its label out there: iOS 27.2)
+            ForEach(Array(PickerOptions.sections(state.options).enumerated()), id: \.element.id) { i, s in
+                let heading = [i == 0 ? state.label : "", s.title].filter { !$0.isEmpty }.joined(separator: ": ")
                 Section {
-                    picker.pickerStyle(.inline).labelsHidden()
+                    ForEach(s.options) { o in
+                        Toggle(isOn: mainBinding(get: { PickerState(node, inMenu: true).isOn(o) }, set: { _ in choose(o) })) { PickerOptionLabel(option: o) }
+                    }
                 } header: {
-                    if !state.label.isEmpty { Text(verbatim: state.label) }
+                    if !heading.isEmpty { Text(verbatim: heading) }
                 }
             }
         }
@@ -222,9 +218,51 @@ private struct MenuVoiceActions: View {
     }
 }
 
-/// A button's `shortcut` (rev 6, D419) as SwiftUI has it. SwiftUI gives keys
-/// that two buttons have to the first of them on screen, and none to one that
-/// is disabled.
+/// A button's `shortcut` (rev 6, D419): its keys while it is on screen in the
+/// tree in front and the first that has them (``ShortcutKeys``). SwiftUI
+/// itself gives a disabled button none.
+struct ButtonKeys: ViewModifier {
+    let node: XbinNode
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinInFront) private var inFront
+    @Environment(\.xbinOffstage) private var offstage
+    @Environment(\.xbinLayer) private var layer
+
+    func body(content: Content) -> some View {
+        if let keys = KeyShortcut(node.props), let cx {
+            let has = inFront && !offstage && cx.keys.has(node.key, in: cx.model.root)
+            content
+                .keyboardShortcut(has ? keys.keys : nil)
+                .onAppear { say(keys) }
+                .onDisappear { cx.keys.hide(node.key) }
+                .onChange(of: keys.id) { say(keys) }
+                .onChange(of: offstage) { say(keys) }
+        } else {
+            content
+        }
+    }
+
+    private func say(_ keys: KeyShortcut) {
+        if offstage { cx?.keys.hide(node.key) } else { cx?.keys.show(node.key, keys, layer: layer) }
+    }
+}
+
+/// What a sheet or a drawer of the tree holds: while it is up the buttons
+/// under it have no keys.
+struct FrontLayer: ViewModifier {
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinLayer) private var layer
+
+    func body(content: Content) -> some View {
+        let up = layer + 1
+        content
+            .environment(\.xbinLayer, up)
+            .onAppear { cx?.keys.raise(up) }
+            .onDisappear { cx?.keys.lower(up) }
+    }
+}
+
+/// …as SwiftUI has them.
 extension KeyShortcut {
     var keys: KeyboardShortcut {
         let k: KeyEquivalent

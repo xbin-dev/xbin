@@ -82,11 +82,13 @@ struct PagerNodeView: View {
                     // (from the top, whatever a taller neighbour wants)
                     .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
                     .accessibilityHidden(i != s.front)
+                    .environment(\.xbinOffstage, i != s.front)
                 }
             }
             .scrollTargetLayout()
             .background { SidewaysGuard().frame(width: 0, height: 0).accessibilityHidden(true) }
         }
+        .scrollEdgeEffectHidden(true, for: .all) // (each page draws its own edges)
         .contentMargins(.horizontal, s.cards ? margin : 0, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $at, anchor: .center)

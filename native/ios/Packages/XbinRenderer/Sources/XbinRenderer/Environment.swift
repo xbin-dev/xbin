@@ -277,6 +277,8 @@ final class XbinRenderContext {
     var options: XbinRenderOptions
     /// The tile's images, loaded with its frame token and cached per tree.
     let images: XbinImages
+    /// Which buttons have their keys on a hardware keyboard (button rev 6).
+    let keys = ShortcutKeys()
 
     init(model: XbinTreeModel, services: XbinServices, options: XbinRenderOptions) {
         self.model = model
@@ -444,6 +446,18 @@ private struct InHStackKey: EnvironmentKey {
 
 private struct BleedKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
+}
+
+private struct InFrontKey: EnvironmentKey {
+    static let defaultValue = true
+}
+
+private struct OffstageKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+private struct LayerKey: EnvironmentKey {
+    static let defaultValue = 0
 }
 
 private struct ListLeadKey: EnvironmentKey {
@@ -623,6 +637,26 @@ extension EnvironmentValues {
     var xbinBleed: CGFloat {
         get { self[BleedKey.self] }
         set { self[BleedKey.self] = newValue }
+    }
+
+    /// The host has this tree in front (the app: its panel, not one kept
+    /// aside): only then do its buttons have their keys. Set it on the
+    /// ``XbinTreeView``.
+    public var xbinInFront: Bool {
+        get { self[InFrontKey.self] }
+        set { self[InFrontKey.self] = newValue }
+    }
+
+    /// Built but out of sight: a pager's page beside the one in front.
+    var xbinOffstage: Bool {
+        get { self[OffstageKey.self] }
+        set { self[OffstageKey.self] = newValue }
+    }
+
+    /// How many sheets and drawers of the tree this content stands on.
+    var xbinLayer: Int {
+        get { self[LayerKey.self] }
+        set { self[LayerKey.self] = newValue }
     }
 
     /// A list screen's filters (``ScreenLayout/leadChips``), drawn by the
