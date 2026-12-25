@@ -37,6 +37,9 @@ public struct ChatFile: Sendable, Hashable {
         guard isImage, let src, !src.isEmpty else { return nil }
         return src
     }
+
+    /// Rev 4: it can be opened — there is something to load.
+    public var opens: Bool { !(src ?? "").isEmpty }
 }
 
 public struct ChatMessage: Sendable, Equatable, Identifiable {
@@ -59,6 +62,14 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     /// summary of; still readable (the text in the muted colour, what was
     /// muted in the subtle one, a bubble without its fill).
     public var muted: Bool
+    // Rev 4 (D419, ChatPeople.swift): a chat between people.
+    /// Whom another's message is from: it is then drawn in a bubble, the picture beside it.
+    public var person: ChatPerson?
+    /// What became of the person's own message.
+    public var delivery: ChatDelivery?
+    /// What it answers.
+    public var quote: ChatQuote?
+    public var reactions: [ChatReaction] = []
 
     public init(id: String, role: ChatRole, sender: String? = nil, text: String, markdown: [MarkdownBlock]? = nil,
                 streaming: Bool = false, time: String? = nil, files: [ChatFile] = [], queued: Bool = false, muted: Bool = false,
@@ -87,7 +98,28 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
             files: p.objects("files").map { ChatFile(name: Props.text($0["name"]) ?? "", mime: Props.text($0["mime"]) ?? "", src: Props.text($0["src"]),
                                                    width: $0["w"]?.doubleValue ?? 0, height: $0["h"]?.doubleValue ?? 0) },
             queued: p.bool("queued"), muted: p.bool("muted"))
+        person = Self.person(p)
+        delivery = role == .user ? p.string("status").flatMap(ChatDelivery.init(rawValue:)) : nil
+        quote = role == .system ? nil : ChatQuote(p.object("quote"))
+        reactions = role == .system ? [] : ChatReaction.list(p.objects("reactions"))
     }
+
+    /// Whom a `message` is from — another's alone: the person's own and a
+    /// system note have no picture.
+    public static func person(_ p: Props) -> ChatPerson? {
+        guard let a = p.object("avatar"), ChatRole(rawValue: p.string("role") ?? "") ?? .assistant == .assistant else { return nil }
+        return ChatPerson(a)
+    }
+
+    /// Its files that can be opened, and where the tapped one stands among
+    /// them (a swipe in the viewer goes to the next); nil: that one can't.
+    public func opening(_ index: Int) -> (files: [ChatFile], at: Int)? {
+        guard files.indices.contains(index), files[index].opens else { return nil }
+        return (files.filter(\.opens), files[..<index].filter(\.opens).count)
+    }
+
+    /// Its words, as Select text shows them.
+    public var words: String { markdown.map(Markdown.plainText) ?? text }
 }
 
 public struct ChatThinking: Sendable, Equatable, Identifiable {
@@ -590,16 +622,17 @@ public struct ChatReply: Sendable, Hashable, Identifiable {
 }
 
 /// Which `thinking` children of a transcript ride on the assistant message
-/// right after them (its meta line draws the thought's toggle).
+/// right after them (its meta line draws the thought's toggle). A
+/// `separator` between the two (a day, "New") doesn't part them.
 public enum ChatFold {
     /// `kinds[i]`: the child's `type` and, for a message, its `role` prop.
     /// The result: index of a thought → index of the message it folds into.
     public static func thoughts(_ kinds: [(type: String, role: String?)]) -> [Int: Int] {
         var out: [Int: Int] = [:]
         for i in kinds.indices.dropLast() where kinds[i].type == "thinking" {
-            let next = kinds[i + 1]
-            let role = ChatRole(rawValue: next.role ?? "") ?? .assistant
-            if next.type == "message", role == .assistant { out[i] = i + 1 }
+            guard let j = kinds[(i + 1)...].firstIndex(where: { $0.type != "separator" }) else { continue }
+            let role = ChatRole(rawValue: kinds[j].role ?? "") ?? .assistant
+            if kinds[j].type == "message", role == .assistant { out[i] = j }
         }
         return out
     }

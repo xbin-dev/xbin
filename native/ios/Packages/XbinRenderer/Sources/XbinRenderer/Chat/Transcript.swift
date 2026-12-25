@@ -311,7 +311,10 @@ struct JumpPill: View {
 /// time, files (image thumbnails load through the environment's
 /// ``XbinImages`` — `data:` ones without it — and open in Quick Look;
 /// other files are chips), a queued marker and an optional actions view
-/// under the bubble (a native tile's message: its ⋯ menu).
+/// under the bubble (a native tile's message: its ⋯ menu). Rev 4 (a chat
+/// between people, MessageParts.swift): what it answers over its words, the
+/// reactions and what became of it under the bubble, and by ``with(_:)`` the
+/// sender's picture, the long press's menu and the swipe that replies.
 public struct MessageView<Actions: View>: View {
     public let message: ChatMessage
     public var onLink: (@MainActor (URL) -> Void)?
@@ -321,6 +324,8 @@ public struct MessageView<Actions: View>: View {
     /// the line when open.
     public var thinking: ChatThinking?
     public var thinkingOpen: Binding<Bool> = .constant(false)
+    /// Rev 4: what it does and shows besides its words.
+    public var extras = MessageExtras()
     let actions: Actions
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -336,6 +341,13 @@ public struct MessageView<Actions: View>: View {
     }
 
     public var body: some View {
+        row
+            .modifier(MessageReplySwipe(onReply: extras.onReply, haptic: extras.haptic))
+            .modifier(MessageSpokenActions(extras: extras))
+    }
+
+    @ViewBuilder
+    private var row: some View {
         switch message.role {
         case .system:
             Text(verbatim: message.text)
@@ -359,15 +371,43 @@ public struct MessageView<Actions: View>: View {
                         .background(message.muted ? Color.clear : XbinColor.bubble, in: RoundedRectangle.xbinPlate)
                         .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
                         .opacity(message.queued ? 0.6 : 1)
+                        .modifier(MessagePress(message: message, extras: extras))
                 }
+                if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
                 if message.queued {
                     Label("queued", systemImage: XbinIcons.UI.queued)
                         .font(.caption)
                         .foregroundStyle(XbinColor.muted)
                 }
+                if let status = message.delivery { MessageStatusView(status: status, onRetry: extras.onRetry) }
                 actions
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .modifier(TapIf(action: onTap))
+        case .assistant where extras.beside != .none:
+            // Another person's (rev 4 `avatar`): in a bubble as wide as its
+            // words, the picture at its foot — or its place, where a later
+            // message of the sender shows it.
+            VStack(alignment: .leading, spacing: 4) {
+                assistantMeta.zIndex(1)
+                if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
+                bubble
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(message.muted ? Color.clear : XbinColor.surface, in: RoundedRectangle.xbinPlate)
+                    .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
+                    .modifier(MessagePress(message: message, extras: extras))
+                    .overlay(alignment: .bottomLeading) {
+                        if extras.beside == .shown, let who = message.person {
+                            MessageAvatar(person: who, named: message.sender != nil)
+                                .offset(x: -(MessageAvatarMetrics.side + MessageAvatarMetrics.gap))
+                        }
+                    }
+                if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
+            }
+            .padding(.leading, MessageAvatarMetrics.side + MessageAvatarMetrics.gap)
+            .padding(.trailing, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TapIf(action: onTap))
         case .assistant:
             VStack(alignment: .leading, spacing: 4) {
@@ -376,7 +416,8 @@ public struct MessageView<Actions: View>: View {
                 // took no tap, 2026-12-21), so the line comes first.
                 assistantMeta.zIndex(1)
                 if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
-                bubble
+                bubble.modifier(MessagePress(message: message, extras: extras))
+                if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TapIf(action: onTap))
@@ -390,6 +431,13 @@ public struct MessageView<Actions: View>: View {
         var v = self
         v.thinking = thought
         v.thinkingOpen = isOpen
+        return v
+    }
+
+    /// This message with what rev 4 gives it.
+    public func with(_ extras: MessageExtras) -> MessageView {
+        var v = self
+        v.extras = extras
         return v
     }
 
@@ -453,25 +501,28 @@ public struct MessageView<Actions: View>: View {
     @ViewBuilder
     private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let quote = message.quote { MessageQuoteView(quote: quote, onTap: extras.onQuote) }
             if let blocks = message.markdown {
                 // Selectable as the plain text is (#34): within a block — a
                 // paragraph, a list item, a cell —, SwiftUI's selection.
                 MarkdownView(blocks: blocks, onLink: onLink)
-                    .textSelection(.enabled)
+                    .modifier(WordsSelectable(on: !extras.press))
             } else if !message.text.isEmpty || message.files.isEmpty {
                 Text(verbatim: message.text)
                     .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+                    .modifier(WordsSelectable(on: !extras.press))
             }
             if !message.files.isEmpty {
                 // Images with a source as thumbnails (tap: Quick Look),
                 // anything else as a chip, in their order.
                 FlowLayout(spacing: 6, hug: true) {
-                    ForEach(Array(message.files.enumerated()), id: \.offset) { _, f in
+                    // Rev 4: a tap on any of them may be the tile's, or open the app's viewer.
+                    ForEach(Array(message.files.enumerated()), id: \.offset) { i, f in
+                        let open = extras.tapOnFile?(i)
                         if f.thumbnailSource != nil {
-                            FileThumbnail(file: f)
+                            FileThumbnail(file: f, onOpen: open)
                         } else {
-                            FileChip(file: f)
+                            FileChip(file: f, onOpen: open)
                         }
                     }
                 }
@@ -483,6 +534,16 @@ public struct MessageView<Actions: View>: View {
                     .accessibilityLabel("Writing")
             }
         }
+    }
+}
+
+/// The words can be selected in place — not where a long press opens the
+/// message's menu, which has Select text (``MessagePress``).
+private struct WordsSelectable: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.textSelection(.enabled) } else { content }
     }
 }
 

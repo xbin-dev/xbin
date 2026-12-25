@@ -1,0 +1,129 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Allotment","subtitle":"opened seeds.csv","style":"scroll"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true,"scrollTo":"m5"},"c":[
+    {"k":"r.0.0:d1","t":"separator","p":{"at":"2026-09-20T12:00:00Z"}},
+    {"k":"r.0.0:m1","t":"message","p":{"role":"assistant","avatar":{"name":"Eoin Walsh","tone":"danger"},"sender":"Eoin Walsh","time":"16:02","text":"The water is off at the lower beds until Tuesday.","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m1.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m1.0.0","t":"button","p":{"icon":"copy","copy":"The water is off at the lower beds until Tuesday.","label":"Copy"}},
+        {"k":"r.0.0:m1.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m1.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m1.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:m2","t":"message","p":{"role":"assistant","avatar":{"name":"Tool shed","tone":"muted"},"sender":"Tool shed","time":"16:10","text":"Wheelbarrow returned.","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m2.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m2.0.0","t":"button","p":{"icon":"copy","copy":"Wheelbarrow returned.","label":"Copy"}},
+        {"k":"r.0.0:m2.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m2.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m2.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:m3","t":"message","p":{"role":"user","time":"16:20","text":"I'll bring cans.","status":"read","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m3.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m3.0.0","t":"button","p":{"icon":"copy","copy":"I'll bring cans.","label":"Copy"}},
+        {"k":"r.0.0:m3.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m3.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m3.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]},
+        {"k":"r.0.0:m3.0.2.0","t":"divider"},
+        {"k":"r.0.0:m3.0.2.1","t":"button","p":{"role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:a1","t":"files","p":{"style":"chips","files":[{"id":"p","name":"beds.pdf","mime":"application/pdf","src":"api/apps/rooms/files/beds.pdf","size":48210}]}},
+    {"k":"r.0.0:v1","t":"player","p":{"src":"api/apps/rooms/files/gate.m4a","title":"How the gate opens","duration":14}},
+    {"k":"r.0.0:e1","t":"edits","p":{"before":"Gate is shut at 8","after":"The gate is shut at 9"}},
+    {"k":"r.0.0:d2","t":"separator","p":{"at":"2026-09-21T12:00:00Z"}},
+    {"k":"r.0.0:m4","t":"message","p":{"role":"assistant","avatar":{"name":"Ben Ochieng","src":"api/apps/rooms/people/ben.jpg","tone":"accent"},"sender":"Ben Ochieng","time":"17:58","text":"Picked the last of the beans.","reactions":[{"emoji":"🌱","count":4,"label":"Chloé, Dara and Eoin","mine":true},{"emoji":"❤️","count":1}],"emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m4.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m4.0.0","t":"button","p":{"icon":"copy","copy":"Picked the last of the beans.","label":"Copy"}},
+        {"k":"r.0.0:m4.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m4.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m4.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:m5","t":"message","p":{"role":"assistant","avatar":{"name":"Ben Ochieng","src":"api/apps/rooms/people/ben.jpg","tone":"accent"},"text":"Two crates, by the shed. Take what you like, the rest goes to the kitchen on Friday.","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m5.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m5.0.0","t":"button","p":{"icon":"copy","copy":"Two crates, by the shed. Take what you like, the rest goes to the kitchen on Friday.","label":"Copy"}},
+        {"k":"r.0.0:m5.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m5.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m5.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:m6","t":"message","p":{"role":"assistant","avatar":{"name":"Ben Ochieng","src":"api/apps/rooms/people/ben.jpg","tone":"accent"},"text":"And the plan for next year:","files":[{"name":"beds-2027.pdf","mime":"application/pdf","src":"api/apps/rooms/files/beds-2027.pdf"},{"name":"seeds.csv","mime":"text/csv","src":"api/apps/rooms/files/seeds.csv"}],"emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry","file"],"c":[
+      {"k":"r.0.0:m6.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m6.0.0","t":"button","p":{"icon":"copy","copy":"And the plan for next year:","label":"Copy"}},
+        {"k":"r.0.0:m6.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m6.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m6.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:m7","t":"message","p":{"role":"user","time":"18:04","text":"One crate for me, please!","status":"delivered","quote":{"sender":"Ben Ochieng","text":"Two crates, by the shed. Take what you like, the rest goes to the kitchen on Friday."},"emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m7.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m7.0.0","t":"button","p":{"icon":"copy","copy":"One crate for me, please!","label":"Copy"}},
+        {"k":"r.0.0:m7.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m7.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m7.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]},
+        {"k":"r.0.0:m7.0.2.0","t":"divider"},
+        {"k":"r.0.0:m7.0.2.1","t":"button","p":{"role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:n1","t":"separator","p":{"text":"New","tone":"accent"}},
+    {"k":"r.0.0:m8","t":"message","p":{"role":"assistant","avatar":{"name":"Chloé Martin","tone":"ok"},"sender":"Chloé Martin","time":"18:31","text":"Then I'll have the other one.","quote":{"sender":"Ana Reyes","text":"One crate for me, please!"},"reactions":[{"emoji":"😂","count":1,"mine":true}],"emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m8.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m8.0.0","t":"button","p":{"icon":"copy","copy":"Then I'll have the other one.","label":"Copy"}},
+        {"k":"r.0.0:m8.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m8.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m8.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:m9","t":"message","p":{"role":"assistant","avatar":{"name":"Dara","tone":"warn"},"sender":"Dara","time":"18:40","text":"Who has the key on Friday?","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:m9.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:m9.0.0","t":"button","p":{"icon":"copy","copy":"Who has the key on Friday?","label":"Copy"}},
+        {"k":"r.0.0:m9.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:m9.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:m9.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0:mine-15","t":"message","p":{"role":"user","time":"18:45","text":"I do.","status":"sent","quote":{"sender":"Dara","text":"Who has the key on Friday?"},"emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:mine-15.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:mine-15.0.0","t":"button","p":{"icon":"copy","copy":"I do.","label":"Copy"}},
+        {"k":"r.0.0:mine-15.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:mine-15.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:mine-15.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]},
+        {"k":"r.0.0:mine-15.0.2.0","t":"divider"},
+        {"k":"r.0.0:mine-15.0.2.1","t":"button","p":{"role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:mine-16","t":"message","p":{"role":"user","time":"18:45","text":"I can also leave it at the café, from nine.","status":"failed","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:mine-16.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:mine-16.0.0","t":"button","p":{"icon":"copy","copy":"I can also leave it at the café, from nine.","label":"Copy"}},
+        {"k":"r.0.0:mine-16.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:mine-16.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:mine-16.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]},
+        {"k":"r.0.0:mine-16.0.2.0","t":"divider"},
+        {"k":"r.0.0:mine-16.0.2.1","t":"button","p":{"role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:mine-17","t":"message","p":{"role":"user","time":"18:45","text":"Whatever suits.","status":"sending","emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
+      {"k":"r.0.0:mine-17.0","t":"actions","p":{"menu":"press"},"c":[
+        {"k":"r.0.0:mine-17.0.0","t":"button","p":{"icon":"copy","copy":"Whatever suits.","label":"Copy"}},
+        {"k":"r.0.0:mine-17.0.1","t":"menu","p":{"label":"Remind me","icon":"clock"},"c":[
+          {"k":"r.0.0:mine-17.0.1.0","t":"button","p":{"label":"Tonight"},"e":["tap"]},
+          {"k":"r.0.0:mine-17.0.1.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]}
+        ]},
+        {"k":"r.0.0:mine-17.0.2.0","t":"divider"},
+        {"k":"r.0.0:mine-17.0.2.1","t":"button","p":{"role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"composer","p":{"value":"","placeholder":"To everyone here","focus":"1"},"e":["remove-context","focus","input","send"]}
+]}}

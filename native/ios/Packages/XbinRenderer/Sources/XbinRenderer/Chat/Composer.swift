@@ -23,6 +23,8 @@ public struct ComposerView<Chips: View>: View {
     let chips: Chips
     @State private var input = TextInputHandle()
     @State private var composing = false
+    /// Rev 4 `focus`: what it was when it last took the caret.
+    @State private var focusToken = FocusToken()
 
     public init(composer: ChatComposer, text: Binding<String>, onSend: @escaping @MainActor (String) -> Void,
                 onStop: (@MainActor () -> Void)? = nil, onAttach: (@MainActor () -> Void)? = nil,
@@ -129,7 +131,7 @@ public struct ComposerView<Chips: View>: View {
                         .padding(.horizontal, 6)
                     }
                     XbinTextArea(text: text, style: Self.style(composer), lines: 1...6, handle: input,
-                                 onInput: { text = $0 }, onComposing: { composing = $0 })
+                                 onInput: { text = $0 }, onFocus: { extras.onFocus?($0) }, onComposing: { composing = $0 })
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -191,6 +193,8 @@ public struct ComposerView<Chips: View>: View {
         .background(.bar)
         // the app asked for the caret here (D335: "Or tell your agent what to do instead…")
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
+        // the tile did (rev 4 `focus`): as it appears, and whenever the value changes
+        .task(id: extras.focusToken ?? "") { if focusToken.take(extras.focusToken) { input.takeFocus() } }
     }
 }
 
@@ -228,10 +232,14 @@ public struct ComposerExtras {
     public var focus: XbinComposerFocus?
     /// Rev 3: the row of controls under the box; nil: none.
     public var controls: AnyView?
+    /// Rev 4: the tile's `focus` (``FocusToken``), and the caret came into the box or left it.
+    public var focusToken: String?
+    public var onFocus: (@MainActor (Bool) -> Void)?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
                 onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil,
-                focus: XbinComposerFocus? = nil, controls: AnyView? = nil) {
+                focus: XbinComposerFocus? = nil, controls: AnyView? = nil,
+                focusToken: String? = nil, onFocus: (@MainActor (Bool) -> Void)? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
@@ -239,6 +247,8 @@ public struct ComposerExtras {
         self.repliesLabel = repliesLabel
         self.focus = focus
         self.controls = controls
+        self.focusToken = focusToken
+        self.onFocus = onFocus
     }
 }
 

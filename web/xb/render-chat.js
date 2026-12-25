@@ -1,7 +1,8 @@
 /**
  * xb/render-chat.js — the chat family of the reference renderer: transcript,
  * message, thinking, toolcard, approval, question, plan, diff, activity,
- * step, composer (the workspace agent's nodes, D233, are render-agent.js). The
+ * step, composer (the workspace agent's nodes, D233, are render-agent.js; what
+ * a chat between people adds to a message, D419, render-people.js). The
  * app draws these with the same components as its own
  * agent screen; here they follow a phone chat layout — assistant text full
  * width, user turns as bubbles, tool calls as foldable cards, the composer
@@ -16,6 +17,7 @@ import { html, nothing, own, P, cls, tone, icon, spinner, str, composing, liveCl
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 import { folded, edges, scrollAttr, scrollBase } from '/vendor/xb/render-structure.js';
 import { transcriptEmpty } from '/vendor/xb/render-agent.js';
+import { senderOf, besides, avatarTpl, quoteTpl, reactionsTpl, statusTpl, messageMenu, fileTap, chipIcon, MENU_PARTS, PEOPLE_CSS } from '/vendor/xb/render-people.js';
 
 const fmtTime = (t) => {
   if (typeof t === 'number' && Number.isFinite(t)) return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -39,7 +41,7 @@ function transcript(n, cx) {
   return html`<xb-transcript data-k=${n.k} class=${cls('transcript', p.follow && kids && 'follow', nested && 'nested', cx.place === 'group' && 'cell')} @scroll=${onScroll}
     data-anchor=${scrollAttr(p.anchor)} data-scroll-to=${scrollAttr(p.scrollTo)}>
     ${p.older && cx.on(n, 'more') ? html`<xb-more class="older" @more=${() => cx.emit(n, 'more', {})}>${spinner()}</xb-more>` : nothing}
-    ${edgeStart}${kids ? cx.kids(n, 'chat') : transcriptEmpty(n, cx)}${edgeEnd}
+    ${edgeStart}${kids ? cx.in('chat', { beside: besides(n.c) }).kids(n) : transcriptEmpty(n, cx)}${edgeEnd}
   </xb-transcript>`;
 }
 
@@ -59,17 +61,19 @@ function message(n, cx) {
   const acts = (n.c || []).filter((c) => c.t === 'actions');
   const tap = cx.on(n, 'tap') ? () => cx.emit(n, 'tap', {}) : null;
   const body = p.markdown
-    ? html`<div class=${cls('md', p.streaming && 'streaming')}>${mdBlocks(tokensOf(p, 'text'), link(n, cx))}</div>`
-    : html`<div class=${cls('m-text', p.streaming && 'streaming')}>${str(p.text)}</div>`;
+    ? html`<div class=${cls('m-words', 'md', p.streaming && 'streaming')}>${mdBlocks(tokensOf(p, 'text'), link(n, cx))}</div>`
+    : html`<div class=${cls('m-words', 'm-text', p.streaming && 'streaming')}>${str(p.text)}</div>`;
   // an image with a src is drawn as a thumbnail (loaded by the view, like
   // image; a placeholder until it is) and opens full screen on tap
   const isThumb = (f) => /^image\//.test(str(f?.mime)) && !!str(f?.src);
-  const files = Array.isArray(p.files) && p.files.length ? html`<div class="m-files">${p.files.map((f) => {
+  const files = Array.isArray(p.files) && p.files.length ? html`<div class="m-files">${p.files.map((f, i) => {
+    const tapped = fileTap(n, cx, p.files, i); // rev 4: the tile's, or the viewer's
     if (!isThumb(f)) {
-      return html`<span class="m-file">${icon(/^image\//.test(str(f?.mime)) ? 'photo' : 'paperclip')}<span>${str(f?.name)}</span></span>`;
+      const face = html`${icon(chipIcon(f, !!tapped))}<span>${str(f?.name)}</span>`;
+      return tapped ? html`<button class="m-file" @click=${(e) => { e.stopPropagation(); tapped(); }}>${face}</button>` : html`<span class="m-file">${face}</span>`;
     }
     const url = cx.v.image(f.src);
-    const open = (e) => { e.stopPropagation(); if (url) cx.v.showImage(f.src, str(f?.name)); };
+    const open = (e) => { e.stopPropagation(); if (tapped) tapped(); else if (url) cx.v.showImage(f.src, str(f?.name)); };
     // one that fails to load keeps the placeholder (as the app's does)
     // its box is there before it loads: its own shape from w and h, else the placeholder's, which stays (D416)
     return html`<button class="m-thumb" style=${thumbBox(f)} aria-label=${str(f?.name)} @click=${open}>${url
@@ -79,14 +83,20 @@ function message(n, cx) {
   const meta = p.sender || p.time != null ? html`<div class="m-meta">${p.sender ? html`<span class="m-sender">${p.sender}</span>` : nothing}${
     p.time != null ? html`<span>${fmtTime(p.time)}</span>` : nothing}</div>` : nothing;
   // its actions fold behind a ⋯ under the bubble (as the app's do), and are
-  // its context menu too: a right-click or a long press on the bubble
-  const menu = acts.length ? (e) => { e.preventDefault(); cx.v.openMenu(acts[0], e.currentTarget); } : null;
-  const more = acts.length && (acts[0].c || []).length ? html`<button class="m-more" aria-label="Message actions" aria-haspopup="menu"
-    @click=${(e) => { e.stopPropagation(); cx.v.openMenu(acts[0], e.currentTarget); }}>${icon('ellipsis')}</button>` : nothing;
-  return html`<xb-message data-k=${n.k} class=${cls('msg', `m-${role}`, p.queued && 'queued', tap && 'tap', p.muted && 'muted')}>
+  // its context menu too: a right-click or a long press on the bubble. Rev 4
+  // (render-people.js): the reactions, Reply and Select text in that menu,
+  // and with menu="press" no ⋯
+  const m = messageMenu(n, acts, cx);
+  const menu = acts.length || m.press ? (e) => { e.preventDefault(); cx.v.openMenu(m.menu, e.currentTarget); } : null;
+  const more = m.button || m.press ? html`<button class=${cls('m-more', !m.button && 'away')} aria-label="Message actions" aria-haspopup="menu"
+    @click=${(e) => { e.stopPropagation(); cx.v.openMenu(m.menu, e.currentTarget); }}>${icon('ellipsis')}</button>` : nothing;
+  const who = senderOf(n), beside = who ? cx.x.beside?.get(n.k) ?? 'shown' : null;
+  return html`<xb-message data-k=${n.k} class=${cls('msg', `m-${role}`, p.queued && 'queued', tap && 'tap', p.muted && 'muted', who && 'm-person')}>
     ${meta}
-    <div class="m-bubble" @click=${tap} @contextmenu=${menu}>${str(p.text) || !files ? body : nothing}${files}</div>
+    <div class="m-bubble" @click=${tap} @contextmenu=${menu}>${quoteTpl(n, cx)}${str(p.text) || !files ? body : nothing}${files}${beside === 'shown' ? avatarTpl(who, cx) : nothing}</div>
+    ${reactionsTpl(n, cx)}
     ${p.queued ? html`<div class="m-q">${icon('clock')}queued</div>` : nothing}
+    ${statusTpl(n, cx)}
     ${more}
     ${acts.map((a) => folded(a))}
   </xb-message>`;
@@ -318,6 +328,10 @@ function composer(n, cx) {
   };
   const key = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   const ime = composing(n, cx);
+  // rev 4: `focus` puts the caret in the box — a first value too, and any change; "" doesn't
+  const token = str(p.focus);
+  if (token && token !== u.focusSeen) cx.v.updateComplete.then(() => cx.v.renderRoot.querySelector(`xb-composer[data-k="${CSS.escape(n.k)}"] textarea`)?.focus());
+  u.focusSeen = token;
   const slash = Array.isArray(p.slash) && /^\/\S*$/.test(v)
     ? p.slash.filter((s) => s && str(s.name).startsWith(v.slice(1))).slice(0, 6) : [];
   const atts = (Array.isArray(p.attachments) ? p.attachments : []).filter((a) => a && typeof a === 'object');
@@ -347,7 +361,8 @@ function composer(n, cx) {
     <div class="cm-row">
       ${p.upload ? html`<label class="cm-attach" aria-label="Attach">${icon('plus')}<input type="file" accept=${str(p.accept) || nothing} ?disabled=${dis} @change=${pick}></label>` : nothing}
       <div class="cm-box"><textarea rows="1" placeholder=${str(p.placeholder) || 'Message'} ?disabled=${dis} .value=${ime.value(v)}
-        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @keydown=${key}></textarea></div>
+        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @keydown=${key}
+        @focus=${() => cx.emit(n, 'focus', { value: true })} @blur=${() => cx.emit(n, 'focus', { value: false })}></textarea></div>
       ${p.busy ? html`<button class="cm-send stop" aria-label="Stop" @click=${() => cx.emit(n, 'stop', {})}>${icon('ui-square')}</button>`
         : html`<button class="cm-send" aria-label="Send" ?disabled=${dis || !v.trim()} @click=${send}>${icon('ui-arrow-up')}</button>`}
     </div>
@@ -356,7 +371,7 @@ function composer(n, cx) {
   </xb-composer>`;
 }
 
-export const CHAT = { transcript, message, thinking, toolcard, approval, question, plan, diff, activity, step, composer };
+export const CHAT = { transcript, message, thinking, toolcard, approval, question, plan, diff, activity, step, composer, ...MENU_PARTS };
 
 export const CHAT_CSS = css`
   xb-transcript > * { flex-shrink: 0; }
@@ -570,4 +585,5 @@ export const CHAT_CSS = css`
   .cm-name { font: var(--xb-font-subheadline); font-weight: 600; font-family: var(--xb-mono); font-variant-ligatures: none; }
   .cm-hint { font-weight: 400; color: var(--xb-muted); }
   .cm-desc { font: var(--xb-font-caption); color: var(--xb-muted); }
+  ${PEOPLE_CSS}
 `;

@@ -44,6 +44,8 @@ public struct XbinFixturePreview: View {
 // One preview per fixture (PreviewCoverageTests checks that none is missing).
 #Preview("buttons") { XbinFixturePreview("buttons") }
 #Preview("charts") { XbinFixturePreview("charts") }
+#Preview("chat-people") { XbinFixturePreview("chat-people") }
+#Preview("chat-people-old-app") { XbinFixturePreview("chat-people-old-app") }
 #Preview("chat-tools") { XbinFixturePreview("chat-tools") }
 #Preview("chat-transcript") { XbinFixturePreview("chat-transcript") }
 #Preview("composer-controls") { XbinFixturePreview("composer-controls") }

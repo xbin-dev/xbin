@@ -163,20 +163,9 @@ extension UIImage {
 
 // The panels' edge swipes (Shell/PanelStack.swift).
 // UIEvent, UIApplication.sendAction: swiftui-stubcheck's UIKit.swift (the renderer hides the keyboard too)
-public struct UIRectEdge: OptionSet, Sendable {
-    public let rawValue: UInt
-    public init(rawValue: UInt) { self.rawValue = rawValue }
-    public static let top = UIRectEdge(rawValue: 1), left = UIRectEdge(rawValue: 2), bottom = UIRectEdge(rawValue: 4),
-                      right = UIRectEdge(rawValue: 8), all = UIRectEdge(rawValue: 15)
-}
-@MainActor open class UIScreenEdgePanGestureRecognizer: UIPanGestureRecognizer {
-    public var edges: UIRectEdge = []
-}
+// UIScreenEdgePanGestureRecognizer, UIRectEdge, UIPanGestureRecognizer.velocity: swiftui-stubcheck's Gestures.swift
 extension UIGestureRecognizer {
     public func addTarget(_ target: Any, action: Selector) {}
-}
-extension UIPanGestureRecognizer {
-    public func velocity(in view: UIView?) -> CGPoint { .zero }
 }
 extension UIResponder {
     public var next: UIResponder? { nil }
@@ -216,7 +205,6 @@ extension UIView {
     public var accessibilityTraits: UIAccessibilityTraits { get { [] } set {} }
     public var accessibilityIdentifier: String? { get { nil } set {} }
 }
-extension UIEdgeInsets { public init(top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat) { self.init() } }
 @MainActor public protocol UIScrollViewDelegate: NSObjectProtocol {}
 extension UIScrollView {
     public var contentInset: UIEdgeInsets { get { UIEdgeInsets() } set {} }

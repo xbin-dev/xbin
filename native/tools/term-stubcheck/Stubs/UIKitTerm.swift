@@ -55,12 +55,7 @@ extension UIGestureRecognizerDelegate {
     public var minimumPressDuration: TimeInterval = 0.5
     public var allowableMovement: CGFloat = 10
 }
-@MainActor open class UIPanGestureRecognizer: UIGestureRecognizer {
-    public var minimumNumberOfTouches = 1
-    public var maximumNumberOfTouches = Int.max
-    public func translation(in view: UIView?) -> CGPoint { .zero }
-    public func setTranslation(_ t: CGPoint, in view: UIView?) {}
-}
+// UIPanGestureRecognizer: swiftui-stubcheck's Gestures.swift (a message's swipe to reply)
 @MainActor open class UIPinchGestureRecognizer: UIGestureRecognizer { public var scale: CGFloat = 1 }
 
 @MainActor public final class UITextLoupeSession {
@@ -101,7 +96,6 @@ extension NotificationCenter {
 extension UIScrollView {
     public enum KeyboardDismissMode: Int, Sendable { case none, onDrag, interactive, onDragWithAccessory, interactiveWithAccessory }
     public var keyboardDismissMode: KeyboardDismissMode { get { .none } set {} }
-    public var alwaysBounceVertical: Bool { get { false } set {} }
 }
 extension UIView {
     public var accessibilityElementsHidden: Bool { get { false } set {} }

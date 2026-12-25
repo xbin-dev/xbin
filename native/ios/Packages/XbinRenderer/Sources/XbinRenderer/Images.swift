@@ -116,9 +116,11 @@ struct QuickLookModifier: ViewModifier {
 }
 
 /// An image file of a message: a thumbnail (a placeholder while it loads
-/// or when it can't), tapped to open in Quick Look.
+/// or when it can't), tapped to open in Quick Look — or, with `onOpen`, as
+/// the tile or the app's viewer of all the message's files has it.
 struct FileThumbnail: View {
     let file: ChatFile
+    var onOpen: (@MainActor () -> Void)?
     @Environment(\.xbinImages) private var images
     @ScaledMetric(relativeTo: .body) private var maxHeight: CGFloat = 150
     @State private var loaded: XbinImages.Loaded?
@@ -127,14 +129,14 @@ struct FileThumbnail: View {
     var body: some View {
         let src = file.thumbnailSource ?? ""
         Button {
-            if let loaded { preview = QuickLookFile.write(loaded.data, name: file.name) }
+            if let onOpen { onOpen() } else if let loaded { preview = QuickLookFile.write(loaded.data, name: file.name) }
         } label: {
             thumb
         }
         .buttonStyle(.plain)
-        .disabled(loaded == nil)
+        .disabled(loaded == nil && onOpen == nil)
         .accessibilityLabel(Text(verbatim: file.name))
-        .accessibilityHint(loaded == nil ? "" : "Opens a preview")
+        .accessibilityHint(loaded == nil && onOpen == nil ? "" : "Opens a preview")
         .task(id: src) { loaded = await XbinImages.load(src, with: images) }
         .modifier(QuickLookModifier(url: $preview))
     }
@@ -162,12 +164,30 @@ struct FileThumbnail: View {
     }
 }
 
-/// A non-image file (or an image without a source): its name in a chip.
+/// A non-image file (or an image without a source): its name in a chip. One
+/// that can be opened (`onOpen`) shows what kind it is.
 struct FileChip: View {
     let file: ChatFile
+    var onOpen: (@MainActor () -> Void)?
 
     var body: some View {
-        Label(file.name, systemImage: file.isImage ? XbinIcons.UI.image : XbinIcons.UI.attachment)
+        if let onOpen {
+            Button { onOpen() } label: { chip.contentShape(Rectangle().inset(by: -8)) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: file.name))
+                .accessibilityHint("Opens it")
+        } else {
+            chip
+        }
+    }
+
+    private var symbol: String {
+        if onOpen != nil { return XbinFileKind(name: file.name, mime: file.mime).symbol }
+        return file.isImage ? XbinIcons.UI.image : XbinIcons.UI.attachment
+    }
+
+    private var chip: some View {
+        Label(file.name, systemImage: symbol)
             .font(.caption)
             .lineLimit(1)
             .truncationMode(.middle)

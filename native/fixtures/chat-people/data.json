@@ -1,0 +1,55 @@
+{
+  "about": "a chat between people: avatars once per run, days and New, quotes, reactions, statuses with Try again, files, a long-press menu with a submenu, the composer taking the caret for a reply",
+  "self": "apps/rooms",
+  "now": "2026-09-21T17:45:00Z",
+  "tz": "Europe/Dublin",
+  "locale": "en-GB",
+  "routes": {
+    "GET /api/apps/rooms/rooms/allotment": {"json": {
+      "title": "Allotment", "me": "ana",
+      "people": {
+        "ana": {"name": "Ana Reyes"},
+        "ben": {"name": "Ben Ochieng", "src": "api/apps/rooms/people/ben.jpg", "tone": "accent"},
+        "chloe": {"name": "Chloé Martin", "tone": "ok"},
+        "dara": {"name": "Dara", "tone": "warn"},
+        "eoin": {"name": "Eoin Walsh", "tone": "danger"},
+        "shed": {"name": "Tool shed", "tone": "muted"}
+      },
+      "messages": [
+        {"id": "d1", "day": "2026-09-20T12:00:00Z"},
+        {"id": "m1", "by": "eoin", "at": "2026-09-20T15:02:00Z", "text": "The water is off at the lower beds until Tuesday."},
+        {"id": "m2", "by": "shed", "at": "2026-09-20T15:10:00Z", "text": "Wheelbarrow returned."},
+        {"id": "m3", "by": "ana", "at": "2026-09-20T15:20:00Z", "text": "I'll bring cans.", "status": "read"},
+        {"id": "a1", "album": [{"id": "p", "name": "beds.pdf", "mime": "application/pdf", "src": "api/apps/rooms/files/beds.pdf", "size": 48210}]},
+        {"id": "v1", "voice": {"src": "api/apps/rooms/files/gate.m4a", "title": "How the gate opens", "seconds": 14}},
+        {"id": "e1", "rewrite": {"before": "Gate is shut at 8", "after": "The gate is shut at 9"}},
+        {"id": "d2", "day": "2026-09-21T12:00:00Z"},
+        {"id": "m4", "by": "ben", "at": "2026-09-21T16:58:00Z", "text": "Picked the last of the beans.",
+         "reactions": [{"emoji": "🌱", "count": 3, "label": "Chloé, Dara and Eoin"}, {"emoji": "❤️", "count": 1}]},
+        {"id": "m5", "by": "ben", "at": "2026-09-21T16:59:00Z", "again": true, "text": "Two crates, by the shed. Take what you like, the rest goes to the kitchen on Friday."},
+        {"id": "m6", "by": "ben", "at": "2026-09-21T17:00:00Z", "again": true, "text": "And the plan for next year:",
+         "files": [{"name": "beds-2027.pdf", "mime": "application/pdf", "src": "api/apps/rooms/files/beds-2027.pdf"},
+                   {"name": "seeds.csv", "mime": "text/csv", "src": "api/apps/rooms/files/seeds.csv"}]},
+        {"id": "m7", "by": "ana", "at": "2026-09-21T17:04:00Z", "answers": "m5", "text": "One crate for me, please!", "status": "delivered"},
+        {"id": "n1", "mark": "New"},
+        {"id": "m8", "by": "chloe", "at": "2026-09-21T17:31:00Z", "answers": "m7", "text": "Then I'll have the other one."},
+        {"id": "m9", "by": "dara", "at": "2026-09-21T17:40:00Z", "text": "Who has the key on Friday?"}
+      ]
+    }},
+    "POST /api/apps/rooms/rooms/allotment/messages/m4/reactions": {"status": 204},
+    "POST /api/apps/rooms/rooms/allotment/messages/m8/reactions": {"status": 204},
+    "POST /api/apps/rooms/rooms/allotment/messages": [{"status": 503, "text": "busy"}, {"json": {"ok": true}}, {"status": 503, "text": "busy"}, {"json": {"ok": true}, "delay": 5000}]
+  },
+  "interactions": [
+    {"select": "message[text*=\"last of the beans\"]", "type": "react", "payload": {"emoji": "🌱"}, "note": "a chip tapped: mine too"},
+    {"select": "message[text*=\"the other one\"]", "type": "react", "payload": {"emoji": "😂"}, "note": "from the long press"},
+    {"select": "message[text*=\"plan for next year\"]", "type": "file", "payload": {"index": 1}},
+    {"select": "message[text*=\"One crate\"]", "type": "quote", "note": "scrolls to what it answers"},
+    {"select": "message[text*=\"has the key\"]", "type": "reply", "note": "a swipe to the right"},
+    {"select": "composer", "type": "focus", "payload": {"value": true}},
+    {"select": "composer", "type": "send", "payload": {"value": "I do."}},
+    {"select": "message[text=\"I do.\"]", "type": "retry", "note": "the first try failed"},
+    {"select": "composer", "type": "send", "payload": {"value": "I can also leave it at the café, from nine."}, "note": "this one stays failed"},
+    {"after": 100, "select": "composer", "type": "send", "payload": {"value": "Whatever suits."}, "note": "still on its way when the tree is taken"}
+  ]
+}
