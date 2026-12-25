@@ -8,9 +8,7 @@
 import UniformTypeIdentifiers
 #endif
 
-public final class CGImage: @unchecked Sendable {}
 extension UIImage {
-    public convenience init(cgImage: CGImage) { self.init(data: Data())! }
     public func jpegData(compressionQuality: CGFloat) -> Data? { nil }
     public var scale: CGFloat { 1 }
 }
@@ -53,10 +51,6 @@ extension UIWindow {
     nonisolated public static let didBecomeKeyNotification = Notification.Name("UIWindowDidBecomeKeyNotification")
 }
 extension UIViewController {
-    public var presentedViewController: UIViewController? { nil }
-    public var isBeingDismissed: Bool { false }
-    public func present(_ vc: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
-    public func dismiss(animated: Bool, completion: (() -> Void)? = nil) {}
 }
 @MainActor public final class UIAlertAction: NSObject {
     public enum Style: Int, Sendable { case `default`, cancel, destructive }
@@ -92,10 +86,6 @@ public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public weak var delegate: (any UIDocumentPickerDelegate)?
     public var allowsMultipleSelection = false
 }
-public enum UIModalPresentationStyle: Sendable { case fullScreen, pageSheet, overFullScreen, automatic }
-extension UIViewController {
-    public var modalPresentationStyle: UIModalPresentationStyle { get { .automatic } set {} }
-}
 public struct UIContentUnavailableConfiguration {
     public static func empty() -> UIContentUnavailableConfiguration { .init() }
     public static func loading() -> UIContentUnavailableConfiguration { .init() }
@@ -103,6 +93,44 @@ public struct UIContentUnavailableConfiguration {
     public var button = UIButton.Configuration.filled()
     public struct ButtonProperties { public var primaryAction: UIAction? }
     public var buttonProperties = ButtonProperties()
+}
+// The file viewer's pages and bar (Tiles/TileFilePreview.swift, D419).
+extension UIBarButtonItem {
+    public var isEnabled: Bool { get { true } set {} }
+}
+@MainActor public final class UINavigationItem: NSObject {
+    public var title: String?
+    public var subtitle: String? // (iOS 26)
+    public var leftBarButtonItem: UIBarButtonItem?
+}
+extension UIViewController {
+    public var navigationItem: UINavigationItem { UINavigationItem() }
+    public var navigationController: UINavigationController? { nil }
+    public var toolbarItems: [UIBarButtonItem]? { get { nil } set {} }
+    public var isViewLoaded: Bool { true }
+    public var viewIfLoaded: UIView? { nil }
+    public func addChild(_ child: UIViewController) {}
+    public func willMove(toParent parent: UIViewController?) {}
+    public func removeFromParent() {}
+}
+@MainActor public protocol UIPageViewControllerDataSource: NSObjectProtocol {
+    func pageViewController(_ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController) -> UIViewController?
+    func pageViewController(_ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController) -> UIViewController?
+}
+@MainActor public protocol UIPageViewControllerDelegate: NSObjectProtocol {
+    func pageViewController(_ pageViewController: UIPageViewController, didFinishAnimating finished: Bool, previousViewControllers: [UIViewController], transitionCompleted completed: Bool)
+}
+@MainActor open class UIPageViewController: UIViewController {
+    public enum TransitionStyle: Int, Sendable { case pageCurl, scroll }
+    public enum NavigationOrientation: Int, Sendable { case horizontal, vertical }
+    public enum NavigationDirection: Int, Sendable { case forward, reverse }
+    public struct OptionsKey: Hashable, Sendable { public static let interPageSpacing = OptionsKey() }
+    public init(transitionStyle style: TransitionStyle, navigationOrientation: NavigationOrientation, options: [OptionsKey: Any]? = nil) { super.init() }
+    public required init?(coder: NSCoder) { nil }
+    public weak var dataSource: (any UIPageViewControllerDataSource)?
+    public weak var delegate: (any UIPageViewControllerDelegate)?
+    public var viewControllers: [UIViewController]? { nil }
+    public func setViewControllers(_ viewControllers: [UIViewController]?, direction: NavigationDirection, animated: Bool, completion: ((Bool) -> Void)? = nil) {}
 }
 @MainActor open class UIContentUnavailableView: UIView {
     public init(configuration: UIContentUnavailableConfiguration) { self.configuration = configuration; super.init(frame: .zero) }
@@ -207,6 +235,7 @@ extension UIView {
 }
 extension UINavigationController {
     public var viewControllers: [UIViewController] { [] }
+    public var isToolbarHidden: Bool { get { true } set {} }
 }
 extension UIColor {
     public static let secondarySystemBackground = UIColor(red: 0, green: 0, blue: 0, alpha: 1)

@@ -241,7 +241,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `old-app-agent` | an app released before D233 (`caps`) and the workspace agent's view written without `supports()`: the four new nodes, `transcript` rev 3, `question`, `plan` and `composer` rev 2 are each reported `unsupported` (`expectUnsupported`), so that app shows the web page |
 | `split-single` | `split prefer="single"`: a sectioned list and the opened contact |
 | `stack-layout` | `stack` vertical and horizontal, every gap, start/center/end, wrap; `spacer`, `divider` |
-| `calls` | what the app does when a tile's code asks (D420–D422): a letter archived with a toast whose Undo a shake runs too, a choice, files in the system's viewer, contacts, a scanned code, a calendar entry (`calls`, `expectCalls`, `undo`); `link` actions to Mail, the phone and Messages |
+| `calls` | what the app does when a tile's code asks (D420–D422): a letter archived with a toast whose Undo a shake runs too, a choice, files in the app's viewer, contacts, a scanned code, a calendar entry (`calls`, `expectCalls`, `undo`); `link` actions to Mail, the phone and Messages |
 | `tile-counter-go` | the shipped `examples/counter-go/native.js` (plans/native.md §18.1): a form row and a busy `+1` button through one round trip |
 | `tile-calendar` | the shipped `examples/calendar/native.js` (§18.2): a keyed list, a form whose submit clears the draft, a reload on the tile's bus |
 | `tile-egress-approver` | the shipped `builtin-tiles/egress-approver/native.js` (§18.3, with the page's `fmt.js`): a pushed whois screen and `pop`, an optimistic approve (a keyed move) reconciled by the poll |

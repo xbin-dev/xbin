@@ -227,10 +227,27 @@ final class AgentScreenModel {
             error = "\(PromptAttachment.maxCount) files at most in one message"
             return
         }
-        let limits = PickLimits(file: PromptAttachment.readLimit(image: false), image: PromptAttachment.readLimit(image: true))
-        let picked = await picker.pick(accept: nil, maxCount: room, limits: limits)
+        let picked = await picker.pick(accept: nil, maxCount: room, limits: Self.promptLimits)
+        attach(picked, notice: picker.notice)
+    }
+
+    /// Pictures and files pasted or dropped into the message: attached as if picked.
+    func attachPasted(_ items: [NSItemProvider]) async {
+        let room = PromptAttachment.maxCount - attachments.count
+        guard room > 0 else {
+            error = "\(PromptAttachment.maxCount) files at most in one message"
+            return
+        }
+        let reader = TilePicker()
+        let read = await reader.take(Array(items.prefix(room)), accept: nil, multiple: true, limits: Self.promptLimits)
+        attach(read, notice: items.count > room ? "\(PromptAttachment.maxCount) files at most in one message" : reader.notice)
+    }
+
+    private static let promptLimits = PickLimits(file: PromptAttachment.readLimit(image: false), image: PromptAttachment.readLimit(image: true))
+
+    private func attach(_ picked: [PickedFile], notice: String?) {
         var notes: [String] = []
-        if let n = picker.notice { notes.append(n) }
+        if let notice { notes.append(notice) }
         for f in picked {
             if let size = f.oversize {
                 notes.append(AttachmentProblem.tooLargeToRead(name: f.name, bytes: size).description)
@@ -624,9 +641,11 @@ struct AgentScreen: View {
         // The send button needs text; files alone go with this chip.
         let sendFiles = m.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !m.attachments.isEmpty && !m.ended
             && (!busy || m.queueSupported)
+        let onPaste: @MainActor ([NSItemProvider]) -> Void = { items in Task { await m.attachPasted(items) } }
+        let extras = ComposerExtras(onPasteFiles: m.ended ? nil : onPaste)
         if sendFiles || !held.isEmpty {
             ComposerView(composer: c, text: text, onSend: onSend, onStop: onStop, onAttach: onAttach,
-                         onRemoveAttachment: onRemove) {
+                         onRemoveAttachment: onRemove, extras: extras) {
                 // the messages held for the turn's end (D197): × takes one back
                 ForEach(held) { q in QueuedChip(item: q) { Task { await m.takeBack(q.id) } } }
                 if sendFiles {
@@ -642,7 +661,7 @@ struct AgentScreen: View {
             }
         } else {
             ComposerView(composer: c, text: text, onSend: onSend, onStop: onStop, onAttach: onAttach,
-                         onRemoveAttachment: onRemove)
+                         onRemoveAttachment: onRemove, extras: extras)
         }
     }
 }

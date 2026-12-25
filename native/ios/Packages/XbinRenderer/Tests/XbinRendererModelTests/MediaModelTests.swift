@@ -33,6 +33,18 @@ import XbinCore
         #expect(PlayerModel.spokenTime(3723) == "1 hour 2 minutes 3 seconds" && PlayerModel.spokenTime(60) == "1 minute" && PlayerModel.spokenTime(nil) == "0 seconds")
     }
 
+    @Test func aFilmsControlsLieOverItWhileTheyAreNeeded() {
+        var m = PlayerModel(duration: 60)
+        #expect(m.showsControls(touched: false, voiceOver: false), "it stands still")
+        _ = m.on(.toggle); _ = m.on(.ready(60))
+        #expect(m.isPlaying && !m.showsControls(touched: false, voiceOver: false), "it plays: the picture alone")
+        #expect(m.showsControls(touched: true, voiceOver: false) && m.showsControls(touched: false, voiceOver: true))
+        _ = m.on(.scrub(20))
+        #expect(m.showsControls(touched: false, voiceOver: false), "the scrubber is held")
+        _ = m.on(.scrubbed); _ = m.on(.toggle)
+        #expect(m.showsControls(touched: false, voiceOver: false))
+    }
+
     @Test func mapsHoldTheirPlaces() throws {
         for x in try #require(try vectors()["maps"]?.arrayValue) {
             let places = MapPlace.list(Props(["markers": x["markers"]!]))

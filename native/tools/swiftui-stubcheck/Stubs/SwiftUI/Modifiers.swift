@@ -187,6 +187,7 @@ extension View {
     public func safeAreaInset<V: View>(edge: VerticalEdge, alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> V) -> some View { _V(self) }
     public func sheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
     public func fullScreenCover<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View { _V(self) }
+    public func minimumScaleFactor(_ factor: CGFloat) -> some View { _V(self) }
     public func presentationDetents(_ detents: Set<PresentationDetent>) -> some View { _V(self) }
     /// (a popover on a regular width, a sheet on a compact one unless adapted: a tip, D414; the agent screen's sign-in menu, D361)
     public func popover<Content: View>(isPresented: Binding<Bool>, arrowEdge: Edge? = nil,

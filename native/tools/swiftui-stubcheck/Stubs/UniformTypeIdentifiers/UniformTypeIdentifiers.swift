@@ -7,6 +7,7 @@ public struct UTType: Hashable, Sendable {
     public static let fileURL = UTType(), html = UTType(), svg = UTType(), xml = UTType(), webArchive = UTType()
     public init?(_ identifier: String) {}
     public static let audiovisualContent = UTType(), mpeg4Movie = UTType(), mpeg4Audio = UTType()
+    public static let spreadsheet = UTType(), presentation = UTType(), compositeContent = UTType(), threeDContent = UTType()
     init() {}
     public var identifier: String { "" }
     public var preferredMIMEType: String? { nil }

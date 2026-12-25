@@ -6,7 +6,7 @@ import XbinRendererModel
 
 /// `files` (D419): files of the tile's as rows, chips or square thumbnails,
 /// each with its kind's icon, its size, how far its upload is, or why it
-/// failed. A tap opens one in the system's viewer, at the others beside it
+/// failed. A tap opens one in the app's viewer, at the others beside it
 /// (``XbinServices/openFiles``), unless the tile answers `open`; a long press
 /// shares, saves or copies it; on an iPad it can be dragged into another app.
 struct FilesNodeView: View {

@@ -1,5 +1,6 @@
 #if canImport(UIKit)
 import AVFoundation
+import AVKit
 import Observation
 import UIKit
 import XbinRendererModel
@@ -30,6 +31,8 @@ public final class XbinPlayer {
     public private(set) var model: PlayerModel
     /// The engine, once its file can be played.
     public private(set) var player: AVPlayer?
+    /// A film's last picture, once it has played to its end.
+    public private(set) var last: UIImage?
     /// It played to its end (the element's `ended`).
     @ObservationIgnored public var onEnded: (@MainActor () -> Void)?
 
@@ -41,6 +44,8 @@ public final class XbinPlayer {
     @ObservationIgnored private var clock: Any?
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
     @ObservationIgnored private var notices: [any NSObjectProtocol] = []
+    /// The film's full screen, while it is open.
+    @ObservationIgnored private weak var full: UIViewController?
 
     public init(request: XbinPlayerRequest, load: @escaping Load) {
         self.request = request
@@ -71,6 +76,22 @@ public final class XbinPlayer {
         loading = nil
         send(.pause)
         drop()
+        full?.dismiss(animated: false)
+    }
+
+    /// The same film in the system's player, over everything; its own close
+    /// comes back to where it was opened.
+    public func openFull(from view: UIView) {
+        guard let player, full == nil, var top = view.window?.rootViewController else { return }
+        while let next = top.presentedViewController { top = next }
+        guard !top.isBeingDismissed else { return }
+        let c = AVPlayerViewController()
+        c.player = player
+        c.allowsPictureInPicturePlayback = false // (it stops when the tile's screen goes)
+        c.speeds = PlayerModel.rates.map { AVPlaybackSpeed(rate: Float($0), localizedName: PlayerModel.rate($0)) }
+        c.modalPresentationStyle = .overFullScreen // (.fullScreen takes the tile's screen away, and the tile stops)
+        full = c
+        top.present(c, animated: true)
     }
 
     private func perform(_ x: PlayerModel.Effect) {
@@ -80,8 +101,27 @@ public final class XbinPlayer {
         case .rate(let rate): player?.rate = Float(rate)
         case .pause: player?.pause()
         case .seek(let t): player?.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
-        case .reportEnded: onEnded?()
+        case .reportEnded:
+            if request.video, last == nil { keepLast() }
+            onEnded?()
         }
+    }
+
+    /// The picture the film ends on: what its box shows then, with no poster.
+    private func keepLast() {
+        guard let asset = media?.asset, let end = player?.currentItem?.duration, end.isNumeric else { return }
+        Task { [weak self] in
+            let shot = await Self.picture(of: asset, at: end)
+            self?.last = shot
+        }
+    }
+
+    nonisolated private static func picture(of asset: AVURLAsset, at time: CMTime) async -> UIImage? {
+        let g = AVAssetImageGenerator(asset: asset)
+        g.appliesPreferredTrackTransform = true
+        g.maximumSize = CGSize(width: 1280, height: 1280)
+        g.requestedTimeToleranceBefore = .positiveInfinity // (the last one there is)
+        return (try? await g.image(at: time).image).map { UIImage(cgImage: $0) }
     }
 
     private func start() {
@@ -145,6 +185,7 @@ public final class XbinPlayer {
         notices = []
         player?.replaceCurrentItem(with: nil)
         player = nil
+        last = nil
         media = nil
     }
 }

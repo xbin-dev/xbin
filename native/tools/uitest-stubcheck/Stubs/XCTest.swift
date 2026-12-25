@@ -115,6 +115,7 @@ public final class UIGraphicsImageRenderer {
     public static let general = UIPasteboard()
     public var string: String?
     public var image: UIImage?
+    public var items: [[String: Any]] = []
 }
 
 open class CGImage: @unchecked Sendable {

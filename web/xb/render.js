@@ -378,7 +378,7 @@ export class XbView extends LitElement {
   showImage(src, alt, low = '') { this._overlay = { kind: 'image', src, alt, low }; this.requestUpdate(); }
 
   // openFiles(files, index): the viewer on `files` ({name, mime, src, size?}),
-  // the app's Quick Look (D419: `files`, a message's file, native.preview)
+  // the app's viewer (D419: `files`, a message's file, native.preview)
   openFiles(files, index = 0) { openFiles(this, files, index); }
 
   // screens report `appear` once each time they come on screen

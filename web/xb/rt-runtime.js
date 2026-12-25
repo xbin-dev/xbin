@@ -617,7 +617,7 @@ export function createRuntime(opts = {}) {
     },
     // choose({title, message, options, cancel}) → the chosen option's id, or null
     choose: (o) => ask('choose', o),
-    // preview(files, index) → true when the system's viewer shows them
+    // preview(files, index) → true when the app's viewer shows them
     preview: (files, index) => ask('preview', { files, index }),
     // contact({kind, multiple}) → [{name, value}], or null
     contact: (o) => ask('contact', o),

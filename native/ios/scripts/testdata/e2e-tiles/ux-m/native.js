@@ -17,8 +17,11 @@ const papers = [
   { id: 'notes', name: 'notes.txt', mime: 'text/plain', src: `${mine}/files/notes.txt`, size: 27 },
   { id: 'core', name: 'core.bin', src: `${mine}/files/core.bin`, size: 11 },
   { id: 'gone', name: 'gone.pdf', mime: 'application/pdf', src: `${mine}/files/gone.pdf` },
+  { id: 'half', name: 'half.txt', mime: 'text/plain', src: `${mine}/half/half.txt` },
 ];
-const pictures = [{ id: 'still', name: 'poster.jpg', mime: 'image/jpeg', src: 'poster.jpg', size: 4480, w: 320, h: 180 }, { id: 'far', name: 'far.mov', mime: 'video/quicktime', progress: 0.42 }];
+const pictures = [{ id: 'still', name: 'poster.jpg', mime: 'image/jpeg', src: 'poster.jpg', size: 4480, w: 320, h: 180 },
+  { id: 'tour', name: 'film.mp4', mime: 'video/mp4', src: 'film.mp4', size: 50720 }, { id: 'sums', name: 'sums.xlsx', src: `${mine}/files/sums.xlsx` },
+  { id: 'card', name: 'ada.vcf', mime: 'text/vcard', src: `${mine}/files/ada.vcf`, size: 86 }, { id: 'far', name: 'far.mov', mime: 'video/quicktime', progress: 0.42 }];
 const places = [{ id: 'castle', lat: 52.24795, lon: 21.01528, title: 'Castle', icon: 'flag', tone: 'accent' },
   { id: 'gate', lat: 52.25246, lon: 21.01452, title: 'Gate', icon: 'warning', tone: 'danger' }];
 
@@ -51,9 +54,16 @@ const parts = {
     <section title="Moves"><map markers=${places} height="l" interactive @tap=${(e) => say(`place ${e.id}`)}/></section>`,
 };
 
+// a conversation: what is pasted into its composer goes up by itself
+const talk = () => html`
+  <screen title="Media talk" style="scroll">
+    <transcript follow>${repeat([...heard].reverse(), (h) => h.id, (h) => html`<message role="assistant" text=${h.w}/>`)}</transcript>
+    <composer placeholder="Message" upload=${up} @uploaded=${came('talk')} @send=${(e) => say(`sent ${e.text}`)}/>
+  </screen>`;
+
 const paint = () => {
   const at = location.hash.slice(1) || 'files';
-  render(html`
+  render(at === 'talk' ? talk() : html`
     <screen title=${`Media ${at}`} style="list">
       <section title="Heard">${heard.length ? repeat(heard.slice(0, 3), (h) => h.id, (h) => html`<text style="footnote">${h.w}</text>`) : html`<text style="footnote" tone="muted">nothing</text>`}</section>
       ${(parts[at] ?? parts.files)()}

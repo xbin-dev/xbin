@@ -73,6 +73,11 @@ public struct PlayerModel: Sendable, Equatable {
     public var showsPause: Bool { phase == .playing || (isLoading && wants) }
     /// The moment shown.
     public var shown: Double { held ?? position }
+    /// A film's controls lie over its picture: while it stands still, a
+    /// moment after a touch, while the scrubber is held, and always for VoiceOver.
+    public func showsControls(touched: Bool, voiceOver: Bool) -> Bool { !isPlaying || touched || voiceOver || held != nil }
+    /// How long after a touch, in seconds.
+    public static let controlsStay = 3.0
     /// The scrubber can be moved.
     public var canSeek: Bool { (duration ?? 0) > 0 && problem == nil }
 

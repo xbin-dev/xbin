@@ -74,18 +74,36 @@ public enum PastedItem {
         // (a picture's own bytes before what else the item offers)
         return real.first { conforms($0, "public.image") } ?? real.first { conforms($0, "public.data") || conforms($0, "public.content") }
     }
+
+    /// The type to read an item's words by, plain text before a link's
+    /// address; nil: it has none, or it is a file.
+    public static func wordsType(_ types: [String], conforms: (_ type: String, _ to: String) -> Bool) -> String? {
+        guard fileType(types, conforms: conforms) == nil, !types.contains("public.file-url") else { return nil }
+        return types.first { conforms($0, "public.plain-text") } ?? types.first { conforms($0, "public.url") }
+    }
+
+    /// What a paste of `items` (each one's types) does with each of them:
+    /// the files by their place, and the words by their place and type. No
+    /// files: an ordinary paste, the text view's own.
+    public static func split(_ items: [[String]], conforms: (_ type: String, _ to: String) -> Bool) -> (files: [Int], words: [(at: Int, type: String)]) {
+        var files: [Int] = [], words: [(at: Int, type: String)] = []
+        for (i, types) in items.enumerated() {
+            if fileType(types, conforms: conforms) != nil { files.append(i) } else if let t = wordsType(types, conforms: conforms) { words.append((i, t)) }
+        }
+        return (files, words)
+    }
 }
 
-// MARK: - the system's viewer
+// MARK: - the viewer
 
-/// How a downloaded file is given to Quick Look: under which name, and as
-/// what. Quick Look draws a page of HTML or an SVG with WebKit, and an app
+/// How a downloaded file is given to what draws it (``FileLook``): under which
+/// name, and as what. Quick Look draws a page of HTML or an SVG with WebKit, and an app
 /// can't tell it to run no script and to load nothing from the web; so
 /// markup is shown as its text, always, whatever its name says it is.
 public enum FilePreviewPlan: Sendable, Equatable {
     /// The file as it is.
     case show(String)
-    /// A copy of its text, under this name.
+    /// A copy of its text that says it is UTF-8 (``text(_:)``), under this name.
     case text(String)
     /// Not for the viewer: share it.
     case shareOnly(String)
@@ -111,6 +129,8 @@ public enum FilePreviewPlan: Sendable, Equatable {
         }
         if packed.contains(ext) { return .shareOnly(file) }
         if markup.contains(ext) || markupTypes.contains(m) || m.hasSuffix("+xml") && !m.hasPrefix("application/vnd.") || looksLikeMarkup(head) { return .text(file + ".txt") }
+        // words: a copy that says how they are written (a viewer guesses, and guesses Latin 1)
+        if plain.contains(ext) { return .text(file) }
         // source code: the types the system doesn't know as text are text all the same
         if code.contains(ext) || ext.isEmpty && isText(head) { return .text(file + ".txt") }
         return .show(file)
@@ -131,6 +151,7 @@ public enum FilePreviewPlan: Sendable, Equatable {
     static let markupTypes: Set<String> = ["text/html", "application/xhtml+xml", "image/svg+xml", "text/xml", "application/xml", "multipart/related", "message/rfc822"]
     /// Markup in a container: nothing to read.
     static let packed: Set<String> = ["webarchive", "svgz"]
+    static let plain: Set<String> = ["txt", "text", "csv", "tsv"]
     static let code: Set<String> = Set(("json yaml yml toml js mjs ts css go py rb rs swift java kt c h cc cpp sh sql diff patch ini conf md markdown log env"
     ).split(separator: " ").map(String.init))
     static let extensions = [
@@ -156,6 +177,57 @@ public enum FilePreviewPlan: Sendable, Equatable {
     }
 
     static func isText(_ head: Data) -> Bool { !head.isEmpty && !head.prefix(512).contains { $0 == 0 } && head.prefix(512).allSatisfy { $0 >= 0x20 || (0x07...0x0D).contains($0) || $0 == 0x1B } }
+}
+
+/// Who draws a file in the viewer, by the name it is given under
+/// (``FilePreviewPlan``). The viewer's pages turn with a swipe, and one over a
+/// view of another process's (Quick Look's) never reaches them: so what most
+/// letters bring is drawn by views of the app's own, a web view's content in
+/// its own process still, and Quick Look has the rest.
+public enum FileLook: Sendable, Equatable {
+    /// A web view: paper, words, slides.
+    case page
+    /// The same, one picture in the middle.
+    case picture
+    /// The system's player.
+    case media
+    /// Quick Look, where it has more than a name for the kind: a spreadsheet
+    /// (it goes sideways itself), a model.
+    case system
+
+    public static func of(_ name: String) -> FileLook {
+        let ext = (name as NSString).pathExtension.lowercased()
+        if papers.contains(ext) { return .page }
+        if pictures.contains(ext) { return .picture }
+        return played.contains(ext) ? .media : .system
+    }
+
+    static let papers: Set<String> = ["pdf", "txt", "text", "csv", "tsv", "rtf", "doc", "docx", "ppt", "pptx", "pages", "key"]
+    static let pictures: Set<String> = ["png", "jpg", "jpeg", "jpe", "gif", "webp", "heic", "heif", "avif", "bmp", "tif", "tiff"]
+    static let played: Set<String> = ["mp4", "m4v", "mov", "mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac"]
+
+    /// The page a picture is shown on: whole and in the middle, to be pinched.
+    public static func pictureHTML(_ name: String) -> String {
+        let src = name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        let alt = name.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "\"", with: "&quot;").replacingOccurrences(of: "<", with: "&lt;")
+        return """
+        <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=10">
+        <style>html, body { margin: 0; height: 100% } body { display: flex; align-items: center; justify-content: center } \
+        img { max-width: 100%; max-height: 100% } :root { color-scheme: light dark }</style>
+        <img src="\(src)" alt="\(alt)">
+        """
+    }
+
+    /// The web view's rules: nothing from the web, whatever a document names.
+    /// (WebKit takes no `|` in a rule's pattern.)
+    public static let noWeb = "[" + ["https?", "wss?", "ftp"].map { #"{"trigger":{"url-filter":"^\#($0)://"},"action":{"type":"block"}}"# }.joined(separator: ",") + "]"
+
+    /// What the web view may go to: the file itself, once, and the parts the
+    /// system makes of an office file. A link is never followed there.
+    public static func admits(_ url: String, first: Bool, link: Bool) -> Bool {
+        if link { return false }
+        return first && url.hasPrefix("file:") || url.hasPrefix("x-apple-ql-id") || url == "about:blank"
+    }
 }
 
 // MARK: - loading

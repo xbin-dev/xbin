@@ -4,7 +4,7 @@
  * is xb/media-format.js, the app's own rules.
  *
  * The viewer (`view.openFiles(files, index)`: a file tapped here, in a
- * message, or named by the tile's code) stands in for the app's Quick Look:
+ * message, or named by the tile's code) stands in for the app's viewer:
  * a picture, sound and film as the browser shows them, anything else its
  * name, kind and size. A map loads nothing from outside: a plain grid with
  * the places where they lie.
@@ -73,7 +73,7 @@ const media = (e) => e.currentTarget.closest('xb-player')?.querySelector('audio,
 function player(n, cx) {
   const p = P(n);
   const u = cx.ui(n.k);
-  if (u.src !== p.src) Object.assign(u, { src: p.src, want: false, playing: false, at: 0, long: null, failed: false });
+  if (u.src !== p.src) Object.assign(u, { src: p.src, want: false, over: false, playing: false, at: 0, long: null, failed: false });
   const url = u.want ? cx.v.image(p.src) : '';
   const title = str(p.title);
   const told = typeof p.duration === 'number' && p.duration > 0 ? p.duration : null;
@@ -83,11 +83,15 @@ function player(n, cx) {
   if (p.kind === 'video') {
     const box = p.w > 0 && p.h > 0 ? `aspect-ratio:${p.w}/${p.h}` : 'aspect-ratio:16/9';
     const poster = p.poster ? cx.v.image(p.poster) : '';
+    // its poster until it plays, and again at its end, over the last picture
+    const still = !url || u.over;
+    const play = (e) => { const v = media(e); if (v) { v.currentTime = 0; v.play(); } set({ want: true, over: false }); };
     return html`<xb-player data-k=${n.k} class=${cls('player', 'video', cx.place === 'group' && 'cell')}>
-      <div class="pv" style=${box}>${url ? html`<video src=${url} controls autoplay playsinline aria-label=${title || 'Film'} @ended=${ended}></video>`
-        : html`${poster ? html`<img src=${poster} alt="" @error=${gone}>` : nothing}
-          <button class="pv-play" aria-label=${`Play ${title || 'film'}`} @click=${() => set({ want: true })}>${u.want ? spinner() : icon('play')}</button>
-          ${long ? html`<span class="pv-time">${playTime(long)}</span>` : nothing}`}</div>
+      <div class="pv" role="group" style=${box} aria-label=${title || 'Film'}>${url ? html`<video src=${url} controls autoplay playsinline aria-label=${title || 'Film'} ?inert=${u.over}
+          @play=${() => { if (u.over) set({ over: false }); }} @ended=${() => { u.over = true; ended(); }}></video>` : nothing}
+        ${still ? html`${poster ? html`<img src=${poster} alt="" @error=${gone}>` : nothing}
+          <button class="pv-play" aria-label=${`${u.over ? 'Play again' : 'Play'} ${title || 'film'}`} @click=${play}>${u.want && !url ? spinner() : icon(u.over ? 'refresh' : 'play')}</button>
+          ${long ? html`<span class="pv-time">${playTime(long)}</span>` : nothing}` : nothing}</div>
       ${title ? html`<div class="pl-title">${title}</div>` : nothing}</xb-player>`;
   }
   const toggle = (e) => {

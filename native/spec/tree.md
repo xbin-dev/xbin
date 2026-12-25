@@ -215,7 +215,7 @@ UI acting on data the tile hands over; answer with `xbn.resolve(id, …)`:
 | `undo` | `{id, label}` — offer “Undo <label>” with the system's own undo, until `{id, drop: true}`, the tile's screen or its runtime goes; at most 20, the oldest dropped. `label` one line, at most 60 characters | `true`; reject for a tile not in front (the runtime forgets the function) |
 | `haptic` | `{kind}`: `success`, `warning`, `error`, `light`, `medium`, `heavy`, `selection` — by the person's setting, for the tile in front, at most 10 a second | nothing: the runtime waits for no answer |
 | `choose` | `{title?, message?, options: [{id, label, icon?, role?: "destructive", disabled?}], cancel}` — the system's sheet of actions; 1 to 12 options with ids of their own | the chosen `id`, or `null`; `null` at once while one is open |
-| `preview` | `{files: [{src, name?, mime?}], index}` — 1 to 100 paths of the tile's (`assetPath`, as an image's), in the system's viewer | `true` when shown |
+| `preview` | `{files: [{src, name?, mime?}], index}` — 1 to 100 paths of the tile's (`assetPath`, as an image's), in the app's viewer | `true` when shown |
 | `contact` | `{kind: "email"|"tel", multiple}` — the system's own list of contacts | `[{name, value}]` of who was picked, or `null` |
 | `scan` | `{}` — one QR or bar code through the camera, on a screen titled with the tile's name. A code of xbin's own (an `xbin:` link, an invite, a sign-in ticket) is not taken: the screen says so and looks on | `{text, format}`, or `null` |
 | `addEvent` | `{title, start, end, allDay, location?, notes?, url?}` — the system's own sheet for a calendar entry. `start` and `end`: ms since the epoch, or with `allDay` a day, `"2026-12-25"`, `end` the last one; `url` http(s) | `"saved"` or `"cancelled"` |

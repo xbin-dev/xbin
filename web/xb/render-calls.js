@@ -155,7 +155,7 @@ const when = (v) => (typeof v === 'number' ? new Date(v).toISOString() : v);
 export function callWords(what, a) {
   switch (what) {
     case 'haptic': return `haptic: ${a.kind}`;
-    case 'preview': return `preview: ${a.files.map((f) => f.name || f.src).join(', ')} in Quick Look`;
+    case 'preview': return `preview: ${a.files.map((f) => f.name || f.src).join(', ')} in the viewer`;
     case 'contact': return `contact: the person's contacts, for ${a.multiple ? 'some' : 'one'} (${a.kind})`;
     case 'scan': return 'scan: the camera, for a code';
     case 'addEvent': return `addEvent: ${a.title}, ${when(a.start)} to ${when(a.end)}, in the system's calendar sheet`;

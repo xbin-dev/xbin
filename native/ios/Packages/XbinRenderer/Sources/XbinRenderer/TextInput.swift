@@ -376,6 +376,8 @@ final class XbinTextView: UITextView, TextInputWanting {
     weak var worker: TextInputWorker?
     /// As tall as its text: the screen scrolls, not the view.
     var grows = false { didSet { if grows, !oldValue { watchKeyboard() } } }
+    /// Takes the files of a paste; nil: words alone.
+    weak var files: PasteFiles?
     private var revealing = false
     private var keyboard: KeyboardWatch?
     private var laid = CGSize.zero
@@ -387,6 +389,16 @@ final class XbinTextView: UITextView, TextInputWanting {
 
     /// The keyboard has come: the caret above it.
     private func watchKeyboard() { keyboard = KeyboardWatch { [weak self] in self?.reveal() } }
+
+    /// Paste, for a file too where someone takes it (the menu and ⌘V ask this).
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), isEditable, files?.offered == true { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        if files?.paste(into: self) != true { super.paste(sender) }
+    }
 
     private var look: MarkdownLook?
 

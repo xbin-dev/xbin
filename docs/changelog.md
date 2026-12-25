@@ -39,7 +39,7 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     search tokens; buttons on `notice` and `empty`; `time` `format="timer"`.
   - *Files, sound, places*: `files`, `player`, `map`, `button` `attach` (Photos,
     camera, a scanned document, Files), files pasted or dropped into a composer
-    or a field. Any file opens in the system's viewer, a message's too.
+    or a field. Any file opens in the app's viewer, a message's too.
   - *Text*: `canvas` `fit` (a letter in HTML as tall as it is) and
     `images="web"`; `text` and `message` `links`; `markdown` `selectable`;
     `selectionMenu` (your own items over selected words); `edits` (a rewrite
