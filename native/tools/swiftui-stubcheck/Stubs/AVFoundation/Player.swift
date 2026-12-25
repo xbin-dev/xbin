@@ -77,6 +77,7 @@ public struct AVAudioTimePitchAlgorithm: Sendable { public static let timeDomain
     nonisolated open var rate: Float { get { 0 } set {} }
     nonisolated open func playImmediately(atRate rate: Float) {}
     nonisolated open func pause() {}
+    nonisolated open func play() {}
     nonisolated open func seek(to time: CMTime, toleranceBefore: CMTime, toleranceAfter: CMTime) {}
     nonisolated open func replaceCurrentItem(with item: AVPlayerItem?) {}
     nonisolated open func addPeriodicTimeObserver(forInterval interval: CMTime, queue: DispatchQueue?, using block: @escaping @Sendable (CMTime) -> Void) -> Any { 0 }

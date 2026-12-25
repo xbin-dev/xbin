@@ -3,6 +3,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
@@ -66,6 +67,37 @@ func letter(words string) []byte {
 	return b.Bytes()
 }
 
+// sheet: a spreadsheet of one row of words.
+func sheet(words ...string) []byte {
+	const head, rel = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`, "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+	const main, pkg = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", "http://schemas.openxmlformats.org/package/2006/"
+	row := ""
+	for i, w := range words {
+		row += fmt.Sprintf(`<c r="%c1" t="inlineStr"><is><t>%s</t></is></c>`, 'A'+i, w)
+	}
+	b := &bytes.Buffer{}
+	z := zip.NewWriter(b)
+	for _, p := range [][2]string{
+		{"[Content_Types].xml", `<Types xmlns="` + pkg + `content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`},
+		{"_rels/.rels", `<Relationships xmlns="` + pkg + `relationships"><Relationship Id="r1" Type="` + rel + `/officeDocument" Target="xl/workbook.xml"/></Relationships>`},
+		{"xl/workbook.xml", `<workbook xmlns="` + main + `" xmlns:r="` + rel + `"><sheets><sheet name="Year" sheetId="1" r:id="r1"/></sheets></workbook>`},
+		{"xl/_rels/workbook.xml.rels", `<Relationships xmlns="` + pkg + `relationships"><Relationship Id="r1" Type="` + rel + `/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`},
+		{"xl/worksheets/sheet1.xml", `<worksheet xmlns="` + main + `"><sheetData><row r="1">` + row + `</row></sheetData></worksheet>`},
+	} {
+		w, err := z.Create(p[0])
+		if err == nil {
+			_, err = w.Write([]byte(head + p[1]))
+		}
+		if err != nil {
+			panic(err)
+		}
+	}
+	if err := z.Close(); err != nil {
+		panic(err)
+	}
+	return b.Bytes()
+}
+
 type file struct {
 	mime string
 	data []byte
@@ -80,6 +112,7 @@ func main() {
 		"notes.txt": {"text/plain; charset=utf-8", []byte("Zażółć gęślą jaźń\n"), ""},
 		"core.bin":  {"application/octet-stream", []byte{0x7f, 'E', 'L', 'F', 0, 0, 1, 2, 3, 0, 0}, ""},
 		"ada.vcf":   {"text/vcard", []byte("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lovelace;Ada;;;\r\nFN:Ada Lovelace\r\nTEL:+44 20 7946 0958\r\nEND:VCARD\r\n"), ""},
+		"sums.xlsx": {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", sheet("Turnover", "Costs"), ""},
 		"bell.wav":  {"audio/wav", tone(2), ""},
 		"long.wav":  {"audio/wav", tone(90), ""},
 	}

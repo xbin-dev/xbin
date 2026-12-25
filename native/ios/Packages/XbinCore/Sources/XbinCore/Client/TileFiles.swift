@@ -192,7 +192,7 @@ public enum FileLook: Sendable, Equatable {
     /// The system's player.
     case media
     /// Quick Look, where it has more than a name for the kind: a spreadsheet
-    /// (it goes sideways itself), a contact, a model.
+    /// (it goes sideways itself), a model.
     case system
 
     public static func of(_ name: String) -> FileLook {

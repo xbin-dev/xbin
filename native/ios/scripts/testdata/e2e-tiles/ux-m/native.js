@@ -20,7 +20,8 @@ const papers = [
   { id: 'half', name: 'half.txt', mime: 'text/plain', src: `${mine}/half/half.txt` },
 ];
 const pictures = [{ id: 'still', name: 'poster.jpg', mime: 'image/jpeg', src: 'poster.jpg', size: 4480, w: 320, h: 180 },
-  { id: 'tour', name: 'film.mp4', mime: 'video/mp4', src: 'film.mp4', size: 50720 }, { id: 'card', name: 'ada.vcf', mime: 'text/vcard', src: `${mine}/files/ada.vcf` }, { id: 'far', name: 'far.mov', mime: 'video/quicktime', progress: 0.42 }];
+  { id: 'tour', name: 'film.mp4', mime: 'video/mp4', src: 'film.mp4', size: 50720 }, { id: 'sums', name: 'sums.xlsx', src: `${mine}/files/sums.xlsx` },
+  { id: 'card', name: 'ada.vcf', mime: 'text/vcard', src: `${mine}/files/ada.vcf`, size: 86 }, { id: 'far', name: 'far.mov', mime: 'video/quicktime', progress: 0.42 }];
 const places = [{ id: 'castle', lat: 52.24795, lon: 21.01528, title: 'Castle', icon: 'flag', tone: 'accent' },
   { id: 'gate', lat: 52.25246, lon: 21.01452, title: 'Gate', icon: 'warning', tone: 'danger' }];
 

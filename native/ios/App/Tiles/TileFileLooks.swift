@@ -22,10 +22,11 @@ enum FileLooks {
         }
     }
 
-    /// Quick Look has more than a name for it (which it "previews" of any file).
+    /// Quick Look has more than a name for it (which it "previews" of any
+    /// file). Not a contact or a date: their page stayed blank.
     private static func shows(_ file: URL) -> Bool {
         guard let type = UTType(filenameExtension: file.pathExtension), QLPreviewController.canPreview(file as NSURL) else { return false }
-        let known: [UTType] = [.image, .audiovisualContent, .spreadsheet, .presentation, .compositeContent, .threeDContent, .contact, .calendarEvent]
+        let known: [UTType] = [.image, .audiovisualContent, .spreadsheet, .presentation, .compositeContent, .threeDContent]
         return known.contains { type.conforms(to: $0) }
     }
 }
@@ -91,9 +92,11 @@ private final class WebLook: UIViewController, WKNavigationDelegate {
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed() }
 }
 
-/// Sound and film in the system's player; still once its page is turned.
+/// Sound and film in the system's player: it begins once its page is in
+/// front, as what a person opened, and is still once the page is turned.
 private final class MediaLook: UIViewController {
     private let player: AVPlayer
+    private var begun = false
 
     init(_ file: URL) {
         player = AVPlayer(url: file)
@@ -114,6 +117,12 @@ private final class MediaLook: UIViewController {
         c.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(c.view)
         c.didMove(toParent: self)
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if !begun { player.play() }
+        begun = true
     }
 
     override func viewDidDisappear(_ animated: Bool) {
