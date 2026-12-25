@@ -144,6 +144,24 @@ final class XbinUxMTests: XCTestCase {
         e.shot("ux-m-14-attached")
     }
 
+    /// Paper through the camera: every page in one PDF, named by the moment,
+    /// which the viewer opens (Debug's scanner: a simulator has no camera).
+    @MainActor
+    func test08ScannedPaper() async throws {
+        let e = try await open("attach", ["-XbinFakeScan", "YES"])
+        let paper = e.app.buttons["Paper"].firstMatch
+        XCTAssertTrue(paper.waitForExistence(timeout: 20))
+        paper.tap()
+        XCTAssertTrue(heard(e, "paper Scan-", 20))
+        let pdf = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Scan-' AND label CONTAINS 'PDF'")).firstMatch
+        XCTAssertTrue(e.until(10) { pdf.exists })
+        if !pdf.isHittable { e.app.swipeUp() }
+        pdf.tap()
+        XCTAssertTrue(e.until(20) { !pdf.isHittable }, "the viewer")
+        _ = e.until(3) { false }
+        e.shot("ux-m-70-scan")
+    }
+
     /// Photos: one source opens at once, over a sheet too.
     @MainActor
     func test03PhotosOverASheet() async throws {

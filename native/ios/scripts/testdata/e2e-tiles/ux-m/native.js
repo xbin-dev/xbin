@@ -31,6 +31,7 @@ const parts = {
     <section title="Attach">
       <button label="Add" icon="paperclip" attach=${{ ...up, from: ['photos', 'files'] }} @uploaded=${came('add')}/>
       <button label="One picture" icon="photo" attach=${{ ...up, accept: 'image/*', multiple: false, from: ['photos'] }} @uploaded=${came('one')}/>
+      <button label="Paper" icon="scan" attach=${{ ...up, from: ['scan'] }} @uploaded=${came('paper')}/>
       <field label="Note" kind="multiline" value=${note} @input=${(e) => { note = e.value; words = e.value; paint(); }}/>
       <row title="Words" detail=${words || 'none'}/>
       <button label="Reply" @tap=${() => { sheet = true; paint(); }}/>

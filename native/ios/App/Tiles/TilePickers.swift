@@ -61,7 +61,7 @@ final class TilePicker: NSObject {
     }
 
     static let hasCamera = UIImagePickerController.isSourceTypeAvailable(.camera)
-    static let hasScanner = VNDocumentCameraViewController.isSupported
+    static let hasScanner = VNDocumentCameraViewController.isSupported || ScannedPaper.fake
 
     /// The places of `from` that can give what `accept` allows.
     static func sources(_ from: [AttachSource], accept: String?) -> [AttachSource] {
@@ -133,6 +133,9 @@ final class TilePicker: NSObject {
     }
 
     private func open(_ place: AttachSource, filter: AcceptFilter, most: Int, over front: UIViewController) {
+        #if DEBUG
+        if place == .scan, ScannedPaper.fake { return finish(.pages(ScannedPaper.pdf(pages: 2) { ScannedPaper.fakePage($0) })) }
+        #endif
         let c: UIViewController
         switch place {
         case .photos:
@@ -264,6 +267,22 @@ extension TilePicker: PHPickerViewControllerDelegate, UIDocumentPickerDelegate, 
 /// it is, its picture as JPEG.
 @MainActor
 enum ScannedPaper {
+    /// Debug builds' `-XbinFakeScan YES` (the UI tests: a simulator has no
+    /// camera): two pages come from the scanner at once.
+    #if DEBUG
+    static let fake = UserDefaults.standard.bool(forKey: "XbinFakeScan")
+    static func fakePage(_ i: Int) -> UIImage {
+        let f = UIGraphicsImageRendererFormat()
+        f.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 1240, height: i == 0 ? 1754 : 1240), format: f).image { c in
+            UIColor(red: i == 0 ? 0.95 : 0.75, green: 0.9, blue: 0.7, alpha: 1).setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 1240, height: 1754))
+        }
+    }
+    #else
+    static let fake = false
+    #endif
+
     static func pdf(pages: Int, image: (Int) -> UIImage) -> Data {
         UIGraphicsPDFRenderer(bounds: CGRect(x: 0, y: 0, width: 595, height: 842)).pdfData { ctx in
             for i in 0..<pages {

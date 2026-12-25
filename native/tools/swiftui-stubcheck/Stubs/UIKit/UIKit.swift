@@ -371,7 +371,7 @@ public struct UITraitOverrides { public var preferredContentSizeCategory = UICon
     public var traitOverrides = UITraitOverrides()
 }
 public final class UIGraphicsImageRendererFormat { public init() {}; public var scale: CGFloat = 1; public var opaque = false }
-public final class UIGraphicsImageRendererContext { public var cgContext: CGContext { CGContext() } }
+public final class UIGraphicsImageRendererContext { public var cgContext: CGContext { CGContext() }; public func fill(_ rect: CGRect) {} }
 public final class UIGraphicsImageRenderer {
     public init(size: CGSize, format: UIGraphicsImageRendererFormat) {}
     public func image(actions: (UIGraphicsImageRendererContext) -> Void) -> UIImage { UIImage(data: Data())! }
@@ -405,6 +405,7 @@ open class NSItemProvider: NSObject {
 @MainActor public protocol UITextPasteDelegate: NSObjectProtocol {
     func textPasteConfigurationSupporting(_ textPasteConfigurationSupporting: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem)
 }
+extension UIColor { public func setFill() {} }
 extension UIImage { public func byPreparingThumbnail(ofSize size: CGSize) async -> UIImage? { nil } }
 
 // (no key-value observing on Linux: what `observe` is there)
