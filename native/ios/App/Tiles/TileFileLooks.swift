@@ -12,18 +12,24 @@ import XbinCore
 @MainActor
 enum FileLooks {
     /// - links: a link in a document may leave the app (cap:open-links).
-    /// - failed: it can't be drawn after all.
-    static func controller(_ file: URL, links: Bool, failed: @escaping @MainActor () -> Void) -> UIViewController? {
+    /// - done: true: it is there to see (a web view's process may take
+    ///   seconds to start); false: it can't be drawn after all.
+    static func controller(_ file: URL, links: Bool, done: @escaping @MainActor (Bool) -> Void) -> UIViewController? {
+        let look: UIViewController
         switch FileLook.of(file.lastPathComponent) {
-        case .page: return WebLook(file, picture: false, links: links, failed: failed)
-        case .picture: return WebLook(file, picture: true, links: links, failed: failed)
-        case .media: return MediaLook(file)
-        case .system: return shows(file) ? SystemLook(file, links: links) : nil
+        case .page: return WebLook(file, picture: false, links: links, done: done)
+        case .picture: return WebLook(file, picture: true, links: links, done: done)
+        case .media: look = MediaLook(file)
+        case .system:
+            guard shows(file) else { return nil }
+            look = SystemLook(file, links: links)
         }
+        Task { done(true) }
+        return look
     }
 
     /// Quick Look has more than a name for it (which it "previews" of any
-    /// file). Not a contact or a date: their page stayed blank.
+    /// file). Not a contact: its page stayed blank.
     private static func shows(_ file: URL) -> Bool {
         guard let type = UTType(filenameExtension: file.pathExtension), QLPreviewController.canPreview(file as NSURL) else { return false }
         let known: [UTType] = [.image, .audiovisualContent, .spreadsheet, .presentation, .compositeContent, .threeDContent]
@@ -37,11 +43,11 @@ private final class WebLook: UIViewController, WKNavigationDelegate {
     private let file: URL
     private let picture: Bool
     private let links: Bool
-    private let failed: @MainActor () -> Void
+    private let done: @MainActor (Bool) -> Void
     private var first = true
 
-    init(_ file: URL, picture: Bool, links: Bool, failed: @escaping @MainActor () -> Void) {
-        (self.file, self.picture, self.links, self.failed) = (file, picture, links, failed)
+    init(_ file: URL, picture: Bool, links: Bool, done: @escaping @MainActor (Bool) -> Void) {
+        (self.file, self.picture, self.links, self.done) = (file, picture, links, done)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -52,7 +58,7 @@ private final class WebLook: UIViewController, WKNavigationDelegate {
         Task { [weak self] in
             // (made once: the store keeps it)
             let rule = try? await WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "xbin-no-web", encodedContentRuleList: FileLook.noWeb)
-            guard let rule else { self?.failed(); return }
+            guard let rule else { self?.done(false); return }
             self?.show(rule)
         }
     }
@@ -71,7 +77,7 @@ private final class WebLook: UIViewController, WKNavigationDelegate {
         var page = file
         if picture {
             page = file.deletingLastPathComponent().appendingPathComponent("picture.html")
-            guard (try? Data(FileLook.pictureHTML(file.lastPathComponent).utf8).write(to: page)) != nil else { return failed() }
+            guard (try? Data(FileLook.pictureHTML(file.lastPathComponent).utf8).write(to: page)) != nil else { return done(false) }
         }
         v.loadFileURL(page, allowingReadAccessTo: picture ? file.deletingLastPathComponent() : file)
     }
@@ -87,9 +93,10 @@ private final class WebLook: UIViewController, WKNavigationDelegate {
         return .cancel
     }
 
-    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { failed() }
-    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { failed() }
-    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { failed() }
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) { done(false) }
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) { done(false) }
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { done(false) }
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { done(true) }
 }
 
 /// Sound and film in the system's player: it begins once its page is in

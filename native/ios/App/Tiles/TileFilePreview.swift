@@ -144,6 +144,8 @@ private final class FilePage: UIViewController {
     private var load: Task<Void, Never>?
     private let words = UIContentUnavailableView(configuration: .empty())
     private var look: UIViewController?
+    /// What draws it has drawn it.
+    private var seen = false
 
     init(_ ref: XbinFileRef, loader: TileFileLoader, canOpenLinks: Bool) {
         (self.ref, self.loader, self.canOpenLinks) = (ref, loader, canOpenLinks)
@@ -163,6 +165,7 @@ private final class FilePage: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = XbinColor.uiShade(XbinPalette.bg)
+        words.backgroundColor = view.backgroundColor
         fill(words)
         draw()
     }
@@ -193,7 +196,10 @@ private final class FilePage: UIViewController {
     /// It is here: drawn, or said what it is.
     private func come(_ got: TileFileLoader.Got) {
         look = Self.given(got).flatMap { file in
-            FileLooks.controller(file, links: canOpenLinks) { [weak self] in self?.undrawn() }
+            FileLooks.controller(file, links: canOpenLinks) { [weak self] ok in
+                guard let self else { return }
+                if ok { seen = true; draw() } else { undrawn() }
+            }
         }
         state = look == nil ? .strange(got) : .there(got)
     }
@@ -240,12 +246,15 @@ private final class FilePage: UIViewController {
         var c: UIContentUnavailableConfiguration
         switch state {
         case .there:
-            words.isHidden = true
-            guard let look, look.parent == nil else { return }
-            addChild(look)
-            fill(look.view)
-            look.didMove(toParent: self)
-            return
+            if let look, look.parent == nil {
+                addChild(look)
+                fill(look.view)
+                look.didMove(toParent: self)
+                view.bringSubviewToFront(words) // (until it is there to see)
+            }
+            if seen { words.isHidden = true; return }
+            c = .loading()
+            c.text = name
         case .none:
             c = .loading()
             c.text = name
