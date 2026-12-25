@@ -66,7 +66,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   ([protocol/notifications.md](/docs/protocol/notifications.md)). An older xbind
   ignores them, an older app shows none.
 - Fixed: a static `canvas` could open a connection through `<link
-  rel=preconnect>`; it now loads nothing at all, as documented.
+  rel=preconnect>`; it now loads nothing at all, as documented. In a tile whose
+  whole view is a bar of tabs (`tabs style="bar"`), the app's bar shows the
+  title, buttons and search of the tab in front, which were nowhere before, and
+  a bottom toolbar stands above the tabs.
 
 ## 2026-12-24
 
