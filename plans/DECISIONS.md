@@ -8538,22 +8538,34 @@ here: cut from the old end, never reword.
 - **D419 The native vocabulary grows by what an inbox needs and what a phone app has besides.** The list and the pass
   over the platform are `plans/native-ux.md`. New primitives only where no old one says it (`separator`, `pager`,
   `edits`, `files`, `player`, `map`, `tokenfield`); the rest are new props on what is there, nearly all soft. Events can
-  be soft too: an app below one never sends it, and the view is drawn there without what it stands for. Rejected: an
-  `inbox` primitive (every tile's list is a little different; a row that can carry a picture, marks and labels serves
-  them all), a style sheet for rows (tokens stay the only way to say how something looks).
+  be soft too: an app below one never sends it, and the view is drawn there without what it stands for. What both
+  renderers must answer alike exists once: the word diff is the runtime's (change 3 is change 3 everywhere), a letter's
+  measuring is one script, rows are named by wire keys that the runtime translates, the rest are pure rules held to
+  shared vectors. A letter in HTML loads pictures from the web only where the tile says so, without cookies or referrer,
+  and nothing else ever; a tile's own page could do as much before. Markup among a tile's files is shown as text: the
+  system's viewer can't be told to run and load nothing. Rejected: an `inbox` primitive (every tile's list is a little
+  different; a row that can carry a picture, marks and labels serves them all), a style sheet for rows (tokens stay the
+  only way to say how something looks), a diff or a measurement in each renderer.
 - **D420 A tile that may open links opens the person's mail, phone and messages too.** `native.open` takes `http:`,
   `mailto:`, `tel:` and `sms:` beside `https:`, a `link` action the last three, under the same grant
   (`cap:open-links`). Each ends in the system's own screen, where the person sends or calls, or doesn't. `http:` is for
-  letters: the links in them are what they are. Every other scheme stays refused. Rejected: asking before each (the
-  grant has asked), a grant for each scheme.
+  letters: the links in them are what they are. Refused: every other scheme, a draft's fields but the plain ones, a
+  number that begins with * or # (call forwarding). Rejected: asking before each (the grant has asked), a grant for each
+  scheme.
 - **D421 What the app does when a tile's code asks: a toast, an undo, a choice, a tap.** `native.toast`, `undo`,
   `haptic`, `choose`, `preview`, `addEvent`: calls, not nodes, because each is over in a moment and belongs to no place in
-  the tree. An undo is the system's own (shake, three fingers, ⌘Z), so it outlives its toast. Rejected: a `toast` node
-  (its life would be the tile's to keep), an undo stack the tile draws.
+  the tree. An undo is the system's own (shake, three fingers, ⌘Z), so it outlives its toast. All of it happens only in
+  front of the person: from the tile on the screen, one screen at a time, three in a row without a touch at most, every
+  argument checked again by the app (a tile's code can post anything). Rejected: a `toast` node (its life would be the
+  tile's to keep), an undo stack the tile draws, a touch before every call (a choice after a fetch is legitimate).
 - **D422 The person picks, the tile gets what was picked.** Contacts, a scanned code or page, photos, files, a calendar
-  entry: always the system's own screen, never access to the thing behind it, and no permission asked. Location, motion
-  and the like have no such screen, so tiles still have none of them.
+  entry: always the system's own screen, never access to the thing behind it. xbin's own codes (sign-in, pairing,
+  invites) are never handed to a tile that scans. Location, motion and the like have no such screen, so tiles still have
+  none of them.
 - **D423 A tile's notification can carry buttons.** Up to four, one of which may take words (a reply); each calls the
   tile's own API with the tile's own credential, as a card's action does (D350), from the lock screen, the app's inbox
-  and the web's. A button that destroys, and a reply, need the phone unlocked. Rejected: a button that runs the tile's
-  code on the phone (there is none running), one that decides something of xbind's.
+  and the web's. A button that destroys, and a reply, need the phone unlocked. The call never leaves xbind: the phone and
+  the relay see a label, and a press is served with a freshly minted frame token, as the tile's own page open before that
+  person would be. It runs once; a failure frees the buttons. Rejected: a button that runs the tile's code on the phone
+  (there is none running), one that decides something of xbind's, the call in the push, a queue for presses made offline
+  (an Archive that runs hours later is worse than one that says it did not).

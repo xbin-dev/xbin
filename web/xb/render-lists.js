@@ -353,7 +353,7 @@ export const LISTS_CSS = css`
   /* selecting: a circle before the row, a handle after it */
   xb-row.picking { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
   xb-row.picking > .row-main { grid-column: 2; padding-left: 4px; cursor: pointer; }
-  xb-row.picking:has(.row-unread) > .row-main { padding-left: 14px; }
+  xb-row.picking > .row-main:has(> .row-lead), xb-row.picking:has(.row-unread) > .row-main { padding-left: 14px; } /* (a column of pictures: read or not, one line) */
   xb-row.picking > .row-content { grid-column: 2; padding-left: 4px; }
   xb-row.picked { background: color-mix(in srgb, var(--xb-accent) 9%, var(--xb-surface)); }
   .row-pick { grid-column: 1; grid-row: 1; display: flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; align-self: stretch; color: var(--xb-muted); touch-action: none; }

@@ -10,6 +10,64 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-25
+
+- **Native views have what an inbox needs, and what a phone app has besides**
+  (D419). How it goes together, with examples:
+  [native-patterns.md](/docs/native-patterns.md); each prop:
+  [native.md](/docs/native.md). Nearly all of it is soft: an older app draws
+  the rest of your view. What needs a branch: `tokenfield`, `files`, `player`,
+  `map`, `pager`, `edits`, `separator`, a button's `attach`, a menu's `@tap`,
+  a picker of many, a `toolbar` in a field.
+  - *Rows and lists*: `row` `avatar`, `unread`, `text` (a third line), `marks`,
+    `chips`, `badgeTone`, the time on the title's line (`detailPlace`), line
+    breaks kept; `actions` `menu="press"` (no button in the row), a `menu`
+    among them, a colour for each swipe (`button` `tone`), `place` swipe or
+    menu alone; `list` `selecting` and `selected`, `reorder`, `density`, rows
+    that come and go with a motion; `section` `index` and `more`; `separator`
+    (a day in the reader's words, or "New"). A `plain` list makes its list
+    screen plain, edge to edge.
+  - *Writing*: `field` `focus` and `caret`, `plain`, `align`, `minLines` and
+    `maxLines`, `suggestions`, `insert`, `max`, `clear`, `autofill`, kinds
+    `datetime`, `tel`, `code` and `color`, `format="markdown"` (marks over the
+    keyboard), a `toolbar` of your own there; `tokenfield` (recipients, with
+    the person's contacts).
+  - *Screens, menus, pickers*: `picker` `chips`, `sheet` and `wheel`, several
+    at once; `menu` with `@tap` (Send; held: Send later), choices and switches
+    in a menu; `button` `shortcut`, `style="filled"` and words in a bar;
+    `sheet` `detents="fit"`, `hold` and `@attempt`; `pager`; `stack` `scroll`;
+    search tokens; buttons on `notice` and `empty`; `time` `format="timer"`.
+  - *Files, sound, places*: `files`, `player`, `map`, `button` `attach` (Photos,
+    camera, a scanned document, Files), files pasted or dropped into a composer
+    or a field. Any file opens in the system's viewer, a message's too.
+  - *Text*: `canvas` `fit` (a letter in HTML as tall as it is) and
+    `images="web"`; `text` and `message` `links`; `markdown` `selectable`;
+    `selectionMenu` (your own items over selected words); `edits` (a rewrite
+    accepted or rejected change by change).
+  - *Chat*: `message` `avatar`, `status`, `quote`, `reactions`, `@reply` by a
+    swipe; its actions on a long press.
+  - 68 more icons.
+- **What the app does when a tile's code asks** (D421, D422):
+  `xbin.native.toast`, `undo` (a shake, three fingers, ⌘Z), `haptic`, `choose`,
+  `preview`, `contact`, `scan`, `addEvent`; each has its `supports()`. The
+  person picks on the system's own screen and the tile gets what was picked.
+- `xbin.native.open` takes `http:`, `mailto:`, `tel:` and `sms:` too
+  (`supports('open.schemes')`, D420), a `link` action the last three; the grant
+  stays `cap:open-links`. It opens only from a tile on the screen, and refuses a
+  user or password in the address.
+- **A tile's notification can carry buttons** (D423): `POST /notify` takes up to
+  four `actions`, each a call to your tile's own API or a place in the tile to
+  open; one may ask for the person's words. They show on the phone's
+  notification, in the app's inbox and in the web's. A press runs once, as your
+  own page open in front of that person would call you: a 2xx takes the
+  notification back on every device, anything else keeps it and says why. SDK:
+  `xbin.UserNotification.Actions`; route `POST /notifications/<id>/act`; rows
+  gain `actions` and `acted`
+  ([protocol/notifications.md](/docs/protocol/notifications.md)). An older xbind
+  ignores them, an older app shows none.
+- Fixed: a static `canvas` could open a connection through `<link
+  rel=preconnect>`; it now loads nothing at all, as documented.
+
 ## 2026-12-24
 
 - **Long conversations open at once on a slow link** (D416, D417), a tile's
