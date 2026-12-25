@@ -1,5 +1,5 @@
 {
-  "about": "what the control kit computes from its props (D350; clock, slots and cards with a text scale: its second round): web/xb/kit-format.js and XbinRendererModel Kit.swift answer these alike (hack/xb-kit.test.mjs, KitTests)",
+  "about": "what the control kit computes from its props (D350; clock, slots and cards with a text scale: its second round; timer: D419): web/xb/kit-format.js and XbinRendererModel Kit.swift answer these alike (hack/xb-kit.test.mjs, KitTests)",
   "relative": [
     {"at": 1790000000000, "now": 1790000000000, "words": "now"},
     {"at": 1789999990000, "now": 1790000000000, "words": "now"},
@@ -24,6 +24,25 @@
     {"at": 1790172800000, "now": 1790000000000, "words": "in 2 d"},
     {"at": "2026-09-21T14:03:20Z", "now": 1790000000000, "words": "10 min ago"},
     {"at": "not a time", "now": 1790000000000, "words": null}
+  ],
+  "timer": [
+    {"at": 1790000299000, "now": 1790000000000, "text": "4:59", "words": "4 minutes 59 seconds left"},
+    {"at": 1790003899000, "now": 1790000000000, "text": "1:04:59", "words": "1 hour 4 minutes 59 seconds left"},
+    {"at": 1790000007000, "now": 1790000000000, "text": "0:07", "words": "7 seconds left"},
+    {"at": 1790000006400, "now": 1790000000000, "text": "0:07", "words": "7 seconds left"},
+    {"at": 1790000001000, "now": 1790000000000, "text": "0:01", "words": "1 second left"},
+    {"at": 1790000000001, "now": 1790000000000, "text": "0:01", "words": "1 second left"},
+    {"at": 1790000000000, "now": 1790000000000, "text": "0:00", "words": "now"},
+    {"at": 1790000000000, "now": 1790000000999, "text": "0:00", "words": "now"},
+    {"at": 1790000000000, "now": 1790000001000, "text": "0:01", "words": "1 second ago"},
+    {"at": 1790000000000, "now": 1790000061000, "text": "1:01", "words": "1 minute 1 second ago"},
+    {"at": 1790000000000, "now": 1790000059999, "text": "0:59", "words": "59 seconds ago"},
+    {"at": 1790003600000, "now": 1790000000000, "text": "1:00:00", "words": "1 hour left"},
+    {"at": 1790003599001, "now": 1790000000000, "text": "1:00:00", "words": "1 hour left"},
+    {"at": 1790000000000, "now": 1790003605000, "text": "1:00:05", "words": "1 hour 5 seconds ago"},
+    {"at": 1790093600000, "now": 1790000000000, "text": "26:00:00", "words": "26 hours left"},
+    {"at": "2026-09-21T14:18:19Z", "now": 1790000000000, "text": "4:59", "words": "4 minutes 59 seconds left"},
+    {"at": "not a time", "now": 1790000000000, "text": "", "words": ""}
   ],
   "initials": [
     {"name": "Ada Lovelace", "initials": "AL"},

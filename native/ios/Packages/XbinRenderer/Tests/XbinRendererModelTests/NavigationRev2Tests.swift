@@ -95,6 +95,8 @@ import XbinCore
             case .button: return "button"
             case .divider: return "divider"
             case .submenu(let s): return "submenu:\(s.props.string("label") ?? "")"
+            case .picker: return "picker"
+            case .toggle: return "toggle"
             }
         }
         #expect(kinds == ["button", "button", "divider", "submenu:Group by"])

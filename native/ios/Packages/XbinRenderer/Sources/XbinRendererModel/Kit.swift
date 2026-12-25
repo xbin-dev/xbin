@@ -66,6 +66,42 @@ public enum XbinKit {
         return "\(h < 10 ? "0\(h)" : "\(h)"):\(mm)"
     }
 
+    /// The whole seconds to a moment (counted up to the next one, so 0 is
+    /// the moment itself), or negative since it.
+    static func timerSeconds(_ at: Date, now: Date) -> Int {
+        // milliseconds first: a Date is seconds since 2001, and 5 s of it is 4.999999…
+        let ms = ((at.timeIntervalSince1970 - now.timeIntervalSince1970) * 1000).rounded()
+        guard abs(ms) < 1e15 else { return 0 }
+        return Int((ms / 1000).rounded(.up))
+    }
+
+    /// `time format="timer"` (rev 3, D419): minutes and seconds to the
+    /// moment, and from it on since it — "4:59", "0:07", hours before them
+    /// from one on ("1:04:59"). kit-format.js `timerText`.
+    public static func timerText(_ at: Date, now: Date) -> String {
+        let a = abs(timerSeconds(at, now: now))
+        let two = { (n: Int) in n < 10 ? "0\(n)" : "\(n)" }
+        let h = a / 3600, m = a / 60 % 60
+        return h > 0 ? "\(h):\(two(m)):\(two(a % 60))" : "\(m):\(two(a % 60))"
+    }
+
+    /// The same read out, with which way it runs: "4 minutes 59 seconds
+    /// left", "1 hour 5 seconds ago", "now".
+    public static func timerWords(_ at: Date, now: Date) -> String {
+        let s = timerSeconds(at, now: now)
+        let a = abs(s)
+        let parts = [(a / 3600, "hour"), (a / 60 % 60, "minute"), (a % 60, "second")]
+            .filter { $0.0 > 0 }.map { "\($0.0) \($0.1)\($0.0 == 1 ? "" : "s")" }
+        return parts.isEmpty ? "now" : parts.joined(separator: " ") + (s > 0 ? " left" : " ago")
+    }
+
+    /// The last moment, at or before `now`, a timer's words changed: they
+    /// change every second from there.
+    public static func timerTick(_ at: Date, now: Date) -> Date {
+        let past = now.timeIntervalSince(at)
+        return at.addingTimeInterval(past.rounded(.down))
+    }
+
     /// The one place in a button's label or a row's title where the app
     /// puts a moment it formats (`labelAt`, `titleAt`): "Hold {time}".
     public static let timeSlot = "{time}"
@@ -92,6 +128,7 @@ public enum XbinKit {
         time.timeZone = timeZone
         let clockText = hour12.map { clock(at, hour12: $0, timeZone: timeZone) }
         switch format ?? fallback {
+        case "timer": return timerText(at, now: now)
         case "time": return clockText ?? at.formatted(time.locale(locale))
         case "date": return at.formatted(date.locale(locale))
         case "datetime": return at.formatted(date.locale(locale)) + ", " + (clockText ?? at.formatted(time.locale(locale)))

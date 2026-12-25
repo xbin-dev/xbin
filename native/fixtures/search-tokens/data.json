@@ -1,0 +1,10 @@
+{
+  "about": "screen rev 4: searchPlaceholder, searchTokens (one removed), searchFocus; picker rev 4 chips as a list's filters (badge, tone, icon); toolbar rev 3: words between a bottom toolbar's buttons and a filled one; notice rev 2: buttons, tap, dismiss; button shortcut",
+  "self": "apps/mail",
+  "interactions": [
+    {"select": "button[label=Filter]", "type": "tap", "note": "two filters as tokens"},
+    {"select": "screen", "type": "remove-token", "payload": {"id": "week"}, "note": "the second deleted in the field"},
+    {"select": "picker", "type": "change", "payload": {"value": "unread"}, "note": "the Unread chip"},
+    {"select": "button[label=Search]", "type": "tap", "note": "the search opens, the keyboard up"}
+  ]
+}

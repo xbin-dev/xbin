@@ -1,0 +1,19 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Inbox","style":"list","search":"","searchPlaceholder":"Search mail","searchTokens":[{"id":"from-ada","label":"from Ada","icon":"person"}],"searchFocus":"f1"},"e":["search","remove-token"],"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"icon":"search","shortcut":"cmd+f","label":"Search"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"toolbar","p":{"place":"bottom"},"c":[
+    {"k":"r.1.0","t":"button","p":{"icon":"filter","label":"Filter"},"e":["tap"]},
+    {"k":"r.1.1","t":"text","p":{"text":"Updated just now"}},
+    {"k":"r.1.2","t":"button","p":{"icon":"compose","style":"filled","shortcut":"cmd+n","label":"New message"},"e":["tap"]}
+  ]},
+  {"k":"r.2","t":"picker","p":{"style":"chips","value":"unread","options":[{"value":"all","label":"All"},{"value":"unread","label":"Unread","badge":"12"},{"value":"flagged","label":"Flagged","icon":"flag","tone":"warn"},{"value":"files","label":"Has files","icon":"paperclip"},{"value":"spam","label":"Junk","icon":"spam","tone":"muted","badge":"3"}]},"e":["change"]},
+  {"k":"r.3","t":"notice","p":{"tone":"warn","title":"You are offline","text":"Three letters wait to be sent."},"e":["tap","dismiss"],"c":[
+    {"k":"r.3.0","t":"button","p":{"role":"primary","label":"Try now"},"e":["tap"]},
+    {"k":"r.3.1","t":"button","p":{"label":"Show them"},"e":["tap"]}
+  ]},
+  {"k":"r.4","t":"list","c":[
+    {"k":"r.4.0:m1","t":"row","p":{"title":"Ada Lovelace","subtitle":"Notes on the engine","nav":true},"e":["tap"]},
+    {"k":"r.4.0:m3","t":"row","p":{"title":"Ada Lovelace","subtitle":"Lunch on Thursday?","nav":true},"e":["tap"]}
+  ]}
+]}}

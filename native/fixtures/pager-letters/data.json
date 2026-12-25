@@ -1,0 +1,8 @@
+{
+  "about": "a pager alone in a scroll screen: 24 letters, each scrolling itself, one with a wide table; menu rev 3 tap in a toolbar (Reply, held: Reply all, Forward); button shortcut",
+  "self": "apps/mail",
+  "interactions": [
+    {"select": "pager", "type": "change", "payload": {"key": "m2"}, "note": "swiped to the second letter"},
+    {"select": "menu", "type": "tap", "note": "Reply"}
+  ]
+}

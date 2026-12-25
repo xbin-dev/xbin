@@ -1,0 +1,51 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Copenhagen"},"c":[
+  {"k":"r.0","t":"pager","p":{"style":"cards","selected":"tue"},"e":["change"],"c":[
+    {"k":"r.0.0:mon","t":"group","p":{"title":"Monday"},"c":[
+      {"k":"r.0.0:mon.0","t":"stack","p":{"gap":"xs"},"c":[
+        {"k":"r.0.0:mon.0.0.0","t":"text","p":{"style":"subheadline","text":"Train at 9:12, platform 4"}},
+        {"k":"r.0.0:mon.0.0.1","t":"text","p":{"style":"subheadline","text":"Check in after 15:00"}}
+      ]}
+    ]},
+    {"k":"r.0.0:tue","t":"group","p":{"title":"Tuesday"},"c":[
+      {"k":"r.0.0:tue.0","t":"stack","p":{"gap":"xs"},"c":[
+        {"k":"r.0.0:tue.0.0.0","t":"text","p":{"style":"subheadline","text":"Museum, tickets for 10:30"}},
+        {"k":"r.0.0:tue.0.0.1","t":"text","p":{"style":"subheadline","text":"Lunch at the harbour"}},
+        {"k":"r.0.0:tue.0.0.2","t":"text","p":{"style":"subheadline","text":"Boat back at 17:45"}}
+      ]}
+    ]},
+    {"k":"r.0.0:wed","t":"group","p":{"title":"Wednesday"},"c":[
+      {"k":"r.0.0:wed.0","t":"stack","p":{"gap":"xs"},"c":[
+        {"k":"r.0.0:wed.0.0.0","t":"text","p":{"style":"subheadline","text":"Home at noon"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"text","p":{"style":"headline","text":"Places"}},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"s","scroll":true},"c":[
+    {"k":"r.2.0.0","t":"group","c":[
+      {"k":"r.2.0.0.0","t":"text","p":{"style":"headline","text":"Nyhavn"}},
+      {"k":"r.2.0.0.1","t":"text","p":{"style":"footnote","tone":"muted","text":"Saved in May"}}
+    ]},
+    {"k":"r.2.0.1","t":"group","c":[
+      {"k":"r.2.0.1.0","t":"text","p":{"style":"headline","text":"Tivoli"}},
+      {"k":"r.2.0.1.1","t":"text","p":{"style":"footnote","tone":"muted","text":"Saved in May"}}
+    ]},
+    {"k":"r.2.0.2","t":"group","c":[
+      {"k":"r.2.0.2.0","t":"text","p":{"style":"headline","text":"The Round Tower"}},
+      {"k":"r.2.0.2.1","t":"text","p":{"style":"footnote","tone":"muted","text":"Saved in May"}}
+    ]},
+    {"k":"r.2.0.3","t":"group","c":[
+      {"k":"r.2.0.3.0","t":"text","p":{"style":"headline","text":"Louisiana"}},
+      {"k":"r.2.0.3.1","t":"text","p":{"style":"footnote","tone":"muted","text":"Saved in May"}}
+    ]}
+  ]},
+  {"k":"r.3","t":"pager","p":{"height":"m","dots":true},"c":[
+    {"k":"r.3.0.0","t":"image","p":{"src":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA8CAIAAAAWtijjAAAAqklEQVR42u3aURGAUAgEQJqYxLgGMKE2cN4PILozl2D/4C62/ZKHBAJAgAABAgQIECABNA/oOJfyR6BFmnamGEHTyBSzdOqNYhZNPVMM1Skzirk6NUaAuoFSdQqMYrpOthGgPqAynVQjQE1AxTp5RoAAAQIECBAgQIAAAQIE6DtArnlAPoqAtBp6McXhL4B089Yd9kEWZjaKVq520oAAAQIESAABAgToPbkBAShBYKQvSuIAAAAASUVORK5CYII=","alt":"Picture 1"}},
+    {"k":"r.3.0.1","t":"image","p":{"src":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA8CAIAAAAWtijjAAAArklEQVR42u3aQRGAMAwEwAjAFXawhAosIAwHTD9NCN2ZU7C/5C72Y5OXBAJAgAABAgQIECAB1A/ous+RrAg0SFPOFC1oCpmil06+UfSiyWeKpjppRtFXJ8cIUDXQVJ0Eo+iuM9sIUB1Qms5UI0BFQMk684wAAQIECBAgQIAAAQIECNB/gFzzgHwUAWk19GKKwyWAdPPWHfZBFmY2ilaudtKAAAECBEgAAQIE6Dt5AKOv/qAslNsDAAAAAElFTkSuQmCC","alt":"Picture 2"}},
+    {"k":"r.3.0.2","t":"image","p":{"src":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAAA8CAIAAAAWtijjAAAAq0lEQVR42u3aQQ3AMAwDwCAp+3IZlbEYg6mfJst6khHcL7HjGkNeEggAAQIECBAgQIAEUD+ge86VnAi0SFPOFC1oCpmil06+UfSiyWeKpjppRtFXJ8cIUDXQVp0Eo+ius9sIUB1Qms5WI0BFQMk6+4wAAQIECBAgQIAAAQIECNB/gFzzgHwUAWk19GKKwyOAdPPWHfZBFmY2ilaudtKAAAECBEgAAQIE6Dt5AFMYnTgNsOpDAAAAAElFTkSuQmCC","alt":"Picture 3"}}
+  ]},
+  {"k":"r.4","t":"pager","p":{"style":"page","dots":false,"selected":"s1"},"e":["change"],"c":[
+    {"k":"r.4.0.0:s0","t":"text","p":{"text":"1. Pack"}},
+    {"k":"r.4.0.1:s1","t":"text","p":{"text":"2. Lock the door"}},
+    {"k":"r.4.0.2:s2","t":"text","p":{"text":"3. Go"}}
+  ]}
+]}}

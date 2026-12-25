@@ -8,11 +8,22 @@ public struct PickerOption: Sendable, Hashable, Identifiable {
     public var label: String
     /// An icon name (§10.4).
     public var icon: String?
+    /// Rev 4 (D419): a quiet line under it, a count beside it, its colour,
+    /// the heading it stands under.
+    public var detail: String?
+    public var badge: String?
+    public var tone: XbinTone?
+    public var section: String?
 
-    public init(value: JSONValue, label: String, icon: String? = nil) {
+    public init(value: JSONValue, label: String, icon: String? = nil, detail: String? = nil, badge: String? = nil,
+                tone: XbinTone? = nil, section: String? = nil) {
         self.value = value
         self.label = label
         self.icon = icon
+        self.detail = detail
+        self.badge = badge
+        self.tone = tone
+        self.section = section
     }
 
     public var id: JSONValue { value }
@@ -22,7 +33,9 @@ public struct PickerOption: Sendable, Hashable, Identifiable {
     public static func list(_ p: Props) -> [PickerOption] {
         p.objects("options").compactMap { o in
             guard let v = o["value"], !v.isNull else { return nil }
-            return PickerOption(value: v, label: Props.text(o["label"]) ?? Props.text(v) ?? "", icon: Props.text(o["icon"]))
+            let words = { (name: String) in Props.text(o[name]).flatMap { $0.isEmpty ? nil : $0 } }
+            return PickerOption(value: v, label: Props.text(o["label"]) ?? Props.text(v) ?? "", icon: Props.text(o["icon"]),
+                                detail: words("detail"), badge: words("badge"), tone: XbinTone(words("tone")), section: words("section"))
         }
     }
 }

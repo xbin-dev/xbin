@@ -281,12 +281,15 @@ function target(e) {
   if (!node) throw new Error(`event ${JSON.stringify(e.type)}: no node ${JSON.stringify(k)} in the tree`);
   const rep = VOCAB.prims[node.t]?.events?.[e.type]?.reports;
   // (or carries an action that event runs, D350: the app runs it)
-  const acts = actionOf(node, e.payload) && e.type === actionEvent(node.t);
+  const acts = actionOf(node, e.payload) && follows(node, e.type);
   if (!(node.e || []).includes(e.type) && !(rep && own(node.p, rep.prop)) && !acts) {
     throw new Error(`event ${JSON.stringify(e.type)} on ${k} (${node.t}): the node does not listen to it (e: ${JSON.stringify(node.e || [])})`);
   }
   return k;
 }
+
+// Whether a node's action follows this event (a picker of several: its `select`, the call carrying them all).
+const follows = (node, type) => type === actionEvent(node.t) || (node.t === 'picker' && type === 'select');
 
 // The app's half of an action (D350, tree.md §14): a user's event on a node
 // that carries an `action` and whose handler doesn't take it (the runtime is
@@ -297,12 +300,12 @@ const actions = [];
 async function appAction(k, type, payload, tgt, handled) {
   const node = findNode(treeOf(tgt)?.root, k);
   const a = actionOf(node, payload);
-  if (!a || handled || type !== actionEvent(node.t)) return;
+  if (!a || handled || !follows(node, type)) return;
   activity++;
-  const value = type === 'change' ? payload?.value : undefined;
+  const value = type === 'change' ? payload?.value : type === 'select' ? payload?.values : undefined;
   const log = { k, target: tgt ?? null };
   const r = await runAction(a, {
-    self, value, valued: type === 'change',
+    self, value, valued: type === 'change' || type === 'select',
     fetch: (path, init) => stubFetch(path, init),
     confirm: async () => true,
     copy: async (text) => { log.copy = text; return true; },

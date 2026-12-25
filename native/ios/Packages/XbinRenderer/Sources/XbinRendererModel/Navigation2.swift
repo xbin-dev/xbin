@@ -41,13 +41,16 @@ public struct RowActions {
     public var isEmpty: Bool { trailing.isEmpty && leading.isEmpty }
 }
 
-/// A `menu`'s items: buttons, dividers and (rev 2) submenus, in order.
+/// A `menu`'s items: buttons, dividers, (rev 2) submenus and (rev 3, D419)
+/// a picker's options and a toggle, ticked, in order.
 @MainActor
 public enum MenuItems {
     public enum Item {
         case button(XbinNode)
         case divider
         case submenu(XbinNode)
+        case picker(XbinNode)
+        case toggle(XbinNode)
     }
 
     public static func items(_ menu: XbinNode) -> [Item] {
@@ -56,9 +59,57 @@ public enum MenuItems {
             case "button": return .button(c)
             case "divider": return .divider
             case "menu": return .submenu(c)
+            case "picker": return .picker(c)
+            case "toggle": return .toggle(c)
             default: return nil
             }
         }
+    }
+
+    /// A menu whose tap is a button's (rev 3) as VoiceOver has it: each thing
+    /// in the menu one action of the button, a submenu's named with it
+    /// ("Send later, Tomorrow"), a choice's with its picker.
+    public struct Action: Identifiable {
+        public enum Does {
+            case press(XbinNode)
+            case choose(XbinNode, PickerOption)
+            case flip(XbinNode)
+        }
+
+        public let id: Int
+        public let name: String
+        public let does: Does
+    }
+
+    public static func actions(_ menu: XbinNode) -> [Action] {
+        var out: [Action] = []
+        func add(_ name: String, _ prefix: String, _ does: Action.Does) {
+            guard !name.isEmpty else { return }
+            out.append(Action(id: out.count, name: prefix.isEmpty ? name : "\(prefix), \(name)", does: does))
+        }
+        // a level at a time, no recursion on what a tile sends (the stack is small)
+        var todo: [(node: XbinNode, prefix: String)] = [(menu, "")]
+        while !todo.isEmpty {
+            let (m, prefix) = todo.removeFirst()
+            for item in items(m) {
+                switch item {
+                case .button(let b) where !b.props.bool("disabled") && !b.props.bool("busy"):
+                    add(b.props.nonEmpty("spoken") ?? b.props.string("label") ?? "", prefix, .press(b))
+                case .submenu(let sub) where !sub.props.bool("disabled"):
+                    let name = sub.props.string("label") ?? ""
+                    todo.append((sub, prefix.isEmpty ? name : name.isEmpty ? prefix : "\(prefix), \(name)"))
+                case .picker(let p):
+                    let state = PickerState(p, inMenu: true)
+                    for o in state.options where state.multiple || !state.isOn(o) {
+                        add(o.label, state.label.isEmpty ? prefix : prefix.isEmpty ? state.label : "\(prefix), \(state.label)", .choose(p, o))
+                    }
+                case .toggle(let t) where !t.props.bool("disabled"):
+                    add("\(t.props.string("label") ?? ""), \(t.value("value")?.boolValue == true ? "on" : "off")", prefix, .flip(t))
+                default: break
+                }
+            }
+        }
+        return out
     }
 }
 
@@ -127,7 +178,9 @@ public struct ScrollEdges: Sendable, Equatable {
 }
 
 /// A `screen`'s search (rev 2): its scopes, the selected one, and the
-/// suggestions shown while the field has focus.
+/// suggestions shown while the field has focus. Rev 4 (D419): the words in
+/// the empty field, the filters already chosen as tokens in it, and the
+/// token that opens it with the keyboard up.
 @MainActor
 public struct SearchProps {
     public struct Option: Sendable, Equatable, Identifiable {
@@ -142,6 +195,18 @@ public struct SearchProps {
     public let scope: String?
     public let suggestions: [Option]
 
+    /// A filter in the field, before the query ("from Ada").
+    public struct Token: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let label: String
+        public let icon: String?
+    }
+
+    public let tokens: [Token]
+    public let placeholder: String?
+    /// `searchFocus`, as the tile has it now (``FocusToken`` says when it asks).
+    public let focus: String?
+
     public init(_ screen: XbinNode) {
         let opts = { (name: String) -> [Option] in
             screen.props.objects(name).compactMap { o in
@@ -151,8 +216,41 @@ public struct SearchProps {
         }
         scopes = opts("scopes")
         suggestions = opts("suggestions")
+        placeholder = screen.props.nonEmpty("searchPlaceholder")
+        focus = screen.props.string("searchFocus")
+        tokens = screen.props.objects("searchTokens").enumerated().map { i, o in
+            let id = Props.text(o["id"]) ?? ""
+            let label = Props.text(o["label"]) ?? ""
+            return Token(id: id.isEmpty ? (label.isEmpty ? "\(i)" : label) : id, label: label.isEmpty ? id : label, icon: Props.text(o["icon"]))
+        }
         let s = Props.text(screen.value("scope"))
         scope = scopes.contains { $0.value == s } ? s : scopes.first?.value
+    }
+}
+
+/// The search field's tokens as the field has them (rev 4, D419): the
+/// tile's, without the ones the person deleted while the tile still lists
+/// them — each deletion is reported once, and the tile's next change of
+/// `searchTokens` is taken as it is.
+public struct SearchTokens: Sendable, Equatable {
+    private var gone: Set<String> = []
+    private var of: [String] = []
+
+    public init() {}
+
+    public func shown(_ tokens: [SearchProps.Token]) -> [SearchProps.Token] {
+        guard tokens.map(\.id) == of else { return tokens }
+        return tokens.filter { !gone.contains($0.id) }
+    }
+
+    /// The field now holds `left` of `tokens`: the ids it lost, to report.
+    public mutating func removed(from tokens: [SearchProps.Token], left: [SearchProps.Token]) -> [String] {
+        let ids = tokens.map(\.id)
+        if ids != of { of = ids; gone = [] }
+        let keep = Set(left.map(\.id))
+        let lost = ids.filter { !keep.contains($0) && !gone.contains($0) }
+        gone.formUnion(lost)
+        return lost
     }
 }
 
