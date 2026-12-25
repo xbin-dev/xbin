@@ -152,6 +152,7 @@ final class XbinUxMTests: XCTestCase {
         e.app.swipeDown()
         XCTAssertTrue(heard(e, "open offer"))
         e.app.buttons["Remove far.mov"].firstMatch.tap()
+        e.app.swipeDown() // (what it heard is at the top, out of the tree while the list is lower)
         XCTAssertTrue(heard(e, "remove far"))
     }
 
