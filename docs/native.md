@@ -1618,7 +1618,7 @@ given.)
 - `transcript` `empty`: what a transcript with no children shows: a heading, a sentence, short titled lists, and suggestions (each a kind in small caps and a line) that report `suggestion` — fill your composer with it.
 - `message` `tokens` is set by the runtime, never by a tile.
 - `message` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
-- `message` `avatar`: whom it is from, beside the bubble.
+- `message` `avatar`: whom another's message (`assistant`) is from, beside its bubble — it is drawn in one then; a sender's messages in a row show it once, by the last.
 - `message` `status`: what became of the person's own message, a quiet word under it; `failed` offers Try again, which reports `retry`.
 - `message` `quote`: what it answers, a line over its words; a tap reports `quote`.
 - `message` `reactions`: under the bubble; a tap reports `react`.

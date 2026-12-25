@@ -3431,7 +3431,7 @@
        "token": "tone"
       }
      },
-     "doc": "whom it is from, beside the bubble",
+     "doc": "whom another's message (`assistant`) is from, beside its bubble — it is drawn in one then; a sender's messages in a row show it once, by the last",
      "since": 4,
      "soft": true
     },

@@ -509,7 +509,7 @@ const P = {
       files: arr(obj({ name: S, mime: S, src: S, w: soft(3, { ...N, doc: 'an image\'s own width in pixels, with `h`: its thumbnail\'s box is made from them before it loads' }),
         h: soft(3, { ...N, doc: 'an image\'s own height in pixels' }) })),
       tokens: { type: 'array', runtime: true, doc: 'added by the runtime when markdown is set' }, muted: MUTED,
-      avatar: soft(4, PERSON('whom it is from, beside the bubble')),
+      avatar: soft(4, PERSON('whom another\'s message (`assistant`) is from, beside its bubble — it is drawn in one then; a sender\'s messages in a row show it once, by the last')),
       status: soft(4, { ...en('sending', 'sent', 'delivered', 'read', 'failed'), doc: 'what became of the person\'s own message, a quiet word under it; `failed` offers Try again, which reports `retry`' }),
       quote: soft(4, { ...obj({ sender: S, text: S }), doc: 'what it answers, a line over its words; a tap reports `quote`' }),
       reactions: soft(4, { ...arr(obj({ emoji: S, count: N, mine: B, label: { ...S, doc: 'who, read out' } })), doc: 'under the bubble; a tap reports `react`' }),

@@ -1,0 +1,65 @@
+// A tile's room pushed onto the stack with its messages there already opens at
+// its end (D419): it stood 150 points short of it, for some rooms, when the
+// bars' insets came after the bottom anchor had placed it.
+//
+// UIKit only (the Apple CI runs this on a simulator); elsewhere the file is
+// empty.
+#if canImport(UIKit)
+import Foundation
+import SwiftUI
+import Testing
+import UIKit
+import XbinCore
+import XbinRenderer
+import XbinRendererModel
+
+@MainActor
+@Suite struct ChatEndTests {
+    /// Messages of one to eleven words' lines, as people write; `people`: with a sender and reactions.
+    static func room(_ n: Int, people: Bool) -> String {
+        let rows = (0..<n).map { i -> String in
+            let mine = i % 4 == 2
+            let words = String(repeating: "Line \(i) and on ", count: 1 + (i * 7) % 11)
+            let extra = people && !mine ? #","avatar":{"name":"Ben"},"reactions":[{"emoji":"🌱","count":3}]"# : ""
+            return #"{"k":"m\#(i)","t":"message","p":{"role":"\#(mine ? "user" : "assistant")","text":"\#(words)"\#(extra)}}"#
+        }
+        return #"{"k":"room","t":"screen","p":{"title":"Room","style":"scroll"},"c":[{"k":"tr","t":"transcript","p":{"follow":true},"c":["#
+            + rows.joined(separator: ",") + #"]},{"k":"co","t":"composer","p":{"placeholder":"Message","hint":"to everyone"}}]}"#
+    }
+
+    /// The transcript's scroll view: the one with the tallest content.
+    static func transcript(_ v: UIView) -> UIScrollView? {
+        func all(_ v: UIView) -> [UIScrollView] { ((v as? UIScrollView).map { [$0] } ?? []) + v.subviews.flatMap(all) }
+        return all(v).filter { !($0 is UITextView) && !($0 is UICollectionView) }.max { $0.contentSize.height < $1.contentSize.height }
+    }
+
+    @Test(arguments: [(14, false), (31, false), (5, true), (12, true), (30, true)])
+    func aPushedRoomOpensAtItsEnd(_ n: Int, _ people: Bool) async throws {
+        let store = TreeStore()
+        store.apply(.mount(version: 1, root: try Node(parsing: #"""
+        {"k":"r","t":"nav","c":[{"k":"rooms","t":"screen","p":{"title":"Rooms","style":"list"},"c":[{"k":"row","t":"row","p":{"title":"A room"}}]}]}
+        """#), n: 1))
+        let view = NavigationStack { XbinTreeView(store: store, send: { _ in }, options: XbinRenderOptions(hostNavigation: true)) }
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        let w = scene.map(UIWindow.init(windowScene:)) ?? UIWindow(frame: .zero)
+        w.frame = CGRect(x: 0, y: 0, width: 402, height: 874)
+        w.rootViewController = UIHostingController(rootView: view)
+        w.isHidden = false
+        w.layoutIfNeeded()
+        try? await Task.sleep(for: .milliseconds(300))
+        store.apply(.patch([.insert(parent: "r", index: 1, node: try Node(parsing: Self.room(n, people: people)))], n: 2))
+        // there, and staying there: half a second in a row, within ten
+        var still = 0, short = CGFloat.infinity
+        for _ in 0..<200 where still < 10 {
+            try? await Task.sleep(for: .milliseconds(50))
+            guard let s = Self.transcript(w), s.contentSize.height > 100 else { still = 0; continue }
+            let inset = s.adjustedContentInset
+            short = max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height) - s.contentOffset.y
+            still = abs(short) <= 1 ? still + 1 : 0
+        }
+        #expect(still >= 10, "\(n) messages: \(short) points short of the end")
+        w.isHidden = true
+        w.rootViewController = nil
+    }
+}
+#endif

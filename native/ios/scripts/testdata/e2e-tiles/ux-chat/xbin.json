@@ -1,0 +1,5 @@
+{
+  // A static tile with a native view for the UI tests (XbinUxChatTests): a
+  // chat between people (message rev 4, composer rev 4, D419). The line under
+  // its composer says the last events the tile heard, numbered.
+}

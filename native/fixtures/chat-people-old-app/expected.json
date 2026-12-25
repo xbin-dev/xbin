@@ -1,0 +1,24 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Allotment","style":"scroll"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0:d1","t":"text","p":{"style":"caption","tone":"muted","text":"Today"}},
+    {"k":"r.0.0:m1","t":"message","p":{"role":"assistant","sender":"Ben","text":"Two crates, by the shed."},"c":[
+      {"k":"r.0.0:m1.0","t":"actions","c":[
+        {"k":"r.0.0:m1.0.0","t":"button","p":{"icon":"reply","label":"Reply"},"e":["tap"]},
+        {"k":"r.0.0:m1.0.1","t":"button","p":{"icon":"copy","copy":"Two crates, by the shed.","label":"Copy"}}
+      ]}
+    ]},
+    {"k":"r.0.0:m2","t":"message","p":{"role":"user","text":"One for me, please!"},"c":[
+      {"k":"r.0.0:m2.0","t":"actions","c":[
+        {"k":"r.0.0:m2.0.0","t":"button","p":{"icon":"reply","label":"Reply"},"e":["tap"]},
+        {"k":"r.0.0:m2.0.1","t":"button","p":{"icon":"copy","copy":"One for me, please!","label":"Copy"}}
+      ]}
+    ]},
+    {"k":"r.0.0:m3","t":"message","p":{"role":"assistant","sender":"Ben","text":"Who has the key on Friday?"},"c":[
+      {"k":"r.0.0:m3.0","t":"actions","c":[
+        {"k":"r.0.0:m3.0.0","t":"button","p":{"icon":"reply","label":"Reply"},"e":["tap"]},
+        {"k":"r.0.0:m3.0.1","t":"button","p":{"icon":"copy","copy":"Who has the key on Friday?","label":"Copy"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"composer","p":{"placeholder":"Message"},"e":["send"]}
+]}}

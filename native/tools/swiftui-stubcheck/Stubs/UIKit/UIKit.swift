@@ -312,7 +312,6 @@ extension UITextViewDelegate {
     public var contentSize: CGSize = .zero
     public var adjustedContentInset: UIEdgeInsets { UIEdgeInsets() }
     public func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {}
-    public var panGestureRecognizer: UIGestureRecognizer { UIGestureRecognizer(target: nil, action: nil) } // (a UIPanGestureRecognizer: term-stubcheck's)
 }
 @MainActor open class UITextView: UIScrollView, UITextInput {
     public var smartQuotesType: UITextSmartQuotesType = .default

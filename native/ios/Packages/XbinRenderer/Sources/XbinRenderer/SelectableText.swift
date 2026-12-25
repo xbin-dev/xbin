@@ -721,11 +721,17 @@ struct MessageWords: View {
     let onLink: (@MainActor (URL) -> Void)?
     /// False where a long press is something else (a message's menu).
     var selectable = true
+    /// An item of the tile's was chosen for selected words (the sheet they are selected in goes).
+    var chosen: (@MainActor () -> Void)?
     @Environment(\.xbin) private var cx
 
     var body: some View {
         let node = cx?.model.node(message.id)
-        let menu = node.map { WordsMenu($0, cx) } ?? WordsMenu(link: onLink)
+        let menu = {
+            var m = node.map { WordsMenu($0, cx) } ?? WordsMenu(link: onLink)
+            if let chosen { m.choose = { [choose = m.choose] id, text in chosen(); choose(id, text) } }
+            return m
+        }()
         let offers = selectable && !menu.items.isEmpty
         let links = node?.props.bool("links") ?? false
         if let blocks = message.markdown {

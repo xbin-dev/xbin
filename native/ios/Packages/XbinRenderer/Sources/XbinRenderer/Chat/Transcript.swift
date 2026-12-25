@@ -43,6 +43,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     public var jump: TranscriptJump<ID>?
     /// Rev 2: `(edge, at)` — "start"/"end" reached (true) or left.
     public var onEdge: (@MainActor (String, Bool) -> Void)?
+    /// A tile's: with `follow`, held at its end until something moves it (``EndKeeper``).
+    public var holdsEnd: Bool
     let content: Content
 
     @State private var position: ScrollPosition
@@ -58,6 +60,9 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     @State private var said = Said()
 
     private final class Said { var bottom = true }
+
+    /// Puts a list nothing has moved at its end again (`holdsEnd`).
+    @State private var end = EndKeeper()
 
     /// The pill was tapped while rows below were unloaded: scroll to the
     /// bottom again once the host brought them back.
@@ -85,6 +90,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 onScrolled: (@MainActor (Bool) -> Void)? = nil, onVisible: (@MainActor ([ID]) -> Void)? = nil,
                 onJump: (@MainActor () -> Void)? = nil,
                 anchor: ID? = nil, jump: TranscriptJump<ID>? = nil, onEdge: (@MainActor (String, Bool) -> Void)? = nil,
+                holdsEnd: Bool = false,
                 @ViewBuilder content: () -> Content) {
         self.follow = follow
         self.older = older
@@ -99,6 +105,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
         self.anchor = anchor
         self.jump = jump
         self.onEdge = onEdge
+        self.holdsEnd = holdsEnd
         self.content = content()
         // No edge: defaultScrollAnchor places it (an edge-based position
         // re-anchored the first drag by a row's worth — seen on iOS 27).
@@ -129,6 +136,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .background { if holdsEnd { EndProbe(keeper: end) } }
             }
             .scrollPosition($position, anchor: .top)
             .scrollDismissesKeyboard(.interactively) // a drag down takes the composer's keyboard with it (#30)
@@ -167,6 +175,15 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 try? await Task.sleep(for: .milliseconds(200))
                 guard !Task.isCancelled else { return }
                 for e in edges.update(start: at[0], end: at[1]) { onEdge(e.edge, e.at) }
+            }
+            .onScrollGeometryChange(for: EndKeeper.Room.self) { geo in
+                EndKeeper.Room(top: geo.contentInsets.top, bottom: geo.contentInsets.bottom, height: geo.containerSize.height, content: geo.contentSize.height,
+                               away: abs(geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height - geo.contentOffset.y) > 1)
+            } action: { _, _ in
+                guard holdsEnd, follow, anchor == nil, !moved else { return }
+                end.keep()
+                // (a layout pass under way may put its own offset back)
+                Task { @MainActor in if !moved { end.keep() } }
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
                 geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 32
@@ -232,6 +249,45 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .animation(.snappy, value: follow && !atBottom && (fresh > 0 || newer))
         }
     }
+}
+
+/// Holds a transcript that nothing has moved yet at its end while the bars
+/// around it come and its rows are laid out. A room pushed with its messages
+/// there already opened 150 points short of its end (2026-12-25): the bottom
+/// anchor placed it before the navigation bar's inset was there, and the
+/// inset then moved it down. It is moved by its UIScrollView: a jump of the
+/// ScrollPosition re-anchors the reader's first drag (see `moved`).
+@MainActor
+final class EndKeeper {
+    /// What moves the end — the bars' insets, the view's height, the rows' —
+    /// and whether the list has left it.
+    struct Room: Equatable {
+        var top, bottom, height, content: CGFloat
+        var away: Bool
+    }
+
+    fileprivate(set) weak var probe: UIView?
+
+    func keep() {
+        var v = probe?.superview
+        while let at = v, !(at is UIScrollView) { v = at.superview }
+        guard let s = v as? UIScrollView, !s.isTracking, !s.isDecelerating else { return }
+        let inset = s.adjustedContentInset
+        let end = max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height)
+        if abs(end - s.contentOffset.y) > 1 { s.contentOffset.y = end }
+    }
+}
+
+private struct EndProbe: UIViewRepresentable {
+    let keeper: EndKeeper
+
+    func makeUIView(context: Context) -> UIView {
+        let v = UIView()
+        v.isUserInteractionEnabled = false
+        return v
+    }
+
+    func updateUIView(_ v: UIView, context: Context) { keeper.probe = v }
 }
 
 /// A transcript's jump (rev 2 `scrollTo`): where to, and the value whose
@@ -311,7 +367,10 @@ struct JumpPill: View {
 /// time, files (image thumbnails load through the environment's
 /// ``XbinImages`` — `data:` ones without it — and open in Quick Look;
 /// other files are chips), a queued marker and an optional actions view
-/// under the bubble (a native tile's message: its ⋯ menu).
+/// under the bubble (a native tile's message: its ⋯ menu). Rev 4 (a chat
+/// between people, MessageParts.swift): what it answers over its words, the
+/// reactions and what became of it under the bubble, and by ``with(_:)`` the
+/// sender's picture, the long press's menu and the swipe that replies.
 public struct MessageView<Actions: View>: View {
     public let message: ChatMessage
     public var onLink: (@MainActor (URL) -> Void)?
@@ -321,6 +380,8 @@ public struct MessageView<Actions: View>: View {
     /// the line when open.
     public var thinking: ChatThinking?
     public var thinkingOpen: Binding<Bool> = .constant(false)
+    /// Rev 4: what it does and shows besides its words.
+    public var extras = MessageExtras()
     let actions: Actions
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -336,6 +397,13 @@ public struct MessageView<Actions: View>: View {
     }
 
     public var body: some View {
+        row
+            .modifier(MessageReplySwipe(onReply: extras.onReply, haptic: extras.haptic))
+            .modifier(MessageSpokenActions(extras: extras))
+    }
+
+    @ViewBuilder
+    private var row: some View {
         switch message.role {
         case .system:
             Text(verbatim: message.text)
@@ -359,15 +427,43 @@ public struct MessageView<Actions: View>: View {
                         .background(message.muted ? Color.clear : XbinColor.bubble, in: RoundedRectangle.xbinPlate)
                         .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
                         .opacity(message.queued ? 0.6 : 1)
+                        .modifier(MessagePress(message: message, extras: extras))
                 }
+                if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
                 if message.queued {
                     Label("queued", systemImage: XbinIcons.UI.queued)
                         .font(.caption)
                         .foregroundStyle(XbinColor.muted)
                 }
+                if let status = message.delivery { MessageStatusView(status: status, onRetry: extras.onRetry) }
                 actions
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
+            .modifier(TapIf(action: onTap))
+        case .assistant where extras.beside != .none:
+            // Another person's (rev 4 `avatar`): in a bubble as wide as its
+            // words, the picture at its foot — or its place, where a later
+            // message of the sender shows it.
+            VStack(alignment: .leading, spacing: 4) {
+                assistantMeta.zIndex(1)
+                if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
+                bubble
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(message.muted ? Color.clear : XbinColor.surface, in: RoundedRectangle.xbinPlate)
+                    .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
+                    .modifier(MessagePress(message: message, extras: extras))
+                    .overlay(alignment: .bottomLeading) {
+                        if extras.beside == .shown, let who = message.person {
+                            MessageAvatar(person: who, named: message.sender != nil)
+                                .offset(x: -(MessageAvatarMetrics.side + MessageAvatarMetrics.gap))
+                        }
+                    }
+                if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
+            }
+            .padding(.leading, MessageAvatarMetrics.side + MessageAvatarMetrics.gap)
+            .padding(.trailing, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TapIf(action: onTap))
         case .assistant:
             VStack(alignment: .leading, spacing: 4) {
@@ -376,7 +472,8 @@ public struct MessageView<Actions: View>: View {
                 // took no tap, 2026-12-21), so the line comes first.
                 assistantMeta.zIndex(1)
                 if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
-                bubble
+                bubble.modifier(MessagePress(message: message, extras: extras))
+                if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TapIf(action: onTap))
@@ -390,6 +487,13 @@ public struct MessageView<Actions: View>: View {
         var v = self
         v.thinking = thought
         v.thinkingOpen = isOpen
+        return v
+    }
+
+    /// This message with what rev 4 gives it.
+    public func with(_ extras: MessageExtras) -> MessageView {
+        var v = self
+        v.extras = extras
         return v
     }
 
@@ -453,18 +557,21 @@ public struct MessageView<Actions: View>: View {
     @ViewBuilder
     private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 8) {
+            if let quote = message.quote { MessageQuoteView(quote: quote, onTap: extras.onQuote) }
             if message.markdown != nil || !message.text.isEmpty || message.files.isEmpty {
-                MessageWords(message: message, onLink: onLink) // (SelectableText.swift)
+                MessageWords(message: message, onLink: onLink, selectable: !extras.press) // (SelectableText.swift)
             }
             if !message.files.isEmpty {
                 // Images with a source as thumbnails (tap: Quick Look),
                 // anything else as a chip, in their order.
                 FlowLayout(spacing: 6, hug: true) {
-                    ForEach(Array(message.files.enumerated()), id: \.offset) { _, f in
+                    // Rev 4: a tap on any of them may be the tile's, or open the app's viewer.
+                    ForEach(Array(message.files.enumerated()), id: \.offset) { i, f in
+                        let open = extras.tapOnFile?(i)
                         if f.thumbnailSource != nil {
-                            FileThumbnail(file: f)
+                            FileThumbnail(file: f, onOpen: open)
                         } else {
-                            FileChip(file: f)
+                            FileChip(file: f, onOpen: open)
                         }
                     }
                 }

@@ -23,6 +23,8 @@ public struct ComposerView<Chips: View>: View {
     let chips: Chips
     @State private var input = TextInputHandle()
     @State private var composing = false
+    /// Rev 4 `focus`: what it was when it last took the caret.
+    @State private var focusToken = FocusToken()
 
     public init(composer: ChatComposer, text: Binding<String>, onSend: @escaping @MainActor (String) -> Void,
                 onStop: (@MainActor () -> Void)? = nil, onAttach: (@MainActor () -> Void)? = nil,
@@ -129,7 +131,8 @@ public struct ComposerView<Chips: View>: View {
                         .padding(.horizontal, 6)
                     }
                     XbinTextArea(text: text, style: Self.style(composer), lines: 1...6, handle: input,
-                                 onInput: { text = $0 }, onComposing: { composing = $0 }, onPasteFiles: extras.onPasteFiles)
+                                 onInput: { text = $0 }, onFocus: { extras.onFocus?($0) }, onComposing: { composing = $0 },
+                                  onPasteFiles: extras.onPasteFiles)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -191,6 +194,8 @@ public struct ComposerView<Chips: View>: View {
         .background(.bar)
         // the app asked for the caret here (D335: "Or tell your agent what to do instead…")
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
+        // the tile did (rev 4 `focus`): as it appears, and whenever the value changes
+        .task(id: extras.focusToken ?? "") { if focusToken.take(extras.focusToken) { input.takeFocus() } }
     }
 }
 
@@ -230,11 +235,15 @@ public struct ComposerExtras {
     public var controls: AnyView?
     /// Takes files pasted or dropped into the text (D419); nil: words alone.
     public var onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)?
+    /// Rev 4: the tile's `focus` (``FocusToken``), and the caret came into the box or left it.
+    public var focusToken: String?
+    public var onFocus: (@MainActor (Bool) -> Void)?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
                 onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil,
                 focus: XbinComposerFocus? = nil, controls: AnyView? = nil,
-                onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)? = nil) {
+                onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)? = nil,
+                focusToken: String? = nil, onFocus: (@MainActor (Bool) -> Void)? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
@@ -243,6 +252,8 @@ public struct ComposerExtras {
         self.focus = focus
         self.controls = controls
         self.onPasteFiles = onPasteFiles
+        self.focusToken = focusToken
+        self.onFocus = onFocus
     }
 }
 
