@@ -34,7 +34,10 @@ private struct ScreenContent: View {
     var body: some View {
         let layout = ScreenLayout(node)
         let foot = nav.inTab ? layout.bottomToolbar?.children ?? [] : []
-        bar(ScreenBody(node: node, layout: layout).modifier(RefreshModifier(node: node)))
+        // (the rows' fade: as under a bar with words, ScreenLayout.fadesUnderBar; a tab's bar is not the system's)
+        bar(ScreenBody(node: node, layout: layout)
+            .scrollEdgeEffectStyle(!nav.inTab && layout.fadesUnderBar ? .hard : .automatic, for: .bottom)
+            .modifier(RefreshModifier(node: node)))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !layout.docked.isEmpty || !foot.isEmpty {
                     VStack(spacing: 0) {

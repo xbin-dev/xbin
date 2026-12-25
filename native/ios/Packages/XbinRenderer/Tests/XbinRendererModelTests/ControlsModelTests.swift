@@ -151,6 +151,19 @@ import XbinCore
         #expect(layout("scroll", [pager]).fillPager === pager && layout("list", [pager]).fillPager == nil)
         #expect(layout("scroll", [pager, list]).fillPager == nil)
         #expect(layout("scroll", [XbinNode(key: "p", type: "pager", props: ["height": "l"])]).fillPager == nil)
+
+        // rows fade out under a bottom bar of buttons alone
+        let bar = { (types: [String], place: String) in
+            XbinNode(key: "b", type: "toolbar", props: ["place": .string(place)], children: types.map { XbinNode(key: $0, type: $0) })
+        }
+        let buttons = bar(["button", "menu"], "bottom")
+        #expect(layout("list", [list, buttons]).fadesUnderBar && layout("scroll", [list, buttons]).fadesUnderBar)
+        #expect(!layout("list", [list]).fadesUnderBar && !layout("list", [list, bar(["button"], "trailing")]).fadesUnderBar)
+        #expect(!layout("list", [list, bar([], "bottom")]).fadesUnderBar, "nothing in it")
+        #expect(!layout("list", [list, bar(["button", "text"], "bottom")]).fadesUnderBar, "with words: the system's own")
+        #expect(!layout("scroll", [pager, buttons]).fadesUnderBar)
+        #expect(!layout("scroll", [XbinNode(key: "t", type: "transcript"), buttons]).fadesUnderBar)
+        #expect(!layout("list", [list, XbinNode(key: "k", type: "composer"), buttons]).fadesUnderBar)
     }
 
     @Test @MainActor func sheetHoldAndFit() {
