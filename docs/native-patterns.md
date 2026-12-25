@@ -36,4 +36,36 @@ branch is needed, the section says which `supports()`.
 
 ## Notifications with buttons
 
-<!-- N -->
+A notification can be answered where it stands: from the lock screen, in the
+app's inbox and in the web's. The buttons go with the notification, from your
+backend; the view has no part in it, and needn't be open.
+
+```go
+xbin.NotifyUserWith(ctx, xbin.UserNotification{User: owner, Title: m.From + ": " + m.Subject, Body: m.Preview,
+	Link: "#m=" + m.ID, CollapseID: "m-" + m.ID, Group: "inbox", Actions: []xbin.NotificationAction{
+		{ID: "archive", Label: "Archive", Icon: "archive", Path: "/messages/" + m.ID + "/archive"},
+		{ID: "reply", Label: "Reply…", Icon: "reply", Path: "/messages/" + m.ID + "/reply",
+			Input: &xbin.NotificationInput{Placeholder: "Your reply", Button: "Send"}},
+		{ID: "snooze", Label: "Tomorrow", Icon: "clock", Path: "/messages/" + m.ID + "/snooze", Body: map[string]string{"until": "tomorrow"}},
+	}})
+```
+
+The same three as a row's own actions, over the same routes: write the handler
+once.
+
+- A press is a request to your own API as the person who pressed it, as a tap
+  in your view is; a reply's words are the body's `text`. Answer when the work
+  is done: the phone waits up to 20 s, and says so when you answered an error.
+- A 2xx takes the notification back on every device. Don't notify about what
+  the person just did there.
+- Put the likeliest first: a banner shows few until it is held.
+  `Destructive` and a reply ask for the phone to be unlocked.
+- An act that needs a choice or a look (a date to pick, a person to forward to)
+  is an action with `Open`: "#m=42&forward".
+- Resolve the notification yourself (`xbin.ResolveNotification`) when the same
+  thing is done in your view.
+
+An older app shows the notification without the buttons, and so does a push
+whose text left no room for them: every button must be in your view too. The
+wire and the limits: [protocol/notifications.md](/docs/protocol/notifications.md)
+§Buttons; the fields: [sdk.md](/docs/sdk.md) §Notifying a person.

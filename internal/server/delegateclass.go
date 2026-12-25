@@ -771,6 +771,7 @@ var delegateClasses = map[string]delegateRow{
 	"POST /notifications/dismiss":                          dNever(neverInbox),
 	"POST /notifications/restore":                          dNever(neverInbox),
 	"POST /notifications/{id}/read":                        dNever(neverInbox),
+	"POST /notifications/{id}/act":                         dNever(neverInbox),
 	"GET /notifications/prefs":                             dNever(neverInbox),
 	"PUT /notifications/prefs":                             dNever(neverInbox),
 	"POST /notifications/page/dismiss":                     dNever(neverInbox),

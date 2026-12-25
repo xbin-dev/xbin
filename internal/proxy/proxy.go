@@ -434,6 +434,9 @@ func (px *Proxy) forward(w http.ResponseWriter, r *http.Request, tr *rerouting, 
 		// tiles (auth.WithNoSetCookie). Runs before a 101's hijack too.
 		ModifyResponse: func(res *http.Response) error {
 			tr.got = forwarded{status: res.StatusCode, respLen: res.ContentLength}
+			if f, ok := res.Request.Context().Value(answerKey{}).(func(int)); ok {
+				f(res.StatusCode)
+			}
 			if auth.NoSetCookie(res.Request.Context()) {
 				res.Header.Del("Set-Cookie")
 			}
@@ -642,6 +645,15 @@ func (px *Proxy) identify(r *http.Request, p auth.Principal, role, tile string) 
 	if p.Preview() { // xbind's own render of the person's view: read-only (auth/preview.go)
 		r.Header.Set(HeaderPreview, "1")
 	}
+}
+
+type answerKey struct{}
+
+// OnAnswer is ctx for a call whose caller — xbind itself — is told when the
+// tile's own backend answered it, and with what status: a refusal or a 502
+// of xbind's reads the same to a caller that sees the status alone.
+func OnAnswer(ctx context.Context, f func(status int)) context.Context {
+	return context.WithValue(ctx, answerKey{}, f)
 }
 
 func jsonErr(w http.ResponseWriter, code int, msg, detail string) {

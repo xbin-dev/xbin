@@ -179,8 +179,10 @@ func (s *Store) SetPushStale(d time.Duration) {
 	}
 }
 
-// shown is r as a read answers it: its trail as it reads now.
+// shown is r as a read answers it: its trail, and its button's act, as they
+// read now.
 func (s *Store) shown(r Row) Row {
+	r.Acted = r.Acted.shown(s.o.Now().Unix())
 	r.Push = r.Push.Shown(s.o.Now().Unix(), s.pushStale.Load())
 	return r
 }

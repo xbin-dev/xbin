@@ -693,6 +693,7 @@ var partitionClasses = map[string]PartitionClass{
 	"POST /notifications/dismiss":                          PartitionNeutral,
 	"POST /notifications/restore":                          PartitionNeutral,
 	"POST /notifications/{id}/read":                        PartitionNeutral,
+	"POST /notifications/{id}/act":                         PartitionNeutral,
 	"GET /notifications/prefs":                             PartitionNeutral,
 	"PUT /notifications/prefs":                             PartitionNeutral,
 	"POST /push/test":                                      PartitionNeutral,

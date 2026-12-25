@@ -71,6 +71,8 @@ func (st *State) setupPush(srv *server.Server) error {
 			}
 			return push.SessionInfo{Owner: st.Term.Owner(id), Status: info.Status, Name: info.Name}, true
 		},
+		// a press of a button on a tile's notification (D423)
+		Acts: st.notifyActs(srv),
 		// the workspace agent's notifications and card: what waits, what runs
 		AgentBadge:   srv.AgentBadgeOf,
 		AgentPicture: func(user string) push.AgentPicture { return push.AgentPicture(srv.AgentPictureOf(user)) },
@@ -244,6 +246,7 @@ func (st *State) setupPush(srv *server.Server) error {
 	}
 	srv.RegisterAPI("POST /notify", ps.NotifyHandler(st.held))
 	srv.RegisterAPI("POST /notify/resolve", ps.ResolveHandler(st.held))
+	srv.RegisterAPI("POST /notifications/{id}/act", ps.APIAct) // a person's own, like registerInboxAPI's
 	return nil
 }
 
