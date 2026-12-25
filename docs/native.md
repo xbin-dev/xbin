@@ -1139,6 +1139,9 @@ diagnostic (§Checking it) — the render goes on.
   with labels, rows to pick or to drag: [native-patterns.md](/docs/native-patterns.md#rows-and-lists).
 - **`tabs`** builds only the selected `tab`'s content; a `tab`'s `key` is its
   prop, matched against `selected`.
+  A bar of them (`style="bar"`) that is your whole view: a `screen` in each
+  `tab`, or a `nav` (what it pushes covers the tabs). The app's bar shows the
+  buttons of the one in front; its `place="bottom"` toolbar stands above the tabs.
 - **`sheet`** is modal over everything. Bind `open` and clear your state in
   `@dismiss` (the user swiped it away). It usually sits beside the `nav` in
   a two-root template. In the sheet's own `toolbar`, the first `plain`

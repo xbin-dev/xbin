@@ -4,7 +4,7 @@
 // over a tab bar, a composer and a bottom bar. Static data.
 import { html, render, native } from '/vendor/xb-native.js';
 
-let tab = 'calls', heard = 'nothing yet', undone = 0, note = '', draft = '', sheet = false, loops = 0;
+let tab = 'calls', heard = 'nothing yet', undone = 0, note = '', draft = '', sheet = false, loops = 0, find = '';
 const paint = () => render(view());
 const say = (what, v) => { heard = `${what}: ${typeof v === 'string' ? v : JSON.stringify(v)}`; paint(); };
 const ask = (what, p) => p.then((v) => say(what, v), (e) => say(what, e.message));
@@ -66,7 +66,7 @@ const view = () => html`<tabs style="bar" selected=${tab} @change=${(e) => { tab
     <transcript><message role="user" text="Hello"/><message role="assistant" text=${heard}/></transcript>
     <composer value=${draft} placeholder="Message" @input=${(e) => { draft = e.value; }} @send=${() => { draft = ''; paint(); }}/>
   </screen></tab>
-  <tab key="bar" title="Bar" icon="inbox"><screen title="Bar" style="list">
+  <tab key="bar" title="Bar" icon="inbox"><screen title="Bar" style="list" search=${find} @search=${(e) => { find = e.value; say('search', find); }}>
     <toolbar place="bottom"><button icon="archive" @tap=${() => plain('Filed', { seconds: 30 })}>File</button></toolbar>
     <section><row title="Heard" subtitle=${heard}/></section>
   </screen></tab>

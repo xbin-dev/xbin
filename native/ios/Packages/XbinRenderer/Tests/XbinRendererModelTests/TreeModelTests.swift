@@ -156,6 +156,17 @@ import XbinCore
         #expect(TabsState.title(tabs.children[1]) == "b")
     }
 
+    /// Whose bar a tile shows whose whole view is a bar of tabs, in the app's own stack.
+    @Test func theScreenATabStandsOn() {
+        let screen = XbinNode(key: "s", type: "screen"), pushed = XbinNode(key: "p", type: "screen")
+        func tab(_ kids: XbinNode...) -> XbinNode? { TabsState.screen(XbinNode(key: "t", type: "tab", children: kids)) }
+        #expect(tab(screen) === screen)
+        #expect(tab(XbinNode(key: "n", type: "nav", children: [screen, pushed])) === screen, "a stack's first: what it pushes has a bar of its own")
+        // a tab not built yet, one that is no screen, several things
+        #expect(tab() == nil && tab(XbinNode(key: "l", type: "list")) == nil && tab(XbinNode(key: "n", type: "nav")) == nil)
+        #expect(tab(screen, pushed) == nil)
+    }
+
     @Test func remountAndResetRebuild() throws {
         let (store, model, _) = mounted(try node(Self.form))
         let old = try #require(model.root)

@@ -438,10 +438,16 @@ private struct HostedCollapsedSplit: View {
 /// iPhone, 2026-10-07). Back from a screen of it reports `pop {depth}` (the
 /// screens that remain) as NavView does; Back from its first one is the
 /// split's `close`.
-private struct HostedNav: View {
+///
+/// Also a `nav` in a tab of the tile's bar of tabs (`tab`, BarTabs.swift):
+/// its first screen stands in the tab, the next over the tabs — while it is
+/// the `current` one.
+struct HostedNav: View {
     let node: XbinNode
     let carried: CarriedXbinEnvironment
     let topSheets: Bool
+    var tab = false
+    var current = true
     @Environment(\.xbin) private var cx
     /// The screens the user left, counted against the stack they left them
     /// from: once the tile's stack is another (it dropped them, or moved
@@ -454,11 +460,11 @@ private struct HostedNav: View {
         let screens = node.children
         let keys = screens.map(\.key)
         let hidden = popped.of == keys ? popped.count : 0
-        let shown = max(1, keys.count - hidden)
+        let shown = current ? max(1, keys.count - hidden) : 1
         let n = node
         let context = cx
         if !screens.isEmpty {
-            HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets) { depth in
+            HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets, tab: tab) { depth in
                 navTrace("nav \(n.key) hosted pop to \(depth) of \(keys.count)")
                 guard depth < shown else { return }
                 popped = (keys.count - depth, keys)
@@ -475,6 +481,7 @@ private struct HostedNavLevel: View {
     let index: Int
     let carried: CarriedXbinEnvironment
     let topSheets: Bool
+    let tab: Bool
     let pop: @MainActor (Int) -> Void
 
     var body: some View {
@@ -484,13 +491,13 @@ private struct HostedNavLevel: View {
         let over = mainBinding(get: { next < count }, set: { (open: Bool) in if !open, next < count { leave(next) } })
         LiveNode(key: screens[index]) { screen in
             NodeView(node: screen)
-                .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: true, inSheet: false, drawersHosted: false,
-                                                     covered: next < count))
+                .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: !tab || index > 0, inSheet: false, drawersHosted: false,
+                                                     covered: next < count, inTab: tab && index == 0))
         }
         .modifier(SplitSheets(owner: topSheets, active: next >= count))
         .navigationDestination(isPresented: over) {
             if next < count {
-                HostedNavLevel(screens: screens, index: next, carried: carried, topSheets: topSheets, pop: pop).modifier(carried)
+                HostedNavLevel(screens: screens, index: next, carried: carried, topSheets: topSheets, tab: tab, pop: pop).modifier(carried)
                     .modifier(PushedChrome())
             }
         }
@@ -504,7 +511,7 @@ private struct HostedNavLevel: View {
 /// screen showed nothing — Close tab, Delete, Cancel task did nothing on an
 /// iPhone — and its dialog popped up later over the list, once Back
 /// uncovered the root (2026-10-08).
-private struct CarriedXbinEnvironment: ViewModifier {
+struct CarriedXbinEnvironment: ViewModifier {
     let cx: XbinRenderContext?
     let images: XbinImages?
     let compact: CardSize?
@@ -633,6 +640,7 @@ struct TabsView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
+    @Environment(\.xbinNav) private var nav
 
     var body: some View {
         let state = TabsState(node)
@@ -643,9 +651,12 @@ struct TabsView: View {
             }
         )
         if node.props.string("style") == "bar" {
+            let hosted = cx?.options.hostNavigation == true && !nav.inNavigation && !nav.inSheet
             TabView(selection: selection) {
                 ForEach(state.tabs) { tab in
-                    TabPane(tab: tab)
+                    Group {
+                        if hosted { HostedTabPane(tab: tab, current: TabsState.key(tab) == state.selected) } else { TabPane(tab: tab) }
+                    }
                         .environment(\.xbinInTabBar, true)
                         .tabItem {
                             Label(TabsState.title(tab), systemImage: XbinIcons.symbol(tab.props.string("icon")) ?? "circle")
@@ -654,6 +665,7 @@ struct TabsView: View {
                         .badge(tab.props.nonEmpty("badge").map { Text(verbatim: $0) })
                 }
             }
+            .background { if hosted { TabScreenBar(tabs: node) } }
         } else {
             let picker = Picker(selection: selection) {
                 ForEach(state.tabs) { tab in
@@ -684,7 +696,7 @@ struct TabsView: View {
 
 /// A bar tab's content: its one child, several in a scroll view, or a
 /// spinner while the runtime materializes it.
-private struct TabPane: View {
+struct TabPane: View {
     let tab: XbinNode
 
     var body: some View {
