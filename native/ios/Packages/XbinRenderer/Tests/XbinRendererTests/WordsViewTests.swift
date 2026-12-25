@@ -56,6 +56,8 @@ import XbinRendererModel
 
         func picture() -> UIImage {
             let h = height
+            window.frame.size.height = h // (the tree stands in the middle of what is taller)
+            controller.view.layoutIfNeeded()
             return UIGraphicsImageRenderer(size: CGSize(width: 390, height: h)).image { c in
                 if window.windowScene == nil || !window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) { window.layer.render(in: c.cgContext) }
             }
