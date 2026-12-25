@@ -123,7 +123,9 @@ final class XbinNoticeActionsTests: XCTestCase {
             e.goHome()
             e.openNeedsYou()
             let archive = e.act(second, "archive"), delete = e.act(second, "delete")
-            e.expect(archive, 30, "the row's buttons")
+            e.expect(e.act(third, "pay"), 30, "the first row's buttons")
+            e.inboxScrollTo(delete) // (the largest text puts the second row under the fold)
+            e.expect(archive, 10, "the second row's")
             let window = e.app.windows.firstMatch.frame
             for b in [archive, delete, e.act(second, "thread")] where b.exists {
                 XCTAssertTrue(b.frame.minX >= window.minX && b.frame.maxX <= window.maxX, "\(look): \(b.label) inside the screen: \(b.frame)")
