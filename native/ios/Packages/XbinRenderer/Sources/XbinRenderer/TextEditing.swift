@@ -39,6 +39,10 @@ final class TextInputHandle {
     /// The caret is before the first character, nothing selected.
     var atStart: Bool { worker?.atStart ?? false }
 
+    /// How often the text changed from the control's side, for who builds
+    /// its view (``TextInputGate/changes``).
+    var changes: Int { worker?.changes ?? 0 }
+
     /// `text` at the caret, in place of what is selected; after a composition
     /// in progress. Reported as typed text is.
     func insert(_ text: String) { ask { $0.insert(text) } }
@@ -104,6 +108,8 @@ final class TextInputWorker {
 
     var atStart: Bool { !composing && view?.xbinSelection == 0..<0 }
 
+    var changes: Int { gate.changes }
+
     // MARK: Typing
 
     /// The control's text, its marked range or its selection changed.
@@ -125,10 +131,11 @@ final class TextInputWorker {
         onEdit?(read(), selection)
     }
 
-    /// The tile's value after a render. Returns whether it was put in.
+    /// The tile's value after a render, as it was after `asOf` changes.
+    /// Returns whether it was put in.
     @discardableResult
-    func tile(_ value: String) -> Bool {
-        guard case .replace(let s) = gate.tile(value, shown: read(), composing: composing) else { return false }
+    func tile(_ value: String, asOf: Int) -> Bool {
+        guard case .replace(let s) = gate.tile(value, asOf: asOf, shown: read(), composing: composing) else { return false }
         write(s)
         lastSelection = nil
         onEdit?(read(), selection)
@@ -136,7 +143,7 @@ final class TextInputWorker {
     }
 
     func show(_ text: String) {
-        gate = TextInputGate(value: text)
+        gate.show(text)
         if read() != text { write(text) }
         onEdit?(text, selection)
     }

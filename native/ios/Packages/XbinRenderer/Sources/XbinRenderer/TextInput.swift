@@ -161,6 +161,8 @@ final class XbinField: UITextField, TextInputWanting {
 /// the return key (then editing ends).
 struct XbinTextField: UIViewRepresentable {
     let text: String
+    /// `handle.changes` as `text` was read: a key may come before this view is on screen.
+    let asOf: Int
     var style = TextInputStyle()
     var handle: TextInputHandle?
     /// The bar over the keyboard with the tile's own items (else Hide keyboard alone).
@@ -204,7 +206,7 @@ struct XbinTextField: UIViewRepresentable {
         }
         XbinInputBar.set(bar, on: v)
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
-        c.worker?.tile(text)
+        c.worker?.tile(text, asOf: asOf)
         c.worker?.ready()
     }
 
@@ -251,6 +253,8 @@ struct XbinTextField: UIViewRepresentable {
 /// composition, take the caret, put text in.
 struct XbinTextArea: UIViewRepresentable {
     let text: String
+    /// As ``XbinTextField/asOf``.
+    let asOf: Int
     var style = TextInputStyle()
     var lines: ClosedRange<Int> = 1...6
     /// As tall as its text (`maxLines` 0).
@@ -301,7 +305,7 @@ struct XbinTextArea: UIViewRepresentable {
         }
         XbinInputBar.set(bar, on: v)
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
-        if c.worker?.tile(text) == true { c.changed(v, marked: false) }
+        if c.worker?.tile(text, asOf: asOf) == true { c.changed(v, marked: false) }
         c.worker?.ready()
     }
 
