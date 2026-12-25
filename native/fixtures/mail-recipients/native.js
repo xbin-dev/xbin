@@ -28,7 +28,7 @@ const paint = () => render(html`
         @remove=${(e) => { to = to.filter((t) => t.id !== e.id); paint(); }}
         @tap=${(e) => { open = e.id; paint(); }} @focus=${(e) => { if (!e.value) { found = []; paint(); } }}/>
       <tokenfield label="Text to" kind="tel" contacts="tel" value=${phones} query=${typing} hint="Costs as a text message does"
-        @input=${(e) => { typing = e.value; paint(); }} @add=${(e) => { phones = [...phones, { id: e.text, text: e.name || e.text, icon: 'phone' }]; paint(); }}
+        @input=${(e) => { typing = e.value; paint(); }} @add=${(e) => { phones = [...phones, { id: e.text, text: e.name || e.text, detail: e.text, ...(e.name ? { avatar: { name: e.name, tone: 'danger' } } : { icon: 'phone' }) }]; paint(); }}
         @remove=${(e) => { phones = phones.filter((t) => t.id !== e.id); paint(); }}/>
     </section>
     <section title="Labels">
@@ -36,7 +36,7 @@ const paint = () => render(html`
         suggestions=${[{ value: 'work', label: 'Work', icon: 'briefcase' }]}
         @input=${(e) => { label = e.value; paint(); }} @add=${(e) => { labels = [...labels, e.value || e.text]; paint(); }}
         @remove=${(e) => { labels = labels.filter((l) => l !== e.id); paint(); }}/>
-      <tokenfield label="From" disabled value=${[{ id: 'me', text: 'me@analytical.example' }]}/>
+      <tokenfield label="From" disabled value=${[{ id: 'me', text: 'me@analytical.example', avatar: { name: 'Ada Lovelace', tone: 'muted' } }]}/>
     </section>
     ${open ? html`<section><row title="Tapped" detail=${open}/></section>` : ''}
   </screen>`);
