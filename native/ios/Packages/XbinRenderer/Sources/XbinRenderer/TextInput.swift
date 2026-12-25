@@ -26,21 +26,12 @@ struct TextInputStyle {
     var textStyle: UIFont.TextStyle = .body
     /// The value at the field's end (a field `inline` with its label).
     var trailing = false
-}
-
-/// Lets the SwiftUI side act on a text control: commit the composition in
-/// progress (the composer does before sending, so the marked text isn't
-/// left behind), and take the caret (``XbinComposerFocus``).
-@MainActor
-final class TextInputHandle {
-    fileprivate var commit: (@MainActor () -> Void)?
-    fileprivate var becomeFirst: (@MainActor () -> Void)?
-
-    /// Commits any marked text; the control reports the result as usual.
-    func commitComposition() { commit?() }
-
-    /// The caret in the control, the keyboard up.
-    func takeFocus() { becomeFirst?() }
+    /// A button in the field empties it (rev 3).
+    var clear = false
+    /// Quotes and dashes stay as typed (markdown, codes).
+    var literal = false
+    /// Characters at most, as a person counts them (rev 3).
+    var max: Int?
 }
 
 /// The font, colours and traits both controls share.
@@ -68,6 +59,9 @@ private enum TextInputLook {
         if v.isSecureTextEntry != s.secure { v.isSecureTextEntry = s.secure }
         let side: NSTextAlignment = !s.trailing ? .natural : v.effectiveUserInterfaceLayoutDirection == .rightToLeft ? .left : .right
         if v.textAlignment != side { v.textAlignment = side }
+        let clear: UITextField.ViewMode = s.clear ? .always : .never
+        if v.clearButtonMode != clear { v.clearButtonMode = clear }
+        literal(s.literal, v.smartQuotesType, v.smartDashesType) { (v.smartQuotesType, v.smartDashesType) = ($0, $1) }
         (v as? TextInputWanting)?.wantsEnabled = enabled
         if v.isEnabled != enabled { disable(v, enabled) { v.isEnabled = $0 } isOn: { v.isEnabled } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }
@@ -91,6 +85,11 @@ private enum TextInputLook {
         }
     }
 
+    private static func literal(_ on: Bool, _ quotes: UITextSmartQuotesType, _ dashes: UITextSmartDashesType,
+                                _ set: (UITextSmartQuotesType, UITextSmartDashesType) -> Void) {
+        if on, quotes != .no || dashes != .no { set(.no, .no) }
+    }
+
     /// Sets the text colour (`label`, `secondaryLabel` when disabled) and
     /// the caret tint when they differ.
     private static func colors(enabled: Bool, text: UIColor?, tint: UIColor?,
@@ -109,6 +108,7 @@ private enum TextInputLook {
         if v.textContentType != s.contentType { v.textContentType = s.contentType }
         if v.autocapitalizationType != s.autocapitalization { v.autocapitalizationType = s.autocapitalization }
         if v.autocorrectionType != s.autocorrection { v.autocorrectionType = s.autocorrection }
+        literal(s.literal, v.smartQuotesType, v.smartDashesType) { (v.smartQuotesType, v.smartDashesType) = ($0, $1) }
         v.wantsEnabled = enabled
         if v.isEditable != enabled { disable(v, enabled) { v.isEditable = $0 } isOn: { v.isEditable } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }
@@ -126,6 +126,31 @@ protocol TextInputWanting: AnyObject {
 /// The one-line control's UITextField, with what it was last asked to be.
 final class XbinField: UITextField, TextInputWanting {
     var wantsEnabled = true
+    weak var worker: TextInputWorker?
+    /// A backspace, before it does anything; true: it was taken (a token).
+    var onBackspace: (@MainActor () -> Bool)?
+    /// A paste of this text; true: it was taken apart (tokens).
+    var onPaste: (@MainActor (String) -> Bool)?
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        worker?.ready()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        worker?.ready()
+    }
+
+    override func deleteBackward() {
+        if markedTextRange == nil, onBackspace?() == true { return }
+        super.deleteBackward()
+    }
+
+    override func paste(_ sender: Any?) {
+        if let onPaste, let s = UIPasteboard.general.string, onPaste(s) { return }
+        super.paste(sender)
+    }
 }
 
 // MARK: - One line
@@ -137,34 +162,50 @@ final class XbinField: UITextField, TextInputWanting {
 struct XbinTextField: UIViewRepresentable {
     let text: String
     var style = TextInputStyle()
+    var handle: TextInputHandle?
+    /// The bar over the keyboard with the tile's own items (else Hide keyboard alone).
+    var bar: InputBarModel?
+    /// Return doesn't put the keyboard away (a tokenfield).
+    var stays = false
     var onInput: @MainActor (String) -> Void
     var onFocus: @MainActor (Bool) -> Void = { _ in }
     var onReturn: (@MainActor () -> Void)?
+    var onCut: (@MainActor (Int) -> Void)?
+    var onBackspace: (@MainActor () -> Bool)?
+    var onPaste: (@MainActor (String) -> Bool)?
 
-    func makeCoordinator() -> Coordinator { Coordinator(value: text) }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> UITextField {
         let v = XbinField()
         v.text = text
         v.borderStyle = .none
         v.backgroundColor = .clear
-        v.inputAccessoryView = XbinKeyboard.accessory(for: v) // Hide keyboard (#30)
         let c = context.coordinator
+        let w = TextInputWorker(v, value: text, read: { [weak v] in v?.text ?? "" }, write: { [weak v] in v?.text = $0 })
+        c.worker = w
+        v.worker = w
+        c.parent = self
+        XbinInputBar.set(bar, on: v)
         v.delegate = c
-        v.addAction(UIAction { [weak c, weak v] _ in
-            if let c, let v { c.sync(v) }
-        }, for: .editingChanged)
+        v.addAction(UIAction { [weak c] _ in c?.worker?.sync() }, for: .editingChanged)
         v.setContentHuggingPriority(.defaultLow, for: .horizontal)
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        c.parent = self
         return v
     }
 
     func updateUIView(_ v: UITextField, context: Context) {
         let c = context.coordinator
         c.parent = self
+        if let f = v as? XbinField { (f.onBackspace, f.onPaste) = (onBackspace, onPaste) }
+        if let w = c.worker {
+            (w.max, w.onInput, w.onCut) = (style.max, onInput, onCut)
+            handle?.attach(w)
+        }
+        XbinInputBar.set(bar, on: v)
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
-        c.tile(text, in: v)
+        c.worker?.tile(text)
+        c.worker?.ready()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextField, context: Context) -> CGSize? {
@@ -176,43 +217,25 @@ struct XbinTextField: UIViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, UITextFieldDelegate {
         var parent: XbinTextField?
-        private var gate: TextInputGate
-
-        init(value: String) {
-            gate = TextInputGate(value: value)
-        }
+        var worker: TextInputWorker?
 
         // A composition that commits without changing the text (the
         // reading kept as is) changes only the marked range: the selection.
-        func textFieldDidChangeSelection(_ v: UITextField) { sync(v) }
+        func textFieldDidChangeSelection(_ v: UITextField) { worker?.sync() }
 
         func textFieldDidBeginEditing(_ v: UITextField) { parent?.onFocus(true) }
 
         func textFieldDidEndEditing(_ v: UITextField) {
-            sync(v)
+            worker?.sync()
             parent?.onFocus(false)
         }
 
         func textFieldShouldReturn(_ v: UITextField) -> Bool {
-            sync(v)
-            guard let onReturn = parent?.onReturn else { return true }
+            worker?.sync()
+            guard let parent, let onReturn = parent.onReturn else { return true }
             onReturn()
-            v.resignFirstResponder()
+            if !parent.stays { v.resignFirstResponder() }
             return false
-        }
-
-        func sync(_ v: UITextField) {
-            switch gate.changed(text: v.text ?? "", composing: v.markedTextRange != nil) {
-            case .report(let s): parent?.onInput(s)
-            case .replace(let s): v.text = s
-            case .none: break
-            }
-        }
-
-        func tile(_ value: String, in v: UITextField) {
-            if case .replace(let s) = gate.tile(value, shown: v.text ?? "", composing: v.markedTextRange != nil) {
-                v.text = s
-            }
         }
     }
 }
@@ -221,34 +244,44 @@ struct XbinTextField: UIViewRepresentable {
 
 /// A growing text control (`field kind=multiline`, the composer) over
 /// UITextView: `lines` rows tall at least, then growing with the text up
-/// to its upper bound, then scrolling. Same reporting as
+/// to its upper bound, then scrolling — or, with `grows`, growing on, its
+/// caret kept in sight above the keyboard. Same reporting as
 /// ``XbinTextField``; `onComposing` hears marked text come and go (the
 /// composer enables send for it), and `handle` lets the caller commit a
-/// composition.
+/// composition, take the caret, put text in.
 struct XbinTextArea: UIViewRepresentable {
     let text: String
     var style = TextInputStyle()
     var lines: ClosedRange<Int> = 1...6
+    /// As tall as its text (`maxLines` 0).
+    var grows = false
     var handle: TextInputHandle?
+    /// The bar over the keyboard: the markdown marks, the tile's own items.
+    var bar: InputBarModel?
     var onInput: @MainActor (String) -> Void
     var onFocus: @MainActor (Bool) -> Void = { _ in }
     var onComposing: (@MainActor (Bool) -> Void)?
+    var onCut: (@MainActor (Int) -> Void)?
 
-    func makeCoordinator() -> Coordinator { Coordinator(value: text) }
+    func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> XbinTextView {
         let v = XbinTextView(frame: .zero, textContainer: nil)
         v.text = text
         v.backgroundColor = .clear
-        v.inputAccessoryView = XbinKeyboard.accessory(for: v) // Hide keyboard (#30): Return adds a line here
         v.textContainerInset = .zero
         v.textContainer.lineFragmentPadding = 0
         v.isScrollEnabled = false
-        v.delegate = context.coordinator
+        let c = context.coordinator
+        let w = TextInputWorker(v, value: text, read: { [weak v] in v?.text ?? "" }, write: { [weak v] in v?.text = $0 })
+        c.worker = w
+        c.parent = self
+        c.view = v
+        v.worker = w
+        XbinInputBar.set(bar, on: v)
+        v.delegate = c
         v.setContentHuggingPriority(.defaultLow, for: .horizontal)
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        context.coordinator.parent = self
-        context.coordinator.view = v
         return v
     }
 
@@ -256,16 +289,22 @@ struct XbinTextArea: UIViewRepresentable {
         let c = context.coordinator
         c.parent = self
         c.view = v
-        handle?.commit = { [weak c] in c?.commitComposition() }
-        handle?.becomeFirst = { [weak v] in _ = v?.becomeFirstResponder() }
+        v.grows = grows
+        if let w = c.worker {
+            (w.max, w.onInput, w.onCut) = (style.max, onInput, onCut)
+            if let bar, bar.markdown { w.onEdit = { [weak bar] text, at in bar?.edited(text, at) } } else { w.onEdit = nil }
+            handle?.attach(w)
+        }
+        XbinInputBar.set(bar, on: v)
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
-        c.tile(text, in: v)
+        if c.worker?.tile(text) == true { c.changed(v, marked: false) }
+        c.worker?.ready()
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView: XbinTextView, context: Context) -> CGSize? {
         let line = (uiView.font ?? UIFont.preferredFont(forTextStyle: .body)).lineHeight
         let low = line * CGFloat(max(1, lines.lowerBound))
-        let high = line * CGFloat(max(lines.lowerBound, lines.upperBound))
+        let high = grows ? .greatestFiniteMagnitude : line * CGFloat(max(lines.lowerBound, lines.upperBound))
         // A stack's minimum-size probe (width 0) gets its minimum: answering
         // it at 240 made the view look rigid, and the composer shrank to it.
         if let w = proposal.width, w <= 0 { return CGSize(width: 0, height: ceil(low)) }
@@ -281,53 +320,40 @@ struct XbinTextArea: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: XbinTextArea?
         weak var view: XbinTextView?
-        private var gate: TextInputGate
+        var worker: TextInputWorker?
         private var composing = false
-
-        init(value: String) {
-            gate = TextInputGate(value: value)
-        }
 
         func textViewDidChange(_ v: UITextView) { sync(v) }
 
         func textViewDidChangeSelection(_ v: UITextView) { sync(v) }
 
-        func textViewDidBeginEditing(_ v: UITextView) { parent?.onFocus(true) }
+        func textViewDidBeginEditing(_ v: UITextView) {
+            parent?.onFocus(true)
+            view?.reveal()
+        }
 
         func textViewDidEndEditing(_ v: UITextView) {
             sync(v)
             parent?.onFocus(false)
         }
 
-        func commitComposition() {
-            guard let v = view, v.markedTextRange != nil else { return }
-            v.unmarkText()
-            sync(v)
+        /// Return in a list of a markdown text: the next item, or its end.
+        func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+            guard text == "\n", parent?.bar?.markdown == true, let worker else { return true }
+            return !worker.newline(at: range.location..<(range.location + range.length))
         }
 
-        func sync(_ v: UITextView) {
-            let marked = v.markedTextRange != nil
-            switch gate.changed(text: v.text ?? "", composing: marked) {
-            case .report(let s): parent?.onInput(s)
-            case .replace(let s): v.text = s
-            case .none: break
-            }
-            changed(v, marked: marked)
-        }
-
-        func tile(_ value: String, in v: XbinTextView) {
-            let marked = v.markedTextRange != nil
-            if case .replace(let s) = gate.tile(value, shown: v.text ?? "", composing: marked) {
-                v.text = s
-                changed(v, marked: false)
-            }
+        private func sync(_ v: UITextView) {
+            worker?.sync()
+            changed(v, marked: v.markedTextRange != nil)
         }
 
         /// The text or the marked range changed: the placeholder, the
         /// height SwiftUI gives the view, and the composer's send button.
-        private func changed(_ v: UITextView, marked: Bool) {
+        func changed(_ v: UITextView, marked: Bool) {
             (v as? XbinTextView)?.refreshPlaceholder()
             v.invalidateIntrinsicContentSize()
+            view?.reveal()
             if marked != composing {
                 composing = marked
                 parent?.onComposing?(marked)
@@ -342,6 +368,31 @@ final class XbinTextView: UITextView, TextInputWanting {
     private let placeholderLabel = UILabel()
     /// What SwiftUI last asked: editable or not (applied a moment later when it means letting go of the keyboard).
     var wantsEnabled = true
+    weak var worker: TextInputWorker?
+    /// As tall as its text: the screen scrolls, not the view.
+    var grows = false { didSet { if grows, !oldValue { watchKeyboard() } } }
+    private var revealing = false
+    private var keyboard: KeyboardWatch?
+    private var laid = CGSize.zero
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        worker?.ready()
+    }
+
+    /// The keyboard has come: the caret above it.
+    private func watchKeyboard() { keyboard = KeyboardWatch { [weak self] in self?.reveal() } }
+
+    /// The caret into sight, once the text has been laid out at its new height.
+    func reveal() {
+        guard grows, isFirstResponder, !revealing else { return }
+        revealing = true
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            self.revealing = false
+            self.xbinRevealCaret()
+        }
+    }
 
     var placeholder = "" {
         didSet {
@@ -370,6 +421,11 @@ final class XbinTextView: UITextView, TextInputWanting {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+        worker?.ready()
+        if laid != bounds.size { // (a new line: the caret's place is known now)
+            laid = bounds.size
+            reveal()
+        }
         let inset = textContainerInset
         let pad = textContainer.lineFragmentPadding
         let width = max(0, bounds.width - inset.left - inset.right - pad * 2)

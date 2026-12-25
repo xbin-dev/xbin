@@ -571,6 +571,11 @@ public struct TextChange: Sendable, Equatable {
     public var range: Range<Int>
     public var replacement: String
 
+    public init(_ range: Range<Int>, _ replacement: String) {
+        self.range = range
+        self.replacement = replacement
+    }
+
     /// Nil when nothing changed. Never cuts a surrogate pair or a grapheme.
     public init?(from old: String, to new: String) {
         guard old != new else { return nil }

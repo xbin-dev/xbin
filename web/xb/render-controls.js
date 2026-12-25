@@ -1,13 +1,7 @@
 /**
  * xb/render-controls.js — controls of the reference renderer (button, toggle,
- * field, picker, menu) and the view's overlays (a button's confirmation
- * dialog, a menu's popover, an image preview).
- *
- * Controlled props follow native/spec/tree.md §6 through the view: a field
- * shows the tile's `value` while it is bound, reports every keystroke as
- * `input {value}` (the view writes it into its copy first, so re-renders
- * never fight the typing) and applies a tile `set` whenever it differs from
- * what the field shows — that is how `draft = ''` resets work.
+ * picker, menu; the fields are render-fields.js) and the view's overlays (a
+ * button's confirmation dialog, a menu's popover, an image preview).
  *
  * Buttons look like their place: prominent full-width buttons in a free
  * layout (sheet, scroll screen), accent-text cells in an inset group, bare
@@ -19,11 +13,11 @@
  *
  * D414: a `tip` is an info button after a label (tipTpl: the words and Learn
  * more in the view's overlay), a button's `gauge` a ring in place of its
- * icon, a field's `inline` its value at its label's line. A composer's own
+ * icon. A composer's own
  * row of controls is the place 'controls' (small, words beside the icon).
  */
 import { css, live } from '/vendor/lit-all.min.js';
-import { html, svg, nothing, P, cls, icon, spinner, str, composing, toneVar } from '/vendor/xb/render-base.js';
+import { html, svg, nothing, P, cls, icon, spinner, str, toneVar } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 
 // press(n, view): a button's tap — its confirmation first, then the native
@@ -100,34 +94,6 @@ function toggle(n, cx) {
   </xb-toggle>`;
 }
 
-const INPUT = { text: 'text', secure: 'password', number: 'text', email: 'email', url: 'url', search: 'search', date: 'date', time: 'time' };
-
-function field(n, cx) {
-  const p = P(n);
-  const kind = Object.hasOwn(INPUT, p.kind) || p.kind === 'multiline' ? p.kind : 'text';
-  const v = str(cx.val(n, 'value', ''));
-  const report = (type) => (e) => cx.emit(n, type, { value: e.target.value });
-  const ime = composing(n, cx);
-  const key = (e) => {
-    if (e.key === 'Enter' && !e.isComposing && kind !== 'multiline') { e.preventDefault(); cx.emit(n, 'submit', { value: e.target.value }); }
-  };
-  const ph = str(p.placeholder) || nothing;
-  const common = { dis: !!p.disabled };
-  const input = kind === 'multiline'
-    ? html`<textarea class="f-input" rows="3" placeholder=${ph} ?disabled=${common.dis} .value=${ime.value(v)}
-        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')}></textarea>`
-    : html`<input class="f-input" type=${INPUT[kind]} placeholder=${ph} ?disabled=${common.dis} .value=${ime.value(v)}
-        inputmode=${kind === 'number' ? 'decimal' : nothing} enterkeyhint=${p.submit ? str(p.submit) : nothing}
-        autocomplete=${kind === 'secure' ? 'new-password' : 'off'} spellcheck="false" autocapitalize="off"
-        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')} @keydown=${key}>`;
-  const inline = !!p.inline && kind !== 'multiline'; // rev 2
-  return html`<xb-field data-k=${n.k} class=${cls('field', cx.place === 'group' ? 'cell' : 'free', inline && 'inline', p.error && 'invalid', p.disabled && 'disabled', `k-${kind}`)}>
-    <label class="f-wrap">${p.label ? html`<span class="f-label"><span>${p.label}</span>${tipTpl(p.tip, str(p.label), cx)}</span>` : nothing}
-      <span class="f-box">${kind === 'search' ? icon('search') : nothing}${input}</span></label>
-    ${p.error ? html`<div class="f-error">${p.error}</div>` : p.hint ? html`<div class="f-hint">${p.hint}</div>` : nothing}
-  </xb-field>`;
-}
-
 const same = (a, b) => a === b || (a != null && b != null && typeof a === typeof b && JSON.stringify(a) === JSON.stringify(b));
 
 function picker(n, cx) {
@@ -185,7 +151,7 @@ function menu(n, cx) {
     </button></xb-menu>`;
 }
 
-export const CONTROLS = { button, toggle, field, picker, menu };
+export const CONTROLS = { button, toggle, picker, menu };
 
 // overlays(view): the view's one transient overlay, drawn above everything.
 export function overlays(view) {
@@ -303,29 +269,6 @@ export const CONTROLS_CSS = css`
   .knob { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--xb-knob);
     box-shadow: var(--xb-knob-shadow); transition: transform 0.2s; }
   .switch.on .knob { transform: translateX(20px); }
-
-  xb-field { display: block; }
-  xb-field.cell { padding-top: 8px; padding-bottom: 9px; }
-  .f-wrap { display: flex; flex-direction: column; gap: 2px; }
-  .f-label { font: var(--xb-font-footnote); color: var(--xb-muted); }
-  .f-box { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--xb-muted); }
-  .f-box .ic { width: 18px; height: 18px; }
-  .f-input { flex: 1; min-width: 0; width: 100%; border: 0; outline: 0; background: none; padding: 2px 0; font: var(--xb-font-body); color: var(--xb-text); }
-  textarea.f-input { resize: none; field-sizing: content; min-height: 66px; max-height: 240px; line-height: 1.3; }
-  .f-input::placeholder { color: color-mix(in srgb, var(--xb-muted) 70%, transparent); }
-  .f-input:disabled { color: var(--xb-muted); }
-  xb-field.inline .f-wrap { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
-  xb-field.inline .f-label { flex: 0 1 auto; min-width: 0; padding: 0; font: var(--xb-font-body); color: var(--xb-text); }
-  xb-field.inline .f-box { flex: 1 1 96px; min-width: 96px; }
-  xb-field.inline .f-input { text-align: right; font-variant-numeric: tabular-nums; }
-  .k-secure .f-input:not(:placeholder-shown) { letter-spacing: 1.5px; }
-  xb-field.free .f-label { padding: 0 4px 4px; }
-  xb-field.free .f-box { background: var(--xb-surface); border-radius: var(--xb-radius); padding: 11px 12px; box-shadow: inset 0 0 0 0.5px var(--xb-separator); }
-  xb-field.invalid .f-box { box-shadow: inset 0 0 0 1px var(--xb-danger); }
-  xb-field.cell.invalid .f-box { box-shadow: none; }
-  .f-hint, .f-error { font: var(--xb-font-footnote); color: var(--xb-muted); margin-top: 4px; }
-  .f-error { color: var(--xb-danger); }
-  xb-field.free .f-hint, xb-field.free .f-error { padding: 0 4px; }
 
   xb-picker { display: block; min-width: 0; }
   .pk-menu { position: relative; display: flex; align-items: center; gap: 12px; }

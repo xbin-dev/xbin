@@ -35,7 +35,7 @@ if [ "${1:-}" = "--sendable-bindings" ]; then strict=1; shift; fi
 out=${1:-${TMPDIR:-/tmp}/xbin-app-stubcheck}
 app=$repo/native/ios/App
 term=$repo/native/tools/term-stubcheck/Stubs
-FILES="Tiles/TileAttach.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/TileHatches.swift
+FILES="Tiles/TileAttach.swift Tiles/TileContactPicker.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/TileHatches.swift
 Tiles/Widgets/TileCard.swift Tiles/Widgets/CardActions.swift Terminal/KeyRow.swift Terminal/TerminalLook.swift Terminal/SessionTab.swift
 Terminal/TerminalViewSync.swift Terminal/SwiftTermLines.swift Agent/AgentAttachments.swift Agent/AgentChat.swift Agent/AgentScreen.swift Agent/AgentScreenLoad.swift Agent/AgentProbes.swift Agent/AgentScreenParts.swift Agent/AgentSubagents.swift Agent/AgentReview.swift Agent/AgentCommands.swift
 Agent/AgentToolViews.swift Agent/AgentPermGroup.swift Agent/AgentFlow.swift Agent/AgentFlowParts.swift Agent/AgentFlowSheet.swift Agent/AgentPlay.swift Agent/AgentDiagnose.swift Agent/AgentTraceSheet.swift Agent/AgentTraceWhy.swift Agent/AgentNotices.swift
@@ -54,7 +54,7 @@ cp "$term/SwiftTerm.swift" "$out/Sources/SwiftTerm/"
 # …and the app's.
 cp "$here/Stubs/UIKit/"*.swift "$out/Sources/UIKit/"
 cp "$here/Stubs/SwiftUI/"*.swift "$out/Sources/SwiftUI/"
-for m in WebKit CoreImage PhotosUI UniformTypeIdentifiers Speech AVFoundation; do cp -R "$here/Stubs/$m" "$out/Sources/"; done
+for m in WebKit CoreImage PhotosUI UniformTypeIdentifiers Speech AVFoundation Contacts ContactsUI; do cp -R "$here/Stubs/$m" "$out/Sources/"; done
 # The SDK runs a view's refreshable action on the main actor.
 sed -i.orig 's/public func refreshable(action:/public func refreshable(@_inheritActorContext action:/' "$out/Sources/SwiftUI/Modifiers.swift"
 if [ "$strict" = 1 ]; then
@@ -105,6 +105,8 @@ let package = Package(
         .target(name: "CoreImage", dependencies: ["UIKit"]),
         .target(name: "PhotosUI", dependencies: ["SwiftUI", "UniformTypeIdentifiers"]),
         .target(name: "AVFoundation"),
+        .target(name: "Contacts"),
+        .target(name: "ContactsUI", dependencies: ["Contacts", "UIKit"]),
         .target(name: "Speech", dependencies: ["AVFoundation"]),
         .target(name: "SwiftTerm", dependencies: ["UIKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "XbinRendererModel", dependencies: [.product(name: "XbinCore", package: "XbinCore")]),
@@ -112,7 +114,7 @@ let package = Package(
             "SwiftUI", "UIKit", "Charts", "QuickLook", "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
         ]),
         .target(name: "AppCheck", dependencies: [
-            "UIKit", "SwiftUI", "WebKit", "CoreImage", "PhotosUI", "UniformTypeIdentifiers", "SwiftTerm", "Speech", "AVFoundation",
+            "UIKit", "SwiftUI", "WebKit", "CoreImage", "PhotosUI", "UniformTypeIdentifiers", "SwiftTerm", "Speech", "AVFoundation", "Contacts", "ContactsUI",
             "XbinRendererModel", "XbinRendererCheck",
             .product(name: "XbinCore", package: "XbinCore"),
             .product(name: "XbinTerm", package: "XbinTerm"),

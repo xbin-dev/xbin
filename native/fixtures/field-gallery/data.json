@@ -1,0 +1,10 @@
+{
+  "about": "`field` rev 3 besides a letter (D419): a day with a time and its bounds, one not set, the month in place, a colour; suggestions; what the keyboard fills in and its capitals; a clear button; limits with their count",
+  "self": "apps/visits",
+  "now": "2026-12-25T10:00:00Z",
+  "interactions": [
+    {"select": "field[label=City]", "type": "input", "payload": {"value": "Lod"}},
+    {"select": "field[label=City]", "type": "suggestion", "payload": {"value": "Lodz"}},
+    {"select": "field[label=City]", "type": "input", "payload": {"value": "Lo"}}
+  ]
+}

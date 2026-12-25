@@ -1,0 +1,15 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Reply"},"c":[
+  {"k":"r.0","t":"toolbar","p":{"place":"leading"},"c":[
+    {"k":"r.0.0","t":"button","p":{"label":"Cancel"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"toolbar","c":[
+    {"k":"r.1.0","t":"button","p":{"label":"Send","role":"primary","icon":"send","disabled":false},"e":["tap"]}
+  ]},
+  {"k":"r.2","t":"field","p":{"label":"To","kind":"email","value":"ada@analytical.example, bob@y.example"},"e":["change"]},
+  {"k":"r.3","t":"divider"},
+  {"k":"r.4.0","t":"field","p":{"label":"Cc","kind":"email","value":"grace@navy.example, charles.babbage@difference-engines-of-london.example"},"e":["change"]},
+  {"k":"r.4.1","t":"divider"},
+  {"k":"r.5","t":"field","p":{"label":"Subject","inline":true,"value":"Re: Notes on the engine"},"e":["input"]},
+  {"k":"r.6","t":"divider"},
+  {"k":"r.7","t":"field","p":{"kind":"multiline","value":"Tuesday works.\n\n> The engine might act upon other things besides number."},"e":["input"],"c":[]}
+]}}

@@ -24,6 +24,8 @@ public final class UIColor: NSObject, @unchecked Sendable {
     public static let clear = systemGroupedBackground
     public static let placeholderText = systemGroupedBackground
     public func resolvedColor(with traitCollection: UITraitCollection) -> UIColor { self }
+    public func getRed(_ red: UnsafeMutablePointer<CGFloat>?, green: UnsafeMutablePointer<CGFloat>?, blue: UnsafeMutablePointer<CGFloat>?,
+                       alpha: UnsafeMutablePointer<CGFloat>?) -> Bool { true }
     public var cgColor: CGColor { CGColor() }
 }
 public final class UIImage: Sendable {
@@ -38,8 +40,12 @@ public final class UIImage: Sendable {
     public struct OptionsKey: Hashable, Sendable { public static let localOnly = OptionsKey(), expirationDate = OptionsKey() }
     public func setItems(_ items: [[String: Any]], options: [OptionsKey: Any] = [:]) {}
 }
-public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad, numbersAndPunctuation }
-public struct UITextContentType: Sendable, Hashable { public static let password = UITextContentType(), emailAddress = UITextContentType(), URL = UITextContentType() }
+public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad, numbersAndPunctuation, phonePad }
+public struct UITextContentType: Sendable, Hashable { public static let password = UITextContentType(), emailAddress = UITextContentType(), URL = UITextContentType(),
+    name = UITextContentType(), telephoneNumber = UITextContentType(), fullStreetAddress = UITextContentType(), organizationName = UITextContentType(),
+    username = UITextContentType(), newPassword = UITextContentType(), oneTimeCode = UITextContentType() }
+public enum UITextSmartQuotesType: Int, Sendable { case `default`, no, yes }
+public enum UITextSmartDashesType: Int, Sendable { case `default`, no, yes }
 public struct UIContentSizeCategory: Sendable { public init() {} }
 public enum UITextAutocapitalizationType: Int, Sendable { case none, words, sentences, allCharacters }
 public enum UITextAutocorrectionType: Int, Sendable { case `default`, no, yes }
@@ -55,6 +61,9 @@ public enum NSTextAlignment: Int, Sendable { case left, center, right, justified
     open func reloadInputViews() {}
     open func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
     open func copy(_ sender: Any?) {}
+    open func paste(_ sender: Any?) {}
+    open var next: UIResponder? { nil }
+    public static let keyboardDidShowNotification = NSNotification.Name("UIKeyboardDidShowNotification")
 }
 public struct UIEdgeInsets: Sendable, Equatable {
     public var top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0
@@ -65,6 +74,7 @@ public struct UILayoutPriority: Sendable { public static let defaultLow = UILayo
 @MainActor public class NSLayoutConstraint {
     public enum Axis: Int, Sendable { case horizontal, vertical }
     public var isActive = false
+    public var constant: CGFloat = 0
     public class func activate(_ constraints: [NSLayoutConstraint]) {}
 }
 public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, rightToLeft }
@@ -110,6 +120,8 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public var heightAnchor: NSLayoutDimension { NSLayoutDimension() }
     public func convert(_ point: CGPoint, from view: UIView?) -> CGPoint { point }
     public func convert(_ point: CGPoint, to view: UIView?) -> CGPoint { point }
+    public func convert(_ rect: CGRect, from view: UIView?) -> CGRect { rect }
+    public var keyboardLayoutGuide: UIKeyboardLayoutGuide { UIKeyboardLayoutGuide() }
     public func addGestureRecognizer(_ g: UIGestureRecognizer) {}
     public func removeGestureRecognizer(_ g: UIGestureRecognizer) {}
     public var gestureRecognizers: [UIGestureRecognizer]?
@@ -133,7 +145,9 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public func constraint(equalToConstant c: CGFloat) -> NSLayoutConstraint { NSLayoutConstraint() }
     public func constraint(equalTo anchor: NSLayoutDimension, multiplier m: CGFloat) -> NSLayoutConstraint { NSLayoutConstraint() }
 }
+@MainActor public final class UIKeyboardLayoutGuide: UILayoutGuide {}
 @MainActor public class UILayoutGuide {
+    public var layoutFrame: CGRect { .zero }
     public var leadingAnchor: NSLayoutXAxisAnchor { NSLayoutXAxisAnchor() }
     public var trailingAnchor: NSLayoutXAxisAnchor { NSLayoutXAxisAnchor() }
 }
@@ -202,7 +216,11 @@ public final class UIFontMetrics: Sendable {
     public func scaledFont(for font: UIFont, maximumPointSize: CGFloat) -> UIFont { font }
     public func scaledFont(for font: UIFont) -> UIFont { font }
 }
-open class UITextRange: NSObject {}
+@MainActor open class UITextPosition: NSObject {}
+@MainActor open class UITextRange: NSObject {
+    public var start: UITextPosition { UITextPosition() }
+    public var end: UITextPosition { UITextPosition() }
+}
 public typealias UIActionHandler = @MainActor (UIAction) -> Void
 @MainActor public final class UIAction {
     public init(title: String = "", handler: @escaping UIActionHandler) {}
@@ -218,11 +236,30 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
 }
 @MainActor public protocol UITextInput: AnyObject {
     var markedTextRange: UITextRange? { get }
+    var selectedTextRange: UITextRange? { get set }
+    var beginningOfDocument: UITextPosition { get }
     func unmarkText()
+    func replace(_ range: UITextRange, withText text: String)
+    func position(from position: UITextPosition, offset: Int) -> UITextPosition?
+    func offset(from: UITextPosition, to: UITextPosition) -> Int
+    func textRange(from: UITextPosition, to: UITextPosition) -> UITextRange?
+    func caretRect(for position: UITextPosition) -> CGRect
 }
 @MainActor public protocol UITextFieldDelegate: AnyObject {}
 @MainActor public protocol UITextViewDelegate: AnyObject {}
 @MainActor open class UITextField: UIControl, UITextInput {
+    public enum ViewMode: Int, Sendable { case never, whileEditing, unlessEditing, always }
+    public var clearButtonMode: ViewMode = .never
+    public var smartQuotesType: UITextSmartQuotesType = .default
+    public var smartDashesType: UITextSmartDashesType = .default
+    public var selectedTextRange: UITextRange?
+    public var beginningOfDocument: UITextPosition { UITextPosition() }
+    public func replace(_ range: UITextRange, withText text: String) {}
+    public func position(from position: UITextPosition, offset: Int) -> UITextPosition? { nil }
+    public func offset(from: UITextPosition, to: UITextPosition) -> Int { 0 }
+    public func textRange(from: UITextPosition, to: UITextPosition) -> UITextRange? { nil }
+    public func caretRect(for position: UITextPosition) -> CGRect { .zero }
+    open func deleteBackward() {}
     public enum BorderStyle: Int, Sendable { case none, line, bezel, roundedRect }
     public var text: String?
     public var placeholder: String?
@@ -253,6 +290,15 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     public func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {}
 }
 @MainActor open class UITextView: UIScrollView, UITextInput {
+    public var smartQuotesType: UITextSmartQuotesType = .default
+    public var smartDashesType: UITextSmartDashesType = .default
+    public var selectedTextRange: UITextRange?
+    public var beginningOfDocument: UITextPosition { UITextPosition() }
+    public func replace(_ range: UITextRange, withText text: String) {}
+    public func position(from position: UITextPosition, offset: Int) -> UITextPosition? { nil }
+    public func offset(from: UITextPosition, to: UITextPosition) -> Int { 0 }
+    public func textRange(from: UITextPosition, to: UITextPosition) -> UITextRange? { nil }
+    public func caretRect(for position: UITextPosition) -> CGRect { .zero }
     public init(frame: CGRect, textContainer: NSTextContainer?) { super.init(frame: frame) }
     public required init?(coder: NSCoder) { nil }
     public var text: String!
@@ -331,6 +377,35 @@ public final class CALayer {
 @MainActor open class UIToolbar: UIView {
     public var items: [UIBarButtonItem]?
 }
+extension UIBarButtonItem { public convenience init(customView: UIView) { self.init() } }
+
+// VoiceOver told, the month in place (D419).
+@MainActor public enum UIAccessibility {
+    public struct Notification: Sendable { public static let announcement = Notification(), layoutChanged = Notification() }
+    public static func post(notification: Notification, argument: Any?) {}
+}
+@MainActor public protocol UICalendarSelectionSingleDateDelegate: AnyObject {}
+@MainActor open class UICalendarSelection: NSObject {}
+@MainActor public final class UICalendarSelectionSingleDate: UICalendarSelection {
+    public init(delegate: (any UICalendarSelectionSingleDateDelegate)?) { super.init() }
+    public var selectedDate: DateComponents?
+    public func setSelected(_ dateComponents: DateComponents?, animated: Bool) {}
+}
+@MainActor public final class UICalendarView: UIView {
+    public var calendar = Calendar(identifier: .gregorian)
+    public var timeZone: TimeZone?
+    public var locale = Locale(identifier: "en")
+    public var selectionBehavior: UICalendarSelection?
+    public var visibleDateComponents = DateComponents()
+    public var availableDateRange = DateInterval()
+}
+@MainActor public protocol UIViewControllerTransitionCoordinatorContext {}
+@MainActor public protocol UIViewControllerTransitionCoordinator: UIViewControllerTransitionCoordinatorContext {
+    @discardableResult
+    func animate(alongsideTransition animation: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?,
+                 completion: ((any UIViewControllerTransitionCoordinatorContext) -> Void)?) -> Bool
+}
+extension UIViewController { public var transitionCoordinator: (any UIViewControllerTransitionCoordinator)? { nil } }
 
 // The iPhone Duo's vertical bar (iOS 27.1 SDK — as the SDK
 // declares it: UIVerticalBarEdge.h, UITraitCollection (VerticalBar)).

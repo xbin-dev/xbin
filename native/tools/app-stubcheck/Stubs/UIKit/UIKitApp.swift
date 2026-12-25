@@ -59,10 +59,17 @@ extension UIViewController {
     public var isBeingDismissed: Bool { false }
     public func present(_ vc: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
     public func dismiss(animated: Bool, completion: (() -> Void)? = nil) {}
-    public var transitionCoordinator: (any UIViewControllerTransitionCoordinator)? { nil }
+    public var presentingViewController: UIViewController? { nil }
 }
-@MainActor public protocol UIViewControllerTransitionCoordinator {}
-@MainActor open class UIAlertController: UIViewController {}
+@MainActor public final class UIAlertAction: NSObject {
+    public enum Style: Int, Sendable { case `default`, cancel, destructive }
+    public init(title: String?, style: Style, handler: ((UIAlertAction) -> Void)? = nil) {}
+}
+@MainActor open class UIAlertController: UIViewController {
+    public enum Style: Int, Sendable { case actionSheet, alert }
+    public convenience init(title: String?, message: String?, preferredStyle: Style) { self.init() }
+    public func addAction(_ action: UIAlertAction) {}
+}
 @MainActor open class UINavigationController: UIViewController {}
 public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public var rawValue: UInt
@@ -152,10 +159,6 @@ open class NSItemProvider: NSObject, @unchecked Sendable {
     open var suggestedName: String?
 }
 
-// The onboarding's sign-in and invite fields (Shell/SignInPages.swift).
-extension UITextContentType {
-    public static let username = UITextContentType(), newPassword = UITextContentType()
-}
 extension UIImage {
     // The help screenshots (App/Resources/Help).
     public convenience init?(named name: String) { self.init(data: Data()) }
@@ -178,9 +181,6 @@ extension UIGestureRecognizer {
 extension UIPanGestureRecognizer {
     public func velocity(in view: UIView?) -> CGPoint { .zero }
 }
-extension UIResponder {
-    public var next: UIResponder? { nil }
-}
 extension UIView {
     public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
 }
@@ -189,8 +189,6 @@ extension UINavigationController {
 }
 extension UIColor {
     public static let secondarySystemBackground = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
-    public func getRed(_ red: UnsafeMutablePointer<CGFloat>?, green: UnsafeMutablePointer<CGFloat>?,
-                       blue: UnsafeMutablePointer<CGFloat>?, alpha: UnsafeMutablePointer<CGFloat>?) -> Bool { false }
 }
 
 // The software keyboard is about to show (the workspace agent's sheet rises

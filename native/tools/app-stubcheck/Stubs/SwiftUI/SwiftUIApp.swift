@@ -139,9 +139,6 @@ extension SearchFieldPlacement {
 extension ProgressView where Label == Text, CurrentValueLabel == EmptyView {
     @_disfavoredOverload public init<S: StringProtocol>(_ title: S) {}
 }
-extension Color {
-    public init(red: Double, green: Double, blue: Double, opacity: Double = 1) { self.init(white: 0) }
-}
 public struct Path: Shape {
     nonisolated public init() {}
     nonisolated public mutating func move(to point: CGPoint) {}

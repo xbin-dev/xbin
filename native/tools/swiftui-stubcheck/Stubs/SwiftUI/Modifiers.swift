@@ -138,6 +138,7 @@ extension View {
     @_disfavoredOverload public func accessibilityLabel<S: StringProtocol>(_ label: S) -> some View { _V(self) }
     public func accessibilityValue(_ value: LocalizedStringKey) -> some View { _V(self) }
     @_disfavoredOverload public func accessibilityValue<S: StringProtocol>(_ value: S) -> some View { _V(self) }
+    public func accessibilityShowsLargeContentViewer<V: View>(@ViewBuilder _ largeContentView: () -> V) -> some View { _V(self) }
     public func accessibilityHidden(_ hidden: Bool) -> some View { _V(self) }
     public func accessibilityIdentifier(_ identifier: String) -> some View { _V(self) }
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { _V(self) }

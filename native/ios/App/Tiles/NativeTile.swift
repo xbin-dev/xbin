@@ -530,6 +530,7 @@ final class NativeTileRuntime: NSObject {
         let copy: @MainActor (String) -> Void = { UIPasteboard.general.string = $0 }
         var s = hatches.services(copy: copy, openLink: openLink, imageData: imageData)
         s.openDocs = Docs.opener(workspace) // a tip's Learn more (D414): a page of xbin's docs, and nothing else
+        s.pickContacts = { await TileContactPicker.pick($0) } // the system's own list: the tile gets who is chosen (D419)
         // `request` and `session` nodes are the app's to draw, from xbind's
         // reading of the id — and only in the agent's own container.
         if isAgent, let host = agentHost {

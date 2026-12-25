@@ -1,0 +1,126 @@
+{
+  "about": "mail-compose in an app released before it (field rev 2, no tokenfield): the tile asks supports('tokenfield') and gives it addresses with commas; the soft props are left out and nothing is unsupported",
+  "self": "apps/mail",
+  "caps": {
+    "v": 1,
+    "renderer": "swiftui",
+    "app": "2.6 (202612232110)",
+    "prims": {
+      "fragment": 1,
+      "nav": 1,
+      "screen": 2,
+      "toolbar": 2,
+      "section": 1,
+      "stack": 1,
+      "list": 2,
+      "row": 3,
+      "actions": 2,
+      "disclosure": 1,
+      "tabs": 1,
+      "tab": 1,
+      "sheet": 2,
+      "split": 3,
+      "spacer": 1,
+      "divider": 1,
+      "text": 1,
+      "markdown": 1,
+      "image": 1,
+      "icon": 1,
+      "badge": 1,
+      "notice": 1,
+      "progress": 1,
+      "chart": 1,
+      "code": 1,
+      "empty": 1,
+      "button": 5,
+      "toggle": 2,
+      "field": 2,
+      "picker": 2,
+      "menu": 2,
+      "transcript": 3,
+      "message": 2,
+      "thinking": 2,
+      "toolcard": 2,
+      "approval": 1,
+      "question": 2,
+      "plan": 2,
+      "diff": 1,
+      "activity": 1,
+      "step": 1,
+      "composer": 2,
+      "card": 2,
+      "connection": 1,
+      "request": 3,
+      "session": 2,
+      "terminal": 1,
+      "canvas": 2,
+      "grid": 1,
+      "group": 1,
+      "stat": 2,
+      "kv": 1,
+      "meter": 1,
+      "time": 2,
+      "avatar": 1,
+      "stepper": 1,
+      "slider": 1,
+      "skeleton": 1,
+      "agenda": 1
+    },
+    "features": [
+      "chart.area",
+      "markdown.tables",
+      "chart.donut",
+      "chart.stackedBar"
+    ]
+  },
+  "routes": {
+    "GET /api/apps/mail/letters/42": {
+      "json": {
+        "id": "42",
+        "subject": "Notes on the engine",
+        "from": {
+          "name": "Ada Lovelace",
+          "address": "ada@analytical.example"
+        },
+        "cc": [
+          {
+            "name": "Grace Hopper",
+            "address": "grace@navy.example"
+          },
+          {
+            "address": "charles.babbage@difference-engines-of-london.example"
+          }
+        ],
+        "text": "The engine might act upon other things besides number.\nShall we meet on Tuesday to go through note G?",
+        "templates": [
+          {
+            "id": "thanks",
+            "label": "Thank you",
+            "text": "Thank you for the notes.\n"
+          },
+          {
+            "id": "later",
+            "label": "I'll get back to you",
+            "text": "I'll read it this week and write back.\n"
+          }
+        ]
+      }
+    }
+  },
+  "interactions": [
+    {
+      "select": "field[label=To]",
+      "type": "change",
+      "payload": {
+        "value": "ada@analytical.example, bob@y.example"
+      }
+    },
+    {
+      "select": "field[kind=multiline]",
+      "type": "input",
+      "payload": {
+        "value": "Tuesday works.\n\n> The engine might act upon other things besides number."
+      }
+    }
+  ]
+}

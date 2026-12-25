@@ -165,4 +165,5 @@ public enum FieldValue {
     /// The UTC calendar the pickers must use (so what they show is the
     /// value's own wall-clock day/time).
     public static var pickerTimeZone: TimeZone { TimeZone(identifier: "UTC")! }
+    public static var pickerCalendar: Calendar { calendar }
 }
