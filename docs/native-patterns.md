@@ -371,9 +371,10 @@ with a sentence that names the call. Draw the old way without them — a
 **Files** you have are `files`: rows, `chips` in a line, or a `grid` of square
 thumbnails. Give each a `src` (a path of your own, as an image's), a `name`,
 its `mime` and its `size` in bytes; the app picks the icon and words the rest.
-A tap opens the file in the system's viewer (PDF, office files, pictures,
-sound, film, text), and a swipe there goes to the next one. A long press
-shares it, saves it to Files, or copies a picture.
+A tap opens the file in the app's viewer (PDF, office files, pictures, sound,
+film, text), and a swipe there goes to the next one. A file it can't show says
+what it is and can be shared; one that didn't come says why and can be tried
+again. A long press shares it, saves it to Files, or copies a picture.
 
 ```js
 const files = [
@@ -412,14 +413,16 @@ html`<button label="Add files" icon="paperclip" @uploaded=${(e) => add(e.name, e
 - A picture or a file **pasted or dropped** into a composer with `upload` is
   uploaded and reported the same way. So is one pasted into a multiline `field`
   that shares its screen or sheet with an `attach` button: that button reports
-  it. Pasted words stay words.
+  it. Pasted words stay words; with a picture beside them, each goes where it
+  belongs.
 
 **Sound and film** are a `player`. Say how long it is (`duration`, in seconds)
 and a film's size (`w`, `h`) and `poster`, so nothing moves when it loads. If
 your backend answers range requests (Go's `http.ServeContent` does), a long
 recording starts at once; otherwise the app fetches all of it first. One player
 plays at a time. It goes on when it is scrolled away and stops when the person
-leaves the tile.
+leaves the tile. A film at its end shows its poster (or its last picture) and a
+way to play it again.
 
 ```js
 html`<player title="Voicemail" src=${`/api/${xbin.self}/calls/7.m4a`} duration=${42} @ended=${heard}/>

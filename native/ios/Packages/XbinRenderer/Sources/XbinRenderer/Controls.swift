@@ -87,7 +87,7 @@ struct ButtonNodeView: View {
         // (a long label at a large text size), as the reference's does.
         let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || placement == .controls || compact != nil
         let destructive = role == "destructive"
-        let button = PressOrMenu(role: destructive ? .destructive : nil, sources: Attach.menu(node, cx: cx)) {
+        let button = PressOrMenu(role: destructive ? .destructive : nil, sources: Attach.menu(node, cx: cx), row: placement == .list && p.string("style") == nil) {
             ButtonPress.press(node, cx: cx, confirm: confirm, copied: { flashCopied() }, running: { running = $0 }, attach: { attach.start(node, cx: cx) })
         } pick: { source in
             attach.start(node, cx: cx, source: source)

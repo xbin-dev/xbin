@@ -38,7 +38,7 @@ out=${1:-${TMPDIR:-/tmp}/xbin-app-stubcheck}
 app=$repo/native/ios/App
 term=$repo/native/tools/term-stubcheck/Stubs
 FILES="Tiles/TileCalls.swift Tiles/TileToast.swift Tiles/TileUndo.swift Tiles/TileContactPicker.swift
-Tiles/TileAttach.swift Tiles/TilePickers.swift Tiles/TileFiles.swift Tiles/TileMedia.swift Tiles/TileFilePreview.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/LetterCanvas.swift Tiles/TileHatches.swift
+Tiles/TileAttach.swift Tiles/TilePickers.swift Tiles/TileFiles.swift Tiles/TileMedia.swift Tiles/TileFilePreview.swift Tiles/TileFileLooks.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/LetterCanvas.swift Tiles/TileHatches.swift
 Tiles/Widgets/TileCard.swift Tiles/Widgets/CardActions.swift Terminal/KeyRow.swift Terminal/TerminalLook.swift Terminal/SessionTab.swift
 Terminal/TerminalViewSync.swift Terminal/SwiftTermLines.swift Agent/AgentAttachments.swift Agent/AgentChat.swift Agent/AgentScreen.swift Agent/AgentScreenLoad.swift Agent/AgentProbes.swift Agent/AgentScreenParts.swift Agent/AgentSubagents.swift Agent/AgentReview.swift Agent/AgentCommands.swift
 Agent/AgentToolViews.swift Agent/AgentPermGroup.swift Agent/AgentFlow.swift Agent/AgentFlowParts.swift Agent/AgentFlowSheet.swift Agent/AgentPlay.swift Agent/AgentDiagnose.swift Agent/AgentTraceSheet.swift Agent/AgentTraceWhy.swift Agent/AgentNotices.swift

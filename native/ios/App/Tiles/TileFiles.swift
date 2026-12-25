@@ -9,7 +9,7 @@ import XbinRenderer
 
 // A native tile's own files on this device (D419): fetched with the tile's
 // frame token (never the user's session, never through the bridge), streamed
-// to disk, opened in the system's viewer (TileFilePreview), shared, saved,
+// to disk, opened in the app's viewer (TileFilePreview), shared, saved,
 // copied, dragged out or played (TileMedia) — and gone after.
 
 /// Where the files lie: a folder each in the app's temporary directory,

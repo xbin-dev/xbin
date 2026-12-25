@@ -8542,8 +8542,11 @@ here: cut from the old end, never reword.
   renderers must answer alike exists once: the word diff is the runtime's (change 3 is change 3 everywhere), a letter's
   measuring is one script, rows are named by wire keys that the runtime translates, the rest are pure rules held to
   shared vectors. A letter in HTML loads pictures from the web only where the tile says so, without cookies or referrer,
-  and nothing else ever; a tile's own page could do as much before. Markup among a tile's files is shown as text: the
-  system's viewer can't be told to run and load nothing. Rejected: an `inbox` primitive (every tile's list is a little
+  and nothing else ever; a tile's own page could do as much before. Markup among a tile's files is shown as text.
+  The viewer's pages are the app's own, each drawn by a web view that runs and loads nothing, the system's player, or
+  Quick Look for the kinds only it knows: Quick Look with all of them now and then never said that a page was turned
+  (it draws in another process), and that page stayed blank; a swipe over its view never reaches the app, so the bar
+  turns the pages too. Rejected: an `inbox` primitive (every tile's list is a little
   different; a row that can carry a picture, marks and labels serves them all), a style sheet for rows (tokens stay the
   only way to say how something looks), a diff or a measurement in each renderer.
 - **D420 A tile that may open links opens the person's mail, phone and messages too.** `native.open` takes `http:`,

@@ -88,6 +88,9 @@ enum Attach {
 struct PressOrMenu<L: View>: View {
     let role: ButtonRole?
     let sources: [AttachSource]
+    /// It is a row of a list by itself: the whole row opens the menu, as it
+    /// presses a button (a Menu answers on its label alone).
+    var row = false
     let press: @MainActor () -> Void
     let pick: @MainActor (AttachSource) -> Void
     @ViewBuilder let label: () -> L
@@ -98,10 +101,19 @@ struct PressOrMenu<L: View>: View {
         } else {
             Menu {
                 ForEach(sources, id: \.self) { s in Button(s.title, systemImage: s.symbol) { pick(s) } }
-            } label: { label() }
+            } label: {
+                if row {
+                    label().frame(maxWidth: .infinity, alignment: .leading).padding(Self.edge).contentShape(Rectangle())
+                } else {
+                    label()
+                }
+            }
             .menuStyle(.button)
+            .padding(row ? -Self.edge : 0) // (over the row's own margins: the row stays as tall)
         }
     }
+
+    private static var edge: CGFloat { 16 }
 }
 
 /// How far a button's uploads are, in the button's own colour.
@@ -124,7 +136,9 @@ struct UploadRing: View {
 // MARK: - a paste, a drop
 
 /// Tells a file from words in what is pasted or dropped into a text view,
-/// and hands the files over (``PastedItem``): the text view's paste delegate.
+/// and hands the files over (``PastedItem``): a paste by ``offered`` and
+/// ``paste(into:)``, which the text view asks (it offers Paste for words
+/// alone by itself), a drop as its paste delegate.
 @MainActor
 final class PasteFiles: NSObject, UITextPasteDelegate {
     /// Takes the files; nil: the text view is as the system made it.
@@ -136,11 +150,42 @@ final class PasteFiles: NSObject, UITextPasteDelegate {
     static let accepts = [UTType.text.identifier, UTType.image.identifier, UTType.fileURL.identifier, UTType.data.identifier]
 
     /// Turns it on or off on `v`.
-    func follow(_ v: UITextView, _ take: (@MainActor ([NSItemProvider]) -> Void)?) {
+    func follow(_ v: XbinTextView, _ take: (@MainActor ([NSItemProvider]) -> Void)?) {
         self.take = take
+        v.files = self
         guard (take != nil) != (v.pasteDelegate === self) else { return }
         v.pasteDelegate = take == nil ? nil : self
         v.pasteConfiguration = take == nil ? nil : UIPasteConfiguration(acceptableTypeIdentifiers: Self.accepts)
+    }
+
+    /// There is a file to paste, and someone takes it: the edit menu says
+    /// Paste, and ⌘V works. (The pasteboard's types: reading those asks the
+    /// person nothing.)
+    var offered: Bool { take != nil && !Self.split(.general).files.isEmpty }
+
+    /// Pastes when a file is among what is pasted: the files are handed
+    /// over, the words beside them go in at the caret. False: words alone,
+    /// the text view's own paste.
+    func paste(into v: UITextView) -> Bool {
+        let board = UIPasteboard.general
+        let (files, words) = Self.split(board)
+        guard let take, !files.isEmpty else { return false }
+        let said = words.compactMap { w -> String? in
+            switch board.values(forPasteboardType: w.type, inItemSet: IndexSet(integer: w.at))?.first {
+            case let s as String: return s
+            case let u as URL: return u.absoluteString
+            case let d as Data: return String(data: d, encoding: .utf8)
+            default: return nil
+            }
+        }
+        if !said.isEmpty { v.insertText(said.joined(separator: "\n")) }
+        let all = board.itemProviders
+        take(files.compactMap { all.indices.contains($0) ? all[$0] : nil })
+        return true
+    }
+
+    private static func split(_ board: UIPasteboard) -> (files: [Int], words: [(at: Int, type: String)]) {
+        PastedItem.split(board.types(forItemSet: nil) ?? [], conforms: conforms)
     }
 
     func textPasteConfigurationSupporting(_ v: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem) {
@@ -157,11 +202,11 @@ final class PasteFiles: NSObject, UITextPasteDelegate {
         }
     }
 
-    static func fileType(_ p: NSItemProvider) -> String? {
-        PastedItem.fileType(p.registeredTypeIdentifiers) { a, b in
-            guard let a = UTType(a), let b = UTType(b) else { return a == b }
-            return a.conforms(to: b)
-        }
+    static func fileType(_ p: NSItemProvider) -> String? { PastedItem.fileType(p.registeredTypeIdentifiers, conforms: conforms) }
+
+    private static func conforms(_ a: String, _ b: String) -> Bool {
+        guard let a = UTType(a), let b = UTType(b) else { return a == b }
+        return a.conforms(to: b)
     }
 }
 #endif

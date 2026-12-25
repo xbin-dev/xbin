@@ -17,7 +17,7 @@ public enum NativeTileCall: Sendable, Equatable {
     case haptic(NativeHaptic)
     /// The system's sheet of actions: answers an option's id, or null.
     case choose(NativeChoice)
-    /// The system's viewer over the tile's own files, at `index`.
+    /// The viewer over the tile's own files, at `index`.
     case preview(files: [NativeFile], index: Int)
     /// The person's contacts: answers `[{name, value}]` of who was picked.
     case contact(NativeContactKind, multiple: Bool)
@@ -269,7 +269,7 @@ public struct NativeChoice: Sendable, Equatable {
     }
 }
 
-/// A file of the tile's own for the system's viewer.
+/// A file of the tile's own for the viewer.
 public struct NativeFile: Sendable, Equatable {
     /// Its path, resolved (``TileResource/assetPath(_:tile:known:)``).
     public var src: String

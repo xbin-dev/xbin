@@ -34,6 +34,9 @@ extension UIImage {
 }
 extension UIEdgeInsets { public init(top: CGFloat, left: CGFloat, bottom: CGFloat, right: CGFloat) { self.init() } }
 @MainActor open class UINavigationController: UIViewController {
+    public init(rootViewController: UIViewController) { super.init() }
+    public override init() { super.init() }
+    public override init(nibName: String?, bundle: Bundle?) { super.init() }
     public var interactivePopGestureRecognizer: UIGestureRecognizer? { nil }
     public var interactiveContentPopGestureRecognizer: UIGestureRecognizer? { nil } // (iOS 26)
 }

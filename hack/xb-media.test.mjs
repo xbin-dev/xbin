@@ -67,6 +67,7 @@ const paint = () => render(html\`<screen title="Media" style="scroll">
   <button label="Add" attach=\${up} @tap=\${() => say('tap')} @uploaded=\${(e) => say('up ' + e.name + ' ' + e.response.at)}/>
   <field label="Note" kind="multiline" value="" @input=\${(e) => say('typed ' + e.value)}/>
   <player title="Bell" src="bell.wav" @ended=\${() => say('ended')}/>
+  <player kind="video" title="Tour" src="tour.webm" poster=\${pic} @ended=\${() => say('over')}/>
   <map markers=\${[{ id: 'here', lat: 52, lon: 21, title: 'Here' }]} @tap=\${(e) => say('place ' + e.id)}/>
   <composer upload=\${{ path: 'chat/{name}' }} @uploaded=\${(e) => say('chat ' + e.name + ' ' + e.response.at)} @send=\${() => {}}/>
   <text key="said">\${said.join('; ')}</text></screen>\`);
@@ -136,11 +137,24 @@ test('attach, a paste and a drop end as uploads; text stays text', { skip }, asy
 });
 
 test('a player plays to its end; a place answers a tap', { skip }, async () => {
-  const p = page.locator('xb-player');
+  const p = page.locator('xb-player:not(.video)');
   await p.getByRole('button', { name: 'Speed, 1×' }).click();
   assert.equal(await p.getByRole('button', { name: 'Speed, 1.5×' }).count(), 1);
   await p.getByRole('button', { name: 'Play' }).click();
   await said('ended');
   await page.getByRole('button', { name: 'Here' }).click();
   await said('place here');
+});
+
+test('a film: its poster until it plays, and again at its end, with a way to play it again', { skip }, async () => {
+  const box = page.getByRole('group', { name: 'Tour' });
+  assert.equal(await box.locator('img').count(), 1);
+  await box.getByRole('button', { name: 'Play Tour' }).click();
+  await box.locator('video').waitFor();
+  assert.equal(await box.locator('img').count(), 0, 'the film alone');
+  await box.locator('video').dispatchEvent('ended');
+  await said('over');
+  assert.equal(await box.locator('img').count(), 1, 'its poster over the last picture');
+  await box.getByRole('button', { name: 'Play again Tour' }).click();
+  assert.equal(await box.locator('img').count(), 0);
 });

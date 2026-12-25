@@ -24,15 +24,18 @@ import Testing
         #expect(offered([.photos], pdf) == [.files])
     }
 
-    @Test func aPasteOfTextStaysText() {
-        // UTType's rules for what is asked here
+    /// UTType's rules for what is asked here.
+    private func conforms(_ a: String, _ b: String) -> Bool {
         let up: [String: [String]] = [
-            "public.utf8-plain-text": ["public.text"], "public.plain-text": ["public.text"], "public.rtf": ["public.text"], "public.html": ["public.text"],
+            "public.utf8-plain-text": ["public.plain-text"], "public.plain-text": ["public.text"], "public.rtf": ["public.text"], "public.html": ["public.text"],
             "public.text": ["public.data", "public.content"], "public.png": ["public.image"], "public.heic": ["public.image"], "public.jpeg": ["public.image"],
             "public.image": ["public.data", "public.content"], "com.adobe.pdf": ["public.data", "public.content"], "public.file-url": ["public.url"], "public.url": ["public.data"],
             "public.mpeg-4": ["public.data"], "public.comma-separated-values-text": ["public.text"],
         ]
-        func conforms(_ a: String, _ b: String) -> Bool { a == b || (up[a] ?? []).contains { conforms($0, b) } }
+        return a == b || (up[a] ?? []).contains { conforms($0, b) }
+    }
+
+    @Test func aPasteOfTextStaysText() {
         func kind(_ t: [String]) -> String? { PastedItem.fileType(t, conforms: conforms) }
         #expect(kind(["public.utf8-plain-text"]) == nil)
         #expect(kind(["public.rtf", "public.utf8-plain-text", "public.png"]) == nil, "a copied sentence with a picture of itself")
@@ -43,6 +46,20 @@ import Testing
         #expect(kind(["com.adobe.pdf", "public.file-url"]) == "com.adobe.pdf" && kind(["public.mpeg-4"]) == "public.mpeg-4")
         #expect(kind(["public.plain-text", "public.file-url"]) == "public.plain-text", "a text file is a file")
         #expect(kind(["dyn.age80", "public.utf8-plain-text"]) == nil)
+    }
+
+    @Test func aPasteOfSeveralThingsIsTakenApart() {
+        func split(_ items: [[String]]) -> String {
+            let s = PastedItem.split(items, conforms: conforms)
+            return "files \(s.files) words \(s.words.map { "\($0.at):\($0.type)" })"
+        }
+        #expect(split([["public.png"]]) == "files [0] words []")
+        #expect(split([["public.rtf", "public.utf8-plain-text"], ["public.jpeg", "public.png"], ["public.url"]])
+            == #"files [1] words ["0:public.utf8-plain-text", "2:public.url"]"#, "a picture beside words and a link")
+        #expect(split([["public.plain-text", "public.file-url"]]) == "files [0] words []", "a text file from Files is a file")
+        #expect(split([["public.file-url"]]) == "files [] words []", "a folder: neither")
+        #expect(split([["public.utf8-plain-text"]]) == #"files [] words ["0:public.utf8-plain-text"]"#)
+        #expect(split([]) == "files [] words []" && split([["dyn.age80"]]) == "files [] words []")
     }
 
     // MARK: the viewer
@@ -69,12 +86,27 @@ import Testing
         #expect(plan("site.webarchive") == .shareOnly("site.webarchive") && plan("a.svgz") == .shareOnly("a.svgz"))
     }
 
+    @Test func whoDrawsAFile() throws {
+        #expect(["a.PDF", "page.html.txt", "b.docx", "c.pptx", "d.csv"].allSatisfy { FileLook.of($0) == .page })
+        #expect(FileLook.of("a.JPG") == .picture && FileLook.of("b.heic") == .picture && FileLook.of("c.mov") == .media && FileLook.of("d.wav") == .media)
+        #expect(["a.xlsx", "b.vcf", "c.usdz", "d", "e.svg", "f.html"].allSatisfy { FileLook.of($0) == .system })
+        // nothing FilePreviewPlan hands over as text is drawn as a page of the web
+        #expect(FileLook.papers.union(FileLook.pictures).isDisjoint(with: FilePreviewPlan.markup.union(FilePreviewPlan.packed)))
+        let page = FileLook.pictureHTML(#"a "b" & <c>.png"#)
+        #expect(page.contains(#"src="a%20%22b%22%20%26%20%3Cc%3E%2Epng" alt="a &quot;b&quot; &amp; &lt;c>.png""#), "\(page)")
+        #expect(FileLook.admits("file:///x/a.pdf", first: true, link: false) && !FileLook.admits("file:///x/a.pdf", first: false, link: false))
+        #expect(FileLook.admits("x-apple-ql-id2://1/slide", first: false, link: false) && !FileLook.admits("https://a.b", first: true, link: false))
+        #expect(!FileLook.admits("file:///x/a.pdf", first: true, link: true))
+        let rules = try #require(try JSONDecoder().decode(JSONValue.self, from: Data(FileLook.noWeb.utf8)).arrayValue)
+        #expect(rules.count == 3 && !FileLook.noWeb.contains("|"), "WebKit takes no alternatives in a pattern")
+    }
+
     @Test func theRestIsShownAsItIs() {
         #expect(plan("offer.pdf", "application/pdf") == .show("offer.pdf"))
         #expect(plan("offer", "application/pdf; x=1") == .show("offer.pdf"))
         #expect(plan("../../etc/passwd.pdf") == .show("passwd.pdf"), "a name, never a path")
         #expect(plan("letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "PK\u{3}\u{4}") == .show("letter.docx"))
-        #expect(plan("notes.txt", "text/plain", "a < b") == .show("notes.txt") && plan("t.csv", nil, "a,b") == .show("t.csv"))
+        #expect(plan("notes.txt", "text/plain", "a < b") == .text("notes.txt") && plan("t.csv", nil, "a,b") == .text("t.csv"), "its own name; the copy says how it is written")
         #expect(plan("main.go", "text/plain", "package main") == .text("main.go.txt") && plan("README.md", nil, "# Hi") == .text("README.md.txt"))
         #expect(plan("Makefile", nil, "all:\n\techo") == .text("Makefile.txt"))
         #expect(FilePreviewPlan.of(name: "core", mime: nil, head: Data([0x7F, 0x45, 0, 1])) == .show("core"))

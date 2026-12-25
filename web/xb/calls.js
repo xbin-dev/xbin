@@ -1,7 +1,7 @@
 /**
  * xb/calls.js — what a tile's code may ask the app to do (D421, D422;
  * native/spec/tree.md §5 `call`): a toast, an undo, a tap of the haptics, a
- * choice, files in the system's viewer, a contact, a scanned code, a calendar
+ * choice, files in the app's viewer, a contact, a scanned code, a calendar
  * entry. The reference: the runtime checks a tile's arguments with it before
  * it sends them, the preview host and the node runner play them with it, and
  * XbinCore's NativeTileCall gives the same answers — the app checks every

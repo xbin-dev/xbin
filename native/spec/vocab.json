@@ -1690,7 +1690,7 @@
   "files": {
    "rev": 1,
    "group": "content",
-   "doc": "files of the tile's: name, kind, size. A tap opens one in the system's viewer (Quick Look: PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves",
+   "doc": "files of the tile's: name, kind, size. A tap opens one in the app's viewer (PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves",
    "props": {
     "files": {
      "type": "array",

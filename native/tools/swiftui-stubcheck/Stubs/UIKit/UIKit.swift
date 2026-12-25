@@ -28,7 +28,9 @@ public final class UIColor: NSObject, @unchecked Sendable {
                        alpha: UnsafeMutablePointer<CGFloat>?) -> Bool { true }
     public var cgColor: CGColor { CGColor() }
 }
+public final class CGImage: @unchecked Sendable {}
 public final class UIImage: Sendable {
+    public convenience init(cgImage: CGImage) { self.init(data: Data())! }
     public init?(data: Data) {}
     public init?(systemName name: String) {}
     public func pngData() -> Data? { nil }
@@ -39,6 +41,9 @@ public final class UIImage: Sendable {
     public var string: String?
     public struct OptionsKey: Hashable, Sendable { public static let localOnly = OptionsKey(), expirationDate = OptionsKey() }
     public func setItems(_ items: [[String: Any]], options: [OptionsKey: Any] = [:]) {}
+    public func types(forItemSet itemSet: IndexSet?) -> [[String]]? { nil }
+    public func values(forPasteboardType pasteboardType: String, inItemSet itemSet: IndexSet?) -> [Any]? { nil }
+    public var itemProviders: [NSItemProvider] = []
 }
 public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad, numbersAndPunctuation, phonePad }
 public struct UITextContentType: Sendable, Hashable { public static let password = UITextContentType(), emailAddress = UITextContentType(), URL = UITextContentType(),
@@ -64,6 +69,7 @@ public enum NSTextAlignment: Int, Sendable { case left, center, right, justified
     open func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
     open func copy(_ sender: Any?) {}
     open func paste(_ sender: Any?) {}
+    open func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool { true }
     open var next: UIResponder? { nil }
     public static let keyboardDidShowNotification = NSNotification.Name("UIKeyboardDidShowNotification")
     open func buildMenu(with builder: any UIMenuBuilder) {}
@@ -90,6 +96,7 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public var bounds: CGRect = .zero
     public var safeAreaInsets: UIEdgeInsets { UIEdgeInsets() }
     public func drawHierarchy(in rect: CGRect, afterScreenUpdates afterUpdates: Bool) -> Bool { false }
+    open class var layerClass: AnyClass { CALayer.self }
     public var layer: CALayer { CALayer() }
     public var clipsToBounds = false
     public func setNeedsLayout() {}
@@ -176,7 +183,7 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
 }
 @MainActor open class UITouch: NSObject { public var view: UIView? { nil }; public func location(in view: UIView?) -> CGPoint { .zero } }
 @MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol {}
-public struct Selector: Sendable { public init(_ s: String) {} }
+public struct Selector: Sendable, Equatable { public init(_ s: String) {} }
 public struct UIKeyModifierFlags: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
     public static let shift = UIKeyModifierFlags(rawValue: 1), control = UIKeyModifierFlags(rawValue: 2), alternate = UIKeyModifierFlags(rawValue: 4), command = UIKeyModifierFlags(rawValue: 8) }
 public struct UIKeyboardHIDUsage: RawRepresentable, Sendable { public var rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue } }
@@ -298,6 +305,7 @@ extension UITextViewDelegate {
     public var isSecureTextEntry = false
     public var markedTextRange: UITextRange? { nil }
     public func unmarkText() {}
+    public func insertText(_ text: String) {}
     public weak var pasteDelegate: (any UITextPasteDelegate)?
     public var pasteConfiguration: UIPasteConfiguration?
     private var _accessory: UIView?
@@ -338,6 +346,7 @@ extension UITextViewDelegate {
     public var textContainer = NSTextContainer()
     public var markedTextRange: UITextRange? { nil }
     public func unmarkText() {}
+    public func insertText(_ text: String) {}
     public weak var pasteDelegate: (any UITextPasteDelegate)?
     public var pasteConfiguration: UIPasteConfiguration?
     private var _accessory: UIView?
@@ -370,8 +379,8 @@ public enum CATransaction {
     public static func setDisableActions(_ flag: Bool) {}
 }
 public func CACurrentMediaTime() -> CFTimeInterval { 0 }
-public final class CALayer {
-    public init() {}
+open class CALayer: NSObject {
+    public override init() {}
     public var bounds: CGRect = .zero
     public var position: CGPoint = .zero
     public var backgroundColor: CGColor?
@@ -397,7 +406,7 @@ public final class CALayer {
     public var accessibilityIdentifier: String?
 }
 @MainActor open class UIBarButtonItem: UIBarItem {
-    public enum SystemItem: Int, Sendable { case done, cancel, edit, save, add, flexibleSpace, fixedSpace }
+    public enum SystemItem: Int, Sendable { case done, cancel, edit, save, add, flexibleSpace, fixedSpace, action, close }
     public convenience init(title: String? = nil, image: UIImage? = nil, primaryAction: UIAction? = nil) { self.init() }
     public convenience init(systemItem: SystemItem, primaryAction: UIAction? = nil) { self.init() }
 }
@@ -480,7 +489,14 @@ public struct UITraitOverrides { public var preferredContentSizeCategory = UICon
     public var presentationController: UIPresentationController? { nil }
     open func didMove(toParent parent: UIViewController?) {}
     open func viewDidAppear(_ animated: Bool) {}
+    open func viewDidDisappear(_ animated: Bool) {}
+    public var modalPresentationStyle: UIModalPresentationStyle = .automatic
+    public var presentedViewController: UIViewController? { nil }
+    public var isBeingDismissed: Bool { false }
+    public func present(_ vc: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
+    public func dismiss(animated: Bool, completion: (() -> Void)? = nil) {}
 }
+public enum UIModalPresentationStyle: Sendable { case fullScreen, pageSheet, overFullScreen, automatic }
 @MainActor open class UIPresentationController: NSObject {
     public weak var delegate: (any UIAdaptivePresentationControllerDelegate)?
 }
@@ -529,7 +545,7 @@ extension UIColor { public func setFill() {} }
 extension UIImage { public func byPreparingThumbnail(ofSize size: CGSize) async -> UIImage? { nil } }
 
 // (no key-value observing on Linux: what `observe` is there)
-public struct NSKeyValueObservingOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let new = NSKeyValueObservingOptions(rawValue: 1) }
+public struct NSKeyValueObservingOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let new = NSKeyValueObservingOptions(rawValue: 1), initial = NSKeyValueObservingOptions(rawValue: 4) }
 public final class NSKeyValueObservation: NSObject { public func invalidate() {} }
 public struct NSKeyValueObservedChange<Value> { public var newValue: Value? }
 extension NSObjectProtocol where Self: NSObject {

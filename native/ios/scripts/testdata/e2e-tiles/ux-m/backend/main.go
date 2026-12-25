@@ -11,6 +11,7 @@ import (
 	"math"
 	"net/http"
 	"path"
+	"strings"
 	"sync"
 	"time"
 
@@ -78,6 +79,7 @@ func main() {
 		"page.html": {"text/html", []byte("<!doctype html><title>x</title><h1>Never drawn</h1><script>document.title='ran'</script><img src=\"https://example.invalid/pixel.png\">"), ""},
 		"notes.txt": {"text/plain; charset=utf-8", []byte("Zażółć gęślą jaźń\n"), ""},
 		"core.bin":  {"application/octet-stream", []byte{0x7f, 'E', 'L', 'F', 0, 0, 1, 2, 3, 0, 0}, ""},
+		"ada.vcf":   {"text/vcard", []byte("BEGIN:VCARD\r\nVERSION:3.0\r\nN:Lovelace;Ada;;;\r\nFN:Ada Lovelace\r\nTEL:+44 20 7946 0958\r\nEND:VCARD\r\n"), ""},
 		"bell.wav":  {"audio/wav", tone(2), ""},
 		"long.wav":  {"audio/wav", tone(90), ""},
 	}
@@ -126,6 +128,23 @@ func main() {
 			time.Sleep(100 * time.Millisecond)
 		}
 	})
+	// half a file, and the rest once the test says so: a page of the viewer on its way
+	rest := make(chan struct{})
+	var once sync.Once
+	mux.HandleFunc("GET /half/half.txt", func(w http.ResponseWriter, r *http.Request) {
+		// (long enough to be handed on: the system holds back a text's first 512 bytes)
+		words := []byte(strings.Repeat("The first half.\n", 100) + strings.Repeat("The other half.\n", 100))
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Header().Set("Content-Length", fmt.Sprint(len(words)))
+		_, _ = w.Write(words[:len(words)/2])
+		w.(http.Flusher).Flush()
+		select {
+		case <-rest:
+			_, _ = w.Write(words[len(words)/2:])
+		case <-r.Context().Done():
+		}
+	})
+	mux.HandleFunc("POST /rest", func(w http.ResponseWriter, _ *http.Request) { once.Do(func() { close(rest) }) })
 	mux.HandleFunc("PUT /up/{name}", func(w http.ResponseWriter, r *http.Request) {
 		b, err := io.ReadAll(r.Body)
 		if err != nil {

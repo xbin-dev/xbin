@@ -76,7 +76,7 @@ out where nothing was missing (tabs, split, drawer, toggle, stepper, slider, gau
 - Three columns: a drawer and `split` cover mailboxes, list and letter; a third column needs `split` rebuilt (Duo too).
 - Location, motion, Bluetooth, health: a tile has no device APIs (docs/native.md §Security rules). What is added here is
   the system's own picker each time: the person chooses, the tile gets the choice.
-- Drawing with a pencil: Quick Look's Markup does it on a file; a `canvas` page does the rest.
+- Drawing with a pencil: the share sheet's Markup does it on a file; a `canvas` page does the rest.
 - Rating stars, a tip that points at a button, activity rings: rows of icons, a label, `meter` do.
 - **Needs the owner** (a new target in the app, an App Group, new provisioning at Apple): sharing INTO a tile from another
   app, a tile's card as a Home Screen widget, search from Spotlight, Siri and Shortcuts.

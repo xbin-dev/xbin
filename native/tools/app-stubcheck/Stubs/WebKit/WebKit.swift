@@ -64,3 +64,13 @@ extension WKWebView {
     public func callAsyncJavaScript(_ functionBody: String, arguments: [String: Any] = [:], in frame: WKFrameInfo? = nil,
                                     contentWorld: WKContentWorld) async throws -> Any? { nil }
 }
+// Tiles/TileFileLooks.swift: a file from disk, nothing from the web (D419).
+@MainActor public final class WKContentRuleList {}
+@MainActor public final class WKContentRuleListStore {
+    public static func `default`() -> WKContentRuleListStore! { WKContentRuleListStore() }
+    public func compileContentRuleList(forIdentifier identifier: String!, encodedContentRuleList: String!) async throws -> WKContentRuleList? { nil }
+}
+extension WKUserContentController { public func add(_ contentRuleList: WKContentRuleList) {} }
+extension WKWebView {
+    @discardableResult public func loadFileURL(_ url: URL, allowingReadAccessTo readAccessURL: URL) -> WKNavigation? { nil }
+}

@@ -372,7 +372,7 @@ const P = {
       h: soft(2, { ...N, doc: 'the picture\'s own height in pixels' }),
       low: soft(2, { ...S, doc: 'a small copy, by `src`\'s rules: drawn in the box, enlarged, until `src` is there and takes its place; it stays when `src` can\'t be loaded' }) },
     events: { tap: {} }, children: NONE },
-  files: { rev: 1, group: 'content', doc: 'files of the tile\'s: name, kind, size. A tap opens one in the system\'s viewer (Quick Look: PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves',
+  files: { rev: 1, group: 'content', doc: 'files of the tile\'s: name, kind, size. A tap opens one in the app\'s viewer (PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves',
     props: { files: { ...arr(obj({ id: S, name: S, mime: S, src: { ...S, doc: 'a file of the tile\'s own, as an image\'s src: loaded with its frame token when it is opened' },
       size: { ...N, doc: 'bytes; the app words them' }, w: { ...N, doc: 'a picture\'s own width in pixels' }, h: { ...N, doc: 'a picture\'s own height in pixels' },
       low: { ...S, doc: 'a small copy of a picture, drawn in the list' }, progress: { ...N, doc: '0 to 1 while it is uploaded' }, error: { ...S, doc: 'why it failed' } })), doc: 'in order' },
