@@ -55,6 +55,10 @@ public struct XbinFixturePreview: View {
 #Preview("folded-actions") { XbinFixturePreview("folded-actions") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
+#Preview("field-gallery") { XbinFixturePreview("field-gallery") }
+#Preview("mail-compose") { XbinFixturePreview("mail-compose") }
+#Preview("mail-compose-old-app") { XbinFixturePreview("mail-compose-old-app") }
+#Preview("mail-recipients") { XbinFixturePreview("mail-recipients") }
 #Preview("markdown") { XbinFixturePreview("markdown") }
 #Preview("media") { XbinFixturePreview("media") }
 #Preview("message-files") { XbinFixturePreview("message-files") }

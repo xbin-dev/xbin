@@ -40,7 +40,6 @@ struct SuggestionList: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityElement(children: .combine)
             }
         }
         .background(plate ? XbinColor.surface : Color.clear, in: .xbinPlate)

@@ -1,0 +1,235 @@
+#if canImport(UIKit)
+import UIKit
+#endif
+import XCTest
+
+/// Fields and writing (D419) on a simulator, in the tile `ux-fields`
+/// (testdata/e2e-tiles), which shows what it heard on every screen.
+/// - test01: a reply in a sheet: the caret above the quoted text and the
+///   keyboard up with no tap; the marks over the keyboard, a list that goes
+///   on and ends, the tile's own button there, a template at the caret.
+/// - test02: the same on a pushed screen; Hide keyboard.
+/// - test03: recipients: typed and ended by a comma, what is offered,
+///   backspace twice, a tap and its Remove, a paste of three, left half typed.
+/// - test04: the person's contacts, in the system's list.
+/// - test05: the picked kinds and the limits: a suggestion, a paste cut, a
+///   day in the month in place, a day and a time from nothing.
+/// - test06: a page that grows keeps its caret above the keyboard.
+/// Shots: `ux-fields-NN-<what>.png`.
+final class XbinUxFieldsTests: XCTestCase {
+    static let tile = "apps/ux-fields"
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        try XCTSkipIf(E2EServer.fromEnvironment() == nil,
+                      "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
+    }
+
+    // MARK: helpers
+
+    @MainActor private func open(_ button: String) throws -> E2E {
+        let e = try E2E(self)
+        e.launch()
+        e.ensureWorkspace()
+        e.openTile(Self.tile)
+        let b = e.app.buttons[button].firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 60), "the tile's \(button)")
+        b.tap()
+        return e
+    }
+
+    /// What the tile heard, newest first.
+    @MainActor private func heard(_ e: E2E) -> String {
+        let t = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Heard: ")).allElementsBoundByIndex.last { $0.exists }
+        return t.map { String($0.label.dropFirst(7)) } ?? ""
+    }
+
+    @MainActor private func hears(_ e: E2E, _ words: String, _ timeout: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(e.until(timeout) { self.heard(e).contains(words) }, "the tile heard \(words): \(heard(e))", file: file, line: line)
+    }
+
+    @MainActor private func value(_ x: XCUIElement) -> String { x.value as? String ?? "" }
+
+    @MainActor private func says(_ e: E2E, _ x: XCUIElement, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertTrue(e.until(10) { self.value(x) == text }, "the text is \(text.debugDescription): \(value(x).debugDescription)", file: file, line: line)
+    }
+
+    private let quoted = "\n\n> The engine might act upon other things."
+
+    /// Writes a reply: the caret is where it should be, with nothing tapped.
+    @MainActor private func write(_ e: E2E, _ shot: String) {
+        let body = e.app.textViews.firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 20), "the page to write on")
+        XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 20), "the keyboard is up, nothing was tapped")
+        hears(e, "focus true")
+        e.shot("\(shot)-open")
+        e.app.typeText("Dear Ada,")
+        says(e, body, "Dear Ada," + quoted)
+    }
+
+    // MARK: tests
+
+    @MainActor
+    func test01AReplyInASheet() throws {
+        let e = try open("Reply in a sheet")
+        write(e, "ux-fields-01")
+        let body = e.app.textViews.firstMatch
+        e.app.typeText("\n")
+        e.app.buttons["Bulleted list"].tap()
+        e.app.typeText("one\n")
+        says(e, body, "Dear Ada,\n- one\n- " + quoted)
+        e.app.buttons["Bold"].tap()
+        e.app.typeText("two")
+        XCTAssertTrue(e.app.buttons["Bold"].isSelected, "Bold is on")
+        e.shot("ux-fields-02-marks")
+        e.app.buttons["Bold"].tap()
+        e.app.typeText("\n\n")
+        says(e, body, "Dear Ada,\n- one\n- **two**\n" + quoted)
+        e.app.buttons["Template"].tap()
+        says(e, body, "Dear Ada,\n- one\n- **two**\nKind regards" + quoted)
+        hears(e, "template")
+        XCTAssertTrue(e.app.keyboards.firstMatch.exists, "the tile's button leaves the keyboard up")
+        e.shot("ux-fields-03-template")
+        e.app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(e.app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "the sheet takes its keyboard with it")
+    }
+
+    @MainActor
+    func test02AReplyOnAScreen() throws {
+        let e = try open("Reply on a screen")
+        write(e, "ux-fields-04")
+        e.app.buttons["keyboard-hide"].firstMatch.tap()
+        XCTAssertTrue(e.app.keyboards.firstMatch.waitForNonExistence(timeout: 10), "Hide keyboard")
+        hears(e, "focus false")
+        e.shot("ux-fields-05-hidden")
+    }
+
+    @MainActor
+    func test03Recipients() throws {
+        let e = try open("Recipients")
+        let to = e.app.textFields["To"].firstMatch
+        XCTAssertTrue(to.waitForExistence(timeout: 20), "To")
+        to.tap()
+        to.typeText("ada@analytical.example,")
+        hears(e, "add ada@analytical.example")
+        says(e, to, "")
+        to.typeText("gr")
+        let grace = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Grace Hopper")).firstMatch
+        XCTAssertTrue(grace.waitForExistence(timeout: 10), "Grace is offered")
+        e.shot("ux-fields-06-offered")
+        grace.tap()
+        hears(e, "add grace@navy.example")
+        let token = e.app.buttons["Grace Hopper, grace@navy.example"].firstMatch
+        XCTAssertTrue(token.waitForExistence(timeout: 10), "her token, read out with her address")
+        to.typeText(XCUIKeyboardKey.delete.rawValue)
+        XCTAssertTrue(e.until(5) { token.isSelected }, "a backspace selects the last token")
+        XCTAssertFalse(heard(e).contains("remove"), "…and removes nothing: \(heard(e))")
+        e.shot("ux-fields-07-selected")
+        to.typeText(XCUIKeyboardKey.delete.rawValue)
+        hears(e, "remove grace@navy.example")
+        let ada = e.app.buttons["ada@analytical.example"].firstMatch
+        ada.tap()
+        hears(e, "tap ada@analytical.example")
+        e.app.buttons["Remove ada@analytical.example"].firstMatch.tap()
+        hears(e, "remove ada@analytical.example")
+
+        // a paste taken apart
+        #if canImport(UIKit)
+        UIPasteboard.general.string = "Ada <ada@x.org>, bob@y.org; \"Zed, Carol\" <carol@z.org>"
+        #endif
+        to.tap()
+        to.press(forDuration: 1.2)
+        let paste = e.app.menuItems["Paste"].firstMatch
+        XCTAssertTrue(paste.waitForExistence(timeout: 10), "Paste")
+        paste.tap()
+        hears(e, "add carol@z.org (Zed, Carol) | add bob@y.org | add ada@x.org (Ada)")
+        e.shot("ux-fields-08-pasted")
+
+        // left half typed: kept; left with an address: added
+        let other = e.app.textFields["Other"].firstMatch
+        to.tap()
+        to.typeText("dan")
+        e.tapAfterTyping(other)
+        says(e, to, "dan")
+        to.tap()
+        to.typeText("@d.org")
+        e.tapAfterTyping(other)
+        hears(e, "add dan@d.org")
+    }
+
+    @MainActor
+    func test04Contacts() throws {
+        let e = try open("Recipients")
+        let button = e.app.buttons["Contacts"].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "Contacts")
+        button.tap()
+        // the simulator's own: Kate Bell has one address, David Taylor none
+        let kate = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Kate Bell")).firstMatch
+        XCTAssertTrue(kate.waitForExistence(timeout: 30), "the system's list, with no permission asked")
+        e.shot("ux-fields-09-contacts")
+        kate.tap()
+        let done = e.app.buttons["Done"].firstMatch
+        if done.waitForExistence(timeout: 5) { done.tap() } else { e.app.buttons["Add"].firstMatch.tap() }
+        hears(e, "add kate-bell@mac.com (Kate Bell)", 20)
+        XCTAssertTrue(e.app.buttons["Kate Bell, kate-bell@mac.com"].firstMatch.waitForExistence(timeout: 10), "her token")
+        e.shot("ux-fields-10-contact")
+        // and nobody
+        button.tap()
+        XCTAssertTrue(kate.waitForExistence(timeout: 30), "the list again")
+        e.app.buttons["Cancel"].firstMatch.tap()
+        XCTAssertTrue(e.until(10) { button.isHittable }, "Cancel closes it")
+        XCTAssertEqual(heard(e), "add kate-bell@mac.com (Kate Bell)", "…and adds nobody")
+    }
+
+    @MainActor
+    func test05KindsAndLimits() throws {
+        let e = try open("Kinds")
+        let city = e.app.textFields["City"].firstMatch
+        XCTAssertTrue(city.waitForExistence(timeout: 20), "City")
+        city.tap()
+        city.typeText("Lo")
+        let lodz = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Łódź")).firstMatch
+        XCTAssertTrue(lodz.waitForExistence(timeout: 10), "a city is offered")
+        e.shot("ux-fields-11-suggestion")
+        lodz.tap()
+        hears(e, "suggestion Lodz | change Lodz")
+        says(e, city, "Lodz")
+        XCTAssertTrue(lodz.waitForNonExistence(timeout: 5), "nothing more to offer")
+
+        let short = e.app.textFields["Short"].firstMatch
+        short.tap()
+        short.typeText("abcdefg")
+        says(e, short, "abcde")
+        XCTAssertTrue(e.app.staticTexts["5 of 5 characters, the limit"].firstMatch.exists, "the count, in words")
+        e.app.buttons["keyboard-hide"].firstMatch.tap()
+
+        let set = e.app.buttons["When: choose a day and a time"].firstMatch
+        XCTAssertTrue(set.waitForExistence(timeout: 10), "no day that nobody chose")
+        set.tap()
+        hears(e, "when 20")
+        e.shot("ux-fields-12-when")
+
+        e.app.swipeUp()
+        let day = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "March 11")).firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10), "the month in place, at the first day there is")
+        day.tap()
+        hears(e, "day 2027-03-11")
+        e.shot("ux-fields-13-month")
+    }
+
+    @MainActor
+    func test06AGrowingPage() throws {
+        let e = try open("Long")
+        let page = e.app.textViews.firstMatch
+        XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 20), "the keyboard is up")
+        e.app.typeText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
+        XCTAssertTrue(e.until(20) { self.value(page).hasSuffix("Line 30") }, "typed: \(value(page).suffix(20))")
+        XCTAssertGreaterThan(page.frame.height, 500, "it grew, and scrolls nothing itself")
+        let window = e.app.windows.firstMatch.frame
+        let end = { page.frame.maxY }
+        let keyboard = { e.softKeyboard()?.minY ?? window.maxY }
+        XCTAssertTrue(e.until(12) { e.softKeyboard() != nil && end() <= keyboard() + 1 && end() > keyboard() - 200 },
+                      "its last line, where the caret is, stands above the keyboard: \(end()) and \(keyboard())")
+        e.shot("ux-fields-14-long")
+    }
+}

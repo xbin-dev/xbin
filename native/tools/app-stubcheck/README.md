@@ -17,7 +17,7 @@ covers, in Swift 6 mode:
   VisionKit/AuthenticationServices, Network.framework, IrohLib), and
   `Model/TunnelPairing.swift` (CryptoKit: `native/tools/app-check` compiles
   and runs it; `Stubs/App/AppStubs.swift` mirrors its signatures);
-- `FILES` in `run.sh`: a native tile's escape hatches (`Tiles/TileAttach`,
+- `FILES` in `run.sh`: a native tile's escape hatches (`Tiles/TileAttach`, `TileContactPicker`,
   `TileTerminal`, `TileCanvas`, `TileHatches`; `Terminal/KeyRow`, the key
   row's bar, and `Terminal/TerminalViewSync` with `SwiftTermLines`, the
   view's sync to its buffer (D331), shared with the shell's terminal), a
@@ -37,7 +37,8 @@ checked against the real declarations, against layered stubs:
    `userActivity`, `onDrag`, view-controller representables, …) and UIKit
    (`NSUserActivity` and `NSItemProvider`, which Linux's Foundation lacks,
    haptics, the image picker) the app adds, and `WebKit`,
-   `CoreImage`, `PhotosUI`, `UniformTypeIdentifiers`;
+   `CoreImage`, `PhotosUI`, `UniformTypeIdentifiers`, `Contacts`,
+   `ContactsUI`;
 4. `Stubs/App/AppStubs.swift` — stand-ins for the app types of the files
    not compiled here (the rest of `Tiles/`, `Terminal/`, `Push/`,
    `Shared/`, the three files above);

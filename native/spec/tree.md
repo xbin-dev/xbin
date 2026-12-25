@@ -277,6 +277,7 @@ stays true (no handler runs; `xbn.event` returns `false`).
 | `disclosure`, `thinking`, `toolcard` | `toggle {open}` → `open` |
 | `sheet` | `dismiss` → `open: false` |
 | `screen` | `search {value}` → `search` |
+| `tokenfield` | `input {value}` → `query` |
 
 A prop the tile binds is **controlled** (the tile owns it); an unbound one is
 the renderer's. The runtime keeps a shadow of what the app shows: a report
@@ -300,6 +301,16 @@ accepts the typed text resends it. What the app does:
   work); while an IME composition is in progress, defer it to the end of the
   composition;
 - report each change with the event its type lists, passing `n`.
+
+**Asked once** (D419). Some props ask the app for something whenever their
+value changes, and say nothing by staying: `focus` (`field`, `tokenfield`,
+`composer`: the caret, the keyboard up) and `searchFocus` (`screen`) — a token
+the app has not seen last on that node, `""` and absent asking nothing, the
+first one asking when the node is first drawn; `insert` (`field`: `{id, text}`,
+the text put in at the caret and reported as `input`) — a changed `id`, one
+that is there when the node is first drawn counting as done. The app remembers
+the last value by node, not by view: a field scrolled away and back asks
+nothing again. An `insert` waits for the end of a composition in progress.
 
 ## 7. Rendering and frames
 

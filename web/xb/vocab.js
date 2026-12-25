@@ -437,7 +437,7 @@ const P = {
     props: { label: S, value: S,
       kind: { ...en('text', 'secure', 'number', 'email', 'url', 'multiline', 'search', 'date', 'time', 'datetime', 'tel', 'code', 'color'),
         enumSince: { datetime: 3, tel: 3, code: 3, color: 3 },
-        doc: '`datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data (`#1f3dff`)' },
+        doc: '`datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data (`#1f3dff`)' }, // theme-ok: the value's form, nothing is drawn in it
       placeholder: S, hint: S, error: S, disabled: B,
       submit: { ...S, doc: 'the return-key label (go, send, done, search, next)' }, tip: TIP(2),
       inline: soft(2, { ...B, doc: 'the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`' }),

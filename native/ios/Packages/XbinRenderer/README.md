@@ -18,6 +18,10 @@ Sources/XbinRendererModel/   Foundation + Observation + XbinCore — builds and 
   ScreenLayout.swift, Layout.swift  screen/list/sheet/drawer/tabs/split/toolbar splitting, drawer
                              metrics, flow layout, nav path, date values
   TextInput.swift            TextInputGate: controlled text under IME composition (tree.md §6)
+  FieldRules.swift, TokenText.swift, MarkdownEdit.swift
+                             field rev 3 and tokenfield (D419): focus asked once, the limit, dates,
+                             addresses in a text, backspace over tokens, the markdown bar's edits
+                             (native/spec/{field,markdown-edit}-vectors.json, as web/xb is held to)
   TextBreaks.swift           long identifiers wrap at characters, not hyphenated
   Preview.swift              Quick Look file names from an image's bytes
   Fixtures.swift             native/fixtures → TreeStore (previews, snapshots, tests)
@@ -27,6 +31,9 @@ Sources/XbinRenderer/        SwiftUI + UIKit (iOS 26), every file under #if canI
   Screen.swift, Navigation.swift, Structure.swift, Rows.swift   (drawers: Navigation.swift DrawerLayer)
   Content.swift, MarkdownView.swift, ChartView.swift, Controls.swift, Field.swift
   TextInput.swift            the IME-aware UITextField/UITextView wrappers (field, composer)
+  TextEditing.swift          what they do besides typing: take the caret, a snippet, the limit, the caret in sight
+  MarkdownBar.swift, FieldParts.swift, TokenField.swift
+                             the bar over the keyboard; suggestions, dates, colours; tokens
   Images.swift               XbinImages (per-tree loading + cache), Quick Look, message thumbnails
   Chat/                      TranscriptView, MessageView, ThinkingView, ToolCardView, ApprovalView,
                              QuestionView, PlanView, DiffView, ActivityView, StepView, ComposerView

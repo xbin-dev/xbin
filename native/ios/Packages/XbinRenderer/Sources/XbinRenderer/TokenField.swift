@@ -26,7 +26,7 @@ struct TokenFieldNodeView: View {
         let query = query
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 8) {
-                TokenLines(least: focused || !query.isEmpty || tokens.isEmpty ? least : 8) {
+                TokenLines(least: focused || !query.isEmpty || tokens.isEmpty ? least : 0) {
                     if let label { Text(verbatim: label).foregroundStyle(XbinColor.muted).accessibilityHidden(true) }
                     ForEach(tokens) { t in
                         TokenView(token: t, selected: selection.selected == t.id, tap: { tap(t) }, remove: { remove(t.id) })
@@ -37,7 +37,7 @@ struct TokenFieldNodeView: View {
                 .contentShape(Rectangle())
                 .onTapGesture {
                     selection.clear()
-                    handle.takeFocus()
+                    if !focused { handle.takeFocus() }
                 }
                 if let ask = contacts(p) {
                     Button { pick(ask) } label: {
@@ -216,9 +216,8 @@ private struct TokenView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: token.spoken))
-            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityAddTraits(selected ? .isSelected : [])
             .accessibilityAction(named: Text("Remove"), remove)
             if selected {
                 Button(action: remove) {
@@ -246,7 +245,7 @@ private struct TokenLines: Layout {
             let size = ideal.width > width ? s.sizeThatFits(ProposedViewSize(width: width, height: nil)) : ideal
             return (Double(size.width), Double(size.height))
         }
-        let field = subviews.last.map { $0.sizeThatFits(ProposedViewSize(width: least, height: nil)).height } ?? 0
+        let field = subviews.last.map { $0.sizeThatFits(ProposedViewSize(width: max(least, 40), height: nil)).height } ?? 0
         return TokenFlow.place(sizes, field: Double(least), fieldHeight: Double(field), width: Double(width), gap: 6, lineGap: 6)
     }
 

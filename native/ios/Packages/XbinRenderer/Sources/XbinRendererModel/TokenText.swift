@@ -260,7 +260,8 @@ public enum TokenFlow {
 
     /// `sizes`: the label's (if any) and the tokens'; each no wider than
     /// `width` (a longer one gets the line and is cut in its middle). `field`
-    /// needs `least` of the line and is `fieldHeight` high.
+    /// needs `least` of the line and is `fieldHeight` high; with 0 (nothing
+    /// typed) it takes what is left, and never a line of its own.
     public static func place(_ sizes: [(width: Double, height: Double)], field least: Double, fieldHeight: Double, width: Double,
                              gap: Double, lineGap: Double) -> Placement {
         var boxes: [Box] = []
@@ -271,7 +272,7 @@ public enum TokenFlow {
             line = []
         }
         func put(_ w: Double, _ h: Double, needs: Double) {
-            if x > 0, x + needs > width + 0.01 {
+            if x > 0, needs > 0, x + needs > width + 0.01 {
                 close()
                 y += high + lineGap
                 (x, high) = (0, 0)

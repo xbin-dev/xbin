@@ -152,6 +152,8 @@ import XbinCore
         #expect(p.height == 52)
         let wide = TokenFlow.place([(500, 26)], field: 80, fieldHeight: 22, width: 300, gap: 6, lineGap: 4)
         #expect(wide.boxes[0].width == 300 && wide.boxes[1] == .init(x: 0, y: 30, width: 300, height: 22))
+        let idle = TokenFlow.place([(500, 26)], field: 0, fieldHeight: 22, width: 300, gap: 6, lineGap: 4)
+        #expect(idle.height == 26 && idle.boxes[1].width == 0, "nothing typed: no line of its own")
         let empty = TokenFlow.place([(20, 22)], field: 80, fieldHeight: 22, width: 300, gap: 6, lineGap: 4)
         #expect(empty.boxes[1] == .init(x: 26, y: 0, width: 274, height: 22) && empty.height == 22)
     }

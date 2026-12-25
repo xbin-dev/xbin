@@ -153,7 +153,7 @@ function field(n, cx) {
         autocapitalize=${caps ?? nothing} spellcheck=${p.correct === false ? 'false' : nothing} @keydown=${key} @select=${caret} @keyup=${caret} @click=${caret}
         @focus=${focused(true)} @blur=${focused(false)} ${ref(drawn)}
         @input=${input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')}></textarea>`
-    : html`<input class="f-input" type=${INPUT[kind]} placeholder=${ph} ?disabled=${!!p.disabled} .value=${ime.value(kind === 'color' ? colour(v) || '#000000' : v)}
+    : html`<input class="f-input" type=${INPUT[kind]} placeholder=${ph} ?disabled=${!!p.disabled} .value=${ime.value(kind === 'color' ? colour(v) || undefined : v)}
         inputmode=${kind === 'number' ? 'decimal' : kind === 'code' ? 'numeric' : nothing} enterkeyhint=${p.submit ? str(p.submit) : nothing}
         autocomplete=${fill} spellcheck="false" autocapitalize=${caps ?? 'off'}
         min=${moment(p.from, kind) || nothing} max=${moment(p.to, kind) || nothing}
@@ -370,7 +370,7 @@ export const FIELDS_CSS = css`
   .tf-l { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; cursor: text; min-height: 28px; }
   .tf-label { color: var(--xb-muted); }
   .tf-in { flex: 1 1 96px; min-width: 60px; border: 0; outline: 0; background: none; padding: 2px 0; font: var(--xb-font-body); color: var(--xb-text); }
-  .tf-in.idle { flex-basis: 8px; min-width: 8px; } /* (nothing typed: no line of its own) */
+  .tf-in.idle { flex: 1 1 0; min-width: 0; margin-left: -6px; } /* (nothing typed: no line of its own) */
   .tf-in::placeholder { color: color-mix(in srgb, var(--xb-muted) 70%, transparent); }
   .tf-c { display: flex; align-items: center; justify-content: center; width: 32px; height: 28px; color: var(--xb-accent-text); }
   .tf-d { margin-top: 6px; font: var(--xb-font-footnote); color: var(--xb-muted); overflow-wrap: anywhere; }

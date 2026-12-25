@@ -176,6 +176,7 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
         case any, other, application, button, staticText, textField, secureTextField, textView, searchField, webView, cell,
              navigationBar, toolbar, tabBar, menuButton, sheet
     }
+    open var firstMatch: XCUIElement { self }
     open var exists: Bool { false }
     open var isHittable: Bool { false }
     open var isEnabled: Bool { false }
@@ -309,3 +310,9 @@ open class XCTExpectedFailure {
     }
 }
 public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpectedFailure.Options = XCTExpectedFailure.Options()) {}
+
+public struct XCUIKeyboardKey: RawRepresentable, Hashable, Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let delete = XCUIKeyboardKey(rawValue: "\u{8}")
+}

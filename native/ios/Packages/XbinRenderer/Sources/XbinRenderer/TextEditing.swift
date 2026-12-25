@@ -228,6 +228,10 @@ final class TextInputWorker {
 
     private func attempt() {
         guard let caret = wanted, let view, view.window != nil, (view as? any TextInputWanting)?.wantsEnabled != false else { return }
+        if composing { // (it has the caret already, and a text half composed at it)
+            wanted = nil
+            return
+        }
         place(caret) // (first: the caret is what is scrolled into sight)
         let sliding = view.xbinController?.transitionCoordinator
         guard view.isFirstResponder || view.becomeFirstResponder() else {
