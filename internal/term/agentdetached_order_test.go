@@ -11,31 +11,40 @@ import (
 	"github.com/xbin-dev/xbin/internal/agent"
 )
 
-// usageTail: the scripted agent's last event of a turn — its usage, after
-// the script's last word (acptest).
+// usageTail: the scripted agent's usage, after the script's last word
+// (acptest).
 func usageTail(e SessionEvent) bool {
 	return e.Type == agent.EvStatus && edata(e.Event)["usage"] != nil
 }
 
-// afterAnswer waits for every event an answer in the agent's own turn
-// brings, in whichever order they come: the client's status restated as
-// running (it has no prompt of its own: it says idle; no usage in it), the
-// script's last word, and the agent's usage after it (the turn's last
-// event of the agent's). The client's status comes from the answering
+// titleTail: the scripted agent's last event of a session's first turn —
+// the title it gives the session, after the usage (acptest).
+func titleTail(e SessionEvent) bool {
+	return e.Type == agent.EvStatus && edata(e.Event)["title"] != nil
+}
+
+// afterAnswer waits for every event an answer in the agent's own turn, the
+// session's first, brings, in whichever order they come: the client's status
+// restated as running (it has no prompt of its own: it says idle; no usage
+// in it), the script's last word, the agent's usage after it and the title
+// after that (the turn's last event of the agent's: missed, it came once the
+// clock had moved, and the turn was not quiet since). The client's status comes from the answering
 // goroutine, the rest from the agent: either may be last. Once all are in,
 // the turn has been quiet since — and the test's clock may move.
 func afterAnswer(t *testing.T, r *agentRig, says string) {
 	t.Helper()
-	restated, said, used := false, false, false
-	for !restated || !said || !used {
+	restated, said, used, titled := false, false, false, false
+	for !restated || !said || !used || !titled {
 		e := r.until(t, func(e SessionEvent) bool {
-			return isStatus(agent.StatusRunning)(e) || agentSays(says)(e)
+			return isStatus(agent.StatusRunning)(e) || agentSays(says)(e) || titleTail(e)
 		})
 		switch {
 		case agentSays(says)(e):
 			said = true
 		case usageTail(e):
 			used = true
+		case titleTail(e):
+			titled = true
 		default:
 			restated = true
 		}

@@ -205,8 +205,12 @@ except OSError as e:
 # Shared/PushReceived.swift (D394): the received record — what came of each
 # push, content-free, in the shared group — and the opening with its reason
 # (the push keys, as before).
+# Shared/NoticeCategories.swift and the renderer's Icons.swift (D423): the
+# buttons a tile's notification carries — their labels and symbols, never what
+# a press does (xbind keeps the call).
 nse_allowed = {"NotificationService", "Shared/PushCrypto.swift", "Shared/Keychain.swift", "Shared/AgentNoticeStore.swift", "Shared/AgentNoticeDraw.swift",
-               "Shared/PushDraw.swift", "Shared/PushReceived.swift"}
+               "Shared/PushDraw.swift", "Shared/PushReceived.swift", "Shared/NoticeCategories.swift",
+               "Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift"}
 try:
     with open(os.path.join(ios, "project.yml"), encoding="utf-8") as f:
         proj = f.read()

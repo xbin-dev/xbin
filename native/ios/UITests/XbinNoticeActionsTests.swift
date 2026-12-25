@@ -68,6 +68,7 @@ final class XbinNoticeActionsTests: XCTestCase {
         e.expect(e.notifyBanner("E2E the contract"), 90, "the second banner")
         e.notifyActions("E2E the contract", until: "Reply…")
         e.springboard.buttons["Reply…"].tap()
+        e.dismissKeyboardTip() // (it lay over Send, on a simulator just erased)
         e.springboard.typeText("Yes at noon")
         e.shot("actions-02-reply")
         let send = e.springboard.buttons["Send"]
