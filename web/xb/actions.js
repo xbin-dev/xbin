@@ -63,6 +63,8 @@ const ctl = (s) => /[\u0000-\u001f\u007f]/.test(s);
 // plain ASCII letters, digits and hyphens (punycode for others) or a
 // bracketed IPv6 address, a port outside 1–65535, more than 2048 characters.
 const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+// …and as the names in use are, in a page opened from a letter: an underscore too
+const HOST_LABEL_ = /^[a-z0-9_](?:[a-z0-9_-]{0,61}[a-z0-9_])?$/;
 export function checkLink(url) {
   if (typeof url !== 'string') return { error: 'an https URL (a string)' };
   const w = webURL(url, 'https');
@@ -72,9 +74,9 @@ export function checkLink(url) {
 const HIDDEN = /[\u0000-\u0020\u007f-\u009f\\]|[\p{Cf}\p{Z}]/u;
 const NO_HIDDEN = 'no spaces, backslashes, control or format characters';
 
-// webURL(url, scheme) — an http or https URL by checkLink's rules.
-function webURL(url, scheme) {
-  if (url.length > LINK_MAX) return { error: `over ${LINK_MAX} characters` };
+// webURL(url, scheme, max, label) — an http or https URL by checkLink's rules.
+function webURL(url, scheme, max = LINK_MAX, label = HOST_LABEL) {
+  if (url.length > max) return { error: `over ${max} characters` };
   if (HIDDEN.test(url)) return { error: NO_HIDDEN };
   const head = `${scheme}://`;
   if (url.slice(0, head.length).toLowerCase() !== head) return { error: 'https only (no other scheme, no relative URL)' };
@@ -88,12 +90,14 @@ function webURL(url, scheme) {
   const port = m[2];
   if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) return { error: 'a port is 1–65535' };
   const host = m[1];
-  if (!host.startsWith('[') && !host.split('.').every((l) => HOST_LABEL.test(l))) return { error: 'the host is ASCII letters, digits and hyphens (punycode for others)' };
+  if (!host.startsWith('[') && !host.split('.').every((l) => label.test(l))) return { error: 'the host is ASCII letters, digits and hyphens (punycode for others)' };
   return { url: head + rest, scheme, host: authority };
 }
 
 // The schemes a tile's code may open (D420); a `link` action: all but http.
 export const OPEN_SCHEMES = ['https', 'http', 'mailto', 'tel', 'sms'];
+// The longest page address `open` takes: the links of letters carry their whole tracking in them.
+export const OPEN_MAX = 16 * 1024;
 // The longest draft a mailto: may carry (UTF-16 units).
 export const MAILTO_MAX = 64 * 1024;
 const NUMBER_MAX = 64;
@@ -104,7 +108,8 @@ const MAIL_FIELDS = ['to', 'cc', 'bcc', 'subject', 'body', 'in-reply-to'];
  * checkOpen(url) — what `xbin.native.open` may hand to the system (D420,
  * tree.md §5 `open`) → {url, scheme, host?, number?}, the scheme in lower
  * case, or {error}:
- *   https, http   a page: checkLink's rules (host, no user, 2048 characters)
+ *   https, http   a page: checkLink's rules (host, no user), 16 KiB, and a
+ *                 host may have an underscore in it
  *   mailto        a draft, sent by nobody but the person in Mail: `to`, `cc`,
  *                 `bcc` (plain addresses), `subject`, `body` and
  *                 `in-reply-to`, each once, percent-encoded; line breaks in
@@ -112,7 +117,9 @@ const MAIL_FIELDS = ['to', 'cc', 'bcc', 'subject', 'body', 'in-reply-to'];
  *                 own); no other field (`attach`, `from`, …); 64 KiB
  *   tel           a number: digits after an optional `+`, then also * # , ;
  *                 (an extension) — one that BEGINS with * or # is a code to
- *                 the operator (call forwarding), never opened
+ *                 the operator (call forwarding), never opened. What only
+ *                 parts the digits (- . ( ) and %20) is left out, and the
+ *                 (0) after a country's code
  *   sms           such numbers, and at most a `body`
  * Anything else is refused: another scheme whatever its case, one after a
  * blank, a relative URL, control and format characters.
@@ -122,21 +129,22 @@ export function checkOpen(url) {
   const m = /^(https?|mailto|tel|sms):/i.exec(url);
   if (!m) return { error: 'https, http, mailto, tel or sms only (no other scheme, no relative URL)' };
   const scheme = m[1].toLowerCase();
-  if (scheme === 'https' || scheme === 'http') return webURL(url, scheme);
+  if (scheme === 'https' || scheme === 'http') return webURL(url, scheme, OPEN_MAX, HOST_LABEL_);
   if (url.length > (scheme === 'mailto' ? MAILTO_MAX : LINK_MAX)) return { error: `over ${scheme === 'mailto' ? '64 KiB' : `${LINK_MAX} characters`}` };
   if (HIDDEN.test(url)) return { error: `${NO_HIDDEN} (percent-encode them)` };
   const rest = url.slice(scheme.length + 1);
   const q = rest.indexOf('?');
   const head = q < 0 || scheme === 'tel' ? rest : rest.slice(0, q);
+  const number = scheme === 'mailto' ? '' : plainNumber(head);
   if (scheme === 'tel') {
-    const bad = badNumber(head);
-    return bad ? { error: bad } : { url: `tel:${rest}`, scheme, number: head };
+    const bad = badNumber(number);
+    return bad ? { error: bad } : { url: `tel:${number}`, scheme, number };
   }
   const fields = openFields(q < 0 ? null : rest.slice(q + 1), scheme === 'sms' ? ['body'] : MAIL_FIELDS);
   if (fields.error) return fields;
   if (scheme === 'sms') {
-    if (head || fields.body === undefined) { const bad = badNumber(head); if (bad) return { error: bad }; }
-    return { url: `sms:${rest}`, scheme, number: head };
+    if (head || fields.body === undefined) { const bad = badNumber(number); if (bad) return { error: bad }; }
+    return { url: `sms:${number}${q < 0 ? '' : rest.slice(q)}`, scheme, number };
   }
   const to = decodeOpen(head);
   if (to === null || head.includes('#')) return { error: 'not a percent-encoded address' };
@@ -146,6 +154,9 @@ export function checkOpen(url) {
   return { url: `mailto:${rest}`, scheme };
 }
 
+// plainNumber(s): a number as it is dialled: without what only parts its digits (RFC 3966's), and without the (0) one
+// leaves out behind a country's code (+44 (0)20 …).
+const plainNumber = (s) => (s.startsWith('+') ? s.replace('(0)', '') : s).replace(/%20|[-.()]/g, '');
 function badNumber(s) {
   if (s.length > NUMBER_MAX) return `a number is at most ${NUMBER_MAX} characters`;
   return /^\+?[0-9][0-9*#,;]*$/.test(s) ? '' : 'a number is digits (a + before them; * # , ; after the first)';
@@ -270,7 +281,10 @@ export function checkAction(a, { self = '', known = [], valued = false } = {}) {
       const l = checkOpen(v);
       if (l.error) return { error: `link: ${l.error}` };
       if (l.scheme === 'http') return { error: 'link: https, mailto, tel or sms (no http)' };
-      if (l.scheme === 'https') return { ok: { kind, url: l.url, host: l.host } };
+      if (l.scheme === 'https') {
+        const w = checkLink(v); // (kept with a card, named on it: a link's own length and host rules)
+        return w.error ? { error: `link: ${w.error}` } : { ok: { kind, url: w.url, host: w.host } };
+      }
       return { ok: { kind, url: l.url, scheme: l.scheme, ...(l.number ? { number: l.number } : {}) } };
     }
     default: return { error: 'unknown kind' };

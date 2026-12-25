@@ -7,6 +7,8 @@ import Foundation
 // own app, where the person sends or calls, or doesn't.
 
 extension NativeLink {
+    /// The longest page address: the links of letters carry their whole tracking in them.
+    public static let openMax = 16 * 1024
     /// The longest draft a `mailto:` may carry (UTF-16 units).
     public static let mailMax = 64 * 1024
     static let numberMax = 64
@@ -15,14 +17,16 @@ extension NativeLink {
 
     /// Whether `s` may be opened, and where it goes:
     ///
-    /// - `https:`, `http:` — a page, by a link's rules (host, no user, 2048);
+    /// - `https:`, `http:` — a page, by a link's rules (host, no user), 16 KiB, and a
+    ///   host may have an underscore in it;
     /// - `mailto:` — a draft: `to`, `cc`, `bcc` (plain addresses), `subject`,
     ///   `body`, `in-reply-to`, each once, percent-encoded; line breaks in
     ///   `body` alone (elsewhere they would be headers of the tile's own); no
     ///   other field (`attach`, `from`, …); 64 KiB;
     /// - `tel:` — digits after an optional `+`, then also `* # , ;` (an
     ///   extension); one that begins with `*` or `#` is a code to the
-    ///   operator (call forwarding), never opened;
+    ///   operator (call forwarding), never opened; what only parts the digits
+    ///   (`- . ( )` and `%20`) is left out, and the (0) after a country's code;
     /// - `sms:` — such a number, and at most a `body`.
     ///
     /// Anything else is refused, whatever its scheme's case and whatever
@@ -33,7 +37,7 @@ extension NativeLink {
             return .failure("https, http, mailto, tel or sms only (no other scheme, no relative URL)")
         }
         switch scheme {
-        case .https, .http: return web(s, scheme)
+        case .https, .http: return web(s, scheme, max: openMax, underscores: true)
         case .mailto, .tel, .sms: break
         }
         let cap = scheme == .mailto ? mailMax : max
@@ -41,8 +45,9 @@ extension NativeLink {
         if hides(s) { return .failure("\(noHidden) (percent-encode them)") }
         let rest = s[s.index(after: colon)...]
         if scheme == .tel {
-            if let bad = badNumber(rest) { return .failure(NativeActionError(bad)) }
-            return .success(NativeLink(url: "tel:\(rest)", scheme: .tel, number: String(rest)))
+            let number = plainNumber(rest)
+            if let bad = badNumber(number) { return .failure(NativeActionError(bad)) }
+            return .success(NativeLink(url: "tel:\(number)", scheme: .tel, number: number))
         }
         // (by scalars, not by characters: "?" with an accent on it is still where the system's parser cuts)
         let q = rest.unicodeScalars.firstIndex(of: "?")
@@ -53,8 +58,9 @@ extension NativeLink {
         case .success(let f): fields = f
         }
         if scheme == .sms {
-            if !head.isEmpty || fields["body"] == nil, let bad = badNumber(head) { return .failure(NativeActionError(bad)) }
-            return .success(NativeLink(url: "sms:\(rest)", scheme: .sms, number: String(head)))
+            let number = plainNumber(head)
+            if !head.isEmpty || fields["body"] == nil, let bad = badNumber(number) { return .failure(NativeActionError(bad)) }
+            return .success(NativeLink(url: "sms:\(number)\(q.map { String(rest[$0...]) } ?? "")", scheme: .sms, number: number))
         }
         guard !head.unicodeScalars.contains("#"), let to = TileResource.decode(head) else { return .failure("not a percent-encoded address") }
         for list in [to, fields["to"], fields["cc"], fields["bcc"]] {
@@ -69,9 +75,19 @@ extension NativeLink {
         return .success(NativeLink(url: "mailto:\(rest)", scheme: .mailto))
     }
 
-    static func badNumber(_ s: Substring) -> String? {
+    /// A number as it is dialled: without what only parts its digits (RFC
+    /// 3966's), and without the (0) one leaves out behind a country's code.
+    static func plainNumber(_ s: Substring) -> String {
+        var n = String(s)
+        if n.hasPrefix("+"), let r = n.range(of: "(0)") { n.removeSubrange(r) }
+        n = n.replacingOccurrences(of: "%20", with: "")
+        n.unicodeScalars.removeAll { "-.()".unicodeScalars.contains($0) }
+        return n
+    }
+
+    static func badNumber(_ s: String) -> String? {
         if s.utf16.count > numberMax { return "a number is at most \(numberMax) characters" }
-        let digits = s.hasPrefix("+") ? s.dropFirst() : s
+        let digits = s.hasPrefix("+") ? s.dropFirst() : Substring(s)
         guard let first = digits.utf8.first, isDigit(first), digits.utf8.allSatisfy({ isDigit($0) || "*#,;".utf8.contains($0) }) else {
             return "a number is digits (a + before them; * # , ; after the first)"
         }

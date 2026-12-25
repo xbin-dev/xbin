@@ -276,7 +276,8 @@ public struct NativeLink: Sendable, Equatable {
     }
 
     /// An https (or http) URL by those rules.
-    static func web(_ s: String, _ scheme: Scheme) -> Result<NativeLink, NativeActionError> {
+    /// `underscores`: a host may have them, as names in use do.
+    static func web(_ s: String, _ scheme: Scheme, max: Int = max, underscores: Bool = false) -> Result<NativeLink, NativeActionError> {
         if s.utf16.count > max { return .failure("over \(max) characters") }
         if hides(s) { return .failure("\(noHidden)") }
         let start = scheme.rawValue + "://"
@@ -307,14 +308,14 @@ public struct NativeLink: Sendable, Equatable {
             guard let n = Int(port), (1...65535).contains(n) else { return .failure("a port is 1–65535") }
         }
         if host.isEmpty { return .failure("no host") }
-        if !host.hasPrefix("[") && !host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy(label) {
+        if !host.hasPrefix("[") && !host.split(separator: ".", omittingEmptySubsequences: false).allSatisfy({ label($0, underscores) }) {
             return .failure("the host is ASCII letters, digits and hyphens (punycode for others)")
         }
         return .success(NativeLink(url: start + rest, scheme: scheme, host: authority))
     }
 
-    private static func label(_ l: Substring) -> Bool {
-        guard (1...63).contains(l.count), l.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }) else { return false }
+    private static func label(_ l: Substring, _ underscores: Bool) -> Bool {
+        guard (1...63).contains(l.count), l.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || underscores && $0 == "_") }) else { return false }
         return l.first != "-" && l.last != "-"
     }
 
@@ -367,6 +368,8 @@ public enum NativeCardAction: Sendable, Equatable {
         switch NativeLink.checkOpen(s) {
         case .success(let x):
             if x.scheme == .http { return .failure("link: https, mailto, tel or sms (no http)") }
+            // (kept with a card, named on it: a link's own length and host rules)
+            if x.scheme == .https { return NativeLink.check(s).map { .link($0) }.mapError { NativeActionError("link: \($0.reason)") } }
             return .success(.link(x))
         case .failure(let e): return .failure(NativeActionError("link: \(e.reason)"))
         }
