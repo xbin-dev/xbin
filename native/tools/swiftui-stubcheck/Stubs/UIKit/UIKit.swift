@@ -386,7 +386,7 @@ extension UIImage {
 public protocol NSItemProviderWriting: NSObjectProtocol {}
 public enum NSItemProviderRepresentationVisibility: Int, Sendable { case all, team, group, ownProcess }
 public struct NSItemProviderFileOptions: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue } }
-open class NSItemProvider: NSObject, @unchecked Sendable {
+open class NSItemProvider: NSObject {
     public override init() {}
     open var registeredTypeIdentifiers: [String] { [] }
     open var suggestedName: String?

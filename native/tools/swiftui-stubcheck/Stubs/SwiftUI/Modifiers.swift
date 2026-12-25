@@ -1,6 +1,17 @@
 // MARK: Styles
 
 public protocol PrimitiveButtonStyle {}
+public struct ButtonStyleConfiguration {
+    public struct Label: _Leaf {}
+    public var label: Label { Label() }
+    public var isPressed: Bool { false }
+    public var role: ButtonRole? { nil }
+}
+@MainActor @preconcurrency public protocol ButtonStyle {
+    associatedtype Body: View
+    typealias Configuration = ButtonStyleConfiguration
+    @ViewBuilder func makeBody(configuration: Configuration) -> Body
+}
 public struct _BtnStyle: PrimitiveButtonStyle {}
 extension PrimitiveButtonStyle where Self == _BtnStyle {
     public static var bordered: _BtnStyle { .init() }
@@ -120,6 +131,8 @@ extension View {
     public func badge(_ label: Text?) -> some View { _V(self) }
     public func tabItem<V: View>(@ViewBuilder _ label: () -> V) -> some View { _V(self) }
     public func buttonStyle<S: PrimitiveButtonStyle>(_ style: S) -> some View { _V(self) }
+    public func buttonStyle<S: ButtonStyle>(_ style: S) -> some View { _V(self) }
+    public func position(x: CGFloat = 0, y: CGFloat = 0) -> some View { _V(self) }
     public func buttonBorderShape(_ shape: ButtonBorderShape) -> some View { _V(self) }
     public func scrollContentBackground(_ visibility: Visibility) -> some View { _V(self) }
     public func controlSize(_ controlSize: ControlSize) -> some View { _V(self) }

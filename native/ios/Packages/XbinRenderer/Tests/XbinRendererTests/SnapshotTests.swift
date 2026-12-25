@@ -67,6 +67,15 @@ import XbinRendererModel
         #endif
     }
 
+    /// A map is MapKit's only where there is an app (the hosted run).
+    static func options(now: Date) -> XbinRenderOptions {
+        var o = XbinRenderOptions(inlineSheets: true, now: now)
+        #if !XBIN_SNAPSHOT_HOST
+        o.maps = false
+        #endif
+        return o
+    }
+
     @Test func everyFixture() throws {
         // the live mark's line (D324) drawn still, as under the UI tests: a moving one is caught wherever it happens
         // to be — off the edge at its first frame — and two runs would differ
@@ -137,8 +146,7 @@ import XbinRendererModel
                     } else if let widget {
                         WidgetStrip(store: store, size: widget)
                     } else {
-                        XbinTreeView(store: store, send: { _ in }, services: services,
-                                     options: XbinRenderOptions(inlineSheets: true, now: now))
+                        XbinTreeView(store: store, send: { _ in }, services: services, options: Self.options(now: now))
                     }
                 }
                     .environment(\.locale, Locale(identifier: "en_US"))

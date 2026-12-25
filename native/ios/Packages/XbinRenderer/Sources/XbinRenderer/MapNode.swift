@@ -17,7 +17,9 @@ struct MapNodeView: View {
         let p = node.props
         let places = MapPlace.list(p)
         Group {
-            if let fit = MapFit(places) {
+            if let fit = MapFit(places), cx?.options.maps == false {
+                PlacesPlate(places: places, fit: fit)
+            } else if let fit = MapFit(places) {
                 PlacesMap(places: places, region: fit.region, interactive: p.bool("interactive"),
                           tap: cx?.action(node, "tap") { (id: String) in ["id": .string(id)] })
             } else {
@@ -62,6 +64,22 @@ private struct PlacesMap: View {
         .onChange(of: places) { _, _ in camera = .region(region) } // other places: the frame is theirs
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Map")
+    }
+}
+
+/// The places where they lie, on nothing (``XbinRenderOptions/maps``).
+private struct PlacesPlate: View {
+    let places: [MapPlace]
+    let fit: MapFit
+
+    var body: some View {
+        GeometryReader { g in
+            Rectangle().fill(XbinColor.surface2)
+            ForEach(places) { p in
+                let at = fit.point(p, width: Double(g.size.width), height: Double(g.size.height))
+                PlaceMark(place: p, tap: nil).position(x: CGFloat(at.x), y: CGFloat(at.y))
+            }
+        }
     }
 }
 

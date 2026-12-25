@@ -313,6 +313,10 @@ public struct XbinRenderOptions: Sendable, Equatable {
     /// kept screen onto the app's stack, where it stayed after the live view
     /// came: inert, without the panel's bar items (XbinDuoBarTests test05).
     public var still: Bool
+    /// D419: a `map` is Apple Maps'. False draws its places on a plain plate,
+    /// as the reference does: a process that is no app (the package's own
+    /// snapshot run) dies of MapKit.
+    public var maps = true
 
     public init(inlineSheets: Bool = false, compact: CardSize? = nil, hostNavigation: Bool = false,
                 card: NativeCardBox? = nil, live: Bool = true, now: Date? = nil, still: Bool = false) {

@@ -48,7 +48,7 @@ struct FilesNodeView: View {
                 HStack(spacing: 12) {
                     FileFace(file: f, side: 36)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(verbatim: f.name).foregroundStyle(XbinColor.text).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                        WrappingText(text: f.name).foregroundStyle(XbinColor.text).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
                         FileFacts(file: f).font(.footnote)
                         if let p = f.progress, f.error.isEmpty { ProgressView(value: p).progressViewStyle(.linear).tint(XbinColor.accent) }
                     }
@@ -86,7 +86,7 @@ struct FilesNodeView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Color.clear.aspectRatio(1, contentMode: .fit)
                     .overlay { GeometryReader { g in FileFace(file: f, side: g.size.width) } }
-                Text(verbatim: f.name).font(.footnote).foregroundStyle(XbinColor.text).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
+                WrappingText(text: f.name).font(.footnote).foregroundStyle(XbinColor.text).lineLimit(2).truncationMode(.middle).multilineTextAlignment(.leading)
                 FileFacts(file: f).font(.caption)
                 if let p = f.progress, f.error.isEmpty { ProgressView(value: p).progressViewStyle(.linear).tint(XbinColor.accent) }
             }
@@ -100,12 +100,11 @@ struct FilesNodeView: View {
     private func opener<L: View>(_ f: FileItem, _ all: [FileItem], @ViewBuilder label: () -> L) -> some View {
         let listens = node.listens(to: "open")
         let opens = listens || (f.isThere && cx?.services.openFiles != nil)
-        let tap: @MainActor () -> Void = { open(f, all) }
+        let tap: @MainActor () -> Void = { if opens { open(f, all) } }
         var remove: (@MainActor () -> Void)?
         if node.listens(to: "remove") { remove = { tell("remove", f) } }
         return Button { tap() } label: { label() }
-            .buttonStyle(.plain)
-            .disabled(!opens)
+            .buttonStyle(FilePress(opens: opens))
             .modifier(FileMenu(file: f, cx: cx, remove: remove))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: f.spoken))
@@ -140,6 +139,16 @@ struct FilesNodeView: View {
 
 extension FileItem {
     var ref: XbinFileRef { XbinFileRef(src: src, name: name, mime: mime.isEmpty ? nil : mime) }
+}
+
+/// A file under the finger. One that can't be opened (on its way, failed)
+/// answers no touch and keeps its colours: its words are what matters.
+private struct FilePress: ButtonStyle {
+    let opens: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(opens && configuration.isPressed ? 0.55 : 1)
+    }
 }
 
 /// The words under a file's name.

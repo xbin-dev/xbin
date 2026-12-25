@@ -62,8 +62,12 @@ public final class XbinImages {
         var full = Self.decode(src)?.image
         if full == nil, !src.isEmpty, !src.hasPrefix("data:"), let load, let data = try? await load(src) { full = UIImage(data: data) }
         guard let full, full.size.width > 0, full.size.height > 0 else { return nil }
-        let k = min(1, side * 3 / min(full.size.width, full.size.height))
-        guard let small = await full.byPreparingThumbnail(ofSize: CGSize(width: full.size.width * k, height: full.size.height * k)) else { return nil }
+        let k = side * 3 / min(full.size.width, full.size.height)
+        var small = full // (a small copy is as it is)
+        if k < 1 {
+            guard let made = await full.byPreparingThumbnail(ofSize: CGSize(width: full.size.width * k, height: full.size.height * k)) else { return nil }
+            small = made
+        }
         cache.setObject(Box(Loaded(image: small, data: Data())), forKey: key, cost: Int(small.size.width * small.size.height) * 4)
         return small
     }

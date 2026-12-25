@@ -51,7 +51,8 @@ final class TilePicker: NSObject {
     @ObservationIgnored private var waiting: CheckedContinuation<Chosen, Never>?
     @ObservationIgnored private weak var shown: UIViewController?
 
-    private enum Chosen {
+    /// (made and read on the main actor alone)
+    private enum Chosen: @unchecked Sendable {
         case none
         case items([NSItemProvider])
         case files([URL])
@@ -305,7 +306,7 @@ enum PickedImage {
 
     /// An item's bytes (Photos, a paste, a drop), a picture made one every
     /// backend reads.
-    static func read(_ item: NSItemProvider, type id: String, name: String, limits: PickLimits) async -> PickedFile? {
+    @MainActor static func read(_ item: NSItemProvider, type id: String, name: String, limits: PickLimits) async -> PickedFile? {
         let type = UTType(id) ?? .data
         let got: PickedFile? = await withCheckedContinuation { c in
             item.loadFileRepresentation(forTypeIdentifier: id) { url, _ in
