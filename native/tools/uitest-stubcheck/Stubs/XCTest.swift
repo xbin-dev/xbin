@@ -159,6 +159,7 @@ public protocol XCUIElementTypeQueryProvider {
     var webViews: XCUIElementQuery { get }
     var links: XCUIElementQuery { get }
     var navigationBars: XCUIElementQuery { get }
+    var tabBars: XCUIElementQuery { get }
     var alerts: XCUIElementQuery { get }
     var cells: XCUIElementQuery { get }
     var otherElements: XCUIElementQuery { get }
@@ -192,6 +193,12 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open func doubleTap() {}
     open func press(forDuration duration: TimeInterval) {}
     open func typeText(_ text: String) {}
+    open func typeKey(_ key: String, modifierFlags: KeyModifierFlags) {}
+    public struct KeyModifierFlags: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let command = KeyModifierFlags(rawValue: 1 << 4)
+    }
     open func swipeUp() {}
     open func swipeLeft() {}
     open func swipeUp(velocity: XCUIGestureVelocity) {}
@@ -213,6 +220,7 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open var webViews: XCUIElementQuery { XCUIElementQuery() }
     open var links: XCUIElementQuery { XCUIElementQuery() }
     open var navigationBars: XCUIElementQuery { XCUIElementQuery() }
+    open var tabBars: XCUIElementQuery { XCUIElementQuery() }
     open var alerts: XCUIElementQuery { XCUIElementQuery() }
     open var cells: XCUIElementQuery { XCUIElementQuery() }
     open var otherElements: XCUIElementQuery { XCUIElementQuery() }
@@ -246,6 +254,7 @@ open class XCUIElementQuery: XCUIElementTypeQueryProvider {
     open var webViews: XCUIElementQuery { self }
     open var links: XCUIElementQuery { self }
     open var navigationBars: XCUIElementQuery { self }
+    open var tabBars: XCUIElementQuery { self }
     open var alerts: XCUIElementQuery { self }
     open var cells: XCUIElementQuery { self }
     open var scrollViews: XCUIElementQuery { self }
@@ -309,3 +318,11 @@ open class XCTExpectedFailure {
     }
 }
 public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpectedFailure.Options = XCTExpectedFailure.Options()) {}
+
+// Darwin notifications (the simulator's shake: XbinUxCallsTests), Foundation's on Apple platforms.
+public final class CFNotificationCenter: Sendable {}
+public struct CFNotificationName: Sendable { public init(_ name: CFString) {} }
+public final class CFString: ExpressibleByStringLiteral, Sendable { public init(stringLiteral value: String) {} }
+public func CFNotificationCenterGetDarwinNotifyCenter() -> CFNotificationCenter! { nil }
+public func CFNotificationCenterPostNotification(_ center: CFNotificationCenter!, _ name: CFNotificationName!, _ object: UnsafeRawPointer?,
+                                                 _ userInfo: [AnyHashable: Any]?, _ deliverImmediately: Bool) {}

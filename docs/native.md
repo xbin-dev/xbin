@@ -331,7 +331,15 @@ API — each member is app UI acting on data your tile hands it.
 | `xbin.native.meta({title, icon, badge, live})` | the title, icon and badge the app shows for the tile in its navigator and switcher; only the given fields change, `null` clears one. `icon` is an icon name (§Icons; an unknown one shows nothing there), `badge` a count or a short word (the first 8 characters show). The app remembers the last one it saw, so the badge shows before the tile is opened again. `live` (D350): the live mark on the card's title bar and the tile's bar — `work` (work goes on for it), `agent` (a coding agent works on it), `needs` (it waits for the person) — beside the words that say so, never instead of them |
 | `xbin.native.copy(text)` | the app copies `text` to the clipboard → a promise of `true` when copied |
 | `xbin.native.share({text, url, file})` | the share sheet; `file` is a path of your tile — relative, or your own `/c/<self>/…` or `/api/<self>/…`, as for an image — that the app downloads with your frame token and shares under the name its `Content-Disposition` gives, else its last path segment (an app before D208 took only a relative path, and named the file after the reference) → a promise of `true` when shared, `false` when dismissed |
-| `xbin.native.open(url)` | opens an `https:` URL outside the app — anything else rejects at once, and the app refuses unless the tile holds `cap:open-links` (ND11) |
+| `xbin.native.open(url)` | opens a page (`https:`) in the system browser — and, in an app with `supports('open.schemes')`, an `http:` page (a letter's links are what they are), a `mailto:` draft in Mail, a `tel:` number or a `sms:` message: the system's own app comes up, where the person sends or calls, or doesn't → a promise of whether it opened. Percent-encode the parts (`encodeURIComponent`). Anything else rejects at once (§Security rules); so does an app where the tile doesn't hold `cap:open-links` (ND11), a tile that isn't on screen, and a fourth one in a row that nobody tapped anything for |
+| `xbin.native.toast({text, action, undo, icon, tone, seconds})` | a small bar at the foot of the screen, over a tab bar, a composer or the keyboard; the next one takes its place. It goes by itself (4 s, 8 with a button, or `seconds`, 2–30), at a swipe, and when your screen does; longer with VoiceOver, which reads it out. `action` is its button's word. `undo`, a function, makes that button Undo — and a shake, three fingers and ⌘Z run it too, once whichever way, also after the bar has gone → a promise of `'action'`, `'gone'` or `'replaced'` |
+| `xbin.native.undo(label, fn)` | the system's own undo, without a toast: a shake, three fingers and ⌘Z offer “Undo `label`” (“Archive”) and run `fn`, once. Returns a function that takes it back. The newest 20 wait; they go with your screen, and a reload forgets them. A field being edited undoes its typing first |
+| `xbin.native.haptic(kind)` | a tap in the hand: `success`, `warning`, `error`, `light`, `medium`, `heavy`, `selection` — by the person's setting, only while your screen is open, ten a second at most. Nothing to wait for; an app without it does nothing |
+| `xbin.native.choose({title, message, options, cancel})` | the system's sheet of actions: `options` `[{id, label, icon, role: 'destructive', disabled}]`, 12 at most (a longer list: a `picker` of the style `sheet`), and a way out, `cancel` (“Cancel”) → a promise of the chosen `id`, or `null`. A second while one is open answers `null` |
+| `xbin.native.preview(files, index)` | your files in the system's viewer (Quick Look: PDFs, documents, pictures, film), at the one at `index`: a path of your tile, `{src, name, mime}`, or a list of up to 100 → a promise of `true` when they show |
+| `xbin.native.contact({kind, multiple})` | the person picks from their contacts, in the system's own list: `kind` `email` (default) or `tel` → a promise of `[{name, value}]`, or `null` when nobody was picked. You get who was picked and nothing else |
+| `xbin.native.scan()` | the camera, for one QR or bar code, on a screen with your tile's name → a promise of `{text, format}` (`qr`, `ean13`, `code128`, …) or `null`. A code of xbin's own (to add a device, a sign-in) is never handed to you |
+| `xbin.native.addEvent({title, start, end, allDay, location, notes, url})` | the system's own sheet for a new calendar entry, filled in: the person changes it and adds it, or doesn't → a promise of `'saved'` or `'cancelled'`. `start` and `end` are a time (ISO, milliseconds, a `Date`) or a day (`'2026-12-25'`: all day, `end` the last one); an hour without an `end`. You never read a calendar |
 | `xbin.native.state` | the JSON blob you last saved (`null` at first) |
 | `xbin.native.saveState(obj)` | keep a small JSON blob (at most 64 KiB — larger throws) that the app hands back as `state` when it recreates the runtime: the open screen, the selected tab. Never secrets |
 | `xbin.native.widgetSize` | the size class the app shows your widget at: `"small"` or `"wide"` (§Widgets; `"small"` where the app shows none) |
@@ -350,6 +358,16 @@ API — each member is app UI acting on data your tile hands it.
 
 `xbin.native` exists only in the runtime document (the app, and the
 previews `bx` draws); your web page does not have it.
+
+Each call from `toast` to `addEvent` is a feature of its own:
+`xbin.native.supports('toast')` before you offer what needs it. In an app
+without it the call rejects at once with a sentence that names it (`undo`,
+which returns no promise, throws it). Those that open a screen reject unless
+your tile's own screen is what the person looks at (not its card, not from
+behind another tile or a sheet of the app's), while another of a tile's
+screens is up, and after three in a row with nothing touched in your tile
+between them. [Native patterns](/docs/native-patterns.md#what-the-app-does-when-you-ask)
+shows them in use.
 
 ## Widgets
 
@@ -816,13 +834,15 @@ kept copy:
 | `{copy: "v2.14.0"}` | copies the text |
 | `{share: {text, url, file}}` | the share sheet; `file` a path of the tile, downloaded with its credential |
 | `{call: {method, path, body, confirm, then}}` | a request to the tile's **own API**: `POST` (the default), `PUT`, `PATCH` or `DELETE` to `path` — relative to `/api/<self>/` (`count`, `/count`) or `/api/<self>/…` itself — with `body` as JSON; a control's new value goes in the body as `value` (`{value: 22}`, or merged into an object body). `confirm {title, message, label, destructive}` asks first; `then: "refresh"` refreshes the card after a 2xx |
-| `{link: "https://github.com/…"}` | opens that **https** page outside the workspace, in the system browser — from the live card and from a kept copy. The control shows the external glyph and names the host it goes to ("opens github.com outside the app"). Needs the feature `action.link` (`xbin.native.supports('action.link')`; branch on it — the scm-github card opens its own pull request screen without it) and the grant `cap:open-links`, as `xbin.native.open` does |
+| `{link: "https://github.com/…"}` | opens that **https** page outside the workspace, in the system browser — from the live card and from a kept copy. The control shows the external glyph and names the host it goes to ("opens github.com outside the app"). Needs the feature `action.link` (`xbin.native.supports('action.link')`; branch on it — the scm-github card opens its own pull request screen without it) and the grant `cap:open-links`, as `xbin.native.open` does. With `supports('open.schemes')` also `mailto:`, `tel:` and `sms:`: the control says “opens Mail”, “calls +48…” |
 
 - **Exactly one kind** per action. The runtime checks each as it renders,
   and drops a broken one with a `bad-action` diagnostic: an unknown kind,
   two kinds, a control's action that isn't a call, a call to anything but
-  your own API, a link that isn't a plain https URL.
-- **A link** is `https://` and a host only: never another scheme
+  your own API, a link that isn't one the app opens.
+- **A link** is `https://` and a host — or, with `open.schemes`, an address
+  of Mail's, the phone's or Messages' by the rules of §Security rules:
+  never another scheme
   (`javascript:`, `data:`, `file:`, `http:`, an app's own scheme), never a
   scheme-relative or relative URL, never a user or password before the
   host, no spaces, backslashes, control or format characters (a
@@ -927,8 +947,9 @@ The checks against the app's revisions stay authoritative (§Fallback):
   with cards says "update the app" over its kept copy). Branch on
   `xbin.native.supports('agenda')` and keep the lines you drew before —
   `examples/calendar/card.js` keeps its `kv` path.
-- **A `link` action** needs `action.link`; without it the action is
-  `unsupported` — branch on `supports('action.link')`.
+- **A `link` action** needs `action.link`, and `open.schemes` too for a
+  `mailto:`, `tel:` or `sms:` one; without it the action is `unsupported`
+  — branch on `supports('action.link')`, `supports('open.schemes')`.
 
 - **An app before the kit** shows widgets but no kit cards. A card that
   uses a kit primitive, an `action`, a button's `style` or `size` there is
@@ -2073,8 +2094,10 @@ More names answer `supports()` without being vocabulary features — they
 are about the messages, not a primitive: `widget` (the app shows widgets,
 §Widgets), `cards` (it shows them as the kit's cards, with their box,
 §The control kit), `store` (it keeps `xbin.native.store`), `changed` (it
-delivers the changed signal itself) and `agent` (the app shows this tile as
-the person's workspace agent, §The workspace agent's nodes).
+delivers the changed signal itself), `toast`, `undo`, `haptic`, `choose`,
+`preview`, `contact`, `scan` and `addEvent` (the app does it when your code
+asks, §`xbin.native`) and `agent` (the app shows this tile as the person's
+workspace agent, §The workspace agent's nodes).
 
 ## Markdown
 
@@ -2133,8 +2156,11 @@ renders natively — web and iOS agree on what a document is:
   tiles) never gets a native UI; an unapproved `chrome: true` tile is
   sandboxed like any other and does.
 - **No device APIs exist** for tiles: no camera, location, contacts, files,
-  notifications. Where the user picks something (the composer's
-  attachments), app UI does the picking and your code gets the result.
+  calendar, notifications. Where the user picks something (the composer's
+  attachments, `contact`, `scan`, `addEvent`), the system's own screen does
+  the picking, out of your code's reach, and your code gets the result —
+  who was picked, one code's text, whether the entry was added — never the
+  thing behind it.
 - **`text` is verbatim; markup comes only from `markdown`**, which is
   sanitized as above.
 - **Secrets go in `field kind="secure"`**: the app never persists, logs or
@@ -2147,9 +2173,39 @@ renders natively — web and iOS agree on what a document is:
   answered with the person's own session; a tile's tree can place a
   `request` by id and nothing more, and its runtime has no route to an
   approval (your frame token is refused by every route that decides, D233).
-- **Leaving the app** (`xbin.native.open`, markdown links, a `link`
-  action) takes `https:` and the `cap:open-links` grant, as new tabs do on
-  the web (ND11).
+- **Leaving the app** (`xbin.native.open`, tapped links, a `link`
+  action) takes the `cap:open-links` grant, as new tabs do on the web
+  (ND11), and one rule for all of them (D420), checked in the runtime and
+  again in the app: `https:`; `mailto:`, `tel:` and `sms:` in an app with
+  `open.schemes`; `http:` for `open` and a letter's links, never a `link`
+  action. Each ends in the system's own app, where the person sends, calls
+  or doesn't. Every other scheme is refused, whatever its case and whatever
+  blank it hides behind (`javascript:`, `data:`, `file:`, `xbin:`, another
+  app's).
+- **A draft can't carry what the person doesn't see** (D420). A `mailto:`
+  has only `to`, `cc`, `bcc`, `subject`, `body` and `in-reply-to`, each
+  once: no `attach`, no `from`; its addresses are plain (`ada@example.com`:
+  a name beside one could say another), and a line break is allowed in the
+  body alone, where it can't start a header of its own; 64 KiB at most. A
+  number is digits, with a `+` before and `* # , ;` after the first: one
+  that begins with `*` or `#` is a code to the operator (forwarding every
+  call), refused. iOS asks before it dials, and never sends a message or a
+  letter by itself.
+- **A screen comes up only over your own** (D421, D422): `choose`,
+  `preview`, `contact`, `scan` and `addEvent` reject unless your tile's
+  screen is the one in front — not from its card, from behind another tile,
+  over the switcher, over a sheet of the app's, and never over an approval
+  of the workspace agent's; a toast is gone at once there. One at a time in
+  the whole app; after three in a row with nothing touched in your tile the
+  next is refused, so a tile can't hold the person in a loop. The words are
+  drawn as they are, cut to a length, on one line, without characters that
+  turn text around.
+- **A scanned code of xbin's own stays the person's**: a link that adds a
+  device, pairs one, invites or signs in is a credential. The scanner says
+  so, hands your tile nothing, and goes on looking.
+- **An undo is your own function**, by an id of your own runtime: after a
+  reload the old ones do nothing, and an undo can't outlive your screen to
+  be shaken out over another tile.
 - **A `link` action leaves the app from a native card** (D350's second
   round) — what is new is the tap on a card, even a kept copy, rather than
   on your web page. The cases it is built against: a control whose words
@@ -2160,7 +2216,9 @@ renders natively — web and iOS agree on what a document is:
   or that the app would open with the tile's or the person's credential
   (never: the system browser, no web view of the app's, no token); another
   scheme that runs code, reads files or drives another app (`javascript:`,
-  `data:`, `file:`, `tel:`, an app scheme — refused) or cleartext
+  `data:`, `file:`, an app scheme — refused; Mail, the phone and Messages
+  only by their own rules above, and named on the control: “opens Mail”,
+  “calls +48…”) or cleartext
   (`http:` refused); a host disguised by look-alike letters, a
   right-to-left override or a zero-width space (refused: ASCII hosts,
   punycode for others, no format characters); a URL long enough to hide

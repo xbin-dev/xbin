@@ -9,7 +9,9 @@
 #     that need Apple-only frameworks (AppTransport, DeviceKeys,
 #     ScannerAndSSO; LoopbackForwarder: Network, TunnelEndpoint: IrohLib)
 #     and TunnelPairing (CryptoKit; native/tools/app-check compiles and runs it);
-#   - FILES below: a native tile's hatches (terminal, canvas, attach; the
+#   - FILES below: what the app does when a tile's code asks (TileCalls,
+#     TileToast, TileUndo: D421; TileScan and TileEventSheet need VisionKit
+#     and EventKitUI: stand-ins), a native tile's hatches (terminal, canvas, attach; the
 #     key row's bar and the view's sync to its buffer, D331, they share
 #     with the shell's terminal), a screen's TileCard and the Agent tab
 #     (its review screens, D210, included).
@@ -35,7 +37,8 @@ if [ "${1:-}" = "--sendable-bindings" ]; then strict=1; shift; fi
 out=${1:-${TMPDIR:-/tmp}/xbin-app-stubcheck}
 app=$repo/native/ios/App
 term=$repo/native/tools/term-stubcheck/Stubs
-FILES="Tiles/TileAttach.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/TileHatches.swift
+FILES="Tiles/TileCalls.swift Tiles/TileToast.swift Tiles/TileUndo.swift Tiles/TileFilePreview.swift Tiles/TileContactPicker.swift
+Tiles/TileAttach.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/TileHatches.swift
 Tiles/Widgets/TileCard.swift Tiles/Widgets/CardActions.swift Terminal/KeyRow.swift Terminal/TerminalLook.swift Terminal/SessionTab.swift
 Terminal/TerminalViewSync.swift Terminal/SwiftTermLines.swift Agent/AgentAttachments.swift Agent/AgentChat.swift Agent/AgentScreen.swift Agent/AgentScreenLoad.swift Agent/AgentProbes.swift Agent/AgentScreenParts.swift Agent/AgentSubagents.swift Agent/AgentReview.swift Agent/AgentCommands.swift
 Agent/AgentToolViews.swift Agent/AgentPermGroup.swift Agent/AgentFlow.swift Agent/AgentFlowParts.swift Agent/AgentFlowSheet.swift Agent/AgentPlay.swift Agent/AgentDiagnose.swift Agent/AgentTraceSheet.swift Agent/AgentTraceWhy.swift Agent/AgentNotices.swift

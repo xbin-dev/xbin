@@ -53,6 +53,8 @@ final class NativeTileRuntime: NSObject {
     var tileDialog: TileDialog?
     /// Its terminal, canvas and attach hatches (TileHatches.swift).
     let hatches: TileHatches
+    /// What the app does when its code asks (D420–D422: TileCalls.swift).
+    let calls = TileCalls()
 
     @ObservationIgnored var onFallback: ((String) -> Void)?
     /// Stopped for good (its page unregistered, its handlers gone).
@@ -65,7 +67,7 @@ final class NativeTileRuntime: NSObject {
     @ObservationIgnored private var widgetProbe: Task<Void, Never>?
     @ObservationIgnored private var widgetRemounts = 3
     @ObservationIgnored private var limits = SpawnLimits()
-    @ObservationIgnored private var visible: Bool?
+    @ObservationIgnored private(set) var visible: Bool?
     /// A deep link that arrived before the tile's first tree (D189): sent
     /// with `xbn.navigate` once the runtime is up.
     @ObservationIgnored private var pendingNavigate: String?
@@ -111,7 +113,7 @@ final class NativeTileRuntime: NSObject {
         let config = WebTileController.configuration(for: workspace, bridge: false)
         // D350: the widget is drawn as a kit card in the card's box; the app keeps the tile's store, delivers
         // tile-changed and opens a card's `link` actions in the system browser (`action.link`, CardActionRunner)
-        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios", runsLinks: true).withCard(cardBox).withStoreAndChanged()
+        var caps = XbinVocabulary.caps(app: AppInfo.version, renderer: "ios", runsLinks: true).withCard(cardBox).withStoreAndChanged().withCalls()
         // The screen's width class until a screen shows the tile and says
         // (setWidth): a phone's is compact, an iPad's regular at full width.
         caps.width = UIDevice.current.userInterfaceIdiom == .phone ? .compact : .regular
@@ -124,6 +126,7 @@ final class NativeTileRuntime: NSObject {
         config.preferences.inactiveSchedulingPolicy = .none
         webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 1, height: 1), configuration: config)
         super.init()
+        calls.attach(self)
         let ucc = webView.configuration.userContentController
         ucc.add(WeakScriptHandler(self), contentWorld: .page, name: "xbn")
         ucc.add(WeakScriptHandler(self), contentWorld: .page, name: TileBridge.handlerName)
@@ -191,6 +194,7 @@ final class NativeTileRuntime: NSObject {
     /// The end (the pool evicted it, it failed, the workspace signed out).
     func stop() {
         guard !stopped else { return }
+        calls.ended()
         stopped = true
         watch?.cancel()
         widgetProbe?.cancel()
@@ -207,6 +211,7 @@ final class NativeTileRuntime: NSObject {
     /// with, or the tile's next save would overwrite the newer one.
     func reload() {
         guard !stopped else { return }
+        calls.ended()
         store.reset()
         widgetProbe?.cancel()
         widgetProbe = nil
@@ -239,6 +244,7 @@ final class NativeTileRuntime: NSObject {
     // MARK: App → runtime
 
     func call(_ c: RuntimeCall) {
+        if case .event = c { calls.acted() }
         Task {
             do { _ = try await webView.callAsyncJavaScript(c.functionBody, arguments: [:], in: nil, contentWorld: .page) } catch {
                 #if DEBUG
@@ -278,6 +284,7 @@ final class NativeTileRuntime: NSObject {
         #endif
         guard visible != on, !stopped else { return }
         visible = on
+        if !on { calls.left() }
         webView.configuration.preferences.inactiveSchedulingPolicy = on ? .none : .throttle
         call(.visibility(on ? .visible : .hidden))
     }
@@ -409,7 +416,9 @@ final class NativeTileRuntime: NSObject {
             return r.body
         }
         let copy: @MainActor (String) -> Void = { UIPasteboard.general.string = $0 }
-        return XbinServices(copy: copy, imageData: imageData)
+        var s = XbinServices(copy: copy, imageData: imageData)
+        s.haptic = { Haptics.play($0) }
+        return s
     }
 
     /// `xbin.native.agent(msg)`: the view asks the chrome to show something
@@ -447,6 +456,7 @@ final class NativeTileRuntime: NSObject {
     #endif
 
     private func perform(_ c: BridgeCall) {
+        if calls.perform(c) { return }
         if c.what == BridgeCall.agentWhat { performAgent(c); return }
         if c.what == BridgeCall.storeWhat {
             // xbin.native.store (D350): the tile's own small store, kept by the app per workspace (and partition)
@@ -461,8 +471,7 @@ final class NativeTileRuntime: NSObject {
             UIPasteboard.general.string = text
             call(.resolve(id: c.id, value: true))
         case .open(let url):
-            UIApplication.shared.open(url)
-            call(.resolve(id: c.id, value: true))
+            calls.open(c, url)
         case .share(let text, let url, let file):
             Task { await share(c.id, text: text, url: url, file: file) }
         case .refuse(let why):
@@ -520,7 +529,7 @@ final class NativeTileRuntime: NSObject {
         // Typed locals: the closures inline in one call (one of them behind
         // a ternary) crashed the type checker's diagnostics on Xcode 27.
         var openLink: (@MainActor (URL) -> Void)?
-        if tile.canOpenLinks { openLink = { url in Self.openExternally(url) } }
+        if tile.canOpenLinks { openLink = { url in TileCalls.openExternally(url) } }
         let imageData: @MainActor (String) async throws -> Data = { [weak self] src in
             guard let self else { throw URLError(.cancelled) }
             let r = try await self.tileFile(src)
@@ -529,6 +538,7 @@ final class NativeTileRuntime: NSObject {
         }
         let copy: @MainActor (String) -> Void = { UIPasteboard.general.string = $0 }
         var s = hatches.services(copy: copy, openLink: openLink, imageData: imageData)
+        calls.fill(&s)
         s.openDocs = Docs.opener(workspace) // a tip's Learn more (D414): a page of xbin's docs, and nothing else
         // `request` and `session` nodes are the app's to draw, from xbind's
         // reading of the id — and only in the agent's own container.
@@ -542,12 +552,6 @@ final class NativeTileRuntime: NSObject {
             s.suggestionsLabel = "Suggested by your agent: tap to edit, then send"
         }
         return s
-    }
-
-    /// A link the tile may open (cap:open-links): http(s) and mailto only.
-    private static func openExternally(_ url: URL) {
-        guard ["https", "http", "mailto"].contains(url.scheme?.lowercased() ?? "") else { return }
-        UIApplication.shared.open(url, options: [:], completionHandler: nil)
     }
 
     private func fail(_ why: NativeTileLifecycle.Fallback) {
@@ -623,6 +627,7 @@ extension NativeTileRuntime: WKNavigationDelegate, WKScriptMessageHandler {
     /// takes hidden documents), the web page the second time.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard !stopped else { return }
+        calls.ended()
         if lifecycle.crashed() {
             store.reset()
             Self.install(RuntimeScript.startScripts(caps: caps, state: store.savedState, surface: surface),

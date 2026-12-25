@@ -45,6 +45,7 @@ struct RootView: View {
         .background(TwoFingerSwipeDown { withAnimation { scene.showSwitcher = true } })
         .background { WorkspaceShortcuts() }
         .background(KeyWindowReporter { app.focus(scene) })
+        .background(TileAnchor()) // a tile's undo answers a shake here; a choice's popover points at the last touch (D421)
         .sheet(item: $scene.addRequest) { request in
             AddWorkspaceSheet(request: request).environment(scene)
         }

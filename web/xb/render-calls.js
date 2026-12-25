@@ -31,7 +31,7 @@ export class XbCalls extends LitElement {
   static styles = [TOKENS, OVERLAY_CSS, css`
     :host { position: absolute; inset: 0; z-index: 8; pointer-events: none; overflow: hidden; color: var(--xb-text); }
     * { box-sizing: border-box; }
-    button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
+    button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; }
     button:focus-visible { outline: 2px solid color-mix(in srgb, var(--xb-accent) 70%, transparent); outline-offset: 1px; }
     .ic { width: var(--xb-icon); height: var(--xb-icon); flex: none; display: block; }
     .ov { pointer-events: auto; }

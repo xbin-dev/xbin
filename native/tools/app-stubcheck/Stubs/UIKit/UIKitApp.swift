@@ -62,7 +62,16 @@ extension UIViewController {
     public var transitionCoordinator: (any UIViewControllerTransitionCoordinator)? { nil }
 }
 @MainActor public protocol UIViewControllerTransitionCoordinator {}
-@MainActor open class UIAlertController: UIViewController {}
+@MainActor public final class UIAlertAction: NSObject {
+    public enum Style: Int, Sendable { case `default`, cancel, destructive }
+    public init(title: String?, style: Style, handler: (@MainActor (UIAlertAction) -> Void)? = nil) {}
+    public var isEnabled = true
+}
+@MainActor open class UIAlertController: UIViewController {
+    public enum Style: Int, Sendable { case actionSheet, alert }
+    public init(title: String?, message: String?, preferredStyle: Style) { super.init() }
+    public func addAction(_ action: UIAlertAction) {}
+}
 @MainActor open class UINavigationController: UIViewController {}
 public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public var rawValue: UInt
@@ -232,3 +241,86 @@ extension UIScrollView {
 @MainActor public protocol _ScrollDelegating: AnyObject {}
 extension UIScrollView: _ScrollDelegating {}
 extension _ScrollDelegating { public var delegate: (any UIScrollViewDelegate)? { get { nil } set {} } }
+
+// What the app does when a tile's code asks (Tiles/TileCalls.swift, TileToast.swift, TileUndo.swift: D421).
+extension UIViewController {
+    public var isBeingPresented: Bool { false }
+    public var presentingViewController: UIViewController? { nil }
+    public var traitCollection: UITraitCollection { UITraitCollection() }
+}
+public enum UIUserInterfaceSizeClass: Int, Sendable { case unspecified, compact, regular }
+extension UITraitCollection {
+    public var horizontalSizeClass: UIUserInterfaceSizeClass { .compact }
+}
+extension UIApplication {
+    public enum State: Int, Sendable { case active, inactive, background }
+    public var applicationState: State { .active }
+}
+/// Foundation's on Apple platforms; absent on Linux.
+@MainActor open class UndoManager: NSObject {
+    public var groupsByEvent = true
+    public func beginUndoGrouping() {}
+    public func endUndoGrouping() {}
+    public func registerUndo<T: AnyObject>(withTarget target: T, handler: @escaping @MainActor (T) -> Void) {}
+    public func removeAllActions(withTarget target: Any) {}
+    public func setActionName(_ name: String) {}
+}
+@MainActor public protocol _Responding: AnyObject {}
+extension UIResponder: _Responding {
+    public var undoManager: UndoManager? { nil }
+    public static let keyboardWillChangeFrameNotification = Notification.Name("UIKeyboardWillChangeFrameNotification")
+    public static let keyboardDidHideNotification = Notification.Name("UIKeyboardDidHideNotification")
+    public static let keyboardFrameEndUserInfoKey = "UIKeyboardFrameEndUserInfoKey"
+}
+extension UITextField { public static let textDidEndEditingNotification = Notification.Name("UITextFieldTextDidEndEditingNotification") }
+extension UITextView { public static let textDidEndEditingNotification = Notification.Name("UITextViewTextDidEndEditingNotification") }
+extension NSValue { public var cgRectValue: CGRect { .zero } }
+@MainActor public protocol UICoordinateSpace: AnyObject { var bounds: CGRect { get } }
+@MainActor public final class UIScreen: NSObject, UICoordinateSpace {
+    public var bounds: CGRect { .zero }
+    public var coordinateSpace: any UICoordinateSpace { self }
+}
+extension UIWindowScene { public var screen: UIScreen { UIScreen() } }
+extension UIWindow { public var windowScene: UIWindowScene? { nil } }
+/// Foundation's on Apple platforms; absent on Linux.
+public final class NSHashTable<T: AnyObject> {
+    public static func weakObjects() -> NSHashTable<T> { NSHashTable() }
+    public func add(_ object: T?) {}
+    public var allObjects: [T] { [] }
+}
+extension UIView {
+    public func convert(_ rect: CGRect, from space: any UICoordinateSpace) -> CGRect { rect }
+    public func convert(_ rect: CGRect, to view: UIView?) -> CGRect { rect }
+    public func insertSubview(_ view: UIView, aboveSubview sibling: UIView) {}
+    public var subviews: [UIView] { [] }
+    public var alpha: CGFloat { get { 1 } set {} }
+    public var transform: CGAffineTransform { get { .identity } set {} }
+    public func systemLayoutSizeFitting(_ size: CGSize, withHorizontalFittingPriority h: UILayoutPriority, verticalFittingPriority v: UILayoutPriority) -> CGSize { size }
+    public struct AnimationOptions: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let curveEaseOut = AnimationOptions(rawValue: 1), allowUserInteraction = AnimationOptions(rawValue: 2), beginFromCurrentState = AnimationOptions(rawValue: 4)
+    }
+    public class func animate(withDuration d: TimeInterval, delay: TimeInterval, options: AnimationOptions = [], animations: @escaping () -> Void,
+                              completion: ((Bool) -> Void)? = nil) {}
+    public class func animate(withDuration d: TimeInterval, animations: @escaping () -> Void, completion: ((Bool) -> Void)? = nil) {}
+}
+public struct CGAffineTransform: Sendable, Equatable {
+    public static let identity = CGAffineTransform(translationX: 0, y: 0)
+    public init(translationX: CGFloat, y: CGFloat) {}
+    public var isIdentity: Bool { true }
+}
+extension UILayoutPriority { public static let fittingSizeLevel = UILayoutPriority() }
+@MainActor open class UITabBar: UIView {}
+extension UIGestureRecognizer {
+    public var delaysTouchesBegan: Bool { get { false } set {} }
+    public var delaysTouchesEnded: Bool { get { false } set {} }
+}
+public enum UIAccessibility {
+    public struct AssistiveTechnologyIdentifier: Sendable { public static let notificationVoiceOver = AssistiveTechnologyIdentifier() }
+    @MainActor public static var isVoiceOverRunning: Bool { false }
+    @MainActor public static var isReduceMotionEnabled: Bool { false }
+    @MainActor public static func focusedElement(using assistiveTechnologyIdentifier: AssistiveTechnologyIdentifier?) -> Any? { nil }
+    @MainActor public static func convertToScreenCoordinates(_ rect: CGRect, in view: UIView) -> CGRect { rect }
+}
+extension NSObject { @MainActor public var accessibilityFrame: CGRect { .zero } }

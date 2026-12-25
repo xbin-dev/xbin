@@ -52,6 +52,7 @@ public enum NSTextAlignment: Int, Sendable { case left, center, right, justified
     @discardableResult open func becomeFirstResponder() -> Bool { true }
     @discardableResult open func resignFirstResponder() -> Bool { true }
     open var isFirstResponder: Bool { false }
+    open var canBecomeFirstResponder: Bool { false }
     open func reloadInputViews() {}
     open func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
     open func copy(_ sender: Any?) {}
@@ -140,14 +141,16 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
 @MainActor open class UIGestureRecognizer: NSObject {
     public enum State: Int, Sendable { case possible, began, changed, ended, cancelled, failed }
     public init(target: Any?, action: Selector?) { super.init() }
-    public var state: State { .possible }
+    public var state: State { get { .possible } set {} }
     public var view: UIView? { nil }
     public weak var delegate: (any UIGestureRecognizerDelegate)?
     public var cancelsTouchesInView = true
     public var isEnabled = true
     public func location(in view: UIView?) -> CGPoint { .zero }
     public var numberOfTouches: Int { 0 }
+    open func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {}
 }
+@MainActor public final class UITouch: NSObject { public func location(in view: UIView?) -> CGPoint { .zero } }
 @MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol {}
 public struct Selector: Sendable { public init(_ s: String) {} }
 public struct UIKeyModifierFlags: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }

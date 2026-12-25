@@ -208,6 +208,7 @@ struct TerminalKeyboardSettingsView: View {
     static let shared = NativeRuntimePool()
     func forget(workspace id: String) {}
     func runtime(_ workspace: WorkspaceModel, _ tile: String) -> NativeTileRuntime? { nil }
+    func isOpen(_ rt: NativeTileRuntime) -> Bool { false }
     func widgets(_ workspace: WorkspaceModel) -> WidgetCache { WidgetCache() }
     func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {}
     func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {}
@@ -227,8 +228,15 @@ struct TerminalKeyboardSettingsView: View {
     func lastSize(_ tile: String) -> CardSize? { nil }
 }
 
-// Tiles/NativeTile.swift (what TileCard reads of a live runtime)
+// Tiles/NativeTile.swift (what TileCard reads of a live runtime, and TileCalls of the one that asks)
 @MainActor final class NativeTileRuntime {
+    let workspace: WorkspaceModel
+    let tile: TileInfo
+    let calls = TileCalls()
+    var title: String?
+    var isAgent: Bool { false }
+    private(set) var visible: Bool?
+    init(workspace: WorkspaceModel, tile: TileInfo) { self.workspace = workspace; self.tile = tile }
     let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let store = TreeStore()
     let widgetModel = XbinTreeModel(store: TreeStore())
@@ -240,6 +248,16 @@ struct TerminalKeyboardSettingsView: View {
     var widgetReady = false
     func retry() {}
     func call(_ c: RuntimeCall) {}
+}
+
+// Tiles/TileScan.swift (VisionKit), Tiles/TileEventSheet.swift (EventKitUI): D422
+@MainActor enum TileScan {
+    struct Code { var text: String; var format: String }
+    static var available: Bool { false }
+    static func present(for tile: String, over top: UIViewController, done: @escaping @MainActor (Code?) -> Void) -> UIViewController { top }
+}
+@MainActor enum TileEventSheet {
+    static func present(_ e: NativeEvent, over top: UIViewController, done: @escaping @MainActor (Bool) -> Void) -> UIViewController { top }
 }
 
 // Tiles/PackHash.swift (CryptoKit's SHA-256; D349)

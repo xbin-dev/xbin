@@ -79,6 +79,12 @@ final class NativeRuntimePool {
         runtimes[Key(workspace: workspace.id, tile: tile)]
     }
 
+    /// Whether a tile screen shows `rt` (not only a card).
+    func isOpen(_ rt: NativeTileRuntime) -> Bool {
+        let key = Key(workspace: rt.workspace.id, tile: rt.tile.path)
+        return runtimes[key] === rt && policy.isOpen(key)
+    }
+
     // MARK: Tile screens
 
     /// A tile screen shows `tile`: its runtime — the live one, or a new one
@@ -113,7 +119,10 @@ final class NativeRuntimePool {
         screens[key]?[screen] = nil
         if screens[key]?.isEmpty == true { screens[key] = nil }
         let evicted = policy.close(key)
-        if !policy.isOpen(key) { runtimes[key]?.hatches.stopAll() }
+        if !policy.isOpen(key) {
+            runtimes[key]?.hatches.stopAll()
+            runtimes[key]?.calls.left() // its toast and its undos were that screen's, though its card stays (D421)
+        }
         finish(evicted)
     }
 

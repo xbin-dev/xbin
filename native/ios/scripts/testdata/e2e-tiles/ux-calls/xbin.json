@@ -1,0 +1,5 @@
+{
+  // What the app does when a tile's code asks (D420, D421, D422), for
+  // XbinUxCallsTests: each button asks for one thing, and the row at the top
+  // says what the tile heard. Static.
+}
