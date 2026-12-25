@@ -12,12 +12,15 @@ import XbinCore
 // navigation rules — in a fixed-height island. `html` is static markup:
 // JavaScript off, a CSP that loads nothing but inline styles and `data:`
 // images, an address nothing serves, every navigation refused (a tapped
-// link reported to the tile, rev 2), a non-persistent store.
+// link reported to the tile, rev 2), a non-persistent store. An island as
+// tall as its page (`fit`, rev 3) is LetterCanvas.swift's.
 
 /// A `canvas src=` island: a WebTileController on one of the tile's pages.
+/// With `fit` (rev 3) it is as tall as its page, `height` until it is measured.
 struct CanvasIsland: View {
     let controller: WebTileController
     let tile: String
+    var height: Double = 160
 
     var body: some View {
         let c = controller
@@ -36,6 +39,7 @@ struct CanvasIsland: View {
                 ProgressView()
             }
         }
+        .frame(height: c.fit.map { CGFloat($0.size?.height ?? height) })
         .clipShape(RoundedRectangle(cornerRadius: XbinShapes.radius))
         .onAppear { if c.webView.url == nil { c.load() } }
         .sheet(item: Binding(get: { c.tileDialog },
@@ -67,97 +71,46 @@ struct CanvasIsland: View {
 /// {href}` when it listens (`onLink`). The page sits at an address nothing
 /// serves (``CanvasDocument/base``), so a relative href resolves at all and
 /// comes back relative.
+///
+/// Rev 3 (D419): `pictures` from https addresses, and the tile's own items
+/// over selected words.
 struct StaticCanvas: UIViewRepresentable {
     let html: String
     var zoom: Double = 1
+    var pictures = false
     var onLink: (@MainActor @Sendable (String) -> Void)?
+    var selection: [SelectionItem] = []
+    var onSelection: (@MainActor (String, String) -> Void)?
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeCoordinator() -> StaticPage { StaticPage() }
 
     func makeUIView(context: Context) -> WKWebView {
-        let c = WKWebViewConfiguration()
-        c.websiteDataStore = .nonPersistent()
-        c.defaultWebpagePreferences.allowsContentJavaScript = false
-        c.preferences.javaScriptCanOpenWindowsAutomatically = false
-        c.allowsInlineMediaPlayback = false
-        c.mediaTypesRequiringUserActionForPlayback = .all
-        c.suppressesIncrementalRendering = true
-        let wv = WKWebView(frame: .zero, configuration: c)
+        let wv = StaticPage.webView(incremental: pictures)
         wv.navigationDelegate = context.coordinator
-        wv.isOpaque = false
-        wv.backgroundColor = .clear
-        wv.scrollView.backgroundColor = .clear
-        wv.allowsLinkPreview = false
-        wv.allowsBackForwardNavigationGestures = false
+        wv.offer(selection, onSelection)
         context.coordinator.onLink = onLink
-        context.coordinator.load(html, zoom: zoom, in: wv)
+        context.coordinator.load(html, zoom: zoom, pictures: pictures, in: wv)
         return wv
     }
 
     func updateUIView(_ wv: WKWebView, context: Context) {
         let c = context.coordinator
         c.onLink = onLink
+        (wv as? IslandWebView)?.offer(selection, onSelection)
         if c.shown != html {
-            c.load(html, zoom: zoom, in: wv)
-        } else if c.zoom != zoom {
-            // the same page at another zoom: back where the reader was
+            c.load(html, zoom: zoom, pictures: pictures, in: wv)
+        } else if c.zoom != zoom || c.pictures != pictures {
+            // the same page at another zoom, or with its pictures: back where the reader was
             let sv = wv.scrollView
             let height = sv.contentSize.height
             c.restore = height > 0 ? Double((sv.contentOffset.y + sv.adjustedContentInset.top) / height) : nil
-            c.load(html, zoom: zoom, in: wv)
+            c.load(html, zoom: zoom, pictures: pictures, in: wv)
         }
     }
 
-    static func dismantleUIView(_ wv: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ wv: WKWebView, coordinator: StaticPage) {
         wv.stopLoading()
         wv.navigationDelegate = nil
-    }
-
-    /// Admits only the document it loads itself; every other navigation —
-    /// a link, a meta refresh, a form, an iframe — is refused, a tapped
-    /// link handed to the tile when it listens (``CanvasDocument/Navigation``).
-    @MainActor
-    final class Coordinator: NSObject, WKNavigationDelegate {
-        private(set) var shown: String?
-        private(set) var zoom: Double = 1
-        private var admitting = 0
-        var onLink: (@MainActor @Sendable (String) -> Void)?
-        /// Where the reader was (a fraction of the page's height) before a
-        /// zoom reloaded it.
-        var restore: Double?
-
-        func load(_ html: String, zoom: Double, in wv: WKWebView) {
-            shown = html
-            self.zoom = zoom
-            admitting += 1
-            wv.loadHTMLString(CanvasDocument.wrap(html, zoom: zoom), baseURL: CanvasDocument.baseURL)
-        }
-
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-            guard let f = restore else { return }
-            restore = nil
-            let sv = webView.scrollView
-            let top = -sv.adjustedContentInset.top
-            let maxY = max(top, sv.contentSize.height - sv.bounds.height + sv.adjustedContentInset.bottom)
-            sv.setContentOffset(CGPoint(x: sv.contentOffset.x, y: min(maxY, max(top, CGFloat(f) * sv.contentSize.height + top))), animated: false)
-        }
-
-        func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-            let url = navigationAction.request.url?.absoluteString ?? ""
-            let decision = CanvasDocument.Navigation.decide(
-                url: url, admitting: admitting > 0, mainFrame: navigationAction.targetFrame?.isMainFrame == true,
-                linkActivated: navigationAction.navigationType == .linkActivated, listens: onLink != nil)
-            switch decision {
-            case .allow:
-                admitting -= 1
-                return .allow
-            case .link(let href):
-                onLink?(href)
-                return .cancel
-            case .cancel:
-                return .cancel
-            }
-        }
     }
 }
 

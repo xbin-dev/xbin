@@ -362,15 +362,21 @@ public struct TabsState {
 /// A `canvas`'s props (rev 2, D208: `fill`, `zoom`): its height in points
 /// (the `height` token, 160 by default; ignored when it fills), whether it
 /// takes the rest of its screen, and the page zoom (0.5 to 3, 1 by default).
+/// Rev 3 (D419): `fit` (its page's height; `fill` wins) and `images`.
 @MainActor
 public struct CanvasProps {
     public let fill: Bool
+    public let fit: Bool
+    /// `images="web"`, which only `html` has.
+    public let pictures: Bool
     public let zoom: Double
     public let height: Double
 
     public init(_ canvas: XbinNode) {
         let p = canvas.props
         fill = p.bool("fill")
+        fit = p.bool("fit") && !p.bool("fill")
+        pictures = p.string("images") == "web" && p.string("html") != nil
         zoom = CanvasDocument.zoom(p.number("zoom"))
         height = XbinHeight(p.string("height"))?.points ?? 160
     }

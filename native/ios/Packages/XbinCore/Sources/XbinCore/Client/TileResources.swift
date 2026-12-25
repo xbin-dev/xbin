@@ -451,6 +451,11 @@ public enum TileUpload {
 /// with a CSP that allows only inline styles and `data:` images.
 public enum CanvasDocument {
     public static let csp = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'"
+    /// The same with pictures from https addresses let in (`images="web"`,
+    /// rev 3, D419): CSS pictures too, everything else refused as before.
+    /// The web view gives them no cookies and keeps nothing
+    /// (App/Tiles/LetterCanvas.swift).
+    public static let cspWeb = "default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'"
 
     /// The island's address (rev 2, D208): a link's href is resolved
     /// against it, so a relative one (`out/report.pdf`) is a link at all —
@@ -499,21 +504,53 @@ public enum CanvasDocument {
         }
     }
 
+    /// `html` without its `<link>` tags (`<param>`, as empty and as
+    /// invisible, stands in their place). A link loads nothing under the
+    /// CSP, but `preconnect` and `dns-prefetch` are no loads: whoever wrote
+    /// the letter would learn from them that it was opened. The parser makes
+    /// a link only of these very letters and a blank, a slash or the end of
+    /// the tag, so none is left for it, however the letter is written.
+    public static func inert(_ html: String) -> String {
+        let tag = Array("<link".utf8), stands = Array("<param".utf8), ends: Set<UInt8> = [9, 10, 12, 13, 32, 47, 62]
+        let u = Array(html.utf8)
+        var out: [UInt8] = []
+        out.reserveCapacity(u.count)
+        var i = 0
+        while i < u.count {
+            if u[i] == tag[0], i + tag.count < u.count, ends.contains(u[i + tag.count]),
+               (1..<tag.count).allSatisfy({ u[i + $0] | 0x20 == tag[$0] }) {
+                out += stands
+                i += tag.count
+            } else {
+                out.append(u[i])
+                i += 1
+            }
+        }
+        return out.count == u.count && out == u ? html : String(decoding: out, as: UTF8.self)
+    }
+
+    /// Run in every static island at document end, from the app's own world:
+    /// a tapped link tells no one but the tile (`ping` is sent before the
+    /// app is asked whether to go).
+    public static let quietScript = "document.querySelectorAll('[ping]').forEach((a) => a.removeAttribute('ping'))"
+
     /// The island's document around `html`; `zoom` (rev 2, ``zoom(_:)``) a
     /// CSS zoom on the page, which reflows it — WKWebView's `pageZoom`
     /// scales an iPhone's page without reflowing it (a 125 % table ran off
     /// the screen's edge, D208).
-    public static func wrap(_ html: String, zoom: Double = 1) -> String {
+    /// `pictures`: from the web too (rev 3, ``cspWeb``).
+    public static func wrap(_ html: String, zoom: Double = 1, pictures: Bool = false) -> String {
         let z = Self.zoom(zoom)
         let zoomStyle = z == 1 ? "" : "<style>html{zoom:\(cssNumber(z))}</style>"
         return """
         <!doctype html><html><head><meta charset="utf-8">\
-        <meta http-equiv="Content-Security-Policy" content="\(csp)">\
+        <meta http-equiv="Content-Security-Policy" content="\(pictures ? cspWeb : csp)">\
+        <meta http-equiv="x-dns-prefetch-control" content="off">\
         <meta name="viewport" content="width=device-width,initial-scale=1">\
         <meta name="color-scheme" content="light dark">\
         <meta name="referrer" content="no-referrer">\
         <style>html,body{margin:0;padding:0;background:transparent;font:-apple-system-body;-webkit-text-size-adjust:100%}</style>\
-        \(zoomStyle)</head><body>\(html)</body></html>
+        \(zoomStyle)</head><body>\(inert(html))</body></html>
         """
     }
 

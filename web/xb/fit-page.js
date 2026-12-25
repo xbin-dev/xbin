@@ -86,7 +86,7 @@ export function fitPage(win, unit, report) {
     const scroll = cut || (scrolls && echo) || need * z > w + 1;
     if (tall === shown && z === scale && scroll === scrolls) return;
     shown = tall; scale = z; scrolls = scroll;
-    report({ height: tall, scale: z, scroll });
+    report({ height: tall, width: w, scale: z, scroll });
   };
   const soon = () => { if (!due) due = setTimeout(measure, 0); };
   const changed = () => { cause = true; soon(); };

@@ -22,6 +22,34 @@ test('the same CSP', () => {
   assert.match(app, /default-src 'none'/);
 });
 
+test('the same CSP with pictures from the web: https in img-src, and not a word more (rev 3, D419)', () => {
+  const app = wrap.match(/static let cspWeb = "([^"]+)"/)?.[1], plain = wrap.match(/static let csp = "([^"]+)"/)?.[1];
+  assert.equal(lit.match(/const CANVAS_CSP_WEB = "([^"]+)"/)?.[1], app);
+  assert.equal(app, plain.replace('img-src data:;', 'img-src data: https:;'));
+  assert.notEqual(app, plain);
+});
+
+test('no <link> is left in a letter, and nothing is looked up ahead', () => {
+  const src = lit.slice(lit.indexOf('export const canvasInert'), lit.indexOf('export const canvasDocument')).replace(/^export /gm, '');
+  const { canvasInert } = new Function(`${src}; return { canvasInert };`)();
+  // (XbinCoreTests' TileResourceTests has the same list)
+  assert.equal(canvasInert('<link rel=x><LINK/rel=x><Link\nrel=x><link\t><link>'), '<param rel=x><param/rel=x><param\nrel=x><param\t><param>');
+  assert.equal(canvasInert('<linkx><a>link</a>&lt;link &gt;< link>'), '<linkx><a>link</a>&lt;link &gt;< link>');
+  for (const s of [wrap, lit]) assert.match(s, /<meta http-equiv="x-dns-prefetch-control" content="off">/);
+});
+
+test('the app measures a page with the reference\'s own function (web/xb/fit-page.js)', () => {
+  const js = readFileSync(join(ROOT, 'web/xb/fit-page.js'), 'utf8');
+  const fn = js.slice(js.indexOf('export function fitPage') + 'export '.length, js.indexOf('// fit-page:end')).trimEnd();
+  const fit = readFileSync(join(ROOT, 'native/ios/Packages/XbinCore/Sources/XbinCore/Client/CanvasFit.swift'), 'utf8');
+  const at = fit.indexOf('public static let source = #"""\n');
+  assert.ok(at > 0, 'CanvasFit.source not found');
+  const body = fit.slice(fit.indexOf('\n', at) + 1, fit.indexOf('\n    """#', at)).split('\n').map((l) => l.replace(/^ {4}/, '')).join('\n');
+  assert.equal(body, fn, 'copy fitPage into CanvasFit.source');
+  assert.match(fit, /tallest = 20_000\.0/);
+  assert.match(lit, /const TALLEST = 20000;/);
+});
+
 test('the same page around the markup', () => {
   const metas = (s) => [...s.matchAll(/<meta name=\\?"([a-z-]+)\\?" content=\\?"([^"\\]+)\\?"/g)].map((m) => `${m[1]}=${m[2]}`);
   const web = lit.slice(lit.indexOf('export const canvasDocument'));

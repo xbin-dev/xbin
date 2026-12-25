@@ -3,6 +3,11 @@
     public init(forIdentifier: UUID) {}
     public static func nonPersistent() -> WKWebsiteDataStore { WKWebsiteDataStore(forIdentifier: UUID()) }
     public static func remove(forIdentifier: UUID) async throws {}
+    public let httpCookieStore = WKHTTPCookieStore()
+}
+@MainActor public final class WKHTTPCookieStore {
+    public enum CookiePolicy: Int, Sendable { case allow, disallow }
+    public func setCookiePolicy(_ policy: CookiePolicy) async {}
 }
 @MainActor public final class WKWebpagePreferences { public var allowsContentJavaScript = true }
 @MainActor public final class WKPreferences { public var javaScriptCanOpenWindowsAutomatically = false }
@@ -15,6 +20,7 @@ public struct WKAudiovisualMediaTypes: OptionSet, Sendable { public let rawValue
     public var allowsInlineMediaPlayback = false
     public var mediaTypesRequiringUserActionForPlayback: WKAudiovisualMediaTypes = []
     public var suppressesIncrementalRendering = false
+    public var userContentController = WKUserContentController()
 }
 @MainActor public final class WKFrameInfo { public var isMainFrame: Bool { true } }
 public enum WKNavigationType: Int, Sendable { case linkActivated, formSubmitted, backForward, reload, formResubmitted, other = -1 }
@@ -26,10 +32,13 @@ public enum WKNavigationType: Int, Sendable { case linkActivated, formSubmitted,
 public enum WKNavigationActionPolicy: Sendable { case cancel, allow, download }
 @MainActor public protocol WKNavigationDelegate: AnyObject {
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy
+    func webView(_ webView: WKWebView, respondTo challenge: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?)
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView)
 }
 @MainActor open class WKWebView: UIView {
     public init(frame: CGRect, configuration: WKWebViewConfiguration) { super.init(frame: frame) }
     public required init?(coder: NSCoder) { super.init(coder: coder) }
+    public var configuration: WKWebViewConfiguration { WKWebViewConfiguration() }
     public weak var navigationDelegate: (any WKNavigationDelegate)?
     public var scrollView: UIScrollView { UIScrollView() }
     public var allowsLinkPreview = true

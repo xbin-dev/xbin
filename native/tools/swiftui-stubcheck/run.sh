@@ -46,9 +46,9 @@ unguard() {
 # The views: guards and #Preview macros dropped (no macros here).
 (cd "$pkg/Sources/XbinRenderer" && find . -name '*.swift' ! -name Exports.swift) | while read -r f; do
   name=$(printf '%s' "$f" | sed 's|^\./||; s|/|_|g')
-  # selectors become stub values (no ObjC runtime here), as app-stubcheck does
+  # selectors become stub values and @objc goes (no ObjC runtime here), as app-stubcheck does
   unguard "$pkg/Sources/XbinRenderer/$f" | sed -E -e '/^#Preview/,/^}$/d' \
-    -e 's/#selector\(([^()]*(\([^()]*\))?)\)/Selector("\1")/g' >"$out/Sources/XbinRendererCheck/$name"
+    -e 's/#selector\(([^()]*(\([^()]*\))?)\)/Selector("\1")/g' -e 's/@objc //' >"$out/Sources/XbinRendererCheck/$name"
 done
 # The snapshot tests, as plain functions (no Testing module here).
 unguard "$pkg/Tests/XbinRendererTests/SnapshotTests.swift" | sed -e 's/^import Testing$//' -e 's/^import XbinRenderer$//' \

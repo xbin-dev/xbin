@@ -280,4 +280,31 @@ import Testing
         #expect(CanvasDocument.zoom(nil) == 1 && CanvasDocument.zoom(.nan) == 1 && CanvasDocument.zoom(0) == 1)
         #expect(CanvasDocument.zoom(0.1) == 0.5 && CanvasDocument.zoom(1.25) == 1.25 && CanvasDocument.zoom(9) == 3)
     }
+
+    /// Rev 3 (D419): pictures from the web by the CSP and nothing else; no
+    /// `<link>` is left for the parser, however it is written (the reference
+    /// answers the same list: native/tools/canvas-parity.test.mjs).
+    @Test func aLettersPictures() {
+        #expect(CanvasDocument.cspWeb == CanvasDocument.csp.replacingOccurrences(of: "img-src data:;", with: "img-src data: https:;"))
+        #expect(CanvasDocument.wrap("<p>x</p>").contains("content=\"\(CanvasDocument.csp)\""))
+        let d = CanvasDocument.wrap("<p>x</p>", pictures: true)
+        #expect(d.contains("content=\"\(CanvasDocument.cspWeb)\"") && !d.contains(CanvasDocument.csp))
+        #expect(CanvasDocument.inert("<link rel=x><LINK/rel=x><Link\nrel=x><link\t><link>") == "<param rel=x><param/rel=x><param\nrel=x><param\t><param>")
+        let other = "<linkx><a>link</a>&lt;link &gt;< link> žluť 😀 <link"
+        #expect(CanvasDocument.inert(other) == other)
+        #expect(!CanvasDocument.wrap("<LiNk rel=preconnect href=//a.example>").lowercased().contains("<link"))
+    }
+
+    /// Rev 3: what the measuring script reports becomes the island's height.
+    @Test func aLettersHeight() {
+        #expect(CanvasFit.Size(height: 420, scroll: false) == CanvasFit.Size(height: 420, scrolls: false))
+        #expect(CanvasFit.Size(height: 30_000, scroll: false) == CanvasFit.Size(height: 20_000, scrolls: true))
+        #expect(CanvasFit.Size(height: 420, scroll: true)?.scrolls == true)
+        for h in [nil, 0, -5, .nan, .infinity] as [Double?] { #expect(CanvasFit.Size(height: h, scroll: false) == nil) }
+        #expect(CanvasFit.Size(height: 980, width: 980, scroll: false, island: 390)?.height == 390, "a page of its own width, shown fitted")
+        #expect(CanvasFit.Size(height: 500, width: 390, scroll: false, island: 390)?.height == 500)
+        let letter = CanvasFit.script(unit: 240, html: true), page = CanvasFit.script(unit: 160, html: false)
+        #expect(letter.contains(")(window, 240, ") && letter.contains("user-scalable=no") && letter.contains("messageHandlers.xbinFit"))
+        #expect(page.contains(")(window, 160, ") && !page.contains("user-scalable"))
+    }
 }

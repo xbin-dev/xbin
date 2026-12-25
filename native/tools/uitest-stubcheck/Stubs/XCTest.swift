@@ -309,3 +309,12 @@ open class XCTExpectedFailure {
     }
 }
 public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpectedFailure.Options = XCTExpectedFailure.Options()) {}
+
+// A turned phone and a double tap at a point (XbinUxTextTests, D419).
+public enum UIDeviceOrientation: Int, Sendable { case unknown, portrait, portraitUpsideDown, landscapeLeft, landscapeRight, faceUp, faceDown }
+extension XCUIDevice {
+    @MainActor public var orientation: UIDeviceOrientation { get { .portrait } set {} }
+}
+extension XCUICoordinate {
+    @MainActor public func doubleTap() {}
+}

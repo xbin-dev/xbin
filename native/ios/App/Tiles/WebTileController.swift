@@ -49,6 +49,9 @@ final class WebTileController: NSObject {
     var tileDialog: TileDialog?
     var shareItems: [Any]?
 
+    /// An island as tall as its page (canvas `fit`, rev 3).
+    @ObservationIgnored private(set) var fit: PageFit?
+
     @ObservationIgnored private var limits = SpawnLimits()
     @ObservationIgnored private var observations: [NSKeyValueObservation] = []
     @ObservationIgnored private var backgroundedAt: Date?
@@ -104,9 +107,10 @@ final class WebTileController: NSObject {
     /// `canvas src`, TileHatches) sits inside a native screen: no pull to
     /// refresh. No page swipes back and forward anywhere: the edges are the
     /// window's panels' (PanelStack); a page with history gets a page-back
-    /// item in the bar instead.
+    /// item in the bar instead. `fit`: the island is as tall as its page,
+    /// 100vh standing for that many points (PageFit).
     init(workspace: WorkspaceModel, tile: String, canOpenLinks: Bool, url: URL?, island: Bool = false, chromePath: String? = nil,
-         page: XbindPage? = nil) {
+         page: XbindPage? = nil, fit: Double? = nil) {
         let chromeAt = chromePath ?? page?.path
         self.workspace = workspace
         self.tile = tile
@@ -115,9 +119,10 @@ final class WebTileController: NSObject {
         self.chromePath = chromeAt
         self.page = page
         initialURL = url
-        webView = WKWebView(frame: .zero, configuration: Self.configuration(for: workspace, bridge: chromeAt == nil,
-                                                                            chrome: chromeAt != nil))
+        let config = Self.configuration(for: workspace, bridge: chromeAt == nil, chrome: chromeAt != nil, viewport: fit == nil)
+        webView = island ? IslandWebView(frame: .zero, configuration: config) : WKWebView(frame: .zero, configuration: config)
         super.init()
+        if let fit { self.fit = PageFit(webView, unit: fit, html: false) }
         if !chrome {
             webView.configuration.userContentController.add(WeakScriptHandler(self), contentWorld: .page, name: TileBridge.handlerName)
         }
@@ -165,7 +170,8 @@ final class WebTileController: NSObject {
     /// the viewport a desktop-first page lacks (§6.3, XbinCore's
     /// TileViewport: the device's width, or the page's own width fitted to
     /// the screen; a page with a viewport of its own is left alone).
-    static func configuration(for ws: WorkspaceModel, bridge: Bool, chrome: Bool = false) -> WKWebViewConfiguration {
+    /// (`viewport` false: an island's PageFit sees to that itself.)
+    static func configuration(for ws: WorkspaceModel, bridge: Bool, chrome: Bool = false, viewport: Bool = true) -> WKWebViewConfiguration {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = chrome ? ws.chromeDataStore : ws.dataStore
         if !chrome { c.setURLSchemeHandler(ws.schemeHandler, forURLScheme: TileScheme.scheme) }
@@ -177,7 +183,7 @@ final class WebTileController: NSObject {
             ucc.addUserScript(WKUserScript(source: TileBridge.userScript, injectionTime: .atDocumentStart,
                                            forMainFrameOnly: true, in: .page))
         }
-        if bridge || chrome {
+        if viewport, bridge || chrome {
             ucc.addUserScript(WKUserScript(source: TileViewport.userScript, injectionTime: .atDocumentStart,
                                            forMainFrameOnly: true, in: .world(name: TileViewport.contentWorld)))
         }

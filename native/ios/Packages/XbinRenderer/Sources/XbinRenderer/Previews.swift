@@ -55,6 +55,8 @@ public struct XbinFixturePreview: View {
 #Preview("folded-actions") { XbinFixturePreview("folded-actions") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
+#Preview("mail-edits") { XbinFixturePreview("mail-edits") }
+#Preview("mail-letter") { XbinFixturePreview("mail-letter") }
 #Preview("markdown") { XbinFixturePreview("markdown") }
 #Preview("media") { XbinFixturePreview("media") }
 #Preview("message-files") { XbinFixturePreview("message-files") }
@@ -129,6 +131,7 @@ public struct XbinFixturePreview: View {
 #Preview("tile-starter-card-wide") { XbinFixturePreview("tile-starter-card-wide") }
 #Preview("tile-admin-card") { XbinFixturePreview("tile-admin-card") }
 #Preview("tile-admin-card-small") { XbinFixturePreview("tile-admin-card-small") }
+#Preview("words-selected") { XbinFixturePreview("words-selected") }
 #Preview("workspace-agent") { XbinFixturePreview("workspace-agent") }
 #Preview("workspace-agent-empty") { XbinFixturePreview("workspace-agent-empty") }
 #Preview("workspace-agent-starting") { XbinFixturePreview("workspace-agent-starting") }

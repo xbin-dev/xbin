@@ -1,0 +1,5 @@
+{
+  // A static tile with a native view for the UI tests (XbinUxTextTests,
+  // D419): selected words, links in plain text, an HTML letter as tall as
+  // its page, suggested edits. #words, #letter, #page and #edits open each.
+}

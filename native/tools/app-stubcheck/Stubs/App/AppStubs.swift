@@ -297,6 +297,7 @@ final class WebTileController: NSObject {
     var canGoBack = false
     var pageBackground: UIColor?
     @ObservationIgnored weak var nav: WorkspaceNav?
+    @ObservationIgnored var fit: PageFit?
     convenience init(workspace: WorkspaceModel, tile: String, canOpenLinks: Bool, subpath: String = "", query: String? = nil,
                      fragment: String? = nil) {
         self.init(workspace: workspace, tile: tile, canOpenLinks: canOpenLinks, url: nil)
@@ -308,7 +309,7 @@ final class WebTileController: NSObject {
         self.init(workspace: workspace, tile: "", canOpenLinks: true, url: nil, page: page)
     }
     init(workspace: WorkspaceModel, tile: String, canOpenLinks: Bool, url: URL?, island: Bool = false, chromePath: String? = nil,
-         page: XbindPage? = nil) {
+         page: XbindPage? = nil, fit: Double? = nil) {
         self.workspace = workspace
         self.tile = tile
         self.canOpenLinks = canOpenLinks

@@ -40,7 +40,7 @@ public final class UIImage: Sendable {
 }
 public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad, numbersAndPunctuation }
 public struct UITextContentType: Sendable, Hashable { public static let password = UITextContentType(), emailAddress = UITextContentType(), URL = UITextContentType() }
-public struct UIContentSizeCategory: Sendable { public init() {} }
+public struct UIContentSizeCategory: Sendable, Hashable { public init() {} }
 public enum UITextAutocapitalizationType: Int, Sendable { case none, words, sentences, allCharacters }
 public enum UITextAutocorrectionType: Int, Sendable { case `default`, no, yes }
 public enum UIReturnKeyType: Int, Sendable { case `default`, go, google, join, next, route, search, send, yahoo, done, emergencyCall, `continue` }
@@ -55,6 +55,7 @@ public enum NSTextAlignment: Int, Sendable { case left, center, right, justified
     open func reloadInputViews() {}
     open func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
     open func copy(_ sender: Any?) {}
+    open func buildMenu(with builder: any UIMenuBuilder) {}
 }
 public struct UIEdgeInsets: Sendable, Equatable {
     public var top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat = 0, right: CGFloat = 0
@@ -100,7 +101,8 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     open func didMoveToWindow() {}
     public var accessibilityLabel: String?
     public var accessibilityHint: String?
-    public var isAccessibilityElement = false
+    open var isAccessibilityElement = false
+    open var accessibilityElements: [Any]?
     public var layoutMarginsGuide: UILayoutGuide { UILayoutGuide() }
     public var leadingAnchor: NSLayoutXAxisAnchor { NSLayoutXAxisAnchor() }
     public var trailingAnchor: NSLayoutXAxisAnchor { NSLayoutXAxisAnchor() }
@@ -204,8 +206,8 @@ public final class UIFontMetrics: Sendable {
 }
 open class UITextRange: NSObject {}
 public typealias UIActionHandler = @MainActor (UIAction) -> Void
-@MainActor public final class UIAction {
-    public init(title: String = "", handler: @escaping UIActionHandler) {}
+@MainActor public final class UIAction: UIMenuElement {
+    public init(title: String = "", image: UIImage? = nil, handler: @escaping UIActionHandler) {}
 }
 @MainActor open class UIControl: UIView {
     public struct Event: OptionSet, Sendable {
@@ -221,7 +223,16 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     func unmarkText()
 }
 @MainActor public protocol UITextFieldDelegate: AnyObject {}
-@MainActor public protocol UITextViewDelegate: AnyObject {}
+@MainActor public protocol UITextViewDelegate: AnyObject {
+    func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu?
+    func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction?
+    func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration?
+}
+extension UITextViewDelegate {
+    public func textView(_ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]) -> UIMenu? { nil }
+    public func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction) -> UIAction? { nil }
+    public func textView(_ textView: UITextView, menuConfigurationFor textItem: UITextItem, defaultMenu: UIMenu) -> UITextItem.MenuConfiguration? { nil }
+}
 @MainActor open class UITextField: UIControl, UITextInput {
     public enum BorderStyle: Int, Sendable { case none, line, bezel, roundedRect }
     public var text: String?

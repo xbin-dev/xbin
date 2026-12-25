@@ -453,15 +453,8 @@ public struct MessageView<Actions: View>: View {
     @ViewBuilder
     private var bubbleContent: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let blocks = message.markdown {
-                // Selectable as the plain text is (#34): within a block — a
-                // paragraph, a list item, a cell —, SwiftUI's selection.
-                MarkdownView(blocks: blocks, onLink: onLink)
-                    .textSelection(.enabled)
-            } else if !message.text.isEmpty || message.files.isEmpty {
-                Text(verbatim: message.text)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
+            if message.markdown != nil || !message.text.isEmpty || message.files.isEmpty {
+                MessageWords(message: message, onLink: onLink) // (SelectableText.swift)
             }
             if !message.files.isEmpty {
                 // Images with a source as thumbnails (tap: Quick Look),
