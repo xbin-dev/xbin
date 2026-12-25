@@ -685,31 +685,34 @@ private struct FlowBlock: View {
 struct MessageWords: View {
     let message: ChatMessage
     let onLink: (@MainActor (URL) -> Void)?
+    /// False where a long press is something else (a message's menu).
+    var selectable = true
     @Environment(\.xbin) private var cx
 
     var body: some View {
         let node = cx?.model.node(message.id)
         let menu = node.map { WordsMenu($0, cx) } ?? WordsMenu(link: onLink)
+        let offers = selectable && !menu.items.isEmpty
         let links = node?.props.bool("links") ?? false
         if let blocks = message.markdown {
-            if menu.items.isEmpty || message.streaming {
+            if offers && !message.streaming {
+                SelectableMarkdown(blocks: blocks, menu: menu)
+            } else {
                 // Selectable as the plain text is (#34): within a block — a
                 // paragraph, a list item, a cell —, SwiftUI's selection.
                 MarkdownView(blocks: blocks, onLink: onLink)
-                    .textSelection(.enabled)
-            } else {
-                SelectableMarkdown(blocks: blocks, menu: menu)
+                    .modifier(SelectableIf(on: selectable))
             }
-        } else if !menu.items.isEmpty {
+        } else if offers {
             WordsText(key: "\(links)\(message.text)", menu: menu) { WordsBuilder.plain(message.text, font: $0.font(.body), color: $0.color(), links: links, look: $0) }
         } else if links {
             LinkedText(text: message.text, link: menu.link)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(SelectableIf(on: selectable))
         } else {
             Text(verbatim: message.text)
                 .fixedSize(horizontal: false, vertical: true)
-                .textSelection(.enabled)
+                .modifier(SelectableIf(on: selectable))
         }
     }
 }
