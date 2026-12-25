@@ -56,14 +56,14 @@ final class XbinUxTextTests: XCTestCase {
         e.shot("ux-text-01-words")
         mail.tap()
         hears(e, "link mailto:ada@example.com", "a tap on it is the tile's")
-        // a selection from the heading into the list
-        let from = e.app.staticTexts["What moves"], to = e.app.staticTexts["1. Stop the importer."]
+        // a selection from the heading over a paragraph and the list into the last lines
+        let from = e.app.staticTexts["What moves"], to = e.app.staticTexts["Then the old store is read only."]
         XCTAssertTrue(from.exists && to.exists, "the document is read a paragraph at a time")
         from.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5))
             .press(forDuration: 1, thenDragTo: to.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.5)
         e.shot("ux-text-02-selected")
         choose(e, "Quote")
-        hears(e, "quote: What moves / The archive goes to the new store on Friday. / 1. Stop the", "one selection across three paragraphs")
+        hears(e, "quote: What moves / The archive goes to the new store on Friday. / 1. Stop the importer. / 2. Compare the counts.", "one selection across paragraphs and a list")
         // and a word of plain text
         let plain = e.app.staticTexts["Plainwords here."]
         plain.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).doubleTap()

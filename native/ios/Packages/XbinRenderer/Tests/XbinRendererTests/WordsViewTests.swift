@@ -85,9 +85,9 @@ import XbinRendererModel
                     let words = Shown(Self.markdown(tokens, selectable: true), size: size, scheme: scheme)
                     let (a, b) = (plain.height, words.height)
                     print("words \(name) \(tag) \(dark): \(a) as SwiftUI's, \(b) selectable")
-                    #expect(abs(a - b) <= a * 0.02, "\(name) \(tag): \(a) and \(b)")
+                    #expect(abs(a - b) <= a * 0.01,"\(name) \(tag): \(a) and \(b)")
                     #expect(words.views(UITextView.self).count >= 1 && plain.views(UITextView.self).isEmpty)
-                    if let out = SnapshotTests.outputDirectory {
+                    if words.window.windowScene != nil, let out = SnapshotTests.outputDirectory { // (offscreen both are blank)
                         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
                         let (p, w) = (plain.picture(), words.picture())
                         let both = UIGraphicsImageRenderer(size: CGSize(width: 800, height: max(p.size.height, w.size.height))).image { _ in

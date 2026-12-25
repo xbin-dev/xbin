@@ -36,6 +36,7 @@ extension UIImage {
 extension UIFont.TextStyle {
     public static let title1 = UIFont.TextStyle(), title2 = UIFont.TextStyle(), title3 = UIFont.TextStyle(), callout = UIFont.TextStyle(), caption2 = UIFont.TextStyle()
 }
+extension UIFont { public var leading: CGFloat { 0 } }
 extension UIFontMetrics {
     public func scaledFont(for font: UIFont, compatibleWith traitCollection: UITraitCollection?) -> UIFont { font }
 }

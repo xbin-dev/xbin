@@ -87,15 +87,13 @@ private struct EditsText: UIViewRepresentable {
                 a[.underlineStyle] = NSUnderlineStyle.single.rawValue
                 a[.backgroundColor] = XbinColor.uiShade(XbinPalette.okBg)
             }
-            let piece = NSMutableAttributedString(string: s.text, attributes: a)
+            out.append(NSAttributedString(string: s.text, attributes: a))
             // a little room between what goes and what comes in its place
-            if s.look == .old, i + 1 < spans.count, spans[i + 1].look == .new, let last = s.text.indices.last {
-                let r = NSRange(last..., in: s.text)
-                piece.addAttribute(.kern, value: font.pointSize * 0.15, range: r)
+            if s.look == .old, i + 1 < spans.count, spans[i + 1].look == .new, let c = s.change {
+                out.append(NSAttributedString(string: "\u{200A}", attributes: [.font: font, .paragraphStyle: look.paragraph, .xbinChange: c]))
             }
-            out.append(piece)
         }
-        return Words(text: out)
+        return Words(text: out, below: font.leading)
     }
 
     @MainActor

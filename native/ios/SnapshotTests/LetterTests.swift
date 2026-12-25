@@ -157,7 +157,8 @@ import XbinRendererModel
     @Test func selectedWordsAreTheTiles() async throws {
         let s = Shown(LetterPage(unit: 160))
         var got: [(String, String)] = []
-        s.show("<p id=w style=\"margin:0\">Quote <b>these</b> words</p><p>not these</p>", selection: [SelectionItem(id: "quote", label: "Quote")]) { got.append(($0, $1)) }
+        s.show("<p id=w style=\"margin:0\">Quote <b>these</b> words</p><p>not these</p>", selection: [SelectionItem(id: "quote", label: "Quote")],
+               onSelection: { got.append(($0, $1)) })
         try await s.still()
         try await s.run("getSelection().selectAllChildren(document.getElementById('w'))")
         s.letter.webView.report("quote")

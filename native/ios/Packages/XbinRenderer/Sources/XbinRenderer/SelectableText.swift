@@ -58,6 +58,9 @@ struct Words {
     var marks: [Mark] = []
     /// The room above the first line.
     var above: CGFloat = 0
+    /// The room a text view leaves under its last line for the next one, and
+    /// SwiftUI's Text does not (its font's leading).
+    var below: CGFloat = 0
 }
 
 extension NSAttributedString.Key {
@@ -146,7 +149,7 @@ enum WordsBuilder {
                 line.links.append((out.attributedSubstring(from: r).string, url))
             }
         }
-        return Words(text: out, lines: [line])
+        return Words(text: out, lines: [line], below: font.leading)
     }
 
     /// Lines of a document as one text. `joined`: how many of the first
@@ -160,6 +163,7 @@ enum WordsBuilder {
                 words.marks.append(Words.Mark(kind: .bar, lines: from...line, x: x, fromTop: from == 0 && depth < joined))
             }
         }
+        var leading: CGFloat = 0 // under the last line of the paragraph before
         var xs: [CGFloat] = [] // where each lead of the line before began
         var before: [FlowLead] = []
         for (n, l) in flow.enumerated() {
@@ -190,7 +194,7 @@ enum WordsBuilder {
             style.headIndent = x
             style.firstLineHeadIndent = marks.length == 0 ? x : first
             style.tabStops = tabs
-            style.paragraphSpacingBefore = n == 0 ? 0 : CGFloat(l.above)
+            style.paragraphSpacingBefore = n == 0 ? 0 : max(0, CGFloat(l.above) - leading)
             var line = Words.Line(range: NSRange(location: start, length: 0), spoken: l.plain)
             switch l.kind {
             case .rule:
@@ -198,12 +202,15 @@ enum WordsBuilder {
                 style.maximumLineHeight = 9
                 out.append(NSAttributedString(string: " ", attributes: [.font: look.font(.caption2)]))
                 words.marks.append(Words.Mark(kind: .rule, lines: n...n, x: x))
+                leading = 0
             case .heading(let level):
                 let f = Self.heading(level)
                 append(l.runs, to: out, style: f.style, bold: f.bold, code: f.style, color: level >= 6 ? look.color(quoted: true) : look.color(), look: look, links: &line.links)
                 line.heading = true
+                leading = look.font(f.style, bold: f.bold).leading
             case .body:
                 append(l.runs, to: out, style: .body, bold: false, code: .subheadline, color: base, look: look, links: &line.links)
+                leading = look.font(.body).leading
             }
             line.range.length = out.length - start
             if n + 1 < flow.count { out.append(NSAttributedString(string: "\n", attributes: [.font: look.font(.body)])) }
@@ -218,6 +225,7 @@ enum WordsBuilder {
         }
         for d in bars.keys.sorted(by: >) { close(d, at: flow.count - 1, x: xs[d]) }
         words.text = out
+        words.below = leading
         return words
     }
 
@@ -353,7 +361,7 @@ final class WordsView: UITextView {
     func fitted(_ width: CGFloat) -> CGSize {
         if let s = heights[width] { return s }
         let s = sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude))
-        let fitted = CGSize(width: min(width, ceil(s.width)), height: ceil(s.height * 2) / 2)
+        let fitted = CGSize(width: min(width, ceil(s.width)), height: ceil((s.height - words.below) * 3) / 3)
         heights[width] = fitted
         return fitted
     }

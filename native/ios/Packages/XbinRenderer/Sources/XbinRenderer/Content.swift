@@ -297,6 +297,7 @@ struct TerminalNodeView: View {
 struct CanvasNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
+    @Environment(\.xbinPlacement) private var placement
 
     var body: some View {
         let p = node.props
@@ -329,6 +330,8 @@ struct CanvasNodeView: View {
             }
         }
         .frame(maxWidth: .infinity, minHeight: height, maxHeight: props.fill ? .infinity : height)
+        // a letter among a list's rows has the width of its card, as the reference's has
+        .listRowInsets(props.fit && placement == .list ? EdgeInsets() : nil)
     }
 }
 #endif
