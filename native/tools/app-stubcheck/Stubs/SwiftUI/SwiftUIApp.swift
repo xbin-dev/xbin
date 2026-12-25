@@ -164,12 +164,6 @@ extension LabeledContent {
 extension NavigationLink where Destination == Never {
     public init<P: Hashable>(value: P?, @ViewBuilder label: () -> Label) {}
 }
-extension Text {
-    public enum Case: Sendable { case uppercase, lowercase }
-}
-extension View {
-    public func textCase(_ textCase: Text.Case?) -> some View { _V(self) }
-}
 extension View {
     public func accessibilityValue(_ value: Text) -> some View { _V(self) }
     public func accessibilityAction(_ handler: @escaping () -> Void) -> some View { _V(self) }
@@ -181,10 +175,7 @@ public struct SymbolRenderingMode: Sendable {
 extension Image {
     public func symbolRenderingMode(_ mode: SymbolRenderingMode?) -> Image { self }
 }
-public enum EditMode: Sendable, Hashable { case inactive, transient, active }
 extension EnvironmentValues {
-    public var editMode: Binding<EditMode>? { get { nil } set {} }
-    public var defaultMinListRowHeight: CGFloat { get { 44 } set {} }
     public var displayScale: CGFloat { get { 3 } set {} }
 }
 // Compact lists (Shell/Screens/HomeView.swift, D128): the sidebar style
@@ -300,12 +291,6 @@ extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
 // A decided plan's table on the agent's card (D337, App/Shell/AgentCards.swift): a grid aligned on the first text
 // baseline, and a Layout's own first baseline from its first subview's dimensions.
 // (Alignment.leadingFirstTextBaseline: in the shared stubs, as the renderer's agenda uses it, D350)
-public struct ViewDimensions {
-    public var width: CGFloat { 0 }
-    public var height: CGFloat { 0 }
-    public subscript(guide: VerticalAlignment) -> CGFloat { 0 }
-    public subscript(guide: HorizontalAlignment) -> CGFloat { 0 }
-}
 extension LayoutSubview {
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
 }

@@ -5,29 +5,54 @@ import XbinCore
 // don't draw: a row's swipe actions per edge, scroll targets and edges,
 // search scopes and suggestions, and when a pull to refresh ends.
 
-/// A row's `actions` children by edge (rev 2: `edge`, `full`): the buttons
+/// A row's `actions` children by edge (rev 2: `edge`, `full`): what is
 /// swiped in from the trailing edge (the default) and from the leading one,
-/// and whether a full swipe runs the first of each. The ⋯ menu and the
-/// context menu list the leading edge's first, then the trailing's.
+/// and whether a full swipe runs the first of each. The menu — behind the ⋯
+/// and a long press, or with `menu="press"` (rev 3) a long press alone —
+/// lists the leading edge's first, then the trailing's. Rev 3: a `menu`
+/// among them is a submenu, and swiped a button whose tap opens its choices
+/// (``MenuChoices``); a button's `place` keeps it to the swipe or the menu.
 @MainActor
 public struct RowActions {
     public let trailing: [XbinNode]
     public let leading: [XbinNode]
     public let trailingFull: Bool
     public let leadingFull: Bool
+    /// The menu's items.
+    public let menu: [MenuItems.Item]
+    /// `menu="press"`: no ⋯.
+    public let press: Bool
 
-    public init(_ row: XbinNode) {
-        let groups = row.children.filter { $0.type == "actions" }
+    public init(_ row: XbinNode) { self.init(row.children(of: "actions")) }
+
+    /// The `actions` of a row or a message.
+    public init(_ groups: [XbinNode]) {
         let lead = groups.filter { $0.props.string("edge") == "leading" }
         let trail = groups.filter { $0.props.string("edge") != "leading" }
-        let buttons = { (gs: [XbinNode]) in gs.flatMap { $0.children.filter { $0.type == "button" } } }
-        trailing = buttons(trail)
-        leading = buttons(lead)
+        let swiped = { (gs: [XbinNode]) in
+            gs.flatMap { $0.children.filter { ($0.type == "button" || $0.type == "menu") && Self.placed($0, "swipe") } }
+        }
+        trailing = swiped(trail)
+        leading = swiped(lead)
         trailingFull = trail.contains { $0.props.bool("full") }
         leadingFull = lead.contains { $0.props.bool("full") }
+        press = groups.contains { $0.props.string("menu") == "press" }
+        // the groups one after the other, with a line between them only
+        // where the tile drew one inside (rev 1 and 2: never)
+        let listed = (lead + trail).map { MenuItems.tidy(MenuItems.items($0).filter { item in
+            if case .button(let b) = item { return Self.placed(b, "menu") }
+            return true
+        }) }.filter { !$0.isEmpty }
+        let ruled = listed.contains { $0.contains { if case .divider = $0 { return true } else { return false } } }
+        menu = listed.enumerated().flatMap { i, g in (i > 0 && ruled ? [.divider] : []) + g }
     }
 
-    /// Every button, the leading edge's first.
+    private static func placed(_ n: XbinNode, _ where_: String) -> Bool {
+        guard n.type == "button", let p = n.props.string("place"), p == "swipe" || p == "menu" else { return true }
+        return p == where_
+    }
+
+    /// Every action, the leading edge's first.
     public var all: [XbinNode] { leading + trailing }
 
     /// The trailing swipe actions in SwiftUI's order (the first is
@@ -38,7 +63,35 @@ public struct RowActions {
         guard trailingFull, let first = trailing.first else { return trailing.reversed() }
         return [first] + trailing.dropFirst().reversed()
     }
-    public var isEmpty: Bool { trailing.isEmpty && leading.isEmpty }
+    public var isEmpty: Bool { trailing.isEmpty && leading.isEmpty && menu.isEmpty }
+    /// Whether the row has the ⋯.
+    public var showsButton: Bool { !press && !menu.isEmpty }
+    /// Whether one of the swipes is a menu, whose choices open as a sheet.
+    public var swipesMenu: Bool { all.contains { $0.type == "menu" } }
+
+    /// An action VoiceOver reads out by name.
+    public struct Spoken: Identifiable {
+        public let name: String
+        public let node: XbinNode
+        public var id: ObjectIdentifier { node.id }
+    }
+
+    /// The actions for VoiceOver (`menu="press"`: nothing on screen says
+    /// there are any): the menu's, a submenu's under its name ("Snooze:
+    /// Tomorrow"), then what only swipes. `swipes`: the row's swipes are the
+    /// system's, which reads those buttons out itself.
+    public func spoken(swipes: Bool) -> [Spoken] {
+        var out: [Spoken] = []
+        for item in menu {
+            if case .button(let b) = item { out.append(Spoken(name: b.props.string("label") ?? "", node: b)) }
+            if case .submenu(let m) = item {
+                out += MenuChoices.of(m, under: (m.props.string("label") ?? "") + ": ").map { Spoken(name: $0.label, node: $0.node) }
+            }
+        }
+        out += all.filter { b in b.type == "button" && !out.contains { $0.node === b } }.map { Spoken(name: $0.props.string("label") ?? "", node: $0) }
+        guard swipes else { return out }
+        return out.filter { s in !all.contains { $0 === s.node } }
+    }
 }
 
 /// A `menu`'s items: buttons, dividers, (rev 2) submenus and (rev 3, D419)
@@ -51,6 +104,15 @@ public enum MenuItems {
         case submenu(XbinNode)
         case picker(XbinNode)
         case toggle(XbinNode)
+    }
+
+    /// Without a divider first, last or beside another.
+    static func tidy(_ items: [Item]) -> [Item] {
+        func line(_ i: Item) -> Bool { if case .divider = i { return true } else { return false } }
+        var out: [Item] = []
+        for i in items where !line(i) || (out.last.map { !line($0) } ?? false) { out.append(i) }
+        if let last = out.last, line(last) { out.removeLast() }
+        return out
     }
 
     public static func items(_ menu: XbinNode) -> [Item] {

@@ -1,0 +1,45 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"People","style":"list","search":""},"c":[
+  {"k":"r.0","t":"list","p":{"style":"plain","density":"regular"},"c":[
+    {"k":"r.0.0","t":"section","p":{"title":"Favourites","more":"Edit","index":"★"},"e":["more"],"c":[
+      {"k":"r.0.0.0","t":"row","p":{"title":"Ada Okafor","avatar":{"name":"Ada Okafor"}}}
+    ]},
+    {"k":"r.0.1:A","t":"section","p":{"title":"A","index":"A"},"c":[
+      {"k":"r.0.1:A.0.0:Ada Okafor","t":"row","p":{"title":"Ada Okafor","avatar":{"name":"Ada Okafor"}},"e":["tap"]},
+      {"k":"r.0.1:A.0.1:Alan Reyes","t":"row","p":{"title":"Alan Reyes","avatar":{"name":"Alan Reyes"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:B","t":"section","p":{"title":"B","index":"B"},"c":[
+      {"k":"r.0.1:B.0.0:Bea Lindqvist","t":"row","p":{"title":"Bea Lindqvist","avatar":{"name":"Bea Lindqvist"}},"e":["tap"]},
+      {"k":"r.0.1:B.0.1:Bo Tanaka","t":"row","p":{"title":"Bo Tanaka","avatar":{"name":"Bo Tanaka"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:C","t":"section","p":{"title":"C","index":"C"},"c":[
+      {"k":"r.0.1:C.0.0:Chidi Eze","t":"row","p":{"title":"Chidi Eze","avatar":{"name":"Chidi Eze"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:D","t":"section","p":{"title":"D","index":"D"},"c":[
+      {"k":"r.0.1:D.0.0:Dana Novak","t":"row","p":{"title":"Dana Novak","avatar":{"name":"Dana Novak"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:E","t":"section","p":{"title":"E","index":"E"},"c":[
+      {"k":"r.0.1:E.0.0:Eli Brandt","t":"row","p":{"title":"Eli Brandt","avatar":{"name":"Eli Brandt"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:F","t":"section","p":{"title":"F","index":"F"},"c":[
+      {"k":"r.0.1:F.0.0:Farah Aziz","t":"row","p":{"title":"Farah Aziz","avatar":{"name":"Farah Aziz"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:G","t":"section","p":{"title":"G","index":"G"},"c":[
+      {"k":"r.0.1:G.0.0:Goran Ilic","t":"row","p":{"title":"Goran Ilic","avatar":{"name":"Goran Ilic"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:H","t":"section","p":{"title":"H","index":"H"},"c":[
+      {"k":"r.0.1:H.0.0:Hana Sato","t":"row","p":{"title":"Hana Sato","avatar":{"name":"Hana Sato"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:I","t":"section","p":{"title":"I","index":"I"},"c":[
+      {"k":"r.0.1:I.0.0:Ines Costa","t":"row","p":{"title":"Ines Costa","avatar":{"name":"Ines Costa"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:J","t":"section","p":{"title":"J","index":"J"},"c":[
+      {"k":"r.0.1:J.0.0:Jonas Berg","t":"row","p":{"title":"Jonas Berg","avatar":{"name":"Jonas Berg"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:M","t":"section","p":{"title":"M","index":"M"},"c":[
+      {"k":"r.0.1:M.0.0:Mo Farah","t":"row","p":{"title":"Mo Farah","avatar":{"name":"Mo Farah"}},"e":["tap"]}
+    ]},
+    {"k":"r.0.1:P","t":"section","p":{"title":"P","index":"P"},"c":[
+      {"k":"r.0.1:P.0.0:Priya Raman","t":"row","p":{"title":"Priya Raman","avatar":{"name":"Priya Raman"}},"e":["tap"]}
+    ]}
+  ]}
+]}}

@@ -198,6 +198,11 @@ the fixtures, `expected.json` and the renderers in one change
 | `escape-hatches` | `terminal` on the tile's pty and `canvas` (a tile page, and static no-script html) inside a native screen |
 | `sheet-open` | a `fragment` root: a `nav` plus two `sheet`s and a drawer — one open (`edge` bottom, medium and large detents, its own toolbar, a validating field), one closed, and a closed `edge="leading"` drawer |
 | `drawer` | a `sheet edge="leading"` drawer open over a chat (a `fragment` of the chat screen and the drawer): a searchable conversation list by day, badges, the selected row, row `actions` folded behind ⋯ |
+| `rows-index` | a long list by letter: the strip of the sections' `index` along the edge, headers that stay, a header's own button |
+| `rows-layout` | every part of a row in every tone (avatar, unread, badge, marks, labels, the time in the middle or on the title's line, one to four lines of text, line breaks kept), separators with a day or a word, buttons in a colour |
+| `rows-mail` | an inbox: a plain list on a list screen, rows with a person, coloured swipes, a snooze menu, a menu by long press |
+| `rows-select` | picking rows (circles, the tile's own keys) and dragging them to another place, in a compact list |
+| `separators-chat` | a chat's days between its messages, and where the new ones begin |
 | `folded-actions` | a review's threads beside the open thread (`split`): every row and message carries several actions (a confirmed delete, a native copy), folded behind a ⋯ instead of a line of buttons |
 | `message-files` | `message` `files`: image thumbnails from tile-relative sources (one with its size, `w` and `h`) and a `data:` image (tap for Quick Look), documents and a source-less image as chips |
 | `files` | an insurance claim (D419): `files` as a list (kinds, sizes, one on its way, one that failed, `remove`), a `grid` from small copies (`open` answered by the tile) and `chips`; `button` `attach` with every source, with `scan` and one file at a time, with pictures alone (`uploaded`) |

@@ -33,6 +33,7 @@ import { attachTpl, pasteFiles, fileViewer } from '/vendor/xb/render-media.js';
 import { linkPlace, linkWords } from '/vendor/xb/actions.js';
 import { same, parseShortcut, shortcutId, shortcutWords } from '/vendor/xb/controls-model.js';
 import { chips, inlineRows, needsRows, wheel, sheetRow, menuPicker, menuToggle, pickSheet } from '/vendor/xb/render-pickers.js';
+import { choicesTpl } from '/vendor/xb/render-lists.js';
 
 // press(n, view): a button's tap — its confirmation first, then the native
 // copy, then the tile's `tap`.
@@ -124,9 +125,11 @@ function button(n, cx) {
   const inner = place === 'menu'
     ? html`<span class="b-label">${label}</span>${keys ? html`<span class="b-keys">${keys.words}</span>` : nothing}${ic}`
     : html`${ic}${iconOnly ? nothing : label ? html`<span class="b-label">${label}</span>` : nothing}`;
+  // rev 6: a colour of its own (a `destructive` one stays danger; a menu's words are the system's)
+  const tn = ['muted', 'accent', 'ok', 'warn', 'danger'].includes(p.tone) && role !== 'destructive' && place !== 'menu' ? `tn tn-${p.tone}` : '';
   const look = ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && place !== 'menu' ? `s-${p.style}` : '';
   return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small', gauge && 'gauged')}>
-    <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
+    <button class=${cls('btn', `b-${place}`, `r-${role}`, look, tn, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
       aria-label=${host ? `${label}, ${linkWords(p.action)}` : p.spoken && !copied ? str(p.spoken) : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
       title=${host || (keys && place !== 'menu' ? `${label} (${keys.words})` : nothing)} data-ticks=${at ? '' : nothing}
       data-keys=${keys?.id ?? nothing} aria-keyshortcuts=${keys?.aria ?? nothing}
@@ -275,6 +278,7 @@ export function overlays(view) {
         <button class="as-btn as-cancel" @click=${() => view.closeOverlay(false)}>Cancel</button>
       </div></div>`;
   }
+  if (o.kind === 'choices') return choicesTpl(view, o); // a swiped menu (render-lists.js)
   if (o.kind === 'menu') {
     const n = view.find(o.n.k) || o.n;
     const cx = view.cx('menu');
@@ -351,6 +355,12 @@ export const CONTROLS_CSS = css`
   .btn.s-plain.r-destructive { color: var(--xb-danger); }
   .btn.z-s { min-height: 28px; height: auto; padding: 3px 10px; font: var(--xb-font-footnote); font-weight: 600; gap: 5px; border-radius: var(--xb-radius); }
   .btn.z-s .ic, .btn.z-s .spin { width: 14px; height: 14px; }
+  /* rev 6: \`tone\` */
+  .tn-muted { --tn: var(--xb-muted); } .tn-accent { --tn: var(--xb-accent); } .tn-ok { --tn: var(--xb-ok); } .tn-warn { --tn: var(--xb-warn); } .tn-danger { --tn: var(--xb-danger); }
+  .btn.tn { color: var(--tn); }
+  .btn.tn.b-free, .btn.tn.s-tinted { background: color-mix(in srgb, var(--tn) 16%, transparent); }
+  .btn.tn.b-free.r-primary, .btn.tn.b-actions.r-primary, .btn.tn.s-filled { background: var(--tn); color: var(--xb-on-accent); }
+  .btn.tn.b-free.r-plain, .btn.tn.s-plain, .btn.tn.s-bordered { background: none; color: var(--tn); }
   /* a small button stays small beside other things too (the app's .small control: 28 pt) */
   xb-stack.h .b-free.z-s { min-height: 28px; padding: 3px 10px; font: var(--xb-font-footnote); font-weight: 600; }
   xb-button.small { align-self: flex-start; }

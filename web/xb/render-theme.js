@@ -24,7 +24,8 @@
  *   magenta, cyan, green, yellow, red)
  *   --xb-term-bg --xb-term-fg --xb-term-cursor --xb-term-bar --xb-term-muted
  *   (the terminal primitive: Concrete Night's terminal in both schemes, as
- *   the app's terminal) --xb-on-danger (a badge's text) --xb-knob
+ *   the app's terminal) --xb-plate-<tone> --xb-on-plate (a swipe's button,
+ *   D419: the same in both schemes) --xb-on-danger (a badge's text) --xb-knob
  *   --xb-knob-shadow (a switch's thumb) --xb-control-shadow (a selected
  *   segment's lift) --xb-lightbox (behind a full-screen image)
  * Type roles (iOS default point sizes as px, body 17; `text="large"` = iOS
@@ -54,6 +55,10 @@ import { css, unsafeCSS } from '/vendor/lit-all.min.js';
 const TERM = {
   'term-bg': '#0B0C12', 'term-fg': '#E6E7EE', 'term-cursor': '#8C9BFF', 'term-bar': '#1F2028', 'term-muted': '#A3A6B6',
 };
+// A swipe's plates: Concrete Day's tones in both schemes, so the white words on them hold 4.5:1 (the app's XbinPlate).
+const PLATE = {
+  'plate-muted': '#4B4D5C', 'plate-accent': '#1F3DFF', 'plate-ok': '#436C0C', 'plate-warn': '#9A4A06', 'plate-danger': '#C81E1E', 'on-plate': '#FFFFFF',
+};
 const LIGHT = {
   bg: '#E8E9EE', surface: '#FFFFFF', surface2: '#F7F8FA', border: '#CDD0D8',
   text: '#0B0C12', muted: '#4B4D5C', subtle: '#626576', accent: '#1F3DFF', 'accent-text': '#1F3DFF',
@@ -62,7 +67,7 @@ const LIGHT = {
   scrim: 'rgba(11, 12, 18, 0.32)', shadow: '0 1px 0 rgba(11, 12, 18, 0.06), 0 12px 32px rgba(11, 12, 18, 0.18)',
   'chart-1': '#1F3DFF', 'chart-2': '#B0005C', 'chart-3': '#0E7490', 'chart-4': '#00794A',
   'chart-5': '#8A6100', 'chart-6': '#C81E1E',
-  ...TERM,
+  ...TERM, ...PLATE,
   'on-danger': '#FFFFFF', knob: '#FFFFFF', 'knob-shadow': '0 2px 6px rgba(11, 12, 18, 0.2), 0 0 0 0.5px rgba(11, 12, 18, 0.06)',
   'control-shadow': '0 1px 3px rgba(11, 12, 18, 0.14), 0 0 0 0.5px rgba(11, 12, 18, 0.04)', lightbox: 'rgba(11, 12, 18, 0.92)',
 };
@@ -74,7 +79,7 @@ const DARK = {
   scrim: 'rgba(0, 0, 0, 0.55)', shadow: '0 12px 32px rgba(0, 0, 0, 0.6)',
   'chart-1': '#6F86FF', 'chart-2': '#FF5FB0', 'chart-3': '#4FC3DC', 'chart-4': '#4CD69B',
   'chart-5': '#FFD54A', 'chart-6': '#FF6B6B',
-  ...TERM,
+  ...TERM, ...PLATE,
   'on-danger': '#0B0C12', knob: '#FFFFFF', 'knob-shadow': '0 2px 6px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.12)',
   'control-shadow': '0 1px 3px rgba(0, 0, 0, 0.4), 0 0 0 0.5px rgba(0, 0, 0, 0.12)', lightbox: 'rgba(11, 12, 18, 0.92)',
 };

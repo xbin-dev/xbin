@@ -96,6 +96,26 @@ public final class TreeStore {
         }
     }
 
+    /// The person dropped the row `key` of `group` (a `list`, or one of its
+    /// sections) before its sibling `before`, or last (nil): the tree shows
+    /// it there at once, ahead of the runtime, whose shadow moves it the same
+    /// way when it hears `move` (tree.md §6 "Rows by key"). False, and nothing
+    /// changed, when either is no child of `group`.
+    @discardableResult
+    public func noteMoved(_ key: String, in group: String, before: String?) -> Bool {
+        guard failure == nil, key != before, let kids = tree[group]?.children, kids.contains(key) else { return false }
+        let rest = kids.filter { $0 != key }
+        let to: Int
+        if let before {
+            guard let i = rest.firstIndex(of: before) else { return false }
+            to = i
+        } else { to = rest.count }
+        guard let delta = try? tree.apply(.move(key: key, parent: group, index: to)) else { return false }
+        revision += 1
+        emit(.tree(revision: revision, delta: delta))
+        return true
+    }
+
     /// Registers `observer`; it is called after every change until the
     /// returned token is cancelled or released.
     public func observe(_ observer: @escaping (TreeStoreEvent) -> Void) -> TreeStoreObservation {

@@ -102,10 +102,12 @@ struct ButtonNodeView: View {
         .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive
         // role's red outside a list (bordered buttons, bar items).
-        let danger = DangerTint(on: destructive)
+        // Rev 6: `tone` colours any button (a destructive one stays danger).
+        let colour: Color? = destructive ? XbinColor.tone(.danger) : p.tone().map(XbinColor.tone)
+        let danger = ToneTint(colour: colour)
         if placement == .toolbar, p.string("style") == "filled" {
             // toolbar rev 3 (D419): the one that stands out — the bar's own tinted glass
-            button.buttonStyle(.glassProminent).tint(destructive ? XbinColor.tone(.danger) : XbinColor.tint)
+            button.buttonStyle(.glassProminent).tint(colour ?? XbinColor.tint)
         // rev 3 (D350): a look of its own, whatever the place, and a compact size
         } else if let style = p.string("style"), ["filled", "tinted", "bordered", "plain"].contains(style), placement != .toolbar {
             let small = p.string("size") == "s"
@@ -115,7 +117,7 @@ struct ButtonNodeView: View {
                 case "tinted": button.buttonStyle(.bordered).modifier(danger)
                 case "bordered": button.buttonStyle(.borderless).modifier(danger).padding(.horizontal, small ? 10 : 14).padding(.vertical, small ? 4 : 8)
                     .frame(minHeight: small ? XbinButtonMetrics.smallHeight : nil)
-                    .overlay(RoundedRectangle.xbinPlate.strokeBorder(destructive ? XbinColor.tone(.danger) : XbinColor.accentText, lineWidth: 1))
+                    .overlay(RoundedRectangle.xbinPlate.strokeBorder(colour ?? XbinColor.accentText, lineWidth: 1))
                 // a small plain button is a 28-pt target too, as the reference's (D350's second round)
                 default: button.buttonStyle(.borderless).modifier(danger).frame(minHeight: small ? XbinButtonMetrics.smallHeight : nil)
                 }
@@ -123,7 +125,7 @@ struct ButtonNodeView: View {
             .controlSize(small ? .small : compact == nil ? .large : .regular)
             .font(small ? .footnote.weight(.semibold) : nil)
             .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
-            .tint(destructive ? XbinColor.tone(.danger) : XbinColor.tint)
+            .tint(colour ?? XbinColor.tint)
             .fixedSize(horizontal: hugs || small, vertical: false)
         } else {
         switch placement {
@@ -132,16 +134,16 @@ struct ButtonNodeView: View {
             let size: ControlSize = compact == nil ? .large : .regular
             Group {
                 switch role ?? "" {
-                case "primary": button.buttonStyle(.borderedProminent).controlSize(size).foregroundStyle(XbinColor.onTint)
+                case "primary": button.buttonStyle(.borderedProminent).controlSize(size).foregroundStyle(XbinColor.onTint).modifier(danger)
                     .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
-                case "plain": button.buttonStyle(.borderless)
+                case "plain": button.buttonStyle(.borderless).modifier(danger)
                 default: button.buttonStyle(.bordered).controlSize(size).modifier(danger)
                     .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
                 }
             }
             .fixedSize(horizontal: hugs, vertical: false)
         case .list:
-            button
+            button.modifier(ToneWords(colour: destructive ? nil : colour))
         case .chips:
             button.buttonStyle(.bordered).controlSize(.small).buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius)).modifier(danger)
         case .banner:
@@ -154,9 +156,9 @@ struct ButtonNodeView: View {
             }
             .font(.subheadline.weight(.semibold)).controlSize(.regular).buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
         case .inlineActions:
-            button.buttonStyle(.borderless).controlSize(.small).foregroundStyle(XbinColor.muted)
+            button.buttonStyle(.borderless).controlSize(.small).foregroundStyle(p.tone().map(XbinColor.toneText) ?? XbinColor.muted)
         case .controls:
-            button.buttonStyle(.plain).modifier(ComposerControlLook(strong: role == "primary"))
+            button.buttonStyle(.plain).modifier(ToneWords(colour: destructive ? nil : colour)).modifier(ComposerControlLook(strong: role == "primary"))
         default:
             button.buttonStyle(.borderless).modifier(danger)
         }
@@ -176,8 +178,25 @@ struct ButtonNodeView: View {
 struct DangerTint: ViewModifier {
     let on: Bool
 
+    func body(content: Content) -> some View { content.modifier(ToneTint(colour: on ? XbinColor.tone(.danger) : nil)) }
+}
+
+/// A button's own colour — red for a destructive one, whose role alone
+/// doesn't colour it, else its `tone` (rev 6) — where it has one.
+struct ToneTint: ViewModifier {
+    let colour: Color?
+
     func body(content: Content) -> some View {
-        if on { content.tint(XbinColor.tone(.danger)) } else { content }
+        if let colour { content.tint(colour) } else { content }
+    }
+}
+
+/// The same for a button whose words take their colour from the foreground.
+struct ToneWords: ViewModifier {
+    let colour: Color?
+
+    func body(content: Content) -> some View {
+        if let colour { content.foregroundStyle(colour) } else { content }
     }
 }
 

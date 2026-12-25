@@ -1,5 +1,5 @@
 {
-  "about": "what the control kit computes from its props (D350; clock, slots and cards with a text scale: its second round; timer: D419): web/xb/kit-format.js and XbinRendererModel Kit.swift answer these alike (hack/xb-kit.test.mjs, KitTests)",
+  "about": "what the control kit computes from its props (D350; clock, slots and cards with a text scale: its second round; timer, day, a separator's: D419): web/xb/kit-format.js and XbinRendererModel Kit.swift answer these alike (hack/xb-kit.test.mjs, KitTests)",
   "relative": [
     {"at": 1790000000000, "now": 1790000000000, "words": "now"},
     {"at": 1789999990000, "now": 1790000000000, "words": "now"},
@@ -99,6 +99,27 @@
     {"at": "2026-09-21T14:05:00Z", "tz": "Asia/Kolkata", "hour12": false, "text": "19:35"},
     {"at": 1790000000000, "tz": "UTC", "hour12": false, "text": "14:13"},
     {"at": "not a time", "tz": "UTC", "hour12": false, "text": ""}
+  ],
+  "day": [
+    {"at": 1798156800000, "now": 1798209000000, "tz": "UTC", "text": "Today", "next": 1798243200000},
+    {"at": 1798243140000, "now": 1798209000000, "tz": "UTC", "text": "Today"},
+    {"at": 1798156740000, "now": 1798209000000, "tz": "UTC", "text": "Yesterday"},
+    {"at": 1798070400000, "now": 1798209000000, "tz": "UTC", "text": "Yesterday"},
+    {"at": 1798070340000, "now": 1798209000000, "tz": "UTC", "text": "Wednesday"},
+    {"at": 1797638400000, "now": 1798209000000, "tz": "UTC", "text": "Saturday"},
+    {"at": 1797638340000, "now": 1798209000000, "tz": "UTC", "text": "Dec 18", "about": "seven days back: the weekday would be today's"},
+    {"at": 1767344400000, "now": 1798209000000, "tz": "UTC", "text": "Jan 2"},
+    {"at": 1767222000000, "now": 1798209000000, "tz": "UTC", "text": "Dec 31, 2025"},
+    {"at": 1798246800000, "now": 1798209000000, "tz": "UTC", "text": "Dec 26", "about": "ahead: the date"},
+    {"at": 1767182400000, "now": 1767340800000, "tz": "UTC", "text": "Wednesday", "next": 1767398400000, "about": "within the week, though the year is another"},
+    {"at": 1798237800000, "now": 1798241400000, "tz": "Europe/Warsaw", "text": "Yesterday", "next": 1798326000000, "about": "an hour ago, over midnight"},
+    {"at": 1798167600000, "now": 1798228800000, "tz": "America/Los_Angeles", "text": "Yesterday", "next": 1798272000000, "about": "the 25th in UTC, the 24th there"},
+    {"at": 1798167600000, "now": 1798228800000, "tz": "UTC", "text": "Today"},
+    {"at": 1774695600000, "now": 1774822200000, "tz": "Europe/Warsaw", "text": "Saturday", "next": 1774908000000, "about": "two days back over a 23-hour day"},
+    {"at": 1792836000000, "now": 1792926000000, "tz": "Europe/Warsaw", "text": "Yesterday", "next": 1792969200000, "about": "the next midnight ends a 25-hour day"},
+    {"at": "2026-12-25", "now": 1798209000000, "tz": "America/Los_Angeles", "text": "Today", "about": "a bare date is that day in every zone"},
+    {"at": "2026-12-24", "now": 1798209000000, "tz": "Asia/Tokyo", "text": "Yesterday"},
+    {"at": "2026-12-25T23:30:00+01:00", "now": 1798209000000, "tz": "UTC", "text": "Today"}
   ],
   "slots": [
     {"text": "Hold {time}", "time": "14:30", "filled": "Hold 14:30"},

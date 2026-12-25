@@ -3,7 +3,7 @@
  * props, the same in every renderer (D350): a `time`'s relative words, an
  * `avatar`'s initials, a `meter`'s fill, a `stepper`'s next value, a
  * `slider`'s snapped one, a clock time on an explicit 12- or 24-hour clock,
- * a label's `{time}` slot, a timer's minutes and seconds, a card's box at a text size. The reference renderer (xb/render-kit.js) draws
+ * a label's `{time}` slot, a timer's minutes and seconds, a `separator`'s day, a card's box at a text size. The reference renderer (xb/render-kit.js) draws
  * with these; XbinRendererModel's Kit.swift computes the same, and both
  * answer native/spec/kit-vectors.json (hack/xb-kit.test.mjs, KitTests).
  * Pure; its one import is the mobile screens' grid (xb/card-grid.js, pure
@@ -119,6 +119,47 @@ export function timerWords(at, now) {
   const parts = [[Math.floor(a / 3600), 'hour'], [Math.floor(a / 60) % 60, 'minute'], [a % 60, 'second']]
     .filter(([n]) => n > 0).map(([n, u]) => `${n} ${u}${n === 1 ? '' : 's'}`);
   return parts.length ? `${parts.join(' ')} ${s > 0 ? 'left' : 'ago'}` : 'now';
+}
+
+// dayNumber(at, timeZone) → the calendar day a moment falls on in the zone, as days since the epoch; null for no
+// moment. A bare date ("2026-12-25") is that day in every zone.
+function dayNumber(at, timeZone) {
+  const bare = typeof at === 'string' && /^(\d{4})-(\d{2})-(\d{2})$/.exec(at.trim());
+  if (bare) return Math.floor(Date.UTC(+bare[1], bare[2] - 1, +bare[3]) / 864e5);
+  const t = atMs(at);
+  if (t === null) return null;
+  if (!timeZone) { const d = new Date(t); return Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); }
+  const parts = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: 'numeric', day: 'numeric' }).formatToParts(new Date(t));
+  const n = (type) => Number(parts.find((x) => x.type === type)?.value);
+  return Math.floor(Date.UTC(n('year'), n('month') - 1, n('day')) / 864e5);
+}
+
+/**
+ * dayText(at, now, locale, timeZone) → a day as a `separator` says it
+ * (D419; kit-vectors.json `day`): "Today", "Yesterday", the weekday two to
+ * six days back, else the date ("Dec 3", with the year when it is not this
+ * one) — by calendar days in the reader's zone, never by hours. '' for no
+ * moment.
+ */
+export function dayText(at, now, locale, timeZone) {
+  const day = dayNumber(at, timeZone), today = dayNumber(now, timeZone);
+  if (day === null || today === null) return '';
+  const back = today - day;
+  if (back === 0) return 'Today';
+  if (back === 1) return 'Yesterday';
+  const d = new Date(day * 864e5);
+  const fmt = (o) => new Intl.DateTimeFormat(locale, { ...o, timeZone: 'UTC' }).format(d);
+  if (back >= 2 && back <= 6) return fmt({ weekday: 'long' });
+  const sameYear = d.getUTCFullYear() === new Date(today * 864e5).getUTCFullYear();
+  return fmt({ month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
+}
+
+/** nextDay(now, timeZone) → the ms at which the zone's next day begins: when a day's words change. */
+export function nextDay(now, timeZone) {
+  const today = dayNumber(now, timeZone);
+  let lo = now, hi = now + 26 * 3600e3; // (a day may last 25 hours, and not every one begins at 00:00)
+  while (hi - lo > 1) { const mid = Math.floor((lo + hi) / 2); if (dayNumber(mid, timeZone) > today) hi = mid; else lo = mid; }
+  return hi;
 }
 
 // TIME_SLOT: the one place in a label (`button`) or a row's title where the

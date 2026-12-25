@@ -766,7 +766,7 @@
       "key": "string",
       "before": "json"
      },
-     "doc": "a row was dropped: `key` now stands before the row with the key `before` (null: at the end). The app keeps it there until your next render of the list",
+     "doc": "a row was dropped: `key` now stands before the row with the key `before` (null: at the end). A row of a section moves within that section, and null is its end. The app keeps it there until your next render of the list",
      "since": 3,
      "soft": true
     }
@@ -1151,7 +1151,7 @@
       "button",
       "press"
      ],
-     "doc": "how the menu opens: `button` (the default) a More button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
+     "doc": "how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
      "since": 3,
      "soft": true
     }

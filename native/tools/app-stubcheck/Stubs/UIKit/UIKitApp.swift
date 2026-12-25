@@ -359,3 +359,8 @@ public enum UIAccessibility {
     @MainActor public static func convertToScreenCoordinates(_ rect: CGRect, in view: UIView) -> CGRect { rect }
 }
 extension NSObject { @MainActor public var accessibilityFrame: CGRect { .zero } }
+// Where a touch is (RootView's two fingers: not over a list that picks rows with them, D419).
+@MainActor open class UICollectionView: UIScrollView {
+    public var allowsMultipleSelection: Bool { get { false } set {} }
+    public var allowsMultipleSelectionDuringEditing: Bool { get { false } set {} }
+}

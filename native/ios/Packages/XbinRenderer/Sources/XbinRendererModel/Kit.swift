@@ -136,6 +136,52 @@ public enum XbinKit {
         }
     }
 
+    /// The calendar day `at` falls on in `calendar`'s zone (its start), a
+    /// bare date ("2026-12-25") being that day in every zone.
+    private static func day(_ at: JSONValue?, _ calendar: Calendar) -> Date? {
+        if case .string(let s)? = at {
+            let t = s.trimmingCharacters(in: .whitespaces)
+            let p = t.split(separator: "-", omittingEmptySubsequences: false)
+            if t.count == 10, p.count == 3, let y = Int(p[0]), let m = Int(p[1]), let d = Int(p[2]) {
+                return calendar.date(from: DateComponents(year: y, month: m, day: d)).map { calendar.startOfDay(for: $0) }
+            }
+        }
+        return date(at).map { calendar.startOfDay(for: $0) }
+    }
+
+    private static func gregorian(_ zone: TimeZone) -> Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = zone
+        return c
+    }
+
+    /// A day as a `separator` says it (kit-format.js `dayText`,
+    /// kit-vectors.json `day`): "Today", "Yesterday", the weekday two to six
+    /// days back, else the date, with its year when that is not this one — by
+    /// calendar days in the reader's zone. Nil for no moment.
+    public static func dayText(_ at: JSONValue?, now: Date, locale: Locale, timeZone: TimeZone = .current) -> String? {
+        let cal = gregorian(timeZone)
+        guard let day = day(at, cal), let back = cal.dateComponents([.day], from: day, to: cal.startOfDay(for: now)).day else { return nil }
+        if back == 0 { return "Today" }
+        if back == 1 { return "Yesterday" }
+        var style = Date.FormatStyle(date: .omitted, time: .omitted)
+        if (2...6).contains(back) {
+            style = style.weekday(.wide)
+        } else {
+            style = style.month(.abbreviated).day()
+            if cal.component(.year, from: day) != cal.component(.year, from: now) { style = style.year() }
+        }
+        style.timeZone = timeZone
+        return day.formatted(style.locale(locale))
+    }
+
+    /// When the reader's next day begins: a separator's words change then.
+    public static func nextDay(after now: Date, timeZone: TimeZone = .current) -> Date {
+        let cal = gregorian(timeZone)
+        let noon = cal.date(byAdding: .hour, value: 36, to: cal.startOfDay(for: now)) ?? now.addingTimeInterval(86400)
+        return cal.startOfDay(for: noon)
+    }
+
     /// How long until a relative time's words may change.
     public static func refreshInterval(_ at: Date, now: Date) -> TimeInterval {
         let s = abs(now.timeIntervalSince(at))
@@ -323,6 +369,9 @@ public enum XbinRowMetrics {
     public static let minHeight: Double = 44
     /// The space above and below its text.
     public static let freePadding: Double = 10
+
+    /// …of a row in a list with `density="compact"`.
+    public static let densePadding: Double = 5
 
     /// A row's `titleLines` / `subtitleLines` (rev 3): 1 to 4, nil for none.
     public static func lines(_ v: Double?) -> Int? {

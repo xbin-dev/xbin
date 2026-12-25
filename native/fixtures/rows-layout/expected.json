@@ -1,0 +1,60 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Rows","style":"scroll"},"c":[
+  {"k":"r.0","t":"list","c":[
+    {"k":"r.0.0","t":"separator","p":{"at":1798209000000}},
+    {"k":"r.0.1:muted","t":"row","p":{"title":"Tone muted","avatar":{"name":"muted person","tone":"muted"},"badge":"1","badgeTone":"muted","tone":"accent","marks":[{"icon":"flag-fill","tone":"muted","label":"flag muted"}],"chips":[{"text":"muted","tone":"muted"}],"unread":true}},
+    {"k":"r.0.1:accent","t":"row","p":{"title":"Tone accent","avatar":{"name":"accent person","tone":"accent"},"badge":"2","badgeTone":"accent","tone":"accent","marks":[{"icon":"flag-fill","tone":"accent","label":"flag accent"}],"chips":[{"text":"muted","tone":"muted"},{"text":"accent","tone":"accent"}],"unread":false}},
+    {"k":"r.0.1:ok","t":"row","p":{"title":"Tone ok","avatar":{"name":"ok person","tone":"ok"},"badge":"3","badgeTone":"ok","tone":"accent","marks":[{"icon":"flag-fill","tone":"ok","label":"flag ok"}],"chips":[{"text":"muted","tone":"muted"},{"text":"accent","tone":"accent"},{"text":"ok","tone":"ok"}],"unread":true}},
+    {"k":"r.0.1:warn","t":"row","p":{"title":"Tone warn","avatar":{"name":"warn person","tone":"warn"},"badge":"4","badgeTone":"warn","tone":"accent","marks":[{"icon":"flag-fill","tone":"warn","label":"flag warn"}],"chips":[{"text":"muted","tone":"muted"},{"text":"accent","tone":"accent"},{"text":"ok","tone":"ok"},{"text":"warn","tone":"warn"}],"unread":false}},
+    {"k":"r.0.1:danger","t":"row","p":{"title":"Tone danger","avatar":{"name":"danger person","tone":"danger"},"badge":"5","badgeTone":"danger","tone":"accent","marks":[{"icon":"flag-fill","tone":"danger","label":"flag danger"}],"chips":[{"text":"muted","tone":"muted"},{"text":"accent","tone":"accent"},{"text":"ok","tone":"ok"},{"text":"warn","tone":"warn"},{"text":"danger","tone":"danger"}],"unread":true}},
+    {"k":"r.0.2","t":"separator","p":{"at":1798122600000,"tone":"muted"}},
+    {"k":"r.0.3","t":"row","p":{"title":"A name that is far too long for the line it stands on, with a time","titleLines":1,"detail":"14:05","detailPlace":"title","subtitle":"The time stays whole","text":"One line of text, however long it goes on after that","textLines":1,"marks":[{"icon":"paperclip","label":"has a file"},{"icon":"star-fill","tone":"warn","label":"starred"},{"icon":"bell-off","label":"muted"},{"icon":"lock"}],"nav":true}},
+    {"k":"r.0.4","t":"row","p":{"title":"Detail in the middle","icon":"inbox","unread":true,"detail":"42","detailPlace":"center","text":"Kept\nas\nwritten\nand cut\nafter four","textLines":4}},
+    {"k":"r.0.5","t":"separator","p":{"at":1797949800000,"tone":"ok"}},
+    {"k":"r.0.6","t":"row","p":{"title":"No picture, unread","unread":true,"subtitle":"Line one\nLine two\nLine three","detail":"9:41","detailPlace":"title","badge":"3","badgeTone":"accent"}},
+    {"k":"r.0.7","t":"row","p":{"title":"A subtitle of two lines at most","subtitle":"First\nSecond\nThird","subtitleLines":2}},
+    {"k":"r.0.8","t":"separator","p":{"text":"New","tone":"accent"}},
+    {"k":"r.0.9","t":"separator","p":{"at":"2026-08-02","tone":"warn"}},
+    {"k":"r.0.10","t":"separator","p":{"at":"2025-12-25","tone":"danger"}},
+    {"k":"r.0.11","t":"row","p":{"title":"Plain, as ever","subtitle":"With a subtitle","detail":"detail","icon":"doc","badge":"new","tone":"ok"},"c":[
+      {"k":"r.0.11.0","t":"actions","p":{"menu":"button"},"c":[
+        {"k":"r.0.11.0.0","t":"button","p":{"place":"both","tone":"muted","label":"Both"}},
+        {"k":"r.0.11.0.1","t":"button","p":{"place":"menu","label":"In the menu"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"stack","p":{"axis":"h","wrap":true},"c":[
+    {"k":"r.1.0.0","t":"button","p":{"tone":"muted","label":"muted"}},
+    {"k":"r.1.0.1","t":"button","p":{"tone":"accent","label":"accent"}},
+    {"k":"r.1.0.2","t":"button","p":{"tone":"ok","label":"ok"}},
+    {"k":"r.1.0.3","t":"button","p":{"tone":"warn","label":"warn"}},
+    {"k":"r.1.0.4","t":"button","p":{"tone":"danger","label":"danger"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"axis":"h","wrap":true},"c":[
+    {"k":"r.2.0.0","t":"button","p":{"tone":"muted","style":"filled","size":"s","label":"muted"}},
+    {"k":"r.2.0.1","t":"button","p":{"tone":"accent","style":"filled","size":"s","label":"accent"}},
+    {"k":"r.2.0.2","t":"button","p":{"tone":"ok","style":"filled","size":"s","label":"ok"}},
+    {"k":"r.2.0.3","t":"button","p":{"tone":"warn","style":"filled","size":"s","label":"warn"}},
+    {"k":"r.2.0.4","t":"button","p":{"tone":"danger","style":"filled","size":"s","label":"danger"}}
+  ]},
+  {"k":"r.3","t":"stack","p":{"axis":"h","wrap":true},"c":[
+    {"k":"r.3.0.0","t":"button","p":{"tone":"muted","style":"tinted","size":"s","label":"muted"}},
+    {"k":"r.3.0.1","t":"button","p":{"tone":"accent","style":"tinted","size":"s","label":"accent"}},
+    {"k":"r.3.0.2","t":"button","p":{"tone":"ok","style":"tinted","size":"s","label":"ok"}},
+    {"k":"r.3.0.3","t":"button","p":{"tone":"warn","style":"tinted","size":"s","label":"warn"}},
+    {"k":"r.3.0.4","t":"button","p":{"tone":"danger","style":"tinted","size":"s","label":"danger"}}
+  ]},
+  {"k":"r.4","t":"stack","p":{"axis":"h","wrap":true},"c":[
+    {"k":"r.4.0.0","t":"button","p":{"tone":"muted","style":"bordered","size":"s","label":"muted"}},
+    {"k":"r.4.0.1","t":"button","p":{"tone":"accent","style":"bordered","size":"s","label":"accent"}},
+    {"k":"r.4.0.2","t":"button","p":{"tone":"ok","style":"bordered","size":"s","label":"ok"}},
+    {"k":"r.4.0.3","t":"button","p":{"tone":"warn","style":"bordered","size":"s","label":"warn"}},
+    {"k":"r.4.0.4","t":"button","p":{"tone":"danger","style":"bordered","size":"s","label":"danger"}}
+  ]},
+  {"k":"r.5","t":"stack","p":{"axis":"h","wrap":true},"c":[
+    {"k":"r.5.0.0","t":"button","p":{"tone":"muted","role":"plain","label":"muted"}},
+    {"k":"r.5.0.1","t":"button","p":{"tone":"accent","role":"plain","label":"accent"}},
+    {"k":"r.5.0.2","t":"button","p":{"tone":"ok","role":"plain","label":"ok"}},
+    {"k":"r.5.0.3","t":"button","p":{"tone":"warn","role":"plain","label":"warn"}},
+    {"k":"r.5.0.4","t":"button","p":{"tone":"danger","role":"plain","label":"danger"}}
+  ]}
+]}}

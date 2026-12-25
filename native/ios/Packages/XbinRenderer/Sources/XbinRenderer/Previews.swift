@@ -56,6 +56,11 @@ public struct XbinFixturePreview: View {
 #Preview("file-tree") { XbinFixturePreview("file-tree") }
 #Preview("files") { XbinFixturePreview("files") }
 #Preview("folded-actions") { XbinFixturePreview("folded-actions") }
+#Preview("rows-index") { XbinFixturePreview("rows-index") }
+#Preview("rows-layout") { XbinFixturePreview("rows-layout") }
+#Preview("rows-mail") { XbinFixturePreview("rows-mail") }
+#Preview("rows-select") { XbinFixturePreview("rows-select") }
+#Preview("separators-chat") { XbinFixturePreview("separators-chat") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
 #Preview("markdown") { XbinFixturePreview("markdown") }

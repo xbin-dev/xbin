@@ -45,6 +45,7 @@ import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
 import { buildTree } from '/vendor/xb/rt-build.js';
 import { diff, cloneJSON } from '/vendor/xb/rt-diff.js';
 import { MarkdownCache } from '/vendor/xb/rt-markdown.js';
+import { moveRow, orderOps, ownEvent, rowsOf } from '/vendor/xb/rt-lists.js';
 import { createMemoryStore, checkKey, jsonText } from '/vendor/xb/store-memory.js';
 import { checkOpen } from '/vendor/xb/actions.js';
 import { checkCall, UNDO_MAX } from '/vendor/xb/calls.js';
@@ -135,6 +136,7 @@ export function createRuntime(opts = {}) {
     name, // null (main) | 'widget'
     tree: null, // the shadow: what the app shows (reported controlled values included)
     nodes: new Map(), // k -> shadow node
+    own: new Map(), // k -> the tile's own key of that node (rt-lists.js)
     handlers: new Map(), // k -> {type: fn}
     pending: false,
     value: undefined,
@@ -248,6 +250,8 @@ export function createRuntime(opts = {}) {
       e$.md.end();
     } finally { building = null; }
     T.handlers = built.handlers;
+    // (kept from render to render: a pick may name a row that a patch on its way takes out)
+    if (T.own.size > 4 * built.own.size + 10000) T.own = built.own; else for (const [k, v] of built.own) T.own.set(k, v);
     const root = built.root;
     const tgt = T.name ? { target: T.name } : {};
     let msg;
@@ -294,14 +298,33 @@ export function createRuntime(opts = {}) {
         if (v !== undefined && !stale) node.p[rep.prop] = cloneJSON(v);
       }
     }
+    const list = node?.t === 'list' ? node : null; // (its rows by key: rt-lists.js)
+    if (list && type === 'move' && !moved(T, list, pl, seenN)) return false;
     const h = T.handlers.get(k)?.[type];
     if (typeof h !== 'function') return false;
-    const ev = { type, value: pl.value, ...pl };
+    const given = list ? ownEvent(type, pl, T.own) : pl;
+    const ev = { type, value: given.value, ...given };
     try {
       const r = h(ev);
       if (r && typeof r.then === 'function') r.then(null, (e) => fail('uncaught', e, `@${type} on ${k}`));
     } catch (e) { fail('uncaught', e, `@${type} on ${k}`); }
     return true;
+  }
+
+  // moved(T, list, {key, before}, seenN): the app dropped a row and shows it
+  // there already, so the shadow follows — the next render then sends only
+  // what differs from what the person sees, and a tile that keeps its old
+  // order puts the row back. A patch that crossed the drop on its way (n)
+  // counted its places in the other order: the list's order is said again.
+  // → whether the row is still there (the tile hears of no other).
+  function moved(T, list, pl, seenN) {
+    const there = rowsOf(list).some((r) => r.k === pl.key);
+    if (there) moveRow(list, pl.key, pl.before ?? null);
+    if (typeof seenN === 'number' && seenN < T.n) {
+      const ops = orderOps(list);
+      if (ops.length) send({ op: 'patch', ...(T.name ? { target: T.name } : {}), n: ++T.n, ops });
+    }
+    return there;
   }
 
   function setVisibility(s) {

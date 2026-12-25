@@ -17,6 +17,7 @@ Sources/XbinRendererModel/   Foundation + Observation + XbinCore — builds and 
   ChatModels.swift, Diff.swift  the chat family's plain view models
   ScreenLayout.swift, Layout.swift  screen/list/sheet/drawer/tabs/split/toolbar splitting, drawer
                              metrics, flow layout, nav path, date values
+  Lists.swift                rows and lists (D419): a row's parts, picking and dropping by key, what is animated
   TextInput.swift            TextInputGate: controlled text under IME composition (tree.md §6)
   TextBreaks.swift           long identifiers wrap at characters, not hyphenated
   KeyShortcut.swift, ShortcutKeys.swift, FocusToken.swift, PickerModel.swift, PagerModel.swift
@@ -31,6 +32,7 @@ Sources/XbinRenderer/        SwiftUI + UIKit (iOS 26), every file under #if canI
   Screen.swift, Search.swift, Navigation.swift, Structure.swift, Rows.swift
   Sheets.swift               sheets (fitted, held) and drawers (DrawerLayer)
   Pager.swift, Sideways.swift   what scrolls sideways, and what keeps its swipes inside a page
+  ListSelection.swift        a screen's List: its look, rows picked and dragged; RowFull.swift a row with a person; Separator.swift
   Content.swift, MarkdownView.swift, ChartView.swift, Controls.swift, Field.swift
   Menus.swift, Pickers.swift   menus; a picker's chips, sheet, drum and several (the rest: Controls.swift)
   TextInput.swift            the IME-aware UITextField/UITextView wrappers (field, composer)
