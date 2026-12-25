@@ -46,9 +46,11 @@ export function list() {
         suggestions=${PEOPLE.filter((p) => s.query && p.name.toLowerCase().includes(s.query.toLowerCase())).map((p) => ({ value: `from:${p.email}`, label: p.name, icon: 'person' }))}
         @search=${(e) => set({ query: e.value })} @remove-token=${(e) => set({ tokens: s.tokens.filter((t) => t.id !== e.id) })}
         @submit=${(e) => { const m = /^from:(.+)/.exec(e.value); if (m) set({ query: '', tokens: [{ id: m[1], label: PEOPLE.find((p) => p.email === m[1]).name, icon: 'person' }] }); }}>
-      <toolbar place="leading"><button icon="sidebar" @tap=${() => set({ drawer: true })}>Mailboxes</button></toolbar>
+      <toolbar place="leading">
+        ${s.picking ? html`<button @tap=${() => set({ picked: n === rows.length ? [] : rows.map((l) => l.id) })}>${n === rows.length ? 'None' : 'All'}</button>`
+          : html`<button icon="sidebar" @tap=${() => set({ drawer: true })}>Mailboxes</button>`}
+      </toolbar>
       <toolbar>
-        ${s.picking ? html`<button @tap=${() => set({ picked: rows.map((l) => l.id) })}>All</button>` : nothing}
         <button @tap=${() => set({ picking: !s.picking, picked: [] })}>${s.picking ? 'Done' : 'Select'}</button>
       </toolbar>
       ${s.picking ? html`<toolbar place="bottom">
@@ -60,7 +62,7 @@ export function list() {
           <text style="caption" tone="muted">${`${unread()} unread`}</text>
           <button icon="compose" style="filled" shortcut="cmd+n" @tap=${() => write('new')}>New message</button>
         </toolbar>`}
-      <picker style="chips" label="Show" value=${s.filter} @change=${(e) => set({ filter: e.value })} options=${[
+      <picker style="chips" value=${s.filter} @change=${(e) => set({ filter: e.value })} options=${[
         { value: 'all', label: 'All' }, { value: 'unread', label: 'Unread', badge: String(unread()) }, { value: 'files', label: 'Files', icon: 'paperclip' },
         ...Object.entries(LABELS).map(([value, l]) => ({ value, label: l.text, tone: l.tone }))]}/>
       <list style="plain" selecting=${s.picking} selected=${s.picked} @selecting=${(e) => set({ picking: e.value })} @select=${(e) => set({ picked: e.keys })}>

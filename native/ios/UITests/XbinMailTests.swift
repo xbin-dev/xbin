@@ -86,9 +86,11 @@ final class XbinMailTests: XCTestCase {
         for _ in 0..<4 where !file.exists || !file.isHittable { e.app.swipeUp() }
         e.shot("mail-06-files")
         file.tap()
-        XCTAssertTrue(button(e, "Done").waitForExistence(timeout: 20), "the system's viewer")
+        // (its way out is a cross or a word, by the iOS)
+        let out = e.app.buttons.matching(NSPredicate(format: "label IN {'Done', 'Close'}")).firstMatch
+        XCTAssertTrue(out.waitForExistence(timeout: 20), "the viewer")
         e.shot("mail-07-viewer")
-        button(e, "Done").tap()
+        out.tap()
         XCTAssertTrue(e.until(10) { file.isHittable }, "back in the letter")
     }
 
@@ -99,7 +101,8 @@ final class XbinMailTests: XCTestCase {
         let e = try open("#m=m1")
         XCTAssertTrue(e.containing("The surveyor was here").waitForExistence(timeout: 60), "the letter")
         button(e, "Reply").tap()
-        let body = e.app.textViews.firstMatch
+        // (the letter under the sheet is a text view too, its words selectable)
+        let body = e.app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Ada Okafor wrote:")).firstMatch
         XCTAssertTrue(body.waitForExistence(timeout: 20), "the sheet")
         XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the keyboard is up by itself")
         e.app.typeText("On Thursday.")
@@ -117,7 +120,7 @@ final class XbinMailTests: XCTestCase {
         let undo = button(e, "Undo")
         XCTAssertTrue(undo.waitForExistence(timeout: 10), "sent, with a way back")
         undo.tap()
-        XCTAssertTrue(e.until(15) { (e.app.textViews.firstMatch.value as? String ?? "").hasPrefix("On Thursday.") }, "the letter is back as it was")
+        XCTAssertTrue(e.until(15) { (body.value as? String ?? "").hasPrefix("On Thursday.") }, "the letter is back as it was")
     }
 
     /// The assistant: a suggested rewrite gone through, change by change.

@@ -5,14 +5,14 @@
         {"k":"r.0.0.0.0","t":"button","p":{"icon":"sidebar","label":"Mailboxes"},"e":["tap"]}
       ]},
       {"k":"r.0.0.1","t":"toolbar","c":[
-        {"k":"r.0.0.1.1","t":"button","p":{"label":"Select"},"e":["tap"]}
+        {"k":"r.0.0.1.0","t":"button","p":{"label":"Select"},"e":["tap"]}
       ]},
       {"k":"r.0.0.2","t":"toolbar","p":{"place":"bottom"},"c":[
         {"k":"r.0.0.2.0","t":"button","p":{"icon":"chat","label":"Assistant"},"e":["tap"]},
         {"k":"r.0.0.2.1","t":"text","p":{"style":"caption","tone":"muted","text":"2 unread"}},
         {"k":"r.0.0.2.2","t":"button","p":{"icon":"compose","style":"filled","shortcut":"cmd+n","label":"New message"},"e":["tap"]}
       ]},
-      {"k":"r.0.0.3","t":"picker","p":{"style":"chips","label":"Show","value":"all","options":[{"value":"all","label":"All"},{"value":"unread","label":"Unread","badge":"2"},{"value":"files","label":"Files","icon":"paperclip"},{"value":"client","label":"Client","tone":"accent"},{"value":"money","label":"Invoices","tone":"ok"},{"value":"travel","label":"Travel","tone":"warn"}]},"e":["change"]},
+      {"k":"r.0.0.3","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"unread","label":"Unread","badge":"2"},{"value":"files","label":"Files","icon":"paperclip"},{"value":"client","label":"Client","tone":"accent"},{"value":"money","label":"Invoices","tone":"ok"},{"value":"travel","label":"Travel","tone":"warn"}]},"e":["change"]},
       {"k":"r.0.0.4","t":"list","p":{"style":"plain","selecting":false,"selected":[]},"e":["selecting","select"],"c":[
         {"k":"r.0.0.4.0:m1","t":"row","p":{"title":"Ada Okafor","subtitle":"Slipway drawings, last changes","subtitleLines":1,"text":"Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier to talk, I am on +44 20 7946 0958 all day, or look at https://harbourworks.example/slipway. Ada","textLines":2,"titleLines":1,"avatar":{"name":"Ada Okafor"},"unread":true,"detailAt":1798207280000,"detailFormat":"time","detailPlace":"title","badge":"3","badgeTone":"muted","marks":[{"icon":"paperclip","label":"has files"}],"chips":[{"text":"Client","tone":"accent"}],"selected":true},"e":["tap"],"c":[
           {"k":"r.0.0.4.0:m1.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
