@@ -34,6 +34,17 @@ const filters = () => html`
     <list>${heard()}${repeat(Array.from({ length: 30 }, (_, i) => i), (i) => i, (i) => html`<row title=${`Letter ${i + 1}`} nav @tap=${hear(`row ${i + 1}`)}/>`)}</list>
   </screen>`;
 
+// a search whose suggestions become tokens, beside two buttons in the bar
+let asked = '', people = [];
+const asks = () => html`
+  <screen title="People" style="list" search=${asked} searchPlaceholder="Search people" .searchTokens=${people}
+      .suggestions=${asked ? [{ value: 'ada', label: 'from Ada', icon: 'person' }] : []}
+      @search=${(e) => { asked = e.value; paint(); }} @remove-token=${hear('remove-token', () => { people = []; })}
+      @submit=${hear('submit', (e) => { if (e.value === 'ada') { people = [{ id: 'ada', label: 'from Ada', icon: 'person' }]; asked = ''; } })}>
+    <toolbar place="bottom"><button icon="filter" @tap=${hear('filter')}>Filter</button><button icon="compose" @tap=${hear('compose')}>New message</button></toolbar>
+    <list>${heard()}</list>
+  </screen>`;
+
 // ── menus and keys ──────────────────────────────────────────────────────────
 let note = '', sort = 'date', columns = ['from'], threads = true;
 const menus = () => html`
@@ -55,9 +66,17 @@ const menus = () => html`
       <button shortcut="cmd+r" @tap=${hear('second')}>Second with cmd+r</button>
       <button shortcut="cmd+e" disabled @tap=${hear('off')}>Off with cmd+e</button>
       <button shortcut="shift+cmd+d" icon="trash" @tap=${hear('delete')}>Delete with shift+cmd+d</button>
-      <button shortcut="delete" @tap=${hear('remove')}>Remove with delete</button>
+      <button shortcut="space" @tap=${hear('pause')}>Pause with space</button>
       <field label="Note" value=${note} @input=${(e) => { note = e.value; paint(); }}/>
     </section>
+  </screen>`;
+
+// keys by their names, by themselves (docs/native-patterns.md lists them all)
+const NAMED = ['return', 'tab', 'space', 'up', 'down', 'left', 'right'];
+const keys = () => html`
+  <screen title="Keys" style="list">
+    <section>${heard()}</section>
+    <section title="Keys">${NAMED.map((k) => html`<button shortcut=${k} @tap=${hear(`key ${k}`)}>${`Key ${k}`}</button>`)}</section>
   </screen>`;
 
 // ── one letter a page ───────────────────────────────────────────────────────
@@ -126,7 +145,7 @@ const trip = () => html`
     <empty icon="ticket" title="No tickets" text="They show here once bought."><button role="primary" @tap=${hear('buy')}>Buy one</button><button @tap=${hear('import')}>Import</button></empty>
   </screen>`;
 
-const SCENES = { filters, menus, letters, sheets, pickers, trip };
+const SCENES = { filters, asks, menus, keys, letters, sheets, pickers, trip };
 const paint = () => render((SCENES[scene] ?? filters)());
 addEventListener('hashchange', () => { scene = location.hash.slice(1); last = 'nothing yet'; paint(); });
 paint();

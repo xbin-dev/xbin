@@ -39,13 +39,14 @@ private struct ScreenContent: View {
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
+        let place = SearchPlace(node, bottom: layout.bottomToolbar)
         ScreenBody(node: node, layout: layout)
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
             .navigationBarTitleDisplayMode(large ? .large : .inline)
             .toolbar {
                 ScreenToolbar(toolbar: layout.toolbar, leading: layout.leadingToolbar,
-                              bottom: nav.covered ? nil : layout.bottomToolbar, search: node.value("search") != nil,
+                              bottom: nav.covered ? nil : layout.bottomToolbar, search: node.value("search") != nil && place == .bar,
                               hostMenu: takes ? host : nil)
                 if node.listens(to: "title") {
                     // rev 3: the title switches what the screen shows (its words stay the back button's)
@@ -57,7 +58,7 @@ private struct ScreenContent: View {
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
             .modifier(RefreshModifier(node: node))
-            .modifier(SearchModifier(node: node))
+            .modifier(SearchModifier(node: node, place: place))
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !layout.docked.isEmpty {
                     VStack(spacing: 0) { ForEach(layout.docked) { NodeView(node: $0) } }
@@ -204,7 +205,8 @@ struct ScreenToolbar: ToolbarContent {
     /// `place="bottom"` (rev 2): a bottom toolbar, its items spread out.
     var bottom: XbinNode?
     /// The screen searches: on iOS 26+ the search field lives in the bottom
-    /// bar, so a bottom toolbar keeps a place for it (else it is pushed out).
+    /// bar, so a bottom toolbar keeps a place for it (else it is pushed out)
+    /// — unless it stands under the title (``SearchPlace``).
     var search = false
     /// The host's ⋯, for the first menu among the actions (``XbinHostMenu``).
     var hostMenu: XbinHostMenu?

@@ -222,4 +222,21 @@ import XbinCore
         #expect(t.shown(now) == now)
         #expect(t.removed(from: now, left: []) == ["from"] && t.shown(p.tokens) == p.tokens)
     }
+
+    /// The field leaves a bottom toolbar that has no room for it: beside words, or where filters may stand in it.
+    @Test @MainActor func whereTheSearchStands() {
+        let b = { (k: String) in XbinNode(key: k, type: "button") }
+        let words = XbinNode(key: "t", type: "text", props: ["text": "Updated just now"])
+        let bar = { (items: [XbinNode]) in XbinNode(key: "b", type: "toolbar", props: ["place": "bottom"], children: items) }
+        let plain = XbinNode(key: "s", type: "screen", props: ["search": ""])
+        let filters = { (t: JSONValue) in XbinNode(key: "s", type: "screen", props: ["search": "", "searchTokens": t]) }
+        let ada: JSONValue = [["id": "from", "label": "from Ada", "icon": "person"]]
+        // as before: buttons alone, and a tile that knows no tokens; no bottom toolbar
+        #expect(SearchPlace(plain, bottom: bar([b("1"), b("2"), b("3")])) == .bar)
+        #expect(SearchPlace(filters(ada), bottom: nil) == .bar && SearchPlace(filters(ada), bottom: bar([])) == .bar)
+        #expect(SearchPlace(plain, bottom: bar([b("1"), words, b("2")])) == .title(always: false))
+        // the same place before the first token, with one and after the last
+        #expect(SearchPlace(filters([]), bottom: bar([b("1"), b("2")])) == .title(always: false))
+        #expect(SearchPlace(filters(ada), bottom: bar([b("1"), b("2")])) == .title(always: true))
+    }
 }

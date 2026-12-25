@@ -12,8 +12,9 @@ final class XbinUxSTests: XCTestCase {
     }
 
     @MainActor
-    private func scene(_ name: String) throws -> E2E {
+    private func scene(_ name: String, size: String? = nil) throws -> E2E {
         let e = try E2E(self)
+        if let size { e.app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
         e.launch()
         e.ensureWorkspace()
         e.goHome()
@@ -75,20 +76,96 @@ final class XbinUxSTests: XCTestCase {
     func test02SearchTokensAndFocus() throws {
         let e = try scene("filters")
         let field = e.app.searchFields["Search mail"]
+        // no room in the bar, beside its words: under the title, over the chips, its filters in sight
+        theBar(e, field)
+        let says = { field.value as? String ?? "" }
+        XCTAssertTrue(says().contains("from Ada") && says().contains("This week"), "both filters are in it: \(says())")
         e.app.buttons["Open search"].tap()
         XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the search opens with the keyboard up")
         heard(e, "1 open search")
-        XCTAssertTrue(field.exists, "the search field")
         e.shot("ux-s-03-search-open")
-        // the caret stands after the tokens: a delete takes the last one
+        // the caret stands after the tokens: a delete takes the last one, and that is all the tile hears
         field.typeText(XCUIKeyboardKey.delete.rawValue)
         if !e.containing("remove-token").waitForExistence(timeout: 3) { field.typeText(XCUIKeyboardKey.delete.rawValue) } // (the first one selects it)
         heard(e, #"2 remove-token {"id":"week"}"#)
         field.typeText("lunch")
-        heard(e, #"search {"value":"lunch"}"#)
+        heard(e, #"7 search {"value":"lunch"}"#)
         field.typeText("\n")
-        heard(e, #"submit {"value":"lunch"}"#)
+        heard(e, #"8 submit {"value":"lunch"}"#)
         e.shot("ux-s-04-search-tokens")
+        // closed: what was in it is gone, and the tile hears so, once each
+        closeSearch(e, field)
+        heard(e, #"10 search {"value":""}"#)
+        XCTAssertTrue(e.until(5) { field.exists && !says().contains("from Ada") }, "nothing left in it: \(says())")
+        e.shot("ux-s-04b-search-closed")
+        // and opened again, by a tap and by the tile
+        field.tap()
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "a tap opens it")
+        closeSearch(e, field)
+        XCTAssertTrue(e.until(10) { e.softKeyboard() == nil && e.app.buttons["Open search"].isHittable }, "closed")
+        e.app.buttons["Open search"].tap()
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the tile opens it again")
+        heard(e, "11 open search")
+    }
+
+    /// The ✕ at the end of an open search's line, by its place: what the
+    /// system calls it depends on where the field stands.
+    @MainActor
+    private func closeSearch(_ e: E2E, _ field: XCUIElement) {
+        let window = e.app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: window.frame.maxX - 38, dy: field.frame.midY)).tap()
+    }
+
+    /// The bottom bar's buttons and words one after another, inside the
+    /// window; the search field as wide as the rows, over the filters.
+    @MainActor
+    private func theBar(_ e: E2E, _ field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let compose = e.app.buttons["New message"], filter = e.app.buttons["Filter"], words = e.app.staticTexts["Updated just now"]
+        // (that each can be tapped: test01)
+        XCTAssertTrue(e.until(5) { compose.exists && filter.exists && words.exists && field.exists }, "the bar and the field", file: file, line: line)
+        let window = e.app.windows.firstMatch.frame, all = "\(filter.frame) \(words.frame) \(compose.frame) \(field.frame)"
+        XCTAssertTrue(filter.frame.maxX <= words.frame.minX && words.frame.maxX <= compose.frame.minX && compose.frame.maxX <= window.maxX, "one after another: \(all)", file: file, line: line)
+        XCTAssertTrue(window.contains(field.frame) && field.frame.width > window.width - 60 && field.frame.maxY <= e.app.buttons["All"].frame.minY,
+                      "under the title: \(all)", file: file, line: line)
+        XCTAssertEqual(e.app.searchFields.matching(NSPredicate(format: "label == 'Search mail'")).count, 1, "one search", file: file, line: line)
+    }
+
+    /// The same screen at the largest of the ordinary text sizes.
+    @MainActor
+    func test02bTheBarAtLargeText() throws {
+        let e = try scene("filters", size: "UICTContentSizeCategoryXXXL")
+        let field = e.app.searchFields["Search mail"]
+        theBar(e, field)
+        e.shot("ux-s-04c-bar-large")
+        // (beside its filters: they take the middle of it)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "open")
+        XCTAssertTrue(e.app.windows.firstMatch.frame.contains(field.frame), "inside the window: \(field.frame)")
+        e.shot("ux-s-04d-search-large")
+    }
+
+    /// A filter chosen while searching: the field stays where it is, open,
+    /// with the token in it.
+    @MainActor
+    func test02cASuggestionBecomesAToken() throws {
+        let e = try scene("asks")
+        let field = e.app.searchFields["Search people"]
+        XCTAssertTrue(e.until(5) { field.isHittable }, "the field")
+        e.shot("ux-s-04e-field")
+        field.tap()
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "open")
+        field.typeText("a")
+        let ada = e.app.buttons["from Ada"].firstMatch
+        XCTAssertTrue(ada.waitForExistence(timeout: 5), "suggested")
+        let was = field.frame
+        ada.tap()
+        heard(e, #"1 submit {"value":"ada"}"#)
+        XCTAssertTrue(e.until(5) { field.exists && (field.value as? String ?? "").contains("from Ada") }, "in the field: \(String(describing: field.exists ? field.value : nil))")
+        XCTAssertTrue(abs(field.frame.minY - was.minY) <= 1, "which hasn't moved: \(was) \(field.frame)")
+        e.shot("ux-s-04f-token")
+        closeSearch(e, field)
+        heard(e, #"2 remove-token {"id":"ada"}"#)
+        XCTAssertTrue(e.until(5) { field.isHittable }, "the field again")
     }
 
     // MARK: Menus and keys
@@ -137,20 +214,38 @@ final class XbinUxSTests: XCTestCase {
         e.app.typeKey("e", modifierFlags: .command) // its button is off
         e.app.typeKey("d", modifierFlags: [.command, .shift])
         heard(e, "2 delete")
-        e.app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
-        heard(e, "3 remove")
+        e.app.typeKey(" ", modifierFlags: [])
+        heard(e, "3 pause")
         // in a text its own keys stay the text's; the ones with ⌘ still reach a button
         let field = e.app.textFields.firstMatch
         field.tap()
-        field.typeText("milk")
-        e.app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
-        XCTAssertTrue(e.until(5) { (field.value as? String) == "mil" }, "the text's own delete (\(String(describing: field.value)))")
+        field.typeText("oat")
+        e.app.typeKey(" ", modifierFlags: [])
+        e.app.typeKey("m", modifierFlags: [])
+        XCTAssertTrue(e.until(5) { (field.value as? String) == "oat m" }, "the text's own space (\(String(describing: field.value)))")
         e.app.typeKey("r", modifierFlags: .command)
         heard(e, "4 first")
         // held, the keys of the screen are listed by the system
         XCUIElement.perform(withKeyModifiers: .command) {
             _ = e.app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 2.5)
             e.shot("ux-s-07b-keys-held")
+        }
+    }
+
+    /// Keys by their names, by themselves, with no field in focus: those
+    /// XCUITest can press. Its `typeKey` sends nothing for escape, delete,
+    /// home, end, page up and page down (iOS 27.2: no press reaches
+    /// UIApplication.sendEvent, and a field in focus deletes nothing), and
+    /// return only as a line feed.
+    @MainActor
+    func test04bKeysByTheirNames() throws {
+        let e = try scene("keys")
+        let keys: [(String, String)] = [("return", "\n"), ("tab", "\t"), ("space", " "),
+                                        ("up", XCUIKeyboardKey.upArrow.rawValue), ("down", XCUIKeyboardKey.downArrow.rawValue),
+                                        ("left", XCUIKeyboardKey.leftArrow.rawValue), ("right", XCUIKeyboardKey.rightArrow.rawValue)]
+        for (i, key) in keys.enumerated() {
+            e.app.typeKey(key.1, modifierFlags: [])
+            heard(e, "\(i + 1) key \(key.0) {}")
         }
     }
 

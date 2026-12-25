@@ -290,6 +290,29 @@ public struct SearchProps {
     }
 }
 
+/// Where a screen's search field stands (rev 4, D419). iOS 26 puts it into
+/// the bottom toolbar, beside its buttons. Next to words, or with filters in
+/// it, there is no room there — the words were cut, and a token that didn't
+/// fit wrapped out of the field, over the bar's edge — so it stands under
+/// the title, as wide as the screen, as the reference draws every search.
+/// A screen that may have tokens has it there before the first one too: the
+/// field doesn't move while somebody types in it.
+@MainActor
+public enum SearchPlace: Sendable, Equatable {
+    /// The system's choice: the bottom toolbar where there is one.
+    case bar
+    /// Under the title. `always`: filters are on, and stay in sight as the rows scroll.
+    case title(always: Bool)
+
+    public init(_ screen: XbinNode, bottom: XbinNode?) {
+        guard let bottom, !bottom.children.isEmpty, BottomToolbar(bottom).words != nil || screen.binds("searchTokens") else {
+            self = .bar
+            return
+        }
+        self = .title(always: !SearchProps(screen).tokens.isEmpty)
+    }
+}
+
 /// The search field's tokens as the field has them (rev 4, D419): the
 /// tile's, without the ones the person deleted while the tile still lists
 /// them — each deletion is reported once, and the tile's next change of
