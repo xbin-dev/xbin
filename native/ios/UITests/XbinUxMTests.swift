@@ -8,7 +8,7 @@ import XCTest
 /// its backend keeps what is uploaded and says how its files were asked for.
 final class XbinUxMTests: XCTestCase {
     override func setUpWithError() throws {
-        continueAfterFailure = true
+        continueAfterFailure = true // (each step tells something of its own: one run says it all)
         try XCTSkipIf(E2EServer.fromEnvironment() == nil,
                       "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
     }
