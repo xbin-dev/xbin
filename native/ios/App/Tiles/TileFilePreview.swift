@@ -42,37 +42,43 @@ final class TileFilePreview: NSObject {
         var previewItemTitle: String? { if case .there(let g) = state { return g.name } else { return ref.name } }
     }
 
-    private let controller = QLPreviewController()
+    private let controller: Viewer
     private let loader: TileFileLoader
     private let canOpenLinks: Bool
     private let pages: [Page]
     private let cover = PreviewCover()
     private var turning: NSKeyValueObservation?
+    /// The page in front.
+    private var at: Int
     private var loads: [Int: Task<Void, Never>] = [:]
 
     private init(_ files: [XbinFileRef], at index: Int, loader: TileFileLoader, canOpenLinks: Bool) {
         self.loader = loader
         self.canOpenLinks = canOpenLinks
         pages = files.map(Page.init)
+        at = index
+        controller = Viewer(cover: cover)
         super.init()
         controller.dataSource = self
         controller.delegate = self
         controller.currentPreviewItemIndex = index
         cover.again = { [weak self] in self?.again() }
         cover.share = { [weak self] in self?.share() }
-        cover.place(in: controller.view)
         turning = controller.observe(\.currentPreviewItemIndex, options: [.new]) { [weak self] _, _ in
             Task { @MainActor in self?.turned() }
         }
         turned()
     }
 
-    private var at: Int { min(pages.count - 1, max(0, controller.currentPreviewItemIndex)) }
-
-    /// A page is in front: its file comes now, if it isn't here.
+    /// A page is in front: its file comes now, if it isn't here. (Quick Look
+    /// says no page at all until it shows one.)
     private func turned() {
-        let i = at
-        if case .none = pages[i].state { load(i) }
+        let now = controller.currentPreviewItemIndex
+        #if DEBUG
+        NSLog("xbin-file viewer at %ld (was %ld) %@", now, at, String(describing: pages.indices.contains(now) ? pages[now].state : .none))
+        #endif
+        if pages.indices.contains(now) { at = now }
+        if case .none = pages[at].state { load(at) }
         draw()
     }
 
@@ -118,7 +124,11 @@ final class TileFilePreview: NSObject {
             page.file = file
         } else {
             page.state = .strange(got)
+            page.file = got.url // (its own page for such a file lies under the cover)
         }
+        #if DEBUG
+        NSLog("xbin-file viewer %ld came: %@ %@", i, String(describing: plan), String(describing: page.state))
+        #endif
         if i == at { controller.refreshCurrentPreviewItem() }
         draw()
     }
@@ -172,6 +182,31 @@ extension TileFilePreview: QLPreviewControllerDataSource, @preconcurrency QLPrev
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { pages[index] }
     func previewControllerDidDismiss(_ controller: QLPreviewController) { over() }
     func previewController(_ controller: QLPreviewController, shouldOpen url: URL, for item: any QLPreviewItem) -> Bool { canOpenLinks }
+}
+
+/// Quick Look with our cover kept over whatever it puts in its view.
+private final class Viewer: QLPreviewController {
+    private let cover: PreviewCover
+
+    init(cover: PreviewCover) {
+        self.cover = cover
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable) required init?(coder: NSCoder) { nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        cover.place(in: view)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        view.bringSubviewToFront(cover)
+        #if DEBUG
+        NSLog("xbin-file viewer views %@ cover hidden %@", view.subviews.map { String(describing: type(of: $0)) }.joined(separator: " "), String(cover.isHidden))
+        #endif
+    }
 }
 
 /// What lies over a page of the viewer while its file isn't shown: how far it

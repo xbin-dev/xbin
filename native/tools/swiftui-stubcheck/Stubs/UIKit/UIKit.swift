@@ -97,6 +97,7 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public var translatesAutoresizingMaskIntoConstraints = true
     public var tag = 0
     public var superview: UIView? { nil }
+    public var subviews: [UIView] { [] }
     public var window: UIWindow? { nil }
     open func didMoveToWindow() {}
     public var accessibilityLabel: String?
@@ -365,6 +366,9 @@ extension UIView {
 public struct UITraitOverrides { public var preferredContentSizeCategory = UIContentSizeCategory() }
 @MainActor open class UIViewController: UIResponder {
     public override init() { super.init() }
+    public init(nibName: String?, bundle: Bundle?) { super.init() }
+    open func viewDidLoad() {}
+    open func viewDidLayoutSubviews() {}
     public var additionalSafeAreaInsets = UIEdgeInsets()
     public var view: UIView! = UIView()
     public var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified

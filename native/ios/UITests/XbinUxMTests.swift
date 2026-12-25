@@ -8,7 +8,7 @@ import XCTest
 /// its backend keeps what is uploaded and says how its files were asked for.
 final class XbinUxMTests: XCTestCase {
     override func setUpWithError() throws {
-        continueAfterFailure = false
+        continueAfterFailure = true
         try XCTSkipIf(E2EServer.fromEnvironment() == nil,
                       "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
     }
@@ -41,6 +41,12 @@ final class XbinUxMTests: XCTestCase {
     }
     @MainActor private func player(_ e: E2E, _ title: String) -> XCUIElement { e.app.otherElements.matching(NSPredicate(format: "label == %@", title)).firstMatch }
 
+    /// What is on the screen, beside the pictures (E2E_DIR): for a step that didn't find its element.
+    @MainActor private func dump(_ e: E2E, _ name: String) {
+        guard let dir = ProcessInfo.processInfo.environment["E2E_DIR"], !dir.isEmpty else { return }
+        try? e.app.debugDescription.write(toFile: dir + "/" + name + ".txt", atomically: true, encoding: .utf8)
+    }
+
     /// The viewer: a PDF under the server's name; markup as its text; what
     /// it can't show offers Share; what isn't there says so — a swipe apart.
     @MainActor
@@ -71,10 +77,12 @@ final class XbinUxMTests: XCTestCase {
         XCTAssertTrue(e.app.buttons["Share"].firstMatch.waitForExistence(timeout: 15))
         XCTAssertTrue(e.containing("File, 11 B").waitForExistence(timeout: 10), "what it is, in words")
         e.shot("ux-m-05-viewer-strange")
+        dump(e, "05")
         next()
         XCTAssertTrue(e.containing("The file is gone").waitForExistence(timeout: 15))
         XCTAssertTrue(e.app.buttons["Try again"].firstMatch.isHittable)
         e.shot("ux-m-06-viewer-gone")
+        dump(e, "06")
         e.app.buttons["Try again"].firstMatch.tap()
         let again = try await eventually(e, "whole gone.pdf", over: gone + 1)
         XCTAssertGreaterThan(again, gone + 1, "asked once more")
@@ -127,12 +135,15 @@ final class XbinUxMTests: XCTestCase {
         if e.app.buttons["Replace"].firstMatch.waitForExistence(timeout: 3) { e.app.buttons["Replace"].firstMatch.tap() }
         XCTAssertTrue(e.until(15) { self.file(e, "notes").isHittable }, "back in the tile")
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-m#attach")!)
+        XCTAssertTrue(e.app.staticTexts["Media attach"].firstMatch.waitForExistence(timeout: 20))
         let add = e.app.buttons["Add"].firstMatch
         XCTAssertTrue(add.waitForExistence(timeout: 20))
+        e.settled(add)
         add.tap()
         let choose = e.app.buttons["Choose File"].firstMatch
         XCTAssertTrue(choose.waitForExistence(timeout: 10) && e.app.buttons["Photo Library"].firstMatch.exists, "its sources, a menu")
         e.shot("ux-m-12-sources")
+        dump(e, "12")
         choose.tap()
         let saved = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'notes'")).firstMatch
         XCTAssertTrue(saved.waitForExistence(timeout: 20), "the file, in Files")
@@ -172,18 +183,23 @@ final class XbinUxMTests: XCTestCase {
         clip.tap()
         pickAPhoto(e)
         XCTAssertTrue(e.app.buttons["Clip"].firstMatch.waitForExistence(timeout: 20), "the sheet is still there")
-        XCTAssertTrue(e.until(20) { self.count(e, "clip Photo-") > 0 }, "the photo is up")
+        XCTAssertTrue(e.until(20) { e.app.buttons["Clip"].firstMatch.isEnabled }, "the photo is up")
         e.shot("ux-m-20-sheet")
+        dump(e, "20")
+        e.app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(heard(e, "clip Photo-"), "and the tile heard of it")
     }
 
     @MainActor private func count(_ e: E2E, _ start: String) -> Int { e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).count }
 
     @MainActor private func pickAPhoto(_ e: E2E) {
-        let photo = e.app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        // (not the first: a simulator can't read its own flowers, a picture it never finished making)
+        let photo = e.app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).element(boundBy: 1)
         XCTAssertTrue(photo.waitForExistence(timeout: 30), "the photo library")
         e.shot("ux-m-21-photos")
+        dump(e, "21")
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        let add = e.app.navigationBars.buttons["Add"].firstMatch
+        let add = e.app.navigationBars.buttons.matching(NSPredicate(format: "label IN {'Add', 'Done'}")).firstMatch
         if add.waitForExistence(timeout: 4), add.isHittable { add.tap() }
     }
 
@@ -209,13 +225,16 @@ final class XbinUxMTests: XCTestCase {
     }
 
     @MainActor private func paste(_ e: E2E, _ field: XCUIElement) {
-        let item = e.app.menuItems["Paste"].firstMatch
+        // (the edit menu's items are menu items or buttons, by the system)
+        let item = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
         for _ in 0..<3 where !item.exists {
             field.tap()
             if item.waitForExistence(timeout: 2) { break }
             field.press(forDuration: 1.1)
             _ = item.waitForExistence(timeout: 3)
         }
+        e.shot("ux-m-31-paste")
+        if !item.exists { dump(e, "31") }
         XCTAssertTrue(item.exists, "the edit menu's Paste")
         item.tap()
     }
@@ -283,11 +302,15 @@ final class XbinUxMTests: XCTestCase {
         e.shot("ux-m-50-poster")
         play.tap()
         XCTAssertTrue(e.until(15) { !play.exists }, "it plays in place")
+        _ = e.until(2) { false }
+        e.shot("ux-m-53-midway")
+        dump(e, "53")
         XCTAssertTrue(heard(e, "film ended", 30), "to its end")
         e.shot("ux-m-51-film")
         let full = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] 'full screen'")).firstMatch
         let middle = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Video'")).firstMatch
         if !full.waitForExistence(timeout: 3) { (middle.exists ? middle : e.app.cells.element(boundBy: 1)).tap() }
+        dump(e, "51")
         XCTAssertTrue(full.waitForExistence(timeout: 5), "its way to full screen")
         full.tap()
         _ = e.until(2) { false }

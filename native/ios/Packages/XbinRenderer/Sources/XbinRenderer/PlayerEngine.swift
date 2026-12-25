@@ -36,6 +36,8 @@ public final class XbinPlayer {
     @ObservationIgnored private let load: Load
     @ObservationIgnored private var media: XbinMedia?
     @ObservationIgnored private var loading: Task<Void, Never>?
+    /// It is to play once the phone's sound is its own.
+    @ObservationIgnored private var taking = false
     @ObservationIgnored private var clock: Any?
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
     @ObservationIgnored private var notices: [any NSObjectProtocol] = []
@@ -49,9 +51,18 @@ public final class XbinPlayer {
     public func send(_ e: PlayerModel.Event) {
         let was = model.isPlaying
         let effects = model.on(e)
-        if model.isPlaying, !was { SoundFocus.take(self) }
-        for x in effects { perform(x) }
-        if was, !model.isPlaying { SoundFocus.release(self) }
+        guard model.isPlaying, !was else {
+            for x in effects { perform(x) }
+            if was, !model.isPlaying { SoundFocus.release(self) }
+            return
+        }
+        // the phone's sound first, then the player's
+        taking = true
+        SoundFocus.take(self) { [weak self] in
+            guard let self else { return }
+            taking = false
+            if model.isPlaying { for x in effects { perform(x) } }
+        }
     }
 
     /// The end: the sound stops and the file goes.
@@ -65,7 +76,7 @@ public final class XbinPlayer {
     private func perform(_ x: PlayerModel.Effect) {
         switch x {
         case .load: start()
-        case .play(let rate): player?.playImmediately(atRate: Float(rate))
+        case .play: player?.playImmediately(atRate: Float(model.rate)) // (a speed chosen since counts)
         case .rate(let rate): player?.rate = Float(rate)
         case .pause: player?.pause()
         case .seek(let t): player?.seek(to: CMTime(seconds: t, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
@@ -122,6 +133,7 @@ public final class XbinPlayer {
     private func look() {
         guard let player else { return }
         if player.currentItem?.status == .failed { return send(.failed("It can't be played")) }
+        guard !taking else { return }
         send(.engine(playing: player.timeControlStatus != .paused))
     }
 
@@ -144,31 +156,51 @@ public struct XbinMediaProblem: Error, Sendable, Equatable {
 }
 
 /// Whose sound it is: one player's at a time, and the phone's audio session
-/// only while it plays — music another app plays goes on after.
+/// only while it plays — music another app plays goes on after. The session
+/// is turned on and off on a queue of its own (either may take a while), in
+/// the order it was asked.
 @MainActor
 enum SoundFocus {
     private static weak var holder: XbinPlayer?
-    private static var before: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+    private static let session = SoundSession()
 
-    static func take(_ p: XbinPlayer) {
-        if let other = holder, other !== p {
-            holder = nil // (its pause gives nothing back: the session is wanted at once)
-            other.send(.pause)
-        }
-        holder = p
-        let s = AVAudioSession.sharedInstance()
-        if before == nil { before = (s.category, s.mode, s.categoryOptions) }
-        try? s.setCategory(.playback, mode: p.request.video ? .moviePlayback : .default)
-        try? s.setActive(true)
+    static func take(_ p: XbinPlayer, then play: @escaping @MainActor @Sendable () -> Void) {
+        let other = holder
+        holder = p // (first: the other's pause then gives nothing back)
+        if let other, other !== p { other.send(.pause) }
+        session.on(film: p.request.video, then: play)
     }
 
     static func release(_ p: XbinPlayer) {
         guard holder === p else { return }
         holder = nil
-        let s = AVAudioSession.sharedInstance()
-        try? s.setActive(false, options: .notifyOthersOnDeactivation)
-        if let b = before { try? s.setCategory(b.0, mode: b.1, options: b.2) }
-        before = nil
+        session.off()
+    }
+}
+
+/// The audio session, on its queue.
+private final class SoundSession: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "dev.xbin.sound")
+    /// What the app's session was before a player's.
+    private var before: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
+
+    func on(film: Bool, then play: @escaping @MainActor @Sendable () -> Void) {
+        queue.async { [self] in
+            let s = AVAudioSession.sharedInstance()
+            if before == nil { before = (s.category, s.mode, s.categoryOptions) }
+            try? s.setCategory(.playback, mode: film ? .moviePlayback : .default)
+            try? s.setActive(true)
+            Task { @MainActor in play() }
+        }
+    }
+
+    func off() {
+        queue.async { [self] in
+            let s = AVAudioSession.sharedInstance()
+            try? s.setActive(false, options: .notifyOthersOnDeactivation)
+            if let b = before { try? s.setCategory(b.0, mode: b.1, options: b.2) }
+            before = nil
+        }
     }
 }
 #endif

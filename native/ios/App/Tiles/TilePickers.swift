@@ -83,6 +83,9 @@ final class TilePicker: NSObject {
         }
         loading = true
         defer { loading = false }
+        #if DEBUG
+        NSLog("xbin-file picked %@", String(describing: chosen))
+        #endif
         switch chosen {
         case .none: return []
         case .items(let items): return await read(Array(items.prefix(most)), filter: filter, limits: limits, pasted: false)
@@ -210,7 +213,13 @@ final class TilePicker: NSObject {
             if let ext = type.preferredFilenameExtension, (name as NSString).pathExtension.lowercased() != ext, UTType(filenameExtension: (name as NSString).pathExtension) != type {
                 name += "." + ext
             }
+            #if DEBUG
+            NSLog("xbin-file reading %@ of %@", id, item.registeredTypeIdentifiers.joined(separator: " "))
+            #endif
             let f = await PickedImage.read(item, type: id, name: TileResource.fileName(name, fallback: "file"), limits: limits)
+            #if DEBUG
+            NSLog("xbin-file read %@ %ld", f?.name ?? "nothing", f?.bytes ?? 0)
+            #endif
             guard let f else { notice = "\(name) couldn't be read"; continue }
             guard filter.accepts(name: f.name, mime: f.mime) else { notice = "\(f.name) isn't a kind of file this accepts"; continue }
             out.append(f)
