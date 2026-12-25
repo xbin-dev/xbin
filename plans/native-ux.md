@@ -1,7 +1,7 @@
 # Native views: what an inbox needs, and what a phone app has
 
-> Status: live (2026-12-25, being built), D419–D423. The vocabulary (`web/xb/vocab.js`) is written; packages L, F, S, C, M, T,
-> H build it, N and Z follow.
+> Status: implemented (2026-12-25), D419–D423; §5 says what no simulator could show. Left out, and waiting on the owner:
+> the end of §2.
 
 The owner, 2026-12-25, with a list from the agent that builds an email inbox as a native view: "get a list of things to
 build to cover that list plus also do a pass to understand what other native mobile ux elements we may be missing, also
@@ -108,3 +108,13 @@ out where nothing was missing (tabs, split, drawer, toggle, stepper, slider, gau
 | Z the proof | `native/ios/scripts/testdata/e2e-tiles/mail`: an inbox with everything of §1, fixtures from it, UI tests on a simulator |
 
 Docs: `docs/native-patterns.md`, a section each; the generated tables of `docs/native.md` come from the vocabulary.
+
+## 5. What is not proven
+
+Checked by unit tests, fixtures in both renderers and UI tests on an iPhone and an iPad simulator. Not by hand on a
+device: how the haptics feel, VoiceOver by ear, undo with three fingers, the camera and the paper scanner, `mailto:` and
+`tel:` (a simulator has neither app), delete, escape, home, end and page keys on a real keyboard, drag and drop on an
+iPad, a notification's buttons on a locked phone and through the real extension, input methods.
+
+Known limits: the file viewer has no search or markup in a PDF; a contact or calendar file shows its name and Share;
+HTML and SVG files are shown as text; the system's action sheet draws no icons for `native.choose`.
