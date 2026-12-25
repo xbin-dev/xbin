@@ -142,7 +142,7 @@ struct ListGroupRows: View {
 
     var body: some View {
         if let list {
-            let reorder = list.props.bool("reorder")
+            let reorder = XbinListRows.canReorder(list)
             let context = cx
             let kids = nodes
             ForEach(nodes) { n in
@@ -176,7 +176,7 @@ struct ListRows: View {
 
     var body: some View {
         Group {
-            if node.props.bool("reorder") && node.children.contains(where: { $0.type == "section" }) {
+            if XbinListRows.canReorder(node) && node.children.contains(where: { $0.type == "section" }) {
                 ForEach(ListRuns.runs(node.children).map(Run.init)) { run in
                     switch run.run {
                     case .rows(let rows): ListGroupRows(nodes: rows)
@@ -233,7 +233,7 @@ struct RowMoveActions: ViewModifier {
     let cx: XbinRenderContext?
 
     func body(content: Content) -> some View {
-        if let list, list.props.bool("reorder"), let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }) {
+        if let list, XbinListRows.canReorder(list), let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }) {
             content.accessibilityActions {
                 if let up = XbinListRows.step(group.children, node, up: true) {
                     Button("Move up") { cx?.model.move(up, in: list) }

@@ -210,7 +210,7 @@ public final class XbinTreeModel {
     /// back by its next render (tree.md §6). Nothing for a row that isn't in
     /// the list, or a `before` outside its group.
     public func move(_ drop: XbinListRows.Drop, in list: XbinNode) {
-        guard let group = XbinListRows.groups(list).first(where: { $0.childKeys.contains(drop.key) }) else { return }
+        guard list.listens(to: "move"), let group = XbinListRows.groups(list).first(where: { $0.childKeys.contains(drop.key) }) else { return }
         dropping = true
         defer { dropping = false }
         guard store.noteMoved(drop.key, in: group.key, before: drop.before) else { return }

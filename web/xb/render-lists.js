@@ -97,10 +97,10 @@ export function choicesTpl(view, o) {
 }
 
 // ── picking and dragging: what a list tells its rows (cx.x.list) ────────────
-/** listState(n, cx) → {n, picking, picked, reorder} for the rows of list `n`. */
+/** listState(n, cx) → {n, picking, picked, reorder} for the rows of list `n` (dragged only where the tile hears `move`). */
 export function listState(n, cx) {
   const sel = cx.val(n, 'selected', []);
-  return { n, picking: cx.val(n, 'selecting', false) === true, picked: new Set(Array.isArray(sel) ? sel : []), reorder: P(n).reorder === true };
+  return { n, picking: cx.val(n, 'selecting', false) === true, picked: new Set(Array.isArray(sel) ? sel : []), reorder: P(n).reorder === true && cx.on(n, 'move') };
 }
 
 function setPicked(state, keys, on, cx) {

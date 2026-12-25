@@ -102,6 +102,11 @@ public enum XbinListRows {
         list.binds("selecting") || list.binds("selected") || list.listens(to: "selecting") || list.listens(to: "select")
     }
 
+    /// Whether its rows can be dragged: with `reorder`, and a tile that hears
+    /// where (dropped with nobody told, the runtime would go on counting
+    /// places in the old order).
+    public static func canReorder(_ list: XbinNode) -> Bool { list.props.bool("reorder") && list.listens(to: "move") }
+
     /// The person picks rows now.
     public static func isPicking(_ list: XbinNode) -> Bool { list.value("selecting")?.boolValue ?? false }
 

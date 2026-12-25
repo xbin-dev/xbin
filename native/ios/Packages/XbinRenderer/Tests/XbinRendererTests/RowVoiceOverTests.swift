@@ -42,7 +42,7 @@ import XbinRendererModel
         Self.wakeAccessibility()
         let store = TreeStore()
         store.apply(.mount(version: 1, root: try Node(parsing: #"""
-        {"k": "r", "t": "screen", "p": {"style": "list", "title": "Inbox"}, "c": [{"k": "l", "t": "list", "p": {"style": "plain", "reorder": true}, "c": [
+        {"k": "r", "t": "screen", "p": {"style": "list", "title": "Inbox"}, "c": [{"k": "l", "t": "list", "p": {"style": "plain", "reorder": true}, "e": ["move"], "c": [
           {"k": "a", "t": "row", "p": {"title": "Ada Okafor", "avatar": {"name": "Ada Okafor"}, "unread": true, "detail": "9:41", "detailPlace": "title", "subtitle": "Launch", "text": "Two things left.",
             "marks": [{"icon": "paperclip", "label": "has a file"}], "chips": [{"text": "Work"}]}, "e": ["tap"], "c": [
             {"k": "a.l", "t": "actions", "p": {"edge": "leading", "menu": "press"}, "c": [{"k": "a.l.0", "t": "button", "p": {"label": "Read"}, "e": ["tap"]}]},
