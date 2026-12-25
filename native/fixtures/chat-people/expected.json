@@ -32,7 +32,7 @@
     ]},
     {"k":"r.0.0:a1","t":"files","p":{"style":"chips","files":[{"id":"p","name":"beds.pdf","mime":"application/pdf","src":"api/apps/rooms/files/beds.pdf","size":48210}]}},
     {"k":"r.0.0:v1","t":"player","p":{"src":"api/apps/rooms/files/gate.m4a","title":"How the gate opens","duration":14}},
-    {"k":"r.0.0:e1","t":"edits","p":{"before":"Gate is shut at 8","after":"The gate is shut at 9"}},
+    {"k":"r.0.0:e1","t":"edits","p":{"parts":[{"old":"Gate","new":"The gate"},{"same":" is shut at "},{"old":"8","new":"9"}]}},
     {"k":"r.0.0:d2","t":"separator","p":{"at":"2026-09-21T12:00:00Z"}},
     {"k":"r.0.0:m4","t":"message","p":{"role":"assistant","avatar":{"name":"Ben Ochieng","src":"api/apps/rooms/people/ben.jpg","tone":"accent"},"sender":"Ben Ochieng","time":"17:58","text":"Picked the last of the beans.","reactions":[{"emoji":"🌱","count":4,"label":"Chloé, Dara and Eoin","mine":true},{"emoji":"❤️","count":1}],"emojis":["👍","❤️","😂","😮","🙏","🌱"]},"e":["quote","react","reply","retry"],"c":[
       {"k":"r.0.0:m4.0","t":"actions","p":{"menu":"press"},"c":[
