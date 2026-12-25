@@ -315,7 +315,7 @@ const P = {
   actions: { rev: 3, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),
       full: since(2, { ...B, doc: 'a full swipe runs the first button' }),
-      menu: soft(3, { ...en('button', 'press'), doc: 'how the menu opens: `button` (the default) a ⋯ at the row\'s end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way' }) },
+      menu: soft(3, { ...en('button', 'press'), doc: 'how the menu opens: `button` (the default) a button at the row\'s end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way' }) },
     events: {}, children: { ...only('button', 'menu', 'divider'), since: { menu: 3, divider: 3 } } },
   disclosure: { rev: 1, group: 'structure', doc: 'a collapsible group',
     props: { title: S, open: B }, events: { toggle: { payload: { open: 'bool' }, ...reports('open') } },

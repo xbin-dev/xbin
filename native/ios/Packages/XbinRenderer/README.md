@@ -17,6 +17,7 @@ Sources/XbinRendererModel/   Foundation + Observation + XbinCore — builds and 
   ChatModels.swift, Diff.swift  the chat family's plain view models
   ScreenLayout.swift, Layout.swift  screen/list/sheet/drawer/tabs/split/toolbar splitting, drawer
                              metrics, flow layout, nav path, date values
+  Lists.swift                rows and lists (D419): a row's parts, picking and dropping by key, what is animated
   TextInput.swift            TextInputGate: controlled text under IME composition (tree.md §6)
   TextBreaks.swift           long identifiers wrap at characters, not hyphenated
   Preview.swift              Quick Look file names from an image's bytes
@@ -25,6 +26,7 @@ Sources/XbinRenderer/        SwiftUI + UIKit (iOS 26), every file under #if canI
   XbinTreeView.swift         the entry point and the per-primitive dispatch
   Environment.swift          XbinServices (what the app provides), options, context, confirm host
   Screen.swift, Navigation.swift, Structure.swift, Rows.swift   (drawers: Navigation.swift DrawerLayer)
+  ListSelection.swift        a screen's List: its look, rows picked and dragged; RowFull.swift a row with a person; Separator.swift
   Content.swift, MarkdownView.swift, ChartView.swift, Controls.swift, Field.swift
   TextInput.swift            the IME-aware UITextField/UITextView wrappers (field, composer)
   Images.swift               XbinImages (per-tree loading + cache), Quick Look, message thumbnails

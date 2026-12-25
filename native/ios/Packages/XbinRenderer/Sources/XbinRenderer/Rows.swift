@@ -46,8 +46,6 @@ struct RowView: View {
                             Button { tap() } label: { RowLabel(props: p, dense: dense).contentShape(Rectangle()) }
                                 .foregroundStyle(XbinColor.text)
                                 .disabled(running)
-                                // picking: the tap is the List's own, as one beside the words is
-                                .allowsHitTesting(!picking)
                         } else {
                             Button { tap() } label: { RowLabel(props: p, dense: dense).contentShape(Rectangle()) }
                                 .buttonStyle(.plain)

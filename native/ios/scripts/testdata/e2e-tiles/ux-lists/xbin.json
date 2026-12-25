@@ -1,0 +1,5 @@
+{
+  // Rows and lists for the UI tests (XbinUxListsTests): an inbox whose rows
+  // swipe and open a menu, rows picked and dragged, a list by letter. The
+  // view shows each event it gets in its first row.
+}

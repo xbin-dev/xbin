@@ -305,6 +305,7 @@ export const LISTS = { separator };
 export const LISTS_CSS = css`
   xb-separator { display: flex; align-items: center; gap: 10px; padding: 6px 0; font: var(--xb-font-footnote); font-weight: 600; color: var(--xb-muted); }
   xb-separator.in-list { padding: 6px 16px; }
+  .plain > xb-separator::before, .plain > xb-separator + *::before { display: none; }
   xb-separator > i { flex: 1 1 0; min-width: 12px; border-top: 1px solid var(--xb-separator); }
   xb-separator > span { flex: 0 1 auto; text-align: center; overflow-wrap: anywhere; }
   xb-separator.tone-accent > i, xb-separator.tone-ok > i, xb-separator.tone-warn > i, xb-separator.tone-danger > i { border-top-color: currentColor; }

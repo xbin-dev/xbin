@@ -1,7 +1,7 @@
 import Foundation
 
-// Lists whose rows are picked, dragged and indexed (D419, the renderer's
-// ListSelection.swift, RowFull.swift, Separator.swift).
+// Lists whose rows are picked, dragged and indexed, their edit mode and guides (D419: the renderer's
+// ListSelection.swift, RowFull.swift, Separator.swift; the app's screens use some too).
 
 public enum EditMode: Sendable, Hashable {
     case inactive, transient, active

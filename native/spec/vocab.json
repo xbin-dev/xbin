@@ -1151,7 +1151,7 @@
       "button",
       "press"
      ],
-     "doc": "how the menu opens: `button` (the default) a ⋯ at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
+     "doc": "how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
      "since": 3,
      "soft": true
     }

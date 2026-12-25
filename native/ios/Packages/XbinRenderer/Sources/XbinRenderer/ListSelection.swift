@@ -86,7 +86,7 @@ struct TileList<Rows: View>: View {
     /// not as it leaves the mode, when it empties them of itself.
     private func picks(_ list: XbinNode) -> Binding<Set<String>> {
         let context = cx
-        return mainBinding(get: { XbinListRows.picked(list) }, set: { now in
+        return mainBinding(get: { XbinListRows.isPicking(list) ? XbinListRows.picked(list) : [] }, set: { now in
             guard XbinListRows.isPicking(list) else { return }
             ListPick.set(list, now, cx: context)
         })

@@ -1113,8 +1113,9 @@ diagnostic (§Checking it) — the render goes on.
 - **`row`**: `detail` is the trailing value, `nav` shows a disclosure
   chevron (push your detail screen on `@tap`), `mono` picks the monospaced
   text. An `actions` child becomes the row's swipe actions, its context
-  menu and a trailing ⋯ menu; other children draw under the row (a spark
-  chart, a progress bar).
+  menu and a trailing ⋯ menu (`menu="press"`: no ⋯); other children draw
+  under the row (a spark chart, a progress bar). A row with a person, unread,
+  with labels, rows to pick or to drag: [native-patterns.md](/docs/native-patterns.md#rows-and-lists).
 - **`tabs`** builds only the selected `tab`'s content; a `tab`'s `key` is its
   prop, matched against `selected`.
 - **`sheet`** is modal over everything. Bind `open` and clear your state in
@@ -1195,7 +1196,7 @@ diagnostic (§Checking it) — the render goes on.
 - `row` `chips`: labels in a line under the words, each in its own tone.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
-- `actions` `menu`: how the menu opens: `button` (the default) a ⋯ at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way.
+- `actions` `menu`: how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out); `fit`: as tall as what it holds.
 - `sheet` `detents="full"` is rev 2+.
 - `sheet` `detents="fit"` is rev 3+.
