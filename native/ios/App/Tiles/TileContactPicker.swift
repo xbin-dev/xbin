@@ -1,6 +1,7 @@
 @preconcurrency import Contacts
 @preconcurrency import ContactsUI
 import UIKit
+import XbinCore
 import XbinRenderer
 
 // The person's contacts, for a tile that asks (D419: a `tokenfield`'s
@@ -63,13 +64,14 @@ private struct ContactChoice: Sendable {
     private static func label(_ l: String?) -> String { l.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) } ?? "" }
 }
 
-/// One use of the picker.
+/// One use of the picker. It ends whatever becomes of the screen: one that is
+/// swiped away without telling its delegate, that goes with what it stood on
+/// or never came up is nobody chosen (``ScreenAnswer``).
 @MainActor
 private final class ContactPick: NSObject {
     private let request: XbinContactRequest
     private var many: ManyContacts?
     private var one: OneContact?
-    private var answer: CheckedContinuation<[ContactChoice], Never>?
 
     init(_ r: XbinContactRequest) { request = r }
 
@@ -78,7 +80,8 @@ private final class ContactPick: NSObject {
         let key = request.kind == .email ? CNContactEmailAddressesKey : CNContactPhoneNumbersKey
         picker.displayedPropertyKeys = [key]
         picker.predicateForEnablingContact = NSPredicate(format: "\(key).@count > 0")
-        let done: @MainActor @Sendable ([ContactChoice]) -> Void = { [weak self] in self?.finish($0) }
+        let answer = ScreenAnswer<[ContactChoice]>(otherwise: [])
+        let done: @MainActor @Sendable ([ContactChoice]) -> Void = { answer.say($0) }
         if request.multiple {
             many = ManyContacts(request.kind, done)
             picker.delegate = many
@@ -88,12 +91,12 @@ private final class ContactPick: NSObject {
             one = OneContact(request.kind, done)
             picker.delegate = one
         }
-        let chosen = await withCheckedContinuation { c in
-            answer = c
-            top.present(picker, animated: true)
-        }
+        top.present(picker, animated: true)
+        let isUp: @MainActor () -> Bool = { picker.presentingViewController != nil }
+        let chosen = await answer.wait(isUp: isUp)
         // (the picker goes by itself; what comes next waits until it has gone)
-        if picker.presentingViewController != nil { await withCheckedContinuation { c in picker.dismiss(animated: true) { c.resume() } } }
+        if isUp(), !picker.isBeingDismissed { picker.dismiss(animated: true) }
+        await ScreenAnswer<Void>.gone(isUp: isUp)
         var out: [XbinContact] = []
         for c in chosen {
             guard c.values.count > 1 else {
@@ -105,21 +108,19 @@ private final class ContactPick: NSObject {
         return out
     }
 
-    private func finish(_ chosen: [ContactChoice]) {
-        answer?.resume(returning: chosen)
-        answer = nil
-    }
-
     /// Somebody with several addresses: which one. Cancel leaves them out.
     private func which(_ c: ContactChoice, over top: UIViewController) async -> String? {
-        await withCheckedContinuation { answer in
-            let a = UIAlertController(title: c.name.isEmpty ? nil : c.name, message: nil, preferredStyle: .alert)
-            for v in c.values {
-                a.addAction(UIAlertAction(title: v.label.isEmpty ? v.value : "\(v.value) (\(v.label))", style: .default) { _ in answer.resume(returning: v.value) })
-            }
-            a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.resume(returning: nil) })
-            top.present(a, animated: true)
+        let answer = ScreenAnswer<String?>(otherwise: nil)
+        let a = UIAlertController(title: c.name.isEmpty ? nil : c.name, message: nil, preferredStyle: .alert)
+        for v in c.values {
+            a.addAction(UIAlertAction(title: v.label.isEmpty ? v.value : "\(v.value) (\(v.label))", style: .default) { _ in answer.say(v.value) })
         }
+        a.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in answer.say(nil) })
+        top.present(a, animated: true)
+        let isUp: @MainActor () -> Bool = { a.presentingViewController != nil }
+        let v = await answer.wait(isUp: isUp)
+        await ScreenAnswer<Void>.gone(isUp: isUp) // (the next one's alert goes over the same screen)
+        return v
     }
 }
 

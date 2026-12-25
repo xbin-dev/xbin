@@ -12,16 +12,22 @@ import XbinRendererModel
 /// it with the keyboard up, at each new value (``FocusToken``).
 struct SearchModifier: ViewModifier {
     let node: XbinNode
+    var place = SearchPlace.bar
     @Environment(\.xbin) private var cx
     @State private var opened = false
     @State private var deleted = SearchTokens()
+    /// A suggestion was just submitted: SwiftUI submits the search once more, right after its button.
+    @State private var chose = false
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
         if node.value("search") != nil {
             let text = mainBinding(
                 get: { Props.text(node.value("search")) ?? "" },
-                set: { cx?.emit(node, "search", ["value": .string($0)]) }
+                set: { v in
+                    // (SwiftUI sets the words it has when a token goes too: no news, and a list would load again)
+                    if v != Props.text(node.value("search")) ?? "" { cx?.emit(node, "search", ["value": .string(v)]) }
+                }
             )
             let search = SearchProps(node)
             let context = cx
@@ -44,7 +50,7 @@ struct SearchModifier: ViewModifier {
                 }
             )
             content
-                .searchable(text: text, tokens: tokens, isPresented: $opened,
+                .searchable(text: text, tokens: tokens, isPresented: $opened, placement: placement,
                             prompt: search.placeholder.map { Text(verbatim: $0) }) { token in
                     if let symbol = XbinIcons.symbol(token.icon) {
                         Label(token.label, systemImage: symbol)
@@ -53,11 +59,15 @@ struct SearchModifier: ViewModifier {
                     }
                 }
                 .searchFocused($focused)
-                .onSubmit(of: .search) { submit(Props.text(n.value("search")) ?? "") }
+                .onSubmit(of: .search) { if !chose { submit(Props.text(n.value("search")) ?? "") } }
                 .modifier(SearchScopesModifier(scopes: search.scopes, selection: scope))
                 .searchSuggestions {
                     ForEach(search.suggestions) { s in
-                        Button { submit(s.value) } label: {
+                        Button {
+                            chose = true
+                            submit(s.value)
+                            Task { @MainActor in chose = false }
+                        } label: {
                             Label(s.label, systemImage: XbinIcons.symbol(s.icon) ?? XbinIcons.UI.search)
                         }
                         .foregroundStyle(XbinColor.text)
@@ -67,6 +77,13 @@ struct SearchModifier: ViewModifier {
                 .onChange(of: search.focus) { _, now in ask(now) }
         } else {
             content
+        }
+    }
+
+    private var placement: SearchFieldPlacement {
+        switch place {
+        case .bar: return .automatic
+        case .title(let always): return .navigationBarDrawer(displayMode: always ? .always : .automatic)
         }
     }
 

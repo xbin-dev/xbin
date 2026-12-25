@@ -358,6 +358,11 @@ public struct XCUIKeyboardKey: RawRepresentable, Hashable, Sendable {
     public var rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let delete = XCUIKeyboardKey(rawValue: "\u{8}"), upArrow = XCUIKeyboardKey(rawValue: "\u{F700}")
+    public static let `return` = XCUIKeyboardKey(rawValue: "\r"), escape = XCUIKeyboardKey(rawValue: "\u{1B}"), tab = XCUIKeyboardKey(rawValue: "\t")
+    public static let space = XCUIKeyboardKey(rawValue: " "), downArrow = XCUIKeyboardKey(rawValue: "\u{F701}")
+    public static let leftArrow = XCUIKeyboardKey(rawValue: "\u{F702}"), rightArrow = XCUIKeyboardKey(rawValue: "\u{F703}")
+    public static let home = XCUIKeyboardKey(rawValue: "\u{F729}"), end = XCUIKeyboardKey(rawValue: "\u{F72B}")
+    public static let pageUp = XCUIKeyboardKey(rawValue: "\u{F72C}"), pageDown = XCUIKeyboardKey(rawValue: "\u{F72D}")
 }
 // A turned phone and a double tap at a point (XbinUxTextTests, D419).
 public enum UIDeviceOrientation: Int, Sendable { case unknown, portrait, portraitUpsideDown, landscapeLeft, landscapeRight, faceUp, faceDown }

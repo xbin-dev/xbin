@@ -207,6 +207,9 @@ html`<screen title="Inbox" style="list" search=${query} searchPlaceholder="Searc
 `remove-token`. `searchFocus` opens the search with the keyboard up each time it
 is a new text: set it to `f${++n}` from a button. In the bottom toolbar a `text`
 stands between the buttons, and `style="filled"` makes one of them stand out.
+The app puts the search field into that toolbar while it holds buttons only; with
+a `text` in it, or on a screen that sets `searchTokens` (an empty list too), the
+field stands under the title.
 On a `scroll` screen the chips and one `list` after them work the same, with the
 list's own `style` (`plain` for an inbox).
 
