@@ -114,11 +114,7 @@ private struct ScreenBody: View {
     private var styled: some View {
         switch layout.style {
         case .list:
-            List { ForEach(layout.body) { NodeView(node: $0) } }
-                .listStyle(.insetGrouped)
-                .concreteBackground()
-                .modifier(ListScrollModifier(list: layout.body.first { $0.type == "list" }))
-                .environment(\.xbinPlacement, .list)
+            ListScreenBody(layout: layout)
         case .form:
             Form { ForEach(layout.body) { NodeView(node: $0) } }
                 .concreteBackground()

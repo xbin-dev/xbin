@@ -14,6 +14,7 @@ import { parse, isTemplate, isRepeat, isLitTemplate, nothing } from '/vendor/xb/
 import { cloneJSON } from '/vendor/xb/rt-diff.js';
 import { checkAction, VALUED, ROWED } from '/vendor/xb/actions.js';
 import { timeText, fillTime } from '/vendor/xb/kit-format.js';
+import { wireKeys } from '/vendor/xb/rt-lists.js';
 
 // A moment an app below a soft prop's revision can't format itself (tree.md
 // §8): the runtime writes the words into the prop that app does draw —
@@ -101,7 +102,7 @@ function fromStatic(v, schema) {
 
 const str = (v) => (v == null || v === nothing || v === false ? '' : typeof v === 'string' ? v : String(v));
 
-// buildTree(value, env) → {root, handlers: Map<k, {type: fn}>}
+// buildTree(value, env) → {root, handlers: Map<k, {type: fn}>, own: Map<k, the tile's own key>}
 // env: {caps, diag(level, code, message, where), unsupported(message, where), md: MarkdownCache}
 export function buildTree(value, env) {
   const b = new Builder(env);
@@ -109,7 +110,7 @@ export function buildTree(value, env) {
   b.child(value, 'r', out, null);
   const root = out.length === 1 ? out[0] : { k: 'r', t: 'fragment', c: out };
   if (root.t === 'fragment' && out.length !== 1) b.uniq('r');
-  return { root, handlers: b.handlers };
+  return { root, handlers: b.handlers, own: b.own };
 }
 
 class Builder {
@@ -119,6 +120,8 @@ class Builder {
     this.features = new Set(env.caps.features || []);
     this.keys = new Set();
     this.handlers = new Map();
+    this.own = new Map(); // the keys the tile gave: key=, else its repeat item's (rt-lists.js)
+    this.item = null; // the repeat item being rendered, until an element's children start
   }
 
   uniq(k) {
@@ -151,7 +154,10 @@ class Builder {
     let i = 0;
     for (const item of r.items ?? []) {
       const key = r.keyFn ? r.keyFn(item, i) : i;
+      const outer = this.item;
+      this.item = r.keyFn ? String(key) : outer;
       this.child(r.tplFn(item, i), `${P}:${key}`, out, cx);
+      this.item = outer;
       i++;
     }
   }
@@ -263,6 +269,9 @@ class Builder {
 
     const k = this.uniq(key !== undefined && key !== null && key !== nothing ? `${P}:${str(key)}` : P);
     const node = { k, t: tag };
+    const item = this.item;
+    const mine = key !== undefined && key !== null && key !== nothing ? str(key) : item;
+    if (mine !== null) this.own.set(k, mine);
 
     if (tag === 'markdown' || (tag === 'message' && props.markdown === true && typeof props.text === 'string')) {
       const src = tag === 'markdown' ? props.source ?? '' : props.text;
@@ -280,7 +289,9 @@ class Builder {
       else {
         const kcx = rule.lazy === 'selected' && typeof props.selected === 'string' ? { selected: props.selected } : null;
         const c = [];
+        this.item = null; // what is inside is not the item itself
         s.kids.forEach((ks, i) => this.slot(ks, values, `${k}.${i}`, c, kcx, T));
+        this.item = item;
         node.c = c;
         if (rule.only) {
           for (const ch of c) {
@@ -295,6 +306,7 @@ class Builder {
         }
       }
     }
+    if (tag === 'list' && Array.isArray(props.selected)) props.selected = wireKeys(node, props.selected, this.own);
     out.push(node);
   }
 

@@ -277,6 +277,7 @@ stays true (no handler runs; `xbn.event` returns `false`).
 | `disclosure`, `thinking`, `toolcard` | `toggle {open}` → `open` |
 | `sheet` | `dismiss` → `open: false` |
 | `screen` | `search {value}` → `search` |
+| `list` | `selecting {value}` → `selecting`, `select {keys}` → `selected` |
 
 A prop the tile binds is **controlled** (the tile owns it); an unbound one is
 the renderer's. The runtime keeps a shadow of what the app shows: a report
@@ -300,6 +301,24 @@ accepts the typed text resends it. What the app does:
   work); while an IME composition is in progress, defer it to the end of the
   composition;
 - report each change with the event its type lists, passing `n`.
+
+**Rows by key.** A tile names a `list`'s rows by its own keys (`key=`, else
+the key of the `repeat` item the row comes from; two rows of one item share
+it). On the wire they are **wire keys** both ways, since those are opaque
+(§3): `selected` carries them, and the app sends them in `select {keys}` and
+`move {key, before}`. The runtime translates: the tile's handler gets its own
+keys. A key in `selected` that no row has now travels as the tile wrote it; the
+app keeps it and sends it back with the others (a picked row that is filtered
+out stays picked).
+
+**A dropped row** (`move`, list rev 3) is shown where it was dropped at once,
+in the app's copy of the tree: `key` leaves its place among its siblings (the
+list's children, or its section's) and stands right before `before`, or last
+when `before` is null. The runtime moves it in its shadow the same way before
+the handler runs, so a tile that takes the new order sends nothing back and one
+that keeps the old gets the row put back by an ordinary `move` op. When a patch
+crossed the event (`n` is not the last one sent), the runtime sends the order of
+the list's children again, a `move` op each.
 
 ## 7. Rendering and frames
 

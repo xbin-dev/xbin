@@ -1,0 +1,98 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Inbox","subtitle":"1 unread","style":"list"},"c":[
+  {"k":"r.0","t":"notice","p":{"tone":"info","text":"Updated a moment ago"}},
+  {"k":"r.1","t":"list","p":{"style":"plain"},"c":[
+    {"k":"r.1.0","t":"section","p":{"title":"Today"},"c":[
+      {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>","t":"row","p":{"avatar":{"name":"Ada Okafor"},"title":"Ada Okafor","titleLines":1,"unread":true,"subtitle":"Re: launch checklist","subtitleLines":1,"text":"Two things left: the status page copy and a rollback owner.\nI can take the second if Mo has the first.","detailAt":"2026-12-25T14:12:00Z","detailFormat":"time","detailPlace":"title","marks":[{"icon":"paperclip","label":"has a file"},{"icon":"star-fill","tone":"warn","label":"starred"}],"chips":[{"text":"Launch","tone":"accent"},{"text":"Needs reply","tone":"danger"}],"badge":"4","badgeTone":"muted","nav":true},"e":["tap"],"c":[
+        {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+        ]},
+        {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.1","t":"menu","p":{"icon":"snooze","label":"Snooze"},"c":[
+            {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.1.0.0","t":"button","p":{"label":"This evening"},"e":["tap"]},
+            {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.1.0.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]},
+            {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.1.0.2","t":"button","p":{"label":"Next week"},"e":["tap"]}
+          ]},
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.2","t":"divider"},
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.3","t":"button","p":{"icon":"flag","tone":"warn","place":"swipe","label":"Flag"},"e":["tap"]},
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.4","t":"button","p":{"icon":"spam","place":"menu","label":"Junk"},"e":["tap"]},
+          {"k":"r.1.0.0:<a1:9@acme.dev>:<a1:9@acme.dev>.1.5","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>","t":"row","p":{"avatar":{"name":"Northwind Bank International Business Services","tone":"muted"},"title":"Northwind Bank International Business Services","titleLines":1,"unread":false,"subtitle":"Your statement for November is ready","subtitleLines":1,"text":"Sign in to see it. We never ask for your password by mail.","detailAt":"2026-12-25T11:03:00Z","detailFormat":"time","detailPlace":"title","nav":true},"e":["tap"],"c":[
+        {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+        ]},
+        {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.1","t":"menu","p":{"icon":"snooze","label":"Snooze"},"c":[
+            {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.1.0.0","t":"button","p":{"label":"This evening"},"e":["tap"]},
+            {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.1.0.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]},
+            {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.1.0.2","t":"button","p":{"label":"Next week"},"e":["tap"]}
+          ]},
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.2","t":"divider"},
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.3","t":"button","p":{"icon":"flag","tone":"warn","place":"swipe","label":"Flag"},"e":["tap"]},
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.4","t":"button","p":{"icon":"spam","place":"menu","label":"Junk"},"e":["tap"]},
+          {"k":"r.1.0.0:<b2@bank.example>:<b2@bank.example>.1.5","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>","t":"row","p":{"avatar":{"name":"Mo Farah","src":"data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA0IDQiPjxwYXRoIGZpbGw9IiMwZTc0OTAiIGQ9Ik0wIDBoNHY0SDB6Ii8+PGNpcmNsZSBjeD0iMiIgY3k9IjEuNiIgcj0iLjgiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJNLjYgNGExLjQgMS40IDAgMCAxIDIuOCAweiIgZmlsbD0iI2ZmZiIvPjwvc3ZnPg==","tone":"ok"},"title":"Mo Farah","titleLines":1,"unread":false,"subtitle":"Lunch on Thursday?","subtitleLines":1,"text":"The place by the river again, or somewhere new.","detailAt":"2026-12-25T09:40:00Z","detailFormat":"time","detailPlace":"title","marks":[{"icon":"bell-off","label":"muted"}],"chips":[{"text":"Until tomorrow","tone":"warn"}],"badge":"2","badgeTone":"muted","nav":true},"e":["tap"],"c":[
+        {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+        ]},
+        {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.1","t":"menu","p":{"icon":"snooze","label":"Snooze"},"c":[
+            {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.1.0.0","t":"button","p":{"label":"This evening"},"e":["tap"]},
+            {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.1.0.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]},
+            {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.1.0.2","t":"button","p":{"label":"Next week"},"e":["tap"]}
+          ]},
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.2","t":"divider"},
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.3","t":"button","p":{"icon":"flag","tone":"warn","place":"swipe","label":"Flag"},"e":["tap"]},
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.4","t":"button","p":{"icon":"spam","place":"menu","label":"Junk"},"e":["tap"]},
+          {"k":"r.1.0.0:<c3@acme.dev>:<c3@acme.dev>.1.5","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.1.1","t":"section","p":{"title":"Earlier","more":"See all"},"e":["more"],"c":[
+      {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>","t":"row","p":{"avatar":{"name":"Build","tone":"danger"},"title":"Build","titleLines":1,"unread":false,"subtitle":"main is red","subtitleLines":1,"text":"3 tests failed on linux/arm64.","detailAt":"2026-12-23T18:22:00Z","detailFormat":"date","detailPlace":"title","chips":[{"text":"CI","tone":"muted"}],"nav":true},"e":["tap"],"c":[
+        {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+        ]},
+        {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.1","t":"menu","p":{"icon":"snooze","label":"Snooze"},"c":[
+            {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.1.0.0","t":"button","p":{"label":"This evening"},"e":["tap"]},
+            {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.1.0.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]},
+            {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.1.0.2","t":"button","p":{"label":"Next week"},"e":["tap"]}
+          ]},
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.2","t":"divider"},
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.3","t":"button","p":{"icon":"flag","tone":"warn","place":"swipe","label":"Flag"},"e":["tap"]},
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.4","t":"button","p":{"icon":"spam","place":"menu","label":"Junk"},"e":["tap"]},
+          {"k":"r.1.1.0:<d4@acme.dev>:<d4@acme.dev>.1.5","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>","t":"row","p":{"avatar":{"name":"Priya Raman","tone":"warn"},"title":"Priya Raman","titleLines":1,"unread":false,"subtitle":"Notes from the offsite","subtitleLines":1,"text":"Everything we wrote on the wall, typed up.","detailAt":"2026-12-20T08:00:00Z","detailFormat":"date","detailPlace":"title","nav":true},"e":["tap"],"c":[
+        {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+        ]},
+        {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.1","t":"menu","p":{"icon":"snooze","label":"Snooze"},"c":[
+            {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.1.0.0","t":"button","p":{"label":"This evening"},"e":["tap"]},
+            {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.1.0.1","t":"button","p":{"label":"Tomorrow"},"e":["tap"]},
+            {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.1.0.2","t":"button","p":{"label":"Next week"},"e":["tap"]}
+          ]},
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.2","t":"divider"},
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.3","t":"button","p":{"icon":"flag","tone":"warn","place":"swipe","label":"Flag"},"e":["tap"]},
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.4","t":"button","p":{"icon":"spam","place":"menu","label":"Junk"},"e":["tap"]},
+          {"k":"r.1.1.0:<e5@acme.dev>:<e5@acme.dev>.1.5","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.2","t":"toolbar","p":{"place":"bottom"},"c":[
+    {"k":"r.2.0","t":"button","p":{"icon":"sliders","label":"Filter"}},
+    {"k":"r.2.1","t":"button","p":{"icon":"compose","label":"New message"}}
+  ]}
+]}}

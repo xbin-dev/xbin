@@ -1,0 +1,16 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"2 selected","style":"list"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"label":"Done"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"list","p":{"density":"compact","selecting":true,"selected":["r.1.0:db:copy","gone"],"reorder":true},"e":["selecting","select","move"],"c":[
+    {"k":"r.1.0:mail/all","t":"row","p":{"title":"1. Write to everybody","subtitle":"draft ready"},"e":["tap"]},
+    {"k":"r.1.0:db:copy","t":"row","p":{"title":"2. Copy the database","subtitle":"takes about 4 min"},"e":["tap"]},
+    {"k":"r.1.0:app.stop","t":"row","p":{"title":"3. Stop the old version"},"e":["tap"]},
+    {"k":"r.1.0:dns","t":"row","p":{"title":"4. Point the name at the new one","subtitle":"TTL 60 s"},"e":["tap"]},
+    {"k":"r.1.0:app.start","t":"row","p":{"title":"5. Start the new version"},"e":["tap"]}
+  ]},
+  {"k":"r.2","t":"toolbar","p":{"place":"bottom"},"c":[
+    {"k":"r.2.0","t":"button","p":{"icon":"check","disabled":false,"label":"Mark done"}},
+    {"k":"r.2.1","t":"button","p":{"icon":"trash","role":"destructive","disabled":false,"label":"Delete"}}
+  ]}
+]}}

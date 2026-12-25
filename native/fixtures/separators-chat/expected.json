@@ -1,0 +1,12 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Launch"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0","t":"separator","p":{"at":1798029000000}},
+    {"k":"r.0.1","t":"message","p":{"role":"assistant","sender":"Mo Farah","text":"Rollback owner?"}},
+    {"k":"r.0.2","t":"separator","p":{"at":1798137000000}},
+    {"k":"r.0.3","t":"message","p":{"role":"user","text":"Ada has it."}},
+    {"k":"r.0.4","t":"separator","p":{"at":1798205400000}},
+    {"k":"r.0.5","t":"message","p":{"role":"assistant","sender":"Mo Farah","text":"Status page is written."}},
+    {"k":"r.0.6","t":"separator","p":{"text":"New","tone":"accent"}},
+    {"k":"r.0.7","t":"message","p":{"role":"assistant","sender":"Ada Okafor","text":"Then we can go at four."}}
+  ]}
+]}}

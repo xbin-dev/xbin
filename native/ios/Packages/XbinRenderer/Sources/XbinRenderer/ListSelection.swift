@@ -1,0 +1,250 @@
+#if canImport(UIKit)
+import SwiftUI
+import XbinCore
+import XbinRendererModel
+
+// The SwiftUI `List` behind a list screen and a scroll screen that is one
+// `list` (D419, list rev 3): its look, the rows picked in it, the rows
+// dragged in it, and the changes that move. What decides is XbinListRows and
+// ListMotion (XbinRendererModel/Lists.swift, tested on Linux).
+
+private struct ListNodeKey: EnvironmentKey {
+    static let defaultValue: XbinNode? = nil
+}
+
+extension EnvironmentValues {
+    /// The `list` a row stands in (of a section of it too): its rows ask it
+    /// whether they are being picked, and drop themselves in it.
+    var xbinList: XbinNode? {
+        get { self[ListNodeKey.self] }
+        set { self[ListNodeKey.self] = newValue }
+    }
+}
+
+/// How a screen's `List` looks (`list style`).
+enum ListLook: Equatable {
+    case plain, grouped, inset
+
+    @MainActor
+    init(_ list: XbinNode?) {
+        switch list?.props.string("style") ?? "" {
+        case "plain": self = .plain
+        case "grouped": self = .grouped
+        default: self = .inset
+        }
+    }
+}
+
+/// The body of a `screen style="list"`: one `List` of everything in it. A
+/// `list` among it that is `plain` makes it plain — edge to edge, the
+/// sections' headers staying at the top —, whatever stands beside it a row of
+/// the same; else it is the inset grouped one.
+struct ListScreenBody: View {
+    let layout: ScreenLayout
+
+    var body: some View {
+        let list = layout.body.first { $0.type == "list" }
+        TileList(list: list, roots: layout.body, look: ListLook(list) == .plain ? .plain : .inset) {
+            ForEach(layout.body) { n in
+                if n === list { NodeView(node: n) } else { NodeView(node: n).selectionDisabled() }
+            }
+        }
+    }
+}
+
+/// A `List` of a tile's rows. `list`: the node its rows are picked, dragged
+/// and scrolled as (nil: a screen of sections alone). `roots`: the nodes whose
+/// rows come and go in it.
+struct TileList<Rows: View>: View {
+    let list: XbinNode?
+    let roots: [XbinNode]
+    let look: ListLook
+    @ViewBuilder let rows: () -> Rows
+    @Environment(\.xbin) private var cx
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let picking = list.map(XbinListRows.isPicking) ?? false
+        let motion: Animation? = reduceMotion ? nil : .default
+        Group {
+            if let list, XbinListRows.offersPicking(list) {
+                List(selection: picks(list)) { rows() }
+                    .environment(\.editMode, editing(list))
+            } else {
+                List { rows() }
+            }
+        }
+        .modifier(ListLookModifier(look: look))
+        .animation(motion, value: ListMotion.tick(roots))
+        .animation(motion, value: picking)
+        .modifier(ListScrollModifier(list: list))
+        .environment(\.xbinPlacement, .list)
+    }
+
+    /// The picked rows by wire key. The List writes them while the person
+    /// picks (a tap, a drag down the circles, two fingers down the rows) —
+    /// not as it leaves the mode, when it empties them of itself.
+    private func picks(_ list: XbinNode) -> Binding<Set<String>> {
+        let context = cx
+        return mainBinding(get: { XbinListRows.picked(list) }, set: { now in
+            guard XbinListRows.isPicking(list) else { return }
+            ListPick.set(list, now, cx: context)
+        })
+    }
+
+    /// The mode the tile owns: two fingers drawn down the rows start it only
+    /// where the tile binds `selecting`.
+    private func editing(_ list: XbinNode) -> Binding<EditMode>? {
+        let context = cx
+        return mainBinding(get: { XbinListRows.isPicking(list) ? .active : .inactive }, set: { mode in
+            let on = mode.isEditing
+            guard list.binds("selecting") || list.listens(to: "selecting"), on != XbinListRows.isPicking(list) else { return }
+            context?.emit(list, "selecting", ["value": .bool(on)])
+        })
+    }
+}
+
+private struct ListLookModifier: ViewModifier {
+    let look: ListLook
+
+    func body(content: Content) -> some View {
+        switch look {
+        case .plain: content.listStyle(.plain)
+        case .grouped: content.listStyle(.grouped).concreteBackground()
+        case .inset: content.listStyle(.insetGrouped).concreteBackground()
+        }
+    }
+}
+
+/// Picking rows of a list.
+@MainActor
+enum ListPick {
+    /// `rows` are the picked rows now: `select {keys}` when that is a change.
+    static func set(_ list: XbinNode, _ rows: Set<String>, cx: XbinRenderContext?) {
+        let keys = XbinListRows.keys(list, picking: rows)
+        guard Set(keys) != XbinListRows.picked(list) else { return }
+        cx?.emit(list, "select", ["keys": .array(keys.map(JSONValue.string))])
+        cx?.services.haptic?(.selection)
+    }
+
+    /// A row's own tap (VoiceOver's, or a list outside a `List`).
+    static func toggle(_ row: XbinNode, in list: XbinNode, cx: XbinRenderContext?) {
+        set(list, XbinListRows.picked(list).symmetricDifference([row.key]), cx: cx)
+    }
+}
+
+/// The rows of a list or of one of its sections, in a `List`: each picked by
+/// its key, dragged where the list has `reorder`.
+struct ListGroupRows: View {
+    let nodes: [XbinNode]
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinList) private var list
+
+    var body: some View {
+        if let list {
+            let reorder = list.props.bool("reorder")
+            let context = cx
+            let kids = nodes
+            ForEach(nodes) { n in
+                if n.type == "section" {
+                    NodeView(node: n)
+                } else {
+                    NodeView(node: n)
+                        .tag(n.key)
+                        .selectionDisabled(n.type != "row")
+                        .moveDisabled(!reorder || n.type != "row")
+                }
+            }
+            .onMove(perform: reorder ? { from, to in
+                MainActor.assumeIsolated {
+                    guard let at = from.first, let drop = XbinListRows.drop(kids, from: at, to: to) else { return }
+                    context?.model.move(drop, in: list)
+                }
+            } : nil)
+        } else {
+            ForEach(nodes) { NodeView(node: $0) }
+        }
+    }
+}
+
+/// A list's children as rows of the enclosing `List`, and the `more` trigger
+/// at the end. Where rows can be dragged and stand beside sections, each run of
+/// them is a group of its own: a row moves within it.
+struct ListRows: View {
+    let node: XbinNode
+    @Environment(\.xbin) private var cx
+
+    var body: some View {
+        Group {
+            if node.props.bool("reorder") && node.children.contains(where: { $0.type == "section" }) {
+                ForEach(ListRuns.runs(node.children).map(Run.init)) { run in
+                    switch run.run {
+                    case .rows(let rows): ListGroupRows(nodes: rows)
+                    case .section(let s): NodeView(node: s)
+                    }
+                }
+            } else {
+                ListGroupRows(nodes: node.children)
+            }
+            if node.listens(to: "more") {
+                Color.clear
+                    .frame(height: 1)
+                    .listRowSeparator(.hidden)
+                    .listRowBackground(Color.clear)
+                    .selectionDisabled()
+                    .onAppear { cx?.emit(node, "more") }
+            }
+        }
+        .environment(\.xbinList, node)
+    }
+
+    private struct Run: Identifiable {
+        let run: ListRuns.Run
+        let id: ObjectIdentifier
+
+        init(_ run: ListRuns.Run) {
+            self.run = run
+            switch run {
+            case .rows(let rows): id = rows[0].id
+            case .section(let s): id = s.id
+            }
+        }
+    }
+}
+
+/// A row's place in a list with `density="compact"`: less room above and
+/// below, a tap still 44 pt.
+struct ListRowDensity: ViewModifier {
+    let list: XbinNode?
+
+    func body(content: Content) -> some View {
+        if let list, list.props.string("density") == "compact" {
+            content.frame(minHeight: 44 - 2 * XbinRowMetrics.densePadding).listRowInsets(.vertical, XbinRowMetrics.densePadding)
+        } else {
+            content
+        }
+    }
+}
+
+/// VoiceOver's Move up and Move down for a row of a list with `reorder`.
+struct RowMoveActions: ViewModifier {
+    let node: XbinNode
+    let list: XbinNode?
+    let cx: XbinRenderContext?
+
+    func body(content: Content) -> some View {
+        if let list, list.props.bool("reorder"), let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }) {
+            content.accessibilityActions {
+                if let up = XbinListRows.step(group.children, node, up: true) {
+                    Button("Move up") { cx?.model.move(up, in: list) }
+                }
+                if let down = XbinListRows.step(group.children, node, up: false) {
+                    Button("Move down") { cx?.model.move(down, in: list) }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+#endif

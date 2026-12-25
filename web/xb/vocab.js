@@ -285,7 +285,7 @@ const P = {
     events: { more: {}, ...EDGE,
       selecting: soft(3, { payload: { value: 'bool' }, ...reports('selecting', 'value') }),
       select: soft(3, { payload: { keys: 'json' }, ...reports('selected', 'keys') }),
-      move: soft(3, { payload: { key: 'string', before: 'json' }, doc: 'a row was dropped: `key` now stands before the row with the key `before` (null: at the end). The app keeps it there until your next render of the list' }) },
+      move: soft(3, { payload: { key: 'string', before: 'json' }, doc: 'a row was dropped: `key` now stands before the row with the key `before` (null: at the end). A row of a section moves within that section, and null is its end. The app keeps it there until your next render of the list' }) },
     children: { ...only('row', 'section', 'empty', 'progress', 'notice', 'separator'), since: { separator: 3 } } },
   separator: { rev: 1, group: 'structure', doc: 'a line with a word on it, between rows or messages: a day, "New", "Earlier"',
     props: { text: { ...S, doc: 'its words' }, at: { ...AT, doc: 'a day instead of words, in the app\'s: Today, Yesterday, a weekday in the last week, else the date (ms since the epoch, or an ISO 8601 time)' },

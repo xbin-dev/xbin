@@ -82,12 +82,13 @@ struct SectionView: View {
         let footer = collapsed ? nil : p.nonEmpty("footer")
         if placement == .list {
             Section {
-                if !collapsed { ForEach(node.children) { NodeView(node: $0) } }
+                if !collapsed { ListGroupRows(nodes: node.children) }
             } header: {
                 SectionHeader(node: node, collapsible: collapsible, collapsed: collapsed)
             } footer: {
                 if let footer { Text(verbatim: footer) }
             }
+            .modifier(SectionIndex(letter: p.nonEmpty("index")))
         } else {
             VStack(alignment: .leading, spacing: 6) {
                 SectionHeader(node: node, collapsible: collapsible, collapsed: collapsed)
@@ -106,7 +107,18 @@ struct SectionView: View {
     }
 }
 
-/// A section's title, badge and fold chevron.
+/// A section's entry in the strip along a long list's edge (rev 3 `index`):
+/// the system's own, which shows once a section of the list has one.
+private struct SectionIndex: ViewModifier {
+    let letter: String?
+
+    func body(content: Content) -> some View {
+        if let letter { content.sectionIndexLabel(Text(verbatim: letter)) } else { content }
+    }
+}
+
+/// A section's title, badge and fold chevron, and (rev 3) its own button at
+/// the end (`more`).
 private struct SectionHeader: View {
     let node: XbinNode
     let collapsible: Bool
@@ -135,9 +147,26 @@ private struct SectionHeader: View {
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(.isHeader)
                 NodeTip(node: node, label: p.string("title") ?? "")
+                more
+            }
+        } else if p.nonEmpty("more") != nil {
+            HStack(spacing: 6) {
+                row.accessibilityAddTraits(.isHeader)
+                more
             }
         } else {
             row.accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    @ViewBuilder
+    private var more: some View {
+        if let words = node.props.nonEmpty("more") {
+            Button(words) { cx?.emit(node, "more") }
+                .buttonStyle(.borderless)
+                .font(.footnote.weight(.semibold))
+                .textCase(nil)
+                .tint(XbinColor.tint)
         }
     }
 }
@@ -150,7 +179,7 @@ struct CardGroup: View {
     var body: some View {
         VStack(spacing: 0) {
             ForEach(Array(nodes.enumerated()), id: \.element.id) { i, n in
-                if i > 0 { Divider().padding(.leading, 16) }
+                if i > 0, n.type != "separator", nodes[i - 1].type != "separator" { Divider().padding(.leading, 16) }
                 NodeView(node: n)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 11)
@@ -268,19 +297,10 @@ struct ListNodeView: View {
     @Environment(\.xbinPlacement) private var placement
 
     var body: some View {
-        let style = node.props.string("style") ?? "inset"
         if placement == .list {
             ListRows(node: node)
         } else if asScreenBody {
-            Group {
-                switch style {
-                case "plain": List { ListRows(node: node) }.listStyle(.plain)
-                case "grouped": List { ListRows(node: node) }.listStyle(.grouped).concreteBackground()
-                default: List { ListRows(node: node) }.listStyle(.insetGrouped).concreteBackground()
-                }
-            }
-            .modifier(ListScrollModifier(list: node))
-            .environment(\.xbinPlacement, .list)
+            TileList(list: node, roots: [node], look: ListLook(node)) { ListRows(node: node) }
         } else {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(Array(ListRuns.runs(node.children).enumerated()), id: \.offset) { _, run in
@@ -293,24 +313,7 @@ struct ListNodeView: View {
                     Color.clear.frame(height: 1).onAppear { cx?.emit(node, "more") }
                 }
             }
-        }
-    }
-}
-
-/// A list's children as rows of the enclosing `List`, and the `more`
-/// trigger at the end.
-private struct ListRows: View {
-    let node: XbinNode
-    @Environment(\.xbin) private var cx
-
-    var body: some View {
-        ForEach(node.children) { NodeView(node: $0) }
-        if node.listens(to: "more") {
-            Color.clear
-                .frame(height: 1)
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .onAppear { cx?.emit(node, "more") }
+            .environment(\.xbinList, node)
         }
     }
 }

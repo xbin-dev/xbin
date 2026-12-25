@@ -14,6 +14,7 @@ import { css, repeat, live } from '/vendor/lit-all.min.js';
 import { html, nothing, own, P, cls, tone, icon, str, spinner } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 import { tipTpl } from '/vendor/xb/render-controls.js';
+import { menuOf, opensByPress, gestures, swipeStrip, listState, pickCircle, dragHandle, indexStrip, isFull, avatarLead, rowBody } from '/vendor/xb/render-lists.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
 const lines = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(4, Math.max(1, Math.round(v))) : 0);
@@ -87,6 +88,8 @@ function screen(n, cx) {
   const docked = all.filter((c) => c.t === 'composer' || (c.t === 'tabs' && P(c).style === 'bar') || (c.t === 'request' && P(c).dock === true));
   const body = all.filter((c) => c.t !== 'toolbar' && !docked.includes(c));
   const chat = body.some((c) => c.t === 'transcript');
+  // a list screen whose list is `plain`: edge to edge, as the app's List is then; what stands beside the list is a row of it
+  const flat = style === 'list' && body.some((c) => c.t === 'list' && P(c).style === 'plain');
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the
   // island's own page does (a document reader)
   const fills = !grouped && !chat && body.some((c) => c.t === 'canvas' && P(c).fill === true);
@@ -118,10 +121,10 @@ function screen(n, cx) {
         ${repeat(trail, (c) => c.k, (c) => tcx.node(c))}
       </div>
     </div>` : nothing}
-    <div class=${cls('body', grouped ? 'grouped' : 'free', chat && 'chat', fills && 'fills')} @scroll=${onScroll}>
+    <div class=${cls('body', grouped ? 'grouped' : 'free', chat && 'chat', fills && 'fills', flat && 'flat')} @scroll=${onScroll}>
       ${large ? html`<div class="lt-block"><h1 class="lt">${title}</h1>${p.subtitle ? html`<div class="ls">${p.subtitle}</div>` : nothing}</div>` : nothing}
       ${own(p, 'search') ? searchField(n, cx) : nothing}
-      ${repeat(body, (c) => c.k, (c) => inner.node(c))}
+      ${repeat(body, (c) => c.k, (c) => (flat && c.t !== 'list' && c.t !== 'section' ? html`<div class="plain">${inner.in('group').node(c)}</div>` : inner.node(c)))}
     </div>
     ${repeat(docked, (c) => c.k, (c) => cx.in('dock').node(c))}
     ${bottom.length ? html`<div class="bottombar">${repeat(bottom, (c) => c.k, (c) => tcx.node(c))}</div>` : nothing}
@@ -137,7 +140,7 @@ function section(n, cx) {
   const collapsible = !!p.collapsible;
   const collapsed = collapsible && !!cx.val(n, 'collapsed', false);
   const toggle = () => cx.emit(n, 'toggle', { collapsed: !collapsed });
-  const head = p.title || p.badge || collapsible;
+  const head = p.title || p.badge || collapsible || p.more;
   const title = html`<span class="sec-t">${str(p.title)}</span>`;
   const has = (n.c || []).length > 0;
   return html`<xb-section data-k=${n.k} class=${cls('section', cx.place === 'group' && 'cell nested')}>
@@ -146,6 +149,7 @@ function section(n, cx) {
         ? html`<button class="sec-title" aria-expanded=${!collapsed} @click=${toggle}>${title}${icon(collapsed ? 'forward' : 'expand', 'sec-chev')}</button>${tipTpl(p.tip, str(p.title), cx)}`
         : html`<div class="sec-title">${title}${tipTpl(p.tip, str(p.title), cx)}</div>`}
       ${p.badge ? html`<span class="sec-badge">${p.badge}</span>` : nothing}
+      ${p.more ? html`<button class="sec-more" @click=${() => cx.emit(n, 'more', {})}>${p.more}</button>` : nothing}
     </div>` : nothing}
     ${!collapsed && has ? html`<div class="group">${cx.kids(n, 'group')}</div>` : nothing}
     ${p.footer && !collapsed ? html`<div class="sec-foot">${p.footer}</div>` : nothing}
@@ -197,9 +201,10 @@ function list(n, cx) {
   const more = cx.on(n, 'more') ? html`<xb-more @more=${() => cx.emit(n, 'more', {})}></xb-more>` : nothing;
   const [edgeStart, edgeEnd] = edges(n, cx);
   scrollBase(n, cx);
-  return html`<xb-list data-k=${n.k} class=${cls('list', `list-${style}`)} data-anchor=${scrollAttr(P(n).anchor)} data-scroll-to=${scrollAttr(P(n).scrollTo)}>${edgeStart}${runs.map((r) => (Array.isArray(r)
-    ? html`<div class=${style === 'plain' ? 'plain' : 'group'}>${repeat(r, (c) => c.k, (c) => cx.in('group').node(c))}</div>`
-    : cx.in('screen').node(r)))}${more}${edgeEnd}</xb-list>`;
+  const state = { list: listState(n, cx) }; // (rev 3: what its rows are asked for)
+  return html`<xb-list data-k=${n.k} class=${cls('list', `list-${style}`, P(n).density === 'compact' && 'dense')} data-anchor=${scrollAttr(P(n).anchor)} data-scroll-to=${scrollAttr(P(n).scrollTo)}>${edgeStart}${indexStrip(n, cx)}${runs.map((r) => (Array.isArray(r)
+    ? html`<div class=${style === 'plain' ? 'plain' : 'group'}>${repeat(r, (c) => c.k, (c) => cx.in('group', state).node(c))}</div>`
+    : cx.in('screen', state).node(r)))}${more}${edgeEnd}</xb-list>`;
 }
 
 function row(n, cx) {
@@ -215,11 +220,18 @@ function row(n, cx) {
   const level = typeof p.level === 'number' && Number.isFinite(p.level) ? Math.min(8, Math.max(0, Math.round(p.level))) : 0;
   const tree = typeof p.level === 'number' || typeof p.open === 'boolean';
   const caret = !tree ? nothing : html`<span class="row-caret">${typeof p.open === 'boolean' ? icon(p.open ? 'expand' : 'forward') : nothing}</span>`;
-  const lead = p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${caret}${p.icon ? icon(p.icon) : nothing}</span>`
+  const full = isFull(p); // rev 5: a row with a person, more lines, the time on the title's line
+  const lead = p.avatar ? avatarLead(p, cx)
+    : p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${p.unread && p.icon ? html`<span class="row-unread" role="img" aria-label="unread"></span>` : nothing}${caret}${p.icon ? icon(p.icon) : nothing}</span>`
     : t && !p.badge ? html`<span class=${cls('row-dot', `bg-${t}`)}></span>` : nothing;
-  const inset = p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
+  const inset = p.avatar ? '68px' : p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
+  const list = ['group', 'screen'].includes(cx.place) ? cx.x.list ?? null : null; // rev 3 of its list: picking, reorder
+  const picking = !!list?.picking;
+  const menu = menuOf(n, acts);
+  const g = gestures(n, cx, { acts, menu, state: list });
   const act = tap ? () => cx.act(n, 'tap', {}) : null;
-  const key = tap ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } } : null;
+  const click = act || picking || acts.length || list?.reorder ? g.tap(act) : null;
+  const key = tap && !picking ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); act(); } } : null;
   // rev 3 (D350): moments the app formats — the trailing detail, the title's {time}
   const h12 = typeof p.hour12 === 'boolean' ? p.hour12 : undefined;
   const when = (at, format, dflt) => timeText({ at, format, hour12: h12 }, cx.v.clock(), cx.v.locale || undefined, undefined, dflt);
@@ -228,38 +240,34 @@ function row(n, cx) {
   const detail = atMs(p.detailAt) !== null ? when(p.detailAt, p.detailFormat, 'relative') : p.detail;
   const tl = lines(p.titleLines), sl = lines(p.subtitleLines);
   const host = linkHostOf(p.action);
-  return html`<xb-row data-k=${n.k} style=${`--sep:${inset}`} data-ticks=${ticks ? '' : nothing}
-    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && 'tap', p.disabled && 'disabled')}>
-    <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub')} style=${level ? `padding-left:${16 + level * 20}px` : nothing} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing}
-      aria-expanded=${typeof p.open === 'boolean' ? String(p.open) : nothing} @click=${act} @keydown=${key}
+  const onTitle = p.detailPlace === 'title';
+  const badge = p.badge ? html`<span class=${cls('pill', (p.badgeTone || t) && `pill-${p.badgeTone || t}`)}>${p.badge}</span>` : nothing;
+  const dragged = cx.ui(n.k).drag;
+  const at = `${level ? `padding-left:${16 + level * 20}px;` : ''}${g.shiftBy}`;
+  return html`<xb-row data-k=${n.k} style=${`--sep:${inset}${dragged ? `;transform:translateY(${dragged.dy}px)` : ''}`} data-ticks=${ticks ? '' : nothing}
+    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
+      dragged && 'dragging', list && !dragged && cx.ui(list.n.k).dropAt === n.k && 'drop-here')}>
+    ${picking ? pickCircle(n, list, cx) : nothing}${cx.ui(n.k).swipe ? swipeStrip(n, acts, cx) : nothing}
+    <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub', full && 'full', full && (p.text || p.chips?.length) && 'top')} style=${at || nothing} role=${tap && !picking ? 'button' : nothing} tabindex=${tap && !picking ? '0' : nothing}
+      aria-expanded=${typeof p.open === 'boolean' ? String(p.open) : nothing} @click=${click} @keydown=${key} @pointerdown=${acts.length || list?.reorder ? g.down : null} @contextmenu=${g.context}
       title=${host || nothing} aria-label=${host ? `${[title, p.subtitle, detail].filter(Boolean).join(', ')}, opens ${host} outside the app` : nothing}>
       ${lead}
-      <div class="row-text">
+      ${full ? rowBody(p, { title, detail, tl, sl, mono: m, badge, clamp }) : html`<div class="row-text">
         <div class=${cls('row-title', m('title') && 'mono', tl && 'clamp')} style=${clamp(tl)}>${title}</div>
         ${p.subtitle ? html`<div class=${cls('row-sub', m('subtitle') && 'mono', sl && 'clamp')} style=${clamp(sl)}>${p.subtitle}</div>` : nothing}
-      </div>
-      ${detail ? html`<div class=${cls('row-detail', m('detail') && 'mono', atMs(p.detailAt) !== null && 'at')}>${detail}</div>` : nothing}
+      </div>`}
+      ${detail && !onTitle ? html`<div class=${cls('row-detail', m('detail') && 'mono', atMs(p.detailAt) !== null && 'at')}>${detail}</div>` : nothing}
       ${host && !p.nav ? html`<span class="row-ext">${icon('external')}</span>` : nothing}
-      ${p.badge ? html`<span class=${cls('pill', t && `pill-${t}`)}>${p.badge}</span>` : nothing}
+      ${onTitle ? nothing : badge}
       ${p.selected && !/^(check-|minus-)?square$/.test(p.icon || '') ? html`<span class="row-check">${icon('check')}</span>` : nothing}
       ${busy ? spinner() : nothing}
-      ${p.nav ? html`<span class="row-chev">${icon('forward')}</span>` : nothing}
-      ${acts.length ? html`<button class="row-more" aria-label="Actions" aria-haspopup="menu"
-        @click=${(e) => { e.stopPropagation(); cx.v.openMenu(actionsMenu(n, acts), e.currentTarget); }}>${icon('ellipsis')}</button>` : nothing}
-    </div>
-    ${content.length ? html`<div class="row-content">${repeat(content, (c) => c.k, (c) => cx.in('free').node(c))}</div>` : nothing}
+      ${p.nav && !onTitle ? html`<span class="row-chev">${icon('forward')}</span>` : nothing}
+      ${menu && !picking && !opensByPress(acts) ? html`<button class="row-more" aria-label="Actions" aria-haspopup="menu"
+        @click=${(e) => { e.stopPropagation(); cx.v.openMenu(menu, e.currentTarget); }}>${icon('ellipsis')}</button>` : nothing}
+    </div>${picking && list.reorder ? dragHandle(n, list, cx) : nothing}
+    ${content.length ? html`<div class="row-content">${repeat(content, (c) => c.k, (c) => cx.in('free', { list: null }).node(c))}</div>` : nothing}
     ${repeat(acts, (c) => c.k, (c) => folded(c))}
   </xb-row>`;
-}
-
-// A row's actions in its ⋯ menu: one `actions` as is; several (rev 2: one per
-// swipe edge) as one menu — the leading edge's first, a divider, the trailing's.
-function actionsMenu(row, acts) {
-  if (acts.length === 1) return acts[0];
-  const order = [...acts.filter((a) => P(a).edge === 'leading'), ...acts.filter((a) => P(a).edge !== 'leading')];
-  const c = [];
-  order.forEach((a, i) => { if (i) c.push({ k: `${a.k}#sep`, t: 'divider' }); c.push(...(a.c || [])); });
-  return { k: `${row.k}#actions`, t: 'actions', c };
 }
 
 function actions(n, cx) {
@@ -268,7 +276,8 @@ function actions(n, cx) {
 
 // A row's or a message's actions are its swipe actions and context menu on
 // iOS — out of sight until asked for. Here they fold behind the row's
-// trailing ⋯ (a message's: a right-click or long press on its bubble) and
+// trailing ⋯ (none with menu="press", rev 3), a right click, a long press and
+// a swipe (render-lists.js; a message's: a right click on its bubble) and
 // open as a popover; the element stays, empty, for its key.
 export const folded = (n) => html`<xb-actions data-k=${n.k} class="actions folded"></xb-actions>`;
 

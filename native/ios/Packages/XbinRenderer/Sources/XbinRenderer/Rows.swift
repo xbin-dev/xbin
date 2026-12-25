@@ -4,52 +4,66 @@ import UIKit
 import XbinCore
 import XbinRendererModel
 
-/// `row`: a list row — leading icon (or a tone dot), title and subtitle,
-/// trailing detail, badge, check and chevron; content children below; an
-/// `actions` child folds behind a trailing ⋯ menu and also becomes swipe
-/// actions (in a list) and a context menu. A row the tile listens to taps
-/// on is a button.
+/// `row`: a list row — leading icon (or a tone dot, or rev 5 a person's
+/// picture, ``RowFullLabel``), title and subtitle, trailing detail, badge,
+/// check and chevron; content children below; its `actions` fold behind a
+/// trailing ⋯ (none with `menu="press"`, rev 3), and are swipe actions (in a
+/// list) and a context menu. A row the tile listens to taps on is a button.
+/// While its list is `selecting` a tap picks it, and nothing else opens.
 struct RowView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinConfirm) private var confirm
+    @Environment(\.xbinList) private var listNode
     /// Its action runs (D350): a spinner at the trailing end, taps held.
     @State private var running = false
 
     var body: some View {
         let p = node.props
         let actions = RowActions(node)
-        let buttons = actions.all
         let content = node.children.filter { $0.type != "actions" }
         let disabled = p.bool("disabled")
+        let list = placement == .list || placement == .card ? listNode : nil
+        let picking = list.map(XbinListRows.isPicking) ?? false
+        let dense = list?.props.string("density") == "compact"
         // rev 2 (D350): a row with an action is a button too
         let tappable = (node.listens(to: "tap") || p.has("action")) && !disabled
-        let tap: @MainActor () -> Void = { cx?.act(node, "tap", confirm: confirm) { running = $0 } }
+        let tap: @MainActor () -> Void = {
+            if picking, let list { return ListPick.toggle(node, in: list, cx: cx) }
+            cx?.act(node, "tap", confirm: confirm) { running = $0 }
+        }
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center, spacing: 4) {
+                if picking, placement == .card, let list { PickCircle(on: XbinListRows.picked(list).contains(node.key), tap: tap) }
                 // a row outside a list or a card group (a card, a scroll
                 // screen, a stack): at least 44 pt, its text 10 pt from top
                 // and bottom — the list's row, and the reference's
                 // (D350's second round: 44 pt for one line, about 62 for two)
-                if tappable {
-                    if placement == .list {
-                        Button { tap() } label: { RowLabel(props: p).contentShape(Rectangle()) }
-                            .foregroundStyle(XbinColor.text)
-                            .disabled(running)
+                Group {
+                    if tappable || (picking && placement == .card) {
+                        if placement == .list {
+                            Button { tap() } label: { RowLabel(props: p, dense: dense).contentShape(Rectangle()) }
+                                .foregroundStyle(XbinColor.text)
+                                .disabled(running)
+                                // picking: the tap is the List's own, as one beside the words is
+                                .allowsHitTesting(!picking)
+                        } else {
+                            Button { tap() } label: { RowLabel(props: p, dense: dense).contentShape(Rectangle()) }
+                                .buttonStyle(.plain)
+                                .disabled(running)
+                        }
                     } else {
-                        Button { tap() } label: { RowLabel(props: p).contentShape(Rectangle()) }
-                            .buttonStyle(.plain)
-                            .disabled(running)
+                        RowLabel(props: p, dense: dense)
                     }
-                } else {
-                    RowLabel(props: p)
                 }
+                .modifier(RowSpokenActions(actions: picking ? nil : actions, swipes: placement == .list, cx: cx, confirm: confirm))
+                .modifier(RowMoveActions(node: node, list: placement == .list ? list : nil, cx: cx))
                 if running { ProgressView().controlSize(.small) }
-                if !buttons.isEmpty {
+                if actions.showsButton && !picking {
                     // Its own hit target beside the row's tap (borderless,
                     // so a List doesn't fold it into the row's button).
-                    ActionsMenu(buttons: buttons, cx: cx, confirm: confirm, label: "Actions")
+                    ActionsMenu(items: actions.menu, cx: cx, confirm: confirm, label: "Actions")
                         .padding(.trailing, -6)
                 }
             }
@@ -61,7 +75,27 @@ struct RowView: View {
         .padding(.vertical, placement == .free ? XbinRowMetrics.freePadding : 0)
         .frame(minHeight: placement == .free ? XbinRowMetrics.minHeight : nil, alignment: .leading)
         .opacity(disabled ? 0.5 : 1)
-        .modifier(RowActionsModifier(actions: actions, swipe: placement == .list, cx: cx, confirm: confirm))
+        .modifier(ListRowDensity(list: placement == .list ? list : nil))
+        .modifier(RowActionsModifier(actions: actions, swipe: placement == .list, quiet: picking, cx: cx, confirm: confirm))
+    }
+}
+
+/// The circle before a row while it can be picked, where no `List` draws it
+/// (a list among other things on a scroll screen).
+private struct PickCircle: View {
+    let on: Bool
+    let tap: @MainActor () -> Void
+
+    var body: some View {
+        Button { tap() } label: {
+            Image(systemName: XbinIcons.symbol(on ? "check-circle" : "circle") ?? "circle")
+                .font(.title3)
+                .foregroundStyle(on ? XbinColor.accent : XbinColor.muted)
+                .frame(minWidth: 36, minHeight: 36, alignment: .leading)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityLabel(on ? "Selected" : "Not selected")
     }
 }
 
@@ -74,14 +108,23 @@ struct RowView: View {
 /// breaking every word into syllables beside it.
 struct RowLabel: View {
     let props: Props
+    var dense = false
+
+    var body: some View {
+        if let parts = XbinRowParts(props) { RowFullLabel(props: props, parts: parts, dense: dense) } else { RowPlainLabel(props: props) }
+    }
+}
+
+/// The plain row (``RowLabel``).
+private struct RowPlainLabel: View {
+    let props: Props
     @Environment(\.dynamicTypeSize) private var typeSize
-    /// The icon's column, which grows with it (to a point: see `icon(_:)`).
-    @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
 
     var body: some View {
         let mono = props.string("mono")
         let tone = props.tone()
         let badge = props.nonEmpty("badge")
+        let badgeTone = props.tone("badgeTone") ?? tone // rev 5
         // rev 3: a moment the app formats in place of the detail
         let detailAt = XbinKit.date(props.raw["detailAt"])
         let detail: String? = detailAt == nil ? props.nonEmpty("detail") : "-" // with detailAt: detailView draws the moment
@@ -89,14 +132,14 @@ struct RowLabel: View {
             || (typeSize >= .xxxLarge && (props.nonEmpty("subtitle") != nil || badge != nil))
         if stacked {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                lead(tone: tone, badge: badge, gap: 0)
+                RowLead(props: props, gap: 0)
                 VStack(alignment: .leading, spacing: 4) {
                     titles(mono: mono)
                     if let detail { detailView(detail, at: detailAt, mono: mono) }
-                    if let badge { Pill(text: badge, tone: tone).fixedSize() }
+                    if let badge { Pill(text: badge, tone: badgeTone).fixedSize() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                trailing(gap: 0)
+                RowAccessories(props: props, gap: 0)
             }
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
@@ -104,11 +147,11 @@ struct RowLabel: View {
             .accessibilityAddTraits(props.bool("selected") ? .isSelected : [])
         } else {
             HStack(alignment: .center, spacing: 0) {
-                lead(tone: tone, badge: badge, gap: 12)
+                RowLead(props: props, gap: 12)
                 titles(mono: mono).layoutPriority(2)
                 Spacer(minLength: 12)
                 if let detail {
-                    if detailAt != nil || RowLabel.shortDetail(detail) {
+                    if detailAt != nil || Self.shortDetail(detail) {
                         detailView(detail, at: detailAt, mono: mono).fixedSize()
                     } else {
                         detailText(detail, mono: mono)
@@ -116,8 +159,8 @@ struct RowLabel: View {
                             .layoutPriority(1)
                     }
                 }
-                if let badge { Pill(text: badge, tone: tone).fixedSize().padding(.leading, 8) }
-                trailing(gap: 8)
+                if let badge { Pill(text: badge, tone: badgeTone).fixedSize().padding(.leading, 8) }
+                RowAccessories(props: props, gap: 8)
             }
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
@@ -130,67 +173,15 @@ struct RowLabel: View {
     /// whole on one line.
     static func shortDetail(_ s: String) -> Bool { s.count <= 12 }
 
-    /// The icon or tone dot, `gap` points before the text (nothing at all
-    /// without either).
-    @ViewBuilder
-    private func lead(tone: XbinTone?, badge: String?, gap: CGFloat) -> some View {
-        // rev 4: a row of a tree — stepped in, a caret (or its room) before the icon
-        if let tree = XbinTreeRow(props) {
-            HStack(spacing: 4) {
-                Group {
-                    if let open = tree.open {
-                        Image(systemName: XbinIcons.UI.chevronForward).rotationEffect(.degrees(open ? 90 : 0))
-                    } else {
-                        Color.clear
-                    }
-                }
-                .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
-                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                .frame(width: 14, height: 14)
-                if let name = props.nonEmpty("icon") { icon(name, tone).frame(width: min(iconSide, 38)) }
-            }
-            .padding(.leading, CGFloat(tree.level) * 18 - 4)
-            .padding(.trailing, gap == 0 ? 0 : 8)
-        } else if let name = props.nonEmpty("icon") {
-            icon(name, tone)
-                .frame(width: min(iconSide, 38) + 2)
-                .padding(.trailing, gap)
-        } else if let tone, badge == nil {
-            Circle().fill(XbinColor.tone(tone)).frame(width: 8, height: 8).padding(.trailing, gap)
-        }
-    }
-
-    /// The icon at the text's size, up to where it would run over the title.
-    private func icon(_ name: String, _ tone: XbinTone?) -> some View {
-        XbinIconImage(name: name, tone: tone ?? .accent).font(.body).dynamicTypeSize(...DynamicTypeSize.accessibility1)
-    }
-
     private func titles(mono: String?) -> some View {
-        // rev 3: line limits, the last line ending in "…" (the reference's line clamp)
-        let titleLines = XbinRowMetrics.lines(props.number("titleLines"))
-        let subtitleLines = XbinRowMetrics.lines(props.number("subtitleLines"))
-        let title = props.string("title") ?? ""
-        let titleMono = mono == "title" || mono == "all"
-        return VStack(alignment: .leading, spacing: 2) {
-            Group {
-                if let at = XbinKit.date(props.raw["titleAt"]) {
-                    // rev 3: the title's {time}, a moment the app formats
-                    XbinMoment(at: at, format: props.string("titleFormat"), hour12: props.raw["hour12"]?.boolValue, fallback: "time") {
-                        WrappingText(text: XbinKit.fillTime(title, $0), mono: titleMono)
-                    }
-                } else {
-                    WrappingText(text: title, mono: titleMono)
-                }
-            }
-            .font(.body)
-            .foregroundStyle(XbinColor.text)
-            .lineLimit(titleLines)
-            .truncationMode(.tail)
+        VStack(alignment: .leading, spacing: 2) {
+            RowTitle(props: props)
             if let s = props.nonEmpty("subtitle") {
+                // (its line breaks are kept: a line limit counts them)
                 WrappingText(text: s, mono: mono == "subtitle" || mono == "all")
                     .font(.subheadline)
                     .foregroundStyle(XbinColor.muted)
-                    .lineLimit(subtitleLines)
+                    .lineLimit(XbinRowMetrics.lines(props.number("subtitleLines")))
                     .truncationMode(.tail)
             }
         }
@@ -215,11 +206,84 @@ struct RowLabel: View {
             detailText(d, mono: mono)
         }
     }
+}
 
-    /// Check and chevron (or, for a link action, the glyph that says it
-    /// leaves the app), `gap` points after what precedes them.
-    @ViewBuilder
-    private func trailing(gap: CGFloat) -> some View {
+/// A row's icon or tone dot, `gap` points before the text (nothing at all
+/// without either).
+struct RowLead: View {
+    let props: Props
+    let gap: CGFloat
+    /// The icon's column, which grows with it (to a point: see `icon(_:)`).
+    @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
+
+    var body: some View {
+        let tone = props.tone()
+        // rev 4: a row of a tree — stepped in, a caret (or its room) before the icon
+        if let tree = XbinTreeRow(props) {
+            HStack(spacing: 4) {
+                Group {
+                    if let open = tree.open {
+                        Image(systemName: XbinIcons.UI.chevronForward).rotationEffect(.degrees(open ? 90 : 0))
+                    } else {
+                        Color.clear
+                    }
+                }
+                .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(width: 14, height: 14)
+                if let name = props.nonEmpty("icon") { icon(name, tone).frame(width: min(iconSide, 38)) }
+            }
+            .padding(.leading, CGFloat(tree.level) * 18 - 4)
+            .padding(.trailing, gap == 0 ? 0 : 8)
+        } else if let name = props.nonEmpty("icon") {
+            icon(name, tone)
+                .frame(width: min(iconSide, 38) + 2)
+                .padding(.trailing, gap)
+        } else if let tone, props.nonEmpty("badge") == nil {
+            Circle().fill(XbinColor.tone(tone)).frame(width: 8, height: 8).padding(.trailing, gap)
+        }
+    }
+
+    /// The icon at the text's size, up to where it would run over the title.
+    private func icon(_ name: String, _ tone: XbinTone?) -> some View {
+        XbinIconImage(name: name, tone: tone ?? .accent).font(.body).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+    }
+}
+
+/// A row's title: with a moment the app formats in its `{time}`, and a line
+/// limit whose last line ends in "…" (rev 3; the reference's line clamp).
+struct RowTitle: View {
+    let props: Props
+
+    var body: some View {
+        let title = props.string("title") ?? ""
+        let mono = props.string("mono")
+        let titleMono = mono == "title" || mono == "all"
+        Group {
+            if let at = XbinKit.date(props.raw["titleAt"]) {
+                XbinMoment(at: at, format: props.string("titleFormat"), hour12: props.raw["hour12"]?.boolValue, fallback: "time") {
+                    WrappingText(text: XbinKit.fillTime(title, $0), mono: titleMono)
+                }
+            } else {
+                WrappingText(text: title, mono: titleMono)
+            }
+        }
+        .font(.body)
+        .foregroundStyle(XbinColor.text)
+        .lineLimit(XbinRowMetrics.lines(props.number("titleLines")))
+        .truncationMode(.tail)
+    }
+}
+
+/// A row's check and chevron (or, for a link action, the glyph that says it
+/// leaves the app), `gap` points after what precedes them.
+struct RowAccessories: View {
+    let props: Props
+    let gap: CGFloat
+    /// The chevron of a `nav` row stands here (not at its title's line).
+    var chevron = true
+
+    var body: some View {
         // a row whose icon is a tick box draws it there
         let selected = props.bool("selected") && !["square", "check-square", "minus-square"].contains(props.string("icon") ?? "")
         let nav = props.bool("nav")
@@ -230,7 +294,7 @@ struct RowLabel: View {
                 .foregroundStyle(XbinColor.muted)
                 .padding(.leading, gap)
                 .accessibilityHidden(true)
-        } else if selected || nav {
+        } else if selected || (nav && chevron) {
             HStack(spacing: 8) {
                 if selected {
                     Image(systemName: XbinIcons.UI.checkmark)
@@ -238,7 +302,7 @@ struct RowLabel: View {
                         .foregroundStyle(XbinColor.accentText)
                         .accessibilityHidden(true) // the row's trait says it
                 }
-                if nav {
+                if nav && chevron {
                     Image(systemName: XbinIcons.UI.chevronForward)
                         .font(.footnote.weight(.semibold))
                         .foregroundStyle(.tertiary)
@@ -255,16 +319,28 @@ struct RowLabel: View {
 /// context and confirm host are passed in: a menu is rendered outside the
 /// environment of the view that holds it.
 struct ActionsMenu: View {
-    let buttons: [XbinNode]
+    let items: [MenuItems.Item]
     let cx: XbinRenderContext?
     let confirm: ConfirmHost?
     let label: String
     var compact = false
     @ScaledMetric(relativeTo: .body) private var side: CGFloat = 30
 
+    init(items: [MenuItems.Item], cx: XbinRenderContext?, confirm: ConfirmHost?, label: String, compact: Bool = false) {
+        self.items = items
+        self.cx = cx
+        self.confirm = confirm
+        self.label = label
+        self.compact = compact
+    }
+
+    init(buttons: [XbinNode], cx: XbinRenderContext?, confirm: ConfirmHost?, label: String, compact: Bool = false) {
+        self.init(items: buttons.map { .button($0) }, cx: cx, confirm: confirm, label: label, compact: compact)
+    }
+
     var body: some View {
         Menu {
-            ForEach(buttons) { ActionButton(node: $0, cx: cx, confirm: confirm) }
+            ActionItems(items: items, cx: cx, confirm: confirm)
         } label: {
             Image(systemName: XbinIcons.UI.more)
                 .font(compact ? .footnote.weight(.semibold) : .body.weight(.medium))
@@ -364,39 +440,137 @@ struct WrappingText: View {
     }
 }
 
-/// A row's `actions`: swipe actions (in a `List`) from the trailing edge
-/// and (rev 2, `edge="leading"`) the leading one, a full swipe running the
-/// first button where `full` says so; a context menu (everywhere), besides
-/// the ⋯ menu. Destructive buttons sit outermost.
-private struct RowActionsModifier: ViewModifier {
-    let actions: RowActions
-    let swipe: Bool
+/// The items of a row's (a message's) menu: its buttons, a `menu` among them
+/// as a submenu, lines between (``RowActions/menu``).
+struct ActionItems: View {
+    let items: [MenuItems.Item]
     let cx: XbinRenderContext?
     let confirm: ConfirmHost?
 
+    var body: some View {
+        ForEach(Array(items.enumerated()), id: \.offset) { _, item in
+            if case .button(let b) = item {
+                ActionButton(node: b, cx: cx, confirm: confirm)
+            } else if case .submenu(let m) = item {
+                Menu {
+                    MenuItemsView(menu: m, cx: cx, confirm: confirm)
+                } label: {
+                    ActionLabel(props: m.props)
+                }
+            } else if case .divider = item {
+                Divider()
+            }
+        }
+    }
+}
+
+/// A row's `actions`: swipe actions (in a `List`) from the trailing edge
+/// and (rev 2, `edge="leading"`) the leading one, a full swipe running the
+/// first button where `full` says so; a context menu (everywhere), besides
+/// the ⋯ menu. Destructive buttons sit outermost. A swiped `menu` (rev 3)
+/// opens its choices as a sheet of actions. `quiet`: the rows are being
+/// picked, and neither opens.
+private struct RowActionsModifier: ViewModifier {
+    let actions: RowActions
+    let swipe: Bool
+    let quiet: Bool
+    let cx: XbinRenderContext?
+    let confirm: ConfirmHost?
+    @State private var choosing: XbinNode?
+
     func body(content: Content) -> some View {
-        let buttons = actions.all
-        if buttons.isEmpty {
+        if actions.isEmpty {
             content
         } else if swipe {
             content
                 .swipeActions(edge: .trailing, allowsFullSwipe: actions.trailingFull) {
-                    ForEach(actions.trailingSwipeOrder) { b in
-                        ActionButton(node: b, cx: cx, confirm: confirm, swipe: true)
-                    }
+                    if !quiet { swipes(actions.trailingSwipeOrder, first: actions.trailingFull ? actions.trailing.first : nil, leading: false) }
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: actions.leadingFull) {
-                    ForEach(actions.leading) { b in
-                        ActionButton(node: b, cx: cx, confirm: confirm, swipe: true, leading: true)
-                    }
+                    if !quiet { swipes(actions.leading, first: actions.leadingFull ? actions.leading.first : nil, leading: true) }
                 }
                 .contextMenu {
-                    ForEach(buttons) { ActionButton(node: $0, cx: cx, confirm: confirm, swipe: false) }
+                    if !quiet { ActionItems(items: actions.menu, cx: cx, confirm: confirm) }
                 }
+                .modifier(SwipedChoices(on: actions.swipesMenu, menu: $choosing, cx: cx, confirm: confirm))
         } else {
             content.contextMenu {
-                ForEach(buttons) { ActionButton(node: $0, cx: cx, confirm: confirm, swipe: false) }
+                if !quiet { ActionItems(items: actions.menu, cx: cx, confirm: confirm) }
             }
+        }
+    }
+
+    private func swipes(_ items: [XbinNode], first: XbinNode?, leading: Bool) -> some View {
+        ForEach(items) { b in
+            if b.type == "menu" {
+                Button { choosing = b } label: { ActionLabel(props: b.props) }
+                    .tint(ActionButton.plate(b.props, leading: leading))
+            } else {
+                // (the first one: a full swipe's, which is felt as it runs)
+                ActionButton(node: b, cx: cx, confirm: confirm, swipe: true, leading: leading, felt: b === first)
+            }
+        }
+    }
+}
+
+/// A swiped `menu`'s choices as a sheet of actions (``MenuChoices``).
+private struct SwipedChoices: ViewModifier {
+    let on: Bool
+    @Binding var menu: XbinNode?
+    let cx: XbinRenderContext?
+    let confirm: ConfirmHost?
+
+    func body(content: Content) -> some View {
+        if on {
+            let title = menu?.props.string("label") ?? ""
+            content.confirmationDialog(title, isPresented: mainBinding(get: { menu != nil }, set: { if !$0 { menu = nil } }),
+                                       titleVisibility: title.isEmpty ? .hidden : .visible, presenting: menu) { m in
+                ForEach(MenuChoices.of(m)) { c in
+                    Button(c.label, role: c.node.props.string("role") == "destructive" ? .destructive : nil) {
+                        ButtonPress.press(c.node, cx: cx, confirm: confirm, copied: {})
+                    }
+                    .disabled(c.node.props.bool("disabled") || c.node.props.bool("busy"))
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in }
+        } else {
+            content
+        }
+    }
+}
+
+/// A row's actions for VoiceOver where nothing on screen says there are any
+/// (`menu="press"`): each by its name, a submenu's as "Snooze: Tomorrow".
+/// With a ⋯ (or none at all) nothing is added. Nil: the rows are being picked.
+struct RowSpokenActions: ViewModifier {
+    let actions: RowActions?
+    let swipes: Bool
+    let cx: XbinRenderContext?
+    let confirm: ConfirmHost?
+
+    func body(content: Content) -> some View {
+        if let actions, actions.press {
+            content.accessibilityActions {
+                ForEach(actions.spoken(swipes: swipes)) { a in
+                    Button(a.name) { ButtonPress.press(a.node, cx: cx, confirm: confirm, copied: {}) }
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// An action's icon and words.
+private struct ActionLabel: View {
+    let props: Props
+
+    var body: some View {
+        let label = props.string("label") ?? ""
+        if let symbol = XbinIcons.symbol(props.string("icon")) {
+            Label(label, systemImage: symbol)
+        } else {
+            Text(verbatim: label)
         }
     }
 }
@@ -412,26 +586,31 @@ struct ActionButton: View {
     /// A leading-edge swipe action: in the accent (mark read, pin), as the
     /// system's leading actions are coloured.
     var leading = false
+    /// What a full swipe runs: felt.
+    var felt = false
 
     var body: some View {
         let p = node.props
         let destructive = p.string("role") == "destructive"
-        let label = p.string("label") ?? ""
         let button = Button(role: destructive ? .destructive : nil) {
+            if felt { cx?.services.haptic?(.medium) }
             ButtonPress.press(node, cx: cx, confirm: confirm, copied: {})
         } label: {
-            if let symbol = XbinIcons.symbol(p.string("icon")) {
-                Label(label, systemImage: symbol)
-            } else {
-                Text(verbatim: label)
-            }
+            ActionLabel(props: p)
         }
         .disabled(p.bool("disabled") || p.bool("busy"))
         if swipe && !destructive {
-            button.tint(leading ? XbinColor.tint : Color(uiColor: .systemGray))
+            button.tint(Self.plate(p, leading: leading))
         } else {
             button
         }
+    }
+
+    /// A swipe's plate: its `tone` (button rev 6, ``XbinPlate``), else grey —
+    /// the accent from the leading edge.
+    static func plate(_ p: Props, leading: Bool) -> Color {
+        if let tone = p.tone() { return Color(xbinHex: XbinPlate.color(tone)) }
+        return leading ? XbinColor.tint : Color(uiColor: .systemGray)
     }
 }
 #endif

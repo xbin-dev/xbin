@@ -1,0 +1,10 @@
+{
+  "about": "picking rows (circles, the tile's own keys, a bar for what is picked) and dragging them to another place, in a compact list",
+  "self": "apps/runbook",
+  "interactions": [
+    {"k": "r.1", "type": "select", "payload": {"keys": ["r.1.0:db:copy", "r.1.0:dns", "gone"]}},
+    {"k": "r.1", "type": "select", "payload": {"keys": ["r.1.0:db:copy", "gone"]}},
+    {"k": "r.1", "type": "move", "payload": {"key": "r.1.0:mail/all", "before": "r.1.0:db:copy"}},
+    {"k": "r.1", "type": "selecting", "payload": {"value": true}}
+  ]
+}

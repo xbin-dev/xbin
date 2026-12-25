@@ -27,6 +27,10 @@ public final class XbinNode: Identifiable {
     public internal(set) var children: [XbinNode] = []
     /// Renderer-owned values of controlled props the tile left unbound.
     public private(set) var ui: [String: JSONValue] = [:]
+    /// Counts the changes of a list's (a section's) children that are to be
+    /// seen moving (``ListMotion``).
+    public internal(set) var motion = 0
+    @ObservationIgnored var motionRule = ListMotion()
 
     /// The props as the runtime last sent them (the store's entry).
     @ObservationIgnored private var tileProps: [String: JSONValue]
@@ -131,9 +135,13 @@ public final class XbinTreeModel {
     public private(set) var failure: TreeStoreFailure?
     /// The store revision last applied.
     public private(set) var revision = 0
+    /// Seconds, for ``ListMotion`` (tests set their own).
+    @ObservationIgnored var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
     @ObservationIgnored private var nodes: [String: XbinNode] = [:]
     @ObservationIgnored private var observation: TreeStoreObservation?
+    /// A drop is under way: the list moves the row itself.
+    @ObservationIgnored private var dropping = false
 
     public init(store: TreeStore, send: @escaping @MainActor (RuntimeCall) -> Void = { _ in }) {
         self.store = store
@@ -195,6 +203,20 @@ public final class XbinTreeModel {
         nodes[key]?.show(prop, value)
     }
 
+    /// The person dropped a row of `list` (list rev 3 `reorder`): it stands
+    /// there at once — in the store's tree, so every view of it shows the
+    /// same — and the tile hears `move {key, before}`; the runtime's shadow
+    /// moves it too, so a tile that keeps its old order gets the row put
+    /// back by its next render (tree.md §6). Nothing for a row that isn't in
+    /// the list, or a `before` outside its group.
+    public func move(_ drop: XbinListRows.Drop, in list: XbinNode) {
+        guard let group = XbinListRows.groups(list).first(where: { $0.childKeys.contains(drop.key) }) else { return }
+        dropping = true
+        defer { dropping = false }
+        guard store.noteMoved(drop.key, in: group.key, before: drop.before) else { return }
+        emit(list.key, "move", ["key": .string(drop.key), "before": drop.before.map(JSONValue.string) ?? .null])
+    }
+
     /// Answers a ``BridgeCall`` (copy/share/open): the value, or an error
     /// that rejects the tile's promise.
     public func resolve(_ call: BridgeCall, value: JSONValue, error: String? = nil) {
@@ -241,8 +263,10 @@ public final class XbinTreeModel {
         }
         for k in d.childrenChanged {
             guard let n = nodes[k], let e = tree[k] else { continue }
+            let was = n.children.map(\.key)
             n.childKeys = e.children
             link(n)
+            if ListMotion.types.contains(n.type), n.motionRule.animates(from: was, to: n.childKeys, at: clock()), !dropping { n.motion += 1 }
         }
     }
 
