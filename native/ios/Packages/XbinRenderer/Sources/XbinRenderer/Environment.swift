@@ -74,6 +74,16 @@ public struct XbinServices {
     /// control busy meanwhile; a live runtime that listens hears `done`.
     /// Nil: no action runs (previews, snapshots).
     public var action: (@MainActor (XbinActionRequest) async -> NativeActionResult?)?
+    /// Opens files of the tile's in the system's viewer (Quick Look), at the
+    /// one tapped; the app loads each with the frame token when it is shown
+    /// (D419: `files`, a message's files). Nil: they don't open.
+    public var openFiles: (@MainActor ([XbinFileRef], Int) -> Void)?
+    /// The person's contacts, in the system's own list (D419: `tokenfield`
+    /// `contacts`): what they chose, and nothing else; empty: nothing. Nil:
+    /// no button.
+    public var pickContacts: (@MainActor (XbinContactRequest) async -> [XbinContact])?
+    /// A tap of the app's haptics, by the person's setting (D419).
+    public var haptic: (@MainActor (XbinHaptic) -> Void)?
 
     @MainActor
     public init(

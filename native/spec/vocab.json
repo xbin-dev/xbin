@@ -123,7 +123,75 @@
    "check-square",
    "minus-square",
    "plug",
-   "hand"
+   "hand",
+   "inbox",
+   "compose",
+   "reply",
+   "reply-all",
+   "forward-mail",
+   "undo",
+   "redo",
+   "waiting",
+   "bell-off",
+   "snooze",
+   "mail-open",
+   "spam",
+   "flag",
+   "flag-fill",
+   "star-fill",
+   "heart-fill",
+   "bookmark",
+   "folder-plus",
+   "person-plus",
+   "contact",
+   "at",
+   "hash",
+   "quote",
+   "mic",
+   "camera",
+   "video",
+   "phone",
+   "location",
+   "map",
+   "print",
+   "scan",
+   "qr",
+   "save",
+   "history",
+   "timer",
+   "calendar-plus",
+   "sliders",
+   "sort",
+   "grid",
+   "sidebar",
+   "maximize",
+   "arrow-up",
+   "arrow-down",
+   "arrow-left",
+   "arrow-right",
+   "circle",
+   "check-circle",
+   "smile",
+   "thumbs-up",
+   "thumbs-down",
+   "sound",
+   "sound-off",
+   "music",
+   "book",
+   "cart",
+   "card",
+   "gift",
+   "ticket",
+   "briefcase",
+   "building",
+   "car",
+   "plane",
+   "bulb",
+   "flame",
+   "bold",
+   "italic",
+   "list-numbers",
+   "list-checks"
   ]
  },
  "icons": {
@@ -203,14 +271,83 @@
   "check-square": "checkmark.square.fill",
   "minus-square": "minus.square.fill",
   "plug": "powerplug",
-  "hand": "hand.raised"
+  "hand": "hand.raised",
+  "inbox": "tray",
+  "compose": "square.and.pencil",
+  "reply": "arrowshape.turn.up.left",
+  "reply-all": "arrowshape.turn.up.left.2",
+  "forward-mail": "arrowshape.turn.up.right",
+  "undo": "arrow.uturn.backward",
+  "redo": "arrow.uturn.forward",
+  "waiting": "hourglass",
+  "bell-off": "bell.slash",
+  "snooze": "moon.zzz",
+  "mail-open": "envelope.open",
+  "spam": "xmark.bin",
+  "flag": "flag",
+  "flag-fill": "flag.fill",
+  "star-fill": "star.fill",
+  "heart-fill": "heart.fill",
+  "bookmark": "bookmark",
+  "folder-plus": "folder.badge.plus",
+  "person-plus": "person.badge.plus",
+  "contact": "person.crop.circle",
+  "at": "at",
+  "hash": "number",
+  "quote": "text.quote",
+  "mic": "mic",
+  "camera": "camera",
+  "video": "video",
+  "phone": "phone",
+  "location": "mappin.and.ellipse",
+  "map": "map",
+  "print": "printer",
+  "scan": "doc.viewfinder",
+  "qr": "qrcode",
+  "save": "square.and.arrow.down",
+  "history": "clock.arrow.circlepath",
+  "timer": "timer",
+  "calendar-plus": "calendar.badge.plus",
+  "sliders": "slider.horizontal.3",
+  "sort": "arrow.up.arrow.down",
+  "grid": "square.grid.2x2",
+  "sidebar": "sidebar.leading",
+  "maximize": "arrow.up.left.and.arrow.down.right",
+  "arrow-up": "arrow.up",
+  "arrow-down": "arrow.down",
+  "arrow-left": "arrow.left",
+  "arrow-right": "arrow.right",
+  "circle": "circle",
+  "check-circle": "checkmark.circle.fill",
+  "smile": "face.smiling",
+  "thumbs-up": "hand.thumbsup",
+  "thumbs-down": "hand.thumbsdown",
+  "sound": "speaker.wave.2",
+  "sound-off": "speaker.slash",
+  "music": "music.note",
+  "book": "book",
+  "cart": "cart",
+  "card": "creditcard",
+  "gift": "gift",
+  "ticket": "ticket",
+  "briefcase": "briefcase",
+  "building": "building.2",
+  "car": "car",
+  "plane": "airplane",
+  "bulb": "lightbulb",
+  "flame": "flame",
+  "bold": "bold",
+  "italic": "italic",
+  "list-numbers": "list.number",
+  "list-checks": "checklist"
  },
  "features": [
   "chart.area",
   "markdown.tables",
   "chart.donut",
   "chart.stackedBar",
-  "action.link"
+  "action.link",
+  "open.schemes"
  ],
  "prims": {
   "fragment": {
@@ -244,7 +381,7 @@
    }
   },
   "screen": {
-   "rev": 3,
+   "rev": 4,
    "group": "structure",
    "doc": "one screen: a list, a form or a scroll view with a title",
    "props": {
@@ -317,6 +454,39 @@
      },
      "doc": "search suggestions under the field while it is focused; choosing one sets the query to its value and submits it",
      "since": 2
+    },
+    "searchPlaceholder": {
+     "type": "string",
+     "doc": "the words in the empty search field (default: Search)",
+     "since": 4,
+     "soft": true
+    },
+    "searchTokens": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       }
+      }
+     },
+     "doc": "filters already chosen, as tokens in the search field before the query (\"from Ada\"); deleting one reports `remove-token`",
+     "since": 4,
+     "soft": true
+    },
+    "searchFocus": {
+     "type": "string",
+     "doc": "opens the search with the keyboard up whenever the value changes (a first value too)",
+     "since": 4,
+     "soft": true
     }
    },
    "events": {
@@ -351,6 +521,14 @@
      },
      "since": 2
     },
+    "remove-token": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "a search token was deleted: take it out of `searchTokens`",
+     "since": 4,
+     "soft": true
+    },
     "title": {
      "doc": "the title is a control (it switches what the screen shows): a chevron after it, and a tap on it",
      "since": 3
@@ -361,7 +539,7 @@
    }
   },
   "toolbar": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "actions in the screen/sheet bar; a screen may have one per `place`",
    "props": {
@@ -382,12 +560,16 @@
      "button",
      "menu",
      "picker",
-     "badge"
-    ]
+     "badge",
+     "text"
+    ],
+    "since": {
+     "text": 3
+    }
    }
   },
   "section": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "a titled group of rows, controls or content",
    "props": {
@@ -421,6 +603,18 @@
      "doc": "what it means, behind an info button after its label: only where a person can't choose without it",
      "since": 2,
      "soft": true
+    },
+    "more": {
+     "type": "string",
+     "doc": "a button at the end of the header, in these words (\"See all\"); a tap reports `more`",
+     "since": 3,
+     "soft": true
+    },
+    "index": {
+     "type": "string",
+     "doc": "its entry in the strip along a long list's edge (a letter); a list whose sections carry one shows the strip",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -431,6 +625,11 @@
      "reports": {
       "prop": "collapsed"
      }
+    },
+    "more": {
+     "doc": "the header's `more` button",
+     "since": 3,
+     "soft": true
     }
    },
    "children": {
@@ -438,7 +637,7 @@
    }
   },
   "stack": {
-   "rev": 1,
+   "rev": 2,
    "group": "structure",
    "doc": "a vertical or horizontal stack",
    "props": {
@@ -463,6 +662,12 @@
     },
     "wrap": {
      "type": "bool"
+    },
+    "scroll": {
+     "type": "bool",
+     "doc": "`axis=\"h\"`: its children keep their size and scroll sideways where they don't fit",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {},
@@ -471,7 +676,7 @@
    }
   },
   "list": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "a lazy list",
    "props": {
@@ -492,6 +697,37 @@
      "type": "string",
      "doc": "scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again)",
      "since": 2
+    },
+    "density": {
+     "type": "string",
+     "enum": [
+      "regular",
+      "compact"
+     ],
+     "doc": "`compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt)",
+     "since": 3,
+     "soft": true
+    },
+    "selecting": {
+     "type": "bool",
+     "doc": "the person picks rows: a circle before each, a tap picks, a drag down the circles picks many, and no swipe or menu opens. Bind it: two fingers drawn down the rows start it too, reported by `selecting`",
+     "since": 3,
+     "soft": true
+    },
+    "selected": {
+     "type": "array",
+     "of": {
+      "type": "string"
+     },
+     "doc": "the picked rows, by key (their key=); reported by `select`",
+     "since": 3,
+     "soft": true
+    },
+    "reorder": {
+     "type": "bool",
+     "doc": "its rows can be dragged to another place (held first; while `selecting`, by a handle); the drop reports `move`",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -502,6 +738,37 @@
       "at": "bool"
      },
      "since": 2
+    },
+    "selecting": {
+     "payload": {
+      "value": "bool"
+     },
+     "reports": {
+      "prop": "selecting",
+      "from": "value"
+     },
+     "since": 3,
+     "soft": true
+    },
+    "select": {
+     "payload": {
+      "keys": "json"
+     },
+     "reports": {
+      "prop": "selected",
+      "from": "keys"
+     },
+     "since": 3,
+     "soft": true
+    },
+    "move": {
+     "payload": {
+      "key": "string",
+      "before": "json"
+     },
+     "doc": "a row was dropped: `key` now stands before the row with the key `before` (null: at the end). The app keeps it there until your next render of the list",
+     "since": 3,
+     "soft": true
     }
    },
    "children": {
@@ -510,12 +777,43 @@
      "section",
      "empty",
      "progress",
-     "notice"
-    ]
+     "notice",
+     "separator"
+    ],
+    "since": {
+     "separator": 3
+    }
+   }
+  },
+  "separator": {
+   "rev": 1,
+   "group": "structure",
+   "doc": "a line with a word on it, between rows or messages: a day, \"New\", \"Earlier\"",
+   "props": {
+    "text": {
+     "type": "string",
+     "doc": "its words"
+    },
+    "at": {
+     "type": [
+      "number",
+      "string"
+     ],
+     "doc": "a day instead of words, in the app's: Today, Yesterday, a weekday in the last week, else the date (ms since the epoch, or an ISO 8601 time)"
+    },
+    "tone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "the line and its words (\"New\" in accent); absent: quiet"
+    }
+   },
+   "events": {},
+   "children": {
+    "none": true
    }
   },
   "row": {
-   "rev": 4,
+   "rev": 5,
    "group": "structure",
    "doc": "a list row; optional swipe/context actions and content",
    "props": {
@@ -638,7 +936,7 @@
       },
       "link": {
        "type": "string",
-       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
+       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`); with the feature `open.schemes` a `mailto:`, `tel:` or `sms:` address too"
       }
      },
      "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link",
@@ -715,6 +1013,101 @@
      "doc": "a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile's to answer: it adds or leaves out the rows",
      "since": 4,
      "soft": true
+    },
+    "avatar": {
+     "type": "object",
+     "shape": {
+      "name": {
+       "type": "string",
+       "doc": "whose: its initials when there is no picture, and what VoiceOver reads"
+      },
+      "src": {
+       "type": "string",
+       "doc": "a picture of the tile's own, as an image's src"
+      },
+      "tone": {
+       "type": "string",
+       "token": "tone"
+      }
+     },
+     "doc": "whom it is from: a round picture, else initials, in place of `icon`",
+     "since": 5,
+     "soft": true
+    },
+    "unread": {
+     "type": "bool",
+     "doc": "not read yet: the title in bold and a dot before the row; VoiceOver says \"unread\"",
+     "since": 5,
+     "soft": true
+    },
+    "text": {
+     "type": "string",
+     "doc": "a third line under the subtitle, quieter (how a message starts); with it the subtitle stands in the text colour",
+     "since": 5,
+     "soft": true
+    },
+    "textLines": {
+     "type": "number",
+     "doc": "the text's lines at most, 1 to 4 (default 2)",
+     "since": 5,
+     "soft": true
+    },
+    "detailPlace": {
+     "type": "string",
+     "enum": [
+      "center",
+      "title"
+     ],
+     "doc": "`title`: the detail stands small at the end of the title's own line, and the lines under it keep the row's whole width (a message's time); `center` (the default): beside them all",
+     "since": 5,
+     "soft": true
+    },
+    "badgeTone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "the badge's own colour (absent: `tone`)",
+     "since": 5,
+     "soft": true
+    },
+    "marks": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone"
+       },
+       "label": {
+        "type": "string"
+       }
+      }
+     },
+     "doc": "small glyphs at the end of the title, at most 4 (has a file, starred, muted); each `label` is read out",
+     "since": 5,
+     "soft": true
+    },
+    "chips": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "text": {
+        "type": "string"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone"
+       }
+      }
+     },
+     "doc": "labels in a line under the words, each in its own tone",
+     "since": 5,
+     "soft": true
     }
    },
    "events": {
@@ -734,7 +1127,7 @@
    }
   },
   "actions": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "a row's swipe actions and context menu; a row may have one per `edge`",
    "props": {
@@ -751,13 +1144,29 @@
      "type": "bool",
      "doc": "a full swipe runs the first button",
      "since": 2
+    },
+    "menu": {
+     "type": "string",
+     "enum": [
+      "button",
+      "press"
+     ],
+     "doc": "how the menu opens: `button` (the default) a ⋯ at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {},
    "children": {
     "only": [
-     "button"
-    ]
+     "button",
+     "menu",
+     "divider"
+    ],
+    "since": {
+     "menu": 3,
+     "divider": 3
+    }
    }
   },
   "disclosure": {
@@ -845,7 +1254,7 @@
    }
   },
   "sheet": {
-   "rev": 2,
+   "rev": 3,
    "group": "structure",
    "doc": "a modal sheet; a sheet among its children presents over it",
    "props": {
@@ -863,23 +1272,33 @@
      "enum": [
       "medium",
       "large",
-      "full"
+      "full",
+      "fit"
      ],
      "enumSince": {
-      "full": 2
+      "full": 2,
+      "fit": 3
      },
      "of": {
       "type": "string",
       "enum": [
        "medium",
        "large",
-       "full"
+       "full",
+       "fit"
       ],
       "enumSince": {
-       "full": 2
+       "full": 2,
+       "fit": 3
       }
      },
-     "doc": "`full` covers the whole screen (no swipe to dismiss: give it a way out)"
+     "doc": "`full` covers the whole screen (no swipe to dismiss: give it a way out); `fit`: as tall as what it holds"
+    },
+    "hold": {
+     "type": "bool",
+     "doc": "a swipe down (or a tap outside) doesn't close it but reports `attempt`: there is something unsaved. Ask with `xbin.native.choose`, then close it yourself",
+     "since": 3,
+     "soft": true
     },
     "edge": {
      "type": "string",
@@ -896,6 +1315,11 @@
       "prop": "open",
       "value": false
      }
+    },
+    "attempt": {
+     "doc": "the person tried to close a sheet that holds",
+     "since": 3,
+     "soft": true
     }
    },
    "children": {
@@ -960,6 +1384,48 @@
     "max": 2
    }
   },
+  "pager": {
+   "rev": 1,
+   "group": "structure",
+   "doc": "its children side by side, one at a time, swiped (pictures, steps, one message after another)",
+   "props": {
+    "selected": {
+     "type": "string",
+     "doc": "the key of the child in front (its key=)"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "page",
+      "cards"
+     ],
+     "doc": "`page` (the default): the whole width each; `cards`: the next one shows at the edge"
+    },
+    "dots": {
+     "type": "bool",
+     "doc": "dots under it, one for each child (default: up to 10 children)"
+    },
+    "height": {
+     "type": "string",
+     "token": "height",
+     "doc": "its height; absent: as tall as the child in front, or the rest of a `scroll` screen it is alone in"
+    }
+   },
+   "events": {
+    "change": {
+     "payload": {
+      "key": "string"
+     },
+     "reports": {
+      "prop": "selected",
+      "from": "key"
+     }
+    }
+   },
+   "children": {
+    "any": true
+   }
+  },
   "spacer": {
    "rev": 1,
    "group": "structure",
@@ -979,7 +1445,7 @@
    }
   },
   "text": {
-   "rev": 1,
+   "rev": 2,
    "group": "content",
    "doc": "verbatim text (never parsed as markup)",
    "text": "text",
@@ -1003,15 +1469,59 @@
     },
     "lines": {
      "type": "number"
+    },
+    "links": {
+     "type": "bool",
+     "doc": "web addresses, mail addresses and phone numbers in it are links, found by the app; a tap reports `link` and opens as a markdown link does",
+     "since": 2,
+     "soft": true
+    },
+    "selectionMenu": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       }
+      }
+     },
+     "doc": "the tile's own items in the menu over selected text, before Copy (at most 4): \"Quote\", \"Make a task\". A choice reports `selection` with the words",
+     "since": 2,
+     "soft": true
     }
    },
-   "events": {},
+   "events": {
+    "link": {
+     "payload": {
+      "href": "string"
+     },
+     "since": 2,
+     "soft": true
+    },
+    "selection": {
+     "payload": {
+      "id": "string",
+      "text": "string"
+     },
+     "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
+     "since": 2,
+     "soft": true
+    }
+   },
    "children": {
     "none": true
    }
   },
   "markdown": {
-   "rev": 1,
+   "rev": 2,
    "group": "content",
    "doc": "markdown; the runtime lexes `source` into `tokens`",
    "props": {
@@ -1026,6 +1536,33 @@
      "type": "array",
      "runtime": true,
      "doc": "native/spec/tree.md \"Markdown tokens\""
+    },
+    "selectable": {
+     "type": "bool",
+     "doc": "its text can be selected, across paragraphs, and copied",
+     "since": 2,
+     "soft": true
+    },
+    "selectionMenu": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       }
+      }
+     },
+     "doc": "the tile's own items in the menu over selected text, before Copy (at most 4): \"Quote\", \"Make a task\". A choice reports `selection` with the words",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -1033,6 +1570,66 @@
      "payload": {
       "href": "string"
      }
+    },
+    "selection": {
+     "payload": {
+      "id": "string",
+      "text": "string"
+     },
+     "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
+     "since": 2,
+     "soft": true
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "edits": {
+   "rev": 1,
+   "group": "content",
+   "doc": "a suggested rewrite, word by word: what goes is struck out, what comes is marked, and each change is accepted or rejected (Previous, Next, Reject, Accept under the text)",
+   "props": {
+    "before": {
+     "type": "string",
+     "doc": "the text as it is"
+    },
+    "after": {
+     "type": "string",
+     "doc": "the text as suggested"
+    },
+    "parts": {
+     "type": "array",
+     "runtime": true,
+     "doc": "native/spec/tree.md \"Edits\""
+    },
+    "decisions": {
+     "type": "array",
+     "of": {
+      "type": "string",
+      "enum": [
+       "open",
+       "accept",
+       "reject"
+      ]
+     },
+     "doc": "by change, in reading order (absent or short: open)"
+    },
+    "disabled": {
+     "type": "bool"
+    }
+   },
+   "events": {
+    "decide": {
+     "payload": {
+      "decisions": "json",
+      "text": "string",
+      "open": "number"
+     },
+     "reports": {
+      "prop": "decisions"
+     },
+     "doc": "a change was decided: `text` is the whole text by the decisions so far, a change still open left as it was; `open` how many are"
     }
    },
    "children": {
@@ -1090,6 +1687,185 @@
     "none": true
    }
   },
+  "files": {
+   "rev": 1,
+   "group": "content",
+   "doc": "files of the tile's: name, kind, size. A tap opens one in the system's viewer (Quick Look: PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves",
+   "props": {
+    "files": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "name": {
+        "type": "string"
+       },
+       "mime": {
+        "type": "string"
+       },
+       "src": {
+        "type": "string",
+        "doc": "a file of the tile's own, as an image's src: loaded with its frame token when it is opened"
+       },
+       "size": {
+        "type": "number",
+        "doc": "bytes; the app words them"
+       },
+       "w": {
+        "type": "number",
+        "doc": "a picture's own width in pixels"
+       },
+       "h": {
+        "type": "number",
+        "doc": "a picture's own height in pixels"
+       },
+       "low": {
+        "type": "string",
+        "doc": "a small copy of a picture, drawn in the list"
+       },
+       "progress": {
+        "type": "number",
+        "doc": "0 to 1 while it is uploaded"
+       },
+       "error": {
+        "type": "string",
+        "doc": "why it failed"
+       }
+      }
+     },
+     "doc": "in order"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "list",
+      "chips",
+      "grid"
+     ],
+     "doc": "`list` (the default) a row each; `chips` a line of them; `grid` square thumbnails"
+    }
+   },
+   "events": {
+    "open": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "with a listener a tap is the tile's to answer; without, the app opens the file"
+    },
+    "remove": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "with a listener each file has a remove button"
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "player": {
+   "rev": 1,
+   "group": "content",
+   "doc": "sound or film of the tile's own: play and pause, where it is, how fast; film goes full screen",
+   "props": {
+    "src": {
+     "type": "string",
+     "doc": "a file of the tile's own, as an image's src"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "audio",
+      "video"
+     ],
+     "doc": "default audio"
+    },
+    "title": {
+     "type": "string"
+    },
+    "poster": {
+     "type": "string",
+     "doc": "video: a picture until it plays"
+    },
+    "w": {
+     "type": "number",
+     "doc": "video: its width in pixels"
+    },
+    "h": {
+     "type": "number",
+     "doc": "video: its height in pixels"
+    },
+    "duration": {
+     "type": "number",
+     "doc": "seconds, shown before it is loaded"
+    }
+   },
+   "events": {
+    "ended": {}
+   },
+   "children": {
+    "none": true
+   }
+  },
+  "map": {
+   "rev": 1,
+   "group": "content",
+   "doc": "places on a map (Apple Maps' tiles: what is shown is asked of Apple)",
+   "props": {
+    "markers": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "lat": {
+        "type": "number"
+       },
+       "lon": {
+        "type": "number"
+       },
+       "title": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone"
+       }
+      }
+     },
+     "doc": "the places; the map shows them all"
+    },
+    "height": {
+     "type": "string",
+     "token": "height",
+     "doc": "default m"
+    },
+    "interactive": {
+     "type": "bool",
+     "doc": "it can be moved and zoomed (default: a still picture)"
+    }
+   },
+   "events": {
+    "tap": {
+     "payload": {
+      "id": "string"
+     },
+     "doc": "a place was tapped; without a listener its title offers directions"
+    }
+   },
+   "children": {
+    "none": true
+   }
+  },
   "icon": {
    "rev": 1,
    "group": "content",
@@ -1130,7 +1906,7 @@
    }
   },
   "notice": {
-   "rev": 1,
+   "rev": 2,
    "group": "content",
    "doc": "an inset banner",
    "props": {
@@ -1145,9 +1921,24 @@
      "type": "string"
     }
    },
-   "events": {},
+   "events": {
+    "tap": {
+     "since": 2,
+     "soft": true
+    },
+    "dismiss": {
+     "doc": "with a listener it has a close button",
+     "since": 2,
+     "soft": true
+    }
+   },
    "children": {
-    "none": true
+    "only": [
+     "button"
+    ],
+    "since": {
+     "button": 2
+    }
    }
   },
   "progress": {
@@ -1259,7 +2050,7 @@
    }
   },
   "empty": {
-   "rev": 1,
+   "rev": 2,
    "group": "content",
    "doc": "an empty state",
    "props": {
@@ -1276,11 +2067,16 @@
    },
    "events": {},
    "children": {
-    "none": true
+    "only": [
+     "button"
+    ],
+    "since": {
+     "button": 2
+    }
    }
   },
   "button": {
-   "rev": 5,
+   "rev": 6,
    "group": "control",
    "text": "label",
    "props": {
@@ -1437,7 +2233,7 @@
       },
       "link": {
        "type": "string",
-       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
+       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`); with the feature `open.schemes` a `mailto:`, `tel:` or `sms:` address too"
       }
      },
      "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link",
@@ -1492,6 +2288,63 @@
      "doc": "what VoiceOver says in place of the label, where the label is a value beside an icon (\"14\" with a plug: \"Scope: 14 tiles connected\")",
      "since": 5,
      "soft": true
+    },
+    "tone": {
+     "type": "string",
+     "token": "tone",
+     "doc": "its colour: a swipe's plate, a filled or tinted button, the words of the others (a `destructive` one stays danger)",
+     "since": 6,
+     "soft": true
+    },
+    "place": {
+     "type": "string",
+     "enum": [
+      "both",
+      "swipe",
+      "menu"
+     ],
+     "doc": "in a row's `actions`: `swipe` a swipe alone, `menu` the long-press menu alone, `both` (the default)",
+     "since": 6,
+     "soft": true
+    },
+    "shortcut": {
+     "type": "string",
+     "doc": "its keys on a hardware keyboard: `cmd`, `shift`, `alt`, `ctrl` and one key, joined by + (`cmd+r`, `cmd+shift+d`, `cmd+return`, `delete`, `escape`, `up`); shown while ⌘ is held",
+     "since": 6,
+     "soft": true
+    },
+    "attach": {
+     "type": "object",
+     "shape": {
+      "method": {
+       "type": "string"
+      },
+      "path": {
+       "type": "string"
+      },
+      "accept": {
+       "type": "string"
+      },
+      "multiple": {
+       "type": "bool",
+       "doc": "more than one at a time (default true)"
+      },
+      "from": {
+       "type": "array",
+       "of": {
+        "type": "string",
+        "enum": [
+         "photos",
+         "camera",
+         "files",
+         "scan"
+        ]
+       },
+       "doc": "where from (default photos, camera, files); `scan`: paper, through the camera, as a PDF"
+      }
+     },
+     "doc": "a tap picks files and the app uploads each to this path of the tile's own, by the rules of a composer's `upload`; each reports `uploaded`",
+     "since": 6
     }
    },
    "events": {
@@ -1504,6 +2357,14 @@
      },
      "doc": "a `call` action came back (a live runtime only)",
      "since": 3
+    },
+    "uploaded": {
+     "payload": {
+      "name": "string",
+      "response": "json"
+     },
+     "doc": "a file of `attach` was uploaded: the backend's answer",
+     "since": 6
     }
    },
    "children": {
@@ -1620,7 +2481,7 @@
    }
   },
   "field": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "doc": "a text field; app-owned while focused",
    "props": {
@@ -1641,8 +2502,19 @@
       "multiline",
       "search",
       "date",
-      "time"
-     ]
+      "time",
+      "datetime",
+      "tel",
+      "code",
+      "color"
+     ],
+     "enumSince": {
+      "datetime": 3,
+      "tel": 3,
+      "code": 3,
+      "color": 3
+     },
+     "doc": "`datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data (`#1f3dff`)"
     },
     "placeholder": {
      "type": "string"
@@ -1681,6 +2553,184 @@
      "doc": "the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`",
      "since": 2,
      "soft": true
+    },
+    "focus": {
+     "type": "string",
+     "doc": "puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears (\"\" or absent: no)",
+     "since": 3,
+     "soft": true
+    },
+    "caret": {
+     "type": "string",
+     "enum": [
+      "end",
+      "start",
+      "all"
+     ],
+     "doc": "where `focus` puts the caret: at the end (the default), the start (a reply above the quoted text), or all of it selected",
+     "since": 3,
+     "soft": true
+    },
+    "align": {
+     "type": "string",
+     "enum": [
+      "start",
+      "end"
+     ],
+     "doc": "`inline`: where the value stands: at the line's end (the default), or right after the label (a letter's \"Subject\")",
+     "since": 3,
+     "soft": true
+    },
+    "plain": {
+     "type": "bool",
+     "doc": "no box round it (a page to write on)",
+     "since": 3,
+     "soft": true
+    },
+    "minLines": {
+     "type": "number",
+     "doc": "`multiline`: as tall as this many lines at least (default 3)",
+     "since": 3,
+     "soft": true
+    },
+    "maxLines": {
+     "type": "number",
+     "doc": "`multiline`: scrolls inside itself past this many (default 8); 0: grows with the text",
+     "since": 3,
+     "soft": true
+    },
+    "format": {
+     "type": "string",
+     "enum": [
+      "plain",
+      "markdown"
+     ],
+     "doc": "`multiline`: `markdown` puts a bar over the keyboard (bold, italic, strike, link, list, numbers, quote, code) that writes the marks round what is selected; the value is markdown",
+     "since": 3,
+     "soft": true
+    },
+    "insert": {
+     "type": "object",
+     "shape": {
+      "id": {
+       "type": "string"
+      },
+      "text": {
+       "type": "string"
+      }
+     },
+     "doc": "puts `text` in at the caret whenever `id` changes (a snippet, an emoji); reported as `input`",
+     "since": 3,
+     "soft": true
+    },
+    "suggestions": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "value": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "detail": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       },
+       "avatar": {
+        "type": "object",
+        "shape": {
+         "name": {
+          "type": "string",
+          "doc": "whose: its initials when there is no picture, and what VoiceOver reads"
+         },
+         "src": {
+          "type": "string",
+          "doc": "a picture of the tile's own, as an image's src"
+         },
+         "tone": {
+          "type": "string",
+          "token": "tone"
+         }
+        },
+        "doc": "whom it is, in place of `icon`"
+       }
+      }
+     },
+     "doc": "offered under it while it has the caret; a choice sets the value (`input`, `change`) and reports `suggestion`",
+     "since": 3,
+     "soft": true
+    },
+    "autofill": {
+     "type": "string",
+     "enum": [
+      "none",
+      "name",
+      "email",
+      "tel",
+      "address",
+      "organization",
+      "username",
+      "password",
+      "new-password",
+      "one-time-code",
+      "url"
+     ],
+     "doc": "what the keyboard may fill in",
+     "since": 3,
+     "soft": true
+    },
+    "capitalize": {
+     "type": "string",
+     "enum": [
+      "none",
+      "words",
+      "sentences",
+      "characters"
+     ],
+     "doc": "default: sentences for `text` and `multiline`, else none",
+     "since": 3,
+     "soft": true
+    },
+    "correct": {
+     "type": "bool",
+     "doc": "false: no autocorrection (names, codes)",
+     "since": 3,
+     "soft": true
+    },
+    "clear": {
+     "type": "bool",
+     "doc": "a button in it empties it",
+     "since": 3,
+     "soft": true
+    },
+    "max": {
+     "type": "number",
+     "doc": "characters at most; the count shows from four fifths of it",
+     "since": 3,
+     "soft": true
+    },
+    "from": {
+     "type": "string",
+     "doc": "`date`, `datetime`, `time`: the earliest, in the value's form",
+     "since": 3,
+     "soft": true
+    },
+    "to": {
+     "type": "string",
+     "doc": "the latest",
+     "since": 3,
+     "soft": true
+    },
+    "calendar": {
+     "type": "bool",
+     "doc": "`date`, `datetime`: the month drawn in place",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
@@ -1707,6 +2757,197 @@
      "reports": {
       "prop": "value"
      }
+    },
+    "focus": {
+     "payload": {
+      "value": "bool"
+     },
+     "doc": "the caret came into it (true) or left it",
+     "since": 3,
+     "soft": true
+    },
+    "suggestion": {
+     "payload": {
+      "value": "string"
+     },
+     "since": 3,
+     "soft": true
+    }
+   },
+   "children": {
+    "only": [
+     "toolbar"
+    ],
+    "since": {
+     "toolbar": 3
+    }
+   }
+  },
+  "tokenfield": {
+   "rev": 1,
+   "group": "control",
+   "doc": "a field that holds things, not words: the people a letter goes to, labels",
+   "props": {
+    "label": {
+     "type": "string",
+     "doc": "before them, on the same line (\"To\")"
+    },
+    "value": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "text": {
+        "type": "string"
+       },
+       "detail": {
+        "type": "string",
+        "doc": "said when it is tapped, and read out (the address behind a name)"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       },
+       "avatar": {
+        "type": "object",
+        "shape": {
+         "name": {
+          "type": "string",
+          "doc": "whose: its initials when there is no picture, and what VoiceOver reads"
+         },
+         "src": {
+          "type": "string",
+          "doc": "a picture of the tile's own, as an image's src"
+         },
+         "tone": {
+          "type": "string",
+          "token": "tone"
+         }
+        },
+        "doc": "whom it is"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone",
+        "doc": "`danger`: it can't stand (not an address)"
+       }
+      }
+     },
+     "doc": "what it holds: yours to change on `add` and `remove`"
+    },
+    "query": {
+     "type": "string",
+     "doc": "what is being typed"
+    },
+    "placeholder": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "text",
+      "email",
+      "tel"
+     ],
+     "doc": "the keyboard, and what is taken apart in a paste (default text)"
+    },
+    "suggestions": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "value": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "detail": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       },
+       "avatar": {
+        "type": "object",
+        "shape": {
+         "name": {
+          "type": "string",
+          "doc": "whose: its initials when there is no picture, and what VoiceOver reads"
+         },
+         "src": {
+          "type": "string",
+          "doc": "a picture of the tile's own, as an image's src"
+         },
+         "tone": {
+          "type": "string",
+          "token": "tone"
+         }
+        },
+        "doc": "whom it is, in place of `icon`"
+       }
+      }
+     },
+     "doc": "offered under it while something is typed; a choice reports `add` with its `value`"
+    },
+    "contacts": {
+     "type": "string",
+     "enum": [
+      "email",
+      "tel"
+     ],
+     "doc": "a button opens the person's contacts (the system's own list: the tile gets who is chosen, and nothing else)"
+    },
+    "hint": {
+     "type": "string"
+    },
+    "error": {
+     "type": "string"
+    },
+    "disabled": {
+     "type": "bool"
+    },
+    "focus": {
+     "type": "string",
+     "doc": "puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears (\"\" or absent: no)"
+    }
+   },
+   "events": {
+    "input": {
+     "payload": {
+      "value": "string"
+     },
+     "reports": {
+      "prop": "query",
+      "from": "value"
+     }
+    },
+    "add": {
+     "payload": {
+      "text": "string",
+      "name": "string",
+      "value": "string"
+     },
+     "doc": "one more: typed and ended (return, a comma, a semicolon, leaving the field), pasted (one event each), a suggestion (`value`), a contact (`name`)"
+    },
+    "remove": {
+     "payload": {
+      "id": "string"
+     }
+    },
+    "tap": {
+     "payload": {
+      "id": "string"
+     }
+    },
+    "focus": {
+     "payload": {
+      "value": "bool"
+     }
     }
    },
    "children": {
@@ -1714,7 +2955,7 @@
    }
   },
   "picker": {
-   "rev": 3,
+   "rev": 4,
    "group": "control",
    "props": {
     "label": {
@@ -1745,6 +2986,30 @@
        "icon": {
         "type": "string",
         "token": "icon"
+       },
+       "detail": {
+        "type": "string",
+        "doc": "a quiet line under it (`sheet`, `inline`)",
+        "since": 4,
+        "soft": true
+       },
+       "badge": {
+        "type": "string",
+        "doc": "a count beside it (`chips`)",
+        "since": 4,
+        "soft": true
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone",
+        "since": 4,
+        "soft": true
+       },
+       "section": {
+        "type": "string",
+        "doc": "the heading it stands under (`sheet`, `menu`)",
+        "since": 4,
+        "soft": true
        }
       }
      }
@@ -1754,8 +3019,34 @@
      "enum": [
       "menu",
       "segmented",
-      "inline"
-     ]
+      "inline",
+      "chips",
+      "sheet",
+      "wheel"
+     ],
+     "enumSince": {
+      "chips": 4,
+      "sheet": 4,
+      "wheel": 4
+     },
+     "doc": "`chips` a line that scrolls sideways (a list's filters); `sheet` a row that opens a list with a search (many options); `wheel` a drum"
+    },
+    "multiple": {
+     "type": "bool",
+     "doc": "`chips`, `sheet`, `inline`: any number of them, in `values`",
+     "since": 4
+    },
+    "values": {
+     "type": "array",
+     "of": {
+      "type": [
+       "string",
+       "number",
+       "bool"
+      ]
+     },
+     "doc": "`multiple`: the chosen ones",
+     "since": 4
     },
     "action": {
      "type": "object",
@@ -1847,6 +3138,16 @@
      },
      "doc": "a `call` action came back (a live runtime only)",
      "since": 2
+    },
+    "select": {
+     "payload": {
+      "values": "json"
+     },
+     "reports": {
+      "prop": "values"
+     },
+     "doc": "`multiple`: the chosen ones changed",
+     "since": 4
     }
    },
    "children": {
@@ -1854,7 +3155,7 @@
    }
   },
   "menu": {
-   "rev": 2,
+   "rev": 3,
    "group": "control",
    "doc": "a pull-down; its buttons fire, a menu inside it is a submenu",
    "props": {
@@ -1864,22 +3165,58 @@
     "icon": {
      "type": "string",
      "token": "icon"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "filled",
+      "tinted",
+      "bordered",
+      "plain"
+     ],
+     "doc": "as a button's",
+     "since": 3,
+     "soft": true
+    },
+    "role": {
+     "type": "string",
+     "enum": [
+      "primary",
+      "secondary"
+     ],
+     "doc": "as a button's",
+     "since": 3,
+     "soft": true
+    },
+    "disabled": {
+     "type": "bool",
+     "since": 3,
+     "soft": true
     }
    },
-   "events": {},
+   "events": {
+    "tap": {
+     "doc": "with a listener a tap is a button's and the menu opens on a long press (Send; held: Send later)",
+     "since": 3
+    }
+   },
    "children": {
     "only": [
      "button",
      "divider",
-     "menu"
+     "menu",
+     "picker",
+     "toggle"
     ],
     "since": {
-     "menu": 2
+     "menu": 2,
+     "picker": 3,
+     "toggle": 3
     }
    }
   },
   "transcript": {
-   "rev": 3,
+   "rev": 4,
    "group": "chat",
    "doc": "a chat transcript (stick to bottom with follow)",
    "props": {
@@ -1989,17 +3326,25 @@
      "progress",
      "card",
      "request",
-     "session"
+     "session",
+     "separator",
+     "files",
+     "player",
+     "edits"
     ],
     "since": {
      "card": 3,
      "request": 3,
-     "session": 3
+     "session": 3,
+     "separator": 4,
+     "files": 4,
+     "player": 4,
+     "edits": 4
     }
    }
   },
   "message": {
-   "rev": 3,
+   "rev": 4,
    "group": "chat",
    "props": {
     "role": {
@@ -2069,6 +3414,113 @@
      "type": "bool",
      "doc": "drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look",
      "since": 2
+    },
+    "avatar": {
+     "type": "object",
+     "shape": {
+      "name": {
+       "type": "string",
+       "doc": "whose: its initials when there is no picture, and what VoiceOver reads"
+      },
+      "src": {
+       "type": "string",
+       "doc": "a picture of the tile's own, as an image's src"
+      },
+      "tone": {
+       "type": "string",
+       "token": "tone"
+      }
+     },
+     "doc": "whom it is from, beside the bubble",
+     "since": 4,
+     "soft": true
+    },
+    "status": {
+     "type": "string",
+     "enum": [
+      "sending",
+      "sent",
+      "delivered",
+      "read",
+      "failed"
+     ],
+     "doc": "what became of the person's own message, a quiet word under it; `failed` offers Try again, which reports `retry`",
+     "since": 4,
+     "soft": true
+    },
+    "quote": {
+     "type": "object",
+     "shape": {
+      "sender": {
+       "type": "string"
+      },
+      "text": {
+       "type": "string"
+      }
+     },
+     "doc": "what it answers, a line over its words; a tap reports `quote`",
+     "since": 4,
+     "soft": true
+    },
+    "reactions": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "emoji": {
+        "type": "string"
+       },
+       "count": {
+        "type": "number"
+       },
+       "mine": {
+        "type": "bool"
+       },
+       "label": {
+        "type": "string",
+        "doc": "who, read out"
+       }
+      }
+     },
+     "doc": "under the bubble; a tap reports `react`",
+     "since": 4,
+     "soft": true
+    },
+    "emojis": {
+     "type": "array",
+     "of": {
+      "type": "string"
+     },
+     "doc": "the reactions a long press offers, at most 6; a choice reports `react`",
+     "since": 4,
+     "soft": true
+    },
+    "links": {
+     "type": "bool",
+     "doc": "plain text: as `text` `links`",
+     "since": 4,
+     "soft": true
+    },
+    "selectionMenu": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       }
+      }
+     },
+     "doc": "the tile's own items in the menu over selected text, before Copy (at most 4): \"Quote\", \"Make a task\". A choice reports `selection` with the words",
+     "since": 4,
+     "soft": true
     }
    },
    "events": {
@@ -2077,6 +3529,43 @@
      "payload": {
       "href": "string"
      }
+    },
+    "quote": {
+     "since": 4,
+     "soft": true
+    },
+    "react": {
+     "payload": {
+      "emoji": "string"
+     },
+     "since": 4,
+     "soft": true
+    },
+    "retry": {
+     "since": 4,
+     "soft": true
+    },
+    "reply": {
+     "doc": "with a listener a swipe to the right answers it, and its menu has Reply first",
+     "since": 4,
+     "soft": true
+    },
+    "file": {
+     "payload": {
+      "index": "number"
+     },
+     "doc": "with a listener a tap on a file is the tile's to answer; without, the app opens it",
+     "since": 4,
+     "soft": true
+    },
+    "selection": {
+     "payload": {
+      "id": "string",
+      "text": "string"
+     },
+     "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
+     "since": 4,
+     "soft": true
     }
    },
    "children": {
@@ -2459,7 +3948,7 @@
    }
   },
   "composer": {
-   "rev": 3,
+   "rev": 4,
    "group": "chat",
    "doc": "the message composer; attachments are uploaded by the app",
    "props": {
@@ -2570,9 +4059,23 @@
      "type": "string",
      "doc": "a quiet line under the box",
      "since": 2
+    },
+    "focus": {
+     "type": "string",
+     "doc": "puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears (\"\" or absent: no)",
+     "since": 4,
+     "soft": true
     }
    },
    "events": {
+    "focus": {
+     "payload": {
+      "value": "bool"
+     },
+     "doc": "the caret came into it (true) or left it",
+     "since": 4,
+     "soft": true
+    },
     "input": {
      "payload": {
       "value": "string"
@@ -2962,7 +4465,7 @@
       },
       "link": {
        "type": "string",
-       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
+       "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`); with the feature `open.schemes` a `mailto:`, `tel:` or `sms:` address too"
       }
      },
      "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link"
@@ -3087,7 +4590,7 @@
          },
          "link": {
           "type": "string",
-          "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
+          "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`); with the feature `open.schemes` a `mailto:`, `tel:` or `sms:` address too"
          }
         },
         "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link"
@@ -3238,7 +4741,7 @@
          },
          "link": {
           "type": "string",
-          "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`)"
+          "doc": "an https page outside the workspace, opened in the system browser — https only, no user or password, at most 2048 characters; the app names its host before it leaves (needs the feature `action.link` and the grant `cap:open-links`); with the feature `open.schemes` a `mailto:`, `tel:` or `sms:` address too"
          }
         },
         "doc": "what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link"
@@ -3327,7 +4830,7 @@
    }
   },
   "time": {
-   "rev": 2,
+   "rev": 3,
    "group": "kit",
    "doc": "a moment, formatted by the app in the reader's locale and kept current by it (\"3 min ago\" ticks without a render)",
    "props": {
@@ -3344,9 +4847,13 @@
       "relative",
       "time",
       "date",
-      "datetime"
+      "datetime",
+      "timer"
      ],
-     "doc": "default relative"
+     "enumSince": {
+      "timer": 3
+     },
+     "doc": "default relative; `timer`: minutes and seconds to it, or since it (\"4:59\")"
     },
     "style": {
      "type": "string",
@@ -3656,7 +5163,7 @@
    }
   },
   "canvas": {
-   "rev": 2,
+   "rev": 3,
    "group": "escape",
    "doc": "a WebView island: a tile page (src) or static no-script html",
    "props": {
@@ -3679,9 +5186,55 @@
      "type": "number",
      "doc": "the page's zoom, 1 = 100 % (0.5 to 3): its text and layout scale and reflow as a browser's zoom does; pinch zoom magnifies on top of it",
      "since": 2
+    },
+    "fit": {
+     "type": "bool",
+     "doc": "the island is as tall as its page (up to 20,000 pt, then it scrolls) and a page wider than the screen is scaled down to it, so an original letter lies in the screen among the rest; `height` is what an older app draws, and what stands until the page is measured",
+     "since": 3,
+     "soft": true
+    },
+    "images": {
+     "type": "string",
+     "enum": [
+      "none",
+      "web"
+     ],
+     "doc": "`html`: `web` loads pictures from https addresses too, without cookies or a referrer. Whoever serves one learns that it was opened, and from where: ask first",
+     "since": 3,
+     "soft": true
+    },
+    "selectionMenu": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "id": {
+        "type": "string"
+       },
+       "label": {
+        "type": "string"
+       },
+       "icon": {
+        "type": "string",
+        "token": "icon"
+       }
+      }
+     },
+     "doc": "the tile's own items in the menu over selected text, before Copy (at most 4): \"Quote\", \"Make a task\". A choice reports `selection` with the words",
+     "since": 3,
+     "soft": true
     }
    },
    "events": {
+    "selection": {
+     "payload": {
+      "id": "string",
+      "text": "string"
+     },
+     "doc": "an item of `selectionMenu` was chosen for the selected words (at most 20,000 characters)",
+     "since": 3,
+     "soft": true
+    },
     "link": {
      "payload": {
       "href": "string"

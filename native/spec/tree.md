@@ -346,6 +346,10 @@ calling it with nothing pending is cheap.
   D414's: `button` rev 5 (`gauge`, `spoken`), `row` rev 4 (`level`, `open`), `meter` rev 2 (`marks`), `field` rev 2 (`tip`, `inline`), `toggle`
   and `picker` rev 3 and `section` rev 2 (`tip`);
   D416's: `image` rev 2 (`w`, `h`, `low`) and `message` rev 3.
+- **Soft events** (D419; `soft: true` beside an event's `since`): an app below
+  the revision never sends such an event; the runtime leaves it out of the
+  node's `e` for that app, with no error and no diagnostic, and the tile is
+  drawn there without what it stands for (a list that can't be reordered).
 - **Soft fields** (D416): a field of an object prop's shape may carry
   `since` and `soft: true` as a prop does; for an app below the revision the
   runtime leaves the field out of the value and sends the rest. The soft

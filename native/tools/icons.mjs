@@ -38,6 +38,24 @@ const MAP = {
   power: 'power', sun: 'sun', moon: 'moon', agent: 'user-round-check',
   // D233: a tick box's three states, a connection, "waits for you"
   square: 'square', 'check-square': 'square-check', 'minus-square': 'square-minus', plug: 'plug', hand: 'hand',
+  // D419: mail, media, writing and wayfinding (a trailing *: drawn filled, for the names that end in -fill)
+  inbox: 'inbox', compose: 'square-pen', reply: 'reply', 'reply-all': 'reply-all',
+  'forward-mail': 'forward', undo: 'undo-2', redo: 'redo-2', waiting: 'hourglass',
+  'bell-off': 'bell-off', snooze: 'moon-star', 'mail-open': 'mail-open', spam: 'archive-x',
+  flag: 'flag', 'flag-fill': 'flag*', 'star-fill': 'star*', 'heart-fill': 'heart*',
+  bookmark: 'bookmark', 'folder-plus': 'folder-plus', 'person-plus': 'user-plus', contact: 'circle-user',
+  at: 'at-sign', hash: 'hash', quote: 'text-quote', mic: 'mic',
+  camera: 'camera', video: 'video', phone: 'phone', location: 'map-pin',
+  map: 'map', print: 'printer', scan: 'scan-text', qr: 'qr-code',
+  save: 'save', history: 'history', timer: 'timer', 'calendar-plus': 'calendar-plus',
+  sliders: 'sliders-horizontal', sort: 'arrow-up-down', grid: 'layout-grid', sidebar: 'panel-left',
+  maximize: 'maximize-2', 'arrow-up': 'arrow-up', 'arrow-down': 'arrow-down', 'arrow-left': 'arrow-left',
+  'arrow-right': 'arrow-right', circle: 'circle', 'check-circle': 'circle-check', smile: 'smile',
+  'thumbs-up': 'thumbs-up', 'thumbs-down': 'thumbs-down', sound: 'volume-2', 'sound-off': 'volume-x',
+  music: 'music', book: 'book-open', cart: 'shopping-cart', card: 'credit-card',
+  gift: 'gift', ticket: 'ticket', briefcase: 'briefcase', building: 'building-2',
+  car: 'car', plane: 'plane', bulb: 'lightbulb', flame: 'flame',
+  bold: 'bold', italic: 'italic', 'list-numbers': 'list-ordered', 'list-checks': 'list-checks',
 };
 // the renderer's own chrome (not tile-nameable)
 const UI = {
@@ -55,6 +73,7 @@ if (missing.length) { console.error(`no Lucide mapping for: ${missing.join(', ')
 
 const attr = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 function inner(name) {
+  if (name.endsWith('*')) return `<g fill="currentColor">${inner(name.slice(0, -1))}</g>`;
   const src = readFileSync(join(dir, 'dist/esm/icons', `${name}.js`), 'utf8');
   const alias = src.match(/export \{ default \} from '\.\/([a-z0-9-]+)\.js'/);
   if (alias) return inner(alias[1]); // a renamed icon's old name

@@ -135,6 +135,9 @@ overview is the map that puts them in context.
 - [native.md](/docs/native.md) — a tile's native UI in the xbin mobile app:
   `native.js`, the template API, every primitive of the vocabulary, the
   rules, and checking it with `bx lint --native` / `bx preview --native`
+- [native-patterns.md](/docs/native-patterns.md) — how that vocabulary goes
+  together: an inbox's rows, a letter to write, files, undo, a chat between
+  people
 - [compat.md](/docs/compat.md) — what a workspace can rely on across xbind
   upgrades (API additive-only, frozen URLs, additive scaffold layouts, CLI
   superset)

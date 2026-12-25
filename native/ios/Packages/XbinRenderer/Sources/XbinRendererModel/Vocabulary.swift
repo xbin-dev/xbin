@@ -17,26 +17,28 @@ public enum XbinVocabulary {
 
     /// Every primitive this renderer draws → its revision (`caps.prims`).
     public static let primitives: [String: Int] = [
+        // D419 (what an inbox needs): separator, pager, edits, files, player,
+        // map, tokenfield, and the revisions beside them.
         // 8.1 structure and navigation (rev 2, D189: screen, toolbar, list,
         // actions, sheet, split — and menu and transcript below; split rev 3,
         // D208: halves)
-        "fragment": 1, "nav": 1, "screen": 3, "toolbar": 2, "section": 2, "stack": 1, "list": 2,
+        "fragment": 1, "nav": 1, "screen": 4, "toolbar": 3, "section": 3, "stack": 2, "list": 3,
         // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
         // a live trailing time, a time in the title, hour12; rev 4 (D414): a
         // row of a tree — level, open
-        "row": 4, "actions": 2, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 2, "split": 3,
-        "spacer": 1, "divider": 1,
+        "row": 5, "actions": 3, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3,
+        "spacer": 1, "divider": 1, "separator": 1, "pager": 1,
         // 8.2 content (D416: image rev 2 — w, h, low)
-        "text": 1, "markdown": 1, "image": 2, "icon": 1, "badge": 1, "notice": 1, "progress": 1,
-        "chart": 1, "code": 1, "empty": 1,
+        "text": 2, "markdown": 2, "image": 2, "icon": 1, "badge": 1, "notice": 2, "progress": 1,
+        "chart": 1, "code": 1, "empty": 2, "edits": 1, "files": 1, "player": 1, "map": 1,
         // 8.3 controls (D350: button rev 3 — style, size, action; rev 4 — a
         // time in the label; toggle and picker rev 2 — action; D414: button
         // rev 5 — a gauge; a tip on field rev 2, toggle and picker rev 3 and
         // section rev 2; field rev 2 — inline)
-        "button": 5, "toggle": 3, "field": 2, "picker": 3, "menu": 2,
+        "button": 6, "toggle": 3, "field": 3, "picker": 4, "menu": 3, "tokenfield": 1,
         // the control kit (D350): cards and dense screens
         // (its second round: stat rev 2 — valueTone; time rev 2 — hour12; agenda)
-        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 2, "time": 2, "avatar": 1, "stepper": 1, "slider": 1,
+        "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 2, "time": 3, "avatar": 1, "stepper": 1, "slider": 1,
         "skeleton": 1, "agenda": 1,
         // 8.4 the chat family (D233, the workspace agent in the app:
         // transcript rev 3 — card, request and session as children, the
@@ -47,11 +49,11 @@ public enum XbinVocabulary {
         // thinking, toolcard and card rev 2 — `muted`, and `live` on the
         // cards; D413: composer rev 3 — its own controls, a toolbar in it;
         // D416: message rev 3 — w, h on a file)
-        "transcript": 3, "message": 3, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2,
-        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 3,
+        "transcript": 4, "message": 4, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2,
+        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 4,
         "card": 2, "connection": 1, "request": 3, "session": 2,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)
-        "terminal": 1, "canvas": 2,
+        "terminal": 1, "canvas": 3,
     ]
 
     /// Feature flags within primitives (`chart.area`, `markdown.tables`,
@@ -62,7 +64,7 @@ public enum XbinVocabulary {
     /// round): `action.link` — its action runner opens a `{link}` action's
     /// page in the system browser (``NativeCardAction``). Listed in the
     /// caps only when the app says it runs them (``caps(app:renderer:runsLinks:)``).
-    public static let appFeatures = [NativeCaps.linkFeature]
+    public static let appFeatures = [NativeCaps.linkFeature, "open.schemes"]
 
     /// The primitives a card of a mobile screen may use (D350, vocab.json
     /// `card.prims`): the widget's, the kit's and the controls that work in
@@ -116,9 +118,13 @@ public enum XbinVocabulary {
         "disclosure": ["toggle": Report(prop: "open")],
         "tabs": ["change": Report(prop: "selected", from: "key")],
         "sheet": ["dismiss": Report(prop: "open", value: false)],
+        "list": ["selecting": Report(prop: "selecting", from: "value"), "select": Report(prop: "selected", from: "keys")],
+        "pager": ["change": Report(prop: "selected", from: "key")],
+        "edits": ["decide": Report(prop: "decisions")],
+        "tokenfield": ["input": Report(prop: "query", from: "value")],
         "toggle": ["change": Report(prop: "value")],
         "field": ["input": Report(prop: "value"), "change": Report(prop: "value"), "submit": Report(prop: "value")],
-        "picker": ["change": Report(prop: "value")],
+        "picker": ["change": Report(prop: "value"), "select": Report(prop: "values")],
         "stepper": ["change": Report(prop: "value")],
         "slider": ["change": Report(prop: "value")],
         "thinking": ["toggle": Report(prop: "open")],

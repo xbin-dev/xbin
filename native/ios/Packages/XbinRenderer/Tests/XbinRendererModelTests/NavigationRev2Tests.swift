@@ -162,42 +162,23 @@ import XbinCore
     /// vocabulary with `since: 2` (`enumSince`, the child rule's `since`) on a
     /// primitive at rev 2 or later — the table this renderer reports in caps;
     /// rev 3 likewise.
-    @Test func revisionTwoIsWhatTheRendererClaims() throws {
+    @Test func everyRevisionBringsSomething() throws {
         let prims = try #require(try vocabJSON()["prims"]?.objectValue)
-        var rev2: Set<String> = []
-        var rev3: Set<String> = []
         for (name, p) in prims {
-            for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == 2 || s["enumSince"] != nil { rev2.insert(name) }
-            for (_, s) in p["events"]?.objectValue ?? [:] where s["since"]?.intValue == 2 { rev2.insert(name) }
-            if p["children"]?["since"] != nil { rev2.insert(name) }
-            for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == 3 { rev3.insert(name) }
-            // (a field of a prop's shape: a message's files)
-            for (_, s) in p["props"]?.objectValue ?? [:] {
-                for (_, f) in s["of"]?["shape"]?.objectValue ?? [:] where f["since"]?.intValue == 3 { rev3.insert(name) }
+            var brought: Set<Int64> = [1]
+            // a prop, a field of its shape, a value of its enum
+            func walk(_ s: JSONValue) {
+                if let r = s["since"]?.intValue { brought.insert(r) }
+                for (_, r) in s["enumSince"]?.objectValue ?? [:] { if let r = r.intValue { brought.insert(r) } }
+                for (_, f) in s["shape"]?.objectValue ?? [:] { walk(f) }
+                if let of = s["of"] { walk(of) }
             }
-            for (_, s) in p["events"]?.objectValue ?? [:] where s["since"]?.intValue == 3 { rev3.insert(name) }
-            for (_, s) in p["children"]?["since"]?.objectValue ?? [:] where s.intValue == 3 { rev3.insert(name) }
-        }
-        #expect(rev2 == Set(XbinVocabulary.primitives.filter { $0.value >= 2 }.keys))
-        #expect(rev3 == Set(XbinVocabulary.primitives.filter { $0.value >= 3 }.keys))
-        // the navigation revision (D189), button's copyFormat (#34), the
-        // document reader's canvas (D208), the workspace agent's question,
-        // plan and composer (D233), the docked request (D302), a summarised
-        // turn's muted rows and the live marks (D324), the app's own tile agent card muted there too, the
-        // actions of a row, a toggle and a picker (D350), and a stat's valueTone and a time's hour12 (its second round),
-        // a section's and a field's tip, a meter's ticks (D414), an image's size and small copy (D416)
-        #expect(rev2 == ["screen", "toolbar", "list", "actions", "sheet", "split", "menu", "transcript", "button", "canvas",
-                         "question", "plan", "composer", "request", "message", "thinking", "toolcard", "card", "session",
-                         "row", "toggle", "picker", "stat", "time", "section", "field", "meter", "image"])
-        // split's halves (D208), the transcript's empty slot (D233), a decided request muted in a summarised turn (D324),
-        // a button's style, size and action (D350), a row's line limits and moments (its second round), a composer's own
-        // controls, a toggle's and a picker's tip, a screen's title that switches it (D412-D414), a message's image's size (D416)
-        #expect(rev3 == ["split", "transcript", "request", "button", "row", "composer", "toggle", "picker", "screen", "message"])
-        // a button's time in its label (D350's second round), its gauge (D414); a row of a tree (D414)
-        for (rev, names) in [(4, ["button", "row"]), (5, ["button"])] as [(Int, Set<String>)] {
-            var at: Set<String> = []
-            for (name, p) in prims { for (_, s) in p["props"]?.objectValue ?? [:] where s["since"]?.intValue == Int64(rev) { at.insert(name) } }
-            #expect(at == names && at == Set(XbinVocabulary.primitives.filter { $0.value >= rev }.keys))
+            for (_, s) in p["props"]?.objectValue ?? [:] { walk(s) }
+            for (_, e) in p["events"]?.objectValue ?? [:] { if let r = e["since"]?.intValue { brought.insert(r) } }
+            for (_, r) in p["children"]?["since"]?.objectValue ?? [:] { if let r = r.intValue { brought.insert(r) } }
+            // what the renderer claims is what the vocabulary has, and no revision is empty
+            let rev = try #require(XbinVocabulary.primitives[name], "\(name) isn't drawn")
+            #expect(brought == Set((1...rev).map { Int64($0) }), "\(name)")
         }
     }
 

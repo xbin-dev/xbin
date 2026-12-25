@@ -27,6 +27,24 @@ public enum XbinIcons {
         // D233: a tick box's three states, a connection, "waits for you"
         "square": "square", "check-square": "checkmark.square.fill", "minus-square": "minus.square.fill", "plug": "powerplug",
         "hand": "hand.raised",
+        // D419: mail, media, writing and wayfinding
+        "inbox": "tray", "compose": "square.and.pencil", "reply": "arrowshape.turn.up.left", "reply-all": "arrowshape.turn.up.left.2",
+        "forward-mail": "arrowshape.turn.up.right", "undo": "arrow.uturn.backward", "redo": "arrow.uturn.forward", "waiting": "hourglass",
+        "bell-off": "bell.slash", "snooze": "moon.zzz", "mail-open": "envelope.open", "spam": "xmark.bin",
+        "flag": "flag", "flag-fill": "flag.fill", "star-fill": "star.fill", "heart-fill": "heart.fill",
+        "bookmark": "bookmark", "folder-plus": "folder.badge.plus", "person-plus": "person.badge.plus", "contact": "person.crop.circle",
+        "at": "at", "hash": "number", "quote": "text.quote", "mic": "mic",
+        "camera": "camera", "video": "video", "phone": "phone", "location": "mappin.and.ellipse",
+        "map": "map", "print": "printer", "scan": "doc.viewfinder", "qr": "qrcode",
+        "save": "square.and.arrow.down", "history": "clock.arrow.circlepath", "timer": "timer", "calendar-plus": "calendar.badge.plus",
+        "sliders": "slider.horizontal.3", "sort": "arrow.up.arrow.down", "grid": "square.grid.2x2", "sidebar": "sidebar.leading",
+        "maximize": "arrow.up.left.and.arrow.down.right", "arrow-up": "arrow.up", "arrow-down": "arrow.down", "arrow-left": "arrow.left",
+        "arrow-right": "arrow.right", "circle": "circle", "check-circle": "checkmark.circle.fill", "smile": "face.smiling",
+        "thumbs-up": "hand.thumbsup", "thumbs-down": "hand.thumbsdown", "sound": "speaker.wave.2", "sound-off": "speaker.slash",
+        "music": "music.note", "book": "book", "cart": "cart", "card": "creditcard",
+        "gift": "gift", "ticket": "ticket", "briefcase": "briefcase", "building": "building.2",
+        "car": "car", "plane": "airplane", "bulb": "lightbulb", "flame": "flame",
+        "bold": "bold", "italic": "italic", "list-numbers": "list.number", "list-checks": "checklist",
     ]
 
     /// What an unknown icon name draws.

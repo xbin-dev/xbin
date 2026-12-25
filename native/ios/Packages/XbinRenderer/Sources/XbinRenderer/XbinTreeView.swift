@@ -191,13 +191,13 @@ struct NodeView: View {
 
     static let structure: Set<String> = [
         "fragment", "nav", "screen", "toolbar", "section", "stack", "list", "row", "actions", "disclosure",
-        "tabs", "tab", "sheet", "split", "spacer", "divider",
+        "tabs", "tab", "sheet", "split", "spacer", "divider", "separator", "pager",
     ]
     static let content: Set<String> = [
         "text", "markdown", "image", "icon", "badge", "notice", "progress", "chart", "code", "empty",
-        "terminal", "canvas",
+        "terminal", "canvas", "edits", "files", "player", "map",
     ]
-    static let controls: Set<String> = ["button", "toggle", "field", "picker", "menu"]
+    static let controls: Set<String> = ["button", "toggle", "field", "picker", "menu", "tokenfield"]
     static let chat: Set<String> = [
         "transcript", "message", "thinking", "toolcard", "approval", "question", "plan", "diff", "activity",
         "step", "composer", "card", "connection", "request", "session",
@@ -254,6 +254,8 @@ private struct StructureNode: View {
         case "split": SplitView(node: node)
         case "spacer": Spacer(minLength: 0)
         case "divider": Divider()
+        case "separator": SeparatorNodeView(node: node)
+        case "pager": PagerNodeView(node: node)
         default: EmptyView() // `actions`: drawn by its row or message
         }
     }
@@ -277,6 +279,10 @@ private struct ContentNode: View {
         case "code": CodeNodeView(node: node)
         case "empty": EmptyNodeView(node: node)
         case "terminal": TerminalNodeView(node: node)
+        case "edits": EditsNodeView(node: node)
+        case "files": FilesNodeView(node: node)
+        case "player": PlayerNodeView(node: node)
+        case "map": MapNodeView(node: node)
         default: CanvasNodeView(node: node)
         }
     }
@@ -291,6 +297,7 @@ private struct ControlNode: View {
         case "toggle": ToggleNodeView(node: node)
         case "field": FieldNodeView(node: node)
         case "picker": PickerNodeView(node: node)
+        case "tokenfield": TokenFieldNodeView(node: node)
         default: MenuNodeView(node: node)
         }
     }

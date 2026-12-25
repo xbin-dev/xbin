@@ -300,13 +300,17 @@ the value and re-render:
 |---|---|
 | `screen` | `search` {value}, `submit` {value} → `search`; `scope` {value} → `scope` |
 | `section` | `toggle` {collapsed} → `collapsed` |
+| `list` | `selecting` {value} → `selecting`; `select` {keys} → `selected` |
 | `disclosure` | `toggle` {open} → `open` |
 | `tabs` | `change` {key} → `selected` |
 | `sheet` | `dismiss` → `open` = false |
 | `split` | `close` → `detail` = false; `columns` {value} → `columns` |
+| `pager` | `change` {key} → `selected` |
+| `edits` | `decide` {decisions} → `decisions` |
 | `toggle` | `change` {value} → `value` |
 | `field` | `input` {value}, `change` {value}, `submit` {value} → `value` |
-| `picker` | `change` {value} → `value` |
+| `tokenfield` | `input` {value} → `query` |
+| `picker` | `change` {value} → `value`; `select` {values} → `values` |
 | `thinking` | `toggle` {open} → `open` |
 | `toolcard` | `toggle` {open} → `open` |
 | `composer` | `input` {value}, `send` {value} → `value` |
@@ -1077,7 +1081,9 @@ Props are JSON values. In the tables a bare `name` is a string; `bool` and
 set (§Tokens); `[{…}]` is an array of objects with those fields and `{…}`
 one object. **Children** says what may appear inside (*any* is any
 primitive; *text → `label`* means the element's text content becomes that
-prop). Every primitive has a revision (1 unless shown); an app lists the
+prop). How the pieces go together (an inbox's
+rows, a letter, files, undo, a chat) is [native-patterns.md](/docs/native-patterns.md).
+Every primitive has a revision (1 unless shown); an app lists the
 revisions it renders in `caps`. A **soft** prop (D350's second round —
 `row`'s line limits, moments and tree (`level`, `open`), `stat` `valueTone`, `time` and `button`
 `hour12`, `button` `labelAt`, `gauge` and `spoken`, `meter` `marks`, a `tip`, a field's `inline`, an `image`'s `w`, `h` and `low`, a message file's `w` and `h`) is one an older app does without: the
@@ -1129,18 +1135,20 @@ diagnostic (§Checking it) — the render goes on.
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
 | `nav` | a navigation stack; the first screen is the root | — | `pop` {depth} | `screen`, at least 1 |
-| `screen` (rev 3) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+), `title` (rev 3+) | any |
-| `toolbar` (rev 2) | actions in the screen/sheet bar; a screen may have one per `place` | `place` trailing·leading·bottom (rev 2+) | — | `button`, `menu`, `picker`, `badge` |
-| `section` (rev 2) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+) | `toggle` {collapsed} | any |
-| `stack` | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool | — | any |
-| `list` (rev 2) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+) | `more`, `edge` {edge, at} (rev 2+) | `row`, `section`, `empty`, `progress`, `notice` |
-| `row` (rev 4) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+), `level` number (rev 4+), `open` bool (rev 4+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
-| `actions` (rev 2) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+) | — | `button` |
+| `screen` (rev 4) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+), `searchPlaceholder` (rev 4+), `searchTokens` [{id, label, icon}] (rev 4+), `searchFocus` (rev 4+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+), `remove-token` {id} (rev 4+), `title` (rev 3+) | any |
+| `toolbar` (rev 3) | actions in the screen/sheet bar; a screen may have one per `place` | `place` trailing·leading·bottom (rev 2+) | — | `button`, `menu`, `picker`, `badge`, `text` (rev 3+) |
+| `section` (rev 3) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+), `more` (rev 3+), `index` (rev 3+) | `toggle` {collapsed}, `more` (rev 3+) | any |
+| `stack` (rev 2) | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool, `scroll` bool (rev 2+) | — | any |
+| `list` (rev 3) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+), `density` regular·compact (rev 3+), `selecting` bool (rev 3+), `selected` [string] (rev 3+), `reorder` bool (rev 3+) | `more`, `edge` {edge, at} (rev 2+), `selecting` {value} (rev 3+), `select` {keys} (rev 3+), `move` {key, before} (rev 3+) | `row`, `section`, `empty`, `progress`, `notice`, `separator` (rev 3+) |
+| `separator` | a line with a word on it, between rows or messages: a day, "New", "Earlier" | `text`, `at` number\|string, `tone` *tone* | — | — |
+| `row` (rev 5) | a list row; optional swipe/context actions and content | `title`, `subtitle`, `detail`, `icon` *icon*, `badge`, `tone` *tone*, `mono` title·subtitle·detail·all, `nav` bool, `selected` bool, `disabled` bool, `action` {open, web, copy, share, call, link} (rev 2+), `titleLines` number (rev 3+), `subtitleLines` number (rev 3+), `detailAt` number\|string (rev 3+), `detailFormat` relative·time·date·datetime (rev 3+), `titleAt` number\|string (rev 3+), `titleFormat` relative·time·date·datetime (rev 3+), `hour12` bool (rev 3+), `level` number (rev 4+), `open` bool (rev 4+), `avatar` {name, src, tone} (rev 5+), `unread` bool (rev 5+), `text` (rev 5+), `textLines` number (rev 5+), `detailPlace` center·title (rev 5+), `badgeTone` *tone* (rev 5+), `marks` [{icon, tone, label}] (rev 5+), `chips` [{text, tone}] (rev 5+) | `tap`, `done` {status, ok, body} (rev 2+) | any |
+| `actions` (rev 3) | a row's swipe actions and context menu; a row may have one per `edge` | `edge` trailing·leading (rev 2+), `full` bool (rev 2+), `menu` button·press (rev 3+) | — | `button`, `menu` (rev 3+), `divider` (rev 3+) |
 | `disclosure` | a collapsible group | `title`, `open` bool | `toggle` {open} | any |
 | `tabs` | segmented tabs; only the selected tab is materialized | `selected`, `style` segmented·bar | `change` {key} | `tab`; only the selected one is built |
 | `tab` | one tab of tabs; `key` is a prop here (it does not key the node) | `key`, `title`, `icon` *icon*, `badge` | — | any |
-| `sheet` (rev 2) | a modal sheet; a sheet among its children presents over it | `open` bool, `title`, `detents` medium·large·full, or a list of them, `edge` bottom·leading | `dismiss` | any |
+| `sheet` (rev 3) | a modal sheet; a sheet among its children presents over it | `open` bool, `title`, `detents` medium·large·full·fit, or a list of them, `hold` bool (rev 3+), `edge` bottom·leading | `dismiss`, `attempt` (rev 3+) | any |
 | `split` (rev 3) | list/detail: exactly two children; two columns when regular, a list with the detail pushed over it when compact | `prefer` auto·single, `halves` bool (rev 3+), `detail` bool (rev 2+), `columns` auto·all·detail (rev 2+) | `close` (rev 2+), `columns` {value} (rev 2+) | exactly 2 |
+| `pager` | its children side by side, one at a time, swiped (pictures, steps, one message after another) | `selected`, `style` page·cards, `dots` bool, `height` *height* | `change` {key} | any |
 | `spacer` | flexible space in a stack | — | — | — |
 | `divider` | a separator line | — | — | — |
 
@@ -1150,10 +1158,23 @@ diagnostic (§Checking it) — the render goes on.
 - `screen` `scopes`: search scopes under the search field (shown while searching).
 - `screen` `scope`: the selected search scope (a `scopes` value).
 - `screen` `suggestions`: search suggestions under the field while it is focused; choosing one sets the query to its value and submits it.
+- `screen` `searchPlaceholder`: the words in the empty search field (default: Search).
+- `screen` `searchTokens`: filters already chosen, as tokens in the search field before the query ("from Ada"); deleting one reports `remove-token`.
+- `screen` `searchFocus`: opens the search with the keyboard up whenever the value changes (a first value too).
 - `toolbar` `place`: where its items go: the bar's trailing end (the default), its leading end, or a bottom toolbar.
 - `section` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
+- `section` `more`: a button at the end of the header, in these words ("See all"); a tap reports `more`.
+- `section` `index`: its entry in the strip along a long list's edge (a letter); a list whose sections carry one shows the strip.
+- `stack` `scroll`: `axis="h"`: its children keep their size and scroll sideways where they don't fit.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
+- `list` `density`: `compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt).
+- `list` `selecting`: the person picks rows: a circle before each, a tap picks, a drag down the circles picks many, and no swipe or menu opens. Bind it: two fingers drawn down the rows start it too, reported by `selecting`.
+- `list` `selected`: the picked rows, by key (their key=); reported by `select`.
+- `list` `reorder`: its rows can be dragged to another place (held first; while `selecting`, by a handle); the drop reports `move`.
+- `separator` `text`: its words.
+- `separator` `at`: a day instead of words, in the app's: Today, Yesterday, a weekday in the last week, else the date (ms since the epoch, or an ISO 8601 time).
+- `separator` `tone`: the line and its words ("New" in accent); absent: quiet.
 - `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
 - `row` `titleLines`: the title's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
 - `row` `subtitleLines`: the subtitle's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
@@ -1164,14 +1185,29 @@ diagnostic (§Checking it) — the render goes on.
 - `row` `hour12`: the clock `detailAt` and `titleAt` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `row` `level`: how deep it stands in a tree, 0 to 8: stepped in under the rows above it.
 - `row` `open`: a row of a tree that holds others: a caret before its icon, down while they show, and VoiceOver says expanded or collapsed. The tap is the tile's to answer: it adds or leaves out the rows.
+- `row` `avatar`: whom it is from: a round picture, else initials, in place of `icon`.
+- `row` `unread`: not read yet: the title in bold and a dot before the row; VoiceOver says "unread".
+- `row` `text`: a third line under the subtitle, quieter (how a message starts); with it the subtitle stands in the text colour.
+- `row` `textLines`: the text's lines at most, 1 to 4 (default 2).
+- `row` `detailPlace`: `title`: the detail stands small at the end of the title's own line, and the lines under it keep the row's whole width (a message's time); `center` (the default): beside them all.
+- `row` `badgeTone`: the badge's own colour (absent: `tone`).
+- `row` `marks`: small glyphs at the end of the title, at most 4 (has a file, starred, muted); each `label` is read out.
+- `row` `chips`: labels in a line under the words, each in its own tone.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
-- `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out).
+- `actions` `menu`: how the menu opens: `button` (the default) a ⋯ at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way.
+- `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out); `fit`: as tall as what it holds.
 - `sheet` `detents="full"` is rev 2+.
+- `sheet` `detents="fit"` is rev 3+.
+- `sheet` `hold`: a swipe down (or a tap outside) doesn't close it but reports `attempt`: there is something unsaved. Ask with `xbin.native.choose`, then close it yourself.
 - `sheet` `edge`: where it comes from: bottom (a sheet, the default) or leading (a drawer over the screen — a conversation list).
 - `split` `halves`: regular width: the two columns share the width equally (a document beside its conversation) instead of a list column beside the detail — the second keeps at least 480 pt, so on a narrower regular width (an iPad in portrait) it gets more; on an open iPhone Duo one each side of the hinge; compact: as without.
 - `split` `detail`: compact width: the detail is pushed over the list (Back reports `close`); regular: both show.
 - `split` `columns`: regular width: both columns (auto, all) or the detail alone (the list behind the bar's sidebar button).
+- `pager` `selected`: the key of the child in front (its key=).
+- `pager` `style`: `page` (the default): the whole width each; `cards`: the next one shows at the edge.
+- `pager` `dots`: dots under it, one for each child (default: up to 10 children).
+- `pager` `height`: its height; absent: as tall as the child in front, or the rest of a `scroll` screen it is alone in.
 <!-- /generated:prims-structure -->
 
 ### Content
@@ -1191,22 +1227,45 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-content (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `text` | verbatim text (never parsed as markup) | `text`, `style` *type*, `tone` *tone*, `mono` bool, `selectable` bool, `lines` number | — | text → `text` |
-| `markdown` | markdown; the runtime lexes `source` into `tokens` | `source`, `streaming` bool | `link` {href} | — |
+| `text` (rev 2) | verbatim text (never parsed as markup) | `text`, `style` *type*, `tone` *tone*, `mono` bool, `selectable` bool, `lines` number, `links` bool (rev 2+), `selectionMenu` [{id, label, icon}] (rev 2+) | `link` {href} (rev 2+), `selection` {id, text} (rev 2+) | text → `text` |
+| `markdown` (rev 2) | markdown; the runtime lexes `source` into `tokens` | `source`, `streaming` bool, `selectable` bool (rev 2+), `selectionMenu` [{id, label, icon}] (rev 2+) | `link` {href}, `selection` {id, text} (rev 2+) | — |
+| `edits` | a suggested rewrite, word by word: what goes is struck out, what comes is marked, and each change is accepted or rejected (Previous, Next, Reject, Accept under the text) | `before`, `after`, `decisions` [open·accept·reject], `disabled` bool | `decide` {decisions, text, open} | — |
 | `image` (rev 2) | a tile-relative or data: (≤ 256 KiB) image, loaded by the app | `src`, `alt`, `aspect` fit·fill, `height` *height*, `preview` bool, `w` number (rev 2+), `h` number (rev 2+), `low` (rev 2+) | `tap` | — |
+| `files` | files of the tile's: name, kind, size. A tap opens one in the system's viewer (Quick Look: PDF, office files, pictures, sound, film, text), a swipe there goes to the next, a long press shares or saves | `files` [{id, name, mime, src, size, w, h, low, progress, error}], `style` list·chips·grid | `open` {id}, `remove` {id} | — |
+| `player` | sound or film of the tile's own: play and pause, where it is, how fast; film goes full screen | `src`, `kind` audio·video, `title`, `poster`, `w` number, `h` number, `duration` number | `ended` | — |
+| `map` | places on a map (Apple Maps' tiles: what is shown is asked of Apple) | `markers` [{id, lat, lon, title, icon, tone}], `height` *height*, `interactive` bool | `tap` {id} | — |
 | `icon` | a named icon (Icons below) | `name` *icon*, `tone` *tone* | — | — |
 | `badge` | a small square label on its tone's tint | `text`, `tone` *tone*, `pulse` bool | — | text → `text` |
-| `notice` | an inset banner | `tone` *noticeTone*, `title`, `text` | — | — |
+| `notice` (rev 2) | an inset banner | `tone` *noticeTone*, `title`, `text` | `tap` (rev 2+), `dismiss` (rev 2+) | `button` (rev 2+) |
 | `progress` | value 0…1, or absent for indeterminate | `value` number, `label` | — | — |
 | `chart` | a line, bar, area or spark chart | `kind` line·bar·area·spark·donut·stackedBar, `series` [{name, points}], `x` time·number·category, `y` number·bytes·percent, `height` *height* | — | — |
 | `code` | monospaced text with horizontal scroll | `text`, `copy` bool, `wrap` bool | — | text → `text` |
-| `empty` | an empty state | `icon` *icon*, `title`, `text` | — | — |
+| `empty` (rev 2) | an empty state | `icon` *icon*, `title`, `text` | — | `button` (rev 2+) |
 
+- `text` `links`: web addresses, mail addresses and phone numbers in it are links, found by the app; a tap reports `link` and opens as a markdown link does.
+- `text` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
 - `markdown` `source`: lexed by the runtime; the wire carries tokens instead.
 - `markdown` `tokens` is set by the runtime, never by a tile.
+- `markdown` `selectable`: its text can be selected, across paragraphs, and copied.
+- `markdown` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
+- `edits` `before`: the text as it is.
+- `edits` `after`: the text as suggested.
+- `edits` `parts` is set by the runtime, never by a tile.
+- `edits` `decisions`: by change, in reading order (absent or short: open).
 - `image` `w`: the picture's own width in pixels, with `h`: without a `height` its box is of that shape before it loads, as wide as there is room and never wider than `w` points.
 - `image` `h`: the picture's own height in pixels.
 - `image` `low`: a small copy, by `src`'s rules: drawn in the box, enlarged, until `src` is there and takes its place; it stays when `src` can't be loaded.
+- `files` `files`: in order.
+- `files` `style`: `list` (the default) a row each; `chips` a line of them; `grid` square thumbnails.
+- `player` `src`: a file of the tile's own, as an image's src.
+- `player` `kind`: default audio.
+- `player` `poster`: video: a picture until it plays.
+- `player` `w`: video: its width in pixels.
+- `player` `h`: video: its height in pixels.
+- `player` `duration`: seconds, shown before it is loaded.
+- `map` `markers`: the places; the map shows them all.
+- `map` `height`: default m.
+- `map` `interactive`: it can be moved and zoomed (default: a still picture).
 - `chart` `kind`: `donut`: the first series' points are its slices, `[label, value]`; `stackedBar`: a bar per x (category), one segment per series.
 - `chart` `kind="area"` needs the app feature `chart.area`.
 - `chart` `kind="donut"` needs the app feature `chart.donut`.
@@ -1244,11 +1303,12 @@ diagnostic (§Checking it) — the render goes on.
 <!-- generated:prims-control (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `button` (rev 5) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+), `gauge` {value, tone} (rev 5+), `spoken` (rev 5+) | `tap`, `done` {status, ok, body} (rev 3+) | text → `label` |
+| `button` (rev 6) | a button; `confirm` asks first, `copy` copies without a round trip | `label`, `icon` *icon*, `role` primary·secondary·destructive·plain, `disabled` bool, `busy` bool, `confirm` {title, message, label, destructive}, `copy`, `copyFormat` text·markdown (rev 2+), `style` filled·tinted·bordered·plain (rev 3+), `size` s·m (rev 3+), `action` {open, web, copy, share, call, link} (rev 3+), `labelAt` number\|string (rev 4+), `labelFormat` relative·time·date·datetime (rev 4+), `hour12` bool (rev 4+), `gauge` {value, tone} (rev 5+), `spoken` (rev 5+), `tone` *tone* (rev 6+), `place` both·swipe·menu (rev 6+), `shortcut` (rev 6+), `attach` {method, path, accept, multiple, from} (rev 6+) | `tap`, `done` {status, ok, body} (rev 3+), `uploaded` {name, response} (rev 6+) | text → `label` |
 | `toggle` (rev 3) | an on/off switch | `label`, `value` bool, `disabled` bool, `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
-| `field` (rev 2) | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time, `placeholder`, `hint`, `error`, `disabled` bool, `submit`, `tip` {text, doc} (rev 2+), `inline` bool (rev 2+) | `input` {value}, `change` {value}, `submit` {value} | — |
-| `picker` (rev 3) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon}], `style` menu·segmented·inline, `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+) | — |
-| `menu` (rev 2) | a pull-down; its buttons fire, a menu inside it is a submenu | `label`, `icon` *icon* | — | `button`, `divider`, `menu` (rev 2+) |
+| `field` (rev 3) | a text field; app-owned while focused | `label`, `value`, `kind` text·secure·number·email·url·multiline·search·date·time·datetime·tel·code·color, `placeholder`, `hint`, `error`, `disabled` bool, `submit`, `tip` {text, doc} (rev 2+), `inline` bool (rev 2+), `focus` (rev 3+), `caret` end·start·all (rev 3+), `align` start·end (rev 3+), `plain` bool (rev 3+), `minLines` number (rev 3+), `maxLines` number (rev 3+), `format` plain·markdown (rev 3+), `insert` {id, text} (rev 3+), `suggestions` [{value, label, detail, icon, avatar}] (rev 3+), `autofill` none·name·email·tel·address·organization·username·password·new-password·one-time-code·url (rev 3+), `capitalize` none·words·sentences·characters (rev 3+), `correct` bool (rev 3+), `clear` bool (rev 3+), `max` number (rev 3+), `from` (rev 3+), `to` (rev 3+), `calendar` bool (rev 3+) | `input` {value}, `change` {value}, `submit` {value}, `focus` {value} (rev 3+), `suggestion` {value} (rev 3+) | `toolbar` (rev 3+) |
+| `tokenfield` | a field that holds things, not words: the people a letter goes to, labels | `label`, `value` [{id, text, detail, icon, avatar, tone}], `query`, `placeholder`, `kind` text·email·tel, `suggestions` [{value, label, detail, icon, avatar}], `contacts` email·tel, `hint`, `error`, `disabled` bool, `focus` | `input` {value}, `add` {text, name, value}, `remove` {id}, `tap` {id}, `focus` {value} | — |
+| `picker` (rev 4) | one value out of `options` | `label`, `value` string\|number\|bool, `options` [{value, label, icon, detail, badge, tone, section}], `style` menu·segmented·inline·chips·sheet·wheel, `multiple` bool (rev 4+), `values` [string\|number\|bool] (rev 4+), `action` {call} (rev 2+), `tip` {text, doc} (rev 3+) | `change` {value}, `done` {status, ok, body} (rev 2+), `select` {values} (rev 4+) | — |
+| `menu` (rev 3) | a pull-down; its buttons fire, a menu inside it is a submenu | `label`, `icon` *icon*, `style` filled·tinted·bordered·plain (rev 3+), `role` primary·secondary (rev 3+), `disabled` bool (rev 3+) | `tap` (rev 3+) | `button`, `divider`, `menu` (rev 2+), `picker` (rev 3+), `toggle` (rev 3+) |
 
 - `button` `copy`: copied natively on tap (no round trip).
 - `button` `copyFormat`: `markdown`: `copy` is a message's Markdown source, put on the pasteboard as it is, as plain text only, so a paste anywhere is the markdown (a message's Copy as Markdown; the app also draws a message's one copy action as a button by it, "Copied" after a tap); until 2026-12-16 it was put as rich text (HTML) beside its plain text; `text` (the default): as it is.
@@ -1260,13 +1320,54 @@ diagnostic (§Checking it) — the render goes on.
 - `button` `hour12`: the clock `labelAt` reads on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `button` `gauge`: a ring in place of its icon, filled as far as what the button is about is used up (an agent's context); the label says what it measures and how much, and is read out: in a bar and a composer's row the ring stands alone.
 - `button` `spoken`: what VoiceOver says in place of the label, where the label is a value beside an icon ("14" with a plug: "Scope: 14 tiles connected").
+- `button` `tone`: its colour: a swipe's plate, a filled or tinted button, the words of the others (a `destructive` one stays danger).
+- `button` `place`: in a row's `actions`: `swipe` a swipe alone, `menu` the long-press menu alone, `both` (the default).
+- `button` `shortcut`: its keys on a hardware keyboard: `cmd`, `shift`, `alt`, `ctrl` and one key, joined by + (`cmd+r`, `cmd+shift+d`, `cmd+return`, `delete`, `escape`, `up`); shown while ⌘ is held.
+- `button` `attach`: a tap picks files and the app uploads each to this path of the tile's own, by the rules of a composer's `upload`; each reports `uploaded`.
 - `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `toggle` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
+- `field` `kind`: `datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data (`#1f3dff`).
+- `field` `kind="datetime"` is rev 3+.
+- `field` `kind="tel"` is rev 3+.
+- `field` `kind="code"` is rev 3+.
+- `field` `kind="color"` is rev 3+.
 - `field` `submit`: the return-key label (go, send, done, search, next).
 - `field` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
 - `field` `inline`: the label and the value on one line, the value at its end (a number, a short word); at the largest text sizes one under the other. Not for `multiline`.
+- `field` `focus`: puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears ("" or absent: no).
+- `field` `caret`: where `focus` puts the caret: at the end (the default), the start (a reply above the quoted text), or all of it selected.
+- `field` `align`: `inline`: where the value stands: at the line's end (the default), or right after the label (a letter's "Subject").
+- `field` `plain`: no box round it (a page to write on).
+- `field` `minLines`: `multiline`: as tall as this many lines at least (default 3).
+- `field` `maxLines`: `multiline`: scrolls inside itself past this many (default 8); 0: grows with the text.
+- `field` `format`: `multiline`: `markdown` puts a bar over the keyboard (bold, italic, strike, link, list, numbers, quote, code) that writes the marks round what is selected; the value is markdown.
+- `field` `insert`: puts `text` in at the caret whenever `id` changes (a snippet, an emoji); reported as `input`.
+- `field` `suggestions`: offered under it while it has the caret; a choice sets the value (`input`, `change`) and reports `suggestion`.
+- `field` `autofill`: what the keyboard may fill in.
+- `field` `capitalize`: default: sentences for `text` and `multiline`, else none.
+- `field` `correct`: false: no autocorrection (names, codes).
+- `field` `clear`: a button in it empties it.
+- `field` `max`: characters at most; the count shows from four fifths of it.
+- `field` `from`: `date`, `datetime`, `time`: the earliest, in the value's form.
+- `field` `to`: the latest.
+- `field` `calendar`: `date`, `datetime`: the month drawn in place.
+- `tokenfield` `label`: before them, on the same line ("To").
+- `tokenfield` `value`: what it holds: yours to change on `add` and `remove`.
+- `tokenfield` `query`: what is being typed.
+- `tokenfield` `kind`: the keyboard, and what is taken apart in a paste (default text).
+- `tokenfield` `suggestions`: offered under it while something is typed; a choice reports `add` with its `value`.
+- `tokenfield` `contacts`: a button opens the person's contacts (the system's own list: the tile gets who is chosen, and nothing else).
+- `tokenfield` `focus`: puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears ("" or absent: no).
+- `picker` `style`: `chips` a line that scrolls sideways (a list's filters); `sheet` a row that opens a list with a search (many options); `wheel` a drum.
+- `picker` `style="chips"` is rev 4+.
+- `picker` `style="sheet"` is rev 4+.
+- `picker` `style="wheel"` is rev 4+.
+- `picker` `multiple`: `chips`, `sheet`, `inline`: any number of them, in `values`.
+- `picker` `values`: `multiple`: the chosen ones.
 - `picker` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `picker` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
+- `menu` `style`: as a button's.
+- `menu` `role`: as a button's.
 <!-- /generated:prims-control -->
 
 ### The control kit
@@ -1336,7 +1437,7 @@ by both renderers; each is at home on a card and on a screen.
 | `kv` | label/value lines, aligned: a card's facts | `rows` [{label, value, mono, tone, action}] | `tap` {index}, `done` {index, status, ok, body} | — |
 | `agenda` | a schedule: a line each — a muted time the app formats and keeps current, then the title, left-aligned, tappable | `rows` [{at, format, label, title, detail, tone, action}], `hour12` bool | `tap` {index}, `done` {index, status, ok, body} | — |
 | `meter` (rev 2) | how full: a bar or a ring with its label and figure | `value` number, `max` number, `kind` bar·ring, `label`, `detail`, `tone` *tone*, `marks` [{at, label}] (rev 2+) | — | — |
-| `time` (rev 2) | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime, `style` *type*, `tone` *tone*, `hour12` bool (rev 2+) | — | — |
+| `time` (rev 3) | a moment, formatted by the app in the reader's locale and kept current by it ("3 min ago" ticks without a render) | `at` number\|string, `format` relative·time·date·datetime·timer, `style` *type*, `tone` *tone*, `hour12` bool (rev 2+) | — | — |
 | `avatar` | a person or a thing: its picture, else its initials on its tint | `name`, `src`, `size` s·m·l, `tone` *tone* | — | — |
 | `stepper` | a number set with − and + (a quantity, a limit) | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
 | `slider` | a number in a range, dragged; the change is reported when the finger lifts | `label`, `value` number, `min` number, `max` number, `step` number, `unit`, `disabled` bool, `action` {call} | `change` {value}, `done` {status, ok, body} | — |
@@ -1360,7 +1461,8 @@ by both renderers; each is at home on a card and on a screen.
 - `meter` `tone`: the fill (default accent).
 - `meter` `marks`: a tick on the bar at each value (`at`, of `max`), its label read out with the figure: a part of what is used, a limit.
 - `time` `at`: ms since the epoch, or an ISO 8601 time.
-- `time` `format`: default relative.
+- `time` `format`: default relative; `timer`: minutes and seconds to it, or since it ("4:59").
+- `time` `format="timer"` is rev 3+.
 - `time` `hour12`: the clock `time` and `datetime` read on: true a 12-hour clock ("2:30 PM"), false a 24-hour one ("14:30"); absent, the reader's locale's.
 - `avatar` `name`: whose: its initials, and what VoiceOver reads.
 - `avatar` `src`: a picture of the tile's own, as an image's src.
@@ -1473,8 +1575,8 @@ given.)
 <!-- generated:prims-chat (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `transcript` (rev 3) | a chat transcript (stick to bottom with follow) | `follow` bool, `older` bool, `anchor` (rev 2+), `scrollTo` (rev 2+), `empty` {title, text, lists, suggestionsTitle, suggestions} (rev 3+) | `more`, `scrolled` {atBottom}, `edge` {edge, at} (rev 2+), `suggestion` {id} (rev 3+) | `message`, `thinking`, `toolcard`, `approval`, `question`, `plan`, `diff`, `activity`, `step`, `notice`, `text`, `markdown`, `image`, `progress`, `card` (rev 3+), `request` (rev 3+), `session` (rev 3+) |
-| `message` (rev 3) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `queued` bool, `files` [{name, mime, src, w, h}], `muted` bool (rev 2+) | `tap`, `link` {href} | `actions` |
+| `transcript` (rev 4) | a chat transcript (stick to bottom with follow) | `follow` bool, `older` bool, `anchor` (rev 2+), `scrollTo` (rev 2+), `empty` {title, text, lists, suggestionsTitle, suggestions} (rev 3+) | `more`, `scrolled` {atBottom}, `edge` {edge, at} (rev 2+), `suggestion` {id} (rev 3+) | `message`, `thinking`, `toolcard`, `approval`, `question`, `plan`, `diff`, `activity`, `step`, `notice`, `text`, `markdown`, `image`, `progress`, `card` (rev 3+), `request` (rev 3+), `session` (rev 3+), `separator` (rev 4+), `files` (rev 4+), `player` (rev 4+), `edits` (rev 4+) |
+| `message` (rev 4) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `queued` bool, `files` [{name, mime, src, w, h}], `muted` bool (rev 2+), `avatar` {name, src, tone} (rev 4+), `status` sending·sent·delivered·read·failed (rev 4+), `quote` {sender, text} (rev 4+), `reactions` [{emoji, count, mine, label}] (rev 4+), `emojis` [string] (rev 4+), `links` bool (rev 4+), `selectionMenu` [{id, label, icon}] (rev 4+) | `tap`, `link` {href}, `quote` (rev 4+), `react` {emoji} (rev 4+), `retry` (rev 4+), `reply` (rev 4+), `file` {index} (rev 4+), `selection` {id, text} (rev 4+) | `actions` |
 | `thinking` (rev 2) | the model's reasoning, folded to "Thought for Ns" | `text`, `live` bool, `seconds` number, `open` bool, `muted` bool (rev 2+) | `toggle` {open} | — |
 | `toolcard` (rev 2) | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice` |
 | `approval` | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id} | `choose` {id, feedback} | — |
@@ -1483,7 +1585,7 @@ given.)
 | `diff` | changed files (+/-) and a unified patch | `files` [{path, status, add, del}], `patch` | `open-file` {path} | — |
 | `activity` | a status line, shimmering while `live` | `text`, `live` bool | — | — |
 | `step` | a glyph and a line of text | `glyph`, `text`, `tone` *tone* | — | — |
-| `composer` (rev 3) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+) | `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button`, `toolbar` (rev 3+) |
+| `composer` (rev 4) | the message composer; attachments are uploaded by the app | `value`, `placeholder`, `busy` bool, `disabled` bool, `attachments` [{id, name, mime, progress}], `accept`, `upload` {method, path}, `slash` [{name, hint, description}], `context` [{id, label, icon, tone}] (rev 2+), `replies` [{id, label}] (rev 2+), `hint` (rev 2+), `focus` (rev 4+) | `focus` {value} (rev 4+), `input` {value}, `send` {value}, `stop`, `uploaded` {name, response}, `remove` {id}, `context` {id} (rev 2+), `remove-context` {id} (rev 2+), `reply` {id} (rev 2+) | `button`, `toolbar` (rev 3+) |
 | `card` (rev 2) | a card of the tile's own in a transcript: a title, then text, fields and rows, its buttons in a row at the bottom | `title`, `subtitle`, `icon` *icon*, `tone` *noticeTone*, `badge`, `note`, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+) | — | `text`, `markdown`, `field`, `picker`, `toggle`, `button`, `notice`, `row`, `step`, `badge` |
 | `connection` | the line that says what a conversation is connected to, above its transcript; a tap is the tile's to answer (its scope panel) | `connected`, `not`, `model`, `private` bool, `label`, `disabled` bool | `tap`, `model` | — |
 | `request` (rev 3) | an approval request of the person's workspace agent, by id. THE APP draws it — what waits, for which tile, what came of it, and Review… — from xbind's own reading of the request, and presents its own sheet; a tile names the id and nothing else | `id`, `kind` call·session·template·changeset, `dock` bool (rev 2+), `more` number (rev 2+), `busy` bool (rev 2+), `docked` bool (rev 2+), `muted` bool (rev 3+) | — | — |
@@ -1494,6 +1596,13 @@ given.)
 - `transcript` `empty`: what a transcript with no children shows: a heading, a sentence, short titled lists, and suggestions (each a kind in small caps and a line) that report `suggestion` — fill your composer with it.
 - `message` `tokens` is set by the runtime, never by a tile.
 - `message` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
+- `message` `avatar`: whom it is from, beside the bubble.
+- `message` `status`: what became of the person's own message, a quiet word under it; `failed` offers Try again, which reports `retry`.
+- `message` `quote`: what it answers, a line over its words; a tap reports `quote`.
+- `message` `reactions`: under the bubble; a tap reports `react`.
+- `message` `emojis`: the reactions a long press offers, at most 6; a choice reports `react`.
+- `message` `links`: plain text: as `text` `links`.
+- `message` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
 - `thinking` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
 - `toolcard` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
 - `toolcard` `live`: the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person).
@@ -1509,6 +1618,7 @@ given.)
 - `composer` `context`: what the next message is about, as chips in the box ("About Orders"): a tap reports `context`, its remove button `remove-context`.
 - `composer` `replies`: quick replies in a row above the box (they scroll sideways and stay with the keyboard down): a tap reports `reply`.
 - `composer` `hint`: a quiet line under the box.
+- `composer` `focus`: puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears ("" or absent: no).
 - `card` `note`: a quiet sentence above the buttons.
 - `card` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
 - `card` `live`: the live mark, beside the words that say the state and never instead of them: `work` a line that keeps moving along the top edge (work goes on for it), `agent` the same in the agents' colour (a coding agent works on it), `needs` a warning rule down the leading edge on the warning tint (it waits for the person).
@@ -1730,10 +1840,13 @@ quiets a row validates on an older app.
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
 | `terminal` | a terminal on the tile's own pty WebSocket (tile-relative) | `src`, `title` | — | — |
-| `canvas` (rev 2) | a WebView island: a tile page (src) or static no-script html | `src`, `html`, `height` *height*, `fill` bool (rev 2+), `zoom` number (rev 2+) | `link` {href} (rev 2+) | — |
+| `canvas` (rev 3) | a WebView island: a tile page (src) or static no-script html | `src`, `html`, `height` *height*, `fill` bool (rev 2+), `zoom` number (rev 2+), `fit` bool (rev 3+), `images` none·web (rev 3+), `selectionMenu` [{id, label, icon}] (rev 3+) | `selection` {id, text} (rev 3+), `link` {href} (rev 2+) | — |
 
 - `canvas` `fill`: the island takes the rest of the screen (a document reader): its own page scrolls and pinch-zooms, and a `scroll` screen holding it no longer scrolls around it; `height` is ignored.
 - `canvas` `zoom`: the page's zoom, 1 = 100 % (0.5 to 3): its text and layout scale and reflow as a browser's zoom does; pinch zoom magnifies on top of it.
+- `canvas` `fit`: the island is as tall as its page (up to 20,000 pt, then it scrolls) and a page wider than the screen is scaled down to it, so an original letter lies in the screen among the rest; `height` is what an older app draws, and what stands until the page is measured.
+- `canvas` `images`: `html`: `web` loads pictures from https addresses too, without cookies or a referrer. Whoever serves one learns that it was opened, and from where: ask first.
+- `canvas` `selectionMenu`: the tile's own items in the menu over selected text, before Copy (at most 4): "Quote", "Make a task". A choice reports `selection` with the words.
 <!-- /generated:prims-escape -->
 
 ### Navigation, search and scrolling (rev 2)
@@ -1867,12 +1980,12 @@ renderer.
 <!-- generated:tokens (node hack/native-docs.mjs --write) -->
 | Token set | Values | What | Used by |
 |---|---|---|---|
-| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `row tone`, `text tone`, `icon tone`, `badge tone`, `button gauge.tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
+| `tone` | `muted`, `accent`, `ok`, `warn`, `danger` | a semantic colour; the renderer picks the shade for text, icons or fills | `separator tone`, `row tone`, `row avatar.tone`, `row badgeTone`, `row marks[].tone`, `row chips[].tone`, `text tone`, `map markers[].tone`, `icon tone`, `badge tone`, `button gauge.tone`, `button tone`, `field suggestions[].avatar.tone`, `tokenfield value[].avatar.tone`, `tokenfield value[].tone`, `tokenfield suggestions[].avatar.tone`, `picker options[].tone`, `message avatar.tone`, `toolcard chips[].tone`, `plan tags[].tone`, `step tone`, `composer context[].tone`, `group tone`, `stat valueTone`, `stat deltaTone`, `kv rows[].tone`, `agenda rows[].tone`, `meter tone`, `time tone`, `avatar tone` |
 | `noticeTone` | `info`, `muted`, `accent`, `ok`, `warn`, `danger` | `tone` plus `info`, a neutral banner | `notice tone`, `card tone` |
 | `type` | `largeTitle`, `title`, `title2`, `title3`, `headline`, `body`, `callout`, `subheadline`, `footnote`, `caption`, `caption2`, `mono` | a type role (Dynamic Type text styles on iOS, so text scales with the user's setting) | `text style`, `time style` |
 | `gap` | `none` 0, `xs` 4, `s` 8, `m` 12, `l` 16, `xl` 24, `xxl` 32 | the space between a stack's children | `stack gap`, `grid gap` |
-| `height` | `xs` 48, `s` 96, `m` 160, `l` 240, `xl` 360 | the height of an image, chart or canvas | `image height`, `chart height`, `canvas height` |
-| `icon` | 77 names (Icons below) | a curated icon name; an unknown one draws a neutral placeholder | `screen suggestions[].icon`, `row icon`, `tab icon`, `icon name`, `empty icon`, `button icon`, `picker options[].icon`, `menu icon`, `toolcard icon`, `plan tags[].icon`, `composer context[].icon`, `card icon` |
+| `height` | `xs` 48, `s` 96, `m` 160, `l` 240, `xl` 360 | the height of an image, chart or canvas | `pager height`, `image height`, `map height`, `chart height`, `canvas height` |
+| `icon` | 145 names (Icons below) | a curated icon name; an unknown one draws a neutral placeholder | `screen suggestions[].icon`, `screen searchTokens[].icon`, `row icon`, `row marks[].icon`, `tab icon`, `text selectionMenu[].icon`, `markdown selectionMenu[].icon`, `map markers[].icon`, `icon name`, `empty icon`, `button icon`, `field suggestions[].icon`, `tokenfield value[].icon`, `tokenfield suggestions[].icon`, `picker options[].icon`, `menu icon`, `message selectionMenu[].icon`, `toolcard icon`, `plan tags[].icon`, `composer context[].icon`, `card icon`, `canvas selectionMenu[].icon` |
 <!-- /generated:tokens -->
 
 `tone` means: `muted` secondary, `accent` the accent (cobalt; periwinkle in dark), `ok` success,
@@ -1909,7 +2022,30 @@ values are points (the reference renderer draws them as px).
 | `expand` | `chevron.down` | `collapse` | `chevron.up` | `power` | `power` |
 | `sun` | `sun.max` | `moon` | `moon` | `agent` | `person.crop.circle.badge.checkmark` |
 | `square` | `square` | `check-square` | `checkmark.square.fill` | `minus-square` | `minus.square.fill` |
-| `plug` | `powerplug` | `hand` | `hand.raised` |  |  |
+| `plug` | `powerplug` | `hand` | `hand.raised` | `inbox` | `tray` |
+| `compose` | `square.and.pencil` | `reply` | `arrowshape.turn.up.left` | `reply-all` | `arrowshape.turn.up.left.2` |
+| `forward-mail` | `arrowshape.turn.up.right` | `undo` | `arrow.uturn.backward` | `redo` | `arrow.uturn.forward` |
+| `waiting` | `hourglass` | `bell-off` | `bell.slash` | `snooze` | `moon.zzz` |
+| `mail-open` | `envelope.open` | `spam` | `xmark.bin` | `flag` | `flag` |
+| `flag-fill` | `flag.fill` | `star-fill` | `star.fill` | `heart-fill` | `heart.fill` |
+| `bookmark` | `bookmark` | `folder-plus` | `folder.badge.plus` | `person-plus` | `person.badge.plus` |
+| `contact` | `person.crop.circle` | `at` | `at` | `hash` | `number` |
+| `quote` | `text.quote` | `mic` | `mic` | `camera` | `camera` |
+| `video` | `video` | `phone` | `phone` | `location` | `mappin.and.ellipse` |
+| `map` | `map` | `print` | `printer` | `scan` | `doc.viewfinder` |
+| `qr` | `qrcode` | `save` | `square.and.arrow.down` | `history` | `clock.arrow.circlepath` |
+| `timer` | `timer` | `calendar-plus` | `calendar.badge.plus` | `sliders` | `slider.horizontal.3` |
+| `sort` | `arrow.up.arrow.down` | `grid` | `square.grid.2x2` | `sidebar` | `sidebar.leading` |
+| `maximize` | `arrow.up.left.and.arrow.down.right` | `arrow-up` | `arrow.up` | `arrow-down` | `arrow.down` |
+| `arrow-left` | `arrow.left` | `arrow-right` | `arrow.right` | `circle` | `circle` |
+| `check-circle` | `checkmark.circle.fill` | `smile` | `face.smiling` | `thumbs-up` | `hand.thumbsup` |
+| `thumbs-down` | `hand.thumbsdown` | `sound` | `speaker.wave.2` | `sound-off` | `speaker.slash` |
+| `music` | `music.note` | `book` | `book` | `cart` | `cart` |
+| `card` | `creditcard` | `gift` | `gift` | `ticket` | `ticket` |
+| `briefcase` | `briefcase` | `building` | `building.2` | `car` | `car` |
+| `plane` | `airplane` | `bulb` | `lightbulb` | `flame` | `flame` |
+| `bold` | `bold` | `italic` | `italic` | `list-numbers` | `list.number` |
+| `list-checks` | `checklist` |  |  |  |  |
 <!-- /generated:icons -->
 
 ### Feature flags
@@ -1930,6 +2066,7 @@ html`<chart kind=${xbin.native.supports('chart.area') ? 'area' : 'line'} series=
 | `chart.donut` | `<chart kind="donut">` |
 | `chart.stackedBar` | `<chart kind="stackedBar">` |
 | `action.link` | an `action` of the kind `link` (an https page outside the workspace, §Actions); the app lists it once its action runner opens links |
+| `open.schemes` | `xbin.native.open` takes `http:`, `mailto:`, `tel:` and `sms:` addresses too, and a `link` action the last three |
 <!-- /generated:features -->
 
 More names answer `supports()` without being vocabulary features — they

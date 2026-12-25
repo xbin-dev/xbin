@@ -229,6 +229,7 @@ class Builder {
         }
         if (spec && !own(spec.events, a.name)) { env.diag('warn', 'unknown-event', `<${tag}> has no event ${a.name} — dropped`, where); continue; }
         const evSince = spec?.events[a.name].since;
+        if (evSince && capsRev != null && evSince > capsRev && spec.events[a.name].soft) continue; // (D419: the app never sends it, and draws the rest)
         if (evSince && capsRev != null && evSince > capsRev) env.unsupported(`the app does not support <${tag}> @${a.name} (rev ${evSince})`, where);
         if (!events.includes(a.name)) events.push(a.name);
         (handlers ||= {})[a.name] = fn;

@@ -161,3 +161,22 @@ test('the card\'s box carries the text scale and the grown box; xbn.card keeps t
   assert.equal(rt.xbn.card({ ...K.cardBox('2x3', 390), textScale: -1, grownRows: 'x' }), true, 'no scale: the box without it');
   assert.equal(rt.native.card.textScale, undefined);
 });
+
+test('soft events (D419): an app below one never sends it, and is told nothing; one that is not soft is unsupported', () => {
+  const LIST = html`<list reorder @move=${() => {}} @more=${() => {}}><row key="a" title="A"/></list>`;
+  const now = mk(caps());
+  now.rt.render(LIST);
+  now.rt.flush();
+  assert.deepEqual(problems(now.msgs), []);
+  assert.deepEqual(now.msgs.find((m) => m.op === 'mount').root.e, ['move', 'more']);
+  const old = mk(caps({ list: 2 }));
+  old.rt.render(LIST);
+  old.rt.flush();
+  assert.deepEqual(problems(old.msgs), []);
+  const root = old.msgs.find((m) => m.op === 'mount').root;
+  assert.deepEqual([root.e, root.p], [['more'], undefined]);
+  const menu = mk(caps({ menu: 2 }));
+  menu.rt.render(html`<menu label="Send" @tap=${() => {}}><button>Later</button></menu>`);
+  menu.rt.flush();
+  assert.deepEqual(menu.msgs.filter((m) => m.op === 'error').map((m) => m.message), ['the app does not support <menu> @tap (rev 3)']);
+});

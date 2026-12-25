@@ -61,6 +61,7 @@ const TOKEN_DOC = {
 const FEATURE_DOC = {
   'markdown.tables': 'markdown tables; without it the runtime sends each table as a `code` block of its source',
   'action.link': 'an `action` of the kind `link` (an https page outside the workspace, §Actions); the app lists it once its action runner opens links',
+  'open.schemes': '`xbin.native.open` takes `http:`, `mailto:`, `tel:` and `sms:` addresses too, and a `link` action the last three',
 };
 
 const esc = (s) => String(s).replace(/\|/g, '\\|');
