@@ -104,6 +104,19 @@ open class UIImage: @unchecked Sendable {
     open var scale: CGFloat { 1 }
 }
 
+// …and what a test puts on the clipboard to paste (D419).
+public final class UIColor: @unchecked Sendable { public static let orange = UIColor(); public func setFill() {} }
+public final class UIGraphicsImageRendererContext { public func fill(_ rect: CGRect) {} }
+public final class UIGraphicsImageRenderer {
+    public init(size: CGSize) {}
+    public func image(actions: (UIGraphicsImageRendererContext) -> Void) -> UIImage { UIImage() }
+}
+@MainActor public final class UIPasteboard {
+    public static let general = UIPasteboard()
+    public var string: String?
+    public var image: UIImage?
+}
+
 open class CGImage: @unchecked Sendable {
     open var width: Int { 0 }
     open var height: Int { 0 }
@@ -163,6 +176,8 @@ public protocol XCUIElementTypeQueryProvider {
     var cells: XCUIElementQuery { get }
     var otherElements: XCUIElementQuery { get }
     var switches: XCUIElementQuery { get }
+    var sliders: XCUIElementQuery { get }
+    var images: XCUIElementQuery { get }
     var windows: XCUIElementQuery { get }
     var keyboards: XCUIElementQuery { get }
     func descendants(matching type: XCUIElement.ElementType) -> XCUIElementQuery
@@ -176,6 +191,8 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
         case any, other, application, button, staticText, textField, secureTextField, textView, searchField, webView, cell,
              navigationBar, toolbar, tabBar, menuButton, sheet
     }
+    /// (the SDK's XCUIElementTypeQueryProvider has it: an element's too)
+    open var firstMatch: XCUIElement { self }
     open var exists: Bool { false }
     open var isHittable: Bool { false }
     open var isEnabled: Bool { false }
@@ -217,6 +234,8 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open var cells: XCUIElementQuery { XCUIElementQuery() }
     open var otherElements: XCUIElementQuery { XCUIElementQuery() }
     open var switches: XCUIElementQuery { XCUIElementQuery() }
+    open var sliders: XCUIElementQuery { XCUIElementQuery() }
+    open var images: XCUIElementQuery { XCUIElementQuery() }
     open var windows: XCUIElementQuery { XCUIElementQuery() }
     open var keyboards: XCUIElementQuery { XCUIElementQuery() }
     open func descendants(matching type: ElementType) -> XCUIElementQuery { XCUIElementQuery() }
@@ -251,6 +270,8 @@ open class XCUIElementQuery: XCUIElementTypeQueryProvider {
     open var scrollViews: XCUIElementQuery { self }
     open var otherElements: XCUIElementQuery { self }
     open var switches: XCUIElementQuery { self }
+    open var sliders: XCUIElementQuery { self }
+    open var images: XCUIElementQuery { self }
     open var windows: XCUIElementQuery { self }
     open var keyboards: XCUIElementQuery { self }
     open func descendants(matching type: XCUIElement.ElementType) -> XCUIElementQuery { self }
