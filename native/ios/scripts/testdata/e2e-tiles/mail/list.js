@@ -48,7 +48,7 @@ export function list() {
         @submit=${(e) => { const m = /^from:(.+)/.exec(e.value); if (m) set({ query: '', tokens: [{ id: m[1], label: PEOPLE.find((p) => p.email === m[1]).name, icon: 'person' }] }); }}>
       <toolbar place="leading">
         ${s.picking ? html`<button @tap=${() => set({ picked: n === rows.length ? [] : rows.map((l) => l.id) })}>${n === rows.length ? 'None' : 'All'}</button>`
-          : html`<button icon="sidebar" @tap=${() => set({ drawer: true })}>Mailboxes</button>`}
+          : html`<button icon="folder" @tap=${() => set({ drawer: true })}>Mailboxes</button>`}
       </toolbar>
       <toolbar>
         <button @tap=${() => set({ picking: !s.picking, picked: [] })}>${s.picking ? 'Done' : 'Select'}</button>

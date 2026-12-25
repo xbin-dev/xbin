@@ -57,7 +57,9 @@ import XbinRendererModel
         s.heights = []
         s.show("<style>\(steps)</style><div class=g></div>")
         try await s.still()
-        #expect(s.height < 600 && s.heights.count < 12, "stops: \(s.heights)")
+        // (three steps for whatever came, the page's own start and its load among them; how many of those WebKit tells apart
+        // is its timing. The rule's bound, as hack/xb-fit-page.test.mjs has it: without it all sixty steps are gone, to 3110)
+        #expect(s.height < 1500 && s.heights.count < 26, "stops: \(s.heights)")
         #expect(s.web.scrollView.isScrollEnabled, "nothing of it is out of reach")
         s.heights = []
         s.show("<style>.o{height:120px}@media (max-height:300px){.o{height:500px}}</style><div class=o></div>")

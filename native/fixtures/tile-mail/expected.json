@@ -2,7 +2,7 @@
   {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
     {"k":"r.0.0","t":"screen","p":{"title":"Inbox","style":"list","large":true,"refreshable":true,"search":"","searchPlaceholder":"Search mail","searchTokens":[],"suggestions":[]},"e":["refresh","search","remove-token","submit"],"c":[
       {"k":"r.0.0.0","t":"toolbar","p":{"place":"leading"},"c":[
-        {"k":"r.0.0.0.0","t":"button","p":{"icon":"sidebar","label":"Mailboxes"},"e":["tap"]}
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"folder","label":"Mailboxes"},"e":["tap"]}
       ]},
       {"k":"r.0.0.1","t":"toolbar","c":[
         {"k":"r.0.0.1.0","t":"button","p":{"label":"Select"},"e":["tap"]}

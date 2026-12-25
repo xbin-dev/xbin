@@ -75,7 +75,8 @@ struct ScreenBar: ViewModifier {
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        let place = SearchPlace(node, bottom: layout.bottomToolbar)
+        // (in a tab the bottom toolbar is not the system's, and a field under the title pushed the tabs up: a button of the bar)
+        let place = inTab ? .bar : SearchPlace(node, bottom: layout.bottomToolbar)
         content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
@@ -94,7 +95,7 @@ struct ScreenBar: ViewModifier {
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
             .modifier(SearchModifier(node: node, place: place))
-            .modifier(TabSearch(active: inTab && place == .bar && node.value("search") != nil)) // (under the title it is out of the tabs' way)
+            .modifier(TabSearch(active: inTab && node.value("search") != nil))
     }
 }
 
