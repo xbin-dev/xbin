@@ -1,0 +1,9 @@
+{
+  "about": "picker rev 4: sheet (sections, detail, tone, thirteen options), several at once in a sheet, as chips and inline (multiple, values, select), inline with a line under each, wheel",
+  "self": "apps/mail",
+  "interactions": [
+    {"select": "picker[label=Labels]", "type": "select", "payload": {"values": ["money", "waiting", "private"]}, "note": "Done in the sheet of labels"},
+    {"select": "picker[style=chips]", "type": "select", "payload": {"values": ["later", "money"]}, "note": "a second chip"},
+    {"select": "picker[label=At]", "type": "change", "payload": {"value": 8}, "note": "the drum turned"}
+  ]
+}

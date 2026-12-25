@@ -210,12 +210,6 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open func doubleTap() {}
     open func press(forDuration duration: TimeInterval) {}
     open func typeText(_ text: String) {}
-    open func typeKey(_ key: String, modifierFlags: KeyModifierFlags) {}
-    public struct KeyModifierFlags: OptionSet, Sendable {
-        public let rawValue: UInt
-        public init(rawValue: UInt) { self.rawValue = rawValue }
-        public static let command = KeyModifierFlags(rawValue: 1 << 4)
-    }
     open func swipeUp() {}
     open func swipeLeft() {}
     open func swipeUp(velocity: XCUIGestureVelocity) {}
@@ -347,3 +341,17 @@ public final class CFString: ExpressibleByStringLiteral, Sendable { public init(
 public func CFNotificationCenterGetDarwinNotifyCenter() -> CFNotificationCenter! { nil }
 public func CFNotificationCenterPostNotification(_ center: CFNotificationCenter!, _ name: CFNotificationName!, _ object: UnsafeRawPointer?,
                                                  _ userInfo: [AnyHashable: Any]?, _ deliverImmediately: Bool) {}
+// Keys, drums and the other sideways swipe (XbinUxSTests, D419).
+public struct XCUIKeyboardKey: Sendable { public let rawValue: String; public static let delete = XCUIKeyboardKey(rawValue: "\u{8}") }
+extension XCUIElement {
+    public struct KeyModifierFlags: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let shift = KeyModifierFlags(rawValue: 1), control = KeyModifierFlags(rawValue: 2), option = KeyModifierFlags(rawValue: 4), command = KeyModifierFlags(rawValue: 8)
+    }
+    public func typeKey(_ key: String, modifierFlags flags: KeyModifierFlags) {}
+    public class func perform(withKeyModifiers flags: KeyModifierFlags, block: () -> Void) {}
+    public func swipeRight() {}
+    public func adjust(toPickerWheelValue pickerWheelValue: String) {}
+    public var pickerWheels: XCUIElementQuery { XCUIElementQuery() }
+}

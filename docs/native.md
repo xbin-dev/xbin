@@ -2406,7 +2406,8 @@ as if the person had closed it.
   (what an action runs and what it refuses), `/vendor/xb/store-memory.js`
   (the store's limits), `/vendor/xb/kit-format.js` (relative times, the
   kit's clock, a `{time}` slot, initials, meters, steppers, sliders, the
-  card's box at a text size) — the app's Swift answers the same vectors
+  card's box at a text size), `/vendor/xb/controls-model.js` (a button's
+  `shortcut`, a picker's sections and search, a pager's keys) — the app's Swift answers the same vectors
   (`native/spec/*-vectors.json` in the xbin repository), and both draw
   every card fixture to the heights of `native/spec/card-heights.json`.
 - `/vendor/xb-native.js` also exports `createRuntime` (an independent runtime

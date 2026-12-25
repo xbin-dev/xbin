@@ -51,9 +51,25 @@ public struct ScreenLayout {
     public var isChat: Bool { body.contains { $0.type == "transcript" } }
 
     /// A scroll screen whose whole body is one `list`: that list becomes the
-    /// screen's (lazy, full-bleed) body instead of a card in a scroll view.
+    /// screen's (lazy, full-bleed) body instead of a card in a scroll view —
+    /// also under a row of filter chips (``leadChips``), which then scroll
+    /// away with its rows.
     public var soleList: XbinNode? {
-        guard style == .scroll, body.count == 1, body[0].type == "list" else { return nil }
+        guard style == .scroll, let last = body.last, last.type == "list" else { return nil }
+        return body.count == 1 || (body.count == 2 && leadChips != nil) ? last : nil
+    }
+
+    /// A list's filters (`picker style="chips"`, rev 4, D419) as the first
+    /// thing in the body: a line above the rows with no card round it.
+    public var leadChips: XbinNode? {
+        guard let first = body.first, first.type == "picker", first.props.string("style") == "chips" else { return nil }
+        return first
+    }
+
+    /// A scroll screen that is one `pager` with no `height` (D419): the pager
+    /// takes the screen, each page scrolling itself (one letter after another).
+    public var fillPager: XbinNode? {
+        guard style == .scroll, body.count == 1, body[0].type == "pager", body[0].props.string("height") == nil else { return nil }
         return body[0]
     }
 
@@ -139,10 +155,12 @@ public enum ToolbarPlace: String, Sendable, CaseIterable {
 /// `open` is false; detents from a string or a list, `large` by default;
 /// from the bottom edge unless `edge` is `leading` (a drawer: no detents).
 /// Rev 2: the `full` detent covers the screen (a full-screen cover, no
-/// swipe to dismiss); a `sheet` among its children presents over it.
+/// swipe to dismiss); a `sheet` among its children presents over it. Rev 3
+/// (D419): the `fit` detent is as tall as what it holds, at most `large`;
+/// `hold` keeps it up when the person swipes it down, and reports `attempt`.
 @MainActor
 public struct SheetProps {
-    public enum Detent: String, Sendable, CaseIterable { case medium, large, full }
+    public enum Detent: String, Sendable, CaseIterable { case medium, large, full, fit }
     public enum Edge: String, Sendable, CaseIterable { case bottom, leading }
 
     public let isOpen: Bool
@@ -156,9 +174,12 @@ public struct SheetProps {
     public let body: [XbinNode]
     /// Sheets presented over this one (rev 2).
     public let nested: [XbinNode]
+    /// There is something unsaved (rev 3): closing it by hand is the tile's to answer.
+    public let holds: Bool
 
     public init(_ sheet: XbinNode) {
         isOpen = sheet.value("open")?.boolValue ?? true
+        holds = sheet.props.bool("hold")
         edge = Edge(rawValue: sheet.props.string("edge") ?? "") ?? .bottom
         title = sheet.props.nonEmpty("title")
         var ds: [Detent] = []
@@ -178,6 +199,13 @@ public struct SheetProps {
     /// A full-screen cover (`full` among the detents): no grabber, no swipe
     /// to dismiss — the sheet's own buttons close it.
     public var isFull: Bool { detents.contains(.full) }
+
+    /// As tall as what it holds (rev 3), among its detents.
+    public var fits: Bool { !isFull && detents.contains(.fit) }
+
+    /// What the person closing it by hand reports — the ×, a swipe, a tap
+    /// outside: `dismiss`, or `attempt` where it holds.
+    public var closing: String { holds ? "attempt" : "dismiss" }
 
     /// A drawer: slides in from the leading edge over the view.
     public var isDrawer: Bool { edge == .leading }
@@ -315,23 +343,60 @@ public struct SplitState {
 /// dense one.
 @MainActor
 public struct ToolbarGroups {
-    /// Pickers and badges, in order.
+    /// Pickers, badges and (rev 3) words, in order.
     public let status: [XbinNode]
     /// Buttons and menus, in order.
     public let actions: [XbinNode]
 
     public init(_ toolbar: XbinNode?) {
         let items = toolbar?.children ?? []
-        status = items.filter { $0.type == "picker" || $0.type == "badge" }
-        actions = items.filter { $0.type != "picker" && $0.type != "badge" }
+        status = items.filter { Self.shows.contains($0.type) }
+        actions = items.filter { !Self.shows.contains($0.type) }
     }
+
+    private static let shows: Set<String> = ["picker", "badge", "text"]
+
+    /// The one that stands out (`style="filled"`, rev 3), apart from the
+    /// others at the end of the bar.
+    public var prominent: XbinNode? { actions.last { ($0.type == "button" || $0.type == "menu") && $0.props.string("style") == "filled" } }
+
+    /// The actions beside it.
+    public var others: [XbinNode] { prominent.map { p in actions.filter { $0 !== p } } ?? actions }
+
+    /// The ⋯ the host's items go into (XbinHostMenu): the first menu that
+    /// opens on a tap — not one whose tap is a button's (rev 3: Send, held:
+    /// Send later).
+    public var menu: XbinNode? { actions.first { $0.type == "menu" && !$0.listens(to: "tap") } }
 
     /// Whether the screen a split's column `node` starts on has a ⋯ of its
     /// own: the host's items then go into that one (XbinHostMenu).
     @MainActor
     public static func hasMenu(column node: XbinNode) -> Bool {
         guard let screen = node.type == "nav" ? node.children.first : node, screen.type == "screen" else { return false }
-        return ToolbarGroups(ScreenLayout(screen).toolbar).actions.contains { $0.type == "menu" }
+        return ToolbarGroups(ScreenLayout(screen).toolbar).menu != nil
+    }
+}
+
+/// A bottom toolbar's items round its words (toolbar rev 3, D419): a mail
+/// list's "Updated just now" stands between its buttons with no plate of
+/// its own. The first `text` is the words; another stays among the items.
+@MainActor
+public struct BottomToolbar {
+    public let before: [XbinNode]
+    public let words: XbinNode?
+    public let after: [XbinNode]
+
+    public init(_ toolbar: XbinNode?) {
+        let items = toolbar?.children ?? []
+        guard let i = items.firstIndex(where: { $0.type == "text" }) else {
+            before = items
+            words = nil
+            after = []
+            return
+        }
+        before = Array(items[..<i])
+        words = items[i]
+        after = Array(items[(i + 1)...])
     }
 }
 
@@ -373,5 +438,18 @@ public struct CanvasProps {
         fill = p.bool("fill")
         zoom = CanvasDocument.zoom(p.number("zoom"))
         height = XbinHeight(p.string("height"))?.points ?? 160
+    }
+}
+
+/// The children of a sheet that fits them (`detents="fit"`, D419) in runs:
+/// rows that follow each other share one card, anything else stands alone.
+@MainActor
+public enum FittedRuns {
+    public static func runs(_ nodes: [XbinNode]) -> [[XbinNode]] {
+        var out: [[XbinNode]] = []
+        for n in nodes {
+            if n.type == "row", out.last?.last?.type == "row" { out[out.count - 1].append(n) } else { out.append([n]) }
+        }
+        return out
     }
 }

@@ -99,11 +99,8 @@ public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public var allowsMultipleSelection = false
 }
 public enum UIModalPresentationStyle: Sendable { case fullScreen, pageSheet, overFullScreen, automatic }
-@MainActor open class UIPresentationController: NSObject { public weak var delegate: (any UIAdaptivePresentationControllerDelegate)? }
-@MainActor public protocol UIAdaptivePresentationControllerDelegate: NSObjectProtocol { func presentationControllerDidDismiss(_ presentationController: UIPresentationController) }
 extension UIViewController {
     public var modalPresentationStyle: UIModalPresentationStyle { get { .automatic } set {} }
-    public var presentationController: UIPresentationController? { nil }
 }
 public struct UIContentUnavailableConfiguration {
     public static func empty() -> UIContentUnavailableConfiguration { .init() }
@@ -284,7 +281,6 @@ extension _ScrollDelegating { public var delegate: (any UIScrollViewDelegate)? {
 // What the app does when a tile's code asks (Tiles/TileCalls.swift, TileToast.swift, TileUndo.swift: D421).
 extension UIViewController {
     public var isBeingPresented: Bool { false }
-    public var presentingViewController: UIViewController? { nil }
     public var traitCollection: UITraitCollection { UITraitCollection() }
 }
 public enum UIUserInterfaceSizeClass: Int, Sendable { case unspecified, compact, regular }
@@ -354,10 +350,6 @@ public struct CGAffineTransform: Sendable, Equatable {
 }
 extension UILayoutPriority { public static let fittingSizeLevel = UILayoutPriority() }
 @MainActor open class UITabBar: UIView {}
-extension UIGestureRecognizer {
-    public var delaysTouchesBegan: Bool { get { false } set {} }
-    public var delaysTouchesEnded: Bool { get { false } set {} }
-}
 public enum UIAccessibility {
     public struct AssistiveTechnologyIdentifier: Sendable { public static let notificationVoiceOver = AssistiveTechnologyIdentifier() }
     @MainActor public static var isVoiceOverRunning: Bool { false }

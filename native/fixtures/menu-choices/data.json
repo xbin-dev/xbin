@@ -1,0 +1,10 @@
+{
+  "about": "menu rev 3: tap with the menu behind a long press, style, role, disabled, picker and toggle among its items; time rev 3 timer; toolbar filled",
+  "self": "apps/mail",
+  "interactions": [
+    {"select": "menu[label=View] picker[label=\"Sort by\"]", "type": "change", "payload": {"value": "from"}},
+    {"select": "menu[label=View] picker[label=Columns]", "type": "select", "payload": {"values": ["from", "files"]}},
+    {"select": "menu[label=View] toggle", "type": "change", "payload": {"value": false}},
+    {"select": "menu[label=Send]", "type": "tap"}
+  ]
+}

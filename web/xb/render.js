@@ -44,7 +44,8 @@ import { TOKENS, TYPE_CLASSES } from '/vendor/xb/render-theme.js';
 import { own, cls, icon, str } from '/vendor/xb/render-base.js';
 import { STRUCTURE, STRUCTURE_CSS } from '/vendor/xb/render-structure.js';
 import { CONTENT, CONTENT_CSS } from '/vendor/xb/render-content.js';
-import { CONTROLS, CONTROLS_CSS, overlays, OVERLAY_CSS } from '/vendor/xb/render-controls.js';
+import { CONTROLS, CONTROLS_CSS, overlays, OVERLAY_CSS, pressKeys } from '/vendor/xb/render-controls.js';
+import { PICKERS_CSS } from '/vendor/xb/render-pickers.js';
 import { CHAT, CHAT_CSS } from '/vendor/xb/render-chat.js';
 import { AGENT, AGENT_CSS } from '/vendor/xb/render-agent.js';
 import { KIT, KIT_CSS } from '/vendor/xb/render-kit.js';
@@ -174,7 +175,7 @@ export class XbView extends LitElement {
     cardState: { attribute: false }, // {state, text}: the card's state, drawn instead of its tree (§15)
   };
 
-  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, LISTS_CSS, PAGER_CSS, EDITS_CSS, MEDIA_CSS, FIELDS_CSS, OVERLAY_CSS];
+  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, PICKERS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, LISTS_CSS, PAGER_CSS, EDITS_CSS, MEDIA_CSS, FIELDS_CSS, OVERLAY_CSS];
 
   constructor() {
     super();
@@ -278,13 +279,14 @@ export class XbView extends LitElement {
     const a = actionOf(n, payload);
     const listens = Array.isArray(n.e) && n.e.includes(type);
     if (!a || (listens && this.live)) return this.emit(n, type, payload);
-    if (type === 'change') this.emit(n, type, payload);
+    const several = type === 'select'; // a picker of several (rev 4): the call carries them all
+    if (type === 'change' || several) this.emit(n, type, payload);
     const u = this.uiOf(payload.index == null ? n.k : `${n.k}#${payload.index}`);
     if (u.acting) return false;
     u.acting = true;
     this.requestUpdate();
     const run = typeof this.onaction === 'function' ? this.onaction : (_, x) => (x.copy != null ? this.copy(x.copy).then((ok) => ({ kind: 'copy', ok })) : { ok: false });
-    Promise.resolve().then(() => run(n, a, { value: payload.value, index: payload.index })).then((r) => {
+    Promise.resolve().then(() => run(n, a, { value: several ? payload.values : payload.value, index: payload.index })).then((r) => {
       this.actions.push({ k: n.k, action: a, result: r ?? null });
       if (r?.kind === 'call' && !r.refused && !r.cancelled && this.live && Array.isArray(n.e) && n.e.includes('done')) {
         const done = { status: r.status ?? 0, ok: !!r.ok, body: r.body ?? null };
@@ -301,9 +303,11 @@ export class XbView extends LitElement {
 
   connectedCallback() {
     super.connectedCallback();
+    this._keys = (e) => pressKeys(this, e); // buttons' shortcuts (button rev 6)
+    window.addEventListener('keydown', this._keys);
     this._tick = setInterval(() => { if (!Number.isFinite(this.now) && this.renderRoot?.querySelector?.('xb-time, [data-ticks]')) this.requestUpdate(); }, 15000);
   }
-  disconnectedCallback() { clearInterval(this._tick); super.disconnectedCallback(); }
+  disconnectedCallback() { window.removeEventListener('keydown', this._keys); clearInterval(this._tick); super.disconnectedCallback(); }
 
   // ── services for primitives ─────────────────────────────────────────────
   async copy(text) {
@@ -327,9 +331,14 @@ export class XbView extends LitElement {
     if (sub && prev?.kind === 'menu') { this._overlay = { ...prev, n }; this.requestUpdate(); return; }
     const r = anchor.getBoundingClientRect();
     const me = this.getBoundingClientRect();
-    this._overlay = { kind: 'menu', n, at: { top: r.bottom - me.top + 6, left: r.left - me.left, right: me.right - r.right } };
+    // (from a bottom toolbar it opens upwards)
+    const up = anchor.closest?.('.bottombar') ? me.bottom - r.top + 6 : 0;
+    this._overlay = { kind: 'menu', n, at: { top: r.bottom - me.top + 6, left: r.left - me.left, right: me.right - r.right, up } };
     this.requestUpdate();
   }
+
+  // openPick(n, chosen): the options of a `sheet` picker (rev 4), over everything.
+  openPick(n, chosen) { this._overlay = { kind: 'pick', n, chosen: [...chosen], from: [...chosen], q: '' }; this.requestUpdate(); }
 
   // openTip(tip, anchor): a `tip`'s words under its info button.
   openTip(tip, anchor) {

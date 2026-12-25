@@ -1,0 +1,8 @@
+{
+  "about": "pager: style cards (the next at the edge, dots) and page, a height with pictures, dots off, selected and change; stack rev 2 scroll",
+  "self": "apps/trip",
+  "interactions": [
+    {"select": "pager[style=cards]", "type": "change", "payload": {"key": "tue"}, "note": "swiped to Tuesday"},
+    {"select": "pager[style=page]", "type": "change", "payload": {"key": "s1"}}
+  ]
+}

@@ -21,12 +21,18 @@
  * more in the view's overlay), a button's `gauge` a ring in place of its
  * icon, a field's `inline` its value at its label's line. A composer's own
  * row of controls is the place 'controls' (small, words beside the icon).
+ *
+ * D419: a button's `shortcut` (pressKeys: the first one on screen), a menu
+ * whose tap is a button's and that opens on a long press, a picker and a
+ * toggle inside a menu; a picker's newer styles are xb/render-pickers.js.
  */
 import { css, live } from '/vendor/lit-all.min.js';
 import { html, svg, nothing, P, cls, icon, spinner, str, composing, toneVar } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 import { attachTpl, pasteFiles, fileViewer } from '/vendor/xb/render-media.js';
 import { linkPlace, linkWords } from '/vendor/xb/actions.js';
+import { same, parseShortcut, shortcutId, shortcutWords } from '/vendor/xb/controls-model.js';
+import { chips, inlineRows, needsRows, wheel, sheetRow, menuPicker, menuToggle, pickSheet } from '/vendor/xb/render-pickers.js';
 
 // press(n, view): a button's tap — its confirmation first, then the native
 // copy, then the tile's `tap`.
@@ -43,6 +49,42 @@ export async function press(n, view) {
     setTimeout(() => { u.copied = false; view.requestUpdate(); }, 1200);
   }
   if ((Array.isArray(n.e) && n.e.includes('tap')) || p.action) view.act(n, 'tap', {});
+}
+
+// a button's `shortcut` (rev 6): {id, words, aria} or null
+const ARIA = { cmd: 'Meta', shift: 'Shift', alt: 'Alt', ctrl: 'Control', return: 'Enter', escape: 'Escape', delete: 'Backspace', tab: 'Tab', space: 'Space',
+  up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', home: 'Home', end: 'End', pageup: 'PageUp', pagedown: 'PageDown' };
+function keysOf(p) {
+  const { ok } = p.shortcut ? parseShortcut(p.shortcut) : {};
+  if (!ok) return null;
+  const aria = [...['ctrl', 'alt', 'shift', 'cmd'].filter((m) => ok[m]).map((m) => ARIA[m]), ARIA[ok.key] ?? ok.key.toUpperCase()].join('+');
+  return { id: shortcutId(ok), words: shortcutWords(ok), aria };
+}
+
+/**
+ * pressKeys(view, event): a key pressed on a hardware keyboard — the first
+ * button on screen whose `shortcut` it is gets its tap (in the sheet in
+ * front, where one is up; not on a pager's page out of sight; nothing while
+ * it is disabled). What a person
+ * types in a field stays theirs: there only keys with ⌘ or ⌃ count, and not
+ * the ones that edit text.
+ */
+export function pressKeys(view, e) {
+  if (e.defaultPrevented || e.isComposing || !view.isConnected) return;
+  const named = Object.keys(ARIA).find((k) => ARIA[k] === e.key || (k === 'space' && e.key === ' '));
+  const code = /^(?:Key([A-Z])|Digit(\d))$/.exec(e.code || '');
+  const key = named ?? (code ? (code[1] ?? code[2]).toLowerCase() : e.key.length === 1 ? e.key.toLowerCase() : '');
+  if (!key) return;
+  const t = e.composedPath()[0];
+  const typing = t instanceof HTMLElement && (t.matches('input, textarea, select') || t.isContentEditable);
+  if (typing && (!(e.metaKey || e.ctrlKey) || 'acvxz'.includes(key))) return;
+  const id = shortcutId({ key, cmd: e.metaKey, shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey });
+  const layers = [...view.renderRoot.querySelectorAll('.sheet-layer, .ov')];
+  const top = layers[layers.length - 1] ?? view.renderRoot;
+  const b = [...top.querySelectorAll('[data-keys]')].find((x) => x.dataset.keys === id && x.getClientRects().length && !x.closest('[inert]'));
+  if (!b || b.disabled) return;
+  e.preventDefault();
+  b.click();
 }
 
 // tipTpl(tip, label, cx): the info button of a prop `tip` (nothing without one).
@@ -78,19 +120,22 @@ function button(n, cx) {
   const gauge = p.gauge && typeof p.gauge === 'object' && !['menu', 'group'].includes(place) ? p.gauge : null; // rev 5
   const ic = busy ? spinner() : copied ? icon('check') : gauge ? ringTpl(gauge) : p.icon ? icon(p.icon) : host ? icon('external') : nothing;
   const iconOnly = (place === 'toolbar' && (p.icon || busy || gauge) && label) || (place === 'controls' && gauge && label);
+  const keys = keysOf(p);
   const inner = place === 'menu'
-    ? html`<span class="b-label">${label}</span>${ic}`
+    ? html`<span class="b-label">${label}</span>${keys ? html`<span class="b-keys">${keys.words}</span>` : nothing}${ic}`
     : html`${ic}${iconOnly ? nothing : label ? html`<span class="b-label">${label}</span>` : nothing}`;
   const look = ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && place !== 'menu' ? `s-${p.style}` : '';
   return html`<xb-button data-k=${n.k} class=${cls('button', `in-${place}`, place === 'group' && 'cell', p.size === 's' && 'small', gauge && 'gauged')}>
     <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
       aria-label=${host ? `${label}, ${linkWords(p.action)}` : p.spoken && !copied ? str(p.spoken) : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
-      title=${host || nothing} data-ticks=${at ? '' : nothing}
+      title=${host || (keys && place !== 'menu' ? `${label} (${keys.words})` : nothing)} data-ticks=${at ? '' : nothing}
+      data-keys=${keys?.id ?? nothing} aria-keyshortcuts=${keys?.aria ?? nothing}
       @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>${attachTpl(n, cx)}
   </xb-button>`;
 }
 
 function toggle(n, cx) {
+  if (cx.place === 'menu') return menuToggle(n, cx);
   const p = P(n);
   const on = !!cx.val(n, 'value', false);
   const acting = !!cx.ui(n.k).acting;
@@ -132,10 +177,14 @@ function field(n, cx) {
   </xb-field>`;
 }
 
-const same = (a, b) => a === b || (a != null && b != null && typeof a === typeof b && JSON.stringify(a) === JSON.stringify(b));
-
 function picker(n, cx) {
   const p = P(n);
+  if (cx.place === 'menu') return menuPicker(n, cx);
+  const named = p.label ? html`<span class="pk-label">${p.label}${tipTpl(p.tip, str(p.label), cx)}</span>` : nothing;
+  if (p.style === 'chips') return chips(n, cx, named);
+  if (p.style === 'wheel') return wheel(n, cx, named);
+  if (p.style === 'sheet') return sheetRow(n, cx, named);
+  if (p.style === 'inline' && needsRows(p)) return inlineRows(n, cx, p.label ? html`<div class=${cls('pk-label', cx.place === 'group' && 'cell pk-head')}>${p.label}${tipTpl(p.tip, str(p.label), cx)}</div>` : nothing);
   const opts = (Array.isArray(p.options) ? p.options : []).filter((o) => o && typeof o === 'object');
   const val = cx.val(n, 'value', undefined);
   const idx = opts.findIndex((o) => same(o.value, val));
@@ -176,16 +225,35 @@ function menu(n, cx) {
   const place = cx.place === 'screen' ? 'free' : cx.place;
   const label = str(p.label);
   const iconOnly = place === 'toolbar' && p.icon;
+  if (cx.on(n, 'tap') && place !== 'menu') return pressMenu(n, cx, place, label, iconOnly);
   if (place === 'menu') { // rev 2: a submenu — its items replace the popover's
     return html`<xb-menu data-k=${n.k} class="menu in-menu">
-      <button class="btn b-menu r-default menu-btn" aria-haspopup="menu" @click=${(e) => cx.v.openMenu(n, e.currentTarget, true)}>
+      <button class="btn b-menu r-default menu-btn" aria-haspopup="menu" ?disabled=${!!p.disabled} @click=${(e) => cx.v.openMenu(n, e.currentTarget, true)}>
         <span class="b-label">${label}</span>${icon(p.icon || 'forward')}</button></xb-menu>`;
   }
   return html`<xb-menu data-k=${n.k} class=${cls('menu', `in-${place}`, place === 'group' && 'cell')}>
-    <button class=${cls('btn', `b-${place}`, 'r-default', 'menu-btn')} aria-haspopup="menu" aria-label=${iconOnly ? label || 'More' : nothing}
+    <button class=${cls('btn', `b-${place}`, menuLook(p), 'menu-btn')} ?disabled=${!!p.disabled} aria-haspopup="menu" aria-label=${iconOnly ? label || 'More' : nothing}
       @click=${(e) => cx.v.openMenu(n, e.currentTarget)}>
       ${p.icon ? icon(p.icon) : nothing}${iconOnly || !label ? nothing : html`<span class="b-label">${label}</span>`}
       ${place === 'toolbar' ? nothing : icon('ui-updown', 'menu-ud')}
+    </button></xb-menu>`;
+}
+
+// rev 3: a menu's `role` and `style`, as a button's
+const menuLook = (p) => cls(`r-${['primary', 'secondary'].includes(p.role) ? p.role : 'default'}`, ['filled', 'tinted', 'bordered', 'plain'].includes(p.style) && `s-${p.style}`);
+
+// pressMenu: a menu the tile hears taps on (rev 3) — a tap is a button's, a
+// press held (or the other mouse button) opens the menu.
+function pressMenu(n, cx, place, label, iconOnly) {
+  const p = P(n), u = cx.ui(n.k);
+  const open = (el) => { u.held = true; cx.v.openMenu(n, el); };
+  const stop = () => { clearTimeout(u.press); };
+  return html`<xb-menu data-k=${n.k} class=${cls('menu', 'taps', `in-${place}`, place === 'group' && 'cell')}>
+    <button class=${cls('btn', `b-${place}`, menuLook(p))} ?disabled=${!!p.disabled} aria-haspopup="menu" aria-label=${iconOnly ? label || 'More' : nothing}
+      @pointerdown=${(e) => { const el = e.currentTarget; u.held = false; stop(); if (!e.button) u.press = setTimeout(() => open(el), 450); }}
+      @pointerup=${stop} @pointerleave=${stop} @contextmenu=${(e) => { e.preventDefault(); stop(); open(e.currentTarget); }}
+      @click=${() => { stop(); if (u.held) u.held = false; else cx.emit(n, 'tap', {}); }}>
+      ${p.icon ? icon(p.icon) : nothing}${iconOnly || !label ? nothing : html`<span class="b-label">${label}</span>`}
     </button></xb-menu>`;
 }
 
@@ -213,9 +281,10 @@ export function overlays(view) {
     const pos = o.at.left > o.at.right ? `right:${Math.max(8, o.at.right)}px` : `left:${Math.max(8, o.at.left)}px`;
     return html`<div class="ov">
       <div class="ov-catch" @click=${() => view.closeOverlay()}></div>
-      <div class="pop" role="menu" style=${`top:${o.at.top}px;${pos}`}>${(n.c || []).map((c) => (c.t === 'divider'
+      <div class="pop" role="menu" style=${o.at.up ? `bottom:${o.at.up}px;${pos}` : `top:${o.at.top}px;${pos}`}>${n.t === 'picker' ? menuPicker(n, cx, true) : (n.c || []).map((c) => (c.t === 'divider'
         ? html`<div class="pop-sep"></div>` : cx.node(c)))}</div></div>`;
   }
+  if (o.kind === 'pick') return pickSheet(view, o);
   if (o.kind === 'tip') { // a `tip`'s words, under its info button (the app's popover)
     const doc = /^\/docs\/[\w./-]+(#[\w-]*)?$/.test(str(o.tip.doc)) ? o.tip.doc : '';
     return html`<div class="ov">

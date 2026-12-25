@@ -10,7 +10,7 @@
 import { css } from '/vendor/lit-all.min.js';
 import { html, svg, nothing, P, cls, tone, icon, spinner, str, toneVar } from '/vendor/xb/render-base.js';
 import { linkPlace, linkWords } from '/vendor/xb/actions.js';
-import { atMs, initials, fraction, percent, stepTo, canStep, snap, figure, timeText } from '/vendor/xb/kit-format.js';
+import { atMs, initials, fraction, percent, stepTo, canStep, snap, figure, timeText, timerText, timerWords } from '/vendor/xb/kit-format.js';
 
 export { timeText };
 
@@ -133,9 +133,37 @@ function meter(n, cx) {
   </xb-meter>`;
 }
 
+// xb-ticker: a timer's words (time rev 3), its own clock — it writes them
+// each second while it is on screen, and nothing else is drawn again.
+if (typeof HTMLElement !== 'undefined' && !customElements.get('xb-ticker')) {
+  customElements.define('xb-ticker', class extends HTMLElement {
+    set spec(v) { this._spec = v; this.tell(); }
+    get now() { return this._spec?.now ?? Date.now(); }
+    tell() {
+      clearTimeout(this._next);
+      if (!this._spec) return;
+      const { at } = this._spec, now = this.now;
+      const words = timerText(at, now);
+      if (this.textContent !== words) { this.textContent = words; this.parentElement?.setAttribute('aria-label', timerWords(at, now)); }
+      // to the next whole second of the moment
+      if (this._seen && this._spec.now == null) this._next = setTimeout(() => this.tell(), 1000 - ((((now - at) % 1000) + 1000) % 1000) + 5);
+    }
+    connectedCallback() {
+      this._io = new IntersectionObserver((es) => { this._seen = es[es.length - 1].isIntersecting; this.tell(); });
+      this._io.observe(this);
+      this.tell();
+    }
+    disconnectedCallback() { this._io?.disconnect(); this._seen = false; clearTimeout(this._next); }
+  });
+}
+
 function time(n, cx) {
   const p = P(n);
   const t = atMs(p.at);
+  if (p.format === 'timer' && t !== null) {
+    return html`<xb-time data-k=${n.k} class=${cls('timer', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))} role="timer"
+      title=${new Date(t).toISOString()}><xb-ticker .spec=${{ at: t, now: Number.isFinite(cx.v.now) ? cx.v.now : null }}></xb-ticker></xb-time>`;
+  }
   return html`<xb-time data-k=${n.k} class=${cls(`t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))}
     title=${t === null ? nothing : new Date(t).toISOString()}>${timeText(p, cx.v.clock(), cx.v.locale || undefined)}</xb-time>`;
 }

@@ -144,16 +144,21 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
 @MainActor open class UIGestureRecognizer: NSObject {
     public enum State: Int, Sendable { case possible, began, changed, ended, cancelled, failed }
     public init(target: Any?, action: Selector?) { super.init() }
-    public var state: State { get { .possible } set {} }
+    public var state: State = .possible // (settable in a subclass: UIGestureRecognizerSubclass)
     public var view: UIView? { nil }
+    open func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {}
+    open func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) {}
+    open func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) {}
+    open func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) {}
+    public var delaysTouchesBegan = false, delaysTouchesEnded = true
+    public func require(toFail otherGestureRecognizer: UIGestureRecognizer) {}
     public weak var delegate: (any UIGestureRecognizerDelegate)?
     public var cancelsTouchesInView = true
     public var isEnabled = true
     public func location(in view: UIView?) -> CGPoint { .zero }
     public var numberOfTouches: Int { 0 }
-    open func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {}
 }
-@MainActor public final class UITouch: NSObject { public func location(in view: UIView?) -> CGPoint { .zero } }
+@MainActor open class UITouch: NSObject { public var view: UIView? { nil }; public func location(in view: UIView?) -> CGPoint { .zero } }
 @MainActor public protocol UIGestureRecognizerDelegate: NSObjectProtocol {}
 public struct Selector: Sendable { public init(_ s: String) {} }
 public struct UIKeyModifierFlags: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
@@ -259,6 +264,7 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     public var contentSize: CGSize = .zero
     public var adjustedContentInset: UIEdgeInsets { UIEdgeInsets() }
     public func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {}
+    public var panGestureRecognizer: UIGestureRecognizer { UIGestureRecognizer(target: nil, action: nil) } // (a UIPanGestureRecognizer: term-stubcheck's)
 }
 @MainActor open class UITextView: UIScrollView, UITextInput {
     public init(frame: CGRect, textContainer: NSTextContainer?) { super.init(frame: frame) }
@@ -377,7 +383,21 @@ public struct UITraitOverrides { public var preferredContentSizeCategory = UICon
     public var view: UIView! = UIView()
     public var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified
     public var traitOverrides = UITraitOverrides()
+    public var parent: UIViewController? { nil }
+    public var presentingViewController: UIViewController? { nil }
+    public var presentationController: UIPresentationController? { nil }
+    open func didMove(toParent parent: UIViewController?) {}
+    open func viewDidAppear(_ animated: Bool) {}
 }
+@MainActor open class UIPresentationController: NSObject {
+    public weak var delegate: (any UIAdaptivePresentationControllerDelegate)?
+}
+@MainActor public protocol UIAdaptivePresentationControllerDelegate: NSObjectProtocol {}
+// (an optional requirement of the ObjC protocol: `delegate.method?(…)`)
+extension UIAdaptivePresentationControllerDelegate {
+    public var presentationControllerDidAttemptToDismiss: ((UIPresentationController) -> Void)? { nil }
+}
+@MainActor public protocol UISheetPresentationControllerDelegate: UIAdaptivePresentationControllerDelegate {}
 public final class UIGraphicsImageRendererFormat { public init() {}; public var scale: CGFloat = 1; public var opaque = false }
 public final class UIGraphicsImageRendererContext { public var cgContext: CGContext { CGContext() }; public func fill(_ rect: CGRect) {} }
 public final class UIGraphicsImageRenderer {

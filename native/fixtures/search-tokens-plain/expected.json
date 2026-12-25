@@ -1,0 +1,19 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Archive","search":"","searchPlaceholder":"Search the archive"},"c":[
+  {"k":"r.0","t":"picker","p":{"style":"chips","multiple":true,"values":["2026","2024"],"options":[{"value":"2026","label":"2026","badge":"10"},{"value":"2025","label":"2025","badge":"3"},{"value":"2024","label":"2024","badge":"59"},{"value":"2023","label":"2023","badge":"52"},{"value":"2022","label":"2022","badge":"45"},{"value":"2021","label":"2021","badge":"38"},{"value":"2020","label":"2020","badge":"31"}]},"e":["select"]},
+  {"k":"r.1","t":"list","p":{"style":"plain"},"c":[
+    {"k":"r.1.0:a0","t":"row","p":{"title":"Ada Lovelace","subtitle":"Letter 1","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a1","t":"row","p":{"title":"Grace Hopper","subtitle":"Letter 2","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a2","t":"row","p":{"title":"Katherine Johnson","subtitle":"Letter 3","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a3","t":"row","p":{"title":"Ada Lovelace","subtitle":"Letter 4","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a4","t":"row","p":{"title":"Grace Hopper","subtitle":"Letter 5","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a5","t":"row","p":{"title":"Katherine Johnson","subtitle":"Letter 6","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a6","t":"row","p":{"title":"Ada Lovelace","subtitle":"Letter 7","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a7","t":"row","p":{"title":"Grace Hopper","subtitle":"Letter 8","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a8","t":"row","p":{"title":"Katherine Johnson","subtitle":"Letter 9","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a9","t":"row","p":{"title":"Ada Lovelace","subtitle":"Letter 10","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a10","t":"row","p":{"title":"Grace Hopper","subtitle":"Letter 11","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a11","t":"row","p":{"title":"Katherine Johnson","subtitle":"Letter 12","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a12","t":"row","p":{"title":"Ada Lovelace","subtitle":"Letter 13","nav":true},"e":["tap"]},
+    {"k":"r.1.0:a13","t":"row","p":{"title":"Grace Hopper","subtitle":"Letter 14","nav":true},"e":["tap"]}
+  ]}
+]}}

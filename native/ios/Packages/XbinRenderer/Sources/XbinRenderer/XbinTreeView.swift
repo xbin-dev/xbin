@@ -243,10 +243,11 @@ private struct StructureNode: View {
         case "nav": NavView(node: node)
         case "screen": ScreenView(node: node)
         case "toolbar": ToolbarInline(node: node)
-        case "section": SectionView(node: node)
+        // (inside these the screen's edges are not next to the content any more: xbinBleed)
+        case "section": SectionView(node: node).environment(\.xbinBleed, 0)
         case "stack": StackView(node: node)
-        case "list": ListNodeView(node: node)
-        case "row": RowView(node: node)
+        case "list": ListNodeView(node: node).environment(\.xbinBleed, 0)
+        case "row": RowView(node: node).environment(\.xbinBleed, 0)
         case "disclosure": DisclosureNodeView(node: node)
         case "tabs": TabsView(node: node)
         case "tab": ChildrenView(node: node)
@@ -332,8 +333,8 @@ private struct KitNode: View {
 
     var body: some View {
         switch node.type {
-        case "grid": GridNodeView(node: node)
-        case "group": GroupNodeView(node: node)
+        case "grid": GridNodeView(node: node).environment(\.xbinBleed, 0)
+        case "group": GroupNodeView(node: node).environment(\.xbinBleed, 0)
         case "stat": StatNodeView(node: node)
         case "kv": KVNodeView(node: node)
         case "agenda": AgendaNodeView(node: node)

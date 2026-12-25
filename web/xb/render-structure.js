@@ -14,6 +14,7 @@ import { css, repeat, live } from '/vendor/lit-all.min.js';
 import { html, nothing, own, P, cls, tone, icon, str, spinner } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 import { linkPlace, linkWords } from '/vendor/xb/actions.js';
+import { focusFires } from '/vendor/xb/controls-model.js';
 import { tipTpl } from '/vendor/xb/render-controls.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
@@ -47,19 +48,31 @@ function nav(n, cx) {
 }
 
 // The search field (rev 2: Enter submits; scopes under it; suggestions while
-// it has focus — choosing one sets the query and submits it).
+// it has focus — choosing one sets the query and submits it. Rev 4: its
+// words while empty, filters as tokens before the query — a tap or a
+// Backspace at the start deletes one —, and `searchFocus` puts the caret in).
 function searchField(n, cx) {
   const p = P(n);
   const v = str(cx.val(n, 'search', ''));
   const u = cx.ui(n.k);
   const submit = (value) => { cx.emit(n, 'search', { value }); if (cx.on(n, 'submit')) cx.emit(n, 'submit', { value }); };
-  const key = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(e.target.value); } };
+  const tokens = (Array.isArray(p.searchTokens) ? p.searchTokens : []).filter((t) => t && typeof t === 'object');
+  const drop = (t) => cx.emit(n, 'remove-token', { id: str(t.id) });
+  const key = (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); submit(e.target.value); }
+    if (e.key === 'Backspace' && tokens.length && !e.target.selectionStart && !e.target.selectionEnd) drop(tokens[tokens.length - 1]);
+  };
+  if (!cx.x.offstage) {
+    if (focusFires(u.focusToken, p.searchFocus)) cx.v.updateComplete.then(() => cx.v.renderRoot.querySelector(`xb-screen[data-k="${CSS.escape(n.k)}"] .search input`)?.focus());
+    u.focusToken = p.searchFocus;
+  }
   const focus = (on) => { if (!!u.focus !== on) { u.focus = on; cx.update(); } };
   const scopes = Array.isArray(p.scopes) ? p.scopes : [];
   const scope = str(cx.val(n, 'scope', scopes[0]?.value ?? ''));
   const sugg = Array.isArray(p.suggestions) ? p.suggestions : [];
   return html`<div class="search-wrap">
-    <div class="search">${icon('search')}<input type="search" placeholder="Search"
+    <div class="search">${icon('search')}${tokens.map((t) => html`<button class="s-token" aria-label=${`${str(t.label || t.id)}, remove`} @click=${() => drop(t)}>${
+      t.icon ? icon(t.icon) : nothing}<span>${str(t.label || t.id)}</span></button>`)}<input type="search" placeholder=${tokens.length ? '' : str(p.searchPlaceholder) || 'Search'} aria-label=${str(p.searchPlaceholder) || nothing}
       .value=${live(v)} @input=${(e) => cx.emit(n, 'search', { value: e.target.value })} @keydown=${key}
       @focus=${() => focus(true)} @blur=${() => setTimeout(() => focus(false), 150)}></div>
     ${scopes.length ? html`<div class="seg search-scopes" role="tablist">${scopes.map((o) => html`<button role="tab"
@@ -88,7 +101,8 @@ function screen(n, cx) {
   const chat = body.some((c) => c.t === 'transcript');
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the
   // island's own page does (a document reader)
-  const fills = !grouped && !chat && body.some((c) => c.t === 'canvas' && P(c).fill === true);
+  const fills = !grouped && !chat && (body.some((c) => c.t === 'canvas' && P(c).fill === true)
+    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height)); // (a pager alone: one letter a page, D419)
   const large = p.large === true || (p.large !== false && !cx.x.pushed && !cx.x.sheet && style !== 'scroll');
   const u = cx.ui(n.k);
   if (!cx.x.offstage) cx.v.shown(n, cx);
@@ -107,7 +121,7 @@ function screen(n, cx) {
     ${showBar ? html`<div class=${cls('bar', (u.scrolled || !large) && 'solid')}>
       <div class="bar-lead">${back ? html`<button class="back" @click=${back.go}>${icon('back')}<span>${back.title}</span></button>` : nothing}
         ${split?.back ? html`<button class="back split-back" @click=${split.back.go}>${icon('back')}<span>${split.back.title}</span></button>` : nothing}
-        ${split?.columns ? html`<button class="tb-btn split-cols" aria-label="Sidebar" @click=${split.columns}>${icon('list')}</button>` : nothing}
+        ${split?.columns ? html`<button class="tb-btn split-cols" aria-label="Sidebar" @click=${split.columns}>${icon('sidebar')}</button>` : nothing}
         ${repeat(lead, (c) => c.k, (c) => tcx.node(c))}</div>
       <div class=${cls('bar-title', large && !u.scrolled && 'away')}>
         ${cx.on(n, 'title') ? html`<button class="bt" aria-haspopup="dialog" @click=${() => cx.emit(n, 'title', {})}><span>${title}</span>${icon('expand')}</button>` : html`<div class="bt">${title}</div>`}${p.subtitle && !large ? html`<div class="bs">${p.subtitle}</div>` : nothing}
@@ -156,7 +170,7 @@ function stack(n, cx) {
   const h = p.axis === 'h';
   const gap = p.gap ? `var(--xb-gap-${p.gap})` : h ? '8px' : '12px';
   const align = { start: 'flex-start', center: 'center', end: 'flex-end' }[p.align] || (h ? 'center' : 'stretch');
-  return html`<xb-stack data-k=${n.k} class=${cls('stack', h ? 'h' : 'v', p.wrap && 'wrap', cx.place === 'group' && 'cell')}
+  return html`<xb-stack data-k=${n.k} class=${cls('stack', h ? 'h' : 'v', p.wrap && 'wrap', h && p.scroll === true && 'scroll', cx.place === 'group' && 'cell')}
     style=${`gap:${gap};align-items:${align}`}>${cx.kids(n, 'free')}</xb-stack>`;
 }
 
@@ -307,7 +321,7 @@ const tab = (n, cx) => html`<xb-tab data-k=${n.k} class="tab">${cx.kids(n)}</xb-
 function sheet(n, cx) {
   const p = P(n);
   if (!cx.val(n, 'open', true)) return html`<xb-sheet data-k=${n.k} hidden></xb-sheet>`;
-  const dismiss = () => cx.emit(n, 'dismiss', {});
+  const dismiss = () => cx.emit(n, p.hold === true ? 'attempt' : 'dismiss', {}); // (rev 3: one that holds asks first)
   const det = Array.isArray(p.detents) ? p.detents : p.detents ? [p.detents] : ['large'];
   const all = n.c || [];
   const tb = all.find((c) => c.t === 'toolbar');
@@ -325,7 +339,7 @@ function sheet(n, cx) {
   const drawer = p.edge === 'leading';
   return html`<xb-sheet data-k=${n.k} class=${cls('sheet-layer', drawer && 'drawer')} @keydown=${esc}>
     <div class="scrim" @click=${full ? null : dismiss}></div>
-    <div class=${cls('sheet', drawer ? 'edge-leading' : full ? 'd-full' : det[0] === 'medium' ? 'd-medium' : 'd-large')} role="dialog" aria-modal="true" aria-label=${str(p.title) || nothing}>
+    <div class=${cls('sheet', drawer ? 'edge-leading' : full ? 'd-full' : det[0] === 'fit' ? 'd-fit' : det[0] === 'medium' ? 'd-medium' : 'd-large')} role="dialog" aria-modal="true" aria-label=${str(p.title) || nothing}>
       ${drawer || full ? nothing : html`<div class="grabber"></div>`}
       ${whole ? nothing : html`<div class="sheet-bar">
         <div class="bar-lead">${cancel ? tcx.node(cancel) : html`<button class="sheet-x" aria-label="Close" @click=${dismiss}>${icon('xmark')}</button>`}</div>
@@ -407,6 +421,9 @@ export const STRUCTURE_CSS = css`
   .search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 10px; background: var(--xb-fill); color: var(--xb-muted); flex: none; }
   .search input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--xb-text); font: var(--xb-font-body); }
   .search .ic { width: 18px; height: 18px; }
+  .s-token { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 4px; height: 26px; padding: 0 8px; border-radius: var(--xb-radius); background: var(--xb-accent); color: var(--xb-on-accent); font: var(--xb-font-footnote); font-weight: 600; }
+  .s-token > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .s-token .ic { width: 14px; height: 14px; }
   .search-wrap { display: flex; flex-direction: column; gap: 8px; flex: none; }
   .search-sugg { display: flex; flex-direction: column; }
   .sugg { display: flex; align-items: center; gap: 12px; text-align: left; color: var(--xb-text); }
@@ -416,6 +433,11 @@ export const STRUCTURE_CSS = css`
   .bottombar > xb-toolbar { flex: 1 1 auto; justify-content: space-around; }
 
   xb-toolbar { display: flex; align-items: center; gap: 2px; }
+  /* rev 3: words in a bar ("Updated just now"), quiet, between its buttons in a bottom one */
+  xb-toolbar > xb-text.text { font: var(--xb-font-footnote); color: var(--xb-muted); min-width: 0; flex: 0 1 auto; padding: 0 6px; }
+  .bottombar > xb-toolbar:has(> xb-text) { justify-content: space-between; }
+  .bottombar > xb-toolbar > xb-text.text { flex: 1 1 0; text-align: center; }
+  .b-toolbar.s-filled { margin: 0 2px; }
   xb-toolbar > xb-badge { align-self: center; margin: 0 4px; }
   .toolbar > * { flex: none; }
 
@@ -443,6 +465,11 @@ export const STRUCTURE_CSS = css`
   xb-stack.v { flex-direction: column; }
   xb-stack.h { flex-direction: row; }
   xb-stack.wrap { flex-wrap: wrap; }
+  /* rev 2 scroll: its children keep their size, to the screen's edges */
+  xb-stack.scroll { overflow-x: auto; scrollbar-width: none; }
+  xb-stack.scroll::-webkit-scrollbar { display: none; }
+  xb-stack.scroll > * { flex: none; max-width: 85%; }
+  .body > xb-stack.scroll, .body.free > xb-stack.v > xb-stack.scroll { margin: 0 calc(-1 * var(--xb-margin)); padding: 0 var(--xb-margin); }
   xb-list { display: flex; flex-direction: column; gap: 22px; }
 
   xb-row { display: block; }
@@ -552,6 +579,7 @@ export const STRUCTURE_CSS = css`
     box-shadow: var(--xb-shadow); animation: xb-rise 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); min-height: 0; }
   .sheet.d-large { height: calc(100% - 12px); }
   .sheet.d-medium { height: 52%; }
+  .sheet.d-fit { max-height: calc(100% - 12px); } /* rev 3: as tall as what it holds, scrolling past the screen */
   .sheet.d-full { height: 100%; border-radius: 0; padding-top: 6px; }
   .sheet-layer.drawer { flex-direction: row; justify-content: flex-start; }
   .sheet.edge-leading { height: 100%; width: min(86%, 400px); border-radius: 0 14px 14px 0; animation: xb-slide 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); padding-top: 6px; }

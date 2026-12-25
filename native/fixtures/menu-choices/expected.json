@@ -1,0 +1,53 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"New message"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"menu","p":{"icon":"sliders","label":"View"},"c":[
+      {"k":"r.0.0.0","t":"picker","p":{"label":"Sort by","value":"from","options":[{"value":"date","label":"Date","icon":"calendar"},{"value":"from","label":"Sender","icon":"person"},{"value":"size","label":"Size","section":"More"}]},"e":["change"]},
+      {"k":"r.0.0.1","t":"divider"},
+      {"k":"r.0.0.2","t":"picker","p":{"label":"Columns","multiple":true,"values":["from","files"],"options":[{"value":"from","label":"From"},{"value":"files","label":"Files"}]},"e":["select"]},
+      {"k":"r.0.0.3","t":"picker","p":{"label":"Text size","style":"menu","value":"m","options":[{"value":"s","label":"Small"},{"value":"m","label":"Regular"}]},"e":["change"]},
+      {"k":"r.0.0.4","t":"toggle","p":{"label":"Threads","value":false},"e":["change"]}
+    ]},
+    {"k":"r.0.1","t":"menu","p":{"label":"Send","icon":"arrow-up","style":"filled","role":"primary"},"e":["tap"],"c":[
+      {"k":"r.0.1.0.0","t":"button","p":{"icon":"clock","label":"Tonight, 21:00"},"e":["tap"]},
+      {"k":"r.0.1.0.1","t":"button","p":{"icon":"sun","label":"Tomorrow, 8:00"},"e":["tap"]},
+      {"k":"r.0.1.0.2","t":"divider"},
+      {"k":"r.0.1.0.3","t":"button","p":{"icon":"calendar","label":"Pick a time"},"e":["tap"]}
+    ]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Sent"},"c":[
+    {"k":"r.1.0","t":"row","p":{"title":"now"}},
+    {"k":"r.1.1","t":"row","p":{"title":"Sorted by","detail":"from"}},
+    {"k":"r.1.2","t":"row","p":{"title":"Threads","detail":"Off"}}
+  ]},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"s","wrap":true},"c":[
+    {"k":"r.2.0","t":"menu","p":{"label":"Tinted","style":"tinted","role":"secondary"},"c":[
+      {"k":"r.2.0.0.0","t":"button","p":{"icon":"clock","label":"Tonight, 21:00"},"e":["tap"]},
+      {"k":"r.2.0.0.1","t":"button","p":{"icon":"sun","label":"Tomorrow, 8:00"},"e":["tap"]},
+      {"k":"r.2.0.0.2","t":"divider"},
+      {"k":"r.2.0.0.3","t":"button","p":{"icon":"calendar","label":"Pick a time"},"e":["tap"]}
+    ]},
+    {"k":"r.2.1","t":"menu","p":{"label":"Bordered","style":"bordered"},"c":[
+      {"k":"r.2.1.0.0","t":"button","p":{"icon":"clock","label":"Tonight, 21:00"},"e":["tap"]},
+      {"k":"r.2.1.0.1","t":"button","p":{"icon":"sun","label":"Tomorrow, 8:00"},"e":["tap"]},
+      {"k":"r.2.1.0.2","t":"divider"},
+      {"k":"r.2.1.0.3","t":"button","p":{"icon":"calendar","label":"Pick a time"},"e":["tap"]}
+    ]},
+    {"k":"r.2.2","t":"menu","p":{"label":"Plain","style":"plain"},"c":[
+      {"k":"r.2.2.0.0","t":"button","p":{"icon":"clock","label":"Tonight, 21:00"},"e":["tap"]},
+      {"k":"r.2.2.0.1","t":"button","p":{"icon":"sun","label":"Tomorrow, 8:00"},"e":["tap"]},
+      {"k":"r.2.2.0.2","t":"divider"},
+      {"k":"r.2.2.0.3","t":"button","p":{"icon":"calendar","label":"Pick a time"},"e":["tap"]}
+    ]},
+    {"k":"r.2.3","t":"menu","p":{"label":"Off","style":"tinted","disabled":true},"c":[
+      {"k":"r.2.3.0.0","t":"button","p":{"icon":"clock","label":"Tonight, 21:00"},"e":["tap"]},
+      {"k":"r.2.3.0.1","t":"button","p":{"icon":"sun","label":"Tomorrow, 8:00"},"e":["tap"]},
+      {"k":"r.2.3.0.2","t":"divider"},
+      {"k":"r.2.3.0.3","t":"button","p":{"icon":"calendar","label":"Pick a time"},"e":["tap"]}
+    ]}
+  ]},
+  {"k":"r.3","t":"stack","p":{"axis":"h"},"c":[
+    {"k":"r.3.0","t":"text","p":{"text":"Your code works for"}},
+    {"k":"r.3.1","t":"time","p":{"at":"2026-09-21T14:18:19Z","format":"timer","style":"headline","tone":"warn"}}
+  ]},
+  {"k":"r.4","t":"button","p":{"role":"primary","shortcut":"cmd+return","label":"Send"},"e":["tap"]}
+]}}

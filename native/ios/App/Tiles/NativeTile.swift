@@ -751,6 +751,7 @@ struct NativeTileScreen: View {
                         // the tile's first screen takes this screen's ⋯ into a ⋯ of its own, at any width
                         .environment(\.xbinHostMenu, hostMenu)
                         .environment(\.xbinEdgeBack, XbinInnerBack.installer)
+                        .modifier(TileInFront())
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
                         .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rt.calls.pane = $0 }
                 } else if let why = rt.lifecycle.unreachable {

@@ -1,0 +1,9 @@
+{
+  "about": "sheet rev 3: detents fit, hold and attempt (the tile asks before the text is thrown away); empty rev 2: buttons",
+  "self": "apps/notes",
+  "interactions": [
+    {"select": "button[label=\"New note\"]", "type": "tap"},
+    {"select": "field", "type": "input", "payload": {"value": "Water the plants on Friday"}},
+    {"select": "sheet", "type": "attempt", "note": "swiped down: the sheet holds"}
+  ]
+}

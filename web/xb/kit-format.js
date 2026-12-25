@@ -3,7 +3,7 @@
  * props, the same in every renderer (D350): a `time`'s relative words, an
  * `avatar`'s initials, a `meter`'s fill, a `stepper`'s next value, a
  * `slider`'s snapped one, a clock time on an explicit 12- or 24-hour clock,
- * a label's `{time}` slot, a card's box at a text size. The reference renderer (xb/render-kit.js) draws
+ * a label's `{time}` slot, a timer's minutes and seconds, a card's box at a text size. The reference renderer (xb/render-kit.js) draws
  * with these; XbinRendererModel's Kit.swift computes the same, and both
  * answer native/spec/kit-vectors.json (hack/xb-kit.test.mjs, KitTests).
  * Pure; its one import is the mobile screens' grid (xb/card-grid.js, pure
@@ -81,11 +81,44 @@ export function timeText(p, now, locale, timeZone, fallback = 'relative') {
   const date = { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) };
   const h12 = typeof p.hour12 === 'boolean' ? p.hour12 : null;
   switch (p.format ?? fallback) {
+    case 'timer': return timerText(t, now);
     case 'time': return h12 === null ? fmt({ hour: 'numeric', minute: '2-digit' }) : clock(t, h12, timeZone);
     case 'date': return fmt(date);
     case 'datetime': return h12 === null ? fmt({ ...date, hour: 'numeric', minute: '2-digit' }) : `${fmt(date)}, ${clock(t, h12, timeZone)}`;
     default: return relativeWords(t, now) ?? fmt(date);
   }
+}
+
+// timerSeconds(at, now) → the whole seconds to a moment (counted up to the
+// next one, so 0 is the moment itself) or, negative, since it; null for none.
+function timerSeconds(at, now) {
+  const t = atMs(at);
+  if (t === null || !Number.isFinite(now)) return null;
+  const d = (t - now) / 1000;
+  return d > 0 ? Math.ceil(d) : -Math.floor(-d);
+}
+
+/**
+ * timerText(at, now) → a `time format="timer"`: minutes and seconds to the
+ * moment, and from it on since it — "4:59", "0:07", hours before them from
+ * one on ("1:04:59", "26:00:00"). '' when `at` is no moment.
+ */
+export function timerText(at, now) {
+  const s = timerSeconds(at, now);
+  if (s === null) return '';
+  const a = Math.abs(s), two = (n) => String(n).padStart(2, '0');
+  const h = Math.floor(a / 3600), m = Math.floor(a / 60) % 60;
+  return h ? `${h}:${two(m)}:${two(a % 60)}` : `${m}:${two(a % 60)}`;
+}
+
+/** timerWords(at, now) → the same read out, with which way it runs: "4 minutes 59 seconds left", "1 hour 5 seconds ago", "now". */
+export function timerWords(at, now) {
+  const s = timerSeconds(at, now);
+  if (s === null) return '';
+  const a = Math.abs(s);
+  const parts = [[Math.floor(a / 3600), 'hour'], [Math.floor(a / 60) % 60, 'minute'], [a % 60, 'second']]
+    .filter(([n]) => n > 0).map(([n, u]) => `${n} ${u}${n === 1 ? '' : 's'}`);
+  return parts.length ? `${parts.join(' ')} ${s > 0 ? 'left' : 'ago'}` : 'now';
 }
 
 // TIME_SLOT: the one place in a label (`button`) or a row's title where the

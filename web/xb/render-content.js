@@ -8,7 +8,7 @@
  * tile-relative sources with the tile's own credentials); `data:` rasters
  * draw directly. A terminal is a placeholder here — previews never connect.
  */
-import { css, keyed } from '/vendor/lit-all.min.js';
+import { css, keyed, repeat } from '/vendor/lit-all.min.js';
 import { html, nothing, P, cls, tone, icon, spinner, str } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 
@@ -70,12 +70,18 @@ function badge(n, cx) {
 }
 
 const NOTICE_ICON = { info: 'info', muted: 'info', accent: 'info', ok: 'ui-circle-check', warn: 'warning', danger: 'ui-alert' };
+// rev 2: buttons under its words, a tap on them, a close button (each only where the tile gave one or listens)
 function notice(n, cx) {
   const p = P(n);
   const t = NOTICE_ICON[p.tone] ? p.tone : 'info';
+  const buttons = (n.c || []).filter((c) => c.t === 'button');
+  const tap = cx.on(n, 'tap') ? () => cx.emit(n, 'tap', {}) : null;
+  const words = html`${p.title ? html`<div class="n-title">${p.title}</div>` : nothing}${p.text ? html`<div class="n-body">${p.text}</div>` : nothing}`;
   return html`<xb-notice data-k=${n.k} class=${cls('notice', `n-${t}`, cx.place === 'group' ? 'cell' : 'box')} role=${t === 'danger' || t === 'warn' ? 'alert' : 'status'}>
     <span class="n-ic">${icon(NOTICE_ICON[t])}</span>
-    <div class="n-text">${p.title ? html`<div class="n-title">${p.title}</div>` : nothing}${p.text ? html`<div class="n-body">${p.text}</div>` : nothing}</div>
+    <div class="n-text">${tap ? html`<button class="n-tap" @click=${tap}>${words}</button>` : words}${
+      buttons.length ? html`<div class="n-btns">${repeat(buttons, (c) => c.k, (c) => cx.in('banner').node(c))}</div>` : nothing}</div>
+    ${cx.on(n, 'dismiss') ? html`<button class="n-x" aria-label="Close" @click=${() => cx.emit(n, 'dismiss', {})}>${icon('xmark')}</button>` : nothing}
   </xb-notice>`;
 }
 
@@ -112,10 +118,12 @@ function code(n, cx) {
 function empty(n, cx) {
   const p = P(n);
   const big = cx.place !== 'group' && (p.icon || p.title);
+  const buttons = (n.c || []).filter((c) => c.t === 'button'); // rev 2
   return html`<xb-empty data-k=${n.k} class=${cls('empty', big ? 'big' : 'small', cell(cx))}>
     ${big && p.icon ? html`<span class="e-ic">${icon(p.icon)}</span>` : nothing}
     ${p.title ? html`<div class="e-title">${p.title}</div>` : nothing}
     ${p.text ? html`<div class="e-text">${p.text}</div>` : nothing}
+    ${buttons.length ? html`<div class="n-btns">${repeat(buttons, (c) => c.k, (c) => cx.in('banner').node(c))}</div>` : nothing}
   </xb-empty>`;
 }
 
@@ -265,6 +273,19 @@ export const CONTENT_CSS = css`
   .n-text { flex: 1; min-width: 0; font: var(--xb-font-subheadline); overflow-wrap: anywhere; }
   .n-title { font-weight: 600; }
   .n-title + .n-body { margin-top: 2px; }
+  .n-tap { display: block; width: 100%; text-align: left; }
+  .n-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .n-x { flex: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; margin: -12px -14px -12px -6px; color: var(--xb-muted); }
+  .n-x .ic { width: 16px; height: 16px; stroke-width: 2.4; }
+  /* a banner's and an empty state's buttons: plates of their own size */
+  .b-banner { min-height: 34px; padding: 5px 14px; border-radius: var(--xb-radius); font: var(--xb-font-subheadline); font-weight: 600;
+    background: color-mix(in srgb, var(--xb-accent) 16%, transparent); color: var(--xb-accent-text); }
+  .b-banner.r-primary { background: var(--xb-accent); color: var(--xb-on-accent); }
+  .b-banner.r-destructive { background: color-mix(in srgb, var(--xb-danger) 14%, transparent); color: var(--xb-danger); }
+  .b-banner.r-plain { background: none; padding: 5px 6px; }
+  .b-banner .ic { width: 17px; height: 17px; }
+  xb-empty > .n-btns { justify-content: center; }
+  xb-empty.small > .n-btns { justify-content: flex-start; }
 
   xb-progress { display: flex; flex-direction: column; gap: 8px; }
   xb-progress.busy { flex-direction: row; align-items: center; gap: 10px; color: var(--xb-muted); }

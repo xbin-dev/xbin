@@ -1,0 +1,94 @@
+{
+  "about": "the rules of screens, menus and pickers that don't draw (D419): web/xb/controls-model.js and XbinRendererModel (KeyShortcut, FocusToken, PickerModel, PagerModel) answer these alike (hack/xb-controls-model.test.mjs, ControlsModelTests)",
+  "shortcuts": [
+    {"keys": "cmd+r", "id": "cmd+r", "words": "⌘R"},
+    {"keys": "cmd+shift+d", "id": "cmd+shift+d", "words": "⇧⌘D"},
+    {"keys": "Shift+CMD+D", "id": "cmd+shift+d", "words": "⇧⌘D"},
+    {"keys": "cmd+return", "id": "cmd+return", "words": "⌘↩"},
+    {"keys": " ctrl + alt + f ", "id": "alt+ctrl+f", "words": "⌃⌥F"},
+    {"keys": "delete", "id": "delete", "words": "⌫"},
+    {"keys": "escape", "id": "escape", "words": "⎋"},
+    {"keys": "up", "id": "up", "words": "↑"},
+    {"keys": "j", "id": "j", "words": "J"},
+    {"keys": "cmd+/", "id": "cmd+/", "words": "⌘/"},
+    {"keys": "cmd++", "id": "cmd++", "words": "⌘+"},
+    {"keys": "+", "id": "+", "words": "+"},
+    {"keys": "shift+space", "id": "shift+space", "words": "⇧Space"},
+    {"keys": "cmd+shift+h", "id": "cmd+shift+h", "words": "⇧⌘H"},
+    {"keys": "", "error": "no keys"},
+    {"keys": "cmd", "error": "no key after the modifiers"},
+    {"keys": "cmd+", "error": "unknown key \"\" (one character, or return, escape, delete, tab, space, up, down, left, right, home, end, pageup, pagedown)"},
+    {"keys": "option+r", "error": "unknown modifier \"option\" (cmd, shift, alt, ctrl)"},
+    {"keys": "cmd+cmd+r", "error": "cmd twice"},
+    {"keys": "cmd+enter", "error": "unknown key \"enter\" (one character, or return, escape, delete, tab, space, up, down, left, right, home, end, pageup, pagedown)"},
+    {"keys": "cmd+h", "error": "cmd+h belongs to the system or the app"},
+    {"keys": "shift+cmd+tab", "error": "cmd+shift+tab belongs to the system or the app"},
+    {"keys": "cmd+space", "error": "cmd+space belongs to the system or the app"},
+    {"keys": "cmd+1", "error": "cmd+1 belongs to the system or the app"}
+  ],
+  "focus": [
+    {"values": ["a"], "fires": [true]},
+    {"values": [null, "a", "a", "b"], "fires": [false, true, false, true]},
+    {"values": ["", "a", "", "a"], "fires": [false, true, false, true]},
+    {"values": ["a", null, "a"], "fires": [true, false, true]}
+  ],
+  "options": [
+    {"value": "inbox", "label": "Inbox"},
+    {"value": "ada", "label": "Ada Lovelace", "detail": "ada@example.com", "section": "People"},
+    {"value": "work", "label": "Work", "section": "Labels"},
+    {"value": "zoe", "label": "Zoë Ångström", "detail": "zoe@example.com", "section": "People"},
+    {"value": 7, "section": "Labels"}
+  ],
+  "sections": [
+    {"title": "", "values": ["inbox"]},
+    {"title": "People", "values": ["ada", "zoe"]},
+    {"title": "Labels", "values": ["work", 7]}
+  ],
+  "filter": [
+    {"query": "", "values": ["inbox", "ada", "work", "zoe", 7]},
+    {"query": "  ", "values": ["inbox", "ada", "work", "zoe", 7]},
+    {"query": "ADA", "values": ["ada"]},
+    {"query": "zoe ang", "values": ["zoe"]},
+    {"query": "example.com", "values": ["ada", "zoe"]},
+    {"query": "people", "values": ["ada", "zoe"]},
+    {"query": "7", "values": [7]},
+    {"query": "nobody", "values": []}
+  ],
+  "toggle": [
+    {"values": [], "value": "work", "next": ["work"]},
+    {"values": ["work"], "value": "ada", "next": ["ada", "work"]},
+    {"values": ["ada", "work"], "value": "ada", "next": ["work"]},
+    {"values": ["gone", "work"], "value": 7, "next": ["work", 7, "gone"]},
+    {"values": ["7"], "value": 7, "next": [7, "7"]}
+  ],
+  "chosen": [
+    {"values": [], "words": "None"},
+    {"values": ["gone"], "words": "None"},
+    {"values": ["work"], "words": "Work"},
+    {"values": [7, "ada"], "words": "Ada Lovelace, 7"},
+    {"values": ["ada", "work", "zoe"], "words": "3 chosen"}
+  ],
+  "tileKeys": [
+    {"parent": "r.0", "child": "r.0.1:tue", "key": "tue"},
+    {"parent": "r.0", "child": "r.0.1:tue:tue", "key": "tue"},
+    {"parent": "r.0", "child": "r.0.1:a:b", "key": "a:b"},
+    {"parent": "r.0", "child": "r.0.2", "key": "r.0.2"},
+    {"parent": "r:x.0", "child": "r:x.0.1:m-1", "key": "m-1"},
+    {"parent": "r:x.0", "child": "r:x.0.1", "key": "r:x.0.1"}
+  ],
+  "pagers": [
+    {"keys": ["r.0:a", "r.0:b", "r.0.2"], "selected": "b", "index": 1},
+    {"keys": ["r.0:a", "r.0:b", "r.0.2"], "selected": "r.0.2", "index": 2},
+    {"keys": ["r.0:a", "r.0:b", "r.0.2"], "selected": "gone", "index": 0},
+    {"keys": ["r.0:a", "r.0:b", "r.0.2"], "index": 0}
+  ],
+  "marks": [
+    {"count": 1, "marks": "none"},
+    {"count": 5, "marks": "dots"},
+    {"count": 5, "dots": false, "marks": "none"},
+    {"count": 10, "marks": "dots"},
+    {"count": 11, "marks": "none"},
+    {"count": 40, "dots": true, "marks": "count"},
+    {"count": 1, "dots": true, "marks": "none"}
+  ]
+}

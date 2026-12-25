@@ -173,7 +173,13 @@ struct StackView: View {
         let gap = CGFloat(XbinGap(p.string("gap"))?.points ?? XbinGap.standard(horizontal: horizontal))
         let align = p.string("align")
         Group {
-            if horizontal && p.bool("wrap") {
+            if horizontal && p.bool("scroll") {
+                // rev 2 (D419): its children keep their size, sideways past the edge
+                SidewaysScroll {
+                    SidewaysStack(spacing: gap, align: Self.vertical(align)) { ForEach(node.children) { NodeView(node: $0) } }
+                }
+                .environment(\.xbinInHStack, true)
+            } else if horizontal && p.bool("wrap") {
                 FlowLayout(spacing: gap) { ForEach(node.children) { NodeView(node: $0) } }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .environment(\.xbinInHStack, true)
@@ -191,6 +197,7 @@ struct StackView: View {
                     }
                 }
                 .environment(\.xbinInHStack, true)
+                .environment(\.xbinBleed, 0)
             } else {
                 VStack(alignment: Self.horizontal(align), spacing: gap) { ForEach(node.children) { NodeView(node: $0) } }
                     .frame(maxWidth: .infinity, alignment: Self.frame(align))
@@ -304,6 +311,7 @@ private struct ListRows: View {
     @Environment(\.xbin) private var cx
 
     var body: some View {
+        ListLead()
         ForEach(node.children) { NodeView(node: $0) }
         if node.listens(to: "more") {
             Color.clear

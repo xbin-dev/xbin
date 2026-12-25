@@ -11,16 +11,7 @@ public struct Bindable<Value> {
     public subscript<Subject>(dynamicMember keyPath: ReferenceWritableKeyPath<Value, Subject>) -> Binding<Subject> { fatalError() }
 }
 
-public struct EventModifiers: OptionSet, Sendable {
-    public let rawValue: Int
-    public init(rawValue: Int) { self.rawValue = rawValue }
-    public static let shift = EventModifiers(rawValue: 1), control = EventModifiers(rawValue: 2), option = EventModifiers(rawValue: 4), command = EventModifiers(rawValue: 8)
-}
-public struct KeyEquivalent: Hashable, Sendable, ExpressibleByExtendedGraphemeClusterLiteral {
-    public init(_ character: Character) {}
-    public init(extendedGraphemeClusterLiteral: Character) {}
-    public static let `return` = KeyEquivalent("\r"), escape = KeyEquivalent("\u{1b}"), upArrow = KeyEquivalent("u"), downArrow = KeyEquivalent("d"), leftArrow = KeyEquivalent("l"), rightArrow = KeyEquivalent("r")
-}
+// (EventModifiers, KeyEquivalent, KeyboardShortcut: the renderer's stubs declare them, Screens.swift)
 public struct KeyPress: Sendable {
     public struct Phases: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
         public static let down = Phases(rawValue: 1), `repeat` = Phases(rawValue: 2), up = Phases(rawValue: 4), all = Phases(rawValue: 7) }
@@ -30,13 +21,8 @@ public struct KeyPress: Sendable {
     public var modifiers: EventModifiers { [] }
     public var phase: Phases { .down }
 }
-public struct KeyboardShortcut: Sendable {
-    public static let defaultAction = KeyboardShortcut(), cancelAction = KeyboardShortcut()
-}
 extension View {
     public func onKeyPress(phases: KeyPress.Phases = [.down, .repeat], action: @escaping (KeyPress) -> KeyPress.Result) -> some View { _V(self) }
-    public func keyboardShortcut(_ key: KeyEquivalent, modifiers: EventModifiers = .command) -> some View { _V(self) }
-    public func keyboardShortcut(_ shortcut: KeyboardShortcut) -> some View { _V(self) }
     public func minimumScaleFactor(_ factor: CGFloat) -> some View { _V(self) }
     public func statusBarHidden(_ hidden: Bool = true) -> some View { _V(self) }
     public func persistentSystemOverlays(_ visibility: Visibility) -> some View { _V(self) }
@@ -46,14 +32,12 @@ extension View {
     public func confirmationDialog<A: View, M: View>(_ titleKey: LocalizedStringKey, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View { _V(self) }
     @_disfavoredOverload public func confirmationDialog<S: StringProtocol, A: View, M: View>(_ title: S, isPresented: Binding<Bool>, titleVisibility: Visibility = .automatic, @ViewBuilder actions: () -> A, @ViewBuilder message: () -> M) -> some View { _V(self) }
     public func navigationTitle(_ title: Text) -> some View { _V(self) }
-    public func onDisappear(perform action: (() -> Void)? = nil) -> some View { _V(self) }
     public func foregroundStyle<S1: ShapeStyle, S2: ShapeStyle>(_ primary: S1, _ secondary: S2) -> some View { _V(self) }
 }
 extension ToolbarItemGroup {}
 
 extension Toggle where Label == Text {
     public init(_ titleKey: LocalizedStringKey, isOn: Binding<Bool>) {}
-    @_disfavoredOverload public init<S: StringProtocol>(_ title: S, isOn: Binding<Bool>) {}
 }
 extension Picker where Label == Text {
     public init(_ titleKey: LocalizedStringKey, selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {}
@@ -68,9 +52,6 @@ extension TextField where Label == Text {
 extension Section where Parent == Text, Content: View, Footer == EmptyView {
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {}
     @_disfavoredOverload public init<S: StringProtocol>(_ title: S, @ViewBuilder content: () -> Content) {}
-}
-extension Section where Parent: View, Content: View, Footer == EmptyView {
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder header: () -> Parent) {}
 }
 public struct NavigationLink<Label: View, Destination: View>: _Leaf {
     public init(@ViewBuilder destination: () -> Destination, @ViewBuilder label: () -> Label) {}

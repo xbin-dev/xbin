@@ -14,6 +14,7 @@ import { parse, isTemplate, isRepeat, isLitTemplate, nothing } from '/vendor/xb/
 import { cloneJSON } from '/vendor/xb/rt-diff.js';
 import { checkAction, VALUED, ROWED } from '/vendor/xb/actions.js';
 import { timeText, fillTime } from '/vendor/xb/kit-format.js';
+import { parseShortcut } from '/vendor/xb/controls-model.js';
 
 // A moment an app below a soft prop's revision can't format itself (tree.md
 // §8): the runtime writes the words into the prop that app does draw —
@@ -260,6 +261,10 @@ class Builder {
 
     if (spec && TIME_FALLBACK[tag]) this.timeFallback(tag, props, soft);
     if (spec) this.actions(tag, props, where);
+    if (tag === 'button' && props.shortcut !== undefined) { // keys no app could bind (D419)
+      const { error } = parseShortcut(props.shortcut);
+      if (error) { env.diag('warn', 'bad-value', `<button> shortcut: ${error} — dropped`, where); delete props.shortcut; }
+    }
 
     const k = this.uniq(key !== undefined && key !== null && key !== nothing ? `${P}:${str(key)}` : P);
     const node = { k, t: tag };
