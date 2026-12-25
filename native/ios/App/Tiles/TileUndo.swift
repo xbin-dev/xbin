@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UIKit.UIGestureRecognizerSubclass
 import XbinCore
 
 /// A tile's undos (D421) with the system's undo manager of its window: a
@@ -163,7 +164,7 @@ extension UIResponder {
     /// Who has the focus now.
     static func xbinFirst() -> UIResponder? {
         found = nil
-        UIApplication.shared.sendAction(#selector(xbinNoteFirst), to: nil, from: nil, for: nil)
+        UIApplication.shared.sendAction(#selector(UIResponder.xbinNoteFirst), to: nil, from: nil, for: nil)
         return found
     }
 

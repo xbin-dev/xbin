@@ -437,11 +437,15 @@ public struct NativeCallGate: Sendable, Equatable {
 
     private var haptics: [Date] = []
     private var left = NativeCallGate.unasked
+    private var touched = false
 
     public init() {}
 
     /// The person did something in the tile.
-    public mutating func acted() { left = Self.unasked }
+    public mutating func acted() {
+        left = Self.unasked
+        touched = true
+    }
 
     public mutating func admitHaptic(at now: Date) -> Bool {
         haptics.removeAll { now.timeIntervalSince($0) >= 1 || $0 > now }
@@ -450,9 +454,12 @@ public struct NativeCallGate: Sendable, Equatable {
         return true
     }
 
-    public mutating func admitScreen() -> Bool {
-        guard left > 0 else { return false }
+    /// `card`: the tile shows its card alone, among others': it opens
+    /// something for a touch, once, and never by itself.
+    public mutating func admitScreen(card: Bool = false) -> Bool {
+        guard left > 0, touched || !card else { return false }
         left -= 1
+        touched = false
         return true
     }
 }

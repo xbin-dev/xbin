@@ -291,6 +291,7 @@ public final class NSHashTable<T: AnyObject> {
 extension UIView {
     public func convert(_ rect: CGRect, from space: any UICoordinateSpace) -> CGRect { rect }
     public func convert(_ rect: CGRect, to view: UIView?) -> CGRect { rect }
+    public func convert(_ rect: CGRect, from view: UIView?) -> CGRect { rect }
     public func insertSubview(_ view: UIView, aboveSubview sibling: UIView) {}
     public var subviews: [UIView] { [] }
     public var alpha: CGFloat { get { 1 } set {} }

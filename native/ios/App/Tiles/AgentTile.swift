@@ -103,6 +103,7 @@ struct AgentTileView: View {
                              options: XbinRenderOptions(hostNavigation: true))
                     .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                     .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
+                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rt.calls.pane = $0 }
                     .environment(\.horizontalSizeClass, compact ? .compact : .regular)
             } else {
                 ProgressView().controlSize(.large).navigationTitle("Workspace agent")

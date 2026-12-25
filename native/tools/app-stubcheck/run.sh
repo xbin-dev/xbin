@@ -74,7 +74,7 @@ cp "$here/Stubs/App/AppStubs.swift" "$out/Sources/AppCheck/"
 # is XbinRendererCheck here and does not re-export its model.
 copy() {
   { echo "import UIKit"
-    sed -E -e '/^import CoreImage\.CIFilterBuiltins$/d' \
+    sed -E -e '/^import CoreImage\.CIFilterBuiltins$/d' -e '/^import UIKit\.UIGestureRecognizerSubclass$/d' \
       -e 's/#selector\(([^()]*(\([^()]*\))?)\)/Selector("\1")/g' -e 's/@objc //' \
       -e 's/^import XbinRenderer$/import XbinRendererCheck\
 import XbinRendererModel/' "$1"

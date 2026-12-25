@@ -52,7 +52,7 @@ private struct TileScanView: View {
             ZStack {
                 Color.black.ignoresSafeArea()
                 if demo.isEmpty {
-                    QRScanner(bars: true, found: read).ignoresSafeArea(edges: .bottom)
+                    QRScanner(bars: true) { read($0, $1) }.ignoresSafeArea(edges: .bottom)
                 } else {
                     VStack(spacing: 16) {
                         ForEach(demo, id: \.self) { code in

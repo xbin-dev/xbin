@@ -147,6 +147,12 @@ private func vectors() throws -> JSONValue {
         g.acted()
         let again = g.admitScreen()
         #expect(again)
+        // from its card: for a touch, once
+        var card = NativeCallGate()
+        let byItself = card.admitScreen(card: true)
+        card.acted()
+        let touched = card.admitScreen(card: true), more = card.admitScreen(card: true)
+        #expect(!byItself && touched && !more)
     }
 
     /// xbin's own codes stay the person's, however they are written.

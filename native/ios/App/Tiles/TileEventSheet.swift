@@ -15,7 +15,9 @@ enum TileEventSheet {
         let event = EKEvent(eventStore: store)
         event.title = e.title
         event.isAllDay = e.allDay
-        (event.startDate, event.endDate) = e.dates()
+        let (start, end) = e.dates()
+        event.startDate = start
+        event.endDate = end
         event.location = e.location
         event.notes = e.notes
         event.url = e.url.flatMap { URL(string: $0) }
@@ -30,6 +32,7 @@ enum TileEventSheet {
     }
 
     /// Says how it ended; gone without a word (the screen under it went): not added.
+    @MainActor
     final class Ending: NSObject, EKEventEditViewDelegate {
         private let once: OneAnswer<Bool>
 

@@ -751,6 +751,7 @@ struct NativeTileScreen: View {
                         .environment(\.xbinEdgeBack, XbinInnerBack.installer)
                         .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rt.calls.pane = $0 }
                 } else if let why = rt.lifecycle.unreachable {
                     // (D348) what the device kept, with Retry — never the web page, which would fail the same way
                     KeptScreen(snapshot: kept)

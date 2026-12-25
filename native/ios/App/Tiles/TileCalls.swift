@@ -24,6 +24,8 @@ final class TileCalls {
     private weak var rt: NativeTileRuntime?
     private var gate = NativeCallGate()
     let undos = TileUndos()
+    /// Where the window shows the tile (beside the workspace agent's column, a part of it).
+    var pane: CGRect?
     /// Counts the runtime's documents: a call of the one before a reload is answered to nobody.
     private var document = 0
 
@@ -197,11 +199,12 @@ final class TileCalls {
     // MARK: Leaving the app
 
     /// `xbin.native.open`, checked and granted (``NativeCallAction``): only
-    /// from a tile on screen (its card too), as often as a screen.
+    /// from a tile on screen, as often as a screen — from its card once for
+    /// each touch, never by itself.
     func open(_ c: BridgeCall, _ url: URL) {
         let ask = Ask(calls: self, id: c.id, what: c.what, document: document)
         guard let rt, rt.visible == true, UIApplication.shared.applicationState == .active else { ask.refuse("only while the tile is on screen"); return }
-        guard gate.admitScreen() else { ask.refuse("not again before something is touched in the tile"); return }
+        guard gate.admitScreen(card: !TileFront.isOpen(rt)) else { ask.refuse("not again before something is touched in the tile"); return }
         UIApplication.shared.open(url, options: [:]) { opened in ask.answer(.bool(opened)) }
     }
 
@@ -316,8 +319,8 @@ enum TileChoice {
         if let pop = sheet.popoverPresentationController, let view = top.view, UIDevice.current.userInterfaceIdiom == .pad
             || top.traitCollection.horizontalSizeClass == .regular {
             pop.sourceView = view
-            if let p = TileAnchor.of(view.window)?.lastTouch(in: view) {
-                pop.sourceRect = CGRect(x: p.x - 8, y: p.y - 8, width: 16, height: 16)
+            if let r = control(in: view) {
+                pop.sourceRect = r
             } else {
                 pop.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
                 pop.permittedArrowDirections = []
@@ -325,6 +328,17 @@ enum TileChoice {
         }
         top.present(sheet, animated: true)
         return sheet
+    }
+
+    /// What was tapped last — with VoiceOver what it is on: its double tap may land anywhere.
+    private static func control(in view: UIView) -> CGRect? {
+        if UIAccessibility.isVoiceOverRunning {
+            guard let e = UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject, let window = view.window,
+                  let screen = window.windowScene?.screen else { return nil }
+            let r = view.convert(window.convert(e.accessibilityFrame, from: screen.coordinateSpace), from: nil)
+            return view.bounds.intersects(r) ? r : nil
+        }
+        return TileAnchor.of(view.window)?.lastTouch(in: view).map { CGRect(x: $0.x - 8, y: $0.y - 8, width: 16, height: 16) }
     }
 }
 

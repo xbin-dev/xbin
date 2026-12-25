@@ -68,10 +68,15 @@ final class TileToast {
         guard let bar = shown?.bar, let view = top.view, let host = view.superview ?? view.window else { return }
         if bar.superview !== host { host.insertSubview(bar, aboveSubview: view) }
         bar.overrideUserInterfaceStyle = top.traitCollection.userInterfaceStyle
-        let box = view.convert(view.bounds, to: host)
+        var area = view.convert(view.bounds, to: nil)
+        // (a tile's sheet has the screen to itself; its own screen may share it with the agent's column)
+        if top.presentingViewController == nil, let pane = shown?.owner?.pane, pane.width > 200 {
+            area = CGRect(x: max(area.minX, pane.minX), y: area.minY, width: min(area.width, pane.width), height: area.height)
+        }
+        let box = host.convert(area, from: nil)
         let width = min(480, box.width - 24)
         let size = bar.size(width: width)
-        let foot = TileFoot.height(of: view, but: bar)
+        let foot = TileFoot.height(of: view, in: area, but: bar)
         let to = CGRect(x: box.midX - width / 2, y: box.maxY - foot - 8 - size.height, width: width, height: size.height)
         if arriving {
             bar.frame = to
@@ -139,12 +144,11 @@ final class TileToast {
     }
 }
 
-/// How much of a screen's foot is taken: by a tab bar, a bottom bar, what is
+/// How much of a screen's foot is taken (`box`: its part of the window): by a tab bar, a bottom bar, what is
 /// docked there (its scroll view's own inset says), the keyboard, the edge.
 @MainActor
 enum TileFoot {
-    static func height(of root: UIView, but bar: UIView) -> CGFloat {
-        let box = root.convert(root.bounds, to: nil)
+    static func height(of root: UIView, in box: CGRect, but bar: UIView) -> CGFloat {
         var foot = root.safeAreaInsets.bottom
         if let k = TileAnchor.of(root.window)?.keyboard, let window = root.window {
             let f = window.windowScene.map { window.convert(k, from: $0.screen.coordinateSpace) } ?? k
