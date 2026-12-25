@@ -55,9 +55,9 @@ type notifyAction struct {
 	} `json:"call"`
 }
 
-// parseActions checks the actions tile sent (known: the workspace's tile
+// parseActions checks the actions tile sent (tiles: the workspace's tile
 // paths, for the ones nested under it); msg names what is wrong.
-func parseActions(in []notifyAction, tile string, known []string) (out []inbox.Button, msg string) {
+func parseActions(in []notifyAction, tile string, tiles func() []string) (out []inbox.Button, msg string) {
 	if len(in) == 0 {
 		return nil, ""
 	}
@@ -67,7 +67,7 @@ func parseActions(in []notifyAction, tile string, known []string) (out []inbox.B
 	if auth.HoldsDelegation(tile) || util.SealedPath(tile) {
 		return nil, "actions: a tile's own notifications have them"
 	}
-	bodies, inputs := 0, 0
+	known, bodies, inputs := tiles(), 0, 0
 	for i, a := range in {
 		at := fmt.Sprintf("actions[%d]", i)
 		b := inbox.Button{Action: inbox.Action{ID: a.ID, Icon: a.Icon, Destructive: a.Destructive}}

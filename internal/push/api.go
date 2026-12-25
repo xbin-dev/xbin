@@ -349,7 +349,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	title := strings.TrimSpace(body.Title)
 	link, linkOK := tileLink(body.Link)
 	lvl, grp, exp, fieldErr := body.notifyFields.parse(s.o.Now())
-	buttons, actionErr := parseActions(body.Actions, tile, s.o.Acts.known())
+	buttons, actionErr := parseActions(body.Actions, tile, s.o.Acts.known)
 	switch {
 	case fieldErr != "":
 		fail(w, http.StatusBadRequest, fieldErr)
