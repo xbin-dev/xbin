@@ -39,7 +39,7 @@ function play({ tall, wide = 0, width = 390, lazy = false }) {
       }
       return last;
     },
-    look: () => run(observe), event: (t) => run(on[t]), turn(w) { width = w; run(() => on['win resize']()); },
+    look: () => run(observe), event: (t, e) => run(() => on[t](e)), turn(w) { width = w; run(() => on['win resize']()); },
   };
   run(() => fitPage(win, 160, (m) => { last = m; if (heights.at(-1) !== m.height) heights.push(m.height); }));
   api.done = () => Object.assign(globalThis, real);
@@ -52,6 +52,9 @@ for (const lazy of [false, true]) {
     p.settle();
     assert.deepEqual(p.heights, [210, 260, 310, 360]);
     assert.equal(p.last.scroll, true, 'nothing of it is out of reach');
+    // a style sheet of its own says it loaded: nothing came, and it stays
+    p.event('load', { target: { nodeName: 'STYLE' } }); p.settle();
+    assert.deepEqual(p.heights, [210, 260, 310, 360]);
     // its pictures come in, each a reason to look again: some steps more, never without end
     for (let i = 0; i < 40; i++) { p.event('load'); p.settle(); }
     p.event('win load'); p.settle();

@@ -106,7 +106,9 @@ export function fitPage(win, unit, report) {
     new MutationObserver(changed).observe(d.body, { childList: true, subtree: true, characterData: true, attributes: true });
   }
   win.addEventListener('resize', soon);
-  for (const t of ['load', 'error', 'click', 'toggle']) d.addEventListener(t, changed, true);
+  // (a style sheet of the page says it loaded, at any moment, and brings nothing: it was there as the page was read)
+  const came = (e) => { if (e?.target?.nodeName !== 'STYLE') changed(); };
+  for (const t of ['load', 'error', 'click', 'toggle']) d.addEventListener(t, came, true);
   win.addEventListener('load', () => { pin(); tired = 0; changed(); });
   return { measure, stop: () => ro.disconnect() };
 }
