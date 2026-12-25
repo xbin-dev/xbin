@@ -65,7 +65,7 @@ import XbinRendererModel
         #expect(s.heights.count < 12, "does not swing: \(s.heights)")
     }
 
-    @Test func turnedAndAtAnotherTextSize() async throws {
+    @Test func turnedAndWithLargerText() async throws {
         let s = Shown(LetterPage(unit: 160))
         s.show("<p style=\"margin:0\">\(String(repeating: "word ", count: 120))</p>")
         try await s.still()
@@ -75,8 +75,10 @@ import XbinRendererModel
         try await s.until("fewer lines at 800") { s.height < tall * 0.7 }
         s.resize(to: 390)
         try await s.until("as before at 390") { abs(s.height - tall) <= 1 }
-        s.window.traitOverrides.preferredContentSizeCategory = .accessibilityLarge
-        try await s.until("larger text, a taller island (\(s.height))") { s.height > tall * 1.3 }
+        // its text grows (as `-apple-system-body` does when the person changes the phone's text size, which a test
+        // can't: WebKit reads the application's size, no override of a window's)
+        try await s.run("document.body.style.fontSize = '30px'")
+        try await s.until("larger text, a taller island") { s.height > tall * 1.3 }
     }
 
     /// A list that recycles the letter's row shows the same page again, at its height.

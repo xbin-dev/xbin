@@ -20,7 +20,7 @@
 export function fitPage(win, unit, report) {
   const d = win.document, root = d.documentElement;
   const VH = /(-?\d*\.?\d+)[sld]?v(h|b|min|max)\b/gi, SKIP = /url\([^)]*\)|"[^"]*"|'[^']*'/gi;
-  let shown = 0, scale = 1, scrolls = false, w0 = 0, h0 = 0, was = '', cause = true, echoes = 0, shrinks = 0, due = 0;
+  let shown = 0, scale = 1, scrolls = false, w0 = 0, h0 = 0, was = '', cause = true, echoes = 0, tired = 0, shrinks = 0, held = false, due = 0;
   const size = (all, n, u) => {
     const w = win.innerWidth, of = { h: unit, b: unit, min: Math.min(w, unit), max: Math.max(w, unit) }[u.toLowerCase()];
     return Math.round(n * of) / 100 + 'px';
@@ -55,9 +55,7 @@ export function fitPage(win, unit, report) {
     due = 0;
     const body = d.body, w = win.innerWidth, h = win.innerHeight;
     if (!body || w < 1) return;
-    if (w !== w0) { cause = true; w0 = w; }
-    const echo = !cause && h !== h0;
-    h0 = h;
+    if (w !== w0) { cause = true; tired = 0; w0 = w; }
     root.style.removeProperty('transform');
     // (a zoom on the page: some engines give its boxes in the page's units, some in the island's)
     const probe = d.createElement('div');
@@ -74,14 +72,22 @@ export function fitPage(win, unit, report) {
       root.style.setProperty('transform', 'scale(' + z + ')', 'important');
     }
     const natural = Math.ceil(Math.max(own, over) - 0.05), now = natural + ' ' + Math.round(need) + ' ' + w;
-    if (now === was) return;
+    // (nothing new; but what was held back may stand once something came: a picture is laid out before it says so.
+    // A page held back three times waits for the last of it, the window's own load.)
+    if (cause) { shrinks = 0; if (tired < 3) echoes = 0; }
+    if (now === was && !(cause && held && tired < 3)) { cause = false; return; }
+    // The page is of another height at another height of the island, and nothing came: the island's own doing. The
+    // island's height is noted with the page's, not whenever it is looked at: an engine lays out for the new one later.
+    const echo = !cause && h !== h0;
+    h0 = h;
     was = now;
     let tall = Math.max(1, Math.ceil(natural * z - 0.05)), cut = false;
-    if (cause) { echoes = 0; shrinks = 0; }
+    held = false;
     if (echo && tall !== shown) {
       cut = tall > shown && ++echoes > 3;
-      if (cut || tall < shown) tall = shown;
-    } else if (!cause && tall < shown && ++shrinks > 6) tall = shown;
+      if (cut) tired++;
+      if (cut || tall < shown) { tall = shown; held = true; }
+    } else if (!cause && tall < shown && ++shrinks > 6) { tall = shown; held = true; }
     cause = false;
     const scroll = cut || (scrolls && echo) || need * z > w + 1;
     if (tall === shown && z === scale && scroll === scrolls) return;
@@ -101,7 +107,7 @@ export function fitPage(win, unit, report) {
   }
   win.addEventListener('resize', soon);
   for (const t of ['load', 'error', 'click', 'toggle']) d.addEventListener(t, changed, true);
-  win.addEventListener('load', () => { pin(); changed(); });
+  win.addEventListener('load', () => { pin(); tired = 0; changed(); });
   return { measure, stop: () => ro.disconnect() };
 }
 // fit-page:end
