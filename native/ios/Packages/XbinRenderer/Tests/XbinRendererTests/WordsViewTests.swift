@@ -77,6 +77,17 @@ import XbinRendererModel
         return try #require(set.expected(fixture).root.find(key)?.props["tokens"])
     }
 
+    /// A text view shorter than its text leaves its last line out (seen on a simulator, 2026-12-25).
+    static func lastLineIsDrawn(_ v: UITextView) -> Bool {
+        guard let m = v.textLayoutManager, let c = m.textContentManager else { return false }
+        var end = CGRect.zero
+        m.enumerateTextLayoutFragments(from: c.documentRange.endLocation, options: [.reverse, .ensuresLayout]) { f in
+            end = f.layoutFragmentFrame
+            return end.height < 1
+        }
+        return end.height > 5 && end.maxY + v.textContainerInset.top <= v.bounds.height + 0.5
+    }
+
     @Test func aSelectableDocumentLooksTheSame() throws {
         if let set = XbinFixtures.locate(from: #filePath) { SnapshotTests.registerFaces(set) }
         for (name, key) in [("markdown", "r.0"), ("words-selected", "r.1")] {
@@ -89,6 +100,7 @@ import XbinRendererModel
                     print("words \(name) \(tag) \(dark): \(a) as SwiftUI's, \(b) selectable")
                     #expect(abs(a - b) <= a * 0.01,"\(name) \(tag): \(a) and \(b)")
                     #expect(words.views(UITextView.self).count >= 1 && plain.views(UITextView.self).isEmpty)
+                    for v in words.views(UITextView.self) { #expect(Self.lastLineIsDrawn(v), "\(name) \(tag): \(v.text.suffix(40))") }
                     if words.window.windowScene != nil, let out = SnapshotTests.outputDirectory { // (offscreen both are blank)
                         try FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
                         let (p, w) = (plain.picture(), words.picture())
@@ -152,6 +164,7 @@ import XbinRendererModel
         let view = try #require(s.views(UITextView.self).first)
         #expect(view.text.hasPrefix("Hi Marta,\n\nThank you for the photos, the flat looks great. We was hoping"))
         let read = (view.accessibilityElements ?? []).compactMap { $0 as? UIAccessibilityElement }
+        #expect(Self.lastLineIsDrawn(view) && read.last?.accessibilityLabel?.hasSuffix("Jan") == true && (read.last?.accessibilityFrame.height ?? 0) > 5, "to its last line")
         let third = try #require(read.first { $0.accessibilityLabel == "replaces “have a look at” with “see”" })
         #expect(third.accessibilityTraits.contains(.selected), "the first that is open is in focus")
         #expect(read.contains { $0.accessibilityLabel == "replaces “thanks” with “Thank you”, accepted" })

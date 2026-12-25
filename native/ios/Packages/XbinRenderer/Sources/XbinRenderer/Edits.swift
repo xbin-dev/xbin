@@ -48,16 +48,16 @@ private struct EditsText: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> WordsView {
-        let v = WordsView(frame: .zero, textContainer: nil)
+    func makeUIView(context: Context) -> WordsBox {
+        let box = WordsBox(), v = box.view
         v.isSelectable = false // a tap is the change's
         v.addGestureRecognizer(UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped(_:))))
         context.coordinator.view = v
-        return v
+        return box
     }
 
-    func updateUIView(_ v: WordsView, context: Context) {
-        let c = context.coordinator, look = WordsLook(context.environment)
+    func updateUIView(_ box: WordsBox, context: Context) {
+        let c = context.coordinator, look = WordsLook(context.environment), v = box.view
         let changed = c.shown?.spans != model.spans || c.look != look
         let spoken = changed || c.shown != model || c.shows?.enabled != enabled
         c.shows = self
@@ -68,10 +68,7 @@ private struct EditsText: UIViewRepresentable {
         v.outlined = model.focus
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WordsView, context: Context) -> CGSize? {
-        if let w = proposal.width, w <= 0 { return CGSize(width: 0, height: uiView.fitted(1).height) }
-        return uiView.fitted(proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 10_000)
-    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WordsBox, context: Context) -> CGSize? { uiView.fitted(proposal) }
 
     static func words(_ spans: [EditSpan], _ look: WordsLook) -> Words {
         let out = NSMutableAttributedString(string: ""), font = look.font(.body)

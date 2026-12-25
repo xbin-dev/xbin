@@ -338,8 +338,6 @@ final class WordsView: UITextView {
         self.textContainer.lineFragmentPadding = 0
         linkTextAttributes = [.foregroundColor: XbinColor.uiShade(XbinPalette.accent), .underlineStyle: NSUnderlineStyle.single.rawValue]
         tintColor = XbinColor.uiTint
-        setContentHuggingPriority(.defaultLow, for: .horizontal)
-        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
     }
 
     @available(*, unavailable)
@@ -349,6 +347,7 @@ final class WordsView: UITextView {
         words = w
         textContainerInset.top = w.above
         attributedText = w.text
+        superview?.setNeedsLayout()
         forget()
     }
 
@@ -522,6 +521,35 @@ final class WordsView: UITextView {
     }
 }
 
+/// A ``WordsView`` in the room SwiftUI's Text takes: without the leading
+/// under its last line. The text view itself keeps that room and reaches out
+/// of the box by it — a text view shorter than its text leaves the last line
+/// out altogether.
+final class WordsBox: UIView {
+    let view = WordsView(frame: .zero, textContainer: nil)
+
+    init() {
+        super.init(frame: .zero)
+        addSubview(view)
+        setContentHuggingPriority(.defaultLow, for: .horizontal)
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        view.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height + ceil(view.words.below) + 1)
+    }
+
+    /// The size for what SwiftUI proposes.
+    func fitted(_ proposal: ProposedViewSize) -> CGSize {
+        if let w = proposal.width, w <= 0 { return CGSize(width: 0, height: view.fitted(1).height) }
+        return view.fitted(proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 10_000)
+    }
+}
+
 /// A stretch of a ``WordsView`` as VoiceOver meets it.
 final class WordsElement: UIAccessibilityElement {
     private let range: NSRange
@@ -559,14 +587,14 @@ struct WordsText<Key: Equatable>: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
-    func makeUIView(context: Context) -> WordsView {
-        let v = WordsView(frame: .zero, textContainer: nil)
-        v.delegate = context.coordinator
-        return v
+    func makeUIView(context: Context) -> WordsBox {
+        let box = WordsBox()
+        box.view.delegate = context.coordinator
+        return box
     }
 
-    func updateUIView(_ v: WordsView, context: Context) {
-        let c = context.coordinator, look = WordsLook(context.environment)
+    func updateUIView(_ box: WordsBox, context: Context) {
+        let c = context.coordinator, look = WordsLook(context.environment), v = box.view
         v.menu = menu
         if v.textContainer.maximumNumberOfLines != lines {
             v.textContainer.maximumNumberOfLines = lines
@@ -579,11 +607,7 @@ struct WordsText<Key: Equatable>: UIViewRepresentable {
         v.show(build(look))
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WordsView, context: Context) -> CGSize? {
-        if let w = proposal.width, w <= 0 { return CGSize(width: 0, height: uiView.fitted(1).height) }
-        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 10_000
-        return uiView.fitted(width)
-    }
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: WordsBox, context: Context) -> CGSize? { uiView.fitted(proposal) }
 
     @MainActor
     final class Coordinator: NSObject, UITextViewDelegate {
