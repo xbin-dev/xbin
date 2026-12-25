@@ -7,7 +7,8 @@ import XCTest
 /// apps/ux-lists (scripts/testdata/e2e-tiles/ux-lists), which says in its
 /// first line what it heard last: swipes in their colours and all the way, a
 /// swiped menu's sheet, the menu by long press; rows picked by taps, down the
-/// circles and with two fingers; a row dragged; the strip of letters.
+/// circles and with two fingers, which elsewhere open the switcher; a row
+/// dragged; the strip of letters.
 final class XbinUxListsTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -125,10 +126,11 @@ final class XbinUxListsTests: XCTestCase {
         assertHeard(e, "select one", "…and lets go")
         swipe(row(e, "Step two"), from: 0.8, to: 0.3)
         XCTAssertFalse(e.app.buttons["Finish"].exists, "picking: no swipes")
+        assertHeard(e, "select one two", "a finger on a row picks it, whichever way it moves")
         // down the circles
-        let window = e.app.windows.firstMatch
-        let circle = { (r: XCUIElement) in window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: r.frame.minX - 22, dy: r.frame.midY)) }
-        circle(row(e, "Step two")).press(forDuration: 0.1, thenDragTo: circle(row(e, "Step five")), withVelocity: .slow, thenHoldForDuration: 0.2)
+        // (a row that is picked is as wide as its card: its circle is 28 points in)
+        let circle = { (r: XCUIElement) in r.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 28, dy: 0)) }
+        circle(three).press(forDuration: 0.1, thenDragTo: circle(row(e, "Step five")), withVelocity: .slow, thenHoldForDuration: 0.2)
         assertHeard(e, "select one two three four five", "a drag down the circles")
         e.shot("lists-08-circles")
         e.app.buttons["Done"].tap()
@@ -139,8 +141,26 @@ final class XbinUxListsTests: XCTestCase {
         try TwoFingers.pan(from: CGPoint(x: one.frame.midX, y: one.frame.midY), to: CGPoint(x: one.frame.midX, y: three.frame.midY))
         XCTAssertTrue(e.app.buttons["Done"].waitForExistence(timeout: 10), "two fingers started the picking: \(e.containing("heard ").label)")
         assertHeard(e, "select one two three", "…and picked the rows they went over")
-        XCTAssertFalse(e.app.staticTexts["Add a workspace"].exists || e.app.buttons["Add a workspace"].exists, "the app's own two fingers (the switcher) stay out of it")
         e.shot("lists-09-two-fingers")
+        // the app's own two fingers down (a quick swipe: the switcher) stay
+        // out of a list that can be picked, picking or not…
+        let switcher = e.app.buttons["Add a workspace"]
+        for picking in [true, false] {
+            if !picking {
+                e.app.buttons["Done"].tap()
+                XCTAssertTrue(e.app.buttons["Select"].waitForExistence(timeout: 10))
+                e.settled(one)
+            }
+            try TwoFingers.pan(from: CGPoint(x: one.frame.midX, y: one.frame.midY), to: CGPoint(x: one.frame.midX, y: one.frame.midY + 200), time: 0.2)
+            XCTAssertFalse(switcher.waitForExistence(timeout: 2), "no switcher over it, picking \(picking)")
+        }
+        // …and open it over any other
+        e.openInRunningApp("xbin://\(e.server.authority)/c/apps/ux-lists#mail")
+        let ada = row(e, "Ada Okafor")
+        XCTAssertTrue(ada.waitForExistence(timeout: 30), "the inbox")
+        e.settled(ada)
+        try TwoFingers.pan(from: CGPoint(x: ada.frame.midX, y: ada.frame.midY), to: CGPoint(x: ada.frame.midX, y: ada.frame.midY + 200), time: 0.2)
+        XCTAssertTrue(switcher.waitForExistence(timeout: 5), "the switcher, over a list nobody picks in")
     }
 
     @MainActor
@@ -200,10 +220,11 @@ enum TwoFingers {
     struct Missing: Error {}
 
 #if canImport(ObjectiveC)
-    static func pan(from: CGPoint, to: CGPoint) throws {
+    /// `time`: how long they take, in seconds (a quick one is a swipe).
+    static func pan(from: CGPoint, to: CGPoint, time: Double = 0.9) throws {
         guard let path = NSClassFromString("XCPointerEventPath") as? NSObject.Type,
               let record = NSClassFromString("XCSynthesizedEventRecord") as? NSObject.Type else { throw Missing() }
-        let steps = 20, hold = 0.05, time = 0.9
+        let steps = 20, hold = 0.05
         let paths = try [-24.0, 24.0].map { dx -> NSObject in
             let start = Selector(("initForTouchAtPoint:offset:"))
             guard let raw = path.perform(NSSelectorFromString("alloc"))?.takeUnretainedValue() as? NSObject,
@@ -233,6 +254,6 @@ enum TwoFingers {
         guard unsafeBitCast(method_getImplementation(mg), to: Go.self)(r, go, nil) else { throw Missing() }
     }
 #else
-    static func pan(from: CGPoint, to: CGPoint) throws { throw Missing() } // (the stub check, on Linux)
+    static func pan(from: CGPoint, to: CGPoint, time: Double = 0.9) throws { throw Missing() } // (the stub check, on Linux)
 #endif
 }

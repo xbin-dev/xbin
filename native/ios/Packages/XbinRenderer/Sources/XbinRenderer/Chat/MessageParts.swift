@@ -373,9 +373,10 @@ struct MessageReplySwipe: ViewModifier {
 /// The pan of a swipe to reply. It begins only clearly to the right
 /// (``ReplySwipe/begins(vx:vy:)``) and waits for a swipe from the screen's
 /// edge; the system's swipe back from anywhere in the content waits for it.
-/// On something of the message that scrolls sideways itself (a wide code
-/// block, a table) it never replies: where that was scrolled, it runs beside
-/// its scrolling only to keep the swipe back away.
+/// What scrolls sideways inside the message (a wide code block, a table) is
+/// scrolled back by the drag as long as it can be (``SidewaysRoom``; the
+/// system's swipe back lets go of it too then); at its start its own pan
+/// waits for this one: a reply, not the way out of the room.
 private struct ReplyPan: UIGestureRecognizerRepresentable {
     let onMove: @MainActor (CGFloat) -> Void
     let onEnd: @MainActor (_ cancelled: Bool) -> Void
@@ -395,7 +396,6 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
     }
 
     func handleUIGestureRecognizerAction(_ g: UIPanGestureRecognizer, context: Context) {
-        guard context.coordinator.sideways == nil else { return }
         switch g.state {
         case .began, .changed: onMove(g.translation(in: g.view).x)
         case .ended: onEnd(false)
@@ -405,8 +405,8 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
     }
 
     final class Rules: NSObject, UIGestureRecognizerDelegate {
-        /// What scrolls sideways under the finger, when it isn't at its start.
-        private(set) weak var sideways: UIScrollView?
+        /// What scrolls sideways under the finger, and is at its start.
+        private weak var atStart: UIScrollView?
 
         func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
             guard let pan = g as? UIPanGestureRecognizer else { return false }
@@ -415,24 +415,17 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
         }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            sideways = nil
+            atStart = nil
             var v = touch.view
             while let at = v {
                 if let s = at as? UIScrollView {
                     if s.alwaysBounceVertical || s.contentSize.height > s.bounds.height + 1 { return true } // (the transcript)
-                    if s.contentSize.width > s.bounds.width + 1 {
-                        guard s.contentOffset.x > 1 else { return false }
-                        sideways = s
-                        return true
-                    }
+                    if s.sidewaysRoom.gives(toTheRight: true) { return false }
+                    if s.sidewaysRoom.scrolls { atStart = s }
                 }
                 v = at.superview
             }
             return true
-        }
-
-        func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
-            sideways != nil && other === sideways?.panGestureRecognizer
         }
 
         /// The system's swipes back: from the screen's edge, and (iOS 26)
@@ -461,7 +454,7 @@ private struct ReplyPan: UIGestureRecognizerRepresentable {
             switch back(other) {
             case .content?: true
             case .edge?: false
-            case nil: other is UIPanGestureRecognizer && !(other.view is UIScrollView)
+            case nil: other is UIPanGestureRecognizer && (!(other.view is UIScrollView) || other.view === atStart)
             }
         }
     }

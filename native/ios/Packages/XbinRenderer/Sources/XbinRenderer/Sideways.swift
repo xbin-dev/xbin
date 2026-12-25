@@ -193,6 +193,14 @@ struct SidewaysGuard: UIViewRepresentable {
     }
 }
 
+extension UIScrollView {
+    /// How far it can still go to either side.
+    var sidewaysRoom: SidewaysRoom {
+        SidewaysRoom(offset: contentOffset.x, content: contentSize.width, width: bounds.width,
+                     before: adjustedContentInset.left, after: adjustedContentInset.right)
+    }
+}
+
 /// A UIKit view of the app's that is dragged sideways itself (a map): a pager
 /// keeps its page under it.
 public protocol XbinSidewaysView: UIView {}
