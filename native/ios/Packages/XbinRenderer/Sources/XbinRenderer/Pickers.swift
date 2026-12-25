@@ -315,7 +315,7 @@ private struct PickSheet: View {
                 .concreteBackground()
                 .modifier(SheetFitMeasure(active: !many))
                 .overlay { if hits.isEmpty { Text("No matches").foregroundStyle(XbinColor.muted) } }
-                .onAppear { if let first = options.first(where: { chosen.contains($0.value) }) { proxy.scrollTo(first.id, anchor: .center) } }
+                .modifier(OpensAt(row: options.first { chosen.contains($0.value) }?.id, active: query.isEmpty, proxy: proxy))
             }
             .modifier(SearchWhenMany(on: many, query: $query))
             .navigationTitle(label)
@@ -342,6 +342,29 @@ private struct PickSheet: View {
             pick(o)
             dismiss()
         }
+    }
+}
+
+/// The list opens at `row`. Once more at each size it is given, until a
+/// finger moves it: an iPad's sheet gets its size after it appeared, and a
+/// list told only then, while it still had room for every row, stayed at
+/// its start in the smaller one, the chosen option out of sight.
+private struct OpensAt<ID: Hashable>: ViewModifier {
+    let row: ID?
+    let active: Bool
+    let proxy: ScrollViewProxy
+    @State private var moved = false
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { go() }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { _ in go() }
+            .onScrollPhaseChange { _, now in if now == .tracking || now == .interacting { moved = true } }
+    }
+
+    private func go() {
+        guard active, !moved, let row else { return }
+        proxy.scrollTo(row, anchor: .center)
     }
 }
 
