@@ -25,12 +25,13 @@
 import { css, live } from '/vendor/lit-all.min.js';
 import { html, svg, nothing, P, cls, icon, spinner, str, composing, toneVar } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
+import { attachTpl, pasteFiles, fileViewer } from '/vendor/xb/render-media.js';
 
 // press(n, view): a button's tap — its confirmation first, then the native
 // copy, then the tile's `tap`.
 export async function press(n, view) {
   const p = P(n);
-  if (p.disabled || p.busy) return;
+  if (p.disabled || p.busy || p.attach) return; // (rev 6: a tap on an `attach` button is the file chooser's, attachTpl)
   if (p.confirm && typeof p.confirm === 'object') {
     const ok = await view.confirm({ label: p.label, ...p.confirm });
     if (!ok) return;
@@ -84,7 +85,7 @@ function button(n, cx) {
     <button class=${cls('btn', `b-${place}`, `r-${role}`, look, p.size === 's' && 'z-s', busy && 'busy')} ?disabled=${!!p.disabled || busy}
       aria-label=${host ? `${label}, opens ${host} outside the app` : p.spoken && !copied ? str(p.spoken) : iconOnly ? label : nothing} aria-busy=${busy ? 'true' : nothing}
       title=${host || nothing} data-ticks=${at ? '' : nothing}
-      @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>
+      @click=${() => { if (place === 'menu') cx.v.closeOverlay(); press(n, cx.v); }}>${inner}</button>${attachTpl(n, cx)}
   </xb-button>`;
 }
 
@@ -113,9 +114,11 @@ function field(n, cx) {
   };
   const ph = str(p.placeholder) || nothing;
   const common = { dis: !!p.disabled };
+  const files = kind === 'multiline' ? pasteFiles(n, cx) : null; // D419: a pasted or dropped file goes to the screen's `attach` button
   const input = kind === 'multiline'
     ? html`<textarea class="f-input" rows="3" placeholder=${ph} ?disabled=${common.dis} .value=${ime.value(v)}
-        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')}></textarea>`
+        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')}
+        @paste=${files.paste} @drop=${files.drop} @dragover=${files.over}></textarea>`
     : html`<input class="f-input" type=${INPUT[kind]} placeholder=${ph} ?disabled=${common.dis} .value=${ime.value(v)}
         inputmode=${kind === 'number' ? 'decimal' : nothing} enterkeyhint=${p.submit ? str(p.submit) : nothing}
         autocomplete=${kind === 'secure' ? 'new-password' : 'off'} spellcheck="false" autocapitalize="off"
@@ -219,6 +222,7 @@ export function overlays(view) {
       <div class="pop poptip" role="note" style=${`top:${o.at.top}px;left:${Math.max(8, Math.min(o.at.left, o.at.width - 288))}px`}>${str(o.tip.text)}
         ${doc ? html`<a href=${doc} target="_blank" rel="noopener noreferrer">Learn more</a>` : nothing}</div></div>`;
   }
+  if (o.kind === 'files') return fileViewer(view, o); // D419: a file of the tile's, large
   if (o.kind === 'image') {
     const url = view.image(o.src), low = o.low ? view.image(o.low) : '';
     return html`<div class="ov ov-img" @click=${() => view.closeOverlay()}>${low && !o.there ? html`<img class="low" src=${low} alt="">` : nothing}${url

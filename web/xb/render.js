@@ -26,7 +26,7 @@
  *
  * Other hooks: view.oncopy(text) (default: the clipboard), view.loadImage(src)
  * → URL (default: src resolved against the document), view.onupload(node,
- * file) (composer attachments; default: none).
+ * file) (what a composer or an `attach` button uploads; default: none).
  *
  * The control kit (D350): view.onaction(node, action, {value, index}) runs a
  * node's `action` as the app does (xb/actions.js; default: copy only) and
@@ -51,7 +51,7 @@ import { KIT, KIT_CSS } from '/vendor/xb/render-kit.js';
 import { LISTS, LISTS_CSS } from '/vendor/xb/render-lists.js';
 import { PAGER, PAGER_CSS } from '/vendor/xb/render-pager.js';
 import { EDITS, EDITS_CSS } from '/vendor/xb/render-edits.js';
-import { MEDIA, MEDIA_CSS } from '/vendor/xb/render-media.js';
+import { MEDIA, MEDIA_CSS, openFiles } from '/vendor/xb/render-media.js';
 import { FIELDS, FIELDS_CSS } from '/vendor/xb/render-fields.js';
 import { actionOf } from '/vendor/xb/actions.js';
 import '/vendor/xb/render-chart.js';
@@ -367,6 +367,10 @@ export class XbView extends LitElement {
 
   // the image full screen; `low`, a small copy, stands there until it is
   showImage(src, alt, low = '') { this._overlay = { kind: 'image', src, alt, low }; this.requestUpdate(); }
+
+  // openFiles(files, index): the viewer on `files` ({name, mime, src, size?}),
+  // the app's Quick Look (D419: `files`, a message's file, native.preview)
+  openFiles(files, index = 0) { openFiles(this, files, index); }
 
   // screens report `appear` once each time they come on screen
   shown(n, cx) { if (cx.on(n, 'appear')) this._shownNow.add(n); }

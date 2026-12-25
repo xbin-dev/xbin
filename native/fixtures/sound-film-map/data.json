@@ -1,0 +1,80 @@
+{
+ "about": "player (sound with and without a title and a length, film with a poster in its own box, ended) and map (a still one, one that can be moved, markers in every tone with icons, a tap)",
+ "self": "apps/tours",
+ "routes": {
+  "GET /api/apps/tours/tours/3": {
+   "json": {
+    "title": "Old Town walk",
+    "guide": {
+     "src": "/api/apps/tours/files/guide.m4a",
+     "title": "Stop 3: the Barbican",
+     "seconds": 200
+    },
+    "voice": {
+     "src": "audio/bells.mp3"
+    },
+    "film": {
+     "src": "/api/apps/tours/files/square.mp4",
+     "title": "The square in 1938",
+     "poster": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAGUlEQVR42mP4cqSCJMQwCDXIhDSRhIaDBgDR+tehi+LKKgAAAABJRU5ErkJggg==",
+     "w": 1280,
+     "h": 720,
+     "seconds": 74
+    },
+    "stops": [
+     {
+      "id": "castle",
+      "lat": 52.24795,
+      "lon": 21.01528,
+      "title": "Royal Castle",
+      "icon": "flag",
+      "tone": "accent"
+     },
+     {
+      "id": "square",
+      "lat": 52.24969,
+      "lon": 21.01221,
+      "title": "Market Square",
+      "icon": "star",
+      "tone": "ok"
+     },
+     {
+      "id": "barbican",
+      "lat": 52.25136,
+      "lon": 21.00975,
+      "title": "Barbican",
+      "icon": "building",
+      "tone": "warn"
+     },
+     {
+      "id": "closed",
+      "lat": 52.25246,
+      "lon": 21.01452,
+      "title": "River gate",
+      "icon": "error",
+      "tone": "danger"
+     },
+     {
+      "id": "cafe",
+      "lat": 52.2486,
+      "lon": 21.0083,
+      "tone": "muted"
+     }
+    ]
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "player[@ended]",
+   "type": "ended"
+  },
+  {
+   "select": "map[@tap]",
+   "type": "tap",
+   "payload": {
+    "id": "barbican"
+   }
+  }
+ ]
+}

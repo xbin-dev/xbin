@@ -8,6 +8,7 @@
  *   fileKind(name, mime)  'image' … 'other': the media type decides, else the extension
  *   fileIcon(kind)        its icon name (vocab.js ICONS); fileWord(kind) its word
  *   sizeWords(bytes)      "812 B", "212 KB", "3.1 MB", "1.4 GB" ('' unknown)
+ *   fileList(files)       a node's files as they are drawn
  *   playTime(seconds)     "0:07", "3:20", "1:02:03"
  *   nextRate(rate)        1 → 1.5 → 2 → 1; rateWords(1.5) "1.5×"
  *   mapFit(markers)       {x, y, w, h} on the world square (Web Mercator, 0…1),
@@ -87,6 +88,35 @@ export function sizeWords(n) {
   if (mb < 10240) return `${Math.floor(mb / 10)}.${mb % 10} MB`;
   const gb = Math.round((n / 1073741824) * 10);
   return `${Math.floor(gb / 10)}.${gb % 10} GB`;
+}
+
+const text = (v) => (v == null || typeof v === 'object' ? '' : String(v));
+const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const SMALL_PICTURE = 2 * 1024 * 1024; // a picture up to this size is its own thumbnail
+
+// fileList(files): the `files` of a node as they are drawn — each with its
+// kind, what its thumbnail is drawn from ('': its icon) and the words under
+// its name (`facts`, an element each).
+export function fileList(files) {
+  return (Array.isArray(files) ? files : []).filter((f) => f && typeof f === 'object' && !Array.isArray(f)).map((f) => {
+    const src = text(f.src), low = text(f.low), error = text(f.error), size = num(f.size);
+    const name = text(f.name) || (src && !src.startsWith('data:') ? shareName(src) : 'File');
+    const kind = fileKind(name, f.mime);
+    const progress = num(f.progress) === null ? null : Math.min(1, Math.max(0, f.progress));
+    const thumb = low || (kind === 'image' && !error && (size ?? 0) <= SMALL_PICTURE ? src : '');
+    const facts = error ? [error] : progress !== null ? ['Uploading', `${Math.round(progress * 100)}%`] : [fileWord(kind), sizeWords(size)].filter(Boolean);
+    return { id: text(f.id) || name, name, mime: text(f.mime), src, size, low, thumb, kind, progress: error ? null : progress, error, facts,
+      there: !!src && !error && progress === null };
+  });
+}
+// a file's name from its path, or from a `?path=` one's (TileResource.shareName)
+function shareName(ref) {
+  const [path, query = ''] = ref.split(/\?(.*)/s);
+  const asked = query.split('&').find((kv) => kv.startsWith('path='));
+  const raw = asked ? asked.slice(5).replaceAll('+', ' ') : path;
+  let name = raw;
+  try { name = decodeURIComponent(raw); } catch { /* as it is */ }
+  return name.split('/').pop() || 'file';
 }
 
 export function playTime(s) {

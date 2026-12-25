@@ -1,0 +1,11 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Old Town walk","style":"scroll"},"c":[
+  {"k":"r.0","t":"stack","p":{"gap":"m"},"c":[
+    {"k":"r.0.0","t":"player","p":{"src":"/api/apps/tours/files/guide.m4a","title":"Stop 3: the Barbican","duration":200},"e":["ended"]},
+    {"k":"r.0.1","t":"text","p":{"style":"footnote","tone":"ok","text":"Heard"}},
+    {"k":"r.0.2","t":"player","p":{"src":"audio/bells.mp3","kind":"audio"}},
+    {"k":"r.0.3","t":"player","p":{"kind":"video","src":"/api/apps/tours/files/square.mp4","title":"The square in 1938","poster":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAGUlEQVR42mP4cqSCJMQwCDXIhDSRhIaDBgDR+tehi+LKKgAAAABJRU5ErkJggg==","w":1280,"h":720,"duration":74}},
+    {"k":"r.0.4","t":"map","p":{"markers":[{"id":"castle","lat":52.24795,"lon":21.01528,"title":"Royal Castle","icon":"flag","tone":"accent"},{"id":"square","lat":52.24969,"lon":21.01221,"title":"Market Square","icon":"star","tone":"ok"},{"id":"barbican","lat":52.25136,"lon":21.00975,"title":"Barbican","icon":"building","tone":"warn"},{"id":"closed","lat":52.25246,"lon":21.01452,"title":"River gate","icon":"error","tone":"danger"},{"id":"cafe","lat":52.2486,"lon":21.0083,"tone":"muted"}]}},
+    {"k":"r.0.5","t":"map","p":{"markers":[{"id":"castle","lat":52.24795,"lon":21.01528,"title":"Royal Castle","icon":"flag","tone":"accent"},{"id":"square","lat":52.24969,"lon":21.01221,"title":"Market Square","icon":"star","tone":"ok"},{"id":"barbican","lat":52.25136,"lon":21.00975,"title":"Barbican","icon":"building","tone":"warn"},{"id":"closed","lat":52.25246,"lon":21.01452,"title":"River gate","icon":"error","tone":"danger"},{"id":"cafe","lat":52.2486,"lon":21.0083,"tone":"muted"}],"height":"l","interactive":true},"e":["tap"]},
+    {"k":"r.0.6","t":"text","p":{"style":"footnote","tone":"muted","text":"Barbican"}}
+  ]}
+]}}
