@@ -46,8 +46,16 @@ final class TileCalls {
     /// The person did something in the tile (an event the app sent it).
     func acted() { gate.acted() }
 
+    /// Debug builds' log (XBIN_E2E_APPLOG=xbin-calls): what was asked, and what came of it.
+    private func log(_ what: String) {
+        #if DEBUG
+        NSLog("xbin-calls %@ %@", rt?.tile.path ?? "-", what)
+        #endif
+    }
+
     /// The tile's screen went, or another lies over it: its toast and its undos go too.
     func left() {
+        log("left")
         TileToast.shared.end("gone", of: self)
         undos.dropAll()
     }
@@ -92,6 +100,7 @@ final class TileCalls {
 
         func refuse(_ why: String) {
             guard live else { return }
+            calls?.log("\(what) refused: \(why)")
             calls?.rt?.call(.resolve(id: id, value: .null, error: "\(what): \(why)"))
         }
     }
@@ -112,12 +121,14 @@ final class TileCalls {
             keep(id, label, window)
             ask.answer(true)
         case .toast(let t):
-            Task {
+            Task { [weak self] in
                 // nobody looks: there is no one to tell
-                guard let top = await TileFront.settled(rt), let window = TileFront.window(), ask.live else { ask.answer("gone"); return }
+                guard let self, let top = await TileFront.settled(rt), let window = TileFront.window(), ask.live else { ask.answer("gone"); return }
                 if let id = t.undo { keep(id, NativeWords.line(.string(t.text), 60), window) }
                 TileToast.shared.show(t, of: self, over: top) { how in ask.answer(.string(how)) } press: { [weak self] in
-                    if let id = t.undo { if self?.undoAsked(id) != true { TileToast.shared.end("gone", of: self) } } else { TileToast.shared.end("action", of: self) }
+                    guard let self else { return }
+                    guard let id = t.undo else { TileToast.shared.end("action", of: self); return }
+                    if !self.undoAsked(id) { TileToast.shared.end("gone", of: self) }
                 }
             }
         case .choose(let c):
@@ -181,6 +192,7 @@ final class TileCalls {
     // MARK: Undo
 
     private func keep(_ id: String, _ label: String, _ window: UIWindow) {
+        log("offers \(id): \(label)")
         undos.keep(id, label, in: window) { [weak self] in self?.undoAsked(id) }
     }
 
@@ -188,7 +200,8 @@ final class TileCalls {
     /// whichever way (the runtime runs an id once too).
     @discardableResult
     private func undoAsked(_ id: String) -> Bool {
-        guard undos.drop(id) else { return false }
+        guard undos.drop(id) else { log("undo \(id): not waiting"); return false }
+        log("undo \(id)")
         Haptics.send()
         acted()
         rt?.call(.undo(id))

@@ -36,6 +36,7 @@ enum TileScan {
             once.say(code)
             host?.dismiss(animated: true)
         }.tint(XbinColor.accentText))
+        host.overrideUserInterfaceStyle = .dark // a camera's picture, or black, under its bar
         top.present(host, animated: true)
         return host
     }

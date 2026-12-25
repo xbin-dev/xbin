@@ -29,23 +29,28 @@ final class XbinUxCallsTests: XCTestCase {
         return e
     }
 
-    /// The tile heard `text` (its row says so).
+    /// The tile heard `text` (its row at the top of the tab says so; a list
+    /// keeps no row that is far off the screen: back up to it).
     @MainActor
     private func heard(_ e: E2E, _ text: String, timeout: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) {
         let row = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        let first = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Heard")).firstMatch
+        for _ in 0..<4 where !first.exists { e.app.swipeDown(velocity: .fast) }
         if row.waitForExistence(timeout: timeout) { return }
-        e.shot("calls-not-heard")
-        let says = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Heard")).firstMatch
-        XCTFail("the tile heard \(text); it says: \(says.exists ? says.label : "-")", file: file, line: line)
+        e.shot("calls-not-heard-\(line)")
+        XCTFail("the tile heard \(text); it says: \(first.exists ? first.label : "-")", file: file, line: line)
     }
 
-    /// Taps a button of the tile's, scrolled into view.
+    /// Taps a button of the tile's, scrolled into view and clear of the bars.
     @MainActor
     private func tap(_ e: E2E, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let b = e.app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
-        XCTAssertTrue(b.waitForExistence(timeout: 10), "the button \(name)", file: file, line: line)
-        for _ in 0..<4 where !b.isHittable { e.app.swipeUp(velocity: .slow) }
-        for _ in 0..<8 where !b.isHittable { e.app.swipeDown(velocity: .slow) }
+        let bar = e.app.tabBars.firstMatch
+        let ready = { b.exists && b.isHittable && (!bar.exists || b.frame.maxY < bar.frame.minY) }
+        for _ in 0..<5 where !ready() { e.app.swipeUp(velocity: .slow) }
+        for _ in 0..<8 where !ready() { e.app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(ready(), "the button \(name)", file: file, line: line)
+        e.settled(b)
         b.tap()
     }
 
@@ -60,8 +65,7 @@ final class XbinUxCallsTests: XCTestCase {
     }
 
     /// A toast's Undo undoes and says `action`; the next one goes by itself,
-    /// and a shake still offers it, by its name; it runs once. ⌘Z takes the
-    /// newest first. A field being edited keeps its own.
+    /// and a shake still offers it, by its name.
     @MainActor
     func test01ToastAndUndo() async throws {
         let e = try await open()
@@ -89,16 +93,21 @@ final class XbinUxCallsTests: XCTestCase {
         undo.tap()
         heard(e, "undid Archive")
         heard(e, "Undone, 2")
+    }
 
+    /// ⌘Z takes the newest first, each once; a field being edited keeps its own.
+    @MainActor
+    func test08Keys() async throws {
+        let e = try await open()
         tap(e, "Offer two")
         heard(e, "offered: Label")
         e.app.typeKey("z", modifierFlags: .command)
         heard(e, "undid Label")
         e.app.typeKey("z", modifierFlags: .command)
         heard(e, "undid Move")
-        heard(e, "Undone, 4")
+        heard(e, "Undone, 2")
         e.app.typeKey("z", modifierFlags: .command)
-        XCTAssertFalse(e.containing("Undone, 5").waitForExistence(timeout: 2), "each runs once")
+        XCTAssertFalse(e.containing("Undone, 3").waitForExistence(timeout: 2), "each runs once")
 
         // typing's own undo, while it is the field's turn
         tap(e, "Offer two")
@@ -107,7 +116,7 @@ final class XbinUxCallsTests: XCTestCase {
         note.typeText("abc")
         e.app.typeKey("z", modifierFlags: .command)
         XCTAssertTrue(e.until(5) { (note.value as? String ?? "") != "abc" }, "the field undid its typing: \(note.value ?? "-")")
-        XCTAssertFalse(e.containing("Undone, 5").exists, "the tile's undo waited")
+        XCTAssertFalse(e.containing("Undone, 3").exists, "the tile's undo waited")
     }
 
     /// The toast's place: above the keyboard, a composer, a bottom bar, inside
@@ -124,7 +133,8 @@ final class XbinUxCallsTests: XCTestCase {
             XCTAssertTrue(e.until(5) { self.toast(e).frame.maxY <= kb.minY }, "above the keyboard: \(toast(e).frame) \(kb)")
         }
         e.shot("calls-02-keyboard")
-        toast(e).swipeDown(velocity: .fast)
+        let at = toast(e).coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+        at.press(forDuration: 0.05, thenDragTo: at.withOffset(CGVector(dx: 0, dy: 90)))
         XCTAssertTrue(gone(e, toast(e), 5), "swiped away")
         heard(e, "toast: gone")
 
@@ -198,7 +208,7 @@ final class XbinUxCallsTests: XCTestCase {
             cancel()
             XCTAssertTrue(gone(e, e.app.buttons["Delete"], 5) || evening.exists)
         }
-        heard(e, "loop: 3 then xbin.native.choose")
+        heard(e, "loop: 3 then choose: not again")
 
         tap(e, "Sheet")
         let here = e.app.buttons["Choose here"]
