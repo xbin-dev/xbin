@@ -1,0 +1,344 @@
+import XCTest
+
+/// Screens, menus and pickers in the app (D419), with the gestures a person
+/// makes: the e2e xbind's apps/ux-s (scripts/testdata/e2e-tiles/ux-s) shows a
+/// scene a deep link and, in each, the last thing it heard — which is what
+/// these tests read.
+final class XbinUxSTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        try XCTSkipIf(E2EServer.fromEnvironment() == nil,
+                      "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
+    }
+
+    @MainActor
+    private func scene(_ name: String) throws -> E2E {
+        let e = try E2E(self)
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-s#\(name)")!)
+        XCTAssertTrue(e.containing("nothing yet").waitForExistence(timeout: 60), "the scene \(name)")
+        return e
+    }
+
+    /// The tile heard `what` (its row, or a letter's bar, says so).
+    @MainActor
+    private func heard(_ e: E2E, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        if !e.containing(what).waitForExistence(timeout: 10) {
+            e.shot("ux-s-fail")
+            print("xbin-ux-s wanted \(what):\n\(e.app.debugDescription)")
+            XCTFail("the tile heard: \(what)", file: file, line: line)
+        }
+    }
+
+    // MARK: A list's filters and search
+
+    @MainActor
+    func test01FiltersBannerAndBars() throws {
+        let e = try scene("filters")
+        let all = e.app.buttons["All"], unread = e.app.buttons["Unread, 12"]
+        XCTAssertTrue(unread.waitForExistence(timeout: 10) && all.isSelected && !unread.isSelected, "All is the chosen filter")
+        e.shot("ux-s-01-filters")
+        let window = e.app.windows.firstMatch.frame
+        unread.tap()
+        heard(e, #"1 chips {"value":"unread"}"#)
+        XCTAssertTrue(e.until(5) { unread.isSelected && !all.isSelected }, "…and now Unread, said to VoiceOver too")
+        // sideways, to the screen's edge
+        let sent = e.app.buttons["Sent"]
+        for _ in 0..<4 where !(sent.exists && sent.frame.maxX <= window.maxX) { e.app.buttons["Flagged"].swipeLeft() }
+        sent.tap()
+        heard(e, #"2 chips {"value":"sent"}"#)
+        e.shot("ux-s-02-filters-scrolled")
+
+        // the banner: its words, its buttons, its close button
+        e.app.buttons["Try now"].tap()
+        heard(e, "3 try now")
+        e.containing("You are offline").tap()
+        heard(e, "4 notice tap")
+        e.app.buttons["Close"].firstMatch.tap()
+        heard(e, "5 notice dismiss")
+        XCTAssertTrue(e.until(5) { !e.app.buttons["Try now"].exists }, "the banner is gone")
+
+        // the bottom bar: words between its buttons, the one that stands out
+        XCTAssertTrue(e.app.staticTexts["Updated just now"].exists, "words in the bar")
+        e.app.buttons["New message"].tap()
+        heard(e, "6 compose")
+        e.app.buttons["Filter"].tap()
+        heard(e, "7 filter")
+        // the rows go under the filters, which leave with them
+        e.app.swipeUp()
+        XCTAssertTrue(e.until(5) { !unread.exists || !unread.isHittable }, "the filters scroll away with the rows")
+    }
+
+    @MainActor
+    func test02SearchTokensAndFocus() throws {
+        let e = try scene("filters")
+        let field = e.app.searchFields.firstMatch
+        e.app.buttons["Open search"].tap()
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the search opens with the keyboard up")
+        heard(e, "1 open search")
+        XCTAssertTrue(field.exists, "the search field")
+        e.shot("ux-s-03-search-open")
+        // the caret stands after the tokens: a delete takes the last one
+        field.typeText(XCUIKeyboardKey.delete.rawValue)
+        if !e.containing("remove-token").waitForExistence(timeout: 3) { field.typeText(XCUIKeyboardKey.delete.rawValue) } // (the first one selects it)
+        heard(e, #"2 remove-token {"id":"week"}"#)
+        field.typeText("lunch")
+        heard(e, #"search {"value":"lunch"}"#)
+        field.typeText("\n")
+        heard(e, #"submit {"value":"lunch"}"#)
+        e.shot("ux-s-04-search-tokens")
+    }
+
+    // MARK: Menus and keys
+
+    @MainActor
+    func test03AMenuWithAButtonsTap() throws {
+        let e = try scene("menus")
+        let send = e.app.buttons["Send"]
+        XCTAssertTrue(send.waitForExistence(timeout: 10))
+        e.shot("ux-s-05-menus")
+        send.tap()
+        heard(e, "1 send")
+        send.press(forDuration: 1.0)
+        let tonight = e.app.buttons["Tonight"]
+        XCTAssertTrue(tonight.waitForExistence(timeout: 5), "held, its menu opens")
+        e.shot("ux-s-06-menu-held")
+        tonight.tap()
+        heard(e, "2 tonight")
+
+        // choices and a toggle in a menu, ticked
+        let view = e.app.buttons["View"]
+        view.tap()
+        let sender = e.app.buttons["Sender"]
+        XCTAssertTrue(sender.waitForExistence(timeout: 5))
+        XCTAssertTrue(e.app.buttons["Date"].isSelected && !sender.isSelected, "the choice is ticked")
+        e.shot("ux-s-07-menu-choices")
+        sender.tap()
+        heard(e, #"3 sort {"value":"from"}"#)
+        view.tap()
+        XCTAssertTrue(e.app.buttons["Files"].waitForExistence(timeout: 5))
+        e.app.buttons["Files"].tap()
+        heard(e, #"4 columns {"values":["from","files"]}"#)
+        view.tap()
+        let threads = e.element("Threads")
+        XCTAssertTrue(threads.waitForExistence(timeout: 5))
+        threads.tap()
+        heard(e, #"5 threads {"value":false}"#)
+    }
+
+    @MainActor
+    func test04KeysOnAHardwareKeyboard() throws {
+        let e = try scene("menus")
+        e.app.typeKey("r", modifierFlags: .command)
+        heard(e, "1 first") // two have them: the first on screen
+        e.app.typeKey("e", modifierFlags: .command) // its button is off
+        e.app.typeKey("d", modifierFlags: [.command, .shift])
+        heard(e, "2 delete")
+        e.app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        heard(e, "3 remove")
+        // in a text its own keys stay the text's; the ones with ⌘ still reach a button
+        let field = e.app.textFields.firstMatch
+        field.tap()
+        field.typeText("milk")
+        e.app.typeKey(XCUIKeyboardKey.delete.rawValue, modifierFlags: [])
+        XCTAssertTrue(e.until(5) { (field.value as? String) == "mil" }, "the text's own delete (\(String(describing: field.value)))")
+        e.app.typeKey("r", modifierFlags: .command)
+        heard(e, "4 first")
+        // held, the keys of the screen are listed by the system
+        XCUIElement.perform(withKeyModifiers: .command) {
+            _ = e.app.otherElements["xbin-e2e-never"].waitForExistence(timeout: 2.5)
+            e.shot("ux-s-07b-keys-held")
+        }
+    }
+
+    // MARK: One letter a page
+
+    @MainActor
+    func test05APagerOfLetters() throws {
+        let e = try scene("letters")
+        let first = e.app.staticTexts["Letter 1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        e.shot("ux-s-08-letters")
+        // a page scrolls by itself, up and down
+        let top = first.frame.minY
+        e.app.swipeUp()
+        XCTAssertTrue(e.until(5) { !first.exists || first.frame.minY < top - 50 }, "the letter scrolls")
+        e.app.swipeLeft()
+        heard(e, #"1 page {"key":"m2"}"#)
+        let second = e.app.staticTexts["Letter 2"]
+        XCTAssertTrue(second.waitForExistence(timeout: 5) && e.until(5) { second.isHittable }, "the next letter, at its top")
+
+        // a swipe on what scrolls sideways itself moves that, never the page
+        let code = e.containing("column 1  |")
+        XCTAssertTrue(code.exists, "a line wider than the screen")
+        e.shot("ux-s-09-letter-wide")
+        let row = code.frame
+        for _ in 0..<5 { e.drag(from: CGPoint(x: 300, y: row.midY), to: CGPoint(x: 60, y: row.midY)) } // past its end
+        XCTAssertTrue(e.containing(#"1 page {"key":"m2"}"#).exists && second.isHittable, "the page stayed")
+        e.shot("ux-s-10-letter-wide-scrolled")
+
+        // VoiceOver's way: the marks are adjustable
+        let marks = e.app.descendants(matching: .any)["pager-marks"]
+        XCTAssertTrue(marks.waitForExistence(timeout: 5), "the pager's place, for VoiceOver")
+        XCTAssertEqual(marks.value as? String, "2 of 200")
+
+        // the tile turns it, far: only what is near is built
+        e.app.buttons["To 100"].tap()
+        XCTAssertTrue(e.app.staticTexts["Letter 100"].waitForExistence(timeout: 10) && e.until(5) { e.app.staticTexts["Letter 100"].isHittable }, "the tile's page")
+        XCTAssertEqual(marks.value as? String, "100 of 200")
+        XCTAssertFalse(e.app.staticTexts["Letter 50"].exists, "a page far from the front is not built")
+        e.app.swipeRight()
+        heard(e, #"page {"key":"m99"}"#)
+    }
+
+    // MARK: Sheets
+
+    @MainActor
+    func test06ASheetThatFitsAndHolds() throws {
+        let e = try scene("sheets")
+        let window = e.app.windows.firstMatch.frame
+        e.app.buttons["New note"].tap()
+        let title = e.app.navigationBars["Note"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10), "the sheet")
+        e.settled(title)
+        e.shot("ux-s-11-sheet-fit")
+        let short = title.frame.minY
+        let last = e.app.buttons["Add sixty lines"]
+        XCTAssertTrue(short > window.height * 0.35, "as tall as what it holds (its top at \(short) of \(window.height))")
+        XCTAssertTrue(last.isHittable && last.frame.maxY > window.maxY - 90, "…down to its last line (\(last.frame.maxY))")
+        // it follows what it holds
+        e.app.buttons["Add lines"].tap()
+        XCTAssertTrue(e.until(5) { title.frame.minY < short - 30 }, "three lines more: taller")
+        e.settled(title)
+        e.shot("ux-s-12-sheet-fit-more")
+
+        // nothing unsaved: a swipe down closes it
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: e.app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(e.until(10) { !title.exists }, "swiped away")
+        heard(e, "3 dismiss")
+
+        // something unsaved: it stays, and the tile hears of it
+        e.app.buttons["New note"].tap()
+        let field = e.app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        field.tap()
+        field.typeText("Milk")
+        e.settled(title)
+        title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: e.app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)), withVelocity: .fast, thenHoldForDuration: 0)
+        heard(e, "In the sheet: 5 attempt")
+        XCTAssertTrue(title.exists && (field.value as? String) == "Milk", "the sheet and what was written stayed")
+        e.shot("ux-s-13-sheet-holds")
+
+        // taller than the screen: held to it, and it scrolls
+        if e.softKeyboard() != nil { field.typeText("\n") }
+        e.tapAfterTyping(e.app.buttons["Add sixty lines"])
+        XCTAssertTrue(e.until(5) { title.frame.minY < window.height * 0.2 }, "as tall as it may be")
+        e.app.swipeUp()
+        e.app.swipeUp()
+        XCTAssertTrue(e.until(5) { !e.app.buttons["Add sixty lines"].isHittable }, "its body scrolls")
+        e.shot("ux-s-14-sheet-capped")
+        // its own button still closes it
+        e.app.buttons["Cancel"].tap()
+        XCTAssertTrue(e.until(10) { !title.exists }, "closed by the tile")
+        heard(e, "7 cancel")
+    }
+
+    // MARK: Pickers
+
+    @MainActor
+    func test07PickersInASheet() throws {
+        let e = try scene("pickers")
+        e.shot("ux-s-15-pickers")
+        e.app.buttons["Folder"].tap()
+        let search = e.app.searchFields.firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 10), "a search over many options")
+        XCTAssertTrue(e.app.buttons["Work"].isSelected, "opened at the chosen one")
+        e.shot("ux-s-16-picker-sheet")
+        search.tap()
+        search.typeText("30 days")
+        let junk = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Junk'")).firstMatch
+        XCTAssertTrue(junk.waitForExistence(timeout: 5) && e.until(5) { !e.app.buttons["Bills"].exists }, "found by its line")
+        junk.tap()
+        heard(e, #"1 folder {"value":"junk"}"#)
+        XCTAssertEqual(e.app.buttons["Folder"].value as? String, "Junk")
+
+        // several: ticked, and heard once, on Done
+        e.app.buttons["Labels"].tap()
+        let urgent = e.app.buttons["Urgent"]
+        XCTAssertTrue(urgent.waitForExistence(timeout: 10) && e.app.buttons["Later"].isSelected)
+        urgent.tap()
+        e.app.buttons["Money"].tap()
+        e.app.buttons["Later"].tap()
+        XCTAssertTrue(e.until(5) { urgent.isSelected && !e.app.buttons["Later"].isSelected }, "ticked as tapped")
+        e.shot("ux-s-17-picker-several")
+        e.app.buttons["Done"].tap()
+        heard(e, #"2 labels {"values":["urgent","money"]}"#)
+        XCTAssertEqual(e.app.buttons["Labels"].value as? String, "Urgent, Money")
+
+        e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Everything'")).firstMatch.tap()
+        heard(e, #"3 notify {"value":"all"}"#)
+        let wheel = e.app.pickerWheels.firstMatch
+        if !(wheel.exists && wheel.isHittable) { e.app.swipeUp() }
+        XCTAssertTrue(wheel.waitForExistence(timeout: 5), "the drum")
+        wheel.adjust(toPickerWheelValue: "12:00")
+        e.shot("ux-s-18-wheel")
+        if !e.containing("Heard").exists { e.app.swipeDown() }
+        heard(e, #"hour {"value":12}"#)
+    }
+
+    // MARK: Sideways, a timer, an empty state
+
+    @MainActor
+    func test08CardsPlacesAndATimer() throws {
+        let e = try scene("trip")
+        let monday = e.app.staticTexts["mon plan 1"]
+        XCTAssertTrue(monday.waitForExistence(timeout: 10))
+        e.shot("ux-s-19-trip")
+        monday.swipeLeft()
+        heard(e, #"1 day {"key":"tue"}"#)
+        XCTAssertTrue(e.until(5) { e.app.staticTexts["tue plan 2"].isHittable }, "Tuesday, as tall as it is")
+        e.shot("ux-s-20-trip-tuesday")
+        let marks = e.app.descendants(matching: .any)["pager-marks"]
+        XCTAssertEqual(marks.value as? String, "2 of 5")
+        marks.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)).tap()
+        heard(e, #"2 day {"key":"wed"}"#)
+
+        let far = e.app.buttons["Kronborg"]
+        for _ in 0..<4 where !(far.exists && far.isHittable) { e.app.buttons["The Round Tower"].swipeLeft() }
+        far.tap()
+        heard(e, "3 place Kronborg")
+
+        let timer = e.app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' left' OR label ENDSWITH ' ago'")).firstMatch
+        XCTAssertTrue(timer.waitForExistence(timeout: 5), "the timer, in words")
+        let was = timer.label
+        XCTAssertTrue(e.until(5) { timer.label != was }, "it runs (\(was))")
+
+        if !e.app.buttons["Buy one"].isHittable { e.app.swipeUp() }
+        e.app.buttons["Buy one"].tap()
+        e.shot("ux-s-21-empty")
+        if !e.containing("4 buy").exists { e.app.swipeDown() }
+        heard(e, "4 buy")
+    }
+
+    /// An iPad: the preview's and the app's sidebar button aside, the same
+    /// scene in a wide window (XBIN_SIM_ENSURE an iPad; skipped on a phone).
+    @MainActor
+    func test09Wide() throws {
+        let e = try scene("filters")
+        try XCTSkipIf(e.app.windows.firstMatch.frame.width < 700, "a phone")
+        e.shot("ux-s-pad-01-filters")
+        e.app.buttons["Unread, 12"].tap()
+        heard(e, #"1 chips {"value":"unread"}"#)
+    }
+}
+
+extension E2E {
+    /// A slow drag between two points of the window, a finger that holds at the end.
+    func drag(from: CGPoint, to: CGPoint) {
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        origin.withOffset(CGVector(dx: from.x, dy: from.y))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: to.x, dy: to.y)), withVelocity: .default, thenHoldForDuration: 0.05)
+    }
+}

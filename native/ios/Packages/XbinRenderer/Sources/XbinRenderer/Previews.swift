@@ -61,6 +61,12 @@ public struct XbinFixturePreview: View {
 #Preview("old-app") { XbinFixturePreview("old-app") }
 #Preview("old-app-agent") { XbinFixturePreview("old-app-agent") }
 #Preview("notices-empty-progress") { XbinFixturePreview("notices-empty-progress") }
+#Preview("menu-choices") { XbinFixturePreview("menu-choices") }
+#Preview("pager-cards") { XbinFixturePreview("pager-cards") }
+#Preview("pager-letters") { XbinFixturePreview("pager-letters") }
+#Preview("picker-styles") { XbinFixturePreview("picker-styles") }
+#Preview("search-tokens") { XbinFixturePreview("search-tokens") }
+#Preview("sheet-hold-fit") { XbinFixturePreview("sheet-hold-fit") }
 #Preview("search-toolbars") { XbinFixturePreview("search-toolbars") }
 #Preview("sections-rows") { XbinFixturePreview("sections-rows") }
 #Preview("settings-form") { XbinFixturePreview("settings-form") }

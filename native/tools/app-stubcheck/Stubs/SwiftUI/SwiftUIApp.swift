@@ -34,22 +34,7 @@ extension EnvironmentValues {
     public var supportsMultipleWindows: Bool { false }
 }
 
-// UIKit view controllers in SwiftUI (views: swiftui-stubcheck's Interaction.swift).
-@MainActor public struct UIViewControllerRepresentableContext<Representable: UIViewControllerRepresentable> {
-    public var coordinator: Representable.Coordinator { fatalError() }
-}
-@MainActor @preconcurrency
-public protocol UIViewControllerRepresentable: View where Body == Never {
-    associatedtype UIViewControllerType: UIViewController
-    associatedtype Coordinator = Void
-    typealias Context = UIViewControllerRepresentableContext<Self>
-    func makeUIViewController(context: Context) -> UIViewControllerType
-    func updateUIViewController(_ vc: UIViewControllerType, context: Context)
-    func makeCoordinator() -> Coordinator
-}
-extension UIViewControllerRepresentable where Coordinator == Void { public func makeCoordinator() {} }
-extension UIViewControllerRepresentable { public var body: Never { fatalError() } }
-
+// (UIViewControllerRepresentable: the renderer's stubs declare it, Screens.swift)
 
 extension View {
     public func sheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
@@ -66,10 +51,8 @@ extension View {
     public func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (NSUserActivity) -> ()) -> some View { _V(self) }
     public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _V(self) }
     public func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey) -> some View { _V(self) }
-    public func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View { _V(self) }
     public func presentationSizing(_ sizing: some PresentationSizing) -> some View { _V(self) }
     public func handlesExternalEvents(preferring: Set<String>, allowing: Set<String>) -> some View { _V(self) }
-    public func interactiveDismissDisabled(_ disabled: Bool = true) -> some View { _V(self) }
     public func fileImporter(isPresented: Binding<Bool>, allowedContentTypes: [UTType], allowsMultipleSelection: Bool,
                              onCompletion: @escaping (Result<[URL], any Error>) -> Void,
                              onCancellation: @escaping () -> Void) -> some View { _V(self) }
@@ -128,10 +111,6 @@ extension DisclosureGroup where Label == Text {
 }
 extension DisclosureGroup {
     public init(@ViewBuilder content: @escaping () -> Content, @ViewBuilder label: () -> Label) {}
-}
-extension SearchFieldPlacement {
-    public enum NavigationBarDrawerDisplayMode: Sendable { case automatic, always }
-    public static func navigationBarDrawer(displayMode: NavigationBarDrawerDisplayMode) -> SearchFieldPlacement { .automatic }
 }
 
 // The onboarding (Shell/Onboarding.swift): the busy overlay's words, the
@@ -366,19 +345,6 @@ public struct SequenceGesture<First: Gesture, Second: Gesture>: Gesture {
 }
 extension Gesture {
     public func sequenced<Other: Gesture>(before other: Other) -> SequenceGesture<Self, Other> { SequenceGesture() }
-}
-
-// The agent screen's sign-in menu, as big as what it holds (D361): a sheet's
-// detent of a height, a scroll view that bounces only when it scrolls, and
-// the safe-area insets it reads.
-extension PresentationDetent {
-    public static func height(_ height: CGFloat) -> PresentationDetent { .medium }
-}
-extension EdgeInsets {
-    public var top: CGFloat { 0 }
-    public var leading: CGFloat { 0 }
-    public var bottom: CGFloat { 0 }
-    public var trailing: CGFloat { 0 }
 }
 
 // A workflow's card (Agent/AgentFlow*.swift): an agent's mark stands on the

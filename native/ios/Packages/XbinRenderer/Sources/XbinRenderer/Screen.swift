@@ -38,7 +38,7 @@ private struct ScreenContent: View {
         let large = ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: nav.inSheet)
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
-        let takes = host != nil && ToolbarGroups(layout.toolbar).actions.contains { $0.type == "menu" }
+        let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
         ScreenBody(node: node, layout: layout)
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
@@ -102,31 +102,45 @@ private struct ScreenBody: View {
     let node: XbinNode
     let layout: ScreenLayout
     @Environment(\.xbinInTabBar) private var inTabBar
+    @Environment(\.xbinNav) private var nav
 
     var body: some View {
         // A drag down the list, form or transcript takes the keyboard with
         // it (#30): it can always be put away (and Hide keyboard is over it).
         styled.safeAreaPadding(.bottom, inTabBar ? 16 : 0)
             .scrollDismissesKeyboard(.interactively)
+            .modifier(SheetFitMeasure(active: nav.inSheet && !nav.pushed))
+    }
+
+    /// The rows of a list or form screen; a line of filters, a pager or a row
+    /// that scrolls sideways lies between them with no card round it (D419).
+    private var rows: some View {
+        ForEach(layout.body) { n in
+            if BareLine.takes(n) { BareLine(node: n) } else { NodeView(node: n) }
+        }
     }
 
     @ViewBuilder
     private var styled: some View {
         switch layout.style {
         case .list:
-            List { ForEach(layout.body) { NodeView(node: $0) } }
+            List { rows }
                 .listStyle(.insetGrouped)
                 .concreteBackground()
                 .modifier(ListScrollModifier(list: layout.body.first { $0.type == "list" }))
                 .environment(\.xbinPlacement, .list)
         case .form:
-            Form { ForEach(layout.body) { NodeView(node: $0) } }
+            Form { rows }
                 .concreteBackground()
                 .modifier(ListScrollModifier(list: layout.body.first { $0.type == "list" }))
                 .environment(\.xbinPlacement, .list)
         case .scroll:
             if let list = layout.soleList {
-                ListNodeView(node: list, asScreenBody: true)
+                ListNodeView(node: list, asScreenBody: true).environment(\.xbinListLead, layout.leadChips)
+            } else if let pager = layout.fillPager {
+                PagerNodeView(node: pager, fills: true, under: layout.bottomToolbar == nil && layout.docked.isEmpty && !inTabBar)
+                    .background(XbinColor.background)
+                    .environment(\.xbinPlacement, .free)
             } else if layout.isChat {
                 // A transcript scrolls itself; the composer docks below it.
                 // What sits around it draws edge to edge when it is a bar of
@@ -171,6 +185,7 @@ private struct ScreenBody: View {
                     VStack(alignment: .leading, spacing: 12) { ForEach(layout.body) { NodeView(node: $0) } }
                         .padding(16)
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        .environment(\.xbinBleed, 16)
                 }
                 .background(XbinColor.background)
                 .environment(\.xbinPlacement, .free)
@@ -203,7 +218,13 @@ struct ScreenToolbar: ToolbarContent {
                     .environment(\.xbinPlacement, .toolbar)
             }.preferVerticalBar()
         }
-        if let bottom, !bottom.children.isEmpty {
+        if let bottom, let words = BottomToolbar(bottom).words {
+            BottomBarWithWords(bar: BottomToolbar(bottom), words: words)
+            if search {
+                ToolbarSpacer(.fixed, placement: .bottomBar)
+                DefaultToolbarItem(kind: .search, placement: .bottomBar)
+            }
+        } else if let bottom, !bottom.children.isEmpty {
             ToolbarItemGroup(placement: .bottomBar) {
                 ForEach(Array(bottom.children.enumerated()), id: \.element.id) { i, item in
                     if i > 0 { Spacer() }
@@ -219,23 +240,76 @@ struct ScreenToolbar: ToolbarContent {
         let groups = ToolbarGroups(toolbar)
         if !groups.status.isEmpty {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                ForEach(groups.status) { NodeView(node: $0).fixedSize() }
-                    .environment(\.xbinPlacement, .toolbar)
+                ForEach(groups.status) { item in
+                    if item.type == "text" { BarWords(node: item) } else { NodeView(node: item).fixedSize() }
+                }
+                .environment(\.xbinPlacement, .toolbar)
             }.preferVerticalBar()
             if !groups.actions.isEmpty {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
             }
         }
-        let firstMenu = groups.actions.first { $0.type == "menu" }
+        let firstMenu = groups.menu
         ToolbarItemGroup(placement: .topBarTrailing) {
             // At their ideal size: a bar item is otherwise measured short
             // and its label truncated ("d…" for a `draft` badge).
-            ForEach(groups.actions) { item in
+            ForEach(groups.others) { item in
                 NodeView(node: item).fixedSize()
                     .environment(\.xbinHostMenuHere, item === firstMenu ? hostMenu : nil)
             }
             .environment(\.xbinPlacement, .toolbar)
         }.preferVerticalBar()
+        if let prominent = groups.prominent {
+            // rev 3 (D419): the one that stands out, on glass of its own
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
+            ToolbarItem(placement: .topBarTrailing) {
+                NodeView(node: prominent).fixedSize()
+                    .environment(\.xbinHostMenuHere, prominent === firstMenu ? hostMenu : nil)
+                    .environment(\.xbinPlacement, .toolbar)
+            }.preferVerticalBar()
+        }
+    }
+}
+
+/// A bottom toolbar with words in it (rev 3, D419): its buttons at the ends,
+/// "Updated just now" between them, bare — not on the buttons' glass.
+private struct BottomBarWithWords: ToolbarContent {
+    let bar: BottomToolbar
+    let words: XbinNode
+
+    var body: some ToolbarContent {
+        if !bar.before.isEmpty { group(bar.before) }
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        ToolbarItem(placement: .bottomBar) { BarWords(node: words) }.sharedBackgroundVisibility(.hidden)
+        ToolbarSpacer(.flexible, placement: .bottomBar)
+        if !bar.after.isEmpty { group(bar.after) }
+    }
+
+    @MainActor private func group(_ items: [XbinNode]) -> some ToolbarContent {
+        ToolbarItemGroup(placement: .bottomBar) {
+            ForEach(items) { item in
+                if item.type == "text" { BarWords(node: item) } else { NodeView(node: item).fixedSize() }
+            }
+            .environment(\.xbinPlacement, .toolbar)
+        }
+    }
+}
+
+/// A `text` in a toolbar (rev 3): small and quiet, on two lines at most, as
+/// large as a bar has room for.
+private struct BarWords: View {
+    let node: XbinNode
+
+    var body: some View {
+        Text(verbatim: node.props.string("text") ?? "")
+            .font(.footnote)
+            .foregroundStyle(node.props.tone().map(XbinColor.tone) ?? XbinColor.muted)
+            .monospacedDigit()
+            .multilineTextAlignment(.center)
+            .lineLimit(2)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .frame(maxWidth: 200)
+            .fixedSize(horizontal: true, vertical: false)
     }
 }
 
@@ -269,65 +343,6 @@ private struct RefreshModifier: ViewModifier {
             }
         } else {
             content
-        }
-    }
-}
-
-/// `search` present (even "") → a search field; `search {value}` reports it.
-/// Rev 2: the return key (or a suggestion) reports `submit {value}`; `scopes`
-/// show under the field while searching (`scope {value}`); `suggestions`
-/// list under it while it has focus.
-private struct SearchModifier: ViewModifier {
-    let node: XbinNode
-    @Environment(\.xbin) private var cx
-
-    func body(content: Content) -> some View {
-        if node.value("search") != nil {
-            let text = mainBinding(
-                get: { Props.text(node.value("search")) ?? "" },
-                set: { cx?.emit(node, "search", ["value": .string($0)]) }
-            )
-            let search = SearchProps(node)
-            let context = cx
-            let n = node
-            let submit = { (value: String) in
-                if Props.text(n.value("search")) != value { context?.emit(n, "search", ["value": .string(value)]) }
-                if n.listens(to: "submit") { context?.emit(n, "submit", ["value": .string(value)]) }
-            }
-            let scope = mainBinding(
-                get: { SearchProps(n).scope ?? "" },
-                set: { v in if v != SearchProps(n).scope { context?.emit(n, "scope", ["value": .string(v)]) } }
-            )
-            content
-                .searchable(text: text)
-                .onSubmit(of: .search) { submit(Props.text(n.value("search")) ?? "") }
-                .modifier(SearchScopesModifier(scopes: search.scopes, selection: scope))
-                .searchSuggestions {
-                    ForEach(search.suggestions) { s in
-                        Button { submit(s.value) } label: {
-                            Label(s.label, systemImage: XbinIcons.symbol(s.icon) ?? XbinIcons.UI.search)
-                        }
-                        .foregroundStyle(XbinColor.text)
-                    }
-                }
-        } else {
-            content
-        }
-    }
-}
-
-/// The search field's scopes, when there are any.
-private struct SearchScopesModifier: ViewModifier {
-    let scopes: [SearchProps.Option]
-    let selection: Binding<String>
-
-    func body(content: Content) -> some View {
-        if scopes.isEmpty {
-            content
-        } else {
-            content.searchScopes(selection) {
-                ForEach(scopes) { Text(verbatim: $0.label).tag($0.value) }
-            }
         }
     }
 }

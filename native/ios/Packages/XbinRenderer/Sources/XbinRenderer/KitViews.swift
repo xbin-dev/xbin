@@ -289,7 +289,8 @@ struct TimeNodeView: View {
         Group {
             if let at {
                 // rev 2 (D350's second round): hour12 puts the time on the kit's own clock
-                XbinMoment(at: at, format: p.string("format"), hour12: p.raw["hour12"]?.boolValue) { Text(verbatim: $0) }
+                let moment = XbinMoment(at: at, format: p.string("format"), hour12: p.raw["hour12"]?.boolValue) { Text(verbatim: $0) }
+                if p.string("format") == "timer" { moment.accessibilityAddTraits(.updatesFrequently) } else { moment }
             } else {
                 Text(verbatim: "")
             }
@@ -321,7 +322,17 @@ struct XbinMoment<Content: View>: View {
     @Environment(\.locale) private var locale
 
     var body: some View {
-        if let pinned = cx?.options.now {
+        if format == "timer" {
+            // rev 3 (D419): each second from the moment's own, while it is on
+            // screen (a TimelineView rests when it isn't); read out as words
+            if let pinned = cx?.options.now {
+                content(words(pinned)).accessibilityLabel(Text(verbatim: XbinKit.timerWords(at, now: pinned)))
+            } else {
+                TimelineView(.periodic(from: XbinKit.timerTick(at, now: Date()), by: 1)) { ctx in
+                    content(words(ctx.date)).accessibilityLabel(Text(verbatim: XbinKit.timerWords(at, now: ctx.date)))
+                }
+            }
+        } else if let pinned = cx?.options.now {
             content(words(pinned))
         } else if (format ?? fallback) == "relative" {
             TimelineView(.periodic(from: .now, by: XbinKit.refreshInterval(at, now: Date()))) { ctx in content(words(ctx.date)) }

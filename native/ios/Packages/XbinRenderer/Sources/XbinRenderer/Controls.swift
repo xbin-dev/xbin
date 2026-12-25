@@ -3,8 +3,8 @@ import SwiftUI
 import XbinCore
 import XbinRendererModel
 
-// Controls (plans/native.md §8.3): button, toggle, picker, menu. The field
-// is Field.swift.
+// Controls (plans/native.md §8.3): button, toggle, picker. The field is
+// Field.swift, the menu Menus.swift, a picker's newer styles Pickers.swift.
 
 /// A button's tap: its confirmation dialog first (`confirm`), then the
 /// native copy (`copy`, no round trip), then the tile's `tap`.
@@ -89,13 +89,17 @@ struct ButtonNodeView: View {
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
         .disabled(p.bool("disabled") || busy)
+        .keyboardShortcut(KeyShortcut(p)?.keys) // (rev 6; none: nil)
         .accessibilityLabel(Text(verbatim: copied ? text : p.nonEmpty("spoken") ?? text)) // (spoken: rev 5)
         .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive
         // role's red outside a list (bordered buttons, bar items).
         let danger = DangerTint(on: destructive)
+        if placement == .toolbar, p.string("style") == "filled" {
+            // toolbar rev 3 (D419): the one that stands out — the bar's own tinted glass
+            button.buttonStyle(.glassProminent).tint(destructive ? XbinColor.tone(.danger) : XbinColor.tint)
         // rev 3 (D350): a look of its own, whatever the place, and a compact size
-        if let style = p.string("style"), ["filled", "tinted", "bordered", "plain"].contains(style), placement != .toolbar {
+        } else if let style = p.string("style"), ["filled", "tinted", "bordered", "plain"].contains(style), placement != .toolbar {
             let small = p.string("size") == "s"
             Group {
                 switch style {
@@ -132,6 +136,15 @@ struct ButtonNodeView: View {
             button
         case .chips:
             button.buttonStyle(.bordered).controlSize(.small).buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius)).modifier(danger)
+        case .banner:
+            Group {
+                switch role ?? "" {
+                case "primary": button.buttonStyle(.borderedProminent).foregroundStyle(XbinColor.onTint)
+                case "plain": button.buttonStyle(.borderless)
+                default: button.buttonStyle(.bordered).modifier(danger)
+                }
+            }
+            .font(.subheadline.weight(.semibold)).controlSize(.regular).buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
         case .inlineActions:
             button.buttonStyle(.borderless).controlSize(.small).foregroundStyle(XbinColor.muted)
         case .controls:
@@ -200,82 +213,6 @@ struct ComposerControlLook: ViewModifier {
     }
 }
 
-/// `menu`: a pull-down of its buttons (dividers between groups).
-struct MenuNodeView: View {
-    let node: XbinNode
-    @Environment(\.xbin) private var cx
-    @Environment(\.xbinPlacement) private var placement
-    @Environment(\.xbinConfirm) private var confirm
-    /// The host's own items, when this is the root screen's ⋯ (XbinHostMenu).
-    @Environment(\.xbinHostMenuHere) private var hostMenu
-
-    var body: some View {
-        let p = node.props
-        let label = p.string("label") ?? ""
-        let symbol = XbinIcons.symbol(p.string("icon"))
-        let context = cx
-        let host = confirm
-        let tile = hostMenu?.items ?? []
-        Menu {
-            MenuItemsView(menu: node, cx: context, confirm: host)
-            if !tile.isEmpty {
-                Section {
-                    ForEach(tile) { item in
-                        Button(item.title, systemImage: item.systemImage) { item.action() }
-                    }
-                }
-            }
-        } label: {
-            if placement == .toolbar, let symbol {
-                Label(label.isEmpty ? "More" : label, systemImage: symbol).labelStyle(.iconOnly)
-            } else if placement == .controls {
-                HStack(spacing: 5) {
-                    if let symbol { Image(systemName: symbol) }
-                    Text(verbatim: label).lineLimit(1)
-                    Image(systemName: XbinIcons.UI.pickerChevrons).font(.caption2.weight(.semibold))
-                }
-                .modifier(ComposerControlLook())
-            } else {
-                Label {
-                    Text(verbatim: label)
-                } icon: {
-                    if let symbol { Image(systemName: symbol) }
-                }
-            }
-        }
-    }
-}
-
-/// A menu's items: its buttons, dividers and (rev 2) submenus — a `menu`
-/// inside a `menu` opens as a submenu. Context and confirm host are passed
-/// in: a menu is rendered outside the environment of the view that holds it.
-struct MenuItemsView: View {
-    let menu: XbinNode
-    let cx: XbinRenderContext?
-    let confirm: ConfirmHost?
-
-    var body: some View {
-        ForEach(Array(MenuItems.items(menu).enumerated()), id: \.offset) { _, item in
-            switch item {
-            case .divider:
-                Divider()
-            case .button(let b):
-                ActionButton(node: b, cx: cx, confirm: confirm)
-            case .submenu(let sub):
-                Menu {
-                    MenuItemsView(menu: sub, cx: cx, confirm: confirm)
-                } label: {
-                    if let symbol = XbinIcons.symbol(sub.props.string("icon")) {
-                        Label(sub.props.string("label") ?? "", systemImage: symbol)
-                    } else {
-                        Text(verbatim: sub.props.string("label") ?? "")
-                    }
-                }
-            }
-        }
-    }
-}
-
 /// `toggle`: `value` is controlled (`change {value}`).
 struct ToggleNodeView: View {
     let node: XbinNode
@@ -304,7 +241,8 @@ struct ToggleNodeView: View {
 }
 
 /// `picker`: menu (default), segmented or inline; `value` is controlled
-/// (`change {value}`).
+/// (`change {value}`). Rev 4 (D419): chips, a sheet, a drum, several at once
+/// (Pickers.swift).
 struct PickerNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -325,9 +263,7 @@ struct PickerNodeView: View {
             }
         )
         let picker = Picker(selection: selection) {
-            ForEach(options) { o in
-                PickerOptionLabel(option: o).tag(o.value)
-            }
+            PickerOptionItems(options: options)
         } label: {
             HStack(spacing: 4) {
                 Text(verbatim: label)
@@ -336,6 +272,10 @@ struct PickerNodeView: View {
         }
         .disabled(p.bool("disabled"))
         switch style {
+        case "chips": ChipsPicker(node: node)
+        case "sheet": SheetPicker(node: node)
+        case "wheel": WheelPicker(node: node, selection: selection)
+        case "inline" where PickerState(node).isRich: InlineOptions(node: node)
         case "segmented":
             if placement == .toolbar || placement == .controls || label.isEmpty {
                 picker.pickerStyle(.segmented).labelsHidden()
@@ -395,9 +335,7 @@ private struct BarPicker: View {
         let shown = current?.label ?? label
         Menu {
             Picker(selection: selection) {
-                ForEach(options) { o in
-                    PickerOptionLabel(option: o).tag(o.value)
-                }
+                PickerOptionItems(options: options)
             } label: {
                 Text(verbatim: label)
             }
@@ -421,18 +359,6 @@ private struct BarPicker: View {
             }
         }
         .accessibilityLabel(Text(verbatim: label.isEmpty ? shown : "\(label): \(shown)"))
-    }
-}
-
-private struct PickerOptionLabel: View {
-    let option: PickerOption
-
-    var body: some View {
-        if let symbol = XbinIcons.symbol(option.icon) {
-            Label(option.label, systemImage: symbol)
-        } else {
-            Text(verbatim: option.label)
-        }
     }
 }
 

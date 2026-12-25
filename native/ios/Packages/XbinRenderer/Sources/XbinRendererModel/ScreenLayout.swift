@@ -356,6 +356,13 @@ public struct ToolbarGroups {
 
     private static let shows: Set<String> = ["picker", "badge", "text"]
 
+    /// The one that stands out (`style="filled"`, rev 3), apart from the
+    /// others at the end of the bar.
+    public var prominent: XbinNode? { actions.last { ($0.type == "button" || $0.type == "menu") && $0.props.string("style") == "filled" } }
+
+    /// The actions beside it.
+    public var others: [XbinNode] { prominent.map { p in actions.filter { $0 !== p } } ?? actions }
+
     /// The ⋯ the host's items go into (XbinHostMenu): the first menu that
     /// opens on a tap — not one whose tap is a button's (rev 3: Send, held:
     /// Send later).
@@ -431,5 +438,18 @@ public struct CanvasProps {
         fill = p.bool("fill")
         zoom = CanvasDocument.zoom(p.number("zoom"))
         height = XbinHeight(p.string("height"))?.points ?? 160
+    }
+}
+
+/// The children of a sheet that fits them (`detents="fit"`, D419) in runs:
+/// rows that follow each other share one card, anything else stands alone.
+@MainActor
+public enum FittedRuns {
+    public static func runs(_ nodes: [XbinNode]) -> [[XbinNode]] {
+        var out: [[XbinNode]] = []
+        for n in nodes {
+            if n.type == "row", out.last?.last?.type == "row" { out[out.count - 1].append(n) } else { out.append([n]) }
+        }
+        return out
     }
 }

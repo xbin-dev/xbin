@@ -253,7 +253,8 @@ call site) when known. Codes: `unknown-tag`, `unknown-prop`, `unknown-event`,
 `bad-children`, `bad-child`, `child-rule`, `duplicate-key`, `lit-template`,
 `unvalidated`, `widget-tag` (a primitive a widget may not use — dropped, §13).
 `target` is `"widget"` for findings about the widget tree. A diagnostic never
-stops a render: an invalid prop is dropped,
+stops a render: an invalid prop is dropped (a `shortcut` no app can bind too,
+by `bad-value`; what one is: controls-vectors.json beside this file),
 an unknown icon is kept (the renderer draws a placeholder), a child-rule
 violation keeps the child.
 
@@ -272,7 +273,9 @@ stays true (no handler runs; `xbn.event` returns `false`).
 |---|---|
 | `field`, `composer` | `input`/`change`/`submit`/`send` `{value}` → `value` |
 | `toggle`, `picker`, `stepper`, `slider` | `change {value}` → `value` |
+| `picker` of several (`multiple`, rev 4) | `select {values}` → `values`; an `action`'s call carries them all as its `value` (§14) |
 | `tabs` | `change {key}` → `selected` |
+| `pager` | `change {key}` → `selected`: the page's own `key=` — what follows the first `:` of its key after the pager's (§3) — or its whole key where it has none. The app takes either as `selected`; a key no page has is the first page |
 | `section` | `toggle {collapsed}` → `collapsed` |
 | `disclosure`, `thinking`, `toolcard` | `toggle {open}` → `open` |
 | `sheet` | `dismiss` → `open: false` |

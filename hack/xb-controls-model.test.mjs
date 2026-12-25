@@ -4,8 +4,11 @@
 // runtime drops a `shortcut` it can't read, saying so.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { installHooks } from './xbn/hooks.mjs';
+import { runNative } from './xbn/node.mjs';
 
 installHooks();
 const { html, createRuntime } = await import(new URL('../web/xb-native.js', import.meta.url).href);
@@ -68,4 +71,16 @@ test('the runtime drops a shortcut it cannot read and says what is wrong', () =>
   assert.deepEqual(diags.map((d) => [d.level, d.code]), [['warn', 'bad-value'], ['warn', 'bad-value']]);
   assert.match(diags[0].message, /cmd\+h belongs to the system or the app — dropped/);
   assert.match(diags[1].message, /unknown modifier "meta" \(cmd, shift, alt, ctrl\) — dropped/);
+});
+
+test('a picker of several with an action: the call carries them all as its value', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'xb-several-'));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const entry = join(dir, 'native.js');
+  writeFileSync(entry, `import { html, render } from '/vendor/xb-native.js';
+    render(html\`<screen><picker style="chips" multiple .values=\${['a']} .options=\${[{ value: 'a' }, { value: 'b' }]} .action=\${{ call: { method: 'PUT', path: 'labels' } }}/></screen>\`);`);
+  const r = await runNative({ entry, data: { self: 'apps/mail', routes: { 'PUT /api/apps/mail/labels': { json: {} } } },
+    steps: [{ event: { k: 'r.0', type: 'select', payload: { values: ['a', 'b'] } } }] });
+  assert.deepEqual(r.errors, []);
+  assert.deepEqual(r.requests.map((q) => [q.method, q.url, q.body]), [['PUT', '/api/apps/mail/labels', { value: ['a', 'b'] }]]);
 });

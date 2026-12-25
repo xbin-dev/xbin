@@ -116,7 +116,7 @@ public enum Edge: Sendable { case top, leading, bottom, trailing
     public struct Set: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }
         public static let top = Set(rawValue: 1), bottom = Set(rawValue: 2), leading = Set(rawValue: 4), trailing = Set(rawValue: 8), horizontal = Set(rawValue: 12), vertical = Set(rawValue: 3), all = Set(rawValue: 15) }
 }
-public struct EdgeInsets: Sendable { public init() {}; public init(top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat) {} }
+public struct EdgeInsets: Sendable, Equatable { public var top: CGFloat = 0, leading: CGFloat = 0, bottom: CGFloat = 0, trailing: CGFloat = 0; public init() {}; public init(top: CGFloat, leading: CGFloat, bottom: CGFloat, trailing: CGFloat) {} }
 public struct Angle: Sendable { public static func degrees(_ d: Double) -> Angle { Angle() } }
 public enum Visibility: Sendable { case automatic, visible, hidden }
 public enum ColorScheme: Sendable, Hashable { case light, dark }

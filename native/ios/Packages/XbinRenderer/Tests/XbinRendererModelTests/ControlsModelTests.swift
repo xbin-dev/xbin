@@ -134,6 +134,9 @@ import XbinCore
         let plain = SheetProps(XbinNode(key: "s", type: "sheet"))
         #expect(!plain.fits && !plain.holds && plain.closing == "dismiss" && plain.detents == [.large])
         #expect(!SheetProps(XbinNode(key: "s", type: "sheet", props: ["detents": ["fit", "full"]])).fits)
+        let row = { (k: String) in XbinNode(key: k, type: "row") }
+        let runs = FittedRuns.runs([XbinNode(key: "t", type: "text"), row("1"), row("2"), XbinNode(key: "b", type: "button"), row("3")])
+        #expect(runs.map { $0.map(\.key) } == [["t"], ["1", "2"], ["b"], ["3"]])
     }
 
     @Test @MainActor func toolbarsWithWords() {
@@ -150,6 +153,11 @@ import XbinCore
         let groups = ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [words, send, more]))
         #expect(groups.status.map(\.key) == ["t"] && groups.actions.count == 2 && groups.menu === more)
         #expect(ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [send])).menu == nil)
+        // the one that stands out, apart from the rest
+        #expect(groups.prominent == nil && groups.others.count == 2)
+        let filled = XbinNode(key: "f", type: "button", props: ["style": "filled"])
+        let stands = ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [filled, b("1")]))
+        #expect(stands.prominent === filled && stands.others.map(\.key) == ["1"])
     }
 
     @Test @MainActor func menuItemsAndActions() {

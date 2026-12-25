@@ -321,12 +321,15 @@ final class XbinRenderContext {
             emit(node, type, payload)
             return
         }
-        let before = type == "change" ? node.value("value") : nil
-        if type == "change" { emit(node, type, payload) }
+        // a control's new value; of a picker of several (rev 4) all of them
+        let several = type == "select"
+        let changed = type == "change" ? payload["value"] : several ? payload["values"] : nil
+        let before = changed == nil ? nil : node.value(several ? "values" : "value")
+        if changed != nil { emit(node, type, payload) }
         guard let run = services.action else { return }
         let index = payload["index"]?.intValue.map { Int($0) }
         let req = XbinActionRequest(key: node.key, type: node.type, action: raw,
-                                    value: type == "change" ? payload["value"] : nil, index: index)
+                                    value: changed, index: index)
         let go: @MainActor () -> Void = { [weak self] in
             running(true)
             Task { @MainActor in
@@ -334,7 +337,7 @@ final class XbinRenderContext {
                 running(false)
                 guard let self, let result else { return }
                 if live && node.listens(to: "done") { self.emit(node, "done", result.donePayload(index: node.type == "kv" ? index : nil)) }
-                if !result.ok && !live, let before { self.model.revert(node.key, "value", to: before) }
+                if !result.ok && !live, let before { self.model.revert(node.key, several ? "values" : "value", to: before) }
             }
         }
         // a call's confirmation (the app runs what was confirmed, nothing else)
@@ -388,6 +391,9 @@ enum XbinPlacement: Sendable, Equatable {
     case chips
     /// A composer's own row of controls (composer rev 3).
     case controls
+    /// A notice's or an empty state's buttons (rev 2, D419): plates of their
+    /// own size, side by side.
+    case banner
 }
 
 /// Navigation context: whether a screen is already inside a navigation
@@ -434,6 +440,14 @@ private struct CompactKey: EnvironmentKey {
 
 private struct InHStackKey: EnvironmentKey {
     static let defaultValue = false
+}
+
+private struct BleedKey: EnvironmentKey {
+    static let defaultValue: CGFloat = 0
+}
+
+private struct ListLeadKey: EnvironmentKey {
+    static var defaultValue: XbinNode? { nil }
 }
 
 private struct SplitSheetsKey: EnvironmentKey {
@@ -601,6 +615,21 @@ extension EnvironmentValues {
     var xbinInHStack: Bool {
         get { self[InHStackKey.self] }
         set { self[InHStackKey.self] = newValue }
+    }
+
+    /// The margin between this content and the screen's edges, which what
+    /// scrolls sideways runs over (``SidewaysScroll``, D419); 0 where it is
+    /// inside something else.
+    var xbinBleed: CGFloat {
+        get { self[BleedKey.self] }
+        set { self[BleedKey.self] = newValue }
+    }
+
+    /// A list screen's filters (``ScreenLayout/leadChips``), drawn by the
+    /// list as its first line (``ListLead``) where the list is the screen.
+    var xbinListLead: XbinNode? {
+        get { self[ListLeadKey.self] }
+        set { self[ListLeadKey.self] = newValue }
     }
 
     /// The `split` drawn here presents the tree's top-level sheets

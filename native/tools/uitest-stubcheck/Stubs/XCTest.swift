@@ -309,3 +309,19 @@ open class XCTExpectedFailure {
     }
 }
 public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpectedFailure.Options = XCTExpectedFailure.Options()) {}
+
+// Keys, drums and the other sideways swipe (XbinUxSTests, D419).
+public struct XCUIKeyboardKey: Sendable { public let rawValue: String; public static let delete = XCUIKeyboardKey(rawValue: "\u{8}") }
+extension XCUIElement {
+    public struct KeyModifierFlags: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let shift = KeyModifierFlags(rawValue: 1), control = KeyModifierFlags(rawValue: 2), option = KeyModifierFlags(rawValue: 4), command = KeyModifierFlags(rawValue: 8)
+    }
+    public func typeKey(_ key: String, modifierFlags flags: KeyModifierFlags) {}
+    public class func perform(withKeyModifiers flags: KeyModifierFlags, block: () -> Void) {}
+    public func swipeRight() {}
+    public func adjust(toPickerWheelValue pickerWheelValue: String) {}
+    public var pickerWheels: XCUIElementQuery { XCUIElementQuery() }
+    public var firstMatch: XCUIElement { self }
+}

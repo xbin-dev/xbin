@@ -19,13 +19,18 @@ Sources/XbinRendererModel/   Foundation + Observation + XbinCore — builds and 
                              metrics, flow layout, nav path, date values
   TextInput.swift            TextInputGate: controlled text under IME composition (tree.md §6)
   TextBreaks.swift           long identifiers wrap at characters, not hyphenated
+  KeyShortcut.swift, FocusToken.swift, PickerModel.swift, PagerModel.swift
+                             the rules of screens, menus and pickers (native/spec/controls-vectors.json)
   Preview.swift              Quick Look file names from an image's bytes
   Fixtures.swift             native/fixtures → TreeStore (previews, snapshots, tests)
 Sources/XbinRenderer/        SwiftUI + UIKit (iOS 26), every file under #if canImport(UIKit)
   XbinTreeView.swift         the entry point and the per-primitive dispatch
   Environment.swift          XbinServices (what the app provides), options, context, confirm host
-  Screen.swift, Navigation.swift, Structure.swift, Rows.swift   (drawers: Navigation.swift DrawerLayer)
+  Screen.swift, Search.swift, Navigation.swift, Structure.swift, Rows.swift
+  Sheets.swift               sheets (fitted, held) and drawers (DrawerLayer)
+  Pager.swift, Sideways.swift   what scrolls sideways, and what keeps its swipes inside a page
   Content.swift, MarkdownView.swift, ChartView.swift, Controls.swift, Field.swift
+  Menus.swift, Pickers.swift   menus; a picker's chips, sheet, drum and several (the rest: Controls.swift)
   TextInput.swift            the IME-aware UITextField/UITextView wrappers (field, composer)
   Images.swift               XbinImages (per-tree loading + cache), Quick Look, message thumbnails
   Chat/                      TranscriptView, MessageView, ThinkingView, ToolCardView, ApprovalView,

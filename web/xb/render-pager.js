@@ -90,7 +90,7 @@ export const PAGER_CSS = css`
   .fixed > .pgr-track > .pgr-page { overflow-y: auto; }
   .fixed > .pgr-track > .pgr-page.box { overflow: hidden; justify-content: center; }
   .pgr-page > xb-image.plain { margin: 0; background: var(--xb-fill); } /* (a list's .plain runs to the edges) */
-  .pgr-page.box > xb-image.plain { height: 100%; }
+  .fixed > .pgr-track > .pgr-page.box > xb-image.plain { flex: 1 1 auto; min-height: 0; }
   /* alone in a scroll screen: the rest of it, each page scrolling itself */
   .body.fills > xb-pager { flex: 1 1 auto; min-height: 0; }
   .body.fills > xb-pager > .pgr-track { flex: 1 1 auto; min-height: 0; height: auto !important; align-items: stretch; }

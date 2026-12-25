@@ -1,0 +1,5 @@
+{
+  // A static tile for the UI tests (XbinUxSTests): screens, menus and
+  // pickers (D419), a scene a deep link (#filters, #menus, #letters,
+  // #sheets, #pickers, #trip), each showing what the tile heard.
+}

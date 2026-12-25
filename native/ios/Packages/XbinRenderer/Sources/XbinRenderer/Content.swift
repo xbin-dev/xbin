@@ -51,16 +51,20 @@ struct IconNodeView: View {
     }
 }
 
-/// `notice`: an inset banner in a tone (`info` is neutral).
+/// `notice`: an inset banner in a tone (`info` is neutral). Rev 2 (D419):
+/// buttons under its words, a tap on them, a close button — each only where
+/// the tile gave one or listens.
 struct NoticeView: View {
     let node: XbinNode
+    @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
 
     var body: some View {
         let p = node.props
         let tone = XbinNoticeTone(p.string("tone")) ?? .info
         let color = tone.tone.map(XbinColor.tone) ?? XbinColor.muted
-        let content = HStack(alignment: .top, spacing: 10) {
+        let buttons = node.children(of: "button")
+        let words = HStack(alignment: .top, spacing: 10) {
             Image(systemName: tone.symbol).foregroundStyle(color).font(.body)
             VStack(alignment: .leading, spacing: 2) {
                 if let t = p.nonEmpty("title") { Text(verbatim: t).font(.subheadline.weight(.semibold)) }
@@ -70,6 +74,25 @@ struct NoticeView: View {
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
+        let content = VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 0) {
+                if let tap = cx?.action(node, "tap") {
+                    Button(action: tap) { words.contentShape(Rectangle()) }.buttonStyle(.plain)
+                } else {
+                    words
+                }
+                if let dismiss = cx?.action(node, "dismiss") {
+                    Button(action: dismiss) {
+                        Image(systemName: XbinIcons.UI.close).font(.footnote.weight(.semibold)).foregroundStyle(XbinColor.muted)
+                            .frame(width: 44, height: 44).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(-12) // 44 pt to a finger, the banner no taller for it
+                    .accessibilityLabel("Close")
+                }
+            }
+            if !buttons.isEmpty { BannerButtons(buttons: buttons).padding(.leading, 28) }
+        }
         let fill = tone == .info ? XbinColor.fill : color.opacity(0.12)
         if placement == .list {
             content.listRowBackground(fill)
@@ -78,6 +101,20 @@ struct NoticeView: View {
                 .padding(12)
                 .background(fill, in: RoundedRectangle.xbinPlate)
         }
+    }
+}
+
+/// A notice's or an empty state's buttons (rev 2, D419), side by side and on
+/// a line of their own where there is no room.
+struct BannerButtons: View {
+    let buttons: [XbinNode]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { ForEach(buttons) { NodeView(node: $0) } }
+            VStack(alignment: .leading, spacing: 8) { ForEach(buttons) { NodeView(node: $0) } }
+        }
+        .environment(\.xbinPlacement, .banner)
     }
 }
 
@@ -206,11 +243,13 @@ struct EmptyNodeView: View {
         let symbol = XbinIcons.symbol(p.string("icon"))
         let title = p.string("title") ?? ""
         let text = p.nonEmpty("text")
+        let buttons = node.children(of: "button") // rev 2 (D419)
         if placement == .list || placement == .card {
             VStack(spacing: 4) {
                 if let symbol { Image(systemName: symbol).font(.title3).foregroundStyle(XbinColor.muted) }
                 if !title.isEmpty { Text(verbatim: title).font(.subheadline.weight(.semibold)) }
                 if let text { Text(verbatim: text).font(.footnote).foregroundStyle(XbinColor.muted) }
+                if !buttons.isEmpty { BannerButtons(buttons: buttons).padding(.top, 6) }
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -224,6 +263,8 @@ struct EmptyNodeView: View {
                 }
             } description: {
                 if let text { Text(verbatim: text) }
+            } actions: {
+                if !buttons.isEmpty { BannerButtons(buttons: buttons) }
             }
         }
     }
