@@ -5,6 +5,7 @@
 // NSItemProvider), and FoundationNetworking re-exported (URLSession).
 #if canImport(FoundationNetworking)
 @_exported import FoundationNetworking
+import UniformTypeIdentifiers
 #endif
 
 public final class CGImage: @unchecked Sendable {}
@@ -62,7 +63,15 @@ extension UIViewController {
     public var transitionCoordinator: (any UIViewControllerTransitionCoordinator)? { nil }
 }
 @MainActor public protocol UIViewControllerTransitionCoordinator {}
-@MainActor open class UIAlertController: UIViewController {}
+@MainActor open class UIAlertController: UIViewController {
+    public enum Style: Sendable { case actionSheet, alert }
+    public convenience init(title: String?, message: String?, preferredStyle: Style) { self.init() }
+    public func addAction(_ action: UIAlertAction) {}
+}
+@MainActor open class UIAlertAction: NSObject {
+    public enum Style: Sendable { case `default`, cancel, destructive }
+    public init(title: String?, style: Style, handler: (@MainActor (UIAlertAction) -> Void)? = nil) {}
+}
 @MainActor open class UINavigationController: UIViewController {}
 public struct UIPopoverArrowDirection: OptionSet, Sendable {
     public var rawValue: UInt
@@ -75,7 +84,53 @@ public struct UIPopoverArrowDirection: OptionSet, Sendable {
 }
 @MainActor open class UIActivityViewController: UIViewController {
     public init(activityItems: [Any], applicationActivities: [Any]?) { super.init() }
+    public var completionWithItemsHandler: ((String?, Bool, [Any]?, (any Error)?) -> Void)?
 }
+// Files in and out, and what lies over a file on its way (D419).
+@MainActor public protocol UIDocumentPickerDelegate: NSObjectProtocol {
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL])
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController)
+}
+@MainActor open class UIDocumentPickerViewController: UIViewController {
+    public init(forOpeningContentTypes contentTypes: [UTType], asCopy: Bool = false) { super.init() }
+    public init(forExporting urls: [URL], asCopy: Bool = false) { super.init() }
+    public weak var delegate: (any UIDocumentPickerDelegate)?
+    public var allowsMultipleSelection = false
+}
+public enum UIModalPresentationStyle: Sendable { case fullScreen, pageSheet, overFullScreen, automatic }
+@MainActor open class UIPresentationController: NSObject { public weak var delegate: (any UIAdaptivePresentationControllerDelegate)? }
+@MainActor public protocol UIAdaptivePresentationControllerDelegate: NSObjectProtocol { func presentationControllerDidDismiss(_ presentationController: UIPresentationController) }
+extension UIViewController {
+    public var modalPresentationStyle: UIModalPresentationStyle { get { .automatic } set {} }
+    public var presentationController: UIPresentationController? { nil }
+}
+public struct UIContentUnavailableConfiguration {
+    public static func empty() -> UIContentUnavailableConfiguration { .init() }
+    public static func loading() -> UIContentUnavailableConfiguration { .init() }
+    public var image: UIImage?, text: String?, secondaryText: String?
+    public var button = UIButton.Configuration.filled()
+    public struct ButtonProperties { public var primaryAction: UIAction? }
+    public var buttonProperties = ButtonProperties()
+}
+@MainActor open class UIContentUnavailableView: UIView {
+    public init(configuration: UIContentUnavailableConfiguration) { self.configuration = configuration; super.init(frame: .zero) }
+    public required init?(coder: NSCoder) { nil }
+    public var configuration: UIContentUnavailableConfiguration
+}
+public final class UIGraphicsPDFRendererContext { public func beginPage(withBounds bounds: CGRect, pageInfo: [String: Any]) {} }
+public final class UIGraphicsPDFRenderer {
+    public init(bounds: CGRect) {}
+    public func pdfData(actions: (UIGraphicsPDFRendererContext) -> Void) -> Data { Data() }
+}
+extension UIView {
+    public func bringSubviewToFront(_ view: UIView) {}
+    public var safeAreaLayoutGuide: UILayoutGuide { UILayoutGuide() }
+}
+extension UILayoutGuide {
+    public var topAnchor: NSLayoutYAxisAnchor { NSLayoutYAxisAnchor() }
+    public var bottomAnchor: NSLayoutYAxisAnchor { NSLayoutYAxisAnchor() }
+}
+public func autoreleasepool<R>(invoking body: () throws -> R) rethrows -> R { try body() }
 extension UIViewController {
     public var popoverPresentationController: UIPopoverPresentationController? { nil }
 }
@@ -143,14 +198,7 @@ open class NSUserActivity: NSObject, @unchecked Sendable {
     open var isEligibleForPublicIndexing = false
     open var targetContentIdentifier: String?
 }
-public protocol NSItemProviderWriting: NSObjectProtocol {}
 extension NSUserActivity: NSItemProviderWriting {}
-public enum NSItemProviderRepresentationVisibility: Int, Sendable { case all, team, group, ownProcess }
-open class NSItemProvider: NSObject, @unchecked Sendable {
-    public override init() {}
-    open func registerObject(_ object: any NSItemProviderWriting, visibility: NSItemProviderRepresentationVisibility) {}
-    open var suggestedName: String?
-}
 
 // The onboarding's sign-in and invite fields (Shell/SignInPages.swift).
 extension UITextContentType {
@@ -182,7 +230,6 @@ extension UIResponder {
     public var next: UIResponder? { nil }
 }
 extension UIView {
-    public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
 }
 extension UINavigationController {
     public var viewControllers: [UIViewController] { [] }

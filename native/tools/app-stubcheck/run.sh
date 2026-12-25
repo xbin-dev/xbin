@@ -35,7 +35,7 @@ if [ "${1:-}" = "--sendable-bindings" ]; then strict=1; shift; fi
 out=${1:-${TMPDIR:-/tmp}/xbin-app-stubcheck}
 app=$repo/native/ios/App
 term=$repo/native/tools/term-stubcheck/Stubs
-FILES="Tiles/TileAttach.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/TileHatches.swift
+FILES="Tiles/TileAttach.swift Tiles/TilePickers.swift Tiles/TileFiles.swift Tiles/TileMedia.swift Tiles/TileFilePreview.swift Tiles/TileTerminal.swift Tiles/TileCanvas.swift Tiles/TileHatches.swift
 Tiles/Widgets/TileCard.swift Tiles/Widgets/CardActions.swift Terminal/KeyRow.swift Terminal/TerminalLook.swift Terminal/SessionTab.swift
 Terminal/TerminalViewSync.swift Terminal/SwiftTermLines.swift Agent/AgentAttachments.swift Agent/AgentChat.swift Agent/AgentScreen.swift Agent/AgentScreenLoad.swift Agent/AgentProbes.swift Agent/AgentScreenParts.swift Agent/AgentSubagents.swift Agent/AgentReview.swift Agent/AgentCommands.swift
 Agent/AgentToolViews.swift Agent/AgentPermGroup.swift Agent/AgentFlow.swift Agent/AgentFlowParts.swift Agent/AgentFlowSheet.swift Agent/AgentPlay.swift Agent/AgentDiagnose.swift Agent/AgentTraceSheet.swift Agent/AgentTraceWhy.swift Agent/AgentNotices.swift
@@ -45,7 +45,7 @@ Agent/AgentPictures.swift Agent/AgentMedia.swift Agent/AgentLargeMedia.swift Age
 "$repo/native/tools/swiftui-stubcheck/run.sh" --sources-only "$out/renderer"
 mkdir -p "$out/Sources"
 rm -rf "$out/Sources/"*
-for m in UIKit SwiftUI Charts QuickLook XbinRendererModel XbinRendererCheck; do cp -R "$out/renderer/Sources/$m" "$out/Sources/"; done
+for m in UIKit SwiftUI Charts QuickLook UniformTypeIdentifiers AVFoundation AVKit CoreLocation MapKit XbinRendererModel XbinRendererCheck; do cp -R "$out/renderer/Sources/$m" "$out/Sources/"; done
 # …the terminal's…
 cp "$term/UIKitTerm.swift" "$out/Sources/UIKit/"
 cp "$term/SwiftUITerm.swift" "$out/Sources/SwiftUI/"
@@ -54,7 +54,8 @@ cp "$term/SwiftTerm.swift" "$out/Sources/SwiftTerm/"
 # …and the app's.
 cp "$here/Stubs/UIKit/"*.swift "$out/Sources/UIKit/"
 cp "$here/Stubs/SwiftUI/"*.swift "$out/Sources/SwiftUI/"
-for m in WebKit CoreImage PhotosUI UniformTypeIdentifiers Speech AVFoundation; do cp -R "$here/Stubs/$m" "$out/Sources/"; done
+cp "$here/Stubs/AVFoundation/"*.swift "$out/Sources/AVFoundation/"
+for m in WebKit CoreImage PhotosUI Speech VisionKit; do cp -R "$here/Stubs/$m" "$out/Sources/"; done
 # The SDK runs a view's refreshable action on the main actor.
 sed -i.orig 's/public func refreshable(action:/public func refreshable(@_inheritActorContext action:/' "$out/Sources/SwiftUI/Modifiers.swift"
 if [ "$strict" = 1 ]; then
@@ -96,7 +97,7 @@ let package = Package(
         .package(path: "$repo/native/ios/Packages/XbinAgent"),
     ],
     targets: [
-        .target(name: "UIKit"),
+        .target(name: "UIKit", dependencies: ["UniformTypeIdentifiers"]),
         .target(name: "UniformTypeIdentifiers"),
         .target(name: "SwiftUI", dependencies: ["UIKit", "UniformTypeIdentifiers"]),
         .target(name: "Charts", dependencies: ["SwiftUI"]),
@@ -104,15 +105,20 @@ let package = Package(
         .target(name: "WebKit", dependencies: ["UIKit"]),
         .target(name: "CoreImage", dependencies: ["UIKit"]),
         .target(name: "PhotosUI", dependencies: ["SwiftUI", "UniformTypeIdentifiers"]),
-        .target(name: "AVFoundation"),
+        .target(name: "AVFoundation", dependencies: ["UIKit"]),
+        .target(name: "AVKit", dependencies: ["AVFoundation", "UIKit"]),
+        .target(name: "CoreLocation"),
+        .target(name: "MapKit", dependencies: ["CoreLocation", "SwiftUI"]),
         .target(name: "Speech", dependencies: ["AVFoundation"]),
+        .target(name: "VisionKit", dependencies: ["UIKit"]),
         .target(name: "SwiftTerm", dependencies: ["UIKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "XbinRendererModel", dependencies: [.product(name: "XbinCore", package: "XbinCore")]),
         .target(name: "XbinRendererCheck", dependencies: [
-            "SwiftUI", "UIKit", "Charts", "QuickLook", "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
+            "SwiftUI", "UIKit", "Charts", "QuickLook", "UniformTypeIdentifiers", "AVFoundation", "AVKit", "CoreLocation", "MapKit",
+            "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
         ]),
         .target(name: "AppCheck", dependencies: [
-            "UIKit", "SwiftUI", "WebKit", "CoreImage", "PhotosUI", "UniformTypeIdentifiers", "SwiftTerm", "Speech", "AVFoundation",
+            "UIKit", "SwiftUI", "WebKit", "CoreImage", "PhotosUI", "UniformTypeIdentifiers", "SwiftTerm", "Speech", "AVFoundation", "QuickLook", "VisionKit",
             "XbinRendererModel", "XbinRendererCheck",
             .product(name: "XbinCore", package: "XbinCore"),
             .product(name: "XbinTerm", package: "XbinTerm"),

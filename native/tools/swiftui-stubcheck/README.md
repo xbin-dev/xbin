@@ -9,7 +9,7 @@ iPhone Duo path, against stubs of that SDK's own declarations — D200: the stub
 SwiftUI carries the module version `-user-module-version` 8.0.84, the 27.0
 SDK's, and 8.0.85 for that build, which the views' gate `canImport(SwiftUI,
 _version: 8.0.85)` reads as it reads the real SDK's, D275) against
-**hand-written stubs** of the SwiftUI, UIKit, Charts and QuickLook API they use
+**hand-written stubs** of the SwiftUI, UIKit, Charts, QuickLook, AVFoundation, AVKit and MapKit API they use
 (`Stubs/`), with the real XbinCore and XbinRendererModel, in Swift 6 mode:
 
 ```sh

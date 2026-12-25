@@ -129,7 +129,7 @@ public struct ComposerView<Chips: View>: View {
                         .padding(.horizontal, 6)
                     }
                     XbinTextArea(text: text, style: Self.style(composer), lines: 1...6, handle: input,
-                                 onInput: { text = $0 }, onComposing: { composing = $0 })
+                                 onInput: { text = $0 }, onComposing: { composing = $0 }, onPasteFiles: extras.onPasteFiles)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 7)
@@ -228,10 +228,13 @@ public struct ComposerExtras {
     public var focus: XbinComposerFocus?
     /// Rev 3: the row of controls under the box; nil: none.
     public var controls: AnyView?
+    /// Takes files pasted or dropped into the text (D419); nil: words alone.
+    public var onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
                 onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil,
-                focus: XbinComposerFocus? = nil, controls: AnyView? = nil) {
+                focus: XbinComposerFocus? = nil, controls: AnyView? = nil,
+                onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
@@ -239,6 +242,7 @@ public struct ComposerExtras {
         self.repliesLabel = repliesLabel
         self.focus = focus
         self.controls = controls
+        self.onPasteFiles = onPasteFiles
     }
 }
 

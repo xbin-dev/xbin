@@ -17,6 +17,9 @@ final class TileHatches {
     let attach: TileAttachFlow
     private var terminals: [String: TileTerminalController] = [:]
     private var islands: [String: (url: URL, controller: WebTileController)] = [:]
+    /// Its `player`s, one per node key while the node is in the tree (D419):
+    /// they play on while scrolled away, and stop with the tile's screen.
+    private var players: [String: XbinPlayer] = [:]
     /// The navigation of the window the tile is shown in (NativeTileScreen
     /// sets it): an island's `xbin.window` pushes there, never onto another
     /// window's. Nil answers `xbin.window` with null.
@@ -71,6 +74,27 @@ final class TileHatches {
         await attach.run(r)
     }
 
+    /// The tile's own files, by its frame token (D419).
+    var files: TileFileLoader {
+        TileFileLoader(transport: workspace.transport, tile: tile.path, known: known, frameTokens: workspace.frameTokens)
+    }
+
+    /// `player`: the one of its node, a new one for another file.
+    func player(_ r: XbinPlayerRequest) -> XbinPlayer {
+        if let p = players[r.key], p.request.src == r.src, p.request.video == r.video { return p }
+        // (asked while a view is drawn: the old one stops after)
+        if let old = players[r.key] { Task { old.stop() } }
+        let p = XbinPlayer(request: r) { [weak self] r, progress in
+            guard let loader = self?.files else { throw CancellationError() }
+            return try await TileMedia.open(r, loader: loader, progress: progress)
+        }
+        players[r.key] = p
+        return p
+    }
+
+    /// The tile's screen isn't in front any more: nothing of it is heard.
+    func hush() { players.values.forEach { $0.send(.pause) } }
+
     /// Drops the terminals and islands whose nodes left the tree.
     func prune(_ tree: Tree) {
         for (k, c) in terminals where !tree.contains(k) {
@@ -80,6 +104,10 @@ final class TileHatches {
         for (k, i) in islands where !tree.contains(k) {
             i.controller.close()
             islands[k] = nil
+        }
+        for (k, p) in players where !tree.contains(k) {
+            p.stop()
+            players[k] = nil
         }
     }
 
@@ -93,11 +121,13 @@ final class TileHatches {
     /// The runtime stopped: every socket and page goes, and a pick still
     /// open answers "nothing" (its caller never waits forever).
     func stopAll() {
-        attach.picker.cancelled()
+        attach.picker.cancel()
         terminals.values.forEach { $0.stop() }
         islands.values.forEach { $0.controller.close() }
+        players.values.forEach { $0.stop() }
         terminals = [:]
         islands = [:]
+        players = [:]
     }
 
     /// The renderer's services for these hatches.
@@ -115,7 +145,32 @@ final class TileHatches {
             guard let self else { return [] }
             return await self.upload(r)
         }
-        return XbinServices(copy: copy, openLink: openLink, imageData: imageData, terminal: terminal, canvas: canvas,
-                            attach: attach)
+        var s = XbinServices(copy: copy, openLink: openLink, imageData: imageData, terminal: terminal, canvas: canvas,
+                             attach: attach)
+        media(&s)
+        return s
+    }
+
+    /// Files, sound and film, and what is pasted (D419).
+    private func media(_ s: inout XbinServices) {
+        let sources: @MainActor (XbinAttachRequest) -> [AttachSource] = { TilePicker.sources($0.from, accept: $0.accept) }
+        let pasted: @MainActor (XbinAttachRequest, [NSItemProvider]) async -> [XbinUpload] = { [weak self] r, items in
+            await self?.attach.run(r, given: items) ?? []
+        }
+        let act: @MainActor (XbinFileRef, XbinFileAction) -> Void = { [weak self] file, action in
+            guard let self else { return }
+            TileFileActions.run(action, file, loader: self.files, flow: self.attach)
+        }
+        let player: @MainActor (XbinPlayerRequest) -> XbinPlayer? = { [weak self] r in self?.player(r) }
+        s.attachSources = sources
+        s.attachPasted = pasted
+        s.fileAction = act
+        s.player = player
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            let drag: @MainActor (XbinFileRef) -> NSItemProvider? = { [weak self] file in
+                (self?.files).map { TileFileActions.drag(file, loader: $0) }
+            }
+            s.dragFile = drag
+        }
     }
 }

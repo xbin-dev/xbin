@@ -278,6 +278,7 @@ final class NativeTileRuntime: NSObject {
         #endif
         guard visible != on, !stopped else { return }
         visible = on
+        if !on { hatches.hush() } // (what it plays stops with its screen, D419)
         webView.configuration.preferences.inactiveSchedulingPolicy = on ? .none : .throttle
         call(.visibility(on ? .visible : .hidden))
     }
@@ -529,6 +530,12 @@ final class NativeTileRuntime: NSObject {
         }
         let copy: @MainActor (String) -> Void = { UIPasteboard.general.string = $0 }
         var s = hatches.services(copy: copy, openLink: openLink, imageData: imageData)
+        // a file of the tile's in the system's viewer (D419)
+        let openFiles: @MainActor ([XbinFileRef], Int) -> Void = { [weak self] files, index in
+            guard let self else { return }
+            TileFilePreview.show(files: files, index: index, runtime: self)
+        }
+        s.openFiles = openFiles
         s.openDocs = Docs.opener(workspace) // a tip's Learn more (D414): a page of xbin's docs, and nothing else
         // `request` and `session` nodes are the app's to draw, from xbind's
         // reading of the id — and only in the agent's own container.
@@ -744,7 +751,6 @@ struct NativeTileScreen: View {
                         // the tile's first screen takes this screen's ⋯ into a ⋯ of its own, at any width
                         .environment(\.xbinHostMenu, hostMenu)
                         .environment(\.xbinEdgeBack, XbinInnerBack.installer)
-                        .modifier(AttachPickers(picker: rt.hatches.attach.picker))
                         .overlay(alignment: .bottom) { AttachStatusView(flow: rt.hatches.attach) }
                 } else if let why = rt.lifecycle.unreachable {
                     // (D348) what the device kept, with Retry — never the web page, which would fail the same way

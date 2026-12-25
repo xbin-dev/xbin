@@ -104,7 +104,8 @@ struct FieldNodeView: View {
             XbinTextField(text: text, style: style, onInput: onInput, onFocus: onFocus, onReturn: onReturn)
                 .privacySensitive()
         case "multiline":
-            XbinTextArea(text: text, style: style, lines: 3...8, onInput: onInput, onFocus: onFocus)
+            XbinTextArea(text: text, style: style, lines: 3...8, onInput: onInput, onFocus: onFocus,
+                         onPasteFiles: Attach.paste(to: AttachTarget.button(for: node.key, in: cx?.model.root), cx: cx))
         case "search":
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundStyle(XbinColor.muted)

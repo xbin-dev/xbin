@@ -230,7 +230,8 @@ struct ComposerNodeView: View {
                                     onReply: cx?.action(node, "reply", byID),
                                     dictation: cx?.services.dictation, repliesLabel: cx?.services.suggestionsLabel,
                                     focus: cx?.services.composerFocus,
-                                    controls: bar.isEmpty ? nil : AnyView(ComposerControls(bar: bar)))
+                                    controls: bar.isEmpty ? nil : AnyView(ComposerControls(bar: bar)),
+                                    onPasteFiles: Attach.paste(to: node, cx: cx))
         if bar.chips.isEmpty {
             ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
                          onRemoveAttachment: remove, extras: extras)

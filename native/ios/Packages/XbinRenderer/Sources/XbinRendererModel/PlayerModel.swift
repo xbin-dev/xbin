@@ -109,7 +109,7 @@ public struct PlayerModel: Sendable, Equatable {
             wants = false
             return out
         case .engine(let playing):
-            if playing, phase == .paused { phase = .playing }
+            if playing, phase == .paused || phase == .ended { phase = .playing }
             if !playing, phase == .playing { phase = .paused }
             return []
         case .time(let t):

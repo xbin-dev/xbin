@@ -82,6 +82,7 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public func setNeedsLayout() {}
     public func layoutIfNeeded() {}
     open func layoutSubviews() {}
+    open func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { nil }
     public func addSubview(_ view: UIView) {}
     public func removeFromSuperview() {}
     public func setNeedsDisplay() {}
@@ -239,6 +240,8 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     public var isSecureTextEntry = false
     public var markedTextRange: UITextRange? { nil }
     public func unmarkText() {}
+    public weak var pasteDelegate: (any UITextPasteDelegate)?
+    public var pasteConfiguration: UIPasteConfiguration?
     private var _accessory: UIView?
     public override var inputAccessoryView: UIView? { get { _accessory } set { _accessory = newValue } }
 }
@@ -268,6 +271,8 @@ public typealias UIActionHandler = @MainActor (UIAction) -> Void
     public var textContainer = NSTextContainer()
     public var markedTextRange: UITextRange? { nil }
     public func unmarkText() {}
+    public weak var pasteDelegate: (any UITextPasteDelegate)?
+    public var pasteConfiguration: UIPasteConfiguration?
     private var _accessory: UIView?
     public override var inputAccessoryView: UIView? { get { _accessory } set { _accessory = newValue } }
 }
@@ -312,6 +317,7 @@ public final class CALayer {
 @MainActor open class UIScene: UIResponder {}
 @MainActor open class UIWindowScene: UIScene {}
 @MainActor open class UIApplication: UIResponder {
+    nonisolated public static let didEnterBackgroundNotification = Notification.Name("UIApplicationDidEnterBackgroundNotification")
     public static let shared = UIApplication()
     public var connectedScenes: Set<UIScene> { [] }
     @discardableResult public func sendAction(_ action: Selector, to target: Any?, from sender: Any?, for event: UIEvent?) -> Bool { true }
@@ -373,4 +379,38 @@ public final class UIGraphicsImageRenderer {
 }
 extension UIImage {
     public func draw(in rect: CGRect) {}
+}
+
+// Files in and out of a text and a drag (D419): Foundation's item providers
+// (Linux has none) and the text view's paste delegate.
+public protocol NSItemProviderWriting: NSObjectProtocol {}
+public enum NSItemProviderRepresentationVisibility: Int, Sendable { case all, team, group, ownProcess }
+public struct NSItemProviderFileOptions: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue } }
+open class NSItemProvider: NSObject, @unchecked Sendable {
+    public override init() {}
+    open var registeredTypeIdentifiers: [String] { [] }
+    open var suggestedName: String?
+    open func registerObject(_ object: any NSItemProviderWriting, visibility: NSItemProviderRepresentationVisibility) {}
+    open func registerFileRepresentation(forTypeIdentifier typeIdentifier: String, fileOptions: NSItemProviderFileOptions = [], visibility: NSItemProviderRepresentationVisibility,
+                                         loadHandler: @escaping @Sendable (@escaping @Sendable (URL?, Bool, (any Error)?) -> Void) -> Progress?) {}
+    @discardableResult open func loadFileRepresentation(forTypeIdentifier typeIdentifier: String, completionHandler: @escaping @Sendable (URL?, (any Error)?) -> Void) -> Progress { Progress(totalUnitCount: 1) }
+}
+@MainActor public final class UIPasteConfiguration: NSObject { public init(acceptableTypeIdentifiers: [String]) {} }
+@MainActor public protocol UITextPasteConfigurationSupporting: NSObjectProtocol { var pasteDelegate: (any UITextPasteDelegate)? { get set } }
+@MainActor public protocol UITextPasteItem: NSObjectProtocol {
+    var itemProvider: NSItemProvider { get }
+    func setDefaultResult()
+    func setNoResult()
+}
+@MainActor public protocol UITextPasteDelegate: NSObjectProtocol {
+    func textPasteConfigurationSupporting(_ textPasteConfigurationSupporting: any UITextPasteConfigurationSupporting, transform item: any UITextPasteItem)
+}
+extension UIImage { public func byPreparingThumbnail(ofSize size: CGSize) async -> UIImage? { nil } }
+
+// (no key-value observing on Linux: what `observe` is there)
+public struct NSKeyValueObservingOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let new = NSKeyValueObservingOptions(rawValue: 1) }
+public final class NSKeyValueObservation: NSObject { public func invalidate() {} }
+public struct NSKeyValueObservedChange<Value> { public var newValue: Value? }
+extension NSObjectProtocol where Self: NSObject {
+    public func observe<V>(_ keyPath: KeyPath<Self, V>, options: NSKeyValueObservingOptions = [], changeHandler: @escaping @Sendable (Self, NSKeyValueObservedChange<V>) -> Void) -> NSKeyValueObservation { NSKeyValueObservation() }
 }

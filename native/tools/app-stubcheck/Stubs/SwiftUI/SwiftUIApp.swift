@@ -34,23 +34,6 @@ extension EnvironmentValues {
     public var supportsMultipleWindows: Bool { false }
 }
 
-// UIKit view controllers in SwiftUI (views: swiftui-stubcheck's Interaction.swift).
-@MainActor public struct UIViewControllerRepresentableContext<Representable: UIViewControllerRepresentable> {
-    public var coordinator: Representable.Coordinator { fatalError() }
-}
-@MainActor @preconcurrency
-public protocol UIViewControllerRepresentable: View where Body == Never {
-    associatedtype UIViewControllerType: UIViewController
-    associatedtype Coordinator = Void
-    typealias Context = UIViewControllerRepresentableContext<Self>
-    func makeUIViewController(context: Context) -> UIViewControllerType
-    func updateUIViewController(_ vc: UIViewControllerType, context: Context)
-    func makeCoordinator() -> Coordinator
-}
-extension UIViewControllerRepresentable where Coordinator == Void { public func makeCoordinator() {} }
-extension UIViewControllerRepresentable { public var body: Never { fatalError() } }
-
-
 extension View {
     public func sheet<Item: Identifiable, Content: View>(item: Binding<Item?>, onDismiss: (() -> Void)? = nil,
                                                         @ViewBuilder content: @escaping (Item) -> Content) -> some View { _V(self) }
@@ -64,7 +47,6 @@ extension View {
     public func onOpenURL(perform action: @escaping (URL) -> ()) -> some View { _V(self) }
     public func onContinueUserActivity(_ activityType: String, perform action: @escaping (NSUserActivity) -> ()) -> some View { _V(self) }
     public func userActivity(_ activityType: String, isActive: Bool = true, _ update: @escaping (NSUserActivity) -> ()) -> some View { _V(self) }
-    public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View { _V(self) }
     public func searchable(text: Binding<String>, placement: SearchFieldPlacement = .automatic, prompt: LocalizedStringKey) -> some View { _V(self) }
     public func presentationDetents(_ detents: Set<PresentationDetent>, selection: Binding<PresentationDetent>) -> some View { _V(self) }
     public func presentationSizing(_ sizing: some PresentationSizing) -> some View { _V(self) }
@@ -259,18 +241,8 @@ public enum SearchUnavailableContent {
     public struct Actions: _Leaf {}
 }
 
-// xbind's partitions page (Shell/XbindPageScreen.swift, D181): its load
-// progress as a bar, as a tile page's (Tiles/TileScreens.swift).
-public protocol ProgressViewStyle {}
-public struct _ProgressViewStyle: ProgressViewStyle {}
-extension ProgressViewStyle where Self == _ProgressViewStyle {
-    public static var linear: _ProgressViewStyle { .init() }
-    public static var circular: _ProgressViewStyle { .init() }
-}
-extension View {
-    public func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View { _V(self) }
-}
-// …and its bar following the page's colour and scheme (ToolbarPlacement:
+// xbind's partitions page (Shell/XbindPageScreen.swift, D181): its bar
+// following the page's colour and scheme (ToolbarPlacement:
 // term-stubcheck's SwiftUITerm.swift).
 extension View {
     public func toolbarBackground<S: ShapeStyle>(_ style: S, for bars: ToolbarPlacement...) -> some View { _V(self) }
