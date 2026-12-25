@@ -62,6 +62,7 @@ const GLYPHS = {
   download: p('M7.75 2.75v7.5M4.5 7l3.25 3.25L11 7M2.75 13.25h10.5'),
   upload: p('M7.75 10.75v-7.5M4.5 6.5l3.25-3.25L11 6.5M2.75 13.25h10.5'),
   send: p('M2.25 7.75h9.5M8.25 4.25l3.5 3.5-3.5 3.5'),
+  reply: p('M13.25 12.75v-6.5h-9.5M7 2.75l-3.5 3.5L7 9.75'),
   play: `<path d="M4.75 2.75v10.5l5.25-5.25z" ${F}/>`,
   pause: p('M5.25 3.25v9.5M10.25 3.25v9.5'),
   power: p('M5.25 4.25h-2.5v9h10v-9h-2.5M7.75 1.75v6'),
@@ -142,6 +143,7 @@ const ALIASES = {
   attach: 'paperclip', image: 'photo', package: 'box', storage: 'database',
   gpu: 'cpu', laptop: 'host', phone: 'device', building: 'org', user: 'person',
   team: 'people', 'view-as': 'eye', channel: 'signal', hourglass: 'wait',
+  waiting: 'wait', 'bell-off': 'bell-slash', history: 'clock', snooze: 'clock',
 };
 
 export const ICON_NAMES = Object.freeze([...Object.keys(GLYPHS), ...Object.keys(ALIASES)].sort());

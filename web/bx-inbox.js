@@ -23,6 +23,9 @@
  * resolved and expired rows, each with Restore. Opening the panel reads
  * nothing: the count stays until rows are opened or marked read.
  *
+ * A tile's buttons (D423) stand under their row (inbox-acts.js); in History
+ * a row says the one that settled it.
+ *
  * A row its push went wrong for — something the person did not choose and
  * would not expect: a phone to register again, a budget, the send queue,
  * the relay, Apple, a phone gone, a restart (push-model.js BADGE) — says so
@@ -51,8 +54,9 @@
 import { LitElement, html, nothing, unsafeCSS, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import { inboxStore } from '/vendor/inbox-client.js';
-import { groupRows, filterRows, sourcesOf, targetOf, ago, when, sourceTitle, FILTERS, reachOf, tileReach, reachWords, goneOf } from '/vendor/inbox-model.js';
+import { groupRows, filterRows, sourcesOf, targetOf, actOf, ago, when, sourceTitle, FILTERS, reachOf, tileReach, reachWords, goneOf } from '/vendor/inbox-model.js';
 import { inboxCssText } from '/vendor/inbox-css.js';
+import '/vendor/inbox-acts.js'; // <bx-inbox-acts>: a tile's buttons on its notification (D423)
 import '/vendor/inbox-popups.js'; // <bx-inbox-popups>, which a shell puts beside the panel
 import { feedTileIcons } from '/vendor/bx-tile-icon.js'; // a source tile's icon on its heading (D369)
 import { trailMarks } from '/vendor/push-model.js'; // where a row's push went (D391, D393)
@@ -328,13 +332,14 @@ export class BxInbox extends LitElement {
         @auxclick=${(e) => { if (e.button === 1) this.store.open(r); }}>
         ${hist ? html`<span class="st">${STATE_WORDS[r.state] || r.state}</span>` : this._glyph(r)}
         <span class="t">${r.title || r.kind || 'Notification'}</span>
-        <span class="b">${reach && reach.tile !== head ? this._mark(reach) : nothing}${this._trail(marks)}${place ? html`<span class="pl">${place}</span> ` : nothing}${r.body}</span>
+        <span class="b">${reach && reach.tile !== head ? this._mark(reach) : nothing}${this._trail(marks)}${hist && actOf(r).did ? html`<span class="did" data-did title="The button that settled it">${actOf(r).did}</span>` : nothing}${place ? html`<span class="pl">${place}</span> ` : nothing}${r.body}</span>
         ${r.count > 1 ? html`<span class="n" title=${`sent ${r.count} times: the latest is shown`}>${r.count}</span>` : html`<span></span>`}
         <time datetime=${new Date((hist ? r.at || r.updated : r.updated) * 1000).toISOString()} title=${when(hist ? r.at || r.updated : r.updated)}>${ago(hist ? r.at || r.updated : r.updated, now())}</time>
       </a>
       ${hist ? html`<button class="restore" data-restore=${r.id} tabindex="-1" @click=${() => this._dismissRow(r, false)}>Restore</button>`
         : html`<button class="x" data-dismiss=${r.id} tabindex="-1" title="Dismiss: it goes to History" aria-label=${`Dismiss ${r.title}`}
           @click=${() => this._dismissRow(r, false)}><bx-icon name="xmark"></bx-icon></button>`}
+      ${hist || !r.actions.length ? nothing : html`<bx-inbox-acts .row=${r} .quietTab=${r.id !== cur} .onOpen=${(e, x) => this._activate(e, x)}></bx-inbox-acts>`}
     </li>`;
   }
 
@@ -464,6 +469,10 @@ export class BxInbox extends LitElement {
       drawn: () => [...s.renderRoot.querySelectorAll('.row .open')].map((a) => ({ id: a.dataset.id, section: a.closest('section')?.dataset.section ?? '', group: a.closest('.rows')?.previousElementSibling?.dataset?.group ?? '',
         mark: reachWords(reachOf(s._byId(a.dataset.id), s._ts)).mark,
         markShown: (a.querySelector('[data-gone]') || a.closest('section')?.querySelector('.sh [data-gone]'))?.textContent ?? '',
+        // its buttons, as drawn (D423): their ids, the busy one, what the last press failed for
+        acts: ((el) => (el ? { ids: [...el.renderRoot.querySelectorAll('[data-act]')].map((b) => b.dataset.act), busy: el.renderRoot.querySelector('.bx-working')?.dataset.act ?? '',
+          why: el.renderRoot.querySelector('[data-act-why]')?.textContent ?? '' } : null))(a.closest('.row').querySelector('bx-inbox-acts')),
+        did: a.querySelector('[data-did]')?.textContent ?? '',
         // where its push went wrong, as drawn (D393): [{kind: none | failed, text, title}]
         trail: [...a.querySelectorAll('[data-trail]')].map((m) => ({ kind: m.dataset.trail, text: m.textContent, title: m.title })) })),
       // what opening a row said instead of following its link ('' none)

@@ -12,6 +12,9 @@
  *              three, then "N more in your inbox"
  *   quiet      nothing
  *
+ * A tile's buttons (D423) are on it too; one with a reply open, or a press
+ * under way, stays.
+ *
  * Closing one (×) puts it away in this browser — every tab of it — and
  * leaves the row in the inbox, unread; a new send into the row raises it
  * again. Opening one does what opening its row in the panel does
@@ -24,6 +27,7 @@
 import { LitElement, html, nothing, unsafeCSS, repeat } from '/vendor/lit-all.min.js';
 import '/vendor/bx-icons.js';
 import '/vendor/bx-tile-icon.js'; // the source tile's icon before its name (D369)
+import '/vendor/inbox-acts.js'; // a tile's buttons on its notification (D423)
 import { inboxStore } from '/vendor/inbox-client.js';
 import { targetOf, sourceTitle } from '/vendor/inbox-model.js';
 import { popupsCssText } from '/vendor/inbox-css.js';
@@ -43,7 +47,10 @@ export class BxInboxPopups extends LitElement {
     this.titleOf = null;
     this._rev = 0;
     this.store = inboxStore();
+    this._busy = new Set(); // the popups whose buttons hold them (bx-acts-hold)
   }
+
+  _hold(id, on) { this.store.holdPopup(id, on || this._busy.has(id)); }
 
   connectedCallback() {
     super.connectedCallback();
@@ -67,14 +74,16 @@ export class BxInboxPopups extends LitElement {
   render() {
     void this._rev;
     const { items, more } = this.store.popups.shown();
+    for (const id of this._busy) if (!items.some((p) => p.id === id)) this._busy.delete(id);
     if (!items.length) return nothing;
     return html`<div role="region" aria-label="New notifications" aria-live="polite" style="display: contents">
       ${repeat(items, (p) => p.key, (p) => {
         const r = p.row, t = targetOf(r);
         const src = sourceTitle(r.source, (x) => this._title(x));
         return html`<div class=${`pop ${r.level} unread`} data-pop=${r.id} data-sticky=${p.sticky ? 'true' : 'false'}
-            @pointerenter=${() => this.store.holdPopup(r.id, true)} @pointerleave=${() => this.store.holdPopup(r.id, false)}
-            @focusin=${() => this.store.holdPopup(r.id, true)} @focusout=${() => this.store.holdPopup(r.id, false)}>
+            @pointerenter=${() => this._hold(r.id, true)} @pointerleave=${() => this._hold(r.id, false)}
+            @focusin=${() => this._hold(r.id, true)} @focusout=${() => this._hold(r.id, false)}
+            @bx-acts-hold=${(e) => { this._busy[e.detail.on ? 'add' : 'delete'](r.id); this._hold(r.id, e.detail.on); }}>
           <a class="open" href=${t.href || '#'} @click=${(e) => this._open(e, r)} title="Open">
             <span class="g">${r.level === 'important' ? html`<bx-icon name="bolt" label="Important"></bx-icon>` : html`<span class="dot"></span>`}</span>
             <span class="txt">
@@ -85,6 +94,7 @@ export class BxInboxPopups extends LitElement {
           </a>
           <button class="x" data-close-pop=${r.id} title=${p.sticky ? 'Close: it stays in your inbox, unread' : 'Close'} aria-label=${`Close ${r.title}`}
             @click=${() => this.store.closePopup(r.id)}><bx-icon name="xmark"></bx-icon></button>
+          ${r.actions?.length ? html`<bx-inbox-acts .row=${r} .onOpen=${(e, x) => this._open(e, x)}></bx-inbox-acts>` : nothing}
         </div>`;
       })}
       ${more ? html`<button class="more" data-more-pops @click=${() => this.dispatchEvent(new CustomEvent('bx-inbox-show', { bubbles: true, composed: true }))}>

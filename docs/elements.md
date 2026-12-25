@@ -2061,8 +2061,9 @@ aligned grid: its level's glyph (unread: a filled square; important: a
 bolt; quiet: a dashed square), the title, one line of the body, a count
 when later sends collapsed into it, its age, and Dismiss. A tile's
 **buttons** (`actions`, D423) stand under the row, and on its popup: one
-that takes words opens a field in place (⌘ or Ctrl with Enter sends), a
-pressed one says what it does, and a failure its reason. **Opening** a
+that takes words opens a field in place (Enter sends, Shift+Enter is a
+line), a press under way wears the working mark, a failure says its reason,
+and in History a row says the one that settled it. **Opening** a
 row reads it everywhere and lands on its place through the shell's link
 grammar: `c/<tile>/#<frag>` the tile, its page at the fragment (`?tile=&at=`);
 `agent/<session>` the session in the tile's window (a tile agent's

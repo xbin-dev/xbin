@@ -7,6 +7,9 @@
  *                  narrow screen, the page itself on /xbin/inbox — its
  *                  header, the filters, the list (sources, the places in
  *                  them, rows of one aligned grid), history, the states
+ *   actsCssText    a tile's buttons on its notification (<bx-inbox-acts>,
+ *                  D423): small buttons in one line, a reply's field in
+ *                  their place, the last failure's words
  *   popupsCssText  the popups (<bx-inbox-popups>): today's toast look
  *                  (panel, strong border, the level's glyph), stacked
  *                  under the chip
@@ -148,6 +151,9 @@ header button.x:hover bx-icon { color: inherit; }
 .row .st { ${F.micro} color: ${F.muted}; white-space: nowrap; }
 .row .restore { grid-column: 6; min-height: 24px; padding: 0 8px; font-weight: 450; }
 .row.hist { grid-template-columns: 80px minmax(96px, 1fr) minmax(0, 1fr) 28px 48px max-content; }
+.row bx-inbox-acts { grid-column: 2 / -1; padding: 0 0 6px; }
+.row .did { display: inline-flex; align-items: center; box-sizing: border-box; height: 18px; padding: 0 5px; margin-right: 6px; vertical-align: 1px;
+  ${F.meta} line-height: 16px; color: ${F.text}; border: 1px solid ${F.border}; border-radius: ${F.r}; white-space: nowrap; }
 .row .pl { ${F.mono} color: ${F.muted}; }
 .more { display: flex; padding: 2px 12px 6px 38px; }
 .more button { min-height: 24px; font-weight: 450; color: ${F.muted}; }
@@ -173,6 +179,31 @@ header button.x:hover bx-icon { color: inherit; }
 :host([full]) .row .x { width: 40px; min-width: 40px; min-height: 40px; }
 `;
 
+export const actsCssText = `
+${liveCssText}
+:host { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; ${F.ui} color: ${F.text}; }
+:focus-visible { ${F.ring} }
+.btns { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+button, a { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 24px; max-width: 100%; padding: 0 8px; overflow: hidden;
+  font: inherit; font-weight: 450; letter-spacing: inherit; white-space: nowrap; text-overflow: ellipsis; text-decoration: none; cursor: pointer;
+  color: ${F.text}; background: ${F.panel}; border: 1px solid ${F.strong}; border-radius: ${F.r}; }
+button:hover:not(:disabled), a:hover { background: ${F.hover}; }
+button:disabled { opacity: 0.5; cursor: default; }
+button.bx-working:disabled { opacity: 1; }
+bx-icon { color: ${F.muted}; }
+.danger, .danger bx-icon { color: ${F.danger}; }
+form { display: flex; align-items: flex-end; gap: 4px; flex: 1 1 100%; min-width: 0; }
+textarea { box-sizing: border-box; flex: 1; min-width: 0; min-height: 28px; max-height: 118px; padding: 4px 8px; resize: none; field-sizing: content;
+  font: inherit; letter-spacing: inherit; color: ${F.text}; background: ${F.bg}; border: 1px solid ${F.strong}; border-radius: ${F.r}; }
+textarea:focus-visible { outline-offset: -2px; box-shadow: none; }
+textarea::placeholder { color: ${F.subtle}; opacity: 1; }
+form button { min-height: 28px; }
+form [data-send] { font-weight: 600; }
+form button.icon { width: 28px; min-width: 28px; padding: 0; background: none; border-color: transparent; }
+.why { ${F.meta} color: ${F.danger}; min-width: 0; overflow-wrap: anywhere; }
+@media (pointer: coarse) { button, a { min-height: 36px; } textarea, form button { min-height: 36px; } textarea { padding: 8px; } form button.icon { width: 36px; } }
+`;
+
 export const popupsCssText = `
 ${glyphs}
 :host { position: fixed; z-index: 3050; top: calc(${F.top} + 8px); right: 16px; display: flex; flex-direction: column; gap: 8px;
@@ -193,6 +224,7 @@ ${glyphs}
 .pop .src .lv { ${F.micro} color: ${F.warn}; }
 .pop .t { font-weight: 600; overflow-wrap: anywhere; }
 .pop .b { color: ${F.muted}; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.pop bx-inbox-acts { grid-column: 2 / -1; margin-top: 6px; }
 .pop .x { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; cursor: pointer;
   color: ${F.muted}; background: none; border: 1px solid transparent; border-radius: ${F.r}; }
 .pop .x:hover { color: ${F.text}; border-color: ${F.strong}; background: ${F.hover}; }
