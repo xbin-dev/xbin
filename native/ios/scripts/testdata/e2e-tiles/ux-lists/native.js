@@ -1,6 +1,7 @@
 // Rows and lists for the UI tests (XbinUxListsTests), one scene each by the
 // link's fragment: #mail — an inbox (swipes, a menu by long press, a snooze
-// menu), #pick — rows picked and dragged, #letters — a list by letter,
+// menu), #pick — rows picked and dragged (#press: their menu by a long press
+// alone; #drag: no menu), #letters — a list by letter,
 // #card — a list among other things on a scroll screen. The first line says
 // what the tile heard last.
 import { html, render, repeat, nothing } from '/vendor/xb-native.js';
@@ -58,7 +59,8 @@ const pick = () => html`
     ${said()}
     <list density="compact" selecting=${picking} selected=${picked} reorder
           @selecting=${(e) => { picking = e.value; hear(`selecting ${e.value}`); }} @select=${(e) => { picked = e.keys; hear(`select ${picked.join(' ') || 'none'}`); }} @move=${moved}>
-      ${repeat(steps, (s) => s, (s) => html`<row title=${`Step ${s}`} @tap=${() => hear(`tap ${s}`)}><actions><button @tap=${() => hear(`done ${s}`)}>Finish</button></actions></row>`)}
+      ${repeat(steps, (s) => s, (s) => html`<row title=${`Step ${s}`} @tap=${() => hear(`tap ${s}`)}>${scene() === 'drag' ? nothing
+    : html`<actions menu=${scene() === 'press' ? 'press' : 'button'}><button @tap=${() => hear(`done ${s}`)}>Finish</button></actions>`}</row>`)}
     </list>
     <toolbar><button @tap=${() => { picking = !picking; picked = []; paint(); }}>${picking ? 'Done' : 'Select'}</button></toolbar>
   </screen>`;
@@ -83,6 +85,6 @@ const card = () => html`
     </list>
   </screen>`;
 
-const paint = () => render({ mail: inbox, pick, letters, card }[scene()]?.() ?? inbox());
+const paint = () => render({ mail: inbox, pick, press: pick, drag: pick, letters, card }[scene()]?.() ?? inbox());
 addEventListener('hashchange', () => { heard = 'nothing'; paint(); });
 paint();

@@ -232,3 +232,12 @@ extension UIScrollView {
 @MainActor public protocol _ScrollDelegating: AnyObject {}
 extension UIScrollView: _ScrollDelegating {}
 extension _ScrollDelegating { public var delegate: (any UIScrollViewDelegate)? { get { nil } set {} } }
+
+// Where a touch is (RootView's two fingers: not over a list that picks rows with them, D419).
+@MainActor open class UITouch: NSObject {
+    public var view: UIView? { nil }
+}
+@MainActor open class UICollectionView: UIScrollView {
+    public var allowsMultipleSelection: Bool { get { false } set {} }
+    public var allowsMultipleSelectionDuringEditing: Bool { get { false } set {} }
+}

@@ -365,6 +365,7 @@ export const LISTS_CSS = css`
 
   /* swipes: the buttons a row uncovers, white on the day's tones in both schemes (4.5:1) */
   xb-row { position: relative; }
+  xb-row:has(> xb-actions) > .row-main { touch-action: pan-y; user-select: none; -webkit-user-select: none; }
   .row-swipes { position: absolute; top: 0; bottom: 0; display: flex; overflow: hidden; }
   .row-swipes.trailing { right: 0; justify-content: flex-end; } .row-swipes.leading { left: 0; }
   .sw { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; overflow: hidden; font: var(--xb-font-caption); font-weight: 600; color: var(--xb-on-plate); background: var(--xb-plate-muted); }

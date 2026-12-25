@@ -534,7 +534,9 @@ private struct LockView: View {
 
 /// A two-finger swipe down anywhere opens the switcher: a recognizer on
 /// the window, alongside everything else (web views and the terminal keep
-/// their own gestures).
+/// their own gestures) — but not over a list whose rows can be picked: there
+/// two fingers drawn down the rows pick them (list rev 3 `selecting`, the
+/// system's own gesture).
 struct TwoFingerSwipeDown: UIViewRepresentable {
     let action: () -> Void
 
@@ -567,6 +569,15 @@ struct TwoFingerSwipeDown: UIViewRepresentable {
         }
 
         @objc private func fire() { action() }
+
+        func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            var v = touch.view
+            while let at = v {
+                if let list = at as? UICollectionView, list.allowsMultipleSelection || list.allowsMultipleSelectionDuringEditing { return false }
+                v = at.superview
+            }
+            return true
+        }
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
             true

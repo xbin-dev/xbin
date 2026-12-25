@@ -50,3 +50,7 @@ extension View {
 extension Text {
     public enum Case: Sendable { case uppercase, lowercase }
 }
+
+extension AnyTransition {
+    public static var identity: AnyTransition { fatalError() }
+}

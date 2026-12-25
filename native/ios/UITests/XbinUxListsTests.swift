@@ -16,7 +16,7 @@ final class XbinUxListsTests: XCTestCase {
     }
 
     @MainActor
-    private func open(_ scene: String) throws -> E2E {
+    func open(_ scene: String) throws -> E2E {
         let e = try E2E(self)
         e.launch()
         e.ensureWorkspace()
@@ -32,10 +32,11 @@ final class XbinUxListsTests: XCTestCase {
         XCTAssertTrue(ok, "\(why): the tile says \(e.containing("heard ").label)", file: file, line: line)
     }
 
-    /// A row of the list by a word of it: a button, whose label has all its words.
+    /// A row of the list by a word of it: a button, whose label has all its
+    /// words (not its handle, "Reorder …").
     @MainActor
-    private func row(_ e: E2E, _ text: String) -> XCUIElement {
-        e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+    func row(_ e: E2E, _ text: String) -> XCUIElement {
+        e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT label BEGINSWITH %@", text, "Reorder")).firstMatch
     }
 
     @MainActor
@@ -116,6 +117,7 @@ final class XbinUxListsTests: XCTestCase {
         e.shot("lists-07-picking")
         three.tap()
         assertHeard(e, "select three", "a tap picks")
+        XCTAssertTrue(e.until(5) { three.isSelected }, "picked, and read out so")
         one.tap()
         assertHeard(e, "select one three", "…another, in the list's order")
         e.shot("lists-08-picked")
@@ -137,30 +139,36 @@ final class XbinUxListsTests: XCTestCase {
         try TwoFingers.pan(from: CGPoint(x: one.frame.midX, y: one.frame.midY), to: CGPoint(x: one.frame.midX, y: three.frame.midY))
         XCTAssertTrue(e.app.buttons["Done"].waitForExistence(timeout: 10), "two fingers started the picking: \(e.containing("heard ").label)")
         assertHeard(e, "select one two three", "…and picked the rows they went over")
+        XCTAssertFalse(e.app.staticTexts["Add a workspace"].exists || e.app.buttons["Add a workspace"].exists, "the app's own two fingers (the switcher) stay out of it")
         e.shot("lists-09-two-fingers")
     }
 
     @MainActor
     func test03Dragging() throws {
         let e = try open("pick")
-        let one = row(e, "Step one"), four = row(e, "Step four")
-        XCTAssertTrue(one.waitForExistence(timeout: 60), "the steps")
-        // held, then moved: to below the fourth
-        one.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.8, thenDragTo: four.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8)), withVelocity: .slow, thenHoldForDuration: 0.4)
-        XCTAssertTrue(e.until(10) { e.containing("heard move one before").exists }, "the drop: \(e.containing("heard ").label)")
+        // held, then moved — a row with a ⋯, and one whose menu opens by the
+        // same long press, held longer
+        for scene in ["pick", "press"] {
+            e.openInRunningApp("xbin://\(e.server.authority)/c/apps/ux-lists#\(scene)")
+            XCTAssertTrue(e.app.staticTexts["heard nothing"].waitForExistence(timeout: 60), "the steps, #\(scene)")
+            let rows = ["one", "two", "three", "four", "five", "six"].map { row(e, "Step \($0)") }.sorted { $0.frame.minY < $1.frame.minY }
+            let word = { (r: XCUIElement) in r.label.replacingOccurrences(of: "Step ", with: "") }
+            let first = word(rows[0]), fifth = word(rows[4])
+            rows[0].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
+                .press(forDuration: 0.6, thenDragTo: rows[3].coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.8)), withVelocity: .slow, thenHoldForDuration: 0.4)
+            XCTAssertTrue(e.until(10) { e.containing("heard move \(first) before \(fifth)").exists }, "the drop, #\(scene): \(e.containing("heard ").label)")
+            XCTAssertTrue(e.until(5) { row(e, "Step \(first)").frame.minY > rows[3].frame.minY }, "the row stands where it was dropped")
+        }
         e.shot("lists-10-dropped")
-        XCTAssertTrue(e.until(5) { one.frame.minY > row(e, "Step two").frame.minY }, "the row stands where it was dropped")
-        // picking, by its handle
+        // picking, by its handle, to the end
         e.app.buttons["Select"].tap()
-        XCTAssertTrue(e.app.buttons["Done"].waitForExistence(timeout: 10))
-        let two = row(e, "Step two"), six = row(e, "Step six")
-        e.settled(two)
+        let handle = { (n: String) in e.app.buttons.matching(NSPredicate(format: "label == %@", "Reorder Step \(n)")).firstMatch }
+        XCTAssertTrue(handle("two").waitForExistence(timeout: 10), "a handle while picking")
+        e.settled(handle("two"))
         e.shot("lists-11-handles")
-        let window = e.app.windows.firstMatch
-        let grip = { (r: XCUIElement, dy: CGFloat) in window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: window.frame.width - 44, dy: r.frame.midY + dy)) }
-        grip(two, 0).press(forDuration: 0.3, thenDragTo: grip(six, 14), withVelocity: .slow, thenHoldForDuration: 0.4)
-        XCTAssertTrue(e.until(10) { e.containing("heard move two before").exists }, "by the handle: \(e.containing("heard ").label)")
+        let to = handle("six").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9))
+        handle("two").coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.3, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+        XCTAssertTrue(e.until(10) { e.containing("heard move two before the end").exists }, "by the handle: \(e.containing("heard ").label)")
     }
 
     @MainActor

@@ -41,11 +41,20 @@ struct RowView: View {
                 // and bottom — the list's row, and the reference's
                 // (D350's second round: 44 pt for one line, about 62 for two)
                 Group {
-                    if tappable || (picking && placement == .card) {
+                    if picking && placement == .list {
+                        // no button: in a List's edit mode one takes the tap and
+                        // does nothing with it; the List picks the row it is on
+                        RowLabel(props: p, dense: dense)
+                            .contentShape(Rectangle())
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityAction { tap() }
+                            .transition(.identity)
+                    } else if tappable || (picking && placement == .card) {
                         if placement == .list {
                             Button { tap() } label: { RowLabel(props: p, dense: dense).contentShape(Rectangle()) }
                                 .foregroundStyle(XbinColor.text)
                                 .disabled(running)
+                                .transition(.identity)
                         } else {
                             Button { tap() } label: { RowLabel(props: p, dense: dense).contentShape(Rectangle()) }
                                 .buttonStyle(.plain)
@@ -55,7 +64,8 @@ struct RowView: View {
                         RowLabel(props: p, dense: dense)
                     }
                 }
-                .modifier(RowSpokenActions(actions: picking ? nil : actions, swipes: placement == .list, cx: cx, confirm: confirm))
+                .accessibilityAddTraits(picking && list.map { XbinListRows.picked($0).contains(node.key) } == true ? .isSelected : [])
+                .modifier(RowSpokenActions(actions: actions, swipes: placement == .list, quiet: picking, cx: cx, confirm: confirm))
                 .modifier(RowMoveActions(node: node, list: placement == .list ? list : nil, cx: cx))
                 if running { ProgressView().controlSize(.small) }
                 if actions.showsButton && !picking {
@@ -539,17 +549,19 @@ private struct SwipedChoices: ViewModifier {
 
 /// A row's actions for VoiceOver where nothing on screen says there are any
 /// (`menu="press"`): each by its name, a submenu's as "Snooze: Tomorrow".
-/// With a ⋯ (or none at all) nothing is added. Nil: the rows are being picked.
+/// With a ⋯ (or none at all) nothing is added. `quiet`: the rows are being
+/// picked.
 struct RowSpokenActions: ViewModifier {
-    let actions: RowActions?
+    let actions: RowActions
     let swipes: Bool
+    let quiet: Bool
     let cx: XbinRenderContext?
     let confirm: ConfirmHost?
 
     func body(content: Content) -> some View {
-        if let actions, actions.press {
+        if actions.press {
             content.accessibilityActions {
-                ForEach(actions.spoken(swipes: swipes)) { a in
+                ForEach(quiet ? [] : actions.spoken(swipes: swipes)) { a in
                     Button(a.name) { ButtonPress.press(a.node, cx: cx, confirm: confirm, copied: {}) }
                 }
             }
