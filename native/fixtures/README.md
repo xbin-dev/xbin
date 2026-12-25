@@ -267,6 +267,12 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-starter-card-wide` | the same card made wide and taller (4 × 4): the tile's path as a fact the app copies on a tap (a 4 × 3 card holds the words and the button alone) |
 | `tile-admin-card` | the workspace admin console's card (`tiles/admin/card.js`, D350) at 4 × 4: from the copy kept in the store, then xbind's own reads (the tile has no backend): the alerts worst first with the needs-you mark (`meta` `live: needs`), the tiles switched off, the deleted ones and the next wipe (`time`); Alerts opens the console's page (`web`) |
 | `tile-admin-card-small` | the same card at one column, 3 rows, in today's app: all clear, then a pull (`refresh`) brings the low-disk alert in its words |
+| `tile-mail` | the inbox of testdata/e2e-tiles/mail (D419): unread rows with pictures, marks and labels, the time on the title's line, swipes with colours, a long press alone, filter chips, a bottom bar with a word in it |
+| `tile-mail-letter` | one letter of the mail tile: links in plain text, files, a voice note, Reply that also holds a menu |
+| `tile-mail-html` | a letter as it was written: HTML as tall as its page, its web pictures held until they are asked for |
+| `tile-mail-compose` | a reply in the mail tile: people as tokens, a subject after its label, a body that grows with the caret at its start, a sheet that asks before it closes |
+| `tile-mail-select` | picking rows in the mail tile: the title counts them, the bottom bar acts on them |
+| `tile-mail-assistant` | the mail tile's assistant: days between messages, New, a suggested rewrite with one change accepted |
 
 The `tile-*` fixtures import the shipped tile's `native.js` instead of holding
 a copy, so a change to one of those tiles shows up here as a fixture diff —

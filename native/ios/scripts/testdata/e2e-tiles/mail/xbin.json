@@ -1,0 +1,9 @@
+{
+  // A mail inbox as a native view (docs/native-patterns.md): the proof that
+  // the vocabulary holds one without a workaround (D419), and what the UI
+  // tests drive (XbinMailTests). Its letters are made up and live in memory;
+  // no backend, so nothing is sent.
+  "uses": [
+    { "target": "cap:open-links", "role": "writer" }
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "about": "a reply in the mail tile: people as tokens, a subject after its label, a body that grows with the caret at its start, a sheet that asks before it closes",
+  "self": "apps/mail",
+  "now": "2026-12-25T14:13:20Z",
+  "hash": "#m=m1",
+  "interactions": [
+    {
+      "select": "menu[label=Reply]",
+      "type": "tap"
+    },
+    {
+      "select": "field[label=Subject]",
+      "type": "input",
+      "payload": {
+        "value": "Re: Slipway drawings"
+      }
+    }
+  ]
+}

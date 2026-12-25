@@ -1,0 +1,172 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Inbox","style":"list","large":true,"refreshable":true,"search":"","searchPlaceholder":"Search mail","searchTokens":[],"suggestions":[]},"e":["refresh","search","remove-token","submit"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","p":{"place":"leading"},"c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"sidebar","label":"Mailboxes"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"toolbar","c":[
+        {"k":"r.0.0.1.1","t":"button","p":{"label":"Select"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.2","t":"toolbar","p":{"place":"bottom"},"c":[
+        {"k":"r.0.0.2.0","t":"button","p":{"icon":"chat","label":"Assistant"},"e":["tap"]},
+        {"k":"r.0.0.2.1","t":"text","p":{"style":"caption","tone":"muted","text":"2 unread"}},
+        {"k":"r.0.0.2.2","t":"button","p":{"icon":"compose","style":"filled","shortcut":"cmd+n","label":"New message"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.3","t":"picker","p":{"style":"chips","label":"Show","value":"all","options":[{"value":"all","label":"All"},{"value":"unread","label":"Unread","badge":"2"},{"value":"files","label":"Files","icon":"paperclip"},{"value":"client","label":"Client","tone":"accent"},{"value":"money","label":"Invoices","tone":"ok"},{"value":"travel","label":"Travel","tone":"warn"}]},"e":["change"]},
+      {"k":"r.0.0.4","t":"list","p":{"style":"plain","selecting":false,"selected":[]},"e":["selecting","select"],"c":[
+        {"k":"r.0.0.4.0:m1","t":"row","p":{"title":"Ada Okafor","subtitle":"Slipway drawings, last changes","subtitleLines":1,"text":"Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier to talk, I am on +44 20 7946 0958 all day, or look at https://harbourworks.example/slipway. Ada","textLines":2,"titleLines":1,"avatar":{"name":"Ada Okafor"},"unread":true,"detailAt":1798207280000,"detailFormat":"time","detailPlace":"title","badge":"3","badgeTone":"muted","marks":[{"icon":"paperclip","label":"has files"}],"chips":[{"text":"Client","tone":"accent"}],"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m1.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m1.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m1.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m1.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m1.1.1","t":"menu","p":{"label":"Snooze","icon":"snooze"},"c":[
+              {"k":"r.0.0.4.0:m1.1.1.0.0","t":"button","p":{"icon":"clock","label":"Later today"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m1.1.1.0.1","t":"button","p":{"icon":"clock","label":"Tomorrow morning"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m1.1.1.0.2","t":"button","p":{"icon":"clock","label":"Next week"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0:m1.1.2","t":"divider"},
+            {"k":"r.0.0.4.0:m1.1.3","t":"button","p":{"place":"menu","icon":"reply","label":"Reply"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m1.1.4","t":"button","p":{"place":"menu","icon":"star","label":"Star"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m1.1.5","t":"button","p":{"place":"menu","icon":"bell-off","label":"Mute"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m1.1.6","t":"button","p":{"place":"menu","role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m2","t":"row","p":{"title":"Elena Marsh","subtitle":"Invoice 2041 is due on Monday","subtitleLines":1,"text":"Hello Nora, A friendly reminder: invoice 2041 over EUR 3,480.00 is due on Monday. The details are attached. Elena Marsh","textLines":2,"titleLines":1,"avatar":{"name":"Elena Marsh"},"unread":true,"detailAt":1798205180000,"detailFormat":"time","detailPlace":"title","badgeTone":"muted","marks":[{"icon":"paperclip","label":"has files"}],"chips":[{"text":"Invoices","tone":"ok"}],"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m2.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m2.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m2.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m2.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m2.1.1","t":"menu","p":{"label":"Snooze","icon":"snooze"},"c":[
+              {"k":"r.0.0.4.0:m2.1.1.0.0","t":"button","p":{"icon":"clock","label":"Later today"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m2.1.1.0.1","t":"button","p":{"icon":"clock","label":"Tomorrow morning"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m2.1.1.0.2","t":"button","p":{"icon":"clock","label":"Next week"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0:m2.1.2","t":"divider"},
+            {"k":"r.0.0.4.0:m2.1.3","t":"button","p":{"place":"menu","icon":"reply","label":"Reply"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m2.1.4","t":"button","p":{"place":"menu","icon":"star","label":"Star"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m2.1.5","t":"button","p":{"place":"menu","icon":"bell-off","label":"Mute"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m2.1.6","t":"button","p":{"place":"menu","role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m3","t":"row","p":{"title":"Harbour Works","subtitle":"Harbour Works, winter letter","subtitleLines":1,"text":"The new slipway opened on the third of December, two weeks early. Forty boats have been lifted since.","textLines":2,"titleLines":1,"avatar":{"name":"Harbour Works"},"unread":false,"detailAt":1798197200000,"detailFormat":"time","detailPlace":"title","badgeTone":"muted","marks":[],"chips":[],"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m3.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m3.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m3.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m3.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m3.1.1","t":"menu","p":{"label":"Snooze","icon":"snooze"},"c":[
+              {"k":"r.0.0.4.0:m3.1.1.0.0","t":"button","p":{"icon":"clock","label":"Later today"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m3.1.1.0.1","t":"button","p":{"icon":"clock","label":"Tomorrow morning"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m3.1.1.0.2","t":"button","p":{"icon":"clock","label":"Next week"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0:m3.1.2","t":"divider"},
+            {"k":"r.0.0.4.0:m3.1.3","t":"button","p":{"place":"menu","icon":"reply","label":"Reply"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m3.1.4","t":"button","p":{"place":"menu","icon":"star","label":"Star"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m3.1.5","t":"button","p":{"place":"menu","icon":"bell-off","label":"Mute"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m3.1.6","t":"button","p":{"place":"menu","role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m4","t":"row","p":{"title":"Chiara Conti","subtitle":"Trieste in January?","subtitleLines":1,"text":"We could take the night train on the 14th. I found rooms near the old port, and Dmitri would join for the weekend.","textLines":2,"titleLines":1,"avatar":{"name":"Chiara Conti"},"unread":false,"detailAt":1798114400000,"detailFormat":"date","detailPlace":"title","badge":"5","badgeTone":"muted","marks":[{"icon":"star-fill","tone":"warn","label":"starred"}],"chips":[{"text":"Travel","tone":"warn"},{"text":"Client","tone":"accent"}],"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m4.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m4.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m4.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m4.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m4.1.1","t":"menu","p":{"label":"Snooze","icon":"snooze"},"c":[
+              {"k":"r.0.0.4.0:m4.1.1.0.0","t":"button","p":{"icon":"clock","label":"Later today"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m4.1.1.0.1","t":"button","p":{"icon":"clock","label":"Tomorrow morning"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m4.1.1.0.2","t":"button","p":{"icon":"clock","label":"Next week"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0:m4.1.2","t":"divider"},
+            {"k":"r.0.0.4.0:m4.1.3","t":"button","p":{"place":"menu","icon":"reply","label":"Reply"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m4.1.4","t":"button","p":{"place":"menu","icon":"star-fill","label":"Remove star"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m4.1.5","t":"button","p":{"place":"menu","icon":"bell-off","label":"Mute"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m4.1.6","t":"button","p":{"place":"menu","role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m5","t":"row","p":{"title":"Dmitri Volkov","subtitle":"Re: Lamp samples","subtitleLines":1,"text":"They are on the way, tracking to follow.","textLines":2,"titleLines":1,"avatar":{"name":"Dmitri Volkov"},"unread":false,"detailAt":1797948800000,"detailFormat":"date","detailPlace":"title","badgeTone":"muted","marks":[{"icon":"waiting","label":"waiting for an answer"}],"chips":[],"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m5.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m5.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m5.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m5.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m5.1.1","t":"menu","p":{"label":"Snooze","icon":"snooze"},"c":[
+              {"k":"r.0.0.4.0:m5.1.1.0.0","t":"button","p":{"icon":"clock","label":"Later today"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m5.1.1.0.1","t":"button","p":{"icon":"clock","label":"Tomorrow morning"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m5.1.1.0.2","t":"button","p":{"icon":"clock","label":"Next week"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0:m5.1.2","t":"divider"},
+            {"k":"r.0.0.4.0:m5.1.3","t":"button","p":{"place":"menu","icon":"reply","label":"Reply"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m5.1.4","t":"button","p":{"place":"menu","icon":"star","label":"Star"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m5.1.5","t":"button","p":{"place":"menu","icon":"bell-off","label":"Mute"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m5.1.6","t":"button","p":{"place":"menu","role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m6","t":"row","p":{"title":"Bram de Wit","subtitle":"Re: Re: Parking on the quay","subtitleLines":1,"text":"Agreed. Let us use the east gate until spring.","textLines":2,"titleLines":1,"avatar":{"name":"Bram de Wit"},"unread":false,"detailAt":1797430400000,"detailFormat":"date","detailPlace":"title","badge":"14","badgeTone":"muted","marks":[{"icon":"bell-off","label":"muted"}],"chips":[],"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m6.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m6.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m6.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m6.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m6.1.1","t":"menu","p":{"label":"Snooze","icon":"snooze"},"c":[
+              {"k":"r.0.0.4.0:m6.1.1.0.0","t":"button","p":{"icon":"clock","label":"Later today"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m6.1.1.0.1","t":"button","p":{"icon":"clock","label":"Tomorrow morning"},"e":["tap"]},
+              {"k":"r.0.0.4.0:m6.1.1.0.2","t":"button","p":{"icon":"clock","label":"Next week"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0:m6.1.2","t":"divider"},
+            {"k":"r.0.0.4.0:m6.1.3","t":"button","p":{"place":"menu","icon":"reply","label":"Reply"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m6.1.4","t":"button","p":{"place":"menu","icon":"star","label":"Star"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m6.1.5","t":"button","p":{"place":"menu","icon":"bell-off","label":"Unmute"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m6.1.6","t":"button","p":{"place":"menu","role":"destructive","icon":"trash","label":"Delete"},"e":["tap"]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":"Assistant","subtitle":"Knows this mailbox"},"c":[
+      {"k":"r.0.1.0","t":"transcript","p":{"follow":true},"c":[
+        {"k":"r.0.1.0.0.0:dThu Dec 24 2026","t":"separator","p":{"at":1798110800000}},
+        {"k":"r.0.1.0.0.1:c1","t":"message","p":{"role":"user","text":"What does Ada need, and by when?","time":1798110800000,"links":true},"e":["react","reply"],"c":[
+          {"k":"r.0.1.0.0.1:c1.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.1.0.0.1:c1.0.0","t":"button","p":{"icon":"copy","copy":"What does Ada need, and by when?","label":"Copy"}},
+            {"k":"r.0.1.0.0.1:c1.0.1","t":"button","p":{"icon":"compose","label":"Use in a letter"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.0.2:c2","t":"message","p":{"role":"assistant","text":"The final slipway drawings, by Friday. Two things changed since version 7: the north rail and the winch house.","time":1798110860000,"links":true,"avatar":{"name":"Mail assistant","tone":"accent"},"emojis":["👍","👎","🎉"]},"e":["react","reply"],"c":[
+          {"k":"r.0.1.0.0.2:c2.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.1.0.0.2:c2.0.0","t":"button","p":{"icon":"copy","copy":"The final slipway drawings, by Friday. Two things changed since version 7: the north rail and the winch house.","label":"Copy"}},
+            {"k":"r.0.1.0.0.2:c2.0.1","t":"button","p":{"icon":"compose","label":"Use in a letter"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.0.3:dFri Dec 25 2026","t":"separator","p":{"at":1798207460000}},
+        {"k":"r.0.1.0.0.4:c3","t":"message","p":{"role":"user","text":"Draft a reply, short.","time":1798207460000,"links":true,"status":"read"},"e":["react","reply"],"c":[
+          {"k":"r.0.1.0.0.4:c3.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.1.0.0.4:c3.0.0","t":"button","p":{"icon":"copy","copy":"Draft a reply, short.","label":"Copy"}},
+            {"k":"r.0.1.0.0.4:c3.0.1","t":"button","p":{"icon":"compose","label":"Use in a letter"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.0.5:new","t":"separator","p":{"text":"New","tone":"accent"}},
+        {"k":"r.0.1.0.0.6:c4","t":"message","p":{"role":"assistant","text":"I shortened yours. Look at the changes below.","time":1798207520000,"links":true,"files":[{"name":"Slipway-plan-v7.pdf","mime":"application/pdf","src":"files/plan.pdf"}],"avatar":{"name":"Mail assistant","tone":"accent"},"emojis":["👍","👎","🎉"]},"e":["react","reply"],"c":[
+          {"k":"r.0.1.0.0.6:c4.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.1.0.0.6:c4.0.0","t":"button","p":{"icon":"copy","copy":"I shortened yours. Look at the changes below.","label":"Copy"}},
+            {"k":"r.0.1.0.0.6:c4.0.1","t":"button","p":{"icon":"compose","label":"Use in a letter"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.1","t":"edits","p":{"before":"Hi Ada,\n\nthanks for the drawings info. I will send you the final drawings until friday. I need to know if the second door is on the west side or the east side, because it changes the drainage.\n\nNora","after":"Hi Ada,\n\nThanks for the update. I will send the final drawings by Friday. Is the second door on the west side or the east side? It changes the drainage.\n\nNora","decisions":[]},"e":["decide"]}
+      ]},
+      {"k":"r.0.1.1","t":"composer","p":{"value":"","placeholder":"Ask about your mail"},"e":["remove-context","input","send"]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"edge":"leading","open":false,"title":"Mailboxes"},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"list","c":[
+      {"k":"r.1.0.0:inbox","t":"row","p":{"title":"Inbox","icon":"inbox","selected":true,"detail":"2"},"e":["tap"]},
+      {"k":"r.1.0.0:flagged","t":"row","p":{"title":"Flagged","icon":"flag","selected":false},"e":["tap"]},
+      {"k":"r.1.0.0:waiting","t":"row","p":{"title":"Waiting","icon":"waiting","selected":false},"e":["tap"]},
+      {"k":"r.1.0.0:snoozed","t":"row","p":{"title":"Snoozed","icon":"snooze","selected":false},"e":["tap"]},
+      {"k":"r.1.0.0:sent","t":"row","p":{"title":"Sent","icon":"send","selected":false},"e":["tap"]},
+      {"k":"r.1.0.0:archive","t":"row","p":{"title":"Archive","icon":"archive","selected":false},"e":["tap"]}
+    ]}
+  ]},
+  {"k":"r.2","t":"sheet","p":{"open":false,"title":"New message"}}
+]}}

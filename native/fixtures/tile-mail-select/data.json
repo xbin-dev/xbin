@@ -1,0 +1,21 @@
+{
+  "about": "picking rows in the mail tile: the title counts them, the bottom bar acts on them",
+  "self": "apps/mail",
+  "now": "2026-12-25T14:13:20Z",
+  "interactions": [
+    {
+      "select": "button[label=Select]",
+      "type": "tap"
+    },
+    {
+      "select": "list[style=plain]",
+      "type": "select",
+      "payload": {
+        "keys": [
+          "m1",
+          "m2"
+        ]
+      }
+    }
+  ]
+}
