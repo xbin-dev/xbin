@@ -1151,7 +1151,7 @@
       "button",
       "press"
      ],
-     "doc": "how the menu opens: `button` (the default) a ⋯ at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
+     "doc": "how the menu opens: `button` (the default) a More button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way",
      "since": 3,
      "soft": true
     }
@@ -2514,7 +2514,7 @@
       "code": 3,
       "color": 3
      },
-     "doc": "`datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data (`#1f3dff`)"
+     "doc": "`datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data, six hex digits after a hash"
     },
     "placeholder": {
      "type": "string"

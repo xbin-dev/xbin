@@ -1195,7 +1195,7 @@ diagnostic (§Checking it) — the render goes on.
 - `row` `chips`: labels in a line under the words, each in its own tone.
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
-- `actions` `menu`: how the menu opens: `button` (the default) a ⋯ at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way.
+- `actions` `menu`: how the menu opens: `button` (the default) a More button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width. VoiceOver has the actions either way.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out); `fit`: as tall as what it holds.
 - `sheet` `detents="full"` is rev 2+.
 - `sheet` `detents="fit"` is rev 3+.
@@ -1326,7 +1326,7 @@ diagnostic (§Checking it) — the render goes on.
 - `button` `attach`: a tap picks files and the app uploads each to this path of the tile's own, by the rules of a composer's `upload`; each reports `uploaded`.
 - `toggle` `action`: what the app does when the value changes, runtime or not (tree.md §14): a call carrying the new value as the body's `value`.
 - `toggle` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
-- `field` `kind`: `datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data (`#1f3dff`).
+- `field` `kind`: `datetime` a day and a time (`2026-12-25T14:30`, no zone); `code` a one-time code, offered from Messages; `color` a colour as data, six hex digits after a hash.
 - `field` `kind="datetime"` is rev 3+.
 - `field` `kind="tel"` is rev 3+.
 - `field` `kind="code"` is rev 3+.
