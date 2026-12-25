@@ -161,6 +161,8 @@ private func spec(_ file: String) throws -> JSONValue {
             [.quote, .item(.task(checked: true), shown: true)],
         ])
         #expect(FlowMarker.task(checked: false).plain == "[ ]")
+        let task = FlowLine(kind: .body, runs: [MarkdownRun(text: "pay")], leads: [.item(.task(checked: true), shown: true)], above: 0)
+        #expect(task.plain == "[x] pay" && task.spoken == "done pay")
     }
 
     @Test func theFixtureKeepsItsWords() throws {

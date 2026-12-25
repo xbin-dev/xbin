@@ -28,6 +28,11 @@ public enum FlowMarker: Sendable, Hashable {
         case .task(let checked): return checked ? "[x]" : "[ ]"
         }
     }
+
+    public var spoken: String {
+        if case .task(let checked) = self { return checked ? "done" : "to do" }
+        return plain
+    }
 }
 
 /// One paragraph of the flow.
@@ -47,9 +52,13 @@ public struct FlowLine: Sendable, Hashable {
 
     public var quoted: Bool { leads.contains(.quote) }
 
-    /// Its words, with its marker, as they are read out and copied.
-    public var plain: String {
-        let marks = leads.compactMap { l -> String? in if case .item(let m, true) = l { return m.plain } else { return nil } }
+    /// Its words, with its marker, as they are copied.
+    public var plain: String { words(\.plain) }
+    /// The same as they are read out: a task is done or to do.
+    public var spoken: String { words(\.spoken) }
+
+    private func words(_ marker: (FlowMarker) -> String) -> String {
+        let marks = leads.compactMap { l -> String? in if case .item(let m, true) = l { return marker(m) } else { return nil } }
         return (marks + [runs.map(\.text).joined()]).filter { !$0.isEmpty }.joined(separator: " ")
     }
 }

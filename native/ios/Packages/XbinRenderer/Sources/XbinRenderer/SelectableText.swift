@@ -39,6 +39,8 @@ struct Words {
     struct Line {
         var range: NSRange
         var spoken: String
+        /// As it is copied, where that is something else.
+        var plain: String?
         var heading = false
         var links: [(words: String, url: URL)] = []
     }
@@ -195,7 +197,7 @@ enum WordsBuilder {
             style.firstLineHeadIndent = marks.length == 0 ? x : first
             style.tabStops = tabs
             style.paragraphSpacingBefore = n == 0 ? 0 : max(0, CGFloat(l.above) - leading)
-            var line = Words.Line(range: NSRange(location: start, length: 0), spoken: l.plain)
+            var line = Words.Line(range: NSRange(location: start, length: 0), spoken: l.spoken, plain: l.plain)
             switch l.kind {
             case .rule:
                 style.minimumLineHeight = 9
@@ -504,7 +506,7 @@ final class WordsView: UITextView {
                 return true
             }
         }
-        let text = l.spoken
+        let text = l.plain ?? l.spoken
         actions += menu.items.map { item in
             UIAccessibilityCustomAction(name: item.label) { [weak self] _ in
                 self?.menu.choose(item.id, text)
