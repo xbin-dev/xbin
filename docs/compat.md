@@ -1348,6 +1348,14 @@ What existing senders and apps see:
   `ResolveNotification` and `UserNotification`'s new fields (an older xbind
   ignores them; a resolve against one wraps
   `ErrNotificationsUnsupported`).
+- **Buttons are additive** (D423). `POST /notify`'s `actions`, a row's
+  `actions` and `acted`, the payload's `count` and `actions`, `POST
+  /notifications/<id>/act`, the SDK's `UserNotification.Actions`: without
+  them every byte is as it was. An older xbind ignores `actions` and stores
+  the row without them; an older app shows the notification without buttons;
+  an xbind downgraded to one before them keeps the rows and drops their
+  buttons as it next writes one (the calls are in a bucket of their own it
+  never reads).
 - **Nothing walks.** Opening the store reads no row; a person's rows are
   read, pruned and expired when that person's inbox is touched. A store
   that can't be opened leaves the workspace without the inbox (said in the

@@ -70,6 +70,12 @@ func buildVectors(t *testing.T) vectorFile {
 			ID: "n_0p6v3m8k4s2g000cq1x8", Level: "normal", Group: &PayloadGroup{Key: "agent/s-1a2b", Title: "calendar"}, Badge: intp(0)}},
 		{"quiet tile notification, no group", Payload{V: 1, WS: "d3M", Kind: "tile", Title: "Digest ready", Link: "c/apps/digest/",
 			ID: "n_0p6v3m8k4s2g000cq1x9", Level: "quiet", Badge: intp(2)}},
+		// A tile's buttons (D423, §2.3): what they are called, never what they do.
+		{"tile notification with buttons", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: "tile.mail", Title: "Ann: lunch on Friday?",
+			Body: "The place by the canal, 12:30?", Link: "c/apps/mail/#m=42", CollapseID: "tile:apps/mail:m-42",
+			ID: "n_0p6v3m8k4s2g000cq1xa", Level: "normal", Badge: intp(3), Count: 2,
+			Actions: `[{"id":"archive","label":"Archive","icon":"archive"},{"id":"reply","label":"Reply…","icon":"reply","input":{"placeholder":"Your reply","button":"Send"}},` +
+				`{"id":"delete","label":"Delete","destructive":true},{"id":"open","label":"See the thread","open":"c/apps/mail/#m=42&thread"}]`}},
 		// The clearing push (D347, §4.1): a background push naming rows
 		// handled elsewhere — the two above, read on the web.
 		{"inbox clear, background", Payload{V: 1, WS: "Zm9vYmFyYmF6cXV4", Kind: KindInboxClear, Badge: intp(1),

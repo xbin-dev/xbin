@@ -376,6 +376,7 @@ POST /notifications/dismiss	no-tile
 POST /notifications/page/dismiss	no-tile
 POST /notifications/read	no-tile
 POST /notifications/restore	no-tile
+POST /notifications/{id}/act	no-tile
 POST /notifications/{id}/read	no-tile
 POST /notify	no-tile
 POST /notify/resolve	no-tile

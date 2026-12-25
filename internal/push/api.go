@@ -317,7 +317,7 @@ func notifier(p auth.Principal) (tile, self string, ok bool) {
 }
 
 // APINotify is POST /notify {user, title, body?, link?, kind?, collapseId?,
-// level?, group?, expires?, needs?} for tile backends: a notification to a
+// level?, group?, expires?, needs?, actions?} for tile backends: a notification to a
 // person who can read the calling tile — their inbox row (D347) and a push.
 // A tile's frontend may notify only the person using it.
 func (s *Service) APINotify(w http.ResponseWriter, r *http.Request) { s.notify(w, r, nil) }
@@ -339,18 +339,23 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 		Kind       string `json:"kind"`
 		CollapseID string `json:"collapseId"`
 		notifyFields
+		Actions []notifyAction `json:"actions"`
 	}
 	if decode(r, &body) != nil {
-		fail(w, http.StatusBadRequest, "need {user, title, body?, link?, kind?, collapseId?, level?, group?, expires?, needs?}")
+		fail(w, http.StatusBadRequest, "need {user, title, body?, link?, kind?, collapseId?, level?, group?, expires?, needs?, actions?}")
 		return
 	}
 	user := strings.TrimPrefix(strings.TrimSpace(body.User), "user:")
 	title := strings.TrimSpace(body.Title)
 	link, linkOK := tileLink(body.Link)
 	lvl, grp, exp, fieldErr := body.notifyFields.parse(s.o.Now())
+	buttons, actionErr := parseActions(body.Actions, tile, s.o.Acts.known)
 	switch {
 	case fieldErr != "":
 		fail(w, http.StatusBadRequest, fieldErr)
+		return
+	case actionErr != "":
+		fail(w, http.StatusBadRequest, actionErr)
 		return
 	case user == "" || len(user) > 64:
 		fail(w, http.StatusBadRequest, "user: the id of the person to notify")
@@ -434,6 +439,7 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	door, isDoor := doorOf(r, p, tile)
 	if isDoor {
 		n.link, grp = "agent/"+door.session, s.sessionGroup(door.session, tile)
+		buttons = nil // an agent's words; what a button does is the tile's to offer
 	}
 	if body.CollapseID != "" {
 		n.collapse = "tile:" + tile + ":" + body.CollapseID
@@ -453,7 +459,8 @@ func (s *Service) notify(w http.ResponseWriter, r *http.Request, h *Holder) {
 	}
 	res, n.row, _ = s.addRow(inbox.Note{User: user, Sender: inbox.SenderTile, Tile: tile, Group: grp, Ref: body.CollapseID,
 		Kind: n.kind, Title: title, Body: body.Body, Link: n.link, Level: lvl, Needs: body.Needs, Expires: exp,
-		SourceTitle: tileBase(tile), Flood: flood, Push: &gate, QuietWhy: quietWhy})
+		SourceTitle: tileBase(tile), Flood: flood, Push: &gate, QuietWhy: quietWhy,
+		Actions: buttons, TileIs: s.o.Acts.tileIs(tile, len(buttons) > 0)})
 	if isDoor && s.reachedAt(res, lvl) {
 		s.told.mark(door.session) // its turn's end raises no "Agent finished" (turntold.go)
 	}

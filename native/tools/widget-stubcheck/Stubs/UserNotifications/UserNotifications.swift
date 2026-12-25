@@ -26,7 +26,9 @@ public final class UNNotificationSound: NSObject, @unchecked Sendable {
 public class UNNotificationContent: NSObject, @unchecked Sendable {
     public var userInfo: [AnyHashable: Any] { [:] }
     public var threadIdentifier: String { "" }
+    public var categoryIdentifier: String { "" }
     public var title: String { "" }
+    override public func mutableCopy() -> Any { UNMutableNotificationContent() }
     public var interruptionLevel: UNNotificationInterruptionLevel { .active }
 }
 
@@ -37,7 +39,8 @@ public final class UNMutableNotificationContent: UNNotificationContent, @uncheck
     public var body = ""
     public var badge: NSNumber?
     public var sound: UNNotificationSound?
-    public var categoryIdentifier = ""
+    public var mutableCategoryIdentifier = ""
+    override public var categoryIdentifier: String { get { mutableCategoryIdentifier } set { mutableCategoryIdentifier = newValue } }
     public var mutableInterruptionLevel: UNNotificationInterruptionLevel = .active
     override public var interruptionLevel: UNNotificationInterruptionLevel {
         get { mutableInterruptionLevel } set { mutableInterruptionLevel = newValue }
@@ -68,16 +71,25 @@ public final class UNNotification: NSObject, @unchecked Sendable {
 
 public let UNNotificationDefaultActionIdentifier = "com.apple.UNNotificationDefaultActionIdentifier"
 
-public class UNNotificationAction: NSObject, @unchecked Sendable {
-    public init(identifier: String, title: String, options: UNNotificationActionOptions = []) {}
+// (none of the SDK's own is marked Sendable: these aren't)
+public final class UNNotificationActionIcon: NSObject {
+    public init(systemImageName: String) {}
 }
 
-public final class UNTextInputNotificationAction: UNNotificationAction, @unchecked Sendable {
+public class UNNotificationAction: NSObject {
+    public init(identifier: String, title: String, options: UNNotificationActionOptions = []) {}
+    public init(identifier: String, title: String, options: UNNotificationActionOptions = [], icon: UNNotificationActionIcon?) {}
+}
+
+public final class UNTextInputNotificationAction: UNNotificationAction {
     public init(identifier: String, title: String, options: UNNotificationActionOptions = [], textInputButtonTitle: String,
+                textInputPlaceholder: String) { super.init(identifier: identifier, title: title, options: options) }
+    public init(identifier: String, title: String, options: UNNotificationActionOptions = [], icon: UNNotificationActionIcon?, textInputButtonTitle: String,
                 textInputPlaceholder: String) { super.init(identifier: identifier, title: title, options: options) }
 }
 
-public final class UNNotificationCategory: NSObject, @unchecked Sendable {
+public final class UNNotificationCategory: NSObject {
+    public var identifier: String { "" }
     public init(identifier: String, actions: [UNNotificationAction], intentIdentifiers: [String]) {}
 }
 
@@ -99,6 +111,7 @@ public final class UNUserNotificationCenter: @unchecked Sendable {
     public static func current() -> UNUserNotificationCenter { UNUserNotificationCenter() }
     public func getNotificationSettings(completionHandler: @escaping @Sendable (UNNotificationSettings) -> Void) {}
     public func setNotificationCategories(_ categories: Set<UNNotificationCategory>) {}
+    public func getNotificationCategories(completionHandler: @escaping @Sendable (Set<UNNotificationCategory>) -> Void) {}
     public func requestAuthorization(options: UNAuthorizationOptions = []) async throws -> Bool { true }
     public func getDeliveredNotifications(completionHandler: @escaping @Sendable ([UNNotification]) -> Void) {}
     public func removeDeliveredNotifications(withIdentifiers identifiers: [String]) {}
@@ -131,4 +144,11 @@ public struct UIBackgroundTaskIdentifier: RawRepresentable, Hashable, Sendable {
     public var rawValue: Int
     public init(rawValue: Int) { self.rawValue = rawValue }
     public static let invalid = UIBackgroundTaskIdentifier(rawValue: 0)
+}
+
+// The Notification Service Extension's base (NotificationService/).
+open class UNNotificationServiceExtension: NSObject {
+    override public init() {}
+    open func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {}
+    open func serviceExtensionTimeWillExpire() {}
 }

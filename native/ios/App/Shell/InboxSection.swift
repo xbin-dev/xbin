@@ -10,7 +10,7 @@ import XbinRenderer
 /// body, a count when later sends collapsed into it, its age. Swipe to
 /// dismiss (it goes to History), Mark read; Mark all read in the header;
 /// History (30 days) with Restore. Opening a row does what a tap on its
-/// notification does. What Needs you lists above it (an agent session's
+/// notification does; a tile's buttons stand under its row (InboxRowActs). What Needs you lists above it (an agent session's
 /// request, the workspace agent's approvals) isn't listed twice.
 struct InboxNotificationsSection: View {
     let workspace: WorkspaceModel
@@ -51,6 +51,7 @@ struct InboxNotificationsSection: View {
                                 .accessibilityAction(named: Text(InboxWords.dismiss)) { Task { await inbox.change(.dismiss, .ids([r.id])) } }
                                 .accessibilityValue(Text(verbatim: InboxWords.spoken(r)))
                                 .accessibilityIdentifier("inbox-row:\(r.id)")
+                            if !r.actions.isEmpty { InboxRowActs(row: r, inbox: inbox, open: open) }
                         }
                         .swipeActions(edge: .trailing) {
                             Button(InboxWords.dismiss, role: .destructive) {
@@ -140,6 +141,9 @@ struct InboxRowView: View {
                     .font(.callout.weight(row.isUnread ? .semibold : .regular))
                     .foregroundStyle(row.isUnread || history ? XbinColor.text : XbinColor.muted)
                     .lineLimit(2).multilineTextAlignment(.leading)
+                if history, !InboxActsLook(row).did.isEmpty {
+                    Text(verbatim: InboxActsLook(row).did).font(.caption.weight(.semibold)).foregroundStyle(XbinColor.text).lineLimit(1)
+                }
                 if !row.body.isEmpty {
                     Text(verbatim: row.body).font(.caption).foregroundStyle(XbinColor.muted).lineLimit(1)
                 }

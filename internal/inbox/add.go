@@ -125,11 +125,14 @@ func (s *Store) Add(n Note) (Result, error) {
 		if level != lvl {
 			r.Asked = lvl
 		}
+		buttons := n.Actions
 		if a.more {
+			buttons = nil // a row that stands for several has none
 			r.Title = oneLine(fmt.Sprintf("%d more from %s", r.Count, name), maxTitle)
 			r.Body = clean("The latest: "+title, maxBody)
 			r.Needs, r.Expires, r.Group = false, 0, nil
 		}
+		r.Actions, r.Acted = faces(buttons), nil
 		r.State, r.At, r.Via, r.Updated = state, now, via, now
 		// its push trail, in this transaction (trail.go): a send taken over
 		// is a notification of its own, so what the earlier one's push did
@@ -138,8 +141,11 @@ func (s *Store) Add(n Note) (Result, error) {
 		if err := p.save(r, was); err != nil {
 			return err
 		}
+		if err := p.putCalls(r, buttons, n.TileIs); err != nil {
+			return err
+		}
 		res = Result{Stored: true, ID: r.ID, Level: r.Level, Group: grp, Told: a.told, ToldLimited: a.own || flood, Push: push,
-			Trail: r.Push.clone()}
+			Trail: r.Push.clone(), Count: r.Count, Actions: r.Actions}
 		return nil
 	})
 	if err != nil {

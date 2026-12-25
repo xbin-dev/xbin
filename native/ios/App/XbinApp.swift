@@ -116,6 +116,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let ws = opened.appWorkspace
                 let title = await MainActor.run { AppModel.shared.workspace(ws)?.title }
                 PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: title, group: AppInfo.sharedKeychainGroup, into: content)
+                if let c = PushDraw.category(opened.payload, group: AppInfo.sharedKeychainGroup) {
+                    let there = await withCheckedContinuation { (k: CheckedContinuation<Bool, Never>) in NoticeCategories.register(c, symbol: { XbinIcons.symbols[$0] }) { k.resume(returning: $0) } }
+                    if there { content.categoryIdentifier = c.identifier }
+                }
                 do {
                     try await center.add(UNNotificationRequest(identifier: PushReceipt.drawnPrefix + notification.request.identifier, content: content,
                                                                trigger: nil))
@@ -128,6 +132,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         #endif
         let app = info["app"] as? String
         let link = info["link"] as? String ?? ""
+        // what the app says of a button pressed (D423): always, the person is owed it wherever they are
+        if notification.request.identifier.hasPrefix(NoticeActWords.identifier("")) { return [.banner, .list] }
         // only at the very place: the same conversation, session or job — not merely the same tile (D347)
         if await AppDelegate.isAt(app: app, link: link) {
             PushReceipts.record(.here, id: notification.request.identifier, info: info) // the received record (D394)
@@ -158,8 +164,17 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             PushReceipts.record(.opened, id: identifier, info: info) // the received record (D394)
         }
         let done = MainThreadCompletion(completionHandler)
+        let thread = response.notification.request.content.threadIdentifier, category = response.notification.request.content.categoryIdentifier
+        let press = NoticePress.of(info: strings, action: action, text: text)
+        if case .open? = press { PushReceipts.record(.opened, id: identifier, info: info) }
         Task { @MainActor in
             defer { done.call() }
+            // a tile's own button (D423)
+            if let press {
+                guard let w = AppModel.shared.workspace(app) else { return }
+                await NoticeActions.shared.press(press, info: strings.merging(["thread": thread, "category": category]) { $1 }, in: w)
+                return
+            }
             // opened: its inbox row is read everywhere (D347)
             InboxNotifications.shared.opened(info: strings, action: action)
             if await AgentNotifications.shared.handle(info: strings, action: action, text: text, identifier: identifier) { return }

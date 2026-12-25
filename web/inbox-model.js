@@ -28,6 +28,40 @@ const ZERO = Object.freeze({ unread: 0, needs: 0, important: 0, badge: 0 });
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const isLive = (r) => !!r && LIVE.has(r.state);
 
+/** cleanActions(v): a tile's buttons (D423), whole and well-formed or none: {id, label, icon, destructive, input: {placeholder, button} | null, open}. */
+function cleanActions(v) {
+  if (!Array.isArray(v) || v.length > 4) return [];
+  const s = (x, n) => (typeof x === 'string' ? x.slice(0, n) : '');
+  const out = v.map((a) => (a && typeof a === 'object' && typeof a.id === 'string' && a.id && typeof a.label === 'string' && a.label.trim()
+    ? { id: s(a.id, 32), label: s(a.label, 40), icon: s(a.icon, 32), destructive: a.destructive === true, open: s(a.open, 2048),
+      input: a.input && typeof a.input === 'object' ? { placeholder: s(a.input.placeholder, 60), button: s(a.input.button, 40) } : null }
+    : null));
+  return out.every(Boolean) && new Set(out.map((a) => a.id)).size === out.length ? out : [];
+}
+
+/** cleanActed(v): what became of the button pressed: {action, state: running | done | failed, via, at, why} or null. */
+function cleanActed(v) {
+  if (!v || typeof v !== 'object' || typeof v.action !== 'string' || !['running', 'done', 'failed'].includes(v.state)) return null;
+  return { action: v.action, state: v.state, via: typeof v.via === 'string' ? v.via : '', at: num(v.at), why: typeof v.why === 'string' ? v.why.slice(0, 400) : '' };
+}
+
+/**
+ * actOf(row, here) — what a row's buttons say: {busy, why, did}. busy: the id
+ * of the button being carried out (here: this page's own press, before
+ * xbind's word on it); why: the last press's failure or refusal, until
+ * another; did: the label of the one that was done. here: {busy?, why?,
+ * count?} — what this page knows of a send (its count) of the row.
+ */
+export function actOf(row, here = null) {
+  const a = row?.acted, h = here && here.count === row?.count ? here : null;
+  const label = (id) => row.actions?.find((x) => x.id === id)?.label || '';
+  return {
+    busy: h?.busy || (a?.state === 'running' ? a.action : ''),
+    why: h?.busy || a?.state === 'running' ? '' : h?.why || (a?.state === 'failed' ? a.why || 'It failed.' : ''),
+    did: a?.state === 'done' ? label(a.action) : '',
+  };
+}
+
 /** cleanRow(r): a row as the views use it — strings where strings belong, a level from the three. */
 export function cleanRow(r) {
   if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !r.id) return null;
@@ -39,6 +73,7 @@ export function cleanRow(r) {
     group: g, ref: s(r.ref, 128), kind: s(r.kind, 64), title: s(r.title, 200), body: s(r.body, 1000), link: s(r.link, 2048),
     level: LEVELS.includes(r.level) ? r.level : 'normal', needs: !!r.needs, state: s(r.state, 16) || 'unread',
     at: num(r.at), created: num(r.created), updated: num(r.updated) || num(r.created), count: Math.max(1, num(r.count) || 1), seq: num(r.seq),
+    actions: cleanActions(r.actions), acted: cleanActed(r.acted),
   };
 }
 

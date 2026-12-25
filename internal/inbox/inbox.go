@@ -21,8 +21,9 @@
 //	meta            {schema}
 //	p/<user>        a person: meta (their counters and the account stamp),
 //	                prefs, and the buckets live, hist (rows by id: ids sort
-//	                in creation order), refs ((sender, tile, ref) → id) and
-//	                seq (change counter → id, for an app's sweep)
+//	                in creation order), refs ((sender, tile, ref) → id),
+//	                seq (change counter → id, for an app's sweep) and calls
+//	                (id → what its buttons do: actions.go, never answered)
 //	refusers        sender \0 tile \0 ref \0 user — who holds a row of a
 //	                ref, so a tile's backend can resolve it for everyone who
 //	                got it without visiting every person
@@ -164,6 +165,10 @@ type Row struct {
 	// Push is what became of its push (D391, trail.go); absent on a row made
 	// before it, and on one whose sender gave none yet.
 	Push *Push `json:"push,omitempty"`
+	// Actions are its buttons (a tile's, D423) and Acted what became of the
+	// one pressed (actions.go).
+	Actions []Action `json:"actions,omitempty"`
+	Acted   *Acted   `json:"acted,omitempty"`
 }
 
 // counted reports a row the unread count holds: unread, and not quiet.
@@ -220,6 +225,10 @@ type Note struct {
 	// or with why it isn't pushed. nil: born without one (the plane writes
 	// it later, or never).
 	Push *Push
+	// Actions are its buttons (actions.go: a tile's POST /notify alone), and
+	// TileIs tells the tile that sends them from another made at its path.
+	Actions []Button
+	TileIs  string
 	// QuietWhy is the trail's code for a quiet the sender asked because of
 	// a budget of its own (WhyBudget: the door's); "" its own choice.
 	QuietWhy string
@@ -247,6 +256,9 @@ type Result struct {
 	Counts Counts
 	// Trail is the row's push trail as stored (nil: none).
 	Trail *Push
+	// Count and Actions are the row's, for the push that carries its buttons.
+	Count   int
+	Actions []Action
 }
 
 // Counts are a person's numbers.

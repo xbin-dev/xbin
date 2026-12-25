@@ -140,7 +140,10 @@ type Options struct {
 	// a turn that ends while they watch is born read in the inbox. nil:
 	// nobody watches.
 	Watching func(user, session string) bool
-	Log      *slog.Logger
+	// Acts is what a press of a notification's button needs of the rest of
+	// xbind (act.go).
+	Acts Acts
+	Log  *slog.Logger
 }
 
 // SessionInfo is what the push plane needs of an agent session.
@@ -209,6 +212,14 @@ type Service struct {
 	since    int64
 	onTrail  func(user, id string, t inbox.Push)
 	testWait func() <-chan time.Time
+
+	// the buttons being carried out (act.go): cancelled and waited for at
+	// Close; actWait is how long a press waits for its answer (tests: their
+	// own)
+	acts    sync.WaitGroup
+	actCtx  context.Context
+	actStop context.CancelFunc
+	actWait func() <-chan time.Time
 }
 
 // New opens the store and starts the sender.
@@ -247,6 +258,8 @@ func New(o Options) (*Service, error) {
 	o.Inbox.SetPushStale(pendingFor) // a pending trail older was cut off by a restart (a nil inbox: no-op)
 	s.tw = newTrailWriter(s)
 	s.testWait = func() <-chan time.Time { return time.After(testBound) }
+	s.actCtx, s.actStop = context.WithCancel(context.Background())
+	s.actWait = func() <-chan time.Time { return time.After(actAnswer) }
 	s.snd = newSender(s)
 	s.clr = newClears(s)
 	st.gone = func(d []Device) { go s.registrationsGone(d) }
@@ -274,6 +287,8 @@ func (s *Service) Close() {
 		ls.stopTimers()
 	}
 	s.lmu.Unlock()
+	s.actStop()
+	s.acts.Wait() // what a button cut off came to is written (before the inbox closes)
 	s.clr.close()
 	if s.workDone != nil {
 		<-s.workDone // the rows queued are written (before the inbox closes)
@@ -570,9 +585,10 @@ func fitted(p Payload) (Payload, []byte, error) {
 
 // fitRow is a payload fitted as before (fit) with the inbox row's fields
 // added in the room left up to maxSealed: the group's title goes first,
-// then the group, the badge, the level and the id.
+// then the buttons (all of them: a button missing would be a different
+// question), the group, the badge, the level and the id.
 func fitRow(p Payload, r *rowRef) ([]byte, error) {
-	p.ID, p.Level, p.Group, p.Badge = "", "", nil, nil
+	p.ID, p.Level, p.Group, p.Badge, p.Count, p.Actions = "", "", nil, nil, 0, ""
 	p, b, err := fitted(p)
 	if err != nil || r == nil {
 		return b, err
@@ -583,6 +599,9 @@ func fitRow(p Payload, r *rowRef) ([]byte, error) {
 	}
 	badge := r.badge
 	p.Badge = &badge
+	if r.actions != "" {
+		p.Count, p.Actions = r.count, r.actions
+	}
 	for step := 0; ; step++ {
 		out, err := marshalPayload(p)
 		if err != nil || len(out) <= maxSealed {
@@ -594,10 +613,12 @@ func fitRow(p Payload, r *rowRef) ([]byte, error) {
 				p.Group.Title = ""
 			}
 		case 1:
-			p.Group = nil
+			p.Count, p.Actions = 0, ""
 		case 2:
-			p.Badge = nil
+			p.Group = nil
 		case 3:
+			p.Badge = nil
+		case 4:
 			p.Level = ""
 		default:
 			p.ID = ""

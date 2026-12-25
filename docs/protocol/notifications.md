@@ -37,6 +37,7 @@ POST   /notifications/read              a person, their own. {ids} | {source?, t
 POST   /notifications/dismiss           a person, their own. the same selector → {changed, counts, seq}
 POST   /notifications/restore           a person, their own. the same selector (history rows) → {changed, counts, seq}
 POST   /notifications/<id>/read         a person, their own. they opened it → {row, counts, seq}; 404 not theirs
+POST   /notifications/<id>/act          a person, their own. {action, count, text?}: they press one of its buttons (§Buttons) → {row, counts, seq}, 202 while the tile still works; 403, 404, 409 {error, code, row?}
 POST   /notifications/page/dismiss      the person, or the shell they drive. the alert naming /xbin/inbox ends for them, for good → {ok: true}
 GET    /notifications/prefs             a person, their own. → {sources, quietHours?, phoneQuiet?, caps, known}
 PUT    /notifications/prefs             a person, their own. {sources?, quietHours?, phoneQuiet?} (replaces) → as GET
@@ -80,7 +81,10 @@ its notifications are pushed as before.
   "count": 3,                       // sends collapsed into it
   "seq": 118,                       // the person's change counter at its last change
   "push": {"state": "pushed", "why": "", "words": "Sent to 1 phone.",   // what became of its push (below;
-           "devices": 1, "delivered": 1, "at": 1797419001} }            //   absent on a row made before it)
+           "devices": 1, "delivered": 1, "at": 1797419001},             //   absent on a row made before it)
+  "actions": [{"id": "archive", "label": "Archive", "icon": "archive"}],   // a tile's buttons (§Buttons; absent: none)
+  "acted": {"action": "archive", "state": "done", "via": "web",        // what became of the one pressed: running |
+            "at": 1797420000} }                                        //   done | failed, with a why (absent: none was)
 ```
 
 **Its push** (`push`, D391): what became of the notification's push — its
@@ -138,6 +142,76 @@ it the oldest go to history, those that wait last) and 2,000 in history
 person's inbox is touched — a send to them, a read, a change — never as a
 pass over every person. An account's rows go with the account; an id given
 again to a new account starts empty.
+
+## Buttons
+
+A tile's notification can carry up to four buttons (D423): its person
+answers it where it stands — on the phone's lock screen, in the app's
+inbox, in the web's panel — without opening the tile. `POST /notify`
+takes them as `actions`:
+
+```jsonc
+"actions": [
+  { "id": "archive",                       // 1–32 of A–Z a–z 0–9 . _ -, each once
+    "label": "Archive",                    // 1–40 characters of one line
+    "icon": "archive",                     // optional: an icon's name (native.md §Icons)
+    "call": { "path": "messages/42/archive", "body": {"from": "notification"} } },
+  { "id": "reply", "label": "Reply…",
+    "input": { "placeholder": "Your reply", "button": "Send" },   // one of them may take words
+    "call": { "path": "messages/42/reply" } },                    // → {"text": "<the person's words>"}
+  { "id": "delete", "label": "Delete", "destructive": true,
+    "call": { "method": "DELETE", "path": "messages/42" } },
+  { "id": "open", "label": "See the thread", "open": "#thread=42" } ]   // opens, calls nothing
+```
+
+- **`call`** is a request to the tile's **own API**, by the rules of a
+  card's `call` (native.md §Actions): `method` POST (the default), PUT,
+  PATCH or DELETE; `path` relative, `/x` or `/api/<tile>/x`, never another
+  tile's, one nested under it, a deployment's, or xbind's; `body` JSON, at
+  most 4 KiB (8 KiB for all of them together). There is no `confirm`: a
+  button that destroys says `destructive`, or opens the tile. `open` is a
+  link as the notification's own.
+- **`input`** asks for the person's words first, at most 4000 characters;
+  they arrive as the body's `text` (`body` is an object then, or absent).
+- A label with a control character, a line break or an invisible character
+  that changes how the rest reads is refused. Anything wrong is a 400 that
+  names it, and nothing is stored.
+- **The call stays in xbind**: the row, the push and every answer carry
+  `id`, `label`, `icon`, `destructive`, `input` and `open` alone — never a
+  method, a path or a body.
+
+**Pressing one** is `POST /notifications/<id>/act {action, count, text?}`,
+the person's own session: `count` is the row's as they saw it, so a button
+of a notification that was sent again since does nothing. xbind then makes
+the call **as the tile's own page open in front of that person would**: a
+frame token minted from their login, so the same `X-XBin-User`, level and
+role, their own partition of a partitioned tile, the tile's primary
+deployment — and never the person's or xbind's own credential.
+
+- **Once.** While one press of a send runs, and after it was done, another
+  answers 409 (`code` `acted`) with the row, whose `acted` says what the
+  first did. After a failure the person may press again.
+- **Done** is a 2xx of the tile's: the row is `resolved` (`via` the web or
+  the device that pressed it), and the alert goes from the person's other
+  devices. The tile needn't resolve it.
+- **Failed** leaves the row as it was, unread, with `acted.why` in xbind's
+  words and the tile's status ("mail answered 500.") — never its answer.
+- **Slow**: a tile that takes over 20 s — its backend still starts — is
+  answered 202 with `acted.state` `running`; the call goes on, 2 minutes at
+  most, and the event says how it ended (`inbox.clear` then goes to the
+  device that pressed it too).
+- **Refused, nothing run**: 400 `bad` (the press itself) or `action` (no such
+  button, or one that opens), 403 `tile` (they can no longer open the tile),
+  404 `gone` (not theirs), 409 `stale` (`count`), `live` (no longer in the
+  inbox), `tile` (switched off, deleted, or another tile was made at its
+  path). A tile's credential, view-as, a preview and a person's workspace
+  agent get 403.
+
+Only a tile's own `POST /notify` has buttons: not an agent session's
+`notify_user`, xbind's or the workspace agent's notifications, nor a
+row that stands for several ("N more from …"). A push carries them where
+the envelope has the room (§The push payload). An older xbind ignores
+`actions`, an older app shows the notification without them.
 
 ## Listing, counting, sweeping
 
@@ -315,7 +389,7 @@ person's own `/ws/events` sockets — their browsers', the app's — and nobody
 else's: never a tile's frame or backend, an admin's, view-as, or their
 workspace agent's. `op`: `add` (rows were added; others may have changed),
 `update` (a send collapsed into a row), `state` (read, dismissed, restored,
-resolved, expired, pruned), `prefs`, `push` (rows' push trails changed:
+resolved, expired, pruned, a button pressed or how it ended), `prefs`, `push` (rows' push trails changed:
 nothing else of them; a client that doesn't know an op sweeps as for any). `ids` names the rows (at most 100;
 past that `more: true` and none: list again). A client that keeps rows
 re-reads the named ones (`?since=` its last `seq`) or the list; the counts
@@ -353,13 +427,14 @@ A push of a notification that has a row carries it, sealed with the rest
   "id": "n_…",                                 // the row: POST /notifications/<id>/read on a tap
   "level": "normal",                           // quiet | normal | important
   "group": {"key": "c=42", "title": "…"},      // the place inside the source: the phone's thread
-  "badge": 4 }                                 // counts.badge in this workspace
+  "badge": 4,                                  // counts.badge in this workspace
+  "count": 1, "actions": [{"id": "archive", "label": "Archive"}] }   // the row's buttons, and the count a press names
 ```
 
 Every field an older app reads keeps its bytes and its truncation; the new
 ones go in the room the relay's envelope leaves (the group's title first,
-then the group, the badge, the level and the id are left out when there
-is none). Which notifications are pushed is as before, except that a row
+then the buttons — all of them, with the count — the group, the badge, the
+level and the id are left out when there is none). Which notifications are pushed is as before, except that a row
 the sender itself asked `quiet`, or one from a source the person capped
 `quiet` or `off`, isn't.
 

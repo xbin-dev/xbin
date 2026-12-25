@@ -218,15 +218,18 @@ GET    /app-tunnel/client                a device's own session, over its
 POST   /notify                           element: a tile's backend (instance
                                          token). body {user, title, body?, link?,
                                          kind?, collapseId?, level?, group?,
-                                         expires?, needs?} → 202 {ok:true, id?,
-                                         level?, limited?, why?}. The person's inbox
+                                         expires?, needs?, actions?} → 202
+                                         {ok:true, id?, level?, limited?, why?}. The person's inbox
                                          row (protocol/notifications.md: level
                                          quiet|normal|important, group {key,
                                          title?}, expires, needs; collapseId is
                                          its ref; id absent when they turned the
                                          tile off; level and limited: what this
                                          tile's own budget and their cap for it
-                                         made of it) and a push notification to
+                                         made of it; actions: up to 4 buttons
+                                         that call this tile's own API for the
+                                         person or open it, §Buttons there) and
+                                         a push notification to
                                          their registered app devices (Push
                                          notifications, below) — none for a
                                          quiet row or a tile they muted (capped
@@ -483,8 +486,8 @@ Each notification is sealed to the device's X25519 key — ephemeral X25519,
 HKDF-SHA256 (salt = ephemeral public key ‖ device public key, info
 `xbin-push-v1`), AES-256-GCM — over the JSON payload `{v:1, ws, kind,
 title, body, link, collapseId}` (with the inbox, D347, also `id`, `level`,
-`group` and `badge`: the notification's row, protocol/notifications.md §The
-push payload); the relay forwards the envelope `{v:1, epk,
+`group` and `badge`, and a tile's buttons without what they do, D423: the
+notification's row, protocol/notifications.md §The push payload); the relay forwards the envelope `{v:1, epk,
 n, ct}` inside a generic "New activity" alert and the app's extension shows
 the real text (the exact format and test vectors: native/spec/push.md in
 the repository). `link` is relative to the workspace: `c/<tile>/…` for a

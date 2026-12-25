@@ -377,6 +377,7 @@ POST /notifications/dismiss	never
 POST /notifications/page/dismiss	never
 POST /notifications/read	never
 POST /notifications/restore	never
+POST /notifications/{id}/act	never
 POST /notifications/{id}/read	never
 POST /notify	never
 POST /notify/resolve	never

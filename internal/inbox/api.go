@@ -57,6 +57,14 @@ func (s *Store) person(w http.ResponseWriter, r *http.Request) (user, via string
 	return user, ViaOf(p), true
 }
 
+// Caller answers whose inbox r is about and how their change is marked
+// (via), or answers r itself: 403 for anyone but a person in their own
+// session, 503 without a store. For a person's routes served elsewhere (the
+// push plane's POST /notifications/{id}/act).
+func (s *Store) Caller(w http.ResponseWriter, r *http.Request) (user, via string, ok bool) {
+	return s.person(w, r)
+}
+
 // ViaOf marks a change by p: device:<id> for an enrolled device's session,
 // else web.
 func ViaOf(p auth.Principal) string {

@@ -53,6 +53,13 @@ enum PushDraw {
         }
     }
 
+    /// The category a tile's own buttons need (D423), for a payload that
+    /// carries some: registered (NoticeCategories) before the notification
+    /// is delivered under it; until then it is `xbin.tile`'s, without them.
+    static func category(_ p: PushPayload, group: String?) -> NoticeCategory? {
+        p.actions.isEmpty ? nil : NoticeCategory(p.actions, tile: p.tile, appLock: AgentNoticeStore.appLock(group: group))
+    }
+
     static func level(_ i: InboxInterruption) -> UNNotificationInterruptionLevel {
         switch i {
         case .passive: return .passive

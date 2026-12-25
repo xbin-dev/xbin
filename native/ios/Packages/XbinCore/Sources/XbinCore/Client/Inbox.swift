@@ -114,11 +114,15 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
     public var count: Int
     /// The person's change counter at its last change.
     public var seq: UInt64
+    /// A tile's buttons, and what became of the one pressed (D423).
+    public var actions: [NoticeAction]
+    public var acted: InboxActed?
 
     public init(id: String, sender: String = "tile", source: String = "", tile: String = "", group: InboxGroup? = nil,
                 kind: String = "tile", title: String = "", body: String = "", link: String = "", level: InboxLevel = .normal,
                 asked: InboxLevel? = nil, limited: Bool = false, why: String = "", needs: Bool = false, expires: Int64 = 0,
-                state: InboxState = .unread, at: Int64 = 0, created: Int64 = 0, updated: Int64 = 0, count: Int = 1, seq: UInt64 = 0) {
+                state: InboxState = .unread, at: Int64 = 0, created: Int64 = 0, updated: Int64 = 0, count: Int = 1, seq: UInt64 = 0,
+                actions: [NoticeAction] = [], acted: InboxActed? = nil) {
         self.id = id
         self.sender = sender
         self.source = source.isEmpty ? (sender == "tile" ? tile : sender) : source
@@ -140,6 +144,8 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
         self.updated = updated == 0 ? created : updated
         self.count = Swift.max(1, count)
         self.seq = seq
+        self.actions = actions
+        self.acted = acted
     }
 
     /// nil without an id (the web's `cleanRow`).
@@ -157,7 +163,8 @@ public struct InboxRow: Sendable, Equatable, Identifiable {
                   asked: j["asked"]?.stringValue.flatMap(InboxLevel.init(rawValue:)),
                   limited: j["limited"]?.boolValue ?? false, why: s("why", 400), needs: j["needs"]?.boolValue ?? false,
                   expires: n("expires"), state: InboxState(wire: j["state"]?.stringValue), at: n("at"), created: n("created"),
-                  updated: n("updated"), count: Int(clamping: n("count")), seq: UInt64(clamping: Swift.max(0, n("seq"))))
+                  updated: n("updated"), count: Int(clamping: n("count")), seq: UInt64(clamping: Swift.max(0, n("seq"))),
+                  actions: sender == "tile" ? NoticeAction.list(json: j["actions"], tile: tile) : [], acted: InboxActed(json: j["acted"]))
     }
 
     public var isLive: Bool { state.isLive }
@@ -336,6 +343,14 @@ public enum InboxRoute {
     /// web's popup closes and its count drops.
     public static func readOne(_ id: String) -> APIRequest {
         APIRequest("POST", "\(base)/\(URLComponent.encode(id))/read")
+    }
+
+    /// A tile's button pressed (D423): the send the person saw (`count`),
+    /// their words where it takes them.
+    public static func act(_ id: String, action: String, count: Int, text: String = "") -> APIRequest {
+        var body: [String: JSONValue] = ["action": .string(action), "count": .int(Int64(count))]
+        if !text.isEmpty { body["text"] = .string(text) }
+        return .json("POST", "\(base)/\(URLComponent.encode(id))/act", .object(body))
     }
 
     public static let prefs = APIRequest("GET", "\(base)/prefs")

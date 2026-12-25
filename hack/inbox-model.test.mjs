@@ -9,7 +9,7 @@
 // three and "N more", closed here, a new send raising one again).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Inbox, Popups, countsOf, needsYou, groupRows, filterRows, sourcesOf, select, targetOf, placeOf, ago, cleanRow } from '../web/inbox-model.js';
+import { Inbox, Popups, actOf, countsOf, needsYou, groupRows, filterRows, sourcesOf, select, targetOf, placeOf, ago, cleanRow } from '../web/inbox-model.js';
 
 let n = 0;
 const row = (o = {}) => {
@@ -321,4 +321,44 @@ test('a deleted tile\'s rows stay listed, grouped under it, titled by its path, 
   const g = groupRows(ib.live(), { titleOf: () => '' });
   assert.deepEqual(g.sources.map((s) => [s.source, s.title, s.tile]), [['apps/gone', 'gone', 'apps/gone']], 'no title known: its last part (the heading shows the path beside it)');
   assert.equal(filterRows(ib.live(), { filter: 'unread' }).length, 1);
+});
+
+// a tile's buttons (D423)
+test('buttons: taken whole and well-formed or not at all; never anything but how they look', () => {
+  const ok = [{ id: 'archive', label: 'Archive', icon: 'archive', call: { path: '/api/x' }, path: '/api/x' }, { id: 'reply', label: 'Reply…', input: { button: 'Send' } },
+    { id: 'del', label: 'Delete', destructive: true }, { id: 'see', label: 'See', open: 'c/apps/cal/#m' }];
+  const r = cleanRow(row({ actions: ok }));
+  assert.deepEqual(r.actions, [
+    { id: 'archive', label: 'Archive', icon: 'archive', destructive: false, open: '', input: null },
+    { id: 'reply', label: 'Reply…', icon: '', destructive: false, open: '', input: { placeholder: '', button: 'Send' } },
+    { id: 'del', label: 'Delete', icon: '', destructive: true, open: '', input: null },
+    { id: 'see', label: 'See', icon: '', destructive: false, open: 'c/apps/cal/#m', input: null }]);
+  for (const bad of [undefined, 'x', [...ok, ok[0]], [ok[0], ok[0]], [ok[0], { id: 'x' }], [{ id: '', label: 'x' }], [{ id: 'x', label: ' ' }], [null]]) {
+    assert.deepEqual(cleanRow(row({ actions: bad })).actions, []);
+  }
+  assert.equal(cleanRow(row({ acted: { action: 'a', state: 'exploded' } })).acted, null);
+});
+
+test('buttons: what a row says of a press, here or elsewhere, and only of the send it was of', () => {
+  const at = (acted, o = {}) => cleanRow(row({ actions: [{ id: 'archive', label: 'Archive' }], acted, ...o }));
+  assert.deepEqual(actOf(at(undefined)), { busy: '', why: '', did: '' });
+  assert.deepEqual(actOf(at({ action: 'archive', state: 'running', via: 'device:ph' })), { busy: 'archive', why: '', did: '' });
+  assert.deepEqual(actOf(at({ action: 'archive', state: 'failed', why: 'cal answered 500.' })), { busy: '', why: 'cal answered 500.', did: '' });
+  assert.deepEqual(actOf(at({ action: 'archive', state: 'done' }, { state: 'resolved' })), { busy: '', why: '', did: 'Archive' });
+  const failed = at({ action: 'archive', state: 'failed', why: 'cal answered 500.' }, { count: 2 });
+  assert.equal(actOf(failed, { busy: 'archive', why: '', count: 2 }).busy, 'archive', 'pressed again here');
+  assert.equal(actOf(failed, { busy: 'archive', why: '', count: 2 }).why, '');
+  assert.equal(actOf(failed, { busy: '', why: 'cal is switched off', count: 2 }).why, 'cal is switched off', 'a refusal here is the newest word');
+  assert.equal(actOf(failed, { busy: '', why: 'cal is switched off', count: 1 }).why, 'cal answered 500.', 'of an earlier send: not said');
+});
+
+test('buttons: a press done takes the row out; a failure keeps it and raises no new popup', () => {
+  const ib = new Inbox();
+  const a = row({ seq: 5, actions: [{ id: 'archive', label: 'Archive' }] });
+  ib.applyList({ items: [a], seq: 5 });
+  let out = ib.applySweep({ items: [{ ...a, seq: 6, acted: { action: 'archive', state: 'failed', why: 'x' } }], seq: 6 });
+  assert.deepEqual(out.fresh, []);
+  assert.equal(ib.live()[0].acted.state, 'failed');
+  ib.put({ ...a, seq: 8, state: 'resolved', acted: { action: 'archive', state: 'done' } });
+  assert.deepEqual(ib.live(), []);
 });

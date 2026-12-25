@@ -1010,6 +1010,29 @@ err = xbin.ResolveNotification(ctx, "", "approval-17", xbin.NotificationResolved
 err = xbin.ResolveNotification(ctx, u, "approval-17", xbin.NotificationRead)
 ```
 
+**Buttons** let the person answer it where it stands: on the lock screen, in
+the app's inbox, in the web's. Each calls **your own API** — xbind makes the
+call when they press it, as your page open in front of them would, so your
+handler reads `xbin.Caller(r)` as ever — or opens the tile at a place:
+
+```go
+err = xbin.NotifyUserWith(ctx, xbin.UserNotification{User: u, Title: "Ann: lunch on Friday?",
+	Body: msg.Preview, Link: "#m=42", CollapseID: "m-42", Actions: []xbin.NotificationAction{
+		{ID: "archive", Label: "Archive", Icon: "archive", Path: "/messages/42/archive"},
+		{ID: "reply", Label: "Reply…", Path: "/messages/42/reply", // your handler gets {"text": "…"}
+			Input: &xbin.NotificationInput{Placeholder: "Your reply", Button: "Send"}},
+		{ID: "delete", Label: "Delete", Destructive: true, Method: "DELETE", Path: "/messages/42"},
+	}})
+```
+
+At most four, one of which takes words; a `Body` is JSON of at most 4 KiB. A
+press runs once: answer 2xx and the notification is taken back everywhere,
+anything else and it stays, with "mail answered 500." under it (your status,
+never your words). Handle a press like any request — check the caller, make a
+second one harmless — and don't count on it alone: an older xbind or app
+shows no buttons, and a long text can leave a push no room for them. The
+wire: [protocol/notifications.md](/docs/protocol/notifications.md) §Buttons.
+
 - The person must be able to **read this tile** — anyone else (and an
   unknown or disabled account) is refused with 403. The notification names
   your tile; opening it (in the web shell or from the phone) opens the tile

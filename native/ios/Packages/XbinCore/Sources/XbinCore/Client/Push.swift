@@ -113,10 +113,14 @@ public struct PushPayload: Sendable, Equatable {
     public var badge: Int?
     /// A clearing push's own data (`inbox.clear`, ``InboxClear``).
     public var inbox: JSONValue?
+    /// A tile's buttons and the send they came with (D423, push.md §2.3):
+    /// both, on a row's push, or neither.
+    public var count: Int
+    public var actions: [NoticeAction]
 
     public init(ws: String, kind: String, title: String, body: String = "", link: String = "", collapseID: String = "",
                 agent: JSONValue? = nil, id: String = "", level: InboxLevel? = nil, group: InboxGroup? = nil, badge: Int? = nil,
-                inbox: JSONValue? = nil) {
+                inbox: JSONValue? = nil, count: Int = 0, actions: [NoticeAction] = []) {
         self.ws = ws
         self.kind = kind
         self.title = title
@@ -129,6 +133,8 @@ public struct PushPayload: Sendable, Equatable {
         self.group = group
         self.badge = badge
         self.inbox = inbox
+        self.count = count
+        self.actions = actions
     }
 
     /// From the decrypted bytes; nil unless `v` is 1 (unknown fields ignored).
@@ -144,6 +150,16 @@ public struct PushPayload: Sendable, Equatable {
                   id: Self.isRowID(id) ? id : "", level: j["level"]?.stringValue.flatMap(InboxLevel.init(rawValue:)),
                   group: InboxGroup(json: j["group"]), badge: j["badge"]?.intValue.map(AgentBadge.clamp),
                   inbox: j["inbox"].flatMap { $0.objectValue != nil ? $0 : nil })
+        if !self.id.isEmpty, let n = j["count"]?.intValue, n > 0 {
+            actions = NoticeAction.list(json: j["actions"], tile: tile)
+            count = actions.isEmpty ? 0 : Int(clamping: n)
+        }
+    }
+
+    /// The tile a tile's link names ("" for every other).
+    public var tile: String {
+        if case .tile(let t, _) = InboxPlace(link: link) { return t }
+        return ""
     }
 
     /// An inbox row's id as xbind makes them (`n_` and 20 of 0-9 a-v; up to
@@ -170,6 +186,10 @@ public struct PushPayload: Sendable, Equatable {
     public var userInfo: [String: String] {
         var u = ["ws": ws, "kind": kind, "link": link]
         if !id.isEmpty { u["nid"] = id }
+        if !actions.isEmpty { // what a press of one needs (NoticePress)
+            u[NoticePress.countKey] = String(count)
+            u[NoticePress.actionsKey] = JSONValue.array(actions.map(\.json)).jsonString
+        }
         return u
     }
 

@@ -53,6 +53,66 @@ type UserNotification struct {
 	// approval): it stays in their inbox until resolved
 	// (ResolveNotification) or dismissed, read or not.
 	Needs bool
+	// Actions are its buttons, at most 4 — on the phone's lock screen, in
+	// the app's inbox and in the web's. An older xbind or app shows the
+	// notification without them.
+	Actions []NotificationAction
+}
+
+// NotificationAction is a button on a notification. With a Path it calls
+// this tile's own API when the person presses it, exactly as this tile's
+// page open in front of them would: the same Caller(r), their partition.
+// xbind makes the call, once, and takes the notification back when it
+// answers 2xx; any other answer keeps it and shows the person the status.
+// Without a Path it opens the tile at Open.
+type NotificationAction struct {
+	ID    string // 1–32 of A–Z a–z 0–9 . _ -, one of its own in the notification
+	Label string // at most 40 characters
+	Icon  string // an icon's name (docs/native.md §Icons); optional
+	// Destructive is drawn as such, and a phone asks to be unlocked first.
+	Destructive bool
+	// Input, when set, asks for the person's words first (a reply): they
+	// arrive as the body's "text". One action of a notification may.
+	Input *NotificationInput
+
+	Method string // POST ("" too), PUT, PATCH or DELETE
+	Path   string // of this tile's API: "archive", "/items/7?now=1"
+	Body   any    // JSON, at most 4 KiB; an object when Input is set
+
+	Open string // "#fragment", "?query" or a path inside the tile
+}
+
+// NotificationInput is what the field of an action that takes words says.
+type NotificationInput struct {
+	Placeholder string `json:"placeholder,omitempty"` // at most 60 characters
+	Button      string `json:"button,omitempty"`      // the button that sends them ("" Send)
+}
+
+// wire is a as POST /notify reads it.
+func (a NotificationAction) wire() map[string]any {
+	out := map[string]any{"id": a.ID, "label": a.Label}
+	if a.Icon != "" {
+		out["icon"] = a.Icon
+	}
+	if a.Destructive {
+		out["destructive"] = true
+	}
+	if a.Input != nil {
+		out["input"] = a.Input
+	}
+	if a.Path == "" {
+		out["open"] = a.Open
+		return out
+	}
+	call := map[string]any{"path": a.Path}
+	if a.Method != "" {
+		call["method"] = a.Method
+	}
+	if a.Body != nil {
+		call["body"] = a.Body
+	}
+	out["call"] = call
+	return out
 }
 
 // Notification levels (UserNotification.Level).
@@ -128,6 +188,13 @@ func NotifyUserResult(ctx context.Context, n UserNotification) (NotifyResult, er
 	}
 	if n.Needs {
 		body["needs"] = true
+	}
+	if len(n.Actions) > 0 {
+		acts := make([]map[string]any, len(n.Actions))
+		for i, a := range n.Actions {
+			acts[i] = a.wire()
+		}
+		body["actions"] = acts
 	}
 	b, err := json.Marshal(body)
 	if err != nil {

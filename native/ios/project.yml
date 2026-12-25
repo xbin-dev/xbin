@@ -101,6 +101,10 @@ targets:
       - path: Shared/AgentNoticeDraw.swift
       - path: Shared/PushDraw.swift
       - path: Shared/PushReceived.swift
+      - path: Shared/NoticeCategories.swift
+      # a tile's buttons name icons of the vocabulary (D423): its table, a
+      # file of its own; the renderer isn't the extension's to link
+      - path: Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift
     dependencies:
       - package: XbinCore
     settings:

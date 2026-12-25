@@ -107,6 +107,8 @@ The plaintext is the UTF-8 JSON of:
 | `level` | string, optional | `quiet` \| `normal` \| `important` — how it interrupts (§4 step 4) |
 | `group` | object, optional | `{key, title?}`: the place inside its source (an agent template's conversation `c=42`, xbind's `agent/<session>`): the phone's thread |
 | `badge` | int, optional | the person's `counts.badge` in this workspace (live rows counted or waiting, each once) |
+| `count` | int, optional | with `actions`: the send they came with (the row's `count`), which a press names — §2.3 |
+| `actions` | array, optional | a tile's buttons: 1–4 of `{id, label, icon?, destructive?, input?: {placeholder?, button?}, open?}` — §2.3 |
 | `inbox` | object, optional | `inbox.clear` only: the rows handled elsewhere — §4.1 |
 
 Kinds (registration `kinds` match a kind and everything under it: `agent`
@@ -212,7 +214,7 @@ A push of a notification that has an inbox row (docs/protocol/notifications.md)
 carries `id`, `level`, `group` and `badge` after the fields above, which keep
 their bytes and truncation: an older app reads them as before. xbind adds
 them in the room the relay's envelope leaves — the group's title goes first,
-then the group, the badge, the level and the id — so a long text can arrive
+then the buttons (§2.3), the group, the badge, the level and the id — so a long text can arrive
 with some of them missing; each is read alone. An xbind without the inbox
 sends none of them. A decoder reads only well-formed ones: an `id` of the
 row shape, a `level` of the three (anything else, `critical` included, is no
@@ -228,6 +230,55 @@ The iOS app with them (XbinCore `InboxNotice`, `Shared/PushDraw.swift`):
 | subtitle | the tile and the workspace, "Calendar in Acme" (the tile's last path part, humanized: the extension has no catalog); the workspace alone for every other link |
 | `userInfo.nid` | the row's `id`: a tap reads it (§4 step 6), the sweep (§4.2) and a clear (§4.1) take the notification back by it |
 | `content.badge` | `badge` plus what the app last added for this workspace (Needs you's things without a row; several rows of one thing once), with the other workspaces' last counts |
+
+### 2.3 A tile's buttons (D423)
+
+```json
+"count": 1, "actions": [
+  {"id": "archive", "label": "Archive", "icon": "archive"},
+  {"id": "reply", "label": "Reply…", "input": {"placeholder": "Your reply", "button": "Send"}},
+  {"id": "delete", "label": "Delete", "destructive": true},
+  {"id": "open", "label": "See the thread", "open": "c/apps/mail/#thread=42"}]
+```
+
+What a button does is not in the payload: xbind keeps it with the row
+(docs/protocol/notifications.md §Buttons), and a press is `POST
+/api/xbin/notifications/<id>/act {"action", "count", "text"?}` with the
+device's session. `open` is a workspace-relative link, as `link`, that the
+app opens like it. `count` and `actions` come together or not at all: all
+the buttons or none, dropped before any byte of the title or the body is
+cut. A decoder takes them only whole and well-formed — an `id` of the row
+shape, a `count` of 1 or more, 1–4 actions, each `id` 1–32 of `A–Z a–z 0–9
+. _ -` and its own, a `label` that isn't blank, an `open` that is a link of
+the tile the payload's `link` is of — and else shows the notification
+without buttons. The relay sees none of it.
+
+The iOS app with them (XbinCore `NoticeActions`; the extension,
+`Shared/PushDraw.swift`; the app, `App/Push/NoticeActions.swift`):
+
+- **The category.** Buttons differ by notification, and iOS takes them from
+  a registered category, so the extension registers one before it delivers:
+  `xbin.do.<12 hex of SHA-256 over the actions>`, the same buttons being the
+  same category. It reads the registered ones, adds its own beside the
+  app's (which stay), leaves out the dynamic ones no delivered notification
+  uses past the newest 24, sets them, and reads them back once: the system
+  takes them asynchronously, and a notification delivered before it did
+  has no buttons.
+- **What it holds**, in order: the tile's buttons, then Open and Mute this
+  tile as every tile notification's. `input` is a text field with its
+  `button` ("Send" without one) and `placeholder`; `destructive` and `input`
+  ask for the phone to be unlocked (`authenticationRequired`); an `open` one
+  brings the app to the front. An `icon` the app doesn't know is left out.
+- **A press** runs in the background: one request with the device's session,
+  within the time iOS gives. Done: the notification is gone here, and xbind
+  clears the others. Anything else — refused, failed, no network, no time —
+  is said by a quiet local notification, "Couldn't do 'Archive': <why>", that
+  opens the row's place; nothing is kept to be sent later: an "Archive" that
+  runs hours after the tap is worse than one that says it didn't. A 202 (the
+  tile still works on it) is said the same way, "'Archive' isn't done yet";
+  xbind clears that one, here too, when it is.
+- **In the app's inbox** the row shows the same buttons; a reply opens a
+  field in place, and `acted` is what the row says of the last press.
 
 ## 3. Sealing
 
@@ -426,7 +477,8 @@ reproduce `envelope.ct` from `ephemeralPrivate` + `nonce`, and (c) fail on every
 entry of `invalid`. The vectors after the first three carry the inbox row's
 fields (§2.2): an important tile notification with a group, an agent turn
 with xbind's group, a quiet one without a group; the first three are the
-payloads an older xbind sends, byte for byte. The last is an `inbox.clear`
+payloads an older xbind sends, byte for byte. Then one with a tile's
+buttons (§2.3), one of each kind. The last is an `inbox.clear`
 (§4.1) naming two of those rows.
 
 ## 6. Versioning and security notes

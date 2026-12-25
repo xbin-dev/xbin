@@ -829,8 +829,9 @@ the browser tab's title; `info`/`ok` show on the sidebar entry only.
   xbin app — only people who can read your tile, from your backend,
   rate-limited, muteable per tile. `NotifyUserWith` sets a level (quiet: inbox
   only; normal; important, budgeted), a group, `Needs` for one that waits for
-  their answer, and `ResolveNotification` takes it back when it no longer
-  stands. Use it for what they must act on or asked to know (a question, an
+  their answer, `Actions` (up to 4 buttons — Archive, Reply… — that call your
+  own API from the phone's lock screen and the web's inbox), and
+  `ResolveNotification` takes it back when it no longer stands. Use it for what they must act on or asked to know (a question, an
   approval, a failure), never for routine events. /docs/sdk.md.
 - **Saying your data changed** so the app refreshes your cards instead of
   polling: `xbin.TileChanged(ctx, "orders")` after a write (`POST

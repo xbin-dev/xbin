@@ -40,6 +40,7 @@ import XbinCore
     var mirror: InboxMirror { InboxMirror() }
     var badge: Int { 0 }
     func sweep() async -> Date? { nil }
+    func act(_ a: NoticeAct, limit: Double = 30, reread: Double = 10) async -> NoticeActOutcome { .done }
     func markOpened(_ id: String) async {}
     func readWhereShown() async {}
 }

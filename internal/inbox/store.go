@@ -283,6 +283,9 @@ func (p *person) del(r *Row) error {
 	if err := b.Delete(id); err != nil {
 		return err
 	}
+	if err := p.dropCalls(r.ID); err != nil {
+		return err
+	}
 	if r.Seq != 0 {
 		if err := p.seq.Delete(seqKey(r.Seq)); err != nil {
 			return err

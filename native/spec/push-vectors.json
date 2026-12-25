@@ -105,6 +105,23 @@
       }
     },
     {
+      "name": "tile notification with buttons",
+      "recipientPrivate": "1n--pInIkHQNJwRR1JNXtE9_7XJDwTQOI6VnbeoH31M",
+      "recipientPublic": "aWwLDPA3C9GsUNqVLYkgd_o6vgZpLhFe51bIM_5pzn8",
+      "ephemeralPrivate": "SJM78F-YjNl0k3IkinI7bkoMSff6Jy_4UhmmMV8sVz0",
+      "ephemeralPublic": "ZsyGJ-fc0_m1qXBlIllEEwEbE-Rttoghngx3tA17DAU",
+      "nonce": "CwvoNE46ztURm5uv",
+      "sharedSecret": "g_J-T1HjfN21Gsi9SXMwnTKz5qrrQQ811vvcgpbw0UA",
+      "key": "j6PnOGPdZype_tij7Q3E8Cw55I-8svkAM74hb2KbBmQ",
+      "plaintext": "{\"v\":1,\"ws\":\"Zm9vYmFyYmF6cXV4\",\"kind\":\"tile.mail\",\"title\":\"Ann: lunch on Friday?\",\"body\":\"The place by the canal, 12:30?\",\"link\":\"c/apps/mail/#m=42\",\"collapseId\":\"tile:apps/mail:m-42\",\"id\":\"n_0p6v3m8k4s2g000cq1xa\",\"level\":\"normal\",\"badge\":3,\"count\":2,\"actions\":[{\"id\":\"archive\",\"label\":\"Archive\",\"icon\":\"archive\"},{\"id\":\"reply\",\"label\":\"Reply…\",\"icon\":\"reply\",\"input\":{\"placeholder\":\"Your reply\",\"button\":\"Send\"}},{\"id\":\"delete\",\"label\":\"Delete\",\"destructive\":true},{\"id\":\"open\",\"label\":\"See the thread\",\"open\":\"c/apps/mail/#m=42\u0026thread\"}]}",
+      "envelope": {
+        "v": 1,
+        "epk": "ZsyGJ-fc0_m1qXBlIllEEwEbE-Rttoghngx3tA17DAU",
+        "n": "CwvoNE46ztURm5uv",
+        "ct": "-7GszjtoJbIfvnlUEdFJy47RtrVbEdlYS4ZVBHJWhGECT4jSixRURjnnH3usUVef5fopsl-v5qzP7Y714uX5Niv-nCyUjBu94vAuQuER4wM8ImAeYDjVX9ujZay9-LSEpkq-tXE1wjV4W_9QohVw2_G3tNuhp4sT-vg1uUUiAr75VjqJ6aaQRtIghFPrAMgTcg3bY6USskY6OeC0CAY3BjsWjNAm8qOhwkmZlWxlLksljUvon2IfPq8GVl5rrofzl3PDB6O8WVhlzqCIiRPOwts-s65gtAESSFVY3ut4CpVitnsDyqmC5f0Fz2jg7RK1v0QmX03Vlb6wmLL6rR1IGmiNABIjTf0Sskq4fIxyXC2eQQbEcnNBRsWiajDdz3_vy-lHTxuR74InBj9xRNp33uIBu5LjMpL59Erk_msjm_X1XgFx5qZXjcKC5slKziC58NDsutBELWh5jxWXJJEra_mNdEkXGxRjHxF4Hynb7gELYm-lmeJ47DcPCdRYoQSmnXiO04F2kpOmH96vmFi-ZUSbjNVhNJI6v-N62mY7e56toj7HZf2DsBynBtQIwNt402Obvafiasnmukvb30PiYGeyI_hQKlBFGKnhavO0iVFdx9LRwJYTKTVep0YPcy6kJR7tNpQfjKoBh7oscs6dAuYoJW3irDypYnKWdFt1d_qw33jPH_Td2RhRlF4m1dBtLTDUbSGQpYKgZGz-gBVqIys0tboAzvuveruq3nET"
+      }
+    },
+    {
       "name": "inbox clear, background",
       "recipientPrivate": "93yMPe5tFBpimvQSvHJ6b732L9HS7VHOGfGgI4CVN04",
       "recipientPublic": "jVGXroS_Aq-sqAlLXWZgpfnydI35ZPtx2GBMiiOGICA",

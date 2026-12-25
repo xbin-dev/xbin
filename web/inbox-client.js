@@ -17,6 +17,8 @@
  *     .popups                the Popups; .closePopup(id), .holdPopup(id, on)
  *     .subscribe(cb)         cb(store) now and after every change → off
  *     .open(row)             the person opened it: read (POST /notifications/<id>/read, kept alive across a navigation)
+ *     .act(row, action, text)  press a tile's button on it (POST /notifications/<id>/act, D423) → {ok, error?}
+ *     .actsNow(row)          what this page knows of its press: {busy, why, count} | null (inbox-model.js actOf)
  *     .change(op, selector)  read | dismiss | restore, drawn first; → {ok, changed, ids, error?}
  *     .loadHistory(more)     a page of history (100), or the next one
  *     .prefs() / .setPrefs(p)  GET / PUT /notifications/prefs
@@ -59,6 +61,7 @@ class InboxStore {
     this._again = false;
     this._timer = 0;
     this._started = null;
+    this._acts = new Map(); // row id → {busy, why, count}: this page's presses of its buttons
     this.calls = []; // the routes this page called, for the harness: [method path]
   }
 
@@ -175,6 +178,33 @@ class InboxStore {
     } catch { /* navigated away, or offline: the next sweep says */ }
     this.popups.sync(this.inbox);
     this._emit();
+  }
+
+  actsNow(row) { return (row && this._acts.get(row.id)) || null; }
+
+  /**
+   * act(row, action, text): the person pressed a button of the row as it is
+   * shown (its count) — xbind makes the call; → {ok}: it was done, or goes
+   * on (the event says how it ended). A refusal's or failure's words stand
+   * by the buttons until the next press, or a new send.
+   */
+  async act(row, action, text = '') {
+    const { id, count } = row;
+    if (this._acts.get(id)?.busy) return { ok: false, error: '' };
+    this._acts.set(id, { busy: action, why: '', count });
+    this._emit();
+    this._log('POST', `/${id}/act`);
+    let a;
+    try { a = await post(`/${encodeURIComponent(id)}/act`, { action, count, ...(text ? { text } : {}) }); } catch { a = { ok: false, status: 0, body: null }; }
+    const b = a.body || {};
+    if (b.row) this.inbox.put(b.row);
+    if (a.ok) this.inbox.applyCounts(b);
+    const failed = a.ok && b.row?.acted?.state === 'failed';
+    const why = a.ok ? '' : b.error || (a.status ? `That didn't go through (HTTP ${a.status}).` : 'xbin can\'t be reached.');
+    if (why) this._acts.set(id, { busy: '', why, count }); else this._acts.delete(id);
+    this.popups.sync(this.inbox);
+    this._emit();
+    return { ok: a.ok && !failed, error: why || (failed ? b.row.acted.why : '') };
   }
 
   /** change(op, selector): read | dismiss | restore the rows the selector names, drawn first. */

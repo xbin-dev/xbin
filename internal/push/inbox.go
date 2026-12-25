@@ -30,6 +30,8 @@ type rowRef struct {
 	id, level string
 	group     *inbox.Group
 	badge     int
+	count     int
+	actions   RawJSON // its buttons, as the row shows them
 }
 
 // addRow stores n's row. ok false: no row (no inbox, the inbox refused,
@@ -49,7 +51,8 @@ func (s *Service) addRow(n inbox.Note) (res inbox.Result, ref *rowRef, ok bool) 
 	if !res.Stored {
 		return res, nil, false
 	}
-	return res, &rowRef{id: res.ID, level: string(res.Level), group: res.Group, badge: res.Counts.Badge}, true
+	return res, &rowRef{id: res.ID, level: string(res.Level), group: res.Group, badge: res.Counts.Badge,
+		count: res.Count, actions: actionsJSON(res.Actions)}, true
 }
 
 // muted reports whether user muted tile: capped quiet or off in the inbox
