@@ -2309,7 +2309,7 @@
     },
     "shortcut": {
      "type": "string",
-     "doc": "its keys on a hardware keyboard: `cmd`, `shift`, `alt`, `ctrl` and one key, joined by + (`cmd+r`, `cmd+shift+d`, `cmd+return`, `delete`, `escape`, `up`); shown while ⌘ is held",
+     "doc": "its keys on a hardware keyboard: `cmd`, `shift`, `alt`, `ctrl` and one key, joined by + (`cmd+r`, `cmd+shift+d`, `cmd+return`, `delete`, `escape`, `up`); shown while ⌘ is held. On an iPad `tab`, the arrows, `space` and `return` by themselves may go to the system's own keyboard focus instead",
      "since": 6,
      "soft": true
     },

@@ -426,7 +426,7 @@ const P = {
       spoken: soft(5, { ...S, doc: 'what VoiceOver says in place of the label, where the label is a value beside an icon ("14" with a plug: "Scope: 14 tiles connected")' }),
       tone: soft(6, { ...tok('tone'), doc: 'its colour: a swipe\'s plate, a filled or tinted button, the words of the others (a `destructive` one stays danger)' }),
       place: soft(6, { ...en('both', 'swipe', 'menu'), doc: 'in a row\'s `actions`: `swipe` a swipe alone, `menu` the long-press menu alone, `both` (the default)' }),
-      shortcut: soft(6, { ...S, doc: 'its keys on a hardware keyboard: `cmd`, `shift`, `alt`, `ctrl` and one key, joined by + (`cmd+r`, `cmd+shift+d`, `cmd+return`, `delete`, `escape`, `up`); shown while ⌘ is held' }),
+      shortcut: soft(6, { ...S, doc: 'its keys on a hardware keyboard: `cmd`, `shift`, `alt`, `ctrl` and one key, joined by + (`cmd+r`, `cmd+shift+d`, `cmd+return`, `delete`, `escape`, `up`); shown while ⌘ is held. On an iPad `tab`, the arrows, `space` and `return` by themselves may go to the system\'s own keyboard focus instead' }),
       attach: since(6, { ...obj({ method: S, path: S, accept: S, multiple: { ...B, doc: 'more than one at a time (default true)' },
         from: { ...arr(en('photos', 'camera', 'files', 'scan')), doc: 'where from (default photos, camera, files); `scan`: paper, through the camera, as a PDF' } }),
       doc: 'a tap picks files and the app uploads each to this path of the tile\'s own, by the rules of a composer\'s `upload`; each reports `uploaded`' }) },

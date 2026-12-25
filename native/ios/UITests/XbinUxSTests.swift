@@ -108,11 +108,14 @@ final class XbinUxSTests: XCTestCase {
         heard(e, "11 open search")
     }
 
-    /// The ✕ at the end of an open search's line, by its place: what the
-    /// system calls it depends on where the field stands.
+    /// Closes an open search: the ✕ at the end of its line, by its place
+    /// (what the system calls it depends on where the field stands). An
+    /// iPad's line has one only while something is in it; an empty search
+    /// closes there as the keyboard goes, by a drag down the rows.
     @MainActor
     private func closeSearch(_ e: E2E, _ field: XCUIElement) {
         let window = e.app.windows.firstMatch
+        if window.frame.width > 700, !e.app.buttons["Clear text"].exists { return e.app.swipeDown() }
         window.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: window.frame.maxX - 38, dy: field.frame.midY)).tap()
     }
 
@@ -236,17 +239,25 @@ final class XbinUxSTests: XCTestCase {
     /// XCUITest can press. Its `typeKey` sends nothing for escape, delete,
     /// home, end, page up and page down (iOS 27.2: no press reaches
     /// UIApplication.sendEvent, and a field in focus deletes nothing), and
-    /// return only as a line feed.
+    /// return only as a line feed. On an iPad tab, the arrows, space and
+    /// return may move or press the system's own focus instead (it took tab
+    /// or an arrow once in five launches of six): what is certain there is a
+    /// letter and a key with ⌘, wherever the focus has gone.
     @MainActor
     func test04bKeysByTheirNames() throws {
         let e = try scene("keys")
+        let focus = e.app.windows.firstMatch.frame.width > 700
         let keys: [(String, String)] = [("return", "\n"), ("tab", "\t"), ("space", " "),
                                         ("up", XCUIKeyboardKey.upArrow.rawValue), ("down", XCUIKeyboardKey.downArrow.rawValue),
                                         ("left", XCUIKeyboardKey.leftArrow.rawValue), ("right", XCUIKeyboardKey.rightArrow.rawValue)]
         for (i, key) in keys.enumerated() {
             e.app.typeKey(key.1, modifierFlags: [])
-            heard(e, "\(i + 1) key \(key.0) {}")
+            if !focus { heard(e, "\(i + 1) key \(key.0) {}") }
         }
+        e.app.typeKey("j", modifierFlags: [])
+        heard(e, "key j {}")
+        e.app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: .command)
+        heard(e, "key cmd+down {}")
     }
 
     // MARK: One letter a page
@@ -291,6 +302,13 @@ final class XbinUxSTests: XCTestCase {
 
     // MARK: Sheets
 
+    /// The sheet Note: the smallest box its bar is in. It ends at a phone's
+    /// lower edge; on an iPad it is a card over the middle of the window.
+    @MainActor
+    private func card(_ e: E2E) -> CGRect {
+        e.app.otherElements.containing(.navigationBar, identifier: "Note").allElementsBoundByIndex.map(\.frame).min { $0.height < $1.height } ?? .null
+    }
+
     @MainActor
     func test06ASheetThatFitsAndHolds() throws {
         let e = try scene("sheets")
@@ -303,7 +321,7 @@ final class XbinUxSTests: XCTestCase {
         let short = title.frame.minY
         let last = e.app.buttons["Add sixty lines"]
         XCTAssertTrue(short > window.height * 0.35, "as tall as what it holds (its top at \(short) of \(window.height))")
-        XCTAssertTrue(last.isHittable && last.frame.maxY > window.maxY - 90, "…down to its last line (\(last.frame.maxY))")
+        XCTAssertTrue(last.isHittable && (0..<90).contains(card(e).maxY - last.frame.maxY), "…down to its last line (\(last.frame) in \(card(e)))")
         // it follows what it holds
         e.app.buttons["Add lines"].tap()
         XCTAssertTrue(e.until(5) { title.frame.minY < short - 30 }, "three lines more: taller")
@@ -330,10 +348,13 @@ final class XbinUxSTests: XCTestCase {
         // taller than the screen: held to it, and it scrolls
         if e.softKeyboard() != nil { field.typeText("\n") }
         e.tapAfterTyping(e.app.buttons["Add sixty lines"])
-        XCTAssertTrue(e.until(5) { title.frame.minY < window.height * 0.2 }, "as tall as it may be")
-        e.app.swipeUp()
-        e.app.swipeUp()
+        XCTAssertTrue(e.until(5) { title.frame.minY < window.height * 0.25 }, "as tall as it may be: \(title.frame) in \(window)")
+        e.settled(title)
+        let end = e.app.staticTexts["Line 60"]
+        for _ in 0..<8 where !e.hittableInWindow(end) { e.app.swipeUp() }
         XCTAssertTrue(e.until(5) { !e.app.buttons["Add sixty lines"].isHittable }, "its body scrolls")
+        e.settled(end)
+        XCTAssertTrue(e.hittableInWindow(end) && end.frame.maxY <= card(e).maxY, "…to its last line: \(end.frame) in \(card(e))")
         e.shot("ux-s-14-sheet-capped")
         // its own button still closes it
         e.app.buttons["Cancel"].tap()
