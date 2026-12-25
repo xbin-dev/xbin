@@ -130,7 +130,7 @@ public struct ComposerView<Chips: View>: View {
                         }
                         .padding(.horizontal, 6)
                     }
-                    XbinTextArea(text: text, style: Self.style(composer), lines: 1...6, handle: input,
+                    XbinTextArea(text: text, asOf: input.changes, style: Self.style(composer), lines: 1...6, handle: input,
                                  onInput: { text = $0 }, onFocus: { extras.onFocus?($0) }, onComposing: { composing = $0 },
                                   onPasteFiles: extras.onPasteFiles)
                         .frame(maxWidth: .infinity, alignment: .leading)

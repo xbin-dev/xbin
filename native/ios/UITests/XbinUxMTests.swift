@@ -261,7 +261,8 @@ final class XbinUxMTests: XCTestCase {
         let note = e.app.textViews["Note"].firstMatch
         XCTAssertTrue(note.waitForExistence(timeout: 20))
         note.tap()
-        note.typeText("Look: ")
+        note.typeText("Look:")
+        e.plugInKeyboard(pasting: " ", into: note)
         let picture = orange()
         UIPasteboard.general.image = picture
         paste(e, note)
@@ -329,8 +330,8 @@ final class XbinUxMTests: XCTestCase {
     }
 
     @MainActor private func paste(_ e: E2E, _ field: XCUIElement) {
-        // (the edit menu's items are menu items or buttons, by the system)
-        let item = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste'")).firstMatch
+        // (the edit menu's items are menu items or buttons, by the system; an iPad's keyboard has a Paste of its own)
+        let item = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Paste' AND NOT identifier BEGINSWITH 'assistantPaste'")).firstMatch
         for _ in 0..<3 where !item.exists {
             field.tap()
             if item.waitForExistence(timeout: 2) { break }

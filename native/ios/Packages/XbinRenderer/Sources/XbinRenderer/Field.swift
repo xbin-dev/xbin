@@ -142,13 +142,13 @@ struct FieldNodeView: View {
         let onFocus: @MainActor (Bool) -> Void = { focus($0) }
         let onReturn: @MainActor () -> Void = { submit() }
         let onCut: @MainActor (Int) -> Void = { UIAccessibility.post(notification: .announcement, argument: TextLimit.Counter.cut($0)) }
-        let line = XbinTextField(text: text, style: style, handle: handle, bar: over, onInput: onInput, onFocus: onFocus, onReturn: onReturn, onCut: onCut)
+        let line = XbinTextField(text: text, asOf: handle.changes, style: style, handle: handle, bar: over, onInput: onInput, onFocus: onFocus, onReturn: onReturn, onCut: onCut)
         switch kind {
         case "secure":
             line.privacySensitive()
         case "multiline":
             let lines = FieldLines(p)
-            let area = XbinTextArea(text: text, style: style, lines: lines.low...(lines.high ?? lines.low), grows: lines.high == nil,
+            let area = XbinTextArea(text: text, asOf: handle.changes, style: style, lines: lines.low...(lines.high ?? lines.low), grows: lines.high == nil,
                                     handle: handle, bar: over, onInput: onInput, onFocus: onFocus,
                                     onPasteFiles: Attach.paste(to: AttachTarget.button(for: node.key, in: cx?.model.root), cx: cx), onCut: onCut)
             if style.clear {

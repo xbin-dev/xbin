@@ -20,6 +20,7 @@ public final class UIColor: NSObject, @unchecked Sendable {
     public static let systemOrange = systemGroupedBackground
     public static let systemRed = systemGroupedBackground
     public static let systemGray = systemGroupedBackground
+    public static let systemGray4 = systemGroupedBackground
     public static let systemBlue = systemGroupedBackground
     public static let clear = systemGroupedBackground
     public static let placeholderText = systemGroupedBackground

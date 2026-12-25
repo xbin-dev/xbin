@@ -258,6 +258,12 @@ text's. Keys the system or the app keeps for itself (⌘H, ⌘Tab, ⌘Space, ⌘
 and keys nobody has are left out, with a `bad-value` in the preview's list of
 diagnostics.
 
+On an iPad the system has a keyboard focus of its own: Tab and the arrows move it
+from control to control, Space and Return press what has it. By themselves these
+keys may go there instead of to your button, so use them only for what is on
+screen to tap too, and give what matters a letter or a key with `cmd`: those
+always arrive.
+
 ### A sheet that fits, a sheet that holds
 
 `detents="fit"` is as tall as what the sheet holds, follows it when it changes,

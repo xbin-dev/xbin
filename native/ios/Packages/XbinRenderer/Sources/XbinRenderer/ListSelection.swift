@@ -139,6 +139,24 @@ enum ListPick {
     }
 }
 
+/// A picked row stands on the grey an iPhone gives it. An iPad fills it with
+/// the accent, and what a row is drawn in — black and grey words, its dot,
+/// chips in their tones — can't be read on that.
+private struct PickedPlate: ViewModifier {
+    /// nil: not a row that can be picked, its background is its own.
+    let picked: Bool?
+
+    func body(content: Content) -> some View {
+        if let picked {
+            content
+                .listRowBackground(picked ? Color(uiColor: .systemGray4) : nil)
+                .environment(\.backgroundProminence, .standard)
+        } else {
+            content
+        }
+    }
+}
+
 /// The rows of a list or of one of its sections, in a `List`: each picked by
 /// its key, dragged where the list has `reorder`.
 struct ListGroupRows: View {
@@ -151,11 +169,14 @@ struct ListGroupRows: View {
             let reorder = XbinListRows.canReorder(list)
             let context = cx
             let kids = nodes
+            let offers = XbinListRows.offersPicking(list)
+            let picked = XbinListRows.isPicking(list) ? XbinListRows.picked(list) : []
             ForEach(nodes) { n in
                 if n.type == "section" {
                     NodeView(node: n)
                 } else {
                     NodeView(node: n)
+                        .modifier(PickedPlate(picked: offers && n.type == "row" ? picked.contains(n.key) : nil))
                         .tag(n.key)
                         .selectionDisabled(n.type != "row")
                         .moveDisabled(!reorder || n.type != "row")

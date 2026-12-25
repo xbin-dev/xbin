@@ -41,7 +41,8 @@ final class XbinMailTests: XCTestCase {
         XCTAssertTrue(ada.label.contains("Unread"), "read out as unread: \(ada.label)")
         e.shot("mail-01-inbox")
 
-        ada.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5))
+        // (from inside the row: the last points before a column's edge are where an iPad takes the column itself, to resize it)
+        ada.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: ada.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
         let undo = button(e, "Undo")
         XCTAssertTrue(undo.waitForExistence(timeout: 10), "archived, with a way back")
@@ -53,6 +54,8 @@ final class XbinMailTests: XCTestCase {
         button(e, "Invoices").tap()
         XCTAssertTrue(e.until(10) { !ada.exists && row(e, "Elena Marsh").exists }, "the filter")
         e.shot("mail-03-filtered")
+        // (a narrow column's filters moved along to the one that was tapped)
+        for _ in 0..<4 where !e.hittableInWindow(button(e, "All")) { button(e, "Invoices").swipeRight() }
         button(e, "All").tap()
         XCTAssertTrue(ada.waitForExistence(timeout: 10))
 
@@ -89,6 +92,8 @@ final class XbinMailTests: XCTestCase {
         // (its way out is a cross or a word, by the iOS)
         let out = e.app.buttons.matching(NSPredicate(format: "label ==[c] 'done' OR label ==[c] 'close'")).firstMatch
         XCTAssertTrue(out.waitForExistence(timeout: 20), "the viewer")
+        // (the words on the page itself: until they are there it only says that it loads)
+        XCTAssertTrue(e.app.webViews.staticTexts["Slipway plan, version 7"].firstMatch.waitForExistence(timeout: 20), "the drawing's first page")
         e.shot("mail-07-viewer")
         out.tap()
         XCTAssertTrue(e.until(10) { file.isHittable }, "back in the letter")
@@ -110,11 +115,16 @@ final class XbinMailTests: XCTestCase {
         XCTAssertTrue(e.containing("Ada Okafor").exists, "to whom")
         e.shot("mail-08-reply")
 
-        button(e, "Cancel").tap()
-        XCTAssertTrue(button(e, "Delete draft").waitForExistence(timeout: 10), "words are not thrown away unasked")
-        e.shot("mail-09-asked")
-        button(e, "Keep writing").tap()
-        XCTAssertTrue(e.until(10) { (body.value as? String ?? "").hasPrefix("On Thursday.") }, "still there")
+        // asked twice: a question that was answered is asked anew, one that still waited would be in the way of the second
+        let bin = button(e, "Delete draft"), stay = button(e, "Keep writing")
+        for time in ["once", "again"] {
+            button(e, "Cancel").tap()
+            XCTAssertTrue(bin.waitForExistence(timeout: 10), "words are not thrown away unasked, \(time)")
+            if time == "once" { e.shot("mail-09-asked") }
+            // the way out: its own words, or a tap beside a popover (an iPad's), which has none
+            if stay.exists { stay.tap() } else { e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap() }
+            XCTAssertTrue(e.until(10) { !bin.exists && (body.value as? String ?? "").hasPrefix("On Thursday.") }, "still there, \(time)")
+        }
 
         button(e, "Send").tap()
         let undo = button(e, "Undo")

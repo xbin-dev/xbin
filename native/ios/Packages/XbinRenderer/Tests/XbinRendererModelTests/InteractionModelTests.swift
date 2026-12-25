@@ -247,6 +247,45 @@ import XbinCore
     }
 }
 
+extension TextInputGateTests {
+    /// A view built with "On Thu" and put on screen after the "r" was typed
+    /// (seen on a simulator whose keyboard service was slow): the text and
+    /// the caret stay, and the render the "r" causes agrees.
+    @Test func aRenderFromBeforeAKeyTakesNothingAway() {
+        var g = TextInputGate(value: "")
+        #expect(g.changed(text: "On Thu", composing: false) == .report("On Thu"))
+        let built = g.changes
+        #expect(g.changed(text: "On Thur", composing: false) == .report("On Thur"))
+        #expect(g.tile("On Thu", asOf: built, shown: "On Thur", composing: false) == .none)
+        #expect(g.reported == "On Thur")
+        #expect(g.tile("On Thur", asOf: g.changes, shown: "On Thur", composing: false) == .none)
+        // the same words said after the key are the tile's: it refuses the "r"
+        #expect(g.tile("On Thu", asOf: g.changes, shown: "On Thur", composing: false) == .replace("On Thu"))
+    }
+
+    /// Nor during a composition: the older value doesn't wait for its end.
+    @Test func aRenderFromBeforeAKeyIsNotDeferred() {
+        var g = TextInputGate(value: "a")
+        let built = g.changes
+        #expect(g.changed(text: "ab", composing: false) == .report("ab"))
+        #expect(g.changed(text: "abか", composing: true) == .none)
+        #expect(g.tile("a", asOf: built, shown: "abか", composing: true) == .none)
+        #expect(g.deferred == nil)
+        #expect(g.changed(text: "ab化", composing: false) == .report("ab化"))
+    }
+
+    /// What the app shows by itself (the words left when tokens were taken
+    /// out) is newer than a render begun before it.
+    @Test func whatTheAppShowedIsNewer() {
+        var g = TextInputGate(value: "")
+        #expect(g.changed(text: "ada@x.org,", composing: false) == .report("ada@x.org,"))
+        let built = g.changes
+        g.show("")
+        #expect(g.tile("ada@x.org,", asOf: built, shown: "", composing: false) == .none)
+        #expect(g.reported == "" && g.changed(text: "", composing: false) == .none)
+    }
+}
+
 /// Wrapping long identifiers at characters instead of hyphenating them.
 @Suite struct TextBreaksTests {
     let zw = String(TextBreaks.breakOpportunity)

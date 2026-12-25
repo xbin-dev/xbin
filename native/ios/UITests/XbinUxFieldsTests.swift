@@ -231,14 +231,16 @@ final class XbinUxFieldsTests: XCTestCase {
         let e = try open("Long")
         let page = e.app.textViews.firstMatch
         XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 20), "the keyboard is up")
-        e.app.typeText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
-        XCTAssertTrue(e.until(20) { self.value(page).hasSuffix("Line 30") }, "typed: \(value(page).suffix(20))")
+        // (more than an iPad has room for over its keyboard)
+        e.app.typeText((1...49).map { "Line \($0)" }.joined(separator: "\n"))
+        XCTAssertTrue(e.until(20) { self.value(page).hasSuffix("Line 49") }, "typed: \(value(page).suffix(20))")
+        e.plugInKeyboard(pasting: "\nLine 50", into: page)
         e.shot("ux-fields-14-long")
         // XCUITest cuts a text view's frame to what of it is seen, so its height is told by its neighbours: the caption
         // over it, long gone above the window, and the words under it, right below its last line. A text of a set
         // height that scrolled in itself would leave both where they were.
         let over = e.app.staticTexts["Heard: nothing"], under = e.app.staticTexts["The end of the page"]
-        XCTAssertTrue(e.until(5) { under.frame.minY - over.frame.maxY > 600 }, "thirty lines high, it scrolls nothing itself: \(over.frame) \(under.frame)")
+        XCTAssertTrue(e.until(5) { under.frame.minY - over.frame.maxY > 1000 }, "fifty lines high, it scrolls nothing itself: \(over.frame) \(under.frame)")
         let window = e.app.windows.firstMatch.frame
         let end = { page.frame.maxY } // (of what is seen: its last line's, with the words below it right there)
         let keyboard = { e.softKeyboard()?.minY ?? window.maxY }

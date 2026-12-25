@@ -76,7 +76,7 @@ struct TokenFieldNodeView: View {
     private var kind: TokenText.Kind { TokenText.Kind(node.props.string("kind")) }
 
     private func input(_ tokens: [TokenItem], label: String, p: Props) -> some View {
-        XbinTextField(text: query, style: style(p, label: label, empty: tokens.isEmpty), handle: handle, stays: true,
+        XbinTextField(text: query, asOf: handle.changes, style: style(p, label: label, empty: tokens.isEmpty), handle: handle, stays: true,
                       onInput: { typed($0) },
                       onFocus: { focus($0) },
                       onReturn: { end() },

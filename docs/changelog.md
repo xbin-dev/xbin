@@ -70,6 +70,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   whole view is a bar of tabs (`tabs style="bar"`), the app's bar shows the
   title, buttons and search of the tab in front, which were nowhere before, and
   a bottom toolbar stands above the tabs.
+- Fixed in the app: a letter typed while the view was being drawn could be lost,
+  with the caret sent to the end. Rows fade out under a bottom toolbar of
+  buttons alone, as they do under one with words.
 
 ## 2026-12-24
 

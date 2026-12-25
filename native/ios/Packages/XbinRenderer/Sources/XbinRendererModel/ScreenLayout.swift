@@ -82,6 +82,15 @@ public struct ScreenLayout {
         return body.first { $0.type == "canvas" && CanvasProps($0).fill }
     }
 
+    /// Rows scroll under a bottom toolbar of buttons alone: they fade out
+    /// there, or each button's glass lies on a row's avatar and words. With
+    /// words in the bar the system does it by itself; a pager's pages draw
+    /// their own edges, and what is docked has the rows end above it.
+    public var fadesUnderBar: Bool {
+        guard let bottomToolbar, !bottomToolbar.children.isEmpty, BottomToolbar(bottomToolbar).words == nil else { return false }
+        return fillPager == nil && !isChat && docked.isEmpty
+    }
+
     /// Whether the title shows large: `large` when given; else large on a
     /// stack's root list/form screen, inline when pushed, in a sheet, or on a
     /// scroll screen.

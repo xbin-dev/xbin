@@ -71,8 +71,8 @@ const menus = () => html`
     </section>
   </screen>`;
 
-// keys by their names, by themselves (docs/native-patterns.md lists them all)
-const NAMED = ['return', 'tab', 'space', 'up', 'down', 'left', 'right'];
+// keys by their names, by themselves (docs/native-patterns.md lists them all), and two an iPad's focus never takes
+const NAMED = ['return', 'tab', 'space', 'up', 'down', 'left', 'right', 'j', 'cmd+down'];
 const keys = () => html`
   <screen title="Keys" style="list">
     <section>${heard()}</section>
@@ -94,7 +94,7 @@ const letters = () => html`
       ${repeat(LETTERS, (l) => l, (l, i) => html`<stack>
         <text style="title2">${`Letter ${i + 1}`}</text>
         ${i === 1 ? html`<code>${wide}</code>` : nothing}
-        ${Array.from({ length: 24 }, (_, j) => html`<text>${`Letter ${i + 1}, line ${j + 1}: a few words so that it is as long as a letter is.`}</text>`)}
+        ${Array.from({ length: 60 }, (_, j) => html`<text>${`Letter ${i + 1}, line ${j + 1}: a few words so that it is as long as a letter is.`}</text>`)}
       </stack>`)}
     </pager>
   </screen>`;

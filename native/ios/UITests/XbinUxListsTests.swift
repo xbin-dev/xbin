@@ -1,6 +1,9 @@
 #if canImport(ObjectiveC)
 import ObjectiveC
 #endif
+#if canImport(UIKit)
+import UIKit
+#endif
 import XCTest
 
 /// Rows and lists (D419) in the app, with the real gestures, on the tile
@@ -44,6 +47,18 @@ final class XbinUxListsTests: XCTestCase {
     private func swipe(_ row: XCUIElement, from x0: CGFloat, to x1: CGFloat) {
         row.coordinate(withNormalizedOffset: CGVector(dx: x0, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: x1, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
+    /// How far what `x` shows is from grey on the whole: 0, to 255 for a pure colour.
+    @MainActor
+    private func colour(_ x: XCUIElement) -> Int {
+        guard let image = x.screenshot().image.cgImage, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return 255 }
+        var p = [UInt8](repeating: 0, count: 4)
+        p.withUnsafeMutableBytes { buf in
+            CGContext(data: buf.baseAddress, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4, space: space,
+                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.draw(image, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        }
+        return Int(max(p[0], p[1], p[2])) - Int(min(p[0], p[1], p[2]))
     }
 
     @MainActor
@@ -119,6 +134,7 @@ final class XbinUxListsTests: XCTestCase {
         three.tap()
         assertHeard(e, "select three", "a tap picks")
         XCTAssertTrue(e.until(5) { three.isSelected }, "picked, and read out so")
+        XCTAssertTrue(e.until(5) { self.colour(three) < 40 }, "on a quiet plate its words can be read on, not the accent: \(colour(three))")
         one.tap()
         assertHeard(e, "select one three", "…another, in the list's order")
         e.shot("lists-08-picked")

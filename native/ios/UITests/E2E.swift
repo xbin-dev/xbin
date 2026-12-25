@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(UIKit)
+import UIKit
+#endif
 import XCTest
 
 // The UI tests' two halves: E2EServer talks to the xbind over HTTP (the
@@ -412,6 +415,33 @@ final class E2E {
         guard kb.exists else { return nil }
         let f = kb.frame, window = app.windows.firstMatch.frame
         return f.height > 120 && f.minY < window.maxY - 120 && f.maxY <= window.maxY + 1 ? f : nil
+    }
+
+    /// Puts `text` at the end of `field` with ⌘V, pressed until it is there:
+    /// what a test does before the key with ⌘ it is about, into a field.
+    /// XCUITest plugs a keyboard in for the time of each `typeKey`. While
+    /// the keyboard on the screen is up iOS gives such keys to SpringBoard
+    /// (the simulator's log, backboardd: "KeyPress … keyboardFocus … pid")
+    /// until the app has noticed one of the keyboards, which is about every
+    /// second time: the app's `UIApplication.sendEvent` hears of none before,
+    /// in up to five presses, and of every one after (93 of 93, 2026-12-25).
+    /// Neither a tap on the field nor a longer press changes it. A letter
+    /// doesn't do: it is typed another way, and always comes. `text` begins
+    /// with a space or a new line (a text view puts a space of its own
+    /// between two words).
+    func plugInKeyboard(pasting text: String, into field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        let want = (field.value as? String ?? "") + text
+        let there = { field.value as? String == want }
+        UIPasteboard.general.string = text
+        let end = Date().addingTimeInterval(60)
+        var presses = 0
+        while !there(), Date() < end {
+            app.typeKey("v", modifierFlags: .command)
+            presses += 1
+            _ = until(1.5, there)
+        }
+        print("xbin-e2e: the hardware keyboard's keys came at press \(presses)")
+        XCTAssertEqual(field.value as? String, want, "the hardware keyboard's first key", file: file, line: line)
     }
 
     /// Taps `element` right after typing. XCUITest types with key presses:

@@ -11,7 +11,9 @@ public enum EditMode: Sendable, Hashable {
 extension EnvironmentValues {
     public var editMode: Binding<EditMode>? { get { nil } set {} }
     public var defaultMinListRowHeight: CGFloat { get { 0 } set {} }
+    public var backgroundProminence: BackgroundProminence { get { .standard } set {} }
 }
+public struct BackgroundProminence: Sendable, Hashable { public static let standard = BackgroundProminence(), increased = BackgroundProminence() }
 
 extension List {
     public init(selection: Binding<Set<SelectionValue>>?, @ViewBuilder content: () -> Content) {}
