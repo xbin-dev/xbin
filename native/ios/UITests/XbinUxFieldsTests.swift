@@ -34,6 +34,9 @@ final class XbinUxFieldsTests: XCTestCase {
         e.openTile(Self.tile)
         let b = e.app.buttons[button].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 60), "the tile's \(button)")
+        // (its rows are in the tree before the tile has come in from the side: a tap then has no point to go to, and is lost without a word)
+        XCTAssertTrue(e.until(10) { e.hittableInWindow(b) }, "…where it can be tapped: \(b.frame)")
+        e.settled(b)
         b.tap()
         return e
     }
@@ -163,8 +166,9 @@ final class XbinUxFieldsTests: XCTestCase {
         let button = e.app.buttons["Contacts"].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: 20), "Contacts")
         button.tap()
-        // the simulator's own: Kate Bell has one address, David Taylor none
-        let kate = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Kate Bell")).firstMatch
+        // The simulator's own: Kate Bell has one address, David Taylor none. The list is known by her firm, which only it
+        // says: her name is in the tile too, once she is added.
+        let kate = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Creative Consulting")).firstMatch
         XCTAssertTrue(kate.waitForExistence(timeout: 30), "the system's list, with no permission asked")
         e.shot("ux-fields-09-contacts")
         kate.tap()
@@ -175,11 +179,12 @@ final class XbinUxFieldsTests: XCTestCase {
         e.shot("ux-fields-10-contact")
         // and nobody: the list pulled down, which leaves the button as good as before
         for n in 1...2 {
+            XCTAssertTrue(e.until(10) { !kate.exists && button.isHittable && button.isEnabled }, "the list has gone and the button waits for nothing, \(n)")
             button.tap()
             XCTAssertTrue(kate.waitForExistence(timeout: 30), "the list again, \(n)")
             let w = e.app.windows.firstMatch
             w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-            XCTAssertTrue(e.until(10) { !kate.exists && button.isHittable }, "it closes, \(n)")
+            XCTAssertTrue(e.until(10) { !kate.exists && button.isHittable && button.isEnabled }, "pulled down it closes, and says so, \(n)")
         }
         XCTAssertEqual(heard(e), "add kate-bell@mac.com (Kate Bell)", "…and adds nobody")
     }
@@ -229,15 +234,22 @@ final class XbinUxFieldsTests: XCTestCase {
         e.app.typeText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
         XCTAssertTrue(e.until(20) { self.value(page).hasSuffix("Line 30") }, "typed: \(value(page).suffix(20))")
         e.shot("ux-fields-14-long")
-        XCTAssertTrue(e.until(5) { page.frame.height > 550 }, "thirty lines high, it scrolls nothing itself: \(page.frame)")
+        // XCUITest cuts a text view's frame to what of it is seen, so its height is told by its neighbours: the caption
+        // over it, long gone above the window, and the words under it, right below its last line. A text of a set
+        // height that scrolled in itself would leave both where they were.
+        let over = e.app.staticTexts["Heard: nothing"], under = e.app.staticTexts["The end of the page"]
+        XCTAssertTrue(e.until(5) { under.frame.minY - over.frame.maxY > 600 }, "thirty lines high, it scrolls nothing itself: \(over.frame) \(under.frame)")
         let window = e.app.windows.firstMatch.frame
-        let end = { page.frame.maxY }
+        let end = { page.frame.maxY } // (of what is seen: its last line's, with the words below it right there)
         let keyboard = { e.softKeyboard()?.minY ?? window.maxY }
-        XCTAssertTrue(e.until(12) { e.softKeyboard() != nil && end() <= keyboard() + 1 && end() > keyboard() - 200 },
-                      "its last line, where the caret is, stands above the keyboard: \(end()) and \(keyboard())")
-        // and in the middle of the text: the caret put there from the keyboard, above what is seen
-        e.app.typeText(String(repeating: XCUIKeyboardKey.upArrow.rawValue, count: 26))
+        XCTAssertTrue(e.until(12) { e.softKeyboard() != nil && end() <= keyboard() + 1 && end() > keyboard() - 200 && abs(under.frame.minY - end() - 12) < 4 },
+                      "its last line, where the caret is, stands above the keyboard: \(end()), \(under.frame) and \(keyboard())")
+        // and at its other end: the caret put there from the keyboard, above what is seen
+        XCTAssertLessThanOrEqual(page.frame.minY, 0, "its first line is not seen")
+        e.app.typeKey(XCUIKeyboardKey.upArrow.rawValue, modifierFlags: .command)
+        e.app.typeKey(XCUIKeyboardKey.downArrow.rawValue, modifierFlags: [])
         e.app.typeText("Here ")
+        XCTAssertTrue(e.until(5) { self.value(page).hasPrefix("Line 1\nHere Line 2\n") }, "typed in the second line: \(value(page).prefix(30))")
         XCTAssertTrue(e.until(5) { page.frame.minY > 0 }, "the page came back to its caret: \(page.frame)")
         e.shot("ux-fields-15-middle")
     }
