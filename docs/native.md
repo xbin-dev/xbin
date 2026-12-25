@@ -2382,6 +2382,13 @@ ms>` pins the clock a `time` reads, and `&kept=1` draws the trees as a kept
 copy (actions run, handlers aren't asked). With `&widget=` and
 `&card=<span>x<rows>` the card is drawn in its box.
 
+What the app does when your code asks is played too (D421): a toast and a
+choice are drawn, ⌘Z (or Ctrl+Z) runs the newest undo, and what would open
+one of the phone's own screens is named in the strip at the foot and
+answered from `&calls=<JSON object>` — `{"contact": [{"name": "Ada",
+"value": "ada@example.com"}], "scan": {"text": "…", "format": "qr"}}` — or
+as if the person had closed it.
+
 ## Under the hood
 
 - The runtime turns each render into a tree of nodes `{k, t, p, e, c}` — key,
