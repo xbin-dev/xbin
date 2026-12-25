@@ -158,6 +158,10 @@ type LLMHook struct {
 	// (agent prefs workflows, D411): told to a session as it starts
 	// (programEnv). nil ⇒ yes.
 	XbinWorkflows func(userID string) bool
+	// XbinWorkflowTokens answers past how many tokens such a workflow is
+	// large, and past how many it starts no more agents, where the person
+	// set them (D418; 0: not set). nil ⇒ neither.
+	XbinWorkflowTokens func(userID string) (warn, most int)
 
 	llmSeen llmLogins // which providers each home was last found signed in to
 }

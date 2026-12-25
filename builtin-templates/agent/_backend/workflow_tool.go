@@ -20,7 +20,8 @@ const maxWorkflowsAtOnce = 2
 const (
 	defaultWorkflowAgents   = 200
 	defaultWorkflowParallel = 8
-	defaultWorkflowTokens   = 3_000_000
+	defaultWorkflowWarn     = 3_000_000
+	workflowTokensMost      = 1_000_000_000 // of either setting
 )
 
 func (c Config) maxWorkflowAgents() int {
@@ -29,8 +30,13 @@ func (c Config) maxWorkflowAgents() int {
 func (c Config) maxWorkflowParallel() int {
 	return clampCfg(c.MaxWorkflowParallel, defaultWorkflowParallel, 16)
 }
-func (c Config) maxWorkflowTokens() int64 {
-	return int64(clampCfg(c.MaxWorkflowTokens, defaultWorkflowTokens, 1_000_000_000))
+
+// workflowTokens are the tokens past which a conversation's workflow is
+// called large, and those past which it starts no more agents (0: no such
+// limit), as they are set now (D418). The workspace agent's are its
+// person's (ws_kids_flow.go); a tile agent's too, in its config.
+var workflowTokens = func(c Config) (warn, most int64) {
+	return int64(clampCfg(c.WorkflowWarnTokens, defaultWorkflowWarn, workflowTokensMost)), int64(clampCfg(c.MaxWorkflowTokens, 0, workflowTokensMost))
 }
 
 var (
@@ -64,7 +70,7 @@ func workflowOffered(cfg Config, depth int) bool {
 }
 
 const workflowToolWords = `Run a JavaScript you write that starts and combines many sub-agents. ` +
-	`For work in many independent pieces, or in stages over a list, and when the person asks for a workflow or for thoroughness; for a few sub-agents use subagent_spawn. ` +
+	`For work in many independent pieces, or in stages over a list, and when the person asks for a workflow or thoroughness; for a few sub-agents use subagent_spawn. ` +
 	`It answers at once with an id (for subagent_status, _wait, _result, _cancel); the result comes as a message.
 
 The script is the body of an async function, plain JavaScript without imports, files or network:
@@ -77,8 +83,8 @@ return found.filter(Boolean)
 
 - meta comes first, a plain literal.
 - agent(prompt, {label, phase, schema, FORKeffort}): a promise of its answer, text or, with schema (JSON Schema), an object that fits; null when it failed or was stopped, so check. An agent starts BLANKFILES: its prompt says all it needs and what to answer.FORKED
-- pipeline(items, ...stages): each item goes through the stages by itself, each called with (previous, item, index). Prefer it: parallel(functions) waits for all, for when the next step needs every answer. What throws is null.
-- phase(title) and log(text) are what the person sees. args: this call's. budget.remaining(): tokens left; past it agent() throws.
+- pipeline(items, ...stages): each item goes through the stages by itself, each called with (previous, item, index). Prefer it: parallel(functions) waits for all: when the next step needs every answer. What throws is null.
+- phase(title) and log(text) are what the person sees. args: this call's. budget.remaining(): tokens left, or Infinity; past it agent() throws.
 - Date.now(), new Date() and Math.random() throw. What it returns (JSON) is the result: keep it short; past 12 KB subagent_result reads the rest.
 No two agents write the same file. Size it to what was asked: a few agents for a check, dozens for an audit, AGENTS at most.`
 
@@ -94,6 +100,10 @@ func workflowToolSpec(cfg Config) toolSpec {
 	if givesFiles(cfg) {
 		files = ", without your session files"
 	}
+	limit := "a limit on the tokens its agents may spend together, output and uncached input: only where the person named one"
+	if _, most := workflowTokens(cfg); most > 0 {
+		limit += fmt.Sprintf(" (without it, and at most: %d)", most)
+	}
 	desc := strings.NewReplacer("FILES", files, "FORKED", forked, "FORK", fork, "AGENTS", fmt.Sprint(cfg.maxWorkflowAgents())).Replace(workflowToolWords)
 	return toolSpec{Type: "function", Function: funcDef{Name: workflowToolName, Description: desc, Parameters: obj(nil, map[string]any{
 		"script":        strProp("the script"),
@@ -101,7 +111,7 @@ func workflowToolSpec(cfg Config) toolSpec {
 		"path":          strProp("instead of script: a file that holds it"),
 		"resume":        intProp("an earlier workflow's id: the agents it finished are not run again while the script asks for the same ones in the same order. Without script, its script again"),
 		"wait":          boolProp("true: wait for the result here (default false)"),
-		"budget_tokens": intProp(fmt.Sprintf("tokens its agents may spend together, output and uncached input (default and most: %d)", cfg.maxWorkflowTokens())),
+		"budget_tokens": intProp(limit),
 	})}}
 }
 
@@ -125,8 +135,9 @@ func (e *Engine) workflowTool(ctx context.Context, ts *turnState, tc toolCall) (
 	}
 	args, _ := callArgs(tc, ts.own)
 	wait := args["wait"] == true || !cfg.feature("workflow") // that key: nothing in the background, as subagent_spawn has it
-	w := &workflowRow{Script: str(args["script"]), Call: tc.ID, Budget: cfg.maxWorkflowTokens(), Started: e.unix()}
-	if n := int64(toInt(args["budget_tokens"])); n > 0 && n < w.Budget {
+	w := &workflowRow{Script: str(args["script"]), Call: tc.ID, Started: e.unix()}
+	w.Warn, w.Budget = workflowTokens(cfg)
+	if n := int64(toInt(args["budget_tokens"])); n > 0 && (w.Budget == 0 || n < w.Budget) {
 		w.Budget = n
 	}
 	var err error

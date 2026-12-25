@@ -142,6 +142,10 @@ type Prefs struct {
 	// their tile sessions and as their workspace agent: WorkflowsOff is no;
 	// "" — never set —, WorkflowsOn and a word a newer xbind wrote are yes.
 	Workflows string `json:"workflows,omitempty"`
+	// WorkflowTokens is past how many tokens such a workflow is marked as
+	// large, and past how many it starts no more agents (D418); nil: never
+	// set.
+	WorkflowTokens *WorkflowTokens `json:"workflowTokens,omitempty"`
 }
 
 // file is Prefs on disk, with whose they are — and what a newer xbind
@@ -158,7 +162,7 @@ type file struct {
 }
 
 // fileKeys are the top-level keys file knows; any other is extra.
-var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "subagents": true, "keepRequests": true, "screens": true, "workflows": true, "person": true}
+var fileKeys = map[string]bool{"harness": true, "lastKind": true, "harnesses": true, "agentSessions": true, "idleCompact": true, "nudge": true, "subagents": true, "keepRequests": true, "screens": true, "workflows": true, "workflowTokens": true, "person": true}
 
 func (p Prefs) filled() Prefs {
 	if p.Harnesses == nil {
@@ -376,9 +380,9 @@ func (s *Store) Update(userID string, patch []byte) (Prefs, error) {
 	}
 	for k := range pm {
 		switch k {
-		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge", "subagents", "keepRequests", "screens", "workflows":
+		case "harness", "lastKind", "harnesses", "agentSessions", "idleCompact", "nudge", "subagents", "keepRequests", "screens", "workflows", "workflowTokens":
 		default:
-			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge, subagents, keepRequests, screens, workflows)", k)
+			return Prefs{}, fmt.Errorf("unknown key %q (harness, lastKind, harnesses, agentSessions, idleCompact, nudge, subagents, keepRequests, screens, workflows, workflowTokens)", k)
 		}
 	}
 	if err := checkWorkflows(pm); err != nil {
@@ -460,6 +464,14 @@ func (s *Store) check(p *Prefs) error {
 	if p.Harness != "" {
 		if _, ok := s.lookup(p.Harness); !ok {
 			return fmt.Errorf("harness: no harness %q (GET /api/xbin/agent/providers lists them)", p.Harness)
+		}
+	}
+	if p.WorkflowTokens != nil {
+		if err := p.WorkflowTokens.check(); err != nil {
+			return err
+		}
+		if *p.WorkflowTokens == (WorkflowTokens{}) {
+			p.WorkflowTokens = nil // both taken back: never set
 		}
 	}
 	switch p.LastKind {

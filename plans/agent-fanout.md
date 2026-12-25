@@ -99,8 +99,8 @@ from its top after a restart, and must ask for the same things. No network, no f
 
 Limits: script 64 KiB, args 256 KiB, 200 agents a workflow (`maxWorkflowAgents`, at most 1000), 8 at once
 (`maxWorkflowParallel`, at most 16), 1000 items a call, 5 s of script time between two awaits, the REPL's memory
-bound. `budget_tokens` bounds what its agents spend (output plus uncached input; default `maxWorkflowTokens`
-3,000,000): past it `agent()` throws.
+bound. Tokens (output plus uncached input) have no limit by default (D418): past `workflowWarnTokens` (3,000,000) a
+workflow is marked as large; past `budget_tokens` or `maxWorkflowTokens`, where one is set, `agent()` throws.
 
 ### How it runs
 
@@ -131,7 +131,7 @@ One JSON everywhere (`workflowView`, `workflow_view.go`):
     "last": "read main.go", "started": 1798060000, "ended": 1798060040, "answer": "…"}]}],
  "log": [{"at": 1798060001, "text": "12 files"}],
  "agents": 14, "queued": 2, "running": 4, "done": 7, "failed": 1,
- "tokens": 512000, "budget": 3000000, "started": 1798060000, "ended": 0,
+ "tokens": 512000, "budget": 0, "warn": 3000000, "started": 1798060000, "ended": 0,
  "result": "", "error": ""}
 ```
 

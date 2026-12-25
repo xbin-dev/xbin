@@ -20,7 +20,8 @@
  * sub-agents run on (your sign-in, or the workspace's models: the
  * default), with the coding agent a sub-agent starts on when none is
  * named (subagent-words.js), after xbin Agent's own switch: "Let xbin Agent
- * run workflows", on by default (D411, workflow-words.js). Then "Keep my agent sessions' model requests
+ * run workflows", on by default (D411, workflow-words.js), and past how many
+ * tokens one is marked as large and starts no more agents (D418). Then "Keep my agent sessions' model requests
  * for Diagnose context" (D354, keep-requests.js): on by default; off
  * offers, in one click, to delete what was kept (DELETE /agent/requests);
  * disabled, with why, where the workspace keeps none (GET /llm
@@ -40,9 +41,10 @@ import { agentPrefs, credentialsChoice } from '/vendor/agent-prefs.js';
 import { announcePrefs } from '/vendor/harness-hidden.js';
 import { ownWords, signOutOwn } from '/vendor/agent-signin-own.js';
 import { SUB, subPrefsOf, subRows } from '/vendor/subagent-words.js';
-import { WORKFLOWS, workflowsOn, workflowsPatch } from '/vendor/workflow-words.js';
+import { WORKFLOWS, workflowsOn, workflowsPatch, tokensSet, tokensRead, tokensPatch } from '/vendor/workflow-words.js';
 import { KEEP, keepOn, keepPatch, wsKeep } from '/vendor/keep-requests.js';
 import { tipCss } from '/vendor/agent-tip.js'; // data-tip (D414)
+import { hideTip } from '/vendor/chat/tip.js';
 import '/vendor/bx-agent-jobs.js'; // every tile's scheduled jobs of yours, under the coding agents (D346)
 
 const API = '/api/xbin';
@@ -57,6 +59,7 @@ export class BxHarnessPrefs extends LitElement {
     _err: { state: true }, _open: { state: true }, _msg: { state: true }, _busy: { state: true },
     _sm: { state: true }, // the sign-ins' own state: {renaming, removing, adding}
     _llm: { state: true }, // GET /llm: the workspace's sessions.keep (D354)
+    _wfText: { state: true }, // what was typed for a workflow's tokens and couldn't be saved: {warn?, max?}
     _keepAsk: { state: true }, // keeping was just switched off: offer to delete what is kept
   };
 
@@ -66,6 +69,10 @@ export class BxHarnessPrefs extends LitElement {
     .bxs-table.subs > tbody > tr:first-child > th { border-top: 0; }
     .bxs-table.subs .seg { display: inline-flex; gap: 12px; flex-wrap: wrap; }
     .bxs-table.subs .seg label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+    .wftok { display: flex; flex-wrap: wrap; gap: 4px 24px; padding: 0 0 4px; }
+    .wftok-f { display: inline-flex; align-items: center; gap: 8px; }
+    .wftok-f input { width: 112px; text-align: right; }
+    .wftok-f input[aria-invalid] { border-color: var(--bx-danger, #FF7A7A); }
     .bxs-table.subs .sub-note { display: block; font-weight: 400; color: var(--bx-muted, #A3A6B6); }
   `];
 
@@ -73,7 +80,7 @@ export class BxHarnessPrefs extends LitElement {
     super();
     this.settings = null;
     this._provs = null; this._prefs = undefined; this._sig = null; this._pol = null;
-    this._err = ''; this._open = new Set(); this._msg = null; this._busy = ''; this._sm = {}; this._llm = null; this._keepAsk = false;
+    this._err = ''; this._open = new Set(); this._msg = null; this._busy = ''; this._sm = {}; this._llm = null; this._keepAsk = false; this._wfText = {};
     this.api = signinsApi();
     this._run = 0; this._writes = 0;
   }
@@ -284,8 +291,25 @@ export class BxHarnessPrefs extends LitElement {
         <div class="bxs-label"><span class="bxs-name" id="hp-wf">${WORKFLOWS.name}</span><span class="bxs-about" data-wf-about>${WORKFLOWS.about}</span></div>
         <div class="bxs-ctl"><label class="bxs-switch"><input type="checkbox" role="switch" data-workflows aria-labelledby="hp-wf" .checked=${live(on) /* (a write xbind refused: back where it was) */} ?disabled=${ro}
           @change=${(e) => set(e.target.checked)}><span class="bxs-track"></span></label></div></div>
+      ${on ? html`<div class="wftok">${this._wfTokens('warn', ro)}${this._wfTokens('max', ro)}</div>` : nothing}
       ${msg ? html`<div class="why ${msg.tone}" role="status"><bx-icon name=${ICON[msg.tone] || 'info'}></bx-icon><span>${msg.text}</span></div>` : nothing}
     </div>`;
+  }
+
+  // past how many tokens a workflow is marked as large, and starts no more agents (D418): saved when the field is left, or on Enter
+  _wfTokens(key, ro) {
+    const typed = this._wfText[key], id = `hp-wf-${key}`;
+    const save = async (e) => {
+      const text = e.target.value, n = tokensRead(text), hold = (v) => { const { [key]: _, ...rest } = this._wfText; this._wfText = v === undefined ? rest : { ...rest, [key]: v }; };
+      if (n === null) { hideTip(); hold(text); this._msg = { id: 'workflows', tone: 'bad', text: `${WORKFLOWS[key + 'Name']}: ${WORKFLOWS.range}` }; return; }
+      const p = tokensPatch(this._prefs, key, n);
+      if (this._msg && this._msg.id === 'workflows') this._msg = null;
+      hold(p && !(await this._put('workflows', p, 'workflows')) ? text : undefined);
+      this.requestUpdate(); // ("5M" that was 5,000,000 already: drawn as it stands)
+    };
+    return html`<span class="wftok-f" data-tip=${typed === undefined ? WORKFLOWS[key + 'Tip'] : nothing /* (why it can't be saved is under it) */} data-tip-doc="/docs/harnesses.md#workflows"><label for=${id}>${WORKFLOWS[key + 'Name']}</label>
+      <input id=${id} class="bxs-num" data-wf-tokens=${key} inputmode="text" autocomplete="off" spellcheck="false" placeholder=${WORKFLOWS[key + 'None']} aria-describedby=${`${id}-u`}
+        aria-invalid=${typed === undefined ? nothing : 'true'} .value=${live(typed ?? tokensSet(this._prefs, key))} ?disabled=${ro} @change=${save}><span class="bxs-about" id=${`${id}-u`}>${WORKFLOWS.unit}</span></span>`;
   }
 
   // ---- sub-agents (D345) ----
@@ -357,6 +381,7 @@ export class BxHarnessPrefs extends LitElement {
     const s = this;
     return {
       get workflows() { return workflowsOn(s._prefs); },
+      get workflowTokens() { return { warn: tokensSet(s._prefs, 'warn'), max: tokensSet(s._prefs, 'max') }; },
       get keep() { return { on: keepOn(s._prefs), workspace: wsKeep(s._llm), asking: s._keepAsk }; },
       subagents: () => (s._provs ? subRows({ rows: personRows({ providers: s._provs, prefs: s._prefs, policy: s._pol }), prefs: s._prefs, signins: s._sig }) : []),
       get sub() { return subPrefsOf(s._prefs); },

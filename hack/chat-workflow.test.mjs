@@ -16,13 +16,15 @@ const F = fixtures(NOW);
 const facts = (v) => W.headFacts(v).map((f) => `${f.id}:${f.text}${f.tone ? '/' + f.tone : ''}`);
 
 test('the line says how far it is, what went wrong and what it cost', () => {
-  assert.deepEqual(facts(F.small.view), ['waiting:1 waiting for you/warn', 'done:2 of 6 agents', 'failed:1 failed/bad', 'tokens:197k of 3M tokens']);
-  assert.deepEqual(facts(F.big.view), ['waiting:1 waiting for you/warn', 'done:34 of 60 agents', 'failed:4 failed/bad', 'tokens:1.8M of 3M tokens']);
-  assert.deepEqual(facts(F.canceled.view), ['done:34 of 60 agents', 'failed:4 failed/bad', 'tokens:1.8M of 3M tokens'], 'nothing waits in one that is over');
-  assert.deepEqual(facts(F.failed.view), ['done:0 of 3 agents', 'failed:3 failed/bad', 'tokens:152k of 3M tokens']);
+  assert.deepEqual(facts(F.small.view), ['waiting:1 waiting for you/warn', 'done:2 of 6 agents', 'failed:1 failed/bad', 'tokens:197k tokens']);
+  assert.deepEqual(facts(F.big.view), ['waiting:1 waiting for you/warn', 'done:34 of 60 agents', 'failed:4 failed/bad', 'large:large workflow/warn', 'tokens:1.8M of 2M tokens/warn']);
+  assert.deepEqual(facts(F.canceled.view), ['done:34 of 60 agents', 'failed:4 failed/bad', 'large:large workflow', 'tokens:1.8M of 2M tokens'], 'nothing waits in one that is over');
+  assert.deepEqual(facts(F.failed.view), ['done:0 of 3 agents', 'failed:3 failed/bad', 'tokens:152k tokens']);
   const whole = { state: 'done', phases: [{ title: 'A', agents: [{ run: 1, state: 'done' }, { run: 2, state: 'reused' }] }] };
   assert.deepEqual(facts(whole), ['done:2 agents'], 'all of them answered: just how many; a reused one answered');
-  assert.deepEqual(facts({ state: 'running', tokens: 2500000, budget: 3000000 }), ['tokens:2.5M of 3M tokens/warn'], 'near its budget it is said');
+  assert.deepEqual(facts({ state: 'running', tokens: 2500000, budget: 3000000 }), ['tokens:2.5M of 3M tokens/warn'], 'near its limit it is said');
+  assert.deepEqual(['2999999', '3000000'].map((tokens) => facts({ state: 'running', tokens, budget: 0, warn: 3000000 })), [['tokens:3M tokens'], ['large:large workflow/warn', 'tokens:3M tokens']], 'no limit: past the soft one it is large');
+  assert.match(W.headFacts({ state: 'running', tokens: 3200000, warn: 3000000 })[0].title, /^3.200.000 tokens: past the 3.000.000 set for this warning$/);
   assert.deepEqual(facts({ state: 'running' }), [], 'nothing yet: nothing said');
   // a view that lists fewer agents than there are says its own figures
   assert.deepEqual(facts({ state: 'running', agents: 300, done: 120, failed: 2, phases: [{ title: 'A', agents: [{ state: 'running' }] }] }), ['done:120 of 300 agents', 'failed:2 failed/bad']);

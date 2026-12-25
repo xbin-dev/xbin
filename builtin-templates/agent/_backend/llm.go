@@ -90,10 +90,13 @@ type Config struct {
 	SubagentTimeout int `json:"subagentTimeout,omitempty"`
 	// A workflow's limits (D411, workflow_tool.go; 0 = default): the agents
 	// one may start over its life (200, at most 1000), how many work at once
-	// (8, at most 16), and what they may spend together, in tokens of output
-	// and uncached input (3,000,000).
+	// (8, at most 16). In tokens of output and uncached input, spent by all
+	// of them together (D418): past WorkflowWarnTokens (3,000,000) a workflow
+	// is marked as large and goes on; past MaxWorkflowTokens (0: no limit) it
+	// starts no more agents.
 	MaxWorkflowAgents   int `json:"maxWorkflowAgents,omitempty"`
 	MaxWorkflowParallel int `json:"maxWorkflowParallel,omitempty"`
+	WorkflowWarnTokens  int `json:"workflowWarnTokens,omitempty"`
 	MaxWorkflowTokens   int `json:"maxWorkflowTokens,omitempty"`
 	// Wire picks the model API: "auto" (Responses for gpt-5*/o-series, else
 	// Chat Completions), "chat" or "responses". ReasoningEffort is the tile's

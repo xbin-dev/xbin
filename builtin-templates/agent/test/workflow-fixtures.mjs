@@ -79,7 +79,7 @@ function small(now) {
       ] },
     ],
     log: [{ at: t + 1, text: '3 files' }, { at: t + 96, text: 'store/migrate.go: no answer (The model provider answered 529 three times.)' }, { at: t + 97, text: '3 findings' }],
-    budget: 3000000, started: t, ended: 0, result: '', error: '', script: SCRIPTS.small, args: '{"files":["main.go","router.go","store/migrate.go"]}',
+    budget: 0, warn: 3000000, started: t, ended: 0, result: '', error: '', script: SCRIPTS.small, args: '{"files":["main.go","router.go","store/migrate.go"]}',
   });
 }
 
@@ -114,7 +114,7 @@ function big(now) {
       ...[11, 19, 23].map((i) => ({ at: t + 400 + i * 20, text: `internal/${DIRS[i]}/handler.go: no answer (It ran out of steps before its tests passed.)` })),
       { at: now - 90, text: 'keys: no answer (TestPolicies/default fails: want 403, got 404.)' }, { at: now - 41, text: '24 moved, 11 to go' },
     ],
-    budget: 3000000, started: t, ended: 0, result: '', error: '', script: SCRIPTS.big, args: '',
+    budget: 2000000, warn: 1500000, started: t, ended: 0, result: '', error: '', script: SCRIPTS.big, args: '',
   });
 }
 

@@ -175,6 +175,24 @@ final class CodingAgentsModel {
         await put("workflows", patch)
     }
 
+    /// What the person set of a workflow's two figures (D418), as its field shows it; "" for nothing.
+    func workflowTokens(_ key: AgentWorkflowsWords.Tokens) -> String { AgentWorkflowsWords.set(prefsSaid, key) }
+
+    /// Saves a figure as it was typed; false: it wasn't, `problems["workflows"]` says why.
+    func setWorkflowTokens(_ key: AgentWorkflowsWords.Tokens, _ text: String) async -> Bool {
+        guard let n = AgentWorkflowsWords.read(text) else {
+            problems["workflows"] = "\(key.name): \(AgentWorkflowsWords.range)"
+            Haptics.failed()
+            return false
+        }
+        guard let patch = AgentWorkflowsWords.patch(prefsSaid, key, n) else {
+            problems["workflows"] = nil
+            return true
+        }
+        while !busy.isEmpty { try? await Task.sleep(for: .milliseconds(50)) } // (the other figure is being saved: one after the other)
+        return await put("workflows", patch) != nil
+    }
+
     // MARK: Sub-agents (D345)
 
     func setSubagents(on: Bool) async { await put("subagents", Subagents.onPatch(on)) }

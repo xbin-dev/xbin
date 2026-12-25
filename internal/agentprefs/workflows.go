@@ -23,6 +23,44 @@ func (s *Store) WorkflowsAllowed(userID string) bool {
 	return s == nil || userID == "" || s.Get(userID).Workflows != WorkflowsOff
 }
 
+// WorkflowTokens are a person's two figures for the tokens the agents of one
+// workflow spend together, output and uncached input (D418): past Warn it is
+// marked as large and goes on, past Max it starts no more agents. 0 — not
+// set — is the agent's own: large at three million, and no limit.
+type WorkflowTokens struct {
+	Warn int `json:"warn,omitempty"`
+	Max  int `json:"max,omitempty"`
+}
+
+// The bounds of either figure.
+const (
+	workflowTokensLeast = 1000
+	workflowTokensMost  = 1_000_000_000
+)
+
+// WorkflowTokensOf is what userID set (the zero value: nothing).
+func (s *Store) WorkflowTokensOf(userID string) WorkflowTokens {
+	if s == nil || userID == "" {
+		return WorkflowTokens{}
+	}
+	if t := s.Get(userID).WorkflowTokens; t != nil {
+		return *t
+	}
+	return WorkflowTokens{}
+}
+
+func (t *WorkflowTokens) check() error {
+	for _, f := range []struct {
+		name string
+		n    int
+	}{{"warn", t.Warn}, {"max", t.Max}} {
+		if f.n != 0 && (f.n < workflowTokensLeast || f.n > workflowTokensMost) {
+			return fmt.Errorf("workflowTokens.%s: %d to %d tokens, or null for none set", f.name, workflowTokensLeast, workflowTokensMost)
+		}
+	}
+	return nil
+}
+
 // checkWorkflows checks what a patch says of workflows: only that, so a
 // word a newer xbind left there stays when something else is changed.
 func checkWorkflows(patch map[string]any) error {

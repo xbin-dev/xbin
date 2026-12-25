@@ -114,7 +114,8 @@ await shot('models');
 // --- Limits ---------------------------------------------------------------------------
 await to(page, 'limits');
 ok('a limit shows its default in grey', (await page.$eval('#sf-maxTurnSteps', (i) => `${i.value}|${i.placeholder}`)) === '|96' && (await page.getAttribute('#sf-tokenBudget', 'placeholder')) === 'auto'
-  && (await page.getAttribute('#sf-maxWorkflowTokens', 'placeholder')) === '3,000,000');
+  && (await page.getAttribute('#sf-workflowWarnTokens', 'placeholder')) === '3,000,000'
+  && (await page.getAttribute('#sf-maxWorkflowTokens', 'placeholder')) === 'no limit');
 ok('summarising a conversation that has rested is off unless set (D317)', (await page.$eval('#sf-idleCompactAfter', (i) => `${i.value}|${i.placeholder}|${i.labels[0].textContent}`)) === '|never|Summarise after it has rested');
 // (a tooltips.js of its own, from before xbind's /vendor/chat/tip.js drew them, puts a tip under any modal dialog)
 if (readFileSync(new URL('../tooltips.js', import.meta.url), 'utf8').includes('/vendor/chat/tip.js')) {

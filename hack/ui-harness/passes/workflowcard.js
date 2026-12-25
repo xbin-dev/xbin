@@ -8,7 +8,8 @@
 //             log is routed here) at 1600, 760 and 320 px, dark and light:
 //             each card's line says what the model says of its view, a cell
 //             an agent in its state, nothing cut; eight sub-agents at once a
-//             line each. Then the person's switch in Settings.
+//             line each. Then the person's switch in Settings, and the two
+//             figures for a workflow's tokens under it (D418).
 //   template  the agent template's page (its stubbed backend, this
 //             checkout's files, the real theme): the card follows the
 //             stream; an agent opens by pointer and by keyboard; the arrows
@@ -180,7 +181,7 @@ async function tab(browser, c, F, W, X) {
   await page.locator(`${box} input[data-workflows]`).waitFor({ timeout: 15000 });
   await settle(page);
   const about = (await page.locator(`${box} [data-wf-about]`).innerText()).trim();
-  c.check(await page.locator(`${box} input[data-workflows]`).isChecked() && /200 agents/.test(about) && /3M tokens/.test(about), `Settings: workflows are on by default, and say what they are and may cost (${about})`);
+  c.check(await page.locator(`${box} input[data-workflows]`).isChecked() && /200 agents/.test(about) && !/tokens/.test(about), `Settings: workflows are on by default, and say how large one may be (${about})`);
   await page.locator(box).scrollIntoViewIfNeeded();
   await snap(page, `settings-${THEME}`, { el: page.locator(box) });
   await page.locator(`${box} input[data-workflows] + .bxs-track`).click();
@@ -190,6 +191,27 @@ async function tab(browser, c, F, W, X) {
   await page.locator(`${box} input[data-workflows] + .bxs-track`).click();
   await until(async () => !(await prefs()).workflows || (await prefs()).workflows === 'on', 'on again');
   c.check(true, 'Settings: one click is on again');
+  // past how many tokens one is marked as large, and stops starting agents (D418)
+  const tok = (k) => page.locator(`${box} input[data-wf-tokens="${k}"]`), kept = async () => (await prefs()).workflowTokens || null;
+  await tok('warn').waitFor();
+  c.check((await kept()) === null && (await tok('warn').inputValue()) === '' && (await tok('warn').getAttribute('placeholder')) === '3,000,000' && (await tok('max').getAttribute('placeholder')) === 'no limit',
+    'Settings: nothing set is a warning at 3,000,000 and no limit');
+  await tok('warn').fill('5M'); await tok('warn').press('Enter');
+  await until(async () => (await kept())?.warn === 5e6, 'the warning kept by xbind');
+  await until(async () => (await tok('warn').inputValue()) === '5,000,000' && tok('max').isEnabled(), 'drawn as it stands');
+  await tok('max').fill('20,000,000'); await tok('max').blur();
+  await until(async () => (await kept())?.max === 2e7, 'the limit kept by xbind');
+  await until(() => tok('warn').isEnabled(), 'the fields at rest');
+  await snap(page, `settings-tokens-${THEME}`, { el: page.locator(box) });
+  await tok('max').fill('12'); await tok('max').press('Enter');
+  const why = page.locator(`${box} .why.bad`);
+  await why.waitFor();
+  await sleep(900); // (longer than a tip waits: none may lie over the reason)
+  await snap(page, `settings-tokens-refused-${THEME}`, { el: page.locator(box) });
+  c.check(await why.evaluate((e) => { const r = e.getBoundingClientRect(), at = e.getRootNode().elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!at && e.contains(at); }), 'Settings: nothing lies over why it is refused');
+  c.check(/Stop past: From 1,000 to 1,000,000,000 tokens/.test(await why.innerText()) && (await tok('max').inputValue()) === '12' && (await kept())?.max === 2e7, 'Settings: what is out of range is said, stays to be put right and changes nothing');
+  for (const k of ['max', 'warn']) { await tok(k).fill(''); await tok(k).press('Enter'); await until(async () => !(await kept())?.[k], `${k} taken back`); await until(() => tok(k).isEnabled(), 'at rest'); }
+  c.check((await kept()) === null && !(await why.count()), 'Settings: emptied, both are as never set');
   await closeCtx(ctx, page);
 }
 

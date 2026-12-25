@@ -106,13 +106,13 @@
   for (const name of ['fill', 'join', 'reverse', 'sort', 'concat', 'toString']) cap(Array.prototype, name, len)
   cap(Array, 'from', (_, a) => len(a[0]))
 
-  const total = host.budget
+  const total = host.budget || null // null: no limit, and remaining() is Infinity
   const given = {
     agent, parallel, pipeline, phase, log,
     args: args === undefined ? undefined : parse(args),
     // (with the last agent it may start the tokens are of no more use: a loop
     // on remaining() ends then too, and doesn't turn without an agent for ever)
-    budget: freeze({ total, spent: () => host.spent(), remaining: () => { const n = total - host.spent(); return n > 0 && host.more() ? n : 0 } }),
+    budget: freeze({ total, spent: () => host.spent(), remaining: () => { const n = total === null ? Infinity : total - host.spent(); return n > 0 && host.more() ? n : 0 } }),
     console: { log, info: log, warn: log, error: log, debug: log },
     Date: WDate,
   }

@@ -568,6 +568,52 @@ return [n, budget.total, budget.spent(), budget.remaining(), threw, await parall
 	}
 }
 
+// covers D418 — with nothing set a workflow has no limit of tokens
+// (budget.remaining() is Infinity): past the soft one it is large, which its
+// log says once and its view and words show, and it goes on to its end.
+func TestWorkflowLarge(t *testing.T) {
+	db := newTestDB(t)
+	ag := newTestAgent(t, db)
+	fakeOf(ag).on(isSubagent, func(LLMRequest) (LLMReply, error) {
+		r := LLMReply{Msg: wireMsg{Role: "assistant", Content: "x"}, Wire: "chat"}
+		r.Usage.PromptTokens, r.Usage.CompletionTokens, r.CachedTokens, r.CachedKnown = 1000, 50, 900, true
+		return r, nil
+	})
+	const five = `
+for (let i = 0; i < 5; i++) await agent('go ' + i)
+return [budget.total, budget.spent(), budget.remaining() === Infinity]`
+	_, wf := startWf(t, ag, Config{Subagents: true, WorkflowWarnTokens: 400}, wfArgs(five, nil))
+	v := wfDone(t, ag, wf)
+	if got := strings.Join(strings.Fields(v.Result), " "); v.State != "done" || got != "[ null, 750, true ]" || v.Tokens != 750 || v.Budget != 0 || v.Warn != 400 {
+		t.Fatalf("%s %s %+v", v.State, got, v)
+	}
+	if n := strings.Count(jsonText(v.Log), "a large workflow: 450 tokens spent, past 400"); n != 1 || len(v.Log) != 1 {
+		t.Fatalf("said %d times: %s", n, jsonText(v.Log))
+	}
+	if w := workflowWords(v); !strings.Contains(w, "750 tokens, a large workflow (past 400)") {
+		t.Fatal(w)
+	}
+	// nothing set: large at 3,000,000, and no limit; a limit alone keeps that figure
+	for _, c := range []struct {
+		cfg        Config
+		warn, most int64
+	}{{Config{}, 3_000_000, 0}, {Config{MaxWorkflowTokens: 9}, 3_000_000, 9}, {Config{WorkflowWarnTokens: -1, MaxWorkflowTokens: 2_000_000_000}, 3_000_000, 1_000_000_000}} {
+		if warn, most := workflowTokens(c.cfg); warn != c.warn || most != c.most {
+			t.Errorf("%+v: %d, %d", c.cfg, warn, most)
+		}
+	}
+	_, wf = startWf(t, ag, Config{Subagents: true}, wfArgs(five, nil))
+	if v := wfDone(t, ag, wf); v.State != "done" || len(v.Log) != 0 || strings.Contains(workflowWords(v), "large") || v.Warn != 3_000_000 {
+		t.Fatalf("%+v", v)
+	}
+	// the tool says of a limit what is so
+	for most, want := range map[int]string{0: "only where the person named one", 500: "(without it, and at most: 500)"} {
+		if s := jsonText(workflowToolSpec(Config{MaxWorkflowTokens: most})); !strings.Contains(s, want) || strings.Contains(s, "at most: ") != (most > 0) {
+			t.Errorf("%d: %s", most, s)
+		}
+	}
+}
+
 // A result of some length comes whole with its message; a longer one says
 // how to read the rest.
 func TestWorkflowResultInline(t *testing.T) {

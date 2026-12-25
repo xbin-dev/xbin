@@ -226,11 +226,11 @@ each) and `result` (plain text). One card, whoever made the call.
 **A workflow** (revision 13, D411). A `tool` block with `workflow` — the
 view of a script that runs many agents, `{id, name, description, state,
 phases: [{title, detail, agents: [{run, label, state, fork, steps, tokens,
-last, started, ended, answer?}]}], log, tokens, budget, started, ended,
-result, error, script?, args?}` (`/vendor/chat/workflow-model.js` says every
+last, started, ended, answer?}]}], log, tokens, budget, warn, started,
+ended, result, error, script?, args?}` (`/vendor/chat/workflow-model.js` says every
 field; its record's `workflow` serves too, which `mergeTool` keeps from an
 agent's events) — is drawn as that workflow in place of the call: its line
-(state and time, agents answered of all, failed, waiting, tokens), a table
+(state and time, agents answered of all, failed, waiting, large past `warn` tokens, tokens), a table
 of its phases and agents, its log, result and script. It is no kind of its
 own, so a page with an older kit draws the call's words. A phase of up to
 12 agents lists them; a larger one draws a cell each, with rows for those

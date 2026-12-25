@@ -20,6 +20,7 @@
   },
   "reusedTitle": "taken from the workflow this one resumes: it did not run again",
   "noTitle": "Agents",
+  "large": "large workflow",
   "notStarted": "not started",
   "notReached": "not reached",
   "stop": "Stop",
@@ -40,8 +41,16 @@
  "failedRows": 5,
  "setting": {
   "name": "Let xbin Agent run workflows",
-  "about": "Up to 200 agents and 3M tokens a workflow",
-  "tip": "For a large task it writes a script that runs many agents, 8 at a time. Your workspace agent follows this too."
+  "about": "Up to 200 agents a workflow",
+  "tip": "For a large task it writes a script that runs many agents, 8 at a time. Your workspace agent follows this too.",
+  "warnName": "Warn past",
+  "warnNone": "3,000,000",
+  "warnTip": "A workflow that spends more is marked as large and goes on. Output and uncached input count.",
+  "maxName": "Stop past",
+  "maxNone": "no limit",
+  "maxTip": "A workflow that spends more starts no more agents. Those at work finish.",
+  "unit": "tokens",
+  "range": "From 1,000 to 1,000,000,000 tokens"
  },
  "views": {
   "small": {
@@ -144,7 +153,8 @@
       "text": "3 findings"
      }
     ],
-    "budget": 3000000,
+    "budget": 0,
+    "warn": 3000000,
     "started": 1798059839,
     "ended": 0,
     "result": "",
@@ -258,7 +268,8 @@
       "text": "3 findings"
      }
     ],
-    "budget": 3000000,
+    "budget": 0,
+    "warn": 3000000,
     "started": 1798059839,
     "ended": 0,
     "result": "",
@@ -298,9 +309,9 @@
      },
      {
       "id": "tokens",
-      "text": "197k of 3M tokens",
+      "text": "197k tokens",
       "tone": "",
-      "title": "196 890 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+      "title": "196 890 tokens spent by its agents"
      }
     ],
     "phases": [
@@ -1095,7 +1106,8 @@
       "text": "24 moved, 11 to go"
      }
     ],
-    "budget": 3000000,
+    "budget": 2000000,
+    "warn": 1500000,
     "started": 1798058716,
     "ended": 0,
     "result": "",
@@ -1865,7 +1877,8 @@
       "text": "24 moved, 11 to go"
      }
     ],
-    "budget": 3000000,
+    "budget": 2000000,
+    "warn": 1500000,
     "started": 1798058716,
     "ended": 0,
     "result": "",
@@ -1904,10 +1917,16 @@
       "title": "the script went on without what they were asked for"
      },
      {
+      "id": "large",
+      "text": "large workflow",
+      "tone": "warn",
+      "title": "1 759 217 tokens: past the 1 500 000 set for this warning"
+     },
+     {
       "id": "tokens",
-      "text": "1.8M of 3M tokens",
-      "tone": "",
-      "title": "1 759 217 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+      "text": "1.8M of 2M tokens",
+      "tone": "warn",
+      "title": "1 759 217 tokens of the 2 000 000 its agents may spend: past that it starts no more"
      }
     ],
     "phases": [
@@ -2438,7 +2457,8 @@
       "text": "2 of 3 findings hold"
      }
     ],
-    "budget": 3000000,
+    "budget": 0,
+    "warn": 3000000,
     "started": 1798058100,
     "ended": 1798058315,
     "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",
@@ -2559,7 +2579,8 @@
       "text": "2 of 3 findings hold"
      }
     ],
-    "budget": 3000000,
+    "budget": 0,
+    "warn": 3000000,
     "started": 1798058100,
     "ended": 1798058315,
     "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",
@@ -2593,9 +2614,9 @@
      },
      {
       "id": "tokens",
-      "text": "197k of 3M tokens",
+      "text": "197k tokens",
       "tone": "",
-      "title": "196 890 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+      "title": "196 890 tokens spent by its agents"
      }
     ],
     "phases": [
@@ -2739,7 +2760,8 @@
       "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
      }
     ],
-    "budget": 3000000,
+    "budget": 0,
+    "warn": 3000000,
     "started": 1798059300,
     "ended": 1798059397,
     "result": "",
@@ -2823,7 +2845,8 @@
       "text": "store/migrate.go: no answer (The model provider answered 529 three times.)"
      }
     ],
-    "budget": 3000000,
+    "budget": 0,
+    "warn": 3000000,
     "started": 1798059300,
     "ended": 1798059397,
     "result": "",
@@ -2857,9 +2880,9 @@
      },
      {
       "id": "tokens",
-      "text": "152k of 3M tokens",
+      "text": "152k tokens",
       "tone": "",
-      "title": "151 700 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+      "title": "151 700 tokens spent by its agents"
      }
     ],
     "phases": [
@@ -3639,7 +3662,8 @@
       "text": "stopped by you"
      }
     ],
-    "budget": 3000000,
+    "budget": 2000000,
+    "warn": 1500000,
     "started": 1798058216,
     "ended": 1798059500,
     "result": "",
@@ -4413,7 +4437,8 @@
       "text": "stopped by you"
      }
     ],
-    "budget": 3000000,
+    "budget": 2000000,
+    "warn": 1500000,
     "started": 1798058216,
     "ended": 1798059500,
     "result": "",
@@ -4446,10 +4471,16 @@
       "title": "the script went on without what they were asked for"
      },
      {
-      "id": "tokens",
-      "text": "1.8M of 3M tokens",
+      "id": "large",
+      "text": "large workflow",
       "tone": "",
-      "title": "1 759 217 tokens of the 3 000 000 its agents may spend: past that it starts no more"
+      "title": "1 759 217 tokens: past the 1 500 000 set for this warning"
+     },
+     {
+      "id": "tokens",
+      "text": "1.8M of 2M tokens",
+      "tone": "",
+      "title": "1 759 217 tokens of the 2 000 000 its agents may spend: past that it starts no more"
      }
     ],
     "phases": [

@@ -18,6 +18,7 @@ package term
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"slices"
 
@@ -88,10 +89,23 @@ const noWorkflowsEnv = "XBIN_AGENT_WORKFLOWS=off"
 // programEnv is what an xbin session's environment says of its person's
 // switches, beside the provider's own; nothing for any other agent.
 func (m *Manager) programEnv(o openOpts, prov agent.Provider) []string {
-	if prov.HostProgram && m.XbinWorkflows != nil && !m.XbinWorkflows(o.userID) {
+	if !prov.HostProgram {
+		return nil
+	}
+	if m.XbinWorkflows != nil && !m.XbinWorkflows(o.userID) {
 		return []string{noWorkflowsEnv}
 	}
-	return nil
+	var env []string
+	if m.XbinWorkflowTokens != nil {
+		warn, most := m.XbinWorkflowTokens(o.userID)
+		if warn > 0 {
+			env = append(env, fmt.Sprintf("XBIN_AGENT_WORKFLOW_WARN_TOKENS=%d", warn))
+		}
+		if most > 0 {
+			env = append(env, fmt.Sprintf("XBIN_AGENT_WORKFLOW_MAX_TOKENS=%d", most))
+		}
+	}
+	return env
 }
 
 // argvFor is what a session of prov runs: the catalog's argv and what its

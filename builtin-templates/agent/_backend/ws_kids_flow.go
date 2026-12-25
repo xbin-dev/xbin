@@ -17,9 +17,21 @@ import (
 // was read).
 var wsFlowsOff atomic.Bool
 
-// wsLearnFlows keeps what st says of the person's switch (wsLearnState).
-// "off" is off; a word a later xbind may add is on.
-func wsLearnFlows(st wsState) { wsFlowsOff.Store(st.Workflows == "off") }
+// wsFlowTokens are the person's two figures for a workflow's tokens: past
+// Warn it is called large, past Max it starts no more agents; 0: not set.
+type wsFlowTokens struct {
+	Warn int `json:"warn,omitempty"`
+	Max  int `json:"max,omitempty"`
+}
+
+var wsFlowTokensSaid atomic.Pointer[wsFlowTokens]
+
+// wsLearnFlows keeps what st says of the person's switch and figures
+// (wsLearnState). "off" is off; a word a later xbind may add is on.
+func wsLearnFlows(st wsState) {
+	wsFlowsOff.Store(st.Workflows == "off")
+	wsFlowTokensSaid.Store(st.WorkflowTokens)
+}
 
 // wsFlowRefused is why the conversation may not start a workflow now (nil:
 // it may): the switch, from a state read at most a second old. A tool list
@@ -69,6 +81,17 @@ func wsSpecProps(s toolSpec, f func(props map[string]any)) toolSpec {
 }
 
 func init() {
+	// the tokens, in a workspace agent: its person's figures, not its config's
+	ofConfig := workflowTokens
+	workflowTokens = func(c Config) (warn, most int64) {
+		if wsMode() {
+			c.WorkflowWarnTokens, c.MaxWorkflowTokens = 0, 0
+			if s := wsFlowTokensSaid.Load(); s != nil {
+				c.WorkflowWarnTokens, c.MaxWorkflowTokens = s.Warn, s.Max
+			}
+		}
+		return ofConfig(c)
+	}
 	// path, in a workspace agent: one of the conversation's session files
 	// (ws_files.go), by its name. It has no other file.
 	template := workflowFile

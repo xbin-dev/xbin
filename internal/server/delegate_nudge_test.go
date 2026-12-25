@@ -275,6 +275,18 @@ func TestDelegateNudgeRefusals(t *testing.T) {
 			t.Errorf("the agent's state after %s: %s", v.put, rec.Body.String())
 		}
 	}
+	// …and its tokens (D418): said only what is set
+	for _, v := range []struct{ put, state string }{
+		{`{"workflowTokens":{"warn":5000000,"max":20000000}}`, `"workflowTokens":{"warn":5000000,"max":20000000}`},
+		{`{"workflowTokens":{"warn":null}}`, `"workflowTokens":{"max":20000000}`}, {`{"workflowTokens":null}`, ""},
+	} {
+		if rec := w.do(w.full, "PUT", "/api/xbin/agent/prefs", v.put, tw.person); rec.Code != 200 {
+			t.Fatalf("%s: %d %s", v.put, rec.Code, rec.Body.String())
+		}
+		if body := w.do(w.full, "GET", "/api/xbin/delegate/state", "", c).Body.String(); !strings.Contains(body, v.state) || strings.Contains(body, "workflowTokens") != (v.state != "") {
+			t.Errorf("the agent's state after %s: %s", v.put, body)
+		}
+	}
 
 	// a switch that stops the agent stops a preset: the pause
 	if rec := w.do(w.full, "PUT", "/api/xbin/delegate/state", `{"paused":true}`, tw.person); rec.Code != 200 {

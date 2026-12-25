@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS workflows (
   call TEXT NOT NULL DEFAULT '',
   resumes INTEGER NOT NULL DEFAULT 0,
   budget INTEGER NOT NULL DEFAULT 0,
+  warn INTEGER NOT NULL DEFAULT 0,
+  large INTEGER NOT NULL DEFAULT 0,
   log TEXT NOT NULL DEFAULT '[]',
   logs INTEGER NOT NULL DEFAULT 0,
   busy INTEGER NOT NULL DEFAULT 0,
@@ -122,7 +124,9 @@ type workflowRow struct {
 	Name, Description  string
 	Phases             []workflowPhaseRow
 	Script, Args, Call string
-	Resumes, Budget    int64
+	Resumes            int64
+	Budget, Warn       int64 // tokens (D418): past Budget no agent starts, past Warn it is large; 0: neither
+	Large              bool  // it was said that it is
 	Log                []workflowLog
 	Logs, Busy         int
 	Error              string
@@ -134,13 +138,13 @@ type workflowPhaseRow struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-const workflowCols = `run_id, name, description, phases, script, args, call, resumes, budget, log, logs, busy, error, started, ended`
+const workflowCols = `run_id, name, description, phases, script, args, call, resumes, budget, warn, large, log, logs, busy, error, started, ended`
 
 func (d *DB) workflow(run int64) (*workflowRow, error) {
 	w := &workflowRow{}
 	var phases, log string
 	err := d.q.QueryRow(`SELECT `+workflowCols+` FROM workflows WHERE run_id=?`, run).Scan(&w.Run, &w.Name, &w.Description, &phases,
-		&w.Script, &w.Args, &w.Call, &w.Resumes, &w.Budget, &log, &w.Logs, &w.Busy, &w.Error, &w.Started, &w.Ended)
+		&w.Script, &w.Args, &w.Call, &w.Resumes, &w.Budget, &w.Warn, &w.Large, &log, &w.Logs, &w.Busy, &w.Error, &w.Started, &w.Ended)
 	if err != nil {
 		return nil, err
 	}
@@ -150,8 +154,8 @@ func (d *DB) workflow(run int64) (*workflowRow, error) {
 }
 
 func (d *DB) addWorkflow(w *workflowRow) error {
-	_, err := d.q.Exec(`INSERT INTO workflows (`+workflowCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '[]', 0, 0, '', ?, 0)`,
-		w.Run, w.Name, w.Description, mustJSON(orEmpty(w.Phases)), w.Script, w.Args, w.Call, w.Resumes, w.Budget, w.Started)
+	_, err := d.q.Exec(`INSERT INTO workflows (`+workflowCols+`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '[]', 0, 0, '', ?, 0)`,
+		w.Run, w.Name, w.Description, mustJSON(orEmpty(w.Phases)), w.Script, w.Args, w.Call, w.Resumes, w.Budget, w.Warn, w.Started)
 	return err
 }
 

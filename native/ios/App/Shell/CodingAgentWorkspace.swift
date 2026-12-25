@@ -10,7 +10,8 @@ import XbinRenderer
 // (Subagents, TileHoldWords); CodingAgentsModel reads and writes.
 
 /// "Let xbin Agent run workflows" (D411; the web's web/workflow-words.js):
-/// the person's own switch, what it may cost its tip.
+/// the person's own switch, and past how many tokens a workflow is marked as
+/// large and starts no more agents (D418).
 struct WorkflowsSection: View {
     let model: CodingAgentsModel
     let on: Bool
@@ -21,9 +22,51 @@ struct WorkflowsSection: View {
                       isOn: Binding(get: { on }, set: { v in Task { await model.setWorkflows(v) } }))
             .disabled(!model.busy.isEmpty)
             .accessibilityIdentifier("workflows-on")
+            if on {
+                ForEach(AgentWorkflowsWords.Tokens.allCases, id: \.self) { WorkflowTokensRow(model: model, key: $0) }
+            }
             if let p = model.problems["workflows"], !p.isEmpty {
                 Text(verbatim: p).font(.footnote).foregroundStyle(XbinColor.danger).accessibilityIdentifier("workflows-problem")
             }
+        }
+    }
+}
+
+/// One of the two figures: saved on Return, and when the field is left.
+private struct WorkflowTokensRow: View {
+    let model: CodingAgentsModel
+    let key: AgentWorkflowsWords.Tokens
+    @State private var text = ""
+    @FocusState private var typing: Bool
+    /// What was typed couldn't be saved: it stays as it is, to be put right.
+    @State private var refused = false
+
+    var body: some View {
+        let said = model.workflowTokens(key)
+        HStack(spacing: 8) {
+            TipLabel(name: key.name, tip: key.tip, workspace: model.workspace)
+            Spacer(minLength: 8)
+            TextField(key.none, text: $text)
+                .focused($typing)
+                .keyboardType(.numbersAndPunctuation).autocorrectionDisabled().textInputAutocapitalization(.never).submitLabel(.done)
+                .multilineTextAlignment(.trailing).monospacedDigit()
+                .foregroundStyle(refused ? XbinColor.danger : XbinColor.text)
+                .frame(minWidth: 96, maxWidth: 140)
+                .accessibilityLabel("\(key.name), \(AgentWorkflowsWords.unit)")
+                .accessibilityIdentifier("workflow-tokens-\(key.rawValue)")
+            Text(verbatim: AgentWorkflowsWords.unit).foregroundStyle(XbinColor.muted).accessibilityHidden(true)
+        }
+        .disabled(!model.busy.isEmpty && !typing)
+        .onAppear { text = said }
+        .onChange(of: said) { _, now in if !typing { text = now } }
+        .onChange(of: typing) { _, now in if !now { save() } } // (Return leaves the field too)
+    }
+
+    private func save() {
+        let typed = text
+        Task {
+            refused = !(await model.setWorkflowTokens(key, typed))
+            if !refused, !typing { text = model.workflowTokens(key) }
         }
     }
 }

@@ -193,6 +193,22 @@ func TestTileFlowOff(t *testing.T) {
 	}
 }
 
+// covers D418 — a tile session's workflows have their person's figures, from
+// its environment; what isn't a number is nothing set.
+func TestTileFlowTokens(t *testing.T) {
+	for _, c := range []struct {
+		warn, most string
+		w, m       int64
+	}{{"", "", 3_000_000, 0}, {"5000000", "20000000", 5_000_000, 20_000_000}, {"x", "", 3_000_000, 0}} {
+		env := readTileEnv(func(k string) string {
+			return map[string]string{"XBIN_AGENT_WORKFLOW_WARN_TOKENS": c.warn, "XBIN_AGENT_WORKFLOW_MAX_TOKENS": c.most}[k]
+		})
+		if w, m := workflowTokens(tileConfig(env, "", "m")); w != c.w || m != c.m {
+			t.Errorf("%q, %q: %d, %d", c.warn, c.most, w, m)
+		}
+	}
+}
+
 // TestTileFlowCutHasItsAnswers: a workflow that is stopped has no result;
 // its card's last view has what its agents had answered, which no other view
 // carries (each would be sent again every second).

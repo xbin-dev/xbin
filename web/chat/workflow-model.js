@@ -11,7 +11,10 @@
  *    phases: [{title, detail, agents: [{run, label, state, fork, steps,
  *      tokens, last, started, ended, answer?}]}],
  *    log: [{at, text}], agents, queued, running, done, failed, tokens,
- *    budget, started, ended, result, error, script?, args?}
+ *    budget, warn, started, ended, result, error, script?, args?}
+ *
+ * budget: the tokens past which it starts no more agents (0: no limit);
+ * warn: those past which it is called large, and goes on (0: never; D418);
  *
  * times in seconds since the epoch (0: not yet); an agent's state one of
  * AGENT_STATES. It comes from another process, and a newer engine may say
@@ -29,6 +32,7 @@ export const WF = Object.freeze({
   agent: Object.freeze({ queued: 'queued', running: 'running', waiting: 'waiting for you', done: 'done', failed: 'failed', canceled: 'stopped', reused: 'reused' }),
   reusedTitle: 'taken from the workflow this one resumes: it did not run again',
   noTitle: 'Agents',
+  large: 'large workflow',
   notStarted: 'not started',
   notReached: 'not reached',
   stop: 'Stop',
@@ -161,7 +165,8 @@ export function headFacts(v) {
       title: [`${t.done} of ${t.total} agents have answered`, !over(v) && t.running ? `${t.running} running` : '', !over(v) && t.queued ? `${t.queued} queued` : ''].filter(Boolean).join(', ') });
   }
   if (t.failed) out.push({ id: 'failed', text: `${t.failed} failed`, tone: 'bad', title: 'the script went on without what they were asked for' });
-  const tok = tokenWords(v && v.tokens), bud = num(v && v.budget);
+  const tok = tokenWords(v && v.tokens), bud = num(v && v.budget), warn = num(v && v.warn);
+  if (warn && num(v.tokens) >= warn) out.push({ id: 'large', text: WF.large, tone: over(v) ? '' : 'warn', title: `${group(v.tokens)} tokens: past the ${group(warn)} set for this warning` });
   if (tok) {
     const share = bud ? num(v.tokens) / bud : 0;
     out.push({ id: 'tokens', text: bud ? `${tok} of ${tokenWords(bud)} tokens` : `${tok} tokens`, tone: share >= 0.8 && !over(v) ? 'warn' : '',

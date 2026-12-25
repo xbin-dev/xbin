@@ -153,7 +153,7 @@ export function workflowView(b, ctx, depth = 0, child = () => nothing) {
     <summary title=${v.description || nothing}><bx-icon class="bxc-ic" name="branch"></bx-icon>
       <span class="bxc-title"><span class="bxc-muted">${WF.noun}</span> <b>${name}</b>${v.id ? html` <span class="bxc-ref">#${v.id}</span>` : nothing}${v.description ? html`<span class="bxc-sub">${v.description}</span>` : nothing}</span>
       <span class="bxc-wf-facts"><span class="bxc-wf-st">${st === 'failed' ? html`<bx-icon class="bxc-bad" name="error"></bx-icon>` : st === 'done' ? html`<bx-icon class="bxc-ok" name="ok"></bx-icon>` : nothing}<span role="status" class=${st === 'failed' ? 'bxc-bad' : ''}><span class="bxc-wf-vh">${WF.noun} ${name} </span>${WF.state[st]}</span>${t}</span>
-        ${facts.map((f) => html`<span data-fact=${f.id} class=${f.tone ? 'bxc-' + f.tone : ''} title=${f.title}>${f.text}</span>`)}</span>
+        ${facts.map((f) => html`<span data-fact=${f.id} class=${f.tone ? 'bxc-' + f.tone : ''} title=${f.title}>${f.id === 'large' ? html`<bx-icon name="warning"></bx-icon>` : nothing}${f.text}</span>`)}</span>
       ${live && ctx.stopWorkflow && !ctx.readonly ? html`<button class="bxc-more bxc-wf-stop" type="button" title=${WF.stopTitle} ?disabled=${m.stopping} @click=${(e) => stop(e, b, ctx, m)}>${m.stopping ? WF.stopping : WF.stop}</button>` : nothing}
       ${carets}
       ${res && res.gist && st === 'done' ? html`<span class="bxc-wf-gist"><span class="bxc-k">${WF.result}</span> ${res.gist}</span>` : st === 'failed' && v.error ? html`<span class="bxc-wf-gist bxc-bad">${gistOf(v.error)}</span>` : nothing}</summary>

@@ -310,6 +310,10 @@ func (e *Engine) settleAgents(run *Run, w *workflowLoop, first bool) (over []*wo
 				}
 			}
 		}
+		if spent := t.workflowSpent(run.ID); !w.row.Large && w.row.Warn > 0 && spent >= w.row.Warn {
+			w.row.Large = true
+			w.say(e.unix(), fmt.Sprintf("a large workflow: %s tokens spent, past %s", shortCount(spent), shortCount(w.row.Warn)))
+		}
 		if err := t.putWorkflowShown(w.row); err != nil {
 			return err
 		}
@@ -527,7 +531,7 @@ func (e *Engine) dropCallsFrom(t *DB, run *Run, w *workflowLoop) error {
 
 // putWorkflowShown writes the part of a workflow's row that moves.
 func (d *DB) putWorkflowShown(w *workflowRow) error {
-	_, err := d.q.Exec(`UPDATE workflows SET phases=?, log=?, logs=? WHERE run_id=?`, mustJSON(orEmpty(w.Phases)), mustJSON(orEmpty(w.Log)), w.Logs, w.Run)
+	_, err := d.q.Exec(`UPDATE workflows SET phases=?, log=?, logs=?, large=? WHERE run_id=?`, mustJSON(orEmpty(w.Phases)), mustJSON(orEmpty(w.Log)), w.Logs, w.Large, w.Run)
 	return err
 }
 
@@ -536,7 +540,7 @@ func (d *DB) putWorkflowShown(w *workflowRow) error {
 // makeChild.
 func (e *Engine) startAgents(run *Run, w *workflowLoop) error {
 	for len(w.queue) > 0 && len(w.live) < w.cfg.maxWorkflowParallel() {
-		if spent := e.db.workflowSpent(run.ID); spent >= w.row.Budget {
+		if spent := e.db.workflowSpent(run.ID); w.row.Budget > 0 && spent >= w.row.Budget {
 			for _, c := range w.queue {
 				c.row.State, c.row.Ended = callRefused, e.unix()
 				c.row.Why = fmt.Sprintf("the workflow's budget is spent: %d of %d tokens", spent, w.row.Budget)

@@ -38,7 +38,7 @@ public final class UIImage: Sendable {
     public struct OptionsKey: Hashable, Sendable { public static let localOnly = OptionsKey(), expirationDate = OptionsKey() }
     public func setItems(_ items: [[String: Any]], options: [OptionsKey: Any] = [:]) {}
 }
-public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad }
+public enum UIKeyboardType: Int, Sendable { case `default`, decimalPad, emailAddress, URL, webSearch, numberPad, numbersAndPunctuation }
 public struct UITextContentType: Sendable, Hashable { public static let password = UITextContentType(), emailAddress = UITextContentType(), URL = UITextContentType() }
 public struct UIContentSizeCategory: Sendable { public init() {} }
 public enum UITextAutocapitalizationType: Int, Sendable { case none, words, sentences, allCharacters }

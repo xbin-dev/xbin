@@ -131,12 +131,21 @@ workspace switched off are listed last, dimmed, with why.
 Under the table, **Let xbin Agent run workflows** (D411) is xbin Agent's
 own switch, on by default. A workflow is a script xbin Agent writes for a
 large task: it starts many agents of xbin Agent's own, in phases, and
-combines their answers — at most 200 a workflow, 8 of them at once, 3
-million tokens (output and uncached input) between them. Its card in the
-conversation shows every agent, what it does and what it costs, and Stop
-ends all of them. Off, the `workflow` tool isn't offered; its sub-agents
+combines their answers — at most 200 a workflow, 8 of them at once. Its card
+in the conversation shows every agent, what it does and what it costs, and
+Stop ends all of them.
+
+What the agents of one workflow spend together (tokens of output and
+uncached input) has no limit unless you set one (D418). **Warn past**, 3
+million until you change it, marks the workflow on its card as a **large
+workflow**; it goes on. **Stop past** is a limit: past it the workflow starts
+no more agents, those at work finish, and what was answered is kept. The
+agent can go on from there with `resume`. Both hold for workflows started
+from then on, in a tile for sessions started from then on.
+
+Off, the `workflow` tool isn't offered; its sub-agents
 and forks are. The same switch is for your workspace agent. It is
-`workflows` in your agent preferences (`GET/PUT /agent/prefs`:
+`workflows` in your agent preferences, the figures `workflowTokens` (`GET/PUT /agent/prefs`:
 [protocol/agents.md](/docs/protocol/agents.md#agent-preferences)).
 
 ## Sub-agents

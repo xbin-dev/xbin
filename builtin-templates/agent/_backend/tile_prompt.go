@@ -89,6 +89,7 @@ func tileConfig(env tileEnv, system, model string) Config {
 	c.Features = tileFeatures(env)
 	c.Deny = append([]string(nil), tileDeny...)
 	c.Subagents, c.MaxDepth, c.MaxSpawn, c.MaxActiveRuns = true, tileMaxDepth, tileMaxSpawn, tileModelCalls
+	c.WorkflowWarnTokens, c.MaxWorkflowTokens = env.WorkflowWarn, env.WorkflowMax
 	return c
 }
 

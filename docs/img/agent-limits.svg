@@ -50,7 +50,7 @@
   <text class="w" x="548" y="187">no more start</text>
   <path class="ln" d="M0 199.5H758"/>
   <text class="b" x="0" y="222">A workflow</text>
-  <text x="170" y="222">200 agents, 3M tokens</text>
+  <text x="170" y="222">200 agents, the tokens you set</text>
   <rect class="box" x="384.5" y="211.5" width="140" height="12" rx="2"/>
   <rect class="fw" x="384.5" y="211.5" width="100" height="12"/>
   <path class="lw" d="M484.5 206v22"/>

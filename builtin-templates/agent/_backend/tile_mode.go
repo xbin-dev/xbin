@@ -40,6 +40,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -94,6 +95,9 @@ type tileEnv struct {
 	// NoWorkflows: the person switched workflows off for their agents
 	// (XBIN_AGENT_WORKFLOWS=off).
 	NoWorkflows bool
+	// WorkflowWarn, WorkflowMax: what the person set for their workflows'
+	// tokens (D418; XBIN_AGENT_WORKFLOW_WARN_TOKENS, …_MAX_TOKENS); 0: not set.
+	WorkflowWarn, WorkflowMax int
 }
 
 // tileLLMDoorPort is the port of the model's door a session with no
@@ -115,6 +119,8 @@ func readTileEnv(getenv func(string) string) tileEnv {
 		Shell:      getenv("SHELL"),
 	}
 	e.NoWorkflows = getenv("XBIN_AGENT_WORKFLOWS") == "off"
+	e.WorkflowWarn, _ = strconv.Atoi(getenv("XBIN_AGENT_WORKFLOW_WARN_TOKENS"))
+	e.WorkflowMax, _ = strconv.Atoi(getenv("XBIN_AGENT_WORKFLOW_MAX_TOKENS"))
 	if raw := strings.TrimSpace(getenv("XBIN_LLM_MODELS")); raw != "" {
 		var ms []acp.ConnectorModel
 		if json.Unmarshal([]byte(raw), &ms) == nil {

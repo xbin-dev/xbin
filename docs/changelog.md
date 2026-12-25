@@ -113,13 +113,18 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   alternatives from one point. Its request begins as the conversation's own, so
   a provider's prompt cache is reused.
 - **Workflows** (D411): the agent writes a script that starts and combines many
-  sub-agents, `agent()`, `parallel()`, `pipeline()`, with phases, answers held
-  to a JSON schema and a token budget. The first 12 KB of its result come with
+  sub-agents, `agent()`, `parallel()`, `pipeline()`, with phases and answers held
+  to a JSON schema. The first 12 KB of its result come with
   the message that it ended. It runs in the background, survives a
   restart and can be resumed. On the web and in the app it is one card: a cell
   for each agent, who is at work and on what, what failed, what it cost, Stop.
   **Settings → You → Coding agents: Let xbin Agent run workflows**, on by
   default; `workflows: "on" | "off"` in the agent preferences.
+- A workflow has **no limit of tokens unless you set one** (D418). Past 3 million
+  its card says **large workflow** and it goes on. Under the switch, and in the
+  agent template's settings under Limits: **Warn past** and **Stop past** (past
+  that it starts no more agents); `workflowTokens: {warn, max}` in the agent
+  preferences.
 - app: a workflow is a card in the Agent tab too, a table on an iPad; an agent
   that waits for you leads to its request. Sub-agents' cards say their steps and
   tokens, whether they are a fork, and when one waits for you; one is open while
@@ -129,8 +134,8 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   the conversation asks you as before. What they answer, research included,
   reaches it marked as data. "Finished" waits for them.
 - agent template: the features `forks` and `scripts` and the limits
-  `maxWorkflowAgents` (200), `maxWorkflowParallel` (8) and `maxWorkflowTokens`
-  (3,000,000) in its settings; tool `workflow`, `GET /runs/{id}/workflow`, stream
+  `maxWorkflowAgents` (200), `maxWorkflowParallel` (8), `workflowWarnTokens`
+  (3,000,000) and `maxWorkflowTokens` (no limit) in its settings; tool `workflow`, `GET /runs/{id}/workflow`, stream
   event `workflow`; `cachedTokens` on a run (its API.md, "Forks", "Workflows"). More
   model calls run at once by default: 8 (was 4), and 6 for a person in a
   partitioned agent (was 2); a limit you set stays. The run tree is called

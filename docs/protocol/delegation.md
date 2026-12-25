@@ -1228,7 +1228,10 @@ GET    /delegate/state          the person, their agent's page, or their
                                  (D362; §Screens; absent: on).
                                  workflows?: "off" while the person
                                  switched workflows off (D411; absent:
-                                 on).
+                                 on). workflowTokens?: {warn?, max?},
+                                 past how many tokens a workflow is
+                                 marked as large and starts no more
+                                 agents, as the person set them (D418).
                                  takes: what an
                                  approve and a Try again may carry beyond
                                  v0.3.84's — "seen-text" (seen.textLen),

@@ -97,7 +97,10 @@ public struct Workflow: Sendable, Hashable {
     public var done: Int
     public var failed: Int
     public var tokens: Int
+    /// Past it no more agents start; 0: no limit.
     public var budget: Int
+    /// Past it the workflow is called large, and goes on; 0: never (D418).
+    public var warn: Int
     public var started: Double
     public var ended: Double
     public var result: String
@@ -125,6 +128,7 @@ public struct Workflow: Sendable, Hashable {
         failed = figure(json["failed"])
         tokens = figure(json["tokens"])
         budget = figure(json["budget"])
+        warn = figure(json["warn"])
         started = seconds(json["started"])
         ended = seconds(json["ended"])
         result = words(json["result"])

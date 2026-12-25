@@ -8529,3 +8529,9 @@ here: cut from the old end, never reword.
   when opened.** The same rules in the Agent tab, the agent template and the app. The template's previews are JPEG where
   the picture is opaque, and its backend compresses its own answers, since xbind passes a backend's on as they come
   (D303).
+- **D418 A workflow has no limit of tokens unless its person sets one; past 3 million it is marked as large.** The
+  owner's call, over D411's limit of 3 million, which ended work that was wanted. Two figures, *Warn past* and *Stop
+  past*, a person's own for the tile agent and the workspace agent, the whole agent's in the template's settings. A
+  workflow keeps the figures it started with. What still ends one that runs away: 200 agents, each one's own limit of
+  steps, the LLM connector's quotas, Stop. Rejected: asking at the soft figure whether to go on (a workflow runs while
+  nobody looks, and would stand still until someone does).

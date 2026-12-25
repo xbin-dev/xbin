@@ -12,7 +12,7 @@ import (
 // as they wrote them on the first try, each with what it was asked for. They
 // are how the script's language is used, so whatever changes in it, they
 // parse and run to their end: with every agent answering, and with every
-// third one giving nothing.
+// third one giving nothing; under a limit of tokens, and with none.
 func TestWorkflowRealScripts(t *testing.T) {
 	files, _ := filepath.Glob("testdata/workflows-real/*.js.txt")
 	if len(files) < 10 {
@@ -29,9 +29,12 @@ func TestWorkflowRealScripts(t *testing.T) {
 			if args = strings.TrimSpace(args); argsLeftOut(string(b), args) {
 				t.Error("taken for one whose args were forgotten")
 			}
-			for _, every := range []int{0, 3} {
-				n := 0
-				v := wfDrive(t, string(b), args, func(c *workflowCall) string {
+			for _, d := range []struct {
+				every  int
+				budget int64
+			}{{0, 3_000_000}, {3, 3_000_000}, {0, 0}, {3, 0}} {
+				n, every := 0, d.every
+				v, err := wfDriveWithin(d.budget, string(b), args, func(c *workflowCall) string {
 					if n++; every > 0 && n%every == 0 {
 						return ""
 					}
@@ -46,8 +49,11 @@ func TestWorkflowRealScripts(t *testing.T) {
 					}
 					return jsonText(a)
 				})
+				if err != nil {
+					t.Fatal(err)
+				}
 				if v.failed != nil || !v.ended || n == 0 || len(v.result) < 3 {
-					t.Errorf("every %d null: %d agents, ended %v, failed %v, result %q", every, n, v.ended, v.failed, v.result)
+					t.Errorf("%+v: %d agents, ended %v, failed %v, result %q", d, n, v.ended, v.failed, v.result)
 				}
 			}
 		})

@@ -53,7 +53,7 @@ import Testing
         #expect(WorkflowAgentState.allCases.count == w["agent"]?.object?.count)
         for s in WorkflowAgentState.allCases { #expect(WorkflowWords.agent(s) == w["agent"]?[s.rawValue]?.string) }
         let same: [(String, String)] = [
-            ("noun", WorkflowWords.noun), ("reusedTitle", WorkflowWords.reusedTitle), ("noTitle", WorkflowWords.noTitle), ("notStarted", WorkflowWords.notStarted),
+            ("noun", WorkflowWords.noun), ("reusedTitle", WorkflowWords.reusedTitle), ("noTitle", WorkflowWords.noTitle), ("large", WorkflowWords.large), ("notStarted", WorkflowWords.notStarted),
             ("notReached", WorkflowWords.notReached), ("result", WorkflowWords.result), ("answer", WorkflowWords.answer), ("log", WorkflowWords.log),
             ("script", WorkflowWords.script), ("args", WorkflowWords.args), ("noAnswer", WorkflowWords.noAnswer), ("answerElsewhere", WorkflowWords.answerElsewhere),
         ]
@@ -77,6 +77,13 @@ import Testing
         // near its budget: said in the warning's tone, while it can still spend
         func tone(_ s: String) throws -> WorkflowFact.Tone? { Workflow(json: j(#"{"state":"\#(s)","tokens":2500000,"budget":3000000}"#))?.facts.first?.tone }
         #expect(try tone("running") == .warn && tone("done") == .plain)
+        // no limit: past the soft figure it is large, and only then (D418)
+        func large(_ s: String, _ n: Int) throws -> [String] {
+            let w = try #require(Workflow(json: j(#"{"state":"\#(s)","tokens":\#(n),"budget":0,"warn":3000000}"#)))
+            return w.facts.map { "\($0.text)/\($0.tone)" }
+        }
+        #expect(try large("running", 2_999_999) == ["3M tokens/plain"] && large("running", 3_200_000) == ["large workflow/warn", "3.2M tokens/plain"])
+        #expect(try large("done", 3_200_000) == ["large workflow/plain", "3.2M tokens/plain"])
     }
 
     @Test func answersAndResults() throws {
@@ -138,8 +145,8 @@ import Testing
                 if !w.isOver { #expect(t.activity() == "Running workflow review…") }
             }
         }
-        #expect(seen == ["running 0 of 3 agents, 2.1k of 3M tokens", "running 1 waiting for you, 2 of 6 agents, 1 failed, 197k of 3M tokens",
-                         "done 5 of 6 agents, 1 failed, 197k of 3M tokens"], "\(seen)")
+        #expect(seen == ["running 0 of 3 agents, 2.1k tokens", "running 1 waiting for you, 2 of 6 agents, 1 failed, 197k tokens",
+                         "done 5 of 6 agents, 1 failed, 197k tokens"], "\(seen)")
         // folded at once, in pages, or live: the same
         #expect(AgentTranscript(events: log).items == t.items)
         // the log keeps the newest view alone; a refold (a late event) ends where it was

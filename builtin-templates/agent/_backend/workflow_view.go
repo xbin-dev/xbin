@@ -32,7 +32,8 @@ type workflowView struct {
 	Done        int             `json:"done"`
 	Failed      int             `json:"failed"`
 	Tokens      int64           `json:"tokens"`
-	Budget      int64           `json:"budget"`
+	Budget      int64           `json:"budget"` // past it no agent starts; 0: no limit
+	Warn        int64           `json:"warn"`   // past it the workflow is large, and goes on; 0: never said
 	Started     int64           `json:"started"`
 	Ended       int64           `json:"ended"`
 	Result      string          `json:"result"` // at most 4 KiB
@@ -96,7 +97,7 @@ func (d *DB) workflowViewOf(id int64, detail bool) (*workflowView, error) {
 		live = d.workflowLive(id, true)
 	}
 	v := &workflowView{ID: id, Name: w.Name, Description: w.Description, State: workflowState(run), Phases: []workflowPhase{},
-		Log: orEmpty(w.Log), Agents: len(calls), Budget: w.Budget, Started: w.Started, Ended: w.Ended,
+		Log: orEmpty(w.Log), Agents: len(calls), Budget: w.Budget, Warn: w.Warn, Started: w.Started, Ended: w.Ended,
 		Result: clip(run.Result, workflowResultShown), Error: w.Error}
 	at := map[string]int{}
 	phase := func(title, detail string) int {
@@ -167,8 +168,14 @@ func workflowState(run *Run) string {
 func workflowWords(v *workflowView) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s: %s, %s", v.Name, v.State, workflowCounts(v))
-	if v.Tokens > 0 {
+	switch {
+	case v.Tokens > 0 && v.Budget > 0:
 		fmt.Fprintf(&b, ", %s of %s tokens", shortCount(v.Tokens), shortCount(v.Budget))
+	case v.Tokens > 0:
+		fmt.Fprintf(&b, ", %s tokens", shortCount(v.Tokens))
+	}
+	if v.Warn > 0 && v.Tokens >= v.Warn {
+		fmt.Fprintf(&b, ", a large workflow (past %s)", shortCount(v.Warn))
 	}
 	for _, p := range v.Phases {
 		if len(p.Agents) == 0 {

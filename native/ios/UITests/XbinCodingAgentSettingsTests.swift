@@ -316,18 +316,36 @@ final class XbinCodingAgentSettingsTests: XCTestCase {
     func test06Workflows() async throws {
         let s = try await prepare()
         do { try await s.putAgentPrefs(["workflows": "off"]) } catch { throw XCTSkip("this xbind has no switch for workflows: \(error)") }
-        addTeardownBlock { try? await s.putAgentPrefs(["workflows": NSNull()]) }
+        addTeardownBlock { try? await s.putAgentPrefs(["workflows": NSNull(), "workflowTokens": NSNull()]) }
         let e = try launch()
         openCodingAgents(e)
         let sw = toggle(e, "workflows-on")
         XCTAssertTrue(e.revealSwitch(sw), "Let xbin Agent run workflows")
         reveal(e, sw)
         XCTAssertEqual(sw.value as? String, "0", "off, as the server has it")
-        XCTAssertTrue(e.containing("Up to 200 agents and 3M tokens a workflow").exists, "what it may cost")
+        XCTAssertTrue(e.containing("Up to 200 agents a workflow").exists, "how large one may be")
         e.wsTip("Let xbin Agent run workflows", says: "runs many agents", shot: "agents-60-workflows-tip") // what one is, on demand
         e.shot("agents-60-workflows-off")
         e.setSwitch(sw, true)
         await e.eventually("workflows on, on the server", timeout: 15) { (try await s.agentPrefs()["workflows"] as? String ?? "on") == "on" }
+        // past how many tokens one is marked as large, and starts no more agents (D418)
+        func kept(_ k: String) async throws -> Int? { (try await s.agentPrefs()["workflowTokens"] as? [String: Any])?[k] as? Int }
+        let warn = e.app.textFields["workflow-tokens-warn"], most = e.app.textFields["workflow-tokens-max"]
+        XCTAssertTrue(warn.waitForExistence(timeout: 10) && most.exists, "the two figures, while workflows are on")
+        reveal(e, most)
+        XCTAssertEqual([warn.placeholderValue, most.placeholderValue], ["3,000,000", "no limit"], "what holds while nothing is set")
+        warn.tap()
+        warn.typeText("5M\n")
+        await e.eventually("the warning, on the server", timeout: 15) { try await kept("warn") == 5_000_000 }
+        XCTAssertTrue(e.until(10) { warn.value as? String == "5,000,000" }, "drawn as it stands: \(String(describing: warn.value))")
+        most.tap()
+        most.typeText("12\n")
+        XCTAssertTrue(e.containing("Stop past: From 1,000 to 1,000,000,000 tokens").waitForExistence(timeout: 10), "why it can't be saved")
+        let none = try await kept("max")
+        XCTAssertNil(none, "nothing changed")
+        most.tap()
+        most.typeText("000000\n")
+        await e.eventually("the limit, on the server", timeout: 15) { try await kept("max") == 12_000_000 }
         e.shot("agents-61-workflows-on")
 
         // the app shows the switch where xbind says it: an answer without the key reads as an xbind that has none

@@ -125,5 +125,9 @@ func (s *Server) agentPrefsState(out map[string]any, user string) map[string]any
 	if !s.AgentPrefs.WorkflowsAllowed(user) {
 		out["workflows"] = agentprefs.WorkflowsOff
 	}
+	// …and past how many tokens one is large, and stops starting agents (D418): said only when set
+	if t := s.AgentPrefs.WorkflowTokensOf(user); t != (agentprefs.WorkflowTokens{}) {
+		out["workflowTokens"] = t
+	}
 	return out
 }

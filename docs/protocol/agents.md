@@ -856,7 +856,9 @@ What a person's agent sessions start with, kept by xbind per person
  "keepRequests": false,                // "Keep my agent sessions' model requests for Diagnose context" (D354);
                                       //   absent: yes
  "screens": false,                    // "Let my agent see and arrange my screens" (D362); absent: yes
- "workflows": "off"}                  // "Let xbin Agent run workflows" (D411): "on" | "off"; always said
+ "workflows": "off",                  // "Let xbin Agent run workflows" (D411): "on" | "off"; always said
+ "workflowTokens": {"warn": 5000000,  // past how many tokens one is marked as large (D418); absent: 3,000,000
+                    "max": 20000000}} //   and past how many it starts no more agents; absent: no limit
 ```
 
 **`hidden`** (D340) is *Shown to me* off in the person's coding agents
@@ -924,6 +926,18 @@ Its sub-agents and forks stay. Never set, or `null` in a `PUT`, is `"on"`,
 and so is a word a newer xbind left there, which is kept; a `PUT` of anything
 else is 400. The answers always say it, so a client can tell an xbind that
 doesn't know the switch.
+
+**`workflowTokens`** (D418) are *Warn past* and *Stop past* under that
+switch: tokens of output and uncached input that all agents of one workflow
+spend together, each from 1,000 to 1,000,000,000. Past `warn` (3,000,000
+where it isn't set) its card and log say it is a large workflow, and it goes
+on; past `max` (no limit where it isn't set) it starts no more agents. `null`
+for one of them, or for the whole, takes it back; the key is absent while
+neither is set. Tile sessions started from then on are told in their
+environment (`XBIN_AGENT_WORKFLOW_WARN_TOKENS`,
+`XBIN_AGENT_WORKFLOW_MAX_TOKENS`, only what is set), the workspace agent by
+`workflowTokens` of `GET /delegate/state`. A workflow keeps the figures it
+started with.
 
 **`keepRequests`** (D354) is *Keep my agent sessions' model requests for
 Diagnose context* (Settings, You, Coding agents): absent (never set, or

@@ -94,7 +94,7 @@ type workflowCall struct {
 // workflowLimits are what a script is held to.
 type workflowLimits struct {
 	Agents int
-	Budget int64
+	Budget int64 // 0: no limit
 	MemMB  int
 	// Check refuses what this conversation's agents can't be given (a fork,
 	// a model): the script's own line gets the error.

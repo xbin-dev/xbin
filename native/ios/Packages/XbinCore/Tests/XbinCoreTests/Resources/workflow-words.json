@@ -1,8 +1,16 @@
 {
  "words": {
   "name": "Let xbin Agent run workflows",
-  "about": "Up to 200 agents and 3M tokens a workflow",
-  "tip": "For a large task it writes a script that runs many agents, 8 at a time. Your workspace agent follows this too."
+  "about": "Up to 200 agents a workflow",
+  "tip": "For a large task it writes a script that runs many agents, 8 at a time. Your workspace agent follows this too.",
+  "warnName": "Warn past",
+  "warnNone": "3,000,000",
+  "warnTip": "A workflow that spends more is marked as large and goes on. Output and uncached input count.",
+  "maxName": "Stop past",
+  "maxNone": "no limit",
+  "maxTip": "A workflow that spends more starts no more agents. Those at work finish.",
+  "unit": "tokens",
+  "range": "From 1,000 to 1,000,000,000 tokens"
  },
  "on": [
   {
@@ -175,6 +183,338 @@
    "on": false,
    "patch": {
     "workflows": "off"
+   }
+  }
+ ],
+ "read": [
+  {
+   "text": "",
+   "n": 0
+  },
+  {
+   "text": "  ",
+   "n": 0
+  },
+  {
+   "text": "5000000",
+   "n": 5000000
+  },
+  {
+   "text": "5,000,000",
+   "n": 5000000
+  },
+  {
+   "text": "5 000 000",
+   "n": 5000000
+  },
+  {
+   "text": "5M",
+   "n": 5000000
+  },
+  {
+   "text": "1.5m",
+   "n": 1500000
+  },
+  {
+   "text": "500k",
+   "n": 500000
+  },
+  {
+   "text": "1.234K",
+   "n": 1234
+  },
+  {
+   "text": "1000",
+   "n": 1000
+  },
+  {
+   "text": "1000000000",
+   "n": 1000000000
+  },
+  {
+   "text": "999",
+   "n": null
+  },
+  {
+   "text": "0",
+   "n": null
+  },
+  {
+   "text": "1000000001",
+   "n": null
+  },
+  {
+   "text": "2.5",
+   "n": null
+  },
+  {
+   "text": "-5000",
+   "n": null
+  },
+  {
+   "text": "1.2345M",
+   "n": null
+  },
+  {
+   "text": "many",
+   "n": null
+  },
+  {
+   "text": "5G",
+   "n": null
+  },
+  {
+   "text": "3M tokens",
+   "n": null
+  },
+  {
+   "text": "9999999999999",
+   "n": null
+  }
+ ],
+ "tokens": [
+  {
+   "prefs": {},
+   "key": "warn",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {},
+   "key": "warn",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {},
+   "key": "max",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {},
+   "key": "max",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "max": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   },
+   "key": "warn",
+   "set": "5,000,000",
+   "n": 0,
+   "patch": {
+    "workflowTokens": {
+     "warn": null
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   },
+   "key": "warn",
+   "set": "5,000,000",
+   "n": 5000000,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   },
+   "key": "max",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   },
+   "key": "max",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "max": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000,
+     "max": 20000000
+    }
+   },
+   "key": "warn",
+   "set": "5,000,000",
+   "n": 0,
+   "patch": {
+    "workflowTokens": {
+     "warn": null
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000,
+     "max": 20000000
+    }
+   },
+   "key": "warn",
+   "set": "5,000,000",
+   "n": 5000000,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000,
+     "max": 20000000
+    }
+   },
+   "key": "max",
+   "set": "20,000,000",
+   "n": 0,
+   "patch": {
+    "workflowTokens": {
+     "max": null
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "warn": 5000000,
+     "max": 20000000
+    }
+   },
+   "key": "max",
+   "set": "20,000,000",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "max": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "max": "x"
+    }
+   },
+   "key": "warn",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "max": "x"
+    }
+   },
+   "key": "warn",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "max": "x"
+    }
+   },
+   "key": "max",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": {
+     "max": "x"
+    }
+   },
+   "key": "max",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "max": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": null
+   },
+   "key": "warn",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": null
+   },
+   "key": "warn",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "warn": 5000000
+    }
+   }
+  },
+  {
+   "prefs": {
+    "workflowTokens": null
+   },
+   "key": "max",
+   "set": "",
+   "n": 0,
+   "patch": null
+  },
+  {
+   "prefs": {
+    "workflowTokens": null
+   },
+   "key": "max",
+   "set": "",
+   "n": 5000000,
+   "patch": {
+    "workflowTokens": {
+     "max": 5000000
+    }
    }
   }
  ]

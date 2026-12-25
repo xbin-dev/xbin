@@ -246,3 +246,34 @@ func TestWsWorkflowEndsWithItsSession(t *testing.T) {
 		})
 	}
 }
+
+// covers D418 — a workflow of the workspace agent has its person's figures as
+// they stand when it starts (GET /delegate/state's workflowTokens), whatever
+// the conversation's config says; none set is large at 3M, with no limit.
+func TestWsWorkflowTokens(t *testing.T) {
+	fx := newWsFix(t)
+	t.Cleanup(func() { wsLearnFlows(wsState{}) })
+	s := fx.main(t)
+	f := fakeOf(fx.ag)
+	run := func(n int, set *wsFlowTokens) *workflowView {
+		t.Helper()
+		fx.x.mu.Lock()
+		fx.x.state.WorkflowTokens = set
+		fx.x.mu.Unlock()
+		wsOffForget()
+		text := fmt.Sprintf("run %d", n)
+		f.on(forRun(s.Run, lastUser(text)), callTools(wsFlowCall("c-"+text, wsFlowHead+"return 1", `,"wait":true`))).once()
+		fx.say(t, s, text)
+		fx.idle(t, s)
+		waitQuiet(t, fx.ag)
+		return wfDone(t, fx.ag, fx.ag.db.wsOne(`SELECT COALESCE(MAX(id), 0) FROM runs WHERE engine=?`, engineWorkflow))
+	}
+	for i, c := range []struct {
+		set        *wsFlowTokens
+		warn, most int64
+	}{{nil, 3_000_000, 0}, {&wsFlowTokens{Warn: 500, Max: 9000}, 500, 9000}, {&wsFlowTokens{Max: 7000}, 3_000_000, 7000}, {nil, 3_000_000, 0}} {
+		if v := run(i, c.set); v.Warn != c.warn || v.Budget != c.most {
+			t.Errorf("%d: %+v: warn %d, limit %d", i, c.set, v.Warn, v.Budget)
+		}
+	}
+}

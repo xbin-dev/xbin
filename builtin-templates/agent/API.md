@@ -1561,9 +1561,10 @@ the whole config, so two changes made from the same reading undo each other.
   "maxDepth": 3, "maxSpawn": 32, "maxSpawnPerTurn": 8, "maxActiveRuns": 8,
   "maxActiveRunsPerUser": 6, "subagentTimeout": 900,
   // a workflow (§Workflows; 0 = default): the agents one may start (at most
-  // 1000), how many of them work at once (at most 16), and the tokens they
-  // may spend together (output and uncached input)
-  "maxWorkflowAgents": 200, "maxWorkflowParallel": 8, "maxWorkflowTokens": 3000000,
+  // 1000), how many of them work at once (at most 16), and, in tokens they
+  // spend together (output and uncached input), past how many it is marked as
+  // large and goes on, and past how many it starts no more (0 = no limit)
+  "maxWorkflowAgents": 200, "maxWorkflowParallel": 8, "workflowWarnTokens": 3000000, "maxWorkflowTokens": 0,
   // coding agents (§Coding agents): an idle one is stopped after
   // harnessIdleMin minutes (absent = 15, 0 = never), and at most maxHarness
   // run at once per conversation tree (0 = 3)
@@ -2257,7 +2258,7 @@ three ways and judge them, look until nothing new turns up. The tool:
 | `args` | the script's `args`: an object as a rule, any JSON value is taken; at most 256 KiB |
 | `resume` | an earlier workflow's id: see **Resuming** |
 | `wait` | `true` waits for the result in the call, as `subagent_spawn` does (past `subagentTimeout` it moves to the background). By default the call answers at once with the id and the result comes as a message |
-| `budget_tokens` | what its agents may spend together, output and uncached input; at most `maxWorkflowTokens`, which is the default |
+| `budget_tokens` | a limit on what its agents spend together, output and uncached input, for a person who named one; without it `maxWorkflowTokens` holds where it is set, and it is never more than that |
 
 It is offered to the conversation itself, never to a subagent, where
 `subagents` and the feature `scripts` are on and `subagent_spawn` isn't
@@ -2302,7 +2303,7 @@ calls or `${…}`. `name` is needed.
 | `parallel(functions)` | calls all at once and waits for all; a list of their values, `null` for one that threw. Never rejects |
 | `pipeline(items, …stages)` | each item through every stage by itself, without waiting for the others; a stage is called with `(previous, item, index)`. `null` for an item a stage threw for |
 | `phase(title)`, `log(text)` | what the person sees: agents without a `phase` of their own go under the current one; the last 50 lines are kept. `console.log` is `log` |
-| `args`, `budget` | the call's args; `{total, spent(), remaining()}` in tokens, `spent()` counting the agents that have answered, `remaining()` 0 once it may start no more agents |
+| `args`, `budget` | the call's args; `{total, spent(), remaining()}` in tokens, `spent()` counting the agents that have answered, `remaining()` 0 once it may start no more agents. Without a limit `total` is `null` and `remaining()` `Infinity` until then |
 
 A loop until nothing new is found:
 
@@ -2329,8 +2330,11 @@ return [...seen]
   ends is stopped.
 - **Limits**: 1000 entries a `parallel` or `pipeline`, `maxWorkflowAgents`
   agents (200), `maxWorkflowParallel` at once (8; the rest are queued in
-  order), 5 s of script between two waits, the REPL's memory. Past the budget
-  `agent()` throws. Model calls go through the same gate as every subagent's.
+  order), 5 s of script between two waits, the REPL's memory. Tokens have a
+  limit only where one is set (`maxWorkflowTokens`, `budget_tokens`): past it
+  `agent()` throws. Past `workflowWarnTokens` (3,000,000) the workflow is a
+  large one: its card, its words and its log say so, and it goes on (D418).
+  A workflow keeps the figures it started with. Model calls go through the same gate as every subagent's.
 - **Schemas** are checked by the engine: `type`, `properties`, `required`,
   `enum`, `const`, `items`, `additionalProperties`, `minItems`/`maxItems`,
   `minimum`/`maximum` (and the exclusive ones), `minLength`/`maxLength`,
@@ -2381,7 +2385,7 @@ for, and nothing is started twice.
     "last": "read main.go", "started": 1798060000, "ended": 1798060040, "answer": "No bugs: …"}]}],
  "log": [{"at": 1798060001, "text": "12 files"}],
  "agents": 14, "queued": 2, "running": 4, "done": 7, "failed": 1,
- "tokens": 512000, "budget": 3000000, "started": 1798060000, "ended": 0,
+ "tokens": 512000, "budget": 0, "warn": 3000000, "started": 1798060000, "ended": 0,
  "result": "", "error": ""}
 ```
 
@@ -2390,7 +2394,8 @@ for, and nothing is started twice.
 `canceled` (also: not started, past the budget) or `reused`. `done` counts
 the reused, `failed` the canceled, `running` the waiting. `run` is 0 for an
 agent that has none (queued, reused, never started). `steps` are model calls,
-`tokens` output and uncached input. Times are unix seconds. Clipped: `last`
+`tokens` output and uncached input. `budget` is the limit it started with (0:
+none), `warn` what makes it a large workflow: `tokens` at or past it. Times are unix seconds. Clipped: `last`
 120 characters, `result` 4 KiB (`subagent_result` has it all). Only the route
 has `script`, `args` and `answer`: the text, or with a schema the answer as
 JSON (2 KiB; for an agent without one, why).
@@ -5826,6 +5831,8 @@ ACP as an agent on its stdin and stdout (JSON-RPC 2.0, one frame per line,
 nothing else on stdout) and logs on stderr. The files are `tile_*.go`.
 
 **Environment.** `XBIN_AGENT_WORKFLOWS=off`: its person switched workflows off.
+`XBIN_AGENT_WORKFLOW_WARN_TOKENS`, `XBIN_AGENT_WORKFLOW_MAX_TOKENS`: their
+`workflowWarnTokens` and `maxWorkflowTokens`, where they set them.
 `HOME` (the sessions live in `~/.local/state/xbin-agent/`,
 or `$XDG_STATE_HOME/xbin-agent/`); the LLM connector — `XBIN_LLM_URL` (the
 OpenAI base, ending in `/v1`), `XBIN_LLM_KEY` (sent as a bearer token to

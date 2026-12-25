@@ -300,7 +300,8 @@
        "text": "3 files"
       }
      ],
-     "budget": 3000000,
+     "budget": 0,
+     "warn": 3000000,
      "started": 1798059839,
      "ended": 0,
      "result": "",
@@ -428,7 +429,8 @@
        "text": "3 findings"
       }
      ],
-     "budget": 3000000,
+     "budget": 0,
+     "warn": 3000000,
      "started": 1798059839,
      "ended": 0,
      "result": "",
@@ -561,7 +563,8 @@
        "text": "2 of 3 findings hold"
       }
      ],
-     "budget": 3000000,
+     "budget": 0,
+     "warn": 3000000,
      "started": 1798058100,
      "ended": 1798058315,
      "result": "{\"holds\":[\"The timeout is never cleared when the caller goes away (main.go:212)\",\"A path with an encoded slash reaches the wrong handler (router.go:140)\"],\"refuted\":1,\"notReviewed\":[\"store/migrate.go\"]}",

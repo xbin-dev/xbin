@@ -58,6 +58,10 @@ func (st *State) stepHarnesses() error {
 	if st.Term != nil {
 		st.Term.XbinProgram = st.xbinProgram() // xbin Agent's program (D342, xbinagent.go)
 		st.Term.XbinWorkflows = st.agentPrefs().WorkflowsAllowed
+		st.Term.XbinWorkflowTokens = func(user string) (warn, most int) {
+			t := st.agentPrefs().WorkflowTokensOf(user)
+			return t.Warn, t.Max
+		}
 	}
 	st.harness.Start()
 	return nil

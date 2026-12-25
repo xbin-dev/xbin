@@ -153,6 +153,10 @@ test('what a field shows: empty for its default, and what was stored before D413
   assert.deepEqual(S.patchOf(F.maxTurnSteps, 0), { maxTurnSteps: 0, maxIters: 0 }, 'emptied: the default, whatever maxIters said');
   assert.deepEqual([v({}, 'features.docs'), v({ features: { docs: false } }, 'features.docs'), v({}, 'approve')], [true, false, false], 'a feature that isn’t named is on');
   assert.deepEqual(S.checkField(F.maxWorkflowTokens, '3,000,000'), { value: 3000000 });
+  for (const [t, n] of [['5M', 5e6], ['1.5m', 1.5e6], ['500k', 5e5], ['', 0]]) assert.deepEqual(S.checkField(F.maxWorkflowTokens, t), { value: n }, t); // (D418)
+  for (const t of ['2.5', '5G', '2000M', '-1']) assert.ok(S.checkField(F.workflowWarnTokens, t).error, t);
+  assert.ok(S.checkField(F.maxWorkflowAgents, '1k').error, 'only where a number may be that large');
+  assert.deepEqual([S.placeholderOf(F.workflowWarnTokens), S.placeholderOf(F.maxWorkflowTokens), S.valueOf({ maxWorkflowTokens: 2e7 }, F.maxWorkflowTokens)], ['3,000,000', 'no limit', '20000000']);
   assert.deepEqual(S.checkField(F.tokenBudget, 'Auto'), { value: 0 });
 });
 

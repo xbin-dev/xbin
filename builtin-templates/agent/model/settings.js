@@ -85,7 +85,8 @@ export const CONFIG = Object.freeze({
     { title: 'Workflows', fields: [
       n('maxWorkflowAgents', 'Agents', 200, 1000, 'How many one workflow may start over its life.', { full: 'Agents per workflow' }),
       n('maxWorkflowParallel', 'Agents at once', 8, 16, 'The others wait their turn.', { full: 'Agents at once, per workflow' }),
-      n('maxWorkflowTokens', 'Tokens', 3000000, 1000000000, 'What its agents may spend together: output and uncached input. Past it none is started.', { full: 'Tokens per workflow' }),
+      n('workflowWarnTokens', 'Tokens: warn past', 3000000, 1000000000, 'A workflow that spends more is marked as large and goes on. Output and uncached input count.', { full: 'Workflow tokens, warn past' }),
+      n('maxWorkflowTokens', 'Tokens: stop past', 'no limit', 1000000000, 'A workflow that spends more starts no more agents. Those at work finish.', { full: 'Workflow tokens, stop past' }),
     ] },
   ],
   // a switch's key is the config's own, or features.<key> (absent: on); needs: the switch it does nothing without
@@ -157,8 +158,9 @@ export function checkField(f, raw) {
   if (f.kind !== 'number') return { value: s };
   const t = s.replace(/[\s,_]/g, '');
   if (!t || (f.def === 'auto' && t.toLowerCase() === 'auto')) return { value: 0 };
-  if (!/^\d+$/.test(t)) return { error: range(f) };
-  const v = Number(t);
+  const m = /^(\d+)(?:\.(\d{1,3}))?([km])?$/i.exec(t); // "5M", "1.5M", "500k" where a number may be that large
+  if (!m || ((m[2] || m[3]) && !(m[3] && f.max >= 1e6))) return { error: range(f) };
+  const v = Number(m[1] + (m[2] || '').padEnd(m[3] ? (m[3].toLowerCase() === 'm' ? 6 : 3) : 0, '0'));
   if (f.max && (v > f.max || v < 1)) return { error: range(f) };
   return { value: v };
 }

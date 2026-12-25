@@ -25,11 +25,16 @@ func wfDrive(t *testing.T, script, args string, answer func(c *workflowCall) str
 const wfMeta = "export const meta = { name: 't' }\n"
 
 func wfDriveErr(script, args string, answer func(c *workflowCall) string) (*workflowVM, error) {
+	return wfDriveWithin(3_000_000, script, args, answer)
+}
+
+// wfDriveWithin is wfDriveErr under a limit of tokens (0: none, D418).
+func wfDriveWithin(budget int64, script, args string, answer func(c *workflowCall) string) (*workflowVM, error) {
 	sc, err := parseWorkflow(script)
 	if err != nil {
 		return nil, err
 	}
-	v, start, err := newWorkflowVM(sc, args, workflowLimits{Agents: 200, Budget: defaultWorkflowTokens, MemMB: 128, Check: checkAgentOpts(Config{})})
+	v, start, err := newWorkflowVM(sc, args, workflowLimits{Agents: 200, Budget: budget, MemMB: 128, Check: checkAgentOpts(Config{})})
 	if err != nil {
 		return nil, err
 	}

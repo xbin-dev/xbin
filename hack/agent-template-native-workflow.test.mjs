@@ -51,7 +51,7 @@ test('a workflow in the conversation: its figures as chips, its phases as a plan
   const c = card(r.snapshots.card);
   assert.ok(c, 'the card of the call');
   assert.deepEqual([c.p.state, c.p.live, c.p.open], ['running', 'agent', true]);
-  assert.deepEqual(c.p.chips.map((x) => [x.text, x.tone]), [['running 2:41', 'accent'], ['1 waiting for you', 'warn'], ['2 of 6 agents', undefined], ['1 failed', 'danger'], ['197k of 3M tokens', undefined]]);
+  assert.deepEqual(c.p.chips.map((x) => [x.text, x.tone]), [['running 2:41', 'accent'], ['1 waiting for you', 'warn'], ['2 of 6 agents', undefined], ['1 failed', 'danger'], ['197k tokens', undefined]]);
   const plan = find(c, { t: 'plan' });
   assert.deepEqual(plan.p.entries, [{ text: 'Find', status: 'completed' }, { text: 'Check', status: 'in_progress' }]);
   assert.deepEqual(plan.p.tags.map((t) => t.text), ['2 of 3, 1 failed', '0 of 3']);
@@ -82,7 +82,7 @@ test('every agent: at work first, then by phase; one of them, its answer and its
     { tap: { t: 'button', p: { label: 'Stop' }, in: { t: 'toolbar' } } }, { wait: 40 },
   ]);
   const list = topScreen(r.snapshots.all);
-  assert.deepEqual([list.p.title, list.p.subtitle], ['review', 'running 2:41, 1 waiting for you, 2 of 6 agents, 1 failed, 197k of 3M tokens']);
+  assert.deepEqual([list.p.title, list.p.subtitle], ['review', 'running 2:41, 1 waiting for you, 2 of 6 agents, 1 failed, 197k tokens']);
   assert.deepEqual(all(list, { t: 'section' }).map((s) => [s.p?.title, s.p?.badge]).filter((x) => x[0]), [['At work', undefined], ['Find', '2 of 3, 1 failed'], ['Check', '0 of 3'], ['Log', undefined]]);
   const rows = all(all(list, { t: 'section', p: { title: 'At work' } })[0], { t: 'row' }).map((x) => [x.p.title, x.p.subtitle, x.p.detail, x.p.tone]);
   assert.deepEqual(rows[1], ['A second start reuses the first one\'s buffer', 'waiting for you, fork, bash: go test -race ./...', '14k', 'warn']);

@@ -437,6 +437,9 @@ type wsState struct {
 	// Workflows is "off" while the person switched workflows off (D411;
 	// ws_kids_flow.go) — absent: on, and from an xbind before it.
 	Workflows string `json:"workflows,omitempty"`
+	// WorkflowTokens is what the person set for their workflows' tokens
+	// (D418) — absent: nothing.
+	WorkflowTokens *wsFlowTokens `json:"workflowTokens,omitempty"`
 }
 
 // wsNudged is what xbind answered a preset: sent (with the turn it began)

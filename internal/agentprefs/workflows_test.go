@@ -58,3 +58,34 @@ func TestWorkflowsPreference(t *testing.T) {
 		t.Fatalf("the newer word after another change: %q %v", p.Workflows, err)
 	}
 }
+
+// covers D418 — the two figures for a workflow's tokens: none set by
+// default, each set and taken back alone, refused outside their bounds.
+func TestWorkflowTokensPreference(t *testing.T) {
+	s := New(t.TempDir())
+	if (*Store)(nil).WorkflowTokensOf("alice") != (WorkflowTokens{}) || s.WorkflowTokensOf("alice") != (WorkflowTokens{}) {
+		t.Fatal("something is set by default")
+	}
+	for _, c := range []struct {
+		patch string
+		want  WorkflowTokens
+	}{
+		{`{"workflowTokens": {"warn": 5000000}}`, WorkflowTokens{Warn: 5_000_000}},
+		{`{"workflowTokens": {"max": 1000000000}}`, WorkflowTokens{5_000_000, 1_000_000_000}},
+		{`{"nudge": false}`, WorkflowTokens{5_000_000, 1_000_000_000}},
+		{`{"workflowTokens": {"warn": null}}`, WorkflowTokens{Max: 1_000_000_000}},
+		{`{"workflowTokens": {"max": null}}`, WorkflowTokens{}},
+	} {
+		if _, err := s.Update("alice", []byte(c.patch)); err != nil || s.WorkflowTokensOf("alice") != c.want || s.WorkflowTokensOf("bob") != (WorkflowTokens{}) {
+			t.Fatalf("%s: %+v %v", c.patch, s.WorkflowTokensOf("alice"), err)
+		}
+	}
+	if p := s.Get("alice"); p.WorkflowTokens != nil {
+		t.Errorf("both taken back: %+v", p.WorkflowTokens)
+	}
+	for _, bad := range []string{`{"warn": 999}`, `{"max": -1}`, `{"max": 1000000001}`, `{"warn": 2.5e6, "max": "2"}`, `{"soft": 5000}`, `7`} {
+		if _, err := s.Update("alice", []byte(`{"workflowTokens": `+bad+`}`)); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}

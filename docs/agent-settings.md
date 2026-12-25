@@ -80,8 +80,10 @@ conversation may start over its life and in one turn, and how long one is
 waited for before it goes on in the background.
 
 **Workflows**: how many agents one workflow may start over its life, how many
-of them work at once, and the tokens they may spend together (output and
-uncached input). Past that the script starts no more.
+of them work at once, and two figures for the tokens they spend together
+(output and uncached input). Past *warn past* (3,000,000) the workflow is
+marked as a large one on its card and goes on. Past *stop past* it starts no
+more agents; there is no such limit until you set one.
 
 ## Features
 

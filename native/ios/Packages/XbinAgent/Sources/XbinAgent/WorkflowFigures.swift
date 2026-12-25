@@ -10,6 +10,7 @@ public enum WorkflowWords {
     public static let noun = "workflow"
     public static let reusedTitle = "taken from the workflow this one resumes: it did not run again"
     public static let noTitle = "Agents"
+    public static let large = "large workflow"
     public static let notStarted = "not started"
     public static let notReached = "not reached"
     public static let result = "result"
@@ -182,6 +183,10 @@ extension Workflow {
         }
         if t.failed > 0 {
             out.append(WorkflowFact(id: "failed", text: "\(t.failed) failed", tone: .bad, title: "the script went on without what they were asked for"))
+        }
+        if warn > 0, tokens >= warn {
+            out.append(WorkflowFact(id: "large", text: WorkflowWords.large, tone: isOver ? .plain : .warn,
+                                    title: "\(Self.grouped(tokens)) tokens: past the \(Self.grouped(warn)) set for this warning"))
         }
         let spent = Self.tokenWords(tokens)
         if !spent.isEmpty {

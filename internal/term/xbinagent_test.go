@@ -31,6 +31,7 @@ func TestXbinAgentSessionEndToEnd(t *testing.T) {
 	m.XbinProgram = xbinagent.New(xbinagent.Options{StandIn: []string{fakeBin}})
 	workflows := true // the person's switch (D411): a session is told as it starts
 	m.XbinWorkflows = func(string) bool { return workflows }
+	m.XbinWorkflowTokens = func(string) (int, int) { return 5_000_000, 0 } // (D418: one of the two set)
 	var cfgs []agent.Config
 	onAgentConfig = func(c agent.Config) { cfgs = append(cfgs, c) }
 	t.Cleanup(func() { onAgentConfig = nil })
@@ -83,6 +84,9 @@ func TestXbinAgentSessionEndToEnd(t *testing.T) {
 
 	if slices.Contains(cfgs[0].Env, noWorkflowsEnv) {
 		t.Error("told that workflows are off")
+	}
+	if env := strings.Join(cfgs[0].Env, " "); !strings.Contains(env, "XBIN_AGENT_WORKFLOW_WARN_TOKENS=5000000") || strings.Contains(env, "XBIN_AGENT_WORKFLOW_MAX_TOKENS") {
+		t.Error("not told of its person's figures for a workflow's tokens")
 	}
 	workflows = false
 
