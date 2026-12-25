@@ -33,10 +33,13 @@ struct AgentChips: View {
 /// A wrapping row (the renderer's line breaking, FlowLayoutMath).
 struct AgentChipFlow: Layout {
     var spacing: CGFloat
+    /// Each element is offered the row's width, so one wider than it (a
+    /// button's label at the largest text) wraps inside it.
+    var wraps = false
 
     private func place(_ width: CGFloat?, _ subviews: Subviews) -> ([CGSize], FlowLayoutMath.Placement) {
-        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
         let w = width.flatMap { $0.isFinite ? Double($0) : nil }
+        let sizes = subviews.map { $0.sizeThatFits(wraps ? ProposedViewSize(width: w.map { CGFloat($0) }, height: nil) : .unspecified) }
         return (sizes, FlowLayoutMath.place(sizes.map { (Double($0.width), Double($0.height)) }, maxWidth: w, spacing: Double(spacing), lineSpacing: Double(spacing)))
     }
 

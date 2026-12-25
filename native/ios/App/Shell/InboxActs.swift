@@ -24,7 +24,7 @@ struct InboxRowActs: View {
             if let a = row.actions.first(where: { $0.id == reply && $0.input != nil }), let i = a.input {
                 field(a, i, busy: !look.busy.isEmpty)
             } else {
-                AgentChipFlow(spacing: 6) {
+                AgentChipFlow(spacing: 6, wraps: true) {
                     ForEach(row.actions, id: \.id) { a in button(a, busy: look.busy) }
                 }
             }
@@ -53,11 +53,12 @@ struct InboxRowActs: View {
                 press(a)
             }
         } label: {
-            if let symbol = XbinIcons.symbols[a.icon] {
-                Label { Text(verbatim: a.label) } icon: { Image(systemName: symbol) }
-            } else {
-                Text(verbatim: a.label)
+            // (not a Label: a list gives one its own columns, and the button grows with them)
+            HStack(spacing: 5) {
+                if let symbol = XbinIcons.symbols[a.icon] { Image(systemName: symbol).font(.footnote).accessibilityHidden(true) }
+                Text(verbatim: a.label).multilineTextAlignment(.leading)
             }
+            .foregroundStyle(a.destructive ? XbinColor.danger : XbinColor.text)
         }
         .xbinSecondary().controlSize(.small)
         .tint(a.destructive ? XbinColor.danger : XbinColor.text)

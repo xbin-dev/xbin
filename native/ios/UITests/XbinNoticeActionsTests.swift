@@ -114,15 +114,27 @@ final class XbinNoticeActionsTests: XCTestCase {
         let second = try await e.server.tileNotify(tile, title: "E2E the contract", body: "Can you look before noon?", collapse: "m-6", actions: mail(6))
         let third = try await e.server.tileNotify(tile, title: "E2E invoice 88", body: "Due today", collapse: "m-7",
                                                   actions: #"[{"id":"pay","label":"Pay it","call":{"path":"fail/pay"}},{"id":"slow","label":"Export","call":{"path":"slow/export"}}]"#)
-        for appearance in ["light", "dark"] {
-            e.app.launchArguments = e.app.launchArguments.filter { $0 != "-XbinAppearance" && $0 != "light" && $0 != "dark" } + ["-XbinAppearance", appearance]
+        let plain = e.app.launchArguments
+        for (look, args) in [("largest", ["-XbinAppearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]),
+                             ("light", ["-XbinAppearance", "light"]), ("dark", ["-XbinAppearance", "dark"])] {
+            e.app.launchArguments = plain + args
             e.launch()
             e.ensureWorkspace()
             e.goHome()
             e.openNeedsYou()
-            e.expect(e.act(first, "archive"), 30, "the row's buttons")
-            e.shot("actions-04-inbox-\(appearance)")
-            if appearance == "light" { e.app.terminate() }
+            let archive = e.act(second, "archive"), delete = e.act(second, "delete")
+            e.expect(archive, 30, "the row's buttons")
+            let window = e.app.windows.firstMatch.frame
+            for b in [archive, delete, e.act(second, "thread")] where b.exists {
+                XCTAssertTrue(b.frame.minX >= window.minX && b.frame.maxX <= window.maxX, "\(look): \(b.label) inside the screen: \(b.frame)")
+            }
+            if look != "largest" {
+                XCTAssertTrue(abs(archive.frame.minY - delete.frame.minY) <= 1, "\(look): on one line")
+                XCTAssertLessThan(archive.frame.height, 44, "\(look): a small button: \(archive.frame)")
+                XCTAssertGreaterThan(archive.frame.width, archive.frame.height * 1.5, "\(look): its label beside its icon: \(archive.frame)")
+            }
+            e.shot("actions-04-inbox-\(look)")
+            if look != "dark" { e.app.terminate() }
         }
         XCTAssertEqual(e.act(first, "archive").label, "Archive")
 
