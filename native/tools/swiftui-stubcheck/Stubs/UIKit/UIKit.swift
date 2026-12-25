@@ -53,6 +53,7 @@ public enum NSTextAlignment: Int, Sendable { case left, center, right, justified
     @discardableResult open func resignFirstResponder() -> Bool { true }
     open var isFirstResponder: Bool { false }
     open var canBecomeFirstResponder: Bool { false }
+    open func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {}
     open func reloadInputViews() {}
     open func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
     open func copy(_ sender: Any?) {}
@@ -319,7 +320,7 @@ public final class CALayer {
     public var connectedScenes: Set<UIScene> { [] }
     @discardableResult public func sendAction(_ action: Selector, to target: Any?, from sender: Any?, for event: UIEvent?) -> Bool { true }
 }
-@MainActor open class UIEvent: NSObject {}
+@MainActor open class UIEvent: NSObject { public enum EventSubtype: Int, Sendable { case none, motionShake } }
 
 // The keyboard's accessory bar (#30): a toolbar with Hide keyboard.
 @MainActor open class UIBarItem: NSObject {

@@ -54,6 +54,14 @@ final class XbinUxCallsTests: XCTestCase {
         b.tap()
     }
 
+    /// Another tab of the tile's: at the foot on a phone, at the top on an iPad.
+    @MainActor
+    private func tab(_ e: E2E, _ name: String) {
+        let b = e.app.tabBars.firstMatch.exists ? e.app.tabBars.buttons[name] : e.app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertTrue(b.waitForExistence(timeout: 5), "the tab \(name)")
+        b.tap()
+    }
+
     @MainActor private func toast(_ e: E2E) -> XCUIElement { e.app.staticTexts.matching(identifier: "tile-toast").firstMatch }
     @MainActor private func toastButton(_ e: E2E) -> XCUIElement { e.app.buttons.matching(identifier: "tile-toast-action").firstMatch }
     @MainActor private func gone(_ e: E2E, _ x: XCUIElement, _ timeout: TimeInterval) -> Bool { e.until(timeout) { !x.exists } }
@@ -74,8 +82,8 @@ final class XbinUxCallsTests: XCTestCase {
         XCTAssertEqual(toast(e).label, "Archived")
         e.shot("calls-01-toast")
         let bar = e.app.tabBars.firstMatch
-        XCTAssertTrue(bar.exists, "the tile's tab bar")
-        XCTAssertLessThanOrEqual(toast(e).frame.maxY, bar.frame.minY, "the toast is above the tab bar: \(toast(e).frame) \(bar.frame)")
+        // (an iPad's tab bar is at the top)
+        if bar.exists { XCTAssertLessThanOrEqual(toast(e).frame.maxY, bar.frame.minY, "the toast is above the tab bar: \(toast(e).frame) \(bar.frame)") }
         toastButton(e).tap()
         heard(e, "toast: action")
         heard(e, "Undone, 1")
@@ -137,8 +145,12 @@ final class XbinUxCallsTests: XCTestCase {
         at.press(forDuration: 0.05, thenDragTo: at.withOffset(CGVector(dx: 0, dy: 90)))
         XCTAssertTrue(gone(e, toast(e), 5), "swiped away")
         heard(e, "toast: gone")
+        // (the tab bar is under the keyboard)
+        let hide = e.app.buttons.matching(NSPredicate(format: "label == %@", "Hide keyboard")).firstMatch
+        if hide.exists { hide.tap() }
+        XCTAssertTrue(e.until(10) { e.softKeyboard() == nil })
 
-        e.app.tabBars.buttons["Chat"].tap()
+        tab(e, "Chat")
         e.app.buttons["Move"].tap()
         XCTAssertTrue(toast(e).waitForExistence(timeout: 5))
         let input = e.element("Message")
@@ -146,7 +158,7 @@ final class XbinUxCallsTests: XCTestCase {
         XCTAssertTrue(e.until(5) { self.toast(e).frame.maxY <= input.frame.minY }, "above the composer: \(toast(e).frame) \(input.frame)")
         e.shot("calls-02-composer")
 
-        e.app.tabBars.buttons["Bar"].tap()
+        tab(e, "Bar")
         e.app.buttons["File"].tap()
         XCTAssertTrue(e.until(5) { self.toast(e).exists && self.toast(e).label == "Filed" }, "the new one, alone")
         XCTAssertEqual(e.app.staticTexts.matching(identifier: "tile-toast").count, 1)
@@ -155,7 +167,7 @@ final class XbinUxCallsTests: XCTestCase {
         XCTAssertTrue(e.until(5) { self.toast(e).frame.maxY <= file.frame.minY }, "above the bottom bar: \(toast(e).frame) \(file.frame)")
         e.shot("calls-02-bottom-bar")
 
-        e.app.tabBars.buttons["Calls"].tap()
+        tab(e, "Calls")
         tap(e, "Sheet")
         let here = e.app.buttons["Toast here"]
         XCTAssertTrue(here.waitForExistence(timeout: 10), "the tile's sheet")
@@ -277,7 +289,11 @@ final class XbinUxCallsTests: XCTestCase {
         tap(e, "Scan")
         XCTAssertTrue(code.waitForExistence(timeout: 10))
         e.app.swipeDown(velocity: .fast)
-        if code.exists { e.app.buttons["Cancel"].tap() }
+        XCTAssertTrue(gone(e, code, 5), "swiped away")
+        heard(e, "scan: null")
+        tap(e, "Scan")
+        XCTAssertTrue(code.waitForExistence(timeout: 10))
+        e.app.buttons["Cancel"].tap()
         heard(e, "scan: null")
     }
 
@@ -298,7 +314,10 @@ final class XbinUxCallsTests: XCTestCase {
         heard(e, "event: cancelled")
         tap(e, "Add event")
         XCTAssertTrue(title.waitForExistence(timeout: 20))
-        e.app.buttons["Add"].tap()
+        // the way to add it: "Add", or a check mark that says Done
+        let add = e.app.buttons.matching(NSPredicate(format: "label == 'Add' OR label == 'Done'")).firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5), "the way to add it")
+        add.tap()
         heard(e, "event: saved")
     }
 
@@ -325,6 +344,8 @@ final class XbinUxCallsTests: XCTestCase {
         e.waitForScreenRefreshed()
         tap(e, "Open Messages")
         XCTAssertTrue(e.until(20) { messages.state == .runningForeground }, "Messages is in front")
+        let draft = messages.descendants(matching: .any).matching(NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", "On my way", "On my way")).firstMatch
+        XCTAssertTrue(draft.waitForExistence(timeout: 15), "with the words, unsent")
         e.shot("calls-07-messages")
         e.app.activate()
         heard(e, "open: true")

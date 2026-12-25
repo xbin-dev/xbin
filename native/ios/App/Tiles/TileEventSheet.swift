@@ -38,6 +38,9 @@ enum TileEventSheet {
 
         init(_ done: @escaping @MainActor (Bool) -> Void) { once = OneAnswer(otherwise: false, done) }
 
+        /// Swiped away, or its screen went: not added, unless it said so before.
+        func gone() { once.say(false) }
+
         nonisolated func eventEditViewController(_ controller: EKEventEditViewController, didCompleteWith action: EKEventEditViewAction) {
             let saved = action == .saved
             MainActor.assumeIsolated {
@@ -50,5 +53,10 @@ enum TileEventSheet {
 
 /// Keeps its delegate, which goes with it (the system's holds it weakly).
 private final class EventSheet: EKEventEditViewController {
-    var ending: AnyObject?
+    var ending: TileEventSheet.Ending?
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed { ending?.gone() }
+    }
 }

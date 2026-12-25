@@ -30,7 +30,6 @@ enum TileScan {
 
     static func present(for tile: String, over top: UIViewController, done: @escaping @MainActor (Code?) -> Void) -> UIViewController {
         let host = UIHostingController(rootView: AnyView(EmptyView()))
-        // swiped away: nothing was read
         let once = OneAnswer<Code?>(otherwise: nil, done)
         host.rootView = AnyView(TileScanView(tile: tile, demo: demo) { [weak host] code in
             once.say(code)
@@ -81,6 +80,7 @@ private struct TileScanView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { done(nil) } } }
         }
+        .onDisappear { done(nil) } // swiped away (said once: a code read before stands)
     }
 
     private func read(_ text: String, _ format: String) -> Bool {

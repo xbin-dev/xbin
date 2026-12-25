@@ -139,6 +139,28 @@ struct TileAnchor: UIViewRepresentable {
             DispatchQueue.main.async { [weak self] in self?.answer() }
         }
 
+        /// A shake offers the newest undo, as the system does — whose own alert,
+        /// once up, looks for the first responder again to undo with, and finds
+        /// none where no field was being edited: its Undo did nothing.
+        override func motionEnded(_ motion: UIEvent.EventSubtype, with event: UIEvent?) {
+            guard motion == .motionShake, UIAccessibility.isShakeToUndoEnabled, !offering.isEmpty,
+                  let manager = window?.undoManager, manager.canUndo, var top = window?.rootViewController else {
+                super.motionEnded(motion, with: event)
+                return
+            }
+            while let next = top.presentedViewController {
+                if next is UIAlertController { return }
+                top = next
+            }
+            let ask = UIAlertController(title: manager.undoMenuItemTitle, message: nil, preferredStyle: .alert)
+            ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+            ask.addAction(UIAlertAction(title: "Undo", style: .default) { [weak self] _ in
+                manager.undo()
+                self?.answer()
+            })
+            top.present(ask, animated: true)
+        }
+
         /// The first responder, where nobody is.
         private func answer() {
             guard !offering.isEmpty, window != nil, !isFirstResponder else { return }

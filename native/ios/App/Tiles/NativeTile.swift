@@ -684,6 +684,7 @@ struct NativeTileScreen: View {
 
     @Environment(WorkspaceNav.self) private var nav
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.panelActive) private var panelActive
     @State private var runtime: NativeTileRuntime?
     /// This screen's claim on the runtime (the pool pins it while held).
     @State private var claim: UUID?
@@ -815,6 +816,8 @@ struct NativeTileScreen: View {
                 claim = nil
             }
         }
+        // Gone back from: the panel is kept for the way forward, its toast and its undos are not (D421).
+        .onChange(of: panelActive) { _, on in if !on { runtime?.calls.left() } }
         // The panel's width class: the tile lays out for it (xbin.native.width).
         .onChange(of: sizeClass) { _, c in if let w = Self.width(c) { runtime?.setWidth(w) } }
         // Another deep link to the open tile (D189).

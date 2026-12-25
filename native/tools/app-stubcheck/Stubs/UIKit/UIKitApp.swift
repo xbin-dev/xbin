@@ -264,6 +264,9 @@ extension UIApplication {
     public func registerUndo<T: AnyObject>(withTarget target: T, handler: @escaping @MainActor (T) -> Void) {}
     public func removeAllActions(withTarget target: Any) {}
     public func setActionName(_ name: String) {}
+    public var canUndo: Bool { false }
+    public var undoMenuItemTitle: String { "Undo" }
+    public func undo() {}
 }
 @MainActor public protocol _Responding: AnyObject {}
 extension UIResponder: _Responding {
@@ -321,6 +324,7 @@ public enum UIAccessibility {
     public struct AssistiveTechnologyIdentifier: Sendable { public static let notificationVoiceOver = AssistiveTechnologyIdentifier() }
     @MainActor public static var isVoiceOverRunning: Bool { false }
     @MainActor public static var isReduceMotionEnabled: Bool { false }
+    @MainActor public static var isShakeToUndoEnabled: Bool { true }
     @MainActor public static func focusedElement(using assistiveTechnologyIdentifier: AssistiveTechnologyIdentifier?) -> Any? { nil }
     @MainActor public static func convertToScreenCoordinates(_ rect: CGRect, in view: UIView) -> CGRect { rect }
 }

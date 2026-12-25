@@ -216,8 +216,11 @@ final class TileCalls {
     /// each touch, never by itself.
     func open(_ c: BridgeCall, _ url: URL) {
         let ask = Ask(calls: self, id: c.id, what: c.what, document: document)
-        guard let rt, rt.visible == true, UIApplication.shared.applicationState == .active else { ask.refuse("only while the tile is on screen"); return }
-        guard gate.admitScreen(card: !TileFront.isOpen(rt)) else { ask.refuse("not again before something is touched in the tile"); return }
+        guard let rt, UIApplication.shared.applicationState == .active else { ask.refuse("only while the tile is on screen"); return }
+        // (a screen gone back from is kept for the way forward, its runtime running: it isn't on screen)
+        let front = TileFront.isOpen(rt)
+        guard front || NativeRuntimePool.shared.isCardShown(rt) else { ask.refuse("only while the tile is on screen"); return }
+        guard gate.admitScreen(card: !front) else { ask.refuse("not again before something is touched in the tile"); return }
         UIApplication.shared.open(url, options: [:]) { opened in ask.answer(.bool(opened)) }
     }
 

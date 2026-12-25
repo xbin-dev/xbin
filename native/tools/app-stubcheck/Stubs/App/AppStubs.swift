@@ -209,6 +209,7 @@ struct TerminalKeyboardSettingsView: View {
     func forget(workspace id: String) {}
     func runtime(_ workspace: WorkspaceModel, _ tile: String) -> NativeTileRuntime? { nil }
     func isOpen(_ rt: NativeTileRuntime) -> Bool { false }
+    func isCardShown(_ rt: NativeTileRuntime) -> Bool { false }
     func widgets(_ workspace: WorkspaceModel) -> WidgetCache { WidgetCache() }
     func show(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox? = nil) {}
     func refresh(_ workspace: WorkspaceModel, _ tile: TileInfo, size: CardSize, box: NativeCardBox) {}

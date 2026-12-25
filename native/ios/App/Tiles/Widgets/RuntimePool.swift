@@ -85,6 +85,12 @@ final class NativeRuntimePool {
         return runtimes[key] === rt && policy.isOpen(key)
     }
 
+    /// Whether a screen shows `rt`'s card now.
+    func isCardShown(_ rt: NativeTileRuntime) -> Bool {
+        let key = Key(workspace: rt.workspace.id, tile: rt.tile.path)
+        return runtimes[key] === rt && policy.isShown(key)
+    }
+
     // MARK: Tile screens
 
     /// A tile screen shows `tile`: its runtime — the live one, or a new one
