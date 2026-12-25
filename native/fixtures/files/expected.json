@@ -1,6 +1,6 @@
 {"v":1,"root":{"k":"r","t":"screen","p":{"title":"Claim 88","subtitle":"Storm, 12 Harbour Road","style":"list"},"c":[
   {"k":"r.0","t":"toolbar","c":[
-    {"k":"r.0.0","t":"button","p":{"label":"Add files","icon":"paperclip","attach":{"method":"PUT","path":"/api/apps/claims/claims/88/files?name={name}"}},"e":["uploaded"]}
+    {"k":"r.0.0","t":"button","p":{"label":"Add files","icon":"paperclip","attach":{"method":"PUT","path":"/api/apps/claims/claims/88/files?name={name}","multiple":true}},"e":["uploaded"]}
   ]},
   {"k":"r.1","t":"section","p":{"title":"Papers"},"c":[
     {"k":"r.1.0","t":"files","p":{"style":"list","files":[{"id":"p1","name":"Policy 2026.pdf","mime":"application/pdf","src":"/api/apps/claims/files/p1","size":217088},{"id":"p2","name":"Roofer's quote with every line item and the photos.xlsx","mime":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","src":"/api/apps/claims/files/p2","size":48213},{"id":"p3","name":"walkthrough.mov","mime":"video/quicktime","size":88080384,"progress":0.42},{"id":"p4","name":"ceiling.zip","mime":"application/zip","size":734003200,"error":"Over 64 MB"},{"id":"p6","name":"Scan-20260921-141320.pdf","mime":"application/pdf","src":"/api/apps/claims/files/p6","size":512000}]},"e":["remove"]},

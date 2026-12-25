@@ -24,7 +24,7 @@ const up = { method: 'PUT', path: `${base}/files?name={name}` };
 
 const paint = () => render(!claim ? nothing : html`
   <screen title=${`Claim ${claim.id}`} subtitle=${claim.about} style="list">
-    <toolbar><button label="Add files" icon="paperclip" attach=${up} @uploaded=${add}/></toolbar>
+    <toolbar><button label="Add files" icon="paperclip" attach=${{ ...up, multiple: true }} @uploaded=${add}/></toolbar>
     <section title="Papers">
       <files style="list" files=${claim.papers} @remove=${remove}/>
       <button label="Scan paper" icon="scan" attach=${{ ...up, accept: '.pdf', multiple: false, from: ['scan', 'files'] }} @uploaded=${add}/>

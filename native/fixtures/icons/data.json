@@ -2,16 +2,33 @@
   "about": "every icon name of the vocabulary, grouped and captioned, plus a preview row",
   "self": "apps/labels",
   "routes": {
-    "GET /api/apps/labels/labels/deploy": {"json": {"name": "deploy", "description": "Releases and rollouts", "icon": "bolt", "count": 14}},
-    "GET /api/apps/labels/icons": {"json": {"groups": [
-      {"title": "Actions", "icons": ["plus", "minus", "check", "xmark", "copy", "share", "refresh", "trash", "pencil", "search", "filter", "send", "stop", "play", "pause", "download", "upload", "external", "power"]},
-      {"title": "Navigation", "icons": ["back", "forward", "expand", "collapse", "home", "list", "ellipsis", "link"]},
-      {"title": "Things", "icons": ["gear", "wrench", "terminal", "box", "key", "lock", "unlock", "shield", "bolt", "clock", "calendar", "chart", "paperclip", "folder", "file", "doc", "photo", "archive", "tag", "pin", "bell", "mail", "chat", "star", "heart", "sparkles"]},
-      {"title": "People", "icons": ["person", "people", "agent"]},
-      {"title": "Status", "icons": ["info", "question", "warning", "error", "eye", "eye-slash", "hand", "plug"]},
-      {"title": "Ticks", "icons": ["square", "check-square", "minus-square"]},
-      {"title": "Infrastructure", "icons": ["globe", "cloud", "server", "database", "cpu", "network", "code", "branch"]},
-      {"title": "Appearance", "icons": ["sun", "moon"]}
-    ]}}
+    "GET /api/apps/labels/labels/deploy": {
+      "json": {
+        "name": "deploy",
+        "description": "Releases and rollouts",
+        "icon": "bolt",
+        "count": 14
+      }
+    },
+    "GET /api/apps/labels/icons": {
+      "json": {
+        "groups": [
+          {"title": "Actions", "icons": ["plus", "minus", "check", "xmark", "copy", "share", "refresh", "trash", "pencil", "search", "filter", "send", "stop", "play", "pause", "download", "upload", "external", "power"]},
+          {"title": "Navigation", "icons": ["back", "forward", "expand", "collapse", "home", "list", "ellipsis", "link"]},
+          {"title": "Things", "icons": ["gear", "wrench", "terminal", "box", "key", "lock", "unlock", "shield", "bolt", "clock", "calendar", "chart", "paperclip", "folder", "file", "doc", "photo", "archive", "tag", "pin", "bell", "mail", "chat", "star", "heart", "sparkles"]},
+          {"title": "People", "icons": ["person", "people", "agent"]},
+          {"title": "Status", "icons": ["info", "question", "warning", "error", "eye", "eye-slash", "hand", "plug"]},
+          {"title": "Ticks", "icons": ["square", "check-square", "minus-square"]},
+          {"title": "Infrastructure", "icons": ["globe", "cloud", "server", "database", "cpu", "network", "code", "branch"]},
+          {"title": "Appearance", "icons": ["sun", "moon"]},
+          {"title": "Mail", "icons": ["inbox", "compose", "reply", "reply-all", "forward-mail", "mail-open", "spam", "flag", "flag-fill", "waiting", "snooze", "bell-off"]},
+          {"title": "People and places", "icons": ["contact", "person-plus", "at", "phone", "video", "location", "map", "car", "plane", "building", "briefcase"]},
+          {"title": "Files and media", "icons": ["folder-plus", "save", "print", "scan", "qr", "camera", "mic", "sound", "sound-off", "music", "book", "bookmark"]},
+          {"title": "Editing", "icons": ["undo", "redo", "bold", "italic", "quote", "list-numbers", "list-checks", "hash"]},
+          {"title": "Marks", "icons": ["star-fill", "heart-fill", "circle", "check-circle", "thumbs-up", "thumbs-down", "smile", "bulb", "flame", "gift", "ticket", "cart", "card"]},
+          {"title": "Wayfinding", "icons": ["sidebar", "grid", "sliders", "sort", "maximize", "arrow-up", "arrow-down", "arrow-left", "arrow-right", "history", "timer", "calendar-plus"]}
+        ]
+      }
+    }
   }
 }

@@ -486,7 +486,7 @@ test('D324: muted rows are quieter and still 4.5:1; live marks on cards and tool
   await ctx.close();
 });
 
-test('message thumbnails open the image preview', { skip }, async () => {
+test('message thumbnails open the viewer, at that picture', { skip }, async () => {
   const { p, ctx, errors } = await page();
   await p.goto(`${base}/vendor/xb/fixture.html`);
   await p.waitForFunction(() => window.xbnFixture);
@@ -496,7 +496,7 @@ test('message thumbnails open the image preview', { skip }, async () => {
   assert.equal(await root.locator('.m-thumb').count(), 3, 'two tile photos and the data: label');
   assert.equal(await root.locator('.m-file').count(), 3, 'a PDF, a CSV and an image without a src');
   await root.locator('[data-k="r.0.0:m3"] .m-thumb').click();
-  await root.locator('.ov-img img').waitFor();
+  await root.locator('.fv img').waitFor(); // (rev 4: with the message's other files a step away)
   assert.deepEqual(await p.evaluate(() => window.xbnFixture.events), [], 'a thumbnail is no tap on the message');
   assert.deepEqual(errors.filter((e) => !/Failed to load resource/.test(e)), []);
   await ctx.close();

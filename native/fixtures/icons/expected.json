@@ -341,5 +341,301 @@
         {"k":"r.1:Appearance.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"moon"}}
       ]}
     ]}
+  ]},
+  {"k":"r.1:Mail","t":"section","p":{"title":"Mail","badge":"12"},"c":[
+    {"k":"r.1:Mail.0","t":"stack","p":{"axis":"h","wrap":true,"gap":"l"},"c":[
+      {"k":"r.1:Mail.0.0.0","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.0.0","t":"icon","p":{"name":"inbox"}},
+        {"k":"r.1:Mail.0.0.0.1","t":"text","p":{"style":"caption2","tone":"muted","text":"inbox"}}
+      ]},
+      {"k":"r.1:Mail.0.0.1","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.1.0","t":"icon","p":{"name":"compose"}},
+        {"k":"r.1:Mail.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"compose"}}
+      ]},
+      {"k":"r.1:Mail.0.0.2","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.2.0","t":"icon","p":{"name":"reply"}},
+        {"k":"r.1:Mail.0.0.2.1","t":"text","p":{"style":"caption2","tone":"muted","text":"reply"}}
+      ]},
+      {"k":"r.1:Mail.0.0.3","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.3.0","t":"icon","p":{"name":"reply-all"}},
+        {"k":"r.1:Mail.0.0.3.1","t":"text","p":{"style":"caption2","tone":"muted","text":"reply-all"}}
+      ]},
+      {"k":"r.1:Mail.0.0.4","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.4.0","t":"icon","p":{"name":"forward-mail"}},
+        {"k":"r.1:Mail.0.0.4.1","t":"text","p":{"style":"caption2","tone":"muted","text":"forward-mail"}}
+      ]},
+      {"k":"r.1:Mail.0.0.5","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.5.0","t":"icon","p":{"name":"mail-open"}},
+        {"k":"r.1:Mail.0.0.5.1","t":"text","p":{"style":"caption2","tone":"muted","text":"mail-open"}}
+      ]},
+      {"k":"r.1:Mail.0.0.6","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.6.0","t":"icon","p":{"name":"spam"}},
+        {"k":"r.1:Mail.0.0.6.1","t":"text","p":{"style":"caption2","tone":"muted","text":"spam"}}
+      ]},
+      {"k":"r.1:Mail.0.0.7","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.7.0","t":"icon","p":{"name":"flag"}},
+        {"k":"r.1:Mail.0.0.7.1","t":"text","p":{"style":"caption2","tone":"muted","text":"flag"}}
+      ]},
+      {"k":"r.1:Mail.0.0.8","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.8.0","t":"icon","p":{"name":"flag-fill"}},
+        {"k":"r.1:Mail.0.0.8.1","t":"text","p":{"style":"caption2","tone":"muted","text":"flag-fill"}}
+      ]},
+      {"k":"r.1:Mail.0.0.9","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.9.0","t":"icon","p":{"name":"waiting"}},
+        {"k":"r.1:Mail.0.0.9.1","t":"text","p":{"style":"caption2","tone":"muted","text":"waiting"}}
+      ]},
+      {"k":"r.1:Mail.0.0.10","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.10.0","t":"icon","p":{"name":"snooze"}},
+        {"k":"r.1:Mail.0.0.10.1","t":"text","p":{"style":"caption2","tone":"muted","text":"snooze"}}
+      ]},
+      {"k":"r.1:Mail.0.0.11","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Mail.0.0.11.0","t":"icon","p":{"name":"bell-off"}},
+        {"k":"r.1:Mail.0.0.11.1","t":"text","p":{"style":"caption2","tone":"muted","text":"bell-off"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1:People and places","t":"section","p":{"title":"People and places","badge":"11"},"c":[
+    {"k":"r.1:People and places.0","t":"stack","p":{"axis":"h","wrap":true,"gap":"l"},"c":[
+      {"k":"r.1:People and places.0.0.0","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.0.0","t":"icon","p":{"name":"contact"}},
+        {"k":"r.1:People and places.0.0.0.1","t":"text","p":{"style":"caption2","tone":"muted","text":"contact"}}
+      ]},
+      {"k":"r.1:People and places.0.0.1","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.1.0","t":"icon","p":{"name":"person-plus"}},
+        {"k":"r.1:People and places.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"person-plus"}}
+      ]},
+      {"k":"r.1:People and places.0.0.2","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.2.0","t":"icon","p":{"name":"at"}},
+        {"k":"r.1:People and places.0.0.2.1","t":"text","p":{"style":"caption2","tone":"muted","text":"at"}}
+      ]},
+      {"k":"r.1:People and places.0.0.3","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.3.0","t":"icon","p":{"name":"phone"}},
+        {"k":"r.1:People and places.0.0.3.1","t":"text","p":{"style":"caption2","tone":"muted","text":"phone"}}
+      ]},
+      {"k":"r.1:People and places.0.0.4","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.4.0","t":"icon","p":{"name":"video"}},
+        {"k":"r.1:People and places.0.0.4.1","t":"text","p":{"style":"caption2","tone":"muted","text":"video"}}
+      ]},
+      {"k":"r.1:People and places.0.0.5","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.5.0","t":"icon","p":{"name":"location"}},
+        {"k":"r.1:People and places.0.0.5.1","t":"text","p":{"style":"caption2","tone":"muted","text":"location"}}
+      ]},
+      {"k":"r.1:People and places.0.0.6","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.6.0","t":"icon","p":{"name":"map"}},
+        {"k":"r.1:People and places.0.0.6.1","t":"text","p":{"style":"caption2","tone":"muted","text":"map"}}
+      ]},
+      {"k":"r.1:People and places.0.0.7","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.7.0","t":"icon","p":{"name":"car"}},
+        {"k":"r.1:People and places.0.0.7.1","t":"text","p":{"style":"caption2","tone":"muted","text":"car"}}
+      ]},
+      {"k":"r.1:People and places.0.0.8","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.8.0","t":"icon","p":{"name":"plane"}},
+        {"k":"r.1:People and places.0.0.8.1","t":"text","p":{"style":"caption2","tone":"muted","text":"plane"}}
+      ]},
+      {"k":"r.1:People and places.0.0.9","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.9.0","t":"icon","p":{"name":"building"}},
+        {"k":"r.1:People and places.0.0.9.1","t":"text","p":{"style":"caption2","tone":"muted","text":"building"}}
+      ]},
+      {"k":"r.1:People and places.0.0.10","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:People and places.0.0.10.0","t":"icon","p":{"name":"briefcase"}},
+        {"k":"r.1:People and places.0.0.10.1","t":"text","p":{"style":"caption2","tone":"muted","text":"briefcase"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1:Files and media","t":"section","p":{"title":"Files and media","badge":"12"},"c":[
+    {"k":"r.1:Files and media.0","t":"stack","p":{"axis":"h","wrap":true,"gap":"l"},"c":[
+      {"k":"r.1:Files and media.0.0.0","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.0.0","t":"icon","p":{"name":"folder-plus"}},
+        {"k":"r.1:Files and media.0.0.0.1","t":"text","p":{"style":"caption2","tone":"muted","text":"folder-plus"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.1","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.1.0","t":"icon","p":{"name":"save"}},
+        {"k":"r.1:Files and media.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"save"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.2","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.2.0","t":"icon","p":{"name":"print"}},
+        {"k":"r.1:Files and media.0.0.2.1","t":"text","p":{"style":"caption2","tone":"muted","text":"print"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.3","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.3.0","t":"icon","p":{"name":"scan"}},
+        {"k":"r.1:Files and media.0.0.3.1","t":"text","p":{"style":"caption2","tone":"muted","text":"scan"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.4","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.4.0","t":"icon","p":{"name":"qr"}},
+        {"k":"r.1:Files and media.0.0.4.1","t":"text","p":{"style":"caption2","tone":"muted","text":"qr"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.5","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.5.0","t":"icon","p":{"name":"camera"}},
+        {"k":"r.1:Files and media.0.0.5.1","t":"text","p":{"style":"caption2","tone":"muted","text":"camera"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.6","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.6.0","t":"icon","p":{"name":"mic"}},
+        {"k":"r.1:Files and media.0.0.6.1","t":"text","p":{"style":"caption2","tone":"muted","text":"mic"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.7","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.7.0","t":"icon","p":{"name":"sound"}},
+        {"k":"r.1:Files and media.0.0.7.1","t":"text","p":{"style":"caption2","tone":"muted","text":"sound"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.8","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.8.0","t":"icon","p":{"name":"sound-off"}},
+        {"k":"r.1:Files and media.0.0.8.1","t":"text","p":{"style":"caption2","tone":"muted","text":"sound-off"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.9","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.9.0","t":"icon","p":{"name":"music"}},
+        {"k":"r.1:Files and media.0.0.9.1","t":"text","p":{"style":"caption2","tone":"muted","text":"music"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.10","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.10.0","t":"icon","p":{"name":"book"}},
+        {"k":"r.1:Files and media.0.0.10.1","t":"text","p":{"style":"caption2","tone":"muted","text":"book"}}
+      ]},
+      {"k":"r.1:Files and media.0.0.11","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Files and media.0.0.11.0","t":"icon","p":{"name":"bookmark"}},
+        {"k":"r.1:Files and media.0.0.11.1","t":"text","p":{"style":"caption2","tone":"muted","text":"bookmark"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1:Editing","t":"section","p":{"title":"Editing","badge":"8"},"c":[
+    {"k":"r.1:Editing.0","t":"stack","p":{"axis":"h","wrap":true,"gap":"l"},"c":[
+      {"k":"r.1:Editing.0.0.0","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.0.0","t":"icon","p":{"name":"undo"}},
+        {"k":"r.1:Editing.0.0.0.1","t":"text","p":{"style":"caption2","tone":"muted","text":"undo"}}
+      ]},
+      {"k":"r.1:Editing.0.0.1","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.1.0","t":"icon","p":{"name":"redo"}},
+        {"k":"r.1:Editing.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"redo"}}
+      ]},
+      {"k":"r.1:Editing.0.0.2","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.2.0","t":"icon","p":{"name":"bold"}},
+        {"k":"r.1:Editing.0.0.2.1","t":"text","p":{"style":"caption2","tone":"muted","text":"bold"}}
+      ]},
+      {"k":"r.1:Editing.0.0.3","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.3.0","t":"icon","p":{"name":"italic"}},
+        {"k":"r.1:Editing.0.0.3.1","t":"text","p":{"style":"caption2","tone":"muted","text":"italic"}}
+      ]},
+      {"k":"r.1:Editing.0.0.4","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.4.0","t":"icon","p":{"name":"quote"}},
+        {"k":"r.1:Editing.0.0.4.1","t":"text","p":{"style":"caption2","tone":"muted","text":"quote"}}
+      ]},
+      {"k":"r.1:Editing.0.0.5","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.5.0","t":"icon","p":{"name":"list-numbers"}},
+        {"k":"r.1:Editing.0.0.5.1","t":"text","p":{"style":"caption2","tone":"muted","text":"list-numbers"}}
+      ]},
+      {"k":"r.1:Editing.0.0.6","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.6.0","t":"icon","p":{"name":"list-checks"}},
+        {"k":"r.1:Editing.0.0.6.1","t":"text","p":{"style":"caption2","tone":"muted","text":"list-checks"}}
+      ]},
+      {"k":"r.1:Editing.0.0.7","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Editing.0.0.7.0","t":"icon","p":{"name":"hash"}},
+        {"k":"r.1:Editing.0.0.7.1","t":"text","p":{"style":"caption2","tone":"muted","text":"hash"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1:Marks","t":"section","p":{"title":"Marks","badge":"13"},"c":[
+    {"k":"r.1:Marks.0","t":"stack","p":{"axis":"h","wrap":true,"gap":"l"},"c":[
+      {"k":"r.1:Marks.0.0.0","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.0.0","t":"icon","p":{"name":"star-fill"}},
+        {"k":"r.1:Marks.0.0.0.1","t":"text","p":{"style":"caption2","tone":"muted","text":"star-fill"}}
+      ]},
+      {"k":"r.1:Marks.0.0.1","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.1.0","t":"icon","p":{"name":"heart-fill"}},
+        {"k":"r.1:Marks.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"heart-fill"}}
+      ]},
+      {"k":"r.1:Marks.0.0.2","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.2.0","t":"icon","p":{"name":"circle"}},
+        {"k":"r.1:Marks.0.0.2.1","t":"text","p":{"style":"caption2","tone":"muted","text":"circle"}}
+      ]},
+      {"k":"r.1:Marks.0.0.3","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.3.0","t":"icon","p":{"name":"check-circle"}},
+        {"k":"r.1:Marks.0.0.3.1","t":"text","p":{"style":"caption2","tone":"muted","text":"check-circle"}}
+      ]},
+      {"k":"r.1:Marks.0.0.4","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.4.0","t":"icon","p":{"name":"thumbs-up"}},
+        {"k":"r.1:Marks.0.0.4.1","t":"text","p":{"style":"caption2","tone":"muted","text":"thumbs-up"}}
+      ]},
+      {"k":"r.1:Marks.0.0.5","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.5.0","t":"icon","p":{"name":"thumbs-down"}},
+        {"k":"r.1:Marks.0.0.5.1","t":"text","p":{"style":"caption2","tone":"muted","text":"thumbs-down"}}
+      ]},
+      {"k":"r.1:Marks.0.0.6","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.6.0","t":"icon","p":{"name":"smile"}},
+        {"k":"r.1:Marks.0.0.6.1","t":"text","p":{"style":"caption2","tone":"muted","text":"smile"}}
+      ]},
+      {"k":"r.1:Marks.0.0.7","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.7.0","t":"icon","p":{"name":"bulb"}},
+        {"k":"r.1:Marks.0.0.7.1","t":"text","p":{"style":"caption2","tone":"muted","text":"bulb"}}
+      ]},
+      {"k":"r.1:Marks.0.0.8","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.8.0","t":"icon","p":{"name":"flame"}},
+        {"k":"r.1:Marks.0.0.8.1","t":"text","p":{"style":"caption2","tone":"muted","text":"flame"}}
+      ]},
+      {"k":"r.1:Marks.0.0.9","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.9.0","t":"icon","p":{"name":"gift"}},
+        {"k":"r.1:Marks.0.0.9.1","t":"text","p":{"style":"caption2","tone":"muted","text":"gift"}}
+      ]},
+      {"k":"r.1:Marks.0.0.10","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.10.0","t":"icon","p":{"name":"ticket"}},
+        {"k":"r.1:Marks.0.0.10.1","t":"text","p":{"style":"caption2","tone":"muted","text":"ticket"}}
+      ]},
+      {"k":"r.1:Marks.0.0.11","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.11.0","t":"icon","p":{"name":"cart"}},
+        {"k":"r.1:Marks.0.0.11.1","t":"text","p":{"style":"caption2","tone":"muted","text":"cart"}}
+      ]},
+      {"k":"r.1:Marks.0.0.12","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Marks.0.0.12.0","t":"icon","p":{"name":"card"}},
+        {"k":"r.1:Marks.0.0.12.1","t":"text","p":{"style":"caption2","tone":"muted","text":"card"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1:Wayfinding","t":"section","p":{"title":"Wayfinding","badge":"12"},"c":[
+    {"k":"r.1:Wayfinding.0","t":"stack","p":{"axis":"h","wrap":true,"gap":"l"},"c":[
+      {"k":"r.1:Wayfinding.0.0.0","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.0.0","t":"icon","p":{"name":"sidebar"}},
+        {"k":"r.1:Wayfinding.0.0.0.1","t":"text","p":{"style":"caption2","tone":"muted","text":"sidebar"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.1","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.1.0","t":"icon","p":{"name":"grid"}},
+        {"k":"r.1:Wayfinding.0.0.1.1","t":"text","p":{"style":"caption2","tone":"muted","text":"grid"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.2","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.2.0","t":"icon","p":{"name":"sliders"}},
+        {"k":"r.1:Wayfinding.0.0.2.1","t":"text","p":{"style":"caption2","tone":"muted","text":"sliders"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.3","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.3.0","t":"icon","p":{"name":"sort"}},
+        {"k":"r.1:Wayfinding.0.0.3.1","t":"text","p":{"style":"caption2","tone":"muted","text":"sort"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.4","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.4.0","t":"icon","p":{"name":"maximize"}},
+        {"k":"r.1:Wayfinding.0.0.4.1","t":"text","p":{"style":"caption2","tone":"muted","text":"maximize"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.5","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.5.0","t":"icon","p":{"name":"arrow-up"}},
+        {"k":"r.1:Wayfinding.0.0.5.1","t":"text","p":{"style":"caption2","tone":"muted","text":"arrow-up"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.6","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.6.0","t":"icon","p":{"name":"arrow-down"}},
+        {"k":"r.1:Wayfinding.0.0.6.1","t":"text","p":{"style":"caption2","tone":"muted","text":"arrow-down"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.7","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.7.0","t":"icon","p":{"name":"arrow-left"}},
+        {"k":"r.1:Wayfinding.0.0.7.1","t":"text","p":{"style":"caption2","tone":"muted","text":"arrow-left"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.8","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.8.0","t":"icon","p":{"name":"arrow-right"}},
+        {"k":"r.1:Wayfinding.0.0.8.1","t":"text","p":{"style":"caption2","tone":"muted","text":"arrow-right"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.9","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.9.0","t":"icon","p":{"name":"history"}},
+        {"k":"r.1:Wayfinding.0.0.9.1","t":"text","p":{"style":"caption2","tone":"muted","text":"history"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.10","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.10.0","t":"icon","p":{"name":"timer"}},
+        {"k":"r.1:Wayfinding.0.0.10.1","t":"text","p":{"style":"caption2","tone":"muted","text":"timer"}}
+      ]},
+      {"k":"r.1:Wayfinding.0.0.11","t":"stack","p":{"gap":"xs","align":"center"},"c":[
+        {"k":"r.1:Wayfinding.0.0.11.0","t":"icon","p":{"name":"calendar-plus"}},
+        {"k":"r.1:Wayfinding.0.0.11.1","t":"text","p":{"style":"caption2","tone":"muted","text":"calendar-plus"}}
+      ]}
+    ]}
   ]}
 ]}}
