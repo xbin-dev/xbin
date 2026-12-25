@@ -25,6 +25,7 @@ extension WKWebView {
                                    completionHandler: (@MainActor @Sendable (Result<Any, any Error>) -> Void)? = nil) {}
 }
 public final class NSKeyValueObservation {}
+extension UIView { public var subviews: [UIView] { [] } }
 extension UIScrollView {
     public func observe<V>(_ keyPath: KeyPath<UIScrollView, V>, changeHandler: @escaping @Sendable (UIScrollView, Int) -> Void) -> NSKeyValueObservation { NSKeyValueObservation() }
     public var bounces: Bool { get { true } set {} }

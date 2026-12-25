@@ -32,16 +32,16 @@ import XbinRendererModel
         try await s.settles(at: 300, "as tall as its page")
         s.show("<table width=600 cellspacing=0 cellpadding=0><tr><td>\(Self.box(300))</td></tr></table>")
         try await s.settles(at: 195, "a table of 600 on 390, scaled down whole")
-        #expect(!s.letter.webView.scrollView.isScrollEnabled)
+        #expect(!s.web.scrollView.isScrollEnabled)
         // a width of all there is and a padding is always wider, whatever it is given
         s.show(Self.box(100, "width:100%;padding:0 20px"))
         try await s.settles(at: 91, "scaled once")
         s.show(Self.box(300, "width:4000px"))
         try await s.settles(at: 100, "a third at most")
-        #expect(s.letter.webView.scrollView.isScrollEnabled, "the rest is reached sideways")
+        #expect(s.web.scrollView.isScrollEnabled, "the rest is reached sideways")
         s.show(Self.box(30_000))
         try await s.settles(at: 20_000, "20,000 at most")
-        #expect(s.letter.webView.scrollView.isScrollEnabled)
+        #expect(s.web.scrollView.isScrollEnabled)
     }
 
     @Test func thePageNeverRunsAwayFromTheIsland() async throws {
@@ -58,7 +58,7 @@ import XbinRendererModel
         s.show("<style>\(steps)</style><div class=g></div>")
         try await s.still()
         #expect(s.height < 600 && s.heights.count < 12, "stops: \(s.heights)")
-        #expect(s.letter.webView.scrollView.isScrollEnabled, "nothing of it is out of reach")
+        #expect(s.web.scrollView.isScrollEnabled, "nothing of it is out of reach")
         s.heights = []
         s.show("<style>.o{height:120px}@media (max-height:300px){.o{height:500px}}</style><div class=o></div>")
         try await s.still()
@@ -90,15 +90,33 @@ import XbinRendererModel
         s.away()
         try await Task.sleep(for: .milliseconds(300))
         s.back()
-        #expect(s.letter.fit.size?.height == 300, "its height at once")
+        #expect(s.letter.size?.height == 300, "its height at once")
         try await s.still()
         #expect(web.paths.count == asked && s.height == 300, "not loaded again")
         // the same letter opened anew has its height before it is loaded
         let again = Shown(LetterPage(unit: 160))
         again.letter.page.trust = { _ in true }
         again.show("\(Self.box(200))<img src=\"\(web.secure)/img/40x100.svg\" style=\"display:block\">", pictures: true)
-        #expect(again.letter.fit.size?.height == 300)
+        #expect(again.letter.size?.height == 300)
         try await again.settles(at: 300)
+        // a thread of letters: the ones off the screen longest give their web views back, and keep their heights
+        var others: [Shown] = []
+        for i in 0..<(LetterPage.most + 2) {
+            let o = Shown(LetterPage(unit: 160))
+            o.show(Self.box(60 + i))
+            try await o.settles(at: Double(60 + i))
+            o.away()
+            others.append(o)
+        }
+        let last = Shown(LetterPage(unit: 160))
+        last.show(Self.box(50))
+        try await last.settles(at: 50)
+        #expect(others.filter { $0.letter.webView == nil }.count == 2 && others[0].letter.webView == nil, "\(others.map { $0.letter.webView != nil })")
+        #expect(others.allSatisfy { $0.letter.size != nil } && s.letter.webView != nil, "what is on the screen stays")
+        others[0].back()
+        #expect(others[0].height == 60, "its height at once")
+        try await others[0].until("awake again") { others[0].letter.webView?.isLoading == false }
+        try await others[0].settles(at: 60)
     }
 
     /// The whole of a tall letter is drawn as the screen scrolls over it.
@@ -149,7 +167,7 @@ import XbinRendererModel
         for h in web.headers {
             #expect(h.method == "GET" && h.fields["referer"] == nil && h.fields["cookie"] == nil && h.fields["authorization"] == nil, "\(h)")
         }
-        #expect(s.letter.webView.url?.absoluteString == CanvasDocument.base, "it went nowhere")
+        #expect(s.web.url?.absoluteString == CanvasDocument.base, "it went nowhere")
         #expect(try await s.run("document.title") as? String != "ran", "its script did not run")
         #expect(links.map { URL(string: $0)?.path ?? $0 } == ["/no/navigated", "/no/blank"], "a tapped link is the tile's")
     }
@@ -161,7 +179,7 @@ import XbinRendererModel
                onSelection: { got.append(($0, $1)) })
         try await s.still()
         try await s.run("getSelection().selectAllChildren(document.getElementById('w'))")
-        s.letter.webView.report("quote")
+        s.web.report("quote")
         try await s.until("the words") { !got.isEmpty }
         #expect(got.first?.0 == "quote" && got.first?.1 == "Quote these words")
     }
@@ -192,11 +210,11 @@ private final class Shown {
         scroll.frame = window.bounds
         scroll.contentInsetAdjustmentBehavior = .never
         root.view.addSubview(scroll)
-        let remember = letter.fit.onSize
-        letter.fit.onSize = { [weak self] s in remember?(s); self?.sized(s.height) }
+        letter.onSize = { [weak self] s in self?.sized(s.height) }
     }
 
-    var height: Double { letter.fit.size?.height ?? 0 }
+    var height: Double { letter.size?.height ?? 0 }
+    var web: IslandWebView { letter.webView! }
 
     private func sized(_ h: Double) {
         if heights.last != h { heights.append(h) }
@@ -206,7 +224,7 @@ private final class Shown {
 
     private func layout() {
         guard let v = host?.view else { return }
-        let h = CGFloat(letter.fit.size?.height ?? request.height)
+        let h = CGFloat(letter.size?.height ?? request.height)
         v.frame = CGRect(x: 0, y: 0, width: width, height: h)
         scroll.contentSize = v.frame.size
         v.layoutIfNeeded()
@@ -252,7 +270,7 @@ private final class Shown {
 
     @discardableResult
     func run(_ js: String) async throws -> Any? {
-        try await letter.webView.evaluateJavaScript(js, in: nil, contentWorld: IslandWebView.world)
+        try await web.evaluateJavaScript(js, in: nil, contentWorld: IslandWebView.world)
     }
 
     func until(_ what: @autoclosure () -> String, _ ok: () -> Bool) async throws {
@@ -265,7 +283,7 @@ private final class Shown {
 
     /// Measured, and the same for half a second.
     func still() async throws {
-        try await until("measured") { letter.fit.size != nil && !letter.webView.isLoading }
+        try await until("measured") { letter.size != nil && letter.webView?.isLoading == false }
         var last = (height, token), same = 0
         while same < 25 {
             try await Task.sleep(for: .milliseconds(20))
