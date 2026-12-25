@@ -159,6 +159,9 @@ async function agentTemplate(browser) {
   await newRun(page, 'fan out', 'fan out three helpers');
   await answered(page, 'Started three helpers.', 30000);
   await until(page, () => document.querySelectorAll('.acard.running').length === 3 || document.querySelectorAll('.acard').length === 3);
+  // (a card is there once its subagent is made; its request to the model comes a moment later)
+  const holding = async () => (await requests()).filter((r) => r.sub && /slow job/.test(r.last) && !r.end).length;
+  for (const end = Date.now() + 10000; (await holding()) < 3 && Date.now() < end;) await sleep(25);
   const t0 = Date.now();
   await ask(page, 'a quick one');
   await answered(page, 'Quick answer.', 15000);

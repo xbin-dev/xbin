@@ -70,6 +70,7 @@ function hands(page, ctx) {
       const n = await ag((g) => g.blocks.filter((b) => b.kind === 'turn').length);
       await ag((g, t) => { g.send(t); return true; }, text);
       await until(() => ag((g, was) => g.blocks.filter((b) => b.kind === 'turn').length > was, n), `"${text}" answered`, timeout);
+      await settle(page); // (folded; on the page with the next frame: a turn's last picture and its end may come in one)
     },
   };
 }
