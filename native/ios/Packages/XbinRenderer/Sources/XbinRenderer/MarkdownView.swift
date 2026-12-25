@@ -183,7 +183,9 @@ private struct MarkdownTableView: View {
     }
 }
 
-/// `markdown`: the runtime's tokens; `link` events for tapped links.
+/// `markdown`: the runtime's tokens; `link` events for tapped links. Rev 2
+/// (D419): `selectable` — or a `selectionMenu` — makes its text one to select
+/// across paragraphs (``SelectableMarkdown``), once it is all there.
 struct MarkdownNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -191,7 +193,12 @@ struct MarkdownNodeView: View {
     var body: some View {
         let context = cx
         let n = node
-        MarkdownView(blocks: Markdown.blocks(props: node.props)) { url in context?.link(url, in: n) }
+        let menu = WordsMenu(node, cx), blocks = Markdown.blocks(props: node.props)
+        if (node.props.bool("selectable") || !menu.items.isEmpty) && !node.props.bool("streaming") {
+            SelectableMarkdown(blocks: blocks, menu: menu)
+        } else {
+            MarkdownView(blocks: blocks) { url in context?.link(url, in: n) }
+        }
     }
 }
 #endif

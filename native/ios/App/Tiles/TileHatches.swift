@@ -20,6 +20,8 @@ final class TileHatches {
     /// Its `player`s, one per node key while the node is in the tree (D419):
     /// they play on while scrolled away, and stop with the tile's screen.
     private var players: [String: XbinPlayer] = [:]
+    /// The `html` islands that are as tall as their page (canvas rev 3).
+    private var letters: [String: LetterPage] = [:]
     /// The navigation of the window the tile is shown in (NativeTileScreen
     /// sets it): an island's `xbin.window` pushes there, never onto another
     /// window's. Nil answers `xbin.window` with null.
@@ -52,21 +54,29 @@ final class TileHatches {
 
     /// `canvas`: static no-script html, or a page of the tile in an island.
     func canvas(_ r: XbinCanvasRequest) -> AnyView {
-        if let html = r.html { return AnyView(StaticCanvas(html: html, zoom: r.zoom, onLink: r.onLink)) }
+        if let html = r.html {
+            guard r.fit else {
+                return AnyView(StaticCanvas(html: html, zoom: r.zoom, pictures: r.pictures, onLink: r.onLink, selection: r.selection, onSelection: r.onSelection))
+            }
+            let letter = letters[r.key] ?? LetterPage(unit: r.height)
+            letters[r.key] = letter
+            return AnyView(LetterIsland(letter: letter, request: r))
+        }
         guard let src = r.src, let path = TileResource.pagePath(src, tile: tile.path, known: known),
               let url = TileResource.schemeURL(workspace: workspace.id, path: path) else {
             return AnyView(CanvasRefused(src: r.src ?? ""))
         }
         let c: WebTileController
-        if let island = islands[r.key], island.url == url {
+        if let island = islands[r.key], island.url == url, (island.controller.fit != nil) == r.fit {
             c = island.controller
         } else {
             islands[r.key]?.controller.close()
-            c = WebTileController(workspace: workspace, tile: tile.path, canOpenLinks: tile.canOpenLinks, url: url, island: true)
+            c = WebTileController(workspace: workspace, tile: tile.path, canOpenLinks: tile.canOpenLinks, url: url, island: true, fit: r.fit ? r.height : nil)
             c.nav = nav
             islands[r.key] = (url, c)
         }
-        return AnyView(CanvasIsland(controller: c, tile: tile.path))
+        (c.webView as? IslandWebView)?.offer(r.selection, r.onSelection)
+        return AnyView(CanvasIsland(controller: c, tile: tile.path, height: r.height))
     }
 
     /// The composer's attach button: the pickers, then the uploads.
@@ -109,6 +119,10 @@ final class TileHatches {
             p.stop()
             players[k] = nil
         }
+        for (k, l) in letters where !tree.contains(k) {
+            l.close()
+            letters[k] = nil
+        }
     }
 
     /// The tile's files changed (a reload — pull to refresh, the `reload`
@@ -125,9 +139,11 @@ final class TileHatches {
         terminals.values.forEach { $0.stop() }
         islands.values.forEach { $0.controller.close() }
         players.values.forEach { $0.stop() }
+        letters.values.forEach { $0.close() }
         terminals = [:]
         islands = [:]
         players = [:]
+        letters = [:]
     }
 
     /// The renderer's services for these hatches.

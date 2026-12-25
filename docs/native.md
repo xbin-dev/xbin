@@ -1847,11 +1847,14 @@ quiets a row validates on an older app.
   your frame token, your sandbox, `xbin.dialog`, `alert`/`confirm`/`prompt`
   and downloads as on your web page) or `html`, static markup
   that runs no scripts and loads nothing — the app shows it under a CSP
-  that allows only inline styles and `data:` images and fonts, and follows
+  that allows only inline styles and `data:` images and fonts (with
+  `images="web"`, rev 3, pictures from https too), and follows
   no link; its page is transparent over the screen, in the light or dark
   default colours (`color-scheme: light dark`), so give anything that
   needs a background its own (`bx preview --native` draws it the same
-  way); `height` sizes it. It is the one drawing escape:
+  way); `height` sizes it, or `fit` (rev 3) its own page: an HTML letter
+  among native rows ([native-patterns.md §A letter](/docs/native-patterns.md#a-letter-in-html)).
+  It is the one drawing escape:
   use it for the one chart the vocabulary cannot express, or a document to
   read (below), not for the whole UI. A tile whose UI is its web page and
   which has a card needs no canvas wrapper since D350's second round (a
@@ -2238,7 +2241,9 @@ renders natively — web and iOS agree on what a document is:
   the app refuses any other, and so does `bx preview --native`. The system's
   viewer shows markup (HTML, SVG, XML) as its text, and a link in a document
   leaves the app only with `cap:open-links`. A `canvas` with `html` runs no
-  scripts and loads nothing; a `terminal` talks only to your own backend.
+  scripts and loads nothing — but pictures from https addresses where you set
+  `images="web"`: no cookies, no referrer, nothing kept, and no script to send
+  anything along; a `terminal` talks only to your own backend.
 
 ## Fallback, versions and older apps
 

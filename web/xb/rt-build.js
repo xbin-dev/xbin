@@ -16,6 +16,7 @@ import { checkAction, VALUED, ROWED } from '/vendor/xb/actions.js';
 import { timeText, fillTime } from '/vendor/xb/kit-format.js';
 import { parseShortcut } from '/vendor/xb/controls-model.js';
 import { wireKeys } from '/vendor/xb/rt-lists.js';
+import { editParts, EDITS_MAX } from '/vendor/xb/rt-edits.js';
 
 // A moment an app below a soft prop's revision can't format itself (tree.md
 // §8): the runtime writes the words into the prop that app does draw —
@@ -282,6 +283,12 @@ class Builder {
       const src = tag === 'markdown' ? props.source ?? '' : props.text;
       delete props.source;
       props.tokens = env.md.tokens(k, src, props.streaming === true, { tables: this.features.has('markdown.tables') });
+    }
+    if (tag === 'edits') { // the word diff, made once for every renderer (tree.md §18)
+      const { before = '', after = '' } = props;
+      if (Math.max(before.length, after.length) > EDITS_MAX) env.diag('warn', 'edits-long', `<edits> compares at most ${EDITS_MAX} characters word by word — a longer text is one change`, where);
+      delete props.before; delete props.after;
+      props.parts = editParts(before, after);
     }
     if (Object.keys(props).length) node.p = props;
     if (events.length) node.e = events;

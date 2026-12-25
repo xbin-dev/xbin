@@ -786,3 +786,40 @@ it at once next time while the runtime starts. Then:
   runtime subscribes to its own document's events when the tile listens
   (`xbin.events`), and takes the tile's own `tile-changed` only.
 
+## 18. Edits
+
+`edits` (D419) takes two texts, `before` and `after`. The runtime compares them
+once, word by word (`web/xb/rt-edits.js`), and the node carries `parts` in
+their place, so every renderer and the tile agree on which change is number 3:
+
+```json
+{"k": "r.0", "t": "edits", "p": {"decisions": ["open"], "parts": [{"same": "the "}, {"old": "quick", "new": "slow"}, {"same": " fox"}]}, "e": ["decide"]}
+```
+
+- A part is `{"same": text}`, what both texts have, or a **change**, `{"old":
+  text, "new": text}`: `old` is `""` where words come, `new` where they go.
+  Same and change take turns. Every `same` and `old` in order is `before`,
+  every `same` and `new` is `after`; line endings are `\n`.
+- Changes are numbered in reading order, from 0. `decisions[i]` is `open`,
+  `accept` or `reject`; one that is missing, or anything else, is `open`, and
+  more than there are changes are ignored.
+- Compared are words, numbers, punctuation marks and line breaks; blanks go
+  with them. Script written without spaces is cut into words where the engine
+  knows them (`Intl.Segmenter`), else into characters. A deletion and an
+  insertion at one place are one change, and so are changes with only blanks
+  between them; a line break both texts have parts them. A small word left
+  alone between two rewritten phrases goes with them, and a sentence with
+  little left of it is one change.
+- At most 20,000 characters a side. A longer text is one change between the
+  first and the last common line, with the diagnostic `edits-long`.
+
+**`decide`.** The person accepts or rejects the change in focus: the app shows
+the new `decisions` (a controlled prop, §6) and sends `decide {decisions, text,
+open}` — one decision per change; `text`, the whole text by them, a change
+still open left as it was; `open`, how many are. Accepting an accepted change
+again opens it again. After a decision the focus goes to the next open change,
+else to the first one, else it stays. A renderer forgets its own focus and
+unbound decisions when `parts` change.
+
+The parts, what a decision makes of the text, the words a change is read out in
+and where the focus goes next are [`edits-vectors.json`](edits-vectors.json).

@@ -44,9 +44,6 @@ public struct UIBackgroundTaskIdentifier: RawRepresentable, Hashable, Sendable {
     public init(rawValue: Int) { self.rawValue = rawValue }
     public static let invalid = UIBackgroundTaskIdentifier(rawValue: 0)
 }
-extension UIView {
-    public func insertSubview(_ view: UIView, at index: Int) {}
-}
 extension UIScrollView {
     public enum ContentInsetAdjustmentBehavior: Sendable { case automatic, scrollableAxes, never, always }
     public var contentInsetAdjustmentBehavior: ContentInsetAdjustmentBehavior { get { .automatic } set {} }
@@ -240,12 +237,6 @@ extension CGImage {
     public var height: Int { 0 }
 }
 @MainActor open class UIImageView: UIView { public var image: UIImage? }
-@MainActor public final class UITapGestureRecognizer: UIGestureRecognizer { public var numberOfTapsRequired = 1 }
-public struct UIAccessibilityTraits: OptionSet, Sendable {
-    public let rawValue: UInt64
-    public init(rawValue: UInt64) { self.rawValue = rawValue }
-    public static let image = UIAccessibilityTraits(rawValue: 4)
-}
 extension UIView {
     public var accessibilityTraits: UIAccessibilityTraits { get { [] } set {} }
     public var accessibilityIdentifier: String? { get { nil } set {} }
@@ -344,9 +335,7 @@ extension UIAccessibility {
     @MainActor public static var isReduceMotionEnabled: Bool { false }
     @MainActor public static var isShakeToUndoEnabled: Bool { true }
     @MainActor public static func focusedElement(using assistiveTechnologyIdentifier: AssistiveTechnologyIdentifier?) -> Any? { nil }
-    @MainActor public static func convertToScreenCoordinates(_ rect: CGRect, in view: UIView) -> CGRect { rect }
 }
-extension NSObject { @MainActor public var accessibilityFrame: CGRect { .zero } }
 // Where a touch is (RootView's two fingers: not over a list that picks rows with them, D419).
 @MainActor open class UICollectionView: UIScrollView {
     public var allowsMultipleSelection: Bool { get { false } set {} }

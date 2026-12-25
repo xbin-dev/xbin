@@ -10,7 +10,6 @@ public struct UIConfigurationTextAttributesTransformer {
     public struct Attrs { public var font: UIFont? }
     public init(_ transform: @escaping @Sendable (Attrs) -> Attrs) {}
 }
-public enum NSLineBreakMode: Int, Sendable { case byWordWrapping, byCharWrapping, byClipping, byTruncatingHead, byTruncatingTail, byTruncatingMiddle }
 public struct UIBackgroundConfiguration {
     public init() {}
     public var cornerRadius: CGFloat = 0
@@ -80,9 +79,6 @@ extension CGContext {
     public func fill(_ r: CGRect) {}
 }
 public func UIGraphicsGetCurrentContext() -> CGContext? { nil }
-extension NSAttributedString.Key {
-    public static let underlineStyle = NSAttributedString.Key("NSUnderline")
-}
 extension NSString {
     public func draw(at point: CGPoint, withAttributes attrs: [NSAttributedString.Key: Any]? = nil) {}
     public func size(withAttributes attrs: [NSAttributedString.Key: Any]? = nil) -> CGSize { .zero }

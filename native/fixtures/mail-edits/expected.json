@@ -1,0 +1,11 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Reply to Marta","subtitle":"Draft"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"role":"primary","disabled":true,"label":"Apply"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"transcript","c":[
+    {"k":"r.1.0","t":"message","p":{"role":"user","text":"Fix my grammar and make it a bit more formal."}},
+    {"k":"r.1.1","t":"edits","p":{"decisions":["accept","reject","open","open","open","open","open","open","open"],"parts":[{"same":"Hi Marta,\n\n"},{"old":"thanks","new":"Thank you"},{"same":" for the photos, the flat looks great. We "},{"old":"was","new":"were"},{"same":" hoping to come by next week to "},{"old":"have a look at","new":"see"},{"same":" it. "},{"old":"Is","new":"Would"},{"same":" Friday after 5 "},{"old":"ok for","new":"suit"},{"same":" you?\n\n"},{"old":"Also could","new":"Could"},{"same":" you "},{"old":"","new":"also "},{"same":"tell us if "},{"old":"the ","new":""},{"same":"bikes can stay in the cellar?\n\n"},{"old":"Cheers","new":"Best regards,"},{"same":"\nJan"}]},"e":["decide"]},
+    {"k":"r.1.2","t":"text","p":{"style":"footnote","tone":"muted","text":"Subject"}},
+    {"k":"r.1.3","t":"edits","p":{"disabled":true,"parts":[{"old":"flat viewing","new":"Viewing the flat on Friday"}]}}
+  ]}
+]}}

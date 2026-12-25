@@ -194,10 +194,27 @@ public struct XbinCanvasRequest: Sendable, Hashable {
     /// — handed to the tile as `link {href}`; nil when the tile doesn't
     /// listen. A link never navigates either way.
     public var onLink: (@MainActor @Sendable (String) -> Void)?
+    /// Rev 3 (D419): the island is as tall as its page (``CanvasFit``): it
+    /// sets its own height, `height` until the page is measured.
+    public var fit: Bool = false
+    /// Rev 3: `html` may load pictures from https addresses.
+    public var pictures: Bool = false
+    /// Rev 3: the tile's own items in the menu over selected words, and what
+    /// a choice does: its id and the words.
+    public var selection: [SelectionItem] = []
+    public var onSelection: (@MainActor (String, String) -> Void)?
+
+    public init(key: String, src: String?, html: String?, height: Double) {
+        self.key = key
+        self.src = src
+        self.html = html
+        self.height = height
+    }
 
     public static func == (a: XbinCanvasRequest, b: XbinCanvasRequest) -> Bool {
         a.key == b.key && a.src == b.src && a.html == b.html && a.height == b.height && a.fill == b.fill
             && a.zoom == b.zoom && (a.onLink == nil) == (b.onLink == nil)
+            && a.fit == b.fit && a.pictures == b.pictures && a.selection == b.selection
     }
 
     public func hash(into h: inout Hasher) {
@@ -208,6 +225,9 @@ public struct XbinCanvasRequest: Sendable, Hashable {
         h.combine(fill)
         h.combine(zoom)
         h.combine(onLink == nil)
+        h.combine(fit)
+        h.combine(pictures)
+        h.combine(selection)
     }
 }
 

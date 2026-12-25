@@ -9,9 +9,12 @@ import XbinRendererModel
 
 /// `text`: always verbatim (`Text(verbatim:)` — never markup, §8.2), in a
 /// type role and tone. Unless selectable, a long identifier in it wraps at
-/// characters instead of being hyphenated (``WrappingText``).
+/// characters instead of being hyphenated (``WrappingText``). Rev 2 (D419):
+/// `links` (``LinkedText``), and with a `selectionMenu` a text view
+/// (``WordsText``), whose menu the tile's items stand in.
 struct TextNodeView: View {
     let node: XbinNode
+    @Environment(\.xbin) private var cx
     /// In a muted row (D324): the text colour is the muted one, muted the subtle one.
     @Environment(\.xbinMuted) private var muted
 
@@ -20,7 +23,19 @@ struct TextNodeView: View {
         let role = XbinTypeRole(p.string("style")) ?? .body
         let lines = p.number("lines").map { Int(max(0, $0)) } ?? 0
         let mono = p.bool("mono") || role == .mono
-        if p.bool("selectable") {
+        let menu = WordsMenu(node, cx), text = p.string("text") ?? "", links = p.bool("links"), tone = p.tone()
+        if !menu.items.isEmpty {
+            WordsText(key: "\(p.string("style") ?? "") \(mono) \(links) \(p.string("tone") ?? "") \(text)", lines: lines, menu: menu) {
+                WordsBuilder.plain(text, font: $0.font(role, mono: p.bool("mono")), color: $0.color(tone), links: links, look: $0)
+            }
+        } else if links {
+            LinkedText(text: text, link: menu.link)
+                .font(XbinFont.font(role))
+                .monospaced(p.bool("mono"))
+                .foregroundStyle(Quiet.tone(tone, muted: muted))
+                .lineLimit(lines > 0 ? lines : nil)
+                .modifier(SelectableIf(on: p.bool("selectable")))
+        } else if p.bool("selectable") {
             Text(verbatim: p.string("text") ?? "")
                 .font(XbinFont.font(role))
                 .monospaced(p.bool("mono"))
@@ -34,6 +49,15 @@ struct TextNodeView: View {
                 .foregroundStyle(Quiet.tone(p.tone(), muted: muted))
                 .lineLimit(lines > 0 ? lines : nil)
         }
+    }
+}
+
+/// SwiftUI's own selection, where a tile asked for it.
+struct SelectableIf: ViewModifier {
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        if on { content.textSelection(.enabled) } else { content }
     }
 }
 
@@ -308,7 +332,9 @@ struct TerminalNodeView: View {
 /// `canvas`: the app's WebView island (``XbinServices/canvas``); a
 /// placeholder without one. Rev 2 (D208): `fill` takes the height it is
 /// given (``ScreenLayout/fillCanvas`` gives it the rest of the screen),
-/// `zoom` and a tapped link (`link {href}`) go to the app's island.
+/// `zoom` and a tapped link (`link {href}`) go to the app's island. Rev 3
+/// (D419): `fit` leaves the height to the island, which knows its page's;
+/// `images` and the selection menu are the island's too.
 struct CanvasNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -324,9 +350,14 @@ struct CanvasNodeView: View {
             let context = cx
             request.onLink = { href in context?.emit(n, "link", ["href": .string(href)]) }
         }
-        let height: CGFloat? = props.fill ? nil : CGFloat(props.height)
+        request.fit = props.fit
+        request.pictures = props.pictures
+        request.selection = SelectionMenu.items(p)
+        if !request.selection.isEmpty { request.onSelection = WordsMenu(node, cx).choose }
+        let make = cx?.services.canvas
+        let height: CGFloat? = props.fill || (props.fit && make != nil) ? nil : CGFloat(props.height)
         return Group {
-            if let make = cx?.services.canvas {
+            if let make {
                 make(request)
             } else {
                 RoundedRectangle.xbinPlate

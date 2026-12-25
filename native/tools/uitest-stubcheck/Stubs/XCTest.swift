@@ -359,3 +359,11 @@ public struct XCUIKeyboardKey: RawRepresentable, Hashable, Sendable {
     public init(rawValue: String) { self.rawValue = rawValue }
     public static let delete = XCUIKeyboardKey(rawValue: "\u{8}"), upArrow = XCUIKeyboardKey(rawValue: "\u{F700}")
 }
+// A turned phone and a double tap at a point (XbinUxTextTests, D419).
+public enum UIDeviceOrientation: Int, Sendable { case unknown, portrait, portraitUpsideDown, landscapeLeft, landscapeRight, faceUp, faceDown }
+extension XCUIDevice {
+    @MainActor public var orientation: UIDeviceOrientation { get { .portrait } set {} }
+}
+extension XCUICoordinate {
+    @MainActor public func doubleTap() {}
+}

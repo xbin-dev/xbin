@@ -143,6 +143,8 @@ targets:
         PRODUCT_NAME: XbinSnapshotHost
         PRODUCT_BUNDLE_IDENTIFIER: dev.xbin.snapshothost
         GENERATE_INFOPLIST_FILE: YES
+        # (as the app's: LetterTests' pictures come from a server with a key of its own)
+        INFOPLIST_FILE: Support/SnapshotHost-Info.plist
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         TARGETED_DEVICE_FAMILY: "1"
@@ -155,6 +157,8 @@ targets:
       # app's TerminalLook), which the package's own run can't link.
       - path: SnapshotTests
       - path: App/Terminal/TerminalLook.swift
+      # A letter as tall as its page, and what it may load (canvas rev 3, D419).
+      - path: App/Tiles/LetterCanvas.swift
     dependencies:
       - target: XbinSnapshotHost
       - package: XbinRenderer
