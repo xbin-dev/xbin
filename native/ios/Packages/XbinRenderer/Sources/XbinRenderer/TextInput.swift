@@ -279,6 +279,7 @@ struct XbinTextArea: UIViewRepresentable {
         c.view = v
         v.worker = w
         XbinInputBar.set(bar, on: v)
+        if bar?.markdown == true { v.drawMarkdown() }
         v.delegate = c
         v.setContentHuggingPriority(.defaultLow, for: .horizontal)
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
@@ -382,6 +383,16 @@ final class XbinTextView: UITextView, TextInputWanting {
 
     /// The keyboard has come: the caret above it.
     private func watchKeyboard() { keyboard = KeyboardWatch { [weak self] in self?.reveal() } }
+
+    private var look: MarkdownLook?
+
+    /// The marks quieter, the words as they will read (``MarkdownLook``).
+    func drawMarkdown() {
+        guard let content = textLayoutManager?.textContentManager as? NSTextContentStorage else { return }
+        let l = MarkdownLook(quiet: XbinColor.uiShade(XbinPalette.muted))
+        look = l
+        content.delegate = l
+    }
 
     /// The caret into sight, once the text has been laid out at its new height.
     func reveal() {

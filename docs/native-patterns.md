@@ -12,10 +12,10 @@ branch is needed, the section says which `supports()`.
 
 ## Fields and writing
 
-A letter is a screen with no boxes (in a sheet: a `sheet` that holds that one
-`screen`): whom it goes to as tokens, the subject
+A letter is a screen with no boxes: whom it goes to as tokens, the subject
 right after its label, and a page that grows with the text. When it opens, the
-caret is above the quoted text and the keyboard is up.
+caret is above the quoted text and the keyboard is up. In a sheet, put this
+`screen` in the `sheet`, alone: a sheet's own children are a form's rows.
 
 ```js
 <screen title="Reply">

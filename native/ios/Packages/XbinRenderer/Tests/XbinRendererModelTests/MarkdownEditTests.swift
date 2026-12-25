@@ -70,6 +70,19 @@ func specVectors(_ name: String) throws -> JSONValue {
         }
     }
 
+    @Test func howALineLooks() {
+        func looks(_ s: String) -> [String] {
+            let u = Array(s.utf16)
+            return MarkdownEdit.looks(ofLine: s).map { "\($0.look) \(String(decoding: u[$0.range], as: UTF16.self))" }
+        }
+        #expect(looks("plain, 2 * 3 * 4") == [])
+        #expect(looks("- a **b** c\n") == ["mark - ", "mark **", "bold b", "mark **"])
+        #expect(looks("> *a* ~~b~~") == ["mark > ", "mark *", "italic a", "mark *", "mark ~~", "strike b", "mark ~~"])
+        #expect(looks("`a **b** c`") == ["mark `", "code a **b** c", "mark `"], "code shows what it says")
+        #expect(looks("***both***") == ["mark **", "bold both", "mark **", "mark *", "italic both", "mark *"])
+        #expect(looks("```swift") == ["mark ```swift"] && looks("") == [])
+    }
+
     @Test func onlyWhatChangedIsReplaced() {
         #expect(TextChange(from: "one two three", to: "one **two** three") == TextChange(from: "one two three", to: "one **two** three"))
         let c = TextChange(from: "a two b", to: "a **two** b")

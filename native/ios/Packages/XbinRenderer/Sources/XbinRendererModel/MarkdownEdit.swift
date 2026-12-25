@@ -128,6 +128,41 @@ public enum MarkdownEdit {
         return on
     }
 
+    // MARK: How a line looks while it is written
+
+    /// A stretch of a line as the field draws it: the marks quieter than the
+    /// words, the words as they will read.
+    public struct Styled: Sendable, Equatable {
+        public enum Look: Sendable { case mark, bold, italic, strike, code }
+        public var range: Range<Int>
+        public var look: Look
+    }
+
+    /// The looks of one line (UTF-16 ranges in it; its text stays as typed).
+    public static func looks(ofLine line: String) -> [Styled] {
+        let t = Units(line)
+        let end = t.lineEnd(0)
+        var out: [Styled] = []
+        func add(_ a: Int, _ b: Int, _ l: Styled.Look) { if b > a { out.append(Styled(range: a..<b, look: l)) } }
+        if t.fence((0, end)) {
+            add(0, end, .mark)
+            return out
+        }
+        let p = t.parse((0, end))
+        add(0, p.at, .mark)
+        if p.item != nil { add(p.at, p.content, .mark) }
+        let code = spans(t, 0, end, Mark(.code))
+        for (c, look) in [(Command.code, Styled.Look.code), (.bold, .bold), (.italic, .italic), (.strike, .strike)] {
+            let ks = look == .code ? code : spans(t, 0, end, Mark(c)).filter { k in !code.contains { k.open >= $0.from && k.open < $0.to || k.to >= $0.from && k.to < $0.to } }
+            for k in ks {
+                add(k.open, k.from, .mark)
+                add(k.from, k.to, look)
+                add(k.to, k.close, .mark)
+            }
+        }
+        return out
+    }
+
     // MARK: Words
 
     private struct Mark {
