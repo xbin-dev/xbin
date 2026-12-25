@@ -1,0 +1,19 @@
+{
+  "about": "text links, a document selected across paragraphs, the tile's own items over a selection (text, markdown, message): Quote and Make a task chosen",
+  "self": "apps/notes",
+  "routes": {
+    "GET /api/apps/notes/notes/n-3": {
+      "json": {
+        "title": "Moving the archive",
+        "contact": "Ada, ada@example.com or +420 777 123 456. The plan is at www.example.com/plan (draft 3).",
+        "body": "## What moves\n\nThe archive goes to the **new store** on Friday. Nothing is deleted before the copy was *read back*.\n\n1. Stop the importer.\n2. Copy `archive/2025` and `archive/2026`.\n3. Compare the counts:\n   - letters\n   - attachments\n\n> If a count is off, stop and call Ada.\n\nThen the old store is read only for a month.",
+        "comment": "The counts are at https://example.com/counts, ask me if they look odd."
+      }
+    }
+  },
+  "interactions": [
+    {"select": "text[links=true]", "type": "link", "payload": {"href": "mailto:ada@example.com"}, "note": "the mail address tapped"},
+    {"select": "markdown", "type": "selection", "payload": {"id": "quote", "text": "If a count is off, stop and call Ada."}, "note": "Quote, over a selection in the document"},
+    {"select": "message", "type": "selection", "payload": {"id": "task", "text": "ask me if they look odd"}, "note": "Make a task, from the message"}
+  ]
+}

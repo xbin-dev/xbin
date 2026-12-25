@@ -14,6 +14,7 @@
 import { css, live } from '/vendor/lit-all.min.js';
 import { html, nothing, own, P, cls, tone, icon, spinner, str, composing, liveClass } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
+import { linked, selecting } from '/vendor/xb/render-select.js';
 import { folded, edges, scrollAttr, scrollBase } from '/vendor/xb/render-structure.js';
 import { transcriptEmpty } from '/vendor/xb/render-agent.js';
 
@@ -59,8 +60,8 @@ function message(n, cx) {
   const acts = (n.c || []).filter((c) => c.t === 'actions');
   const tap = cx.on(n, 'tap') ? () => cx.emit(n, 'tap', {}) : null;
   const body = p.markdown
-    ? html`<div class=${cls('md', p.streaming && 'streaming')}>${mdBlocks(tokensOf(p, 'text'), link(n, cx))}</div>`
-    : html`<div class=${cls('m-text', p.streaming && 'streaming')}>${str(p.text)}</div>`;
+    ? html`<div class=${cls('md', p.streaming && 'streaming')} @pointerup=${selecting(n, cx)}>${mdBlocks(tokensOf(p, 'text'), link(n, cx))}</div>`
+    : html`<div class=${cls('m-text', p.streaming && 'streaming')} @pointerup=${selecting(n, cx)}>${p.links ? linked(str(p.text), link(n, cx)) : str(p.text)}</div>`;
   // an image with a src is drawn as a thumbnail (loaded by the view, like
   // image; a placeholder until it is) and opens full screen on tap
   const isThumb = (f) => /^image\//.test(str(f?.mime)) && !!str(f?.src);

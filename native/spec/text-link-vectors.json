@@ -1,0 +1,28 @@
+{
+  "about": "What in plain text is a link (`links` on `text` and `message`, D419): web/xb/text-links.js and the app's TextLinks (NSDataDetector's findings, checked) answer the same. `links`: the words and where they go, in order.",
+  "cases": [
+    {"text": "See https://example.com/a?b=1#c for more.", "links": [["https://example.com/a?b=1#c", "https://example.com/a?b=1#c"]]},
+    {"text": "It is at http://example.com.", "links": [["http://example.com", "http://example.com"]]},
+    {"text": "Open www.example.com, then example.org/help.", "links": [["www.example.com", "http://www.example.com"], ["example.org/help", "http://example.org/help"]]},
+    {"text": "Buy it on example.com today!", "links": [["example.com", "http://example.com"]]},
+    {"text": "(see https://en.wikipedia.org/wiki/Tray_(mail))", "links": [["https://en.wikipedia.org/wiki/Tray_(mail)", "https://en.wikipedia.org/wiki/Tray_(mail)"]]},
+    {"text": "The guide (https://example.com/guide) is new.", "links": [["https://example.com/guide", "https://example.com/guide"]]},
+    {"text": "\"https://example.com/quoted\"", "links": [["https://example.com/quoted", "https://example.com/quoted"]]},
+    {"text": "Write to ada@example.com or grace.hopper@mail.example.org.", "links": [["ada@example.com", "mailto:ada@example.com"], ["grace.hopper@mail.example.org", "mailto:grace.hopper@mail.example.org"]]},
+    {"text": "Ada <ada@example.com>", "links": [["ada@example.com", "mailto:ada@example.com"]]},
+    {"text": "Call +420 777 123 456 before noon.", "links": [["+420 777 123 456", "tel:+420777123456"]]},
+    {"text": "Phone: (415) 555-0132", "links": [["(415) 555-0132", "tel:4155550132"]]},
+    {"text": "Ring 415-555-0132.", "links": [["415-555-0132", "tel:4155550132"]]},
+    {"text": "Order 4155550132 has shipped.", "links": []},
+    {"text": "Invoice INV-20261225-0042 of 2026-12-25, paid 25.12.2026.", "links": []},
+    {"text": "The server is 192.168.1.100, version 1.27.3.", "links": []},
+    {"text": "The total is 1 200 000 crowns.", "links": []},
+    {"text": "Edit README.md and run build.sh in src/main.rs.", "links": []},
+    {"text": "The file /srv/www/example.com/index.html is old.", "links": []},
+    {"text": "Set my_example.com_key and foo@@example.com.", "links": []},
+    {"text": "Clone git@example.com:team/repo.git first.", "links": []},
+    {"text": "Nothing here. At all.", "links": []},
+    {"text": "Two:\nhttps://example.com/1\nhttps://example.com/2", "links": [["https://example.com/1", "https://example.com/1"], ["https://example.com/2", "https://example.com/2"]]},
+    {"text": "", "links": []}
+  ]
+}

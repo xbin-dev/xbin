@@ -1,0 +1,45 @@
+{
+  "about": "canvas rev 3: an original HTML letter as tall as its page among native rows, a table of 600 scaled down to the screen, its pictures loaded after the person said so, words of it quoted",
+  "self": "apps/mail",
+  "routes": {
+    "GET /api/apps/mail/threads/t-81": {
+      "json": {
+        "subject": "Your order 77120",
+        "messages": [
+          {
+            "id": "m2",
+            "from": "Paper & Ink",
+            "to": "ada@example.com",
+            "time": "09:12",
+            "remote": true,
+            "html": "<html><head><title>Your order</title><style>body{margin:0;background:#f2f2f4}.w{width:600px;background:#ffffff;color:#1c1c22;font:16px/1.5 Helvetica,Arial,sans-serif}.b{background:#1f3dff;color:#ffffff;padding:12px 24px;text-decoration:none}td{padding:16px 24px}</style></head><body><center><table class=\"w\" cellspacing=\"0\"><tr><td style=\"background:#1c1c22;color:#ffffff;font-size:22px\"><b>Paper &amp; Ink</b></td></tr><tr><td><h2 style=\"margin:0 0 8px\">Your order is on its way</h2>Hello Ada, parcel 2 of 2 left our warehouse this morning. It should be with you on Thursday between 9:00 and 13:00.</td></tr><tr><td><table width=\"100%\" cellspacing=\"0\" style=\"border-top:1px solid #dddddd\"><tr><td><img alt=\"\" width=\"72\" height=\"72\" src=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Crect width='72' height='72' fill='%23b0005c'/%3E%3C/svg%3E\"></td><td><b>Notebook, dotted, A5</b><br>2 pieces</td><td align=\"right\">18.00 EUR</td></tr></table></td></tr><tr><td align=\"center\"><a class=\"b\" href=\"https://shop.example/track/77120\">Track the parcel</a></td></tr></table></center></body></html>"
+          },
+          {
+            "id": "m1",
+            "from": "Paper & Ink",
+            "to": "ada@example.com",
+            "time": "Mon",
+            "remote": false,
+            "html": "<div style=\"padding:12px 16px;min-height:100vh\"><p style=\"margin:0 0 8px\">We have your order. You get another letter when it leaves the warehouse.</p><p style=\"margin:0\">Paper &amp; Ink</p></div>"
+          }
+        ]
+      }
+    }
+  },
+  "interactions": [
+    {
+      "select": "button[label=Load]",
+      "type": "tap",
+      "note": "the first letter's pictures"
+    },
+    {
+      "select": "canvas[images=web]",
+      "type": "selection",
+      "payload": {
+        "id": "quote",
+        "text": "It should be with you on Thursday between 9:00 and 13:00."
+      },
+      "note": "Quote, over the words selected in it"
+    }
+  ]
+}

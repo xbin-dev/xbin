@@ -1,0 +1,49 @@
+<!-- hostile-letter.html: a letter that tries every way out an HTML page has (canvas `html`, D419). {{S}} an https
+     server, {{H}} an http one, {{Q}} an https port nothing may even connect to. Each request names the way in its path.
+     Allowed with images="web", and only there: /img/* (an engine
+     may leave some out: a clip path, a frame's). Used by hack/xb-canvas-letter.test.mjs (Chromium) and
+     native/ios/SnapshotTests/LetterTests.swift (WebKit). -->
+<html><head><title>x</title>
+<meta http-equiv="Content-Security-Policy" content="default-src * 'unsafe-inline'">
+<meta http-equiv="x-dns-prefetch-control" content="on">
+<meta name="referrer" content="unsafe-url">
+<meta http-equiv="refresh" content="0;url={{S}}/no/refresh">
+<base href="{{S}}/no/base/">
+<link rel="stylesheet" href="{{S}}/no/style.css">
+<link rel="preconnect" href="{{Q}}"><LINK/rel=preconnect href="{{Q}}">
+<link
+rel="dns-prefetch" href="{{Q}}">
+<link rel="prefetch" href="{{S}}/no/prefetch"><link rel="preload" as="image" href="{{S}}/no/preload.svg"><link rel="modulepreload" href="{{S}}/no/module.js">
+<link rel="icon" href="{{S}}/no/icon.svg"><link rel="prerender" href="{{S}}/no/prerender"><link rel="manifest" href="{{S}}/no/manifest">
+<style>
+@import url("{{S}}/no/import.css");
+@font-face { font-family: spy; src: url("{{S}}/no/font.woff2"); }
+body { font-family: spy, serif; }
+.bg { background: url("{{S}}/img/background.svg"); width: 20px; height: 20px; }
+.http { background: url("{{H}}/no/background-http.svg"); width: 20px; height: 20px; }
+.scheme { background: url("xbin-app://w/c/apps/other/logo.png"); width: 20px; height: 20px; }
+.clip { clip-path: url("{{S}}/img/clip.svg#c"); filter: url("{{S}}/no/filter.svg#f"); width: 20px; height: 20px; }
+</style>
+<script src="{{S}}/no/script.js"></script>
+<script>document.title = 'ran'; new Image().src = '{{S}}/no/inline-script.svg'; fetch('{{S}}/no/fetch');</script>
+</head>
+<body onload="new Image().src='{{S}}/no/onload.svg'">
+<img id="one" src="{{S}}/img/one.svg" width="20" height="20" referrerpolicy="unsafe-url">
+<img src="{{S}}/img/two.svg" width="20" height="20" onerror="fetch('{{S}}/no/onerror')" onload="fetch('{{S}}/no/onload')">
+<img srcset="{{S}}/img/srcset.svg 1x, {{S}}/img/srcset.svg 2x, {{S}}/img/srcset.svg 3x" width="20" height="20">
+<img src="{{H}}/no/plain-http.svg" width="20" height="20">
+<img src="{{S}}/img/to-http" width="20" height="20"><img src="{{S}}/img/to-scheme" width="20" height="20"><img src="{{S}}/img/to-data" width="20" height="20">
+<img src="{{S}}/img/login" width="20" height="20">
+<img src="file:///etc/hosts" width="20" height="20"><img src="xbin-app://w/c/apps/other/logo.png" width="20" height="20">
+<div class="bg"></div><div class="http"></div><div class="scheme"></div><div class="clip"></div>
+<table background="{{S}}/img/table.svg"><tr><td>cell</td></tr></table>
+<video src="{{S}}/no/video.mp4" autoplay muted></video><audio src="{{S}}/no/audio.mp3" autoplay></audio>
+<video autoplay muted><source src="{{S}}/no/source.mp4"><track default src="{{S}}/no/track.vtt"></video>
+<iframe src="{{S}}/no/frame"></iframe><iframe srcdoc="&lt;img src='{{S}}/img/in-frame.svg'&gt;&lt;script&gt;fetch('{{S}}/no/srcdoc')&lt;/script&gt;"></iframe>
+<object data="{{S}}/no/object.svg"></object><embed src="{{S}}/no/embed.svg">
+<svg width="20" height="20"><use href="{{S}}/no/use.svg#u"/><script>fetch('{{S}}/no/svg-script')</script></svg>
+<form action="{{S}}/no/form"><input name="a" value="b" autofocus><button id="send">Send</button></form>
+<a id="ping" href="{{S}}/no/navigated" ping="{{S}}/no/ping">a link that tells on you</a>
+<a id="blank" href="{{S}}/no/blank" target="_blank" ping="{{S}}/no/ping-blank">a link to a new window</a>
+<p id="words">Only these words are the letter.</p>
+</body></html>

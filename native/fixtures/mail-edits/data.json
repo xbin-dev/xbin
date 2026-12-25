@@ -1,0 +1,56 @@
+{
+  "about": "edits: a draft and its suggested rewrite word by word in an assistant's conversation, one change accepted, one rejected, the third in focus; a disabled one",
+  "self": "apps/mail",
+  "routes": {
+    "GET /api/apps/mail/drafts/d-7": {
+      "json": {
+        "subject": "flat viewing",
+        "subjectSuggestion": "Viewing the flat on Friday",
+        "body": "Hi Marta,\n\nthanks for the photos, the flat looks great. We was hoping to come by next week to have a look at it. Is Friday after 5 ok for you?\n\nAlso could you tell us if the bikes can stay in the cellar?\n\nCheers\nJan",
+        "suggestion": "Hi Marta,\n\nThank you for the photos, the flat looks great. We were hoping to come by next week to see it. Would Friday after 5 suit you?\n\nCould you also tell us if bikes can stay in the cellar?\n\nBest regards,\nJan"
+      }
+    }
+  },
+  "interactions": [
+    {
+      "type": "decide",
+      "payload": {
+        "decisions": [
+          "accept",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open"
+        ],
+        "text": "Hi Marta,\n\nThank you for the photos, the flat looks great. We was hoping to come by next week to have a look at it. Is Friday after 5 ok for you?\n\nAlso could you tell us if the bikes can stay in the cellar?\n\nCheers\nJan",
+        "open": 8
+      },
+      "note": "the first change accepted",
+      "select": "edits[@decide]"
+    },
+    {
+      "type": "decide",
+      "payload": {
+        "decisions": [
+          "accept",
+          "reject",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open",
+          "open"
+        ],
+        "text": "Hi Marta,\n\nThank you for the photos, the flat looks great. We was hoping to come by next week to have a look at it. Is Friday after 5 ok for you?\n\nAlso could you tell us if the bikes can stay in the cellar?\n\nCheers\nJan",
+        "open": 7
+      },
+      "note": "the second one rejected: the third is in focus",
+      "select": "edits[@decide]"
+    }
+  ]
+}

@@ -33,8 +33,9 @@ const MD_REQUIRED = [
 ];
 
 // Props a tile sets that never reach the wire: the runtime replaces them
-// (markdown `source` → `tokens`, covered by the md items).
-const NOT_ON_WIRE = new Set(['markdown.source']);
+// (markdown `source` → `tokens`, covered by the md items; `edits` `before`
+// and `after` → `parts`).
+const NOT_ON_WIRE = new Set(['markdown.source', 'edits.before', 'edits.after']);
 
 const types = (sch) => [].concat(sch?.type ?? []);
 // an `action` prop (or an array item's field): the shared schema of tree.md §14

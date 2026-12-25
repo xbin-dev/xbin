@@ -1,0 +1,15 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Moving the archive","style":"scroll"},"c":[
+  {"k":"r.0","t":"text","p":{"links":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"},{"id":"task","label":"Make a task","icon":"check-square"}],"text":"Ada, ada@example.com or +420 777 123 456. The plan is at www.example.com/plan (draft 3)."},"e":["link","selection"]},
+  {"k":"r.1","t":"markdown","p":{"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"},{"id":"task","label":"Make a task","icon":"check-square"}],"tokens":[
+      {"t":"heading","depth":2,"c":[{"t":"text","text":"What moves"}]},
+      {"t":"paragraph","c":[{"t":"text","text":"The archive goes to the "},{"t":"strong","c":[{"t":"text","text":"new store"}]},{"t":"text","text":" on Friday. Nothing is deleted before the copy was "},{"t":"em","c":[{"t":"text","text":"read back"}]},{"t":"text","text":"."}]},
+      {"t":"list","ordered":true,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"text","text":"Stop the importer."}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"Copy "},{"t":"codespan","text":"archive/2025"},{"t":"text","text":" and "},{"t":"codespan","text":"archive/2026"},{"t":"text","text":"."}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"Compare the counts:"}]},{"t":"list","ordered":false,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"text","text":"letters"}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"attachments"}]}]}]}]}],"start":1},
+      {"t":"blockquote","c":[{"t":"paragraph","c":[{"t":"text","text":"If a count is off, stop and call Ada."}]}]},
+      {"t":"paragraph","c":[{"t":"text","text":"Then the old store is read only for a month."}]}
+    ]},"e":["selection"]},
+  {"k":"r.2","t":"message","p":{"role":"user","sender":"Grace","text":"The counts are at https://example.com/counts, ask me if they look odd.","links":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"},{"id":"task","label":"Make a task","icon":"check-square"}]},"e":["link","selection"]},
+  {"k":"r.3","t":"text","p":{"style":"callout","tone":"muted","text":"“If a count is off, stop and call Ada.”"}},
+  {"k":"r.4","t":"section","p":{"title":"Tasks"},"c":[
+    {"k":"r.4.0:ask me if they look odd","t":"row","p":{"icon":"square","title":"ask me if they look odd"}}
+  ]}
+]}}

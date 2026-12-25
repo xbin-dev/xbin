@@ -8,9 +8,11 @@
  * tile-relative sources with the tile's own credentials); `data:` rasters
  * draw directly. A terminal is a placeholder here — previews never connect.
  */
-import { css, keyed } from '/vendor/lit-all.min.js';
+import { css, keyed, ref } from '/vendor/lit-all.min.js';
 import { html, nothing, P, cls, tone, icon, spinner, str } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
+import { linked, selecting, offer, menuOf, SELECT_CSS } from '/vendor/xb/render-select.js';
+import { fitPage } from '/vendor/xb/fit-page.js';
 
 const TYPES = new Set(['largeTitle', 'title', 'title2', 'title3', 'headline', 'body', 'callout',
   'subheadline', 'footnote', 'caption', 'caption2', 'mono']);
@@ -22,14 +24,14 @@ function text(n, cx) {
   const lines = Number(p.lines) > 0 ? Math.floor(Number(p.lines)) : 0;
   return html`<xb-text data-k=${n.k} style=${lines ? `-webkit-line-clamp:${lines}` : ''}
     class=${cls('text', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone), p.mono && 'mono',
-      p.selectable && 'sel', lines && 'clamp', cell(cx))}>${str(p.text)}</xb-text>`;
+      (p.selectable || menuOf(n).length) && 'sel', lines && 'clamp', cell(cx))} @pointerup=${selecting(n, cx)}>${p.links ? linked(str(p.text), link(n, cx)) : str(p.text)}</xb-text>`;
 }
 
 const link = (n, cx) => (href) => { if (cx.on(n, 'link')) cx.emit(n, 'link', { href }); };
 
 function markdown(n, cx) {
   const p = P(n);
-  return html`<xb-markdown data-k=${n.k} class=${cls('md', p.streaming && 'streaming', cell(cx))}>${mdBlocks(tokensOf(p, 'source'), link(n, cx))}</xb-markdown>`;
+  return html`<xb-markdown data-k=${n.k} class=${cls('md', p.streaming && 'streaming', (p.selectable || menuOf(n).length) && 'sel', cell(cx))} @pointerup=${selecting(n, cx)}>${mdBlocks(tokensOf(p, 'source'), link(n, cx))}</xb-markdown>`;
 }
 
 // An image that fails to load shows the placeholder (as the native renderer
@@ -138,9 +140,13 @@ function terminal(n, cx) {
 // app's page zoom does), and `@link` gets a tapped link's href, which never
 // navigates — the frame is then same-origin (still no scripts) so the view
 // can catch the click, and the href is resolved as the app resolves it
-// (canvasHref).
+// (canvasHref). Rev 3 (D419): `images="web"` lets pictures in from https and
+// nothing else (CANVAS_CSP_WEB); `fit` makes the island as tall as its page
+// (xb/fit-page.js; a `src` page's frame can't be looked into here: it keeps
+// `height`); `selectionMenu` as in render-select.js.
 const RELATIVE = (s) => s !== '' && !/^[a-z][a-z0-9+.-]*:/i.test(s) && !s.startsWith('//') && !s.startsWith('\\');
 const CANVAS_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'";
+const CANVAS_CSP_WEB = "default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; font-src data:; form-action 'none'; base-uri 'none'";
 // The address the app gives a static island (CanvasDocument.base): a link's
 // href is resolved against it, and comes back relative to it.
 export const CANVAS_BASE = 'xbin-canvas://island/';
@@ -151,8 +157,14 @@ export function canvasHref(href) {
 }
 // zoom: 0.5 to 3, 1 when absent or not a number (CanvasDocument.zoom)
 export const canvasZoom = (z) => (typeof z === 'number' && Number.isFinite(z) && z > 0 ? Math.min(3, Math.max(0.5, z)) : 1);
-export const canvasDocument = (body, zoom) => '<!doctype html><html><head><meta charset="utf-8">'
-  + `<meta http-equiv="Content-Security-Policy" content="${CANVAS_CSP}">`
+// A <link> loads nothing here (the CSP), but some of them reach the network
+// without being a load — preconnect, dns-prefetch: whoever wrote the letter
+// would learn that it was opened. No tag is left for the parser to find
+// (CanvasDocument.inert): `param` is as empty and as invisible.
+export const canvasInert = (body) => body.replace(/<link(?=[\t\n\f\r />])/gi, '<param');
+export const canvasDocument = (body, zoom, images) => '<!doctype html><html><head><meta charset="utf-8">'
+  + `<meta http-equiv="Content-Security-Policy" content="${images === 'web' ? CANVAS_CSP_WEB : CANVAS_CSP}">`
+  + '<meta http-equiv="x-dns-prefetch-control" content="off">'
   + '<meta name="viewport" content="width=device-width,initial-scale=1">'
   + '<meta name="color-scheme" content="light dark">'
   + '<meta name="referrer" content="no-referrer">'
@@ -161,37 +173,81 @@ export const canvasDocument = (body, zoom) => '<!doctype html><html><head><meta 
   + '<style>html,body{margin:0;padding:0;background:transparent;font:17px/1.29 -apple-system,BlinkMacSystemFont,system-ui,sans-serif;'
   + 'font:-apple-system-body;-webkit-text-size-adjust:100%}</style>'
   + (canvasZoom(zoom) !== 1 ? `<style>html{zoom:${canvasZoom(zoom)}}</style>` : '')
-  + `</head><body>${body}</body></html>`;
-// A static island's links: caught in the frame (same-origin, no scripts) and
-// handed to the tile; nothing navigates.
-const catchLinks = (n, cx) => (e) => {
-  const doc = e.currentTarget.contentDocument;
-  if (!doc) return;
+  + `</head><body>${canvasInert(body)}</body></html>`;
+// The tallest island (CanvasFit.tallest); a longer page scrolls in it.
+const TALLEST = 20000;
+const PX = { xs: 48, s: 96, m: 160, l: 240, xl: 360 };
+// A static island's page once it is parsed: links handed to the tile (nothing
+// navigates), a selection offered the tile's menu, its height followed.
+function enter(frame, n, cx, doc) {
+  const u = cx.ui(n.k);
+  u.entered = doc;
   doc.addEventListener('click', (ev) => {
     const a = ev.target?.closest?.('a[href]');
     if (!a) return;
     ev.preventDefault();
     cx.emit(n, 'link', { href: canvasHref(a.getAttribute('href')) });
   });
+  if (menuOf(n).length) doc.addEventListener('pointerup', () => setTimeout(() => offer(n, cx, doc.getSelection(), frame.getBoundingClientRect())));
+  if (u.fit) u.fit.stop();
+  u.fit = P(n).fit && !P(n).fill ? fitPage(doc.defaultView, PX[P(n).height] ?? PX.m, (m) => {
+    u.tall = Math.min(TALLEST, m.height);
+    u.scroll = m.scroll || m.height > TALLEST;
+    frame.style.overflow = ''; frame.scrolling = u.scroll ? 'auto' : 'no';
+    frame.parentElement.style.height = `${u.tall}px`; // at once: the next frame is drawn at it
+    cx.update();
+  }) : null;
+}
+// Its document comes some time after the element, and is parsed long before
+// its pictures are in (`load`): looked for at each frame until then.
+const watch = (n, cx) => (frame) => {
+  if (!frame) return;
+  const u = cx.ui(n.k);
+  if (u.frame === frame) return;
+  u.frame = frame;
+  let placed = false;
+  const look = () => {
+    const doc = frame.contentDocument;
+    placed ||= frame.isConnected;
+    if (placed && !frame.isConnected) return;
+    if (!/^(about:srcdoc|blob:)/.test(doc?.URL) || doc.readyState === 'loading') requestAnimationFrame(look);
+    else if (doc !== u.entered) enter(frame, n, cx, doc);
+  };
+  frame.addEventListener('load', look);
+  look();
 };
+function blobOf(u, doc) {
+  if (u.blob?.doc !== doc) {
+    if (u.blob) URL.revokeObjectURL(u.blob.url);
+    u.blob = { doc, url: URL.createObjectURL(new Blob([doc], { type: 'text/html' })) };
+  }
+  return u.blob.url;
+}
 function canvas(n, cx) {
   const p = P(n);
-  const fill = p.fill === true;
-  const h = fill ? 'auto' : HEIGHTS.has(p.height) ? `var(--xb-h-${p.height})` : 'var(--xb-h-m)';
+  const fill = p.fill === true, fit = p.fit === true && !fill;
+  const u = cx.ui(n.k);
+  if (u.html !== p.html) { u.html = p.html; u.tall = undefined; u.scroll = false; }
+  const h = fill ? 'auto' : fit && p.html != null && u.tall ? `${u.tall}px` : HEIGHTS.has(p.height) ? `var(--xb-h-${p.height})` : 'var(--xb-h-m)';
   const src = str(p.src);
-  const links = p.html != null && cx.on(n, 'link');
-  return html`<xb-canvas data-k=${n.k} class=${cls('canvas', fill && 'fill', cell(cx))} style=${`height:${h}`}>${p.html != null
-    ? links
-      ? html`<iframe sandbox="allow-same-origin" srcdoc=${canvasDocument(str(p.html), p.zoom)} title="canvas" @load=${catchLinks(n, cx)}></iframe>`
-      : html`<iframe sandbox="" srcdoc=${canvasDocument(str(p.html), p.zoom)} title="canvas"></iframe>`
+  const inside = p.html != null && (cx.on(n, 'link') || fit || menuOf(n).length > 0);
+  const doc = p.html != null ? canvasDocument(str(p.html), p.zoom, p.images) : nothing;
+  // With pictures from the web the page is a blob: a srcdoc's pictures may be
+  // asked for with this page's own address as the referrer, if the letter says so.
+  // And without the person's cookies, where the browser can (`credentialless`).
+  const at = p.images === 'web' && p.html != null ? blobOf(u, doc) : nothing;
+  return html`<xb-canvas data-k=${n.k} class=${cls('canvas', fill && 'fill', fit && 'fit', cell(cx))} style=${`height:${h}`}>${p.html != null
+    ? inside
+      ? html`<iframe sandbox="allow-same-origin" srcdoc=${at === nothing ? doc : nothing} src=${at} ?credentialless=${at !== nothing} title="canvas" scrolling=${fit && !u.scroll ? 'no' : nothing} ${ref(watch(n, cx))}></iframe>`
+      : html`<iframe sandbox="" srcdoc=${at === nothing ? doc : nothing} src=${at} ?credentialless=${at !== nothing} title="canvas"></iframe>`
     : RELATIVE(src) ? html`<iframe sandbox="allow-scripts allow-forms" src=${src} title="canvas"></iframe>` : nothing}</xb-canvas>`;
 }
 
 export const CONTENT = { text, markdown, image, icon: iconPrim, badge, notice, progress, chart, code, empty, terminal, canvas };
 
 export const CONTENT_CSS = css`
+  ${SELECT_CSS}
   xb-text { display: block; white-space: pre-wrap; overflow-wrap: anywhere; min-width: 0; }
-  xb-text.sel { user-select: text; }
   xb-text.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
   xb-text.cell { min-height: 0; }
   xb-stack.h > xb-text { flex: 0 1 auto; }

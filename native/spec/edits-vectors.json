@@ -1,0 +1,42 @@
+{
+  "about": "A suggested rewrite (`edits`, D419, tree.md \"Edits\"): `diff` is web/xb/rt-edits.js editParts (the runtime's alone); `decide` (where a rewrite stands by its decisions), `words` (a change read out) and `next` (where the focus goes) are answered by the app's EditsModel too.",
+  "diff": [
+    {"about":"two words","before":"the quick brown fox jumps","after":"the slow brown dog jumps","parts":[{"same":"the "},{"old":"quick","new":"slow"},{"same":" brown "},{"old":"fox","new":"dog"},{"same":" jumps"}]},
+    {"about":"single words with a small one between stay two","before":"I like red cars and big dogs.","after":"I like blue cars and small dogs.","parts":[{"same":"I like "},{"old":"red","new":"blue"},{"same":" cars and "},{"old":"big","new":"small"},{"same":" dogs."}]},
+    {"about":"an inserted sentence starts at its start","before":"I came. I saw.","after":"I came. I went. I saw.","parts":[{"same":"I came. "},{"old":"","new":"I went. "},{"same":"I saw."}]},
+    {"about":"an inserted paragraph is whole","before":"First.\n\nThird.","after":"First.\n\nSecond.\n\nThird.","parts":[{"same":"First.\n\n"},{"old":"","new":"Second.\n\n"},{"same":"Third."}]},
+    {"about":"a small word between two rewritten phrases goes with them","before":"We were hoping to come by next week to look at the flat.","after":"I'd like to visit on Friday to look at the flat.","parts":[{"old":"We were hoping to come by next week","new":"I'd like to visit on Friday"},{"same":" to look at the flat."}]},
+    {"about":"a sentence with little left of it is one change","before":"Hey, just wanted to check if you guys had a chance to look at the thing I sent.\nThanks!","after":"Hello, I am writing to ask whether you have had time to review the proposal I sent.\nThanks!","parts":[{"old":"Hey, just wanted to check if you guys had a chance to look at the thing I sent.","new":"Hello, I am writing to ask whether you have had time to review the proposal I sent."},{"same":"\nThanks!"}]},
+    {"about":"changes with only blanks between them are one","before":"see you next week then","after":"see you this Friday then","parts":[{"same":"see you "},{"old":"next week","new":"this Friday"},{"same":" then"}]},
+    {"about":"a line break both have parts two changes","before":"Cheers\nJan","after":"Regards\nJana","parts":[{"old":"Cheers","new":"Regards"},{"same":"\n"},{"old":"Jan","new":"Jana"}]},
+    {"about":"only blanks","before":"one  two three","after":"one two\nthree","parts":[{"same":"one "},{"old":" ","new":""},{"same":"two"},{"old":" ","new":"\n"},{"same":"three"}]},
+    {"about":"punctuation","before":"Hello world","after":"Hello, world!","parts":[{"same":"Hello"},{"old":"","new":","},{"same":" world"},{"old":"","new":"!"}]},
+    {"about":"numbers whole","before":"Total 1,200.50 EUR at 15:30","after":"Total 1,250.50 EUR at 16:00","parts":[{"same":"Total "},{"old":"1,200.50","new":"1,250.50"},{"same":" EUR at "},{"old":"15:30","new":"16:00"}]},
+    {"about":"a picture is one character","before":"ok 👩‍👩‍👧 done","after":"ok 👩‍👩‍👦 done","parts":[{"same":"ok "},{"old":"👩‍👩‍👧","new":"👩‍👩‍👦"},{"same":" done"}]},
+    {"about":"line endings","before":"one\r\ntwo\r\nthree","after":"one\ntwo\nfour","parts":[{"same":"one\ntwo\n"},{"old":"three","new":"four"}]},
+    {"about":"nothing changed","before":"the same","after":"the same","parts":[{"same":"the same"}]},
+    {"about":"from nothing","before":"","after":"New text.","parts":[{"old":"","new":"New text."}]},
+    {"about":"to nothing","before":"Old text.","after":"","parts":[{"old":"Old text.","new":""}]}
+  ],
+  "decide": {"parts": [{"same":"Hi Marta, "},{"old":"thanks","new":"thank you"},{"same":" for the draft. See you "},{"old":"Friday","new":"on Monday"},{"same":"."}], "cases": [
+    {"decisions":null,"out":{"decisions":["open","open"],"text":"Hi Marta, thanks for the draft. See you Friday.","open":2}},
+    {"decisions":["accept"],"out":{"decisions":["accept","open"],"text":"Hi Marta, thank you for the draft. See you Friday.","open":1}},
+    {"decisions":["open","reject"],"out":{"decisions":["open","reject"],"text":"Hi Marta, thanks for the draft. See you Friday.","open":1}},
+    {"decisions":["reject","accept"],"out":{"decisions":["reject","accept"],"text":"Hi Marta, thanks for the draft. See you on Monday.","open":0}},
+    {"decisions":["accept","accept","accept"],"out":{"decisions":["accept","accept"],"text":"Hi Marta, thank you for the draft. See you on Monday.","open":0}},
+    {"decisions":["what","accept"],"out":{"decisions":["open","accept"],"text":"Hi Marta, thanks for the draft. See you on Monday.","open":1}}
+  ]},
+  "words": [
+    {"part":{"old":"quick","new":"slow"},"decision":"open","words":"replaces “quick” with “slow”"},
+    {"part":{"old":"quick ","new":""},"decision":"accept","words":"removes “quick”, accepted"},
+    {"part":{"old":"","new":"I went. "},"decision":"reject","words":"adds “I went.”, rejected"},
+    {"part":{"old":" ","new":"\n"},"decision":"open","words":"replaces a space with a line break"},
+    {"part":{"old":"one\ntwo","new":""},"decision":"open","words":"removes “one two”"}
+  ],
+  "next": [
+    {"decisions":["open","open","open"],"from":0,"to":1},
+    {"decisions":["open","accept","reject"],"from":1,"to":0},
+    {"decisions":["accept","reject"],"from":1,"to":1},
+    {"decisions":["accept","open","accept","open"],"from":1,"to":3}
+  ]
+}
