@@ -1,0 +1,61 @@
+{
+  "about": "what the app does when a tile's code asks (D420, D421, D422): a letter archived with a toast whose Undo a shake runs again, a choice, files in the system's viewer, contacts, a scanned code, a calendar entry; `link` actions to Mail, the phone and Messages",
+  "self": "apps/mail",
+  "routes": {
+    "GET /api/apps/mail/letters/l-7": {
+      "json": {
+        "subject": "Offsite in Gdańsk",
+        "from": {"name": "Ada Nowak", "mail": "ada@example.com", "phone": "+48221234567"},
+        "files": [
+          {"id": "f1", "name": "Agenda.pdf", "mime": "application/pdf"},
+          {"id": "f2", "name": "Rooms.xlsx", "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+        ],
+        "invite": {
+          "title": "Offsite",
+          "start": "2026-10-05T07:00:00Z",
+          "end": "2026-10-06T15:00:00Z",
+          "location": "Gdańsk",
+          "notes": "Bring a coat.",
+          "url": "https://example.com/offsite"
+        }
+      }
+    },
+    "PATCH /api/apps/mail/letters/l-7": {"json": {"ok": true}}
+  },
+  "calls": {
+    "toast": "gone",
+    "choose": "tomorrow",
+    "contact": [{"name": "Grace Lis", "value": "grace@example.com"}, {"name": "Jan Lis", "value": "jan@example.com"}],
+    "scan": {"text": "PL-4417-0093", "format": "code128"},
+    "addEvent": "saved"
+  },
+  "interactions": [
+    {"select": "toolbar button[label=Archive]", "type": "tap"},
+    {"undo": "Archived", "note": "a shake, after the toast went"},
+    {"select": "toolbar button[label=Archive]", "type": "tap"},
+    {"select": "toolbar button[label=Snooze]", "type": "tap"},
+    {"undo": "Archived", "note": "the letter's, not the newest"},
+    {"select": "row[title=\"Rooms.xlsx\"]", "type": "tap"},
+    {"select": "button[label=\"To…\"]", "type": "tap"},
+    {"select": "button[label=\"Scan the parcel\"]", "type": "tap"},
+    {"select": "button[label=\"Add to calendar\"]", "type": "tap"},
+    {"select": "row[title=\"Ada Nowak\"]", "type": "tap"},
+    {"select": "row[title=Call]", "type": "tap"}
+  ],
+  "expectActions": [
+    {"kind": "link", "ok": true, "link": "mailto:ada@example.com?subject=Re%3A%20Offsite%20in%20Gda%C5%84sk"},
+    {"kind": "link", "ok": true, "link": "tel:+48221234567"}
+  ],
+  "expectCalls": [
+    {"what": "haptic", "args": {"kind": "success"}},
+    {"what": "toast", "args": {"text": "Archived", "icon": "archive", "action": "Undo"}},
+    {"what": "haptic"},
+    {"what": "toast"},
+    {"what": "choose", "args": {"title": "Snooze until", "cancel": "Cancel"}},
+    {"what": "undo", "args": {"label": "Snooze"}},
+    {"what": "preview", "args": {"index": 1}},
+    {"what": "contact", "args": {"kind": "email", "multiple": true}},
+    {"what": "scan"},
+    {"what": "addEvent", "args": {"title": "Offsite", "start": 1791183600000, "end": 1791298800000, "allDay": false, "url": "https://example.com/offsite"}}
+  ]
+}

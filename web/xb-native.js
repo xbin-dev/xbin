@@ -25,15 +25,16 @@
  * the tile's card: the control kit's vocabulary, its box xbin.native.card
  * (on('card')), cardState(), and actions the app runs without the runtime.
  * `xbin.native` (caps, supports, meta, copy, share, open, state, saveState,
- * widgetSize, width, card, on, agent, ready, cardState, store) is the small
- * app API; it is also exported here as `native`. The vocabulary is /vendor/xb/vocab.js; the wire contract the app
+ * widgetSize, width, card, on, agent, ready, cardState, store, and what the
+ * app does when asked: toast, undo, haptic, choose, preview, contact, scan,
+ * addEvent) is the small app API; it is also exported here as `native`. The vocabulary is /vendor/xb/vocab.js; the wire contract the app
  * implements is native/spec/tree.md in the xbin repository.
  *
  * Transports: the app's WKScriptMessageHandler `xbn` (messages posted as
  * JSON strings); otherwise a preview host that called attach(post) or set
  * globalThis.xbnHost = {post}; otherwise messages queue until attach().
  * The app talks back through globalThis.xbn = {event, visibility, resolve,
- * frame, remount, widgetSize, navigate, width, agent, open, card, changed, refresh}. createRuntime({post}) makes an independent runtime (node, tests);
+ * frame, remount, widgetSize, navigate, width, agent, open, card, changed, refresh, undo}. createRuntime({post}) makes an independent runtime (node, tests);
  * with {global: true} it becomes the one render() and globalThis.xbn use.
  *
  * FROZEN once shipped: the exports, the vocabulary and the wire format change
@@ -115,6 +116,14 @@ export const native = {
   copy: (text) => current$().native.copy(text),
   share: (o) => current$().native.share(o),
   open: (url) => current$().native.open(url),
+  toast: (o) => current$().native.toast(o),
+  undo: (label, fn) => current$().native.undo(label, fn),
+  haptic: (kind) => current$().native.haptic(kind),
+  choose: (o) => current$().native.choose(o),
+  preview: (files, index) => current$().native.preview(files, index),
+  contact: (o) => current$().native.contact(o),
+  scan: () => current$().native.scan(),
+  addEvent: (o) => current$().native.addEvent(o),
   saveState: (obj) => current$().native.saveState(obj),
   get widgetSize() { return current$().native.widgetSize; },
   get width() { return current$().native.width; },
@@ -140,6 +149,7 @@ export const native = {
 //   xbn.card({span, rows, cols, width, height})   the card's box changed (D350)
 //   xbn.changed({keys})              the tile's backend said its data changed (tile-changed, D349)
 //   xbn.refresh('pull'|'action')     the card is to refresh: a pull on the screen, an action's call
+//   xbn.undo(id)                     the person asked for an undo the tile offered (D421)
 G.xbn = {
   event: (k, type, payload, n, target) => current$().xbn.event(k, type, payload, n, target),
   visibility: (s) => current$().xbn.visibility(s),
@@ -154,6 +164,7 @@ G.xbn = {
   card: (box) => current$().xbn.card(box),
   changed: (data) => current$().xbn.changed(data),
   refresh: (reason) => current$().xbn.refresh(reason),
+  undo: (id) => current$().xbn.undo(id),
 };
 
 let listening = false;

@@ -323,6 +323,8 @@ class Builder {
       if (c.error) this.env.diag('warn', 'bad-action', `<${tag}> ${at}: ${c.error} — dropped`, where);
       // a link (an https page outside the workspace) needs the app's `action.link`
       else if (c.ok.kind === 'link' && !this.features.has('action.link')) this.env.unsupported(`the app does not support <${tag}> ${at} link (action.link)`, where);
+      // …and one to Mail, the phone or Messages its `open.schemes` (D420)
+      else if (c.ok.kind === 'link' && c.ok.scheme && !this.features.has('open.schemes')) this.env.unsupported(`the app does not support <${tag}> ${at} link ${c.ok.scheme}: (open.schemes)`, where);
       return !c.error;
     };
     if (props.action !== undefined && !check(props.action, 'action')) delete props.action;

@@ -12,7 +12,8 @@
  *     the n of the last tree it applied (native/spec/tree.md §4–§6);
  *   - drives the frame clock (xbn.frame() on each animation frame);
  *   - answers calls: copy → the clipboard, share → false (no share sheet),
- *     open → a new tab for https; meta → the document title;
+ *     open → a new tab for a page; meta → the document title; what D421 adds
+ *     (a toast, a choice, an undo, files, contacts…) — xb/preview-kit.js;
  *   - keeps errors and diagnostics, shown in a strip at the bottom;
  *   - images and composer uploads go through xbin.fetch (the tile's own
  *     credentials), like the app's loader, under the app's rule (D103,
@@ -208,11 +209,8 @@ function start() {
     try {
       if (m.what === 'copy') v = await view.oncopy(String(m.args?.text ?? ''));
       else if (m.what === 'share') v = false;
-      else if (m.what === 'open') {
-        const url = String(m.args?.url ?? '');
-        if (!/^https:\/\//i.test(url)) err = 'https only';
-        else { G.open(url, '_blank', 'noopener'); v = true; } // noopener: open() returns null
-      } else if (m.what === 'agent') {
+      else if (kit.has(m.what)) v = await kit.ask(m.what, m.args);
+      else if (m.what === 'agent') {
         // xbin.native.agent (D233): a preview has no chrome of the app's to
         // show an approval, a change set or a session in — nothing was shown
         note(`agent: ${String(m.args?.msg?.type ?? '')} — shown by the xbin app's own chrome, not in a preview`);

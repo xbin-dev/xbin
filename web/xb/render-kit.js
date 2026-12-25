@@ -9,6 +9,7 @@
  */
 import { css } from '/vendor/lit-all.min.js';
 import { html, svg, nothing, P, cls, tone, icon, spinner, str, toneVar } from '/vendor/xb/render-base.js';
+import { linkPlace, linkWords } from '/vendor/xb/actions.js';
 import { atMs, initials, fraction, percent, stepTo, canStep, snap, figure, timeText } from '/vendor/xb/kit-format.js';
 
 export { timeText };
@@ -22,10 +23,6 @@ const acting = (cx, n, i) => !!cx.ui(i == null ? n.k : `${n.k}#${i}`).acting;
 // what a tap does, for the eye: copy and share show their glyph, a link
 // (leaving the app) the external one, the rest a chevron
 export const actionGlyph = (a) => (!a ? '' : a.copy != null ? 'copy' : a.share ? 'share' : a.link ? 'external' : a.call ? '' : 'forward');
-// linkHost(a) → the host a link action goes to, which the control names (tree.md §14)
-export const linkHost = (a) => { const m = typeof a?.link === 'string' ? /^https:\/\/([^/?#]*)/i.exec(a.link) : null; return m ? m[1].toLowerCase() : ''; };
-// leaving(a) → the words a control with a link action adds to its accessible name, and shows as its title
-export const leaving = (a) => (linkHost(a) ? `opens ${linkHost(a)} outside the app` : '');
 
 function grid(n, cx) {
   const p = P(n);
@@ -57,9 +54,9 @@ function stat(n, cx) {
   const tap = !!p.action || cx.on(n, 'tap');
   const busy = acting(cx, n);
   const go = tap && !busy ? () => cx.act(n, 'tap', {}) : null;
-  const label = [p.label, figure(p.value, p.unit), p.delta, leaving(p.action)].filter((x) => x != null && x !== '').join(', ');
+  const label = [p.label, figure(p.value, p.unit), p.delta, linkWords(p.action)].filter((x) => x != null && x !== '').join(', ');
   return html`<xb-stat data-k=${n.k} class=${cls(tap && 'tap', busy && 'busy')} role=${tap ? 'button' : 'group'} aria-label=${label}
-      title=${linkHost(p.action) || nothing}
+      title=${linkPlace(p.action) || nothing}
       tabindex=${tap ? '0' : nothing} @click=${go} @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
     ${p.label ? html`<div class="st-label">${p.label}</div>` : nothing}
     <div class="st-row"><span class=${cls('st-value', TONES.has(p.valueTone) && tone(p.valueTone))}>${str(p.value)}</span>${p.unit ? html`<span class="st-unit">${p.unit}</span>` : nothing}${busy ? spinner('st-spin') : nothing}</div>
@@ -77,7 +74,7 @@ function kv(n, cx) {
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;
     const g = actionGlyph(r.action);
     return html`<div class=${cls('kv-row', tap && 'tap')} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing} @click=${go}
-        aria-label=${r.action?.link ? `${str(r.label)}, ${str(r.value)}, ${leaving(r.action)}` : nothing} title=${linkHost(r.action) || nothing}
+        aria-label=${r.action?.link ? `${str(r.label)}, ${str(r.value)}, ${linkWords(r.action)}` : nothing} title=${linkPlace(r.action) || nothing}
         @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
       <span class="kv-k">${str(r.label)}</span>
       <span class=${cls('kv-v', tone(r.tone), r.mono && 'mono')}>${str(r.value)}</span>
@@ -104,7 +101,7 @@ function agenda(n, cx) {
     const t = atMs(r.at) === null ? '' : timeText({ at: r.at, format: r.format, hour12: h12 }, now, locale, undefined, 'time');
     const when = [r.label, t].filter((x) => x != null && x !== '').join(' ');
     return html`<div class=${cls('ag-row', tap && 'tap')} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing} @click=${go}
-        aria-label=${[when, str(r.title), r.detail, leaving(r.action)].filter(Boolean).join(', ')} title=${linkHost(r.action) || nothing}
+        aria-label=${[when, str(r.title), r.detail, linkWords(r.action)].filter(Boolean).join(', ')} title=${linkPlace(r.action) || nothing}
         @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
       <span class="ag-t">${when}</span>
       <span class="ag-main"><span class=${cls('ag-title', tone(r.tone))}>${str(r.title)}</span>${r.detail ? html`<span class="ag-d">${r.detail}</span>` : nothing}</span>

@@ -83,6 +83,18 @@ export async function runFixture(fx) {
       for (const [k, v] of Object.entries(w)) if (JSON.stringify(g[k]) !== JSON.stringify(v)) problems.push(`actions[${i}].${k}: expected ${JSON.stringify(v)}, got ${JSON.stringify(g[k])}`);
     });
   }
+  // expectCalls: what the tile's code asked the app for (D421, tree.md §5) —
+  // each {what, args} matched in order against r.calls, args by the keys given
+  if (fx.data.expectCalls) {
+    const want = fx.data.expectCalls;
+    const got = r.calls ?? [];
+    if (got.length !== want.length) problems.push(`calls: expected ${want.length}, the app got ${got.length}: ${JSON.stringify(got)}`);
+    want.forEach((w, i) => {
+      const g = got[i] ?? {};
+      if (g.what !== w.what || g.refused !== w.refused) problems.push(`calls[${i}]: expected ${w.what}, got ${g.what ?? 'none'}${g.refused ? ` refused (${g.refused})` : ''}`);
+      for (const [k, v] of Object.entries(w.args ?? {})) if (JSON.stringify(g.args?.[k]) !== JSON.stringify(v)) problems.push(`calls[${i}].${k}: expected ${JSON.stringify(v)}, got ${JSON.stringify(g.args?.[k])}`);
+    });
+  }
   for (const d of r.diagnostics) {
     if (d.level === 'info' || allow.has(d.code)) continue;
     problems.push(`diagnostic ${d.level} ${d.code}: ${d.message}${d.where ? ` (${d.where})` : ''}`);

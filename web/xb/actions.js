@@ -19,8 +19,10 @@
  *                                     new value rides as the body's `value`
  *   {link: "https://…"}               an https page outside the workspace, in
  *                                     the system browser — never the tile's
- *                                     credential, never another scheme
- *                                     (checkLink; the feature `action.link`)
+ *                                     credential (the feature `action.link`);
+ *                                     with the feature `open.schemes` a
+ *                                     `mailto:`, `tel:` or `sms:` address too:
+ *                                     Mail, the phone, Messages (checkOpen)
  *
  * Exactly one kind. Paths go through the app's confinement (xb/tile-resource.js,
  * the rule images and uploads follow, D103): `call.path` only ever reaches
@@ -29,7 +31,10 @@
  * anyway, D233) — `web` only /c/<self>/…, `share.file` only the tile's own.
  *
  *   checkAction(a, {self, known, valued})  → {ok: normalized} | {error}
- *   checkLink(url)                         → {url, host} | {error}
+ *   checkLink(url)                         → {url, host} | {error}  (https alone)
+ *   checkOpen(url)                         → {url, scheme, host?, number?} | {error}
+ *                                            (what xbin.native.open takes)
+ *   openWords(opened)                      → where it goes, in words
  *   callBody(body, value)                  → the body a control's call sends
  *   runAction(a, ctx)                      → what happened (see below)
  */
@@ -60,10 +65,20 @@ const ctl = (s) => /[\u0000-\u001f\u007f]/.test(s);
 const HOST_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 export function checkLink(url) {
   if (typeof url !== 'string') return { error: 'an https URL (a string)' };
+  const w = webURL(url, 'https');
+  return w.error ? w : { url: w.url, host: w.host };
+}
+
+const HIDDEN = /[\u0000-\u0020\u007f-\u009f\\]|[\p{Cf}\p{Z}]/u;
+const NO_HIDDEN = 'no spaces, backslashes, control or format characters';
+
+// webURL(url, scheme) — an http or https URL by checkLink's rules.
+function webURL(url, scheme) {
   if (url.length > LINK_MAX) return { error: `over ${LINK_MAX} characters` };
-  if (/[\u0000-\u0020\u007f-\u009f\\]|[\p{Cf}\p{Z}]/u.test(url)) return { error: 'no spaces, backslashes, control or format characters' };
-  if (!/^https:\/\//i.test(url)) return { error: 'https only (no other scheme, no relative URL)' };
-  const rest = url.slice(8);
+  if (HIDDEN.test(url)) return { error: NO_HIDDEN };
+  const head = `${scheme}://`;
+  if (url.slice(0, head.length).toLowerCase() !== head) return { error: 'https only (no other scheme, no relative URL)' };
+  const rest = url.slice(head.length);
   const end = rest.search(/[/?#]/);
   const authority = (end < 0 ? rest : rest.slice(0, end)).toLowerCase();
   if (authority.includes('@')) return { error: 'no user or password in the URL' };
@@ -74,8 +89,114 @@ export function checkLink(url) {
   if (port !== undefined && (Number(port) < 1 || Number(port) > 65535)) return { error: 'a port is 1–65535' };
   const host = m[1];
   if (!host.startsWith('[') && !host.split('.').every((l) => HOST_LABEL.test(l))) return { error: 'the host is ASCII letters, digits and hyphens (punycode for others)' };
-  return { url: `https://${rest}`, host: authority };
+  return { url: head + rest, scheme, host: authority };
 }
+
+// The schemes a tile's code may open (D420); a `link` action: all but http.
+export const OPEN_SCHEMES = ['https', 'http', 'mailto', 'tel', 'sms'];
+// The longest draft a mailto: may carry (UTF-16 units).
+export const MAILTO_MAX = 64 * 1024;
+const NUMBER_MAX = 64;
+const ADDRESSES_MAX = 100;
+const MAIL_FIELDS = ['to', 'cc', 'bcc', 'subject', 'body', 'in-reply-to'];
+
+/**
+ * checkOpen(url) — what `xbin.native.open` may hand to the system (D420,
+ * tree.md §5 `open`) → {url, scheme, host?, number?}, the scheme in lower
+ * case, or {error}:
+ *   https, http   a page: checkLink's rules (host, no user, 2048 characters)
+ *   mailto        a draft, sent by nobody but the person in Mail: `to`, `cc`,
+ *                 `bcc` (plain addresses), `subject`, `body` and
+ *                 `in-reply-to`, each once, percent-encoded; line breaks in
+ *                 `body` alone (elsewhere they'd be headers of the tile's
+ *                 own); no other field (`attach`, `from`, …); 64 KiB
+ *   tel           a number: digits after an optional `+`, then also * # , ;
+ *                 (an extension) — one that BEGINS with * or # is a code to
+ *                 the operator (call forwarding), never opened
+ *   sms           such numbers, and at most a `body`
+ * Anything else is refused: another scheme whatever its case, one after a
+ * blank, a relative URL, control and format characters.
+ */
+export function checkOpen(url) {
+  if (typeof url !== 'string') return { error: 'a URL (a string)' };
+  const m = /^(https?|mailto|tel|sms):/i.exec(url);
+  if (!m) return { error: 'https, http, mailto, tel or sms only (no other scheme, no relative URL)' };
+  const scheme = m[1].toLowerCase();
+  if (scheme === 'https' || scheme === 'http') return webURL(url, scheme);
+  if (url.length > (scheme === 'mailto' ? MAILTO_MAX : LINK_MAX)) return { error: `over ${scheme === 'mailto' ? '64 KiB' : `${LINK_MAX} characters`}` };
+  if (HIDDEN.test(url)) return { error: `${NO_HIDDEN} (percent-encode them)` };
+  const rest = url.slice(scheme.length + 1);
+  const q = rest.indexOf('?');
+  const head = q < 0 || scheme === 'tel' ? rest : rest.slice(0, q);
+  if (scheme === 'tel') {
+    const bad = badNumber(head);
+    return bad ? { error: bad } : { url: `tel:${rest}`, scheme, number: head };
+  }
+  const fields = openFields(q < 0 ? null : rest.slice(q + 1), scheme === 'sms' ? ['body'] : MAIL_FIELDS);
+  if (fields.error) return fields;
+  if (scheme === 'sms') {
+    if (head || fields.body === undefined) { const bad = badNumber(head); if (bad) return { error: bad }; }
+    return { url: `sms:${rest}`, scheme, number: head };
+  }
+  const to = decodeOpen(head);
+  if (to === null || head.includes('#')) return { error: 'not a percent-encoded address' };
+  for (const list of [to, fields.to, fields.cc, fields.bcc]) if (list && !addresses(list)) return { error: 'an address is name@host, several with commas between' };
+  if (fields.subject !== undefined && /[\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]/.test(fields.subject)) return { error: 'the subject is one line, no control characters' };
+  if (fields['in-reply-to'] !== undefined && !/^[\u0021-\u007e]{1,998}$/.test(fields['in-reply-to'])) return { error: 'in-reply-to is one message id' };
+  return { url: `mailto:${rest}`, scheme };
+}
+
+function badNumber(s) {
+  if (s.length > NUMBER_MAX) return `a number is at most ${NUMBER_MAX} characters`;
+  return /^\+?[0-9][0-9*#,;]*$/.test(s) ? '' : 'a number is digits (a + before them; * # , ; after the first)';
+}
+
+// openFields(query, allowed) → {name: decoded value}, or {error}: every field
+// named once, plainly, and one of `allowed`; a line break only in `body`.
+function openFields(query, allowed) {
+  const out = {};
+  if (!query) return out;
+  if (query.includes('#')) return { error: 'a # is written %23' };
+  for (const part of query.split('&')) {
+    const eq = part.indexOf('=');
+    const name = (eq < 0 ? part : part.slice(0, eq)).toLowerCase();
+    if (!allowed.includes(name)) return { error: `only ${allowed.join(', ')} (got ${JSON.stringify(name.slice(0, 40))})` };
+    if (own(out, name)) return { error: `${name} twice` };
+    const v = decodeOpen(eq < 0 ? '' : part.slice(eq + 1));
+    if (v === null) return { error: `${name} is not percent-encoded text` };
+    if (name === 'body' && /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(v)) return { error: 'no control characters in the body' };
+    out[name] = v;
+  }
+  return out;
+}
+const decodeOpen = (s) => { try { return decodeURIComponent(s); } catch { return null; } };
+
+// addresses(list): plain addresses with commas between — no names, no
+// comments, nothing that hides (a name could say another address).
+function addresses(list) {
+  const l = list.split(',').map((x) => x.replace(/^ +| +$/g, ''));
+  return l.length <= ADDRESSES_MAX && l.every((a) => a.length <= 320 && /^[^@]+@[^@]+$/.test(a)
+    && !/[\u0000-\u0020\u007f-\u009f<>()[\]:;"\\]|[\p{Cf}\p{Z}]/u.test(a));
+}
+
+// openWords(o) — where a checked URL goes, as the control that opens it says
+// it (its accessible name, its tooltip); XbinCore NativeLink.accessibilityWords.
+export function openWords(o) {
+  switch (o?.scheme ?? (o?.host ? 'https' : '')) {
+    case 'https': case 'http': return `opens ${o.host} outside the app`;
+    case 'mailto': return 'opens Mail';
+    case 'tel': return `calls ${o.number}`;
+    case 'sms': return o.number ? `writes to ${o.number} in Messages` : 'opens Messages';
+    default: return '';
+  }
+}
+
+// linkWords(a), linkPlace(a) — what a control with a link action adds to its
+// accessible name, and shows as its title: the host, the number, Mail; ''
+// for any other action, and for a link the app refuses.
+const linked = (a) => { const l = typeof a?.link === 'string' ? checkOpen(a.link) : null; return l && !l.error && l.scheme !== 'http' ? l : null; };
+export const linkWords = (a) => openWords(linked(a));
+export const linkPlace = (a) => { const l = linked(a); return l ? l.host || l.number || (l.scheme === 'mailto' ? 'Mail' : 'Messages') : ''; };
 
 /**
  * checkAction(a, {self, known, valued}) — is `a` an action the app would
@@ -146,9 +267,11 @@ export function checkAction(a, { self = '', known = [], valued = false } = {}) {
       return { ok: out };
     }
     case 'link': {
-      const l = checkLink(v);
+      const l = checkOpen(v);
       if (l.error) return { error: `link: ${l.error}` };
-      return { ok: { kind, url: l.url, host: l.host } };
+      if (l.scheme === 'http') return { error: 'link: https, mailto, tel or sms (no http)' };
+      if (l.scheme === 'https') return { ok: { kind, url: l.url, host: l.host } };
+      return { ok: { kind, url: l.url, scheme: l.scheme, ...(l.number ? { number: l.number } : {}) } };
     }
     default: return { error: 'unknown kind' };
   }
@@ -173,7 +296,7 @@ export function callBody(body, value) {
  *   fetch(path, init)       the tile's own credential (xbin.fetch, the app's transport)
  *   confirm(opts)           → bool: asks first (call.confirm); default yes
  *   copy(text), share({text, url, file}), open(route), web(path),
- *   link(url, host)                                                the app's
+ *   link(url, host, words)                                         the app's
  *   refresh()               a call's then: "refresh" after a 2xx
  * → {kind, ok, status?, body?, error?}. A refused action runs nothing.
  */
@@ -184,7 +307,7 @@ export async function runAction(a, ctx = {}) {
   switch (x.kind) {
     case 'open': await ctx.open?.(x.route); return { kind: x.kind, ok: true };
     case 'web': await ctx.web?.(x.path); return { kind: x.kind, ok: true };
-    case 'link': return { kind: x.kind, ok: (await ctx.link?.(x.url, x.host)) !== false };
+    case 'link': return { kind: x.kind, ok: (await ctx.link?.(x.url, x.host, openWords(x))) !== false };
     case 'copy': return { kind: x.kind, ok: (await ctx.copy?.(x.text)) !== false };
     case 'share': {
       const s = {};

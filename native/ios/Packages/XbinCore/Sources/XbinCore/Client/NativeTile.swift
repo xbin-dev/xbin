@@ -214,7 +214,8 @@ public enum NativeCallAction: Sendable, Equatable {
     /// `/api/<self>/…` — the app downloads with the frame token
     /// (``TileResource/assetPath(_:tile:known:)`` decides whose it is).
     case share(text: String?, url: URL?, file: String?)
-    /// Open an https URL in Safari; resolve `true`.
+    /// Hand a page, a draft, a number or a message to the system (D420,
+    /// ``NativeLink/checkOpen(_:)``); resolve whether it was opened.
     case open(URL)
     /// Reject with this message.
     case refuse(String)
@@ -232,8 +233,11 @@ public enum NativeCallAction: Sendable, Equatable {
             return .share(text: text, url: url, file: file)
         case "open":
             guard canOpenLinks else { return .refuse("open: this tile may not open links (cap:open-links)") }
-            guard let s = call.stringArgument("url"), let u = httpsURL(s) else { return .refuse("open: https URLs only") }
-            return .open(u)
+            guard let s = call.stringArgument("url") else { return .refuse("open: no URL") }
+            switch NativeLink.checkOpen(s).flatMap({ $0.open(canOpenLinks: true) }) {
+            case .success(let u): return .open(u)
+            case .failure(let e): return .refuse("open: \(e.reason)")
+            }
         default:
             return .refuse("\(call.what): not supported by this app")
         }

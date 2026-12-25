@@ -54,7 +54,8 @@ in some `expected.json` — or when this README's index misses a fixture.
 | `tz`, `locale` | the time zone and default locale for `Date` and `Intl` (default `UTC`, `en-US`); the run gets a node process of its own when they differ from the runner's |
 | `iface` | `{slot: value}` — what `xbin.iface(slot)` returns |
 | `routes` | `xbin.fetch` answers: `{"METHOD /path?query" \| "METHOD /path" \| "/path": response \| [response, …]}` — the most specific key wins; an array answers successive calls in turn, the last one repeating |
-| `calls` | how `xbin.native.copy/share/open/agent` resolve: `{"copy": true, …}` (default `null`) |
+| `calls` | how `xbin.native`'s calls resolve: `{"copy": true, "choose": "tomorrow", …}` — default `null`, a `toast` `"gone"`, a `preview` `true`, an `addEvent` `"cancelled"`. The app's own check comes first (`xb/calls.js`); `"toast": "action"` runs its undo, as its button does; `false`: nothing answers (`resolve` interactions do) |
+| `expectCalls` | what the tile's code must have asked the app for (D421, tree.md §5): `[{what, args?}]`, each matched in order against the calls the app got, `args` by the keys given |
 | `dialog` | what `xbin.dialog()` resolves to |
 | `caps` | the app's caps (default: the full vocabulary) — to test an older app |
 | `expectUnsupported` | with an older app's `caps`: the `unsupported` messages the run must report, exactly (the app then shows the web page, tree.md §8) — without it any runtime error fails the run |
@@ -114,6 +115,8 @@ final tree is taken after the last.
     changed (`tile-changed`, D349): heard by `xbin.native.on('changed')`;
   - `refresh`: `"pull"` / `"action"` — the card is to refresh
     (`xbin.native.on('refresh')`);
+  - `undo`: `true` / `"Archive"` — the person shakes the phone: the newest
+    undo the tile offered runs, or the one with that label (`xbn.undo`);
   - `cardBox`: `"4x3"` — the app shows the card at another box
     (`xbn.card`: `xbin.native.on('card')`); `{"card": "4x3", "textScale":
     1.353}` — at a text size too (the reader changed theirs).
@@ -214,6 +217,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `old-app-agent` | an app released before D233 (`caps`) and the workspace agent's view written without `supports()`: the four new nodes, `transcript` rev 3, `question`, `plan` and `composer` rev 2 are each reported `unsupported` (`expectUnsupported`), so that app shows the web page |
 | `split-single` | `split prefer="single"`: a sectioned list and the opened contact |
 | `stack-layout` | `stack` vertical and horizontal, every gap, start/center/end, wrap; `spacer`, `divider` |
+| `calls` | what the app does when a tile's code asks (D420–D422): a letter archived with a toast whose Undo a shake runs too, a choice, files in the system's viewer, contacts, a scanned code, a calendar entry (`calls`, `expectCalls`, `undo`); `link` actions to Mail, the phone and Messages |
 | `tile-counter-go` | the shipped `examples/counter-go/native.js` (plans/native.md §18.1): a form row and a busy `+1` button through one round trip |
 | `tile-calendar` | the shipped `examples/calendar/native.js` (§18.2): a keyed list, a form whose submit clears the draft, a reload on the tile's bus |
 | `tile-egress-approver` | the shipped `builtin-tiles/egress-approver/native.js` (§18.3, with the page's `fmt.js`): a pushed whois screen and `pop`, an optimistic approve (a keyed move) reconciled by the poll |

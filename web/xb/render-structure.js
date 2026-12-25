@@ -13,13 +13,12 @@
 import { css, repeat, live } from '/vendor/lit-all.min.js';
 import { html, nothing, own, P, cls, tone, icon, str, spinner } from '/vendor/xb/render-base.js';
 import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
+import { linkPlace, linkWords } from '/vendor/xb/actions.js';
 import { tipTpl } from '/vendor/xb/render-controls.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
 const lines = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(4, Math.max(1, Math.round(v))) : 0);
 const clamp = (n) => (n ? `-webkit-line-clamp:${n}` : nothing);
-// a link action's host and the words that name it (tree.md §14)
-const linkHostOf = (a) => { const m = typeof a?.link === 'string' ? /^https:\/\/([^/?#]*)/i.exec(a.link) : null; return m ? m[1].toLowerCase() : ''; };
 
 const backTitle = (s) => { const t = str(P(s).title); return t && t.length <= 14 ? t : 'Back'; };
 
@@ -227,12 +226,12 @@ function row(n, cx) {
   const title = atMs(p.titleAt) !== null ? fillTime(str(p.title), when(p.titleAt, p.titleFormat, 'time')) : str(p.title);
   const detail = atMs(p.detailAt) !== null ? when(p.detailAt, p.detailFormat, 'relative') : p.detail;
   const tl = lines(p.titleLines), sl = lines(p.subtitleLines);
-  const host = linkHostOf(p.action);
+  const host = linkPlace(p.action);
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}`} data-ticks=${ticks ? '' : nothing}
     class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && 'tap', p.disabled && 'disabled')}>
     <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub')} style=${level ? `padding-left:${16 + level * 20}px` : nothing} role=${tap ? 'button' : nothing} tabindex=${tap ? '0' : nothing}
       aria-expanded=${typeof p.open === 'boolean' ? String(p.open) : nothing} @click=${act} @keydown=${key}
-      title=${host || nothing} aria-label=${host ? `${[title, p.subtitle, detail].filter(Boolean).join(', ')}, opens ${host} outside the app` : nothing}>
+      title=${host || nothing} aria-label=${host ? `${[title, p.subtitle, detail].filter(Boolean).join(', ')}, ${linkWords(p.action)}` : nothing}>
       ${lead}
       <div class="row-text">
         <div class=${cls('row-title', m('title') && 'mono', tl && 'clamp')} style=${clamp(tl)}>${title}</div>

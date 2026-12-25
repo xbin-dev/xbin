@@ -12,18 +12,22 @@ installHooks();
 // (after the hooks: these import /vendor/ modules)
 const { runAction, actionOf, actionEvent } = await import('/vendor/xb/actions.js');
 const { createMemoryStore } = await import('/vendor/xb/store-memory.js');
+const { CALLS, checkCall } = await import('/vendor/xb/calls.js');
 
 const { entry, data = {}, steps = [], state, widget, agent, card, store } = workerData;
+// Without caps of its own a run plays the newest app: the whole vocabulary,
+// and what the app does when a tile's code asks (D421, xb/calls.js).
+const given = workerData.caps ?? (() => { const c = fullCaps(); return { ...c, features: [...c.features, ...CALLS] }; })();
 // widget: the run plays an app that shows widgets (caps list the feature;
 // widgetSize is the initial size class) — the widget tree comes back too.
 const caps0 = widget ? (() => {
-  const c = workerData.caps ?? fullCaps();
+  const c = given;
   const features = [...new Set([...(c.features || []), VOCAB.widget.feature])];
   return { ...c, features, widgetSize: VOCAB.widget.sizes.includes(widget) ? widget : c.widgetSize ?? 'small' };
-})() : workerData.caps;
+})() : given;
 // agent: the run plays the app showing this tile as the person's workspace
 // agent (D233): the caps list the wire feature "agent".
-const caps1 = agent ? (() => { const c = caps0 ?? fullCaps(); return { ...c, features: [...new Set([...(c.features || []), 'agent'])] }; })() : caps0;
+const caps1 = agent ? { ...caps0, features: [...new Set([...(caps0.features || []), 'agent'])] } : caps0;
 // card: the run plays an app that shows the kit's cards (D350, tree.md §15):
 // the caps list the wire features widget and card, with the card's box (and
 // the size class an app before cards would say); store (a seed object, or
@@ -31,7 +35,7 @@ const caps1 = agent ? (() => { const c = caps0 ?? fullCaps(); return { ...c, fea
 // its contents back as r.store.
 const caps = (() => {
   if (!card && !store) return caps1;
-  const c = caps1 ?? fullCaps();
+  const c = caps1;
   const features = new Set(c.features || []);
   const out = { ...c };
   if (card) {
@@ -210,12 +214,42 @@ const rt = xb.createRuntime({
     if (m.op === 'call' && m.what === 'store' && appStore) {
       // the app's store (tree.md §16), from memory: an answer or its error
       appStore.handle(m.args).then((v) => rt.xbn.resolve(m.id, v), (e) => rt.xbn.resolve(m.id, null, String(e?.message ?? e)));
-    } else if (m.op === 'call' && data.calls !== false) {
-      const answer = data.calls?.[m.what] ?? null;
-      queueMicrotask(() => rt.xbn.resolve(m.id, answer));
-    }
+    } else if (m.op === 'call') play(m);
   },
 });
+
+// The app's half of a tile's calls (tree.md §5): each is kept in r.calls and
+// answered from data.calls — one of D421's by the app's own check first, and
+// by what a person who does nothing leaves it with when the script says
+// nothing. `calls: false`: nothing answers ({resolve} steps do).
+const appCalls = [];
+const undos = []; // [{id, label}], the newest last: what {undo} steps ask for
+const UNSAID = { toast: 'gone', undo: true, preview: true, addEvent: 'cancelled' };
+function play(m) {
+  const mine = CALLS.includes(m.what);
+  const c = mine ? checkCall(m.what, m.args, { self }) : { ok: m.args };
+  appCalls.push({ what: m.what, args: c.ok ?? m.args, ...(c.error ? { refused: c.error } : {}) });
+  if (m.what === 'haptic') return;
+  const say = (v, err = null) => { if (data.calls !== false) queueMicrotask(() => { activity++; rt.xbn.resolve(m.id, v, err); }); };
+  if (c.error) { say(null, `${m.what}: ${c.error}`); return; }
+  if (m.what === 'undo' || (m.what === 'toast' && c.ok.undo)) {
+    const id = m.what === 'undo' ? c.ok.id : c.ok.undo;
+    const i = undos.findIndex((u) => u.id === id);
+    if (i >= 0) undos.splice(i, 1);
+    if (!c.ok.drop) undos.push({ id, label: c.ok.label ?? c.ok.text });
+  }
+  let v = own(data.calls, m.what) ? data.calls[m.what] : UNSAID[m.what] ?? null;
+  if (m.what === 'choose' && !c.ok.options.some((o) => o.id === v && !o.disabled)) v = null;
+  if (m.what === 'toast' && v === 'action' && c.ok.undo) queueMicrotask(() => askUndo(c.ok.undo));
+  say(v);
+}
+function askUndo(id) {
+  const i = undos.findIndex((u) => u.id === id);
+  if (i < 0) return;
+  undos.splice(i, 1);
+  activity++;
+  rt.xbn.undo(id);
+}
 process.on('unhandledRejection', (e) => rt.uncaught(e, 'unhandled rejection'));
 
 async function settle() {
@@ -357,6 +391,12 @@ async function step(s) {
     else for (const h of [...eventHandlers]) h({ type: 'tile-changed', component: self, data: d });
   }
   else if (own(s, 'resolve')) rt.xbn.resolve(...s.resolve);
+  else if (own(s, 'undo')) {
+    // the person shakes the phone: the newest undo waiting, or the one with that label
+    const u = s.undo === true ? undos.at(-1) : undos.find((x) => x.label === s.undo);
+    if (!u) throw new Error(`undo ${JSON.stringify(s.undo)}: none waits (${JSON.stringify(undos.map((x) => x.label))})`);
+    askUndo(u.id);
+  }
   else throw new Error(`unknown step ${JSON.stringify(s)}`);
   return settle();
 }
@@ -396,6 +436,8 @@ parentPort.postMessage({
   now,
   markdown: rt.markdownStats,
   actions,
+  calls: appCalls,
+  undos: undos.map((u) => u.label),
   store: appStore ? appStore.dump() : rt.storeDump,
   ready: rt.readySent,
   fatal,
