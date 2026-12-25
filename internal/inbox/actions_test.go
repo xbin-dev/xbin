@@ -160,6 +160,11 @@ func TestActAndState(t *testing.T) {
 	}
 	_, err := r.s.LookAct("ann", a.ID, "archive", 1)
 	r.refused(err, "live")
+	// one whose time passed, before anything touched the inbox
+	late := r.add(Note{User: "ann", Ref: "c", Title: "C", Actions: buttons(), Expires: r.c.now().Add(time.Minute)})
+	r.c.add(2 * time.Minute)
+	_, err = r.s.LookAct("ann", late.ID, "archive", 1)
+	r.refused(err, "live")
 	act, err := r.s.BeginAct("ann", b.ID, "archive", 1, ViaWeb)
 	if err != nil {
 		t.Fatal(err)

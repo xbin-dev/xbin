@@ -197,7 +197,7 @@ func (p *person) lookAct(id, action string, count int) (*Row, Act, error) {
 		return refuse(r, "action", "this notification has no such button")
 	case a.Open != "":
 		return refuse(r, "action", "this button opens a place in the tile: it calls nothing")
-	case !r.State.Live():
+	case !r.State.Live() || p.lapsed(r) != "": // (expired by now, whether anything touched the inbox since or not)
 		return refuse(r, "live", "this notification is no longer in your inbox")
 	}
 	c := p.callsOf(r.ID)
