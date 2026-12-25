@@ -167,6 +167,26 @@ test('fit: 20,000 at most, then it scrolls; a page of the tile keeps its height 
   await w.close();
 });
 
+test('fit: a page whose scripts change it is followed, up and down, as often as they do', { skip }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 300 } }), page = await ctx.newPage();
+  await page.goto(`${base}/c/apps/t/page.html`);
+  const tall = await page.evaluate(async () => {
+    const { fitPage } = await import('/vendor/xb/fit-page.js');
+    document.body.innerHTML = '<style>body{margin:0}</style><div id="x"></div>';
+    const got = [];
+    fitPage(window, 160, (m) => got.push(m.height));
+    const frame = () => new Promise((ok) => requestAnimationFrame(() => setTimeout(ok)));
+    for (let i = 0; i < 24; i++) { document.getElementById('x').innerHTML = `<div style="height:${i % 2 ? 700 : 400}px"></div>`; await frame(); await frame(); }
+    const n = got.length;
+    for (let i = 0; i < 30; i++) await frame();
+    return { last: got.at(-1), n, after: got.length, turns: got.filter((h, i) => h === (i % 2 ? got[1] : got[0])).length };
+  });
+  assert.equal(tall.last, 700);
+  assert.ok(tall.n >= 24, `each change was reported: ${JSON.stringify(tall)}`);
+  assert.equal(tall.after, tall.n, 'and nothing after the last');
+  await ctx.close();
+});
+
 const hostile = () => readFileSync(new URL('hostile-letter.html', DATA), 'utf8').replaceAll('{{S}}', web.url).replaceAll('{{H}}', plain.url).replaceAll('{{Q}}', quiet.url);
 for (const images of ['none', 'web']) {
   test(`a hostile letter with images="${images}" reaches ${images === 'web' ? 'the pictures\' servers and nothing else' : 'nobody'}`, { skip }, async () => {

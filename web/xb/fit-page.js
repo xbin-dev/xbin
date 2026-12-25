@@ -94,7 +94,11 @@ export function fitPage(win, unit, report) {
   measure();
   const ro = new ResizeObserver(measure);
   ro.observe(root);
-  if (d.body) ro.observe(d.body);
+  if (d.body) {
+    ro.observe(d.body);
+    // a page's own scripts at work (the probe above is outside of the body)
+    new MutationObserver(changed).observe(d.body, { childList: true, subtree: true, characterData: true, attributes: true });
+  }
   win.addEventListener('resize', soon);
   for (const t of ['load', 'error', 'click', 'toggle']) d.addEventListener(t, changed, true);
   win.addEventListener('load', () => { pin(); changed(); });
