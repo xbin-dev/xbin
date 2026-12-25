@@ -28,6 +28,9 @@ public final class XbinNode: Identifiable {
     /// Renderer-owned values of controlled props the tile left unbound.
     public private(set) var ui: [String: JSONValue] = [:]
 
+    /// What the app remembers of it whatever becomes of its view (D419).
+    @ObservationIgnored public var memory = NodeMemory()
+
     /// The props as the runtime last sent them (the store's entry).
     @ObservationIgnored private var tileProps: [String: JSONValue]
     @ObservationIgnored var childKeys: [String]

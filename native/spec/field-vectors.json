@@ -1,0 +1,107 @@
+{
+  "about": "field rev 3 and tokenfield (D419): what a text of addresses holds, the limit of `max`, a date's bounds, a colour, when `focus` asks. Held by hack/xb-fields.test.mjs (web/xb/field-rules.js) and FieldRulesTests (XbinRendererModel). An add is [text, name?].",
+  "pasted": [
+    ["email", "Ada <ada@x.org>, bob@y.org; carol@z.org", [["ada@x.org", "Ada"], ["bob@y.org"], ["carol@z.org"]], ""],
+    ["email", "ada@x.org", [["ada@x.org"]], ""],
+    ["email", "\"Love, Ada\" <ada@x.org>, Bob Bird <bob@y.org>", [["ada@x.org", "Love, Ada"], ["bob@y.org", "Bob Bird"]], ""],
+    ["email", "\"Ada \\\"the first\\\" Love\" <ada@x.org>", [["ada@x.org", "Ada \"the first\" Love"]], ""],
+    ["email", "'Ada Love' <ada@x.org>", [["ada@x.org", "Ada Love"]], ""],
+    ["email", "ada@x.org\nBob <bob@y.org>\r\n\ncarol@z.org\n", [["ada@x.org"], ["bob@y.org", "Bob"], ["carol@z.org"]], ""],
+    ["email", "ada@x.org bob@y.org", [["ada@x.org"], ["bob@y.org"]], ""],
+    ["email", "mailto:ada@x.org", [["ada@x.org"]], ""],
+    ["email", "ada@x.org <ada@x.org>", [["ada@x.org"]], ""],
+    ["email", "<ada@x.org>;", [["ada@x.org"]], ""],
+    ["email", "ada@x.org, bo", [["ada@x.org"]], "bo"],
+    ["email", "Ada, bob@y.org", [["Ada"], ["bob@y.org"]], ""],
+    ["email", "5\" pipes, bob@y.org", [["5\" pipes"], ["bob@y.org"]], ""],
+    ["email", "山田 花子 <hanako@例え.jp>；bob@y.org", [["hanako@例え.jp", "山田 花子"], ["bob@y.org"]], ""],
+    ["email", "ada", null, ""],
+    ["email", "see you at five", null, ""],
+    ["email", "", null, ""],
+    ["tel", "+48 601 202 303, (22) 555-01-01", [["+48 601 202 303"], ["(22) 555-01-01"]], ""],
+    ["tel", "Ada <+48601202303>", [["+48601202303", "Ada"]], ""],
+    ["text", "work, home", [["work"], ["home"]], ""],
+    ["text", "work", null, ""],
+    ["text", "\"a, b\"", [["\"a"], ["b\""]], ""]
+  ],
+  "typed": [
+    ["email", "ada@x.org,", [["ada@x.org"]], ""],
+    ["email", "ada@x.org; b", [["ada@x.org"]], "b"],
+    ["email", "ada", [], "ada"],
+    ["email", "bob,", [["bob"]], ""],
+    ["email", ",", [], ""],
+    ["email", "\"Love,", [], "\"Love,"],
+    ["email", "\"Love, Ada\" <ada@x.org>,", [["ada@x.org", "Love, Ada"]], ""],
+    ["text", "big plans,", [["big plans"]], ""],
+    ["text", "予定、", [["予定"]], ""],
+    ["tel", "112,", [["112"]], ""]
+  ],
+  "whole": [
+    ["email", "ada@x.org", true],
+    ["email", "Ada <ada@x.org>", true],
+    ["email", " ada@x.org ", true],
+    ["email", "ada@x", false],
+    ["email", "ada@x.", false],
+    ["email", "ada", false],
+    ["email", "ada love@x.org", false],
+    ["email", "", false],
+    ["tel", "+48 601", true],
+    ["tel", "12", false],
+    ["tel", "ada", false],
+    ["text", "work", true],
+    ["text", "  ", false]
+  ],
+  "limit": [
+    ["ab", "abc", 5, "abc", false],
+    ["", "abcdefgh", 5, "abcde", true],
+    ["abcde", "abcdef", 5, "abcde", true],
+    ["abYZ", "ab123456YZ", 6, "ab12YZ", true],
+    ["", "👩‍👩‍👧👩‍👩‍👧👩‍👩‍👧", 2, "👩‍👩‍👧👩‍👩‍👧", true],
+    ["", "ééé", 3, "ééé", false],
+    ["abcdefgh", "abcdefg", 5, "abcdefg", false],
+    ["abcdefgh", "abcdefghi", 5, "abcdefgh", true],
+    ["abc", "abcd", 0, "abcd", false]
+  ],
+  "counter": [
+    ["abc", 5, null],
+    ["abcd", 5, [4, 5, false]],
+    ["abcde", 5, [5, 5, true]],
+    ["abcdefg", 5, [7, 5, true]],
+    ["👩‍👩‍👧👩‍👩‍👧", 2, [2, 2, true]],
+    ["abc", 0, null]
+  ],
+  "moment": [
+    ["2026-12-25T14:30", "datetime", "2026-12-25T14:30"],
+    ["2026-12-25 14:30:59", "datetime", "2026-12-25T14:30"],
+    ["2026-12-25", "datetime", ""],
+    ["2026-02-30T10:00", "datetime", ""],
+    ["2028-02-29", "date", "2028-02-29"],
+    ["2026-13-01", "date", ""],
+    ["09:05", "time", "09:05"],
+    ["24:00", "time", ""],
+    ["", "date", ""]
+  ],
+  "within": [
+    ["2026-12-25", "2026-12-26", "2026-12-31", "date", "2026-12-26"],
+    ["2027-01-02", "2026-12-26", "2026-12-31", "date", "2026-12-31"],
+    ["2026-12-28", "2026-12-26", "2026-12-31", "date", "2026-12-28"],
+    ["2026-12-28", "2026-12-31", "2026-12-26", "date", "2026-12-28"],
+    ["08:00", "09:00", "", "time", "09:00"],
+    ["2026-12-25T18:01", "", "2026-12-25T18:00", "datetime", "2026-12-25T18:00"],
+    ["2026-12-25", "soon", "", "date", "2026-12-25"]
+  ],
+  "colour": [
+    ["#1F3DFF", "#1f3dff"],
+    ["#abc", "#aabbcc"],
+    ["1f3dff", ""],
+    ["#1f3dff80", ""],
+    ["red", ""],
+    ["", ""]
+  ],
+  "asks": [
+    [["1"], [true]],
+    [["1", "1", "2"], [true, false, true]],
+    [["", null, "1"], [false, false, true]],
+    [["1", "", "1"], [true, false, true]]
+  ]
+}
