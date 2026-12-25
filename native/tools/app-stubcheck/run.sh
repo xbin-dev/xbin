@@ -58,7 +58,7 @@ cp "$term/SwiftTerm.swift" "$out/Sources/SwiftTerm/"
 cp "$here/Stubs/UIKit/"*.swift "$out/Sources/UIKit/"
 cp "$here/Stubs/SwiftUI/"*.swift "$out/Sources/SwiftUI/"
 cp "$here/Stubs/AVFoundation/"*.swift "$out/Sources/AVFoundation/"
-for m in WebKit CoreImage PhotosUI Speech VisionKit; do cp -R "$here/Stubs/$m" "$out/Sources/"; done
+for m in WebKit CoreImage PhotosUI Speech VisionKit Contacts ContactsUI; do cp -R "$here/Stubs/$m" "$out/Sources/"; done
 # The SDK runs a view's refreshable action on the main actor.
 sed -i.orig 's/public func refreshable(action:/public func refreshable(@_inheritActorContext action:/' "$out/Sources/SwiftUI/Modifiers.swift"
 if [ "$strict" = 1 ]; then
@@ -112,6 +112,8 @@ let package = Package(
         .target(name: "AVKit", dependencies: ["AVFoundation", "UIKit"]),
         .target(name: "CoreLocation"),
         .target(name: "MapKit", dependencies: ["CoreLocation", "SwiftUI"]),
+        .target(name: "Contacts"),
+        .target(name: "ContactsUI", dependencies: ["Contacts", "UIKit"]),
         .target(name: "Speech", dependencies: ["AVFoundation"]),
         .target(name: "VisionKit", dependencies: ["UIKit"]),
         .target(name: "SwiftTerm", dependencies: ["UIKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
@@ -121,7 +123,7 @@ let package = Package(
             "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
         ]),
         .target(name: "AppCheck", dependencies: [
-            "UIKit", "SwiftUI", "WebKit", "CoreImage", "PhotosUI", "UniformTypeIdentifiers", "SwiftTerm", "Speech", "AVFoundation", "QuickLook", "VisionKit",
+            "UIKit", "SwiftUI", "WebKit", "CoreImage", "PhotosUI", "UniformTypeIdentifiers", "SwiftTerm", "Speech", "AVFoundation", "QuickLook", "VisionKit", "Contacts", "ContactsUI",
             "XbinRendererModel", "XbinRendererCheck",
             .product(name: "XbinCore", package: "XbinCore"),
             .product(name: "XbinTerm", package: "XbinTerm"),

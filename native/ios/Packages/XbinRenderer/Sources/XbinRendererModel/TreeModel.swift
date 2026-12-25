@@ -32,6 +32,9 @@ public final class XbinNode: Identifiable {
     public internal(set) var motion = 0
     @ObservationIgnored var motionRule = ListMotion()
 
+    /// What the app remembers of it whatever becomes of its view (D419).
+    @ObservationIgnored public var memory = NodeMemory()
+
     /// The props as the runtime last sent them (the store's entry).
     @ObservationIgnored private var tileProps: [String: JSONValue]
     @ObservationIgnored var childKeys: [String]

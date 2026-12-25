@@ -342,7 +342,6 @@ public func CFNotificationCenterGetDarwinNotifyCenter() -> CFNotificationCenter!
 public func CFNotificationCenterPostNotification(_ center: CFNotificationCenter!, _ name: CFNotificationName!, _ object: UnsafeRawPointer?,
                                                  _ userInfo: [AnyHashable: Any]?, _ deliverImmediately: Bool) {}
 // Keys, drums and the other sideways swipe (XbinUxSTests, D419).
-public struct XCUIKeyboardKey: Sendable { public let rawValue: String; public static let delete = XCUIKeyboardKey(rawValue: "\u{8}") }
 extension XCUIElement {
     public struct KeyModifierFlags: OptionSet, Sendable {
         public let rawValue: UInt
@@ -354,4 +353,9 @@ extension XCUIElement {
     public func swipeRight() {}
     public func adjust(toPickerWheelValue pickerWheelValue: String) {}
     public var pickerWheels: XCUIElementQuery { XCUIElementQuery() }
+}
+public struct XCUIKeyboardKey: RawRepresentable, Hashable, Sendable {
+    public var rawValue: String
+    public init(rawValue: String) { self.rawValue = rawValue }
+    public static let delete = XCUIKeyboardKey(rawValue: "\u{8}"), upArrow = XCUIKeyboardKey(rawValue: "\u{F700}")
 }

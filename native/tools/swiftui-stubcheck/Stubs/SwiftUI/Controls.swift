@@ -59,6 +59,10 @@ public struct DatePickerComponents: OptionSet, Sendable {
 public struct DatePicker<Label: View>: _Leaf {
     public typealias Components = DatePickerComponents
     public init(selection: Binding<Date>, displayedComponents: DatePickerComponents = [.date, .hourAndMinute], @ViewBuilder label: () -> Label) {}
+    public init(selection: Binding<Date>, in range: ClosedRange<Date>, displayedComponents: DatePickerComponents = [.date, .hourAndMinute], @ViewBuilder label: () -> Label) {}
+}
+public struct ColorPicker<Label: View>: _Leaf {
+    public init(selection: Binding<Color>, supportsOpacity: Bool = true, @ViewBuilder label: () -> Label) {}
 }
 
 public struct DisclosureGroup<Label: View, Content: View>: _Leaf {

@@ -63,6 +63,10 @@ public struct XbinFixturePreview: View {
 #Preview("separators-chat") { XbinFixturePreview("separators-chat") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
+#Preview("field-gallery") { XbinFixturePreview("field-gallery") }
+#Preview("mail-compose") { XbinFixturePreview("mail-compose") }
+#Preview("mail-compose-old-app") { XbinFixturePreview("mail-compose-old-app") }
+#Preview("mail-recipients") { XbinFixturePreview("mail-recipients") }
 #Preview("markdown") { XbinFixturePreview("markdown") }
 #Preview("media") { XbinFixturePreview("media") }
 #Preview("message-files") { XbinFixturePreview("message-files") }
@@ -95,6 +99,12 @@ public struct XbinFixturePreview: View {
 #Preview("tile-chat") { XbinFixturePreview("tile-chat") }
 #Preview("tile-counter-go") { XbinFixturePreview("tile-counter-go") }
 #Preview("tile-devbox") { XbinFixturePreview("tile-devbox") }
+#Preview("tile-mail") { XbinFixturePreview("tile-mail") }
+#Preview("tile-mail-letter") { XbinFixturePreview("tile-mail-letter") }
+#Preview("tile-mail-html") { XbinFixturePreview("tile-mail-html") }
+#Preview("tile-mail-compose") { XbinFixturePreview("tile-mail-compose") }
+#Preview("tile-mail-select") { XbinFixturePreview("tile-mail-select") }
+#Preview("tile-mail-assistant") { XbinFixturePreview("tile-mail-assistant") }
 #Preview("tile-egress-approver") { XbinFixturePreview("tile-egress-approver") }
 #Preview("tile-prometheus-viewer") { XbinFixturePreview("tile-prometheus-viewer") }
 #Preview("tile-s3-archiver") { XbinFixturePreview("tile-s3-archiver") }

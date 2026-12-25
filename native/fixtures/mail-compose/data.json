@@ -1,0 +1,15 @@
+{
+  "about": "a reply as a mail app writes one (D419): whom it goes to as tokens, the subject right after its label, a page that grows, markdown and the tile's own buttons over the keyboard, a template put in at the caret",
+  "self": "apps/mail",
+  "routes": {
+    "GET /api/apps/mail/letters/42": {"json": {"id": "42", "subject": "Notes on the engine", "from": {"name": "Ada Lovelace", "address": "ada@analytical.example"},
+      "cc": [{"name": "Grace Hopper", "address": "grace@navy.example"}, {"address": "charles.babbage@difference-engines-of-london.example"}],
+      "text": "The engine might act upon other things besides number.\nShall we meet on Tuesday to go through note G?",
+      "templates": [{"id": "thanks", "label": "Thank you", "text": "Thank you for the notes.\n"}, {"id": "later", "label": "I'll get back to you", "text": "I'll read it this week and write back.\n"}]}}
+  },
+  "interactions": [
+    {"select": "tokenfield[label=To]", "type": "add", "payload": {"text": "bob at engine", "name": ""}, "note": "typed and ended by a comma: not an address"},
+    {"select": "field[format=markdown] button[label='Thank you']", "type": "tap", "note": "a template goes in at the caret"},
+    {"select": "field[format=markdown]", "type": "input", "payload": {"value": "Thank you for the notes.\nTuesday **works**: at ten?\n\n> The engine might act upon other things besides number.\n> Shall we meet on Tuesday to go through note G?"}, "note": "the app put it in, and what was typed after it"}
+  ]
+}

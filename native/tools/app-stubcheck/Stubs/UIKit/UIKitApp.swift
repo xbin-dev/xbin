@@ -60,9 +60,7 @@ extension UIViewController {
     public var isBeingDismissed: Bool { false }
     public func present(_ vc: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}
     public func dismiss(animated: Bool, completion: (() -> Void)? = nil) {}
-    public var transitionCoordinator: (any UIViewControllerTransitionCoordinator)? { nil }
 }
-@MainActor public protocol UIViewControllerTransitionCoordinator {}
 @MainActor public final class UIAlertAction: NSObject {
     public enum Style: Int, Sendable { case `default`, cancel, destructive }
     public init(title: String?, style: Style, handler: (@MainActor (UIAlertAction) -> Void)? = nil) {}
@@ -198,10 +196,6 @@ open class NSUserActivity: NSObject, @unchecked Sendable {
 }
 extension NSUserActivity: NSItemProviderWriting {}
 
-// The onboarding's sign-in and invite fields (Shell/SignInPages.swift).
-extension UITextContentType {
-    public static let username = UITextContentType(), newPassword = UITextContentType()
-}
 extension UIImage {
     // The help screenshots (App/Resources/Help).
     public convenience init?(named name: String) { self.init(data: Data()) }
@@ -224,9 +218,6 @@ extension UIGestureRecognizer {
 extension UIPanGestureRecognizer {
     public func velocity(in view: UIView?) -> CGPoint { .zero }
 }
-extension UIResponder {
-    public var next: UIResponder? { nil }
-}
 extension UIView {
 }
 extension UINavigationController {
@@ -234,8 +225,6 @@ extension UINavigationController {
 }
 extension UIColor {
     public static let secondarySystemBackground = UIColor(red: 0, green: 0, blue: 0, alpha: 1)
-    public func getRed(_ red: UnsafeMutablePointer<CGFloat>?, green: UnsafeMutablePointer<CGFloat>?,
-                       blue: UnsafeMutablePointer<CGFloat>?, alpha: UnsafeMutablePointer<CGFloat>?) -> Bool { false }
 }
 
 // The software keyboard is about to show (the workspace agent's sheet rises
@@ -329,7 +318,6 @@ public final class NSHashTable<T: AnyObject> {
 extension UIView {
     public func convert(_ rect: CGRect, from space: any UICoordinateSpace) -> CGRect { rect }
     public func convert(_ rect: CGRect, to view: UIView?) -> CGRect { rect }
-    public func convert(_ rect: CGRect, from view: UIView?) -> CGRect { rect }
     public func insertSubview(_ view: UIView, aboveSubview sibling: UIView) {}
     public var alpha: CGFloat { get { 1 } set {} }
     public var transform: CGAffineTransform { get { .identity } set {} }
@@ -350,7 +338,7 @@ public struct CGAffineTransform: Sendable, Equatable {
 }
 extension UILayoutPriority { public static let fittingSizeLevel = UILayoutPriority() }
 @MainActor open class UITabBar: UIView {}
-public enum UIAccessibility {
+extension UIAccessibility {
     public struct AssistiveTechnologyIdentifier: Sendable { public static let notificationVoiceOver = AssistiveTechnologyIdentifier() }
     @MainActor public static var isVoiceOverRunning: Bool { false }
     @MainActor public static var isReduceMotionEnabled: Bool { false }

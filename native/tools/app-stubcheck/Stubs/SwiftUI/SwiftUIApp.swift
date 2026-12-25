@@ -115,9 +115,6 @@ extension DisclosureGroup {
 extension ProgressView where Label == Text, CurrentValueLabel == EmptyView {
     @_disfavoredOverload public init<S: StringProtocol>(_ title: S) {}
 }
-extension Color {
-    public init(red: Double, green: Double, blue: Double, opacity: Double = 1) { self.init(white: 0) }
-}
 public struct Path: Shape {
     nonisolated public init() {}
     nonisolated public mutating func move(to point: CGPoint) {}
@@ -291,6 +288,7 @@ extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
 // A decided plan's table on the agent's card (D337, App/Shell/AgentCards.swift): a grid aligned on the first text
 // baseline, and a Layout's own first baseline from its first subview's dimensions.
 // (Alignment.leadingFirstTextBaseline: in the shared stubs, as the renderer's agenda uses it, D350)
+// (ViewDimensions: in the shared stubs too, for a list's separator guide, D419)
 extension LayoutSubview {
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
 }

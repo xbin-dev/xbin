@@ -1,0 +1,29 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Details","style":"form"},"c":[
+  {"k":"r.0","t":"section","p":{"title":"A visit"},"c":[
+    {"k":"r.0.0","t":"field","p":{"label":"Starts","kind":"datetime","value":"2026-12-29T14:30","from":"2026-12-28T09:00","to":"2027-01-31T18:00"},"e":["change"]},
+    {"k":"r.0.1","t":"field","p":{"label":"Ends","kind":"datetime","value":"","placeholder":"Not set"},"e":["change"]},
+    {"k":"r.0.2","t":"field","p":{"label":"Reminder","kind":"time","value":"09:30","from":"08:00","to":"20:00"},"e":["change"]},
+    {"k":"r.0.3","t":"field","p":{"label":"Colour","kind":"color","value":"#1f3dff"},"e":["input","change"]},
+    {"k":"r.0.4","t":"field","p":{"label":"Day","kind":"date","calendar":true,"value":"2027-01-08","from":"2027-01-04","to":"2027-01-29"},"e":["change"]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"You"},"c":[
+    {"k":"r.1.0","t":"field","p":{"label":"Name","inline":true,"align":"start","capitalize":"words","autofill":"name","correct":false,"clear":true,"value":"ada lovelace"},"e":["input"]},
+    {"k":"r.1.1","t":"field","p":{"label":"Number plate","inline":true,"align":"end","capitalize":"characters","autofill":"none","value":"WX 12345"},"e":["input"]},
+    {"k":"r.1.2","t":"field","p":{"label":"City","value":"Lo","focus":"city","caret":"all","correct":true,"suggestions":[{"value":"London","detail":"United Kingdom","icon":"location"},{"value":"Los Angeles","label":"Los Angeles","detail":"United States","avatar":{"name":"Los Angeles","tone":"warn","src":"cities/la.jpg"}},{"value":"Lodz","label":"Łódź","detail":"Poland","avatar":{"name":"Łódź","tone":"ok"}},{"value":"Louvain","avatar":{"name":"Louvain","tone":"accent"}},{"value":"Lourdes","avatar":{"name":"Lourdes","tone":"muted"}},{"value":"Lobos","avatar":{"name":"Lobos","tone":"danger"}}],"hint":"Chose Lodz"},"e":["input","focus","suggestion"]},
+    {"k":"r.1.3","t":"field","p":{"label":"Phone","kind":"tel","autofill":"tel","value":"+48 601 202 303"},"e":["input"]},
+    {"k":"r.1.4","t":"field","p":{"label":"Email","kind":"email","autofill":"email","value":"","placeholder":"ada@analytical.example"},"e":["input"]},
+    {"k":"r.1.5","t":"field","p":{"label":"Address","autofill":"address","capitalize":"sentences","value":""},"e":["input"]},
+    {"k":"r.1.6","t":"field","p":{"label":"Organisation","autofill":"organization","value":""},"e":["input"]},
+    {"k":"r.1.7","t":"field","p":{"label":"Website","kind":"url","autofill":"url","capitalize":"none","value":""},"e":["input"]}
+  ]},
+  {"k":"r.2","t":"section","p":{"title":"Signing in"},"c":[
+    {"k":"r.2.0","t":"field","p":{"label":"User","autofill":"username","value":"ada"},"e":["input"]},
+    {"k":"r.2.1","t":"field","p":{"label":"Password","kind":"secure","autofill":"password","value":""},"e":["input"]},
+    {"k":"r.2.2","t":"field","p":{"label":"New password","kind":"secure","autofill":"new-password","value":""},"e":["input"]},
+    {"k":"r.2.3","t":"field","p":{"label":"Code","kind":"code","autofill":"one-time-code","max":6,"value":"4821"},"e":["input"]}
+  ]},
+  {"k":"r.3","t":"section","p":{"title":"In words"},"c":[
+    {"k":"r.3.0","t":"field","p":{"label":"About you","kind":"multiline","minLines":2,"maxLines":5,"max":100,"clear":true,"hint":"Shown beside your name","value":"I write notes on engines, and what they might do besides counting. Poetical science, mostly."},"e":["input"]},
+    {"k":"r.3.1","t":"field","p":{"label":"For the driver","kind":"multiline","format":"plain","caret":"end","max":25,"value":"Gate code 12, ring twice."},"e":["input"]}
+  ]}
+]}}

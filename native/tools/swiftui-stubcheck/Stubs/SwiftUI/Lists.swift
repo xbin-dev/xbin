@@ -26,23 +26,12 @@ extension DynamicViewContent {
 
 public enum TimelineScheduleMode: Sendable { case normal, lowFrequency }
 
-public struct ViewDimensions {
-    public var width: CGFloat { 0 }
-    public var height: CGFloat { 0 }
-    public subscript(guide: HorizontalAlignment) -> CGFloat { 0 }
-    public subscript(guide: VerticalAlignment) -> CGFloat { 0 }
-}
-extension HorizontalAlignment {
-    public static let listRowSeparatorLeading = HorizontalAlignment()
-}
-
 extension View {
     public func textCase(_ textCase: Text.Case?) -> some View { _V(self) }
     public func selectionDisabled(_ isDisabled: Bool = true) -> some View { _V(self) }
     public func moveDisabled(_ isDisabled: Bool) -> some View { _V(self) }
     public func sectionIndexLabel(_ label: Text?) -> some View { _V(self) }
     public func listRowInsets(_ edges: Edge.Set = .all, _ length: CGFloat?) -> some View { _V(self) }
-    public func alignmentGuide(_ g: HorizontalAlignment, computeValue: @escaping @Sendable (ViewDimensions) -> CGFloat) -> some View { _V(self) }
     public func accessibilitySortPriority(_ sortPriority: Double) -> some View { _V(self) }
 }
 

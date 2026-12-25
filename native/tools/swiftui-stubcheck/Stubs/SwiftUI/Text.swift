@@ -52,6 +52,7 @@ extension Font {
 public protocol ShapeStyle: Sendable {}
 
 public struct Color: ShapeStyle, Hashable {
+    public init(red: Double, green: Double, blue: Double, opacity: Double = 1) {}
     public init(uiColor: UIColor) {}
     public init(white: Double, opacity: Double = 1) {}
     public static let clear = Color(white: 0), black = Color(white: 0), white = Color(white: 1), primary = Color(white: 0),

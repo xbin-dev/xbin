@@ -1,0 +1,23 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Reply"},"c":[
+  {"k":"r.0","t":"toolbar","p":{"place":"leading"},"c":[
+    {"k":"r.0.0","t":"button","p":{"label":"Cancel"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"toolbar","c":[
+    {"k":"r.1.0","t":"button","p":{"label":"Send","role":"primary","icon":"send","disabled":true},"e":["tap"]}
+  ]},
+  {"k":"r.2","t":"tokenfield","p":{"label":"To","kind":"email","contacts":"email","value":[{"id":"ada@analytical.example","text":"Ada Lovelace","detail":"ada@analytical.example","avatar":{"name":"Ada Lovelace","src":"people/ada.jpg","tone":"accent"}},{"id":"bob at engine","text":"bob at engine","detail":"bob at engine","tone":"danger"}],"query":""},"e":["input","add","remove"]},
+  {"k":"r.3","t":"divider"},
+  {"k":"r.4.0","t":"tokenfield","p":{"label":"Cc","kind":"email","contacts":"email","value":[{"id":"grace@navy.example","text":"Grace Hopper","detail":"grace@navy.example","avatar":{"name":"Grace Hopper","tone":"ok"}},{"id":"charles.babbage@difference-engines-of-london.example","text":"charles.babbage@difference-engines-of-london.example","detail":"charles.babbage@difference-engines-of-london.example"}],"query":""},"e":["input","add","remove"]},
+  {"k":"r.4.1","t":"divider"},
+  {"k":"r.5","t":"field","p":{"label":"Subject","inline":true,"align":"start","plain":true,"capitalize":"sentences","value":"Re: Notes on the engine"},"e":["input"]},
+  {"k":"r.6","t":"divider"},
+  {"k":"r.7","t":"field","p":{"kind":"multiline","plain":true,"maxLines":0,"minLines":8,"format":"markdown","caret":"start","focus":"42","insert":{"id":"1","text":"Thank you for the notes.\n"},"value":"Thank you for the notes.\nTuesday **works**: at ten?\n\n> The engine might act upon other things besides number.\n> Shall we meet on Tuesday to go through note G?"},"e":["input"],"c":[
+    {"k":"r.7.0","t":"toolbar","c":[
+      {"k":"r.7.0.0","t":"button","p":{"icon":"paperclip","label":"Attach"},"e":["tap"]},
+      {"k":"r.7.0.1","t":"menu","p":{"icon":"doc","label":"Templates"},"c":[
+        {"k":"r.7.0.1.0:thanks","t":"button","p":{"label":"Thank you"},"e":["tap"]},
+        {"k":"r.7.0.1.0:later","t":"button","p":{"label":"I'll get back to you"},"e":["tap"]}
+      ]}
+    ]}
+  ]}
+]}}

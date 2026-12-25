@@ -80,10 +80,7 @@ extension CGContext {
     public func fill(_ r: CGRect) {}
 }
 public func UIGraphicsGetCurrentContext() -> CGContext? { nil }
-public struct NSUnderlineStyle: OptionSet, Sendable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let single = NSUnderlineStyle(rawValue: 1) }
 extension NSAttributedString.Key {
-    public static let font = NSAttributedString.Key("NSFont")
-    public static let foregroundColor = NSAttributedString.Key("NSColor")
     public static let underlineStyle = NSAttributedString.Key("NSUnderline")
 }
 extension NSString {

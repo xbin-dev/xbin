@@ -184,7 +184,8 @@ private struct ScreenBody: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .environment(\.xbinBleed, 16)
                 }
-                .background(XbinColor.background)
+                // (behind the bar over the keyboard too: the strip there was the window's white)
+                .background { XbinColor.background.ignoresSafeArea() }
                 .environment(\.xbinPlacement, .free)
             }
         }

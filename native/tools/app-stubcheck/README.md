@@ -40,7 +40,7 @@ checked against the real declarations, against layered stubs:
    `userActivity`, `onDrag`, view-controller representables, …) and UIKit
    (`NSUserActivity` and `NSItemProvider`, which Linux's Foundation lacks,
    haptics, the image picker) the app adds, and `WebKit`,
-   `CoreImage`, `PhotosUI`, `VisionKit` (UniformTypeIdentifiers, AVFoundation, AVKit and
+   `CoreImage`, `PhotosUI`, `VisionKit`, `Contacts`, `ContactsUI` (UniformTypeIdentifiers, AVFoundation, AVKit and
    MapKit: the renderer's, swiftui-stubcheck);
 4. `Stubs/App/AppStubs.swift` — stand-ins for the app types of the files
    not compiled here (the rest of `Tiles/`, `Terminal/`, `Push/`,

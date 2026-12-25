@@ -74,9 +74,9 @@ export const liveClass = (live) => (live === 'work' || live === 'agent' || live 
 // Browsers disagree on the order at the end (Chromium: the last input, then
 // compositionend; WebKit: compositionend, then an input that is no longer
 // composing), so the commit is reported once either way.
-export function composing(n, cx) {
+export function composing(n, cx, prop = 'value') { // (a tokenfield's: `query`)
   const u = cx.ui(n.k);
-  const shown = () => str(own(n.p, 'value') ? n.p.value : u.value);
+  const shown = () => str(own(n.p, prop) ? n.p[prop] : u[prop]);
   return {
     value: (v) => (u.composing ? noChange : live(v)),
     input: (e) => {

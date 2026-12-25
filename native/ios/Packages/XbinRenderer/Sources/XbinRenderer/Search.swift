@@ -14,7 +14,6 @@ struct SearchModifier: ViewModifier {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @State private var opened = false
-    @State private var asked = FocusToken()
     @State private var deleted = SearchTokens()
     @FocusState private var focused: Bool
 
@@ -72,7 +71,7 @@ struct SearchModifier: ViewModifier {
     }
 
     private func ask(_ value: String?) {
-        guard asked.take(value) else { return }
+        guard cx?.takesFocus == true, node.memory.focus.take(value) else { return }
         opened = true
         focused = true
     }

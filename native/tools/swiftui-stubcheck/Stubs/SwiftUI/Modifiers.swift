@@ -140,6 +140,7 @@ extension View {
     public func listStyle<S: ListStyle>(_ style: S) -> some View { _V(self) }
     public func listRowBackground<V: View>(_ view: V?) -> some View { _V(self) }
     public func listRowInsets(_ insets: EdgeInsets?) -> some View { _V(self) }
+    public func alignmentGuide(_ g: HorizontalAlignment, computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View { _V(self) }
     public func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View { _V(self) }
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View { _V(self) }
     public func labelStyle<S: LabelStyle>(_ style: S) -> some View { _V(self) }
@@ -152,6 +153,7 @@ extension View {
     @_disfavoredOverload public func accessibilityLabel<S: StringProtocol>(_ label: S) -> some View { _V(self) }
     public func accessibilityValue(_ value: LocalizedStringKey) -> some View { _V(self) }
     @_disfavoredOverload public func accessibilityValue<S: StringProtocol>(_ value: S) -> some View { _V(self) }
+    public func accessibilityShowsLargeContentViewer<V: View>(@ViewBuilder _ largeContentView: () -> V) -> some View { _V(self) }
     public func accessibilityHidden(_ hidden: Bool) -> some View { _V(self) }
     public func accessibilityIdentifier(_ identifier: String) -> some View { _V(self) }
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { _V(self) }
@@ -314,4 +316,19 @@ public struct PresentationAdaptation: Sendable {
 }
 public struct ScrollBounceBehavior: Sendable {
     public static let automatic = ScrollBounceBehavior(), always = ScrollBounceBehavior(), basedOnSize = ScrollBounceBehavior()
+}
+
+// Where a list draws the line under a row (D419).
+public struct ViewDimensions {
+    public var width: CGFloat { 0 }
+    public var height: CGFloat { 0 }
+    public subscript(guide: VerticalAlignment) -> CGFloat { 0 }
+    public subscript(guide: HorizontalAlignment) -> CGFloat { 0 }
+}
+extension HorizontalAlignment { public static let listRowSeparatorLeading = HorizontalAlignment() }
+
+// Liquid Glass (iOS 26): the plate over the keyboard (D419).
+public struct Glass: Equatable, Sendable { public static let regular = Glass(), clear = Glass() }
+extension View {
+    public func glassEffect(_ glass: Glass = .regular, in shape: some Shape) -> some View { _V(self) }
 }

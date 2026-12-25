@@ -1,0 +1,25 @@
+{
+  "about": "`tokenfield` (D419): people with a picture, initials or an icon in every tone, one that is no address, what may be meant while typing, a paste taken apart, phone numbers, labels, a disabled one",
+  "self": "apps/mail",
+  "routes": {
+    "GET /api/apps/mail/people?q=gr": {"json": [{"name": "Grace Hopper", "address": "grace@navy.example", "tone": "ok"}]},
+    "GET /api/apps/mail/people?q=ma": {"json": [
+      {"name": "Mary Somerville", "address": "mary@somerville.example", "tone": "accent", "src": "people/mary.jpg"},
+      {"name": "Margaret Hamilton", "address": "margaret@apollo.example", "tone": "ok"},
+      {"name": "Maria Agnesi", "address": "maria@milan.example", "tone": "warn"},
+      {"name": "Mark I", "address": "mark-one@harvard.example", "tone": "muted"},
+      {"name": "Mallory", "address": "mallory@elsewhere.example", "tone": "danger"}]}
+  },
+  "interactions": [
+    {"select": "tokenfield[label=To]", "type": "focus", "payload": {"value": true}},
+    {"select": "tokenfield[label=To]", "type": "add", "payload": {"text": "ada@analytical.example", "name": "Ada Lovelace"}, "note": "a paste of four: one event each"},
+    {"select": "tokenfield[label=To]", "type": "add", "payload": {"text": "alan@bletchley.example", "name": "Alan Turing"}},
+    {"select": "tokenfield[label=To]", "type": "add", "payload": {"text": "joan@bletchley.example"}},
+    {"select": "tokenfield[label=To]", "type": "add", "payload": {"text": "bob at engine"}},
+    {"select": "tokenfield[label=To]", "type": "input", "payload": {"value": "gr"}},
+    {"select": "tokenfield[label=To]", "type": "add", "payload": {"text": "Grace Hopper", "value": "grace@navy.example"}, "note": "the suggestion was chosen"},
+    {"select": "tokenfield[label=To]", "type": "tap", "payload": {"id": "alan@bletchley.example"}},
+    {"select": "tokenfield[label=To]", "type": "input", "payload": {"value": "ma"}},
+    {"select": "tokenfield[label='Text to']", "type": "add", "payload": {"text": "+48 22 555 01 01", "name": "Grace Hopper"}, "note": "from the contacts"}
+  ]
+}
