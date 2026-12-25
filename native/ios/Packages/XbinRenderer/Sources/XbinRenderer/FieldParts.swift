@@ -153,8 +153,8 @@ struct DateField: View {
             // the day and the time take the line, one under the other: the label goes above
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: label).foregroundStyle(XbinColor.text).accessibilityHidden(true)
-                picker(parsed ?? now(), bounds, .date) { Text(verbatim: label) }.labelsHidden()
-                picker(parsed ?? now(), bounds, .hourAndMinute) { Text(verbatim: label) }.labelsHidden()
+                picker(parsed ?? now(), bounds, .date) { Text(verbatim: label) }.labelsHidden().fixedSize()
+                picker(parsed ?? now(), bounds, .hourAndMinute) { Text(verbatim: label) }.labelsHidden().fixedSize()
             }
         } else {
             picker(parsed ?? Date(timeIntervalSince1970: 0), bounds, components) { Text(verbatim: label) }

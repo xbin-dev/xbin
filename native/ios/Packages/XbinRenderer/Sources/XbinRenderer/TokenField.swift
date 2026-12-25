@@ -33,11 +33,14 @@ struct TokenFieldNodeView: View {
                     }
                     input(tokens, label: label ?? "", p: p)
                 }
-                // a tap beside the tokens is a tap in the field
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selection.clear()
-                    if !focused { handle.takeFocus() }
+                // a tap beside the tokens is a tap in the field (behind them: over them it made one element of all)
+                .background {
+                    Color.clear.contentShape(Rectangle())
+                        .onTapGesture {
+                            selection.clear()
+                            if !focused { handle.takeFocus() }
+                        }
+                        .accessibilityHidden(true)
                 }
                 if let ask = contacts(p) {
                     Button { pick(ask) } label: {
@@ -58,6 +61,8 @@ struct TokenFieldNodeView: View {
                 if !offered.isEmpty { SuggestionList(suggestions: offered, plate: placement != .list) { choose($0) } }
             }
         }
+        // (in a list the line under it starts where the field does, not at a token's words)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .disabled(p.bool("disabled"))
         .onChange(of: tokens.map(\.id)) { _, ids in selection.tokens(ids) }
         .onChange(of: p.string("focus"), initial: true) { _, token in
@@ -194,6 +199,7 @@ private struct TokenView: View {
     let selected: Bool
     let tap: () -> Void
     let remove: () -> Void
+    @ScaledMetric(relativeTo: .subheadline) private var face: CGFloat = 20
 
     var body: some View {
         let wrong = token.tone == .danger
@@ -204,7 +210,7 @@ private struct TokenView: View {
                     if wrong {
                         Image(systemName: "xmark.octagon").font(.footnote)
                     } else if let person = token.person {
-                        PersonFace(person: person, size: 20)
+                        PersonFace(person: person, size: face)
                     } else if let symbol = XbinIcons.symbol(token.icon) {
                         Image(systemName: symbol).font(.footnote)
                     }

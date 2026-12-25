@@ -62,8 +62,10 @@ const paint = () => render(html`
     </screen>
     ${page ? PAGES[page]() : nothing}
   </nav>
-  <sheet open=${sheet} title="Reply" @dismiss=${() => { sheet = false; paint(); }}>
-    <toolbar><button label="Close" @tap=${() => { sheet = false; paint(); }}/></toolbar>
-    ${To()}<divider/>${Heard()}<divider/>${Body()}
+  <sheet open=${sheet} @dismiss=${() => { sheet = false; paint(); }}>
+    <screen title="Reply">
+      <toolbar place="leading"><button label="Close" @tap=${() => { sheet = false; paint(); }}/></toolbar>
+      ${To()}<divider/>${Heard()}<divider/>${Body()}
+    </screen>
   </sheet>`);
 paint();

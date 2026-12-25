@@ -332,12 +332,7 @@ extension AccessibilityNotification where Self == _AccessibilityAnnouncement {
 // A decided plan's table on the agent's card (D337, App/Shell/AgentCards.swift): a grid aligned on the first text
 // baseline, and a Layout's own first baseline from its first subview's dimensions.
 // (Alignment.leadingFirstTextBaseline: in the shared stubs, as the renderer's agenda uses it, D350)
-public struct ViewDimensions {
-    public var width: CGFloat { 0 }
-    public var height: CGFloat { 0 }
-    public subscript(guide: VerticalAlignment) -> CGFloat { 0 }
-    public subscript(guide: HorizontalAlignment) -> CGFloat { 0 }
-}
+// (ViewDimensions: in the shared stubs too, for a list's separator guide, D419)
 extension LayoutSubview {
     public func dimensions(in proposal: ProposedViewSize) -> ViewDimensions { ViewDimensions() }
 }

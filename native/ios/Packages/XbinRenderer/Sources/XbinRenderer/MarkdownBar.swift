@@ -25,35 +25,37 @@ final class InputBarModel {
     }
 }
 
-/// The bar as the text control's accessory: a toolbar, as Hide keyboard's is
-/// (Keyboard.swift), its first item what the tile and markdown give, scrolled
-/// sideways where it is too long.
-final class XbinInputBar: UIToolbar {
+/// The bar as the text control's accessory: Hide keyboard's toolbar as over
+/// every field (Keyboard.swift), and before it a plate with what the tile and
+/// markdown give, scrolled sideways where it is too long. (As an item of that
+/// toolbar the plate was folded into a ⋯.)
+final class XbinInputBar: UIView {
     let model: InputBarModel
+    private let bar: UIView
     private let host: UIHostingController<InputBarItems>
-    private let room: NSLayoutConstraint
 
     init(_ model: InputBarModel, owner: UIResponder) {
         self.model = model
+        bar = XbinKeyboard.accessory(for: owner)
         host = UIHostingController(rootView: InputBarItems(model: model))
+        super.init(frame: bar.frame)
+        autoresizingMask = .flexibleWidth
         host.view.backgroundColor = .clear
         host.safeAreaRegions = []
-        room = host.view.widthAnchor.constraint(equalToConstant: 260)
-        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        room.isActive = true
-        host.view.heightAnchor.constraint(equalToConstant: 44).isActive = true
-        items = [UIBarButtonItem(customView: host.view), UIBarButtonItem(systemItem: .flexibleSpace), XbinKeyboard.hideItem(for: owner)]
-        sizeToFit()
+        addSubview(bar)
+        addSubview(host.view)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { nil }
 
     override func layoutSubviews() {
-        // all but Hide keyboard's button and the bar's margins
-        let width = max(120, bounds.width - 92)
-        if room.constant != width { room.constant = width }
         super.layoutSubviews()
+        bar.frame = bounds
+        // the bar's margin, and the room of Hide keyboard's button at its end
+        let (margin, button): (CGFloat, CGFloat) = (16, 76)
+        let left = effectiveUserInterfaceLayoutDirection == .rightToLeft ? button : margin
+        host.view.frame = CGRect(x: left, y: 0, width: max(0, bounds.width - margin - button), height: bounds.height)
     }
 
     /// The accessory `v` should have: `bar`'s, or Hide keyboard alone.
@@ -96,8 +98,11 @@ struct InputBarItems: View {
                     }
                 }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 8)
         }
+        .scrollBounceBehavior(.basedOnSize, axes: .horizontal)
+        .clipShape(Capsule())
+        .glassEffect(.regular, in: Capsule())
         .environment(\.xbin, model.cx)
         .environment(\.xbinConfirm, model.confirm)
         .environment(\.xbinImages, model.cx?.images)

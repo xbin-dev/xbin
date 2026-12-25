@@ -314,5 +314,5 @@ public func XCTExpectFailure(_ failureReason: String? = nil, options: XCTExpecte
 public struct XCUIKeyboardKey: RawRepresentable, Hashable, Sendable {
     public var rawValue: String
     public init(rawValue: String) { self.rawValue = rawValue }
-    public static let delete = XCUIKeyboardKey(rawValue: "\u{8}")
+    public static let delete = XCUIKeyboardKey(rawValue: "\u{8}"), upArrow = XCUIKeyboardKey(rawValue: "\u{F700}")
 }

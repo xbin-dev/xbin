@@ -20,18 +20,13 @@ public enum XbinKeyboard {
     /// then Hide keyboard, which ends editing of `owner`.
     @MainActor static func accessory(for owner: UIResponder) -> UIView {
         let bar = UIToolbar(frame: CGRect(x: 0, y: 0, width: 320, height: 44))
-        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace), hideItem(for: owner)]
-        bar.sizeToFit()
-        return bar
-    }
-
-    /// Hide keyboard, for a bar with items of its own too (``XbinInputBar``).
-    @MainActor static func hideItem(for owner: UIResponder) -> UIBarButtonItem {
         let hide = UIBarButtonItem(image: UIImage(systemName: "keyboard.chevron.compact.down"),
                                    primaryAction: UIAction { [weak owner] _ in _ = owner?.resignFirstResponder() })
         hide.accessibilityLabel = "Hide keyboard"
         hide.accessibilityIdentifier = "keyboard-hide"
-        return hide
+        bar.items = [UIBarButtonItem(systemItem: .flexibleSpace), hide]
+        bar.sizeToFit()
+        return bar
     }
 }
 

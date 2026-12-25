@@ -377,7 +377,14 @@ public final class CALayer {
 @MainActor open class UIToolbar: UIView {
     public var items: [UIBarButtonItem]?
 }
-extension UIBarButtonItem { public convenience init(customView: UIView) { self.init() } }
+extension UIView {
+    public struct AutoresizingMask: OptionSet, Sendable {
+        public let rawValue: UInt
+        public init(rawValue: UInt) { self.rawValue = rawValue }
+        public static let flexibleWidth = AutoresizingMask(rawValue: 2), flexibleHeight = AutoresizingMask(rawValue: 16)
+    }
+    public var autoresizingMask: AutoresizingMask { get { [] } set {} }
+}
 
 // VoiceOver told, the month in place (D419).
 @MainActor public enum UIAccessibility {

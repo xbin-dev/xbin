@@ -173,11 +173,14 @@ final class XbinUxFieldsTests: XCTestCase {
         hears(e, "add kate-bell@mac.com (Kate Bell)", 20)
         XCTAssertTrue(e.app.buttons["Kate Bell, kate-bell@mac.com"].firstMatch.waitForExistence(timeout: 10), "her token")
         e.shot("ux-fields-10-contact")
-        // and nobody
-        button.tap()
-        XCTAssertTrue(kate.waitForExistence(timeout: 30), "the list again")
-        e.app.buttons["Cancel"].firstMatch.tap()
-        XCTAssertTrue(e.until(10) { button.isHittable }, "Cancel closes it")
+        // and nobody: the list pulled down, which leaves the button as good as before
+        for n in 1...2 {
+            button.tap()
+            XCTAssertTrue(kate.waitForExistence(timeout: 30), "the list again, \(n)")
+            let w = e.app.windows.firstMatch
+            w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.13)).press(forDuration: 0.1, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+            XCTAssertTrue(e.until(10) { !kate.exists && button.isHittable }, "it closes, \(n)")
+        }
         XCTAssertEqual(heard(e), "add kate-bell@mac.com (Kate Bell)", "…and adds nobody")
     }
 
@@ -213,8 +216,9 @@ final class XbinUxFieldsTests: XCTestCase {
         let day = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "March 11")).firstMatch
         XCTAssertTrue(day.waitForExistence(timeout: 10), "the month in place, at the first day there is")
         day.tap()
-        hears(e, "day 2027-03-11")
         e.shot("ux-fields-13-month")
+        e.app.swipeDown() // (what it heard is at the top of the form)
+        hears(e, "day 2027-03-11")
     }
 
     @MainActor
@@ -224,12 +228,17 @@ final class XbinUxFieldsTests: XCTestCase {
         XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 20), "the keyboard is up")
         e.app.typeText((1...30).map { "Line \($0)" }.joined(separator: "\n"))
         XCTAssertTrue(e.until(20) { self.value(page).hasSuffix("Line 30") }, "typed: \(value(page).suffix(20))")
-        XCTAssertGreaterThan(page.frame.height, 500, "it grew, and scrolls nothing itself")
+        e.shot("ux-fields-14-long")
+        XCTAssertTrue(e.until(5) { page.frame.height > 550 }, "thirty lines high, it scrolls nothing itself: \(page.frame)")
         let window = e.app.windows.firstMatch.frame
         let end = { page.frame.maxY }
         let keyboard = { e.softKeyboard()?.minY ?? window.maxY }
         XCTAssertTrue(e.until(12) { e.softKeyboard() != nil && end() <= keyboard() + 1 && end() > keyboard() - 200 },
                       "its last line, where the caret is, stands above the keyboard: \(end()) and \(keyboard())")
-        e.shot("ux-fields-14-long")
+        // and in the middle of the text: the caret put there from the keyboard, above what is seen
+        e.app.typeText(String(repeating: XCUIKeyboardKey.upArrow.rawValue, count: 26))
+        e.app.typeText("Here ")
+        XCTAssertTrue(e.until(5) { page.frame.minY > 0 }, "the page came back to its caret: \(page.frame)")
+        e.shot("ux-fields-15-middle")
     }
 }
