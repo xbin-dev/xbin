@@ -94,7 +94,13 @@ func TestKeysAPI(t *testing.T) {
 	if live.Wait() == nil {
 		t.Fatal("a revoked key's session lives on")
 	}
-	if _, err := c.NewSession(); err == nil {
+	// (its end is waited for, not tried with another session: x/crypto's NewSession on a connection that ends at that
+	// moment can wait without end for an answer nobody will give)
+	gone := make(chan error, 1)
+	go func() { gone <- c.Wait() }()
+	select {
+	case <-gone:
+	case <-time.After(10 * time.Second):
 		t.Fatal("a revoked key's connection lives on")
 	}
 	if _, err := r.dial("api-dev", k); err == nil {

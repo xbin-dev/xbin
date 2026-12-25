@@ -158,11 +158,26 @@ func TestWsForkRepeatsTheSessionsRequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	f.on(lastUser("JOB-ONE"), say("ONE is done")).once()
+	// the first fork works in the background: the step's next call waits until it has made its request, so that the plan
+	// it reads is the one before the step's, and the second's the one after
+	asked := make(chan struct{})
+	f.on(lastUser("JOB-ONE"), func(r LLMRequest) (LLMReply, error) {
+		close(asked)
+		return say("ONE is done")(r)
+	}).once()
 	f.on(lastUser("JOB-TWO"), say("TWO is done")).once()
+	fx.x.api["GET /api/apps/invoices/after-one"] = func([]byte) (int, string) {
+		select {
+		case <-asked:
+		case <-time.After(30 * time.Second):
+			t.Error("the first fork made no request")
+		}
+		return 200, "{}"
+	}
 	f.on(forRun(s.Run, lastUser("two ways")), thinking("chat", "fourth thoughts",
 		tc("c1", "tile_status", `{"tile":"apps/orders"}`),
 		wsSpawn("f1", "JOB-ONE: what the log says of Monday", `,"fork":true,"wait":false`),
+		tc("c3", "tile_call", `{"tile":"apps/invoices","method":"GET","path":"/after-one"}`),
 		tc("c2", "plan", `{"steps":[{"text":"Compare both","kind":"reads","state":"working"}]}`),
 		wsSpawn("f2", "JOB-TWO: what the API says of Monday", `,"fork":true`))).once()
 	fx.say(t, s, "try two ways")
@@ -189,10 +204,13 @@ func TestWsForkRepeatsTheSessionsRequest(t *testing.T) {
 		}
 	}
 	live := liveOf(one)
-	for _, w := range []string{wsLiveFork, "Session \"Main\" — your person's main", "The conversation's plan, as your person sees it:\n1. [reads, working] Compare both", "calendar-sync", "plan.json", "This conversation holds data from: "} {
+	for _, w := range []string{wsLiveFork, "Session \"Main\" — your person's main", "The conversation's plan, as your person sees it:\n1. [reads, working] Look at the calendar", "calendar-sync", "plan.json", "This conversation holds data from: "} {
 		if !strings.Contains(live, strings.TrimSpace(w)) {
 			t.Errorf("a fork's live block lacks %q:\n%s", w, live)
 		}
+	}
+	if w := "The conversation's plan, as your person sees it:\n1. [reads, working] Compare both"; !strings.Contains(liveOf(two), w) {
+		t.Errorf("the second fork's live block lacks %q:\n%s", w, liveOf(two))
 	}
 	if strings.Contains(live, "Your plan") || strings.Contains(liveOf(next), "You are a fork") || !strings.Contains(liveOf(next), "Your plan, as your person sees it:") {
 		t.Errorf("whose block is whose:\nfork: %s\nconversation: %s", live, liveOf(next))

@@ -53,13 +53,14 @@ type Host struct {
 	terms    map[string]*terminal
 	nextTerm int
 	spawned  chan struct{}
+	greeted  chan struct{} // closed once the hello is on its way to the daemon
 	exit     <-chan Status
 }
 
 // New builds a host over the daemon's stdio. stderr receives the agent's
 // stderr and the host's own notes.
 func New(in io.Reader, out io.Writer, stderr io.Writer) *Host {
-	return &Host{in: in, daemon: acp.NewConn(nil, out), stderr: stderr, terms: map[string]*terminal{}, spawned: make(chan struct{})}
+	return &Host{in: in, daemon: acp.NewConn(nil, out), stderr: stderr, terms: map[string]*terminal{}, spawned: make(chan struct{}), greeted: make(chan struct{})}
 }
 
 // Run serves until the agent exits (its exit code is returned) or the
@@ -86,6 +87,7 @@ func (h *Host) Run() int {
 	}
 	agentGone := make(chan struct{})
 	go func() {
+		<-h.greeted // the hello is the daemon's first frame: nothing the agent says goes before it
 		h.agentLoop()
 		close(agentGone)
 	}()
@@ -211,6 +213,7 @@ func (h *Host) spawn(p acp.SpawnParams) error {
 	h.exit = h.reaper.Claim(cmd.Process.Pid)
 	close(h.spawned)
 	_ = h.daemon.Notify(acp.MXbinHello, hello)
+	close(h.greeted)
 	return nil
 }
 
