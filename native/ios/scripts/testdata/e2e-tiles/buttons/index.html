@@ -1,0 +1,8 @@
+<!doctype html>
+<html><head><meta name="viewport" content="width=device-width, initial-scale=1"><title>Buttons</title></head>
+<body><h1>Buttons</h1><p id="at"></p>
+<script type="module">
+const at = () => { document.getElementById('at').textContent = `at ${location.hash || 'the top'}`; };
+addEventListener('hashchange', at);
+at();
+</script></body></html>

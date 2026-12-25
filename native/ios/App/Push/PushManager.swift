@@ -46,7 +46,7 @@ final class PushManager {
         let center = UNUserNotificationCenter.current()
         // the workspace agent's categories too (D241): its follow-ups are the
         // app's own notifications, with or without push
-        center.setNotificationCategories(Self.categories.union(AgentNotifications.categories))
+        NoticeCategories.setApp(Self.categories.union(AgentNotifications.categories))
         guard relay != nil else {
             await readPermission()
             return
@@ -89,8 +89,7 @@ final class PushManager {
     }
 
     static var categories: Set<UNNotificationCategory> {
-        let open = UNNotificationAction(identifier: "open", title: "Open", options: [.foreground])
-        let mute = UNNotificationAction(identifier: "mute", title: "Mute this tile", options: [.destructive])
+        let open = NoticeCategories.open, mute = NoticeCategories.mute // (a tile's with buttons of its own ends with the same two, D423)
         // xbind's notices that link its partitions page (D181): the page,
         // and no Mute — a tile's mute doesn't hold them back.
         let partitions = UNNotificationAction(identifier: "open", title: "Open your partitions", options: [.foreground])

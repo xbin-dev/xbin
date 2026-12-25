@@ -81,12 +81,21 @@ func TestActOnce(t *testing.T) {
 	if e := r.refused(err, "acted"); e.Row.Acted.State != ActRunning || !strings.Contains(e.Msg, "Archive") {
 		t.Fatalf("a second press while one runs: %+v", e)
 	}
-	row, counts, seq, err := r.s.FinishAct("ann", act, "")
+	row, counts, seq, err := r.s.FinishAct("ann", act, "", false)
 	if err != nil || row.State != Resolved || row.Via != "device:ph" || row.Acted.State != ActDone || row.Acted.Why != "" || counts.Unread != 0 || seq == 0 {
 		t.Fatalf("done: %+v %+v %v", row, counts, err)
 	}
 	if len(cleared) != 1 || cleared[0].Rows[0] != (ClearedRow{ID: res.ID, Via: "device:ph"}) {
 		t.Fatalf("cleared: %+v", cleared)
+	}
+	// one whose press was answered before it ended: its own device is told too
+	late := r.add(Note{User: "ann", Ref: "m2", Title: "Mail 2", Actions: buttons(), Push: &Push{State: PushPushed, Devices: 1, Delivered: 1}})
+	act, err = r.s.BeginAct("ann", late.ID, "archive", 1, "device:ph")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row, _, _, err := r.s.FinishAct("ann", act, "", true); err != nil || row.Via != "device:ph" || len(cleared) != 2 || cleared[1].Rows[0] != (ClearedRow{ID: late.ID}) {
+		t.Fatalf("late: %+v %+v %v", row, cleared, err)
 	}
 	// answered: again is refused with what the first did, restored to the
 	// inbox too — its calls are gone
@@ -111,12 +120,12 @@ func TestActFailedAndTakenOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	row, counts, _, err := r.s.FinishAct("ann", act, "cal answered 500.")
+	row, counts, _, err := r.s.FinishAct("ann", act, "cal answered 500.", false)
 	if err != nil || row.State != Unread || counts.Unread != 1 || *row.Acted != (Acted{"archive", ActFailed, ViaWeb, r.c.now().Unix(), "cal answered 500."}) {
 		t.Fatalf("failed: %+v %v", row, err)
 	}
 	// finished twice (a late answer): nothing more
-	if again, _, _, _ := r.s.FinishAct("ann", act, ""); again.State != Unread || again.Acted.State != ActFailed {
+	if again, _, _, _ := r.s.FinishAct("ann", act, "", false); again.State != Unread || again.Acted.State != ActFailed {
 		t.Fatalf("finished twice: %+v", again)
 	}
 	act, err = r.s.BeginAct("ann", res.ID, "reply", 1, ViaWeb)
@@ -124,7 +133,7 @@ func TestActFailedAndTakenOver(t *testing.T) {
 		t.Fatalf("again after a failure: %v", err)
 	}
 	r.add(Note{User: "ann", Ref: "m1", Title: "Mail 2", Actions: buttons()[:1]})
-	row, _, _, err = r.s.FinishAct("ann", act, "")
+	row, _, _, err = r.s.FinishAct("ann", act, "", false)
 	if err != nil || row.State != Unread || row.Acted != nil || row.Count != 2 || len(row.Actions) != 1 {
 		t.Fatalf("a send took the row over: %+v %v", row, err)
 	}
@@ -158,7 +167,7 @@ func TestActAndState(t *testing.T) {
 	if _, err := r.s.Resolve("ann", SenderTile, "apps/cal", []string{"b"}, Resolved); err != nil {
 		t.Fatal(err)
 	}
-	row, _, _, err := r.s.FinishAct("ann", act, "")
+	row, _, _, err := r.s.FinishAct("ann", act, "", false)
 	if err != nil || row.State != Resolved || row.Via != ViaSource || row.Acted.State != ActDone {
 		t.Fatalf("resolved by its source meanwhile: %+v %v", row, err)
 	}

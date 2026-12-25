@@ -116,6 +116,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 let ws = opened.appWorkspace
                 let title = await MainActor.run { AppModel.shared.workspace(ws)?.title }
                 PushDraw.draw(opened.payload, appWorkspace: opened.appWorkspace, title: title, group: AppInfo.sharedKeychainGroup, into: content)
+                if let c = PushDraw.category(opened.payload, group: AppInfo.sharedKeychainGroup) {
+                    let there = await withCheckedContinuation { k in NoticeCategories.register(c, symbol: { XbinIcons.symbols[$0] }) { k.resume(returning: $0) } }
+                    if there { content.categoryIdentifier = c.identifier }
+                }
                 do {
                     try await center.add(UNNotificationRequest(identifier: PushReceipt.drawnPrefix + notification.request.identifier, content: content,
                                                                trigger: nil))
@@ -158,8 +162,16 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             PushReceipts.record(.opened, id: identifier, info: info) // the received record (D394)
         }
         let done = MainThreadCompletion(completionHandler)
+        let thread = response.notification.request.content.threadIdentifier, category = response.notification.request.content.categoryIdentifier
         Task { @MainActor in
             defer { done.call() }
+            // a tile's own button (D423)
+            if let press = NoticePress.of(info: strings, action: action, text: text) {
+                guard let w = AppModel.shared.workspace(app) else { return }
+                if case .open = press { PushReceipts.record(.opened, id: identifier, info: info) }
+                await NoticeActions.shared.press(press, info: strings.merging(["thread": thread, "category": category]) { $1 }, in: w)
+                return
+            }
             // opened: its inbox row is read everywhere (D347)
             InboxNotifications.shared.opened(info: strings, action: action)
             if await AgentNotifications.shared.handle(info: strings, action: action, text: text, identifier: identifier) { return }

@@ -27,6 +27,9 @@ final class InboxModel {
     var prefs: InboxPrefs?
     /// What the last change or read couldn't do, in words ("" none).
     var problem = ""
+    /// This app's own presses of tiles' buttons (D423), by row: under way,
+    /// or what one was refused for.
+    private(set) var acts: [String: InboxActsLook.Here] = [:]
     /// `GET /devices/push` listed `inbox/1` (PushManager reads it there).
     var listedByPush = false
     @ObservationIgnored private var sweeping = false
@@ -153,6 +156,30 @@ final class InboxModel {
             if let row = j["row"].flatMap(InboxRow.init(json:)) { mirror.put(row) }
         }
         await InboxNotifications.shared.sweep(workspace)
+    }
+
+    /// A tile's button pressed (D423), on the phone's notification or on the
+    /// row here: one request, `limit` seconds for its answer; with none, the
+    /// inbox read once more says whether xbind got it all the same.
+    @discardableResult
+    func act(_ a: NoticeAct, limit: Double = 30, reread: Double = 10) async -> NoticeActOutcome {
+        guard !a.isEmpty else { return .failed("Nothing was written.") }
+        acts[a.row] = .init(count: a.count, busy: a.action.id)
+        let auth = workspace.auth
+        let out: NoticeActOutcome
+        if let r = try? await withDeadline(limit, "a notification's button", { try await auth.send(a.request) }) {
+            let json = try? r.json()
+            out = NoticeActOutcome.of(a, status: r.status, json: json)
+            if let row = json?["row"].flatMap(InboxRow.init(json:)) { mirror.put(row) }
+            if let c = InboxRoute.counts(of: json) { mirror.apply(counts: c.counts, seq: c.seq) }
+        } else if await auth.waitsToBeOpened {
+            out = .failed("Open \(workspace.title) to sign in: its session on this device has ended.")
+        } else {
+            let read = try? await withDeadline(reread, "the inbox after it", { await self.sweep() })
+            out = .unanswered(a, reread: read != nil, row: mirror.rows[a.row], workspace: workspace.title)
+        }
+        if case .failed(let why) = out { acts[a.row] = .init(count: a.count, why: why) } else { acts[a.row] = nil }
+        return out
     }
 
     enum Change: String { case read, dismiss, restore }

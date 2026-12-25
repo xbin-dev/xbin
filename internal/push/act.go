@@ -16,6 +16,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -116,11 +117,13 @@ func (s *Service) APIAct(w http.ResponseWriter, r *http.Request) {
 		err    error
 	}
 	done := make(chan ended, 1)
+	var late atomic.Bool // the press was answered "running"
 	s.acts.Add(1)
 	go func() {
 		defer s.acts.Done()
 		var e ended
-		e.row, e.counts, e.seq, e.err = s.o.Inbox.FinishAct(user, act, s.runAct(p, act.Row.Tile, call))
+		why := s.runAct(p, act.Row.Tile, call)
+		e.row, e.counts, e.seq, e.err = s.o.Inbox.FinishAct(user, act, why, late.Load())
 		if e.err != nil {
 			s.o.Log.Warn("inbox: what a notification's button came to could not be stored", "user", user, "tile", act.Row.Tile, "err", e.err)
 		}
@@ -134,9 +137,11 @@ func (s *Service) APIAct(w http.ResponseWriter, r *http.Request) {
 		}
 		server.WriteJSON(w, http.StatusOK, map[string]any{"row": e.row, "counts": e.counts, "seq": e.seq})
 	case <-s.actWait(): // it goes on, inbox.ActLimit at most; the notifications event says how it ended
+		late.Store(true)
 		counts, seq, _ := s.o.Inbox.CountsAt(user)
 		server.WriteJSON(w, http.StatusAccepted, map[string]any{"row": act.Row, "counts": counts, "seq": seq})
 	case <-r.Context().Done(): // the phone went to sleep: it goes on all the same
+		late.Store(true)
 	}
 }
 

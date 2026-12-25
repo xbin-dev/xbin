@@ -1,7 +1,8 @@
 #!/bin/sh
 # native/tools/widget-stubcheck/run.sh — type-check the Live Activity code
-# on Linux: the widget extension (native/ios/Widgets) and the app's push
-# code (native/ios/App/Push) against hand-written stubs of ActivityKit,
+# on Linux: the widget extension (native/ios/Widgets), the app's push
+# code (native/ios/App/Push) and the Notification Service Extension
+# (native/ios/NotificationService) against hand-written stubs of ActivityKit,
 # WidgetKit and UserNotifications (Stubs/), the SwiftUI and UIKit stubs of
 # ../swiftui-stubcheck, shims of the app types App/Push touches, and the
 # real XbinCore and XbinAgent — in Swift 6 mode. Like swiftui-stubcheck: a
@@ -29,7 +30,14 @@ done
 
 # The app's push code, with the app-type shims.
 mkdir -p "$out/Sources/AppPushCheck"
-cp "$ios/App/Push/"*.swift "$ios/Widgets/Shared/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$here/Stubs/AppShims/AppShims.swift" "$out/Sources/AppPushCheck/"
+cp "$ios/App/Push/"*.swift "$ios/Widgets/Shared/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" "$here/Stubs/AppShims/AppShims.swift" "$out/Sources/AppPushCheck/"
+
+# The Notification Service Extension with what project.yml compiles into it
+# (Keychain and the crypto from the shims).
+mkdir -p "$out/Sources/NoticeServiceCheck"
+cp "$ios/NotificationService/"*.swift "$ios/Shared/AgentNoticeStore.swift" "$ios/Shared/AgentNoticeDraw.swift" "$ios/Shared/PushDraw.swift" "$ios/Shared/PushReceived.swift" "$ios/Shared/NoticeCategories.swift" \
+  "$ios/Packages/XbinRenderer/Sources/XbinRendererModel/Icons.swift" "$out/Sources/NoticeServiceCheck/"
+{ printf 'import Foundation\nimport XbinCore\n'; sed -n -e '/^enum Keychain/,/^}$/p' -e '/^struct PushKeyring/,/^}$/p' -e '/^enum PushCrypto/,/^}$/p' "$here/Stubs/AppShims/AppShims.swift"; } >"$out/Sources/NoticeServiceCheck/Shims.swift"
 
 cat >"$out/Package.swift" <<PKG
 // swift-tools-version: 6.2
@@ -57,6 +65,7 @@ let package = Package(
             "UIKit", "ActivityKit", "UserNotifications", "BackgroundTasks", "LocalAuthentication",
             .product(name: "XbinCore", package: "XbinCore"), .product(name: "XbinAgent", package: "XbinAgent"),
         ]),
+        .target(name: "NoticeServiceCheck", dependencies: ["UIKit", "UserNotifications", "LocalAuthentication", .product(name: "XbinCore", package: "XbinCore")]),
     ],
     swiftLanguageModes: [.v6]
 )

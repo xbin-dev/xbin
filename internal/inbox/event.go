@@ -78,7 +78,9 @@ type Cleared struct {
 }
 
 // ClearedRow is one row of a Cleared and who changed it (Row.Via):
-// device:<id> when an enrolled device's session did — that device knows.
+// device:<id> when an enrolled device's session did — that device knows
+// ("" for a button's act that ended after its device stopped waiting:
+// FinishAct).
 type ClearedRow struct{ ID, Via string }
 
 // OnCleared sets the hook that hears, after each committed change that

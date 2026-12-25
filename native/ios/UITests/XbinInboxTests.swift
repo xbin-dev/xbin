@@ -458,13 +458,14 @@ extension E2EServer {
     /// A notification from `tile`'s frontend to the e2e account (its frame
     /// token, as a page of the tile sends one): its row's id.
     func tileNotify(_ tile: String, title: String, body: String = "", link: String = "", level: String = "normal",
-                    group: String = "", groupTitle: String = "", collapse: String = "") async throws -> String {
+                    group: String = "", groupTitle: String = "", collapse: String = "", actions: String = "") async throws -> String {
         let tok = (try JSONSerialization.jsonObject(with: await send("GET", "/api/xbin/frame-token?component=\(tile.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? tile)")) as? [String: Any]) ?? [:]
         let token = try XCTUnwrap(tok["token"] as? String, "a frame token for \(tile)")
         var body: [String: Any] = ["user": try await userID(), "title": title, "body": body, "level": level]
         if !link.isEmpty { body["link"] = link }
         if !collapse.isEmpty { body["collapseId"] = collapse }
         if !group.isEmpty { body["group"] = ["key": group, "title": groupTitle] }
+        if !actions.isEmpty { body["actions"] = try JSONSerialization.jsonObject(with: Data(actions.utf8)) }
         var r = URLRequest(url: URL(string: address + "/api/xbin/notify")!)
         r.httpMethod = "POST"
         r.setValue(token, forHTTPHeaderField: "X-XBin-Frame-Token")

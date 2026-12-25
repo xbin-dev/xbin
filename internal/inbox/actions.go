@@ -257,8 +257,10 @@ func (s *Store) BeginAct(user, id, action string, count int, via string) (Act, e
 // FinishAct writes how the act begun as a ended — why "" is done: the row
 // is resolved, by who pressed it. A failure changes nothing else of the
 // row. An act of a send taken over since leaves the row alone: what it says
-// now is another notification. It answers the row as it is.
-func (s *Store) FinishAct(user string, a Act, why string) (Row, Counts, uint64, error) {
+// now is another notification. late: who pressed it stopped waiting (a
+// 202), so the device it was pressed on is told of the row's end like the
+// person's others. It answers the row as it is.
+func (s *Store) FinishAct(user string, a Act, why string, late bool) (Row, Counts, uint64, error) {
 	if s == nil {
 		return Row{}, Counts{}, 0, ErrOff
 	}
@@ -280,7 +282,10 @@ func (s *Store) FinishAct(user string, a Act, why string) (Row, Counts, uint64, 
 			switch {
 			case why == "" && r.State.Live():
 				if err = p.dropCalls(r.ID); err == nil {
-					err = p.setState(r, Resolved, was.Via)
+					n := len(p.cleared)
+					if err = p.setState(r, Resolved, was.Via); late && len(p.cleared) > n {
+						p.cleared[n].Via = ""
+					}
 				}
 			case why == "":
 				if err = p.dropCalls(r.ID); err == nil {

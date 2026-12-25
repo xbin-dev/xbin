@@ -274,7 +274,9 @@ The iOS app with them (XbinCore `NoticeActions`; the extension,
   clears the others. Anything else — refused, failed, no network, no time —
   is said by a quiet local notification, "Couldn't do 'Archive': <why>", that
   opens the row's place; nothing is kept to be sent later: an "Archive" that
-  runs hours after the tap is worse than one that says it didn't.
+  runs hours after the tap is worse than one that says it didn't. A 202 (the
+  tile still works on it) is said the same way, "'Archive' isn't done yet";
+  xbind clears that one, here too, when it is.
 - **In the app's inbox** the row shows the same buttons; a reply opens a
   field in place, and `acted` is what the row says of the last press.
 

@@ -198,7 +198,8 @@ deployment — and never the person's or xbind's own credential.
   words and the tile's status ("mail answered 500.") — never its answer.
 - **Slow**: a tile that takes over 20 s — its backend still starts — is
   answered 202 with `acted.state` `running`; the call goes on, 2 minutes at
-  most, and the event says how it ended.
+  most, and the event says how it ended (`inbox.clear` then goes to the
+  device that pressed it too).
 - **Refused, nothing run**: 400 `bad` (the press itself) or `action` (no such
   button, or one that opens), 403 `tile` (they can no longer open the tile),
   404 `gone` (not theirs), 409 `stale` (`count`), `live` (no longer in the
