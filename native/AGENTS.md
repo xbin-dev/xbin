@@ -349,6 +349,14 @@ What the packages and tests must do for CI:
   drawn with `drawHierarchy`, as the screen shows them
   (`ci-hosted-snapshots.sh`, PNGs in `snapshots/hosted/`, same names). Use the
   hosted PNGs for comparisons when the run produced them.
+- **Letters are tested in WebKit there too** (`SnapshotTests/LetterTests.swift`,
+  D419): the hosted tests compile the app's own `App/Tiles/LetterCanvas.swift` —
+  how tall a letter's island is, and that the letter that tries everything
+  (`native/tools/testdata/hostile-letter.html`, played against servers inside the
+  test with the key `localhost.p12` beside it) reaches pictures only. Chromium
+  plays the same letters in `hack/xb-canvas-letter.test.mjs`: change `fitPage`
+  (`web/xb/fit-page.js`) there first, then copy it into `CanvasFit.source`
+  (`canvas-parity.test.mjs` fails until they are equal).
 - **UI tests** (`native/ios/UITests`, target and scheme `XbinUITests`, host
   app `Xbin`) skip unless `XBIN_E2E_URL`, `XBIN_E2E_USER` and
   `XBIN_E2E_PASSWORD` reach them (`TEST_RUNNER_XBIN_E2E_*`); they sign in
