@@ -2174,11 +2174,12 @@ renders natively — web and iOS agree on what a document is:
   any other, and the routes that decide refuse your credential anyway. An
   action decides nothing a person hasn't tapped.
 - **`xbin.native.store` is no place for secrets**: plain data on the phone.
-- **Images and uploads** go to and from your own paths (`/c/<self>/…`,
-  `/api/<self>/…`, not a nested tile's) with your frame token — the app
-  refuses any other, and so does `bx preview --native`; a
-  `canvas` with `html` runs no scripts and loads nothing; a `terminal`
-  talks only to your own backend.
+- **Images, files, sound and uploads** go to and from your own paths
+  (`/c/<self>/…`, `/api/<self>/…`, not a nested tile's) with your frame token —
+  the app refuses any other, and so does `bx preview --native`. The system's
+  viewer shows markup (HTML, SVG, XML) as its text, and a link in a document
+  leaves the app only with `cap:open-links`. A `canvas` with `html` runs no
+  scripts and loads nothing; a `terminal` talks only to your own backend.
 
 ## Fallback, versions and older apps
 

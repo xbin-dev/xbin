@@ -188,3 +188,19 @@ extension ToolbarContent {
 }
 
 public enum ContentMode: Sendable { case fit, fill }
+
+// UIKit view controllers in SwiftUI (the film's player, D419; the app's pickers).
+@MainActor public struct UIViewControllerRepresentableContext<Representable: UIViewControllerRepresentable> {
+    public var coordinator: Representable.Coordinator { fatalError() }
+}
+@MainActor @preconcurrency
+public protocol UIViewControllerRepresentable: View where Body == Never {
+    associatedtype UIViewControllerType: UIViewController
+    associatedtype Coordinator = Void
+    typealias Context = UIViewControllerRepresentableContext<Self>
+    func makeUIViewController(context: Context) -> UIViewControllerType
+    func updateUIViewController(_ vc: UIViewControllerType, context: Context)
+    func makeCoordinator() -> Coordinator
+}
+extension UIViewControllerRepresentable where Coordinator == Void { public func makeCoordinator() {} }
+extension UIViewControllerRepresentable { public var body: Never { fatalError() } }

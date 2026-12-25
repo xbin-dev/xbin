@@ -53,6 +53,25 @@ public final class XbinImages {
         return loaded
     }
 
+    /// A small copy of the image at `src`, for a square of `side` points at
+    /// 3 pixels a point (a file's thumbnail, D419): the picture itself isn't
+    /// kept. Nil as ``image(_:)``.
+    func thumbnail(_ src: String, side: CGFloat) async -> UIImage? {
+        let key = "\(Int(side)) \(src)" as NSString
+        if let hit = cache.object(forKey: key) { return hit.loaded.image }
+        var full = Self.decode(src)?.image
+        if full == nil, !src.isEmpty, !src.hasPrefix("data:"), let load, let data = try? await load(src) { full = UIImage(data: data) }
+        guard let full, full.size.width > 0, full.size.height > 0 else { return nil }
+        let k = side * 3 / min(full.size.width, full.size.height)
+        var small = full // (a small copy is as it is)
+        if k < 1 {
+            guard let made = await full.byPreparingThumbnail(ofSize: CGSize(width: full.size.width * k, height: full.size.height * k)) else { return nil }
+            small = made
+        }
+        cache.setObject(Box(Loaded(image: small, data: Data())), forKey: key, cost: Int(small.size.width * small.size.height) * 4)
+        return small
+    }
+
     /// A `data:` image (≤ 256 KiB, ``DataURL``), decoded without the app.
     public static func decode(_ src: String) -> Loaded? {
         guard let data = DataURL.decode(src), let image = UIImage(data: data) else { return nil }

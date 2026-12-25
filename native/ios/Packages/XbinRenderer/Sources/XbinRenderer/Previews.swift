@@ -44,6 +44,7 @@ public struct XbinFixturePreview: View {
 // One preview per fixture (PreviewCoverageTests checks that none is missing).
 #Preview("buttons") { XbinFixturePreview("buttons") }
 #Preview("charts") { XbinFixturePreview("charts") }
+#Preview("chat-media") { XbinFixturePreview("chat-media") }
 #Preview("chat-tools") { XbinFixturePreview("chat-tools") }
 #Preview("chat-transcript") { XbinFixturePreview("chat-transcript") }
 #Preview("composer-controls") { XbinFixturePreview("composer-controls") }
@@ -52,6 +53,7 @@ public struct XbinFixturePreview: View {
 #Preview("drawer") { XbinFixturePreview("drawer") }
 #Preview("escape-hatches") { XbinFixturePreview("escape-hatches") }
 #Preview("file-tree") { XbinFixturePreview("file-tree") }
+#Preview("files") { XbinFixturePreview("files") }
 #Preview("folded-actions") { XbinFixturePreview("folded-actions") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
@@ -67,6 +69,7 @@ public struct XbinFixturePreview: View {
 #Preview("settings-form-old-app") { XbinFixturePreview("settings-form-old-app") }
 #Preview("sheet-open") { XbinFixturePreview("sheet-open") }
 #Preview("sheet-stack") { XbinFixturePreview("sheet-stack") }
+#Preview("sound-film-map") { XbinFixturePreview("sound-film-map") }
 #Preview("split") { XbinFixturePreview("split") }
 #Preview("split-collapse") { XbinFixturePreview("split-collapse") }
 #Preview("split-single") { XbinFixturePreview("split-single") }

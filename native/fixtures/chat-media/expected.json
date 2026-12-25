@@ -1,0 +1,10 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Kitchen","style":"scroll"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0:a","t":"message","p":{"role":"assistant","sender":"Ola","text":"The two offers, and how it looks now."}},
+    {"k":"r.0.0:b","t":"files","p":{"style":"list","files":[{"id":"o1","name":"Offer A.pdf","mime":"application/pdf","src":"/api/apps/desk/files/o1","size":120832},{"id":"o2","name":"Offer B.pdf","mime":"application/pdf","src":"/api/apps/desk/files/o2","size":98304}]}},
+    {"k":"r.0.0:c","t":"files","p":{"style":"grid","files":[{"id":"k1","name":"Window side.jpg","mime":"image/jpeg","src":"/api/apps/desk/files/k1","low":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAQCAIAAACtAwlQAAAAHklEQVR42mO4dnYfQcQwgIpsPKKQ0UhUNBijBRcCAJUuk+dsAGs4AAAAAElFTkSuQmCC","size":2097152},{"id":"k2","name":"Ceiling.jpg","mime":"image/jpeg","src":"/api/apps/desk/files/k2","low":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAALUlEQVR42mOYtu8OSYhhuGnYYKWHC2HRgEc1sh4GIlXD9TAQrxqCGEhSTRcNAJ7JOxDfUluPAAAAAElFTkSuQmCC","size":1887436}]}},
+    {"k":"r.0.0:d","t":"message","p":{"role":"user","sender":"Marek","text":"I like B. My notes on the measurements:"}},
+    {"k":"r.0.0:e","t":"player","p":{"src":"/api/apps/desk/files/v1","title":"Voice message","duration":42}}
+  ]},
+  {"k":"r.1","t":"composer","p":{"placeholder":"Message","upload":{"method":"PUT","path":"/api/apps/desk/talks/5/files?name={name}"},"accept":"image/*,.pdf","attachments":[{"id":"n1","name":"Pasted-20260921-141320.png","mime":"image/png"}]},"e":["uploaded","remove","send"]}
+]}}

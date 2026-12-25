@@ -1,0 +1,18 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Claim 88","subtitle":"Storm, 12 Harbour Road","style":"list"},"c":[
+  {"k":"r.0","t":"toolbar","c":[
+    {"k":"r.0.0","t":"button","p":{"label":"Add files","icon":"paperclip","attach":{"method":"PUT","path":"/api/apps/claims/claims/88/files?name={name}"}},"e":["uploaded"]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Papers"},"c":[
+    {"k":"r.1.0","t":"files","p":{"style":"list","files":[{"id":"p1","name":"Policy 2026.pdf","mime":"application/pdf","src":"/api/apps/claims/files/p1","size":217088},{"id":"p2","name":"Roofer's quote with every line item and the photos.xlsx","mime":"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet","src":"/api/apps/claims/files/p2","size":48213},{"id":"p3","name":"walkthrough.mov","mime":"video/quicktime","size":88080384,"progress":0.42},{"id":"p4","name":"ceiling.zip","mime":"application/zip","size":734003200,"error":"Over 64 MB"},{"id":"p6","name":"Scan-20260921-141320.pdf","mime":"application/pdf","src":"/api/apps/claims/files/p6","size":512000}]},"e":["remove"]},
+    {"k":"r.1.1","t":"button","p":{"label":"Scan paper","icon":"scan","attach":{"method":"PUT","path":"/api/apps/claims/claims/88/files?name={name}","accept":".pdf","multiple":false,"from":["scan","files"]}},"e":["uploaded"]}
+  ]},
+  {"k":"r.2","t":"section","p":{"title":"Pictures"},"c":[
+    {"k":"r.2.0","t":"files","p":{"style":"grid","files":[{"id":"i1","name":"Roof north.jpg","mime":"image/jpeg","src":"/api/apps/claims/files/i1","low":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAMCAIAAADkharWAAAALUlEQVR42mOYtu8OSYhhuGnYYKWHC2HRgEc1sh4GIlXD9TAQrxqCGEhSTRcNAJ7JOxDfUluPAAAAAElFTkSuQmCC","size":3250586,"w":4032,"h":3024},{"id":"i2","name":"Hall window.jpg","mime":"image/jpeg","src":"/api/apps/claims/files/i2","low":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAwAAAAQCAIAAACtAwlQAAAAHklEQVR42mO4dnYfQcQwgIpsPKKQ0UhUNBijBRcCAJUuk+dsAGs4AAAAAElFTkSuQmCC","size":2411724,"w":3024,"h":4032},{"id":"i3","name":"Sketch.png","mime":"image/png","src":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAGUlEQVR42mP4cqSCJMQwCDXIhDSRhIaDBgDR+tehi+LKKgAAAABJRU5ErkJggg==","size":126},{"id":"i4","name":"Drone.mp4","mime":"video/mp4","src":"/api/apps/claims/files/i4","size":61865984}]},"e":["open"]},
+    {"k":"r.2.1","t":"button","p":{"label":"Add pictures","icon":"photo","attach":{"method":"PUT","path":"/api/apps/claims/claims/88/files?name={name}","accept":"image/*","from":["photos","camera"]}},"e":["uploaded"]},
+    {"k":"r.2.2","t":"text","p":{"style":"footnote","tone":"muted","text":"Opened i2"}}
+  ]},
+  {"k":"r.3","t":"section","p":{"title":"Letter"},"c":[
+    {"k":"r.3.0","t":"files","p":{"style":"chips","files":[{"id":"l1","name":"Letter.pdf","mime":"application/pdf","src":"/api/apps/claims/files/l1","size":88064},{"id":"l2","name":"Voice note.m4a","mime":"audio/mp4","src":"/api/apps/claims/files/l2","size":1048576},{"id":"l3","name":"Hearing.ics","mime":"text/calendar","src":"/api/apps/claims/files/l3","size":812}]}},
+    {"k":"r.3.1","t":"field","p":{"label":"Note","kind":"multiline","value":"","placeholder":"What else they should know"},"e":["input"]}
+  ]}
+]}}

@@ -386,10 +386,12 @@ final class UploadProgress: NSObject, URLSessionTaskDelegate, @unchecked Sendabl
     }
 }
 
-/// A native tile's attach button (``XbinServices/attach``): the pickers,
-/// then each file uploaded to the tile's own `upload.path` (confined to
-/// `/api/<self>/`, TileResource) with progress shown over the tile; the
-/// renderer hands the tile `uploaded {name, response}` per file.
+/// A native tile's attach buttons (``XbinServices/attach``): the system's
+/// pickers (``TilePicker``), or what was pasted or dropped into a text; then
+/// each file uploaded to the tile's own `upload.path` (confined to
+/// `/api/<self>/`, TileResource) with progress shown over the tile, or by the
+/// button itself; the renderer hands the tile `uploaded {name, response}` per
+/// file.
 @MainActor
 @Observable
 final class TileAttachFlow {
@@ -398,10 +400,17 @@ final class TileAttachFlow {
         var index: Int
         var count: Int
         var progress: Double
+        /// A file of the tile's coming here, to be shared or saved (D419).
+        var loading = false
+
+        var words: String {
+            let what = (loading ? "Loading " : "Uploading ") + name
+            return count > 1 ? "\(what) (\(index + 1) of \(count))" : what
+        }
     }
 
-    let picker = AttachPicker()
-    /// The upload in progress (nil: none).
+    let picker = TilePicker()
+    /// The upload in progress (nil: none, or its button shows it).
     var status: Status?
     /// A short message over the tile (a refused target, a file left out).
     var message: String?
@@ -415,8 +424,12 @@ final class TileAttachFlow {
         self.tile = tile
     }
 
-    func run(_ request: XbinAttachRequest) async -> [XbinUpload] {
-        guard !busy else { return [] }
+    /// `given`: what was pasted or dropped, in place of a pick.
+    func run(_ request: XbinAttachRequest, given: [NSItemProvider]? = nil) async -> [XbinUpload] {
+        guard !busy else {
+            if given != nil { say("Another file is still on its way.") }
+            return []
+        }
         busy = true
         defer { busy = false; status = nil }
         let known = workspace.catalog.tiles.map(\.path)
@@ -425,7 +438,12 @@ final class TileAttachFlow {
             say("This tile's upload target is outside its own API — nothing was sent.")
             return []
         }
-        let files = await picker.pick(accept: request.accept, limits: .tileUpload)
+        let files: [PickedFile]
+        if let given {
+            files = await picker.take(given, accept: request.accept, multiple: request.multiple, limits: .tileUpload)
+        } else {
+            files = await picker.pick(request.from, accept: request.accept, multiple: request.multiple, limits: .tileUpload)
+        }
         // Every pick ends in an `uploaded` event (TileUpload.plan): one over
         // the limit is answered 413 without a request, and the user is told.
         let steps = TileUpload.plan(files, ref: request.path, tile: tile, known: known)
@@ -438,22 +456,33 @@ final class TileAttachFlow {
         }
         let uploader = TileUploader(transport: workspace.transport, tile: tile, frameTokens: workspace.frameTokens)
         var out: [XbinUpload] = []
+        let told: @MainActor (XbinUpload) -> Void = { u in if let each = request.onUploaded { each(u) } else { out.append(u) } }
         for (i, step) in steps.enumerated() {
             switch step {
             case .answer(let name, let response):
-                out.append(XbinUpload(name: name, response: response))
+                told(XbinUpload(name: name, response: response))
             case .send(let name, let path):
-                status = Status(name: name, index: i, count: files.count, progress: 0)
-                let response = await uploader.upload(files[i], to: path, method: method) { [weak self] p in
-                    self?.status?.progress = p
+                let shown = request.onProgress
+                let far: @MainActor @Sendable (Double) -> Void = { [weak self] p in
+                    if let shown {
+                        shown(XbinAttachProgress(name: name, index: i, count: files.count, fraction: p))
+                    } else {
+                        self?.status = Status(name: name, index: i, count: files.count, progress: p)
+                    }
                 }
-                out.append(XbinUpload(name: name, response: response))
+                far(0)
+                let response = await uploader.upload(files[i], to: path, method: method, progress: far)
+                told(XbinUpload(name: name, response: response))
             }
         }
         return out
     }
 
-    private func say(_ text: String) {
+    /// A file of the tile's is on its way here, to be shared, saved or copied.
+    func fetching(_ name: String, _ part: Double) { status = Status(name: name, index: 0, count: 1, progress: part, loading: true) }
+    func fetched() { status = nil }
+
+    func say(_ text: String) {
         message = text
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(4))
@@ -478,7 +507,7 @@ struct AttachStatusView: View {
             if let s = flow.status {
                 HStack(spacing: 8) {
                     ProgressView(value: s.progress).frame(width: 72)
-                    Text(verbatim: s.count > 1 ? "Uploading \(s.name) (\(s.index + 1) of \(s.count))" : "Uploading \(s.name)")
+                    Text(verbatim: s.words)
                         .font(.footnote)
                         .lineLimit(1)
                 }

@@ -1,6 +1,7 @@
 @_exported import Foundation
 
-// What the composer's dictation uses of AVFAudio (D241; App/Shell/AgentDictation).
+// What the composer's dictation uses of AVFAudio (D241; App/Shell/AgentDictation);
+// the session itself is the renderer's (swiftui-stubcheck/Stubs/AVFoundation).
 
 open class AVAudioFormat: NSObject {}
 open class AVAudioTime: NSObject {}
@@ -21,23 +22,6 @@ open class AVAudioEngine: NSObject {
     open func prepare() {}
     open func start() throws {}
     open func stop() {}
-}
-open class AVAudioSession: NSObject {
-    public struct Category: Sendable { public static let record = Category() }
-    public struct Mode: Sendable { public static let measurement = Mode() }
-    public struct CategoryOptions: OptionSet, Sendable {
-        public let rawValue: UInt
-        public init(rawValue: UInt) { self.rawValue = rawValue }
-        public static let duckOthers = CategoryOptions(rawValue: 2)
-    }
-    public struct SetActiveOptions: OptionSet, Sendable {
-        public let rawValue: UInt
-        public init(rawValue: UInt) { self.rawValue = rawValue }
-        public static let notifyOthersOnDeactivation = SetActiveOptions(rawValue: 1)
-    }
-    open class func sharedInstance() -> AVAudioSession { AVAudioSession() }
-    open func setCategory(_ category: Category, mode: Mode, options: CategoryOptions = []) throws {}
-    open func setActive(_ active: Bool, options: SetActiveOptions = []) throws {}
 }
 open class AVAudioApplication: NSObject {
     public enum recordPermission: Int, Sendable { case undetermined, denied, granted }

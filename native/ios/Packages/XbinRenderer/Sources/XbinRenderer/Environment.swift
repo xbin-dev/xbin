@@ -78,6 +78,25 @@ public struct XbinServices {
     /// one tapped; the app loads each with the frame token when it is shown
     /// (D419: `files`, a message's files). Nil: they don't open.
     public var openFiles: (@MainActor ([XbinFileRef], Int) -> Void)?
+    /// What a long press on a file of the tile's asks for (D419, `files`):
+    /// the app fetches it with the frame token, then shares, saves or copies
+    /// it. Nil: no such menu.
+    public var fileAction: (@MainActor (XbinFileRef, XbinFileAction) -> Void)?
+    /// A file of the tile's to drag into another app on an iPad: fetched
+    /// when it is dropped. Nil (on an iPhone too): it can't be dragged.
+    public var dragFile: (@MainActor (XbinFileRef) -> NSItemProvider?)?
+    /// Where an attach request's files can come from on this device
+    /// (``AttachSource/available(_:filter:camera:scanner:)``): several make
+    /// its button a menu. Nil: the app asks.
+    public var attachSources: (@MainActor (XbinAttachRequest) -> [AttachSource])?
+    /// Uploads what was pasted or dropped into a text, by the rules of
+    /// ``attach`` (D419). Nil: a text takes text alone.
+    public var attachPasted: (@MainActor (XbinAttachRequest, [NSItemProvider]) async -> [XbinUpload])?
+    /// The player of a `player` element (D419): the app keeps one per key
+    /// while the element is in the tree, so it plays on when it is scrolled
+    /// away, and stops it when the tile's screen goes. Nil: its controls are
+    /// drawn and do nothing.
+    public var player: (@MainActor (XbinPlayerRequest) -> XbinPlayer?)?
     /// The person's contacts, in the system's own list (D419: `tokenfield`
     /// `contacts`): what they chose, and nothing else; empty: nothing. Nil:
     /// no button.
@@ -192,7 +211,7 @@ public struct XbinCanvasRequest: Sendable, Hashable {
     }
 }
 
-/// The composer asked to attach files.
+/// A composer or an `attach` button asked to attach files.
 public struct XbinAttachRequest: Sendable, Hashable {
     public let key: String
     /// The HTTP method and tile-relative path to upload to (`upload`).
@@ -200,6 +219,48 @@ public struct XbinAttachRequest: Sendable, Hashable {
     public let path: String
     /// The `accept` filter (`image/*,.pdf`), if any.
     public let accept: String?
+    /// Where from (`button` rev 6 `attach.from`).
+    public var from: [AttachSource] = AttachSource.usual
+    /// More than one at a time.
+    public var multiple = true
+    /// Hears how far the uploads are, for a button that shows it itself; nil:
+    /// the app shows it over the tile.
+    public var onProgress: (@MainActor @Sendable (XbinAttachProgress) -> Void)?
+    /// Hears each file's answer as it comes; nil: they are returned at the end.
+    public var onUploaded: (@MainActor @Sendable (XbinUpload) -> Void)?
+
+    public static func == (a: XbinAttachRequest, b: XbinAttachRequest) -> Bool {
+        a.key == b.key && a.method == b.method && a.path == b.path && a.accept == b.accept && a.from == b.from && a.multiple == b.multiple
+    }
+
+    public func hash(into h: inout Hasher) {
+        h.combine(key)
+        h.combine(method)
+        h.combine(path)
+        h.combine(accept)
+        h.combine(from)
+        h.combine(multiple)
+    }
+}
+
+/// How far an attach request's uploads are.
+public struct XbinAttachProgress: Sendable, Equatable {
+    public var name: String
+    /// Which of how many, from 0.
+    public var index: Int
+    public var count: Int
+    /// Of this file, 0 to 1.
+    public var fraction: Double
+
+    public init(name: String, index: Int, count: Int, fraction: Double) {
+        self.name = name
+        self.index = index
+        self.count = count
+        self.fraction = fraction
+    }
+
+    /// Of them all, 0 to 1.
+    public var whole: Double { count > 0 ? min(1, (Double(index) + min(1, max(0, fraction))) / Double(count)) : 0 }
 }
 
 /// One uploaded file: its name and the server's response, handed to the
@@ -252,6 +313,10 @@ public struct XbinRenderOptions: Sendable, Equatable {
     /// kept screen onto the app's stack, where it stayed after the live view
     /// came: inert, without the panel's bar items (XbinDuoBarTests test05).
     public var still: Bool
+    /// D419: a `map` is Apple Maps'. False draws its places on a plain plate,
+    /// as the reference does: a process that is no app (the package's own
+    /// snapshot run) dies of MapKit.
+    public var maps = true
 
     public init(inlineSheets: Bool = false, compact: CardSize? = nil, hostNavigation: Bool = false,
                 card: NativeCardBox? = nil, live: Bool = true, now: Date? = nil, still: Bool = false) {

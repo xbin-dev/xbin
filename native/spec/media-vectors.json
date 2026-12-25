@@ -1,0 +1,62 @@
+{
+  "about": "what files, a player and a map compute from their props (D419): web/xb/media-format.js and XbinRendererModel FileKinds, PlayerModel and MapFit answer these alike (hack/xb-media.test.mjs, MediaModelTests)",
+  "kinds": [
+    {"name": "offer.pdf", "mime": "application/pdf", "kind": "pdf", "icon": "doc", "word": "PDF"},
+    {"name": "offer.bin", "mime": "application/pdf; charset=binary", "kind": "pdf", "icon": "doc", "word": "PDF"},
+    {"name": "IMG_0412.HEIC", "mime": "", "kind": "image", "icon": "photo", "word": "Picture"},
+    {"name": "logo", "mime": "image/svg+xml", "kind": "image", "icon": "photo", "word": "Picture"},
+    {"name": "clip.mov", "mime": "video/quicktime", "kind": "video", "icon": "video", "word": "Film"},
+    {"name": "voice.m4a", "mime": "Audio/MP4", "kind": "audio", "icon": "music", "word": "Sound"},
+    {"name": "letter.docx", "mime": "application/octet-stream", "kind": "document", "icon": "doc", "word": "Document"},
+    {"name": "budget.xlsx", "mime": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "kind": "sheet", "icon": "grid", "word": "Spreadsheet"},
+    {"name": "export.csv", "mime": "text/csv", "kind": "sheet", "icon": "grid", "word": "Spreadsheet"},
+    {"name": "talk.key", "mime": "", "kind": "slides", "icon": "chart", "word": "Slides"},
+    {"name": "notes.txt", "mime": "text/plain", "kind": "text", "icon": "doc", "word": "Text"},
+    {"name": "main.go", "mime": "text/plain", "kind": "text", "icon": "doc", "word": "Text"},
+    {"name": "main.go", "mime": "", "kind": "code", "icon": "code", "word": "Code"},
+    {"name": "page.html", "mime": "", "kind": "web", "icon": "globe", "word": "Web page"},
+    {"name": "backup.tar.gz", "mime": "", "kind": "archive", "icon": "archive", "word": "Archive"},
+    {"name": "invite.ics", "mime": "text/calendar; method=REQUEST", "kind": "calendar", "icon": "calendar", "word": "Calendar"},
+    {"name": "ada.vcf", "mime": "", "kind": "contact", "icon": "contact", "word": "Contact"},
+    {"name": "re-offer.eml", "mime": "message/rfc822", "kind": "mail", "icon": "mail", "word": "Mail"},
+    {"name": ".env", "mime": "", "kind": "other", "icon": "file", "word": "File"},
+    {"name": "folder.pdf/readme", "mime": "", "kind": "other", "icon": "file", "word": "File"},
+    {"name": "", "mime": "", "kind": "other", "icon": "file", "word": "File"},
+    {"name": "x.pdf", "mime": "application/x-unknown", "kind": "pdf", "icon": "doc", "word": "PDF"}
+  ],
+  "sizes": [
+    {"bytes": 0, "words": "0 B"},
+    {"bytes": 812, "words": "812 B"},
+    {"bytes": 1023, "words": "1023 B"},
+    {"bytes": 1024, "words": "1 KB"},
+    {"bytes": 1536, "words": "2 KB"},
+    {"bytes": 217088, "words": "212 KB"},
+    {"bytes": 1048063, "words": "1023 KB"},
+    {"bytes": 1048575, "words": "1.0 MB"},
+    {"bytes": 3250586, "words": "3.1 MB"},
+    {"bytes": 209715200, "words": "200.0 MB"},
+    {"bytes": 1073741823, "words": "1.0 GB"},
+    {"bytes": 1503238554, "words": "1.4 GB"},
+    {"bytes": -1, "words": ""},
+    {"bytes": null, "words": ""}
+  ],
+  "times": [
+    {"seconds": 0, "words": "0:00"},
+    {"seconds": 7.9, "words": "0:07"},
+    {"seconds": 60, "words": "1:00"},
+    {"seconds": 200, "words": "3:20"},
+    {"seconds": 3599.99, "words": "59:59"},
+    {"seconds": 3723, "words": "1:02:03"},
+    {"seconds": -3, "words": "0:00"},
+    {"seconds": null, "words": "0:00"}
+  ],
+  "rates": [{"rate": 1, "next": 1.5, "words": "1×"}, {"rate": 1.5, "next": 2, "words": "1.5×"}, {"rate": 2, "next": 1, "words": "2×"}],
+  "maps": [
+    {"about":"one place","markers":[{"lat":52.2297,"lon":21.0122}],"fit":{"x":0.558367222,"y":0.329276049,"w":0.00004,"h":0.00004},"points":[[160,80]]},
+    {"about":"a city","markers":[{"lat":52.2297,"lon":21.0122},{"lat":52.2396,"lon":21.0451},{"lat":52.1657,"lon":20.9671}],"fit":{"x":0.558350278,"y":0.329398618,"w":0.000303333,"h":0.000468923},"points":[[165.782,38.178],[196.964,22.857],[123.036,137.143]]},
+    {"about":"across the date line","markers":[{"lat":-18.14,"lon":178.44},{"lat":-13.83,"lon":-171.76}],"fit":{"x":0.009277778,"y":0.545023835,"w":0.038111111,"h":0.017440054},"points":[[45.714,132.298],[274.286,27.702]]},
+    {"about":"both sides of the ocean","markers":[{"lat":40.71,"lon":-74},{"lat":51.5,"lon":-0.12},{"lat":35.68,"lon":139.69}],"fit":{"x":0.591236111,"y":0.36317039,"w":0.831016667,"h":0.085713164},"points":[[45.714,84.937],[124.739,68.212],[274.286,91.788]]},
+    {"about":"one that is not on Earth","markers":[{"lat":91,"lon":0},{"lat":0,"lon":0},{"lat":10,"lon":181}],"fit":{"x":0.5,"y":0.5,"w":0.00004,"h":0.00004},"points":[[160,80]]},
+    {"about":"none","markers":[],"fit":null,"points":[]}
+  ]
+}

@@ -17,6 +17,31 @@ public struct XbinFileRef: Sendable, Hashable {
     }
 }
 
+/// What a long press on a file asks of the app.
+public enum XbinFileAction: Sendable, CaseIterable {
+    case share, save
+    /// A picture, onto the clipboard.
+    case copy
+}
+
+/// A `player` to draw (D419).
+public struct XbinPlayerRequest: Sendable, Hashable {
+    /// The node key: one player per key while the element exists.
+    public let key: String
+    /// A path of the tile's own, as an image's `src`.
+    public let src: String
+    public let video: Bool
+    /// Seconds, as the tile says; nil: not told.
+    public let duration: Double?
+
+    public init(key: String, src: String, video: Bool, duration: Double? = nil) {
+        self.key = key
+        self.src = src
+        self.video = video
+        self.duration = duration
+    }
+}
+
 /// Which contacts to pick.
 public struct XbinContactRequest: Sendable, Hashable {
     public enum Kind: String, Sendable { case email, tel }

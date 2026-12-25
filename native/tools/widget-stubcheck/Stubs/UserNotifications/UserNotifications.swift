@@ -117,7 +117,6 @@ extension UIApplication {
     public func registerForRemoteNotifications() {}
     nonisolated public static let willResignActiveNotification = Notification.Name("UIApplicationWillResignActiveNotification")
     nonisolated public static let didBecomeActiveNotification = Notification.Name("UIApplicationDidBecomeActiveNotification")
-    nonisolated public static let didEnterBackgroundNotification = Notification.Name("UIApplicationDidEnterBackgroundNotification")
     public enum State: Int, Sendable { case active, inactive, background }
     public var applicationState: State { .active }
     public var isProtectedDataAvailable: Bool { true }

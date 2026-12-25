@@ -16,6 +16,7 @@ import { html, nothing, own, P, cls, tone, icon, spinner, str, composing, liveCl
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 import { folded, edges, scrollAttr, scrollBase } from '/vendor/xb/render-structure.js';
 import { transcriptEmpty } from '/vendor/xb/render-agent.js';
+import { pasteFiles } from '/vendor/xb/render-media.js';
 
 const fmtTime = (t) => {
   if (typeof t === 'number' && Number.isFinite(t)) return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -318,6 +319,7 @@ function composer(n, cx) {
   };
   const key = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
   const ime = composing(n, cx);
+  const files = pasteFiles(n, cx); // D419: a pasted or dropped file is uploaded as an attached one
   const slash = Array.isArray(p.slash) && /^\/\S*$/.test(v)
     ? p.slash.filter((s) => s && str(s.name).startsWith(v.slice(1))).slice(0, 6) : [];
   const atts = (Array.isArray(p.attachments) ? p.attachments : []).filter((a) => a && typeof a === 'object');
@@ -347,7 +349,8 @@ function composer(n, cx) {
     <div class="cm-row">
       ${p.upload ? html`<label class="cm-attach" aria-label="Attach">${icon('plus')}<input type="file" accept=${str(p.accept) || nothing} ?disabled=${dis} @change=${pick}></label>` : nothing}
       <div class="cm-box"><textarea rows="1" placeholder=${str(p.placeholder) || 'Message'} ?disabled=${dis} .value=${ime.value(v)}
-        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @keydown=${key}></textarea></div>
+        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @keydown=${key}
+        @paste=${files.paste} @drop=${files.drop} @dragover=${files.over}></textarea></div>
       ${p.busy ? html`<button class="cm-send stop" aria-label="Stop" @click=${() => cx.emit(n, 'stop', {})}>${icon('ui-square')}</button>`
         : html`<button class="cm-send" aria-label="Send" ?disabled=${dis || !v.trim()} @click=${send}>${icon('ui-arrow-up')}</button>`}
     </div>

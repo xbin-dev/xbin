@@ -32,11 +32,14 @@ shared=$repo/native/tools/swiftui-stubcheck/Stubs
 
 mkdir -p "$out/Sources"
 rm -rf "$out/Sources/SwiftUI" "$out/Sources/UIKit" "$out/Sources/SwiftTerm" "$out/Sources/TermCheck" \
-  "$out/Sources/Charts" "$out/Sources/QuickLook" "$out/Sources/XbinRendererModel" "$out/Sources/XbinRendererCheck"
+  "$out/Sources/XbinRendererModel" "$out/Sources/XbinRendererCheck"
 # The renderer (its model and views, which the terminal's chrome draws
 # with: XbinColor, the plate, the palette — D185), as app-stubcheck has it.
 "$repo/native/tools/swiftui-stubcheck/run.sh" --sources-only "$out/renderer"
-for m in Charts QuickLook XbinRendererModel XbinRendererCheck; do cp -R "$out/renderer/Sources/$m" "$out/Sources/"; done
+for m in Charts QuickLook UniformTypeIdentifiers AVFoundation AVKit CoreLocation MapKit XbinRendererModel XbinRendererCheck; do
+  rm -rf "$out/Sources/$m"
+  cp -R "$out/renderer/Sources/$m" "$out/Sources/"
+done
 cp -R "$shared/SwiftUI" "$shared/UIKit" "$out/Sources/"
 cp "$here/Stubs/UIKitTerm.swift" "$out/Sources/UIKit/"
 cp "$here/Stubs/SwiftUITerm.swift" "$out/Sources/SwiftUI/"
@@ -76,9 +79,15 @@ let package = Package(
         .target(name: "SwiftTerm", dependencies: ["UIKit"], swiftSettings: [.swiftLanguageMode(.v5)]),
         .target(name: "Charts", dependencies: ["SwiftUI"]),
         .target(name: "QuickLook", dependencies: ["SwiftUI"]),
+        .target(name: "UniformTypeIdentifiers"),
+        .target(name: "AVFoundation", dependencies: ["UIKit"]),
+        .target(name: "AVKit", dependencies: ["AVFoundation", "UIKit"]),
+        .target(name: "CoreLocation"),
+        .target(name: "MapKit", dependencies: ["CoreLocation", "SwiftUI"]),
         .target(name: "XbinRendererModel", dependencies: [.product(name: "XbinCore", package: "XbinCore")]),
         .target(name: "XbinRendererCheck", dependencies: [
-            "SwiftUI", "UIKit", "Charts", "QuickLook", "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
+            "SwiftUI", "UIKit", "Charts", "QuickLook", "UniformTypeIdentifiers", "AVFoundation", "AVKit", "CoreLocation", "MapKit",
+            "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
         ]),
         .target(name: "TermCheck", dependencies: [
             "SwiftUI", "UIKit", "SwiftTerm", "XbinRendererModel", "XbinRendererCheck",

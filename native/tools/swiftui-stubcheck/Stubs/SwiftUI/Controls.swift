@@ -143,3 +143,22 @@ extension TextSelectability where Self == DisabledTextSelectability { public sta
 public struct ViewThatFits<Content: View>: _Leaf {
     public init(in axes: Axis.Set = [.horizontal, .vertical], @ViewBuilder content: () -> Content) {}
 }
+
+// Files as thumbnails, their uploads as bars (D419, Files.swift).
+public struct GridItem: Sendable {
+    public enum Size: Sendable { case fixed(CGFloat), flexible(minimum: CGFloat = 10, maximum: CGFloat = .infinity), adaptive(minimum: CGFloat, maximum: CGFloat = .infinity) }
+    public init(_ size: GridItem.Size = .flexible(), spacing: CGFloat? = nil, alignment: Alignment? = nil) {}
+}
+public struct LazyVGrid<Content: View>: _Leaf {
+    public init(columns: [GridItem], alignment: HorizontalAlignment = .center, spacing: CGFloat? = nil, @ViewBuilder content: () -> Content) {}
+}
+
+public protocol ProgressViewStyle {}
+public struct _ProgressViewStyle: ProgressViewStyle {}
+extension ProgressViewStyle where Self == _ProgressViewStyle {
+    public static var linear: _ProgressViewStyle { .init() }
+    public static var circular: _ProgressViewStyle { .init() }
+}
+extension View {
+    public func progressViewStyle<S: ProgressViewStyle>(_ style: S) -> some View { _V(self) }
+}

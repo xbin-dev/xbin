@@ -27,8 +27,11 @@ out=${1:-${TMPDIR:-/tmp}/xbin-swiftui-stubcheck}
 pkg=$repo/native/ios/Packages/XbinRenderer
 
 mkdir -p "$out/Sources"
-rm -rf "$out/Sources/SwiftUI" "$out/Sources/UIKit" "$out/Sources/Charts" "$out/Sources/QuickLook" "$out/Sources/XbinRendererModel" "$out/Sources/XbinRendererCheck"
-cp -R "$here/Stubs/SwiftUI" "$here/Stubs/UIKit" "$here/Stubs/Charts" "$here/Stubs/QuickLook" "$out/Sources/"
+rm -rf "$out/Sources/XbinRendererModel" "$out/Sources/XbinRendererCheck"
+for m in SwiftUI UIKit Charts QuickLook UniformTypeIdentifiers AVFoundation AVKit CoreLocation MapKit; do
+  rm -rf "$out/Sources/$m"
+  cp -R "$here/Stubs/$m" "$out/Sources/"
+done
 cp -R "$pkg/Sources/XbinRendererModel" "$out/Sources/"
 mkdir -p "$out/Sources/XbinRendererCheck"
 if [ "$strict" = 1 ]; then
@@ -71,9 +74,15 @@ let package = Package(
         .target(name: "SwiftUI", dependencies: ["UIKit"]),
         .target(name: "Charts", dependencies: ["SwiftUI"]),
         .target(name: "QuickLook", dependencies: ["SwiftUI"]),
+        .target(name: "UniformTypeIdentifiers"),
+        .target(name: "AVFoundation", dependencies: ["UIKit"]),
+        .target(name: "AVKit", dependencies: ["AVFoundation", "UIKit"]),
+        .target(name: "CoreLocation"),
+        .target(name: "MapKit", dependencies: ["CoreLocation", "SwiftUI"]),
         .target(name: "XbinRendererModel", dependencies: [.product(name: "XbinCore", package: "XbinCore")]),
         .target(name: "XbinRendererCheck", dependencies: [
-            "SwiftUI", "UIKit", "Charts", "QuickLook", "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
+            "SwiftUI", "UIKit", "Charts", "QuickLook", "UniformTypeIdentifiers", "AVFoundation", "AVKit", "CoreLocation", "MapKit",
+            "XbinRendererModel", .product(name: "XbinCore", package: "XbinCore"),
         ]),
     ]
 )

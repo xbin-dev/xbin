@@ -11,10 +11,12 @@ import XbinRendererModel
 @MainActor
 enum ButtonPress {
     static func press(_ node: XbinNode, cx: XbinRenderContext?, confirm: ConfirmHost?, copied: @escaping @MainActor () -> Void,
-                      running: @escaping @MainActor (Bool) -> Void = { _ in }) {
+                      running: @escaping @MainActor (Bool) -> Void = { _ in }, attach: (@MainActor () -> Void)? = nil) {
         let p = node.props
         guard !p.bool("disabled"), !p.bool("busy") else { return }
         let go: @MainActor () -> Void = {
+            // rev 6 (D419): the tap of an `attach` button is the picker's (in a swipe or a menu: the app shows how far it is)
+            if p.has("attach") { return attach?() ?? AttachRun().start(node, cx: cx, shown: false) }
             if let text = p.string("copy") {
                 // rev 2: a message's Markdown — its source as plain text only, since the owner's
                 // Copy as Markdown (2026-12-16; it was rich text, #34): a paste anywhere is the markdown
@@ -48,6 +50,8 @@ struct ButtonNodeView: View {
     @State private var copied = false
     /// Its action runs (D350): busy meanwhile.
     @State private var running = false
+    /// Its uploads (rev 6 `attach`).
+    @State private var attach = AttachRun()
 
     var body: some View {
         // rev 4 (D350's second round): the label's {time}, a moment the app
@@ -66,7 +70,8 @@ struct ButtonNodeView: View {
         let p = node.props
         let role = p.string("role")
         let busy = p.bool("busy") || running
-        let text = copied ? "Copied" : label
+        let sending = attach.busy ? attach.progress : nil // rev 6: how far its uploads are, in the button
+        let text = copied ? "Copied" : sending != nil ? "Uploading \(attach.words)" : label
         // a link action leaves the app: its glyph when the tile gave none, its host named (tree.md §14)
         let leaving = StatNodeView.leaving(p.raw["action"])
         let symbol = copied ? XbinIcons.UI.checkmark : XbinIcons.symbol(p.string("icon")) ?? (leaving != nil ? XbinIcons.symbol("external") : nil)
@@ -82,14 +87,17 @@ struct ButtonNodeView: View {
         // (a long label at a large text size), as the reference's does.
         let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || placement == .controls || compact != nil
         let destructive = role == "destructive"
-        let button = Button(role: destructive ? .destructive : nil) {
-            ButtonPress.press(node, cx: cx, confirm: confirm, copied: { flashCopied() }, running: { running = $0 })
+        let button = PressOrMenu(role: destructive ? .destructive : nil, sources: Attach.menu(node, cx: cx)) {
+            ButtonPress.press(node, cx: cx, confirm: confirm, copied: { flashCopied() }, running: { running = $0 }, attach: { attach.start(node, cx: cx) })
+        } pick: { source in
+            attach.start(node, cx: cx, source: source)
         } label: {
-            ButtonLabel(text: text, symbol: symbol, busy: busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine, gauge: copied ? nil : gauge)
+            ButtonLabel(text: text, symbol: symbol, busy: busy || attach.busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine, gauge: copied ? nil : gauge,
+                        sent: sending?.whole)
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
-        .disabled(p.bool("disabled") || busy)
-        .accessibilityLabel(Text(verbatim: copied ? text : p.nonEmpty("spoken") ?? text)) // (spoken: rev 5)
+        .disabled(p.bool("disabled") || busy || attach.busy || (p.has("attach") && cx?.services.attach == nil))
+        .accessibilityLabel(Text(verbatim: copied || sending != nil ? text : p.nonEmpty("spoken") ?? text)) // (spoken: rev 5)
         .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive
         // role's red outside a list (bordered buttons, bar items).
@@ -169,10 +177,14 @@ struct ButtonLabel: View {
     var fill = false
     var oneLine = true
     var gauge: XbinGauge?
+    /// How much of what it attaches is up, 0 to 1 (rev 6).
+    var sent: Double?
 
     var body: some View {
         HStack(spacing: 6) {
-            if busy {
+            if let sent {
+                UploadRing(value: sent)
+            } else if busy {
                 ProgressView().controlSize(.small)
             } else if let gauge {
                 XbinGaugeRing(gauge)

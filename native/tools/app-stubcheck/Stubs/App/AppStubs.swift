@@ -229,6 +229,9 @@ struct TerminalKeyboardSettingsView: View {
 
 // Tiles/NativeTile.swift (what TileCard reads of a live runtime)
 @MainActor final class NativeTileRuntime {
+    let hatches: TileHatches
+    let tile: TileInfo
+    init(hatches: TileHatches, tile: TileInfo) { (self.hatches, self.tile) = (hatches, tile) }
     let webView = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
     let store = TreeStore()
     let widgetModel = XbinTreeModel(store: TreeStore())

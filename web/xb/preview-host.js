@@ -184,7 +184,7 @@ function start() {
       return URL.createObjectURL(await r.blob());
     };
     view.onupload = async (n, file) => {
-      const up = n.p?.upload;
+      const up = n.p?.attach ?? n.p?.upload; // (a button's `attach`, D419; a composer's `upload`)
       if (!up?.path) return;
       // tile-relative: under the tile's own API unless already an /api/ path,
       // which must be the tile's own, as the app requires (docs/native.md);

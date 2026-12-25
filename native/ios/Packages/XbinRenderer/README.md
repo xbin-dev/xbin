@@ -20,6 +20,8 @@ Sources/XbinRendererModel/   Foundation + Observation + XbinCore — builds and 
   TextInput.swift            TextInputGate: controlled text under IME composition (tree.md §6)
   TextBreaks.swift           long identifiers wrap at characters, not hyphenated
   Preview.swift              Quick Look file names from an image's bytes
+  FileKinds.swift, PlayerModel.swift, MapFit.swift, AttachTarget.swift  files, a player's states, a map's frame,
+                             where a pasted file goes (D419; native/spec/media-vectors.json)
   Fixtures.swift             native/fixtures → TreeStore (previews, snapshots, tests)
 Sources/XbinRenderer/        SwiftUI + UIKit (iOS 26), every file under #if canImport(UIKit)
   XbinTreeView.swift         the entry point and the per-primitive dispatch
@@ -28,6 +30,8 @@ Sources/XbinRenderer/        SwiftUI + UIKit (iOS 26), every file under #if canI
   Content.swift, MarkdownView.swift, ChartView.swift, Controls.swift, Field.swift
   TextInput.swift            the IME-aware UITextField/UITextView wrappers (field, composer)
   Images.swift               XbinImages (per-tree loading + cache), Quick Look, message thumbnails
+  Files.swift, Player.swift, PlayerEngine.swift, MapNode.swift, AttachButton.swift   files, sound and film, places,
+                             `attach` and what is pasted into a text (D419)
   Chat/                      TranscriptView, MessageView, ThinkingView, ToolCardView, ApprovalView,
                              QuestionView, PlanView, DiffView, ActivityView, StepView, ComposerView
                              (public) and their tree adapters (ChatNodes.swift)

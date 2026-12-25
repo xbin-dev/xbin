@@ -1,0 +1,9 @@
+{
+  // Files, sound, film, places and attaching for the UI tests (XbinUxMTests,
+  // D419): a native view whose parts are deep links (#files, #attach, #sheet,
+  // #play, #film, #map), and a Go backend that keeps what is uploaded, serves
+  // files by name (one is gone, one is slow) and says what it was asked for.
+  "title": "ux-m",
+  "runtime": "go",
+  "expose": {"roles": {"reader": "read", "writer": "write"}}
+}

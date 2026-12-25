@@ -233,6 +233,8 @@ struct XbinTextArea: UIViewRepresentable {
     var onInput: @MainActor (String) -> Void
     var onFocus: @MainActor (Bool) -> Void = { _ in }
     var onComposing: (@MainActor (Bool) -> Void)?
+    /// Takes files pasted or dropped into it (D419, AttachButton.swift); nil: words alone.
+    var onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)?
 
     func makeCoordinator() -> Coordinator { Coordinator(value: text) }
 
@@ -258,6 +260,7 @@ struct XbinTextArea: UIViewRepresentable {
         c.view = v
         handle?.commit = { [weak c] in c?.commitComposition() }
         handle?.becomeFirst = { [weak v] in _ = v?.becomeFirstResponder() }
+        c.pasted.follow(v, onPasteFiles)
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
         c.tile(text, in: v)
     }
@@ -281,6 +284,7 @@ struct XbinTextArea: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: XbinTextArea?
         weak var view: XbinTextView?
+        let pasted = PasteFiles()
         private var gate: TextInputGate
         private var composing = false
 

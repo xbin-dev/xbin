@@ -62,6 +62,8 @@ extension Color: _Leaf {}
 extension Text: _Leaf {}
 extension Image: _Leaf {}
 
+public struct ForegroundStyle: ShapeStyle { public init() {} }
+extension ShapeStyle where Self == ForegroundStyle { public static var foreground: ForegroundStyle { .init() } }
 public struct HierarchicalShapeStyle: ShapeStyle { public static let primary = HierarchicalShapeStyle(), secondary = HierarchicalShapeStyle(), tertiary = HierarchicalShapeStyle(), quaternary = HierarchicalShapeStyle() }
 extension ShapeStyle where Self == HierarchicalShapeStyle {
     public static var primary: HierarchicalShapeStyle { .init() }
