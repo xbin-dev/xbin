@@ -131,14 +131,23 @@ public enum NativeWords {
         }
     }
 
-    private static let blanks = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
-    private static func trim(_ s: String) -> String { s.trimmingCharacters(in: blanks) }
+    /// What JavaScript's `trim` takes off (Foundation's set takes more: a zero-width space).
+    private static func blank(_ u: Unicode.Scalar) -> Bool {
+        (0x09...0x0D).contains(u.value) || u.value == 0xFEFF || u.value == 0x2028 || u.value == 0x2029 || u.properties.generalCategory == .spaceSeparator
+    }
+
+    private static func trim(_ s: String) -> String {
+        var t = Substring(s).unicodeScalars
+        while let f = t.first, blank(f) { t.removeFirst() }
+        while let l = t.last, blank(l) { t.removeLast() }
+        return String(t)
+    }
 
     private static func cut(_ s: String, _ max: Int) -> String {
         guard s.unicodeScalars.count > max else { return s }
-        var t = Substring(String(String.UnicodeScalarView(s.unicodeScalars.prefix(max - 1))))
-        while let l = t.unicodeScalars.last, blanks.contains(l) { t.unicodeScalars.removeLast() }
-        return t + "…"
+        var t = s.unicodeScalars.prefix(max - 1)
+        while let l = t.last, blank(l) { t.removeLast() }
+        return String(t) + "…"
     }
 }
 
