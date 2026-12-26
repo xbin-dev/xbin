@@ -123,7 +123,7 @@ function agentsScreen(s) {
   if (home && !s.read) readRest(s);
   // the coding agents' conversations at rest: those of the list, and the older ones
   const at = new Set(rows.map((r) => r.id));
-  const rest = home ? merged(app.convs.all().filter((r) => isHarness(r)), s.rest || []).filter((r) => !at.has(r.id) && !r.archivedAt) : [];
+  const rest = home ? merged(app.convs.all().filter((r) => isHarness(r)), s.rest || []).filter((r) => !at.has(r.id) && !r.archivedAt && !r.gone) : [];
   const dock = home ? [] : ext.dock(app.session.merged(s.root) || app.session.current()) || [];
   const loading = home ? !s.rest && !rest.length : app.board.loading(s.root);
   return html`<screen title=${home ? 'Agents' : 'Coding agents'} subtitle=${home ? nothing : title(s.root)} style="list" large=${home ? true : nothing}

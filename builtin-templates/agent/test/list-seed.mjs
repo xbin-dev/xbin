@@ -62,7 +62,7 @@ export function listSeed(NOW, extra = {}) {
     { reason: 'question', subRun: asks, run: by(asks), text: by(asks).result, since: NOW - 25 * MIN },
     { reason: 'unfinished', subRun: 0, run: by(cut) },
   ];
-  const views = { 200: { access: 'owner', run: { ...by(200) }, messages: [] } };
+  const views = { 200: { access: 'owner', run: { ...by(200) }, messages: [] }, 194: { access: 'owner', run: { ...by(194) }, messages: [] } };
   return { me: ME, runs, views, needs, automations: [{ kind: 'schedule', id: 3, name: 'Morning digest', access: 'owner', enabled: true, unread: 1, attention: 0, config: { cron: '0 8 * * 1-5', goal: 'What changed overnight' } }],
     models: { data: [{ id: 'qwen3-32b', provider: 'apps/llm-gw', ref: 'apps/llm-gw|qwen3-32b' }, { id: 'qwen3-coder', provider: 'apps/llm-gw', ref: 'apps/llm-gw|qwen3-coder' }], providers: [{ path: 'apps/llm-gw', ok: true }] },
     hits: { [runs[10].id]: '…the **second** batch of «brackets» left our works on the 14th…', [runs[30].id]: '…the «bracket» had two open edges, which I closed…' },

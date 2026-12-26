@@ -22,7 +22,8 @@ import { tokenOf, withToken, byOf, peopleOf, suggest } from '../model/conv-searc
 import { pack, unpack } from '../model/conv-kept.js';
 import { sharing, appNotices } from '../model/partition.js';
 import { convRow } from './conv-row.js';
-import { actionsTpl, archive, mark, remove, answer, answering, goOn } from './conv-acts.js';
+import { nativeTraceReady } from './debug.js';
+import { actionsTpl, menuTpl, archive, mark, remove, answer, answering, goOn } from './conv-acts.js';
 import { mainMenu } from './home.js';
 import { openSettings } from './settings.js';
 import { listBefore } from './convs-before.js';
@@ -130,16 +131,28 @@ function needRow(n) {
     </stack>`
     : n.reason === 'unfinished' ? html`<stack axis="h" gap="s"><button size="s" style="tinted" ?disabled=${busy} ?busy=${busy} @tap=${() => goOn(key, n)}>Go on</button></stack>` : nothing;
   const actions = both ? html`<actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${yes}>Approve</button></actions>
-      <actions menu="press"><button icon="xmark" tone="danger" @tap=${no}>Deny</button></actions>`
-    : n.reason === 'unfinished' ? html`<actions menu="press"><button icon="check" tone="ok" @tap=${guard(async () => { await app.actions.dismissUnfinished(n.run.id); app.loadNeeds(); })}>Mark as finished</button></actions>`
-    : nothing;
+      <actions menu="press"><button icon="xmark" tone="danger" @tap=${no}>Deny</button>${menuTpl(n.run)}</actions>`
+    : n.reason === 'unfinished' ? html`<actions menu="press"><button icon="check" tone="ok" @tap=${guard(async () => { await app.actions.dismissUnfinished(n.run.id); app.loadNeeds(); })}>Mark as finished</button>${menuTpl(n.run, ['unfinished'])}</actions>`
+    : actionsTpl(n.run);
   return convRow(n.run, { view: v, need: n, actions, body, selected: wide() && app.sel != null && app.sel === (n.subRun || n.run.id) });
 }
 
 // --- the screen ----------------------------------------------------------------------------------
 
-// row: one of the list's; hit: found by a search — where, with it marked, and a tap that opens it there.
+// built: a row's template as it was last built — the same again until the row changes (ConvList.fix), so a list of four
+// hundred costs a paint what has changed in it (the list lies under an open conversation, and is drawn with each token).
+const built = new WeakMap();
 function row(r, hit = false) {
+  const stamp = `${r.rev} ${hit} ${wide() && ctx.app.root === r.id} ${ctx.app.me.user} ${nativeTraceReady()}`;
+  const b = built.get(r);
+  if (b && b.stamp === stamp) return b.tpl;
+  const tpl = buildRow(r, hit);
+  built.set(r, { stamp, tpl });
+  return tpl;
+}
+
+// buildRow: one of the list's; hit: found by a search — where, with it marked, and a tap that opens it there.
+function buildRow(r, hit) {
   const app = ctx.app;
   const selected = wide() && app.root === r.id;
   if (!hit || !r.match) return convRow(r, { actions: actionsTpl(r), selected, ...(hit && placeOf(r) ? { view: withChip(rowView(r, { me: app.me }), placeOf(r)) } : {}) });
@@ -177,7 +190,7 @@ function chatsScreen() {
         ${mainMenu()}
       </menu>
     </toolbar>`}
-    ${placesTpl()}
+    ${pick ? nothing : placesTpl()}
     ${ui.err && !ui.stack.length ? html`<notice tone="danger" text=${ui.err} @dismiss=${() => { ui.err = ''; ctx.paint(); }}/>` : nothing}
     ${ui.note ? html`<notice tone="ok" text=${ui.note}/>` : nothing}
     ${app.halted ? html`<notice tone="warn" title="Stopped" text="Every agent is stopped until a manager resumes them.">
@@ -226,7 +239,6 @@ function picking(shown) {
   const rows = shown.filter((r) => keys.has(String(r.id)));
   const none = !rows.length;
   const done = (fn) => () => { const x = rows; ui.pick = null; ctx.paint(); return fn(x); };
-  const ids = (x) => x.map((r) => r.id);
   const own = rows.every((r) => r.access === 'owner' || r.access === 'system');
   const back = ui.box === 'archived';
   const all = keys.size >= shown.length && shown.length > 0;
@@ -234,8 +246,8 @@ function picking(shown) {
   return html`<toolbar place="leading"><button @tap=${() => { ui.pick = { keys: all ? [] : shown.map((r) => String(r.id)) }; ctx.paint(); }}>${all ? 'None' : 'All'}</button></toolbar>
     <toolbar><button style="filled" @tap=${() => { ui.pick = null; ctx.paint(); }}>Done</button></toolbar>
     <toolbar place="bottom">
-      <button icon="archive" ?disabled=${none} @tap=${done((x) => archive(ids(x), !back))}>${back ? 'Unarchive' : 'Archive'}</button>
-      <button icon=${none || unread ? 'mail-open' : 'mail'} ?disabled=${none} @tap=${done((x) => mark(ids(x), !unread))}>${none || unread ? 'Mark as read' : 'Mark as unread'}</button>
+      <button icon="archive" ?disabled=${none} @tap=${done((x) => archive(x, !back))}>${back ? 'Unarchive' : 'Archive'}</button>
+      <button icon=${none || unread ? 'mail-open' : 'mail'} ?disabled=${none} @tap=${done((x) => mark(x, !unread))}>${none || unread ? 'Mark as read' : 'Mark as unread'}</button>
       <button icon="trash" role="destructive" ?disabled=${none || !own} confirm=${{ title: rows.length === 1 ? 'Delete this conversation and its history?' : `Delete ${rows.length} conversations and their history?`, label: 'Delete', destructive: true }}
         @tap=${done(guard((x) => remove(x)))}>Delete</button>
     </toolbar>`;
