@@ -162,9 +162,18 @@ private struct ScreenBody: View {
     var body: some View {
         // A drag down the list, form or transcript takes the keyboard with
         // it (#30): it can always be put away (and Hide keyboard is over it).
-        styled.safeAreaPadding(.bottom, inTabBar ? 16 : 0)
+        titled.safeAreaPadding(.bottom, inTabBar ? 16 : 0)
             .scrollDismissesKeyboard(.interactively)
             .modifier(SheetFitMeasure(active: nav.inSheet && !nav.pushed))
+    }
+
+    /// (in a tab the list is followed for it, BarTabs.swift; where the screen is no one list there is nothing to pull)
+    @ViewBuilder private var titled: some View {
+        if !nav.inTab, !nav.inSheet, layout.scrollsAsOne, ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: false) {
+            styled.modifier(LargeTitleOut())
+        } else {
+            styled
+        }
     }
 
     /// The rows of a list or form screen; a line of filters, a pager or a row

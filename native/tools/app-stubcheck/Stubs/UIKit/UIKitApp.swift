@@ -275,7 +275,6 @@ extension UIViewController {
     public var isBeingPresented: Bool { false }
     public var traitCollection: UITraitCollection { UITraitCollection() }
 }
-public enum UIUserInterfaceSizeClass: Int, Sendable { case unspecified, compact, regular }
 extension UITraitCollection {
     public var horizontalSizeClass: UIUserInterfaceSizeClass { .compact }
 }

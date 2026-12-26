@@ -36,6 +36,22 @@ final class XbinTemplateTilesTests: XCTestCase {
         e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", what)).firstMatch
     }
 
+    /// The same in a tile's list. The screen the tile was opened over stays in XCUITest's snapshot (VoiceOver is not told
+    /// of it), before the tile: the row of the inbox's card was swiped, 610 pt down, for the one in the inbox (2026-12-26).
+    /// Cards stand in a scroll view, never in a list.
+    @MainActor
+    func listRow(_ e: E2E, _ what: String) -> XCUIElement {
+        e.app.collectionViews.buttons.matching(NSPredicate(format: "label CONTAINS %@", what)).firstMatch
+    }
+
+    /// Whether the tile's name stands large over its rows, as it does on a screen nobody has scrolled (44 pt tall; the
+    /// same words in the small bar are 20).
+    @MainActor
+    func isNamed(_ e: E2E, _ title: String) -> Bool {
+        let names = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == %@", title))
+        return e.until(5) { names.allElementsBoundByIndex.contains { $0.frame.height > 30 } }
+    }
+
     @MainActor
     func button(_ e: E2E, _ label: String) -> XCUIElement { e.app.buttons[label].firstMatch }
 
@@ -79,17 +95,20 @@ final class XbinTemplateTilesTests: XCTestCase {
         XCTAssertNotNil(plus, "+1 in the bottom bar")
         plus?.tap()
         await e.eventually("counted", timeout: 30) { try await e.server.counter() == before + 1 }
+        let named = isNamed(e, "Counter")
         e.shot("tiles-counter-01")
+        XCTAssertTrue(named, "its name over it")
 
         button(e, "More").tap()
         button(e, "Goal and step").tap()
         let save = button(e, "Save")
         XCTAssertTrue(save.waitForExistence(timeout: 10), "the form")
         XCTAssertFalse(save.isEnabled, "nothing to save yet")
-        // (a stepper is one adjustable element to VoiceOver: its + is at its end)
-        let goals = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Goal'")).allElementsBoundByIndex
-        // (the meter on the screen behind is a Goal as well: the sheet's is the lower one)
-        try XCTUnwrap(goals.max { $0.frame.minY < $1.frame.minY }).coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+        // (a stepper is one adjustable element to VoiceOver, its + at its end. The meter behind the sheet is a Goal as
+        // well, "1 of 100", and so are the words in either: the stepper is the one that says 100)
+        let goal = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Goal' AND value == '100'")).firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 5), "the goal's stepper")
+        goal.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
         e.shot("tiles-counter-02-form")
         XCTAssertTrue(e.until(5) { save.isEnabled }, "something to save")
         save.tap()
@@ -110,9 +129,11 @@ final class XbinTemplateTilesTests: XCTestCase {
     @MainActor
     func test02Email() throws {
         let e = try open("apps/email")
-        let ada = row(e, "Slipway drawings")
+        let ada = listRow(e, "Slipway drawings")
         XCTAssertTrue(ada.waitForExistence(timeout: Self.built), "the inbox")
+        let named = isNamed(e, "Inbox")
         e.shot("tiles-email-01")
+        XCTAssertTrue(named, "its name over it")
         swipe(ada, from: 0.85, to: 0.02)
         let undo = button(e, "Undo")
         let archived = undo.waitForExistence(timeout: 10)
@@ -126,7 +147,7 @@ final class XbinTemplateTilesTests: XCTestCase {
         XCTAssertTrue(button(e, "Done").waitForExistence(timeout: 10))
         e.settled(ada)
         ada.tap()
-        row(e, "Invoice 2041").tap()
+        listRow(e, "Invoice 2041").tap()
         XCTAssertTrue(e.element("2 selected").waitForExistence(timeout: 10), "the bar counts them")
         e.shot("tiles-email-02-picked")
         button(e, "Done").tap()
@@ -172,7 +193,7 @@ final class XbinTemplateTilesTests: XCTestCase {
         e.app.typeText(name)
         e.shot("tiles-calendar-01-new")
         button(e, "Add").tap()
-        let event = row(e, name)
+        let event = listRow(e, name)
         XCTAssertTrue(event.waitForExistence(timeout: 30), "on today's list under the month")
         e.shot("tiles-calendar-02-month")
         event.tap()
@@ -188,6 +209,11 @@ final class XbinTemplateTilesTests: XCTestCase {
         XCTAssertTrue(event.waitForExistence(timeout: 10), "in its week")
         e.settled(event)
         e.shot("tiles-calendar-04-week")
+        XCTAssertTrue(event.isHittable, "this week in front, not the one before")
+        let bar = e.app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { $0.minX == 0 && $0.height > 0 }.map(\.maxY).max() ?? 0
+        let sunday = e.app.collectionViews.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(\\w+day, \\w+ \\d+|Today|Yesterday)"))
+            .allElementsBoundByIndex.map(\.frame).filter { $0.minX >= 0 && $0.minX < 100 }.map(\.minY).min() ?? .infinity
+        XCTAssertLessThan(sunday, bar + 60, "its first day right under the bar")
         e.app.swipeLeft()
         XCTAssertTrue(e.until(10) { !event.exists || !event.isHittable }, "the next week")
         e.shot("tiles-calendar-04b-next")
@@ -208,7 +234,9 @@ final class XbinTemplateTilesTests: XCTestCase {
         let e = try open("apps/things")
         let first = button(e, "Add the first"), new = button(e, "New")
         XCTAssertTrue(new.waitForExistence(timeout: 60), "the list")
+        let named = isNamed(e, "Things")
         e.shot("tiles-starter-01")
+        XCTAssertTrue(named, "its name over it")
         if first.waitForExistence(timeout: 2) { first.tap() } else { new.tap() }
         XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the caret is in its title")
         let name = "Rope \(UUID().uuidString.prefix(4))"
