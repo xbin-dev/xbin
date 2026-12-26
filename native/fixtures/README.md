@@ -198,6 +198,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `composer-controls` | a chat whose composer holds its own controls (`composer` rev 3, a `toolbar` in it: pickers, a menu, a button), the context as a ring (`button` `gauge`) and as a bar; rings in every tone |
 | `steps-live` | an agent at work: `steps` folded and quiet with a failed step's mark, `message` `meta` and `actions menu="foot"` under the answer, `steps` live with the time counted from `at` and its two newest children (`peek`), `transcript` `latest` with a count |
 | `steps-open` | the work behind an answer, opened: `thinking`, `toolcard` `style="line"` in every state with `detail`, one open with its `chips`, a sub-agent's own `steps` inside (three levels), a remark, `step`, `muted`, a stopped turn and one that waits |
+| `diff-pages` | a change to read (`diff` rev 2): a file a page of a `pager`, a hunk its own `diff` `style="plain"` numbered `from` and `to`, long lines wrapped (`wrap`); the last file's in its `card` |
 | `steps-kinds` | everything `steps` may hold, opened: a remark, markdown, text, a notice, a picture, `files` alone and in a tool's line, a card, a framed `toolcard`, `steps` within it; every tone; three newest steps under a live line |
 | `steps-old-app` | the same kind of conversation in an app from before `steps` (`caps`): its framed cards, the soft props left out, nothing `unsupported` |
 | `rows-live` | an agent's conversations: `row` `live` in the margin in place of the unread dot (`work`, `agent`, `needs`), with a picture, an icon and neither |

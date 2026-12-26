@@ -21,9 +21,10 @@ import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, push } from './ui.js';
 import { projectTeam, boardColumns, securityDiff } from '../model/project-team.js';
-import { openUrl } from './project-task.js';
-import { openProject, follow, TONE } from './projects.js';
+import { openProject, openUrl, follow, TONE } from './projects.js';
 import { prWords } from '../model/project-task.js';
+import { sharable } from '../model/projects.js';
+import { loadingRows } from './project-acts.js';
 
 ext.register({ screen: (s) => (s.kind === 'project-team' ? teamTpl(s) : null) });
 
@@ -32,27 +33,25 @@ function teamTpl(s) {
   const p = app.projects;
   const pv = p.find(s.pid);
   follow(s); // the stack went back to this one: the model has it open again
-  if (!pv) return html`<screen title="Team project" style="list"><section><progress label="Loading…"/></section></screen>`;
+  if (!pv) return html`<screen title="Team project" style="list">${loadingRows()}</screen>`;
   return pv.kind === 'membership' ? reviewTpl(pv) : boardTpl(pv);
 }
 
 function boardTpl(pv) {
-  const app = ctx.app;
-  const t = projectTeam(app);
-  const b = t.ensureBoard(pv.id);
-  const cols = boardColumns(t.rows(pv.id));
-  const mine = t.membershipOf(pv.id);
-  return html`<screen title=${pv.name} style="list" refreshable @refresh=${() => t.load(pv.id)}>
-    <toolbar><button icon="gear" @tap=${() => { app.projects.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button></toolbar>
-    ${b.err ? html`<section><notice tone="danger" text=${b.err}/></section>` : nothing}
-    ${mine ? html`<section><row title="Your half of it" subtitle=${mine.name} icon="folder" nav @tap=${() => openProject(mine.id)}/></section>`
-      : t.canWork(pv) ? workTpl(pv) : nothing}
-    ${seedTpl(pv)}
-    ${repeat(cols, (c) => c.key, (c) => html`<section title=${c.title} badge=${c.rows.length ? String(c.rows.length) : nothing}>
-      ${c.rows.length ? repeat(c.rows, (w) => w.key, (w) => rowTpl(pv, w)) : html`<text tone="muted">None</text>`}
-    </section>`)}
+  const app = ctx.app, t = projectTeam(app), b = t.ensureBoard(pv.id), mine = t.membershipOf(pv.id);
+  const cols = boardColumns(t.rows(pv.id)).filter((c) => c.rows.length);
+  return html`<screen title=${pv.name} subtitle="Team project" style="list" refreshable @refresh=${() => t.load(pv.id)}>
+    <toolbar>${sharable(pv) ? html`<button icon="people" @tap=${() => push({ kind: 'project-people', pid: pv.id })}>Team</button>` : nothing}<button icon="gear" @tap=${() => { app.projects.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button></toolbar>
+    ${b.err ? html`<notice tone="danger" text=${b.err}><button @tap=${() => t.load(pv.id)}>Try again</button></notice>` : nothing}
+    <list style="plain">
+      ${mine ? html`<section><row title="Your tasks" subtitle=${mine.name} icon="folder" nav @tap=${() => openProject(mine.id)}/></section>` : t.canWork(pv) ? workTpl(pv) : nothing}
+      ${repeat(cols, (c) => c.key, (c) => html`<section title=${GROUP[c.key] || c.title} badge=${String(c.rows.length)}>${repeat(c.rows, (w) => w.key, (w) => rowTpl(pv, w))}</section>`)}
+      ${seedTpl(pv)}
+    </list>
+    ${cols.length ? nothing : html`<empty icon="people" title="Nobody works on it yet"/>`}
   </screen>`;
 }
+const GROUP = { queued: 'Next', pr: 'Pull requests' };
 
 // the seed sandbox: the definition's owner sets one of their sandboxes the
 // team can see (once: the backend keeps the first, shown read-only)
@@ -72,15 +71,15 @@ function seedTpl(pv) {
   </section>`;
 }
 
+// a member's task, as plain text: it comes from their own space. Opened by its own member alone, from theirs
 function rowTpl(pv, w) {
   const t = projectTeam(ctx.app);
-  const sub = [w.member, w.stale ? 'no longer a member' : '', w.state.text, w.branch ? `branch ${w.branch}` : '', ...w.prs.map(prWords), w.ci ? w.ci.text : ''].filter(Boolean).join(', ');
-  const links = [...w.prs.filter((x) => x.url).map((x) => ({ text: `${x.text} ↗`, url: x.url })), ...(w.ci && w.ci.url ? [{ text: 'CI ↗', url: w.ci.url }] : [])];
-  return html`<row title=${`${w.n} ${w.title}`} subtitle=${sub} tone=${w.stale ? 'muted' : TONE[w.state.tone] || nothing} ?nav=${!!w.open} ?disabled=${w.stale}
-      @tap=${() => { if (w.open) ctx.app.select(w.open); }}>
-    ${links.length || w.hide ? html`<actions>
-      ${links.map((l) => html`<button icon="external" @tap=${() => openUrl(l.url)}>${l.text}</button>`)}
+  const links = [...w.prs.filter((x) => x.url).map((x) => ({ text: `Open ${x.text}`, url: x.url })), ...(w.ci && w.ci.url ? [{ text: 'Open its CI', url: w.ci.url }] : [])];
+  return html`<row title=${w.title} titleLines="1" avatar=${{ name: w.member }} subtitle=${[w.stale ? `${w.member}, no longer a member` : w.member, `#${w.num} ${w.state.text.replace(/ \(waiting for [^)]*\)$/, '')}`].join(', ')} subtitleLines="1" text=${[...w.prs.map(prWords), w.ci ? w.ci.text : ''].filter(Boolean).join(', ') || nothing} textLines="1"
+      tone=${w.stale ? 'muted' : TONE[w.state.tone] || nothing} ?nav=${!!w.open} ?disabled=${w.stale} @tap=${() => { if (w.open) ctx.app.select(w.open); }}>
+    ${links.length || w.hide ? html`<actions menu="press">
       ${w.hide ? html`<button icon="eye-slash" confirm=${{ title: `Hide ${w.member}'s task ${w.n} from the board?`, label: 'Hide' }} @tap=${() => t.hide(pv.id, w.who, w.num)}>Hide</button>` : nothing}
+      ${links.map((l) => html`<button icon="external" place="menu" @tap=${() => openUrl(l.url)}>${l.text}</button>`)}
     </actions>` : nothing}
   </row>`;
 }
@@ -142,9 +141,9 @@ function reviewTpl(pv) {
     ${app.projects.flash ? html`<section><notice tone="ok" text=${app.projects.flash}/></section>` : nothing}
     ${r && r.err ? html`<section><notice tone="danger" text=${r.err}/></section>` : nothing}
     ${r && r.note ? html`<section><notice tone="warn" text=${r.note}/></section>` : nothing}
-    <section footer="Until you accept, your tasks run what you accepted before.">
-      ${def ? html`<row title="The team's board" subtitle=${def.name} icon="people" nav @tap=${() => openProject(def.id)}/>` : nothing}
-      ${!r ? html`<empty title="Nothing waits now"/>` : r.loading && !r.hash ? html`<progress label="Loading…"/>` : !r.pending ? html`<empty title="Nothing waits now"/>` : nothing}
+    <section footer=${r && r.pending ? 'Your tasks run what you accepted before.' : nothing}>
+      ${def ? html`<row title="The team's tasks" subtitle=${def.name} icon="people" nav @tap=${() => openProject(def.id)}/>` : nothing}
+      ${r && r.loading && !r.hash ? html`<skeleton kind="row"/>` : !r || !r.pending ? html`<empty title="Nothing waits now"/>` : nothing}
     </section>
     ${r && r.pending ? securityTpl(r.accepted, r.pending, 'Changes') : nothing}
   </screen>`;

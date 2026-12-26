@@ -498,7 +498,7 @@ func (d *DB) projTaskView(p *Project, k *ProjectTask) TaskView {
 	v := TaskView{Project: k.ProjectID, N: k.N, Run: k.RunID, Title: k.Title, Size: k.Size, Branch: k.Branch,
 		Issue: k.Issue, Repos: k.Repos, WS: k.WS, Phase: k.Phase, SandboxRef: k.SandboxRef, Fork: k.ForkMade,
 		Dir: k.Dir, Checkouts: d.checkouts(k.ID), PRs: k.taskPRs(), TurnBy: k.TurnBy, Error: k.Error, Last: k.Last,
-		Deliver: orStr(k.Deliver, deliverPR), Settle: k.settleView(), Blocked: k.block(),
+		Deliver: orStr(k.Deliver, deliverPR), Settle: k.settleView(), Blocked: k.block(), Change: k.changeView(),
 		CreatedBy: k.CreatedBy, CreatedMs: k.CreatedMs, UpdatedMs: k.UpdatedMs}
 	if v.Repos == nil {
 		v.Repos = []string{}
@@ -510,7 +510,7 @@ func (d *DB) projTaskView(p *Project, k *ProjectTask) TaskView {
 	if k.RunID != 0 {
 		if run, err := d.getRun(k.RunID); err == nil {
 			v.RunStatus, status = run.Status, taskRunStatus(run.Status, run.Pending)
-			v.wait = d.taskWaitOf(run)
+			v.wait, v.Now = d.taskWaitOf(run), run.nowSaid()
 			if run.Engine == engineHarness {
 				v.Engine = engineHarness
 				if cfg, err := d.runConfig(run.ID); err == nil && cfg.Harness != nil {

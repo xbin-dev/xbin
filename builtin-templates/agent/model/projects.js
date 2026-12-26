@@ -950,8 +950,13 @@ export class Projects {
   // take sees every stream event: a `project` event marks its project
   // dirty, and what shows it is read again 250 ms later (coalesced).
   take(ev) {
+    const d = (ev && ev.data) || {};
+    if (ev && ev.type === 'run' && ev.run === ev.root && d.origin === 'project') { // what a task's conversation is at, as its row says it
+      const t = this.taskList(+d.originId).items.find((x) => x.run === ev.run);
+      if (t && (t.now || '') !== (d.now || '')) { t.now = d.now || ''; this.changed(); }
+      return;
+    }
     if (!ev || ev.type !== 'project') return;
-    const d = ev.data || {};
     const pid = +d.id;
     if (!pid) return;
     if (d.change === 'deleted') {

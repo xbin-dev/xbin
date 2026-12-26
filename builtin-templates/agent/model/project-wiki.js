@@ -56,6 +56,15 @@ export function linkedSlugs(body) {
 /** plainLinks(body): a page's [[slug]] links as plain words (for a renderer that takes only web links). */
 export const plainLinks = (body) => String(body || '').replace(/\[\[([a-z0-9][a-z0-9-]{0,63})\]\]/g, '‹$1›');
 
+// The app takes web links alone in markdown and reports a tapped one to its
+// tile (nothing opens by itself), so a page's [[slug]] is a link to a host that
+// can't be (RFC 2606) and comes back as the page it names.
+const INSIDE = 'https://wiki.invalid/';
+/** appLinks(body): a page's markdown for the app — its [[slug]] links as links it reports. */
+export const appLinks = (body) => String(body || '').replace(/\[\[([a-z0-9][a-z0-9-]{0,63})\]\]/g, `[$1](${INSIDE}$1)`);
+/** slugOfLink(href): the page such a link names ('' : a link of the web's). */
+export const slugOfLink = (href) => (String(href || '').startsWith(INSIDE) ? String(href).slice(INSIDE.length).replace(/[^a-z0-9-].*$/, '') : '');
+
 /** kb(n): a size in words. */
 export const kb = (n) => (n >= 10240 ? `${Math.round(n / 1024)} KB` : n >= 1024 ? `${(n / 1024).toFixed(1)} KB` : `${n | 0} B`);
 
@@ -320,12 +329,15 @@ class Wiki {
     return c;
   }
 
+  /** reread(pid, slug): that page read again (what is shown stays meanwhile). */
+  reread(pid, slug) { const c = this.peek(pid, slug); if (!c.loading) this.readPage(+pid, slug, c); }
+
   async readPage(pid, slug, c) {
     c.loading = true;
     try {
       const r = await wikiApi(pid).get(slug);
-      c.page = r && r.page;
-      c.err = '';
+      c.page = (r && r.page) || null;
+      c.err = c.page ? '' : 'This page could not be read';
     } catch (e) { c.err = e.status === 404 ? 'This page is gone (archived or never written).' : e.message; }
     c.loading = false;
     this.changed();
