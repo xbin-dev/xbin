@@ -53,6 +53,24 @@ render(html`<screen title="Inbox" style="list"><list style="plain">
   sheet of actions. That is not soft: ask `supports('actions', 3)`, and without it
   give one button (Snooze: until tomorrow).
 
+**A small picture in a row.** `picture=${{ src, low }}` stands where the icon
+does: a square as wide as the icon's column beside one line, larger beside two
+or three.
+
+```js
+html`<row title=${f.name} subtitle=${size(f)} icon=${iconOf(f)}
+  picture=${f.image ? { src: `api/files/${f.id}`, low: `api/files/${f.id}?w=170` } : {}} @tap=${() => open(f)}/>`
+```
+
+- Give `low`, a small copy (170 pixels do), wherever `src` is a photograph: a row
+  loads that alone, and `src` only if it is gone.
+- It is grey until it is there. Keep the `icon`: it stands in the square when the
+  picture can't be loaded, and an older app draws it.
+- In a list where only some rows have one, give the others `picture=${{}}`: their
+  icon stands in the same square, and all titles line up.
+- It works in a tree (`level`) too. A person is an `avatar`, not a `picture`: round,
+  with initials. Pictures one looks at, not past, are `files style="grid"`.
+
 **Picking rows.** Bind `selecting` and `selected`, and answer both events; the rows
 are named by your own keys (`key=`, else the key of their `repeat` item), as
 strings. A `selecting` you bind also starts when two fingers are drawn down the rows.
@@ -173,6 +191,40 @@ cut there, and the count shows from four fifths of it on.
 zone: the time on the person's clock. `from` and `to` are its bounds, in the
 value's form. `calendar` draws the month in place, for a screen that is about
 choosing a day. `kind="color"` holds `#1f3dff`.
+
+**What is on in a month.** `days` puts one to three dots under the days of a
+`calendar`, and `month` says when another month is turned to: fetch its days then.
+
+```js
+<field kind="date" calendar value=${day} days=${days}
+  @month=${(e) => { load(e.value); }} @change=${(e) => { day = e.value; paint(); }}/>
+// days: [{ day: '2026-12-24', count: 1, tone: 'danger', label: 'A holiday' }, { day: '2026-12-28', count: 3, label: '3 events' }]
+```
+
+- `label` is what VoiceOver says after the day: name what is counted.
+- Give `days` an empty list while they load: the month keeps room for the dots, and
+  nothing moves when they come. Keep the months you have; one turned back to has
+  its dots at once.
+- The first month is not reported: it is the value's, or this one. A `value` you set
+  in another month turns there, and is reported. A Today button must
+  turn there even when today is chosen already: bind `month` as well, keep what
+  `@month` says in it, and set both.
+
+**Code and expressions.** `mono` on a `text` or `multiline` field: fixed-width type,
+nothing corrected or capitalized, quotes and dashes as typed; Return keeps the
+line's indentation. What a phone's keyboard hides goes over it, in a `toolbar`:
+
+```js
+const KEYS = [['Tab', '\t'], ['(', '(', ')', 'Brackets'], ['{', '{', '}', 'Braces'], ['"', '"', '"', 'Quotes']];
+const put = (text, after) => { snippet = { id: String(++n), text, after }; paint(); };
+html`<field label="Script" kind="multiline" mono maxLines="0" value=${script} insert=${snippet} @input=${…}>
+  <toolbar>${KEYS.map(([label, text, after, spoken]) => html`<button spoken=${spoken ?? label} @tap=${() => put(text, after)}>${label}</button>`)}</toolbar>
+</field>`
+```
+
+`after` goes behind the caret, so a bracket comes with its other half, and behind
+what is selected, so a selection is put in brackets. With several fields, give
+`insert` to the one whose key was pressed. To show code, not edit it: `code`.
 
 **An older app** draws a `field` without what is new: its box, three to eight
 lines, no bar, no suggestions. Two things need a branch. A `toolbar` inside a
