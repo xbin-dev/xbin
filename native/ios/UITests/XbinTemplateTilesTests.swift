@@ -87,8 +87,9 @@ final class XbinTemplateTilesTests: XCTestCase {
         XCTAssertTrue(save.waitForExistence(timeout: 10), "the form")
         XCTAssertFalse(save.isEnabled, "nothing to save yet")
         // (a stepper is one adjustable element to VoiceOver: its + is at its end)
-        let goals = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Goal'")).allElementsBoundByIndex.filter { $0.isHittable }
-        try XCTUnwrap(goals.last).coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+        let goals = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Goal'")).allElementsBoundByIndex
+        // (the meter on the screen behind is a Goal as well: the sheet's is the lower one)
+        try XCTUnwrap(goals.max { $0.frame.minY < $1.frame.minY }).coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
         e.shot("tiles-counter-02-form")
         XCTAssertTrue(e.until(5) { save.isEnabled }, "something to save")
         save.tap()
@@ -183,10 +184,19 @@ final class XbinTemplateTilesTests: XCTestCase {
         undo.tap()
         XCTAssertTrue(event.waitForExistence(timeout: 20), "it is back")
         button(e, "Week").tap()
+        XCTAssertTrue(button(e, "Add").waitForExistence(timeout: 10), "a week: something new from any day's header")
         XCTAssertTrue(event.waitForExistence(timeout: 10), "in its week")
+        e.settled(event)
         e.shot("tiles-calendar-04-week")
+        e.app.swipeLeft()
+        XCTAssertTrue(e.until(10) { !event.exists || !event.isHittable }, "the next week")
+        e.shot("tiles-calendar-04b-next")
+        button(e, "Today").tap()
         button(e, "Day").tap()
+        let days = e.app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\w{3} \\d{1,2}(, \\d+)?"))
+        XCTAssertTrue(e.until(10) { days.count >= 5 }, "a day: its week as a line of days")
         XCTAssertTrue(event.waitForExistence(timeout: 10), "on its day")
+        e.settled(event)
         e.shot("tiles-calendar-05-day")
     }
 
