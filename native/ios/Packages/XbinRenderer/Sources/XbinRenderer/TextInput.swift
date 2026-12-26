@@ -30,6 +30,8 @@ struct TextInputStyle {
     var clear = false
     /// Quotes and dashes stay as typed (markdown, codes).
     var literal = false
+    /// Code (rev 4): fixed-width type, and nothing the keyboard knows better.
+    var code = false
     /// Characters at most, as a person counts them (rev 3).
     var max: Int?
     /// Lines the placeholder may take (0: as many as it needs); past them it ends in "…".
@@ -39,16 +41,25 @@ struct TextInputStyle {
 /// The font, colours and traits both controls share.
 @MainActor
 private enum TextInputLook {
-    static func font(_ style: UIFont.TextStyle, _ size: DynamicTypeSize) -> UIFont {
+    static func font(_ s: TextInputStyle, _ size: DynamicTypeSize) -> UIFont {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-        return UIFont.preferredFont(forTextStyle: style, compatibleWith: traits)
+        let f = UIFont.preferredFont(forTextStyle: s.textStyle, compatibleWith: traits)
+        guard s.code else { return f }
+        if let made = code[f.pointSize] { return made }
+        let made = XbinFont.monoUIFont(size: f.pointSize)
+        code[f.pointSize] = made
+        return made
     }
+
+    /// The fixed-width font by its size: one that is made anew each time isn't
+    /// the one the control has, and setting a font mid-composition disturbs it.
+    private static var code: [CGFloat: UIFont] = [:]
 
     /// Applies what changed: setting a trait a first responder already has
     /// can reload the keyboard, and restyling the text mid-composition can
     /// disturb the marked text.
     static func apply(_ s: TextInputStyle, enabled: Bool, size: DynamicTypeSize, to v: UITextField) {
-        let f = font(s.textStyle, size)
+        let f = font(s, size)
         if v.font != f { v.font = f }
         let placeholder: String? = s.placeholder.isEmpty ? nil : s.placeholder
         if v.placeholder != placeholder { v.placeholder = placeholder }
@@ -64,6 +75,7 @@ private enum TextInputLook {
         let clear: UITextField.ViewMode = s.clear ? .always : .never
         if v.clearButtonMode != clear { v.clearButtonMode = clear }
         literal(s.literal, v.smartQuotesType, v.smartDashesType) { (v.smartQuotesType, v.smartDashesType) = ($0, $1) }
+        if s.code, v.spellCheckingType != .no { (v.spellCheckingType, v.smartInsertDeleteType, v.inlinePredictionType) = (.no, .no, .no) }
         (v as? TextInputWanting)?.wantsEnabled = enabled
         if v.isEnabled != enabled { disable(v, enabled) { v.isEnabled = $0 } isOn: { v.isEnabled } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }
@@ -102,7 +114,7 @@ private enum TextInputLook {
     }
 
     static func apply(_ s: TextInputStyle, enabled: Bool, size: DynamicTypeSize, to v: XbinTextView) {
-        let f = font(s.textStyle, size)
+        let f = font(s, size)
         if v.font != f { v.font = f }
         if v.placeholder != s.placeholder { v.placeholder = s.placeholder }
         if v.placeholderLines != s.placeholderLines { v.placeholderLines = s.placeholderLines }
@@ -112,6 +124,10 @@ private enum TextInputLook {
         if v.autocapitalizationType != s.autocapitalization { v.autocapitalizationType = s.autocapitalization }
         if v.autocorrectionType != s.autocorrection { v.autocorrectionType = s.autocorrection }
         literal(s.literal, v.smartQuotesType, v.smartDashesType) { (v.smartQuotesType, v.smartDashesType) = ($0, $1) }
+        if s.code, v.spellCheckingType != .no {
+            (v.spellCheckingType, v.smartInsertDeleteType, v.inlinePredictionType) = (.no, .no, .no)
+            v.writingToolsBehavior = .none
+        }
         v.wantsEnabled = enabled
         if v.isEditable != enabled { disable(v, enabled) { v.isEditable = $0 } isOn: { v.isEditable } }
         colors(enabled: enabled, text: v.textColor, tint: v.tintColor) { v.textColor = $0 } setTint: { v.tintColor = $0 }
@@ -349,10 +365,12 @@ struct XbinTextArea: UIViewRepresentable {
             parent?.onFocus(false)
         }
 
-        /// Return in a list of a markdown text: the next item, or its end.
+        /// Return in a list of a markdown text: the next item, or its end; in
+        /// code: the next line, as far in as this one.
         func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            guard text == "\n", parent?.bar?.markdown == true, let worker else { return true }
-            return !worker.newline(at: range.location..<(range.location + range.length))
+            let markdown = parent?.bar?.markdown == true
+            guard text == "\n", markdown || parent?.style.code == true, let worker else { return true }
+            return !worker.newline(at: range.location..<(range.location + range.length), code: !markdown)
         }
 
         private func sync(_ v: UITextView) {

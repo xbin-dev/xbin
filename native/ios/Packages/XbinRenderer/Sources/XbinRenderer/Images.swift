@@ -53,11 +53,16 @@ public final class XbinImages {
         return loaded
     }
 
+    /// ``thumbnail(_:side:)``'s, when it was made already.
+    func keptThumbnail(_ src: String, side: CGFloat) -> UIImage? { cache.object(forKey: Self.key(src, side))?.loaded.image }
+
+    private static func key(_ src: String, _ side: CGFloat) -> NSString { "\(Int(side)) \(src)" as NSString }
+
     /// A small copy of the image at `src`, for a square of `side` points at
     /// 3 pixels a point (a file's thumbnail, D419): the picture itself isn't
     /// kept. Nil as ``image(_:)``.
     func thumbnail(_ src: String, side: CGFloat) async -> UIImage? {
-        let key = "\(Int(side)) \(src)" as NSString
+        let key = Self.key(src, side)
         if let hit = cache.object(forKey: key) { return hit.loaded.image }
         var full = Self.decode(src)?.image
         if full == nil, !src.isEmpty, !src.hasPrefix("data:"), let load, let data = try? await load(src) { full = UIImage(data: data) }

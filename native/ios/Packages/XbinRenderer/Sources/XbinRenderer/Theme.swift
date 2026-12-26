@@ -117,6 +117,17 @@ public enum XbinColor {
     /// A palette entry for UIKit.
     public static func uiShade(_ s: XbinShade) -> UIColor { uiDynamic(light: s.day, dark: s.night) }
 
+    /// A tone's colour for UIKit (the dots under a calendar's day).
+    public static func uiTone(_ t: XbinTone) -> UIColor {
+        switch t {
+        case .muted: return uiShade(XbinPalette.muted)
+        case .accent: return uiShade(XbinPalette.accent)
+        case .ok: return uiShade(XbinPalette.ok)
+        case .warn: return uiShade(XbinPalette.warn)
+        case .danger: return uiShade(XbinPalette.danger)
+        }
+    }
+
     /// ``tint`` for UIKit (a text view's caret and selection).
     @MainActor public static let uiTint = uiShade(XbinPalette.accent)
 }

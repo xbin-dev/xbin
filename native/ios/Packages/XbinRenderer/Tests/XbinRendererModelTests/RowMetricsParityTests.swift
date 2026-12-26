@@ -8,10 +8,10 @@ import Testing
 /// budget counts on are the same in both (D350's second round). Read from
 /// the repository; skips where the tests don't see the source tree.
 @Suite struct RowMetricsParityTests {
-    static func source() -> String? {
+    static func source(_ name: String = "render-structure.js") -> String? {
         var dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
         for _ in 0..<10 {
-            let f = dir.appendingPathComponent("web/xb/render-structure.js")
+            let f = dir.appendingPathComponent("web/xb/\(name)")
             if let s = try? String(contentsOf: f, encoding: .utf8) { return s }
             dir = dir.deletingLastPathComponent()
         }

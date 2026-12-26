@@ -67,11 +67,14 @@ public struct XbinFixturePreview: View {
 #Preview("rows-index") { XbinFixturePreview("rows-index") }
 #Preview("rows-layout") { XbinFixturePreview("rows-layout") }
 #Preview("rows-mail") { XbinFixturePreview("rows-mail") }
+#Preview("rows-pictures") { XbinFixturePreview("rows-pictures") }
 #Preview("rows-select") { XbinFixturePreview("rows-select") }
 #Preview("separators-chat") { XbinFixturePreview("separators-chat") }
 #Preview("icons") { XbinFixturePreview("icons") }
 #Preview("ime-field") { XbinFixturePreview("ime-field") }
 #Preview("field-gallery") { XbinFixturePreview("field-gallery") }
+#Preview("field-code") { XbinFixturePreview("field-code") }
+#Preview("field-days") { XbinFixturePreview("field-days") }
 #Preview("mail-compose") { XbinFixturePreview("mail-compose") }
 #Preview("mail-compose-old-app") { XbinFixturePreview("mail-compose-old-app") }
 #Preview("mail-recipients") { XbinFixturePreview("mail-recipients") }

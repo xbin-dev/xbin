@@ -86,13 +86,16 @@ import XbinCore
         func run(_ asks: [JSONValue?]) -> [String?] {
             var m = NodeMemory()
             var out: [String?] = []
-            for a in asks { out.append(m.insert(a)) }
+            for a in asks { out.append(m.insert(a)?.text) }
             return out
         }
         // (there when the field appears: done already; the id says when, not the text)
         #expect(run([["id": "1", "text": "Hi"], ["id": "1", "text": "Hi"], ["id": "2", "text": "Hi"], ["id": "2", "text": "Other"], nil, ["id": "2", "text": "Hi"]])
                 == [nil, nil, "Hi", nil, nil, "Hi"])
         #expect(run([nil, ["id": "a", "text": "Hi"]]) == [nil, "Hi"])
+        var m = NodeMemory()
+        _ = m.insert(nil)
+        #expect(m.insert(["id": "1", "text": "(", "after": ")"]) == TextSnippet("(", after: ")"))
     }
 
     @MainActor @Test func theMemoryIsTheNodes() {
