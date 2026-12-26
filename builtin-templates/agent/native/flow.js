@@ -144,6 +144,15 @@ function flowScreen(s) {
 
 const stepTpl = (b, depth = 0) => (b.k === 'think' ? thinkTpl(b) : b.k === 'assistant' ? assistantTpl(b) : b.k === 'notice' ? noticeTpl(b) : b.k === 'tool' ? toolTpl(b, depth, stepTpl) : b.k === 'agent' ? agentTpl(b, depth, stepTpl) : b.kind === 'older' ? olderTpl(b) : nothing);
 
+// the steps of one agent on its page, the newest first asked for. No transcript: one makes a conversation of the page, where
+// what stands beside it has no margin
+const STEPS = 120;
+function stepsTpl(s, blocks) {
+  const from = s.all ? 0 : Math.max(0, blocks.length - STEPS);
+  return html`<stack gap="m">${from ? html`<button size="s" style="tinted" @tap=${() => { s.all = true; ctx.paint(); }}>${`Show ${from} earlier`}</button>` : nothing}
+    ${repeat(blocks.slice(from), (x) => x.id, (x) => stepTpl(x))}</stack>`;
+}
+
 // one agent: how it stands, what it answered, its steps — there at once while it works
 function flowAgentScreen(s) {
   const K = flowKit(), v = K && flows().view(s.run), r = v && agentsOf(K, v, now()).find((x) => x.key === s.key);
@@ -165,7 +174,7 @@ function flowAgentScreen(s) {
     ${over ? html`<divider/>${answer ? (value === undefined ? html`<markdown source=${answer} ?selectable=${rev('markdown', 2)}/>` : html`<code text=${JSON.stringify(value, null, 2)} copy wrap/>`)
       : why ? html`<notice tone="danger" text=${`Couldn't read its answer: ${why}`}/>` : answer === '' ? html`<text tone="muted">${K.WF.noAnswer}</text>` : html`<skeleton kind="text" lines="4"/>`}` : nothing}
     ${a.run ? html`<button icon="list" size="s" style="tinted" @tap=${() => { s.steps = !s.steps; ctx.paint(); }}>${s.steps ? 'Hide its steps' : 'Show its steps'}</button>` : nothing}
-    ${s.steps ? (blocks ? html`<transcript>${repeat(blocks, (x) => x.id, (x) => stepTpl(x))}</transcript>` : err ? html`<notice tone="danger" text=${`Couldn't read its steps: ${err}`}/>` : html`<skeleton kind="text" lines="6"/>`) : nothing}
+    ${s.steps ? (blocks ? stepsTpl(s, blocks) : err ? html`<notice tone="danger" text=${`Couldn't read its steps: ${err}`}/>` : html`<skeleton kind="text" lines="6"/>`) : nothing}
   </screen>`;
 }
 

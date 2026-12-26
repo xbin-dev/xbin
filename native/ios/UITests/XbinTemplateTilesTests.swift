@@ -196,6 +196,9 @@ final class XbinTemplateTilesTests: XCTestCase {
         let event = listRow(e, name)
         XCTAssertTrue(event.waitForExistence(timeout: 30), "on today's list under the month")
         e.shot("tiles-calendar-02-month")
+        // (after eleven at night the next full hour is tomorrow's: its row is lower, and under the bar)
+        let add = e.app.toolbars.firstMatch
+        for _ in 0..<3 where add.exists && event.frame.maxY > add.frame.minY { e.app.swipeUp(velocity: .slow) }
         event.tap()
         XCTAssertTrue(button(e, "Add to this phone's calendar").waitForExistence(timeout: 15), "its own screen")
         e.shot("tiles-calendar-03-event")

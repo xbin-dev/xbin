@@ -101,10 +101,13 @@ final class XbinUxStepsTests: XCTestCase {
         e.shot("steps-06-live")
         XCTAssertTrue(there, "the live line")
         var places: Set<Int> = [], heights: Set<Int> = [], words: Set<String> = []
-        let until = Date().addingTimeInterval(8)
+        var until = Date().addingTimeInterval(60) // (eight seconds from the first look that counts)
         while Date() < until, words.count < 5, turn.exists {
             let f = turn.frame, said = turn.label
             if said.contains("Writing") { break } // (the answer takes its room from here on)
+            // (the line has its two newest steps under it from the third on; a turn that starts slowly is seen before)
+            if (0..<3).contains(where: { said.contains(" \($0) step") }) || said.contains("Starting") { continue }
+            if words.isEmpty { until = Date().addingTimeInterval(8) }
             places.insert(Int(f.minY.rounded()))
             heights.insert(Int(f.height.rounded()))
             words.insert(said)
