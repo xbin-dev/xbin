@@ -181,6 +181,7 @@ struct ListGroupRows: View {
                 } else {
                     NodeView(node: n)
                         .modifier(PickedPlate(picked: offers && n.type == "row" ? picked.contains(n.key) : nil))
+                        .modifier(ListRowRule(type: n.type))
                         .tag(n.key)
                         .selectionDisabled(n.type != "row")
                         .moveDisabled(!reorder || n.type != "row")
@@ -194,6 +195,23 @@ struct ListGroupRows: View {
             } : nil)
         } else {
             ForEach(nodes) { NodeView(node: $0) }
+        }
+    }
+}
+
+/// The hairline under what isn't a row of words. SwiftUI starts it at the
+/// first text inside, wherever that stands — a meter's figures at its end, a
+/// day in the middle: here at the edge, and none round what draws its own or
+/// stands alone.
+struct ListRowRule: ViewModifier {
+    let type: String
+
+    @ViewBuilder func body(content: Content) -> some View {
+        switch type {
+        case "separator", "empty": content.listRowSeparator(.hidden)
+        case "meter", "kv", "grid", "chart", "diff", "code", "progress", "skeleton":
+            content.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        default: content
         }
     }
 }

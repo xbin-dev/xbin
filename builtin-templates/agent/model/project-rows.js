@@ -209,17 +209,16 @@ const ORDER = {
 
 /**
  * taskGroups(tasks, {needs, act, host, pr}): the list — each part that has
- * tasks, with its rows. needs: model/project-needs.js needRows (red first,
- * the longest waiting first): a task's says why it waits; the coordinator's
- * own question is a row of Needs you too.
+ * tasks, with its rows, what waits newest first as in every list of the app.
+ * needs: model/project-needs.js needRows: a task's says why it waits; the
+ * coordinator's own question is a row of Needs you too.
  */
 export function taskGroups(tasks, o = {}) {
   const needs = o.needs || [];
   const by = new Map(needs.filter((r) => r.n).map((r) => [r.n, r]));
-  const rank = new Map(needs.map((r, i) => [r.n, i]));
   const of = new Map(GROUPS.map((g) => [g.key, []]));
   for (const t of tasks || []) of.get(groupOf(t)).push(t);
-  const needOrder = (a, b) => (rank.get(a.n) ?? 1e6) - (rank.get(b.n) ?? 1e6) || byNew(a, b);
+  const since = (t) => (by.get(t.n) || {}).since || t.updatedMs || 0, needOrder = (a, b) => since(b) - since(a) || (b.n || 0) - (a.n || 0);
   return GROUPS.map((g) => {
     const list = of.get(g.key).sort(g.key === 'needs' ? needOrder : ORDER[g.key] || byNew);
     const rows = list.map((t) => ({ ...taskRow(t, { ...o, need: g.key === 'needs' ? by.get(t.n) || null : null }), task: t }));

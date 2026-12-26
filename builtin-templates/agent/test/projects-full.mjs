@@ -38,6 +38,10 @@ export function ciOf(root, now, how = 'run', pr = 58) {
         url: 'https://github.com/acme/web/actions/runs/7001', startedAt: now - 4 * MIN, updatedAt: now - 10e3, attempt: 1, jobs }], checks, statuses: [] } }] };
 }
 
+// the log and the notes of the job that failed
+const LOG = [...Array.from({ length: 30 }, (_, i) => ` ✓ src/cart/${['total', 'voucher', 'line', 'store'][i % 4]}.test.ts (${3 + i} tests) ${12 + i * 3}ms`), '', ' FAIL  src/checkout/total.test.tsx > the total can be read on the dark page',
+  'AssertionError: expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7', '    at src/checkout/total.test.tsx:41:22', '', ' Tests  2 failed | 309 passed (311)', '##[error]Process completed with exit code 1.'].join('\n');
+const NOTES = [{ path: 'src/checkout/total.test.tsx', startLine: 41, endLine: 41, level: 'failure', title: '', message: 'expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7' }];
 export const PATCH = `diff --git a/src/cart/total.ts b/src/cart/total.ts
 index 3f1c2aa..8b0d1ce 100644
 --- a/src/cart/total.ts
@@ -150,6 +154,7 @@ export function fullSeed(now, extra = {}) {
     routes: [['GET', '/projects/7/needs$', { items: needs }], ['GET', '/projects/7/wiki(\\?.*)?$', { pages: wiki, stats: { pages: 6, bytes: 21400, reads: 181, readers: 40, revisions: 31, dreams: 9, dreamTokens: 410000 } }],
       ['GET', '/projects/7/wiki/index(\\?.*)?$', wpr('index', 'Start here', WIKI_INDEX, { version: 9 })], ['GET', '/projects/7/wiki/architecture(\\?.*)?$', wpr('architecture', 'Architecture', '# Architecture\n\nThe page is drawn on the server. See [[money]].')],
       ['GET', `/runs/${runOf(9)}/ci(\\?.*)?$`, ciOf(runOf(9), now, 'ok', 58)], ['GET', `/runs/${runOf(14)}/ci(\\?.*)?$`, ciOf(runOf(14), now, 'run', 61)], ['GET', `/runs/${runOf(11)}/ci(\\?.*)?$`, ciOf(runOf(11), now, 'bad', 60)],
+      ['GET', '/ci/jobs/2/log', { text: LOG, bytes: LOG.length, from: 0, complete: true, truncated: true, url: '' }], ['GET', '/ci/checks/2/annotations', { items: NOTES, next: '' }],
       ['GET', '/runs/\\d+/task/changes$', CHANGES], ['GET', '/runs/\\d+/task/changes/web\\?', { path: 'src/cart/total.ts', status: 'modified', patch: PATCH }],
       ['GET', '/runs/\\d+/asks$', { asks: [{ id: 1, seq: 1, text: 'Prices come from the API as decimals and are added up as floats. Make them whole cents everywhere, from the API to the page.\n\nThe voucher\'s discount is rounded the wrong way today: a test for that first.', from: 'alice', at: (now - 26 * H) / 1000, live: true }] }],
       ['POST', '/projects/7/tasks/order$', { items: [22, 21, 23] }], ['POST', '/runs/\\d+/message$', { queued: false }]],

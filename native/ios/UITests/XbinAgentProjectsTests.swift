@@ -49,6 +49,7 @@ final class XbinAgentProjectsTests: XCTestCase {
             w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.62))
                 .press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.34)), withVelocity: .slow, thenHoldForDuration: 0.1)
         }
+        if !(row.exists && e.hittableInWindow(row)) { print("projects: \(what) — \(row.exists ? "\(row.frame) \(row.label)" : "not there"):\n\(e.app.debugDescription)") }
         XCTAssertTrue(row.exists && e.hittableInWindow(row), what, file: file, line: line)
         e.settled(row)
     }
@@ -85,13 +86,13 @@ final class XbinAgentProjectsTests: XCTestCase {
         reveal(e, asks, "a task that asks")
         XCTAssertTrue(asks.label.contains("Asks you") && asks.label.contains("Loqate"), asks.label)
         asks.tap()
-        XCTAssertTrue(e.composer("Answer the question…").waitForExistence(timeout: 20), "its conversation, to answer in")
+        e.expect(e.app.textViews["Message"], 20, "its conversation, to answer in")
         e.shot("projects-03-its-conversation")
         e.navBack()?.tap()
         e.expect(e.agentRow("Coordinator"), 10, "back: the project")
 
         // the coordinator: a message from the foot of the list
-        let box = e.composer(e.isPad ? "Message the coordinator…" : "Ask the coordinator")
+        let box = e.app.textViews["Message"]
         e.expect(box, 10, "the box")
         box.tap()
         box.typeText("What is left for Monday?")
@@ -147,12 +148,12 @@ final class XbinAgentProjectsTests: XCTestCase {
         let day = e.agentRow("Show the delivery day"), stock = e.agentRow("Count what is in stock")
         reveal(e, stock, "the last that waits")
         reveal(e, day, "the first that waits")
-        XCTAssertTrue(day.frame.minY < stock.frame.minY && day.label.contains("Next"), day.label)
+        XCTAssertTrue(day.frame.minY < stock.frame.minY && day.label.contains("1st in line"), day.label)
         day.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
             .press(forDuration: 0.6, thenDragTo: e.agentRow("Translate the receipts").coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.9)), withVelocity: .slow, thenHoldForDuration: 0.4)
         let receipts = e.agentRow("Translate the receipts")
         XCTAssertTrue(e.until(10) { receipts.frame.minY < day.frame.minY }, "dragged below the one after it")
-        XCTAssertTrue(e.until(10) { receipts.label.contains("Next") && !day.label.contains("Next") }, "that one starts next: \(receipts.label); \(day.label)")
+        XCTAssertTrue(e.until(10) { receipts.label.contains("1st in line") && !day.label.contains("1st in line") }, "that one starts next: \(receipts.label); \(day.label)")
         e.shot("projects-08-dragged")
         reveal(e, stock, "the last")
         swipe(stock, from: 0.1, to: 0.45)
@@ -191,7 +192,7 @@ final class XbinAgentProjectsTests: XCTestCase {
         e.shot("projects-13-wiki")
         start.tap()
         let link = e.app.links.matching(NSPredicate(format: "label CONTAINS[c] %@", "architecture")).firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 20), "a page, with links to others")
+        e.expect(link, 20, "a page, with links to others")
         e.shot("projects-14-page")
         e.settled(link)
         link.tap()
@@ -217,6 +218,8 @@ final class XbinAgentProjectsTests: XCTestCase {
         job.tap()
         XCTAssertTrue(e.app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", "unit tests")).firstMatch.waitForExistence(timeout: 20)
                       || e.containing("unit tests (node 22)").waitForExistence(timeout: 5), "its own screen")
+        e.expect(e.containing("to have a contrast of 4.5"), 20, "what it failed for")
+        e.expect(e.containing("Process completed with exit code 1"), 20, "the end of its log")
         e.shot("projects-17-job")
     }
 

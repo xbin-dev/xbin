@@ -144,7 +144,8 @@ struct ButtonNodeView: View {
             }
             .fixedSize(horizontal: hugs, vertical: false)
         case .list:
-            button.modifier(ToneWords(colour: destructive ? nil : colour))
+            // (a plain list draws a button's words as any words: the accent says it is one)
+            button.modifier(ToneWords(colour: destructive || p.bool("disabled") || busy ? nil : colour ?? XbinColor.accentText))
         case .chips where inBox:
             button.buttonStyle(BoxChipStyle(ink: colour ?? XbinColor.text))
         case .chips:
