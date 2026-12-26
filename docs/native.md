@@ -1869,9 +1869,12 @@ quiets a row validates on an older app.
   A relative `src` is under `/api/<self>/`; like an upload target it must
   be your own. It connects as your tile (your frame token as `?frame=`,
   through xbind's proxy); the user's own xbind terminal is the app's, never
-  a tile element. The app shows it inline as live output and opens it
-  larger, with the keyboard, when tapped. Any other close (a drop, 1001, an error code) reconnects
-  with backoff, keeping the screen (whether a new socket is the same shell
+  a tile element. Alone in a `scroll` screen — or under one `picker` of the
+  style `chips`, its tabs — it takes the whole screen and is typed into where
+  it is, with the terminal's keys over the keyboard; beside anything else the
+  app shows it as live output and opens it larger, with the keyboard, when
+  tapped (an app before 2026-12-26: everywhere). Any other close (a drop, 1001,
+  an error code) reconnects with backoff, keeping the screen (whether a new socket is the same shell
   is your backend's call); the backoff starts over only after a socket
   stayed open 5 s, so a backend that keeps closing new sockets at once is
   given up on after six tries.
@@ -1898,7 +1901,7 @@ quiets a row validates on an older app.
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `terminal` | a terminal on the tile's own pty WebSocket (tile-relative) | `src`, `title` | — | — |
+| `terminal` | a terminal on the tile's own pty WebSocket (tile-relative); alone in a `scroll` screen it takes it | `src`, `title` | — | — |
 | `canvas` (rev 3) | a WebView island: a tile page (src) or static no-script html | `src`, `html`, `height` *height*, `fill` bool (rev 2+), `zoom` number (rev 2+), `fit` bool (rev 3+), `images` none·web (rev 3+), `selectionMenu` [{id, label, icon}] (rev 3+) | `selection` {id, text} (rev 3+), `link` {href} (rev 2+) | — |
 
 - `canvas` `fill`: the island takes the rest of the screen (a document reader): its own page scrolls and pinch-zooms, and a `scroll` screen holding it no longer scrolls around it; `height` is ignored.

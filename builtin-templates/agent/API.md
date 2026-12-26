@@ -1204,8 +1204,9 @@ and its subagents', newest first, Load older included — without a number
 while only a subagent whose steps are not read yet may have some. The native view
 (`native/media.js`, its rules in `model/media.js`: it loads without the kit)
 has them too: the size as a chip on the call's card, the picture inside it,
-one large with the newer and the older, Recent media in the conversation's ⋯
-(a step of its cells at a time: the app asks for all it is given). An app
+one large with the newer and the older a swipe away, Recent media in the
+conversation's ⋯ (square thumbnails, which the app loads as they come on the
+screen; an app without `files` is given a step of its cells at a time). An app
 that takes a picture's size is told it (`image` revision 2: `w`, `h`, and
 `low`, the preview that stands in the large view until the file is there;
 `message` revision 3: a file's `w`, `h`). On an older xbind
@@ -2953,7 +2954,10 @@ in between comes back as a 409 instead of being lost. Every file downloads
 from its row (the app: Share, through `/dl/`), and picked files — or all of
 them — download as one zip (`/zip`; the app: Share as zip) or delete with one
 confirmation (one `DELETE …/file` each); a deleted file's open preview
-closes (D207).
+closes (D207). The app deletes at once and offers Undo (`undo=1`, and
+`POST …/file/restore`), lists a file's versions (`GET …/file/versions`),
+shows one against the current one and puts it back, and shows a report's
+earlier versions.
 
 ### Documents (D201)
 
@@ -6124,6 +6128,8 @@ it stands on the kit too, and a module cannot ask first: on an older xbind
 | `harness-start.js` | starting a conversation with a coding agent: "Who answers" (`agentPicker`), the sandbox it starts in (`sandboxOptions`, `preferredSandbox`, `createPrefill`), the home's setup card (`setupOf`), a row's kind and the head's mark (`kindOf`, `topChip`), the new-chat dialog's part of the ask (`newChatPick`); `keepSandbox` keeps the next chat's sandbox one the coding agent picked fits (wired by `createApp`; `app.newClassId()` is the class a new ask starts in) |
 | `harness-ask.js` | a coding harness asking and driven, in words both views draw (below) — the cards' words, the form, the slash menu's rule and the composer's words are xbind's chat kit's (`/vendor/chat/ask.js`); this module converts a park to the kit's blocks (`permBlock`, `askBlock`) and keeps its exports: a permission request as its own options (`permission`: reject first when it defaults to no, an explicit option the owner's only, the call, a diff preview, what "always" remembers; a plan approval with its plan), a question (`question`, `formFields`/`formContent`/`missingRequired`, `nativeSchema`/`nativeContent` for the native `question`; url mode), the live mode and options (`controls`), Auto / Always approve (`settingOf`), the slash menu (`slashCommands`, `slashMatches`: names that start with what is typed, then names or descriptions containing it, at most eight), and the composer while a turn runs (`steerWords`; `steerTrack` notices a message steered into it) |
 | `ext.js` | seams: named hooks a view calls at fixed points of its drawing, filled by feature modules (below) |
+| `file-tree.js`, `files.js`, `patch.js` | a conversation's files: the rows of their directories (both views); what kind each is, the filters, a search, a new file's path, a table's text as a table, who wrote a version, a change that came while somebody was writing (the app); two texts as a diff |
+| `call.js` | one tool call taken apart for a screen: facts, commands, texts, an edit, an answer's status, a value as a tree in pieces (the app) |
 | `sandboxes.js`, `sandbox-store.js` | coding sandboxes (D115): the composer's picker, the sandbox badge and why a binding no longer resolves, the Sandboxes dialog's rows and their actions, the create form, a terminal onto one (its manager's `tty` — or, for the native view, the tile's relay (`RELAY`, `relaySrc`): the route, a command, whether it is offered and why not), sharing one with a terminal tile (`shareForm`), a project's new sandbox (`projectSandbox`: the manager's defaults, internet when offered); `app.sbx` — the list (in a person's partition, where the open conversation lives: `listAt(home)`), the next new chat's pick, binding, the working directory, detaching, creating, the lifecycle, sharing (`shareTerminal`, `unshare`), the run events that carry a binding, ending a terminal's shell |
 | `homes.js`, `home-api.js`, `moves.js` | a partitioned instance's two homes (a person's own partition, the shared space): a conversation's home by its id, calls and streams sent there; a shared conversation that moved to your own space, followed (`movedTo`) |
 | `harness-homes.js` | coding agents in a partitioned instance (§Coding agents, "In a partitioned instance (the UI)"): whether this page starts one (`harnessesHere`), whether a sandbox is your own space's (`homedWhy`), where a sign-in is offered (`signInAway`), a shared new chat's "Who answers" (`sharedNewChat`) and the sandbox it takes along (`sharedSees`), a run in the shared space that isn't driven (`barredWhy`), and that a coding agent's conversation never moves (`keepsHome`, `unshareWhy`) |
@@ -6175,11 +6181,18 @@ home sends the draft (`POST /ask {draft, files}`).
 | `native/convs.js`, `native/home.js`, `native/share.js` | the conversation list, the stack's root: search, Needs you, the scope, pinned, by date, a row's swipe actions and menu; New chat and the main ⋯ (Automations, Projects, Coding agents, Settings, the brake) in its bar; the new chat screen (greeting, Try, the composer with the class, model and sandbox in its own row); new chat with options, rename; the share sheet |
 | `native/homes.js` | a person's partition (two homes): the Share a copy sheet (`POST /runs/{id}/publish`), the share sheet's Copy to my own space (`POST /copy`), Use my private resources… (the warning's sheet, `POST /hosting`; its host's Take them back), Add a copy of my files… (`POST /copyin`), and Who can see it in new chat with options — the web's `homes-ui.js` and `hosted-ui.js` in sheets |
 | `native/settings.js` | the settings (D413): a sheet over the conversation with a stack of its own, the web's pages with their icons (`model/settings.js`), its fields drawn from `CONFIG`, each change saved as it is made; what isn't a manager's: the MCP page alone |
-| `native/tools.js` | the task, memory, files (the tree of their directories, or one list; + editor, share/export), skills, one call in full, the render preview (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 a reader that fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), the live preview and Ports (the conversation's previews probed, a probe of any port) |
+| `native/tools.js` | finds the screen of an entry pushed over a conversation (each kind a module of its own, below), and draws the task |
+| `native/files.js` | a conversation's files: the tree of their directories (or one list), a folder of pictures as a grid, a search by name and the kinds there are; adding (a new file, photos, the camera, paper, Files: `attach`), sharing, picking many, a delete with Undo; what opens a file: the editor, the page, or the app's own viewer |
+| `native/file.js` | one file to read (markdown, a table, code that wraps or not) and to write: what is typed is kept on the phone until it is saved, a version that came meanwhile is said with three ways on, a save can be taken back; its versions, one against now, and back |
+| `native/reader.js` | a rendered page as a document (a `canvas html=` island, `native/render-doc.js` — the web's CSP; with canvas rev 2 it fills the screen and zooms, its links to the run's files shared; beside its conversation on an iPad or an open Duo with split rev 3 — D208), its earlier versions |
+| `native/call.js` | one tool call in full, a coding agent's too: facts, a command and a file's text as code, an edit as a diff, JSON as a tree or its text, pictures; a long text a piece at a time |
+| `native/memory.js`, `native/skills.js` | memory blocks as rows edited in place; the skill library |
+| `native/ports.js` | what listens in the conversation's sandbox: its live pages asked now, any port; never the page itself |
+| `native/screen-kit.js` | what all of these do the same way: read once and again, grey rows meanwhile, why it failed with Try again, Undo in place of a question |
 | `native/runs.js` | the runs below a conversation: where each stands, what it costs, Stop for all of them |
 | `native/classes.js` | agent classes: the Class picker in the new chat's composer, the new-chat sheet's class, Settings → Classes (the list, one class's form), an automation's class row and picker |
-| `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the composer's own row, the broken-binding notice, the Sandbox screen (⋯ → Sandbox; its Ports), the Sandboxes screen and the create form |
-| `native/terminal.js` | the Terminals screen — the shells as a tabs bar (`model/terminals.js` `termsOf`, the web dock's model), each the app's `terminal` on the tile's relay with `tab=<name>` (a tab not shown keeps its shell; New shell, Close tab; Terminals (N) in the ⋯ menus) — a sign-in terminal, and a coding agent's sign-in: the notice, Sign in in the composer and ⋯, the Sign in screen |
+| `native/sandboxes.js` | coding sandboxes: the Sandbox picker in the composer's own row, the broken-binding notice, the Sandboxes screen (each one's state, what it is, memory and disk as its manager says them: the contract's optional `usage`, and `diskBytes`), one of them (Start or Stop, a terminal, ports, what this conversation does with it, who may use it), the create form; a stop asks where something runs in it (`execsRunning`, else its processor), a delete always |
+| `native/terminal.js` | the Terminals screen — the shown shell with the screen to itself, the others a line of chips over it (`model/terminals.js` `termsOf`, the web dock's model), each the app's `terminal` on the tile's relay with `tab=<name>` (a tab not shown keeps its shell; New shell, Close tab; Terminals (N) in the ⋯ menus) — a sign-in terminal, and a coding agent's sign-in: the notice, Sign in in the composer and ⋯, the Sign in screen |
 | `native/auto.js`, `native/auto-channels.js`, `native/auto-triggers.js` | the Automations screens for all four kinds |
 | `native-features.js` | `IMPLEMENTS`: what the native view implements, by feature key (as `web-features.js` for the web) |
 | `native/ext.js`, `native/harness-all.js` | the native view's seams, and the feature modules that hook into them (below) |
