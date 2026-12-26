@@ -151,7 +151,7 @@ final class XbinAgentNativeTests: XCTestCase {
         let settled = e.until(45) { !working.exists }
         print("xbin-e2e: the started conversation settled \(settled) after \(Date().timeIntervalSince(started)) s")
         XCTAssertTrue(settled, "the started conversation settles (its Working… goes)")
-        let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jump to latest")).firstMatch
+        let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "jump to latest")).firstMatch
         XCTAssertFalse(e.until(2) { pill.exists }, "no jump-to-latest pill at the end of a conversation just started")
         e.shot("agent-07-new-chat-started")
         // (the agent titles it from the message: "Titled quick" from the fake model)
@@ -333,7 +333,7 @@ final class XbinAgentNativeTests: XCTestCase {
         for _ in 0..<4 { e.drag(by: e.app.windows.firstMatch.frame.height * 0.5) }
         _ = e.until(1) { false }
         try await e.server.message(id, "quick")
-        let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jump to latest")).firstMatch
+        let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "jump to latest")).firstMatch
         e.expect(pill, 30, "the jump-to-latest pill counts the news")
         e.shot("agent-12-jump-pill")
         pill.tap()
@@ -578,7 +578,7 @@ final class XbinAgentNativeTests: XCTestCase {
                 for _ in 0..<4 { e.drag(by: e.app.windows.firstMatch.frame.height * 0.5) }
                 _ = e.until(1) { false }
                 try await server.message(long, "quick")
-                let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "jump to latest")).firstMatch
+                let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "jump to latest")).firstMatch
                 if pill.waitForExistence(timeout: 30) { shot("jump-pill") }
                 try await server.waitForAnswer(long, "Quick answer.")
             }

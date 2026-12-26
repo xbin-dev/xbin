@@ -235,6 +235,7 @@ struct TerminalKeyboardSettingsView: View {
     let tile: TileInfo
     let hatches: TileHatches
     let calls = TileCalls()
+    let dictation = TileDictation(inFront: { false })
     var title: String?
     var isAgent: Bool { false }
     private(set) var visible: Bool?

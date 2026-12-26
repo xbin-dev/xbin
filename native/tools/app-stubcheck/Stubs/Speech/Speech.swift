@@ -1,7 +1,7 @@
 @_exported import Foundation
 import AVFoundation
 
-// What the composer's dictation uses of Speech (D241; App/Shell/AgentDictation).
+// What the composer's dictation uses of Speech (D241; App/Tiles/Dictation).
 
 public enum SFSpeechRecognizerAuthorizationStatus: Int, Sendable { case notDetermined, denied, restricted, authorized }
 
@@ -20,7 +20,10 @@ open class SFTranscription: NSObject {
     open var formattedString: String { "" }
 }
 
+open class SFSpeechRecognitionMetadata: NSObject {}
+
 open class SFSpeechRecognitionResult: NSObject {
+    open var speechRecognitionMetadata: SFSpeechRecognitionMetadata? { nil }
     open var bestTranscription: SFTranscription { SFTranscription() }
     open var isFinal: Bool { false }
 }

@@ -10,11 +10,17 @@ import XbinRendererModel
 /// scrolls into view (and again while it stays there); `scrolled
 /// {atBottom}`. The row at the top stays put while the tile adds or drops
 /// children above or below it (they are anchored by node identity, D130).
-/// Inside a tool card (a subagent) it is a plain column.
+/// Inside a tool card (a subagent) it is a plain column. The work behind an
+/// answer that is open (`steps`, a tool's line, D425) lies in the column as
+/// a row for each step (``TranscriptRows``). A reader well away from the end
+/// has a button back to it, with how many messages came meanwhile, or (rev 5
+/// `latest`) the tile's own.
 struct TranscriptNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
+    /// The last row there was as the reader left the end.
+    @State private var left: ObjectIdentifier?
 
     var body: some View {
         let p = node.props
@@ -22,10 +28,16 @@ struct TranscriptNodeView: View {
         let anchor = p.nonEmpty("anchor").flatMap { ScrollKeys.child(of: node, key: $0) }?.id
         let jump = Self.jump(node)
         let onEdge = Self.edgeAction(node, cx)
+        let scrolled = cx?.action(node, "scrolled") { (atBottom: Bool) in ["atBottom": .bool(atBottom)] }
+        let n = node
         TranscriptView(follow: p.bool("follow"), older: p.bool("older"), nested: placement == .toolcard,
+                       fresh: StepsRules.came(after: left, in: node.children),
                        idType: ObjectIdentifier.self,
                        onMore: cx?.action(node, "more"),
-                       onScrolled: cx?.action(node, "scrolled") { (atBottom: Bool) in ["atBottom": .bool(atBottom)] },
+                       onScrolled: { atBottom in
+                           left = atBottom ? nil : left ?? n.children.last?.id
+                           scrolled?(atBottom)
+                       },
                        anchor: anchor, jump: jump, onEdge: onEdge, holdsEnd: true) {
             // Rev 3 (D233): with no children, the `empty` slot — a heading,
             // short lists, suggestions that report `suggestion {id}`.
@@ -39,18 +51,23 @@ struct TranscriptNodeView: View {
                 let leads = Dictionary(uniqueKeysWithValues: folds.map { (kids[$0.value].id, kids[$0.key]) })
                 // rev 4: whose picture shows, by the last of a sender's messages in a row
                 let beside = Self.beside(kids)
-                ForEach(kids.indices.filter { folds[$0] == nil }.map { kids[$0] }) { kid in
-                    let lead = leads[kid.id], at = beside[kid.id]
-                    if lead != nil || at != nil {
-                        MessageNodeView(node: kid, lead: lead, beside: at ?? .none)
-                    } else if Self.wide.contains(kid.type) {
-                        NodeView(node: kid).frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        NodeView(node: kid)
+                ForEach(TranscriptRows.rows(kids.indices.filter { folds[$0] == nil }.map { kids[$0] })) { row in
+                    TranscriptRowView(row: row) {
+                        let kid = row.node
+                        let lead = leads[kid.id], at = beside[kid.id]
+                        if lead != nil || at != nil {
+                            MessageNodeView(node: kid, lead: lead, beside: at ?? .none)
+                        } else if Self.wide.contains(kid.type) {
+                            NodeView(node: kid).frame(maxWidth: .infinity, alignment: .leading)
+                        } else {
+                            NodeView(node: kid)
+                        }
                     }
                 }
             }
         }
+        .tight()
+        .leading(back: TranscriptLatest(node, cx))
         .environment(\.xbinPlacement, .chat)
     }
 
@@ -94,7 +111,8 @@ struct TranscriptNodeView: View {
 /// that reports `reply`, a tap on a file (`file {index}`, else the app's
 /// viewer), and with `actions menu="press"`, `emojis` or `@reply` the menu
 /// on a long press (``ChatPressRules``) — with `press` nothing stands by the
-/// message.
+/// message, with `foot` (D425) its first buttons do under it, as glyphs after
+/// its `meta` (MessageFoot.swift).
 struct MessageNodeView: View {
     let node: XbinNode
     /// The `thinking` node folded onto this message's meta line.
@@ -113,6 +131,7 @@ struct MessageNodeView: View {
                                    emojis: node.props.array("emojis").compactMap { Props.text($0) },
                                    reacts: node.listens(to: "react"), replies: node.listens(to: "reply"))
         let buttons = rules.button ? menu?.children(of: "button") ?? [] : []
+        let feet = StepsRules.footed(menu)
         let copyAt = CopyWords.copyAction(buttons) { $0.props.string("copy") }
         let copyNode = copyAt.map { buttons[$0] }
         let copyIt: @MainActor (XbinNode) -> Void = { b in
@@ -138,12 +157,13 @@ struct MessageNodeView: View {
                 }
             }
         }
-        .with(extras(message, rules: rules, menu: menu, reply: reply))
+        .with(extras(message, rules: rules, menu: menu, reply: reply, feet: feet))
+        .modifier(PointerGlyphs(menu: rules.press && feet.isEmpty ? menu : nil))
         .modifier(CopyAction(label: copyNode.map { $0.props.nonEmpty("label") ?? CopyWords.label }, copy: { if let c = copyNode { copyIt(c) } }))
     }
 
     /// What rev 4 gives this message; for one that uses none of it, nothing.
-    private func extras(_ message: ChatMessage, rules: ChatPressRules, menu: XbinNode?, reply: (@MainActor () -> Void)?) -> MessageExtras {
+    private func extras(_ message: ChatMessage, rules: ChatPressRules, menu: XbinNode?, reply: (@MainActor () -> Void)?, feet: [XbinNode]) -> MessageExtras {
         var x = MessageExtras()
         x.beside = beside ?? (message.person == nil ? .none : .shown)
         x.onQuote = cx?.action(node, "quote")
@@ -154,6 +174,7 @@ struct MessageNodeView: View {
         if !message.files.isEmpty { x.tapOnFile = tapOnFile(message) }
         x.press = rules.press
         x.emojis = rules.emojis
+        if message.meta != nil || !feet.isEmpty { x.foot = AnyView(MessageFoot(meta: message.meta, glyphs: feet, muted: message.muted)) }
         if rules.press, let menu, !menu.children.isEmpty {
             x.items = AnyView(MenuItemsView(menu: menu, cx: cx, confirm: confirm))
             x.actions = AnyView(SpokenMenuItems(menu: menu, cx: cx, confirm: confirm))
@@ -283,14 +304,18 @@ struct ApprovalNodeView: View {
 /// `question`: `submit {content}`, `skip` when listened to.
 struct QuestionNodeView: View {
     let node: XbinNode
+    /// In a dock, what stands over it there.
+    var above: AnyView?
     @Environment(\.xbin) private var cx
 
     var body: some View {
         let context = cx
         let n = node
-        QuestionView(question: ChatQuestion(id: node.key, props: node.props),
-                     onSubmit: { content in context?.emit(n, "submit", ["content": content]) },
-                     onSkip: cx?.action(node, "skip"))
+        var view = QuestionView(question: ChatQuestion(id: node.key, props: node.props),
+                                onSubmit: { content in context?.emit(n, "submit", ["content": content]) },
+                                onSkip: cx?.action(node, "skip"))
+        view.above = above
+        return view
             .id(node.props["schema"].map(\.jsonString) ?? "")
     }
 }
@@ -312,7 +337,8 @@ struct DiffNodeView: View {
 /// children are chips. Rev 2 (D233): `context` chips in the box (`context
 /// {id}` on a tap, `remove-context {id}` on its ✕), quick `replies` above
 /// it (`reply {id}`), a `hint` under it. Rev 4: `focus`, a token that puts
-/// the caret in the box, and its event of the same name.
+/// the caret in the box, and its event of the same name. Rev 5 (D426):
+/// `style="box"` (``ComposerBoxView``) and `dictate`.
 struct ComposerNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -338,9 +364,9 @@ struct ComposerNodeView: View {
         let extras = ComposerExtras(onContext: cx?.action(node, "context", byID),
                                     onRemoveContext: cx?.action(node, "remove-context", byID),
                                     onReply: cx?.action(node, "reply", byID),
-                                    dictation: cx?.services.dictation, repliesLabel: cx?.services.suggestionsLabel,
+                                    dictation: ear(composer), repliesLabel: cx?.services.suggestionsLabel,
                                     focus: cx?.services.composerFocus,
-                                    controls: bar.isEmpty ? nil : AnyView(ComposerControls(bar: bar)),
+                                    controls: bar.isEmpty ? nil : composer.box ? AnyView(BoxControls(bar: bar)) : AnyView(ComposerControls(bar: bar)),
                                     onPasteFiles: Attach.paste(to: node, cx: cx),
                                     focusToken: p.string("focus"),
                                     onFocus: cx?.action(node, "focus") { (on: Bool) in ["value": .bool(on)] })
@@ -354,6 +380,13 @@ struct ComposerNodeView: View {
                     .environment(\.xbinPlacement, .chips)
             }
         }
+    }
+
+    /// The app's mic for this composer: where it asked (rev 5 `dictate`), or
+    /// the app gives it unasked (the person's workspace agent's, D241).
+    private func ear(_ c: ChatComposer) -> ComposerEar? {
+        guard let s = cx?.services, let app = s.dictation, c.dictate || s.dictatesUnasked else { return nil }
+        return ComposerEar(app: app, composer: node.key)
     }
 
     /// The attach button's action: the app's pickers and upload, then one

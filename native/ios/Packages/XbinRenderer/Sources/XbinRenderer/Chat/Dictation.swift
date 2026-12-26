@@ -1,85 +1,120 @@
 #if canImport(UIKit)
-import Observation
 import SwiftUI
 import XbinRendererModel
 
-/// The composer's dictation as the renderer draws it (D241): the app's
-/// engine — on-device system speech, in the app (App/Shell/AgentDictation)
-/// — sets these, and the composer shows the mic, the level, the time and
-/// the words so far as a dashed draft; ✓ puts them in the composer to edit
-/// or send. Nothing is sent by voice.
+/// The app's mic as a composer sees it (D241, D426): the engine, on-device
+/// system speech, and who is heard (``DictationDesk``) are the app's
+/// (App/Tiles/Dictation.swift). A composer names itself by its key and learns
+/// of its own dictation alone. Observable, so what a view reads redraws it.
 @MainActor
-@Observable
-open class XbinDictationModel {
-    /// The mic is offered: on-device recognition is there and allowed.
-    public var available = false
-    public var listening = false
-    /// The words so far.
-    public var transcript = ""
-    /// The input's level, 0…1 (the meter).
-    public var level: Double = 0
-    public var startedAt: Date?
-    /// Why it stopped or couldn't start, in a line.
-    public var problem: String?
-
-    public init() {}
-
-    /// Starts listening (asks for the permissions the first time).
-    open func start() async {}
-
-    /// Stops and answers the words heard.
-    open func finish() -> String { listening = false; return transcript }
-
-    /// Stops and drops what was heard.
-    open func cancel() { listening = false; transcript = "" }
+public protocol XbinDictation: AnyObject {
+    /// On-device recognition is there, and the person hasn't refused it.
+    var available: Bool { get }
+    /// The input's level, 0…1.
+    var level: Double { get }
+    /// When the mic went on.
+    var startedAt: Date? { get }
+    /// The words so far; nil: this composer isn't dictated into.
+    func state(_ composer: String) -> DictationState?
+    /// Why it couldn't start, in a line.
+    func problem(_ composer: String) -> String?
+    /// The person tapped its mic. Nothing else calls this.
+    func start(_ composer: String)
+    /// ✓: the words, for its draft; the mic goes off.
+    func accept(_ composer: String) -> String
+    /// ✕, or the composer went: nothing of it is kept.
+    func cancel(_ composer: String)
 }
 
-/// What replaces the composer's field while dictating: the level, the time,
-/// the words so far as a dashed draft, Cancel and ✓.
+/// The app's mic for one composer.
+@MainActor
+public struct ComposerEar {
+    public let app: any XbinDictation
+    public let composer: String
+
+    public init(app: any XbinDictation, composer: String) {
+        self.app = app
+        self.composer = composer
+    }
+
+    var state: DictationState? { app.state(composer) }
+    func start() { app.start(composer) }
+    func accept() -> String { app.accept(composer) }
+    func cancel() { app.cancel(composer) }
+}
+
+/// What replaces a composer bar's field while dictating: the level, the time,
+/// the words so far as a dashed draft, Cancel and ✓. (A box shows the words in
+/// the text's own place: ``ComposerBoxView``.)
 struct DictationBar: View {
-    let model: XbinDictationModel
+    let ear: ComposerEar
+    let heard: DictationState
     let done: @MainActor (String) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(alignment: .center, spacing: 8) {
-            Button { model.cancel() } label: {
+            Button { ear.cancel() } label: {
                 Image(systemName: XbinIcons.UI.close).font(.footnote.weight(.bold)).foregroundStyle(XbinColor.muted)
                     .frame(width: 36, height: 36)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Cancel dictation")
             VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) {
-                    if !reduceMotion { LevelMeter(level: model.level) }
-                    TimelineView(.periodic(from: .now, by: 1)) { ctx in
-                        Text(verbatim: "Listening… " + Self.clock(model.startedAt, now: ctx.date)).font(.caption.monospacedDigit())
-                            .foregroundStyle(XbinColor.muted)
-                    }
-                }
-                Text(verbatim: model.transcript.isEmpty ? "tap ✓ to stop, then edit or send" : model.transcript)
+                EarLine(ear: ear, heard: heard)
+                HeardText(heard: heard)
                     .font(.callout)
-                    .foregroundStyle(model.transcript.isEmpty ? XbinColor.muted : XbinColor.text)
                     .lineLimit(4)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(8)
                     .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                    .accessibilityLabel(Text(verbatim: model.transcript.isEmpty ? "Listening" : "Heard: \(model.transcript)"))
             }
-            Button { done(model.finish()) } label: {
+            Button { done(ear.accept()) } label: {
                 Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(XbinColor.onAccent)
                     .frame(width: 36, height: 36).background(XbinColor.accent, in: .xbinPlate)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Stop dictation")
+            .accessibilityLabel("Use these words")
             .accessibilityIdentifier("composer-dictation-done")
         }
         .accessibilityElement(children: .contain)
     }
+}
 
-    static func clock(_ start: Date?, now: Date) -> String {
-        let s = max(0, Int(now.timeIntervalSince(start ?? now)))
-        return "\(s / 60):" + String(format: "%02d", s % 60)
+/// The words so far.
+struct HeardText: View {
+    let heard: DictationState
+
+    var body: some View {
+        Text(verbatim: heard.words.isEmpty ? "Listening" : heard.words)
+            .foregroundStyle(heard.words.isEmpty ? XbinColor.muted : XbinColor.text)
+            .accessibilityLabel(Text(verbatim: heard.words.isEmpty ? "Listening" : "Heard: \(heard.words)"))
+            .accessibilityIdentifier("composer-heard")
+    }
+}
+
+/// The level and the time while the mic is on; that it is off, where the
+/// words wait to be accepted.
+struct EarLine: View {
+    let ear: ComposerEar
+    let heard: DictationState
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if heard.hearing {
+                if !reduceMotion { LevelMeter(level: ear.app.level) }
+                TimelineView(.periodic(from: .now, by: 1)) { ctx in
+                    Text(verbatim: Dictated.clock(ear.app.startedAt, now: ctx.date)).monospacedDigit()
+                }
+            } else {
+                Image(systemName: "mic.slash").accessibilityHidden(true)
+                Text(verbatim: "Paused")
+            }
+        }
+        .font(.footnote)
+        .foregroundStyle(XbinColor.muted)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("composer-ear")
     }
 }
 

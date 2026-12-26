@@ -42,6 +42,12 @@ public struct XbinFixturePreview: View {
 }
 
 // One preview per fixture (PreviewCoverageTests checks that none is missing).
+#Preview("agent-box") { XbinFixturePreview("agent-box") }
+#Preview("agent-box-writing") { XbinFixturePreview("agent-box-writing") }
+#Preview("agent-dock") { XbinFixturePreview("agent-dock") }
+#Preview("agent-dock-kinds") { XbinFixturePreview("agent-dock-kinds") }
+#Preview("agent-dock-places") { XbinFixturePreview("agent-dock-places") }
+#Preview("approval-looks") { XbinFixturePreview("approval-looks") }
 #Preview("buttons") { XbinFixturePreview("buttons") }
 #Preview("calls") { XbinFixturePreview("calls") }
 #Preview("charts") { XbinFixturePreview("charts") }

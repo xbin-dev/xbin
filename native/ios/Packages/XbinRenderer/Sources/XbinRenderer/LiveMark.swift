@@ -122,10 +122,56 @@ public struct LiveLine: View {
 
 private struct TravellingLine: UIViewRepresentable {
     let color: UIColor
+    var upright = false
 
-    func makeUIView(context: Context) -> TravellingLineView { TravellingLineView() }
+    func makeUIView(context: Context) -> TravellingLineView {
+        let v = TravellingLineView()
+        v.upright = upright
+        return v
+    }
 
     func updateUIView(_ v: TravellingLineView, context: Context) { v.color = color }
+}
+
+/// The live mark where there is no frame to put it on — before a row (`row`
+/// `live`), a line of work (`steps`, a toolcard's `line`; D425): the card's
+/// line and rule stood upright in the margin before the words. `work` and
+/// `agent` keep something moving along it, `needs` is the warning rule,
+/// still. VoiceOver reads it: a row may say the state further on.
+struct MarginMark: View {
+    let mark: LiveMark
+    /// It stands beside words that say it (a line of work): not read out.
+    var silent = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 16
+
+    static let width: CGFloat = 3
+
+    private var color: Color {
+        switch mark {
+        case .work: return XbinColor.accent
+        case .agent: return XbinColor.partAgent
+        case .needs: return XbinColor.warn
+        }
+    }
+
+    var body: some View {
+        Group {
+            if mark == .needs {
+                Rectangle().fill(color)
+            } else if reduceMotion || LiveLine.held {
+                Rectangle().fill(color.opacity(0.6))
+            } else {
+                TravellingLine(color: UIColor(color), upright: true).background(color.opacity(0.28))
+            }
+        }
+        .frame(width: Self.width, height: height)
+        .allowsHitTesting(false)
+        .accessibilityElement()
+        .accessibilityLabel(Text(verbatim: StepsRules.spoken(live: mark.rawValue) ?? ""))
+        .accessibilityHidden(silent)
+        .accessibilitySortPriority(1)
+    }
 }
 
 /// A layer that crosses the view for good. Its phase is the clock's, so every
@@ -134,6 +180,8 @@ final class TravellingLineView: UIView {
     static let period: CFTimeInterval = 2.2
     private let segment = CALayer()
     private var ranFor: CGFloat = 0
+    /// Down the view instead of across it (``MarginMark``); set before it is laid out.
+    var upright = false
 
     var color: UIColor = .clear { didSet { paint() } }
 
@@ -165,7 +213,7 @@ final class TravellingLineView: UIView {
     }
 
     private func run() {
-        let w = bounds.width
+        let w = upright ? bounds.height : bounds.width
         guard window != nil, w > 0 else {
             segment.removeAllAnimations()
             ranFor = 0
@@ -175,12 +223,13 @@ final class TravellingLineView: UIView {
         ranFor = w
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        segment.bounds = CGRect(x: 0, y: 0, width: w * 0.3, height: bounds.height)
-        segment.position = CGPoint(x: -w * 0.15, y: bounds.midY)
+        let part: CGFloat = upright ? 0.45 : 0.3 // (of 16 points a third would be a dot)
+        segment.bounds = upright ? CGRect(x: 0, y: 0, width: bounds.width, height: w * part) : CGRect(x: 0, y: 0, width: w * part, height: bounds.height)
+        segment.position = upright ? CGPoint(x: bounds.midX, y: -w * part / 2) : CGPoint(x: -w * part / 2, y: bounds.midY)
         CATransaction.commit()
-        let a = CABasicAnimation(keyPath: "position.x")
-        a.fromValue = -w * 0.15
-        a.toValue = w * 1.15
+        let a = CABasicAnimation(keyPath: upright ? "position.y" : "position.x")
+        a.fromValue = -w * part / 2
+        a.toValue = w * (1 + part / 2)
         a.duration = Self.period
         a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
         a.repeatCount = .infinity
