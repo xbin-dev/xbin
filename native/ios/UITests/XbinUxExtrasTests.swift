@@ -58,6 +58,13 @@ final class XbinUxExtrasTests: XCTestCase {
                       "\(date) says \(words): \(d.label.debugDescription), \(String(describing: d.value)), \(d.descendants(matching: .any).allElementsBoundByIndex.map(\.label))", file: file, line: line)
     }
 
+    /// The month swiped to the next, by the row `d` is in (from the middle: the screen's edge is the app's).
+    @MainActor private func turn(_ e: E2E, by d: XCUIElement) {
+        let w = e.app.windows.firstMatch, y = d.frame.midY - w.frame.minY
+        func at(_ x: CGFloat) -> XCUICoordinate { w.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: w.frame.width * x, dy: y)) }
+        at(0.7).press(forDuration: 0.05, thenDragTo: at(0.15), withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
     @MainActor private func value(_ x: XCUIElement) -> String { x.value as? String ?? "" }
 
     @MainActor private func holds(_ e: E2E, _ x: XCUIElement, _ text: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -75,7 +82,7 @@ final class XbinUxExtrasTests: XCTestCase {
         says(e, "March 11", "3 events")
         says(e, "March 25", "A holiday, 7 birthdays")
         XCTAssertFalse(day(e, "March 12").label.contains("event"), "nothing on that day")
-        day(e, "March 18").swipeLeft()
+        turn(e, by: day(e, "March 18"))
         hears(e, "days 2027-04 | month 2027-04")
         says(e, "April 8", "2 birthdays")
         e.settled(day(e, "April 8"))
@@ -95,7 +102,7 @@ final class XbinUxExtrasTests: XCTestCase {
     @MainActor
     func test02SmallPictures() throws {
         let e = try open("Pictures")
-        func row(_ title: String) -> XCUIElement { e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
+        func row(_ title: String) -> XCUIElement { e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch }
         func red(_ title: String) -> Int { XbinThemeGalleryTests.pixels(near: 0xE0321E, in: row(title).screenshot(), tolerance: 24) }
         XCTAssertTrue(row("red.png").waitForExistence(timeout: 20), "the rows")
         for title in ["red.png", "inside.png", "Lamp", "Kettle"] {
@@ -126,7 +133,7 @@ final class XbinUxExtrasTests: XCTestCase {
         line.typeKey("a", modifierFlags: .command)
         e.tapAfterTyping(e.app.buttons["Braces"].firstMatch)
         holds(e, line, "{if \"a\" -- teh (x)}")
-        script.tap()
+        e.tapAfterTyping(script)
         script.typeText("for f\n")
         e.tapAfterTyping(e.app.buttons["Tab key"].firstMatch)
         holds(e, script, "for f\n\t")
@@ -156,7 +163,8 @@ final class XbinUxExtrasTests: XCTestCase {
         XCTAssertTrue(today.waitForExistence(timeout: 240), "this month")
         e.settled(today)
         e.shot("ux-extras-08-calendar")
-        today.swipeLeft()
+        turn(e, by: today)
+        XCTAssertTrue(e.until(10) { !today.exists || !today.isHittable }, "the month was turned")
         says(e, title(ninth), "event")
         XCTAssertTrue(e.containing(words).waitForExistence(timeout: 15), "what is on that month, under it")
         e.shot("ux-extras-09-next-month")
