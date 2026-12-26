@@ -413,19 +413,14 @@ final class XbinAgentMediaTests: XCTestCase {
             e.launch()
             e.ensureWorkspace()
             e.app.open(URL(string: "xbin://\(s.authority)/c/apps/agent#c=\(run)")!)
-            let card = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Look at the picture", "480 × 300")).firstMatch
-            e.expect(card, 60, "the call's card says its picture's size")
+            let card = e.agentWork("Looked at the picture")
+            e.expect(card, 60, "the turn's one step, by what it did")
             card.tap()
             e.expect(e.containing("PNG, 480 × 300"), 20, "opened: the picture's facts")
             XCTAssertTrue(e.containing("As the agent saw it").exists)
             _ = e.until(2) { false }
             e.shot("media-\(look)-40-agtt-card")
-            // the pinned task over the conversation keeps the cards' margins
-            let pin = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "look at after.png", "+2")).firstMatch
-            e.expect(pin, 10, "the pinned task")
-            XCTAssertGreaterThanOrEqual(pin.frame.minX, 12)
-            XCTAssertLessThanOrEqual(pin.frame.maxX, e.app.windows.firstMatch.frame.maxX - 12)
-            e.agentTool("Recent media", or: "Pictures")
+            e.agentDetails("Pictures")
             // the gallery: a thumbnail each, newest first
             let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "file:"))
             XCTAssertTrue(e.until(20) { pics.count == 2 }, "its pictures: \(pics.count)")

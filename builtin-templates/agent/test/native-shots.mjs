@@ -208,7 +208,7 @@ const SCENES = {
   tree: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Workflow tree' } })]],
   settings: [{}, [tap({ t: 'button', p: { label: 'Settings' } }), tap({ t: 'row', p: { title: 'Config' } })]],
   'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { icon: 'sliders' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }, tap({ t: 'button', p: { label: 'Done' } })]],
-  'sandbox-chat': [{ hash: 'c=8' }, [{ event: [{ t: 'toolcard', p: { title: 'Run the tests' } }, 'toggle', { open: true }] }]],
+  'sandbox-chat': [{ hash: 'c=8' }, []],
   sandbox: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } })]],
   sandboxes: [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+manage' }] }]],
   'sandbox-new': [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+new' }] }]],
@@ -224,6 +224,7 @@ const SCENES = {
   'child-card': [{ hash: 'c=25' }, [{ event: [{ t: 'toolcard', p: { title: 'Split the router' } }, 'toggle', { open: true }] }, { wait: 50 }], KIDS],
 };
 
+Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatScenes({ NOW })); // a conversation's (D425)
 // the four places and Chats (D424): forty conversations of every state, the first run, nobody answering… (list-seed.mjs)
 {
   const { listSeed, AGENTS } = await import(join(here, 'list-seed.mjs'));
@@ -232,13 +233,16 @@ const SCENES = {
   // a place: a phone's tab, a wide screen's chip
   const wide = Number(String(opt('--size', '390x844')).split('x')[0]) >= 700;
   const place = (key) => (wide ? { event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'split' } }, 'change', { value: key }] } : { event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });
-  const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' }, in: LIST }, 'change', { value }] });
+  const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips', value: 'all' }, in: LIST }, 'change', { value }] }); // (a wide screen's places are chips too)
   const search = (value) => ({ event: [LIST, 'search', { value }] });
   Object.assign(SCENES, {
     'chats-full': [{}, [{ wait: 200 }], FULLSEED({ agents: true })],
     'chats-unread': [{}, [{ wait: 200 }, chip('unread')], FULLSEED()],
     'chats-waiting': [{}, [{ wait: 200 }, chip('waiting')], FULLSEED()],
     'chats-archived': [{}, [{ wait: 200 }, chip('archived')], FULLSEED()],
+    'chats-shared': [{}, [{ wait: 200 }, chip('shared')], FULLSEED()],
+    'start-unsent': [{ hash: 'c=194' }, [{ wait: 200 }, { input: [{ t: 'composer' }, 'Send the summary to Bo too, and ask him about the relay machine'] }, { event: [{ t: wide ? 'split' : 'nav' }, wide ? 'close' : 'pop', { depth: 1 }] },
+      tap({ t: 'button', p: { label: 'New chat' } }), { wait: 100 }], FULLSEED({ agents: true })],
     'chats-search': [{}, [{ wait: 200 }, search('bracket')], FULLSEED()],
     'chats-tokens': [{}, [{ wait: 200 }, { event: [LIST, 'submit', { value: 'from:carol' }] }], FULLSEED()],
     'chats-nothing-found': [{}, [{ wait: 200 }, search('zeppelin')], FULLSEED()],
@@ -278,6 +282,7 @@ for (const [name, [state, steps, change]] of Object.entries(SCENES)) {
     steps: [...steps, { wait: 300 }], state: state.hash ? state : null });
   const problems = [...r.errors.map((e) => e.message), ...r.diagnostics.filter((d) => d.level !== 'info').map((d) => d.message)];
   if (r.fatal || problems.length) { bad++; console.error(`${name}: ${r.fatal || problems.join('; ')}`); }
+  if (!r.tree) continue;
   writeFileSync(join(treesDir, `agent-${name}.json`), JSON.stringify({ v: 1, root: thumbs(r.tree.root) }));
 }
 

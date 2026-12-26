@@ -14,6 +14,17 @@
 //                    harness park (run.pendingState.harness) is left to these
 //                    hooks: while any answers, the built-in approval and
 //                    question are not drawn for it
+//   waits(w, v)      what waits for the person, docked over the composer
+//                    (native/dock.js): w is one of model/waits.js waitsOf (a
+//                    coding agent's park: kind permission, question, login);
+//                    the first answer is drawn. In an app that docks, `end`
+//                    draws no park
+//   line(b, o)       a call or a subagent among the steps of a turn, on one
+//                    line (native/rows.js): the first answer replaces it
+//   body(b)          what a call's line holds once it is open (after its name)
+//   full(b)          what its ↗ does: a function
+//   context(v)       a coding agent's figures for the details (native/
+//                    details.js): {share, figures, known, open()}
 //   toolbar(v)       buttons in the conversation's bar (v the open view): only
 //                    what is worth one — a phone's holds two items
 //   controls(v, {fold}) what the next message goes to (v null at home), in
@@ -71,5 +82,5 @@
 // (native/project-status.js: a project's overview read again while it shows).
 import { makeExt } from '../model/ext.js';
 
-export const ext = makeExt({ block: 'first', end: 'all', toolbar: 'all', controls: 'all', gauge: 'all', pins: 'all', subtitle: 'all', menu: 'all', main: 'all', composer: 'all', newChat: 'all', screen: 'first', task: 'all',
+export const ext = makeExt({ block: 'first', line: 'first', body: 'first', full: 'first', waits: 'first', context: 'first', end: 'all', toolbar: 'all', controls: 'all', gauge: 'all', pins: 'all', subtitle: 'all', menu: 'all', main: 'all', composer: 'all', newChat: 'all', screen: 'first', task: 'all',
   drawer: 'all', dock: 'all', card: 'all', childStatus: 'all', drawn: 'each' });

@@ -35,3 +35,4 @@ extension View {
     public func layoutValue<K: LayoutValueKey>(key: K.Type, value: K.Value) -> some View { _V(self) }
     public func scaleEffect(x: CGFloat = 1, y: CGFloat = 1, anchor: UnitPoint = .center) -> some View { _V(self) }
 }
+extension AnyTransition { public static func offset(x: CGFloat = 0, y: CGFloat = 0) -> AnyTransition { AnyTransition() } }

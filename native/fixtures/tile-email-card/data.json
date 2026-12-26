@@ -1,70 +1,124 @@
 {
-  "about": "examples/email's card (its card.js, D350) at its proposed 4 × 4: painted from the kept copy (a 304, ready()) — today's events as its backend read them from apps/calendar, the IMAP password not set (warn); the password's line opens the tile's page (web)",
-  "self": "apps/email",
-  "card": "4x4",
-  "store": {
-    "api:/card": {
-      "etag": "\"c1\"",
-      "body": {
-        "imap": {
-          "configured": false
-        },
-        "calendar": {
-          "state": "ok",
-          "day": "2026-09-21",
-          "events": [
-            {
-              "id": "2026-09-21/1789900000000000000",
-              "day": "2026-09-21",
-              "time": "09:30",
-              "title": "Standup",
-              "at": 1789983000000
-            },
-            {
-              "id": "2026-09-21/1789900001000000000",
-              "day": "2026-09-21",
-              "time": "15:00",
-              "title": "Design review",
-              "at": 1790002800000
-            },
-            {
-              "id": "2026-09-21/1789900002000000000",
-              "day": "2026-09-21",
-              "time": "16:00",
-              "title": "1:1 with Ana",
-              "at": 1790006400000
-            }
-          ]
-        }
-      }
-    }
-  },
-  "routes": {
-    "GET /api/apps/email/card": [
+ "about": "examples/email's card at its proposed 4 × 4, painted from the kept copy (a 304, ready()): how many letters wait, the newest two (each opens in the tile), New, and what apps/calendar has next",
+ "self": "apps/email",
+ "card": "4x4",
+ "store": {
+  "api:/card": {
+   "etag": "\"c1\"",
+   "body": {
+    "imap": {
+     "configured": false
+    },
+    "calendar": {
+     "state": "ok",
+     "day": "2026-09-21",
+     "events": [
       {
-        "status": 304,
-        "headers": {
-          "ETag": "\"c1\""
-        }
-      }
-    ]
-  },
-  "interactions": [
-    {
-      "select": "kv[k=r.1]",
-      "type": "tap",
-      "payload": {
-        "index": 0
+       "id": "a",
+       "day": "2026-09-21",
+       "time": "09:30",
+       "title": "Standup",
+       "at": 1789989200000
       },
-      "target": "widget",
-      "note": "IMAP password: the app opens the tile's page"
+      {
+       "id": "b",
+       "day": "2026-09-21",
+       "time": "15:00",
+       "title": "Design review",
+       "at": 1790002800000
+      }
+     ]
+    },
+    "mail": {
+     "unread": 2,
+     "latest": [
+      {
+       "id": "m1",
+       "box": "inbox",
+       "from": {
+        "name": "Ada Okafor",
+        "email": "ada@harbourworks.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        },
+        {
+         "name": "Chiara Conti",
+         "email": "chiara@conti-studio.example"
+        }
+       ],
+       "at": 1789999280000,
+       "unread": true,
+       "subject": "Slipway drawings, last changes",
+       "preview": "Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier"
+      },
+      {
+       "id": "m2",
+       "box": "inbox",
+       "from": {
+        "name": "Elena Marsh",
+        "email": "elena.marsh@accounts.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        }
+       ],
+       "at": 1789997180000,
+       "unread": true,
+       "subject": "Invoice 2041 is due on Monday",
+       "preview": "Hello Nora, A friendly reminder: invoice 2041 over EUR 3,480.00 is due on Monday. Elena Marsh"
+      },
+      {
+       "id": "m3",
+       "box": "inbox",
+       "from": {
+        "name": "Harbour Works",
+        "email": "news@harbourworks.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        }
+       ],
+       "at": 1789989200000,
+       "unread": false,
+       "subject": "Harbour Works, winter letter",
+       "preview": "Dear friends, the new slipway opened on the third of December, two weeks early. Forty boats have been lifted since."
+      }
+     ]
     }
-  ],
-  "expectActions": [
-    {
-      "kind": "web",
-      "ok": true,
-      "web": "/c/apps/email/"
-    }
-  ]
+   }
+  }
+ },
+ "routes": {
+  "GET /api/apps/email/card": {
+   "status": 304,
+   "headers": {
+    "ETag": "\"c1\""
+   }
+  }
+ },
+ "interactions": [
+  {
+   "select": "agenda",
+   "type": "tap",
+   "payload": {
+    "index": 0
+   },
+   "target": "widget",
+   "note": "a letter opens in the tile"
+  }
+ ],
+ "expectActions": [
+  {
+   "kind": "open",
+   "ok": true,
+   "open": "m=m1"
+  }
+ ]
 }

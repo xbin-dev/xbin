@@ -2,7 +2,7 @@ import XCTest
 
 /// A mobile screen of the cards xbin ships (D350), shot as a person would
 /// see it (native/AGENTS.md → "Mac mini"): the agent template, the calendar
-/// and email examples (with `XBIN_E2E_CARDS=1`), the counter, the coding
+/// and email examples, the counter, the coding
 /// sandbox, GitHub and messaging bridge templates, the starter and the
 /// admin console — each at the size its tile proposes — light and dark, at
 /// the default text size and at xxxLarge, top to bottom
@@ -21,7 +21,7 @@ final class XbinCardsGalleryTests: XCTestCase {
     /// The shipped tiles in screen order: (path, the template that makes it, nil: copied in by e2e-xbind.sh).
     static let tiles: [(path: String, template: String?)] = [
         ("apps/agent", nil), ("apps/calendar", nil), ("apps/email", nil), ("apps/counter", nil),
-        ("apps/sandbox", "coding-sandbox"), ("apps/github", "scm-github"), ("apps/bridge", "agent-messaging-bridge"),
+        ("apps/sandbox", "coding-sandbox"), ("apps/github", "scm-github"), ("apps/messaging", "agent-messaging-bridge"),
         ("apps/starter", "starter"), ("tiles/admin", nil),
     ]
 

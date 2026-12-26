@@ -25,6 +25,8 @@ async function run(seed, steps = [], { state = null, caps = PHONE, setup = 'test
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (seed, steps, o = {}) => run(seed, steps, { caps: BEFORE, ...o });
 
 function all(root, m, out = [], inside = !m.in) {
   if (!root) return out;
@@ -147,6 +149,7 @@ const longSeed = () => {
 const live = (id, text) => ({ call: ['push', { type: 'message', run: 9, root: 9, data: msg(id, 'assistant', text, { runId: 9 }) }] });
 
 test('jump to latest: away from the end what arrives is counted, the window grown far up is cut below its anchor, the pill reads the newest again', async () => {
+  const run = before;
   const r = await run(longSeed(), [
     { wait: 100 },
     { snapshot: 'open' },
@@ -201,6 +204,7 @@ test('jump to latest: an app of rev 1 never lets the end go â€” no anchor, no pi
 // --- a coding agent's card: steering it (chat.harnessChild.steer) -----------------------------------
 
 test('a coding agent\'s card: Send, Interrupt and send, Stop and Cancel task (confirmed) from the card, on the child\'s run', async () => {
+  const run = before;
   const { kidsSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const CARD = { t: 'toolcard', p: { title: 'Split the router' } };
   const STEER = { t: 'approval', has: 'Steer' };
@@ -239,6 +243,7 @@ test('a coding agent\'s card: Send, Interrupt and send, Stop and Cancel task (co
 // --- Terminals as tabs, and Ports --------------------------------------------------------------------
 
 test('Terminals: one shell has the screen, the others a line of names over it â€” New shell, switching, Back leaves them running, Terminals (N) brings them back, Close tab ends one', async () => {
+  const run = before;
   const { harnessSeed, SBX } = await import(TPL + 'test/harness-fixtures.mjs');
   const s = harnessSeed();
   s.sbxManagers = [{ provider: SBX, title: 'Coding sandboxes', ok: true, caps: ['exec', 'files', 'tar', 'tty'], egress: ['none'], images: [], sizes: [], limits: {} }];
@@ -279,7 +284,7 @@ test('Terminals: one shell has the screen, the others a line of names over it â€
   assert.deepEqual([names('closed'), shown('closed')], [[], shown('two')], 'one left: the other');
 
   // an app before chips: a bar of tabs, the shown one alone drawn
-  const o = await run(s, steps({ event: [{ t: 'tabs' }, 'change', { key: '1' }] }), { state: { hash: 'c=21' }, caps: { ...PHONE, prims: { ...PHONE.prims, picker: 3, steps: undefined } } });
+  const o = await run(s, steps({ event: [{ t: 'tabs' }, 'change', { key: '1' }] }), { state: { hash: 'c=21' }, caps: { ...BEFORE, prims: { ...BEFORE.prims, picker: 3 } } });
   const tabs = (snap) => find(topScreen(o.snapshots[snap]), { t: 'tabs' });
   assert.equal(topScreen(o.snapshots.two).p.title, 'Terminals');
   assert.deepEqual([tabs('two').p.style, tabs('two').p.selected, tabs('two').c.map((t) => t.p.title)], ['bar', '2', ['api-dev', 'api-dev 2']]);
@@ -288,6 +293,7 @@ test('Terminals: one shell has the screen, the others a line of names over it â€
 });
 
 test('Ports: the conversation\'s live pages, asked now; any port of its sandbox; one opened says what is there, never the page', async () => {
+  const run = before;
   const { harnessSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const s = harnessSeed();
   s.routes = [

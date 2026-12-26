@@ -53,6 +53,7 @@ import { newGuided, guidedStarted, guidedFailed, guidedFinished, guidedWords, cl
 import { access } from '../model/rules.js';
 import { partitionState } from '../model/partition.js';
 import { ext } from './ext.js';
+import { folds } from './caps.js';
 import { ctx, fail, push, ui } from './ui.js';
 import { can } from './screen-kit.js';
 
@@ -182,6 +183,7 @@ const devOf = (c) => c.device || devices.get(`${c.run}:${c.park}`) || null;
 
 ext.register({
   end(v) {
+    if (folds()) return null; // (docked: waits)
     const x = harnessOfView(v);
     if (!x || !x.c) return null;
     const c = x.c;
@@ -190,7 +192,18 @@ ext.register({
       ${dev && isHttps(dev.url) ? html`<markdown source=${`Open [${dev.url}](${dev.url}). ${dev.message}`}
         @link=${(e) => openLink(e.href)}/>` : nothing}`;
   },
+  // the same docked over the composer (D425), a subagent's too: its own conversation has the screens it needs
+  waits(w, v) {
+    if (w.kind !== 'login') return null;
+    if (w.run !== v.run.id) return html`<notice tone="warn" title=${`Sign in to ${(w.r.harness && w.r.harness.name) || 'the coding agent'}`}><button style="filled" @tap=${() => ctx.app.select(w.run)}>Open it</button></notice>`;
+    const c = (harnessOfView(v) || {}).c;
+    if (!c) return html`<notice tone="warn" title="It waits for a sign-in"/>`;
+    const why = c.view || c.goneText || c.ask || '';
+    return html`<notice tone="warn" title=${`Sign in to ${c.name}`} text=${why || nothing}>
+      ${!c.ask && !c.gone && c.talk ? html`<button icon="key" style="filled" @tap=${() => push({ kind: 'signin', run: v.run.id })}>Sign in</button>` : nothing}</notice>`;
+  },
   composer(v) {
+    if (folds()) return null;
     const x = harnessOfView(v);
     if (!x || !x.c || x.c.ask || x.c.gone || !x.c.talk) return null;
     return { tpl: () => html`<button icon="key" role="primary" @tap=${() => push({ kind: 'signin', run: v.run.id })}>Sign in</button>` };

@@ -1,0 +1,59 @@
+{
+ "about": "builtin-templates/starter/native.example.js, the start of a native view: a list of things from the phone's own store, one deleted by its swipe and brought back by Undo, a new one saved from the form",
+ "self": "apps/things",
+ "calls": {
+  "toast": "action"
+ },
+ "store": {
+  "things": [
+   {
+    "id": "3",
+    "title": "Order the rope",
+    "note": "40 m, 12 mm, before Friday",
+    "at": 1789999760000
+   },
+   {
+    "id": "2",
+    "title": "Call the surveyor",
+    "note": "",
+    "at": 1789989200000
+   },
+   {
+    "id": "1",
+    "title": "Paint for the winch house",
+    "note": "The blue of the door, two tins of it and one of the primer, and a wide brush",
+    "at": 1789906400000
+   }
+  ]
+ },
+ "routes": {},
+ "interactions": [
+  {
+   "select": "row[title=\"Call the surveyor\"] button[label=Delete]",
+   "type": "tap"
+  },
+  {
+   "select": "button[label=New]",
+   "type": "tap"
+  },
+  {
+   "select": "field[label=Title]",
+   "type": "input",
+   "payload": {
+    "value": "Varnish"
+   }
+  },
+  {
+   "select": "button[label=Save]",
+   "type": "tap"
+  }
+ ],
+ "expectCalls": [
+  {
+   "what": "toast",
+   "args": {
+    "text": "Deleted"
+   }
+  }
+ ]
+}

@@ -65,7 +65,7 @@ function cardTpl(p, it) {
       ${it.access === 'oversee' ? html`<span class="muted small">${it.owner}'s</span>` : !mine && it.owner ? html`<span class="muted small">by ${it.owner}</span>` : nothing}
       ${mine ? html`<button class="btn ghost btnsm" @click=${(e) => { e.stopPropagation(); p.runNow(it); }}>Run now</button>` : nothing}
     </div>
-    <div class="as muted small">${it.config ? facts([cadence(it.config.cron), (it.config.goal || '').slice(0, 140)]) : it.summary}</div>
+    <div class="as muted small">${it.config ? facts([cadence(it.config.cron, p.clocks()), (it.config.goal || '').slice(0, 140)]) : it.summary}</div>
     <div class="as muted small">${facts([it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : '', it.kind === 'schedule' ? MODES[it.mode] || '' : 'keeps only changes',
       it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''])}</div>
   </div>`;
@@ -101,7 +101,7 @@ function scheduleHead(it, p) {
 }
 
 function scheduleDetail(it, p) {
-  return html`<div class="muted small">${facts([...(it.config ? [cadence(it.config.cron), it.kind === 'schedule' ? MODES[it.mode] : 'a watcher',
+  return html`<div class="muted small">${facts([...(it.config ? [cadence(it.config.cron, p.clocks()), it.kind === 'schedule' ? MODES[it.mode] : 'a watcher',
       it.mode === 'conversation' && it.targetRun ? html`<a @click=${() => p.on.select(it.targetRun)}>reports to its conversation</a>` : '']
       : [it.summary]), it.lastStatus ? `last run: ${it.lastStatus}` : '', it.config ? clsBadgeTpl(ofAutomation(p.classes(), it.config)) : ''])}</div>
     ${it.config && it.config.goal ? html`<div class="agoal">${it.config.goal}</div>${prettyBtn(() => it.config.goal, 'The goal each run gets')}` : nothing}`;

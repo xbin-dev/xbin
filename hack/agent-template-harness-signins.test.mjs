@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE as PHONE } from './agent-template-native-caps.mjs'; // an app from before a turn folds (D425): what it draws stays; today's is agent-template-native-turns.test.mjs
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)

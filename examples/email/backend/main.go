@@ -1,10 +1,11 @@
-// Email backend (demo): shows one app consuming another's API server-side.
+// Email backend (demo): shows one app consuming another's API server-side,
+// and holds the made-up mailbox its view in the xbin app shows (mailbox.go).
 // GET /today proxies to apps/calendar with this element's verified identity;
 // the calendar sees X-XBin-From: apps/email, X-XBin-Role: reader.
 // The IMAP password lives in this element's private vault (never in source).
 //
 // Its card on the xbin app's mobile screens (card.js, docs/native.md §The
-// control kit) reads GET /card: both facts at once, under an ETag (an
+// control kit) reads GET /card: what waits in the inbox and both facts at once, under an ETag (an
 // unchanged answer is a 304). The calendar's changes reach the card without
 // a poll: this backend follows res:apps/calendar/bus with a push
 // subscription (it holds reader on it — a grant that waits for an approval
@@ -115,6 +116,8 @@ func main() {
 	go fol.ensure()
 
 	mux := http.NewServeMux()
+	mail := &mailbox{letters: demoLetters()}
+	mail.routes(mux)
 
 	mux.HandleFunc("GET /today", func(w http.ResponseWriter, r *http.Request) {
 		resp, err := xbin.Client().Get(calendarEvents)
@@ -136,15 +139,16 @@ func main() {
 		_ = json.NewEncoder(w).Encode(map[string]bool{"configured": err == nil})
 	})
 
-	// GET /card — what the card shows: whether the IMAP password is set,
-	// and today's events read from apps/calendar (or why they can't be),
-	// under an ETag.
+	// GET /card — what the card shows: the inbox's newest letters and how
+	// many are unread, whether the IMAP password is set, and today's events
+	// read from apps/calendar (or why they can't be), under an ETag.
 	mux.HandleFunc("GET /card", func(w http.ResponseWriter, r *http.Request) {
 		go fol.ensure()
 		_, err := xbin.Secret("imap-pass")
 		_, _ = xbin.JSONETag(w, r, map[string]any{
 			"imap":     map[string]bool{"configured": err == nil},
 			"calendar": readToday(),
+			"mail":     mail.unread(),
 		})
 	})
 

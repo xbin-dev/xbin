@@ -13,9 +13,7 @@ const DIR = new URL('../builtin-templates/agent/native/', import.meta.url);
 
 // file → [why, the string's start]
 const STAYS = {
-  'auto-channels.js': [['loss', 'Its conversations stay; if its adapter'], ['state', '… connected this … account.']],
-  'auto-triggers.js': [['state', 'Add to its xbin.json uses:'], ['state', 'Pushes come from …']],
-  'auto.js': [['loss', 'Its next run starts a new conversation']],
+  'auto-acts.js': [['loss', 'Its conversations stay. While its bridge is bound']],
   'blocks.js': [['error', 'Couldn\'t read its steps:']],
   'ci.js': [['approval', 'It runs as you, and spends'], ['error', 'Name a repo (owner/name)']],
   'harness-ask.js': [['approval', '… that would stop'], ['state', 'View only: someone who may write']],

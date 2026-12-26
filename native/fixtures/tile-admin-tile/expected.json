@@ -1,0 +1,87 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Workspace","style":"list","refreshable":true,"search":"","searchPlaceholder":"Search tiles"},"e":["refresh","search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+          {"k":"r.0.0.0.0.1","t":"button","p":{"icon":"external","action":{"web":""},"label":"The whole console"}},
+          {"k":"r.0.0.0.0.2","t":"menu","p":{"label":"Open in the console"},"c":[
+            {"k":"r.0.0.0.0.2.0.0","t":"button","p":{"action":{"web":"#deleted"},"label":"Deleted tiles"}},
+            {"k":"r.0.0.0.0.2.0.1","t":"button","p":{"action":{"web":"#backup"},"label":"Backup"}},
+            {"k":"r.0.0.0.0.2.0.2","t":"button","p":{"action":{"web":"#orgs"},"label":"Organisations"}},
+            {"k":"r.0.0.0.0.2.0.3","t":"button","p":{"action":{"web":"#vault"},"label":"Vault"}},
+            {"k":"r.0.0.0.0.2.0.4","t":"button","p":{"action":{"web":"#limits"},"label":"Limits"}},
+            {"k":"r.0.0.0.0.2.0.5","t":"button","p":{"action":{"web":"#nativeapp"},"label":"xbin app"}},
+            {"k":"r.0.0.0.0.2.0.6","t":"button","p":{"action":{"web":"#settings"},"label":"Settings"}}
+          ]}
+        ]}
+      ]},
+      {"k":"r.0.0.1","t":"picker","p":{"style":"chips","value":"tiles","options":[{"value":"now","label":"Waiting","badge":"5"},{"value":"tiles","label":"Tiles"},{"value":"people","label":"People"},{"value":"updates","label":"Updates","badge":"2"}]},"e":["change"]},
+      {"k":"r.0.0.5","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.5.0.0:apps/crm","t":"row","p":{"title":"apps/crm","titleLines":1,"selected":true,"subtitle":"Does not start: main.go:41:2: undefined: customer","subtitleLines":2,"icon":"error","tone":"danger","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.0:apps/crm.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.0:apps/crm.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.1:apps/invoices","t":"row","p":{"title":"apps/invoices","titleLines":1,"selected":false,"subtitle":"Starting","subtitleLines":2,"icon":"box","live":"work","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.1:apps/invoices.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.1:apps/invoices.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.2:apps/calendar","t":"row","p":{"title":"Calendar","titleLines":1,"selected":false,"subtitle":"Running","subtitleLines":2,"icon":"box","text":"apps/calendar","textLines":1,"detail":"22 MB","detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.2:apps/calendar.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.2:apps/calendar.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.3:apps/email","t":"row","p":{"title":"apps/email","titleLines":1,"selected":false,"subtitle":"Asleep until it is asked","subtitleLines":2,"icon":"box","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.3:apps/email.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.3:apps/email.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.4:apps/orders","t":"row","p":{"title":"Orders","titleLines":1,"selected":false,"subtitle":"Running","subtitleLines":2,"icon":"box","text":"apps/orders","textLines":1,"detail":"186 MB","detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.4:apps/orders.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.4:apps/orders.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.5:apps/welcome","t":"row","p":{"title":"apps/welcome","titleLines":1,"selected":false,"subtitle":"A page","subtitleLines":2,"icon":"box","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.5:apps/welcome.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.5:apps/welcome.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.6:tiles/admin","t":"row","p":{"title":"tiles/admin","titleLines":1,"selected":false,"subtitle":"A page","subtitleLines":2,"icon":"box","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.6:tiles/admin.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.6:tiles/admin.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.7:tiles/manager","t":"row","p":{"title":"tiles/manager","titleLines":1,"selected":false,"subtitle":"A page","subtitleLines":2,"icon":"box","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.7:tiles/manager.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.7:tiles/manager.0.0","t":"button","p":{"icon":"power","label":"Switch off"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.5.0.8:apps/old-report","t":"row","p":{"title":"apps/old-report","titleLines":1,"selected":false,"subtitle":"Switched off","subtitleLines":2,"icon":"power","tone":"muted","textLines":1,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+          {"k":"r.0.0.5.0.8:apps/old-report.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.0.5.0.8:apps/old-report.0.0","t":"button","p":{"icon":"power","label":"Switch on"},"e":["tap"]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":"apps/crm","style":"form","large":false,"refreshable":true},"e":["refresh"],"c":[
+      {"k":"r.0.1.0","t":"toolbar","c":[
+        {"k":"r.0.1.0.0","t":"button","p":{"icon":"power","busy":false,"label":"Switch off"},"e":["tap"]}
+      ]},
+      {"k":"r.0.1.2","t":"notice","p":{"tone":"danger","title":"Does not start","text":"main.go:41:2: undefined: customer"}},
+      {"k":"r.0.1.3","t":"section","c":[
+        {"k":"r.0.1.3.0","t":"stack","c":[
+          {"k":"r.0.1.3.0.0","t":"kv","p":{"rows":[{"label":"State","value":"Does not start","tone":"danger"}]}}
+        ]}
+      ]},
+      {"k":"r.0.1.4","t":"section","p":{"title":"Log"},"c":[
+        {"k":"r.0.1.4.0","t":"code","p":{"copy":true,"text":"build apps/crm\n# crm/backend\nbackend/main.go:41:2: undefined: customer\nbuild failed after 1.2 s"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Invite someone","detents":"fit"},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"primary","busy":false,"disabled":true,"label":"Invite"},"e":["tap"]}
+    ]}
+  ]}
+]}}

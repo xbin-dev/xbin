@@ -11,7 +11,8 @@
 // window.__route(method, regexp, fn). Self-contained (Playwright's
 // addInitScript serializes it; the native tests run it in node).
 //
-//   seed: {self, me, ops, hello, mine: [sandbox], files: {<path>: {entries} | {content}}, snaps: {<id>: [snapshot]}, ports: {<id>: {offered, why?, restartNeeded?}}}
+//   seed: {self, me, ops, hello, mine: [sandbox], files: {<path>: {entries} | {content}}, snaps: {<id>: [snapshot]}, ports: {<id>: {offered, why?, restartNeeded?}},
+//     execs: {<id>: [exec]}, series: {<id>: [{t, cpu, mem}]} (a GET of one sandbox), card: GET /card's answer}
 export function STUB(seed) {
   const w = typeof window !== 'undefined' ? window : globalThis;
   const st = JSON.parse(JSON.stringify(seed || {}));
@@ -83,6 +84,18 @@ export function STUB(seed) {
 
   route('GET', /\/sbx\/hello/, () => json(st.hello || { protocol: 1, caps: ['exec', 'files', 'tar', 'tty'], egress: ['none'], images: [], sizes: [] }));
   route('GET', /\/sbx\/sandboxes$/, () => json({ sandboxes: st.mine || [] }));
+  // one of them: its last hour too (the contract's usage.series)
+  route('GET', /\/sbx\/sandboxes\/([^/?]+)$/, (m) => {
+    const s = myBox(m[1]);
+    if (!s) return fail(404, 'no such sandbox', 'not-found');
+    const series = (st.series || {})[s.id];
+    return json(s.usage && series && s.state === 'running' ? { ...s, usage: { ...s.usage, series } } : s);
+  });
+  route('GET', /\/card$/, () => {
+    if (st.card) return json(st.card);
+    const l = (st.mine || []).map((s) => ({ id: s.id, name: s.name, state: s.state, detail: s.stateDetail, image: (s.image || {}).title, size: (s.size || {}).id, lastActive: s.lastActive, mine: true }));
+    return json({ user: (st.me || {}).user || '', write: (st.me || {}).write !== false, operator: !!(st.me || {}).operator, sandboxes: l.slice(0, 6), total: l.length, running: l.filter((s) => s.state === 'running').length });
+  });
   route('POST', /\/sbx\/sandboxes$/, (m, u, body) => {
     const h = st.hello || {};
     const im = (h.images || []).find((x) => x.id === body.image) || {};
@@ -97,14 +110,19 @@ export function STUB(seed) {
     (st.mine || (st.mine = [])).push(s);
     return json(s, 201);
   });
+  const execs = (id) => ((st.execs || (st.execs = {}))[id] || (st.execs[id] = []));
+  // the operators' answer is of the same sandboxes: what changes in one of the page's own changes there
+  const both = (id, f) => { for (const s of [myBox(id), opBox(id)]) if (s) f(s); };
   route('POST', /\/sbx\/sandboxes\/([^/?]+)\/(start|stop)/, (m) => {
     const s = myBox(m[1]);
     if (!s) return fail(404, 'no such sandbox', 'not-found');
-    s.state = m[2] === 'start' ? 'running' : 'stopped';
+    if (m[2] === 'stop') execs(s.id).length = 0;
+    both(s.id, (x) => { x.state = m[2] === 'start' ? 'running' : 'stopped'; if (m[2] === 'stop') { delete x.execsRunning; delete x.usage; } });
     return json(s);
   });
   route('DELETE', /\/sbx\/sandboxes\/([^/?]+)$/, (m) => {
     st.mine = (st.mine || []).filter((s) => s.id !== m[1]);
+    if (st.ops) st.ops.sandboxes = (st.ops.sandboxes || []).filter((s) => s.id !== m[1]);
     return json(null, 204);
   });
   route('PATCH', /\/sbx\/sandboxes\/([^/?]+)$/, (m, u, body) => {
@@ -156,8 +174,19 @@ export function STUB(seed) {
     }
     return json(null, 204);
   });
-  route('POST', /\/sbx\/sandboxes\/([^/?]+)\/execs$/, (m, u, body) => json({ id: `e${++seq}`, tty: !!body.tty, state: 'running', argv: body.argv || [], label: body.label || '' }, 201));
-  route('DELETE', /\/sbx\/sandboxes\/([^/?]+)\/execs\/([^/?]+)$/, () => json(null, 204));
+  const count = (id) => both(id, (s) => { s.execsRunning = execs(id).filter((x) => x.state === 'running').length || undefined; });
+  route('GET', /\/sbx\/sandboxes\/([^/?]+)\/execs$/, (m) => json({ execs: execs(m[1]) }));
+  route('POST', /\/sbx\/sandboxes\/([^/?]+)\/execs$/, (m, u, body) => {
+    const x = { id: `e${++seq}`, tty: !!body.tty, state: 'running', argv: body.argv || [], label: body.label || '', cwd: body.cwd || '', started: Date.now() };
+    execs(m[1]).push(x);
+    count(m[1]);
+    return json(x, 201);
+  });
+  route('DELETE', /\/sbx\/sandboxes\/([^/?]+)\/execs\/([^/?]+)$/, (m) => {
+    st.execs[m[1]] = execs(m[1]).filter((x) => x.id !== m[2]);
+    count(m[1]);
+    return json(null, 204);
+  });
   // the pages' Ports rows: seed.ports[id] = {offered, why?, restartNeeded?}
   // (default offered); a probe of port 8000 answers, any other refuses
   route('GET', /\/ports\/([^/?]+)\/(\d+)$/, (m, u) => {

@@ -71,6 +71,11 @@ type ghRepo struct {
 	Archived      bool            `json:"archived"`
 	Permissions   map[string]bool `json:"permissions"`
 	PushedAt      string          `json:"pushed_at"`
+
+	// How a pull request may be merged here (GitHub says it to who can push).
+	AllowMerge  *bool `json:"allow_merge_commit"`
+	AllowSquash *bool `json:"allow_squash_merge"`
+	AllowRebase *bool `json:"allow_rebase_merge"`
 }
 
 // repoOf maps GitHub's repository; bot says the identity is the App's.

@@ -28,8 +28,9 @@ type Action struct {
 	Label       string       `json:"label"`
 	Icon        string       `json:"icon,omitempty"`
 	Destructive bool         `json:"destructive,omitempty"`
-	Input       *ActionInput `json:"input,omitempty"` // it takes the person's words first
-	Open        string       `json:"open,omitempty"`  // it opens this place (as the row's link) and calls nothing
+	Unlock      bool         `json:"unlock,omitempty"` // a phone asks to be unlocked first (Destructive and Input do by themselves)
+	Input       *ActionInput `json:"input,omitempty"`  // it takes the person's words first
+	Open        string       `json:"open,omitempty"`   // it opens this place (as the row's link) and calls nothing
 }
 
 // ActionInput is what an action that takes words says.

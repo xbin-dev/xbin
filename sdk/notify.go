@@ -71,6 +71,10 @@ type NotificationAction struct {
 	Icon  string // an icon's name (docs/native.md §Icons); optional
 	// Destructive is drawn as such, and a phone asks to be unlocked first.
 	Destructive bool
+	// Unlock asks a phone to be unlocked first, for a button that isn't a
+	// passer-by's to press: an approval, an answer in the person's name.
+	// Destructive and Input do by themselves.
+	Unlock bool
 	// Input, when set, asks for the person's words first (a reply): they
 	// arrive as the body's "text". One action of a notification may.
 	Input *NotificationInput
@@ -96,6 +100,9 @@ func (a NotificationAction) wire() map[string]any {
 	}
 	if a.Destructive {
 		out["destructive"] = true
+	}
+	if a.Unlock {
+		out["unlock"] = true
 	}
 	if a.Input != nil {
 		out["input"] = a.Input

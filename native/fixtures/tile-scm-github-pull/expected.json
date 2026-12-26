@@ -1,0 +1,164 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"GitHub","style":"list","large":true,"refreshable":true,"refreshing":false,"search":"","searchPlaceholder":"Search","searchTokens":[],"suggestions":[]},"e":["refresh","search","submit","remove-token"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"gear","label":"Settings"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"waits","label":"Waits for you","badge":"3"},{"value":"mine","label":"Yours"},{"value":"reviews","label":"Reviews"},{"value":"issues","label":"Issues"}]},"e":["change"]},
+      {"k":"r.0.0.3","t":"notice","p":{"tone":"info","title":"Get these as notifications?"},"e":["dismiss"],"c":[
+        {"k":"r.0.0.3.0","t":"button","p":{"label":"Turn on"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.4","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.4.0","t":"section","p":{"title":"Waits for you"},"c":[
+          {"k":"r.0.0.4.0.0:northlight/harbour#231","t":"row","p":{"icon":"eye","tone":"accent","title":"Keep the lift schedule when a berth is renamed","titleLines":2,"unread":false,"detailAt":1798292360000,"detailPlace":"title","subtitle":"harbour #231, ada-okafor asks for your review","subtitleLines":2,"selected":true},"e":["tap"],"c":[
+            {"k":"r.0.0.4.0.0:northlight/harbour#231.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0.0:northlight/harbour#231.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/pull/231","label":"Copy link"}},
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.0.0:northlight/harbour#228","t":"row","p":{"icon":"error","tone":"danger","title":"Lift plan: two boats on one cradle","titleLines":2,"unread":true,"detailAt":1798287200000,"detailPlace":"title","subtitle":"harbour #228, e2e (webkit) failed","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.0.0:northlight/harbour#228.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0.0:northlight/harbour#228.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/pull/228","label":"Copy link"}},
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.0.0:northlight/lamps#77","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Dim the quay lights between midnight and five","titleLines":2,"unread":false,"detailAt":1798276400000,"detailPlace":"title","subtitle":"lamps #77, ready to merge","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.0.0:northlight/lamps#77.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0.0:northlight/lamps#77.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/lamps/pull/77","label":"Copy link"}},
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.2","t":"section","p":{"title":"Open"},"c":[
+          {"k":"r.0.0.4.2.0:northlight/harbour#225","t":"row","p":{"icon":"clock","tone":"warn","title":"Print the plan in landscape, with the tide at the foot of each day and the crane driver’s name beside it","titleLines":2,"unread":false,"live":"work","detailAt":1798294340000,"detailPlace":"title","subtitle":"harbour #225, 6 of 7 checks done","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/harbour#225.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/harbour#225.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/pull/225","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/lamps#80","t":"row","p":{"icon":"pencil","tone":"muted","title":"Lamp samples over Bluetooth","titleLines":2,"unread":false,"detailAt":1798208000000,"detailPlace":"title","subtitle":"lamps #80, draft","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/lamps#80.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/lamps#80.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/lamps/pull/80","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/harbour#198","t":"row","p":{"icon":"circle","tone":"ok","title":"A renamed berth loses its lifts","titleLines":2,"unread":false,"detailAt":1798200800000,"detailPlace":"title","subtitle":"harbour #198, assigned to you, 1 comment","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/harbour#198.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/harbour#198.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/issues/198","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/site#12","t":"row","p":{"icon":"branch","tone":"ok","title":"Winter opening hours","titleLines":2,"unread":false,"detailAt":1798035200000,"detailPlace":"title","subtitle":"site #12, chiara-conti, approved","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/site#12.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#12.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/site#12.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#12.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/site/pull/12","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/site#12.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/site#12.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/site#9","t":"row","p":{"icon":"circle","tone":"muted","title":"Tide table in the reader’s own time zone","titleLines":2,"unread":false,"detailAt":1797776000000,"detailPlace":"title","subtitle":"site #9","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/site#9.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#9.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/site#9.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#9.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/site/issues/9","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/site#9.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/site#9.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"nav","e":["pop"],"c":[
+      {"k":"r.0.1.0.0","t":"screen","p":{"title":"#231","subtitle":"northlight/harbour","style":"scroll","refreshable":true},"e":["refresh"],"c":[
+        {"k":"r.0.1.0.0.0","t":"toolbar","c":[
+          {"k":"r.0.1.0.0.0.0","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+            {"k":"r.0.1.0.0.0.0.0","t":"button","p":{"icon":"pencil","label":"Ask for changes…"},"e":["tap"]},
+            {"k":"r.0.1.0.0.0.0.3","t":"button","p":{"icon":"mail","label":"Mark as unread"},"e":["tap"]},
+            {"k":"r.0.1.0.0.0.0.4","t":"divider"},
+            {"k":"r.0.1.0.0.0.0.5","t":"button","p":{"icon":"external","label":"Open on GitHub"},"e":["tap"]},
+            {"k":"r.0.1.0.0.0.0.6","t":"button","p":{"icon":"share","label":"Share…"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.0.0.1","t":"toolbar","p":{"place":"bottom"},"c":[
+          {"k":"r.0.1.0.0.1.0","t":"button","p":{"icon":"chat","label":"Comment"},"e":["tap"]},
+          {"k":"r.0.1.0.0.1.1","t":"text","p":{"style":"caption","tone":"muted","text":"Needs an approval"}},
+          {"k":"r.0.1.0.0.1.2","t":"button","p":{"label":"Approve","style":"filled","busy":false},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0.0.2","t":"text","p":{"style":"title3","selectable":true,"text":"Keep the lift schedule when a berth is renamed"}},
+        {"k":"r.0.1.0.0.3","t":"row","p":{"avatar":{"name":"ada-okafor"},"title":"ada-okafor","titleLines":1,"subtitle":"berth-rename into main","subtitleLines":2,"mono":"subtitle","detailAt":1798292360000,"detailPlace":"title","chips":[{"text":"Open","tone":"ok"},{"text":"schedule"}]}},
+        {"k":"r.0.1.0.0.5","t":"section","p":{"title":"Checks"},"c":[
+          {"k":"r.0.1.0.0.5.0","t":"row","p":{"title":"6 checks passed","icon":"check-circle","tone":"ok","open":false},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0.0.6","t":"section","p":{"title":"Reviews"},"c":[
+          {"k":"r.0.1.0.0.6.0:bram-dewit","t":"row","p":{"avatar":{"name":"bram-dewit"},"title":"bram-dewit","titleLines":1,"badge":"Commented","badgeTone":"muted"}},
+          {"k":"r.0.1.0.0.6.0:nora-lind","t":"row","p":{"avatar":{"name":"nora-lind"},"title":"nora-lind","titleLines":1,"badge":"Asked","badgeTone":"muted"}}
+        ]},
+        {"k":"r.0.1.0.0.7","t":"section","p":{"title":"Description"},"c":[
+          {"k":"r.0.1.0.0.7.0","t":"markdown","p":{"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"tokens":[
+              {"t":"paragraph","c":[{"t":"text","text":"Renaming a berth made a new one, so its lifts stayed with the old name and the day's plan showed an empty quay."}]},
+              {"t":"list","ordered":false,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"text","text":"the berth keeps its id, only the name changes"}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"lifts on it are marked as changed, so the crane sees it"}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"tested with the December plan"}]}],"task":true,"checked":true},{"c":[{"t":"paragraph","c":[{"t":"text","text":"the printed plan still shows the old name until midnight"}]}],"task":true,"checked":false}]},
+              {"t":"code","text":"must(t, s.Rename(\"b4\", \"North 4\"))","lang":"go"},
+              {"t":"paragraph","c":[{"t":"text","text":"Fixes #198."}]}
+            ]},"e":["selection"]}
+        ]},
+        {"k":"r.0.1.0.0.8","t":"section","p":{"title":"5 files","badge":"+55 −5","more":"Read"},"e":["more"],"c":[
+          {"k":"r.0.1.0.0.8.0:internal/schedule/schedule.go","t":"row","p":{"icon":"doc","tone":"muted","title":"schedule.go","titleLines":1,"subtitle":"internal/schedule","subtitleLines":1,"mono":"subtitle","marks":[{"icon":"chat","label":"1 comments"}],"detail":"+8 −3","nav":true},"e":["tap"]},
+          {"k":"r.0.1.0.0.8.0:internal/schedule/schedule_test.go","t":"row","p":{"icon":"doc","tone":"muted","title":"schedule_test.go","titleLines":1,"subtitle":"internal/schedule","subtitleLines":1,"mono":"subtitle","detail":"+41","nav":true},"e":["tap"]},
+          {"k":"r.0.1.0.0.8.0:docs/schedule.md","t":"row","p":{"icon":"doc","tone":"muted","title":"schedule.md","titleLines":1,"subtitle":"docs","subtitleLines":1,"mono":"subtitle","detail":"+6 −2","nav":true},"e":["tap"]},
+          {"k":"r.0.1.0.0.8.0:web/berths/north-4-plan.png","t":"row","p":{"icon":"plus","tone":"ok","title":"north-4-plan.png","titleLines":1,"subtitle":"web/berths","subtitleLines":1,"mono":"subtitle","detail":"binary","nav":true},"e":["tap"]},
+          {"k":"r.0.1.0.0.8.0:web/berths/rename-dialog.js","t":"row","p":{"icon":"arrow-right","tone":"muted","title":"rename-dialog.js","titleLines":1,"subtitle":"web/berths","subtitleLines":1,"mono":"subtitle","detail":"moved","nav":true},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0.0.9","t":"section","p":{"title":"Conversation"},"c":[
+          {"k":"r.0.1.0.0.9.1:rc:1","t":"row","p":{"avatar":{"name":"bram-dewit"},"title":"bram-dewit","titleLines":1,"detailAt":1798290800000,"detailPlace":"title","subtitle":"schedule.go:27","subtitleLines":1,"mono":"subtitle"},"e":["tap"],"c":[
+            {"k":"r.0.1.0.0.9.1:rc:1.0","t":"markdown","p":{"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"tokens":[
+                {"t":"paragraph","c":[{"t":"text","text":"Do we want the crane to see this at once, or with the next plan?"}]}
+              ]},"e":["selection"]},
+            {"k":"r.0.1.0.0.9.1:rc:1.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.1.0.0.9.1:rc:1.1.0","t":"button","p":{"icon":"reply","tone":"accent","label":"Reply"},"e":["tap"]},
+              {"k":"r.0.1.0.0.9.1:rc:1.1.1","t":"button","p":{"place":"menu","icon":"copy","copy":"Do we want the crane to see this at once, or with the next plan?","label":"Copy"}}
+            ]}
+          ]},
+          {"k":"r.0.1.0.0.9.1:c:2","t":"row","p":{"avatar":{"name":"ada-okafor"},"title":"ada-okafor","titleLines":1,"detailAt":1798292360000,"detailPlace":"title","subtitleLines":1},"c":[
+            {"k":"r.0.1.0.0.9.1:c:2.0","t":"markdown","p":{"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"tokens":[
+                {"t":"paragraph","c":[{"t":"text","text":"At once: the driver looks at the tablet, not at the plan. "},{"t":"codespan","text":"Changed"},{"t":"text","text":" is what the tablet listens to."}]}
+              ]},"e":["selection"]},
+            {"k":"r.0.1.0.0.9.1:c:2.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.1.0.0.9.1:c:2.1.0","t":"button","p":{"icon":"reply","tone":"accent","label":"Reply"},"e":["tap"]},
+              {"k":"r.0.1.0.0.9.1:c:2.1.1","t":"button","p":{"place":"menu","icon":"copy","copy":"At once: the driver looks at the tablet, not at the plan. `Changed` is what the tablet listens to.","label":"Copy"}}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Comment"}},
+  {"k":"r.2","t":"sheet","p":{"open":false,"title":"Files"}},
+  {"k":"r.3","t":"sheet","p":{"open":false,"title":"Settings"}}
+]}}

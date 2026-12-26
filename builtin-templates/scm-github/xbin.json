@@ -29,15 +29,16 @@
   "entry": "./_backend",
 
   // Its card on the xbin app's mobile screens (card.js, read from GET
-  // /api/card; docs/native.md §The control kit): in your partition, your
-  // open pull requests and their checks; else your sign-in, or the App. The
-  // inner screens are the native view's addresses (native.js go()).
+  // /api/card; docs/native.md §The control kit): in your partition, what of
+  // your pull requests waits for you, then the rest; else your sign-in, or
+  // the App. The inner screens are the native view's addresses (native.js,
+  // model/inbox.js parseRoute; #pr=<owner>/<repo>/<n> and #issue=… too).
   "mobile": {
     "screen": "./card.js",
     "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": "auto" } },
     "screens": [
-      { "route": "pulls", "title": "Pull requests", "icon": "branch" },
-      { "route": "signin", "title": "Your GitHub sign-in", "icon": "person" }
+      { "route": "pulls", "title": "Pull requests and issues", "icon": "branch" },
+      { "route": "signin", "title": "Sign-in and notifications", "icon": "person" }
     ]
   },
 

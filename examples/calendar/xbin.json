@@ -4,12 +4,12 @@
   // screens, §The control kit): card.js, four columns by four rows — the
   // next event, the rest of the week, New event and Hold next slot; a
   // person may make it two columns (the next event and Hold) or full width
-  // and as tall as it needs. #new and #day=YYYY-MM-DD are inner screens of
-  // native.js that the card opens.
+  // and as tall as it needs. #new, #day=YYYY-MM-DD and #event=<id> are
+  // places in native.js (the view in the app) that a card or a link opens.
   "mobile": {
     "screen": "./card.js",
     "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 3 }, "max": { "span": 6, "rows": "auto" } },
-    "screens": [ { "route": "new", "title": "New event", "icon": "plus" } ]
+    "screens": [ { "route": "new", "title": "New event", "icon": "calendar-plus" } ]
   },
   "expose": {
     "roles": {

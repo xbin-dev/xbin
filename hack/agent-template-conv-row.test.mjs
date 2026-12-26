@@ -90,6 +90,12 @@ test('an approval is offered on a row only where the row says all of what would 
   assert.equal(w(hs({ tool: { title: 'Edit auth.go' } })).whole, false, 'an edit is read in the conversation');
   assert.equal(w(hs({ planApproval: true, tool: { command: 'x' } })), null);
   assert.equal(w({ kind: 'question' }), null);
+  // an item of Needs you says it itself: the backend's rule is the one, both ways
+  const need = (o) => row({ pendingState: approval(bash({ command: 'ls' })) }, { need: { reason: 'approval', subRun: 1, run: { id: 1 }, ...o }, brief: true });
+  assert.deepEqual([need({ approve: { run: 1, park: 'q', says: 'ls, in /srv' } }).run.park, need({ approve: { run: 1, park: 'q', says: 'ls, in /srv' } }).sub], ['q', 'ls, in /srv']);
+  assert.equal(need({ approve: null }).run.whole, false, 'not from here');
+  assert.equal(need({ approve: null }).sub, 'Needs your approval: ls');
+  assert.equal(need({}).run.whole, true, 'one that says neither');
 });
 
 test('marks: each with its word', () => {

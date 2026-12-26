@@ -22,7 +22,7 @@ const LATER = new Set([...Object.entries(VOCAB.prims).filter(([, p]) => p.group 
 export const FULL = fullCaps();
 export const PHONE = (() => { const c = fullCaps(); c.prims.split = 1; return c; })();
 export const OLD = (() => { const c = fullCaps(); for (const k of Object.keys(c.prims)) { if (LATER.has(k)) delete c.prims[k]; else c.prims[k] = 1; } return c; })();
-export const CHAT1 = (() => { const c = fullCaps(); c.prims.split = 1; c.prims.transcript = 1; return c; })();
+export const CHAT1 = (() => { const c = fullCaps(); c.prims.split = 1; c.prims.transcript = 1; delete c.prims.steps; delete c.prims.dock; return c; })();
 export const BEFORE = (() => { const c = fullCaps(); c.prims.split = 1; for (const k of ['steps', 'dock']) c.prims[k] = undefined; return JSON.parse(JSON.stringify(c)); })();
 export const WIDE = { ...FULL, width: 'regular' };
 /** TODAY: PHONE with what the app does when it is asked (D421: a toast with Undo, its own viewer, …). */

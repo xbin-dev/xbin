@@ -9,19 +9,7 @@
 // native.js imports it: a runtime opened for the whole tile draws it too.
 import { html, widget, native, nothing } from '/vendor/xb-native.js';
 import { cachedApi, peekCached } from '/vendor/bx-kit.js';
-
-// phaseOf: the connection's phase in words, with its glyph and tone (the
-// native view says it the same way); `short`, the words a half-width card's
-// headline holds.
-export function phaseOf(phase, detail = '') {
-  switch (phase) {
-    case 'connected': return { word: 'Connected', detail: '', icon: 'check', tone: 'ok' };
-    case 'needs-agent': return { word: 'Not bound to an agent', short: 'No agent', detail: 'Bind its agent interface to an agent', icon: 'warning', tone: 'warn' };
-    case 'needs-secrets': return { word: 'Needs its credentials', short: 'No credentials', detail: detail ? `${detail}, on the web page` : 'On the web page', icon: 'key', tone: 'warn' };
-    case 'error': return { word: 'Not connected', detail, icon: 'error', tone: 'danger' };
-    default: return { word: 'Connecting…', detail, icon: 'clock', tone: 'warn' };
-  }
-}
+import { phaseOf } from './model/bridge.js';
 
 let c = null;
 let failed = '';
@@ -61,10 +49,12 @@ function paint() {
   const lastIn = c.lastIn ? at(`${c.lastIn.who || 'Someone'} in ${c.lastIn.where || 'a chat'}`, c.lastIn.at, false) : html`<text style="footnote" tone="muted">No message yet</text>`;
   const fix = c.phase === 'error' || c.phase === 'connecting'
     ? html`<button style="bordered" size="s" icon="refresh" action=${{ call: { path: '/reconnect', then: 'refresh' } }}>Reconnect</button>`
-    : c.phase !== 'connected' ? html`<button style="bordered" size="s" icon="external" action=${{ web: '' }}>Open the page</button>` : nothing;
+    : c.phase === 'needs-secrets' ? html`<button style="filled" size="s" icon="key" action=${{ open: 'connect' }}>Add them</button>`
+    : c.phase !== 'connected' ? html`<button style="bordered" size="s" icon="plug" action=${{ open: 'connect' }}>Show what it needs</button>` : nothing;
   const counts = html`<stack axis="h" gap="xs" align="center">
     <text style="footnote" tone="muted" lines="1">${`${c.in} in, ${c.out} ${c.out === 1 ? 'reply' : 'replies'}`}</text><spacer/>
-    ${c.unclaimed ? html`<text style="footnote" tone="warn" lines="1">${`${c.unclaimed} to claim`}</text>` : nothing}</stack>`;
+    ${c.failed ? html`<text style="footnote" tone="danger" lines="1">${`${c.failed} not sent`}</text>`
+      : c.unclaimed ? html`<text style="footnote" tone="warn" lines="1">${`${c.unclaimed} to claim`}</text>` : nothing}</stack>`;
   if (box.span <= 2) {
     widget(html`<stack gap="xs">${head}
       ${rows >= 2 ? (ph.detail ? html`<text style="footnote" tone="muted" lines=${rows >= 3 ? 2 : 1}>${ph.detail}</text>` : lastIn) : nothing}
@@ -72,8 +62,8 @@ function paint() {
     return;
   }
   const stats = html`<grid columns="3" gap="s">
-    <stat label="In" value=${c.in} unit=${c.in === 1 ? 'message' : 'messages'}/>
-    <stat label="Replies" value=${c.out}/>
+    <stat label="Messages" value=${c.in}/>
+    <stat label="Replies" value=${c.out} delta=${c.failed ? `${c.failed} not sent` : undefined} deltaTone="danger"/>
     <stat label="Channels" value=${`${c.claimed} of ${c.accounts}`} delta=${c.unclaimed ? `${c.unclaimed} to claim` : undefined} deltaTone="warn"/>
   </grid>`;
   // what fits: a problem's words come first, then the numbers, then the moments

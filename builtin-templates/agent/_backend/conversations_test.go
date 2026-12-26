@@ -121,7 +121,19 @@ func TestUnreadAndRename(t *testing.T) {
 	if u := unread(); u[old] || !u[fresh] {
 		t.Fatalf("unread: %v", u)
 	}
+	// a view says when its reader last read it, as it stood before (where the app draws "New")
+	lastRead := func(c caller) any {
+		var v map[string]any
+		_ = json.Unmarshal(callAs(t, mux, c, "GET", fmt.Sprintf("/runs/%d/view?limit=5", fresh), nil).Body.Bytes(), &v)
+		return v["readMs"]
+	}
+	if at := lastRead(asAlice); at != nil {
+		t.Fatalf("never read: %v", at)
+	}
 	callAs(t, mux, asAlice, "POST", fmt.Sprintf("/runs/%d/read", fresh), nil)
+	if at, _ := lastRead(asAlice).(float64); at < 1e12 {
+		t.Fatalf("the view says when it was read: %v", at)
+	}
 	if u := unread(); u[fresh] {
 		t.Fatal("read clears it")
 	}

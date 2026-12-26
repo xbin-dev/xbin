@@ -82,11 +82,14 @@ test('Limits: every field of the table by its name, its default, its tip; a numb
   ]);
   const page = top(r.snapshots.open);
   const fields = CONFIG.limits.flatMap((g) => g.fields);
-  assert.deepEqual(all(page, { t: 'field' }).map((f) => f.p.label), fields.map((f) => f.label + (f.unit ? `, ${f.unit}` : '')));
+  const few = (f) => typeof f.def === 'number' && f.max > 0 && f.max <= 32; // a figure of a few is stepped, the rest typed
+  assert.deepEqual([...all(page, { t: 'field' }), ...all(page, { t: 'stepper' })].map((f) => f.p.label), [...fields.filter((f) => !few(f)), ...fields.filter(few)].map((f) => f.label + (f.unit ? `, ${f.unit}` : '')));
+  assert.deepEqual([find(page, { t: 'stepper', p: { label: 'Whole agent' } }).p.value, find(page, { t: 'stepper', p: { label: 'Depth' } }).p.max], [8, 8], 'its default stands there');
   assert.deepEqual(all(page, { t: 'section' }).map((s) => s.p.title), CONFIG.limits.map((g) => g.title));
   assert.ok(all(page, { t: 'field' }).every((f) => f.p.inline), 'a line each');
   assert.equal(find(page, steps).p.value, '40', 'maxIters 5, the old way of saying it: eight times that');
-  assert.deepEqual(find(page, { t: 'field', p: { label: 'Depth' } }).p.tip, { text: FIELDS.maxDepth.tip, doc: '/docs/agent-settings.md#limits' });
+  assert.deepEqual(find(page, { t: 'field', p: { label: 'Per conversation' } }).p.tip, { text: FIELDS.maxSpawn.tip, doc: '/docs/agent-settings.md#limits' });
+  assert.deepEqual(find(page, { t: 'section', p: { title: 'Subagents' } }).p.tip, { text: FIELDS.maxDepth.tip, doc: '/docs/agent-settings.md#limits' }, 'a stepper has no tip: its group does');
   assert.deepEqual(texts(page), [], 'nothing explained in the open');
   assert.equal(find(top(r.snapshots.typing), steps).p.value, '900', 'a paint for something else doesn\'t take what is typed');
   assert.equal(find(top(r.snapshots.refused), steps).p.error, '1 to 500');
@@ -116,9 +119,23 @@ test('Models: a picker per use by the short name, whose default it is, the provi
   const page = top(r.snapshots.open);
   assert.deepEqual(all(page, { t: 'picker' }).map((x) => x.p.label), ['Conversations', 'Code', 'Memory', 'Vision', 'Effort']);
   assert.deepEqual(find(page, code).p.options.map((o) => o.label), ['As conversations', 'deepseek-v4.1-flash', 'kimi-k3']);
+  assert.equal(find(page, code).p.style, 'sheet', 'a list with a search: a workspace has hundreds');
   assert.deepEqual(all(page, { t: 'section', p: { title: 'Providers' } })[0].c.map((x) => [x.p.title, x.p.tone, x.p.subtitle]), [['apps/llm-gw', 'ok', undefined], ['apps/openrouter', 'danger', '401: the key was refused']]);
   assert.deepEqual(called(r, 'PATCH', /\/config$/), [{ models: { code: 'apps/llm-gw|default/moonshot/kimi-k3' } }]);
   assert.equal(find(top(r.snapshots.picked), code).p.value, 'apps/llm-gw|default/moonshot/kimi-k3');
+});
+
+test('a figure is stepped and saved at once; a form that saves by a button of its own holds the sheet while something is typed in it', async () => {
+  const add = { t: 'field', p: { label: 'Address' } };
+  const r = await run(seedOf({ routes: [['GET', '/mcp/servers$', { servers: [], personal: true, canGlobal: true, errors: [] }]] }), [
+    ...GO, { tap: { t: 'row', p: { title: 'Limits' } } }, { wait: 20 }, { event: [{ t: 'stepper', p: { label: 'Depth' } }, 'change', { value: 4 }] }, { wait: 20 },
+    { event: [{ t: 'nav', in: SHEET }, 'pop', { depth: 1 }] }, { tap: { t: 'row', p: { title: 'MCP' } } }, { wait: 20 }, { snapshot: 'mcp' }, { tap: { t: 'button', p: { label: 'Add an MCP server' } } }, { snapshot: 'add' },
+    { input: [add, 'https://x.example/mcp'] }, { snapshot: 'typed' },
+  ]);
+  assert.deepEqual(called(r, 'PATCH', /\/config$/), [{ maxDepth: 4 }]);
+  assert.equal(find(top(r.snapshots.mcp), { t: 'empty' }), null, 'no "None yet"');
+  const held = (n) => [!!find(r.snapshots[n], SHEET).p.hold, !!find(top(r.snapshots[n]), { t: 'button', p: { label: 'Add' } }).p.disabled];
+  assert.deepEqual([held('add'), held('typed')], [[false, true], [true, false]]);
 });
 
 test('Features: the groups; what needs subagents waits for them; a refused switch goes back and says why; one the table lacks is under Other', async () => {

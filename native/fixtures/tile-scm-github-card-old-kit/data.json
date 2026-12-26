@@ -1,5 +1,5 @@
 {
- "about": "the scm-github card at 4 × 4 in an app that doesn't run links (`caps`: no `action.link`, D350's kit before its second round): each pull request's line opens its screen in the tile (`#pr=<owner>/<repo>/<n>`) as before — nothing unsupported",
+ "about": "the scm-github card at 4 × 4 in an app of the kit's first round (`caps`: no `action.link`): the same lines, nothing unsupported",
  "self": "apps/scm-github",
  "card": "4x4",
  "store": {
@@ -31,7 +31,8 @@
        "failing": [
         "test (ubuntu)"
        ]
-      }
+      },
+      "waits": "failing"
      },
      {
       "repo": "acme/api",
@@ -46,7 +47,8 @@
        "state": "success",
        "passed": 6,
        "total": 6
-      }
+      },
+      "waits": "merge"
      },
      {
       "repo": "acme/web",
@@ -61,7 +63,8 @@
        "state": "pending",
        "passed": 3,
        "total": 6
-      }
+      },
+      "waits": "changes"
      },
      {
       "repo": "acme/infra",
@@ -79,7 +82,8 @@
       }
      }
     ],
-    "open": 5
+    "open": 5,
+    "waiting": 3
    }
   }
  },

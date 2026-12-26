@@ -2,13 +2,12 @@
 // (card.js, docs/native.md §The control kit): GET /api/card, one small
 // answer under an ETag (an unchanged one is a 304) — the App's state, the
 // person's GitHub sign-in and, in their partition while signed in, their
-// open pull requests (authored, assigned, review-requested, mentioned:
-// GitHub's `involves:`) with each one's checks and review, read with their
-// own sign-in in ONE GraphQL search and kept cardTTL, so cards reloading
-// together cost GitHub one query. The changed signal: the global instance
+// open pull requests with each one's checks and review — from their inbox
+// (inbox.go), one GraphQL query kept inboxTTL, so cards and views reloading
+// together cost GitHub one. The changed signal: the global instance
 // calls xbind's tile-changed when a webhook brings a pull request, a
 // review or a finished check run (every card revalidates; each partition
-// answers from its kept search until cardTTL passes), a person's partition
+// answers from its kept search until inboxTTL passes), a person's partition
 // when their sign-in starts, ends or is forgotten.
 package main
 
@@ -25,26 +24,8 @@ import (
 	xbin "github.com/xbin-dev/xbin/sdk"
 )
 
-// cardTTL is how long a person's search is kept; cardPulls how many it reads.
-const (
-	cardTTL   = 20 * time.Second
-	cardPulls = 8
-)
-
-const cardQuery = `query cardPulls($q: String!, $n: Int!) {
-  search(query: $q, type: ISSUE, first: $n) {
-    issueCount
-    nodes { ... on PullRequest {
-      number title url isDraft updatedAt reviewDecision
-      author { login }
-      repository { nameWithOwner }
-      commits(last: 1) { nodes { commit { statusCheckRollup { state
-        contexts(first: 30) { totalCount nodes { __typename
-          ... on CheckRun { name status conclusion }
-          ... on StatusContext { context state } } } } } } }
-    } }
-  }
-}`
+// cardPulls is how many pull requests the card's answer lists.
+const cardPulls = 8
 
 // cardPull is one open pull request as the card shows it.
 type cardPull struct {
@@ -57,6 +38,7 @@ type cardPull struct {
 	Updated int64      `json:"updated"`          // unix ms
 	Review  string     `json:"review,omitempty"` // approved | changes | required | ""
 	Checks  cardChecks `json:"checks"`
+	Waits   string     `json:"waits,omitempty"` // what it waits for the person to do (inbox.go)
 }
 
 // cardChecks is a pull request's head commit's checks, rolled up.
@@ -78,7 +60,8 @@ type cardView struct {
 	Signin     string     `json:"signin"`          // none | pending | done | "" (no person here: global, unpartitioned)
 	Login      string     `json:"login,omitempty"` // the person's GitHub login
 	Pulls      []cardPull `json:"pulls"`
-	Open       int        `json:"open"` // all their open pull requests (the list stops at cardPulls)
+	Open       int        `json:"open"`    // all their open pull requests (the list stops at cardPulls)
+	Waiting    int        `json:"waiting"` // how many of them wait for the person
 	PullsError string     `json:"pullsError,omitempty"`
 }
 
@@ -96,10 +79,10 @@ func (s *srv) handleCard(w http.ResponseWriter, r *http.Request, c who) {
 		v.Signin = s.signinWord()
 		if id := s.signedIn(); id != nil {
 			v.Login = id.Login
-			if pulls, open, err := s.cardPulls(r.Context(), id.Login); err != nil {
+			if pulls, open, waiting, err := s.cardPulls(r.Context(), id.Login); err != nil {
 				v.PullsError = errWords(err)
 			} else {
-				v.Pulls, v.Open = pulls, open
+				v.Pulls, v.Open, v.Waiting = pulls, open, waiting
 			}
 		}
 	}
@@ -122,108 +105,28 @@ func (s *srv) signinWord() string {
 	return "none"
 }
 
-type cardPullsEntry struct {
-	pulls []cardPull
-	open  int
-}
-
-// cardPulls is the person's open pull requests, newest first, kept cardTTL.
-func (s *srv) cardPulls(ctx context.Context, login string) ([]cardPull, int, error) {
-	if v, ok := s.cardC.get(login, s.now(), cardTTL); ok {
-		e := v.(cardPullsEntry)
-		return e.pulls, e.open, nil
-	}
-	var d struct {
-		Search struct {
-			IssueCount int `json:"issueCount"`
-			Nodes      []struct {
-				Number         int    `json:"number"`
-				Title          string `json:"title"`
-				URL            string `json:"url"`
-				IsDraft        bool   `json:"isDraft"`
-				UpdatedAt      string `json:"updatedAt"`
-				ReviewDecision string `json:"reviewDecision"`
-				Author         *struct {
-					Login string `json:"login"`
-				} `json:"author"`
-				Repository *struct {
-					NameWithOwner string `json:"nameWithOwner"`
-				} `json:"repository"`
-				Commits struct {
-					Nodes []struct {
-						Commit struct {
-							Rollup *struct {
-								State    string `json:"state"`
-								Contexts struct {
-									TotalCount int `json:"totalCount"`
-									Nodes      []struct {
-										Type       string `json:"__typename"`
-										Name       string `json:"name"`
-										Status     string `json:"status"`
-										Conclusion string `json:"conclusion"`
-										Context    string `json:"context"`
-										State      string `json:"state"`
-									} `json:"nodes"`
-								} `json:"contexts"`
-							} `json:"statusCheckRollup"`
-						} `json:"commit"`
-					} `json:"nodes"`
-				} `json:"commits"`
-			} `json:"nodes"`
-		} `json:"search"`
-	}
-	q := "is:pr is:open archived:false sort:updated-desc involves:" + login
-	err := s.asPersonDo(ctx, func(a ghAuth) error {
-		return s.gh.graphql(ctx, a, s.apiBase(), cardQuery, map[string]any{"q": q, "n": cardPulls}, &d)
-	})
+// cardPulls is the person's open pull requests from their inbox (inbox.go),
+// the ones that wait for them first, then the newest; at most cardPulls of
+// them, how many there are, and how many wait.
+func (s *srv) cardPulls(ctx context.Context, login string) (out []cardPull, open, waiting int, err error) {
+	d, err := s.inbox(ctx, login, false)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
-	out := []cardPull{}
-	for _, n := range d.Search.Nodes {
-		if n.Repository == nil || n.Number == 0 || !validRepo(n.Repository.NameWithOwner) {
-			continue // not a pull request (search answers issues too), or nothing to name
+	out = []cardPull{}
+	for _, it := range d.items {
+		if it.Kind != "pull" {
+			continue
 		}
-		p := cardPull{Repo: n.Repository.NameWithOwner, Number: n.Number, Title: clipText(n.Title, 200), Draft: n.IsDraft,
-			Review: map[string]string{"APPROVED": "approved", "CHANGES_REQUESTED": "changes", "REVIEW_REQUIRED": "required"}[n.ReviewDecision],
-			Checks: cardChecks{State: "none"}}
-		if safeLink(n.URL) {
-			p.URL = n.URL
+		if it.Waits != "" {
+			waiting++
 		}
-		if n.Author != nil {
-			p.Author = n.Author.Login
+		if len(out) < cardPulls {
+			out = append(out, cardPull{Repo: it.Repo, Number: it.Number, Title: it.Title, URL: it.URL, Author: it.Author, Draft: it.Draft,
+				Updated: it.Updated, Review: it.Review, Checks: *it.Checks, Waits: it.Waits})
 		}
-		if t, err := time.Parse(time.RFC3339, n.UpdatedAt); err == nil {
-			p.Updated = t.UnixMilli()
-		}
-		if cs := n.Commits.Nodes; len(cs) > 0 && cs[0].Commit.Rollup != nil {
-			ro := cs[0].Commit.Rollup
-			p.Checks.State = map[string]string{"SUCCESS": "success", "FAILURE": "failure", "ERROR": "failure", "PENDING": "pending", "EXPECTED": "pending"}[ro.State]
-			if p.Checks.State == "" {
-				p.Checks.State = "pending"
-			}
-			p.Checks.Total = ro.Contexts.TotalCount
-			for _, x := range ro.Contexts.Nodes {
-				name := x.Name
-				if x.Type == "StatusContext" {
-					name = x.Context
-				}
-				switch {
-				case x.Conclusion == "SUCCESS" || x.Conclusion == "NEUTRAL" || x.Conclusion == "SKIPPED" || x.State == "SUCCESS":
-					p.Checks.Passed++
-				case x.Conclusion == "FAILURE" || x.Conclusion == "TIMED_OUT" || x.Conclusion == "CANCELLED" || x.Conclusion == "ACTION_REQUIRED" ||
-					x.Conclusion == "STARTUP_FAILURE" || x.State == "FAILURE" || x.State == "ERROR":
-					if len(p.Checks.Failing) < 5 {
-						p.Checks.Failing = append(p.Checks.Failing, clipText(name, 80))
-					}
-				}
-			}
-		}
-		out = append(out, p)
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Updated > out[j].Updated })
-	s.cardC.put(login, cardPullsEntry{pulls: out, open: max(d.Search.IssueCount, len(out))}, s.now())
-	return out, max(d.Search.IssueCount, len(out)), nil
+	return out, d.pulls, waiting, nil
 }
 
 // clipText: control characters gone, at most n runes (untrusted text people wrote).

@@ -338,6 +338,24 @@ new keys, additive in every direction:
   `#pr=<owner>/<repo>/<n>`, calendar's `#new` and `#day=<date>`): an
   address a view didn't know before shows its root, as it always did.
 
+**Their views in the app, rebuilt (D424–D428).** `scm-github`,
+`coding-sandbox`, `agent-messaging-bridge`, the examples and the workspace's
+`tiles/admin` draw with controls an app before D419 lacks:
+
+- **Such an app** opens the examples and `tiles/admin` as their web page, as
+  any tile that asks for more than it draws; the templates keep the shorter
+  view they had for it. Their cards are drawn as before.
+- **An instance made from an older template** changes only when its update is
+  merged; its data stays as it is (new keys beside it). **`tiles/admin`** is
+  scaffold (above): its view comes with `bx builtin update`. Then the app
+  opens that view in place of the console's page; every tab of the page is in
+  the view's ⋯, a link to one offers it, and the addresses `#components` and
+  `#users` open its own Tiles and People.
+- **Routes are added, none changed**: `examples/calendar` answers a range and
+  changes and deletes events, `examples/email` has `/letters`,
+  `examples/counter-go` `/reset/undo`; its card opens the tile where it opened
+  `#history`, an address its view no longer has (it shows the counter).
+
 ## The app tunnel and device limits (D204)
 
 - **Additive.** Nothing changes for an app or a shell until an admin turns

@@ -1,0 +1,12 @@
+{
+  // The coding-sandbox template's native view against a manager that is
+  // played in the page (stub.js): a real one needs a workspace admin's
+  // cap:sandboxes and VMs, which the UI tests' xbind has not. e2e-xbind.sh
+  // copies the template's own files into tile/ (native.js, native/, model/,
+  // test/stub.mjs, test/demo.mjs), so what is tested is what ships
+  // (XbinTemplateTilesTests+Sandboxes). It starts, stops, makes and deletes;
+  // a terminal opens its screen and has nobody at the other end.
+  "mobile": {
+    "screens": [ { "route": "mine", "title": "Your sandboxes", "icon": "box" }, { "route": "new", "title": "New sandbox", "icon": "plus" } ]
+  }
+}

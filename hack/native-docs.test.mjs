@@ -164,8 +164,7 @@ test('the quick start is examples/counter-go/native.js and renders the tree show
     writeFileSync(entry, js.code);
     // the card entry it imports (D350), as the example ships it
     writeFileSync(join(dir, 'card.js'), read('examples/counter-go/card.js'));
-    const r = await runNative({ entry, data: { routes: { 'GET /api/apps/tile/count': { json: { count: 42 } },
-      'GET /api/apps/tile/stats': { json: { count: 42, step: 1, goal: 100, history: [] } } } } });
+    const r = await runNative({ entry, data: { routes: { 'GET /api/apps/tile/stats': { json: { count: 42, step: 1, goal: 100, history: [] } } } } });
     assert.deepEqual(r.errors, []);
     assert.deepEqual(r.tree, JSON.parse(tree.code));
   } finally { rmSync(dir, { recursive: true, force: true }); }

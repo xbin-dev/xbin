@@ -24,6 +24,8 @@ async function run(seed, steps = [], { state = null, data = {}, caps = PHONE } =
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (seed, steps, o = {}) => run(seed, steps, { ...o, caps: BEFORE });
 
 // find/all: nodes of a tree by type and props (a subset, compared as JSON),
 // optionally inside an ancestor that matches `in`.
@@ -145,6 +147,7 @@ test('an app from before the four places — the list is the root: what needs yo
 });
 
 test('a conversation: the transcript from the model\'s blocks, a subagent inside its card', async () => {
+  const run = before;
   const r = await run(chatSeed(), [{ snapshot: 'open' }], { state: { hash: 'c=1' } });
   const t = r.snapshots.open;
   const scr = topScreen(t);
@@ -191,6 +194,7 @@ test('a conversation: the transcript from the model\'s blocks, a subagent inside
 // notify_user's card (D347), as the web draws it: a bell, the call read
 // from its arguments, and a chip saying what was sent, to whom, at what level
 test('notify_user\'s card says what was sent, to whom and at what level', async () => {
+  const run = before;
   const seed = { me: ME, runs: [{ id: 1, title: 'invoices', status: 'idle', activityMs: NOW - 1000 }],
     views: { 1: { access: 'owner', run: { id: 1, title: 'invoices', status: 'idle', rootId: 1 }, messages: [
       msg(1, 'user', 'tell me when they are overdue'),
@@ -211,6 +215,7 @@ test('notify_user\'s card says what was sent, to whom and at what level', async 
 // a subagent's card says what it was given of the session files (D358):
 // a chip each, beside its #id — the kit's own primitive, no "·"
 test('a subagent\'s card says which session files it was given', async () => {
+  const run = before;
   const seed = { me: ME, runs: [{ id: 1, title: 'reports', status: 'awaiting', activityMs: NOW - 1000 }],
     views: { 1: { access: 'owner', run: { id: 1, title: 'reports', status: 'awaiting', rootId: 1 }, messages: [
       msg(1, 'user', 'write the report'),
@@ -245,6 +250,7 @@ test('a deep link builds the stack: #c= is the list and the conversation; back r
 });
 
 test('a subagent opened full screen: pushed over its parent, back goes up', async () => {
+  const run = before;
   const r = await run(chatSeed(), [
     { event: [{ t: 'toolcard', p: { title: 'research' } }, 'open', {}] },
     { snapshot: 'child' },
@@ -296,6 +302,7 @@ test('a restored stack whose conversation is gone comes back as the list, with n
 });
 
 test('streaming: deltas append to the answer being written', async () => {
+  const run = before;
   const r = await run(chatSeed(), [
     { call: ['push', { type: 'text', run: 1, root: 1, data: { text: 'He' } }] },
     { call: ['push', { type: 'text.delta', run: 1, root: 1, data: { delta: 'llo', at: 2 } }] },
@@ -309,6 +316,7 @@ test('streaming: deltas append to the answer being written', async () => {
 });
 
 test('the composer: queued messages taken back, Stop returns queued text, attachments the app uploaded', async () => {
+  const run = before;
   const r = await run(chatSeed(), [
     { snapshot: 'open' },
     { tap: { t: 'button', p: { label: 'queued: queued one' } } },
@@ -411,6 +419,7 @@ const oneSeed = (view, extra = {}) => ({ me: ME, runs: [{ id: 9, title: view.run
   views: { 9: { access: 'owner', ...view, run: { id: 9, rootId: 9, parentId: 0, ...view.run } } }, ...extra });
 
 test('asking: the approval card has Approve and Deny; the question is answered by a message', async () => {
+  const run = before;
   const r = await run(oneSeed({ run: { title: 'send the invoices', status: 'waiting_input',
     pendingState: { kind: 'approval', toolCalls: [{ function: { name: 'xbin_call' } }, { function: { name: 'file_write' } }] } } }), [
     { snapshot: 'asked' },
@@ -439,6 +448,7 @@ test('asking: the approval card has Approve and Deny; the question is answered b
 // here for an hour; someone else may only deny. A grant in force shows in
 // the header and the owner can revoke it from the menu.
 test('a grant: the owner allows it once or for an hour, others may deny; it shows until revoked', async () => {
+  const run = before;
   const ask = { title: 'catch me up', status: 'waiting_input', owner: 'admin',
     pendingState: { kind: 'approval', grant: 'threads', toolCalls: [{ function: { name: 'threads_list' } }] } };
   const r = await run(oneSeed({ run: ask }), [
@@ -472,6 +482,7 @@ test('a grant: the owner allows it once or for an hour, others may deny; it show
 });
 
 test('a failed run says so and offers Retry by the composer; the ⋯ is in groups, each with an icon, Delete apart', async () => {
+  const run = before;
   const r = await run(oneSeed({ run: { title: 'broke', status: 'error' },
     steps: [{ id: 1, kind: 'error', detail: JSON.stringify({ error: 'model unreachable' }), created: now - 5 }] }), [
     { snapshot: 'failed' },
@@ -492,6 +503,7 @@ test('a failed run says so and offers Retry by the composer; the ⋯ is in group
 });
 
 test('view only: a disabled composer, no uploads, the words say so', async () => {
+  const run = before;
   const r = await run(oneSeed({ access: 'viewer', run: { title: 'their plan', status: 'idle', owner: 'bob' } }, { me: { ...ME, manager: false, user: 'carol' } }),
     [{ snapshot: 'viewer' }], { state: { hash: 'c=9' } });
   const t = r.snapshots.viewer;
@@ -506,6 +518,7 @@ test('view only: a disabled composer, no uploads, the words say so', async () =>
 });
 
 test('a shared conversation says who wrote each message; attachments show as thumbnails', async () => {
+  const run = before;
   const r = await run(oneSeed({ run: { title: 'team plan', status: 'idle' },
     messages: [
       msg(1, 'user', 'first, from me', { runId: 9, sender: 'admin' }),
@@ -521,6 +534,7 @@ test('a shared conversation says who wrote each message; attachments show as thu
 });
 
 test('a subagent\'s approval is given from its parent\'s card', async () => {
+  const run = before;
   const seed = chatSeed();
   seed.views[2].run = { ...seed.views[2].run, status: 'waiting_input', pendingState: { kind: 'approval', toolCalls: [{ function: { name: 'web_fetch' } }] } };
   const r = await run(seed, [
@@ -618,106 +632,8 @@ test('an app from before the four places — new chat with options, rename and s
   assert.equal(find(link, { t: 'button', p: { label: 'Copy' } }).p.copy, 'https://xbin.test/c/apps/agent/#join=TOKEN_9');
 });
 
-test('automations: the page, one schedule with its runs, the forms (all four kinds)', async () => {
-  const seed = { me: ME, runs: [{ id: 20, title: 'a digest', status: 'idle' }],
-    automations: [
-      { kind: 'schedule', id: 3, name: 'digest', access: 'owner', enabled: true, mode: 'isolated', config: { cron: '0 9 * * *', goal: 'sum up' }, unread: 2, runs: 4 },
-      { kind: 'watcher', id: 4, name: 'prices', access: 'oversee', owner: 'bob', enabled: false, config: { cron: '@every 1h', goal: 'watch' } },
-      { kind: 'channel', id: 5, name: 'slack', access: 'claim', summary: 'Slack · acme', config: { adapter: 'apps/slack', platform: 'slack' } },
-      { kind: 'trigger', id: 6, name: 'deploys', access: 'owner', enabled: true, summary: 'apps/webhooks pushes deploy', lastStatus: 'error: boom',
-        config: { source: 'push', sourceRef: 'apps/webhooks', toolset: 'private', dataClass: 'public', goal: 'check it', mode: 'isolated' } },
-    ],
-    autoRuns: { 3: [{ id: 20, title: 'a digest', activityMs: NOW - 5000, status: 'idle', unread: true }] },
-    routes: [['GET', '/triggers/unmatched$', { items: [{ from: 'apps/webhooks', name: 'release', count: 2 }] }],
-      ['GET', '/triggers/6/events$', { events: [{ eventId: 'e1', topic: 'deploy.prod', at: now - 60, accepted: true, runId: 20 }, { eventId: 'e2', topic: 'deploy.dev', at: now - 30, accepted: false, reason: 'rate' }] }]],
-  };
-  const r = await run(seed, [
-    { snapshot: 'detail' },
-    { tap: { t: 'button', p: { label: 'Run now' }, in: { t: 'screen', p: { title: 'digest' } } } },
-    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
-    { snapshot: 'list' },
-    { tap: { t: 'button', p: { label: 'New schedule' } } },
-    { input: [{ t: 'field', p: { label: 'Name' } }, 'standup'] },
-    { input: [{ t: 'field', p: { label: 'What to do' } }, 'post the standup'] },
-    { event: [{ t: 'picker', p: { label: 'Class' }, in: { t: 'screen', p: { title: 'New schedule' } } }, 'change', { value: 'coding' }] },
-    { snapshot: 'form' },
-    { tap: { t: 'button', p: { label: 'Create' } } },
-    { snapshot: 'created' },
-  ], { state: { hash: 'auto=schedule:3' } });
-  const d = r.snapshots.detail;
-  const nav = find(d, { t: 'nav' });
-  assert.deepEqual(nav.c.map((s) => s.p.title), ['Automations', 'digest'], 'a deep link to one automation');
-  const detail = topScreen(d);
-  assert.ok(find(detail, { t: 'row', p: { title: 'every day at 9:00' } }));
-  assert.equal(find(detail, { t: 'row', p: { title: 'Class' } }).p.detail, '🔒 Internal', 'a schedule from before classes: its lane\'s built-in');
-  assert.deepEqual(all(find(detail, { t: 'section', p: { title: 'Runs' } }), { t: 'row' }).map((x) => x.p.title), ['a digest']);
-  assert.equal(find(detail, { t: 'button', p: { label: 'Delete' } }).p.confirm.title, 'Delete "digest"?');
-  assert.ok(called(r, 'POST', /\/automations\/schedule\/3\/read$/).length, 'opening it marks its runs read');
-  assert.equal(called(r, 'POST', /\/schedules\/3\/trigger$/).length, 1);
-  const list = topScreen(r.snapshots.list);
-  assert.equal(list.p.title, 'Automations');
-  assert.deepEqual(all(list, { t: 'section' }).map((s) => (s.p || {}).title), ['Channels', 'Schedules', 'Watchers', 'Triggers', 'Pushes nothing took']);
-  const row = (title) => find(list, { t: 'row', p: { title } });
-  assert.equal(row('digest').p.badge, '2 new');
-  assert.equal(row('prices').p.badge, 'off');
-  assert.match(row('prices').p.subtitle, /^bob's/);
-  assert.equal(row('slack').p.badge, 'new');
-  assert.equal(row('deploys').p.badge, 'error');
-  assert.ok(find(list, { t: 'button', p: { label: 'Create a trigger' } }));
-  assert.equal(topScreen(r.snapshots.form).p.title, 'New schedule');
-  assert.deepEqual(find(topScreen(r.snapshots.form), { t: 'picker', p: { label: 'Class' } }).p.options.map((o) => o.value), ['internal', 'web', 'coding'],
-    'the classes you may use');
-  assert.deepEqual(JSON.parse(called(r, 'POST', /\/schedules$/)[0].body), { name: 'standup', cron: '0 9 * * *', goal: 'post the standup', mode: 'isolated',
-    visibility: 'private', watcher: false, class: 'coding', toolset: 'web', targetRun: 0 }, 'the class, and its lane as the legacy toolset');
-  assert.equal(topScreen(r.snapshots.created).p.title, 'standup', 'a new schedule opens');
-
-  // a trigger: its events and actions; the form refuses a lane/data-class clash
-  const t = await run(seed, [
-    { snapshot: 'trigger' },
-    { tap: { t: 'button', p: { label: 'Edit' } } },
-    { event: [{ t: 'picker', p: { label: 'Class' }, in: { t: 'screen', p: { title: 'Edit trigger' } } }, 'change', { value: 'web' }] },
-    { event: [{ t: 'picker', p: { label: 'The data it takes' } }, 'change', { value: 'private' }] },
-    { snapshot: 'clash' },
-  ], { state: { hash: 'auto=trigger:6' } });
-  const tr = topScreen(t.snapshots.trigger);
-  assert.equal(tr.p.title, 'deploys');
-  assert.deepEqual(all(find(tr, { t: 'section', p: { title: 'Recent events' } }), { t: 'row' }).map((x) => [x.p.title, x.p.detail]),
-    [['deploy.prod', 'ran #20'], ['deploy.dev', 'over its hourly cap']]);
-  assert.ok(find(tr, { t: 'notice', p: { tone: 'info' } }).p.text.startsWith('Pushes come from apps/webhooks'));
-  assert.ok(find(tr, { t: 'button', p: { label: 'Fire a test event' } }));
-  assert.equal(find(tr, { t: 'row', p: { title: 'Class' } }).p.detail, '🔒 Internal');
-  const form = topScreen(t.snapshots.clash);
-  assert.equal(form.p.title, 'Edit trigger');
-  assert.equal(find(form, { t: 'button', p: { label: 'Save' } }).p.disabled, true, 'the firewall holds Save');
-  assert.match(find(form, { t: 'notice', p: { tone: 'danger' } }).p.text, /^Its answers leave the workspace/);
-
-  // a channel to claim: its rules and Claim
-  const c = await run(seed, [{ snapshot: 'channel' }], { state: { hash: 'auto=channel:5' } });
-  const ch = topScreen(c.snapshots.channel);
-  assert.ok(find(ch, { t: 'picker', p: { label: 'Direct messages' } }));
-  assert.ok(find(ch, { t: 'button', p: { label: 'Claim' } }));
-  const web = find(ch, { t: 'picker', p: { label: 'Everyone else\'s class' } });
-  assert.deepEqual([web.p.value, web.p.options.map((o) => o.value)], ['web', ['web', 'coding']], 'everyone else\'s: web-lane classes only');
-  assert.equal(find(ch, { t: 'picker', p: { label: 'Trusted people\'s class' } }), null, 'no trusted class without the private lane');
-
-  // a run is pushed over its automation; back returns to it (D190)
-  const rr = await run(seed, [
-    { tap: { t: 'row', p: { title: 'a digest' }, in: { t: 'section', p: { title: 'Runs' } } } },
-    { wait: 30 },
-    { snapshot: 'run' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
-    { wait: 30 },
-    { snapshot: 'back' },
-  ], { state: { hash: 'auto=schedule:3' } });
-  assert.deepEqual(titles(rr.snapshots.run), ['Automations', 'digest', 'a digest']);
-  assert.ok(find(topScreen(rr.snapshots.run), { t: 'composer' }), 'the run, open');
-  assert.deepEqual(titles(rr.snapshots.back), ['Automations', 'digest'], 'back: the automation, still open');
-  const hashes = rr.messages.filter((m) => m.op === 'state').map((m) => m.state.hash);
-  assert.ok(hashes.includes('c=20'), 'the run\'s address on the way');
-  assert.equal(hashes.pop(), 'auto=schedule:3', 'and the automation\'s again');
-});
-
 test('run tools: memory, files and the editor, the run tree', async () => {
+  const run = before;
   const seed = chatSeed();
   seed.views[1].memory = { goal: 'q3 plan' };
   seed.views[1].files = [{ path: 'report.html' }];
@@ -819,12 +735,14 @@ test('deep links: #join= joins, the list pages, its menu holds settings and the 
 });
 
 test('live updates lost: the chat says it is reconnecting', async () => {
+  const run = before;
   const seed = oneSeed({ run: { title: 'quiet', status: 'idle' } }, { routes: [['GET', '/stream\\?', { error: 'down' }, 503]] });
   const r = await run(seed, [{ wait: 100 }, { snapshot: 'lost' }], { state: { hash: 'c=9' } });
   assert.ok(find(r.snapshots.lost, { t: 'notice', p: { text: 'Live updates lost. Reconnecting…' } }));
 });
 
 test('a failed action says why, where you look', async () => {
+  const run = before;
   const seed = oneSeed({ run: { title: 'halted one', status: 'idle' } }, { me: { ...ME, manager: false },
     routes: [['POST', '/runs/9/message$', { error: 'the agent is halted — a manager must resume it' }, 423]] });
   const r = await run(seed, [
@@ -838,6 +756,7 @@ test('a failed action says why, where you look', async () => {
 });
 
 test('rename from the conversation\'s menu: the title follows at once', async () => {
+  const run = before;
   const r = await run(oneSeed({ run: { title: 'old name', status: 'idle' } }), [
     { tap: { t: 'button', p: { label: 'Rename…' } } },
     { input: [{ t: 'field', p: { label: 'Title' }, in: { t: 'sheet' } }, 'new name'] },
@@ -854,6 +773,9 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
   const r = await run(oneSeed(mixedView, { classes: { classes: [
     { id: 'ops', name: 'Ops', icon: '🛡', toolsets: ['internal', 'files'], who: 'managers', mcp: ['apps/pg'] }], default: 'ops' } }), [
     { snapshot: 'chat' },
+    { event: [{ t: 'screen', p: { title: 'bridged' } }, 'title', {}] },
+    { snapshot: 'details' },
+    { tap: { t: 'button', p: { label: 'Done' } } },
     { tap: { t: 'button', p: { label: 'New chat' } } },
     { snapshot: 'home' },
     { tap: { t: 'button', p: { icon: 'sliders' } } },
@@ -876,8 +798,8 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
     { snapshot: 'deleted' },
   ], { state: { hash: 'c=9' } });
   // the badge: the conversation's class, and the warning of a mixed one
-  assert.equal(topScreen(r.snapshots.chat).p.subtitle, 'can move internal data out', 'the warning in words; its class is the ⋯\'s first line');
-  assert.equal(menuOf(r.snapshots.chat)[0], 'Bridge');
+  assert.equal(topScreen(r.snapshots.chat).p.subtitle, 'Can move internal data out', 'the warning in words; its class is among its details');
+  assert.equal(find(r.snapshots.details, { t: 'row', p: { title: 'Bridge' } }).p.detail, 'can move internal data out');
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Class' } }), null, 'an open conversation\'s class is fixed: no picker');
   // the picker: the tile's default first (a manager may use a managers' class), a pick is remembered
   assert.equal(find(r.snapshots.home, { t: 'button', p: { icon: 'sliders' } }).p.label, 'Ops', 'what a new chat may reach is on the box\'s Options');
@@ -931,11 +853,11 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
   assert.deepEqual(bar(root), ['button:New chat', 'menu:More']);
 
   const chat = screens(await go('compact', [], { hash: 'c=1' })).find((s) => s.p.title === 'plan the quarter');
-  assert.deepEqual(bar(chat), ['button:New chat', 'menu:More'], 'a conversation: New chat and ⋯');
+  assert.deepEqual(bar(chat), ['menu:More'], 'a conversation: the ⋯ alone, its title the way to the rest (D425)');
   assert.equal(metas.pop().title, 'plan the quarter', 'a phone\'s switcher names the conversation');
   // the model is the composer's own, by its short name
   const own = (s) => all(find(s, { t: 'composer' }), { t: 'picker', in: { t: 'toolbar' } });
-  assert.deepEqual(own(chat).map((x) => [x.p.label, x.p.options.map((o) => o.label)]), [['Model', ['Default model', 'm1', 'm2']]]);
+  assert.deepEqual(own(chat).map((x) => [x.p.label, x.p.options.map((o) => o.label)]), [['Model', ['Default', 'm1', 'm2']]]);
   assert.equal(all(chat.c.find((c) => c.t === 'toolbar'), { t: 'picker' }).length, 0, 'no picker in the bar');
 
   const home = screens(await go('compact', [{ tap: NEW_CHAT }])).find((s) => s.p.title === 'New chat');
@@ -945,12 +867,12 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
 
   // a wide screen, the list beside it: what is worth a button, as on the web, and not in the ⋯ too
   const wide = screens(await go('regular', [], { hash: 'c=1' })).find((s) => s.p.title === 'plan the quarter');
-  assert.deepEqual(bar(wide), ['button:Files', 'button:Runs 1', 'button:Share', 'menu:More']);
-  const more = wide.c.find((c) => c.t === 'toolbar').c[3];
-  assert.equal(more.c.some((b) => b.p && /^(Files|Runs|Share)/.test(b.p.label || '')), false, 'in one place each');
+  assert.deepEqual(bar(wide), ['button:Files', 'button:Share', 'menu:More']);
+  const more = wide.c.find((c) => c.t === 'toolbar').c[2];
+  assert.equal(more.c.some((b) => b.p && /^(Files|Share)/.test(b.p.label || '')), false, 'in one place each');
 
   // an app whose composer holds no controls (rev 2): a phone's in the ⋯, a wide screen's in the bar
-  const old = { ...FULL, prims: { ...FULL.prims, composer: 2, button: 4 } };
+  const old = { ...FULL, prims: { ...FULL.prims, composer: 2, button: 4, steps: undefined, dock: undefined } };
   const phone = screens(await go('compact', [], { hash: 'c=1' }, old)).find((s) => s.p.title === 'plan the quarter');
   assert.deepEqual(bar(phone), ['button:New chat', 'menu:More']);
   const model = all(phone.c.find((c) => c.t === 'toolbar').c[1], { t: 'menu' }).find((m) => /^Model: /.test(m.p.label));

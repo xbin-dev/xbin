@@ -44,7 +44,6 @@ struct ComposerBoxView<Chips: View>: View {
         // the app asked for the caret here (D335), or the tile did (`focus`): as it appears, and whenever the value changes
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
         .task(id: extras.focusToken ?? "") { if focusToken.take(extras.focusToken) { input.takeFocus() } }
-        .onDisappear { ear?.cancel() }
     }
 
     private func box(_ ear: ComposerEar?, _ heard: DictationState?) -> some View {
@@ -153,7 +152,7 @@ struct ComposerBoxView<Chips: View>: View {
             if !composer.attachments.isEmpty {
                 sideways { ForEach(composer.attachments) { BoxFile(file: $0, onRemove: onRemoveAttachment) } }
             }
-            if Chips.self != EmptyView.self { sideways { chips }.tint(XbinColor.text) }
+            if Chips.self != EmptyView.self { sideways { chips }.tint(XbinColor.muted) }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1) // (as a bar's words)
         .frame(maxWidth: .infinity, alignment: .leading)

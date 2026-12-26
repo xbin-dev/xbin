@@ -1,6 +1,31 @@
-{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Counter","style":"form"},"c":[
-  {"k":"r.0","t":"section","c":[
-    {"k":"r.0.0","t":"row","p":{"title":"Count","detail":"42","mono":"detail"}},
-    {"k":"r.0.1","t":"button","p":{"role":"primary","icon":"plus","busy":false,"label":"+1"},"e":["tap"]}
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"screen","p":{"title":"Counter","style":"list","refreshable":true},"e":["refresh"],"c":[
+    {"k":"r.0.0","t":"toolbar","c":[
+      {"k":"r.0.0.0","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"sliders","disabled":false,"label":"Goal and step"},"e":["tap"]},
+        {"k":"r.0.0.0.1","t":"button","p":{"icon":"history","disabled":false,"label":"Reset"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"toolbar","p":{"place":"bottom"},"c":[
+      {"k":"r.0.1.0","t":"button","p":{"style":"filled","disabled":false,"label":"+1"},"e":["tap"]}
+    ]},
+    {"k":"r.0.3","t":"section","c":[
+      {"k":"r.0.3.0","t":"stack","c":[
+        {"k":"r.0.3.0.0.0","t":"stat","p":{"label":"Count","value":"42"}},
+        {"k":"r.0.3.0.0.1","t":"meter","p":{"label":"Goal","value":42,"max":50,"detail":"42 of 50"}}
+      ]}
+    ]},
+    {"k":"r.0.4","t":"section","p":{"title":"Last counted"},"c":[
+      {"k":"r.0.4.0:1790000000000","t":"row","p":{"avatar":{"name":"Ada Lovelace"},"title":"42","subtitle":"Ada Lovelace","detailAt":1790000000000,"detailPlace":"title"}},
+      {"k":"r.0.4.0:1789999960000","t":"row","p":{"avatar":{"name":"Ada Lovelace"},"title":"41","subtitle":"Ada Lovelace","detailAt":1789999960000,"detailPlace":"title"}},
+      {"k":"r.0.4.0:1789998800000","t":"row","p":{"avatar":{"name":"apps/standup"},"title":"40","subtitle":"apps/standup","detailAt":1789998800000,"detailPlace":"title"}},
+      {"k":"r.0.4.0:1789995200000","t":"row","p":{"avatar":{"name":"Ada Lovelace"},"title":"39","subtitle":"Ada Lovelace","detailAt":1789995200000,"detailPlace":"title"}},
+      {"k":"r.0.4.0:1789991600000","t":"row","p":{"avatar":{"name":"Grace Hopper"},"title":"38","subtitle":"Grace Hopper","detailAt":1789991600000,"detailPlace":"title"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Goal and step","detents":"fit"},"e":["dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"primary","disabled":true,"label":"Save"},"e":["tap"]}
+    ]}
   ]}
 ]}}

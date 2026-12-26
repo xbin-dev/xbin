@@ -151,15 +151,15 @@ ok('back returns to the list', await titled(HOME.title), await topTitle());
 await view.locator('xb-row:visible:has-text("plan the quarter") .row-main').first().click();
 ok('the conversation opens', await titled('plan the quarter'), await topTitle());
 ok('…pushed over the list', (await depth()) === 2, String(await depth()));
-ok('its tool call is a card', await shown('xb-toolcard:has-text("Look up open invoices")'));
+ok('its work is a line, the newest step under it (D425)', await shown('xb-steps:has-text("Looked up open invoices")'));
 ok('its answer is markdown', await shown('xb-message .md li:has-text("vendors")'));
 
 // streaming: a draft and its deltas
 await page.evaluate(() => {
   window.__push({ type: 'text', run: 1, root: 1, data: { text: 'Streaming ' } });
-  window.__push({ type: 'text.delta', run: 1, root: 1, data: { delta: 'nicely', at: 10 } });
+  window.__push({ type: 'text.delta', run: 1, root: 1, data: { delta: 'nicely:\n\n- one\n- two\n- three', at: 10 } });
 });
-ok('a streamed answer grows by deltas', await shown('xb-message .md:has-text("Streaming nicely")'));
+ok('a streamed answer grows by deltas', await shown('xb-message .md:has-text("Streaming nicely")') && await shown('xb-message .md li:has-text("three")'));
 ok('the stream asked for deltas', await page.evaluate(() => window.__calls.some((c) => c.url.includes('/stream?') && c.url.includes('deltas=1'))));
 
 // typing and sending
@@ -201,11 +201,13 @@ ok('…and back again: the list', await titled(HOME.title), await topTitle());
 
 // an approval: Approve reaches the backend
 await view.locator('xb-row:visible:has-text("send the invoices") .row-main').first().click();
-ok('the approval card', await shown('xb-approval:has-text("mcp:mail:send")'));
+ok('the approval, docked over the message box', await shown('xb-dock xb-approval:has-text("Send with mail")'));
 await view.locator('xb-approval button:has-text("Approve")').click();
 ok('Approve is sent, naming the ask', await page.waitForFunction(() => window.__calls.some((c) => c.url.endsWith('/runs/3/approve') && JSON.parse(c.body).approve === true && JSON.parse(c.body).park === 'p3')).then(() => true, () => false));
 // the ask is gone before its event came: the refusal (409) is a notice, not an error
-await page.evaluate(() => { const r = window.__views[3].run; r.pendingState = { ...r.pendingState, park: 'p4' }; });
+ok('answered: it leaves at once', await page.waitForFunction(() => !window.xbnPreview.view.shadowRoot.querySelector('xb-dock')).then(() => true, () => false));
+// (another ask of the same run, gone by the time it is answered)
+await page.evaluate(() => { const r = window.__views[3].run; window.__push({ type: 'run', run: 3, root: 3, data: { ...r, pendingState: { ...r.pendingState, park: 'p5' } } }); r.pendingState = { ...r.pendingState, park: 'p4' }; });
 await view.locator('xb-approval button:has-text("Approve")').click();
 ok('a refused verdict says why', await shown('xb-notice:has-text("no longer pending")'));
 
@@ -219,7 +221,7 @@ const boxIs = (name) => page.waitForFunction(([sel, n]) => { const s = window.xb
 const boxSays = () => page.evaluate((sel) => { const s = window.xbnPreview.view.shadowRoot.querySelector(sel);
   return JSON.stringify({ shows: s && [...s.options].map((o) => (o.selected ? '*' : '') + o.textContent.trim()), last: window.__calls.slice(-6).map((c) => `${c.method || 'GET'} ${c.url} ${c.body || ''}`) }); }, 'xb-composer select[aria-label="Sandbox"]');
 ok('its sandbox, by the message box', await boxIs('api'), await boxSays());
-ok('the bash card says what it came to', await shown('xb-toolcard:has-text("exit 1, 14s, job 3")'));
+ok('the line of the bash call says what it came to', await shown('xb-steps:has-text("Ran the tests"):has-text("exit 1")'));
 await boxes.selectOption({ label: 'web (stopped)' });
 ok('the picker binds from the next turn', await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/runs/5')
   && JSON.parse(c.body).sandbox?.ref === 'apps/coding-sandbox|web')).then(() => true, () => false));
@@ -240,7 +242,7 @@ await page.setViewportSize({ width: 1024, height: 1366 });
 await page.evaluate(() => window.xbn.width('regular'));
 await page.evaluate(() => { location.hash = 'c=1'; });
 ok('iPad: a link opens the conversation', await titled('plan the quarter'), await topTitle());
-ok('…beside the list', await shown('.split-a xb-row:has-text("fix the build")') && await shown('.split-b xb-toolcard:has-text("Look up open invoices")'));
+ok('…beside the list', await shown('.split-a xb-row:has-text("fix the build")') && await shown('.split-b xb-steps:has-text("Looked up open invoices")'));
 ok('…the places as chips atop the list', await shown('.split-a button:has-text("Automations")') && !(await view.locator('.tabbar').count()));
 ok('…its row selected', await shown('.split-a xb-row:has-text("plan the quarter") .row-check'));
 ok('no page errors', errors.length === 0, errors.join(' | '));

@@ -6,7 +6,7 @@
 // count with its recent increments and the goal as a ring; +step, the goal
 // and the step as declarative calls THE APP sends to this tile's API, so a
 // card drawn from a kept copy works the same; the last increments, each
-// opening the History screen. It paints from the kept copy at once
+// opening the tile. It paints from the kept copy at once
 // (peekCached), revalidates under the backend's ETag (cachedApi), says
 // ready() once it shows real data, and reloads only when the backend says
 // something changed (on('changed')) or the screen is pulled (on('refresh')).
@@ -55,7 +55,7 @@ export function paintCard() {
   const moved = rows >= 3 && s.history.length > 0;
   const count = html`<stat label="Count" value=${s.count} delta=${moved ? `+${s.step} a tap` : undefined}
     trend=${moved ? 'up' : undefined} deltaTone="muted" spark=${rows >= 6 && recent.length > 1 ? recent : undefined}
-    action=${{ open: 'history' }}/>`;
+    action=${{ open: '' }}/>`;
   const plus = html`<button style="filled" size="s" icon="plus" action=${{ call: { path: '/count', then: 'refresh' } }}>${`+${s.step}`}</button>`;
   if (box.span <= 2) {
     widget(rows <= 2 ? html`<stack axis="h" gap="s" align="center">${count}${plus}</stack>` : html`<stack gap="s">${count}${plus}</stack>`);
@@ -77,7 +77,7 @@ export function paintCard() {
       <time at=${last.at} style="footnote" tone="muted"/>
     </stack>` : nothing}
     ${rows >= 6 && s.history.length > 1 ? html`<group title="Earlier">
-      <kv rows=${s.history.slice(1, 4).map((h) => ({ label: `${h.count}`, value: h.by, action: { open: 'history' } }))}/>
+      <kv rows=${s.history.slice(1, 4).map((h) => ({ label: `${h.count}`, value: h.by, action: { open: '' } }))}/>
     </group>` : nothing}
   </stack>`);
 }

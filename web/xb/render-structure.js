@@ -325,7 +325,9 @@ function tabs(n, cx) {
     ${bar ? icon(q.icon || 'ui-circle') : nothing}<span>${str(q.title || q.key)}</span>${q.badge ? html`<span class="tab-badge">${q.badge}</span>` : nothing}
   </button>`; });
   const panes = repeat(list, (t) => t.k, (t) => html`<xb-tab data-k=${t.k} class="tab" ?hidden=${t !== cur}>${cx.kids(t)}</xb-tab>`);
-  if (bar) return html`<xb-tabs data-k=${n.k} class="tabs tabs-bar"><div class="tabs-body">${panes}</div><div class="tabbar" role="tablist">${items}</div></xb-tabs>`;
+  // what a tab's nav pushes covers the bar, as in the app
+  const deep = bar && ((cur && cur.c) || []).some((c) => c.t === 'nav' && (c.c || []).length > 1);
+  if (bar) return html`<xb-tabs data-k=${n.k} class="tabs tabs-bar"><div class="tabs-body">${panes}</div>${deep ? nothing : html`<div class="tabbar" role="tablist">${items}</div>`}</xb-tabs>`;
   return html`<xb-tabs data-k=${n.k} class=${cls('tabs', 'tabs-seg', cx.place === 'group' && 'cell')}>
     <div class="seg" role="tablist">${items}</div>${panes}</xb-tabs>`;
 }

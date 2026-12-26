@@ -15,6 +15,7 @@
 //   made     what the work before it made for the person: a rendered page, a
 //            document, a live page {items: [{id, b}]}, the newest of each
 //   flow     a workflow's card {b}
+//   card     a host's own card in place of a call {b}
 //   step     a journal line that stands alone {b}: an error, a note, a
 //            compaction between turns, the agent's switch
 //   day      a new day {ms}; new: where the reader left off
@@ -68,7 +69,7 @@ export function linesOf(text) {
 export const isAnswer = (text) => linesOf(text) >= ANSWER_LINES;
 
 // the engine's own notices: results it hands the agent, told by the first line it writes (model/fold.js NOTICE)
-const ENGINE = /^\[(subagent results|results of the runs|direct message to #)/;
+const ENGINE = /^\[(subagent results|results of the runs|direct message to #|workspace updates)/;
 /** engineNotice(b): a notice the engine wrote for the agent, not something asked. */
 export const engineNotice = (b) => b.k === 'notice' && ENGINE.test(b.text || '');
 const STOPPED = /^(interrupted by the owner|stopped by |the run was stopped)/;
@@ -84,6 +85,7 @@ function kindOf(b) {
     case 'notice': return engineNotice(b) ? 'work' : 'open';
     case 'think': case 'agent': return 'work';
     case 'assistant': case 'draft': return 'text';
+    case 'card': return 'card'; // (a host's own, in place of the call it says: native/ws-rows.js)
     case 'tool': return b.flow || b.workflow ? 'flow' : WORDLESS.has(b.name) ? 'none' : 'work';
     case 'step': switch (b.kind) {
       case 'render': case 'live': return 'made';
@@ -111,9 +113,9 @@ const sameRow = (a, b) => { const ks = Object.keys(b); return Object.keys(a).len
 
 // a block as an item of a group: the same object while the block is
 const itemMemo = new WeakMap();
-function itemOf(b, k = b.k) {
+function itemOf(b, k = b.k, id = b.id) {
   let x = itemMemo.get(b);
-  if (!x || x.k !== k) itemMemo.set(b, (x = { id: b.id, k, b }));
+  if (!x || x.k !== k) itemMemo.set(b, (x = { id, k, b }));
   return x;
 }
 
@@ -192,10 +194,10 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
         g.items.push(itemOf(b));
         break;
       case 'made': {
-        const what = madeOf(b), x = itemOf(b);
+        const what = madeOf(b), x = itemOf(b, 'made', what);
         if (g) { g.made.delete(what); g.made.set(what, x); break; }
         const by = late(b), at = by ? rows.indexOf(by) + 1 : rows.length - 1, had = rows[at];
-        if (had && had.k === 'made') had.items = [...had.items.filter((y) => madeOf(y.b) !== what), x];
+        if (had && had.k === 'made') had.items = [...had.items.filter((y) => y.id !== what), x];
         else if (by) { rows.splice(at, 0, { id: 'made:' + by.id, k: 'made', at: i, t: 0, items: [x] }); turnAt.splice(at, 0, turn); }
         else row({ id: 'made:' + b.id, k: 'made', at: i, t: 0, items: [x] });
         break;
@@ -206,7 +208,7 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
       default:
         close(b.kind === 'error' ? 'error' : 'done', b);
         if (kind === 'say' || kind === 'text') row({ id: b.id, k: 'say', at: i, t: b.created || 0, b, text: wordsOf(b) });
-        else row({ id: b.id, k: kind === 'flow' ? 'flow' : 'step', at: i, t: b.created || 0, b });
+        else row({ id: b.id, k: kind === 'flow' || kind === 'card' ? kind : 'step', at: i, t: b.created || 0, b });
     }
   }
   const last = rows[rows.length - 1];
@@ -285,25 +287,37 @@ function feet(rows, turnAt, now, o) {
 const ended = (r) => r.b.k === 'step' || (r.b.k === 'assistant' && !r.b.calls);
 
 /**
- * withDays(rows, {cut, seen, me, now}) → rows with the days between turns and
- * `new` before the first thing the reader hasn't seen (seen: ms, when they
- * last read it; 0: nothing said).
+ * firstNew(rows, {seen, me, cut}) → the key of the first row the reader
+ * hasn't seen ('' none): seen: ms, when they last read it. Their own words
+ * are no news; in a conversation never read before nothing is; what an
+ * answer took is before the answer. Asked once, when a conversation opens.
  */
-export function withDays(rows, { cut = false, seen = 0, me = '', now = Date.now() } = {}) {
+export function firstNew(rows, { seen = 0, me = '', cut = false } = {}) {
+  if (!seen) return '';
+  let had = cut;
+  for (const r of rows) {
+    if (!r.t) continue;
+    if (r.t * 1000 <= seen || (r.k === 'user' && (!r.b.sender || r.b.sender === me))) { had = true; continue; }
+    return had ? r.id : '';
+  }
+  return '';
+}
+
+/** withDays(rows, {cut, news, now}) → rows with the days between turns, and `new` before the row whose key is `news`. */
+export function withDays(rows, { cut = false, news = '', now = Date.now() } = {}) {
   const out = [];
   const dayOf = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-  let day = cut ? null : dayOf(now / 1000), marked = !seen, had = cut;
+  let day = cut ? null : dayOf(now / 1000);
   for (const r of rows) {
-    const t = r.t || 0;
-    if (!marked && t && r.state !== 'live') {
-      if (t * 1000 <= seen) had = true;
-      else if (r.k === 'user' && (!r.b.sender || r.b.sender === me)) had = true; // one's own words are not news
-      else { marked = true; if (had) out.push({ id: 'new', k: 'new', at: r.at, t: 0 }); }
-    }
-    if (t && (r.k === 'user' || r.k === 'ask')) {
-      const d = dayOf(t);
-      if (day !== null && d !== day) out.push({ id: `day:${r.id}`, k: 'day', at: r.at, t: 0, ms: t * 1000 });
+    if (r.t && (r.k === 'user' || r.k === 'ask')) {
+      const d = dayOf(r.t);
+      if (day !== null && d !== day) out.push({ id: `day:${r.id}`, k: 'day', at: r.at, t: 0, ms: r.t * 1000 });
       day = d;
+    }
+    if (news && r.id === news) {
+      const last = out[out.length - 1];
+      if (last && last.k === 'day' && dayOf(last.ms / 1000) === dayOf(now / 1000)) out.pop(); // (New says it: two lines for today are one too many)
+      out.push({ id: 'new', k: 'new', at: r.at, t: 0 });
     }
     out.push(r);
   }

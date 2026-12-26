@@ -11,7 +11,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE, BEFORE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE } from './agent-template-native-caps.mjs'; // an app from before a turn folds (D425): what it draws stays; today's is agent-template-native-turns.test.mjs
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)
@@ -239,7 +239,7 @@ test('a list row: ? for a run waiting below it; the agents glyph and N coding ag
 
 // --- the native view over kidsSeed() -----------------------------------------------------------
 
-async function runSeed(steps, hash, s = kidsSeed(), caps = PHONE) {
+async function runSeed(steps, hash, s = kidsSeed(), caps = BEFORE) {
   const r = await runNative({ caps, entry: new URL('native.js', TPL).pathname,
     data: { now: NOW, self: 'apps/agent', setup: new URL('test/native-stub.mjs', TPL).pathname, seed: s },
     steps, state: hash ? { hash } : null });

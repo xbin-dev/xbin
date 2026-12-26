@@ -5,10 +5,10 @@
 //
 // 1. Where it comes from. xbin.json's "mobile" names this file as the card
 //    entry ("screen": "./card.js"): the app boots it alone for the card, so
-//    it stays small. The tile has no native view (no native.js): opening it
-//    opens its page, index.html. When you build one (docs/native.md), have
-//    its native.js import this file, so a runtime opened for the whole tile
-//    draws the card as well.
+//    it stays small. The tile has no native view yet (no native.js): opening
+//    it opens its page, index.html. native.example.js is the start of one;
+//    it imports this file, so a runtime opened for the whole tile draws the
+//    card as well.
 import { html, widget, native } from '/vendor/xb-native.js';
 
 function paint() {

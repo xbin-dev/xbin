@@ -104,7 +104,7 @@ by the role gate alone; merge the template's update to get them.
 | `GET /asks/recent` | — | what you last started conversations of your own with, newest first, each once, at most five → `{asks: [{text, run, ms}]}`: the short ones (one line, up to 200 characters), to ask again |
 | `PATCH /runs/{id}` | `{title?, pinned?, archived?, unread?, visibility?, teamRole?, model?, effort?}` | pin, archive and `unread` (`true`: its last activity is news again; `false`: read up to now) are yours (any viewer); title and visibility are the owner's. Making an unowned run private claims it. `model` switches the conversation's model from its next turn (anyone who may talk in it; `""` = the agent's default); `effort` its reasoning effort, the same way (a ladder word, `"default"` for the model's own, `""` for its class's or the agent's default; 400 otherwise, and for a coding agent's or the workspace agent's conversation — D249) |
 | `POST /runs/{id}/read` | — | mark it read up to now |
-| `GET /needs` | — | what waits for you: conversations where the agent (or a subagent) asks a question or wants an approval — or a coding agent waits for you to sign in (`login`, D147 §4.3.9) — conversations you may talk to whose coding agent's or project's last turn stopped part-way (`unfinished`, D198, §Not finished), automations you own whose last run failed and you haven't looked at, and project tasks you may act in whose pull request passed CI — open, its checks `success`: it waits for you to review and merge it (`review`, §Projects and tasks) — or that were handed to you or are blocked on you (`handed`, `blocked`, with `by`: `coordinator` or `platform`, whose words `text` is; §Settling a task); a project task's approval is `action` — action required: its turn waits on it, and no one else watches a task (§Coding agents) → `{items:[{run, reason: question\|approval\|action\|login\|unfinished\|failed\|review\|handed\|blocked, subRun, harness?, project?, text?, since?, ws?, by?}]}`; `harness` is the waiting run's compact summary when a coding agent waits (as `/tree` nodes carry it); `text` is what it asks, in words, clipped to 240 characters — the question (a coding agent's form question: its questions, else its message; the built-in agent's `ask_user`: its question), the approval, the sign-in, a task's workspace park — or, for `failed`, what it said; `since` is when it began waiting (unix ms; a park stored before this field: its run's last change; `failed`: when it failed); `ws`, on a task's workspace park (`reason` `project`), is its workspace's state (`signin`, `failed`, `blocked`) (#56); `pendingState`, where `subRun` is a run below the conversation, is what that run is parked on (`run.pendingState` is the conversation's own) |
+| `GET /needs` | — | what waits for you: conversations where the agent (or a subagent) asks a question or wants an approval — or a coding agent waits for you to sign in (`login`, D147 §4.3.9) — conversations you may talk to whose coding agent's or project's last turn stopped part-way (`unfinished`, D198, §Not finished), automations you own whose last run failed and you haven't looked at, and project tasks you may act in whose pull request passed CI — open, its checks `success`: it waits for you to review and merge it (`review`, §Projects and tasks) — or that were handed to you or are blocked on you (`handed`, `blocked`, with `by`: `coordinator` or `platform`, whose words `text` is; §Settling a task); a project task's approval is `action` — action required: its turn waits on it, and no one else watches a task (§Coding agents) → `{items:[{run, reason: question\|approval\|action\|login\|unfinished\|failed\|review\|handed\|blocked, subRun, harness?, project?, text?, since?, ws?, by?}]}`; `harness` is the waiting run's compact summary when a coding agent waits (as `/tree` nodes carry it); `text` is what it asks, in words, clipped to 240 characters — the question (a coding agent's form question: its questions, else its message; the built-in agent's `ask_user`: its question), the approval, the sign-in, a task's workspace park — or, for `failed`, what it said; `approve` `{run, park, says}`, on an approval that may be given where it is read (`null` on one that may not): `says` is all of what would run (§Buttons on a notification has the rule), and `POST /runs/{run}/approve {approve, park}` answers it; `since` is when it began waiting (unix ms; a park stored before this field: its run's last change; `failed`: when it failed); `ws`, on a task's workspace park (`reason` `project`), is its workspace's state (`signin`, `failed`, `blocked`) (#56); `pendingState`, where `subRun` is a run below the conversation, is what that run is parked on (`run.pendingState` is the conversation's own) |
 | `POST /runs/{id}/unfinished/dismiss` | — | take the conversation's "not finished" mark down — for everyone, as an answered question is (anyone who may talk to it; D198) → `{ok}` |
 
 Items are run summaries plus `access`, `mine`, `members`, `pinnedAt`,
@@ -140,15 +140,15 @@ xbin app of each person who would see them there (`xbin.NotifyUserWith` →
 `POST /api/xbin/notify`; xbind delivers only to people who can read this tile,
 sealed to their devices, and only when the workspace has push set up):
 
-| When | Who | Push |
-|---|---|---|
-| a run (or a subagent) starts waiting on an `ask_user` question | its owner and participant members | kind `question` (the app sees `tile.question`), the question as the body |
-| a run (or a subagent) parks a tool call for approval | its owner and participant members | kind `approval`, the tools it wants to run |
-| a run asks its owner for a grant (D111) | its owner alone | kind `approval`, what it asks to read |
-| a coding agent parks a permission request or a question (D147 §4.3.9) | its owner and participant members | kind `approval` ("‹name› wants to run ‹title› — approve or deny.") or `question` (its message) |
-| a coding agent waits for a sign-in | its owner and participant members | kind `login` ("‹name› needs you to sign in to it.") |
-| a coding agent's or project's turn ends cleanly but stopped part-way (the judge, §Not finished) | its owner and participant members | kind `unfinished` ("‹name› stopped before finishing: ‹reason›") |
-| an automation's run (schedule, watcher, channel, trigger) fails | its owner | kind `failed`, the error |
+| When | Who | Push | Buttons |
+|---|---|---|---|
+| a run (or a subagent) starts waiting on an `ask_user` question | its owner and participant members | kind `question` (the app sees `tile.question`), the question as the body | Reply… |
+| a run (or a subagent) parks a tool call for approval | its owner and participant members | kind `approval`, what it wants to run: all of it where that is short ("Wants to run bash: make deploy"), else the tools' names | Approve, Deny — only where the body says all of it |
+| a run asks its owner for a grant (D111) | its owner alone | kind `approval`, what it asks to read | — |
+| a coding agent parks a permission request or a question (D147 §4.3.9) | its owner and participant members | kind `approval` ("‹name› wants to run: ‹command›", else "‹name› wants to run ‹title› — approve or deny.") or `question` (what its form asks, else its message) | Approve, Deny as above; a question's choices, at most three short ones, and Reply… where words answer it |
+| a coding agent waits for a sign-in | its owner and participant members | kind `login` ("‹name› needs you to sign in to it.") | — |
+| a coding agent's or project's turn ends cleanly but stopped part-way (the judge, §Not finished) | its owner and participant members | kind `unfinished` ("‹name› stopped before finishing: ‹reason›") | Go on |
+| an automation's run (schedule, watcher, channel, trigger) fails | its owner | kind `failed`, the error | — |
 
 The title is the conversation's; tapping it opens `#c=<run>` (the subagent's
 own run for a subagent's approval — where its card is); `collapseId`
@@ -169,8 +169,9 @@ by its project, `proj=<id>`). The template takes its own back:
   message in it, opening its automation — never an admin viewing as them)
   marks theirs read in their inbox, on every device;
 - a run that stops waiting for a person — answered, a new turn, stopped —
-  resolves its waiting one for everyone it reached; a deleted conversation
-  resolves all of its own.
+  resolves its waiting one for everyone it reached, and the one that offers to
+  go on with a turn that stopped part-way (a new turn, or someone marked it
+  finished); a deleted conversation resolves all of its own.
 
 Every notification it sends is a row of `notify_log` (its ref, person,
 conversation, whether it waits; kept 30 days), so only what was sent and is
@@ -178,6 +179,26 @@ still live is resolved, once (`xbin.ResolveNotification`; `notify_log.go`).
 On an xbind without the inbox the level and group are ignored, the push
 goes out as before, and a resolve's `ErrNotificationsUnsupported` pauses
 resolving for 10 minutes — nothing fails.
+**Buttons on a notification** (D428; `needs_acts.go`,
+[/docs/protocol/notifications.md](/docs/protocol/notifications.md) §Buttons).
+They call the routes the page calls, as the person who pressed, so each may do
+what they may in the page; every one asks a phone to be unlocked first; a kind
+of notification has none until it is given some there, and a tap opens the
+conversation as ever.
+
+- **Approve** is there only where the notification says all of what would run:
+  at most three calls, 240 characters together, every argument by its name and
+  each one plain line (no line break, no hidden or direction character, no run
+  of spaces that pushes the rest away), no secret's shape in it. Of a coding
+  agent: a command and no more than that (an edit, a plan, another kind of
+  tool, one its agent would say no to are looked at), and an "allow once" to
+  answer with. A grant is given in the conversation.
+- **Too late** is a 409, which xbind words ("already decided, or changed
+  since"): every button names what it answers — `park`, the question
+  (`asked`), the mark (`at`) — so a press never lands on what came after.
+- The one who presses takes theirs back; the others' goes as the run moves on,
+  as below.
+
 Recipients come from the run's own access list only — never from a request —
 so an admin's view-as (D64) neither triggers nor receives one, and a
 team-wide role reaches nobody in particular (those people see it under Needs
@@ -213,7 +234,9 @@ configured memory model (the config's tiers or llm-gw's preference for
 summarizing). A turn judged not delivered marks the conversation: the row's
 `unfinished: {reason, at}` and glyph ("not finished"), a `/needs` item
 (`unfinished`), a push (kind `unfinished`). The mark goes when the next turn
-starts, or when someone who may talk to it takes it down
+starts (`POST /runs/{id}/unfinished/continue {at?}` starts it: "Go on from
+where you stopped.", the caller's message; `at` is the mark's, 409 when that
+one is down), or when someone who may talk to it takes it down
 (`POST /runs/{id}/unfinished/dismiss`, "Mark as finished" in the row's menu
 and in Needs you — for everyone). Subagents are not judged (their answer is
 their parent's to read). Feature key `judge` (on by default; off: nothing is
@@ -284,7 +307,7 @@ reads one route, for the person asking:
 
 | Method & path | Body | Purpose |
 |---|---|---|
-| `GET /card` | — | the caller's glance → `{needs, needsTop: [row], running, runningTop: [row], last: row \| null, halted}`, under an ETag of its bytes (`If-None-Match` → 304). `needs`: `GET /needs`'s items, counted, the newest four as rows; `running`: their own conversations and automations at work now (the list's own scope — theirs, joined, unowned — whose root or a run below it owes the engine work, or whose coding agent works, and where nothing waits for a person), the four most recently active; `last`: their newest conversation whose turn ended with an answer. A row is `{run, open, title, reason?, text?, at, agent?}`: `open` the address its tap opens (`c=<id>` — a subagent's own run for its question, where its card is), `text` what it asks or the answer's first words (160 characters, plain), `at` unix ms (since when it waits, when its turn began, when it answered), `agent` the coding agent's name. Never someone else's: a team conversation of another person is on their card, not yours |
+| `GET /card` | — | the caller's glance → `{needs, needsTop: [row], running, runningTop: [row], last: row \| null, answers: [row], halted}`, under an ETag of its bytes (`If-None-Match` → 304). `needs`: `GET /needs`'s items, counted, the newest four as rows; `running`: their own conversations and automations at work now (the list's own scope — theirs, joined, unowned — whose root or a run below it owes the engine work, or whose coding agent works, and where nothing waits for a person), the four most recently active; `last`: their newest conversation whose turn ended with an answer; `answers`: the newest four such. A row is `{run, open, title, reason?, text?, at, agent?, approve?}` (`approve` as in `GET /needs`): `open` the address its tap opens (`c=<id>` — a subagent's own run for its question, where its card is), `text` what it asks or the answer's first words (160 characters, plain), `at` unix ms (since when it waits, when its turn began, when it answered), `agent` the coding agent's name. Never someone else's: a team conversation of another person is on their card, not yours |
 
 - **The changed signal.** The backend calls xbind's `POST /tile-changed`
   (`xbin.TileChanged`, keys `["card"]`, D349) when what a card shows may
@@ -295,11 +318,14 @@ reads one route, for the person asking:
   the event reaches that person alone; an xbind before D349 answers 404,
   which changes nothing. The sealed workspace agent and tile mode send
   none.
-- **What the card draws** (two columns: the counts and the top need; three
-  or more: the counts beside New chat, then what needs you with what it
-  asks, what runs with its coding agent, the last answer; `auto`: as many
-  as fit in 8 rows), and every tap is an action the app runs from its kept
-  copy too: a row opens `#c=<id>`, New chat `#new` (the new chat screen),
+- **What the card draws** (two columns: the counts, then a line each of what
+  waits, runs or was answered last, as many as fit; three or more: the counts
+  beside New chat, then what needs you with what it asks, what runs with its
+  coding agent, the last answers; `auto`: as many as fit in 8 rows), and every
+  tap is an action the app runs from its kept copy too: an approval with
+  `approve`, where the card has room for all of `says`, has Approve and Deny
+  under it (`POST /runs/{run}/approve {approve, park}`, refused when it was
+  decided meanwhile); a row opens `#c=<id>`, New chat `#new` (the new chat screen),
   the counts their first row (else `#list`, the conversation list). The
   title bar's live mark is `needs` while something waits, else `work`
   while something runs. An app without the kit's cards gets no card from
@@ -880,7 +906,7 @@ background tab doesn't keep a partition running.
 | `DELETE /runs/{id}` | — | delete a run, its history, and every subagent run below it. A conversation's sandbox jobs still running are killed in the background (§The coding tools); its sandboxes stay |
 | `POST /runs/{id}/message` | `{text, files?, clientId?}` | send a user message → `{inboxId, queued}`. An idle, finished or failed run starts a new turn; a working run gets it at its next step (`queued:true`). A retried post with the same `clientId` is stored once. `files` names session files (normally just uploaded) the message carries — each must exist, or **400** and nothing is written. `text` may be empty when `files` is not. A workspace agent's session also takes `context` and `instead` (§Workspace mode); anywhere else they are ignored |
 | `DELETE /runs/{id}/inbox/{iid}` | — | take back a queued message; **409** once the agent has it |
-| `POST /runs/{id}/answer` | `{text}` | answer an `ask_user` (alias of message) |
+| `POST /runs/{id}/answer` | `{text, asked?}` | answer an `ask_user` (alias of message). `asked` names the question it answers (a notification's Reply…: `needs_acts.go` askedMark): **409** once that one is no longer asked |
 | `POST /runs/{id}/approve` | `{approve, grant?, park?}` | approve/deny a parked tool turn (approval mode). A turn parked on a **grant** (`pendingState.grant`, see **Threads, schedules and grants**) is allowed only by the conversation's owner — **403** for anyone else, who may still deny — with `grant: "once"` (the default) or `"hour"`; **400** for anything else. Every park has an id, `pendingState.park`; `park` names the one the verdict answers — **409** when that ask is no longer pending (the agent moved on; the web card and the xbin app say so beside the card, and the run event redraws it) — and without it the verdict answers the one pending now. A verdict applies to its own park only: one queued for an ask that is gone is dropped, never spent on the next ask, and an allow of a grant counts only from the owner (checked again when it is applied) |
 | `DELETE /runs/{id}/grants/{cap}` | — | the owner takes a grant back before it expires → `{revoked}` (false when none was in force); **404** for an unknown `cap` |
 | `POST /runs/{id}/interrupt` | — | stop the turn in flight (never an error); the run goes idle, its subagents are cancelled, and messages still queued come back as `{returned:[{text, files}]}` |
@@ -1075,6 +1101,11 @@ parameter the view is the whole run, as always. A page:
 - carries the `links` of the subagents its calls and spawn steps started
   (all links of each such child), and `linkCount`, the run's total;
 - carries `messageFiles` for its messages.
+
+A view also says when the caller last read the conversation (`readMs`, ms;
+absent: never, or a caller without a user) as it stood before this read:
+opening one marks it read by a call of its own (`POST /runs/{id}/read`), so
+what a page draws as new is what came after `readMs`.
 
 **By weight: `&bytes=<n>`** (D417). Tool results are kilobytes each, and the
 newest page is what a reader waits for, so a page may be bounded by what it
@@ -1792,7 +1823,7 @@ conversation list; the tile's Automations page lists them with their runs.
 
 | Method & path | Body | Purpose |
 |---|---|---|
-| `GET /automations` | — | `{items:[{kind, id, name, owner, visibility, access, enabled, summary, mode, targetRun, currentRun, lastRunId, lastRunAt, lastStatus, runs, unread, config}]}`. `access` is `owner`, `viewer`, or `oversee` — a manager's view of someone else's private one (it exists, runs, whose; not what it does) |
+| `GET /automations` | — | `{zone, items:[{kind, id, name, owner, visibility, access, enabled, summary, mode, targetRun, currentRun, lastRunId, lastRunAt, lastStatus, runs, unread, config, next?, state?, last?}]}`. `next`: when a schedule or watcher runs next (unix seconds, xbind's scheduler's word; none while it is off); `state`: a run of it works (`running`) or waits for a person (`waiting`); `last`: `{run, text, ms}`, how its last answer begins — both of the runs the caller may see. `zone` is the clock a cron line without a zone of its own is read on (an IANA name; `""` unknown). `access` is `owner`, `viewer`, or `oversee` — a manager's view of someone else's private one (it exists, runs, whose; not what it does) |
 | `GET /automations?summary=1` | — | `{count, unread, failing, attention}` for the sidebar badge (`attention`: what waits on you — a channel to claim, pairing requests, undelivered replies; also per item) |
 | `GET /automations/{kind}/{id}` | — | one of them |
 | `GET /automations/{kind}/{id}/runs?cursor=&limit=` | — | its runs, newest activity first, as conversation rows (unread per caller) |
@@ -1826,8 +1857,12 @@ Schedules are individual cron jobs; nothing else polls (see **The engine**).
 | `POST /schedules/{id}/trigger` | — | run it now (its owner) |
 | `POST /schedules/{id}/fire` | — | the cron target |
 
-`cron` is a 5-field expression or `@every 30m`. `mode` says where a firing
-goes:
+`cron` is a 5-field expression or `@every 30m`, read on the clock of the
+machine xbind runs on (`GET /automations` `zone`) unless it names another:
+`CRON_TZ=Europe/Warsaw 0 9 * * *`, which is what the app's form makes where the
+person's clock isn't that one. In words ("Every day at 03:00", "Weekdays at
+09:00, New York time"), and as a form's picks: `model/cadence.js`. `mode` says
+where a firing goes:
 
 - `isolated` (the default for schedules made here): a new run each time,
   listed under the automation.
@@ -1875,7 +1910,8 @@ names it; `privateClass` for trusted people when `privateLane` is on,
 default `internal`) and the tools (`deny`). The adapter contract, the session keys, the chat commands (`/new`,
 `/status`, `/stop`, …) and the policy fields are in `/docs/agent-inbox.md`.
 
-A channel appears (kind `channel` in `GET /automations`, `access: "claim"`
+A channel appears (kind `channel` in `GET /automations`, its `config.connected`:
+the adapter listens for replies now; `access: "claim"`
 for managers) when its adapter first says hello, and does nothing until a
 manager claims it; its conversations belong to the claimer and follow its
 visibility. On the Automations page, Channels come first: claim one (with
@@ -4036,7 +4072,7 @@ loop answers they are **409** `not a coding-agent conversation`.
 |---|---|---|---|
 | `GET /runs/{id}/harness` | a viewer | — | `{harness, session: {gen, execId, acpSessionId, loadable, steering, startedAt, lastActive}, rules: [{kind, title}]}` — its summary, the adapter process (`startedAt`: its current generation's start, ms) and what "allow always" answers remember in this conversation; to the person who started a device-code sign-in that waits, its `harness.login.device` is `{url, message, by}` (everyone else's, and every other view's, only `{by}`) |
 | `PATCH /runs/{id}/harness` | a participant; an explicit mode: the owner | `{mode?, option?: {id, value}}` | `{harness}` |
-| `POST /runs/{id}/harness/answer` | a participant | `{park?, action: accept\|decline\|cancel, content?}` | `{ok: "true"}` |
+| `POST /runs/{id}/harness/answer` | a participant | `{park?, action: accept\|decline\|cancel, content?}`, or `{park?, text}`: words alone, for a question they answer (one of words, or with an "Other" box). 409 when `park` is no longer pending | `{ok: "true"}` |
 | `POST /runs/{id}/harness/authenticate` | a participant who may use its sandbox | `{method, apiKey?, confirm?}`; `method: "guided"`: `{code?, remember?, name?, confirm?}` | **200** `{ok: "true", state: "ready"}` (guided with Remember: also `saved`, the saved sign-in's row) · **202** `{ok: "true", device: {url, message}}` · guided: **202** `{ok: "true", signin: {url, paste}}` |
 | `PUT /runs/{id}/harness/signin` | the conversation's owner, in their own partition | `{signin: "default" \| "sandbox" \| ‹id›}` | `{harness}` — the saved sign-in it uses, switched (D179); **409** while a turn runs, for a refused or expired one, or one the gate keeps out of its sandbox (`harness.signin.savedWhy`, D361) |
 
@@ -6193,8 +6229,11 @@ home sends the draft (`POST /ask {draft, files}`).
 | `native/nav.js` | where the person is (D190): the place in front (`ui.tab`, `go`) and its navigation stack, each place with its own: route entries in `ui.stack` — places (`{kind: 'chat', run}`, `new`, `auto`, `projects`, `project` {pid}) and tool screens over them; `open` (back to a place on the stack, else pushed), `cut`, `follow` (the model's single selection follows the top place), `wire` (a conversation the model opens anywhere is pushed; one deleted or revoked leaves), `link` (deep links `#c=`, `#auto`, `#proj`, `#join=` pick the place and build its stack through `model/router.js`), `saved`/`restore` (a restarted runtime, `xbin.native.state`: `nav`, `tab`, `at`) |
 | `native/blocks.js`, `native/win.js` | what both native views draw a conversation with: a block as its row (thinking, the answer and the one being written, a tool call, a subagent's card, a folded notice), and the window of rows a transcript shows (D130). Three or more subagents started together (`model/crowd.js`) start folded |
 | `native/flow.js` | a workflow (`model/flows.js`, read as a phone does by `model/flow-view.js`): the call that started it as one line with a `steps` line per phase — since when, how far, who works, what failed — and what it pushes: the whole of it with Stop (its agents and tokens against their limits, a section per phase, what is done behind a line), one agent (its answer, its steps, its conversation), the script. For both native views; an app without `steps` gets a card |
-| `native/ws.js`, `native/ws-chat.js`, `native/ws-panels.js` | a workspace agent's view (§Workspace mode → The native view) |
-| `native/chat.js` | the conversation: `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), Retry beside it |
+| `native/ws.js`, `native/ws-chat.js`, `native/ws-rows.js`, `native/ws-panels.js` | a workspace agent's view, its turns folded the same way with its cards under the work that made them (§Workspace mode → The native view) |
+| `native/talk.js`, `native/rows.js`, `native/said.js` | a conversation in an app that folds (`native/caps.js` `folds`; D425): a turn is what was asked, one `steps` line for the work, the answer. `model/turns.js` makes the rows from the fold's blocks and says at its head what stands inside and outside (held to every prefix of recorded turns: nothing a reader saw moves but the text being written, and a group keeps its key); `model/step-words.js` what a step and a group are called. Under a turn's last words how long it took and Copy, Share, Quote, Why?; what it made (pages, documents) as `files` under its work; days, and `New` where the reader left off (the view's `readMs`). A subagent is a line with what it is at; opened, its answer and its own steps. |
+| `native/dock.js` | what waits for the person (`model/waits.js`), docked over the composer: this conversation's approval and its subagents', the newest first, "2 of 3", with all of what would run as `code`; a coding agent's permission, plan, question and sign-in (the `waits` seam); else what a turn that stopped before its end can do (Retry, Go on), the brake, a failure. |
+| `native/box.js`, `native/details.js` | the message box (`composer` `style="box"`, the app's mic, what is quoted and queued as chips, quick replies); everything else about a conversation, a sheet behind its title |
+| `native/chat.js` | the conversation in an app from before that (what both share, and where a conversation's entry of the stack is drawn): `fold()` blocks as the chat family (`message`, `thinking`, `toolcard` with a subagent's transcript inside, `step`, `activity`, `approval`, `question`), the window of the transcript and jump to latest (rev 2 anchors), the composer (its draft per place — each conversation's, the new chat screen's: `native/ui.js`; attachments the app uploads to `PUT /runs/{id}/upload`, or at home into the new ask's draft, `PUT /ask/upload?draft=`), Retry beside it |
 | `native/convs.js`, `native/conv-row.js`, `native/conv-acts.js` | Chats: what waits first, answered from its row; the filters; the conversations as rows (`convRow`: every list of conversations draws it); the search and its tokens; swipes, the long press, several picked, each change with its Undo; the list kept in the app's store and drawn before anything is read; New chat and the ⋯ (Settings, the brake) in its bar. `native/convs-before.js`: the list of an app from before the places |
 | `native/home.js`, `native/drafts.js`, `native/share.js` | the new chat screen: the caret in the box, who answers, what was asked before, what was not sent (kept in the app's store); its options (class, sandbox, who sees it, title, instructions) as a sheet of the box's row, sent with the next message (`app.next`); the share sheet |
 | `native/homes.js` | a person's partition (two homes): the Share a copy sheet (`POST /runs/{id}/publish`), the share sheet's Copy to my own space (`POST /copy`), Use my private resources… (the warning's sheet, `POST /hosting`; its host's Take them back), Add a copy of my files… (`POST /copyin`), and Who can see it in new chat with options — the web's `homes-ui.js` and `hosted-ui.js` in sheets |
@@ -6225,7 +6264,7 @@ home sends the draft (`POST /ask {draft, files}`).
 views' hot files: it registers hooks on a view's seams when imported —
 `web-ext.js` (`ext.register({block, end, head, menu, top, pin, paint, newChat, task})`;
 `ctx.app`, `ctx.paint()` once agent.js starts) for the web, imported from
-`harness-web.js`; `native/ext.js` (`block`, `end`, `toolbar`, `controls`, `gauge`, `pins`,
+`harness-web.js`; `native/ext.js` (`block`, `line`, `body`, `full`, `waits`, `context`, `end`, `toolbar`, `controls`, `gauge`, `pins`,
 `subtitle`, `menu`, `main`, `composer`, `newChat`, `screen`, `task`; the native `ctx`
 as before) for the native view, imported from `native/harness-all.js`. A hook answers a template, or
 null when the block, run or screen isn't its: `block` replaces the built-in
