@@ -82,6 +82,9 @@ func routeTable() []routeDef {
 		{"GET /runs/{id}/file", needViewer, handleFileGet},
 		{"PUT /runs/{id}/file", needParticipant, handleFilePut},
 		{"DELETE /runs/{id}/file", needParticipant, handleFileDelete},
+		// its versions, and a delete taken back (files_trash.go)
+		{"GET /runs/{id}/file/versions", needViewer, handleFileVersions},
+		{"POST /runs/{id}/file/restore", needParticipant, handleFileRestore},
 		// Attachments: the raw body in, metadata in the query string (the tile is
 		// a sandboxed opaque origin; no custom headers pass the gateway's CORS).
 		{"PUT /runs/{id}/upload", needParticipant, handleUpload},
