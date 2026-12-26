@@ -7,16 +7,17 @@ import { selfApi as api, jbody } from '/vendor/bx-kit.js';
 import { registerKind } from './auto.js';
 import { find, laneClass, laneFor, MIXED } from './classes.js';
 
-// st: the open trigger's recent events, the pushes nobody took, the channel
+// st: the open trigger's recent events (read: they are known), the pushes nobody took, the channel
 // sessions a trigger may announce to, what the last action said, and the
 // trigger being made or edited (form; null when none).
-export const st = { id: 0, events: [], unmatched: [], sessions: [], note: '', form: null };
+export const st = { id: 0, events: [], read: false, unmatched: [], sessions: [], note: '', form: null };
 
 export const self = () => globalThis.xbin?.self || 'apps/agent';
 
 export async function open(id) {
-  if (st.id !== id) Object.assign(st, { id, events: [], note: '' });
-  st.events = await api(`/triggers/${id}/events`).then((r) => r.events || []).catch(() => []);
+  if (st.id !== id) Object.assign(st, { id, events: [], read: false, note: '' });
+  const events = await api(`/triggers/${id}/events`).then((r) => r.events || []).catch(() => []);
+  if (st.id === id) Object.assign(st, { events, read: true }); // (another may have been opened meanwhile)
 }
 
 // load: pushes nobody took (managers only — the route says no to others).

@@ -48,6 +48,7 @@ ok('a push nothing took offers a trigger', (await page.textContent('.autos-page'
 
 await page.click('.acard2[data-auto="trigger:3"]');
 await page.waitForSelector('.autos-page .agoal');
+await page.waitForSelector('.autos-page .chrow:has-text("over its hourly cap")'); // (its events are read as it opens)
 const detail = await page.textContent('.autos-page');
 ok('the detail names the grant it needs', detail.includes('{ "target": "res:apps/cal/bus", "role": "reader" }'), detail.slice(0, 300));
 ok('its events say why one didn\'t run', detail.includes('over its hourly cap') && detail.includes('ran #40'));

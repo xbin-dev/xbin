@@ -17,7 +17,6 @@ import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { ORIGIN, STUB, serveTile, launch, checker } from './backend.mjs';
-import { HOME } from '../model/home.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const WEB = process.env.BX_WEB || join(here, '..', '..', '..', 'web');
@@ -137,7 +136,7 @@ const titled = (t) => page.waitForFunction((x) => window.topTitle() === x, t).th
 // the list: the root, what needs you first
 const depth = () => page.evaluate(() => window.stackOf().length);
 const back = async () => { await view.locator('.back:visible').click(); };
-ok('the list is the root', await titled(HOME.title), await topTitle());
+ok('the list is the root', await titled('Chats'), await topTitle());
 ok('the places are a bar of tabs', (await view.locator('.tabbar .tb-item').allTextContents()).map((t) => t.replace(/\d+/g, '').trim()).slice(0, 3).join() === 'Chats,Projects,Automations');
 ok('the list: Needs you', await shown('xb-row:has-text("send the invoices")'));
 ok('the list: its conversations', await shown('xb-row:has-text("fix the build")'));
@@ -146,7 +145,7 @@ await view.locator('button[aria-label="New chat"]:visible').first().click();
 ok('New chat is pushed', await titled('New chat'), await topTitle());
 ok('…with the greeting', await shown('xb-text:has-text("What do you need?")'));
 await back();
-ok('back returns to the list', await titled(HOME.title), await topTitle());
+ok('back returns to the list', await titled('Chats'), await topTitle());
 // a row pushes its conversation
 await view.locator('xb-row:visible:has-text("plan the quarter") .row-main').first().click();
 ok('the conversation opens', await titled('plan the quarter'), await topTitle());
@@ -197,7 +196,7 @@ await back();
 await back();
 ok('back pops it', await page.waitForFunction(() => window.stackOf().length === 2).then(() => true, () => false));
 await back();
-ok('…and back again: the list', await titled(HOME.title), await topTitle());
+ok('…and back again: the list', await titled('Chats'), await topTitle());
 
 // an approval: Approve reaches the backend
 await view.locator('xb-row:visible:has-text("send the invoices") .row-main').first().click();
@@ -225,7 +224,7 @@ const boxIs = (name) => page.waitForFunction(([sel, n]) => { const s = window.xb
 const boxSays = () => page.evaluate((sel) => { const s = window.xbnPreview.view.shadowRoot.querySelector(sel);
   return JSON.stringify({ shows: s && [...s.options].map((o) => (o.selected ? '*' : '') + o.textContent.trim()), last: window.__calls.slice(-6).map((c) => `${c.method || 'GET'} ${c.url} ${c.body || ''}`) }); }, 'xb-composer select[aria-label="Sandbox"]');
 ok('its sandbox, by the message box', await boxIs('api'), await boxSays());
-ok('the line of the bash call says what it came to', await shown('xb-steps:has-text("Ran the tests"):has-text("exit 1")'));
+ok('the line of the bash call says what it came to', await shown('xb-toolcard:has-text("Ran the tests"):has-text("exit 1")'));
 await boxes.selectOption({ label: 'web (stopped)' });
 ok('the picker binds from the next turn', await page.waitForFunction(() => window.__calls.some((c) => c.method === 'PATCH' && c.url.endsWith('/runs/5')
   && JSON.parse(c.body).sandbox?.ref === 'apps/coding-sandbox|web')).then(() => true, () => false));
@@ -246,7 +245,7 @@ await page.setViewportSize({ width: 1024, height: 1366 });
 await page.evaluate(() => window.xbn.width('regular'));
 await page.evaluate(() => { location.hash = 'c=1'; });
 ok('iPad: a link opens the conversation', await titled('plan the quarter'), await topTitle());
-ok('…beside the list', await shown('.split-a xb-row:has-text("fix the build")') && await shown('.split-b xb-steps:has-text("Looked up open invoices")'));
+ok('…beside the list', await shown('.split-a xb-row:has-text("fix the build")') && await shown('.split-b xb-toolcard:has-text("Looked up open invoices")'));
 ok('…the places as chips atop the list', await shown('.split-a button:has-text("Automations")') && !(await view.locator('.tabbar').count()));
 ok('…its row selected', await shown('.split-a xb-row:has-text("plan the quarter") .row-check'));
 ok('no page errors', errors.length === 0, errors.join(' | '));
