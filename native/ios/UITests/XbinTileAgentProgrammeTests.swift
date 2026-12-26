@@ -434,16 +434,14 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.wsOpen()
-        let wsCopies = e.app.buttons.matching(identifier: "copy-markdown")
-        XCTAssertTrue(e.until(30) { wsCopies.count >= 1 }, "Copy as Markdown in the workspace agent's view")
         let mine = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Please note")).firstMatch
         XCTAssertTrue(mine.waitForExistence(timeout: 30))
-        // the person's message's copy: the button nearest under it
-        let nearest = wsCopies.allElementsBoundByIndex.filter { $0.frame.minY >= mine.frame.minY }.min { $0.frame.minY < $1.frame.minY }
-        let b = try XCTUnwrap(nearest, "a copy under the person's message")
+        // the person's own message holds its Copy behind a long press (D425: no glyph by what one said oneself)
+        mine.press(forDuration: 1.0)
+        let b = e.app.buttons["Copy as Markdown"]
+        XCTAssertTrue(b.waitForExistence(timeout: 10), "a copy in the message's menu")
+        shot(e, "41-ws-copy")
         b.tap()
-        XCTAssertTrue(e.until(3) { b.label == "Copied" })
-        shot(e, "41-ws-copied")
         XCTAssertEqual(paste(e, into: e.wsComposer), "Please note **this** and _that_.")
     }
 

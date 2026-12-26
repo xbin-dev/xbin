@@ -24,7 +24,7 @@ import { chip as effortChip, DEFAULT as EFFORT_DEFAULT } from '../model/effort.j
 import { loadNames } from '../model/model-name.js';
 import { DEBUG_WORDS } from '../model/debug-menu.js';
 import { newChat, openAutos, compact, wide } from './nav.js';
-import { modern } from './caps.js';
+import { folds } from './caps.js';
 import { openDetails } from './details.js';
 import { pickTpl } from './pick.js';
 import { sandboxPickerTpl, sandboxMenuTpl } from './sandboxes.js';
@@ -48,7 +48,7 @@ export const choicesOf = (v) => list([modelPickerTpl(v, false, true), effortPick
 export function subtitleOf(v, t) {
   const chain = (v.chain || []).map((c) => c.title || '#' + c.id);
   const st = headState(v.run);
-  if (modern()) return stateLine(v, t, chain, st);
+  if (folds()) return stateLine(v, t, chain, st);
   return [chain.length ? 'in ' + chain.join(' › ') : '', ...(ctx.ext.subtitle(v) || []), st ? st.word : '', hostingOf(v) ? 'not private' : '', t.cls.warn,
     t.viewOnly ? 'view only' : '', ...t.grants.map((g) => g.label)].filter(Boolean).join(', ');
 }
@@ -58,9 +58,10 @@ export function subtitleOf(v, t) {
 function stateLine(v, t, chain, st) {
   const app = ctx.app;
   if (app.session.conn === 'reconnecting') return 'Reconnecting';
-  const now = st ? st.word.charAt(0).toUpperCase() + st.word.slice(1) : t.viewOnly ? 'View only' : '';
+  const now = st ? st.word : t.viewOnly ? 'view only' : '';
   const from = [hostingOf(v) ? 'not private' : '', ...(ctx.ext.subtitle(v) || []), chain.length ? `in ${chain[chain.length - 1]}` : '', t.cls.warn].filter(Boolean);
-  return [now, ...from].filter(Boolean).slice(0, 2).join(', ');
+  const line = [now, ...from].filter(Boolean).slice(0, 2).join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 // --- the bar ------------------------------------------------------------------------------
@@ -70,7 +71,7 @@ const openRuns = (v) => () => push({ kind: 'tree', root: v.run.rootId || v.run.i
 const openShare = (t) => () => { ui.share = { run: t.shareRun }; ctx.paint(); };
 
 export function barTpl(v, t) {
-  if (modern()) return shortBarTpl(v, t);
+  if (folds()) return shortBarTpl(v, t);
   const phone = compact(), side = wide();
   // an app whose composer holds no controls: they stay in its bar, or a phone's ⋯
   const old = inComposer() ? [] : choices(v, phone);
@@ -99,7 +100,7 @@ function shortBarTpl(v, t) {
       ${side ? nothing : files}
       ${t.tree ? html`<button icon="branch" @tap=${openRuns(v)}>${count('Runs', t.runs)}</button>` : nothing}
       ${side ? nothing : share}
-      ${t.compact ? html`<button icon="archive" @tap=${guard(() => app.actions.control(id, 'compact'))}>Compact</button>` : nothing}
+      ${sandboxMenuTpl(v) !== nothing ? sandboxMenuTpl(v) : t.compact ? html`<button icon="archive" @tap=${guard(() => app.actions.control(id, 'compact'))}>Compact</button>` : nothing}
       <divider/>
       <button icon="info" @tap=${openDetails(v)}>Details</button>
     </menu>
@@ -158,7 +159,7 @@ export function modelPickerTpl(v, fold = false, named = false) {
   const app = ctx.app;
   const p = app.rules.modelPicker(v, app.model, app.catalog);
   if (!p.shown || p.disabled) return nothing;
-  return pickTpl({ label: 'Model', icon: 'cpu', fold, named, value: p.value, options: p.options.map((o) => ({ value: o.value, label: o.short || o.label, ...(named && p.groups.length && o.group ? { section: (p.groups.find((g) => g.path === o.group) || {}).label } : {}) })),
+  return pickTpl({ label: 'Model', icon: 'cpu', fold, named, value: p.value, options: p.options.map((o) => ({ value: o.value, label: !o.value && !named && folds() ? 'Default' : o.short || o.label, ...(named && p.groups.length && o.group ? { section: (p.groups.find((g) => g.path === o.group) || {}).label } : {}) })),
     change: (e) => guard(() => app.pickModel(e.value))() });
 }
 
@@ -199,7 +200,8 @@ function isPinned(v, task, more, atEnd) {
 export function pinsTpl(v, t, atEnd) {
   const pins = (ctx.ext.pins(v) || []).flat().filter(Boolean);
   const more = !!(ctx.ext.task({ kind: 'task', run: v.run.id }) || []).length;
-  if (!pins.some((p) => p.task) && isPinned(v, t.task, more, atEnd)) {
+  // (an app that folds a turn's work has the request a line above its answer: nothing to pin; every one of them is among the details)
+  if (!folds() && !pins.some((p) => p.task) && isPinned(v, t.task, more, atEnd)) {
     pins.unshift({ key: 'task', icon: 'pin', title: t.task.line, detail: t.task.more ? `+${t.task.more}` : '', name: 'Task', tap: () => push({ kind: 'task', run: v.run.id }) });
   }
   const one = can('row', 3);

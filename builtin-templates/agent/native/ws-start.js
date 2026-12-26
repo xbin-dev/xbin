@@ -18,6 +18,7 @@
 // refusal, with Try again; a view that did not load, with Reload.
 import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
 import { WORDS, LOADING, statusOf } from '../ws/loading-words.js';
+import { folds } from './caps.js';
 
 const has = (name, rev = 1) => { try { return !!native.supports?.(name, rev); } catch { return false; } };
 
@@ -49,7 +50,7 @@ function draw() {
   const status = s.tone
     ? html`<notice tone=${s.tone === 'bad' ? 'danger' : 'warn'} text=${s.text}/>${s.action ? html`<button role="primary" @tap=${retry}>${s.action === 'reload' ? WORDS.reload : WORDS.tryAgain}</button>` : nothing}`
     : has('card', 2) ? html`<card live="work"><text>${s.text}</text></card>` : html`<notice tone="info" text=${s.text}/>`;
-  const box = html`${nothing}<composer value=${st.draft} placeholder=${WORDS.placeholder} hint=${has('composer', 2) && st.sent ? WORDS.sendTitle : nothing}
+  const box = html`${nothing}<composer style=${folds() ? 'box' : nothing} value=${st.draft} placeholder=${WORDS.placeholder} hint=${has('composer', 2) && st.sent ? WORDS.sendTitle : nothing}
     @input=${(e) => { st.draft = String(e.value ?? ''); }} @send=${(e) => { st.draft = String(e.value ?? ''); st.sent = true; draw(); }}/>`;
   render(frame([{ key: 'main', tpl: () => shell({ title: WORDS.title, top: status, composer: box }) }]));
   st.painted = true;

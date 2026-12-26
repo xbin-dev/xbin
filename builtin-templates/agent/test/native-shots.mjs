@@ -207,7 +207,7 @@ const SCENES = {
   render: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Files (2)' } }), tap({ t: 'button', p: { label: 'Render' } })]],
   tree: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Workflow tree' } })]],
   settings: [{}, [tap({ t: 'button', p: { label: 'Settings' } }), tap({ t: 'row', p: { title: 'Config' } })]],
-  'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }]],
+  'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { icon: 'sliders' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }, tap({ t: 'button', p: { label: 'Done' } })]],
   'sandbox-chat': [{ hash: 'c=8' }, []],
   sandbox: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } })]],
   sandboxes: [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+manage' }] }]],

@@ -36,6 +36,9 @@ test('a call without the model\'s own words is said in words, never as a command
   assert.equal(titleOf(tool('web_fetch', { url: 'https://www.acme.example/prices?x=1' }, { state: 'running' })), 'Reading acme.example/prices');
   assert.equal(titleOf(tool('mcp:mail:send_message', { to: 'a' })), 'Used mail: send message');
   assert.equal(titleOf(tool('subagent_wait', { ids: [2, 3] }, { state: 'waiting' })), 'Waiting for 2 subagents');
+  assert.equal(titleOf(tool('workspace_map', { filter: 'sales' })), 'Looked over the workspace');
+  assert.equal(titleOf(tool('tile_call', { tile: 'sales/orders', method: 'GET', path: '/late' }, { state: 'running' })), 'Asking orders');
+  assert.equal(titleOf(tool('some_new_tool', {})), 'Some new tool');
   assert.equal(titleOf(tool('acp:execute', {}, { headline: 'Run the flaky test 20 times', acp: {} })), 'Ran the flaky test 20 times');
   assert.equal(titleOf(tool('acp:execute', {}, { headline: 'go vet ./...', acp: {}, state: 'running' })), 'Running go vet ./...', 'go is a program here, not a verb');
   assert.equal(titleOf({ k: 'agent', link: { label: 'vendor prices' }, state: 'running' }), 'vendor prices');

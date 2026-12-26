@@ -45,7 +45,7 @@ export function hostedComposer(c, v) {
 export function hostedDockTpl(v) {
   const lk = lockOf(v, me(), started);
   if (!lk || !lk.locked) return null;
-  return html`<notice tone="warn" title="Not private" text=${lk.why}>${hostedButtonsTpl(v)}</notice>`;
+  return html`<notice tone="warn" title="Not private" text=${lk.why.replace(/^Not private: (.)/, (m, c) => c.toUpperCase())}>${hostedButtonsTpl(v)}</notice>`;
 }
 
 /** hostedButtonsTpl: the composer's buttons for a locked hosted conversation. */

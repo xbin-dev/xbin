@@ -47,7 +47,7 @@ export function detailsSheet(v, t) {
   const control = (what) => guard(async () => { await app.actions.control(id, what); toast({ text: what === 'compact' ? 'Summarising' : 'Learning a skill', icon: 'archive' }); });
   const media = mediaCount(id), gauge = ctx.ext.context(v), spent = K ? K.tokenWords(spentBy(r)) : '';
   const place = (icon, title, n, fn) => html`<row icon=${icon} title=${title} detail=${n ? String(n) : nothing} nav @tap=${to(fn)}/>`;
-  const host = hostingOf(v), count = t.task && t.task.count > 1 ? t.task.count : 0;
+  const box = app.sbx.badge(v), host = hostingOf(v), count = t.task && t.task.count > 1 ? t.task.count : 0;
   const row = app.convs.find(t.shareRun.id);
   const archive = guard(async () => {
     ui.details = null;
@@ -57,7 +57,7 @@ export function detailsSheet(v, t) {
   const ends = [...of('end'), row && !r.parentId ? html`<button icon="archive" @tap=${archive}>${row.archivedAt ? 'Unarchive' : 'Archive'}</button>` : null, t.del ? html`<button icon="trash" role="destructive" confirm=${{ title: 'Delete this conversation and its history?', label: 'Delete', destructive: true }}
     @tap=${guard(async () => { ui.details = null; await app.actions.deleteRun(id); app.session.runs.delete(id); app.home(); })}>Delete</button>` : null].filter(Boolean);
   const people = [
-    t.sharing ? html`<row icon=${t.share.icon} title=${t.share.action} detail=${t.share.label} nav @tap=${to(() => { ui.share = { run: t.shareRun }; ctx.paint(); })}/>` : null,
+    t.sharing ? html`<row icon=${t.share.icon} title=${t.share.action} detail=${t.share.label.charAt(0).toUpperCase() + t.share.label.slice(1)} nav @tap=${to(() => { ui.share = { run: t.shareRun }; ctx.paint(); })}/>` : null,
     t.publish && t.own ? html`<row icon="people" title="Share a copy" nav @tap=${to(() => openPublish(t.shareRun))}/>` : null,
     ...(host ? readers(v.acl).map((x) => html`<row icon="eye" title=${x}/>`) : []),
     ...t.grants.map((g) => html`<row icon="unlock" title=${g.label}>${g.revoke ? html`<actions menu="press"><button icon="lock" tone="danger" @tap=${guard(() => app.session.revokeGrant(g.run, g.cap))}>Revoke</button></actions>` : nothing}</row>`)].filter(Boolean);
@@ -77,6 +77,7 @@ export function detailsSheet(v, t) {
       ${gauge && gauge.open ? html`<row title="Plan and changes" icon="list-checks" nav @tap=${to(gauge.open)}/>` : nothing}
     </section>` : nothing}
     <section>
+      ${box ? html`<row icon=${box.broken ? 'warning' : 'box'} title="Sandbox" detail=${box.name} tone=${box.broken ? 'warn' : nothing} nav @tap=${to(() => push({ kind: 'sandbox' }))}/>` : nothing}
       ${place('folder', 'Files', t.files, () => push({ kind: 'files', run: id }))}
       ${media ? place('photo', 'Pictures', media, () => openMedia(id)) : nothing}
       ${t.memory != null ? place('database', 'Memory', t.memory, () => push({ kind: 'memory', run: id })) : nothing}

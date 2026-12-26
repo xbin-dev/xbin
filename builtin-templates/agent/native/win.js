@@ -96,9 +96,9 @@ export const more = guard(async () => {
 function atEnd(w, at) {
   const first = !w.told;
   w.told = true;
+  if (!at && (first || w.atBottom)) { const rows = rowsOf(ctx.app.session.shown()); w.left = rows.length ? rows[rows.length - 1].id : ''; }
   if (at === w.atBottom) { if (first) ctx.paint(); return; }
   w.atBottom = at;
-  if (!at) { const rows = rowsOf(ctx.app.session.shown()); w.left = rows.length ? rows[rows.length - 1].id : ''; }
   if (at) w.anchor = null;
   ctx.app.session.follow(at);
   ctx.paint();
