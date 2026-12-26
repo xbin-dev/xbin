@@ -41,8 +41,8 @@ const flowSeed = (detail) => () => ({ me: { kind: 'user', user: 'admin', level: 
   routes: [['GET', `/runs/${detail.id}/workflow$`, detail], ['GET', '/runs/9/tree$', { root: 9, nodes: tree(), totals: { nodes: 9, byStatus: { running: 3, blocked: 1, done: 4, error: 1 }, promptTokens: 1210000, completionTokens: 81000, llmCalls: 214 } }]] });
 function tree() {
   const n = (id, parentId, depth, title, status, o = {}) => ({ id, parentId, depth, title, status, created: SEC - 1400 + id, updated: SEC - 30, promptTokens: 40000 * (id % 7 + 1), completionTokens: 2000 * id, ...o });
-  return [n(9, 0, 0, 'Move the handlers', 'running', { lastStep: 'waits for its workflow' }), n(31, 9, 1, 'migrate-handlers', 'running', { engine: 'workflow', workflow: { name: 'migrate-handlers', state: 'running', agents: 60, done: 33, failed: 4, running: 9, queued: 14 } }),
-    n(12, 9, 1, 'Read the router\'s documentation', 'done', { result: 'Three things change.' }), n(13, 9, 1, 'Which handlers need a session', 'running', { lastStep: 'read internal/auth/session.go' }), n(14, 13, 2, 'Look at the tests for sessions', 'running', { lastStep: 'grep "TestSession"' }),
+  return [n(9, 0, 0, 'Move the handlers', 'running', { now: 'Wait for the workflow' }), n(31, 9, 1, 'migrate-handlers', 'running', { engine: 'workflow', workflow: { name: 'migrate-handlers', state: 'running', agents: 60, done: 33, failed: 4, running: 9, queued: 14 } }),
+    n(12, 9, 1, 'Read the router\'s documentation', 'done', { result: 'Three things change.' }), n(13, 9, 1, 'Which handlers need a session', 'running', { now: 'Read internal/auth/session.go' }), n(14, 13, 2, 'Look at the tests for sessions', 'running', { now: 'grep "TestSession"' }),
     n(15, 9, 1, 'Write the change log', 'blocked', { blockReason: 'dep', blockedOn: [31], promptTokens: 0, completionTokens: 0 }), n(16, 9, 1, 'Measure the old router', 'error', { result: 'The benchmark did not build: undefined: mux.Handler' }), n(17, 9, 1, 'List the routes', 'done'), n(18, 9, 1, 'Find who calls the old API', 'done')];
 }
 

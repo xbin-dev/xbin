@@ -525,6 +525,7 @@ type TaskView struct {
 	Step       string            `json:"step,omitempty"` // the workspace step under way
 	Error      string            `json:"error,omitempty"`
 	Last       string            `json:"last,omitempty"`    // its latest answer, clipped
+	Now        string            `json:"now,omitempty"`     // what its conversation is at while it works (last_said.go)
 	Deliver    string            `json:"deliver"`           // pr | answer (D272)
 	Settle     *TaskSettle       `json:"settle,omitempty"`  // who settles its rest, or how it was settled
 	Blocked    *TaskBlock        `json:"blocked,omitempty"` // what it waits on

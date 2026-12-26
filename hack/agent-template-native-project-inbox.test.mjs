@@ -22,8 +22,8 @@ const { fullSeed, LONG } = await import('../builtin-templates/agent/test/project
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12), B = 2 ** 40;
 
-async function run(seed, steps = [], hash = 'proj=7', caps = PHONE) {
-  const r = await runNative({ caps, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-projects-stub.mjs', seed }, steps: [{ wait: 100 }, ...steps], state: hash ? { hash } : null });
+async function run(seed, steps = [], hash = 'proj=7', caps = PHONE, state = hash ? { hash } : null) {
+  const r = await runNative({ caps, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-projects-stub.mjs', seed }, steps: [{ wait: 100 }, ...steps], state });
   assert.equal(r.fatal, null);
   assert.deepEqual(r.errors, [], 'no runtime errors');
   assert.deepEqual(r.diagnostics.filter((d) => d.level !== 'info'), [], 'no diagnostics');
@@ -372,4 +372,13 @@ test('loading is grey rows in the place of rows; a read that failed says why and
 test('an app from before these controls draws the same screens with what it has', async () => {
   for (const [hash, steps] of [['proj', []], ['proj=7', []], ['proj=7', [{ tap: row(CENTS) }, { wait: 100 }]]]) await run(fullSeed(NOW), [...steps, { snapshot: 's' }], hash, BEFORE);
   await run(fullSeed(NOW), [{ snapshot: 's' }], 'proj=7', FULL);
+});
+
+test('a restart comes back to the page of a task\'s change it was on, back through the task and its project', async () => {
+  const first = await run(fullSeed(NOW), [{ tap: row(CENTS) }, { wait: 60 }, { tap: row('total.ts') }, { wait: 60 }, { event: [{ t: 'pager' }, 'change', { key: 'web:src/money.ts' }] }, { wait: 60 }, { snapshot: 'was' }]);
+  const kept = first.messages.filter((m) => m.op === 'state').at(-1).state;
+  const again = await run(fullSeed(NOW), [{ wait: 100 }, { snapshot: 'is' }, { event: [{ t: 'nav' }, 'pop', { depth: 3 }] }, { wait: 40 }, { snapshot: 'back' }], '', PHONE, kept);
+  assert.deepEqual([top(first.snapshots.was).p.title, top(again.snapshots.is).p.title], ['money.ts', 'money.ts']);
+  assert.equal(find(top(again.snapshots.is), { t: 'pager' }).p.selected, find(top(first.snapshots.was), { t: 'pager' }).p.selected);
+  assert.equal(top(again.snapshots.back).p.title, '#9', 'the task it was opened from');
 });
