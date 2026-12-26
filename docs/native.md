@@ -334,7 +334,8 @@ the value and re-render:
 
 - **Typing never fights a render.** A text field is the app's while it has
   focus, and a render with the value the app just reported sends no patch —
-  typing costs one event per keystroke and nothing back.
+  typing costs one event per keystroke and nothing back. Neither does a render
+  you made just before the last key: that key stays.
 - **Resets work.** A render with a *different* value is applied, focused
   field included (`draft = ''` after sending; a tile refusing a toggle).
 - **Input methods are respected.** While the user composes text with an

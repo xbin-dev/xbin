@@ -96,6 +96,12 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   - *s3-archiver* shows what is backed up, how often, what is late and what
     failed; *prometheus-viewer* keeps the graphs you choose; *sandbox-terminal*
     opens terminals in the app; *chat* keeps your chats on the phone.
+- **Typed text is never taken back by a render from a moment before** in the
+  app. A tile that renders while somebody types (Save turns on with the first
+  letter, a list beside the field is read again) sent the text of that moment
+  back a frame later: the caret jumped to the end, and the last letters could
+  stay gone. Nothing to do in your tile; every version of the app gets it with
+  the workspace's update.
 - **A short conversation begins at the top** of a `transcript` in the app, under
   the bar, instead of standing at the message box. A longer one opens at its end
   and follows it, as before. Nothing to do in your tile.

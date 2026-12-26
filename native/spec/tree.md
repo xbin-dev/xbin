@@ -335,6 +335,11 @@ for a bound prop updates the shadow first, so
   event per keystroke and no patch back);
 - a re-render with a different value sends it as a plain `set` (a reset such as
   `draft = ''`, or the tile refusing a toggle), which the app applies;
+- a report the tile heard after the `render()` that waits for its frame, and
+  before that frame, stands: the waiting template could not know it, so its
+  older value is not sent as a reset (another control in the same place — other
+  `label`, `title` or `kind` — keeps its own). A tile that wants another value
+  renders again, and that render's value is sent;
 - a report for an unbound prop changes nothing;
 - a bound prop with no listener is read-only: the app's change is reported,
   the tile's next render puts its own value back.
