@@ -123,7 +123,7 @@ function tasksTpl(s, pv, c) {
   const needs = needRows(projectNeeds(app).ensure(pv.id).items);
   const own = p.board(pv.id).flatMap((col) => col.tasks);
   const asked = p.filter.q ? [] : needs.filter((r) => !r.n);
-  const groups = taskGroups(own, { needs: [...asked, ...needs.filter((r) => r.n)], act: c.act, host: hostName(pv), pr: p.prRouteAt(p.find(pv.id).home || '', anyRun(own)) === true });
+  const groups = taskGroups(own, { needs: [...asked, ...needs.filter((r) => r.n)], act: c.act, host: hostName(pv), pr: !!anyRun(own) && p.prRouteAt(p.find(pv.id).home || '', anyRun(own)) === true });
   const waits = waitingOrder(p, pv.id).length > 1 && c.act && !p.filter.q && rev('list', 3);
   const searching = !!(p.filter.q || p.filter.mine);
   const team = pv.kind === 'membership' ? teamRows(pv) : nothing;

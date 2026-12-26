@@ -340,6 +340,7 @@ when the project made it and `sandbox=delete` asked, then its rows.
  "ci": {…},                 // its CI at a glance, when watched (§CI in the conversation)
  "turnBy": "coordinator",   // who asked for its latest turn: human | coordinator | event
  "step": "running web's setup", "error": "", "last": "…its latest answer, clipped…",
+ "now": "Run the tests", // what its conversation is at while it works (as a conversation's row says it), else absent
  "deliver": "pr",           // pr | answer (D272; a task from before: pr)
  "settle": {"state": "coord", "note": "…", "by": "platform", "sinceMs": …}, // §Settling a task
  "blocked": {"on": "task", "task": 5, "why": "…", "by": "coordinator", "sinceMs": …}, // or {on: "pr", pr: url} | {on: "person"}

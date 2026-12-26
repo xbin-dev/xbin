@@ -22,7 +22,7 @@ const STAYS = {
   'homes.js': [['approval', 'Whoever you choose, and the agent\'s managers,'], ['loss', 'Your original is deleted once'], ['approval', 'The agent will act with your private']],
   'hosted.js': [['approval', 'The agent acts with … here.']],
   'project-settings.js': [['state', 'The project\'s sandbox is gone. Recreate'], ['state', 'The project\'s sandbox is gone. Its owner'], ['loss', 'Your projects\' credentials are removed'],
-    ['loss', 'Its base clone goes;'], ['loss', 'They lose their access;'], ['loss', 'Its credentials are removed'], ['loss', 'Its task conversations are deleted']],
+    ['loss', 'Its base clone goes;'], ['loss', 'Its task conversations are deleted']],
   'project-task.js': [['approval', 'Only you see this code. The task goes on'], ['approval', 'Only you see this code. Still waiting']],
   'project-team.js': [['approval', 'What you accept runs in your sandbox'], ['state', 'No sandbox manager is bound']],
   'terminal.js': [['state', 'No terminal here (…)'], ['state', 'This finishes by itself'], ['approval', 'Claude Code makes a one-year token.'], ['approval', 'Saved. … starts again with it']],

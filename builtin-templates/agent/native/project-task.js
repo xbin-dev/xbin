@@ -64,9 +64,9 @@ ext.register({
     const r = taskRow(t, o), a = taskActs(t, o), checks = checksWords(t.run, t.ci);
     const pull = openPull(t), delta = changeWords(t.change);
     const next = a.main && a.main.id !== 'pr' ? a.main : null;
-    // a task that only works says nothing the conversation doesn't
-    if (r.group === 'working' && !delta && !pull && t.state === 'working') return null;
-    const chips = [next ? actBtn(pid, t, next, { filled: true }) : null,
+    // a task that only works, or waits for an answer this conversation asks for, says nothing it doesn't
+    if (!delta && !pull && ((r.group === 'working' && t.state === 'working') || (t.state === 'needs-you' && /^waiting/.test(t.runStatus || '')))) return null;
+    const chips = [next ? actBtn(pid, t, next, { filled: true, size: 's' }) : null,
       delta ? html`<button icon="doc" size="s" style="tinted" @tap=${() => openChange(pid, t.n)}>${delta}</button>` : null,
       pull && checks ? html`<button icon=${checks.icon} tone=${checks.tone || nothing} size="s" style="tinted" @tap=${() => openChecks(t.run)}>${checks.text}</button>` : null].filter(Boolean);
     return [{ key: 'project-task', task: true, icon: LEAD[r.group], tone: r.tone || undefined, title: stateOf(t, o).text, sub: r.group === 'working' ? '' : settledWords(t), tap: () => openTask(pid, t.n),

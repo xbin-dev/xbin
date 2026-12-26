@@ -25,7 +25,7 @@ export function feedTpl(s, pv) {
   return html`<list style="plain">
     ${st.err ? html`<notice tone="danger" text=${st.err}/>` : nothing}
     ${st.more ? html`<row title="Read newer" icon="refresh" ?disabled=${st.loading} @tap=${() => f.load(pv.id)}/>` : nothing}
-    ${repeat(days, (x) => x.key, ({ day, row: r }) => (day ? html`<separator at=${day}/>` : html`<row title=${r.title} titleLines="1" subtitle=${r.line} subtitleLines="1" text=${r.text && r.text !== r.title ? r.text : nothing} textLines="2"
+    ${repeat(days, (x) => x.key, ({ day, row: r }) => (day ? html`<separator at=${day}/>` : html`<row title=${r.title} titleLines="1" subtitle=${r.line} subtitleLines=${r.text ? 1 : 2} text=${r.text && r.text !== r.title ? r.text : nothing} textLines="2"
         icon=${r.icon} tone=${r.tone} detailAt=${r.at || nothing} detailFormat="time" detailPlace="title" ?unread=${r.unread} marks=${r.woke ? [{ icon: 'agent', label: 'the coordinator was told' }] : nothing}
         @tap=${() => { if (r.n && titles.has(r.n)) openTask(pv.id, r.n); else if (r.url) openUrl(r.url); }}>
       ${r.url ? html`<actions menu="press"><button icon="external" @tap=${() => openUrl(r.url)}>${`Open on ${host}`}</button></actions>` : nothing}

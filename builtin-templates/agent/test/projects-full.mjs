@@ -137,8 +137,14 @@ export function fullSeed(now, extra = {}) {
   const wp = (slug, title, body, o = {}) => ({ ...page(slug, title, now, o), body, sources: [] });
   const wpr = (...a) => ({ page: wp(...a) });
   const runOf = (n) => tasks.find((t) => t.n === n).run;
+  const views = Object.fromEntries(tasks.map((t) => [t.run, view(t)]));
+  for (const n of needs) { // what each waits for is in its conversation too
+    const v = views[n.run.id];
+    if (n.pendingState || n.ps) v.run = { ...v.run, pendingState: n.pendingState || n.ps };
+    else v.messages = v.messages.map((m, i, a) => (i === a.length - 1 && m.role === 'assistant' ? { ...m, content: n.text } : m));
+  }
   return { ...base, runs: [base.runs[0], ...tasks.map((t) => ({ id: t.run, title: t.title, status: t.runStatus, parentId: 0, rootId: t.run, origin: 'project', originId: 7, activityMs: t.updatedMs }))],
-    views: Object.fromEntries(tasks.map((t) => [t.run, view(t)])), projects, tasks: { 7: tasks, 11: [mkTask(11, 1, { run: 401, column: 'pr', state: 'ci-passed', prs: pr(3) })], 12: [mkTask(12, 1, { run: 402 }), mkTask(12, 2, { run: 403 })], 13: [], 14: [] },
+    views, projects, tasks: { 7: tasks, 11: [mkTask(11, 1, { run: 401, column: 'pr', state: 'ci-passed', prs: pr(3) })], 12: [mkTask(12, 1, { run: 402 }), mkTask(12, 2, { run: 403 })], 13: [], 14: [] },
     events, needs, overview: { 7: ov }, coordinator: { 7: { status: 'idle', messages: coordMsgs(900, [['user', 'Get the cart ready for the sale on Monday.'], ['assistant', 'Three tasks are left for the sale: the vouchers, the address form and the delivery day. The first two are up as pull requests.']]) } },
     status: { ...base.status, 7: { ...base.status[7], slots: { used: 3, max: 3 } } }, prRoute: true,
     routes: [['GET', '/projects/7/needs$', { items: needs }], ['GET', '/projects/7/wiki(\\?.*)?$', { pages: wiki, stats: { pages: 6, bytes: 21400, reads: 181, readers: 40, revisions: 31, dreams: 9, dreamTokens: 410000 } }],

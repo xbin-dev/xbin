@@ -917,7 +917,7 @@ background tab doesn't keep a partition running.
 | `PUT /runs/{id}/memory` | `{key, value}` | set a memory block (one of the agent's notes) |
 | `DELETE /runs/{id}/memory?key=` | — | delete a memory block |
 | `POST /runs/{id}/cancel` | `{scope?, reason?}` | durable cancel; `scope` defaults to `subtree` |
-| `GET /runs/{id}/tree` | — | the whole tree this run belongs to: nodes (each with its `link` and `phase`, `engine`, `fork: true` on a fork — §Forks —, a coding agent's compact `harness` — §Coding agents —, and a workflow's `workflow: {name, state, agents, queued, running, done, failed}`), statuses, blockers, cost. Metadata only |
+| `GET /runs/{id}/tree` | — | the whole tree this run belongs to: nodes (each with its `link` and `phase`, `engine`, `fork: true` on a fork — §Forks —, a coding agent's compact `harness` — §Coding agents —, `now` on one of the built-in agent's at work: its last call in a line, as a conversation's row says it, and a workflow's `workflow: {name, state, agents, queued, running, done, failed}`), statuses, blockers, cost. Metadata only |
 | `GET /runs/{id}/workflow` | — | a workflow's view, with its script, its args and its agents' answers — see **Workflows**. **404** for a run that is none |
 | `GET /halt` · `PUT /halt` | `{on}` | the global brake: cancels live runs and blocks new spawns. `GET` also answers `pending: true` in a person's partition that hasn't read `conf` yet: the brake reads as on there, but nobody put it on ("The halt switch in a partition") — a page doesn't show that as halted, and asks again |
 | `GET /runs/{id}/files` | — | the run's session files: `[{path, bytes, version, updated, mime?, binary?, w?, h?}]`, no content |

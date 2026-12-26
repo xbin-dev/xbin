@@ -267,13 +267,16 @@ const KIND_ICON = { 'task.created': 'plus', 'task.state': 'chat', 'task.human': 
   'ci.failed': 'error', 'ci.stuck': 'warning', review: 'eye', comment: 'chat', merged: 'check-circle', closed: 'xmark', push: 'upload', issue: 'flag', note: 'info' };
 const KIND_TONE = { ok: 'ok', bad: 'danger', warn: 'warn' };
 const KIND_WORDS = { 'task.created': 'New task', 'task.state': 'Turn ended', 'task.human': 'Someone wrote to it', 'task.cancel': 'Stopped', 'task.settle': 'Settled', 'pr.ready': 'Checks passed', comment: 'Comment',
-  review: 'Review' };
+  review: 'Review', issue: 'New issue' };
+
+// kinds whose own words say what happened ("opened PR #61 on acme/web"): they are the line, not a line under a label
+const SAYS = new Set(['task.state', 'task.settle', 'note', 'workspace', 'pr.opened', 'merged', 'closed', 'push']);
 
 /** feedRow(event, task's title): what happened, as a letter is listed: from which task, what, how it starts, when. */
 export function feedRow(ev, title = '') {
-  const w = feedWords(ev);
-  return { key: `e${w.id}`, id: w.id, n: w.n, title: plain(title, 160) || (w.n ? `Task ${w.n}` : 'The project'), line: [w.n ? `#${w.n}` : '', KIND_WORDS[w.kind] || cap(w.label), w.by ? `by ${w.by}` : ''].filter(Boolean).join(' '),
-    text: w.text, at: w.when, icon: KIND_ICON[w.kind] || 'info', tone: KIND_TONE[w.tone] || 'muted', url: w.url, woke: w.wake };
+  const w = feedWords(ev), says = SAYS.has(w.kind) && !!w.text;
+  return { key: `e${w.id}`, id: w.id, n: w.n, title: plain(title, 160) || (w.n ? `Task ${w.n}` : 'The project'),
+    line: [w.n ? `#${w.n}` : '', says ? cap(w.text) : KIND_WORDS[w.kind] || cap(w.label), w.by && !says ? `by ${w.by}` : ''].filter(Boolean).join(' '), text: says ? '' : w.text, at: w.when, icon: KIND_ICON[w.kind] || 'info', tone: KIND_TONE[w.tone] || 'muted', url: w.url, woke: w.wake };
 }
 
 /** feedDays(rows, {seen}): the feed with a day before each day's rows, newest first — [{day} | {row}]; a row newer than `seen` is unread. */

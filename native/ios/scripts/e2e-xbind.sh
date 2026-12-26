@@ -11,7 +11,10 @@
 #
 #   e2e-xbind.sh start [--port P]   build bin/{xbind,bx,fakeacp,fakeopenai},
 #                                   init a fresh workspace (+ testdata/
-#                                   e2e-tiles/* as apps/*), start fakeopenai
+#                                   e2e-tiles/* as apps/*, and apps/projects:
+#                                   the agent's native Projects over a fake
+#                                   backend, written by its test/native-tile.mjs
+#                                   where there is node), start fakeopenai
 #                                   on 127.0.0.1:P+1 and xbind on 127.0.0.1:P,
 #                                   create the admin account e2e with a random
 #                                   password, delete the login --dev seeds
@@ -320,6 +323,12 @@ start)
   cp "$repo/builtin-templates/starter/index.html" "$repo/builtin-templates/starter/card.js" "$ws/apps/things/"
   cp "$repo/builtin-templates/starter/native.example.js" "$ws/apps/things/native.js"
   echo '{ "title": "Things" }' >"$ws/apps/things/xbin.json"
+  # apps/projects (XbinAgentProjectsTests): no provider, no sandbox, no backend
+  if command -v node >/dev/null 2>&1; then
+    node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/projects"
+  else
+    say "no node: apps/projects left out — XbinAgentProjectsTests will skip"
+  fi
   fakeacp=$bin/fakeacp
   if [ "$wsagent" = 1 ] || [ -n "${XBIN_E2E_FAKE_ARGS:-}" ]; then
     # apps/note: a note an agent may write (XbinWorkspaceAgentTests), with the

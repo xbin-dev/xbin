@@ -140,7 +140,7 @@ test('eight subagents at once are folded, and their views are not read; a fork s
   const seed = { me: ME, runs: [ROOT], views: { 9: { access: 'owner', run: ROOT, messages: [msg(1, 'user', 'look'), msg(2, 'assistant', '', { toolCalls: ids.map((i) => call('s' + i, 'subagent_spawn', { task: `part ${i}`, label: `Part ${i}`, ...(i ? {} : { fork: true }) })) }),
     ...ids.map((i) => msg(3 + i, 'tool', `(waiting for subagent #${20 + i}…)`, { toolCallId: 's' + i, name: 'subagent_spawn' }))],
   links: ids.map((i) => link(i + 1, 20 + i, 's' + i, { mode: 'fg', label: `Part ${i}`, child: { id: 20 + i, parentId: 9, rootId: 9, status: 'running', engine: '', llmCalls: 4, promptTokens: 9000, completionTokens: 1000, cachedTokens: 5000 } })) } } };
-  const r = await run(seed, [{ wait: 60 }, { snapshot: 'c' }]);
+  const r = await run(seed, [{ wait: 60 }, { snapshot: 'c' }], { caps: BEFORE }); // (today's conversation folds them to a line: its own tests)
   const cards = all(r.snapshots.c.root || r.snapshots.c, { t: 'toolcard', p: { family: 'agent' } });
   assert.equal(cards.length, 8);
   assert.ok(cards.every((c) => !c.p.open && c.p.live === 'agent'));

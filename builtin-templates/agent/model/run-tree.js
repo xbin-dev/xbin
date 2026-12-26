@@ -22,7 +22,10 @@ function lineOf(n, byId, words) {
   if (n.blockReason) return WHY[n.blockReason] || n.blockReason;
   if (n.status === 'error') return oneLine(n.result) || 'Failed';
   if (n.status === 'cancelled') return 'Stopped';
-  return oneLine(n.status === 'done' ? n.result || n.lastStep : n.lastStep);
+  if (n.status === 'done') return oneLine(n.result);
+  // (a backend that says what it is at, in words: `now`; before it, the journal's last line)
+  const a = (n.harness && n.harness.activity) || {};
+  return oneLine(n.harness ? (a.kind === 'tool' && a.title) || (a.kind === 'writing' ? 'Writing' : '') : n.now ?? n.lastStep) || 'Working';
 }
 
 const countWords = (c) => [c.work ? `${c.work} at work` : '', c.waits ? `${c.waits} waiting` : '', c.failed ? `${c.failed} failed` : '', c.done ? `${c.done} done` : ''].filter(Boolean).join(', ');
@@ -45,6 +48,9 @@ export function treeRows(t, { now = Date.now() / 1000, only = '', words = null }
     }
   };
   walk(kids.get(0), 0);
+  // what spent much of it all is said; on every row it would be noise
+  const sum = nodes.reduce((n, x) => n + spentOf(x), 0);
+  for (const r of rows) r.much = sum >= 100000 && nodes.length > 1 && r.tokens >= sum * 0.15;
   const tot = (t && t.totals) || {};
   return { rows, counts, words: countWords(counts) || 'Nothing has run', spent: { in: Number(tot.promptTokens) || 0, out: Number(tot.completionTokens) || 0, calls: Number(tot.llmCalls) || 0 },
     places: tot.limit ? { used: Number(tot.active) || 0, max: Number(tot.limit) } : null };

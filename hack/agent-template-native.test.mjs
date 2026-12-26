@@ -688,7 +688,7 @@ test('run tools: memory, files and the editor, the run tree', async () => {
   const tree = topScreen(r.snapshots.tree);
   assert.equal(tree.p.title, 'Runs');
   assert.equal(tree.p.subtitle, '1 at work, 1 waiting');
-  assert.deepEqual(all(tree, { t: 'row' }).map((x) => [x.p.title, x.p.detail]), [['plan the quarter', '1.5 k'], ['research', '200']], 'what each spent');
+  assert.deepEqual(all(tree, { t: 'row' }).map((x) => [x.p.title, x.p.detail]), [['plan the quarter', undefined], ['research', undefined]]);
   assert.deepEqual([find(tree, { t: 'row', p: { title: 'research' } }).p.level, find(tree, { t: 'row', p: { title: 'research' } }).p.subtitle], [1, 'Waits for #3'], 'under the one that started it');
   assert.deepEqual(find(tree, { t: 'kv' }).p.rows.map((x) => [x.label, x.value]), [['Tokens in', '1.2 k'], ['Tokens out', '500'], ['Model calls', '7'], ['At the model now', '1 of 4']]);
   assert.equal(find(tree, { t: 'button', p: { label: 'Stop' } }).p.confirm.title, 'Stop this conversation and every run below it?');

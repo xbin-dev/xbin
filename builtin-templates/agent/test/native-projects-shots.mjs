@@ -15,7 +15,7 @@ const { runNative } = await import(join(ROOT, 'hack/xbn/node.mjs'));
 const { FULL } = await import(join(ROOT, 'hack/agent-template-native-caps.mjs'));
 const { installHooks } = await import(join(ROOT, 'hack/xbn/hooks.mjs'));
 installHooks();
-const { fullSeed, WIKI_INDEX } = await import('./projects-full.mjs');
+const { fullSeed } = await import('./projects-full.mjs');
 const { teamSeed } = await import('./projects-more-stub.mjs');
 const { fixtures } = await import('./workflow-fixtures.mjs');
 
@@ -29,7 +29,7 @@ const F = fixtures(SEC);
 const tap = (m) => ({ tap: m }), W = (ms = 80) => ({ wait: ms });
 const btn = (label) => ({ t: 'button', p: { label } });
 const row = (title) => ({ t: 'row', p: { title } });
-const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' } }, 'change', { value }] });
+const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'screen', p: { title: 'Storefront' } } }, 'change', { value }] });
 const full = (x = {}) => () => fullSeed(NOW, x);
 
 const ROOTRUN = { id: 9, rootId: 9, parentId: 0, title: 'Move the handlers', status: 'running' };
@@ -41,8 +41,8 @@ const flowSeed = (detail) => () => ({ me: { kind: 'user', user: 'admin', level: 
   routes: [['GET', `/runs/${detail.id}/workflow$`, detail], ['GET', '/runs/9/tree$', { root: 9, nodes: tree(), totals: { nodes: 9, byStatus: { running: 3, blocked: 1, done: 4, error: 1 }, promptTokens: 1210000, completionTokens: 81000, llmCalls: 214 } }]] });
 function tree() {
   const n = (id, parentId, depth, title, status, o = {}) => ({ id, parentId, depth, title, status, created: SEC - 1400 + id, updated: SEC - 30, promptTokens: 40000 * (id % 7 + 1), completionTokens: 2000 * id, ...o });
-  return [n(9, 0, 0, 'Move the handlers', 'running', { lastStep: 'waits for its workflow' }), n(31, 9, 1, 'migrate-handlers', 'running', { engine: 'workflow', workflow: { name: 'migrate-handlers', state: 'running', agents: 60, done: 33, failed: 4, running: 9, queued: 14 } }),
-    n(12, 9, 1, 'Read the router\'s documentation', 'done', { result: 'Three things change.' }), n(13, 9, 1, 'Which handlers need a session', 'running', { lastStep: 'read internal/auth/session.go' }), n(14, 13, 2, 'Look at the tests for sessions', 'running', { lastStep: 'grep "TestSession"' }),
+  return [n(9, 0, 0, 'Move the handlers', 'running', { now: 'Wait for the workflow' }), n(31, 9, 1, 'migrate-handlers', 'running', { engine: 'workflow', workflow: { name: 'migrate-handlers', state: 'running', agents: 60, done: 33, failed: 4, running: 9, queued: 14 } }),
+    n(12, 9, 1, 'Read the router\'s documentation', 'done', { result: 'Three things change.' }), n(13, 9, 1, 'Which handlers need a session', 'running', { now: 'Read internal/auth/session.go' }), n(14, 13, 2, 'Look at the tests for sessions', 'running', { now: 'grep "TestSession"' }),
     n(15, 9, 1, 'Write the change log', 'blocked', { blockReason: 'dep', blockedOn: [31], promptTokens: 0, completionTokens: 0 }), n(16, 9, 1, 'Measure the old router', 'error', { result: 'The benchmark did not build: undefined: mux.Handler' }), n(17, 9, 1, 'List the routes', 'done'), n(18, 9, 1, 'Find who calls the old API', 'done')];
 }
 
@@ -73,11 +73,16 @@ const SCENES = {
     ['GET', '/ci/checks/2/annotations', { items: [{ path: 'src/checkout/total.test.tsx', startLine: 41, endLine: 41, level: 'failure', title: '', message: 'expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7' }], next: '' }]); return s; }],
   status: [TASK, [W(), tap(btn('Status')), W(120)], full()],
   settings: [TASK, [W(), tap(btn('Project settings')), W(120)], full()],
+  'settings-tasks': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('Tasks')), W()], full()],
+  'settings-repo': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('acme/api')), W()], full()],
   'task-chat': [TASK, [W(), tap(row('Clean up the staging database')), W(120)], full()],
+  'task-chat-asks': ['c=119', [W(120)], full()],
   'task-chat-ready': [TASK, [...open('Prices in cents, everywhere'), tap({ t: 'row', p: { icon: 'chat' } }), W(120)], full()],
   'new-project': ['proj', [W(), tap(btn('New project')), W(150), { event: [{ t: 'list', p: { selecting: true } }, 'select', { keys: ['acme/web'] }] }, W(60)], full()],
   'new-project-more': ['proj', [W(), tap(btn('New project')), W(150), { event: [{ t: 'list', p: { selecting: true } }, 'select', { keys: ['acme/web'] }] }, W(60), tap({ t: 'row', p: { icon: 'sliders' } }), W(60)], full()],
   runs: ['c=9', [W(120), tap({ t: 'button', p: { icon: 'branch' } }), W(120)], flowSeed({ ...F.big.detail, id: 31 })],
+  'team-board': ['proj=9', [W(200)], () => ({ ...teamSeed(), partition: 'user:alice' })],
+  'team-review': ['proj', [W(160), tap(row('Docs site')), W(200)], () => ({ ...teamSeed(), partition: 'user:alice' })],
   'flow-card': ['c=9', [W(200)], flowSeed({ ...F.big.detail, id: 31 })],
   flow: ['c=9', [W(120), { event: [{ t: 'toolcard' }, 'open', {}] }, W(120)], flowSeed({ ...F.big.detail, id: 31 })],
   'flow-small': ['c=9', [W(120), { event: [{ t: 'toolcard' }, 'open', {}] }, W(120)], flowSeed(F.small.detail)],
@@ -86,7 +91,6 @@ const SCENES = {
 };
 const LOG = [...Array.from({ length: 30 }, (_, i) => ` ✓ src/cart/${['total', 'voucher', 'line', 'store'][i % 4]}.test.ts (${3 + i} tests) ${12 + i * 3}ms`), '', ' FAIL  src/checkout/total.test.tsx > the total can be read on the dark page',
   'AssertionError: expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7', '    at src/checkout/total.test.tsx:41:22', '', ' Tests  2 failed | 309 passed (311)', '##[error]Process completed with exit code 1.'].join('\n');
-void WIKI_INDEX; void teamSeed;
 
 const trees = join(OUT, 'trees');
 rmSync(trees, { recursive: true, force: true });
