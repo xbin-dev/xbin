@@ -77,7 +77,7 @@ export function permission(ps, { owner = false, talk = true, name = 'the coding 
 }
 
 const NOUN = { execute: 'command', edit: 'edit', delete: 'deletion', move: 'move', read: 'read', search: 'search', fetch: 'fetch' };
-const BARE = new Set('yes no and always allow approve accept do not don\'t don’t ask asking again without for in during the this that it session conversation chat'.split(' '));
+const BARE = new Set("yes|no|and|always|allow|approve|accept|do|not|don't|don’t|ask|asking|again|without|for|in|during|the|this|that|it|session|conversation|chat".split('|'));
 const namesNothing = (name) => name.toLowerCase().split(/[\s,.:;()]+/).filter(Boolean).every((w) => BARE.has(w));
 /**
  * alwaysWords(ps, p): what a bare "Always allow" of a permission covers, in a
