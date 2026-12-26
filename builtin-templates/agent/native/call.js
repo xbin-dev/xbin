@@ -40,6 +40,8 @@ function treeTpl(s, slot, value) {
 
 function partTpl(s, slot, p) {
   switch (p.kind) {
+    case 'facts': return p.of.map((x) => partTpl(s, slot, x));
+    case 'lines': return p.rows.map((r) => html`<row title=${r.label} subtitle=${r.value} mono="subtitle"/>`);
     case 'kv': return can('kv') ? html`<kv rows=${p.rows.map((r) => ({ label: r.label, value: r.value, mono: true }))}/>` : p.rows.map((r) => html`<row title=${r.label} detail=${r.value} mono="detail"/>`);
     case 'diff': return html`<diff files=${p.files} patch=${p.patch}/>`;
     case 'json': return (s.raw || {})[slot] ? longText(s, p.text || JSON.stringify(p.value, null, 2), { slot: `n${slot}` }) : treeTpl(s, slot, p.value);
@@ -51,9 +53,11 @@ function partTpl(s, slot, p) {
 const sizeWords = (t) => (t.length > 2000 ? fmtBytes(t.length) : nothing);
 // parts: each a section, the first under the group's own title
 function partsTpl(s, side, title, parts) {
-  return parts.map((p, i) => {
+  // (facts of one line and of two stand together)
+  const list = parts.flatMap((p, i) => (p.kind === 'lines' && i && parts[i - 1].kind === 'kv' ? [] : p.kind === 'kv' && parts[i + 1] && parts[i + 1].kind === 'lines' ? [{ kind: 'facts', of: [p, parts[i + 1]] }] : [p]));
+  return list.map((p, i) => {
     const slot = `${side}${i}`, tree = p.kind === 'json';
-    return html`<section title=${i ? p.title || nothing : p.title && parts.length > 1 ? `${title}: ${p.title}` : title} badge=${p.text ? sizeWords(p.text) : nothing}
+    return html`<section title=${i ? p.title || nothing : p.title && list.length > 1 ? `${title}: ${p.title}` : title} badge=${p.text ? sizeWords(p.text) : nothing}
       more=${tree && can('section', 3) ? ((s.raw || {})[slot] ? 'Tree' : 'Text') : nothing} @more=${() => { s.raw = { ...s.raw, [slot]: !(s.raw || {})[slot] }; ctx.paint(); }}>
       ${partTpl(s, slot, p)}</section>`;
   });
@@ -62,8 +66,9 @@ function partsTpl(s, side, title, parts) {
 const markOf = { ok: 'check-circle', danger: 'error', warn: 'warning', accent: 'clock', muted: 'clock' };
 export function callBody(s, b) {
   const c = callOf(b);
+  const says = c.says ? c.says.text[0].toUpperCase() + c.says.text.slice(1) : c.state.text;
   return html`<section>
-      <row title=${c.state.text} tone=${c.state.tone} icon=${c.state.live && can('row', 6) ? nothing : markOf[c.state.tone] || 'clock'} live=${c.state.live ? 'work' : nothing} subtitle=${c.says ? c.says.text : nothing} detailAt=${c.at || nothing} detailFormat="time"/>
+      <row title=${says} tone=${c.state.tone} icon=${c.state.live && can('row', 6) ? nothing : markOf[c.state.tone] || 'clock'} live=${c.state.live ? 'work' : nothing} detailAt=${c.at || nothing} detailFormat="time"/>
     </section>
     ${partsTpl(s, 'a', 'Asked', c.asked)}
     ${(b.images || []).length ? html`<section title="Seen">${shotsTpl(b)}</section>` : nothing}
@@ -75,13 +80,13 @@ function callTpl(s) {
   if (b) s.last = b;
   if (!b) return html`<screen title="Tool call" style="form"><section><empty icon="wrench" title="Not here any more"/></section></screen>`;
   const { copy, name } = callOf(b);
-  return html`<screen title=${b.headline} subtitle=${name} style="form">
+  return html`<screen title=${b.headline} subtitle=${name} style="list">
     ${copy.asked || copy.got ? html`<toolbar><menu icon="ellipsis" label="More">
       ${copy.got ? html`<button icon="copy" copy=${copy.got}>Copy the answer</button>` : nothing}
       ${copy.asked ? html`<button icon="copy" copy=${copy.asked}>Copy what was asked</button>` : nothing}
       ${copy.got ? html`<button icon="share" @tap=${() => native.share({ text: copy.got }).catch((e) => ctx.app.fail(e))}>Share the answer</button>` : nothing}
     </menu></toolbar>` : nothing}
-    ${callBody(s, b)}
+    ${can('list', 3) ? html`<list style="inset" density="compact">${callBody(s, b)}</list>` : callBody(s, b)}
   </screen>`;
 }
 

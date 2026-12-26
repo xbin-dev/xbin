@@ -38,7 +38,7 @@ function liveTpl(s) {
   };
   load(s, check);
   const facts = [{ label: 'Sandbox', value: String(d.name || d.sandbox) }, { label: 'Port', value: String(d.port), mono: true }, { label: 'Page', value: d.path || '/', mono: true }];
-  return html`<screen title=${address(d)} subtitle="Live page" style="form" refreshable @refresh=${() => { check(); }}>
+  return html`<screen title=${address(d)} subtitle="Live page" style="form">
     <toolbar><button icon="refresh" ?busy=${!!s.busy} @tap=${check}>Check</button></toolbar>
     <section>${s.probe ? answerTpl(s.probe) : waiting(1)}</section>
     <section>

@@ -657,7 +657,7 @@ const P = {
     events: {}, children: NONE },
 
   // ── 8.5 escape hatches ────────────────────────────────────────────────────
-  terminal: { rev: 1, group: 'escape', doc: "a terminal on the tile's own pty WebSocket (tile-relative)",
+  terminal: { rev: 1, group: 'escape', doc: "a terminal on the tile's own pty WebSocket (tile-relative). Alone in a `scroll` screen (or under one line of `chips`: its tabs) it takes the whole of it and is typed into where it is, its keys over the keyboard; among other things it is a box that shows, and a tap opens it large",
     props: { src: S, title: S }, events: {}, children: NONE },
   canvas: { rev: 3, group: 'escape', doc: 'a WebView island: a tile page (src) or static no-script html',
     props: { src: S, html: S, height: tok('height'),

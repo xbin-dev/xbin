@@ -184,7 +184,7 @@ function fileTpl(s) {
   const editor = () => html`
     ${fresh ? html`<field label="Name" ?inline=${plain} align=${plain ? 'start' : nothing} ?plain=${plain} placeholder="notes/plan.md" value=${name} error=${problem || nothing} capitalize="none" correct=${false} submit="next"
         focus=${`name-${s.focus}`} @input=${(e) => type({ name: e.value })} @submit=${() => { s.focus = `edit-${++typing}`; s.body = true; ctx.paint(); }}/><divider/>` : nothing}
-    <field kind="multiline" label=${plain ? nothing : s.path || 'Content'} ?plain=${plain} maxLines=${plain ? 0 : nothing} minLines=${plain ? 16 : nothing} value=${now} format=${md ? 'markdown' : nothing}
+    <field kind="multiline" label=${plain ? nothing : s.path || 'Content'} ?plain=${plain} maxLines=${plain ? 0 : nothing} minLines=${plain ? 16 : nothing} value=${now} placeholder=${fresh ? 'Write here' : nothing} format=${md ? 'markdown' : nothing}
       capitalize=${prose ? nothing : 'none'} correct=${prose ? nothing : false} focus=${!fresh || s.body ? s.focus : nothing} caret="start" insert=${s.insert || nothing} @input=${(e) => type({ text: e.value })}>
       ${plain && can('button', 6) ? html`<toolbar>${addTo(s, md)}</toolbar>` : nothing}
     </field>`;
@@ -241,7 +241,7 @@ function versionsTpl(s) {
   return html`<screen title="Versions" subtitle=${base(s.path)} style="list" refreshable @refresh=${again(s)}>
     ${failed(s, again(s))}
     ${!s.list ? (s.err ? nothing : waiting(4)) : html`<list style=${rich ? 'plain' : nothing}>${repeat(list, (v) => v.version, (v, i) => html`
-      <row title=${whoWrote(v.source, me()) || `Version ${v.version}`} subtitle=${[`Version ${v.version}`, actions.fmtBytes(Number(v.bytes) || 0)].join(', ')} icon=${v.source && v.source.kind === 'person' ? 'person' : 'agent'}
+      <row title=${whoWrote(v.source, me()) || `Version ${v.version}`} subtitle=${[whoWrote(v.source, me()) ? `Version ${v.version}` : '', actions.fmtBytes(Number(v.bytes) || 0)].filter(Boolean).join(', ')} icon=${v.source && v.source.kind === 'person' ? 'person' : 'agent'}
         detailAt=${v.updated ? v.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} badge=${i ? nothing : 'Now'} badgeTone=${rich ? 'ok' : nothing} nav @tap=${() => open(v)}/>`)}</list>`}
   </screen>`;
 }
@@ -251,7 +251,7 @@ function versionTpl(s) {
     const [then, now] = await Promise.all([actions.file(s.run, s.path, s.v), s.mine ? null : actions.file(s.run, s.path)]);
     s.then = then;
     s.now = s.mine ? { content: (drafts.get(keyOf(s.run, s.path)) || {}).text || '', version: 0 } : now;
-    s.diff = patchOf(s.path, then.content || '', s.now.content || '');
+    s.diff = patchOf(then.content || '', s.now.content || '');
   });
   const cur = s.now && s.now.version === s.v && !s.mine, d = s.diff || { patch: '' }, same = !d.patch;
   const mode = s.mode || (cur || same ? 'text' : 'changes');
@@ -275,7 +275,7 @@ function versionTpl(s) {
     </toolbar>
     ${failed(s, again(s))}
     ${!s.then ? (s.err ? nothing : reading(12)) : html`
-      ${cur ? nothing : html`<picker label="Show" style="segmented" value=${mode} options=${[{ value: 'changes', label: s.mine ? 'What you changed' : 'What changed since' }, { value: 'text', label: 'The whole file' }]}
+      ${cur ? nothing : html`<picker style="segmented" value=${mode} options=${[{ value: 'changes', label: s.mine ? 'What you changed' : 'What changed since' }, { value: 'text', label: 'The whole file' }]}
         @change=${(e) => { s.mode = e.value; ctx.paint(); }}/>`}
       ${mode === 'changes' ? (same ? html`<empty icon="check" title="The same as now"/>` : html`<diff files=${[{ path: s.path, status: 'modified', add: d.add, del: d.del }]} patch=${d.patch}/>`)
         : longText(s, s.then.content || '')}`}

@@ -5331,7 +5331,7 @@
   "terminal": {
    "rev": 1,
    "group": "escape",
-   "doc": "a terminal on the tile's own pty WebSocket (tile-relative)",
+   "doc": "a terminal on the tile's own pty WebSocket (tile-relative). Alone in a `scroll` screen (or under one line of `chips`: its tabs) it takes the whole of it and is typed into where it is, its keys over the keyboard; among other things it is a box that shows, and a tap opens it large",
    "props": {
     "src": {
      "type": "string"

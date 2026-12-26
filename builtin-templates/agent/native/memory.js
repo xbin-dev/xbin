@@ -38,7 +38,7 @@ function memoryTpl(s) {
   });
   const o = s.at, fresh = o && o.fresh, taken = fresh && o.key && Object.prototype.hasOwnProperty.call(s.memory || {}, o.key.trim());
   const press = can('actions', 3) ? 'press' : nothing, plain = can('field', 3);
-  const value = () => html`<field kind="multiline" ?plain=${plain} minLines=${plain ? 2 : nothing} maxLines=${plain ? 0 : nothing} value=${o.value} focus=${fresh ? nothing : `m-${o.n}`} placeholder="What to remember" @input=${(e) => { o.value = e.value; }}/>`;
+  const value = () => html`<field kind="multiline" ?plain=${plain && !fresh} label=${fresh ? 'What to remember' : nothing} minLines=${plain ? 2 : nothing} maxLines=${plain ? 0 : nothing} value=${o.value} focus=${fresh ? nothing : `m-${o.n}`} @input=${(e) => { o.value = e.value; }}/>`;
   const row = ([k, v]) => {
     if (o && !fresh && o.key === k) {
       return html`<row title=${k} mono="title" icon="database">${value()}</row>`;
@@ -56,12 +56,12 @@ function memoryTpl(s) {
     ${failed(s, again(s))}
     ${!s.memory ? (s.err ? nothing : waiting(4)) : html`
       ${fresh ? html`<section>
-        <field label="Key" ?inline=${plain} align=${plain ? 'start' : nothing} ?plain=${plain} value=${o.key} capitalize="none" correct=${false} submit="next" focus=${`k-${o.n}`} error=${taken ? 'There is one already: this replaces it' : nothing}
+        <field label="Key" ?inline=${can('field', 2)} value=${o.key} capitalize="none" correct=${false} submit="next" focus=${`k-${o.n}`} hint=${taken ? 'Replaces the one there' : nothing}
           @input=${(e) => { const was = !!taken; o.key = e.value; if (Object.prototype.hasOwnProperty.call(s.memory || {}, e.value.trim()) !== was) ctx.paint(); }}/>
         ${value()}
       </section>` : nothing}
-      <list style=${rich ? 'plain' : nothing}>${entries.length ? repeat(entries, ([k]) => k, row)
-        : fresh ? nothing : html`<empty icon="database" title="Nothing kept yet">${writer && can('empty', 2) ? html`<button icon="plus" @tap=${add}>Add</button>` : nothing}</empty>`}</list>`}
+      ${entries.length ? html`<list style=${rich ? 'plain' : nothing}>${repeat(entries, ([k]) => k, row)}</list>`
+        : fresh ? nothing : html`<empty icon="database" title="Nothing kept yet">${writer && can('empty', 2) ? html`<button icon="plus" @tap=${add}>Add</button>` : nothing}</empty>`}`}
   </screen>`;
 }
 

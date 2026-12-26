@@ -68,7 +68,7 @@ function stat(n, cx) {
 function kv(n, cx) {
   const rows = (Array.isArray(P(n).rows) ? P(n).rows : []).filter((r) => r && typeof r === 'object');
   const listens = cx.on(n, 'tap');
-  return html`<xb-kv data-k=${n.k}>${rows.map((r, i) => {
+  return html`<xb-kv data-k=${n.k} class=${cls(cx.place === 'group' && 'cell')}>${rows.map((r, i) => {
     const tap = !!r.action || listens;
     const busy = acting(cx, n, i);
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;
@@ -120,14 +120,14 @@ function meter(n, cx) {
   const aria = { role: 'meter', min: 0, max: 100, now: Math.round(f * 100), label: [p.label, fig, ...marks.map((k) => k.label)].filter(Boolean).join(', ') };
   if (p.kind === 'ring') {
     const r = 18, c = 2 * Math.PI * r;
-    return html`<xb-meter data-k=${n.k} class="m-ring" role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
+    return html`<xb-meter data-k=${n.k} class=${cls('m-ring', cx.place === 'group' && 'cell')} role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
       <svg class="mt-ring" viewBox="0 0 44 44" aria-hidden="true">${svg`
         <circle cx="22" cy="22" r=${r} fill="none" stroke="var(--xb-fill)" stroke-width="5"/>
         <circle cx="22" cy="22" r=${r} fill="none" stroke=${col} stroke-width="5" stroke-dasharray=${`${(f * c).toFixed(2)} ${c.toFixed(2)}`} transform="rotate(-90 22 22)"/>`}</svg>
       <div class="mt-text">${p.label ? html`<div class="mt-label">${p.label}</div>` : nothing}<div class="mt-fig">${fig}</div></div>
     </xb-meter>`;
   }
-  return html`<xb-meter data-k=${n.k} class="m-bar" role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
+  return html`<xb-meter data-k=${n.k} class=${cls('m-bar', cx.place === 'group' && 'cell')} role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
     <div class="mt-head">${p.label ? html`<span class="mt-label">${p.label}</span>` : nothing}<span class="mt-fig">${fig}</span></div>
     <div class="mt-track"><div class="mt-fill" style=${`width:${(f * 100).toFixed(1)}%;background:${col}`}></div>${marks.map((k) => html`<i style=${`left:${(fraction(k.at, p.max) * 100).toFixed(1)}%`}></i>`)}</div>
   </xb-meter>`;
@@ -161,10 +161,10 @@ function time(n, cx) {
   const p = P(n);
   const t = atMs(p.at);
   if (p.format === 'timer' && t !== null) {
-    return html`<xb-time data-k=${n.k} class=${cls('timer', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))} role="timer"
+    return html`<xb-time data-k=${n.k} class=${cls('timer', cx.place === 'group' && 'cell', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))} role="timer"
       title=${new Date(t).toISOString()}><xb-ticker .spec=${{ at: t, now: Number.isFinite(cx.v.now) ? cx.v.now : null }}></xb-ticker></xb-time>`;
   }
-  return html`<xb-time data-k=${n.k} class=${cls(`t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))}
+  return html`<xb-time data-k=${n.k} class=${cls(cx.place === 'group' && 'cell', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))}
     title=${t === null ? nothing : new Date(t).toISOString()}>${timeText(p, cx.v.clock(), cx.v.locale || undefined)}</xb-time>`;
 }
 
@@ -223,7 +223,7 @@ function skeleton(n, cx) {
     : kind === 'stat' ? html`${bar('44%', 'thin')}${bar('62%', 'big')}${bar('30%', 'thin')}`
       : kind === 'chart' ? html`<i class="sk sk-chart"></i>`
         : Array.from({ length: lines }, (_, i) => bar(i === lines - 1 && lines > 1 ? '62%' : i % 2 ? '92%' : '100%'));
-  return html`<xb-skeleton data-k=${n.k} class=${`sk-${kind}`} role="status" aria-label="Loading">${body}</xb-skeleton>`;
+  return html`<xb-skeleton data-k=${n.k} class=${cls(`sk-${kind}`, cx.place === 'group' && 'cell')} role="status" aria-label="Loading">${body}</xb-skeleton>`;
 }
 
 export const KIT = { grid, group, stat, kv, agenda, meter, time, avatar, stepper, slider, skeleton };

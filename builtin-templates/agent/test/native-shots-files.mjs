@@ -91,11 +91,11 @@ const seed = (o = {}) => {
   return { me: ME, runs: [{ id: 1, title: 'Clean up the orders', status: 'idle', activityMs: NOW - 60000, readMs: NOW }],
     views: { 1: { access: o.access || 'owner', class: CODING, config: { sandbox: bound('api', '/work/api'), attached: [bound('api', '/work/api'), bound('web')] }, memory: o.memory || MEMORY, files: files.map((f) => ({ path: f.path })), run: { id: 1, title: 'Clean up the orders', status: 'idle', parentId: 0, rootId: 1 }, messages: o.messages || MESSAGES, steps: [{ id: 1, kind: 'render', detail: JSON.stringify({ path: 'q3-report.html', version: 3, links: [{ href: 'data/orders-2026.csv', path: 'data/orders-2026.csv' }] }), created: now - 3600 }] } },
     sandboxes: o.sandboxes || SANDBOXES, sbxManagers: [{ provider: MGR, title: 'Coding sandboxes', ok: true, caps: ['exec', 'files', 'tar', 'tty', 'ports'], egress: ['none', 'internet'], images: [{ id: 'go', title: 'Go', default: true }, { id: 'base', title: 'Debian' }], sizes: [{ id: 'small', memMiB: 2048, vcpus: 2, diskGiB: 20, default: true }, { id: 'large', memMiB: 8192, vcpus: 8, diskGiB: 80 }], limits: {} }],
-    routes: [...(o.routes || []), ...fileRoutes(files), ['GET', '/runs/1$', { memory: o.memory || MEMORY }], ['GET', '/runs/1/files$', files],
+    routes: [...fileRoutes(files), ['GET', '/runs/1$', { memory: o.memory || MEMORY }], ['GET', '/runs/1/files$', files],
       ['GET', '/skills$', o.skills || [{ name: 'weekly-report', description: 'How the Monday report is put together: which figures, in what order, and who gets it.', content: '# Monday\n\nOrders first.', updated: now - 3 * DAY }, { name: 'release-notes', description: 'Turn merged pull requests into notes people read.', content: 'x', owner: 'carol', updated: now - 40 * DAY }]],
       ['GET', '/runs/1/ports$', { previews: [{ sandbox: 'api', name: 'api', port: 8080, path: '/', ok: true, status: 200, contentType: 'text/html', ms: 14 }, { sandbox: 'api', name: 'api', port: 5173, path: '/app', ok: false, refusal: 'not-listening', error: 'connection refused' }] }],
       ['GET', '/runs/1/ports/api/8080', { ok: true, status: 200, contentType: 'text/html', ms: 11, path: '/' }],
-      ['GET', '/runs/1/asks$', { asks: [{ id: 1, seq: 1, source: 'user', who: 'admin', text: 'Clean up the orders, then a one-page report.', at: now - 600, live: true }, { id: 2, seq: 2, source: 'user', who: 'admin', text: 'Late orders count as open too.', at: now - 60, live: true }] }]] };
+      ['GET', '/runs/1/asks$', { asks: [{ id: 1, seq: 1, source: 'human', who: 'admin', text: 'Clean up the orders, then a one-page report.', at: now - 600, live: true }, { id: 2, seq: 2, source: 'human', who: 'admin', text: 'Late orders count as open too.', at: now - 60, live: true }] }], ...(o.routes || [])] }; // (a scene's own last: they win)
 };
 
 const at = (...kinds) => ({ hash: 'c=1', nav: [{ kind: 'chat', run: 1 }, ...kinds.map((k) => (typeof k === 'string' ? { kind: k, run: 1 } : { run: 1, ...k }))] });
@@ -107,7 +107,7 @@ const LISTS = { t: 'list' };
 void LISTS;
 const SCENES = {
   files: [at('files'), []],
-  'files-filter': [at('files'), [ev('picker', { label: 'Kind' }, 'change', { value: 'pictures' })]],
+  'files-filter': [at('files'), [ev('picker', { style: 'chips' }, 'change', { value: 'pictures' })]],
   'files-search': [at('files'), [ev('screen', { title: 'Files' }, 'search', { value: 'orders' })]],
   'files-search-none': [at('files'), [ev('screen', { title: 'Files' }, 'search', { value: 'zebra' })]],
   'files-picking': [at('files'), [tap('button', { label: 'Select' }), ev('list', { selecting: true }, 'select', { keys: ['dir:data/', 'brief.pdf'] })]],

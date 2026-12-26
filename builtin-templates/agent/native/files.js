@@ -142,7 +142,7 @@ function filesTpl(s) {
   const fileRow = (r) => {
     const f = r.file, draft = hasDraft(s.run, f.path), k = kindOf(f);
     const facts = [r.where, size(f), f.version > 1 ? `version ${f.version}` : '', f.access === 'ro' ? 'read only' : ''].filter(Boolean).join(', ');
-    return html`<row title=${at(r.depth, r.name)} titleLines=${rich ? 1 : nothing} subtitle=${rich ? facts : r.where || nothing} subtitleLines=${rich ? 1 : nothing} level=${tree && dirs && !r.where ? r.depth : nothing}
+    return html`<row title=${at(r.depth, r.name)} titleLines=${rich ? 2 : nothing} subtitle=${rich ? facts : r.where || nothing} subtitleLines=${rich ? 1 : nothing} level=${tree && dirs && !r.where ? r.depth : nothing}
       icon=${box(picked && picked.includes(f.path) ? 1 : 0, 1) || KIND_ICON[k]} ?selected=${on && !picks && picked.includes(f.path)}
       detail=${rich ? nothing : size(f)} detailAt=${rich && f.updated ? f.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} chips=${draft ? [{ text: 'Not saved', tone: 'warn' }] : nothing}
       nav=${!on} @tap=${on && !picks ? () => flip([f.path]) : () => look(s.run, f, list)}>
@@ -160,11 +160,11 @@ function filesTpl(s) {
     ${writer ? html`<button icon="trash" role="destructive" ?disabled=${!n} confirm=${askDelete(picked)} @tap=${() => deleteThem(s, s.run, picked, () => { s.picked = null; })()}>Delete</button>` : nothing}` : nothing;
   const total = files.length > 1 ? `${counted(files.length, 'file')}, ${actions.fmtBytes(files.reduce((t, f) => t + (Number(f.bytes) || 0), 0))}` : '';
   const nested = can('menu', 2);
-  const body = !s.files ? (s.err ? nothing : waiting(7)) : html`<list style=${rich ? 'plain' : nothing} selecting=${picks ? on : nothing} selected=${picks && on ? chosen : nothing}
+  const body = !s.files ? (s.err ? nothing : waiting(7)) : !rows.length ? (q || s.filter
+    ? html`<empty icon="search" title="No file is called that">${can('empty', 2) ? html`<button @tap=${() => set({ q: '', filter: '' })}>Show all</button>` : nothing}</empty>`
+    : html`<empty icon="folder" title="No files yet">${writer && can('empty', 2) ? html`<button icon="plus" @tap=${newFile}>New file</button>` : nothing}</empty>`) : html`<list style=${rich ? 'plain' : nothing} density="compact" selecting=${picks ? on : nothing} selected=${picks && on ? chosen : nothing}
       @selecting=${(e) => set({ picked: e.value ? [] : null })} @select=${choose}>
-    ${rows.length ? html`<section footer=${q || s.filter || !total ? nothing : total}>${repeat(rows, key, (r) => (r.dir ? dirRow(r) : fileRow(r)))}</section>`
-      : q || s.filter ? html`<empty icon="search" title="No file is called that">${can('empty', 2) ? html`<button @tap=${() => set({ q: '', filter: '' })}>Show all</button>` : nothing}</empty>`
-      : html`<empty icon="folder" title="No files yet">${writer && can('empty', 2) ? html`<button icon="plus" @tap=${newFile}>New file</button>` : nothing}</empty>`}
+    <section footer=${q || s.filter || !total ? nothing : total}>${repeat(rows, key, (r) => (r.dir ? dirRow(r) : fileRow(r)))}</section>
   </list>`;
   return html`<screen title=${on ? (n ? `${n} selected` : 'Select files') : 'Files'} subtitle=${on ? nothing : runTitle(s.run)} style="list" refreshable refreshing=${can('screen', 2) ? !!s.refreshing : nothing} @refresh=${again(s)}
       search=${files.length > 1 ? s.q || '' : nothing} searchPlaceholder="Search files" @search=${(e) => set({ q: e.value })}>
@@ -179,7 +179,7 @@ function filesTpl(s) {
         ${files.length > 1 ? html`<button icon="share" @tap=${share(files.map((f) => f.path))}>Share all as zip</button>` : nothing}
       </menu>` : nothing}`}</toolbar>
     ${on && can('toolbar', 2) ? html`<toolbar place="bottom">${bulk}</toolbar>` : nothing}
-    ${kinds.length && can('picker', 4) && !on ? html`<picker style="chips" label="Kind" value=${s.filter || 'all'} options=${[{ value: 'all', label: 'All', badge: String(files.length) }, ...kinds.map((k) => ({ value: k.value, label: k.label, icon: k.icon, badge: String(k.n) }))]}
+    ${kinds.length && can('picker', 4) && !on ? html`<picker style="chips" value=${s.filter || 'all'} options=${[{ value: 'all', label: 'All', badge: String(files.length) }, ...kinds.map((k) => ({ value: k.value, label: k.label, icon: k.icon, badge: String(k.n) }))]}
       @change=${(e) => set({ filter: e.value === 'all' ? '' : e.value })}/>` : nothing}
     ${failed(s, again(s))}
     ${on && !can('toolbar', 2) ? html`<section>${bulk}</section>` : nothing}

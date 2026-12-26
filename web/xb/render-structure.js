@@ -89,6 +89,10 @@ function searchField(n, cx) {
 // A screen's toolbars by place (rev 2): trailing (the default), leading, bottom.
 const toolbarAt = (all, place) => all.filter((c) => c.t === 'toolbar' && (P(c).place || 'trailing') === place);
 
+// aloneTerminal(body): a terminal with nothing beside it but a line of chips over it (its tabs) takes the screen and is typed into where it is
+const aloneTerminal = (body) => body.length > 0 && body.length <= 2 && body[body.length - 1].t === 'terminal'
+  && (body.length === 1 || (body[0].t === 'picker' && P(body[0]).style === 'chips'));
+
 function screen(n, cx) {
   const p = P(n);
   const style = p.style || 'scroll';
@@ -106,7 +110,8 @@ function screen(n, cx) {
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the
   // island's own page does (a document reader)
   const fills = !grouped && !chat && (body.some((c) => c.t === 'canvas' && P(c).fill === true)
-    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height)); // (a pager alone: one letter a page, D419)
+    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height) // (a pager alone: one letter a page, D419)
+    || aloneTerminal(body));
   const large = p.large === true || (p.large !== false && !cx.x.pushed && !cx.x.sheet && style !== 'scroll');
   const u = cx.ui(n.k);
   if (!cx.x.offstage) cx.v.shown(n, cx);
@@ -424,6 +429,8 @@ export const STRUCTURE_CSS = css`
   .body.chat { overflow: hidden; padding: 44px 0 0; gap: 0; }
   .body.chat > xb-transcript { flex: 1 1 auto; min-height: 0; }
   .body.fills { overflow: hidden; padding-bottom: 0; }
+  .body.fills > xb-terminal { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
+  .body.fills > xb-terminal > .term-bar { display: none; }
   .body.fills > xb-canvas.fill { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
   .lt-block { padding: 2px 4px 0; margin-bottom: -6px; }
   .lt { margin: 0; font: var(--xb-font-large-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }

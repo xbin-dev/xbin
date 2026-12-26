@@ -1,23 +1,24 @@
 // native/media.js — the images an agent looked at (D398), in the app: what
-// a call's opened card shows of them, one of them large with the newer and
-// the older beside it, and Recent media, the gallery of a conversation's
-// (the web's page-media.js and xbind's chat kit; the rules: model/media.js).
+// a call's opened card shows of them, and Recent media: the conversation's
+// as square thumbnails, newest first, and a tap one large, with the newer and
+// the older a swipe away, what is known of it under it, and the call that
+// looked at it (the web's page-media.js and xbind's chat kit; the rules:
+// model/media.js).
 //
-// Drawn with the vocabulary there is. A picture is the version the call
-// showed (`v=`): a preview as wide as its box in the cards and the grid
-// (D417; fmt=auto, at most 512 px, tens of KB), the file itself in the large
-// view, whose tap opens the app's own viewer (`image preview`: zoom, share,
-// save) — the preview it was opened from in its place until it is there
-// (`low`). An app of `image` revision 2 is told a picture's size (`w`,
-// `h`), so its box doesn't move when it arrives. Two things the vocabulary can't do: a `toolcard`'s
-// line holds words only (its chips), so the picture's size is a chip and the
-// thumbnail is inside the card; and an `image` can't say why it drew
-// nothing, so the large view asks the route once and says it.
+// A picture is the version the call showed (`v=`): a small copy in the cards
+// and the grid (D417; fmt=auto, tens of KB; the app's grid loads what is on
+// the screen), the file itself in the large view — over that small copy until
+// it is there (`low`) — whose tap opens the app's own viewer (`image
+// preview`: zoom, share, save). An app of `image` revision 2 is told a
+// picture's size (`w`, `h`), so its box doesn't move when it arrives. An
+// `image` can't say why it drew nothing, so the large view asks the route
+// once and says it. An app without `files` or `pager` has the grid of images
+// and the Newer and Older buttons there were.
 //
 //   sizeChip(b)      the chip of a call that showed pictures (null: none)
 //   shotsTpl(b)      an opened card's pictures
 //   openMedia(run)   push the gallery; mediaCount(run) how many it has
-//   openPicture(img) push one picture by itself, large (a session file's: native/tools.js)
+//   openPicture(img) push one picture by itself, large (a session file's, in an app without a viewer: native/files.js)
 //   mediaScreens     {media, shot, pic}, for native/tools.js's stack
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ctx, push, picture, raw, base, guard } from './ui.js';
@@ -95,6 +96,7 @@ function mediaTpl(s) {
   const list = !both || s.filter === 'all' ? all : all.filter((x) => x.sub === (s.filter === 'sub'));
   const shown = list.slice(0, s.n ||= step()), held = list.length > shown.length;
   const v = ctx.app.session.current(), older = !!(v && v.run.id === s.run && v.hasOlder);
+  if (can('files')) return gridTpl(s, { all, list, both, own, sub, older });
   const cell = (it) => html`<stack gap="xs">
     ${it.img.standing === 'path' ? html`<text style="footnote" tone="muted">${PATH_ONLY}</text>`
       : html`<image src=${picture(it.img, cellWidth())} w=${side(it.img.w)} h=${side(it.img.h)} alt=${said(it)} height=${tall(it.img, 'm')} @tap=${() => push({ kind: 'shot', run: s.run, key: it.key, w: cellWidth() })}/>`}
@@ -108,6 +110,22 @@ function mediaTpl(s) {
       : can('grid') ? html`<grid columns=${small() ? 2 : 3} gap="m">${repeat(shown, (x) => x.key, cell)}</grid>` : repeat(shown, (x) => x.key, cell)}
     ${held || older ? html`${held ? nothing : html`<text style="footnote" tone="muted">${WORDS.notAll}</text>`}
       <button ?busy=${!!s.busy} @tap=${guard(async () => { s.n += step(); if (held) return; s.busy = true; ctx.paint(); try { await ctx.app.session.loadOlder(s.run); } finally { s.busy = false; } })}>${WORDS.older}</button>` : nothing}
+  </screen>`;
+}
+
+// gridTpl: the gallery where the app has `files`: square thumbnails, loaded as they come on the screen; what only a path is known of, as rows under them
+function gridTpl(s, { all, list, both, own, sub, older }) {
+  const pics = list.filter((x) => x.img.standing !== 'path'), named = list.filter((x) => x.img.standing === 'path');
+  const items = pics.map((x) => ({ id: x.key, name: base(x.img.path), mime: x.img.mime || 'image/png', ...(x.img.bytes > 0 ? { size: x.img.bytes } : {}), src: picture(x.img), low: picture(x.img, cellWidth()),
+    ...(x.img.w > 0 && x.img.h > 0 ? { w: x.img.w, h: x.img.h } : {}) }));
+  const more = guard(async () => { s.busy = true; ctx.paint(); try { await ctx.app.session.loadOlder(s.run); } finally { s.busy = false; } });
+  return html`<screen title=${WORDS.button} subtitle=${all.length === 1 ? '1 image' : `${all.length} images`} style="scroll">
+    ${both ? html`<picker style=${can('picker', 4) ? 'chips' : 'segmented'} value=${s.filter} options=${[['all', WORDS.all, all.length], ['own', WORDS.own, own], ['sub', WORDS.sub, sub]].map(([value, label, n]) => ({ value, label, badge: String(n) }))}
+      @change=${(e) => { s.filter = e.value; ctx.paint(); }}/>` : nothing}
+    ${!list.length ? html`<empty icon="photo" title=${WORDS.noneHere}/>` : nothing}
+    ${items.length ? html`<files style="grid" files=${items} @open=${(e) => push({ kind: 'shot', run: s.run, key: e.id, w: cellWidth(), filter: s.filter })}/>` : nothing}
+    ${named.length ? html`<section title=${WORDS.path}>${repeat(named, (x) => x.key, (x) => html`<row title=${x.name} mono="title" icon="photo" subtitle=${x.who} detailAt=${x.at ? x.at * 1000 : nothing}/>`)}</section>` : nothing}
+    ${older ? html`<button icon="history" ?busy=${!!s.busy} @tap=${more}>${WORDS.older}</button>` : nothing}
   </screen>`;
 }
 
@@ -126,6 +144,7 @@ function shotTpl(s) {
   const list = itemsOf(s.run).filter((x) => x.img.standing !== 'path'), i = list.findIndex((x) => x.key === s.key), it = list[i];
   if (!it) return html`<screen title=${WORDS.button} style="scroll"><empty icon="photo" title=${WORDS.noneHere}/></screen>`;
   probe(s, it);
+  if (can('pager')) return pagesTpl(s, list.filter((x) => !s.filter || s.filter === 'all' || x.sub === (s.filter === 'sub')), it);
   const go = (d) => () => { s.key = list[i + d].key; ctx.paint(); };
   return html`<screen title=${it.name} subtitle=${list.length > 1 ? WORDS.of(i + 1, list.length) : nothing} style="scroll">
     ${s.why ? html`<notice tone="info" text=${s.why}/>` : largeTpl(it.img, s.w || CARD, said(it))}
@@ -135,6 +154,24 @@ function shotTpl(s) {
       <button icon="back" ?disabled=${i <= 0} @tap=${go(-1)}>${WORDS.newerImage}</button>
       <button icon="forward" ?disabled=${i >= list.length - 1} @tap=${go(1)}>${WORDS.olderImage}</button>
     </stack>` : nothing}
+  </screen>`;
+}
+
+// pagesTpl: one picture a page, the newer one a swipe back, the older one a swipe on; only the pages beside the one in front hold their picture
+function pagesTpl(s, list, it) {
+  const i = list.indexOf(it);
+  const page = (x, k) => (Math.abs(k - i) > 1 ? html`<stack/>` : html`<stack gap="s">
+    ${s.why && x === it ? html`<notice tone="info" text=${s.why}/>` : html`<image src=${picture(x.img)} low=${can('image', 2) ? picture(x.img, s.w || CARD) : nothing} w=${side(x.img.w)} h=${side(x.img.h)} alt=${said(x)} height=${tall(x.img, 'xl')} preview/>`}
+    <stack axis="h" gap="m" wrap>${x.at ? html`<time at=${x.at * 1000} format="relative" style="footnote" tone="muted"/>` : nothing}
+      ${[x.who, ...factsOf(x.img)].map((w) => html`<text style="footnote" tone="muted">${w}</text>`)}</stack>
+    ${x.img.standing === 'now' ? html`<text style="footnote" tone="warn">${standingWords(x.img.standing)}</text>` : nothing}
+  </stack>`);
+  return html`<screen title=${base(it.img.path)} subtitle=${list.length > 1 ? WORDS.of(i + 1, list.length) : nothing} style="scroll">
+    <toolbar>
+      <button icon="share" @tap=${guard(() => native.share({ file: picture(it.img) }))}>Share</button>
+      <button icon="wrench" @tap=${() => push({ kind: 'call', run: s.run, id: it.id })}>The call</button>
+    </toolbar>
+    <pager selected=${s.key} dots=${list.length <= 10 && list.length > 1} @change=${(e) => { s.key = e.key; ctx.paint(); }}>${repeat(list, (x) => x.key, page)}</pager>
   </screen>`;
 }
 

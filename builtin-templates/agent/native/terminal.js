@@ -4,9 +4,10 @@
 // through the tile's relays — the backend checks you may use the sandbox,
 // then dials its manager's tty as you:
 //
-// - the Terminals screen (D190): the shells as tabs of a tab bar — the web's
-//   dock (model/terminals.js termsOf: page-level, so they stay open across
-//   conversations) — a shell in a sandbox (a Sandboxes row's Terminal, the
+// - the Terminals screen (D190): one shell with the whole screen, the others
+//   a tap away in a line of their names over it (an older app: tabs of a tab
+//   bar) — the web's dock (model/terminals.js termsOf: page-level, so they
+//   stay open across conversations) — a shell in a sandbox (a Sandboxes row's Terminal, the
 //   ▣ Sandbox screen's Open terminal: GET /sandboxes/{ref}/terminal) or at
 //   a coding agent's cwd (⋯ → Terminal: GET /runs/{id}/harness/terminal),
 //   New shell beside the shown one, Close tab ending its shell. Each tab
@@ -53,6 +54,7 @@ import { access } from '../model/rules.js';
 import { partitionState } from '../model/partition.js';
 import { ext } from './ext.js';
 import { ctx, fail, push, ui } from './ui.js';
+import { can } from './screen-kit.js';
 
 // --- the Terminals screen: the shells as tabs -----------------------------------------
 
@@ -100,9 +102,8 @@ function termsTpl(s) {
   const T = termsOf(ctx.app);
   const cur = T.current;
   if (!cur) {
-    return html`<screen title="Terminals" style="form"><section>
-      <empty icon="terminal" title="No terminals open" text="Open one from a conversation's Sandbox screen (Open terminal), or a coding agent's Terminal in its menu."/>
-    </section></screen>`;
+    return html`<screen title="Terminals" style="form"><empty icon="terminal" title="No terminals open">
+      ${can('empty', 2) ? html`<button @tap=${() => push({ kind: 'sandboxes' })}>Sandboxes</button>` : nothing}</empty></screen>`;
   }
   const h = tabHead(cur);
   const names = labels(T.tabs);
@@ -111,7 +112,7 @@ function termsTpl(s) {
     if (cur.ref && !cur.run) return openSandboxTerminal(cur.ref, cur.cwd);
     openTab({ src: cur.src, name: cur.name, cwd: cur.cwd, ref: cur.ref, run: cur.run, purpose: 'shell' });
   };
-  // Close tab: its shell ends (the relay's DELETE /terminals/{tab}); the last one leaves the screen
+  // Close: its shell ends (the relay's DELETE /terminals/{tab}); the last one leaves the screen
   const close = async () => {
     const t = T.close(cur.key);
     if (!t) return;
@@ -119,12 +120,19 @@ function termsTpl(s) {
     if (!T.tabs.length) { const i = ui.stack.indexOf(s); if (i >= 0) ui.stack.splice(i); }
     ctx.paint();
   };
-  return html`<screen title="Terminals" subtitle=${`${h.title} at ${h.where}`} style="scroll">
-    <toolbar>
-      <button icon="plus" @tap=${another}>New shell</button>
+  const bar = html`<toolbar>
+      <button icon="plus" shortcut="cmd+t" @tap=${another}>New shell</button>
       <button icon="xmark" role="destructive" confirm=${{ title: `Close ${names.get(cur.key)}?`, message: 'Its shell ends.', label: 'Close', destructive: true }}
         @tap=${close}>Close tab</button>
-    </toolbar>
+    </toolbar>`;
+  // the terminal has the screen; with several, a line of their names over it (an app before chips: a bar of tabs)
+  if (can('picker', 4)) {
+    return html`<screen title=${names.get(cur.key)} subtitle=${h.where} style="scroll">${bar}
+      ${T.tabs.length > 1 ? html`<picker style="chips" value=${String(cur.key)} options=${T.tabs.map((t) => ({ value: String(t.key), label: names.get(t.key) }))} @change=${(e) => T.select(+e.value)}/>` : nothing}
+      ${repeat([cur], (t) => `term-${t.key}`, (t) => html`<terminal src=${tabSrc(t)} title=${`Terminal: ${tabHead(t).title}`}/>`)}
+    </screen>`;
+  }
+  return html`<screen title="Terminals" subtitle=${`${h.title} at ${h.where}`} style="scroll">${bar}
     <tabs style="bar" selected=${String(cur.key)} @change=${(e) => T.select(+e.key)}>
       ${repeat(T.tabs, (t) => t.key, (t) => html`<tab key=${String(t.key)} title=${names.get(t.key)} icon="terminal">
         <terminal src=${tabSrc(t)} title=${`Terminal: ${tabHead(t).title}`}/>

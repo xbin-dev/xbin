@@ -5,7 +5,7 @@
 // coding agent's record). Pure: no DOM, no calls.
 //
 //   callOf(b)            {name, state: {text, tone, live}, at (ms, 0), asked: [part], got: [part], copy: {asked, got}}
-//     part = {kind: 'kv', rows: [{label, value}]} | {kind: 'text', title?, text, code} | {kind: 'diff', files, patch, note?}
+//     part = {kind: 'kv', rows: [{label, value}]} (short ones) | {kind: 'lines', rows} (a line or two each) | {kind: 'text', title?, text, code} | {kind: 'diff', files, patch, note?}
 //          | {kind: 'json', title?, value} | {kind: 'words', text, tone?}
 //   jsonRows(value, {turned, limits})   the rows of a tree of it: [{id, level, name, text?, words?, n?, open?, more?, long?}]
 //   cut(text, n)         {text, left}: its start, ended at a line, and how much is left
@@ -13,11 +13,11 @@ import { parseArgs } from './tool-heads.js';
 import { commandOf, isAcp, joinPatches, outputTail, placesOf, resultText } from './harness-heads.js';
 import { patchOf } from './patch.js';
 
-const SHORT = 72;
+const SHORT = 30, LINE = 160; // characters: beside its label on a phone; under it
 const isObj = (v) => v !== null && typeof v === 'object';
 const words = (v) => (typeof v === 'string' ? v : v === null ? 'none' : typeof v === 'boolean' ? (v ? 'yes' : 'no') : String(v));
-/** plainName(k): an argument's name as a label: "old_string" → "Old string". */
-export const plainName = (k) => { const s = String(k).replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim(); return s ? s[0].toUpperCase() + s.slice(1) : String(k); };
+/** plainName(k): an argument's name as a label: "old_string" → "Old string", "timeout_s" → "Timeout (s)". */
+export const plainName = (k) => { const s = String(k).replace(/_(s|ms)$/, ' ($1)').replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().trim(); return s ? s[0].toUpperCase() + s.slice(1) : String(k); };
 
 // What an argument that is a long text holds, by its name: set as text or as code.
 const PROSE = /^(task|goal|text|question|prompt|instructions|message|body|summary|description|note)$/i;
@@ -38,7 +38,7 @@ const EDITS = [['old_string', 'new_string'], ['oldText', 'newText'], ['old_str',
 function editOf(a) {
   const pair = EDITS.find(([x, y]) => typeof a[x] === 'string' && typeof a[y] === 'string');
   if (!pair) return null;
-  const path = String(a.path || a.file_path || a.name || 'text'), { patch, add, del } = patchOf(path, a[pair[0]], a[pair[1]]);
+  const path = String(a.path || a.file_path || a.name || 'text'), { patch, add, del } = patchOf(a[pair[0]], a[pair[1]]);
   return patch ? { part: { kind: 'diff', files: [{ path, status: 'modified', add, del }], patch }, used: new Set([...pair, 'path', 'file_path']) } : null;
 }
 
@@ -48,17 +48,18 @@ function partsOf(name, a) {
   const edit = editOf(a);
   if (edit) { out.push(edit.part); for (const k of edit.used) used.add(k); }
   if (typeof a.command === 'string' && !used.has('command')) { out.push({ kind: 'text', text: a.command, code: true }); used.add('command'); }
-  const facts = [], long = [];
+  const facts = [], lines = [], long = [];
   for (const [k, v] of Object.entries(a)) {
     if (used.has(k) || v === undefined || v === '') continue;
-    if (isObj(v) && !(Array.isArray(v) && v.length && v.every((x) => !isObj(x)) && v.join(', ').length <= SHORT)) long.push({ kind: 'json', title: plainName(k), value: v });
+    if (isObj(v) && !(Array.isArray(v) && v.length && v.every((x) => !isObj(x)) && v.join(', ').length <= LINE)) long.push({ kind: 'json', title: plainName(k), value: v });
     else {
       const s = isObj(v) ? v.map(words).join(', ') : words(v);
-      if (s.length <= SHORT && !s.includes('\n')) facts.push({ label: plainName(k), value: s });
+      if (s.length <= LINE && !s.includes('\n')) (s.length <= SHORT ? facts : lines).push({ label: plainName(k), value: s });
       else { const j = parse(s); long.push(j === undefined ? { kind: 'text', title: plainName(k), text: s, code: !PROSE.test(k) } : { kind: 'json', title: plainName(k), value: j }); }
     }
   }
   if (facts.length) out.push({ kind: 'kv', rows: facts });
+  if (lines.length) out.push({ kind: 'lines', rows: lines });
   return [...out, ...long];
 }
 
@@ -90,7 +91,7 @@ function acpCall(b, a) {
   const places = placesOf(acp);
   const rest = Object.fromEntries(Object.entries(a).filter(([k]) => k !== 'command' && !(files.length && /^(old|new)_?(string|text|str)$/i.test(k)) && !(files.length && k === 'content')));
   if (!files.length || Object.keys(rest).length) asked.push(...partsOf(b.name, rest).filter((p) => !(cmd && p.kind === 'text' && p.text === cmd)));
-  if (places.length && !asked.some((p) => p.kind === 'kv' && p.rows.some((r) => places.includes(r.value)))) asked.push({ kind: 'kv', rows: places.slice(0, 20).map((p) => ({ label: 'File', value: p })) });
+  if (places.length && !asked.some((p) => p.rows && p.rows.some((r) => places.includes(r.value)))) asked.push({ kind: 'lines', rows: places.slice(0, 20).map((p) => ({ label: 'File', value: p })) });
   if (typeof acp.output === 'string') {
     const o = outputTail(acp, Infinity);
     if (o.text) got.push({ kind: 'text', text: o.text, code: true });
@@ -111,7 +112,9 @@ export function callOf(b) {
   const a = parseArgs(b.args), [text, tone, live] = STATES[b.state] || STATES.done;
   const x = b.acp || isAcp(b.name) ? acpCall(b, a) : { asked: partsOf(b.name, a), ...(({ parts, says }) => ({ got: parts, says }))(gotOf(b)) };
   const saidGot = x.got.map((p) => (p.kind === 'json' ? p.text || JSON.stringify(p.value, null, 2) : p.patch || p.text || '')).filter(Boolean).join('\n\n');
-  const out = { name: b.name + (b.acp && b.acp.tool ? ` (${b.acp.tool})` : ''), at: (b.created || 0) * 1000, state: { text, tone, live }, says: x.says && x.says.text !== text ? x.says : null,
+  // (a call that ran and ended badly — exit 1, HTTP 500 — is no ✓)
+  const bad = b.state === 'done' && x.says && x.says.tone === 'danger';
+  const out = { name: b.name + (b.acp && b.acp.tool ? ` (${b.acp.tool})` : ''), at: (b.created || 0) * 1000, state: { text, tone: bad ? 'danger' : tone, live }, says: x.says && x.says.text !== text ? x.says : null,
     asked: x.asked, got: x.got, copy: { asked: b.args && b.args !== '{}' ? b.args : '', got: saidGot } };
   memo.set(b, out);
   return out;
@@ -143,7 +146,7 @@ export function jsonRows(value, { turned = new Set(), limits = new Map(), max = 
         rows.push({ id: at, level: lv, name, ...(empty ? { text: Array.isArray(x) ? 'none' : 'empty' } : { open, n: holds(x), words: open ? '' : nameOfItem(x) }) });
         if (open) walk(x, at, level + 1);
       } else {
-        const s = words(x), long = s.length > 28 || s.includes('\n');
+        const s = typeof x === 'string' ? x : String(x), long = s.length > 28 || s.includes('\n');
         rows.push({ id: at, level: lv, name, ...(long ? { words: !turned.has(at) && s.length > LONG ? `${s.slice(0, LONG)}…` : s, long: s.length > LONG } : { text: s === '' ? 'empty' : s }) });
       }
     }

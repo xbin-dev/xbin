@@ -2,7 +2,8 @@
 // three lines around each change, for the app's `diff` (a file's version
 // against another, an edit a tool call made). Pure.
 //
-//   patchOf(path, before, after) → {patch, add, del} ('' and zeros when they are the same)
+//   patchOf(before, after) → {patch, add, del} ('' and zeros when they are the same): hunks alone, for a `diff` whose
+//                            `files` names the file
 
 const AROUND = 3;
 const CELLS = 1 << 20; // the longest-common-subsequence table's size: past it, all of the middle out and in
@@ -29,12 +30,12 @@ function opsOf(a, b) {
   return ops;
 }
 
-export function patchOf(path, before, after) {
+export function patchOf(before, after) {
   const ops = opsOf(linesOf(before), linesOf(after));
   let add = 0, del = 0;
   for (const [k] of ops) { if (k === '+') add++; else if (k === '-') del++; }
   if (!add && !del) return { patch: '', add: 0, del: 0 };
-  const out = [`--- a/${path}`, `+++ b/${path}`];
+  const out = [];
   for (let i = 0; i < ops.length;) {
     if (ops[i][0] === ' ') { i++; continue; }
     const from = Math.max(0, i - AROUND);

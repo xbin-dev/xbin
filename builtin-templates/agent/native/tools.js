@@ -56,14 +56,15 @@ export function toolScreen(s, opts = {}) {
 // taskTpl: every request the conversation was given, verbatim, oldest first —
 // its task ledger, read-only (the agent sees it pinned at the top of its
 // context). The web unfolds the same list under its head.
+const mine = (a) => (a.source === 'human' || !a.source) && !!a.who && a.who === (ctx.app.me || {}).user;
 function taskTpl(s) {
   load(s, async () => { s.asks = await actions.asks(s.run); });
   return html`<screen title="Task" subtitle=${runTitle(s.run)} style="form" refreshable @refresh=${again(s)}>
     ${failed(s, again(s))}
     ${!s.asks ? (s.err ? nothing : waiting(3)) : s.asks.length ? repeat(s.asks, (a) => a.id, (a) => html`
-      <section title=${`${a.seq}. ${ctx.app.rules.askFrom(a)}`} badge=${a.live ? nothing : 'compacted'}>
+      <section>
+        <row title=${mine(a) ? 'You' : ctx.app.rules.askFrom(a)} icon=${a.source === 'human' || !a.source ? 'person' : 'agent'} detailAt=${a.at * 1000} badge=${a.live ? nothing : 'summarised'} badgeTone="muted"/>
         <text selectable>${a.text}</text>
-        <time at=${a.at * 1000} format="relative" style="footnote" tone="muted"/>
       </section>`) : html`<section><empty icon="list" title="No requests recorded"/></section>`}
     ${ctx.ext.task(s) || nothing}
   </screen>`;
