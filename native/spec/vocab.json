@@ -4019,7 +4019,7 @@
    }
   },
   "diff": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "props": {
     "files": {
@@ -4044,6 +4044,34 @@
     },
     "patch": {
      "type": "string"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "card",
+      "plain"
+     ],
+     "doc": "`plain`: the patch alone on the screen itself, edge to edge, without a frame (a file of a change as a page to read)",
+     "since": 2,
+     "soft": true
+    },
+    "wrap": {
+     "type": "bool",
+     "doc": "long lines go on under their own start; without it the patch scrolls sideways",
+     "since": 2,
+     "soft": true
+    },
+    "from": {
+     "type": "number",
+     "doc": "the number of the patch's first line in the old file, with `to`: each line is numbered (as it is now; a line that went, as it was). For a patch without its @@ line; one that has it is numbered by that",
+     "since": 2,
+     "soft": true
+    },
+    "to": {
+     "type": "number",
+     "doc": "the number of its first line in the new file",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {

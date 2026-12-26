@@ -21,8 +21,7 @@ import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, push } from './ui.js';
 import { projectTeam, boardColumns, securityDiff } from '../model/project-team.js';
-import { openUrl } from './project-task.js';
-import { openProject, follow, TONE } from './projects.js';
+import { openProject, openUrl, follow, TONE } from './projects.js';
 import { prWords } from '../model/project-task.js';
 
 ext.register({ screen: (s) => (s.kind === 'project-team' ? teamTpl(s) : null) });

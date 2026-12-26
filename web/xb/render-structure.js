@@ -485,7 +485,8 @@ export const STRUCTURE_CSS = css`
   /* rev 2 scroll: its children keep their size, to the screen's edges */
   xb-stack.scroll { overflow-x: auto; scrollbar-width: none; }
   xb-stack.scroll::-webkit-scrollbar { display: none; }
-  xb-stack.scroll > * { flex: none; max-width: 85%; }
+  xb-stack.h.scroll > * { flex: none; max-width: 85%; }
+  xb-stack.h.scroll > :is(xb-button, xb-menu) .b-label { white-space: nowrap; }
   .body > xb-stack.scroll, .body.free > xb-stack.v > xb-stack.scroll { margin: 0 calc(-1 * var(--xb-margin)); padding: 0 var(--xb-margin); }
   xb-list { display: flex; flex-direction: column; gap: 22px; }
 

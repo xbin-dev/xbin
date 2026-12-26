@@ -1,28 +1,27 @@
-// native/project-needs.js — "Waiting for you" atop a project's native screen
-// (#56), the web's project-needs.js with the app's primitives: a section,
-// first on the screen, while something in the project waits on you — a row
-// per task question, approval, sign-in (danger) or failure (warn) and your
-// coordinator's own question: who asks, what, how long ago; Open (a tap)
-// opens the conversation it waits in. The words are
+// native/project-needs.js — what waits for you across your projects, atop the
+// Projects list (#56): a row per task question, approval, sign-in or failure
+// and per coordinator's question, whatever project it is in; a tap opens the
+// conversation it waits in, where the dock answers it. A project's own are
+// the first part of its list (native/project-board.js). The words are
 // model/project-needs.js's.
-//
-//   needsSectionTpl(pv)   the section, or nothing
 import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ctx } from './ui.js';
-import { projectNeeds, needRows } from '../model/project-needs.js';
+import { needRows } from '../model/project-needs.js';
+import { taskGroups } from '../model/project-rows.js';
 
-const TONE = { bad: 'danger', warn: 'warn' };
-const ICON = { question: 'question', approval: 'shield', action: 'shield', login: 'key', project: 'warning', failed: 'warning', unfinished: 'pause',
-  handed: 'person', blocked: 'warning' };
+/** needLine(r): why it waits, as a row's second line. */
+const lineOf = (r) => (taskGroups([], { needs: [{ ...r, n: 0 }] })[0].rows[0].line);
 
-/** needsSectionTpl(pv): the section (read the first time it is drawn). */
-export function needsSectionTpl(pv) {
+/** needsAcrossTpl(): the section, or nothing while nothing waits. */
+export function needsAcrossTpl() {
   const app = ctx.app;
-  const rows = needRows(projectNeeds(app).ensure(pv.id).items);
+  const items = (app.needs || []).filter((n) => n.project && n.project.id);
+  const rows = needRows(items);
   if (!rows.length) return nothing;
-  return html`<section title="Waiting for you" badge=${String(rows.length)}>
-    ${repeat(rows, (r) => r.key, (r) => html`<row title=${[r.who, r.title].filter(Boolean).join(' ')}
-      subtitle=${r.text ? `${r.words}: ${r.text}` : r.words} detail=${r.age || nothing}
-      icon=${ICON[r.reason] || 'question'} badge="Open" tone=${TONE[r.tone]} nav @tap=${() => app.select(r.run)}/>`)}
-  </section>`;
+  const of = new Map(items.map((n) => [`${n.reason}:${n.run.id}:${n.subRun || ''}`, n.project]));
+  return html`<section title="Needs you" badge=${String(rows.length)}>${repeat(rows, (r) => r.key, (r) => {
+    const p = of.get(r.key) || {};
+    return html`<row title=${r.title || 'Coordinator'} titleLines="1" subtitle=${`${p.name || `Project ${p.id}`}${r.n ? ` #${r.n}` : ''}: ${lineOf(r)}`} subtitleLines="1" text=${r.text || nothing} textLines="2"
+      detailAt=${r.since || nothing} detailPlace="title" live="needs" nav @tap=${() => app.select(r.run)}/>`;
+  })}</section>`;
 }

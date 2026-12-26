@@ -24,11 +24,14 @@ const acting = (cx, n, i) => !!cx.ui(i == null ? n.k : `${n.k}#${i}`).acting;
 // (leaving the app) the external one, the rest a chevron
 export const actionGlyph = (a) => (!a ? '' : a.copy != null ? 'copy' : a.share ? 'share' : a.link ? 'external' : a.call ? '' : 'forward');
 
+// a kit element right in a section is one of its cells: the section's insets, the line above it
+const inCell = (cx) => (cx.place === 'group' ? 'cell' : nothing);
+
 function grid(n, cx) {
   const p = P(n);
   const cols = Math.min(6, Math.max(1, Math.round(num(p.columns, 2))));
   const gap = GAPS.has(p.gap) ? p.gap : 's';
-  return html`<xb-grid data-k=${n.k} style=${`grid-template-columns:repeat(${cols},minmax(0,1fr));gap:var(--xb-gap-${gap})`}>${cx.kids(n, 'free')}</xb-grid>`;
+  return html`<xb-grid data-k=${n.k} class=${inCell(cx)} style=${`grid-template-columns:repeat(${cols},minmax(0,1fr));gap:var(--xb-gap-${gap})`}>${cx.kids(n, 'free')}</xb-grid>`;
 }
 
 function group(n, cx) {
@@ -68,7 +71,7 @@ function stat(n, cx) {
 function kv(n, cx) {
   const rows = (Array.isArray(P(n).rows) ? P(n).rows : []).filter((r) => r && typeof r === 'object');
   const listens = cx.on(n, 'tap');
-  return html`<xb-kv data-k=${n.k} class=${cls(cx.place === 'group' && 'cell')}>${rows.map((r, i) => {
+  return html`<xb-kv data-k=${n.k} class=${inCell(cx)}>${rows.map((r, i) => {
     const tap = !!r.action || listens;
     const busy = acting(cx, n, i);
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;

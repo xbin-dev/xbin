@@ -1,38 +1,24 @@
 // native/runs.js — the runs below a conversation: every subagent and
-// workflow it started, where each stands, what it costs, and Stop for all of
-// them ({kind: 'tree', root}: a screen of ui.stack). The web's is workflow.js;
-// a workflow's own agents are native/flow.js.
+// workflow it started, each under the one that started it — how it stands,
+// what it is at, how long it took, what it spent — and Stop for all of them
+// ({kind: 'tree', root}: a screen of ui.stack; the web's is workflow.js). A
+// tap opens a run's conversation, a workflow's its own screen
+// (native/flow.js). The rows are model/run-tree.js.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
-import { ctx, fmtN, clip } from './ui.js';
+import { ctx, push } from './ui.js';
+import { rev } from './caps.js';
 import { flowKit } from '../model/flows.js';
+import { treeRows } from '../model/run-tree.js';
+import { fmtTokens } from '../model/project-overview.js';
 
-// load runs the screen's loader once (and again on refresh), saying why it failed.
-function load(s, fn) {
-  if (s.loaded) return;
-  s.loaded = true;
-  s.err = '';
-  Promise.resolve().then(() => fn(s)).catch((e) => { s.err = e.message; }).finally(() => ctx.paint());
-}
-const reload = (s) => () => { s.loaded = false; ctx.paint(); };
-const errTpl = (s) => (s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing);
-const act = (s, fn) => async (...a) => {
-  s.err = '';
-  try { await fn(...a); } catch (e) { s.err = e.message; }
-  ctx.paint();
-};
-
-const WF_WORDS = { dep: 'waiting on', slot: 'queued, at the concurrency limit', human: 'waiting for you', sleeping: 'sleeping', cancelling: 'cancelling…' };
-// a run below another is indented by its depth: em spaces, never a glyph
-const INDENT = '\u2003';
-const DOT = { running: 'accent', queued: 'muted', blocked: 'warn', done: 'ok', error: 'danger', cancelled: 'muted' };
-const costOf = (n) => (Number(n.promptTokens) || 0) + (Number(n.completionTokens) || 0);
+const ICON = { root: 'chat', workflow: 'branch', coding: 'terminal', agent: 'agent' };
 
 // treeDirty re-reads an open tree after the stream said something changed:
 // one request in flight, one more if anything changed meanwhile.
 export function treeDirty(s) {
   if (s.busy) { s.again = true; return; }
   s.busy = true;
-  ctx.app.actions.tree(s.root).then((t) => { s.tree = t; }).catch(() => {}).finally(() => {
+  ctx.app.actions.tree(s.root).then((t) => { s.tree = t; s.err = ''; }, (e) => { if (!s.tree) s.err = e.message; }).finally(() => {
     s.busy = false;
     ctx.paint();
     if (s.again) { s.again = false; treeDirty(s); }
@@ -40,46 +26,22 @@ export function treeDirty(s) {
 }
 
 function treeTpl(s) {
-  load(s, async () => { s.tree = await ctx.app.actions.tree(s.root); });
-  const t = s.tree || { nodes: [], totals: {} };
-  const nodes = t.nodes || [];
-  const tot = t.totals || {};
-  const by = tot.byStatus || {};
-  const counts = ['running', 'queued', 'blocked', 'done', 'error', 'cancelled'].filter((k) => by[k]).map((k) => `${by[k]} ${k}`).join(', ') || 'idle';
-  const root = nodes.find((n) => n.id === t.root);
-  const maxCost = Math.max(1, ...nodes.map(costOf));
-  const byParent = new Map();
-  for (const n of nodes) {
-    const k = n.id === t.root ? -1 : n.parentId;
-    if (!byParent.has(k)) byParent.set(k, []);
-    byParent.get(k).push(n);
-  }
-  const rows = [];
-  const walk = (list) => { for (const n of (list || []).sort((a, b) => a.created - b.created)) { rows.push(n); walk(byParent.get(n.id)); } };
-  walk(byParent.get(-1));
-  const sub = (n) => {
-    if (n.workflow && flowKit()) return flowKit().countWords(n.workflow);
-    if (n.blockReason === 'dep' && (n.blockedOn || []).length) return `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`;
-    if (n.blockReason) return WF_WORDS[n.blockReason] || n.blockReason;
-    if (n.status === 'error') return n.result || 'failed';
-    return n.lastStep || '';
-  };
-  const app = ctx.app;
-  return html`<screen title="Runs" subtitle=${counts} style="list" refreshable @refresh=${reload(s)}>
-    <toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Stop this conversation and every run below it?', label: 'Stop all', destructive: true }}
-      @tap=${act(s, async () => { await app.actions.cancelTree(s.root); s.loaded = false; })}>Stop</button></toolbar>
-    ${errTpl(s)}
-    <section>
-      <row title="Tokens in" detail=${fmtN(tot.promptTokens)}/>
-      <row title="Tokens out" detail=${fmtN(tot.completionTokens)}/>
-      <row title="Model calls" detail=${fmtN(tot.llmCalls)}/>
-    </section>
-    <section title="Runs" badge=${String(tot.nodes || nodes.length)}>${rows.length ? repeat(rows, (n) => n.id, (n) => html`
-      <row title=${INDENT.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.engine === 'workflow' ? 'workflow ' : '') + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
-        tone=${DOT[n.status] || 'muted'} detail=${costOf(n) ? fmtN(costOf(n)) : nothing} nav
-        @tap=${() => app.select(n.id)}>
-        ${costOf(n) ? html`<progress value=${costOf(n) / maxCost}/>` : nothing}
-      </row>`) : html`<empty title=${s.tree ? 'No runs' : 'Loading…'}/>`}</section>
+  if (!s.tree && !s.busy && !s.err) treeDirty(s);
+  const app = ctx.app, kit = flowKit(), only = s.only || '';
+  const t = s.tree ? treeRows(s.tree, { only, words: kit }) : null, c = t && t.counts, live = !!c && c.work + c.waits > 0;
+  const stop = async () => { s.err = ''; try { await app.actions.cancelTree(s.root); treeDirty(s); } catch (e) { s.err = e.message; ctx.paint(); } };
+  const tree = rev('row', 4);
+  return html`<screen title="Runs" subtitle=${t ? t.words : nothing} style="list" refreshable @refresh=${() => treeDirty(s)}>
+    ${live ? html`<toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Stop this conversation and every run below it?', label: 'Stop all', destructive: true }} @tap=${stop}>Stop</button></toolbar>` : nothing}
+    ${s.err ? html`<notice tone="danger" text=${s.err}><button @tap=${() => { s.err = ''; treeDirty(s); }}>Try again</button></notice>` : nothing}
+    ${c && c.all > 6 && (c.failed || live) && rev('picker', 4) ? html`<picker style="chips" value=${only || 'all'} options=${[{ value: 'all', label: 'All', badge: String(c.all) }, ...(live ? [{ value: 'work', label: 'At work', badge: String(c.work + c.waits) }] : []), ...(c.failed ? [{ value: 'failed', label: 'Failed', badge: String(c.failed), tone: 'danger' }] : [])]}
+      @change=${(e) => { s.only = e.value === 'all' ? '' : String(e.value); ctx.paint(); }}/>` : nothing}
+    ${!t ? (s.err ? nothing : html`<list style="plain"><section><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/></section></list>`) : html`<list style="plain">
+      <section>${t.rows.length ? repeat(t.rows, (r) => r.id, (r) => html`<row title=${tree || !r.level ? r.title : '\u2003'.repeat(Math.min(r.level, 4)) + r.title} titleLines="1" level=${tree ? r.level : nothing} subtitle=${r.line || nothing} subtitleLines="2"
+          icon=${ICON[r.kind]} tone=${r.tone || 'muted'} live=${r.live || nothing} detail=${[r.took, r.tokens ? fmtTokens(r.tokens) : ''].filter(Boolean).join(', ') || nothing} detailPlace="title" nav
+          @tap=${() => (r.kind === 'workflow' ? push({ kind: 'flow', run: r.id }) : app.select(r.id))}/>`) : html`<empty title="Nothing here"/>`}</section>
+      <section title="Spent"><kv rows=${[{ label: 'Tokens in', value: fmtTokens(t.spent.in) }, { label: 'Tokens out', value: fmtTokens(t.spent.out) }, { label: 'Model calls', value: String(t.spent.calls) }, ...(t.places ? [{ label: 'At the model now', value: `${t.places.used} of ${t.places.max}` }] : [])]}/></section>
+    </list>`}
   </screen>`;
 }
 

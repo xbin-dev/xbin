@@ -50,7 +50,7 @@ public enum XbinVocabulary {
         // cards; D413: composer rev 3 — its own controls, a toolbar in it;
         // D416: message rev 3 — w, h on a file)
         "transcript": 5, "message": 5, "thinking": 2, "toolcard": 3, "approval": 2, "question": 2,
-        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 5, "steps": 1, "dock": 1,
+        "plan": 2, "diff": 2, "activity": 1, "step": 1, "composer": 5, "steps": 1, "dock": 1,
         "card": 2, "connection": 1, "request": 3, "session": 2,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)
         "terminal": 1, "canvas": 3,
