@@ -207,6 +207,28 @@ public struct XbinFixturePreview: View {
 #Preview("steps-live") { XbinFixturePreview("steps-live") }
 #Preview("steps-old-app") { XbinFixturePreview("steps-old-app") }
 #Preview("steps-open") { XbinFixturePreview("steps-open") }
+#Preview("tile-admin") { XbinFixturePreview("tile-admin") }
+#Preview("tile-admin-grant") { XbinFixturePreview("tile-admin-grant") }
+#Preview("tile-admin-tile") { XbinFixturePreview("tile-admin-tile") }
+#Preview("tile-calendar-day") { XbinFixturePreview("tile-calendar-day") }
+#Preview("tile-calendar-new") { XbinFixturePreview("tile-calendar-new") }
+#Preview("tile-calendar-week") { XbinFixturePreview("tile-calendar-week") }
+#Preview("tile-coding-sandbox") { XbinFixturePreview("tile-coding-sandbox") }
+#Preview("tile-coding-sandbox-box") { XbinFixturePreview("tile-coding-sandbox-box") }
+#Preview("tile-coding-sandbox-new") { XbinFixturePreview("tile-coding-sandbox-new") }
+#Preview("tile-coding-sandbox-settings") { XbinFixturePreview("tile-coding-sandbox-settings") }
+#Preview("tile-email") { XbinFixturePreview("tile-email") }
+#Preview("tile-email-compose") { XbinFixturePreview("tile-email-compose") }
+#Preview("tile-email-letter") { XbinFixturePreview("tile-email-letter") }
+#Preview("tile-messaging-bridge") { XbinFixturePreview("tile-messaging-bridge") }
+#Preview("tile-messaging-bridge-connect") { XbinFixturePreview("tile-messaging-bridge-connect") }
+#Preview("tile-messaging-bridge-talk") { XbinFixturePreview("tile-messaging-bridge-talk") }
+#Preview("tile-scm-github") { XbinFixturePreview("tile-scm-github") }
+#Preview("tile-scm-github-failing") { XbinFixturePreview("tile-scm-github-failing") }
+#Preview("tile-scm-github-files") { XbinFixturePreview("tile-scm-github-files") }
+#Preview("tile-scm-github-pull") { XbinFixturePreview("tile-scm-github-pull") }
+#Preview("tile-scm-github-signin") { XbinFixturePreview("tile-scm-github-signin") }
+#Preview("tile-starter") { XbinFixturePreview("tile-starter") }
 
 #Preview("chat components") {
     ScrollView {
