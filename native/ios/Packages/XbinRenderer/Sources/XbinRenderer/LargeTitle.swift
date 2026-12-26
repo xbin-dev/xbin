@@ -82,7 +82,7 @@ private final class LargeTitle {
         }
         guard small(nav), view.traitCollection.verticalSizeClass != .compact, // (on its side a phone has no large titles)
               screen.navigationItem.searchController?.isActive != true,
-              let list = TabScrolls.Probe.scroller(in: screen.view), list.contentOffset.y <= -list.adjustedContentInset.top + 1 else { return }
+              let list = TabScrolls.Probe.scroller(in: screen.view), !TabScrolls.Probe.inHand(list), list.contentOffset.y <= -list.adjustedContentInset.top + 1 else { return }
         left -= 1
         TabScrolls.Probe.pullOut(list, nav)
         if small(nav), screen.contentScrollView(for: .top) !== list { // (it goes by a list that is gone)
