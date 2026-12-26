@@ -12,6 +12,66 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 
 ## 2026-12-26
 
+- **The agent template in the app is an app of its own** (D424 to D428). An
+  instance gets it with the template's update; an older app keeps the screens it
+  had; the web page looks and works as before.
+  - *Four places*: Chats, Projects, Automations, Agents, tabs on a phone and
+    chips on a wide screen. A link, a restart and Back come to where one was.
+  - *Chats*: a row says when, who said the last thing and how it starts, and what
+    it is at while it works. What waits for you is first and is approved, denied
+    or told to go on from its row. Filters with counts, swipes with Undo, several
+    at once, a search by person, files or kind that opens at the message found.
+  - *A conversation* is what you asked, one line for the work behind it, the
+    answer. The line is live while it goes on and opens to its steps. What waits,
+    a subagent's too, stands over the message box with all of what would run. The
+    box holds everything, a mic included. The title opens the rest: name, model,
+    context, tokens, files, memory, sharing. The workspace agent's conversation
+    folds the same way.
+  - *Automations* are one list by what runs next, with the schedule in words;
+    made with presets, days and a time, a cron line under Custom.
+  - *Projects* is an inbox: tasks by what to do next, checks as they run, a change
+    a file a page, the feed, the wiki. Workflows and runs read as a line of time.
+  - *Files* as a tree with small pictures, read first and written in place; a
+    delete can be undone for fifteen minutes; versions can be compared and put
+    back. Sandboxes show memory and disk. A tool's call in full reads on a phone.
+  - *Notifications are answered in place*: Approve and Deny where the notification
+    says all of what would run (so it now carries a short command itself), a
+    choice or a reply to a question, Go on for a turn that stopped early. Each
+    asks for the phone to be unlocked. Sign-ins and grants only open.
+  - API (the tile's API.md): `last` and `now` on conversation summaries, `filter`,
+    `counts`, `from`, `has`, `kind` on `GET /conversations`, `GET /asks/recent`,
+    `POST /runs/{id}/unfinished/continue`, a file's versions and restore, a task's
+    change, the order of waiting tasks.
+- **The other templates and the examples in the app.**
+  - *scm-github*: your GitHub as an inbox: what waits for you, checks, reviews,
+    files; comment, review, merge or run again **as yourself**, with your own
+    sign-in and nothing the App may not do already. Notifications with buttons,
+    off until you switch them on.
+  - *coding-sandbox*: one list by what needs a look; start, stop, a terminal by a
+    swipe. *agent-messaging-bridge*: its conversations, what was not sent and why,
+    with Try again; channel messages are written down only with `PUT /config
+    {"keep": true}`, a direct message's words never.
+  - *examples/email* is a small whole inbox to copy from, *examples/calendar* has
+    a month, a week and a day, *examples/counter-go* is the new quick start, and
+    the starter has the start of a native view in `native.example.js`.
+  - The admin console has a view in the app: what waits, what is down, people,
+    updates. An existing workspace gets it with `bx builtin update`.
+- **Native views: what an agent's conversation needs** (D425, D426;
+  [native-patterns.md](/docs/native-patterns.md)). `steps` (the work behind an
+  answer, one line) and `dock` (what waits, over the composer) need a branch; the
+  rest is soft: `composer` `style="box"` and `dictate` (the app's own mic: speech
+  becomes text on the device, and your tile gets the words once the person
+  accepts them), `toolcard` `style="line"`, `message` `meta`, `actions`
+  `menu="foot"`, `transcript` `latest`, `row` `live`, `approval` `icon` and
+  `code`, `diff` `style` and `wrap`, a small picture in a row, marks under a
+  calendar's days, a field for code. A `terminal` alone in a scroll screen takes
+  the whole of it and is typed into there.
+- A template your view hands over again unchanged costs nothing: a list of 400
+  kept rows is drawn again in about 1 ms, from 9. Keep a row's `html` result
+  while the row stays the same.
+- Notifications: `Unlock` on a button (`xbin.NotificationAction`) asks for the
+  phone to be unlocked first; a press on something already decided says so.
+  `GET /cron/jobs` returns the clock's `zone`, and `next` for every job.
 - **The builtin tiles in the app, rebuilt.** Each has a view made for a phone,
   an iPad's two columns and a card; the web pages are as they were. An older
   app shows what it showed.
