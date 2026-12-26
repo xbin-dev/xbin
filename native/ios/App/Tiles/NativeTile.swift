@@ -59,6 +59,8 @@ final class NativeTileRuntime: NSObject {
     @ObservationIgnored var onFallback: ((String) -> Void)?
     /// Stopped for good (its page unregistered, its handlers gone).
     @ObservationIgnored private(set) var stopped = false
+    /// Its composers' mic (Dictation.swift); on only while the tile is before the person.
+    @ObservationIgnored private(set) lazy var dictation = TileDictation(inFront: { [weak self] in self.map(TileFront.isOpen) ?? false })
     @ObservationIgnored private var caps: NativeCaps
     @ObservationIgnored private let widgets: WidgetCache
     @ObservationIgnored private var storeObservation: TreeStoreObservation?
@@ -541,16 +543,17 @@ final class NativeTileRuntime: NSObject {
         var s = hatches.services(copy: copy, openLink: openLink, imageData: imageData)
         calls.fill(&s)
         s.openDocs = Docs.opener(workspace) // a tip's Learn more (D414): a page of xbin's docs, and nothing else
+        // the mic of a composer that asks (`dictate`, D426): the app hears and shows, the tile gets the words accepted
+        DictationRoom.shared.refreshAvailable()
+        s.dictation = dictation
         s.pickContacts = { await TileContactPicker.pick($0) } // the system's own list: the tile gets who is chosen (D419)
         // `request` and `session` nodes are the app's to draw, from xbind's
         // reading of the id — and only in the agent's own container.
         if isAgent, let host = agentHost {
             s.trustedNode = host.node
             s.composerFocus = host.composerFocus // (the caret in its message box, when the app asks: D335)
-            // the composer's mic and whose quick replies they are (D241): the
-            // person's agent's view only — no tile gets a microphone
-            AgentDictation.shared.refreshAvailable()
-            s.dictation = AgentDictation.shared
+            s.dictatesUnasked = true // (its composer has the mic without asking, D241)
+            // whose its quick replies are
             s.suggestionsLabel = "Suggested by your agent: tap to edit, then send"
         }
         return s

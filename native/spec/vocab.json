@@ -4273,7 +4273,7 @@
       "bar",
       "box"
      ],
-     "doc": "`box`: one box over the transcript's end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`'s items (they scroll sideways), the mic and Send; nothing else under or beside it. `bar` (the default): the parts beside and under the field",
+     "doc": "`box`: one box over the transcript's end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`'s items (they scroll sideways), the mic and Send; nothing else under or beside it. While nobody writes in it and nothing is written it is one line, the controls beside the words. While `busy`, Stop stands before Send, which sends all the same: queue it, or pass it on. `bar` (the default): the parts beside and under the field",
      "since": 5,
      "soft": true
     },
