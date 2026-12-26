@@ -20,7 +20,7 @@
 export function fitPage(win, unit, report) {
   const d = win.document, root = d.documentElement;
   const VH = /(-?\d*\.?\d+)[sld]?v(h|b|min|max)\b/gi, SKIP = /url\([^)]*\)|"[^"]*"|'[^']*'/gi;
-  let shown = 0, scale = 1, scrolls = false, w0 = 0, h0 = 0, was = '', cause = true, echoes = 0, tired = 0, shrinks = 0, held = false, due = 0;
+  let shown = 0, scale = 1, scrolls = false, w0 = 0, h0 = 0, was = '', cause = true, echoes = 0, tired = 0, shrinks = 0, held = false, due = 0, wait = 0, waited = 0, zoom = 0;
   const size = (all, n, u) => {
     const w = win.innerWidth, of = { h: unit, b: unit, min: Math.min(w, unit), max: Math.max(w, unit) }[u.toLowerCase()];
     return Math.round(n * of) / 100 + 'px';
@@ -51,11 +51,27 @@ export function fitPage(win, unit, report) {
       e.style.setProperty('max-height', 'none', 'important');
     }
   };
+  const scaled = (z) => {
+    if (z >= 1) return;
+    root.style.setProperty('transform-origin', win.getComputedStyle(d.body).direction === 'rtl' ? '100% 0' : '0 0', 'important');
+    root.style.setProperty('transform', 'scale(' + z + ')', 'important');
+  };
+  // As the island takes another size (a phone is turned) an engine says the window's numbers of one moment and the page's of
+  // another. Such a reading is of no page there ever was and is not taken. Another width is a reason to look again (`cause`),
+  // another height alone is not. Where they never agree (a scroll bar that takes room) they are taken after half a second.
+  const mixed = (w, h, across) => {
+    const cw = root.clientWidth || w, z = w / cw, wide = Math.min(Math.abs(across - w), Math.abs(across - cw)) > z + 1;
+    if (d.compatMode === 'BackCompat' || (!wide && Math.abs(root.clientHeight * z - h) <= z + 1)) { waited = 0; zoom = z; return false; }
+    if (waited > 30) return false;
+    if (wide || Math.abs(cw * zoom - w) > zoom + 1) cause = true;
+    if (!wait) wait = setTimeout(() => { wait = 0; waited++; measure(); }, 16);
+    return true;
+  };
   const measure = () => {
     due = 0;
     const body = d.body, w = win.innerWidth, h = win.innerHeight;
     if (!body || w < 1) return;
-    if (w !== w0) { cause = true; tired = 0; w0 = w; }
+    if (w !== w0) { cause = true; tired = 0; waited = 0; w0 = w; }
     root.style.removeProperty('transform');
     // (a zoom on the page: some engines give its boxes in the page's units, some in the island's)
     const probe = d.createElement('div');
@@ -63,14 +79,12 @@ export function fitPage(win, unit, report) {
     root.appendChild(probe);
     const across = probe.getBoundingClientRect().width || w, k = w / across;
     probe.remove();
+    if (mixed(w, h, across)) { scaled(scale); return; }
     const need = Math.max(root.scrollWidth / (root.clientWidth || w), 1) * w;
     const z = need > w + 1 ? Math.max(1 / 3, w / need) : 1;
     const own = (root.getBoundingClientRect().bottom + win.scrollY) * k;
     const over = root.scrollHeight > root.clientHeight + 1 ? root.scrollHeight / (root.clientHeight || 1) * h : 0;
-    if (z < 1) {
-      root.style.setProperty('transform-origin', win.getComputedStyle(body).direction === 'rtl' ? '100% 0' : '0 0', 'important');
-      root.style.setProperty('transform', 'scale(' + z + ')', 'important');
-    }
+    scaled(z);
     const natural = Math.ceil(Math.max(own, over) - 0.05), now = natural + ' ' + Math.round(need) + ' ' + w;
     // (nothing new; but what was held back may stand once something came: a picture is laid out before it says so.
     // A page held back three times waits for the last of it, the window's own load.)
