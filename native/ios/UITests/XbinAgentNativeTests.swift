@@ -779,6 +779,13 @@ extension E2E {
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
             if isPad, let c = firstHittable(chip, timeout: 3) { c.tap(); return }
+            // (at the largest text the chips are wider than the list: pulled along until this one is there)
+            if isPad, chip.firstMatch.exists {
+                let f = chip.firstMatch.frame, on = f.midX > 180
+                let at = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: x, dy: f.midY)) }
+                at(on ? 300 : 40).press(forDuration: 0.05, thenDragTo: at(on ? 40 : 300), withVelocity: .slow, thenHoldForDuration: 0.1)
+                continue
+            }
             guard let back = navBack(timeout: 1) else { break }
             back.tap()
         }
