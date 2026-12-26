@@ -412,24 +412,14 @@ final class XbinAgentMediaTests: XCTestCase {
             e.launch()
             e.ensureWorkspace()
             e.app.open(URL(string: "xbin://\(s.authority)/c/apps/agent#c=\(run)")!)
-            let card = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Look at the picture", "480 × 300")).firstMatch
-            e.expect(card, 60, "the call's card says its picture's size")
+            let card = e.agentWork("Looked at the picture")
+            e.expect(card, 60, "the turn's one step, by what it did")
             card.tap()
             e.expect(e.containing("PNG, 480 × 300"), 20, "opened: the picture's facts")
             XCTAssertTrue(e.containing("As the agent saw it").exists)
             _ = e.until(2) { false }
             e.shot("media-\(look)-40-agtt-card")
-            // the pinned task over the conversation keeps the cards' margins
-            let pin = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "look at after.png", "+2")).firstMatch
-            e.expect(pin, 10, "the pinned task")
-            XCTAssertGreaterThanOrEqual(pin.frame.minX, 12)
-            XCTAssertLessThanOrEqual(pin.frame.maxX, e.app.windows.firstMatch.frame.maxX - 12)
-            let more = e.app.buttons.matching(NSPredicate(format: "label == %@", "More")).allElementsBoundByIndex.last
-            more?.tap()
-            let item = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
-            e.expect(item, 10, "Recent media in the conversation's ⋯")
-            XCTAssertEqual(item.label, "Recent media 2") // (the menu says how many after the words since D413)
-            item.tap()
+            e.agentDetails("Pictures")
             let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "480 × 300, read", "As the agent saw it"))
             e.expect(pics.firstMatch, 20, "its pictures")
             _ = e.until(2) { false }

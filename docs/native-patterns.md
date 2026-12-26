@@ -2,7 +2,7 @@
 
 How to build the things a phone app is made of with [native.md](/docs/native.md)'s
 vocabulary: an inbox's rows, a screen to write on, files, undo, a chat between
-people, an agent's conversation. Every prop and event is in native.md's tables; here is how they go
+people. Every prop and event is in native.md's tables; here is how they go
 together. Most of it is **soft** (an app before it draws the rest); where a
 branch is needed, the section says which `supports()`.
 
@@ -581,8 +581,33 @@ Accept button where it is missing.
 
 ## An agent's conversation
 
-What an agent did on the way to an answer is worth a line, not a page: the
-person's words, one line for the work, the answer.
+A turn is the person's words, one line for the work, the answer. What waits for
+the person stands where the thumb is, not where the transcript has scrolled to,
+and one box holds all there is to write with.
+
+```js
+import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+
+const docks = native.supports('dock');
+
+const ask = (a) => html`<approval key=${a.id} title=${a.title} icon="terminal" code=${a.command} text=${a.why ?? nothing}
+  options=${[{ id: 'yes', label: 'Approve', kind: 'allow_once' }, { id: 'no', label: 'Deny', kind: 'reject_once' }]}
+  @choose=${(e) => answer(a, e.id, e.feedback)}/>`;
+
+const paint = () => render(html`<screen title=${title} subtitle=${state} style="scroll">
+  <transcript follow>${repeat(turns, (t) => t.id, turn)}${waits && !docks ? ask(waits) : nothing}</transcript>
+  ${waits && docks ? html`<dock tone="warn">${ask(waits)}</dock>` : nothing}
+  <composer style="box" dictate ?busy=${working} value=${draft} placeholder="Follow up" upload=${{ path: 'upload?name={name}' }}
+            context=${about} attachments=${files} @input=${(e) => { draft = e.value; paint(); }}
+            @send=${(e) => (working ? queue(e.value) : send(e.value))} @stop=${stop}>
+    <toolbar>
+      <picker label="Model" value=${model} options=${models} @change=${(e) => { model = e.value; paint(); }}/>
+      <button gauge=${{ value: used / size }} @tap=${openContext}>Context</button>
+    </toolbar>
+    ${queued.map((q) => html`<button icon="clock" @tap=${() => unqueue(q)}>${q.text}</button>`)}
+  </composer>
+</screen>`);
+```
 
 ### The work behind an answer
 
@@ -677,6 +702,68 @@ html`<row title=${c.title} unread=${c.unread} live=${c.waits ? 'needs' : c.works
     detailAt=${c.at} detailPlace="title" titleLines=${1} subtitleLines=${1} textLines=${1} @tap=${() => open(c)}/>`
 ```
 
+### The box
+
+`composer style="box"` floats over the transcript's end; the rows run on under
+it and end above it.
+
+- While nobody writes and the draft is empty it is **one line**: +, your
+  placeholder, the `toolbar`'s items, the mic or Send. Keep the placeholder to a
+  word or two, or the items get a row of their own. The caret in the box, or a
+  draft, gives the text its lines (six, then it scrolls) and the items the row
+  under them.
+- Put in the `toolbar` what the next message goes to and people do change: the
+  model by its short name, the effort, a mode. What they look at once a day
+  belongs behind the title.
+- `context`, `attachments`, the `hint` and child buttons (what is queued) stand
+  in the box over the words; `replies` and the commands of `slash` over the box.
+- While `busy`, Stop stands before Send, and **Send still sends**: queue what
+  comes, or pass it to the turn that runs. A bar's Send becomes Stop.
+- An older app draws the bar: `style` and `dictate` are soft.
+
+### The mic
+
+`dictate` puts a mic where Send is while the draft is empty. The person taps it,
+the words come in the box as they are said, ✓ puts them into the draft, ✕ drops
+them. Your view has nothing to do: it hears one `input`, as if they had been
+typed, and hears nothing of what was cancelled. Speech becomes text on the
+device; where it can't, or the person refused the permission, Send is there
+instead. The mic goes off when your screen leaves, and the words with it. When the
+person leaves the app, or taps another tile's, it goes off as well and the words
+wait in the box.
+
+### The dock
+
+A `dock` is a child of the `screen`, before its `composer`; without one it stands
+at the screen's foot, in a tab above the tabs, in a sheet, in a split's column.
+
+- It is for what **waits for the person**: an `approval`, a `question`, a sign-in,
+  "Stopped before the end" with its button. One thing at a time, the newest; say
+  in the screen's subtitle or a `text` over it how many more there are. Take the
+  dock away when nothing waits.
+- `tone="warn"` rules its top edge and has VoiceOver say "Waits for you" with the
+  title as it goes there.
+- It is as tall as what it holds, up to half of the screen, less while the
+  keyboard is up; past that it scrolls, and the buttons of its last approval or
+  question stay at its foot.
+- What stands in it has no frame of its own: no `card` around an `approval`.
+- It isn't soft: ask `supports('dock')`, and put its children at the transcript's
+  end without it.
+
+### An approval
+
+What it asks, what would run, the answers. `icon` says what kind of thing it is
+(`terminal`, `pencil`, `globe`), `title` what happens in the words of the person
+("Run a command"), `code` exactly what would run or be written — all of it: eight
+lines show, and "Show all 23 lines" the rest. `text` is why, `note` where.
+
+The likely answer is filled: the first of `options` that allows and isn't an
+"always". Side by side it stands at the end, under the thumb, with the refusal
+before it; answers too long for that are rows, in your order. With `feedback` a
+word of why comes with either answer. An older app draws the card without `icon`
+and `code`: say in `text` what it can't show, or leave the asking to your page
+where that matters (`supports('approval', 2)`).
+
 ## A chat between people
 
 A `message` with an `avatar` is another person's: a bubble with the round
@@ -748,97 +835,6 @@ message is from, and give it a Reply button there (`native.supports('message',
 in a transcript, nor for a submenu or a divider among a message's actions: ask
 `native.supports('transcript', 4)` and `native.supports('actions', 3)`, as
 above, or it shows your web page.
-
-## An agent's conversation
-
-A turn is the person's words, a line for what was done, the answer. What waits
-for the person stands where the thumb is, not where the transcript has scrolled
-to, and one box holds all there is to write with.
-
-```js
-import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
-
-const box = native.supports('composer', 5), docks = native.supports('dock');
-
-const ask = (a) => html`<approval key=${a.id} title=${a.title} icon="terminal" code=${a.command} text=${a.why ?? nothing}
-  options=${[{ id: 'yes', label: 'Approve', kind: 'allow_once' }, { id: 'no', label: 'Deny', kind: 'reject_once' }]}
-  @choose=${(e) => answer(a, e.id, e.feedback)}/>`;
-
-const paint = () => render(html`<screen title=${title} subtitle=${state} style="scroll">
-  <transcript follow>${repeat(turns, (t) => t.id, turn)}${waits && !docks ? ask(waits) : nothing}</transcript>
-  ${waits && docks ? html`<dock tone="warn">${ask(waits)}</dock>` : nothing}
-  <composer style="box" dictate ?busy=${working} value=${draft} placeholder="Follow up" upload=${{ path: 'upload?name={name}' }}
-            context=${about} attachments=${files} @input=${(e) => { draft = e.value; paint(); }}
-            @send=${(e) => (working ? queue(e.value) : send(e.value))} @stop=${stop}>
-    <toolbar>
-      <picker label="Model" value=${model} options=${models} @change=${(e) => { model = e.value; paint(); }}/>
-      <button gauge=${{ value: used / size }} @tap=${openContext}>Context</button>
-    </toolbar>
-    ${queued.map((q) => html`<button icon="clock" @tap=${() => unqueue(q)}>${q.text}</button>`)}
-  </composer>
-</screen>`);
-```
-
-### The box
-
-`composer style="box"` floats over the transcript's end; the rows run on under
-it and end above it.
-
-- While nobody writes and the draft is empty it is **one line**: +, your
-  placeholder, the `toolbar`'s items, the mic or Send. Keep the placeholder to a
-  word or two, or the items get a row of their own. The caret in the box, or a
-  draft, gives the text its lines (six, then it scrolls) and the items the row
-  under them.
-- Put in the `toolbar` what the next message goes to and people do change: the
-  model by its short name, the effort, a mode. What they look at once a day
-  belongs behind the title.
-- `context`, `attachments`, the `hint` and child buttons (what is queued) stand
-  in the box over the words; `replies` and the commands of `slash` over the box.
-- While `busy`, Stop stands before Send, and **Send still sends**: queue what
-  comes, or pass it to the turn that runs. A bar's Send becomes Stop.
-- An older app draws the bar: `style` and `dictate` are soft.
-
-### The mic
-
-`dictate` puts a mic where Send is while the draft is empty. The person taps it,
-the words come in the box as they are said, ✓ puts them into the draft, ✕ drops
-them. Your view has nothing to do: it hears one `input`, as if they had been
-typed, and hears nothing of what was cancelled. Speech becomes text on the
-device; where it can't, or the person refused the permission, Send is there
-instead. The mic goes off when your screen leaves, when the app does, and when
-another tile's is tapped.
-
-### The dock
-
-A `dock` is a child of the `screen`, before its `composer`; without one it stands
-at the screen's foot, in a tab above the tabs, in a sheet, in a split's column.
-
-- It is for what **waits for the person**: an `approval`, a `question`, a sign-in,
-  "Stopped before the end" with its button. One thing at a time, the newest; say
-  in the screen's subtitle or a `text` over it how many more there are. Take the
-  dock away when nothing waits.
-- `tone="warn"` rules its top edge and has VoiceOver say "Waits for you" with the
-  title as it goes there.
-- It is as tall as what it holds, up to half of the screen, less while the
-  keyboard is up; past that it scrolls, and the buttons of its last approval or
-  question stay at its foot.
-- What stands in it has no frame of its own: no `card` around an `approval`.
-- It isn't soft: ask `supports('dock')`, and put its children at the transcript's
-  end without it.
-
-### An approval
-
-What it asks, what would run, the answers. `icon` says what kind of thing it is
-(`terminal`, `pencil`, `globe`), `title` what happens in the words of the person
-("Run a command"), `code` exactly what would run or be written — all of it: eight
-lines show, and "Show all 23 lines" the rest. `text` is why, `note` where.
-
-The likely answer is filled: the first of `options` that allows and isn't an
-"always". Side by side it stands at the end, under the thumb, with the refusal
-before it; answers too long for that are rows, in your order. With `feedback` a
-word of why comes with either answer. An older app draws the card without `icon`
-and `code`: say in `text` what it can't show, or leave the asking to your page
-where that matters (`supports('approval', 2)`).
 
 ## Notifications with buttons
 

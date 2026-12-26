@@ -81,6 +81,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     /// The reader is near the top or the bottom of what is loaded.
     @State private var near = Near()
     @State private var edges = ScrollEdges()
+    /// On the way to the end (a jump).
+    @State private var ending = false
     /// Well away from the end: more than half a screen of rows is below.
     @State private var far = false
     /// Keeps the reader's place while a fold opens under their finger (Steps.swift).
@@ -173,7 +175,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 }
                 switch jump?.target {
                 case .start?: withAnimation { position.scrollTo(edge: .top) }
-                case .end?: withAnimation { position.scrollTo(edge: .bottom) }
+                case .end?: toEnd()
                 case .row(let id)?: withAnimation { position.scrollTo(id: id, anchor: .center) }
                 case nil: break
                 }
@@ -243,6 +245,11 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onScrollPhaseChange { _, phase in
                 idle = phase == .idle
                 if hold.idle != idle { hold.idle = idle }
+                if phase == .interacting { ending = false }
+                if idle, ending {
+                    ending = false
+                    if !said.bottom { position.scrollTo(edge: .bottom) } // (the rows on the way were taller than thought)
+                }
                 if !idle { moved = true }
                 if idle, moved, atBottom != said.bottom {
                     atBottom = said.bottom
@@ -265,7 +272,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 } else if back {
                     LatestButton(count: fresh) {
                         jumping = newer
-                        if offersEnd { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } } else { position.scrollTo(edge: .bottom) }
+                        if offersEnd { toEnd() } else { position.scrollTo(edge: .bottom) }
                         onJump?()
                     }
                 }
@@ -282,6 +289,12 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 if !Task.isCancelled { withAnimation(.snappy) { latestRoom = true } }
             }
         }
+    }
+
+    /// Scrolls to the end, and to the end again where the rows it passed made it further away.
+    private func toEnd() {
+        ending = true
+        withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
     }
 
     /// Our own button is there.

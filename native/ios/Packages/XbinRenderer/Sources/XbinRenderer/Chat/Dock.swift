@@ -6,16 +6,17 @@ import XbinRendererModel
 // What stands over a screen's end (D425, D426): a `dock` — what waits for the
 // person — and a composer's box. The rows run on under both.
 
-/// The room a screen has for its dock: ``DockRoom``, as measured.
+/// The room a screen has for its dock (``DockRoom``), as measured.
 struct DockSpace: Equatable {
     var full: CGFloat = 0
     var free: CGFloat = 0
     var composer: CGFloat = 0
+    /// The screen ends at the phone's own foot: the room of the home indicator is under it.
+    var foot = false
 
-    /// Nil: a line is all there is room for.
-    var height: CGFloat? {
-        guard full > 0 else { return 400 } // (not measured yet)
-        return DockRoom.height(full: Double(full), free: Double(free), composer: Double(composer)).map { CGFloat($0) }
+    var fit: DockRoom.Fit {
+        guard full > 0 else { return .open(400) } // (not measured yet)
+        return DockRoom.fit(full: Double(full), free: Double(free), composer: Double(composer))
     }
 }
 
@@ -49,20 +50,26 @@ struct DockedStack: View {
     @State private var composer: CGFloat = 0
 
     var body: some View {
-        let gap: CGFloat = layout.floats ? 8 : 0
-        VStack(spacing: gap) {
-            ForEach(layout.docked) { n in
-                NodeView(node: n)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if n.type == "composer" { composer = $0 } }
-                    .padding(.horizontal, layout.floats && (ScreenLayout.floats(n) || n.type == "request") ? 16 : 0)
-                    .zIndex(n.type == "composer" ? 1 : 0)
-                    .transition(n.type == "dock" ? .move(edge: .bottom).combined(with: .opacity) : .identity)
+        let space = DockSpace(full: screen.full, free: screen.free, composer: composer > 0 ? composer + 16 : 8)
+        let docked = space.fit == .away ? layout.docked.filter { $0.type != "dock" } : layout.docked
+        VStack(spacing: 0) {
+            ForEach(docked) { n in
+                VStack(spacing: 0) {
+                    // the gap between two of them is the screen's own: a slice of a row passing under it would be read
+                    if layout.floats, n !== docked.first { Rectangle().fill(XbinColor.background).frame(height: 8) }
+                    NodeView(node: n)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if n.type == "composer" { composer = $0 } }
+                }
+                .padding(.horizontal, layout.floats && (ScreenLayout.floats(n) || n.type == "request") ? 16 : 0)
+                .zIndex(n.type == "composer" ? 1 : 0)
+                .transition(n.type == "dock" ? .offset(y: 24).combined(with: .opacity) : .identity) // (not its whole height: that went by under the box)
             }
-            if !foot.isEmpty { TabBottomBar(items: foot) }
+            if !foot.isEmpty { TabBottomBar(items: foot).padding(.top, layout.floats ? 8 : 0) }
         }
-        .padding(.bottom, layout.docked.last.map(ScreenLayout.floats) == true ? 8 : 0)
+        // (over the keyboard or the tabs a little room; over the phone's foot there is some)
+        .padding(.bottom, layout.docked.last.map(ScreenLayout.floats) == true ? screen.foot ? 0 : 8 : 0)
         .environment(\.xbinPlacement, .dock)
-        .environment(\.xbinDockSpace, DockSpace(full: screen.full, free: screen.free, composer: composer > 0 ? composer + 16 : 8))
+        .environment(\.xbinDockSpace, space)
     }
 }
 
@@ -87,8 +94,8 @@ struct DockNodeView: View {
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityFocused($read)
                 .accessibilityIdentifier("dock")
-            if let most = space.height {
-                AtMost(height: most) { content }
+            if case .open(let most) = space.fit {
+                AtMost(height: CGFloat(most)) { content }
             } else {
                 folded(words)
             }
@@ -143,7 +150,7 @@ struct DockNodeView: View {
                         }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .modifier(DockScroll())
                 if let asks {
                     let approval = ChatApproval(id: asks.key, props: asks.props)
                     let key = asks.key + "\n" + approval.title + "\n" + (approval.code ?? "") // (the next one asked in its place starts empty)
@@ -165,6 +172,19 @@ struct DockNodeView: View {
         default:
             NodeView(node: n)
         }
+    }
+}
+
+/// What scrolls in a dock fades out over what stands at its foot.
+struct DockScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .scrollBounceBehavior(.basedOnSize)
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [XbinColor.surface.opacity(0), XbinColor.surface], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 10)
+                    .allowsHitTesting(false)
+            }
     }
 }
 

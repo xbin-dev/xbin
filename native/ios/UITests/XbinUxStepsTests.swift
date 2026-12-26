@@ -96,10 +96,10 @@ final class XbinUxStepsTests: XCTestCase {
         let live = steps(e, says: "Running go test")
         XCTAssertTrue(live.waitForExistence(timeout: 20), "the live line")
         e.shot("steps-06-live")
-        let turn = steps(e)
+        let turn = e.app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS 'working'")).firstMatch
         var places: Set<Int> = [], heights: Set<Int> = [], words: Set<String> = []
         let until = Date().addingTimeInterval(2.2)
-        while Date() < until {
+        while Date() < until, turn.exists {
             let f = turn.frame
             places.insert(Int(f.minY.rounded()))
             heights.insert(Int(f.height.rounded()))
@@ -154,10 +154,11 @@ final class XbinUxStepsTests: XCTestCase {
         XCTAssertLessThan(most, 2, "the reader wasn't moved")
         e.shot("steps-11-ended-below")
         back.tap()
-        XCTAssertTrue(e.until(10) { !back.exists }, "at the end again")
+        _ = e.until(5) { !back.exists }
+        e.shot("steps-12-back-at-the-end")
+        XCTAssertFalse(back.exists, "at the end again")
         let end = e.containing("Nothing else reads that clock")
         XCTAssertTrue(end.waitForExistence(timeout: 10) && e.hittableInWindow(end), "the answer's last words")
-        e.shot("steps-12-back-at-the-end")
     }
 
     @MainActor

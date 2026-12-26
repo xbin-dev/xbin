@@ -36,6 +36,8 @@ async function run(seed, steps = [], hash = '', caps = PHONE) {
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (seed, steps, hash) => run(seed, steps, hash, BEFORE);
 
 // all/find: nodes of a tree by type and props (a subset, compared as JSON),
 // optionally inside an ancestor that matches `in`.
@@ -550,6 +552,7 @@ test('Projects: the wizard for a team project\'s definition skips the sandbox an
 });
 
 test('a task\'s conversation: its branch and PR a line over the transcript, the way back, Open PR once the route exists', async () => {
+  const run = before;
   const r = await run({ ...projSeed(), prRoute: true }, [
     { snapshot: 'task' },
     { tap: btn('Open PR') },
@@ -608,6 +611,7 @@ test('the sign-in card: after the poll gives up, Check again polls the same sign
 });
 
 test('Make this a project…: the sandbox\'s repos, https, a name and a branch — then the conversation is task 1', async () => {
+  const run = before;
   const r = await run(moreSeed(), [
     { tap: btn('Make this a project…') },
     { wait: 40 },

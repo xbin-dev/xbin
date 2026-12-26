@@ -13,6 +13,9 @@ export function rev(name, n = 1) {
 /** modern(): the app has the controls these screens are made of. */
 export const modern = () => rev('steps') && rev('dock') && rev('tabs') && rev('row', 6) && rev('picker', 4);
 
+/** folds(): …and those of a conversation: a turn's work on a line, what waits docked, the message box (D425, D426). */
+export const folds = () => modern() && rev('transcript', 5) && rev('toolcard', 3) && rev('composer', 5);
+
 /** wideNow(): the app told a regular width (xbin.native.width: an iPad, an open Duo). */
 export function wideNow() {
   try { return native.width === 'regular'; } catch { return false; }

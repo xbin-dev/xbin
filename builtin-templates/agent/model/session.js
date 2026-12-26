@@ -444,6 +444,7 @@ export class Session {
     this.rereads.get(ev.type === 'link' ? d.parentId : ev.run)?.push(ev); // its view is being read again (reread)
     this.flows.touch(ev);
     // what a run nobody looks at streams (eight subagents at once do) changes nothing on the screen: held, not drawn
+    if (ev.type !== 'link' && ev.type !== 'inbox' && ev.type !== 'draft.end' && this.drafts.get(ev.run)?.ended) this.drafts.delete(ev.run);
     if (!v && DRAFTS.has(ev.type)) { if (ev.type === 'draft.end') this.drafts.delete(ev.run); else if (ev.type.endsWith('.delta')) this.delta(ev); else this.draft(ev); return; }
     switch (ev.type) {
       case 'run':
@@ -495,9 +496,13 @@ export class Session {
       case 'text.delta': case 'thinking.delta': case 'tool.delta':
         this.delta(ev);
         break;
-      case 'draft.end':
-        this.drafts.delete(ev.run);
+      case 'draft.end': {
+        // its message comes next, as an event of its own: the words stay until then, or a paint between the two would
+        // take them away and bring them back
+        const dr = this.drafts.get(ev.run);
+        if (dr) dr.ended = true;
         break;
+      }
       case 'resync':
         if (v) this.reread(ev.run).then(() => this.changed()).catch(() => {});
         break;
