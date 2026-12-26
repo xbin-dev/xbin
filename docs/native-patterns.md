@@ -347,7 +347,8 @@ screen, or under a line of `chips` there (its days), it takes the rest of it and
 each page scrolls by itself, a `list` as a list of the screen's own; elsewhere it is
 as tall as the page in front, or its `height`. What scrolls sideways inside a
 page — a wide table, code, a map — keeps its swipes: there a swipe never turns
-the page.
+the page. A row's own swipes are the exception: give the buttons of its
+`actions` `place="menu"` on a page, where a swipe turns the page.
 
 ```js
 html`<screen title=${mail.subject}>
