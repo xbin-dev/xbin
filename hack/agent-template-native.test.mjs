@@ -952,7 +952,7 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
   assert.equal(metas.pop().title, 'plan the quarter', 'a phone\'s switcher names the conversation');
   // the model is the composer's own, by its short name
   const own = (s) => all(find(s, { t: 'composer' }), { t: 'picker', in: { t: 'toolbar' } });
-  assert.deepEqual(own(chat).map((x) => [x.p.label, x.p.options.map((o) => o.label)]), [['Model', ['Default model', 'm1', 'm2']]]);
+  assert.deepEqual(own(chat).map((x) => [x.p.label, x.p.options.map((o) => o.label)]), [['Model', ['Default', 'm1', 'm2']]]);
   assert.equal(all(chat.c.find((c) => c.t === 'toolbar'), { t: 'picker' }).length, 0, 'no picker in the bar');
 
   const home = screens(await go('compact', [{ tap: NEW_CHAT }])).find((s) => s.p.title === 'New chat');

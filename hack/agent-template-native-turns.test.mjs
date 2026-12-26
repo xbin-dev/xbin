@@ -219,6 +219,10 @@ test('subagents started together are one line by their names; each its own, what
   const inner = find(crowd.c[1], G);
   assert.deepEqual([inner.p.title, inner.c.at(-1).p.title], ['Reading a file', 'Reading work/cal.ics']);
   assert.equal(find(r.tree, { t: 'dock' }) !== null, true);
+  // one whose steps nobody read says what the conversation's own `now` said of it
+  const q = await scene('kids-open', [push('run', 61, { id: 61, status: 'awaiting', now: 'books: Look up open invoices' }), { wait: 30 }, push('run', 61, { id: 61, status: 'awaiting', now: 'calendar: List the week' }), { wait: 30 }]);
+  assert.deepEqual(all(q.tree.root, G)[1].c.map((n) => n.p.title), ['mail: needs your approval', 'calendar: Listing the week', 'books: Looking up open invoices']);
+  assert.equal(called(q, 'GET', /\/runs\/6[234]\/view/).length, 0, 'no steps were read for it');
 });
 
 test('a turn longer than what is held: how many steps so far, and older pages are read for a reader who asks, not for a short screen', async () => {

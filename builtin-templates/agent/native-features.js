@@ -118,7 +118,7 @@ export const IMPLEMENTS = {
   'top.title': 'native/chat.js — the screen\'s title',
   'top.class': 'native/head.js — the ⋯\'s first line, its class (a fact: disabled); the subtitle only when it can move internal data out (rules.topBar cls)',
   'top.model': 'native/head.js — modelPickerTpl, in the composer\'s own row',
-  'top.task': 'native/head.js — pinsTpl: a line over the transcript while there is more to the task than the request on screen (model/head.js taskPinned; rules.topBar task) → native/tools.js taskTpl: every request, read-only (actions.asks)',
+  'top.task': 'native/details.js — What was asked → native/tools.js taskTpl: a folded turn has its request a line above its answer (an older app: native/head.js pinsTpl, a line over the transcript)',
   'top.task.delegated': 'native/harness-board.js — the Task screen\'s Delegated section through ext.task: a row per coding agent below the run (app.board.delegated), a tap to its chat',
   'top.board': 'native/harness-board.js — a bar button while any needs you (not at home: Needs you is on the page; nor in a coding agent\'s own chat) and ⋯ → Coding agents (N), at home in the list\'s ⋯',
   'top.sandbox': 'native/sandboxes.js — the picker\'s value in the composer\'s own row, a notice when the binding no longer resolves (brokenTpl), ⋯ → Sandbox ‹name› (sandboxMenuTpl) → boxTpl: the working directory, the attached ones, Detach, Manage…',

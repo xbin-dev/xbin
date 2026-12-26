@@ -158,7 +158,7 @@ export function modelPickerTpl(v, fold = false, named = false) {
   const app = ctx.app;
   const p = app.rules.modelPicker(v, app.model, app.catalog);
   if (!p.shown || p.disabled) return nothing;
-  return pickTpl({ label: 'Model', icon: 'cpu', fold, named, value: p.value, options: p.options.map((o) => ({ value: o.value, label: o.short || o.label, ...(named && p.groups.length && o.group ? { section: (p.groups.find((g) => g.path === o.group) || {}).label } : {}) })),
+  return pickTpl({ label: 'Model', icon: 'cpu', fold, named, value: p.value, options: p.options.map((o) => ({ value: o.value, label: !o.value && !named && folds() ? 'Default' : o.short || o.label, ...(named && p.groups.length && o.group ? { section: (p.groups.find((g) => g.path === o.group) || {}).label } : {}) })),
     change: (e) => guard(() => app.pickModel(e.value))() });
 }
 
@@ -199,7 +199,8 @@ function isPinned(v, task, more, atEnd) {
 export function pinsTpl(v, t, atEnd) {
   const pins = (ctx.ext.pins(v) || []).flat().filter(Boolean);
   const more = !!(ctx.ext.task({ kind: 'task', run: v.run.id }) || []).length;
-  if (!pins.some((p) => p.task) && isPinned(v, t.task, more, atEnd)) {
+  // (an app that folds a turn's work has the request a line above its answer: nothing to pin; every one of them is among the details)
+  if (!folds() && !pins.some((p) => p.task) && isPinned(v, t.task, more, atEnd)) {
     pins.unshift({ key: 'task', icon: 'pin', title: t.task.line, detail: t.task.more ? `+${t.task.more}` : '', name: 'Task', tap: () => push({ kind: 'task', run: v.run.id }) });
   }
   const one = can('row', 3);

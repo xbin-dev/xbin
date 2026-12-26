@@ -18,7 +18,7 @@ import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, push, guard, clip, base, raw, picture, secs, IMAGE, FAMILY_ICON } from './ui.js';
 import { isOpen, setOpen, copyTpl } from './blocks.js';
 import { turnsOf, TurnCache, WORKS } from '../model/turns.js';
-import { titleOf, detailOf, stepWords, nowWords, doneWords, spanWords, went, isLive, iconOf, crowdName } from '../model/step-words.js';
+import { titleOf, detailOf, stepWords, nowWords, doneWords, spanWords, went, isLive, iconOf, crowdName, inflect } from '../model/step-words.js';
 import { argsShown } from '../model/tool-heads.js';
 import { answerOf, spentBy, busy } from '../model/fold.js';
 import { compactionWords } from '../model/rules.js';
@@ -45,13 +45,23 @@ export function rowsOf(id, blocks, run, { cut = false } = {}) {
   let c = caches.get(id);
   if (!c) { c = { turns: new TurnCache(), blocks: null, key: '', out: [] }; if (caches.size > 24) caches.delete(caches.keys().next().value); } else caches.delete(id);
   caches.set(id, c);
+  hear(id, run);
   const status = (run && run.status) || '', key = `${status}|${cut}`;
   if (c.blocks === blocks && c.key === key) return c.out;
   c.blocks = blocks; c.key = key;
   return (c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, now: Date.now() }, c.turns));
 }
-/** cacheOf(id): what this view keeps about a run beside its rows (its place, what was new). */
-export const cacheOf = (id) => caches.get(id) || {};
+
+// what the subagents of a conversation are at, by their names: its own `now` (API.md, D427) says one at a time, the last
+// that moved ("Globex: Fetch the 2027 prices"), so nobody's steps are read for a line about them
+const nows = new Map(); // run id → name → what it is at
+function hear(id, run) {
+  const m = /^(.{1,120}?): (.+)$/.exec((run && run.now) || '');
+  if (!m) return;
+  if (!nows.has(id)) { if (nows.size > 8) nows.delete(nows.keys().next().value); nows.set(id, new Map()); }
+  nows.get(id).set(m[1], m[2]);
+}
+const heard = (names) => { for (const said of nows.values()) for (const n of names) if (n && said.has(n)) return said.get(n); return ''; };
 
 // --- a line of the work ------------------------------------------------------------------------
 
@@ -120,7 +130,7 @@ function agentTpl(b, o) {
   const s = ctx.app.session, open = isOpen(b.id, !!o.sole && !WORKS.has(b.state)), live = WORKS.has(b.state), child = b.child || {};
   const rows = b.blocks ? rowsOf(b.childId, b.blocks, child, { cut: !!(s.views && s.views.get(b.childId) || {}).hasOlder }) : null;
   const at = live && rows ? [...rows].reverse().find((r) => r.k === 'steps' && r.items.length) : null;
-  const now = b.state === 'approval' ? 'needs your approval' : at ? nowWords(at, { status: child.status }).title : (b.link && b.link.phase) || '';
+  const now = b.state === 'approval' ? 'needs your approval' : at ? nowWords(at, { status: child.status }).title : live ? inflect(heard([b.link && b.link.label, child.title]), true) : '';
   const title = live && now ? `${titleOf(b)}: ${now}` : titleOf(b);
   const n = child.llmCalls || 0, spent = tokens(spentBy(child));
   if (open && b.childId && !b.blocks) s.ui.act.loadChild(b.childId);
@@ -294,9 +304,32 @@ export function lineTpl(b, o = {}) {
   return w ? html`<text style="footnote" tone="muted">${w}</text>` : nothing;
 }
 
+const drawn = new WeakMap(); // a row (one object for what it says) → {stamp, tpl}: a token streamed rebuilds the row it is in
 /** rowTpl(r, o): any row. */
 export function rowTpl(r, o = {}) {
   const x = o.muted ? { ...o, muted: o.muted(r) } : o;
+  const stamp = stampOf(r, x);
+  if (stamp === null) return draw(r, x);
+  const m = drawn.get(r);
+  if (m && m.stamp === stamp) return m.tpl;
+  const tpl = draw(r, x);
+  drawn.set(r, { stamp, tpl });
+  return tpl;
+}
+// stampOf: what a row's drawing depends on beside the row; null: built every time (what is open in it, or moves)
+function stampOf(r, o) {
+  const by = `${!!o.talk}|${!!o.last}|${!!o.muted}`;
+  switch (r.k) {
+    case 'say': return `${by}|${r.foot ? metaOf(r, o) : ''}`;
+    case 'user': return (r.b.files || []).length ? null : by;
+    case 'steps': return (r.state === 'done' || r.state === 'error' || r.state === 'stopped') && !r.kids && !isOpen(r.id, false) ? by : null;
+    case 'ask': return `${by}|${isOpen(r.id, false)}`;
+    case 'made': case 'day': case 'new': return by;
+  }
+  return null;
+}
+
+function draw(r, x) {
   switch (r.k) {
     case 'user': return userTpl(r, x);
     case 'ask': return askTpl(r, x);
