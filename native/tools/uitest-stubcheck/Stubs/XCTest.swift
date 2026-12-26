@@ -210,6 +210,7 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open func waitForExistence(timeout: TimeInterval) -> Bool { false }
     open func waitForNonExistence(timeout: TimeInterval) -> Bool { false }
     open func tap() {}
+    open func tap(withNumberOfTaps numberOfTaps: Int, numberOfTouches: Int) {}
     open func doubleTap() {}
     open func press(forDuration duration: TimeInterval) {}
     open func typeText(_ text: String) {}
