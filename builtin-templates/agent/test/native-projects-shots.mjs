@@ -73,6 +73,8 @@ const SCENES = {
     ['GET', '/ci/checks/2/annotations', { items: [{ path: 'src/checkout/total.test.tsx', startLine: 41, endLine: 41, level: 'failure', title: '', message: 'expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7' }], next: '' }]); return s; }],
   status: [TASK, [W(), tap(btn('Status')), W(120)], full()],
   settings: [TASK, [W(), tap(btn('Project settings')), W(120)], full()],
+  'settings-tasks': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('Tasks')), W()], full()],
+  'settings-repo': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('acme/api')), W()], full()],
   'task-chat': [TASK, [W(), tap(row('Clean up the staging database')), W(120)], full()],
   'task-chat-ready': [TASK, [...open('Prices in cents, everywhere'), tap({ t: 'row', p: { icon: 'chat' } }), W(120)], full()],
   'new-project': ['proj', [W(), tap(btn('New project')), W(150), { event: [{ t: 'list', p: { selecting: true } }, 'select', { keys: ['acme/web'] }] }, W(60)], full()],

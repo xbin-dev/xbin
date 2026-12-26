@@ -60,6 +60,7 @@ const topScreen = (tree) => { const n = nav(tree); return n.c[n.c.length - 1]; }
 const sections = (screen) => all(screen, { t: 'section' }).map((s) => (s.p || {}).title).filter(Boolean);
 const rowIn = (title, screen) => ({ t: 'row', p: { title }, in: { t: 'screen', p: { title: screen } } });
 const btn = (label, extra = {}) => ({ t: 'button', p: { label }, ...extra });
+const row = (title) => ({ t: 'row', p: { title } });
 const lastHash = (r) => (r.messages.filter((m) => m.op === 'state').pop() || { state: {} }).state.hash;
 // ovAt(): project 7's overview (day and week) as of the tests' clock (overviewSeed reads Date.now())
 function ovAt() {
@@ -209,36 +210,51 @@ test('Projects: #proj=<id> opens its place and the project; back leaves the proj
   assert.ok(r.messages.filter((m) => m.op === 'state').some((m) => m.state.hash === 'proj'), 'the list\'s address on the way');
 });
 
-test('Projects: settings — status, the policy saved at its version (unknown keys kept), members, delete', async () => {
+test('Projects: settings — its name, its repos, the policy saved at its version (unknown keys kept), the workspace, delete', async () => {
   const r = await run(projSeed(), [
     { tap: btn('Project settings') },
     { wait: 60 },
     { snapshot: 'settings' },
-    { event: [{ t: 'section', p: { title: 'CI and reviews' } }, 'toggle', { collapsed: false }] },
+    { tap: row('CI and reviews') },
+    { wait: 20 },
     { event: [{ t: 'toggle', p: { label: 'Tell a task when its CI fails' } }, 'change', { value: false }] },
-    { tap: btn('Save policy') },
+    { snapshot: 'dirty' },
+    { tap: btn('Save') },
     { wait: 60 },
     { snapshot: 'saved' },
+    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
+    { input: [{ t: 'field', p: { label: 'Name' } }, 'Web shop'] },
+    { event: [{ t: 'field', p: { label: 'Name' } }, 'submit', { value: 'Web shop' }] },
+    { event: [{ t: 'field', p: { label: 'Name' } }, 'change', { value: 'Web shop' }] },
+    { wait: 40 },
+    { tap: row('acme/api') },
+    { wait: 20 },
+    { snapshot: 'repo' },
+    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
     { tap: btn('Delete project') },
     { wait: 60 },
     { snapshot: 'deleted' },
   ], 'proj=7');
   const s = topScreen(r.snapshots.settings);
   assert.equal(s.p.title, 'Settings');
-  assert.ok(sections(s).includes('Status') && sections(s).includes('Repos') && sections(s).includes('Members') && sections(s).includes('CI and reviews'));
-  assert.match(find(s, { t: 'row', p: { title: 'api' } }).p.subtitle, /not protected/);
-  assert.match(find(s, { t: 'row', p: { title: 'github.com in apps/coding-sandbox|sb-web' } }).p.subtitle, /^alice-gh, until/);
-  assert.equal(find(s, { t: 'row', p: { title: 'github.com in apps/coding-sandbox|sb-web' } }).p.detail, 'live', 'its state: the row\'s trailing detail');
+  assert.deepEqual(sections(s).filter(Boolean), ['Repos', 'How it works', 'Workspace'], 'what one changes, then how it stands; who takes part is its Team');
+  const api = find(s, row('acme/api')), cred = find(s, row('github.com'));
+  assert.deepEqual([api.p.subtitle, api.p.tone], ['main, not protected', 'warn']);
+  assert.match(cred.p.subtitle, /^alice-gh, until [^|]*$/, 'whose, until when — in the project\'s own sandbox, so not said');
+  assert.equal(cred.p.detail, 'live', 'its state: the row\'s trailing detail');
   assert.match(find(s, { t: 'notice', p: { title: 'acme/api' } }).p.text, /no protection/);
   assert.equal(find(s, { t: 'button', p: { label: 'Sign in to GitHub' } }), null, 'no sign-in at an unpartitioned agent');
-  assert.ok(find(s, { t: 'row', p: { title: 'bob', subtitle: 'makes and steers tasks' } }));
-  assert.deepEqual(find(find(s, { t: 'row', p: { title: 'bob' } }), btn('Remove')).p.confirm,
-    { title: 'Remove bob from Web?', message: 'They lose their access; you can add them back.', label: 'Remove', destructive: true }, 'removing a member is confirmed');
-  const [patch] = bodies(r, 'PATCH', /\/projects\/7$/);
+  assert.equal(find(s, btn('Save')), null, 'nothing changed: nothing to save');
+  assert.ok(find(topScreen(r.snapshots.dirty), btn('Save')) && find(topScreen(r.snapshots.dirty), btn('Undo')));
+  const patches = bodies(r, 'PATCH', /\/projects\/7$/), [patch] = patches;
   assert.equal(patch.version, 3);
   assert.equal(patch.policy.ci.autoFix, false);
   assert.deepEqual(patch.policy.futureKey, { kept: true }, 'a key this build doesn\'t know is kept');
-  assert.equal(find(r.snapshots.saved, { t: 'section', p: { footer: 'Saved.' } }) !== null, true);
+  assert.equal(find(topScreen(r.snapshots.saved), btn('Save')), null, 'saved');
+  assert.deepEqual(patches.slice(1).map((x) => x.name), ['Web shop'], 'Done, then leaving the field: renamed once');
+  const repo = topScreen(r.snapshots.repo);
+  assert.equal(repo.p.title, 'acme/api');
+  assert.ok(find(repo, { t: 'picker', p: { label: 'Checkout' } }) && find(repo, { t: 'field', p: { kind: 'multiline' } }) && find(repo, btn('Remove from the project')).p.confirm);
   assert.equal(called(r, 'DELETE', /\/projects\/7\?sandbox=keep$/).length, 1);
   assert.deepEqual(titles(r.snapshots.deleted), ['Projects']);
 });
@@ -246,10 +262,10 @@ test('Projects: settings — status, the policy saved at its version (unknown ke
 test('Projects: a policy says what a pick lets happen beside it, and what a key means behind its info button', async () => {
   const ASKS = 'When a task\'s coding agent asks for a permission';
   const r = await run(projSeed(), [
-    { tap: btn('Project settings') }, { wait: 60 }, { snapshot: 'ask' },
+    { tap: btn('Project settings') }, { wait: 60 }, { tap: row('Tasks') }, { wait: 20 }, { snapshot: 'ask' },
     { event: [{ t: 'picker', p: { label: ASKS } }, 'change', { value: 'allow' }] }, { snapshot: 'allow' },
   ], 'proj=7');
-  const warn = (snap) => find(find(topScreen(snap), { t: 'section', p: { title: 'Tasks' } }), { t: 'text', p: { tone: 'warn' } });
+  const warn = (snap) => find(topScreen(snap), { t: 'text', p: { tone: 'warn' } });
   assert.equal(warn(r.snapshots.ask), null, 'asking: nothing to warn of');
   assert.match(warn(r.snapshots.allow).p.text, /push to any branch the repo doesn't protect/, 'before it is saved');
   assert.match(find(r.snapshots.allow, { t: 'picker', p: { label: ASKS } }).p.tip.text, /within the project's sandbox/);

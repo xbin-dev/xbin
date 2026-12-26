@@ -410,6 +410,8 @@ export const STRUCTURE_CSS = css`
   .bt { font: var(--xb-font-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.bt { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 36px; padding: 0 4px; color: inherit; }
   button.bt > span { overflow: hidden; text-overflow: ellipsis; } button.bt .ic { flex: none; width: 12px; height: 12px; color: var(--xb-muted); }
+  /* with a line under it the two are the button, within the bar's height: what a screen starts with is not under it */
+  button.bt:has(+ .bs) { position: relative; min-height: 0; } button.bt:has(+ .bs)::after { content: ''; position: absolute; inset: -4px -4px -20px; }
   .bs { font: var(--xb-font-caption); color: var(--xb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .back { display: flex; align-items: center; gap: 2px; color: var(--xb-accent-text); padding: 8px 8px 8px 0; font: var(--xb-font-body); min-width: 0; }
   .back .ic { width: calc(var(--xb-icon) + 6px); height: calc(var(--xb-icon) + 6px); stroke-width: 2.4; margin-right: -2px; }
@@ -424,6 +426,7 @@ export const STRUCTURE_CSS = css`
   .body.free { gap: 12px; padding: 56px var(--xb-margin) 32px; }
   .has-large > .body.grouped, .has-large > .body.free { padding-top: 44px; }
   .body.chat { overflow: hidden; padding: 44px 0 0; gap: 0; }
+  :host([text="large"]) .bar:has(.bs) ~ .body.chat { padding-top: 58px; }
   .body.chat > xb-transcript { flex: 1 1 auto; min-height: 0; }
   .body.fills { overflow: hidden; padding-bottom: 0; }
   .body.fills > xb-canvas.fill { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
