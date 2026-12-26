@@ -67,6 +67,7 @@ final class XbinAgentHeadTests: XCTestCase {
         XCTAssertTrue(["expanded", "collapsed"].contains(before), "VoiceOver: \(before)")
         let inside = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "todo.md")).firstMatch
         XCTAssertEqual(inside.exists, before == "expanded")
+        XCTAssertFalse(e.app.buttons.matching(NSPredicate(format: "label == %@", "Actions")).firstMatch.exists, "no ⋯ on a row")
         e.shot("head-files")
         notes.tap()
         XCTAssertTrue(e.until(10) { (notes.value as? String ?? "") != before }, "it turned: \(notes.value ?? "")")
@@ -75,15 +76,18 @@ final class XbinAgentHeadTests: XCTestCase {
         // one list, and the tree again
         XCTAssertNotNil(e.agentMenuOpen(with: "Show one list"))
         e.app.buttons["Show one list"].tap()
-        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "todo.md", "notes/")).firstMatch, 10, "one list, each file with where it is")
+        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "todo.md", "notes")).firstMatch, 10, "one list, each file with where it is")
         XCTAssertNotNil(e.agentMenuOpen(with: "Show directories"))
         e.app.buttons["Show directories"].tap()
         e.expect(notes, 10, "the tree again")
         // select: a directory takes what it holds
         XCTAssertNotNil(e.agentMenuOpen(with: "Select"))
         e.app.buttons["Select"].tap()
+        e.expect(e.app.buttons["Done"].firstMatch, 10, "picking")
+        e.settled(notes)
         notes.tap()
-        XCTAssertTrue(e.until(10) { notes.wsSelected && inside.wsSelected }, "the directory and what is in it")
+        XCTAssertTrue(e.element("2 selected").waitForExistence(timeout: 10), "the directory is what it holds")
+        XCTAssertTrue(e.until(10) { notes.isSelected && inside.isSelected }, "both picked, and read out so")
         e.shot("head-files-select")
     }
 
