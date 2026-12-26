@@ -170,7 +170,7 @@ function section(n, cx) {
       ${p.badge ? html`<span class="sec-badge">${p.badge}</span>` : nothing}
       ${p.more ? html`<button class="sec-more" @click=${() => cx.emit(n, 'more', {})}>${p.more}</button>` : nothing}
     </div>` : nothing}
-    ${!collapsed && has ? html`<div class="group">${cx.kids(n, 'group')}</div>` : nothing}
+    ${!collapsed && has ? html`<div class="group">${(p.reorder === false && cx.x.list?.reorder ? cx.in(null, { list: { ...cx.x.list, reorder: false } }) : cx).kids(n, 'group')}</div>` : nothing}
     ${p.footer && !collapsed ? html`<div class="sec-foot">${p.footer}</div>` : nothing}
   </xb-section>`;
 }

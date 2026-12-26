@@ -69,8 +69,7 @@ const SCENES = {
   change: [TASK, [...open('Prices in cents, everywhere'), W(100), tap(row('total.ts')), W(120)], full()],
   'change-files': [TASK, [...open('Prices in cents, everywhere'), W(100), tap(row('total.ts')), W(120), tap(btn('All files')), W(60)], full()],
   'send-back': [TASK, [W(), { tap: { t: 'button', p: { label: 'Send back' }, in: row('Dark mode for the checkout') } }, W(60)], full()],
-  job: [TASK, [...open('Dark mode for the checkout'), W(200), tap(row('unit tests (node 22)')), W(120)], () => { const s = fullSeed(NOW); s.routes.push(['GET', '/ci/jobs/2/log', { text: LOG, bytes: LOG.length, from: 0, complete: true, truncated: true, url: '' }],
-    ['GET', '/ci/checks/2/annotations', { items: [{ path: 'src/checkout/total.test.tsx', startLine: 41, endLine: 41, level: 'failure', title: '', message: 'expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7' }], next: '' }]); return s; }],
+  job: [TASK, [...open('Dark mode for the checkout'), W(200), tap(row('unit tests (node 22)')), W(120)], full()],
   status: [TASK, [W(), tap(btn('Status')), W(120)], full()],
   settings: [TASK, [W(), tap(btn('Project settings')), W(120)], full()],
   'settings-tasks': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('Tasks')), W()], full()],
@@ -89,9 +88,6 @@ const SCENES = {
   'flow-done': ['c=9', [W(120), { event: [{ t: 'toolcard' }, 'open', {}] }, W(120)], flowSeed(F.done.detail)],
   'flow-failed': ['c=9', [W(120), { event: [{ t: 'toolcard' }, 'open', {}] }, W(120)], flowSeed(F.failed.detail)],
 };
-const LOG = [...Array.from({ length: 30 }, (_, i) => ` ✓ src/cart/${['total', 'voucher', 'line', 'store'][i % 4]}.test.ts (${3 + i} tests) ${12 + i * 3}ms`), '', ' FAIL  src/checkout/total.test.tsx > the total can be read on the dark page',
-  'AssertionError: expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7', '    at src/checkout/total.test.tsx:41:22', '', ' Tests  2 failed | 309 passed (311)', '##[error]Process completed with exit code 1.'].join('\n');
-
 const trees = join(OUT, 'trees');
 rmSync(trees, { recursive: true, force: true });
 mkdirSync(trees, { recursive: true });

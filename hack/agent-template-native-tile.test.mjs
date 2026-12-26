@@ -31,8 +31,8 @@ test('apps/projects: the agent\'s Projects over the fake backend, as a tile of i
     assert.equal(r.fatal, null);
     assert.deepEqual(r.errors, []);
     const needs = (snap) => all(all(top(snap), 'section', { title: 'Needs you' })[0], 'row').map((x) => x.p.title);
-    assert.deepEqual(needs(r.snapshots.board), ['Report on the slow search', 'Clean up the staging database', 'Which address provider']);
-    assert.deepEqual(needs(r.snapshots.answered), ['Report on the slow search', 'Which address provider'], 'answered: it is at work');
+    assert.deepEqual(needs(r.snapshots.board), ['Which address provider', 'Clean up the staging database', 'Report on the slow search']);
+    assert.deepEqual(needs(r.snapshots.answered), ['Which address provider', 'Report on the slow search'], 'answered: it is at work');
     assert.equal(top(r.snapshots.task).p.title, '#9');
   } finally {
     rmSync(dir, { recursive: true, force: true });

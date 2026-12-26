@@ -79,7 +79,7 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.shot("flow-real-04-template-stop")
         sure.tap()
         await e.eventually("the workflow is stopped on the server", timeout: 20) { (try await e.server.workflowState(run)) == "canceled" }
-        e.expect(e.agentRow("Stopped"), 20, "…and says so here")
+        e.expect(e.containing("Stopped"), 20, "…and says so here")
         e.navBack(timeout: 5)?.tap()
         e.expect(card, 10, "back: the conversation")
         e.shot("flow-real-05-template-stopped")
@@ -147,7 +147,7 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         let sure = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop it")).firstMatch
         e.expect(sure, 10, "it asks first")
         sure.tap()
-        e.expect(e.agentRow("Stopped"), 30, "stopped, and says so")
+        e.expect(e.containing("Stopped"), 30, "stopped, and says so")
         e.navBack(timeout: 5)?.tap()
         e.expect(card, 10, "back: the conversation")
         e.shot("flow-real-11-ws-stopped")

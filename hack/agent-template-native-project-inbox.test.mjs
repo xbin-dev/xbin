@@ -91,7 +91,7 @@ test('a project: its tasks by what one does next, each with how it stands; done 
   const s = top(r.snapshots.board);
   assert.deepEqual([s.p.title, s.p.subtitle], ['Storefront', '3 of 3 at work']);
   assert.deepEqual(parts(s), [['Needs you', '3'], ['Pull requests', '3'], ['Working', '3'], ['Next', '3'], ['Done', '8']]);
-  assert.deepEqual(lines(s, 'Needs you'), [[REPORT, '#12 Handed to you'], [DB, '#17 Needs your approval'], [ADDRESS, '#19 Asks you']], 'the longest waiting first');
+  assert.deepEqual(lines(s, 'Needs you'), [[ADDRESS, '#19 Asks you'], [DB, '#17 Needs your approval'], [REPORT, '#12 Handed to you']], 'the newest first, as in the list of projects');
   assert.deepEqual(lines(s, 'Pull requests'), [[CENTS, '#9 Ready to merge, +143 −38 in 6 files'], [DARK, '#11 Checks failed, 1 of 5, +211 −40 in 9 files'], [LONG, '#14 Checks running, 1 of 5, +402 −377 in 14 files']]);
   assert.deepEqual(lines(s, 'Working').map((x) => x[1]), ['#20 Working', '#18 Working', '#16 Running web\'s setup']);
   assert.deepEqual(lines(s, 'Next').map((x) => x[1]), ['#21 1st in line', '#22 2nd in line', '#23 3rd in line']);

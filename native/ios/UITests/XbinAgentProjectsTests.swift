@@ -41,15 +41,28 @@ final class XbinAgentProjectsTests: XCTestCase {
         e.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
     }
 
-    /// Scrolls the list until `row` can be tapped (it is the detail column's on an iPad).
+    /// Where the list ends for a finger: over the box, the search field or the bar docked at its foot.
+    @MainActor
+    private func foot(_ e: E2E) -> CGFloat {
+        let h = e.app.windows.firstMatch.frame.maxY
+        let docked = [box(e), e.app.searchFields.firstMatch, e.app.toolbars.buttons.firstMatch].filter(\.exists).map(\.frame).filter { !$0.isEmpty && $0.minY > h / 2 && $0.minX >= 0 }
+        return (docked.map(\.minY).min() ?? h - 40) - 8
+    }
+
+    @MainActor
+    private func box(_ e: E2E) -> XCUIElement { e.app.textViews.matching(NSPredicate(format: "label CONTAINS %@", "the coordinator")).firstMatch }
+
+    /// Scrolls the list until `row` can be tapped — all of it above what is docked at the foot (it is the detail column's on an iPad).
     @MainActor
     private func reveal(_ e: E2E, _ row: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let w = e.app.windows.firstMatch, x: CGFloat = e.isPad ? 0.7 : 0.5
-        for _ in 0..<14 where !(row.exists && e.hittableInWindow(row)) {
+        let clear = { row.exists && e.hittableInWindow(row) && row.frame.maxY < self.foot(e) }
+        for _ in 0..<14 where !clear() {
             w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.62))
-                .press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.34)), withVelocity: .slow, thenHoldForDuration: 0.1)
+                .press(forDuration: 0.05, thenDragTo: w.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 0.1)
         }
-        XCTAssertTrue(row.exists && e.hittableInWindow(row), what, file: file, line: line)
+        if !clear() { print("projects: \(what) — \(row.exists ? "\(row.frame) \(row.label), the foot at \(foot(e))" : "not there"):\n\(e.app.debugDescription)") }
+        XCTAssertTrue(clear(), what, file: file, line: line)
         e.settled(row)
     }
 
@@ -85,13 +98,14 @@ final class XbinAgentProjectsTests: XCTestCase {
         reveal(e, asks, "a task that asks")
         XCTAssertTrue(asks.label.contains("Asks you") && asks.label.contains("Loqate"), asks.label)
         asks.tap()
-        XCTAssertTrue(e.composer("Answer the question…").waitForExistence(timeout: 20), "its conversation, to answer in")
+        for k in 0..<4 { e.shot("dbg-01-\(k)") }
+        e.expect(e.app.textViews.matching(NSPredicate(format: "label CONTAINS %@", "Answer the question")).firstMatch, 20, "its conversation, to answer in")
         e.shot("projects-03-its-conversation")
         e.navBack()?.tap()
         e.expect(e.agentRow("Coordinator"), 10, "back: the project")
 
         // the coordinator: a message from the foot of the list
-        let box = e.composer(e.isPad ? "Message the coordinator…" : "Ask the coordinator")
+        let box = box(e)
         e.expect(box, 10, "the box")
         box.tap()
         box.typeText("What is left for Monday?")
@@ -132,7 +146,7 @@ final class XbinAgentProjectsTests: XCTestCase {
         let back = button(e, "Send back")
         XCTAssertTrue(e.until(10) { e.hittableInWindow(back) }, "Send back beside Merge")
         back.tap()
-        let words = e.app.textViews.firstMatch
+        let words = e.app.textViews["What to change"]
         XCTAssertTrue(words.waitForExistence(timeout: 10), "a sheet to write in")
         XCTAssertTrue(e.until(5) { e.softKeyboard() != nil || e.isPad }, "the caret is in it")
         words.typeText("Round the voucher down, please.")
@@ -147,12 +161,13 @@ final class XbinAgentProjectsTests: XCTestCase {
         let day = e.agentRow("Show the delivery day"), stock = e.agentRow("Count what is in stock")
         reveal(e, stock, "the last that waits")
         reveal(e, day, "the first that waits")
-        XCTAssertTrue(day.frame.minY < stock.frame.minY && day.label.contains("Next"), day.label)
+        XCTAssertTrue(day.frame.minY < stock.frame.minY && day.label.contains("1st in line"), day.label)
         day.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
             .press(forDuration: 0.6, thenDragTo: e.agentRow("Translate the receipts").coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.9)), withVelocity: .slow, thenHoldForDuration: 0.4)
+        for k in 0..<3 { e.shot("dbg-03-\(k)") }
         let receipts = e.agentRow("Translate the receipts")
         XCTAssertTrue(e.until(10) { receipts.frame.minY < day.frame.minY }, "dragged below the one after it")
-        XCTAssertTrue(e.until(10) { receipts.label.contains("Next") && !day.label.contains("Next") }, "that one starts next: \(receipts.label); \(day.label)")
+        XCTAssertTrue(e.until(10) { receipts.label.contains("1st in line") && !day.label.contains("1st in line") }, "that one starts next: \(receipts.label); \(day.label)")
         e.shot("projects-08-dragged")
         reveal(e, stock, "the last")
         swipe(stock, from: 0.1, to: 0.45)
@@ -167,7 +182,7 @@ final class XbinAgentProjectsTests: XCTestCase {
         let new = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "New task")), timeout: 10)
         XCTAssertNotNil(new, "New task in the bar")
         new?.tap()
-        let what = e.app.textViews.firstMatch
+        let what = e.app.textViews["What to do"]
         XCTAssertTrue(what.waitForExistence(timeout: 10), "what to do")
         XCTAssertTrue(e.until(5) { e.softKeyboard() != nil || e.isPad }, "the caret is in it: one types at once")
         what.typeText("Show how many are left when fewer than five are in stock.")
@@ -190,8 +205,9 @@ final class XbinAgentProjectsTests: XCTestCase {
         e.expect(start, 20, "the pages")
         e.shot("projects-13-wiki")
         start.tap()
-        let link = e.app.links.matching(NSPredicate(format: "label CONTAINS[c] %@", "architecture")).firstMatch
-        XCTAssertTrue(link.waitForExistence(timeout: 20), "a page, with links to others")
+        // (words one can select are read a paragraph at a time, their links its actions: this one is a link and nothing else)
+        let link = e.app.staticTexts.matching(NSPredicate(format: "label == %@ OR label == %@", "architecture", "• architecture")).firstMatch
+        e.expect(link, 20, "a page, with links to others")
         e.shot("projects-14-page")
         e.settled(link)
         link.tap()
@@ -217,6 +233,8 @@ final class XbinAgentProjectsTests: XCTestCase {
         job.tap()
         XCTAssertTrue(e.app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS %@", "unit tests")).firstMatch.waitForExistence(timeout: 20)
                       || e.containing("unit tests (node 22)").waitForExistence(timeout: 5), "its own screen")
+        e.expect(e.containing("to have a contrast of 4.5"), 20, "what it failed for")
+        e.expect(e.containing("Process completed with exit code 1"), 20, "the end of its log")
         e.shot("projects-17-job")
     }
 

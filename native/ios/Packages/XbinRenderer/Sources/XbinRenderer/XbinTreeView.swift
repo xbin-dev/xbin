@@ -278,7 +278,7 @@ private struct ContentNode: View {
         case "progress": ProgressNodeView(node: node)
         case "chart": XbinChart(model: ChartModel(props: node.props))
         case "code": CodeNodeView(node: node)
-        case "empty": EmptyNodeView(node: node)
+        case "empty": EmptyNodeView(node: node).listRowSeparator(.hidden) // (it stands alone, wherever in a list)
         case "terminal": TerminalNodeView(node: node)
         case "edits": EditsNodeView(node: node)
         case "files": FilesNodeView(node: node)

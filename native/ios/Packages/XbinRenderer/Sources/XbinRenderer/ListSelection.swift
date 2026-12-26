@@ -165,12 +165,14 @@ private struct PickedPlate: ViewModifier {
 /// its key, dragged where the list has `reorder`.
 struct ListGroupRows: View {
     let nodes: [XbinNode]
+    /// The section they are of.
+    var group: XbinNode?
     @Environment(\.xbin) private var cx
     @Environment(\.xbinList) private var list
 
     var body: some View {
         if let list {
-            let reorder = XbinListRows.canReorder(list)
+            let reorder = XbinListRows.canReorder(list, group)
             let context = cx
             let kids = nodes
             let offers = XbinListRows.offersPicking(list)
@@ -181,6 +183,7 @@ struct ListGroupRows: View {
                 } else {
                     NodeView(node: n)
                         .modifier(PickedPlate(picked: offers && n.type == "row" ? picked.contains(n.key) : nil))
+                        .modifier(ListRowRule(type: n.type))
                         .tag(n.key)
                         .selectionDisabled(n.type != "row")
                         .moveDisabled(!reorder || n.type != "row")
@@ -194,6 +197,23 @@ struct ListGroupRows: View {
             } : nil)
         } else {
             ForEach(nodes) { NodeView(node: $0) }
+        }
+    }
+}
+
+/// The hairline under what isn't a row of words. SwiftUI starts it at the
+/// first text inside, wherever that stands — a meter's figures at its end, a
+/// day in the middle: here at the edge, and none round what draws its own or
+/// stands alone.
+struct ListRowRule: ViewModifier {
+    let type: String
+
+    @ViewBuilder func body(content: Content) -> some View {
+        switch type {
+        case "separator": content.listRowSeparator(.hidden)
+        case "meter", "kv", "grid", "chart", "diff", "code", "progress", "skeleton":
+            content.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        default: content
         }
     }
 }
@@ -277,7 +297,7 @@ struct RowMoveActions: ViewModifier {
     let cx: XbinRenderContext?
 
     func body(content: Content) -> some View {
-        if let list, XbinListRows.canReorder(list), let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }) {
+        if let list, let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }), XbinListRows.canReorder(list, group) {
             content.accessibilityActions {
                 if let up = XbinListRows.step(group.children, node, up: true) {
                     Button("Move up") { cx?.model.move(up, in: list) }

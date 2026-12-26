@@ -45,7 +45,7 @@ export function flowTpl(b, o = {}) {
   const K = flowKit(), v = b.workflow, f = flowView(K, v, now()), open = isOpen(b.id, f.live || f.state === 'failed' || !!b.whole);
   const res = f.live ? null : K.resultOf(v), work = f.phases.flatMap((p) => p.work);
   const asks = o.approval ? work.map((r) => r.a.run && flows().waits(r.a.run)).filter(Boolean) : [];
-  const inside = html`${v.error ? html`<notice tone="danger" text=${v.error}/>` : nothing}
+  const inside = html`${v.error && f.state !== 'canceled' ? html`<notice tone="danger" text=${v.error}/>` : nothing}
     ${res && res.text ? (res.value === undefined ? html`<markdown source=${clip(res.text, 1200)}/>` : html`<text>${res.gist}</text>`) : nothing}`;
   const said = asks.map((r) => o.approval(r.pendingState.toolCalls || [], r.id, `${r.title || 'An agent of the workflow'} wants to run`));
   const all = () => push({ kind: 'flow', run: b.childId });
@@ -126,7 +126,7 @@ function flowScreen(s) {
   const f = flowView(K, v, now()), res = f.live ? null : K.resultOf(v), log = v.log || [];
   return html`<screen title=${nameOf(v)} subtitle=${v.description || nothing} style="list" refreshable @refresh=${() => flows().reload()}>
     ${f.live && mayStop() ? html`<toolbar><button icon="stop" role="destructive" confirm=${{ title: K.WF.stopTitle, label: 'Stop it', destructive: true }} @tap=${act(s, () => cancelTree(s.run))}>${K.WF.stop}</button></toolbar>` : nothing}
-    ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}${v.error ? html`<notice tone="danger" text=${v.error}/>` : nothing}
+    ${s.err ? html`<notice tone="danger" text=${s.err}/>` : nothing}${v.error && f.state !== 'canceled' ? html`<notice tone="danger" text=${v.error}/>` : nothing}
     <list style="plain">
       <section>
         <row title=${WORD[f.state]} icon=${f.live ? 'agent' : { done: 'check-circle', failed: 'error', canceled: 'stop' }[f.state]} tone=${f.tone || 'accent'} live=${f.waiting ? 'needs' : f.live ? 'agent' : nothing} detail=${f.took || nothing}
@@ -164,7 +164,7 @@ function flowAgentScreen(s) {
     ${!over && a.last ? html`<text style="footnote" tone="muted" mono>${a.last}</text>` : nothing}
     ${over ? html`<divider/>${answer ? (value === undefined ? html`<markdown source=${answer} ?selectable=${rev('markdown', 2)}/>` : html`<code text=${JSON.stringify(value, null, 2)} copy wrap/>`)
       : why ? html`<notice tone="danger" text=${`Couldn't read its answer: ${why}`}/>` : answer === '' ? html`<text tone="muted">${K.WF.noAnswer}</text>` : html`<skeleton kind="text" lines="4"/>`}` : nothing}
-    ${a.run ? html`<button icon="list" @tap=${() => { s.steps = !s.steps; ctx.paint(); }}>${s.steps ? 'Hide its steps' : 'Show its steps'}</button>` : nothing}
+    ${a.run ? html`<button icon="list" size="s" style="tinted" @tap=${() => { s.steps = !s.steps; ctx.paint(); }}>${s.steps ? 'Hide its steps' : 'Show its steps'}</button>` : nothing}
     ${s.steps ? (blocks ? html`<transcript>${repeat(blocks, (x) => x.id, (x) => stepTpl(x))}</transcript>` : err ? html`<notice tone="danger" text=${`Couldn't read its steps: ${err}`}/>` : html`<skeleton kind="text" lines="6"/>`) : nothing}
   </screen>`;
 }

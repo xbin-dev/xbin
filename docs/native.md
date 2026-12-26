@@ -1216,7 +1216,7 @@ diagnostic (§Checking it) — the render goes on.
 | `nav` | a navigation stack; the first screen is the root | — | `pop` {depth} | `screen`, at least 1 |
 | `screen` (rev 4) | one screen: a list, a form or a scroll view with a title | `title`, `subtitle`, `style` list·form·scroll, `large` bool, `refreshable` bool, `search`, `refreshing` bool (rev 2+), `scopes` [{value, label}] (rev 2+), `scope` (rev 2+), `suggestions` [{value, label, icon}] (rev 2+), `searchPlaceholder` (rev 4+), `searchTokens` [{id, label, icon}] (rev 4+), `searchFocus` (rev 4+) | `refresh`, `search` {value}, `appear`, `submit` {value} (rev 2+), `scope` {value} (rev 2+), `remove-token` {id} (rev 4+), `title` (rev 3+) | any |
 | `toolbar` (rev 3) | actions in the screen/sheet bar; a screen may have one per `place` | `place` trailing·leading·bottom (rev 2+) | — | `button`, `menu`, `picker`, `badge`, `text` (rev 3+) |
-| `section` (rev 3) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+), `more` (rev 3+), `index` (rev 3+) | `toggle` {collapsed}, `more` (rev 3+) | any |
+| `section` (rev 4) | a titled group of rows, controls or content | `title`, `badge`, `footer`, `collapsible` bool, `collapsed` bool, `tip` {text, doc} (rev 2+), `more` (rev 3+), `index` (rev 3+), `reorder` bool (rev 4+) | `toggle` {collapsed}, `more` (rev 3+) | any |
 | `stack` (rev 2) | a vertical or horizontal stack | `axis` v·h, `gap` *gap*, `align` start·center·end, `wrap` bool, `scroll` bool (rev 2+) | — | any |
 | `list` (rev 3) | a lazy list | `style` plain·inset·grouped, `anchor` (rev 2+), `scrollTo` (rev 2+), `density` regular·compact (rev 3+), `selecting` bool (rev 3+), `selected` [string] (rev 3+), `reorder` bool (rev 3+) | `more`, `edge` {edge, at} (rev 2+), `selecting` {value} (rev 3+), `select` {keys} (rev 3+), `move` {key, before} (rev 3+) | `row`, `section`, `empty`, `progress`, `notice`, `separator` (rev 3+) |
 | `separator` | a line with a word on it, between rows or messages: a day, "New", "Earlier" | `text`, `at` number\|string, `tone` *tone* | — | — |
@@ -1244,6 +1244,7 @@ diagnostic (§Checking it) — the render goes on.
 - `section` `tip`: what it means, behind an info button after its label: only where a person can't choose without it.
 - `section` `more`: a button at the end of the header, in these words ("See all"); a tap reports `more`.
 - `section` `index`: its entry in the strip along a long list's edge (a letter); a list whose sections carry one shows the strip.
+- `section` `reorder`: in a list with `reorder`: false where this section's rows stay where they are.
 - `stack` `scroll`: `axis="h"`: its children keep their size and scroll sideways where they don't fit.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).

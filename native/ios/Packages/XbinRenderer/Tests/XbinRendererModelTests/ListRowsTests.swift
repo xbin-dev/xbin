@@ -175,6 +175,7 @@ import XbinCore
         // a tile that isn't listening: the rows stay (the runtime would never hear of the new order)
         let deaf = XbinNode(key: "l", type: "list", props: ["reorder": true])
         #expect(!XbinListRows.canReorder(deaf) && XbinListRows.canReorder(list))
+        #expect(!XbinListRows.canReorder(list, XbinNode(key: "s", type: "section", props: ["reorder": false])) && XbinListRows.canReorder(list, XbinNode(key: "s", type: "section", props: [:])))
         m.move(.init(key: "a", before: nil), in: deaf)
         #expect(list.children.map(\.key) == ["a", "b", "c", "s"])
     }

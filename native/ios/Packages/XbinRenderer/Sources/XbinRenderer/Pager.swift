@@ -175,7 +175,7 @@ private struct PagerPage: View {
         NodeView(node: page)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.xbinPlacement, .free)
-            .environment(\.xbinBleed, 0)
+            .environment(\.xbinBleed, side) // (what runs to the edges runs to the page's)
     }
 }
 

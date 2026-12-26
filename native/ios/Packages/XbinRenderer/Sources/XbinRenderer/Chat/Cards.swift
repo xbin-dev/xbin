@@ -270,8 +270,8 @@ public struct DiffView: View {
             if !diff.lines.isEmpty {
                 if !diff.files.isEmpty { Divider().padding(.vertical, 6) }
                 if let numbered = diff.numbered {
-                    if diff.wrap { NumberedPatch(lines: numbered, width: diff.numberWidth) } else {
-                        ScrollView(.horizontal, showsIndicators: false) { NumberedPatch(lines: numbered, width: diff.numberWidth, wrap: false) }
+                    if diff.wrap { NumberedPatch(lines: numbered, width: diff.numberWidth, side: diff.plain ? 12 : 4) } else {
+                        ScrollView(.horizontal, showsIndicators: false) { NumberedPatch(lines: numbered, width: diff.numberWidth, wrap: false, side: diff.plain ? 12 : 4) }
                     }
                 } else if diff.wrap {
                     patch(wrap: true).textSelection(.enabled)
@@ -356,7 +356,7 @@ private struct DiffFrame: ViewModifier {
 
     func body(content: Content) -> some View {
         if plain {
-            content.padding(.horizontal, 8).frame(maxWidth: .infinity, alignment: .leading)
+            content.frame(maxWidth: .infinity, alignment: .leading)
                 .background(XbinColor.surface).padding(.horizontal, -bleed)
         } else {
             content.padding(12).frame(maxWidth: .infinity, alignment: .leading).modifier(ChatCard())
@@ -371,6 +371,8 @@ struct NumberedPatch: View {
     let lines: [ChatDiff.Numbered]
     let width: Int
     var wrap = true
+    /// The room at a line's sides, inside its tint.
+    var side: CGFloat = 4
 
     var body: some View {
         // a page of a thousand lines draws those on screen; a sideways one has to know its widest
@@ -398,7 +400,7 @@ struct NumberedPatch: View {
             }
             .font(.caption.monospaced())
             .padding(.vertical, 1)
-            .padding(.horizontal, 4)
+            .padding(.horizontal, side)
             .background(DiffView.background(line.kind))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: spoken(line)))
