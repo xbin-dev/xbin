@@ -68,7 +68,7 @@ export function detailsSheet(v, t) {
     <section>
       ${t.own && !r.parentId ? html`<field label="Title" inline value=${s.title} submit="done" @input=${(e) => { s.title = e.value; }} @change=${guard(() => rename(t.shareRun.id, s.title))} @submit=${guard(() => rename(t.shareRun.id, s.title))}/>`
         : html`<row title=${t.title}/>`}
-      ${t.cls.name ? html`<row icon=${t.cls.nativeIcon || 'tag'} title=${t.cls.name.charAt(0).toUpperCase() + t.cls.name.slice(1)} detail=${t.cls.warn || nothing}/>` : nothing}
+      ${t.cls.name ? html`<row icon=${t.cls.nativeIcon || 'tag'} title="Class" subtitle=${t.cls.warn || nothing} detail=${t.cls.name.charAt(0).toUpperCase() + t.cls.name.slice(1)}/>` : nothing}
     </section>
     ${choicesTpl(v)}
     ${gauge || spent ? html`<section>
