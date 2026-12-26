@@ -117,12 +117,12 @@ function approval(n, cx) {
   // rev 2: with `icon` or `code`, and in a dock — what is asked, what would run, then the answers in a row
   if (p.icon || p.code || cx.x.docked) {
     const code = str(p.code).replace(/\n+$/, '');
-    const all = !!u.all;
+    const all = u.all === code; // (the next one's is folded again)
     const count = code.split('\n').length;
     return html`<xb-approval data-k=${n.k} class=${cls('card', 'appr2', s && 'settled')}>
       <div class="ap-head">${icon(s ? 'ui-circle-check' : p.icon || 'shield', s ? 'ap-ic ok' : 'ap-ic')}<span class="ap-title">${str(p.title) || 'Permission needed'}</span></div>
       ${p.text ? html`<div class="ap-text">${p.text}</div>` : nothing}
-      ${code ? html`<xb-fold class="ap-code" ?open=${all}><button aria-expanded=${all ? 'true' : 'false'} @click=${() => { u.all = !all; cx.update(); }}><pre>${code}</pre><span class="ap-more">${all ? 'Show less' : count > 1 ? `Show all ${count} lines` : 'Show all'}</span></button></xb-fold>` : nothing}
+      ${code ? html`<xb-fold class="ap-code" ?open=${all}><button aria-expanded=${all ? 'true' : 'false'} @click=${() => { u.all = all ? null : code; cx.update(); }}><pre>${code}</pre><span class="ap-more">${all ? 'Show less' : count > 1 ? `Show all ${count} lines` : 'Show all'}</span></button></xb-fold>` : nothing}
       ${p.note ? html`<div class="ap-note">${p.note}</div>` : nothing}
       ${s ? settledTpl(p, s, opts) : html`${feedback}
         <xb-answers class="ap-ans">${inARow(opts).map(({ o, role, i }) => html`<button class=${cls('btn', 'b-ans', role)} style=${`--at:${i}`} @click=${() => choose(o)}>${str(o.label ?? o.id)}</button>`)}</xb-answers>`}
@@ -187,6 +187,8 @@ export const DOCK_CSS = css`
   .ap-ans.column > .b-ans { min-width: 0; max-width: none; flex: none; }
   .b-ans.r-primary { background: var(--xb-accent); color: var(--xb-on-accent); }
   .appr2.settled .ap-code, .appr2.settled .ap-text { opacity: 0.8; }
+  .dk > .quest > .ap-opts > .b-opt { flex: 1 1 0; max-width: 260px; min-height: 44px; margin: 0; padding: 6px 14px; text-align: center; font: var(--xb-font-headline); }
+  .dk > .quest > .ap-opts > .b-opt:not(.r-primary) { background: var(--xb-fill); color: var(--xb-text); }
   /* in a dock what one answers with stays in sight while the rest scrolls */
   .dk > .appr2 > .ap-ans, .dk > .quest > .ap-opts { position: sticky; bottom: 0; background: var(--xb-surface); margin: -4px 0 -12px; padding: 8px 0 12px; }
 `;

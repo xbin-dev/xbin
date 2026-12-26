@@ -263,7 +263,7 @@ export const COMPOSER_CSS = css`
   .cb-b.go { background: var(--xb-accent); color: var(--xb-on-accent); }
   .cb-b.go .ic, .cb-b[aria-label="Send"] .ic { stroke-width: 2.6; }
   .cb-b:disabled { opacity: 0.55; }
-  .cb-b.stop { background: var(--xb-fill); color: var(--xb-text); }
+  .cb-b.stop { background: var(--xb-fill); color: var(--xb-text); box-shadow: inset 0 0 0 1px var(--xb-border); }
   .cb-b.stop .ic { width: 14px; height: 14px; fill: currentColor; }
   xb-composer.box.disabled .cb { opacity: 0.6; }
   .cb-heard { max-height: calc(6 * var(--xb-line-body)); overflow-y: auto; }

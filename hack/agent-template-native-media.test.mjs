@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs';
+import { BEFORE as PHONE } from './agent-template-native-caps.mjs'; // an app from before a turn folds (D425): what it draws stays; today's is agent-template-native-turns.test.mjs
 
 registerHooks({ resolve: (s, c, n) => (s.startsWith('/vendor/') ? { url: new URL(`../web/${s.slice(8)}`, import.meta.url).href, shortCircuit: true } : n(s, c)) });
 const M = await import('../builtin-templates/agent/model/media.js');

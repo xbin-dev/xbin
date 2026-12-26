@@ -199,7 +199,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
   const steps = (v.steps || []).filter((s) => SHOWN_STEPS.has(s.kind) && !(s.kind === 'ask' && detail(s).kind === 'approval'));
   let si = 0;
   const flushSteps = (upto, inclusive) => {
-    while (si < steps.length && (upto == null || steps[si].created < upto || (inclusive && steps[si].created === upto))) {
+    while (si < steps.length && (upto == null || steps[si].created < upto || (inclusive && steps[si].created === upto && steps[si].kind === 'note'))) {
       const s = steps[si++];
       out.push(memo('s' + s.id, [s], () => ({ k: 'step', id: 's' + s.id, kind: s.kind, detail: detail(s), created: s.created, run: s.runId })));
     }
@@ -242,7 +242,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
     // (with the reasoning tokens its answer's usage reports, when it does: "Thought for 21s · 4.3k tokens", D249)
     if (m.reasoning) out.push(memo('r' + m.id, [m], () => ({ k: 'think', id: 'r' + m.id, text: m.reasoning, ms: m.reasoningMs || 0, live: false, created: m.created,
       ...(m.usage && m.usage.reasoning_tokens > 0 ? { tokens: m.usage.reasoning_tokens } : {}), ...under, ...sum })));
-    if (m.content) out.push(memo('m' + m.id, [m], () => ({ k: 'assistant', id: 'm' + m.id, text: m.content, model: m.model, usage: m.usage, created: m.created, ...under, ...sum })));
+    if (m.content) out.push(memo('m' + m.id, [m], () => ({ k: 'assistant', id: 'm' + m.id, text: m.content, model: m.model, usage: m.usage, created: m.created, ...(m.toolCalls && m.toolCalls.length ? { calls: true } : {}), ...under, ...sum })));
     for (const c of m.toolCalls || []) {
       const name = c.function?.name || '';
       const raw = c.function?.arguments || '';
@@ -269,7 +269,7 @@ export function fold(v, childView = () => null, depth = 0, cache = null) {
         if (cv && cache) kids.add(found.childId);
         const blocks = cv ? fold(cv, childView, depth + 1, cache ? cache.kid(found.childId) : null) : null;
         out.push(memo('c' + c.id, [m, res, found ? found.childId : 0, found ? found.link : null, blocks], () => ({
-          ...base(), k: 'agent', childId: found ? found.childId : 0, link: found ? found.link : null,
+          ...base(), k: 'agent', msg: m.id, childId: found ? found.childId : 0, link: found ? found.link : null,
           task: parseArgs(raw).task || parseArgs(raw).question || '', ...(parseArgs(raw).fork === true ? { fork: true } : {}), child, ...(child && child.engine === 'harness' ? { harness: child.harness || {} } : {}),
           state: agentState(found?.link, child),
           // The child's answer (the call's own result may be a receipt, a

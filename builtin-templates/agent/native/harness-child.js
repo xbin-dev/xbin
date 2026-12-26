@@ -26,6 +26,7 @@ import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, guard } from './ui.js';
 import { blockTpl, openChild } from './chat.js';
+import { rowsOf, rowTpl } from './rows.js';
 import { permissionTpl, questionTpl } from './harness-ask.js';
 import { isHarnessChild, childRun, childCard, tailOf, loadTail, tailError, cancelWords, isChildRun, stopWords, messageWords } from '../model/harness-child.js';
 import { permission, question, ownerOf } from '../model/harness-ask.js';
@@ -43,6 +44,8 @@ const setOpen = (id) => (e) => { ctx.app.session.open.set(id, !!e.open); ctx.pai
 const reopen = (id, child) => (e) => { if (e.open && child) ctx.app.session.failed.clear(child); setOpen(id)(e); };
 
 ext.register({
+  // among a turn's steps (D425): one line — what it is at — that opens to the rest; what it waits for is docked
+  line: (b, o) => (b.k === 'agent' && isHarnessChild(b) ? lineTpl(b, o) : null),
   block: (b, depth) => (b.k === 'agent' && isHarnessChild(b) ? cardTpl(b, depth) : null),
   menu(v) {
     const r = v && v.run;
@@ -183,6 +186,28 @@ function cardTpl(b, depth) {
   </toolcard>`;
   memo.set(b, { held, open, err, ci, sv, tpl });
   return tpl;
+}
+
+// lineTpl: the same on a line among the steps of a turn (native/rows.js): its name and what it is at; opened, where it
+// works, what it was asked, its newest steps (its conversation's own rows) and what can be said to it.
+function lineTpl(b, o) {
+  const app = ctx.app, run = childRun(b, app.session.runs.get(b.childId) || null), c = childCard(b, run), k = c.state.key;
+  const open = isOpen(b.id, false), going = c.live && k !== 'lost', waits = ['approval', 'question', 'login'].includes(k);
+  if (open) loadTail(app.session, c.id);
+  const err = open && !b.blocks ? tailError(app.session, c.id) : '', v = app.session.current();
+  const w = { owner: ownerOf(v, app.me), talk: app.rules.access(v).talk, name: c.name, access: v && v.access };
+  const say = c.status.replace(/…$/, ''), at = going || k === 'lost' || k === 'failed' ? `${c.title}: ${waits ? c.state.word : say.charAt(0).toLowerCase() + say.slice(1)}` : c.title;
+  const rows = open && b.blocks ? rowsOf(c.id, b.blocks, run, { cut: true }).slice(-3) : [];
+  return html`<toolcard style="line" title=${at} icon=${(HARNESSES[c.provider] || {}).icon || 'agent'} family="agent" state=${STATE[k] || 'running'} detail=${going ? c.elapsed || nothing : c.counts[0] || c.elapsed || nothing}
+      live=${waits ? 'needs' : going ? 'agent' : nothing} open=${open} @toggle=${reopen(b.id, c.id)} @open=${c.id ? () => openChild(c.id) : nothing} chips=${open ? [c.name, ...c.meta].map((text) => ({ text })) : nothing}>
+    <text style="footnote" tone="muted" lines=${3}>${c.task || c.title}</text>
+    ${!open ? nothing : html`${c.where ? html`<text style="footnote" tone="muted" mono>${c.where}</text>` : nothing}${ext.childStatus(run) || nothing}
+      <transcript>
+        ${c.plan ? html`<plan entries=${planEntries(run.harness.plan)}/>` : nothing}
+        ${err ? html`<notice tone="danger" title="Couldn't read its steps" text=${err}/>` : rows.length ? repeat(rows, (r) => r.id, (r) => rowTpl(r, { ...o, talk: false, why: false, status: run.status, harness: true })) : nothing}
+        ${steerTpl(c, w)}
+      </transcript>`}
+  </toolcard>`;
 }
 
 // the Coding agents board draws a parked child's park with this (native/harness-board.js)

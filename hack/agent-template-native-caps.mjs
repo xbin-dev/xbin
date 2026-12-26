@@ -19,7 +19,7 @@ import { fullCaps } from '../web/xb/vocab.js';
 export const FULL = fullCaps();
 export const PHONE = (() => { const c = fullCaps(); c.prims.split = 1; return c; })();
 export const OLD = (() => { const c = fullCaps(); for (const k of Object.keys(c.prims)) c.prims[k] = 1; return c; })();
-export const CHAT1 = (() => { const c = fullCaps(); c.prims.split = 1; c.prims.transcript = 1; return c; })();
+export const CHAT1 = (() => { const c = fullCaps(); c.prims.split = 1; c.prims.transcript = 1; delete c.prims.steps; delete c.prims.dock; return c; })();
 export const BEFORE = (() => { const c = fullCaps(); c.prims.split = 1; for (const k of ['steps', 'dock']) c.prims[k] = undefined; return JSON.parse(JSON.stringify(c)); })();
 export const WIDE = { ...FULL, width: 'regular' };
 /** place(key): the step that opens a place of the root: chats, projects, auto, agents. */

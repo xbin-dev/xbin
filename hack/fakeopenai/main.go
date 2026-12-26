@@ -108,8 +108,10 @@
 //	ws: <steps>  (a line of the message) the steps it lists, one tool call a
 //	             request — any tools, in the test's own order (ws.go; a
 //	             step "wait <words>" ends the turn until xbin's workspace
-//	             update with those words arrives) →
-//	             "Done: <each result's first line>"
+//	             update with those words arrives; "$say" and "$think" among
+//	             a call's arguments are its words and its reasoning) →
+//	             "Done: <each result's first line>", or a last step
+//	             "answer {text}"
 //	huge context "ok: <text>", reporting a 5 000 000-token prompt: the agent's
 //	             next step compacts (D133)
 //	(else)       "ok: <text>"

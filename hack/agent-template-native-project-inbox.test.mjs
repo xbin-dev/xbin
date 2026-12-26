@@ -317,18 +317,20 @@ test('the coordinator: a message from the box at the foot, its row says what it 
   assert.equal(find(top(r.snapshots.sent), { t: 'composer' }).p.value, '', 'sent: the box is empty again');
   assert.deepEqual(co(r.snapshots.idle), ['Made 3 tasks: #9, #10 and #11.', undefined, undefined]);
   assert.deepEqual(bodies(r, 'POST', /\/projects\/7\/coordinator$/), [{ text: 'what failed?' }, {}]);
-  assert.match(top(r.snapshots.chat).p.subtitle, /^Web's coordinator/);
+  assert.match(top(r.snapshots.chat).p.subtitle, /Web's coordinator/);
   const none = await run(projSeed(), [{ snapshot: 's' }]);
   assert.equal(called(none, 'POST', /\/coordinator$/).length, 0);
   assert.equal(find(top(none.snapshots.s), row('Coordinator')).p.subtitle, undefined, 'nothing said yet, nothing explained');
 });
 
 test('a task\'s conversation: how it stands over it, the way to its own screen, Merge; its project behind the ⋯', async () => {
-  const r = await run(fullSeed(NOW), [{ snapshot: 'ready' }, { tap: { t: 'row', p: { title: 'Ready to merge' } } }, { wait: 80 }, { snapshot: 'task' }], 'c=109');
+  const r = await run(fullSeed(NOW), [{ snapshot: 'ready' }, { event: [{ t: 'screen', p: { title: CENTS } }, 'title', {}] }, { wait: 20 }, { snapshot: 'details' }, { event: [{ t: 'sheet', p: { title: 'Details' } }, 'dismiss', {}] },
+    { tap: { t: 'row', p: { title: 'Ready to merge' } } }, { wait: 80 }, { snapshot: 'task' }], 'c=109');
   const chat = top(r.snapshots.ready), line = find(chat, row('Ready to merge'));
-  assert.match(chat.p.subtitle, /^Storefront #9(,|$)/);
+  assert.match(chat.p.subtitle, /(^|, )Storefront #9(,|$)/);
   assert.deepEqual([line.p.tone, all(line, { t: 'button', in: { t: 'stack' } }).map((b) => b.p.label)], ['ok', ['Merge on GitHub', '+143 −38 in 6 files', 'Checks passed']]);
-  assert.ok(find(chat, btn('Project Storefront')) && find(chat, btn('Task details')));
+  const more = find(r.snapshots.details, { t: 'sheet', p: { title: 'Details' } });
+  assert.ok(find(more, btn('Project Storefront')) && find(more, btn('Task details')));
   assert.equal(top(r.snapshots.task).p.title, '#9');
   const w = await run({ ...projSeed(), prRoute: true }, [{ wait: 40 }, { snapshot: 'w' }], 'c=102');
   assert.equal(find(top(w.snapshots.w), row('Working')), null, 'a task that only works: nothing the conversation doesn\'t say');
