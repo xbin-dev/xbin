@@ -37,7 +37,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   - *Notifications are answered in place*: Approve and Deny where the notification
     says all of what would run (so it now carries a short command itself), a
     choice or a reply to a question, Go on for a turn that stopped early. Each
-    asks for the phone to be unlocked. Sign-ins and grants only open.
+    asks for the phone to be unlocked. Sign-ins and grants only open. An approval
+    reads the same there, in the list, on its card and in the conversation: what
+    it is about, then exactly what would run.
   - API (the tile's API.md): `last` and `now` on conversation summaries, `filter`,
     `counts`, `from`, `has`, `kind` on `GET /conversations`, `GET /asks/recent`,
     `POST /runs/{id}/unfinished/continue`, a file's versions and restore, a task's
@@ -94,6 +96,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   - *s3-archiver* shows what is backed up, how often, what is late and what
     failed; *prometheus-viewer* keeps the graphs you choose; *sandbox-terminal*
     opens terminals in the app; *chat* keeps your chats on the phone.
+- **A short conversation begins at the top** of a `transcript` in the app, under
+  the bar, instead of standing at the message box. A longer one opens at its end
+  and follows it, as before. Nothing to do in your tile.
 - **A chart says its value under a finger** in native views: held, a rule stands
   at the nearest moment with each series' value. Nothing to do in your tile.
 - **A sheet leaves the view under it as it is** in the app: what is typed, the

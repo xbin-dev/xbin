@@ -46,11 +46,13 @@ final class XbinAgentChatsTests: XCTestCase {
     }
 
     /// The list's large title is on the screen, an iPad's column's too: a
-    /// small one is a line of 20 points.
+    /// small one is a line of 20 points, and a phone's bar lists that one
+    /// beside the large one, unseen.
     @MainActor
     private func titled(_ e: E2E, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        let title = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Chats'")).firstMatch
-        XCTAssertTrue(e.until(5) { e.hittableInWindow(title) && title.frame.height > 30 }, "\(what): \(title.exists ? title.frame : .null)", file: file, line: line)
+        let titles = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Chats'"))
+        let all = { (0..<titles.count).map { titles.element(boundBy: $0) }.filter(\.exists) }
+        XCTAssertTrue(e.until(5) { all().contains { $0.frame.height > 30 && e.hittableInWindow($0) } }, "\(what): \(all().map(\.frame))", file: file, line: line)
     }
 
     @MainActor

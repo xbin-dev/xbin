@@ -1,11 +1,11 @@
 # The builtin tiles in the app, rebuilt on the new controls — the agent template first
 
-> Status: live (2026-12-26, being built), D424–D428. The contract for the added controls is in `web/xb/vocab.js` (`steps`, `dock`,
+> Status: implemented (2026-12-26), D424–D429. The contract for the added controls is in `web/xb/vocab.js` (`steps`, `dock`,
 > `composer` rev 5, `actions` rev 4, `row` rev 6, `transcript` rev 5, `message` rev 5, `toolcard` rev 3, `approval` rev 2).
 
 The owner, 2026-12-26: "Rebuild builtin tile native ios UX with the new features, especially focus on AgTT, that should be
 really really good; If anything more is needed in terms of native ux elements add those too". "AgTT" is the agent template
-(`builtin-templates/agent/native/`). Pictures of the app before: `~/buxon-keep/2026-12-26/bt/before/`.
+(`builtin-templates/agent/native/`).
 
 ## 1. What is wrong today
 
