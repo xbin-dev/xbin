@@ -42,7 +42,7 @@ async function start(r, ask, query) {
 function take(r, turn, event, d) {
   if (event === 'start') turn.at = d.at;
   if (event === 'words') { turn.answer += d.text; turn.answering = true; }
-  if (event === 'done') { turn.live = false; turn.done = true; turn.took = `${Math.round((d.at - turn.at) / 100) / 10} s`; }
+  if (event === 'done') { turn.live = false; turn.done = true; turn.took = `${Math.round((d.at - turn.at) / 100) / 10} s`; r.heard = `${++r.n}: done`; }
   if (event === 'step') {
     const into = d.in ? (turn.steps.find((s) => s.id === d.in).steps ??= []) : turn.steps;
     const i = into.findIndex((s) => s.id === d.id);
@@ -93,7 +93,7 @@ export function conversation(id, { onDeeper }) {
       <composer placeholder="Message" value=${r.draft} busy=${busy} @input=${(e) => { r.draft = e.value; paint(); }} @send=${() => {}}>
         <button label="Twelve steps" @tap=${() => start(r, 'Take twelve steps', 'steps=12&ms=400&fail=3&sub=5')}/>
         <button label="Sixty steps" @tap=${() => start(r, 'Take sixty steps', 'steps=60&ms=60')}/>
-        <button label="Long one" @tap=${() => start(r, 'Take your time', 'steps=6&ms=8000&words=0')}/>
+        <button label="Slow steps" @tap=${() => start(r, 'Take your time', 'steps=24&ms=700')}/>
       </composer>
     </screen>`;
 }

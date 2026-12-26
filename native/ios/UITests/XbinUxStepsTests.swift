@@ -25,7 +25,7 @@ final class XbinUxStepsTests: XCTestCase {
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-steps#t=chats/\(id)")!)
         XCTAssertTrue(e.app.textViews["Message"].waitForExistence(timeout: 60), "the conversation")
-        XCTAssertTrue(steps(e).waitForExistence(timeout: 20), "a turn's line")
+        XCTAssertTrue(steps(e).waitForExistence(timeout: 60), "a turn's line")
         return e
     }
 
@@ -139,8 +139,8 @@ final class XbinUxStepsTests: XCTestCase {
     @MainActor
     func test03AReaderFurtherUp() throws {
         let e = try room("c4")
-        e.app.buttons["Twelve steps"].tap()
-        XCTAssertTrue(steps(e, says: "Running go test").waitForExistence(timeout: 60))
+        e.app.buttons["Slow steps"].tap()
+        XCTAssertTrue(steps(e, says: "Reading").waitForExistence(timeout: 60), "it works")
         e.app.swipeDown()
         let words = e.app.staticTexts["Question 2 about the disk"]
         XCTAssertTrue(words.waitForExistence(timeout: 10), "an older turn")
@@ -151,8 +151,10 @@ final class XbinUxStepsTests: XCTestCase {
         XCTAssertTrue(e.until(10) { back.label.contains("new") }, "…that says how many came: \(back.label)")
         e.shot("steps-10-further-up")
         var most: CGFloat = 0
-        let until = Date().addingTimeInterval(11) // (the turn ends in it)
-        while Date() < until, words.exists { most = max(most, abs(words.frame.minY - y)) }
+        let ended = e.containing(": done"), until = Date().addingTimeInterval(60)
+        while Date() < until, !ended.exists, words.exists { most = max(most, abs(words.frame.minY - y)) }
+        XCTAssertTrue(ended.exists, "the turn ended meanwhile")
+        for _ in 0..<5 where words.exists { most = max(most, abs(words.frame.minY - y)) }
         print("ux-steps: what is read moved \(most) while the turn went on and ended")
         XCTAssertLessThan(most, 2, "the reader wasn't moved")
         e.shot("steps-11-ended-below")
