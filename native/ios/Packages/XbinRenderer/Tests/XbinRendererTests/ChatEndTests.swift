@@ -40,6 +40,8 @@ import XbinRendererModel
     /// that fix. XbinAgentTurnTests/test04OpenedWhereItWasFound holds it.)
     @Test(arguments: [6, 17, 33], [false, true])
     func aRoomOpenedAtAMessageKeepsItClearOfTheBar(_ at: Int, _ animated: Bool) async throws {
+        // (a window of a scene has bars that inset: the app that hosts these has one, the package's own run doesn't)
+        guard UIApplication.shared.connectedScenes.contains(where: { $0 is UIWindowScene }) else { return }
         let plain = animated ? try await Self.opened(at, animated: false) : nil
         let edge = try await Self.opened(at, animated: animated)
         if let plain { #expect(abs(edge - plain) <= 1, "opened in an animation \(edge) stands under the bar's edge, without one \(plain)") }
