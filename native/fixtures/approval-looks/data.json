@@ -1,0 +1,5 @@
+{
+  "about": "approvals in a transcript: with an icon and what would run as code (approval rev 2), answers in a row or, where their words need it, in rows of their own, settled, with feedback, and one without the new props, drawn as before",
+  "self": "apps/agent",
+  "interactions": [{"select": "approval[code=\"npm test\"]", "type": "choose", "payload": {"id": "yes", "feedback": ""}}]
+}

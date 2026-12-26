@@ -1,0 +1,8 @@
+{
+  "about": "a composer that is one box (composer rev 5: style box, dictate), idle: one line over the transcript's end, its controls beside the words, the mic where Send is",
+  "self": "apps/agent",
+  "interactions": [
+    {"select": "composer", "type": "input", "payload": {"value": "And tell finance about it"}, "note": "words said and accepted: as if typed"},
+    {"select": "composer", "type": "send", "payload": {"value": "And tell finance about it"}}
+  ]
+}

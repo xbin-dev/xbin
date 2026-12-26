@@ -56,6 +56,7 @@ final class TileCalls {
     /// The tile's screen went, or another lies over it: its toast and its undos go too.
     func left() {
         log("left")
+        rt?.dictation.left() // (and what was said into it, D426)
         TileToast.shared.end("gone", of: self)
         undos.dropAll()
     }

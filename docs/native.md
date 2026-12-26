@@ -1543,7 +1543,10 @@ given.)
 - **`approval`**: `options` are the answers `[{id, label, kind}]` (agent
   kinds such as `allow_once`, `allow_always`, `reject_once`); `feedback`
   adds a text box; `@choose {id, feedback}`; `settled {by, id}` shows who
-  answered what.
+  answered what. Rev 2: `icon` and `code` — what would be run or written,
+  eight lines of it until a tap shows the rest; the answers then stand in one
+  row where their words fit, the likely one filled at its end
+  ([native-patterns.md](/docs/native-patterns.md#an-agents-conversation)).
 - **`question`**: `schema` is a flat JSON Schema object — `string`,
   `number`, `integer` and `boolean` properties, choices from `enum` or
   `oneOf` consts, `format` `email`·`uri`·`date`·`date-time`, `required`,
@@ -1596,7 +1599,11 @@ given.)
   `menu` for a mode, a `button` with a `gauge` for the context, which keeps
   the row's end. They scroll sideways where they don't fit. An app below
   rev 3 has no such row: ask `supports('composer', 3)` and keep them in the
-  bar.
+  bar. Rev 5 (both soft): `style="box"` makes it one box over the
+  transcript's end, `dictate` gives it the app's mic
+  ([native-patterns.md](/docs/native-patterns.md#an-agents-conversation)).
+- **`dock`** is a screen's child over its composer: what waits for the person
+  ([native-patterns.md](/docs/native-patterns.md#an-agents-conversation)).
 - **`card`**, **`connection`**, **`request`** and **`session`** are the
   workspace agent's (below).
 
@@ -1663,7 +1670,7 @@ given.)
 - `composer` `replies`: quick replies in a row above the box (they scroll sideways and stay with the keyboard down): a tap reports `reply`.
 - `composer` `hint`: a quiet line under the box.
 - `composer` `focus`: puts the caret in it, the keyboard up, whenever the value changes; a first value does so when it appears ("" or absent: no).
-- `composer` `style`: `box`: one box over the transcript's end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`'s items (they scroll sideways), the mic and Send; nothing else under or beside it. `bar` (the default): the parts beside and under the field.
+- `composer` `style`: `box`: one box over the transcript's end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`'s items (they scroll sideways), the mic and Send; nothing else under or beside it. While nobody writes in it and nothing is written it is one line, the controls beside the words. While `busy`, Stop stands before Send, which sends all the same: queue it, or pass it on. `bar` (the default): the parts beside and under the field.
 - `composer` `dictate`: a mic where Send is while the draft is empty: what is said becomes text on the device, by the app, and goes into the draft. The tile hears the words when the person has accepted them, as if typed, and never any sound.
 - `card` `note`: a quiet sentence above the buttons.
 - `card` `muted`: drawn quieter: text in the secondary colours and a card without its fill, still readable (4.5:1) — a turn the agent now works from a summary of. A button keeps its own look.
@@ -1812,8 +1819,7 @@ debugger (`run`), or xbind's on a tile agent's session (`session`).
 **For that one tile, the composer** (D241) labels its `replies` "Suggested
 by your agent: tap to edit, then send" (fill the composer on `@reply`;
 never send from it — the workspace agent's own view does exactly that), and
-shows a mic while the box is empty: on-device speech recognition whose words
-land in `value` through `@input`, as typing does — nothing is sent by voice.
+has the app's mic without asking for it (any other tile's asks: `dictate`).
 The notifications, their lock-screen actions and the Live Activity are the
 app's and xbind's alone ([workspace-agent.md](/docs/workspace-agent.md)
 §When the app is not open): no message or node of a tile makes one, and a
@@ -2188,7 +2194,10 @@ renders natively — web and iOS agree on what a document is:
   attachments, `contact`, `scan`, `addEvent`), the system's own screen does
   the picking, out of your code's reach, and your code gets the result —
   who was picked, one code's text, whether the entry was added — never the
-  thing behind it.
+  thing behind it. A composer's `dictate` is no microphone for you: the person
+  taps the app's mic, the app turns what is said into text on the device and
+  shows it, and your `@input` hears the words they accept. You aren't told that
+  they spoke, nor anything they cancelled.
 - **`text` is verbatim; markup comes only from `markdown`**, which is
   sanitized as above.
 - **Secrets go in `field kind="secure"`**: the app never persists, logs or
@@ -2418,7 +2427,8 @@ choice are drawn, ⌘Z (or Ctrl+Z) runs the newest undo, and what would open
 one of the phone's own screens is named in the strip at the foot and
 answered from `&calls=<JSON object>` — `{"contact": [{"name": "Ada",
 "value": "ada@example.com"}], "scan": {"text": "…", "format": "qr"}}` — or
-as if the person had closed it.
+as if the person had closed it. A composer's mic (`dictate`) hears
+`{"dictate": "the words"}` there, one after another.
 
 ## Under the hood
 

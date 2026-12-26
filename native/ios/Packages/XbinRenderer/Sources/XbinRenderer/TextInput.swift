@@ -32,6 +32,10 @@ struct TextInputStyle {
     var literal = false
     /// Characters at most, as a person counts them (rev 3).
     var max: Int?
+    /// Lines the placeholder may take (0: as many as it needs); past them it ends in "…".
+    var placeholderLines = 0
+    /// The placeholder as dark as quiet words are, not the system's grey, which glass swallows.
+    var placeholderReads = false
 }
 
 /// The font, colours and traits both controls share.
@@ -103,6 +107,8 @@ private enum TextInputLook {
         let f = font(s.textStyle, size)
         if v.font != f { v.font = f }
         if v.placeholder != s.placeholder { v.placeholder = s.placeholder }
+        if v.placeholderLines != s.placeholderLines { v.placeholderLines = s.placeholderLines }
+        v.placeholderReads = s.placeholderReads
         if v.accessibilityLabel != s.accessibilityLabel { v.accessibilityLabel = s.accessibilityLabel }
         if v.keyboardType != s.keyboard { v.keyboardType = s.keyboard }
         if v.textContentType != s.contentType { v.textContentType = s.contentType }
@@ -262,6 +268,8 @@ struct XbinTextArea: UIViewRepresentable {
     var handle: TextInputHandle?
     /// The bar over the keyboard: the markdown marks, the tile's own items.
     var bar: InputBarModel?
+    /// Hide keyboard stands beside the text (a composer's box): no bar over the keyboard for it.
+    var ownHide = false
     var onInput: @MainActor (String) -> Void
     var onFocus: @MainActor (Bool) -> Void = { _ in }
     var onComposing: (@MainActor (Bool) -> Void)?
@@ -284,7 +292,7 @@ struct XbinTextArea: UIViewRepresentable {
         c.parent = self
         c.view = v
         v.worker = w
-        XbinInputBar.set(bar, on: v)
+        if !ownHide { XbinInputBar.set(bar, on: v) }
         if bar?.markdown == true { v.drawMarkdown() }
         v.delegate = c
         v.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -303,7 +311,7 @@ struct XbinTextArea: UIViewRepresentable {
             if let bar, bar.markdown { w.onEdit = { [weak bar] text, at in bar?.edited(text, at) } } else { w.onEdit = nil }
             handle?.attach(w)
         }
-        XbinInputBar.set(bar, on: v)
+        if !ownHide { XbinInputBar.set(bar, on: v) }
         TextInputLook.apply(style, enabled: context.environment.isEnabled, size: context.environment.dynamicTypeSize, to: v)
         if c.worker?.tile(text, asOf: asOf) == true { c.changed(v, marked: false) }
         c.worker?.ready()
@@ -429,6 +437,18 @@ final class XbinTextView: UITextView, TextInputWanting {
         didSet {
             placeholderLabel.text = placeholder
             refreshPlaceholder()
+            setNeedsLayout()
+        }
+    }
+
+    var placeholderReads = false {
+        didSet { if placeholderReads != oldValue { placeholderLabel.textColor = placeholderReads ? XbinColor.uiShade(XbinPalette.subtle) : .placeholderText } }
+    }
+
+    var placeholderLines: Int {
+        get { placeholderLabel.numberOfLines }
+        set {
+            placeholderLabel.numberOfLines = newValue
             setNeedsLayout()
         }
     }

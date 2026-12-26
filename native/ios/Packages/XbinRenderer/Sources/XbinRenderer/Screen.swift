@@ -5,8 +5,8 @@ import XbinRendererModel
 
 /// `screen`: a `List` (style list), a `Form` (form) or a `ScrollView`
 /// (scroll, the default) with a navigation title; its `toolbar`s go to the
-/// bar (trailing, leading) or a bottom toolbar by `place`, a composer (or
-/// bar tabs) docks at the bottom, sheets present over it. Outside a
+/// bar (trailing, leading) or a bottom toolbar by `place`, a composer, a
+/// `dock` or bar tabs dock at the bottom, sheets present over it. Outside a
 /// navigation container it brings its own `NavigationStack`.
 struct ScreenView: View {
     let node: XbinNode
@@ -30,23 +30,26 @@ private struct ScreenContent: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
+    /// How much room there is, for a dock (Chat/Dock.swift).
+    @State private var space = DockSpace()
 
     var body: some View {
         let layout = ScreenLayout(node)
         let foot = nav.inTab ? layout.bottomToolbar?.children ?? [] : []
         // (the rows' fade: as under a bar with words, ScreenLayout.fadesUnderBar; a tab's bar is not the system's)
         bar(ScreenBody(node: node, layout: layout)
-            .scrollEdgeEffectStyle(!nav.inTab && layout.fadesUnderBar ? .hard : .automatic, for: .bottom)
+            .scrollEdgeEffectStyle(!nav.inTab && layout.fadesUnderBar ? .hard : layout.floats ? .soft : .automatic, for: .bottom)
             .modifier(RefreshModifier(node: node)))
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !layout.docked.isEmpty || !foot.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(layout.docked) { NodeView(node: $0) }
-                        if !foot.isEmpty { TabBottomBar(items: foot) }
-                    }
-                    .environment(\.xbinPlacement, .dock)
-                }
+                if !layout.docked.isEmpty || !foot.isEmpty { DockedStack(layout: layout, foot: foot, screen: space) }
             }
+            .animation(.snappy(duration: 0.3), value: layout.docked.map(\.key)) // (a dock comes and goes with the rows' end)
+            // (as tall as it is given, however much stands at its foot: else what doesn't fit made the room it was measured by)
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+            .onGeometryChange(for: DockSpace.self) { g in
+                DockSpace(full: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom, free: g.size.height,
+                          foot: g.safeAreaInsets.bottom > 0 && g.safeAreaInsets.bottom < 60)
+            } action: { space = $0 }
             // Drawers the container doesn't draw (a split's column) go over
             // the content.
             .modifier(SheetsModifier(sheets: layout.sheets, drawers: nav.drawersHosted ? [] : layout.drawers))

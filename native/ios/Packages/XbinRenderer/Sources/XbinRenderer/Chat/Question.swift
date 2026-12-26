@@ -21,7 +21,10 @@ public struct QuestionView: View {
     public var onSkip: (@MainActor () -> Void)?
     @State private var session: QuestionSession
     @State private var error: String?
+    /// In a dock: what stands over the question there; its buttons stay at the dock's foot.
+    var above: AnyView?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.xbinInDock) private var inDock
 
     public init(question: ChatQuestion, onSubmit: @escaping @MainActor (JSONValue) -> Void,
                 onSkip: (@MainActor () -> Void)? = nil) {
@@ -32,6 +35,46 @@ public struct QuestionView: View {
     }
 
     public var body: some View {
+        Group {
+            if inDock, !question.settled {
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            above
+                            words.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .modifier(DockScroll())
+                    answers.padding(.horizontal, 14).padding(.bottom, 14)
+                }
+            } else {
+                card
+            }
+        }
+        .onChange(of: question.settled) {
+            session = question.session
+            error = nil
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            words
+            if !question.settled {
+                buttons
+                    .controlSize(.large)
+                    // Square, as the reference's `.b-opt` (D185).
+                    .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(ChatCard())
+    }
+
+    /// The question and its fields; settled, that it is.
+    private var words: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: question.settled ? XbinIcons.UI.answered : XbinIcons.UI.question)
@@ -67,20 +110,28 @@ public struct QuestionView: View {
                 Label("Answered", systemImage: XbinIcons.UI.checkmark)
                     .font(.subheadline)
                     .foregroundStyle(XbinColor.muted)
-            } else {
-                buttons
-                    .controlSize(.large)
-                    // Square, as the reference's `.b-opt` (D185).
-                    .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
             }
         }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ChatCard())
-        .onChange(of: question.settled) {
-            session = question.session
-            error = nil
+    }
+
+    /// In a dock: as an approval's answers stand there, the primary one filled at the end.
+    private var answers: some View {
+        HStack(spacing: 8) {
+            Group {
+            if let onSkip {
+                Button { onSkip() } label: { AnswerPlate(label: question.options.skipTitle, wraps: stacked) }.buttonStyle(PlatePress())
+            }
+            if session.canGoBack {
+                Button {
+                    session.back()
+                    error = nil
+                } label: { AnswerPlate(label: "Back", wraps: stacked) }.buttonStyle(PlatePress())
+            }
+            Button { advance() } label: { AnswerPlate(label: session.primaryTitle, likely: true, wraps: stacked) }.buttonStyle(PlatePress())
+            }
+            .frame(maxWidth: 260)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// Skip (never an answer) and Back at the leading end, the primary

@@ -55,10 +55,12 @@ import { EDITS, EDITS_CSS } from '/vendor/xb/render-edits.js';
 import { MEDIA, MEDIA_CSS, openFiles } from '/vendor/xb/render-media.js';
 import { FIELDS, FIELDS_CSS } from '/vendor/xb/render-fields.js';
 import { STEPS, STEPS_CSS } from '/vendor/xb/render-steps.js';
+import { DOCK, DOCK_CSS } from '/vendor/xb/render-dock.js';
+import { COMPOSER, COMPOSER_CSS, checkHearing, endHearing } from '/vendor/xb/render-composer.js';
 import { actionOf } from '/vendor/xb/actions.js';
 import '/vendor/xb/render-chart.js';
 
-const R = { ...STRUCTURE, ...CONTENT, ...CONTROLS, ...CHAT, ...AGENT, ...KIT, ...LISTS, ...PAGER, ...EDITS, ...MEDIA, ...FIELDS, ...STEPS };
+const R = { ...STRUCTURE, ...CONTENT, ...CONTROLS, ...CHAT, ...AGENT, ...KIT, ...LISTS, ...PAGER, ...EDITS, ...MEDIA, ...FIELDS, ...STEPS, ...DOCK, ...COMPOSER };
 
 // Every primitive is an xb-<name> element (a plain custom element — the
 // view's shadow root styles them all), so the DOM reads like the tree.
@@ -176,7 +178,7 @@ export class XbView extends LitElement {
     cardState: { attribute: false }, // {state, text}: the card's state, drawn instead of its tree (§15)
   };
 
-  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, PICKERS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, LISTS_CSS, PAGER_CSS, EDITS_CSS, MEDIA_CSS, FIELDS_CSS, STEPS_CSS, OVERLAY_CSS];
+  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, PICKERS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, LISTS_CSS, PAGER_CSS, EDITS_CSS, MEDIA_CSS, FIELDS_CSS, STEPS_CSS, DOCK_CSS, COMPOSER_CSS, OVERLAY_CSS];
 
   constructor() {
     super();
@@ -187,6 +189,7 @@ export class XbView extends LitElement {
     this.onevent = null;
     this.oncopy = null;
     this.onupload = null;
+    this.ondictate = null; // (say) => stop: the app's ear, played by the host (D426, render-composer.js)
     this.loadImage = null;
     this.onaction = null;
     this.live = true;
@@ -308,7 +311,7 @@ export class XbView extends LitElement {
     window.addEventListener('keydown', this._keys);
     this._tick = setInterval(() => { if (!Number.isFinite(this.now) && this.renderRoot?.querySelector?.('xb-time, [data-ticks]')) this.requestUpdate(); }, 15000);
   }
-  disconnectedCallback() { window.removeEventListener('keydown', this._keys); clearInterval(this._tick); super.disconnectedCallback(); }
+  disconnectedCallback() { window.removeEventListener('keydown', this._keys); clearInterval(this._tick); endHearing(this); super.disconnectedCallback(); }
 
   // ── services for primitives ─────────────────────────────────────────────
   async copy(text) {
@@ -439,6 +442,7 @@ export class XbView extends LitElement {
 
   updated() {
     this._scrollJumps();
+    checkHearing(this);
     // transcripts with `follow` stay at the bottom while the user is there
     // (not while an `anchor` holds a child in place)
     for (const el of this.renderRoot.querySelectorAll('xb-transcript.follow:not([data-anchor])')) {
