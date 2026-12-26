@@ -108,7 +108,7 @@ function moreTpl(pv, c) {
     <button icon="chart" @tap=${() => push({ kind: 'project-status', pid: pv.id })}>Status</button>
     <button icon="gear" @tap=${() => { p.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button>
     ${c.act ? html`<divider/><button icon="bolt" @tap=${async () => { if (await p.warm(pv.id)) toast({ text: 'The sandbox is starting', icon: 'bolt' }); }}>Warm the sandbox</button>` : nothing}
-    ${c.act && forkBaseOffer(pv) ? html`<button icon="box" confirm=${{ title: 'Take the snapshot big tasks start from?', message: 'The project\'s sandbox stops meanwhile; tasks at work wait.', label: 'Take it' }}
+    ${c.act && forkBaseOffer(pv) ? html`<button icon="box" confirm=${{ title: 'Take the snapshot big tasks start from?', message: 'The project\'s sandbox stops meanwhile.', label: 'Take it' }}
       @tap=${async () => { if (await p.act(() => forkBase(pv.id), pv.id)) toast({ text: 'The snapshot is being taken', icon: 'box' }); }}>Fork base now</button>` : nothing}
     ${c.owner ? html`<divider/><button icon="archive" @tap=${async () => { if (await p.archive(pv.id, !archived)) toast({ text: archived ? `${pv.name} is back` : `Archived ${pv.name}`, icon: 'archive', undo: () => p.archive(pv.id, archived) }); }}>${archived ? 'Bring back' : 'Archive'}</button>` : nothing}
   </menu>`;
@@ -199,7 +199,7 @@ function coordRow(pv, c) {
   const st = pr.shown ? pr.state : { key: 'none' };
   const said = (pr.tail || []).filter((b) => b.k !== 'user' || pr.tail.length === 1).at(-1);
   const goal = (((projectOverview(ctx.app).item(pv.id) || {}).data || {}).coordinator || {}).goal;
-  const line = k.err ? k.err : st.key === 'working' ? `Working${pr.line ? `: ${pr.line}` : ''}` : st.key === 'waiting' ? 'Waits for you' : st.key === 'failed' ? 'Failed' : '';
+  const line = k.err ? k.err : st.key === 'working' ? (/^Working/.test(pr.line || '') || !pr.line ? 'Working' : `Working: ${pr.line}`) : st.key === 'waiting' ? 'Waits for you' : st.key === 'failed' ? 'Failed' : '';
   const text = said ? `${said.k === 'user' ? 'You: ' : ''}${oneLine(said.text)}` : goal ? oneLine(goal.text) : '';
   return html`<section><row title="Coordinator" titleLines="1" icon="agent" subtitle=${line || text || nothing} subtitleLines=${line ? 1 : 2} text=${line && text ? text : nothing} textLines="1"
     live=${k.busy === 'send' || st.key === 'working' ? 'agent' : st.key === 'waiting' ? 'needs' : nothing} tone=${st.key === 'failed' || k.err ? 'danger' : nothing} ?disabled=${k.busy === 'open'} @tap=${open}/></section>`;

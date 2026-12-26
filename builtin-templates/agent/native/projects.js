@@ -42,11 +42,15 @@ export function openUrl(url) {
   Promise.resolve().then(() => globalThis.xbin.native.open(url)).catch((e) => fail(e));
 }
 
-/** followUpTask: a new task of project pid, filled in with a follow-up (model fillTask) */
-export function followUpTask(pid, fu) {
-  const p = pj();
-  if (p.opened !== +pid) p.opened = +pid;
+/** followUpTask: a new task of project pid, filled in with a follow-up (model fillTask), over its project — gone to first, from a task's own screen or conversation */
+export async function followUpTask(pid, fu) {
+  const p = pj(), t = top();
+  if (!t || t.kind !== 'project' || t.pid !== +pid) {
+    await ctx.app.openProjects(+pid); // the model first: the stack's push then opens nothing again (the form would go)
+    openProjects(+pid);
+  }
   p.fillTask(fu);
+  p.flash = '';
   ctx.paint();
 }
 

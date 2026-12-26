@@ -95,7 +95,7 @@ let seq = 0;
 /** write(pid, t): the sheet with the caret in it; what is sent is the task's next turn. */
 export function write(pid, t) {
   const st = stateOf(t);
-  const hints = t.state === 'ci-failed' ? ['Fix the failing checks.'] : t.column === 'pr' ? ['Bring the branch up to date with the default branch.'] : [];
+  const hints = t.state === 'ci-failed' ? ['Fix the failing checks.'] : t.column === 'pr' ? ['Update the branch from the default one.'] : [];
   if (!open || open.run !== t.run) open = { pid: +pid, n: t.n, run: t.run, text: '', title: t.title, busy: false, err: '', id: `w${++seq}`, hints, state: st.text };
   open.shown = true;
   open.id = `w${++seq}`;

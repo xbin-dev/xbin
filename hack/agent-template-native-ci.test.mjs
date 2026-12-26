@@ -2,12 +2,12 @@
 // native view (builtin-templates/agent/native/ci.js; API.md §CI in the
 // conversation), run through hack/xbn/node.mjs over kidsSeed()'s #25 with
 // CI (test/ci-stub.mjs ciRoutes): the Coding agents toolbar button carrying
-// CI's badge, the CI section of the Coding agents screen (a watch, its run,
-// jobs with progress, a check, a status, Watch CI for…), the coding agent
-// card's CI words, the ci-job screen (its steps; a running job's "ready when
-// it finishes" and Open live log; a finished one's log as code, searched),
-// the annotations screen, outcome cards, Watch CI for…, and the project
-// board's CI words (ext.card). Run by `make js-test`.
+// CI's badge, its row on that screen, the Checks screen behind it (what
+// failed first, what runs with its step, what passed; Watch CI for…), the
+// coding agent card's CI words, a job (its steps; a running one's "ready when
+// it finishes" and Open live log; a finished one's log as code, searched), a
+// check's notes, outcome cards, Watch CI for…, and a project task's CI words
+// (ext.card). The list itself, pure: agent-template-project-rows.test.mjs. Run by `make js-test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
@@ -49,6 +49,8 @@ const find = (tree, m) => all(tree.root || tree, m)[0] || null;
 const topScreen = (tree) => { const nav = find(tree, { t: 'nav' }); return nav.c[nav.c.length - 1]; };
 const BOARD = { t: 'screen', p: { title: 'Coding agents' } };
 const called = (r, method, re) => r.calls.filter((c) => c.method === method && re.test(c.url));
+const CI_ROW = { tap: { t: 'row', in: { t: 'section', p: { title: 'CI' } } } };
+const CHECKS = { t: 'screen', p: { title: 'Checks' } };
 const barBtn = { t: 'button', has: 'waiting for you, CI failed' };
 
 test('native CI: the toolbar badge, the Coding agents screen\'s CI section, the child\'s CI words', async () => {
@@ -57,6 +59,7 @@ test('native CI: the toolbar badge, the Coding agents screen\'s CI section, the 
     { snapshot: 'chat' },
     { tap: barBtn }, { wait: 50 },
     { snapshot: 'board' },
+    CI_ROW, { wait: 50 }, { snapshot: 'checks' },
   ]);
   const chat = r.snapshots.chat.root;
   const bar = find(chat, barBtn);
@@ -66,20 +69,15 @@ test('native CI: the toolbar badge, the Coding agents screen\'s CI section, the 
   assert.ok(find(kid, { t: 'text', has: 'CI failed: CI failed on feature' }), 'the coding agent that pushed: its CI words');
   assert.equal(find(find(chat, { t: 'toolcard', p: { title: 'Write the changelog' } }), { t: 'text', has: 'CI failed' }), null, 'the others: none');
   const b = find(r.snapshots.board.root, BOARD);
-  const titles = all(b, { t: 'section' }).map((s) => s.p.title);
-  assert.deepEqual(titles.slice(-2), ['CI: acme/web (feature)', ''], 'after the coding agents: CI, and Watch CI for…');
-  const sec = find(b, { t: 'section', p: { title: 'CI: acme/web (feature)' } });
-  assert.equal(sec.p.badge, 'failure');
-  const rows = all(sec, { t: 'row' }).map((x) => [x.p.title, x.p.detail || '', x.p.icon || '', x.p.tone || '']);
-  assert.deepEqual(rows, [['acme/web (feature)', '', 'branch', 'danger'], ['ci', '', 'clock', 'accent'], ['lint', '1/1', 'check', 'ok'], ['test (ubuntu)', '1/3', 'clock', 'accent'],
-    ['build', '', '', 'muted'], ['codecov/patch', '2 annotations', 'error', 'danger'], ['ci/jenkins', '', 'check', 'ok']], 'a status: the row\'s icon and tone (D184)');
-  const job = find(sec, { t: 'row', p: { title: 'test (ubuntu)' } });
-  assert.equal(job.p.subtitle.startsWith('go test ./...'), true, job.p.subtitle);
-  assert.equal(find(job, { t: 'progress' }).p.value, 0.33);
-  const w = find(sec, { t: 'row', p: { title: 'acme/web (feature)' } });
-  assert.deepEqual(all(w, { t: 'button' }).map((x) => x.p.label), ['Open the branch', 'Open PR #42', 'Stop watching']);
-  assert.equal(all(find(sec, { t: 'row', p: { title: 'ci' } }), { t: 'button' }).map((x) => x.p.label).includes('Re-run failed'), false, 'a run still going: no Re-run');
-  assert.ok(find(b, { t: 'row', p: { title: 'Watch CI for…' } }));
+  assert.deepEqual(all(b, { t: 'section' }).map((s) => s.p.title).at(-1), 'CI', 'after the coding agents');
+  assert.deepEqual(all(find(b, { t: 'section', p: { title: 'CI' } }), { t: 'row' }).map((x) => [x.p.title, x.p.tone, x.p.live]), [['Failed: codecov/patch', 'danger', 'work']], 'one row, still going');
+  const c = find(r.snapshots.checks.root, CHECKS);
+  const rows = all(c, { t: 'row' }).map((x) => [x.p.title, x.p.subtitle || '', x.p.icon || '', x.p.tone || '', x.p.live || '']);
+  assert.deepEqual(rows, [['acme/web#42', 'feature, pushed here', 'branch', '', ''], ['codecov/patch', '62% of diff hit (target 80%)', 'error', 'danger', ''], ['test (ubuntu)', 'go test ./..., step 2 of 3', 'clock', 'accent', 'work'],
+    ['build', 'Waits for a runner', 'circle', 'muted', ''], ['lint', '', 'check-circle', 'ok', ''], ['ci/jenkins', 'Build #12 passed', 'check-circle', 'ok', '']], 'a state: the row\'s icon and tone (D184)');
+  assert.deepEqual(all(find(c, { t: 'row', p: { title: 'acme/web#42' } }), { t: 'button' }).map((x) => x.p.label), ['Open PR #42', 'Open the branch', 'Stop watching']);
+  assert.equal(find(c, { t: 'button', p: { label: 'Run the failed ones again' } }), null, 'a run still going: not again');
+  assert.ok(find(c, { t: 'button', p: { label: 'Watch CI for…' } }));
   assert.equal(called(r, 'GET', /\/runs\/25\/ci\?fresh=1$/).length, 1, 'the screen shown: a fresh read (live)');
 });
 
@@ -103,8 +101,8 @@ test('native CI: following a log stops when a read fails, as on the web', async 
   const LOG = '/runs/25/ci/jobs/88001/log\\?';
   const r = await run([
     { call: ['route', 'GET', LOG, { text: 'step 1\n', bytes: 7, from: 0, complete: false, truncated: false, url: '' }] },
-    { wait: 50 }, { tap: barBtn }, { wait: 50 },
-    { tap: { t: 'row', p: { title: 'test (ubuntu)' }, in: BOARD } }, { wait: 50 },
+    { wait: 50 }, { tap: barBtn }, { wait: 50 }, CI_ROW, { wait: 50 },
+    { tap: { t: 'row', p: { title: 'test (ubuntu)' }, in: CHECKS } }, { wait: 50 },
     { tap: { t: 'button', p: { label: 'Follow' } } },
     { call: ['route', 'GET', LOG, { error: 'upstream down' }, 502] },
     { wait: 30000 },
@@ -117,43 +115,45 @@ test('native CI: following a log stops when a read fails, as on the web', async 
 
 test('native CI: a running job (logs once it ends), then a finished one\'s log searched; annotations', async () => {
   const r = await run([
-    { wait: 50 }, { tap: barBtn }, { wait: 50 },
-    { tap: { t: 'row', p: { title: 'test (ubuntu)' }, in: BOARD } }, { wait: 50 },
+    { wait: 50 }, { tap: barBtn }, { wait: 50 }, CI_ROW, { wait: 50 },
+    { tap: { t: 'row', p: { title: 'test (ubuntu)' }, in: CHECKS } }, { wait: 50 },
     { snapshot: 'job' },
     { tap: { t: 'row', p: { title: 'Open live log' } } }, { wait: 20 },
   ]);
   const job = topScreen(r.snapshots.job.root);
   assert.equal(job.p.title, 'test (ubuntu)');
   assert.deepEqual(all(find(job, { t: 'section', p: { title: 'Steps' } }), { t: 'row' }).map((x) => [x.p.title, x.p.icon || '']),
-    [['Set up job', 'check'], ['go test ./...', 'clock'], ['upload', '']]);
-  assert.ok(find(job, { t: 'notice', p: { text: 'The log is ready when the job finishes.' } }));
+    [['go test ./...', 'clock'], ['upload', 'circle']], 'what is done is folded below');
+  assert.equal(find(job, { t: 'section', p: { title: 'Done' } }).p.badge, '1');
+  assert.ok(find(job, { t: 'text', p: { text: 'The log is ready when the job finishes.' } }));
   const opened = r.messages.filter((m) => m.op === 'call' && m.what === 'open').map((m) => m.args.url);
   assert.deepEqual(opened, ['https://github.com/acme/web/actions/runs/7001/job/88001'], 'Open live log: the app opens it');
 
   const done = await run([
-    { wait: 50 }, { tap: barBtn }, { wait: 50 },
-    { tap: { t: 'row', p: { title: 'test (ubuntu)' }, in: BOARD } }, { wait: 50 },
+    { wait: 50 }, { tap: barBtn }, { wait: 50 }, CI_ROW, { wait: 50 },
+    { tap: { t: 'row', p: { title: 'test (ubuntu)' }, in: CHECKS } }, { wait: 50 },
     { snapshot: 'log' },
+    { event: [{ t: 'section', p: { title: 'The end of the log' } }, 'more', {}] }, { wait: 20 }, { snapshot: 'whole' },
     { event: [{ t: 'screen', p: { title: 'test (ubuntu)' } }, 'search', { value: 'TestLogin' }] }, { wait: 20 },
     { snapshot: 'search' },
   ], ciSeed({ failed: true }));
   const lg = topScreen(done.snapshots.log.root);
-  const code = find(find(lg, { t: 'section', p: { title: 'Log' } }), { t: 'code' });
+  const code = find(find(lg, { t: 'section', p: { title: 'The end of the log' } }), { t: 'code' });
   assert.match(code.p.text, /--- FAIL: TestLogin/);
-  assert.equal(code.p.text.includes('ghs_A'), false, 'the token masked');
+  assert.equal(code.p.text.split('\n').length, 40, 'its end: why it failed stands there');
+  assert.equal(find(find(topScreen(done.snapshots.whole.root), { t: 'section', p: { title: 'Log' } }), { t: 'code' }).p.text.includes('ghs_A'), false, 'all of it, the token masked');
   assert.equal(find(lg, { t: 'button', p: { label: 'Follow' } }), null, 'a finished job: no Follow');
   const m = find(topScreen(done.snapshots.search.root), { t: 'section', p: { title: 'Matches', badge: '1' } });
   assert.match(find(m, { t: 'code' }).p.text, /^\d+: --- FAIL: TestLogin/);
 
   const notes = await run([
     { wait: 50 }, { tap: barBtn }, { wait: 50 },
-    { tap: { t: 'row', p: { title: 'codecov/patch' }, in: BOARD } }, { wait: 50 },
+    CI_ROW, { wait: 50 }, { tap: { t: 'row', p: { title: 'codecov/patch' }, in: CHECKS } }, { wait: 50 },
     { snapshot: 'notes' },
   ]);
   const ns = topScreen(notes.snapshots.notes.root);
-  assert.equal(ns.p.title, 'Annotations');
-  assert.deepEqual(all(ns, { t: 'row' }).map((x) => [x.p.title, x.p.detail, x.p.tone]), [['auth/login.go:12', 'failure', 'danger'], ['auth/session.go:3', 'warning', 'warn']]);
-  assert.equal(all(ns, { t: 'row' })[1].p.subtitle, '<img src=x onerror=alert(1)>', 'verbatim text');
+  assert.equal(ns.p.title, 'codecov/patch');
+  assert.deepEqual(all(ns, { t: 'row' }).map((x) => [x.p.title, x.p.subtitle, x.p.text, x.p.tone]), [['uncovered', 'auth/login.go:12', 'these lines are not covered', 'danger'], ['<img src=x onerror=alert(1)>', 'auth/session.go:3', undefined, 'warn']], 'verbatim text');
 });
 
 test('native CI: an outcome card (Open logs, Dismiss), Re-run failed, Watch CI for…', async () => {
@@ -163,8 +163,9 @@ test('native CI: an outcome card (Open logs, Dismiss), Re-run failed, Watch CI f
     { tap: { t: 'button', p: { label: 'Dismiss' } } }, { wait: 50 },
     { snapshot: 'dismissed' },
     { tap: barBtn }, { wait: 50 },
-    { tap: { t: 'button', p: { label: 'Re-run failed' }, in: BOARD } }, { wait: 50 },
-    { tap: { t: 'row', p: { title: 'Watch CI for…' }, in: BOARD } }, { wait: 20 },
+    CI_ROW, { wait: 50 },
+    { tap: { t: 'button', p: { label: 'Run the failed ones again' }, in: CHECKS } }, { wait: 50 },
+    { tap: { t: 'button', p: { label: 'Watch CI for…' }, in: CHECKS } }, { wait: 20 },
     { input: [{ t: 'field', p: { label: 'Repo' } }, 'acme/web'] },
     { input: [{ t: 'field', p: { label: 'Branch or PR' } }, 'main'] }, { wait: 10 },
     { tap: { t: 'button', p: { label: 'Watch' } } }, { wait: 50 },

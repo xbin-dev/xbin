@@ -36,7 +36,7 @@ export function treeRows(t, { now = Date.now() / 1000, only = '', words = null }
     for (const n of [...(list || [])].sort((a, b) => (a.created || 0) - (b.created || 0) || a.id - b.id)) {
       const live = LIVE.has(n.status), waits = n.status === 'blocked' || n.status === 'queued', failed = n.status === 'error';
       if (failed) counts.failed++; else if (waits) counts.waits++; else if (live) counts.work++; else counts.done++;
-      const started = n.created || 0, ended = live ? now : n.settledAt || n.updated || 0, took = started && ended > started && !waits ? clock(ended - started) : '';
+      const started = n.created || 0, ended = live ? now : n.settledAt || n.updated || 0, took = n.id !== t.root && started && ended > started && !waits ? clock(ended - started) : '';
       if (!only || (only === 'work' && live) || (only === 'failed' && failed)) {
         rows.push({ id: n.id, level: only ? 0 : depth, title: oneLine(n.title, 120) || `Run ${n.id}`, line: lineOf(n, byId, words), took, tokens: spentOf(n), tone: TONE[n.status] || '',
           live: n.blockReason === 'human' ? 'needs' : live && !waits ? 'agent' : '', kind: n.engine === 'workflow' ? 'workflow' : n.harness ? 'coding' : n.id === t.root ? 'root' : 'agent', fork: !!n.fork });
