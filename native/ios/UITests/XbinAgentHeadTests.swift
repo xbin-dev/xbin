@@ -60,10 +60,17 @@ final class XbinAgentHeadTests: XCTestCase {
         e.shot("head-menu")
         e.closeMenu()
         e.agentDetails()
-        for words in ["Files", "Memory", "Share", "Compact"] {
-            XCTAssertTrue(e.until(5) { e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch.exists }, "\(words) among the details")
-        }
+        e.settled(e.app.navigationBars["Details"])
         e.shot("head-details")
+        // what it has is there at once; the rest a drag away (the list makes its rows as they come: what is behind the
+        // sheet has a Files and a Share too, which no finger reaches)
+        for (words, drags) in [("Files", 0), ("Memory", 0), ("Share", 3), ("Compact", 3)] {
+            let entry = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words))
+            var there = e.firstHittable(entry, timeout: 5)
+            for _ in 0..<drags where there == nil { e.app.swipeUp(); there = e.firstHittable(entry, timeout: 1) }
+            XCTAssertNotNil(there, "\(words) among the details")
+        }
+        e.shot("head-details-all")
         e.agentDetailsClose()
         if e.isPad { e.app.buttons["Files 4"].tap() } else { XCTAssertNotNil(e.agentMenuOpen(with: "Files 4")); e.app.buttons["Files 4"].tap() }
         // the tree: directories first, folded or not; a tap turns one

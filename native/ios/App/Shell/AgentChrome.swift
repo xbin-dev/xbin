@@ -286,7 +286,7 @@ struct AgentChromeMenu: View {
                 Section { DiagnoseMenuItem { agent.trace = TraceOpen(.run(tile: tile, run: run), title: "your workspace agent") } }
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Image(systemName: "ellipsis")
         }
         .accessibilityLabel("Menu")
         .accessibilityIdentifier("agent-chrome-menu")
