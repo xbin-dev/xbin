@@ -68,8 +68,13 @@ export const control = (runId, action) => api(`/runs/${runId}/${action}`, { meth
 export const deleteRun = (runId) => api(`/runs/${runId}`, { method: 'DELETE' });
 // dismissUnfinished takes the judge's "not finished" mark down, for everyone
 // (D198; the row's `unfinished` goes on the stream).
-/** continueUnfinished(id, at): a turn that stopped part-way goes on; at: the mark's own (`unfinished.at`) — a turn begun since is a 409. */
-export const continueUnfinished = (runId, at) => api(`/runs/${runId}/unfinished/continue`, jbody(at ? { at } : {}, 'POST'));
+/** continueUnfinished(id, at): a turn that stopped part-way goes on; at: the mark's own (`unfinished.at`). → false when that mark is down: a turn began since, or someone marked it finished. */
+export async function continueUnfinished(runId, at) {
+  const r = await homeFetch(`/api/${xbin.self}/runs/${runId}/unfinished/continue`, jbody(at ? { at } : {}, 'POST'));
+  if (r.ok || r.status === 409) return r.ok;
+  const data = await r.json().catch(() => null);
+  throw new Error((data && data.error) || `error ${r.status}`);
+}
 export const dismissUnfinished = (runId) => api(`/runs/${runId}/unfinished/dismiss`, { method: 'POST' });
 
 // asks is a run's task ledger (D133): every request it was given, verbatim,

@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
 import { PHONE, WIDE } from './agent-template-native-caps.mjs';
+import { SETTLE } from '../builtin-templates/agent/model/turns.js';
 import { chatScenes } from '../builtin-templates/agent/test/native-shots-chat.mjs';
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
@@ -43,6 +44,7 @@ const called = (r, method, re) => r.calls.filter((c) => c.method === method && r
 const push = (type, run, data, root = run) => ({ call: ['push', { type, run, root, data }] });
 const open = (m) => ({ event: [m, 'toggle', { open: true }] });
 const G = { t: 'steps' };
+const SEEN = { wait: 400 }; // what has come up takes an answer once it was there to be seen (native/dock.js)
 
 test('a finished turn: what was asked, one line, the answer; under it what it took and four glyphs, nothing on a row but there', async () => {
   const r = await scene('turn-done', [open(G), { snapshot: 'open' }, open({ t: 'toolcard', p: { title: 'Ran the auth tests' } }), { snapshot: 'line' }]);
@@ -70,12 +72,12 @@ test('a finished turn: what was asked, one line, the answer; under it what it to
   assert.deepEqual(all(line, { t: 'code' }).map((c) => c.p.text.split('\n')[0]), ['$ go test ./internal/auth/...', '--- FAIL: TestLeapDay (0.00s)']);
 });
 
-test('a turn at work: what it is at, since when, the newest step under it; a word streams under the line, three lines of it as the answer; done, the same line says how long', async () => {
+test('a turn at work: what it is at, since when, the newest step under it; its first words are a step, then stand where the answer will; done, the same line says how long', async () => {
   const id = 50, ANSWER = 'It was the comparison: the dates were compared as text, so a token of September came before one of August and was refused although it was good for weeks.';
   const keyOf = (t) => find(t, G).k;
   const r = await scene('turn-live', [{ snapshot: 'live' },
     push('message', id, { id: 99001, seq: 9001, runId: id, role: 'tool', toolCallId: 'k50-7', name: 'bash', content: 'ok', created: now }), { wait: 30 }, { snapshot: 'between' },
-    push('text', id, { text: '' }), push('text.delta', id, { at: 0, delta: ANSWER.slice(0, 40) }), { wait: 30 }, { snapshot: 'few' },
+    push('text', id, { text: '' }), push('text.delta', id, { at: 0, delta: ANSWER.slice(0, 40) }), { wait: 30 }, { snapshot: 'few' }, { wait: SETTLE + 100 }, { snapshot: 'stood' },
     push('text.delta', id, { at: 40, delta: ANSWER.slice(40) }), { wait: 30 }, { snapshot: 'answer' },
     push('draft.end', id, null), { wait: 30 }, { snapshot: 'ended' },
     push('message', id, { id: 99002, seq: 9002, runId: id, role: 'assistant', content: ANSWER, created: now }), push('run', id, { id, status: 'idle' }), { wait: 30 }, { snapshot: 'done' }]);
@@ -85,11 +87,14 @@ test('a turn at work: what it is at, since when, the newest step under it; a wor
   assert.deepEqual(at('between'), ['Thinking', 'work', true]);
   assert.deepEqual(at('few'), ['Writing', 'work', true], 'its first words are the newest step');
   assert.equal(find(r.snapshots.few, G).c.at(-1).p.text, ANSWER.slice(0, 40));
-  assert.deepEqual(rows(r.snapshots.answer).map((x) => x.split(':')[0]), ['user', 'steps', 'assistant'], 'an answer: outside');
+  assert.deepEqual(at('stood'), ['Writing', 'work', true], 'a moment later, though not another word came: they stand by themselves, the line live over them');
+  assert.deepEqual(rows(r.snapshots.stood).slice(1), ['steps: Writing', `assistant: ${ANSWER.slice(0, 40)}`]);
+  assert.equal(find(r.snapshots.stood, G).c.at(-1).p.title, 'Ran all the tests');
+  assert.deepEqual(rows(r.snapshots.answer).map((x) => x.split(':')[0]), ['user', 'steps', 'assistant'], 'an answer: the same place');
   assert.deepEqual(at('answer')[1], '', 'the work is over');
   assert.deepEqual(rows(r.snapshots.ended), rows(r.snapshots.answer), 'nothing blinks between the draft\'s end and its message');
   assert.match(at('done')[0], /^Worked for /);
-  for (const n of ['between', 'few', 'answer', 'ended', 'done']) assert.equal(keyOf(r.snapshots[n]), keyOf(r.snapshots.live), 'one line all along');
+  for (const n of ['between', 'few', 'stood', 'answer', 'ended', 'done']) assert.equal(keyOf(r.snapshots[n]), keyOf(r.snapshots.live), 'one line all along');
   const say = find(r.snapshots.done, { t: 'transcript', p: { follow: true } }).c.at(-1);
   assert.deepEqual([say.p.streaming, say.c[0].p.menu], [undefined, 'foot']);
 });
@@ -99,7 +104,9 @@ test('three approvals of two subagents and its own: docked, the newest first, on
   const seed = (s) => { s.views[61].run = { ...s.views[61].run, status: 'waiting_input', pendingState: own }; return s; };
   const dock = (t) => { const d = find(t, { t: 'dock' }); const row = find(d, { t: 'row' }), a = find(d, { t: 'approval' }); return [row && row.p.title, row && row.p.detail, a && a.p.title]; };
   const r = await scene('dock-three', [{ snapshot: 'a' }, { tap: { t: 'row', in: { t: 'dock' } } }, { snapshot: 'b' }, { tap: { t: 'row', in: { t: 'dock' } } }, { snapshot: 'c' }, { tap: { t: 'row', in: { t: 'dock' } } },
-    { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { snapshot: 'd' }], { seed });
+    { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { snapshot: 'early' }, SEEN,
+    { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { snapshot: 'd' }], { seed });
+  assert.deepEqual(dock(r.snapshots.early), dock(r.snapshots.a), 'a tap as it comes up is no answer to it');
   assert.deepEqual(dock(r.snapshots.a), ['books', '1 of 3', 'Send the reminder for invoice 17']);
   assert.deepEqual(dock(r.snapshots.b), ['mail', '2 of 3', 'Send message with mail']);
   assert.deepEqual(dock(r.snapshots.c), ['This conversation', '3 of 3', 'Run a command']);
@@ -113,7 +120,7 @@ test('three approvals of two subagents and its own: docked, the newest first, on
 });
 
 test('an approval refused by the backend is back, with why', async () => {
-  const r = await scene('dock-approval', [{ event: [{ t: 'approval' }, 'choose', { id: 'deny' }] }, { wait: 40 }], { seed: (s) => ({ ...s, routes: [...s.routes, ['POST', '/runs/60/approve$', { error: 'the agent has moved on' }, 409]] }) });
+  const r = await scene('dock-approval', [SEEN, { event: [{ t: 'approval' }, 'choose', { id: 'deny' }] }, { wait: 40 }], { seed: (s) => ({ ...s, routes: [...s.routes, ['POST', '/runs/60/approve$', { error: 'the agent has moved on' }, 409]] }) });
   const d = find(r.tree, { t: 'dock' });
   assert.ok(find(d, { t: 'approval' }));
   assert.equal(find(d, { t: 'notice', p: { tone: 'danger' } }).p.text, 'the agent has moved on');
@@ -124,17 +131,29 @@ test('a coding agent: its plan names the line, its context a ring past a half; a
   const g = find(r.tree, G);
   assert.deepEqual([g.p.title, g.p.detail, g.p.live], ['Move the users routes', '2 of 3', 'agent']);
   assert.equal(find(r.tree, { t: 'button', in: { t: 'composer' } }).p.gauge?.value ?? all(find(r.tree, { t: 'composer' }), { t: 'button' }).find((b) => b.p.gauge).p.gauge.value, 0.64);
-  r = await scene('coder-permit', [{ event: [{ t: 'approval' }, 'choose', { id: 'a' }] }, { wait: 30 }]);
+  r = await scene('coder-permit', [SEEN, { event: [{ t: 'approval' }, 'choose', { id: 'a' }] }, { wait: 30 }]);
   assert.deepEqual(called(r, 'POST', /\/runs\/70\/approve$/).map((b) => [b.option, b.park]), [['a', 'pk']]);
   r = await scene('coder-permit');
   const p = find(r.tree, { t: 'approval' });
   assert.deepEqual([p.p.title, p.p.code, p.p.options.map((o) => o.label)], ['Apply the migration', '$ psql -f migrations/0007_users.sql', ['Allow once', 'Always allow psql', 'Reject']]);
+  assert.equal(p.p.note, undefined, 'the option says what it covers');
+  r = await scene('coder-always');
+  assert.equal(find(r.tree, { t: 'approval' }).p.note, 'Always allow: this command, in this conversation');
+  // one that raises it is asked twice, and the second of two taps in one place is no yes
+  const bypass = (s) => { s.views[70].run.pendingState.harness.options.push({ optionId: 'd', name: 'Allow everything', kind: 'allow_always', explicit: true }); return s; };
+  const pick = (id) => ({ event: [{ t: 'approval' }, 'choose', { id }] });
+  r = await scene('coder-permit', [SEEN, pick('d'), pick('yes'), { snapshot: 'sure' }, SEEN, pick('yes'), { wait: 30 }], { seed: bypass });
+  assert.equal(find(r.snapshots.sure, { t: 'approval' }).p.title, 'Allow everything?');
+  assert.deepEqual(called(r, 'POST', /\/runs\/70\/approve$/).map((b) => b.option), ['d']);
   r = await scene('coder-plan');
   const d = find(r.tree, { t: 'dock' });
   assert.ok(find(d, { t: 'card', p: { title: 'Plan' } }).c.some((n) => n.t === 'markdown'));
   assert.deepEqual([find(d, { t: 'approval' }).p.title, find(d, { t: 'approval' }).p.feedback], ['Go ahead with this plan?', true]);
   r = await scene('coder-question');
   assert.deepEqual([find(r.tree, { t: 'question' }).p.style, find(r.tree, { t: 'question' }).p.title], ['rows', 'Which router library should it use?']);
+  assert.equal(find(r.tree, { t: 'question' }).p.schema.properties.lib.default, 'std', 'the one it recommends is marked: Answer is one tap');
+  r = await scene('coder-question', [SEEN, { event: [{ t: 'question' }, 'submit', { content: { lib: 'chi' } }] }, { wait: 30 }]);
+  assert.deepEqual(called(r, 'POST', /\/runs\/70\/harness\/answer$/).map((b) => b.content), [{ lib: 'chi' }]);
 });
 
 test('a turn that stopped before its end: what happened stands in the conversation, what goes on is docked', async () => {
@@ -143,6 +162,19 @@ test('a turn that stopped before its end: what happened stands in the conversati
   assert.equal(called(r, 'POST', /\/runs\/52\/resume$/).length, 1);
   r = await scene('ended-cap', [{ tap: { t: 'button', p: { label: 'Go on' } } }, { wait: 30 }]);
   assert.equal(called(r, 'POST', /\/runs\/52\/message$/)[0].text, 'Go on.');
+  assert.equal(called(r, 'POST', /unfinished/).length, 0, 'the cap is no judged turn: a message');
+  // judged unfinished: by its mark, once, so a turn begun since isn't told twice; one that did begin is no error
+  const mark = { reason: 'It made a plan and stopped.', at: 1790000000123 }, go = { tap: { t: 'button', p: { label: 'Go on' } } };
+  const seed = (s) => { s.views[52].run = { ...s.views[52].run, status: 'idle', result: 'So:', unfinished: mark }; return s; };
+  r = await scene('ended-cap', [{ snapshot: 'dock' }, go, { snapshot: 'gone' }, { wait: 30 }], { seed });
+  assert.equal(find(r.snapshots.gone, { t: 'dock' }), null, 'it leaves at the tap');
+  assert.equal(find(r.snapshots.dock, { t: 'notice', in: { t: 'dock' } }).p.text, mark.reason);
+  assert.deepEqual(called(r, 'POST', /\/runs\/52\/unfinished\/continue$/), [{ at: mark.at }]);
+  assert.equal(called(r, 'POST', /\/runs\/52\/message$/).length, 0);
+  r = await scene('ended-cap', [go, { wait: 30 }], { seed: (s) => ({ ...seed(s), routes: [['POST', '/unfinished/continue$', { error: 'it no longer waits to go on' }, 409]] }) });
+  assert.equal(find(r.tree, { t: 'dock' }), null);
+  r = await scene('ended-cap', [go, { wait: 30 }], { seed: (s) => ({ ...seed(s), routes: [['POST', '/unfinished/continue$', { error: 'the model provider is not set' }, 500]] }) });
+  assert.deepEqual(all(find(r.tree, { t: 'dock' }), { t: 'notice' }).map((n) => n.p.tone), ['danger', 'warn'], 'refused: why, and it is back');
   r = await scene('ended-stopped');
   assert.equal(find(r.tree, { t: 'dock' }), null, 'the person stopped it: nothing to say about it');
   assert.deepEqual(find(r.tree, { t: 'composer' }).p.replies.map((x) => x.label), ['Go on']);
@@ -243,4 +275,43 @@ test('an iPad: Files and Share beside the ⋯, everything else the same', async 
   const r = await scene('turn-done', [], { caps: WIDE });
   const bar = all(r.tree.root, { t: 'screen', p: { title: 'Fix the token check' } }).pop().c.find((c) => c.t === 'toolbar');
   assert.deepEqual(bar.c.map((c) => c.p.label), ['Files', 'Share', 'More']);
+});
+
+const T = { t: 'transcript', p: { follow: true } };
+test('what a search found: the conversation opens there, the turn unfolded when it is a step, and the button goes back to the end', async () => {
+  let r = await scene('found-step');
+  let t = find(chat(r.tree), T);
+  const g = t.c.find((n) => n.t === 'steps');
+  assert.equal(g.p.open, true);
+  assert.match(t.p.scrollTo, new RegExp(`^${t.p.anchor}#`), 'it starts at the turn');
+  const said = g.c.findIndex((n) => n.t === 'message' && n.p.text.startsWith('Dates are compared as strings'));
+  assert.equal(said, 3, `after "N earlier steps" and two steps: ${g.c.map((n) => n.p.title || n.p.text)}`);
+  assert.match(g.c[0].p.title, /^\d+ earlier steps$/);
+
+  r = await scene('found-far', [{ snapshot: 'there' }, { event: [T, 'edge', { edge: 'end', at: false }] }, { wait: 20 }, { snapshot: 'away' },
+    { event: [T, 'edge', { edge: 'end', at: true }] }, { wait: 60 }, { snapshot: 'down' }, { event: [T, 'edge', { edge: 'end', at: false }] }, { event: [T, 'latest', {}] }, { wait: 60 }, { snapshot: 'end' }]);
+  const at = (n) => find(chat(r.snapshots[n].root), T), words = (n) => at(n).c.filter((x) => x.t === 'message').map((x) => x.p.text);
+  const views = r.calls.filter((c) => /\/runs\/50\/view\?/.test(c.url)).map((c) => c.url.split('view')[1]);
+  assert.match(views[1], /^\?limit=32&before=\d+&part=transcript$/, 'one page is read, around it');
+  const key = at('there').p.anchor, i = at('there').c.findIndex((n) => n.t === 'message' && n.p.text.startsWith('Package 21 '));
+  assert.ok(i > 1 && i < at('there').c.length - 2, 'what was said before it and after');
+  assert.ok(at('there').c[i].k.endsWith(key), `${at('there').c[i].k} is where it starts`);
+  assert.equal(at('there').p.scrollTo, `${key}#0`);
+  assert.deepEqual(at('there').p.latest, {}, 'the end isn\'t held: the way to it is there at once');
+  assert.ok(!words('there').some((x) => x.startsWith('Package 90 ')), 'the end is not held');
+  assert.deepEqual(at('away').p.latest, {}, 'the way back to it');
+  assert.ok(words('down').length > words('there').length, 'reading down brings what follows');
+  assert.ok(words('end').at(-1).startsWith('Package 90 '));
+  assert.match(at('end').p.scrollTo, /^end#1$/);
+  assert.equal(at('end').p.anchor, undefined);
+});
+
+test('what a search found in a subagent opens its conversation; what a summary took out opens at the end, and says so', async () => {
+  const far = (m) => (s) => ({ ...s, hits: { 50: { ...s.hits[50], ...m } } });
+  let r = await scene('found-step', [], { seed: (s) => ({ ...far({ run: 77, msgId: 77002, seq: 2 })(s), views: { ...s.views, 77: { ...s.views[50], run: { ...s.views[50].run, id: 77, rootId: 50, parentId: 50, title: 'The helper' },
+    messages: [{ id: 77001, runId: 77, seq: 1, role: 'user', content: 'Compare.', created: now }, { id: 77002, runId: 77, seq: 2, role: 'assistant', content: 'As strings.', created: now }] } } }) });
+  assert.equal(chat(r.tree).p.title, 'The helper');
+  r = await scene('found-far', [], { seed: far({ msgId: 1, seq: 1, compacted: true }) });
+  assert.equal(r.calls.filter((c) => /\/runs\/50\/view\?.*before=/.test(c.url) && /limit=32/.test(c.url)).length, 0, 'nothing is read for it');
+  assert.match(find(chat(r.tree), T).p.scrollTo, /^end#/);
 });

@@ -23,6 +23,7 @@ import { pack, unpack } from '../model/conv-kept.js';
 import { sharing, appNotices } from '../model/partition.js';
 import { convRow } from './conv-row.js';
 import { nativeTraceReady } from './debug.js';
+import { openHit } from './find.js';
 import { actionsTpl, menuTpl, archive, mark, remove, answer, answering, goOn } from './conv-acts.js';
 import { mainMenu } from './home.js';
 import { openSettings } from './settings.js';
@@ -158,7 +159,7 @@ function buildRow(r, hit) {
   if (!hit || !r.match) return convRow(r, { actions: actionsTpl(r), selected, ...(hit && placeOf(r) ? { view: withChip(rowView(r, { me: app.me }), placeOf(r)) } : {}) });
   const v = { ...rowView(r, { me: app.me }), sub: '', text: '', live: '' };
   return convRow(r, { view: withChip(v, placeOf(r)), actions: actionsTpl(r), selected, body: html`<markdown source=${hitText(r.match.snippet)}/>`,
-    tap: () => { ui.find = { run: r.id, msgId: r.match.msgId, q: ui.q }; app.select(r.id); } });
+    tap: () => openHit(r, ui.q) });
 }
 const withChip = (v, word) => (word ? { ...v, chips: [{ text: word }] } : v);
 

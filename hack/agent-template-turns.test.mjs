@@ -14,7 +14,7 @@ installHooks();
 globalThis.xbin = { self: 'apps/agent', fetch: () => Promise.reject(new Error('no backend here')) };
 const { Session } = await import('../builtin-templates/agent/model/session.js');
 const { busy } = await import('../builtin-templates/agent/model/fold.js');
-const { turnsOf, withDays, firstNew, TurnCache, linesOf, isAnswer, wordsOf } = await import('../builtin-templates/agent/model/turns.js');
+const { turnsOf, holds, withDays, firstNew, TurnCache, linesOf, isAnswer, wordsOf } = await import('../builtin-templates/agent/model/turns.js');
 
 const DIR = new URL('./testdata/agent-turns/', import.meta.url);
 const RECORDED = Object.fromEntries(readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => [f.slice(0, -5), JSON.parse(readFileSync(new URL(f, DIR), 'utf8'))]));
@@ -58,7 +58,7 @@ function held(name, rec) {
   const was = new Map();  // block → where it was seen
   let newest = '';        // the newest text at the event before: the one that may still have been being written (a coding agent's)
   let keys = [], list = [];
-  const moved = [];
+  const moved = [], text = { where: '', out: 0, in: 0 }; // the text being written: how often it left the group, and went back
   const r = play(rec, (rows, i, s) => {
     const at = places(rows), ids = rows.map((x) => x.id);
     assert.equal(new Set(ids).size, ids.length, `${name} @${i}: every row its own key: ${ids}`);
@@ -67,6 +67,16 @@ function held(name, rec) {
       const before = was.get(id);
       if (before !== undefined && before !== p) { moved.push(id); assert.equal(id, newest, `${name} @${i}: ${id} moved from ${before} to ${p}`); }
       was.set(id, p);
+    }
+    // the text being written: the last row while it stands by itself, out once at most and back once at most (rule 5)
+    const writes = s.blocks(s.sel).some((b) => b.k === 'draft'), p = at.get('draft-text');
+    if (!writes) Object.assign(text, { where: '', out: 0, in: 0 });
+    else if (p) {
+      const where = p === 'out' ? 'out' : 'in', all = s.blocks(s.sel);
+      if (text.where && where !== text.where) text[where]++;
+      assert.ok(text.out <= 1 && text.in <= 1, `${name} @${i}: the text being written went back and forth`);
+      if (where === 'out' && all[all.length - 1].k === 'draft') assert.equal(ids[ids.length - 1], 'draft-text', `${name} @${i}: nothing stands below it`);
+      text.where = where;
     }
     // a group seen is there still, under its key, unless it never held anything
     const now = rows.filter((x) => x.k === 'steps').map((x) => x.id);
@@ -113,6 +123,14 @@ test('recorded turns: what each folds to', () => {
   assert.deepEqual(at('work'), ['user', 'steps:done:think+say+tool+tool+tool', 'say', 'steps:done:tool+tool+tool+say+crowd2+tool+think', 'made', 'say*']);
   const work = play(RECORDED.work).rows;
   assert.deepEqual(work.filter((r) => r.k === 'steps').map((r) => [r.calls, r.failed]), [[3, 0], [6, 0]]);
+});
+
+test('where a message stands: a row, or a step of one', () => {
+  const { rows } = play(RECORDED.work), id = (x) => +x.id.slice(1);
+  const say = rows.findLast((r) => r.k === 'say'), g = rows.find((r) => r.k === 'steps'), i = g.items.findIndex((x) => x.k === 'say');
+  assert.deepEqual([holds(rows, id(say)).row, holds(rows, id(say)).step], [say, -1]);
+  assert.deepEqual([holds(rows, id(g.items[i])).row, holds(rows, id(g.items[i])).step], [g, i]);
+  assert.equal(holds(rows, 1), null);
 });
 
 test('an approval: the group waits, under the same key, and goes on once it is answered', () => {
@@ -166,7 +184,7 @@ function script(steps, { engine, status = 'idle', messages = [] } = {}) {
 const REMARK = 'Let me look at the tests.';
 const LONG = 'The comparison is done on strings, so a token that expires in September sorts before one from August, and every session older than a month is refused although it is still good.';
 
-test('the text being written: outside from its third line, or while only thinking came before it; a short one after a call shows under the line', () => {
+test('the text being written: under the line, in the answer\'s place, after a moment; from its third line on the work is over; a call after it takes it in', () => {
   assert.equal(isAnswer(REMARK), false);
   assert.equal(isAnswer(LONG), true);
   assert.equal(isAnswer('- a\n- b\n- c'), true, 'three lines are three lines');
@@ -181,7 +199,8 @@ test('the text being written: outside from its third line, or while only thinkin
     '', 'user', 'user steps:live:',
     'user say',                       // the first words, nothing done yet: an answer as far as anyone knows
     'user steps:live:say+tool',       // a call follows them: a remark
-    'user steps:live:say+tool+say',   // the next words, short so far: the newest step
+    'user steps:live:say+tool+say',   // the next words, just begun: the newest step
+    'user steps:live:say+tool say',   // written for a moment: where the answer will be, the work's line live over it
     'user steps:done:say+tool say',   // three lines: an answer
     'user steps:done:say+tool say*',  // the turn is over
   ]);

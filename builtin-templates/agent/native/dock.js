@@ -15,8 +15,15 @@ import { toast } from './caps.js';
 
 // what was answered here, by its key: it leaves at once, and is back if the answer was refused
 const answered = new Set();
+// what came up last, and when: a thumb on its way to the list, or the second tap on the one before it in this place, is
+// no answer to it
+const SEEN = 350;
+let up = { key: '', at: 0 };
+/** cameUp(w): what is asked in w's place is another thing now (is it sure?). */
+export const cameUp = (w) => { up = { key: w.key, at: Date.now() }; };
 /** answer(w, fn): the person decided: the next one takes its place while the call goes. */
 export const answer = (w, fn) => guard(async () => {
+  if (up.key === w.key && Date.now() - up.at < SEEN) return;
   answered.add(w.key);
   ctx.paint();
   try { await fn(); } catch (e) { answered.delete(w.key); throw e; }
@@ -40,15 +47,17 @@ function approvalTpl(w, v) {
     @choose=${(e) => answer(w, () => session.approve(w.run, e.id !== 'deny', grant && e.id !== 'deny' ? e.id : undefined, w.park || undefined))}/>`;
 }
 
-// a turn that ended before its end, and what goes on from there
+// a turn that ended before its end, and what goes on from there. One judged unfinished goes on by its mark (`at`), so a
+// turn begun since isn't told twice; the step cap is no such mark: a message
 function endTpl(v, t) {
-  const app = ctx.app, id = v.run.id, row = app.convs.find(v.run.rootId || id);
-  const e = endOf(v, { retry: t.retry, unfinished: (row && row.unfinished) || v.run.unfinished, talk: t.talk });
-  if (!e || (!e.acts.length && !e.text)) return null;
+  const app = ctx.app, id = v.run.id, root = v.run.rootId || id, row = app.convs.find(root), mark = (row && row.unfinished) || v.run.unfinished;
+  const e = endOf(v, { retry: t.retry, unfinished: mark, talk: t.talk });
+  const w = { key: `end:${root}:${(mark && mark.at) || ''}` };
+  if (!e || (!e.acts.length && !e.text) || (e.key === 'unfinished' && answered.has(w.key))) return null;
   const act = {
     retry: () => html`<button icon="refresh" style="filled" @tap=${guard(() => app.actions.control(id, 'resume'))}>Retry</button>`,
-    'go-on': () => html`<button icon="play" style="filled" @tap=${() => app.send(GO_ON)}>Go on</button>`,
-    dismiss: () => html`<button @tap=${guard(async () => { await app.actions.dismissUnfinished(v.run.rootId || id); toast({ text: 'Marked as finished', icon: 'check' }); })}>It is finished</button>`,
+    'go-on': () => html`<button icon="play" style="filled" @tap=${() => (e.key === 'unfinished' ? answer(w, () => app.actions.continueUnfinished(root, mark.at)) : app.send(GO_ON))}>Go on</button>`,
+    dismiss: () => html`<button @tap=${guard(async () => { await app.actions.dismissUnfinished(root); toast({ text: 'Marked as finished', icon: 'check' }); })}>It is finished</button>`,
   };
   return html`<notice tone=${e.tone} title=${e.title} text=${e.text || nothing}>${e.acts.map((x) => act[x]())}</notice>`;
 }
@@ -65,6 +74,7 @@ export function dockTpl(v, t, waits) {
   if (app.halted) {
     out.push(html`<notice tone="warn" title="Every agent is stopped">${app.me.manager ? html`<button icon="power" @tap=${guard(() => app.setHalt(false))}>Resume them</button>` : nothing}</notice>`);
   }
+  if (w && up.key !== w.key) cameUp(w);
   if (w) {
     // whose it is, and which of how many: a tap brings the next one
     if (n > 1 || w.who) {

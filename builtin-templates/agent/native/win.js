@@ -37,16 +37,20 @@ const blockAt = (list, i, n) => (i >= list.length ? n : list[i].at ?? i);
 export const PAGE = 40;  // rows the window opens on, and grows by
 export const TRIM = 120; // a window longer than this is cut back to KEEP rows — at the bottom from the top; away, below the anchor
 export const KEEP = 60;
+const LEAD = 8;           // rows above the one the reader starts at, when that is far from the end
 const FEW = 20;          // rows that may not fill two screens: a first page this short is followed by the one before it (D417)
 
 export const anchors = () => { try { return !!native.supports?.('transcript', 2); } catch { return false; } };
 
 // winOf: the window of s.blocks for the open run, placed for this render.
-export function winOf(s, run, { at = '' } = {}) {
+export function winOf(s, run, { at = '', go = false } = {}) {
   let w = ui.win;
-  if (!w || w.run !== run) {
-    // (at: a row the reader starts at instead of the end — where they left off; the app then says whether the end is in view)
-    w = ui.win = { run, fromKey: null, toKey: null, atBottom: !at, anchor: at || null, jumps: 0, start: 0, end: 0, n: 0, told: !at, left: '' };
+  if (!w || w.run !== run || go) {
+    // (at: a row the reader starts at instead of the end — where they left off; the app then says whether the end is in view.
+    // go: to it now, wherever they are — what a search found)
+    const i = at ? s.blocks.findIndex((b) => b.id === at) : -1, up = i >= 0 && s.blocks.length - i > PAGE ? s.blocks[Math.max(0, i - LEAD)].id : null;
+    w = ui.win = { run, fromKey: up, toKey: null, atBottom: !at, anchor: at || null, target: go ? at : null, jumps: go && w && w.run === run ? w.jumps + 1 : 0,
+      start: 0, end: 0, n: 0, told: !at, left: '' };
     if (at) ctx.app.session.follow(false);
   }
   const blocks = s.blocks, n = blocks.length;
@@ -164,8 +168,9 @@ export const moreAsked = () => { const w = ui.win; if (w) w.unasked = 0; return 
  * they left it}, or null. With the live end let go nobody counts: the arrow alone.
  */
 export function latestOf(w, v) {
-  if (w.atBottom || !w.told) return null;
-  if (v.hasNewer || v.detached) return {};
+  if (w.atBottom) return null;
+  if (v.hasNewer || v.detached) return {}; // (not held: it can't be in view)
+  if (!w.told) return null;
   const rows = rowsOf(v), i = w.left ? rows.findIndex((r) => r.id === w.left) : -1;
   const n = i < 0 ? 0 : rows.slice(i + 1).filter((r) => r.k === 'say' || r.k === 'user' || r.k === 'ask' || r.k === 'made').length;
   return n ? { count: n } : {};

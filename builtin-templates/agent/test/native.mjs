@@ -202,12 +202,16 @@ ok('…and back again: the list', await titled(HOME.title), await topTitle());
 // an approval: Approve reaches the backend
 await view.locator('xb-row:visible:has-text("send the invoices") .row-main').first().click();
 ok('the approval, docked over the message box', await shown('xb-dock xb-approval:has-text("Send with mail")'));
+const SEEN = 400; // (what has just come up takes no answer yet: native/dock.js)
+await page.waitForTimeout(SEEN);
 await view.locator('xb-approval button:has-text("Approve")').click();
 ok('Approve is sent, naming the ask', await page.waitForFunction(() => window.__calls.some((c) => c.url.endsWith('/runs/3/approve') && JSON.parse(c.body).approve === true && JSON.parse(c.body).park === 'p3')).then(() => true, () => false));
 // the ask is gone before its event came: the refusal (409) is a notice, not an error
 ok('answered: it leaves at once', await page.waitForFunction(() => !window.xbnPreview.view.shadowRoot.querySelector('xb-dock')).then(() => true, () => false));
 // (another ask of the same run, gone by the time it is answered)
 await page.evaluate(() => { const r = window.__views[3].run; window.__push({ type: 'run', run: 3, root: 3, data: { ...r, pendingState: { ...r.pendingState, park: 'p5' } } }); r.pendingState = { ...r.pendingState, park: 'p4' }; });
+await shown('xb-dock xb-approval');
+await page.waitForTimeout(SEEN);
 await view.locator('xb-approval button:has-text("Approve")').click();
 ok('a refused verdict says why', await shown('xb-notice:has-text("no longer pending")'));
 

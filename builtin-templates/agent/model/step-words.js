@@ -218,6 +218,7 @@ export function nowWords(g, { status = 'running', plan = null, drafting = '' } =
   if (status === 'sleeping') return { title: 'Waiting', detail };
   const at = items.filter((x) => (x.k === 'tool' || x.k === 'agent') && isLive(x.b.state)).pop();
   if (!at) {
+    if (g.writing) return { title: 'Writing', detail };
     if (working.length && !last) return { title: agentsWords(working), detail };
     return { title: drafting === 'text' || (last && last.b.k === 'draft') ? 'Writing' : 'Thinking', detail };
   }
