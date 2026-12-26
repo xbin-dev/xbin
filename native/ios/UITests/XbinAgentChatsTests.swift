@@ -254,6 +254,8 @@ final class XbinAgentChatsTests: XCTestCase {
                 options.tap()
                 e.expect(button(e, "Done"), 10, "the options")
                 shot("options")
+                // (one wrote as it was opened: the keyboard stood over it, 2026-12-26)
+                XCTAssertTrue(e.until(5) { e.softKeyboard() == nil }, "the keyboard went as the options opened (\(mode))")
                 button(e, "Done").tap()
             }
             e.app.terminate()
