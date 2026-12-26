@@ -94,21 +94,34 @@ private struct PenDown: ViewModifier {
 /// What a sheet shows: its one screen/nav as is, else its children in a
 /// form with the sheet's title and toolbar; a sheet among its children
 /// (rev 2) presents over it.
+///
+/// Closed and emptied in one go by the tile, it shows what it held until it
+/// has slid away: it went as a white page with a cross alone (2026-12-26).
 struct SheetContent: View {
     let node: XbinNode
+    @State private var held = Held()
+
+    private final class Held { var props: SheetProps? }
 
     var body: some View {
-        SheetContentBody(node: node)
+        SheetContentBody(node: node, props: shown)
             .modifier(SheetsModifier(sheets: SheetProps(node).nested))
+    }
+
+    private var shown: SheetProps {
+        let now = SheetProps(node)
+        if !now.isOpen, now.body.isEmpty, let was = held.props { return was }
+        held.props = now
+        return now
     }
 }
 
 private struct SheetContentBody: View {
     let node: XbinNode
+    let props: SheetProps
     @Environment(\.xbin) private var cx
 
     var body: some View {
-        let props = SheetProps(node)
         if props.isWhole {
             NodeView(node: props.body[0])
                 .environment(\.xbinNav, XbinNavFlags(inNavigation: false, pushed: false, inSheet: true))

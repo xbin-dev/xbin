@@ -86,6 +86,13 @@ extension Animation {
     public static func easeInOut(duration: TimeInterval) -> Animation { Animation() }
     public func repeatForever(autoreverses: Bool = true) -> Animation { self }
 }
+public struct Transaction {
+    public init() {}
+    public init(animation: Animation?) {}
+    public var animation: Animation?
+    public var disablesAnimations = false
+}
+public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result { try body() }
 public func withAnimation<Result>(_ animation: Animation? = .default, _ body: () throws -> Result) rethrows -> Result { try body() }
 
 @propertyWrapper
