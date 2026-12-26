@@ -47,7 +47,7 @@ final class NativeTileRuntime: NSObject {
     /// The card's box (`xbin.native.card`).
     private(set) var cardBox: NativeCardBox
     var title: String?
-    /// The tree's view is a `split` (an iPad's or an open Duo's columns, each with a bar of its own).
+    /// The tile's view is a `split` (an iPad's or an open Duo's columns, each with a bar of its own), a sheet over it or not.
     var splitRoot = false
     var shareItems: [Any]?
     var tileDialog: TileDialog?
@@ -321,10 +321,7 @@ final class NativeTileRuntime: NSObject {
         switch event {
         case .tree:
             lifecycle.mounted()
-            // The view alone, not the tree materialized; and not the root: a sheet that opened beside the split made it a
-            // fragment, the bar took the tile's name again, and everything on the screen was built anew under the sheet —
-            // the lists at their top, who wrote still writing (an iPad, 2026-12-26).
-            let split = store.tree.viewEntry?.type == "split"
+            let split = store.tree.viewEntry?.type == "split" // the root alone: not the tree materialized
             if splitRoot != split { splitRoot = split }
             hatches.prune(store.tree)
             probeWidget()
@@ -717,7 +714,7 @@ struct NativeTileScreen: View {
         return NativeRuntimePool.shared.widgets(workspace).screen(tile.path, route: route)
     }
 
-    /// On a regular width a live tree whose root is a split draws its columns' own titles and bars: the tile's name in
+    /// On a regular width a live tree whose view is a split draws its columns' own titles and bars: the tile's name in
     /// the panel's bar would sit over them a second time. Any other tree (a screen, a stack) keeps the tile's name and
     /// plate in the bar (D369), as on a phone.
     private var ownsBar: Bool { sizeClass == .regular && runtime?.lifecycle.phase == .live && runtime?.splitRoot == true }
@@ -855,14 +852,15 @@ struct NativeTileScreen: View {
 }
 
 
-/// The tile's name in the panel's bar (``tileBarTitle``), unless a rendered tree's own bars carry the titles.
+/// The tile's name in the panel's bar (``tileBarTitle``), unless a rendered tree's own bars carry the titles. The
+/// content is the same view either way: in an `if` of its own it was built anew as that changed — the box of a new
+/// chat asked for the caret again, and the keyboard stood over the sheet that had just opened (an iPad, 2026-12-26).
 private struct TileBarTitleIf: ViewModifier {
     let shown: Bool
     let workspace: WorkspaceModel
     let path: String
     let title: String
 
-    // One view either way: with a branch for each, the tile's whole screen was built anew as one became the other.
     func body(content: Content) -> some View {
         content
             .toolbar {

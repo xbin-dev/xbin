@@ -7,7 +7,6 @@ import Foundation
 /// native/spec/controls-vectors.json `focus`.
 public struct FocusToken: Sendable, Equatable {
     private var last: String?
-    private var waits = false
 
     public init() {}
 
@@ -15,20 +14,17 @@ public struct FocusToken: Sendable, Equatable {
     /// value seen, none and "" too: "a", "", "a" asks twice.
     public mutating func take(_ value: String?) -> Bool {
         defer { last = value }
+        return asks(value)
+    }
+
+    /// Whether `value` still asks: until ``had(_:)``. A split on an iPad
+    /// builds what is in its columns twice, once for a screen that is never
+    /// shown: the first to look took the value along, and the caret came to
+    /// nobody (2026-12-26). It is spent when the caret is there.
+    public func asks(_ value: String?) -> Bool {
         guard let value, !value.isEmpty else { return false }
         return value != last
     }
 
-    /// ``take(_:)`` for a view that can't have the caret at once: whether the
-    /// value still asks for it — until ``had()`` says it came, or there is no
-    /// value. SwiftUI may drop the view that asked before it is on the screen
-    /// and make another, which asks again then (a field on an iPad had no
-    /// caret, 2026-12-26).
-    public mutating func asks(_ value: String?) -> Bool {
-        if take(value) { waits = true } else if value?.isEmpty != false { waits = false }
-        return waits
-    }
-
-    /// The caret is there, whoever put it: the value has had its answer.
-    public mutating func had() { waits = false }
+    public mutating func had(_ value: String?) { last = value }
 }

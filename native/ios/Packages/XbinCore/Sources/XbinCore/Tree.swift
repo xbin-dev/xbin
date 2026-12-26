@@ -58,9 +58,9 @@ public struct Tree: Sendable, Equatable {
     /// The root entry.
     public var rootEntry: Entry? { rootKey.flatMap { entries[$0] } }
 
-    /// The one node a full-screen tree draws: the root, or the only child of
-    /// a `fragment` root that is no sheet — the runtime makes the root a
-    /// fragment for as long as a sheet stands beside the view. nil: several.
+    /// The entry that is the tile's view: the root, or what a root
+    /// `fragment` has beside its sheets — the runtime puts one round the
+    /// view while a sheet is open. Several there: none of them.
     public var viewEntry: Entry? {
         guard let root = rootEntry, root.type == "fragment" else { return rootEntry }
         let views = root.children.compactMap { entries[$0] }.filter { $0.type != "sheet" }

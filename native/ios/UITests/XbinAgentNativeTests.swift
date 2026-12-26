@@ -72,8 +72,10 @@ final class XbinAgentNativeTests: XCTestCase {
         let answer = e.said("Hello from the fake model.")
         e.expect(answer, 30, "the conversation opens")
         e.shot("agent-02-chat")
-        // a phone's bar keeps the conversation's title; an iPad names it once (the app's bar names the tile)
-        if e.isPad { e.expectBarTitle("E2E hello", "the conversation's title, once", count: 1) } else { e.expectBarTitle("E2E hello", "the conversation's title in a phone's bar") }
+        e.expectBarTitle("E2E hello", "the conversation's title in the bar")
+        // (once: it is a button that opens the details, whose words the bar lists again as a text)
+        let titles = e.app.buttons.matching(NSPredicate(format: "identifier == 'screen-title' AND label == 'E2E hello'"))
+        XCTAssertTrue(e.until(10) { titles.count == 1 }, "…once, beside the list too: \(titles.count)")
         if e.isPad {
             XCTAssertTrue(e.until(10) { row.isHittable }, "an iPad keeps the list beside the conversation")
             e.toggleSidebar(hides: row)
@@ -474,14 +476,16 @@ final class XbinAgentNativeTests: XCTestCase {
         e.toggleSidebar(hides: row)
         e.agentKid("counter").tap()
         XCTAssertTrue(e.until(30) { !(counted.exists && counted.isHittable) }, "the subagent, pushed over its parent")
-        let child = e.containing("one, two, three")
-        e.expect(child, 30, "…with what it answered")
+        e.expect(e.containing("one, two, three"), 30, "…with what it answered")
+        let child = e.app.buttons.matching(NSPredicate(format: "identifier == 'screen-title' AND label BEGINSWITH 'counter'")).firstMatch
+        XCTAssertTrue(child.exists, "its title over it")
         // one set of bars: the split's columns name what they show, the tile's panel bar doesn't name the tile again
         XCTAssertFalse(e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch.exists,
                        "no tile name over the columns' own bars")
         e.edgeSwipe(fromLeft: true, fraction: 0.4)
         XCTAssertTrue(e.until(10) { counted.exists && counted.isHittable }, "the swipe goes back to the parent (the panel stays)")
-        XCTAssertFalse(child.exists && child.isHittable, "…the subagent popped")
+        // (by its title: what it answered stands in its line in the parent too)
+        XCTAssertTrue(e.until(5) { !child.exists }, "…the subagent popped")
         XCTAssertFalse(row.isHittable, "…without revealing the list")
         e.shot("agent-17-edge-swipe-back")
     }
@@ -501,7 +505,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
         let answer = e.said("Hello from the fake model.")
         e.expect(answer, 60, "the conversation, the column's root")
-        let row = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "E2E root", "BackButton")).firstMatch
+        let row = e.agentRow("E2E root")
         if !(row.exists && row.isHittable) {
             let show = e.app.buttons.matching(NSPredicate(format: "identifier == %@ OR label == %@", "ToggleSidebar", "Show Sidebar")).firstMatch
             if show.exists { show.tap() }
@@ -683,9 +687,9 @@ extension E2E {
 
     /// `title` is in the navigation bars (`count` times, when given): a
     /// crowded bar drops its title.
-    func expectBarTitle(_ title: String, _ what: String, count: Int? = nil, file: StaticString = #filePath, line: UInt = #line) {
+    func expectBarTitle(_ title: String, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         let q = app.navigationBars.staticTexts.matching(NSPredicate(format: "label == %@", title))
-        let ok = until(10) { count.map { q.count == $0 } ?? (q.count > 0) }
+        let ok = until(10) { q.count > 0 }
         if !ok { print("xbin-e2e: bar titles \(q.count) × \(title):\n\(app.navigationBars.debugDescription)") }
         XCTAssertTrue(ok, "\(what) (\(q.count) in the bars)", file: file, line: line)
     }
@@ -727,14 +731,24 @@ extension E2E {
     /// Types `words` into the search of the screen in front, and gives its
     /// field. Home, kept aside behind a tile, has one of its own ("Search
     /// tiles"), before it in the tree. A list in a tab has its search as its
-    /// first row, or a button of the bar: that opens the field.
+    /// first row, or a button of the bar: that opens the field. `beside`: that
+    /// of the screen beside an iPad's list, which has one too.
     @discardableResult
-    func search(_ words: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    func search(_ words: String, beside: Bool = false, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let fields = frontSearchFields
-        var field = firstHittable(fields, timeout: 3)
-        if field == nil, let way = firstHittable(app.buttons.matching(NSPredicate(format: "label == 'Search'")), timeout: 3) {
+        let half = beside && isPad ? app.windows.firstMatch.frame.midX : 0
+        func front(_ query: XCUIElementQuery, _ timeout: TimeInterval) -> XCUIElement? {
+            var found: XCUIElement?
+            _ = until(timeout) {
+                found = (0..<query.count).map { query.element(boundBy: $0) }.first { $0.exists && $0.frame.midX > half && $0.isHittable }
+                return found != nil
+            }
+            return found
+        }
+        var field = front(fields, 3)
+        if field == nil, let way = front(app.buttons.matching(NSPredicate(format: "label == 'Search'")), 3) {
             way.tap()
-            field = firstHittable(fields, timeout: 10)
+            field = front(fields, 10)
         }
         guard let field else {
             shot("fail-\(line)")
@@ -764,39 +778,24 @@ extension E2E {
         _ = until(30) { tab.exists || chip.firstMatch.exists || app.buttons.matching(identifier: "BackButton").firstMatch.exists }
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
-            if isPad, tapPlaceChip(name) { return }
+            // (asked in the window alone: of one that was scrolled out of it XCUITest can't say, and fails)
+            var front: XCUIElement?
+            if isPad, until(3, { front = (0..<chip.count).map { chip.element(boundBy: $0) }.first { self.hittableInWindow($0) }; return front != nil }) {
+                front?.tap()
+                return
+            }
+            // (at the largest text the chips are wider than the list: pulled along until this one is there)
+            if isPad, chip.firstMatch.exists {
+                let f = chip.firstMatch.frame, on = f.midX > 180
+                let at = { (x: CGFloat) in self.app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: x, dy: f.midY)) }
+                at(on ? 300 : 40).press(forDuration: 0.05, thenDragTo: at(on ? 40 : 300), withVelocity: .slow, thenHoldForDuration: 0.1)
+                continue
+            }
             guard let back = navBack(timeout: 1) else { break }
             back.tap()
         }
         print("xbin-nav no place \(name):\n\(app.debugDescription)")
         XCTFail("the agent's place \(name)", file: file, line: line)
-    }
-
-    /// A place's chip at the head of an iPad's list, tapped — brought into the column first: the row of them scrolls
-    /// sideways, and at the largest text no two fit. By their frames: whether one beyond the edge can be tapped is a
-    /// question XCUITest answers with a failure.
-    private func tapPlaceChip(_ name: String) -> Bool {
-        let places = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chats' OR label BEGINSWITH 'Projects' OR label BEGINSWITH 'Automations'"))
-        let seen: ClosedRange<CGFloat> = 0...240 // where a chip starts that has a finger's width in the narrowest list
-        for _ in 0..<6 {
-            var row: CGFloat?, at: CGRect?
-            for i in 0..<places.count {
-                let p = places.element(boundBy: i)
-                guard p.exists else { continue }
-                let f = p.frame
-                if seen.contains(f.minX), f.height > 20 { row = f.midY }
-                if p.label.hasPrefix(name) { at = f }
-            }
-            guard let row, let at, abs(at.midY - row) < 30 else { return false }
-            let line = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 0, dy: row))
-            if seen.contains(at.minX) {
-                line.withOffset(CGVector(dx: at.minX + 20, dy: 0)).tap()
-                return true
-            }
-            let (from, to): (CGFloat, CGFloat) = at.minX > 0 ? (240, 60) : (60, 240)
-            line.withOffset(CGVector(dx: from, dy: 0)).press(forDuration: 0.05, thenDragTo: line.withOffset(CGVector(dx: to, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
-        }
-        return false
     }
 
     /// Back to the conversation list (a relaunch restores the stack it

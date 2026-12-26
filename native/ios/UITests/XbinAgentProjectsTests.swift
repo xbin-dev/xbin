@@ -68,8 +68,16 @@ final class XbinAgentProjectsTests: XCTestCase {
 
     @MainActor
     private func swipe(_ row: XCUIElement, from x0: CGFloat, to x1: CGFloat) {
-        row.coordinate(withNormalizedOffset: CGVector(dx: x0, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: x1, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        at(row, x0).press(forDuration: 0.05, thenDragTo: at(row, x1), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
+    /// A point of a row, `x` across what is seen of it: on an iPad a row of
+    /// the screen beside the list goes on under the list, to the window's edge.
+    @MainActor
+    private func at(_ row: XCUIElement, _ x: CGFloat, _ y: CGFloat = 0.5) -> XCUICoordinate {
+        let f = row.frame, words = row.staticTexts.firstMatch
+        let left = words.exists ? max(f.minX, words.frame.minX - 16) : f.minX
+        return row.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: y)).withOffset(CGVector(dx: left - f.minX + (f.maxX - left) * x, dy: 0))
     }
 
     /// A part of the project: a chip atop its list.
@@ -88,13 +96,14 @@ final class XbinAgentProjectsTests: XCTestCase {
         e.shot("projects-01-tasks")
         let db = e.agentRow("Clean up the staging database")
         e.expect(db, 10, "a task that waits for an approval")
-        XCTAssertTrue(db.label.contains("Needs your approval") && db.label.contains("psql staging"), "what would run is in the row: \(db.label)")
+        XCTAssertTrue(db.label.contains("Run a command") && db.label.contains("psql staging"), "what would run is in the row: \(db.label)")
         let yes = button(e, "Approve")
         XCTAssertTrue(e.until(10) { e.hittableInWindow(yes) }, "answered where it is read")
         yes.tap()
         XCTAssertTrue(e.until(10) { !yes.exists }, "it waits no more")
         e.shot("projects-02-approved")
-        let asks = e.agentRow("Which address provider")
+        // (the project's row: an iPad has the one of all that waits beside it, which says no state)
+        let asks = e.app.buttons.matching(NSPredicate(format: "label CONTAINS 'Which address provider' AND label CONTAINS 'Asks you'")).firstMatch
         reveal(e, asks, "a task that asks")
         XCTAssertTrue(asks.label.contains("Asks you") && asks.label.contains("Loqate"), asks.label)
         asks.tap()
@@ -143,11 +152,13 @@ final class XbinAgentProjectsTests: XCTestCase {
         e.navBack()?.tap()
 
         let back = button(e, "Send back")
-        XCTAssertTrue(e.until(10) { e.hittableInWindow(back) }, "Send back beside Merge")
-        back.tap()
+        let window = e.app.windows.firstMatch.frame
+        XCTAssertTrue(e.until(10) { back.exists && window.contains(back.frame) }, "Send back beside Merge")
+        // (where it is seen: XCUITest finds no point to tap in the bar at the foot of an iPad's column, a finger does)
+        back.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let words = e.app.textViews["What to change"]
         XCTAssertTrue(words.waitForExistence(timeout: 10), "a sheet to write in")
-        XCTAssertTrue(e.until(5) { e.softKeyboard() != nil || e.isPad }, "the caret is in it")
+        XCTAssertTrue(e.until(5) { e.softKeyboard() != nil }, "the caret is in it")
         words.typeText("Round the voucher down, please.")
         e.shot("projects-07-send-back")
         e.tapAfterTyping(button(e, "Send"))
@@ -161,9 +172,8 @@ final class XbinAgentProjectsTests: XCTestCase {
         reveal(e, stock, "the last that waits")
         reveal(e, day, "the first that waits")
         XCTAssertTrue(day.frame.minY < stock.frame.minY && day.label.contains("1st in line"), day.label)
-        day.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
-            .press(forDuration: 0.6, thenDragTo: e.agentRow("Translate the receipts").coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.9)), withVelocity: .slow, thenHoldForDuration: 0.4)
         let receipts = e.agentRow("Translate the receipts")
+        at(day, 0.4).press(forDuration: 0.6, thenDragTo: at(receipts, 0.4, 0.9), withVelocity: .slow, thenHoldForDuration: 0.4)
         XCTAssertTrue(e.until(10) { receipts.frame.minY < day.frame.minY }, "dragged below the one after it")
         XCTAssertTrue(e.until(10) { receipts.label.contains("1st in line") && !day.label.contains("1st in line") }, "that one starts next: \(receipts.label); \(day.label)")
         e.shot("projects-08-dragged")
