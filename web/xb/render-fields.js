@@ -22,7 +22,7 @@ import { html, nothing, P, cls, icon, str, tone, toneVar, composing } from '/ven
 import { tipTpl } from '/vendor/xb/render-controls.js';
 import { pasteFiles } from '/vendor/xb/render-media.js';
 import { MARKS, applyMark, newline, activeMarks } from '/vendor/xb/markdown-edit.js';
-import { asks, colour, counter, ended, fit, looksWhole, moment, pasted, typed, within } from '/vendor/xb/field-rules.js';
+import { asks, colour, counter, dayMarks, ended, fit, indented, inserted, looksWhole, moment, monthShown, pasted, typed, within } from '/vendor/xb/field-rules.js';
 import { initials } from '/vendor/xb/kit-format.js';
 
 const INPUT = { text: 'text', secure: 'password', number: 'text', email: 'email', url: 'url', search: 'search', date: 'date', time: 'time',
@@ -93,6 +93,7 @@ function field(n, cx) {
   const ime = composing(n, cx);
   const multi = kind === 'multiline';
   const markdown = multi && p.format === 'markdown';
+  const mono = !!p.mono && (multi || kind === 'text'); // rev 4: code
   const bar = (n.c || []).find((c) => c.t === 'toolbar' && c.c?.length);
   const max = Number(p.max) || 0;
 
@@ -109,8 +110,8 @@ function field(n, cx) {
   };
   const key = (e) => {
     if (e.key !== 'Enter' || e.isComposing) return;
-    if (!multi) { e.preventDefault(); cx.emit(n, 'submit', { value: e.target.value }); } else if (markdown) {
-      const r = newline(e.target.value, selection(e.target));
+    if (!multi) { e.preventDefault(); cx.emit(n, 'submit', { value: e.target.value }); } else if (markdown || mono) {
+      const r = (markdown ? newline : indented)(e.target.value, selection(e.target));
       if (r) { e.preventDefault(); put(e.target, r.text, r.sel); }
     }
   };
@@ -131,9 +132,8 @@ function field(n, cx) {
     u.inserted = id;
     if (had === undefined || had === id || !id || !p.insert.text) return;
     queueMicrotask(() => {
-      const [a, b] = u.sel ?? [el.value.length, el.value.length];
-      const at = a + p.insert.text.length;
-      put(el, el.value.slice(0, a) + p.insert.text + el.value.slice(b), [at, at]);
+      const r = inserted(el.value, u.sel ?? [el.value.length, el.value.length], p.insert.text, str(p.insert.after));
+      put(el, r.text, r.sel);
     });
   };
   const choose = (s) => {
@@ -148,17 +148,18 @@ function field(n, cx) {
   const least = Number(p.minLines) || 0, most = p.maxLines === undefined ? undefined : Number(p.maxLines) || 0;
   const tall = most === undefined && !least ? nothing
     : `min-height:${(least || Math.min(3, most || 3)) * 1.3}em;max-height:${most === 0 ? 'none' : `${(most ?? Math.max(8, least)) * 1.3}em`}`;
-  const caps = { none: 'off', words: 'words', sentences: 'sentences', characters: 'characters' }[p.capitalize];
+  const caps = { none: 'off', words: 'words', sentences: 'sentences', characters: 'characters' }[p.capitalize] ?? (mono ? 'off' : undefined);
+  const correct = p.correct === false || mono ? 'off' : nothing;
   const files = multi ? pasteFiles(n, cx) : null; // a pasted or dropped file goes to the screen's `attach` button
   const box = multi
     ? html`<textarea class="f-input" rows="3" style=${tall} placeholder=${ph} ?disabled=${!!p.disabled} .value=${ime.value(v)}
-        autocapitalize=${caps ?? nothing} spellcheck=${p.correct === false ? 'false' : nothing} @keydown=${key} @select=${caret} @keyup=${caret} @click=${caret}
+        autocapitalize=${caps ?? nothing} spellcheck=${correct === 'off' ? 'false' : nothing} autocorrect=${correct} @keydown=${key} @select=${caret} @keyup=${caret} @click=${caret}
         @focus=${focused(true)} @blur=${focused(false)} ${ref(drawn)}
         @input=${input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')}
         @paste=${files.paste} @drop=${files.drop} @dragover=${files.over}></textarea>`
     : html`<input class="f-input" type=${INPUT[kind]} placeholder=${ph} ?disabled=${!!p.disabled} .value=${ime.value(kind === 'color' ? colour(v) || undefined : v)}
         inputmode=${kind === 'number' ? 'decimal' : kind === 'code' ? 'numeric' : nothing} enterkeyhint=${p.submit ? str(p.submit) : nothing}
-        autocomplete=${fill} spellcheck="false" autocapitalize=${caps ?? 'off'}
+        autocomplete=${fill} spellcheck="false" autocorrect=${correct} autocapitalize=${caps ?? 'off'}
         min=${moment(p.from, kind) || nothing} max=${moment(p.to, kind) || nothing}
         @focus=${focused(true)} @blur=${focused(false)} @select=${caret} @keyup=${caret} ${ref(drawn)}
         @input=${input} @compositionstart=${ime.start} @compositionend=${ime.end} @change=${report('change')} @keydown=${key}>`;
@@ -166,7 +167,7 @@ function field(n, cx) {
     @click=${(e) => { e.preventDefault(); put(u.el, '', [0, 0]); }}>${icon('xmark')}</button>` : nothing;
   const inline = (!!p.inline || kind === 'color') && !multi; // rev 2
   const list = u.focused && u.offer !== v ? offered(p) : [];
-  return html`<xb-field data-k=${n.k} class=${cls('field', cx.place === 'group' ? 'cell' : 'free', inline && 'inline', inline && p.align === 'start' && 'start', p.plain && 'bare',
+  return html`<xb-field data-k=${n.k} class=${cls('field', cx.place === 'group' ? 'cell' : 'free', inline && 'inline', inline && p.align === 'start' && 'start', p.plain && 'bare', mono && 'mono',
     p.error && 'invalid', p.disabled && 'disabled', `k-${kind}`)}>
     <label class="f-wrap">${p.label ? html`<span class="f-label"><span>${p.label}</span>${tipTpl(p.tip, str(p.label), cx)}</span>` : nothing}
       <span class="f-box">${kind === 'search' ? icon('search') : nothing}${kind === 'color' && colour(v) ? html`<span class="f-hex">${colour(v)}</span>` : nothing}${box}${clear}</span></label>
@@ -188,7 +189,8 @@ function overKeyboard(n, cx, bar, markdown) {
 }
 
 // calendar(): the month in place (`calendar`): a day chosen or none, the days
-// out of bounds grey; a `datetime` has its time under it.
+// out of bounds grey; a `datetime` has its time under it. Rev 4: dots under the
+// days that have something on (`days`), and `month` when it is another one.
 function calendar(n, cx, kind, v) {
   const p = P(n);
   const u = cx.ui(n.k);
@@ -197,22 +199,26 @@ function calendar(n, cx, kind, v) {
   const now = new Date(cx.v.clock());
   const two = (x) => String(x).padStart(2, '0');
   const today = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}`;
-  const month = u.month ?? within(day || today, moment(p.from, kind).slice(0, 10), moment(p.to, kind).slice(0, 10), 'date').slice(0, 7);
+  const { month, turned, seen } = monthShown(u.seen, { month: cx.val(n, 'month', ''), day, first: within(day || today, moment(p.from, kind).slice(0, 10), moment(p.to, kind).slice(0, 10), 'date') });
+  u.seen = seen;
+  if (turned) queueMicrotask(() => cx.emit(n, 'month', { value: month }));
   const [y, m] = month.split('-').map(Number);
+  const marks = Array.isArray(p.days) ? dayMarks(p.days) : null;
   const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay(), days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const lo = moment(p.from, kind).slice(0, 10), hi = moment(p.to, kind).slice(0, 10);
   const set = (value) => { const x = within(value, p.from, p.to, kind); cx.emit(n, 'input', { value: x }); cx.emit(n, 'change', { value: x }); };
-  const go = (by) => () => { const d = new Date(Date.UTC(y, m - 1 + by, 1)); u.month = `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}`; cx.update(); };
+  const go = (by) => () => { const d = new Date(Date.UTC(y, m - 1 + by, 1)); cx.emit(n, 'month', { value: `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}` }); cx.update(); };
   const words = (o) => new Intl.DateTimeFormat(cx.v.locale || undefined, { ...o, timeZone: 'UTC' });
   const dows = Array.from({ length: 7 }, (_, i) => words({ weekday: 'short' }).format(Date.UTC(2023, 0, 1 + i)));
   return html`<xb-field data-k=${n.k} class=${cls('field k-cal', cx.place === 'group' ? 'cell' : 'free', p.plain && 'bare', p.disabled && 'disabled')}>
     ${p.label ? html`<div class="cal-label">${p.label}</div>` : nothing}
     <div class="cal"><div class="cal-head"><span>${words({ month: 'long', year: 'numeric' }).format(Date.UTC(y, m - 1, 1))}</span>
       <button type="button" aria-label="Previous month" @click=${go(-1)}>${icon('back')}</button><button type="button" aria-label="Next month" @click=${go(1)}>${icon('forward')}</button></div>
-      <div class="cal-grid">${dows.map((d) => html`<span class="cal-dow">${d}</span>`)}${Array.from({ length: first }, () => html`<span></span>`)}${Array.from({ length: days }, (_, i) => {
+      <div class="cal-grid ${marks ? 'marked' : ''}">${dows.map((d) => html`<span class="cal-dow">${d}</span>`)}${Array.from({ length: first }, () => html`<span></span>`)}${Array.from({ length: days }, (_, i) => {
         const d = `${month}-${two(i + 1)}`;
-        return html`<button type="button" class=${cls('cal-d', d === day && 'on', d === today && 'today')} aria-pressed=${d === day ? 'true' : 'false'}
-          ?disabled=${!!p.disabled || (lo && d < lo) || (hi && d > hi)} @click=${() => set(kind === 'date' ? d : `${d}T${time || '09:00'}`)}>${i + 1}</button>`;
+        const mark = marks?.get(d);
+        return html`<button type="button" class=${cls('cal-d', d === day && 'on', d === today && 'today')} aria-label=${[words({ day: 'numeric', month: 'long' }).format(Date.UTC(y, m - 1, i + 1)), mark?.words].filter(Boolean).join(', ')} aria-pressed=${d === day ? 'true' : 'false'}
+          ?disabled=${!!p.disabled || (lo && d < lo) || (hi && d > hi)} @click=${() => set(kind === 'date' ? d : `${d}T${time || '09:00'}`)}>${i + 1}${mark ? html`<span class="cal-dots" aria-hidden="true">${mark.dots.map((t) => html`<i style=${`background:${toneVar(t)}`}></i>`)}</span>` : nothing}</button>`;
       })}</div>
       ${kind === 'datetime' ? html`<label class="cal-time"><span>Time</span><input type="time" .value=${time} ?disabled=${!!p.disabled}
         @change=${(e) => { if (e.target.value) set(`${day || today}T${e.target.value}`); }}></label>` : nothing}</div>
@@ -303,6 +309,7 @@ export const FIELDS_CSS = css`
   xb-field.inline .f-label { flex: 0 1 auto; min-width: 0; padding: 0; font: var(--xb-font-body); color: var(--xb-text); }
   xb-field.inline .f-box { flex: 1 1 96px; min-width: 96px; }
   xb-field.inline .f-input { text-align: right; font-variant-numeric: tabular-nums; }
+  xb-field.mono .f-input { font: var(--xb-font-mono); font-variant-ligatures: none; tab-size: 4; }
   .k-secure .f-input:not(:placeholder-shown) { letter-spacing: 1.5px; }
   xb-field.free .f-label { padding: 0 4px 4px; }
   xb-field.free .f-box { background: var(--xb-surface); border-radius: var(--xb-radius); padding: 11px 12px; box-shadow: inset 0 0 0 0.5px var(--xb-separator); }
@@ -360,8 +367,12 @@ export const FIELDS_CSS = css`
   .cal-head button { display: flex; align-items: center; justify-content: center; width: 40px; height: 32px; color: var(--xb-accent-text); }
   .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); justify-items: center; row-gap: 2px; }
   .cal-dow { font: var(--xb-font-caption); color: var(--xb-muted); padding-bottom: 4px; }
-  .cal-d { width: 40px; height: 40px; border-radius: 50%; font: var(--xb-font-title-3); font-variant-numeric: tabular-nums; }
+  .cal-grid.marked { row-gap: 8px; padding-bottom: 8px; } /* (room for the dots, there before they are) */
+  .cal-d { position: relative; width: 40px; height: 40px; border-radius: 50%; font: var(--xb-font-title-3); font-variant-numeric: tabular-nums; }
   .cal-d.today { color: var(--xb-accent-text); }
+  .cal-dots { position: absolute; left: 0; right: 0; top: 100%; margin-top: 1px; display: flex; justify-content: center; gap: 3px; }
+  .cal-dots i { width: 5px; height: 5px; border-radius: 50%; }
+  .cal-d:disabled .cal-dots { opacity: 0.45; }
   .cal-d.on { background: var(--xb-accent); color: var(--xb-on-accent); font-weight: 600; }
   .cal-d:disabled { color: color-mix(in srgb, var(--xb-muted) 45%, transparent); }
   .cal-time { display: flex; align-items: center; justify-content: space-between; padding-top: 10px; }

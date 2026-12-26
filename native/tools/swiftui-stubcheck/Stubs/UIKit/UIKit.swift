@@ -282,6 +282,9 @@ extension UITextViewDelegate {
     public var clearButtonMode: ViewMode = .never
     public var smartQuotesType: UITextSmartQuotesType = .default
     public var smartDashesType: UITextSmartDashesType = .default
+    public var spellCheckingType: UITextSpellCheckingType = .default
+    public var smartInsertDeleteType: UITextSmartInsertDeleteType = .default
+    public var inlinePredictionType: UITextInlinePredictionType = .default
     public var selectedTextRange: UITextRange?
     public var beginningOfDocument: UITextPosition { UITextPosition() }
     public func replace(_ range: UITextRange, withText text: String) {}
@@ -323,8 +326,12 @@ extension UITextViewDelegate {
     public func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {}
 }
 @MainActor open class UITextView: UIScrollView, UITextInput {
+    public var writingToolsBehavior: UIWritingToolsBehavior = .default
     public var smartQuotesType: UITextSmartQuotesType = .default
     public var smartDashesType: UITextSmartDashesType = .default
+    public var spellCheckingType: UITextSpellCheckingType = .default
+    public var smartInsertDeleteType: UITextSmartInsertDeleteType = .default
+    public var inlinePredictionType: UITextInlinePredictionType = .default
     public var selectedTextRange: UITextRange?
     public var beginningOfDocument: UITextPosition { UITextPosition() }
     public func replace(_ range: UITextRange, withText text: String) {}
@@ -428,7 +435,18 @@ extension UIView {
     public struct Notification: Sendable { public static let announcement = Notification(), layoutChanged = Notification() }
     public static func post(notification: Notification, argument: Any?) {}
 }
+public enum UITextSpellCheckingType: Int, Sendable { case `default`, no, yes }
+public enum UITextSmartInsertDeleteType: Int, Sendable { case `default`, no, yes }
+public enum UITextInlinePredictionType: Int, Sendable { case `default`, no, yes }
+public enum UIWritingToolsBehavior: Int, Sendable { case none = -1, `default` = 0, complete, limited }
 @MainActor public protocol UICalendarSelectionSingleDateDelegate: AnyObject {}
+@MainActor public protocol UICalendarViewDelegate: AnyObject {
+    func calendarView(_ calendarView: UICalendarView, decorationFor dateComponents: DateComponents) -> UICalendarView.Decoration?
+    func calendarView(_ calendarView: UICalendarView, didChangeVisibleDateComponentsFrom previousDateComponents: DateComponents)
+}
+extension UICalendarViewDelegate {
+    public func calendarView(_ calendarView: UICalendarView, didChangeVisibleDateComponentsFrom previousDateComponents: DateComponents) {}
+}
 @MainActor open class UICalendarSelection: NSObject {}
 @MainActor public final class UICalendarSelectionSingleDate: UICalendarSelection {
     public init(delegate: (any UICalendarSelectionSingleDateDelegate)?) { super.init() }
@@ -442,6 +460,13 @@ extension UIView {
     public var selectionBehavior: UICalendarSelection?
     public var visibleDateComponents = DateComponents()
     public var availableDateRange = DateInterval()
+    public weak var delegate: (any UICalendarViewDelegate)?
+    public var wantsDateDecorations = true
+    public func setVisibleDateComponents(_ dateComponents: DateComponents, animated: Bool) {}
+    public func reloadDecorations(forDateComponents dates: [DateComponents], animated: Bool) {}
+    @MainActor public class Decoration: NSObject {
+        public static func customView(_ customViewProvider: @escaping () -> UIView) -> Self { fatalError() }
+    }
 }
 @MainActor public protocol UIViewControllerTransitionCoordinatorContext {}
 @MainActor public protocol UIViewControllerTransitionCoordinator: UIViewControllerTransitionCoordinatorContext {

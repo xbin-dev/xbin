@@ -468,6 +468,53 @@ test('a window of a long conversation: let go above and below, read back page by
   app.session.live.close();
 });
 
+// what a search found, far above the newest page: the messages around it are read, what lies between is known by its
+// numbers and comes a page at a time, and nothing is lost or drawn as running where a page was cut
+test('reach: the place of a message far above what is held, without what lies between', async () => {
+  const { Session } = await import(new URL('session.js', MODEL).href);
+  const keep = [...long6.messages], steps = [...long6.steps];
+  long6.messages.length = 0; long6.steps.length = 0;
+  for (let i = 1, q = 0; i <= 60; i++) { // a question, a call and its result, an answer: 240 messages
+    const t = 100 + i * 10;
+    long6.messages.push({ id: 6000 + ++q, seq: q, role: 'user', content: `q${i}`, created: t },
+      { id: 6000 + ++q, seq: q, role: 'assistant', content: '', toolCalls: [{ id: 'c' + i, type: 'function', function: { name: 'bash', arguments: '{}' } }], created: t + 1 },
+      { id: 6000 + ++q, seq: q, role: 'tool', toolCallId: 'c' + i, name: 'bash', content: 'ok', created: t + 2 }, { id: 6000 + ++q, seq: q, role: 'assistant', content: `a${i}`, created: t + 3 });
+    long6.steps.push({ id: 600 + i, kind: 'note', detail: '{"text":"n"}', created: t + 2 });
+  }
+  const s = new Session('/api/apps/agent', { change() {} }, { deltas: true, page: 20 });
+  await s.start();
+  await s.select(6);
+  const v = () => s.views.get(6), seqs = () => v().messages.map((m) => m.seq), reads = () => called('GET', '/runs/6/view').length;
+  assert.deepEqual([seqs()[0], seqs().at(-1)], [221, 240]);
+  // held, or not a place: nothing is read
+  let n = reads();
+  assert.deepEqual([await s.reach(230), await s.reach(0), reads() - n], [true, false, 0]);
+  // 83 with fifteen after it: 98 is a call whose result is 99, so what is held ends before it
+  assert.equal(await s.reach(83), true);
+  assert.equal(reads() - n, 1);
+  assert.deepEqual([seqs()[0], seqs().at(-1), v().detached, v().hasOlder], [66, 97, true, true]);
+  assert.ok(!s.blocks(6).some((b) => b.k === 'tool' && !b.result), 'no call without its result');
+  assert.ok(v().steps.every((x) => x.created < 100 + 25 * 10 + 1), 'nor a step of what comes after');
+  // what is written meanwhile is counted, not held
+  const later = { id: 6241, seq: 241, runId: 6, role: 'user', content: 'and?', created: 900 };
+  long6.messages.push(later);
+  push({ type: 'message', run: 6, root: 6, data: later });
+  await until(() => v().fresh === 1);
+  assert.equal(seqs().at(-1), 97);
+  // down: page after page, each once, in order, and the live end is held again
+  while (v().below.length) { const had = seqs().length; assert.equal(await s.loadNewer(), true); assert.ok(seqs().length - had <= 40); assert.ok(!s.blocks(6).some((b) => b.k === 'tool' && !b.result)); }
+  assert.deepEqual(seqs(), Array.from({ length: 176 }, (_, i) => i + 66));
+  assert.deepEqual([v().detached, v().fresh], [false, 0]);
+  await s.loadOlder();
+  assert.ok(seqs()[0] < 66);
+  // back to the end; and one just above what is held is joined to it, with nothing between
+  await s.latest();
+  assert.equal(await s.reach(214), true);
+  assert.deepEqual([seqs()[0], seqs().at(-1), v().below.length, v().detached], [190, 241, 0, false]);
+  s.select(null);
+  long6.messages.splice(0, Infinity, ...keep); long6.steps.splice(0, Infinity, ...steps);
+});
+
 test('a reset re-reads a view: what the stream brought meanwhile stays, though the read answers older', async () => {
   // the harness's agentTemplate pass on a loaded machine: a swap of the backend mid-call (the stream says reset),
   // the re-issued call's tool call reached the page while its re-read was on its way, and the re-read — read

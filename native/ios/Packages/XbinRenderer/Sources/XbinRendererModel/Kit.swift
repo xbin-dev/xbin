@@ -372,6 +372,8 @@ public enum XbinRowMetrics {
 
     /// …of a row in a list with `density="compact"`.
     public static let densePadding: Double = 5
+    /// …and the least height of one there that takes no tap, swipe or press.
+    public static let denseStillHeight: Double = 30
 
     /// A row's `titleLines` / `subtitleLines` (rev 3): 1 to 4, nil for none.
     public static func lines(_ v: Double?) -> Int? {

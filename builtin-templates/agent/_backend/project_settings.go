@@ -9,6 +9,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -487,12 +488,13 @@ func handleListTasks(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 500, err.Error())
 		return
 	}
-	col := q.Get("col")
+	col, line := q.Get("col"), projAg().db.waitingLine(p.ID)
 	items := []TaskView{}
 	skipped := 0
 	next := ""
 	for _, k := range ks {
 		v := projAg().db.projTaskView(p, k)
+		v.Place = slices.Index(line, k.N) + 1
 		if col != "" && v.Column != col {
 			continue
 		}

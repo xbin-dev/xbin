@@ -68,8 +68,12 @@ export default function setup({ data, touch: t }) {
 }
 
 export function route(method, re, body, status = 200) {
-  globalThis.__route(method, new RegExp(re), () => globalThis.__json(body, status));
+  // (status 'never': the answer doesn't come, for a screen that is still loading)
+  globalThis.__route(method, new RegExp(re), () => (status === 'never' ? new Promise(() => {}) : globalThis.__json(body, status)));
 }
+
+// openScreen(entry): a screen over the open conversation, as the card or the menu that leads to it pushes it
+export async function openScreen(entry) { touch(); const { push: over } = await import('../native/ui.js'); over({ ...entry }); touch(); }
 
 export function push(ev) { touch(); globalThis.__push(ev); }
 

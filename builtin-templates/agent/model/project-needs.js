@@ -12,7 +12,7 @@
 //                    its page (app.projects.opens); nd.load(pid)
 //   needRows(items, now) → [{key, reason, tone ('bad' | 'warn'), n (the task's;
 //                    0 the coordinator), who ('#3' | 'Coordinator'), title, words,
-//                    text, age, run}] — red first,
+//                    text, age, run, item: the need as it came}] — red first,
 //                    then the longest waiting
 import { projectApi } from './project-api.js';
 import { needWords, REASON } from './home.js';
@@ -49,7 +49,7 @@ export function needRows(items, now = Date.now()) {
       // (a task handed to you, or blocked on you: its own words are the row's text — D272)
       words: n.reason === 'project' ? WS_WORDS[n.ws] || 'its workspace needs you' : SETTLED.has(n.reason) ? REASON[n.reason] : needWords(n),
       text: plain(n.text || '', 240), age: ageWords(n.since, now), since: +n.since || 0,
-      run: n.subRun || n.run.id,
+      run: n.subRun || n.run.id, item: n,
     };
   });
   return rows.sort((a, b) => (a.tone === 'bad' ? 0 : 1) - (b.tone === 'bad' ? 0 : 1) || (a.since || Infinity) - (b.since || Infinity));

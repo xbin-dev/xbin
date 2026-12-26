@@ -649,16 +649,18 @@ test('run tools: memory, files and the editor, the run tree', async () => {
   const r = await run(seed, [
     { tap: { t: 'button', p: { label: 'Memory 1' } } },
     { snapshot: 'memory' },
-    { event: [{ t: 'field', in: { t: 'row', p: { title: 'goal' } } }, 'change', { value: 'q4 plan' }] },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
+    { tap: { t: 'row', p: { title: 'goal' } } }, { snapshot: 'typing' },
+    { event: [{ t: 'field', in: { t: 'row', p: { title: 'goal' } } }, 'input', { value: 'q4 plan' }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 20 },
     { tap: { t: 'button', p: { label: 'Files 1' } } },
     { snapshot: 'files' },
     { tap: { t: 'row', p: { title: 'report.html' } } },
-    { input: [{ t: 'field', p: { label: 'report.html' } }, '<h1>Q3!</h1>'] },
-    { tap: { t: 'button', p: { label: 'Save' } } },
-    { snapshot: 'saved' },
-    { tap: { t: 'button', p: { label: 'Render' } } },
     { snapshot: 'render' },
+    { tap: { t: 'button', p: { label: 'Source' }, in: { t: 'screen', p: { title: 'report.html' } } } },
+    { tap: { t: 'button', p: { label: 'Edit' } } },
+    { input: [{ t: 'field', p: { kind: 'multiline' } }, '<h1>Q3!</h1>'] },
+    { tap: { t: 'button', p: { label: 'Save' } } }, { wait: 20 },
+    { snapshot: 'saved' },
     { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { tap: { t: 'button', p: { label: 'Runs 1' } } },
     { snapshot: 'tree' },
@@ -668,25 +670,27 @@ test('run tools: memory, files and the editor, the run tree', async () => {
   const mem = topScreen(r.snapshots.memory);
   assert.equal(mem.p.title, 'Memory');
   assert.equal(mem.p.subtitle, 'plan the quarter', 'the conversation it is of');
-  assert.equal(find(mem, { t: 'field', in: { t: 'row', p: { title: 'goal' } } }).p.value, 'q3 plan');
+  assert.equal(find(mem, { t: 'row', p: { title: 'goal' } }).p.subtitle, 'q3 plan');
+  assert.equal(find(r.snapshots.typing, { t: 'field', in: { t: 'row', p: { title: 'goal' } } }).p.value, 'q3 plan', 'a tap opens it in place');
   assert.deepEqual(JSON.parse(called(r, 'PUT', /\/runs\/1\/memory$/)[0].body), { key: 'goal', value: 'q4 plan' }, 'saved when it is left: no Set button');
   assert.equal(find(mem, { t: 'button', p: { label: 'Set' } }), null);
   const files = topScreen(r.snapshots.files);
   assert.deepEqual(all(files, { t: 'row' }).map((x) => x.p.title), ['report.html', 'shot.png']);
-  assert.ok(find(files, { t: 'button', p: { label: 'Render' } }), 'an HTML file renders');
   const put = JSON.parse(called(r, 'PUT', /\/runs\/1\/file$/)[0].body);
   assert.deepEqual(put, { path: 'report.html', content: '<h1>Q3!</h1>', version: 2 }, 'the version you loaded goes back (a conflict is a visible 409)');
-  assert.equal(topScreen(r.snapshots.saved).p.subtitle, 'v3, saved');
+  assert.equal(find(topScreen(r.snapshots.saved), { t: 'field' }), null, 'saved: it reads again');
+  assert.ok(texts(r.snapshots.saved, 'text', 'text').includes('Version 3'));
   const prev = topScreen(r.snapshots.render);
   const canvas = find(prev, { t: 'canvas' });
   assert.ok(canvas.p.html.startsWith('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src \'none\';'),
     'the render preview loads nothing external');
-  assert.equal(find(prev, { t: 'notice', p: { tone: 'warn' } }).p.text, '1 external resource blocked');
+  assert.equal(find(prev, { t: 'notice', p: { tone: 'warn' } }).p.text, '1 thing from the web not loaded');
   const tree = topScreen(r.snapshots.tree);
   assert.equal(tree.p.title, 'Runs');
-  assert.equal(tree.p.subtitle, '1 running, 1 blocked');
-  assert.deepEqual(all(tree, { t: 'row' }).map((x) => [x.p.title, x.p.detail]), [['Tokens in', '1 200'], ['Tokens out', '500'], ['Model calls', '7'], ['plan the quarter', '1 500'], ['\u2003research', '200']]);
-  assert.equal(find(tree, { t: 'row', p: { title: '\u2003research' } }).p.subtitle, 'waiting on #3');
+  assert.equal(tree.p.subtitle, '1 at work, 1 waiting');
+  assert.deepEqual(all(tree, { t: 'row' }).map((x) => [x.p.title, x.p.detail]), [['plan the quarter', undefined], ['research', undefined]]);
+  assert.deepEqual([find(tree, { t: 'row', p: { title: 'research' } }).p.level, find(tree, { t: 'row', p: { title: 'research' } }).p.subtitle], [1, 'Waits for #3'], 'under the one that started it');
+  assert.deepEqual(find(tree, { t: 'kv' }).p.rows.map((x) => [x.label, x.value]), [['Tokens in', '1.2 k'], ['Tokens out', '500'], ['Model calls', '7'], ['At the model now', '1 of 4']]);
   assert.equal(find(tree, { t: 'button', p: { label: 'Stop' } }).p.confirm.title, 'Stop this conversation and every run below it?');
   assert.deepEqual(titles(r.snapshots.tree), ['Agent', 'plan the quarter', 'Runs'], 'the tree over its conversation');
   assert.deepEqual(titles(r.snapshots.chat), ['Agent', 'plan the quarter'], 'back to the conversation');

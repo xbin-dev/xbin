@@ -3,7 +3,8 @@
 // dock.js), the message box (native/box.js), its title a way to everything
 // else (native/details.js). An app from before is native/chat.js's screen.
 //
-// Where the reader is: at the end, and followed there; or, when something
+// Where the reader is: at what a search found (native/find.js); at the end,
+// and followed there; or, when something
 // came since they last read it, at "New" — where that begins. Which row is
 // new is settled when the conversation opens (model/turns.js firstNew) and
 // stays until it is left.
@@ -14,6 +15,7 @@ import { withDays, firstNew } from '../model/turns.js';
 import { winOf, more, moreAsked, asksMore, edge, latestOf, jump, drawsRows, PAGE } from './win.js';
 import { waiting, waitsWord, dockTpl } from './dock.js';
 import { boxTpl } from './box.js';
+import { foundAt } from './find.js';
 import { barTpl, pinsTpl, subtitleOf } from './head.js';
 import { detailsSheet, openDetails } from './details.js';
 import { hostedNoticeTpl } from './hosted.js';
@@ -43,7 +45,9 @@ export function talkScreen(v) {
   drawsRows(rowsIn);
   const app = ctx.app, { rules } = app, r = v.run, s = app.session.shown();
   const t = rules.topBar(v, app.convs.find(r.rootId || r.id), app.me);
-  const rows = rowsIn(s), w = winOf({ blocks: rows }, r.id, { at: opened.news ? 'new' : '' });
+  const rows = rowsIn(s), found = foundAt(v, rows);
+  if (found === true) return comingScreen(t.title);
+  const w = winOf({ blocks: rows }, r.id, found ? { at: found, go: true } : { at: opened.news ? 'new' : '' });
   const waits = waiting(v, s.blocks), own = waits.find((x) => x.run === r.id) || waits[0];
   const seen = w.start || w.end < rows.length ? rows.slice(w.start, w.end) : rows;
   const mine = [...rows].reverse().find((x) => x.k === 'user' && (!x.b.sender || x.b.sender === meName()));
@@ -54,7 +58,7 @@ export function talkScreen(v) {
   return html`<screen title=${t.title} subtitle=${subtitleOf(v, t) || nothing} style="scroll" @title=${openDetails(v)}>
     ${barTpl(v, t)}
     ${pinsTpl(v, t, !!w.atBottom)}
-    <transcript follow ?older=${older && by} @more=${more} anchor=${!w.atBottom && w.anchor != null ? String(w.anchor) : nothing} scrollTo=${`end#${w.jumps}`} @edge=${edge}
+    <transcript follow ?older=${older && by} @more=${more} anchor=${!w.atBottom && w.anchor != null ? String(w.anchor) : nothing} scrollTo=${`${w.target || 'end'}#${w.jumps}`} @edge=${edge}
         latest=${latestOf(w, s) || nothing} @latest=${jump}>
       ${hostedNoticeTpl(v)}
       ${older && !by ? html`<toolcard style="line" title="Earlier messages" icon="arrow-up" state="ok" @open=${moreAsked}/>` : nothing}

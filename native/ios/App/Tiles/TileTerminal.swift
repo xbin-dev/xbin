@@ -12,8 +12,10 @@ import XbinTerm
 // socket goes through xbind's proxy (`/api/<self>/<src>`) with the tile's
 // frame token as `?frame=`, never the user's session. XbinTerm's
 // TilePtySession runs the socket (the /ws/term framing: bytes + resize).
-// Inline it is a live, read-only view of the output; typing happens in a
-// large sheet over the tile, with the keyboard and an accessory row.
+// With the screen to itself (a `scroll` screen of it alone, or under a line
+// of `chips`) it is typed into where it is, the keys row over the keyboard;
+// among other things it is a live, read-only view of the output, and typing
+// happens in a large sheet over the tile.
 
 /// One tile pty socket for TilePtySession: URLSessionWebSocketTask to
 /// `ws(s)://<host>/api/<self>/<src>?frame=<token>`, no cookies, no bearer.
@@ -490,10 +492,64 @@ struct TileTerminalElement: View {
     }
 }
 
+/// The element with the screen to itself: the caret in it as it comes, the
+/// keys row over the keyboard; what is wrong with the connection, and
+/// Reconnect, over its top.
+struct TileTerminalStage: View {
+    @Bindable var controller: TileTerminalController
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color(uiColor: UIColor(terminalHex: XbinPalette.Terminal.background)).ignoresSafeArea(.container, edges: .bottom)
+            TileTerminalHost(controller: controller)
+                .accessibilityIdentifier("tile-terminal")
+            if let note = controller.note {
+                HStack(spacing: 10) {
+                    Text(verbatim: note).font(.footnote).foregroundStyle(XbinColor.text)
+                    if controller.canReconnect {
+                        Button("Reconnect") { controller.reconnect() }.font(.footnote.weight(.semibold))
+                    }
+                }
+                .padding(.horizontal, 12).padding(.vertical, 6)
+                .background(XbinColor.surface, in: .xbinPlate)
+                .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1))
+                .padding(.top, 8)
+            }
+        }
+        .task {
+            controller.startIfNeeded()
+            // (once the push has settled: a keyboard that comes with it is
+            // drawn at the wrong place)
+            try? await Task.sleep(for: .milliseconds(350))
+            if !Task.isCancelled { controller.focus() }
+        }
+        .onDisappear { controller.unfocus() }
+        .modifier(TerminalLinkAlert(controller: controller))
+    }
+}
+
+/// A link in the output, opened after a word: it leaves the app.
+private struct TerminalLinkAlert: ViewModifier {
+    @Bindable var controller: TileTerminalController
+    @Environment(\.openURL) private var openURL
+
+    func body(content: Content) -> some View {
+        content.alert("Open this link?", isPresented: Binding(get: { controller.pendingLink != nil },
+                                                              set: { if !$0 { controller.pendingLink = nil } })) {
+            Button("Cancel", role: .cancel) { controller.pendingLink = nil }
+            Button("Open") {
+                if let u = controller.pendingLink { openURL(u) }
+                controller.pendingLink = nil
+            }
+        } message: {
+            Text(verbatim: controller.pendingLink?.absoluteString ?? "")
+        }
+    }
+}
+
 /// The element expanded (a large sheet): the keyboard and the accessory row.
 struct TileTerminalFullScreen: View {
     @Bindable var controller: TileTerminalController
-    @Environment(\.openURL) private var openURL
 
     var body: some View {
         NavigationStack {
@@ -529,16 +585,7 @@ struct TileTerminalFullScreen: View {
                 try? await Task.sleep(for: .milliseconds(300))
                 controller.focus()
             }
-            .alert("Open this link?", isPresented: Binding(get: { controller.pendingLink != nil },
-                                                          set: { if !$0 { controller.pendingLink = nil } })) {
-                Button("Cancel", role: .cancel) { controller.pendingLink = nil }
-                Button("Open") {
-                    if let u = controller.pendingLink { openURL(u) }
-                    controller.pendingLink = nil
-                }
-            } message: {
-                Text(verbatim: controller.pendingLink?.absoluteString ?? "")
-            }
+            .modifier(TerminalLinkAlert(controller: controller))
         }
     }
 }

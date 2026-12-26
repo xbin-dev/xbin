@@ -18,7 +18,8 @@ import XCTest
 ///   and the app's memory stays bounded.
 /// - test04: the largest text: the picture is under the title, every button in reach.
 /// - test05: the agent template's native view: the size on a call's card,
-///   the picture at the version it saw, Recent media, one large.
+///   the picture at the version it saw, Recent media, one large, the older
+///   one a swipe away, the call that looked at it in full.
 /// - test06: Load older, page by page, and Go to a call far above.
 /// - test07: a sub-agent that is a session of its own; a past session.
 /// Shots: `media-<light|dark>-NN-<what>.png`.
@@ -420,17 +421,25 @@ final class XbinAgentMediaTests: XCTestCase {
             _ = e.until(2) { false }
             e.shot("media-\(look)-40-agtt-card")
             e.agentDetails("Pictures")
-            let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "480 × 300, read", "As the agent saw it"))
-            e.expect(pics.firstMatch, 20, "its pictures")
+            // the gallery: a thumbnail each, newest first
+            let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "file:"))
+            XCTAssertTrue(e.until(20) { pics.count == 2 }, "its pictures: \(pics.count)")
             _ = e.until(2) { false }
             e.shot("media-\(look)-41-agtt-gallery")
             pics.firstMatch.tap()
-            let elder = e.app.buttons["Older"]
-            e.expect(elder, 10, "one large, with the older")
+            e.expect(e.containing("1 of 2"), 10, "one large, the newest")
             _ = e.until(2) { false }
             e.shot("media-\(look)-42-agtt-large")
-            elder.tap()
-            XCTAssertTrue(e.until(10) { !elder.isEnabled && e.app.buttons["Newer"].isEnabled }, "the older one")
+            // the older one is a swipe away
+            let page = e.app.windows.firstMatch
+            page.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.45)).press(forDuration: 0.05, thenDragTo: page.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.45)), withVelocity: .default, thenHoldForDuration: 0.05)
+            e.expect(e.containing("2 of 2"), 10, "the older one")
+            // the call that looked at it, in full: how it went, what was asked, the picture
+            e.app.buttons["The call"].firstMatch.tap()
+            e.expect(e.app.navigationBars["Look at the picture"], 10, "the call")
+            XCTAssertTrue(e.containing("before.png").waitForExistence(timeout: 10) && e.containing("As the agent saw it").exists, "what it asked for, and what it saw")
+            _ = e.until(2) { false }
+            e.shot("media-\(look)-43-agtt-call")
             e.app.terminate()
             e.app.launchArguments.removeLast(2)
         }

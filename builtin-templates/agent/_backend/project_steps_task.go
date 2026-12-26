@@ -259,6 +259,7 @@ func jobRefs(ctx context.Context, p *Project, k *ProjectTask, j *ProjectJob) (jo
 	if err != nil {
 		return jobOutcome{}, err
 	}
+	noteChange(ctx, p, k, s, cos) // …and what it changed, while the sandbox is up
 	var offs []prOff
 	for _, o := range prOffLines(out, cos, repoOf) {
 		if o.repo.Repo != "" {

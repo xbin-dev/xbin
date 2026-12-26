@@ -23,6 +23,7 @@ import { pack, unpack } from '../model/conv-kept.js';
 import { sharing, appNotices } from '../model/partition.js';
 import { convRow } from './conv-row.js';
 import { nativeTraceReady } from './debug.js';
+import { openHit } from './find.js';
 import { actionsTpl, menuTpl, archive, mark, remove, answer, answering, goOn } from './conv-acts.js';
 import { mainMenu } from './home.js';
 import { openSettings } from './settings.js';
@@ -118,10 +119,10 @@ function dropToken(e) {
 
 // needRow: one of Needs you — what would run, with Approve and Deny while the row says all of it; what is asked; why a
 // turn stopped, with Go on. A tap opens it where it waits.
-function needRow(n) {
+export function needRow(n, word = '') {
   const app = ctx.app;
   const key = needKey(n);
-  const v = rowView(n.run, { me: app.me, need: n, brief: true });
+  const v = withChip(rowView(n.run, { me: app.me, need: n, brief: true }), word); // word: where it is from, in a list of several places
   const busy = answering(key);
   const both = v.run && v.run.whole;
   const yes = () => answer(key, n, v.run, true), no = () => answer(key, n, v.run, false);
@@ -158,7 +159,7 @@ function buildRow(r, hit) {
   if (!hit || !r.match) return convRow(r, { actions: actionsTpl(r), selected, ...(hit && placeOf(r) ? { view: withChip(rowView(r, { me: app.me }), placeOf(r)) } : {}) });
   const v = { ...rowView(r, { me: app.me }), sub: '', text: '', live: '' };
   return convRow(r, { view: withChip(v, placeOf(r)), actions: actionsTpl(r), selected, body: html`<markdown source=${hitText(r.match.snippet)}/>`,
-    tap: () => { ui.find = { run: r.id, msgId: r.match.msgId, q: ui.q }; app.select(r.id); } });
+    tap: () => openHit(r, ui.q) });
 }
 const withChip = (v, word) => (word ? { ...v, chips: [{ text: word }] } : v);
 

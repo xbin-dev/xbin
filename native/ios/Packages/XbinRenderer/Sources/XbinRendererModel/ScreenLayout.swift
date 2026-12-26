@@ -88,6 +88,14 @@ public struct ScreenLayout {
         return body.first { $0.type == "canvas" && CanvasProps($0).fill }
     }
 
+    /// A scroll screen's `terminal` with nothing beside it but a line of
+    /// `chips` over it (its tabs): it takes the screen and is typed into
+    /// where it is (else it is a box that shows, opened large to type).
+    public var fillTerminal: XbinNode? {
+        guard style == .scroll, !isChat, let last = body.last, last.type == "terminal" else { return nil }
+        return body.count == 1 || (body.count == 2 && leadChips != nil) ? last : nil
+    }
+
     /// Rows scroll under a bottom toolbar of buttons alone: they fade out
     /// there, or each button's glass lies on a row's avatar and words. With
     /// words in the bar the system does it by itself; a pager's pages draw

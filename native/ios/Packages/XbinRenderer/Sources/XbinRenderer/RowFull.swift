@@ -75,15 +75,15 @@ struct RowFullLabel: View {
             RowAvatar(person: a, side: dense ? 32 : 40, named: a.name != props.string("title"))
                 .padding(.trailing, 12)
                 .modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
-        } else if props.nonEmpty("icon") != nil || XbinTreeRow(props) != nil {
-            RowLead(props: props, gap: 12).modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
+        } else if props.nonEmpty("icon") != nil || XbinTreeRow(props) != nil || XbinRowPicture(props) != nil {
+            RowLead(props: props, gap: 12, dense: dense).modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
         }
     }
 
     // MARK: the words
 
     private func titleLine(_ mono: String?, stacked: Bool) -> some View {
-        let here = parts.avatar == nil && props.nonEmpty("icon") == nil && XbinTreeRow(props) == nil
+        let here = parts.avatar == nil && props.nonEmpty("icon") == nil && XbinTreeRow(props) == nil && XbinRowPicture(props) == nil
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             RowTitle(props: props)
                 .fontWeight(parts.unread ? .bold : nil)
@@ -209,6 +209,42 @@ struct RowAvatar: View {
         .accessibilityLabel(Text(verbatim: person.name))
         .accessibilityHidden(!named || person.name.isEmpty)
         .task(id: person.src) { loaded = person.src.isEmpty ? nil : await XbinImages.load(person.src, with: images) }
+    }
+}
+
+/// A row's `picture` (rev 7, ``XbinRowPicture``): grey until it is there,
+/// the row's icon in the square when there is none or none can be loaded.
+/// Not read out: the row's words say what it is.
+struct RowPicture: View {
+    let picture: XbinRowPicture
+    let icon: String?
+    let tone: XbinTone?
+    let side: CGFloat
+    @Environment(\.xbinImages) private var images
+    @State private var loaded: UIImage?
+    @State private var gone = false
+
+    var body: some View {
+        let shown = loaded ?? picture.from.lazy.compactMap { images?.keptThumbnail($0, side: side) }.first
+        ZStack {
+            XbinColor.fill
+            if let shown {
+                Image(uiImage: shown).resizable().scaledToFill()
+            } else if gone || picture.from.isEmpty {
+                XbinIconImage(name: icon ?? "photo", tone: tone ?? .accent).font(.system(size: (side * (side < 40 ? 0.6 : 0.45)).rounded()))
+            }
+        }
+        .frame(width: side, height: side)
+        .clipShape(RoundedRectangle.xbinPlate)
+        .accessibilityHidden(true)
+        .task(id: picture.from) {
+            for src in picture.from {
+                let p = await (images ?? XbinImages(load: nil)).thumbnail(src, side: side)
+                if Task.isCancelled { return }
+                if let p { return (loaded, gone) = (p, false) }
+            }
+            (loaded, gone) = (nil, true)
+        }
     }
 }
 #endif

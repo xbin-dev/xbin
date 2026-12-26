@@ -180,7 +180,8 @@ test('native: one call in full (↗); a parked call; a failed one opens by itsel
   const scr = all(r.snapshots.call.root, { t: 'screen', has: 'Run the flaky test 20 times' }).pop();
   assert.equal(scr.p.subtitle, 'acp:execute (Bash)');
   assert.ok(all(scr, { t: 'code', has: 'got 503' }).length, 'the output');
-  assert.ok(all(scr, { t: 'code', has: 'TestClientRetry -count=20' }).length >= 2, 'the command and the arguments');
+  assert.equal(all(scr, { t: 'code', has: 'TestClientRetry -count=20' }).length, 1, 'the command, once');
+  assert.deepEqual(all(scr, { t: 'section' }).map((x) => (x.p || {}).title).filter(Boolean), ['Asked', 'Answer']);
 
   const p = await run([{ snapshot: 'p' }], 'c=22');
   const parked = card(p.snapshots.p.root, 'Run the tests');

@@ -20,7 +20,7 @@ export const ui = {
   tokens: [],       // …what narrows it beside words: {id, label, icon} (model/conv-search.js)
   box: 'all',       // …the filter chosen: all | unread | working | waiting | shared | archived (native/convs.js)
   pick: null,       // …while conversations are picked: {keys: [their ids, as strings]}
-  find: null,       // the search hit a conversation was opened at: {run, msgId, q}, for the one that draws it
+  find: null,       // the search hit a conversation was opened at: {run, msgId, seq, …} (native/find.js)
   opts: null,       // the next new chat's options: {open, title, system, class, …} (native/home.js)
   refreshing: false, // the list is being read again (pull to refresh)
   newChat: null,    // the "new chat with options" sheet: {text, title, system, class}

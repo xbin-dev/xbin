@@ -1,0 +1,9 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Calendar","style":"list"},"c":[
+  {"k":"r.0","t":"toolbar","p":{"place":"bottom"},"c":[
+    {"k":"r.0.0","t":"button","p":{"label":"Today"},"e":["tap"]}
+  ]},
+  {"k":"r.1","t":"field","p":{"kind":"date","calendar":true,"value":"2027-01-08","month":"2027-01","days":[{"day":"2027-01-01","count":1,"tone":"danger","label":"A holiday"},{"day":"2027-01-04","count":1,"tone":"ok"},{"day":"2027-01-05","tone":"muted"},{"day":"2027-01-08","count":4,"tone":"accent","label":"4 events"},{"day":"2027-01-19","count":2,"tone":"warn","label":"2 to confirm"}]},"e":["month","change"]},
+  {"k":"r.2","t":"list","p":{"style":"plain"},"c":[
+    {"k":"r.2.0:4 events","t":"row","p":{"title":"4 events","icon":"calendar"}}
+  ]}
+]}}

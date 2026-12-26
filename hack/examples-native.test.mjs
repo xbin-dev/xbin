@@ -94,6 +94,18 @@ test('calendar: a deleted event comes back as it was; one goes into the phone\'s
   assert.deepEqual({ ...r.calls.find((c) => c.what === 'addEvent').args }, { title: 'Design review', location: 'Room 2', start: EVENTS[0].at, end: EVENTS[0].at + 36e5, allDay: false });
 });
 
+test('calendar: a month turned to begins at its first day, this one at today, each with its events', async () => {
+  const month = { t: 'field', p: { kind: 'date' } };
+  const in10 = [{ id: '2026-10-08/1', day: '2026-10-08', time: '', title: 'Ferry' }, ...EVENTS];
+  const r = await run('calendar', { routes: cal({ 'GET /events?from=2026-09-24&to=2026-11-07': { json: { events: in10 } } }) },
+    [{ wait: 20 }, { event: [month, 'month', { value: '2026-10' }] }, { wait: 20 }, { snapshot: 'october' }, { event: [month, 'month', { value: '2026-09' }] }, { wait: 20 }]);
+  clean(r);
+  const field = (t) => nodes(t.root ?? t, 'field')[0].p;
+  assert.deepEqual([field(r.snapshots.october).value, field(r.snapshots.october).days], ['2026-10-01',
+    [{ day: '2026-09-21', count: 1, label: '1 event' }, { day: '2026-10-08', count: 1, label: '1 event' }]], 'an event known from both months counts once');
+  assert.equal(field(r.tree).value, '2026-09-21', 'back at today');
+});
+
 test('calendar: days, weeks, months', async () => {
   const m = await import(join(ROOT, 'examples/calendar/model.js'));
   assert.deepEqual(m.weekOf('2026-09-23', 1), ['2026-09-21', '2026-09-22', '2026-09-23', '2026-09-24', '2026-09-25', '2026-09-26', '2026-09-27']);
@@ -106,6 +118,8 @@ test('calendar: days, weeks, months', async () => {
   assert.deepEqual(m.gaps([{ at: at('2026-09-22T09:30'), minutes: 30 }, { at: at('2026-09-22T15:00') }], '2026-09-22', at('2026-09-21T12:00')).map((g) => [new Date(g.at).getHours(), g.minutes]),
     [[8, 90], [10, 300], [16, 240]]);
   assert.deepEqual(m.gaps([], '2026-09-20', at('2026-09-21T12:00')), [], 'nothing is free on a day that is over');
+  assert.deepEqual(m.marksOf([{ id: 'b', day: '2026-09-28' }, { id: 'a', day: '2026-09-22' }, { id: 'c', day: '2026-09-22' }, { id: 'a', day: '2026-09-22' }]),
+    [{ day: '2026-09-22', count: 2, label: '2 events' }, { day: '2026-09-28', count: 1, label: '1 event' }]);
   const days = m.byDay([{ id: 'b', day: '2026-09-28' }, { id: 'c', at: at('2026-09-22T08:00') }, { id: 'a', day: '2026-09-22' }]);
   assert.deepEqual([...days].map(([d, l]) => [d, l.map((e) => e.id)]), [['2026-09-22', ['a', 'c']], ['2026-09-28', ['b']]]);
   assert.deepEqual(m.presets('2026-09-21', at('2026-09-21T14:13')).map((p) => p.value), ['2026-09-21T14:30', '2026-09-21T19:00', '2026-09-22T09:00', '2026-09-28T09:00']);

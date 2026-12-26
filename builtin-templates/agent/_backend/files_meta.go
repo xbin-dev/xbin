@@ -56,7 +56,8 @@ func (d *DB) addFileMetaSchema() error {
 
 // fileSource is where a version's content came from.
 type fileSource struct {
-	Kind    string `json:"kind"`              // tool | sandbox | browser | upload
+	Kind    string `json:"kind"`              // tool | sandbox | browser | upload | person
+	By      string `json:"by,omitempty"`      // the person who wrote it (person)
 	Tool    string `json:"tool,omitempty"`    // the tool that wrote it
 	Call    string `json:"call,omitempty"`    // its call id
 	Sandbox string `json:"sandbox,omitempty"` // the sandbox's ref (sandbox, browser)
@@ -133,6 +134,14 @@ func decodeSource(s string) *fileSource {
 	return &f
 }
 
+// personSource: a person wrote it, in the tile's editor (nil: not a person).
+func personSource(c who) *fileSource {
+	if c.user == "" {
+		return nil
+	}
+	return &fileSource{Kind: "person", By: c.user}
+}
+
 // toolSource: a tool call of this turn wrote it.
 func toolSource(ctx context.Context, tool string) *fileSource {
 	return &fileSource{Kind: "tool", Tool: tool, Call: toolCallOf(ctx)}
@@ -161,6 +170,8 @@ func (s *fileSource) words() string {
 		return fmt.Sprintf("browser_check screenshot of %s, %d ms after its load", clip(s.Target, 80), s.AtMs)
 	case "upload":
 		return "uploaded by a person"
+	case "person":
+		return "edited by " + orStr(s.By, "a person")
 	}
 	return s.Kind
 }

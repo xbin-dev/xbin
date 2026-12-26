@@ -43,9 +43,9 @@ final class TextInputHandle {
     /// its view (``TextInputGate/changes``).
     var changes: Int { worker?.changes ?? 0 }
 
-    /// `text` at the caret, in place of what is selected; after a composition
-    /// in progress. Reported as typed text is.
-    func insert(_ text: String) { ask { $0.insert(text) } }
+    /// `words` at the caret, in place of what is selected or round it; after a
+    /// composition in progress. Reported as typed text is.
+    func insert(_ words: TextSnippet) { ask { $0.insert(words) } }
 
     /// Shows `text` now, reported to nobody (what is left of a text the
     /// tokens were taken out of).
@@ -84,7 +84,7 @@ final class TextInputWorker {
     private let read: @MainActor () -> String
     private let write: @MainActor (String) -> Void
     private var gate: TextInputGate
-    private var snippets: [String] = []
+    private var snippets: [TextSnippet] = []
     private var wanted: TextCaret?
     private var queued = false
     /// Where the caret was last: a field that isn't being typed in has none.
@@ -179,29 +179,22 @@ final class TextInputWorker {
 
     // MARK: What the handle asks
 
-    func insert(_ text: String) {
-        if composing { snippets.append(text) } else { put(text) }
+    func insert(_ words: TextSnippet) {
+        if composing { snippets.append(words) } else { put(words) }
     }
 
-    private func put(_ text: String) {
-        guard let view else { return }
-        let at = selection
-        replace(TextChange(at, text), in: view)
-        let end = at.lowerBound + text.utf16.count
-        view.xbinSelect(end..<end)
-        lastSelection = end..<end
-        sync()
-    }
+    private func put(_ words: TextSnippet) { apply(words.put(into: read(), selection)) }
 
     func mark(_ c: MarkdownEdit.Command) {
         commitComposition()
         apply(MarkdownEdit.apply(c, to: read(), selection: selection))
     }
 
-    /// Return in a markdown text: the next item of a list, or its end. False:
-    /// an ordinary line break.
-    func newline(at range: Range<Int>) -> Bool {
-        guard !composing, let r = MarkdownEdit.newline(in: read(), selection: range) else { return false }
+    /// Return in a markdown text: the next item of a list, or its end; in
+    /// `code`: a line that starts where this one does. False: an ordinary
+    /// line break.
+    func newline(at range: Range<Int>, code: Bool = false) -> Bool {
+        guard !composing, let r = code ? CodeText.newline(in: read(), selection: range) : MarkdownEdit.newline(in: read(), selection: range) else { return false }
         apply(r)
         return true
     }

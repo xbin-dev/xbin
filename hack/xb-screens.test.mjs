@@ -242,3 +242,17 @@ test('a wide view\'s sidebar button is the sidebar, not a list', { skip }, async
   assert.deepEqual(await s.events(), [['r', 'columns', { value: 'detail' }]]);
   await s.done();
 });
+
+test('a terminal alone in a scroll screen, or under a line of chips, takes the rest of it; beside anything else it is a box', { skip }, async () => {
+  const shell = { k: 't', t: 'terminal', p: { src: 'pty', title: 'api' } }, chips = { k: 'c', t: 'picker', p: { style: 'chips', value: '1', options: [{ value: '1', label: 'api' }, { value: '2', label: 'api 2' }] } };
+  const box = async (c) => {
+    const s = await open({ v: 1, root: { k: 'r', t: 'screen', p: { title: 'api', style: 'scroll' }, c } });
+    const b = await s.v.locator('xb-terminal').boundingBox(), bar = await s.v.locator('.term-bar').isVisible();
+    await s.done();
+    return [b.x, b.width, Math.round(b.y + b.height), bar];
+  };
+  assert.deepEqual(await box([shell]), [0, 390, 844, false], 'edge to edge, to the foot, no bar of its own');
+  assert.deepEqual(await box([chips, shell]), [0, 390, 844, false]);
+  const [x, , foot, bar] = await box([{ k: 'w', t: 'text', p: { text: 'Before you type' } }, shell]);
+  assert.ok(x > 0 && foot < 600 && bar, 'a box among other things');
+});

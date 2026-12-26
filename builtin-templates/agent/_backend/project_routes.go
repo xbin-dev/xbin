@@ -148,6 +148,7 @@ func (d *DB) projectView(p *Project, lv level) ProjectView {
 	}
 	v.Slots = ProjectSlots{Used: d.slotsUsed(p.ID), Max: policyOf(p.Policy).MaxTasks}
 	v.Workspace = d.workspaceDerived(p)
+	v.Last = d.projectLast(p.ID)
 	return v
 }
 

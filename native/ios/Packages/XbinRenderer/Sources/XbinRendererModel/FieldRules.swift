@@ -18,13 +18,14 @@ public struct NodeMemory: Sendable {
 
     public init() {}
 
-    /// The text to put in at the caret: `insert {id, text}` with an id that
+    /// What to put in at the caret: `insert {id, text, after}` with an id that
     /// changed. One that is there when the node is first drawn counts as done.
-    public mutating func insert(_ v: JSONValue?) -> String? {
+    public mutating func insert(_ v: JSONValue?) -> TextSnippet? {
         let id = Props.text(v?["id"]) ?? ""
         defer { inserted = id }
-        guard let before = inserted, id != before, !id.isEmpty, let text = Props.text(v?["text"]), !text.isEmpty else { return nil }
-        return text
+        guard let before = inserted, id != before, !id.isEmpty, case let words = TextSnippet(Props.text(v?["text"]) ?? "", after: Props.text(v?["after"]) ?? ""),
+              !(words.text + words.after).isEmpty else { return nil }
+        return words
     }
 }
 
