@@ -239,9 +239,10 @@ final class XbinBuiltinTilesTests: XCTestCase {
     @MainActor
     func test08PublicHTTPS() async throws {
         let e = try await open("traefik")
-        let settings = button(e, "Settings")
-        XCTAssertTrue(settings.waitForExistence(timeout: 180), "its state")
+        XCTAssertTrue(e.containing("No site yet").waitForExistence(timeout: 180), "its state")
         e.shot("tile-https-01-home")
+        // (Home has a Settings of its own, still in the tree under the tile: the one that can be tapped)
+        guard let settings = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Settings")), timeout: 10) else { return XCTFail("Settings") }
         settings.tap()
         XCTAssertTrue(e.containing("Test certificates").waitForExistence(timeout: 15))
         XCTAssertFalse(button(e, "Save").isEnabled, "nothing changed")
