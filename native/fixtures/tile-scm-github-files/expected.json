@@ -167,7 +167,7 @@
               {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.0.0","t":"text","p":{"style":"footnote","tone":"muted","mono":true,"selectable":true,"text":"internal/schedule/schedule.go"}},
               {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.0.1","t":"text","p":{"style":"footnote","tone":"muted","text":"+8 −3"}}
             ]},
-            {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.1","t":"diff","p":{"patch":"@@ -18,9 +18,14 @@ func (s *Schedule) Rename(id BerthID, name string) error {\n \tb, ok := s.berths[id]\n \tif !ok {\n \t\treturn ErrNoBerth\n \t}\n-\tdelete(s.berths, id)\n-\ts.berths[NewID(name)] = &Berth{Name: name}\n+\tb.Name = name\n+\tfor i := range s.lifts {\n+\t\tif s.lifts[i].Berth == id {\n+\t\t\ts.lifts[i].Changed = s.now()\n+\t\t}\n+\t}\n \treturn s.save()\n }\n \n@@ -61,3 +66,3 @@ func (s *Schedule) next(b *Berth) (Lift, bool) {\n-\tsort.Slice(l, func(i, j int) bool { return l[i].At < l[j].At })\n+\tslices.SortFunc(l, func(a, b Lift) int { return cmp.Compare(a.At, b.At) })\n \treturn l[0], true"}},
+            {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.1","t":"diff","p":{"patch":"@@ -18,9 +18,14 @@ func (s *Schedule) Rename(id BerthID, name string) error {\n \tb, ok := s.berths[id]\n \tif !ok {\n \t\treturn ErrNoBerth\n \t}\n-\tdelete(s.berths, id)\n-\ts.berths[NewID(name)] = &Berth{Name: name}\n+\tb.Name = name\n+\tfor i := range s.lifts {\n+\t\tif s.lifts[i].Berth == id {\n+\t\t\ts.lifts[i].Changed = s.now()\n+\t\t}\n+\t}\n \treturn s.save()\n }\n \n@@ -61,3 +66,3 @@ func (s *Schedule) next(b *Berth) (Lift, bool) {\n-\tsort.Slice(l, func(i, j int) bool { return l[i].At < l[j].At })\n+\tslices.SortFunc(l, func(a, b Lift) int { return cmp.Compare(a.At, b.At) })\n \treturn l[0], true","style":"plain","wrap":true}},
             {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.3","t":"section","p":{"title":"On its lines"},"c":[
               {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.3.0:rc:1","t":"row","p":{"avatar":{"name":"bram-dewit"},"title":"bram-dewit","titleLines":1,"detailAt":1798290800000,"detailPlace":"title","subtitle":"Line 27","subtitleLines":1},"c":[
                 {"k":"r.0.1.0.1.1.0:internal/schedule/schedule.go.3.0:rc:1.0","t":"markdown","p":{"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"tokens":[
@@ -185,14 +185,14 @@
               {"k":"r.0.1.0.1.1.0:internal/schedule/schedule_test.go.0.0","t":"text","p":{"style":"footnote","tone":"muted","mono":true,"selectable":true,"text":"internal/schedule/schedule_test.go"}},
               {"k":"r.0.1.0.1.1.0:internal/schedule/schedule_test.go.0.1","t":"text","p":{"style":"footnote","tone":"muted","text":"+41"}}
             ]},
-            {"k":"r.0.1.0.1.1.0:internal/schedule/schedule_test.go.1","t":"diff","p":{"patch":"@@ -88,3 +88,9 @@ func TestNext(t *testing.T) {\n }\n+\n+// A renamed berth keeps its lifts.\n+func TestRenameKeepsLifts(t *testing.T) {\n+\ts := seeded(t)\n+\tmust(t, s.Rename(\"b4\", \"North 4\"))\n+}\n"}}
+            {"k":"r.0.1.0.1.1.0:internal/schedule/schedule_test.go.1","t":"diff","p":{"patch":"@@ -88,3 +88,9 @@ func TestNext(t *testing.T) {\n }\n+\n+// A renamed berth keeps its lifts.\n+func TestRenameKeepsLifts(t *testing.T) {\n+\ts := seeded(t)\n+\tmust(t, s.Rename(\"b4\", \"North 4\"))\n+}\n","style":"plain","wrap":true}}
           ]},
           {"k":"r.0.1.0.1.1.0:docs/schedule.md","t":"stack","p":{"gap":"m"},"c":[
             {"k":"r.0.1.0.1.1.0:docs/schedule.md.0","t":"stack","p":{"gap":"none"},"c":[
               {"k":"r.0.1.0.1.1.0:docs/schedule.md.0.0","t":"text","p":{"style":"footnote","tone":"muted","mono":true,"selectable":true,"text":"docs/schedule.md"}},
               {"k":"r.0.1.0.1.1.0:docs/schedule.md.0.1","t":"text","p":{"style":"footnote","tone":"muted","text":"+6 −2"}}
             ]},
-            {"k":"r.0.1.0.1.1.0:docs/schedule.md.1","t":"diff","p":{"patch":"@@ -1,4 +1,4 @@\n # The schedule\n \n-A renamed berth starts empty.\n+A renamed berth keeps its lifts."}}
+            {"k":"r.0.1.0.1.1.0:docs/schedule.md.1","t":"diff","p":{"patch":"@@ -1,4 +1,4 @@\n # The schedule\n \n-A renamed berth starts empty.\n+A renamed berth keeps its lifts.","style":"plain","wrap":true}}
           ]},
           {"k":"r.0.1.0.1.1.0:web/berths/north-4-plan.png","t":"stack","p":{"gap":"m"},"c":[
             {"k":"r.0.1.0.1.1.0:web/berths/north-4-plan.png.0","t":"stack","p":{"gap":"none"},"c":[

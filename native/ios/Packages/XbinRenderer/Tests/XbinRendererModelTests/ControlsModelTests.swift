@@ -150,6 +150,8 @@ import XbinCore
         let pager = XbinNode(key: "p", type: "pager")
         #expect(layout("scroll", [pager]).fillPager === pager && layout("list", [pager]).fillPager == nil)
         #expect(layout("scroll", [pager, list]).fillPager == nil)
+        #expect(layout("scroll", [chips(), pager]).fillPager === pager && layout("scroll", [chips(), pager]).soleList == nil)
+        #expect(layout("scroll", [XbinNode(key: "n", type: "notice"), pager]).fillPager == nil)
         #expect(layout("scroll", [XbinNode(key: "p", type: "pager", props: ["height": "l"])]).fillPager == nil)
 
         // rows fade out under a bottom bar of buttons alone

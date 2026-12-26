@@ -234,7 +234,7 @@ extension _ToolbarLeaf { public var body: Never { fatalError() } }
 public struct ToolbarItemPlacement: Sendable {
     public static let topBarTrailing = ToolbarItemPlacement(), topBarLeading = ToolbarItemPlacement(), cancellationAction = ToolbarItemPlacement(),
         confirmationAction = ToolbarItemPlacement(), primaryAction = ToolbarItemPlacement(), principal = ToolbarItemPlacement(), automatic = ToolbarItemPlacement(),
-        bottomBar = ToolbarItemPlacement(), keyboard = ToolbarItemPlacement()
+        bottomBar = ToolbarItemPlacement(), keyboard = ToolbarItemPlacement(), largeSubtitle = ToolbarItemPlacement()
 }
 public struct ToolbarItem<ID, Content: View>: _ToolbarLeaf {}
 extension ToolbarItem where ID == () {
