@@ -299,7 +299,7 @@ test('versions: who and when; one against what is there now, and back with Undo'
   const routes = [...PLAN, ['GET', '/runs/1/file/versions\\?path=notes.md$', { path: 'notes.md', version: 3, versions: [{ version: 3, bytes: 8, updated: now - 60, source: { kind: 'tool' } }, { version: 2, bytes: 4, updated: now - 600, source: { kind: 'person', by: 'admin' } }] }],
     ['GET', '/runs/1/file\\?path=notes.md&v=2$', { path: 'notes.md', content: 'one\n', version: 2 }], ['PUT', '/runs/1/file$', { path: 'notes.md', version: 4 }]];
   const r = await run(seed({ routes }), [button('Versions'), { wait: 10 }, { snapshot: 'list' }, { tap: { t: 'row', p: { title: 'You' } } }, { wait: 10 }, { snapshot: 'two' }, button('Put back'), { wait: 20 }, { snapshot: 'after' }, { undo: true }, { wait: 20 }], { nav: ['files', { kind: 'file', path: 'notes.md' }] });
-  assert.deepEqual(rows(r.snapshots.list).map((p) => [p.title, p.subtitle, p.badge, p.detailAt]), [['The agent', 'Version 3, 8 B', 'Now', (now - 60) * 1000], ['You', 'Version 2, 4 B', undefined, (now - 600) * 1000]]);
+  assert.deepEqual(rows(r.snapshots.list).map((p) => [p.title, p.subtitle, p.badge, p.detailAt]), [['The agent', 'Version 3, 8 B', 'Current', (now - 60) * 1000], ['You', 'Version 2, 4 B', undefined, (now - 600) * 1000]]);
   assert.equal(find(top(r.snapshots.two), { t: 'diff' }).p.patch, '@@ -1,1 +1,2 @@\n one\n+two\n');
   assert.equal(top(r.snapshots.after).p.title, 'Versions');
   assert.deepEqual(r.sent.map(([, , b]) => b), [{ path: 'notes.md', content: 'one\n', version: 3 }, { path: 'notes.md', content: 'one\ntwo\n', version: 4 }]);

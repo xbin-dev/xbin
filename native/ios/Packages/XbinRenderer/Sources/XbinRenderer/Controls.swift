@@ -95,6 +95,7 @@ struct ButtonNodeView: View {
         } label: {
             ButtonLabel(text: text, symbol: symbol, busy: busy || attach.busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine, gauge: copied ? nil : gauge,
                         sent: sending?.whole)
+                .padding(.horizontal, placement == .toolbar && !iconOnly ? XbinRowMetrics.barWords : 0)
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
         .disabled(p.bool("disabled") || busy || attach.busy || (p.has("attach") && cx?.services.attach == nil))

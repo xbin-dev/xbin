@@ -115,7 +115,7 @@ function callTpl(b, o) {
   const open = isOpen(b.id, !!o.sole && !isLive(b.state)), kids = b.kids && b.kids.length;
   const make = () => {
     const long = open && b.result && b.result.length > CUT, size = sizeChip(b), detail = detailOf(b) || (size ? size.text : '') || o.took || '';
-    const chips = open ? [...(b.outcome ? [chipOf(b.outcome)] : []), ...(size ? [size] : [])].filter((x) => x.text !== detail) : [];
+    const chips = open && b.outcome ? [chipOf(b.outcome)].filter((x) => x.text !== detail) : []; // (an open one's pictures say their size)
     const all = ctx.ext.full(b) || (() => push({ kind: 'call', run: ctx.app.sel, id: b.id }));
     return html`<toolcard style="line" title=${titleOf(b)} icon=${iconOf(b) || FAMILY_ICON[b.fam] || 'wrench'} family=${b.fam} state=${STATE[went(b)] || 'ok'} detail=${detail || nothing}
         chips=${chips.length ? chips : nothing} open=${open} @toggle=${setOpen(b.id)} @open=${long ? all : nothing} live=${b.state === 'approval' ? 'needs' : kids && isLive(b.state) ? 'agent' : nothing} muted=${on(o.muted)}>
