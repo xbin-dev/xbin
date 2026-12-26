@@ -11,6 +11,7 @@ import * as actions from '../model/actions.js';
 import { ctx, push, ui } from './ui.js';
 import { pickTpl } from './pick.js';
 import { rev3 } from './nav.js';
+import { rev, waitingTpl } from './caps.js';
 import { docOf } from '../model/settings.js';
 import { LADDER, word as effortWord } from '../model/effort.js';
 
@@ -60,14 +61,12 @@ export function classTpl() {
   </section>`;
 }
 
-// classRow: an automation's class (model/classes.js ofAutomation) — a class
-// that can move internal data out says so.
-export const classRow = (c) => html`<row title="Class" detail=${c.label} icon=${c.nativeIcon} subtitle=${c.warn || nothing}
-  tone=${c.mixed ? 'warn' : nothing}/>`;
-
-// classPicker: an automation form's class select (model/classes.js choices rows).
-export const classPicker = (label, rows, value, pick) => html`<picker label=${label} style="menu" value=${value}
-  options=${rows.map((r) => ({ value: r.value, label: r.mixed ? `${r.name} (${C.MIXED})` : r.name, icon: r.nativeIcon }))} @change=${(e) => pick(e.value)}/>`;
+// classPicker: an automation form's class select (model/classes.js choices rows): a list that says what each is for —
+// and which can move internal data out —, a menu in an app without one.
+export const classPicker = (label, rows, value, pick) => html`<picker label=${label} style=${rev('picker', 4) ? 'sheet' : 'menu'} value=${value}
+  options=${rows.map((r) => (rev('picker', 4) ? { value: r.value, label: r.name, icon: r.mixed ? 'warning' : r.nativeIcon, detail: r.mixed ? cap(C.MIXED) : (r.description || '').replace(/ — /g, ': '), ...(r.mixed ? { tone: 'warn' } : {}) }
+    : { value: r.value, label: r.mixed ? `${r.name} (${C.MIXED})` : r.name, icon: r.nativeIcon }))} @change=${(e) => pick(e.value)}/>`;
+const cap = (s) => s[0].toUpperCase() + s.slice(1);
 
 // --- the managers' screens -----------------------------------------------------------
 
@@ -93,7 +92,7 @@ function classesTpl(s) {
   load(s, async () => { app.setClasses(await actions.classes()); s.state = app.classes; });
   app.harness.ensure(); // the coding agents' names (a class's checklist)
   const st = s.state;
-  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><progress label="Loading…"/></section></screen>`;
+  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section>${waitingTpl(3)}</section></screen>`;
   // PUT /classes replaces the whole set: it is read again right before each change, so another window's stay
   const save = (plan) => act(s, async () => { s.state = await app.saveClasses(plan(C.listOf(await actions.classes())).body); });
   return html`<screen title="Classes" style="list">
@@ -108,7 +107,7 @@ function classesTpl(s) {
       ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.name} subtitle=${r.toolsets} subtitleLines=${lines()} detail=${r.tags.join(', ') || nothing}
           icon=${r.nativeIcon} tone=${r.mixed ? 'warn' : nothing} nav
           @tap=${() => push({ kind: 'classForm', form: C.formOf(st.classes.find((c) => c.id === r.id)) })}>
-        ${r.del ? html`<actions><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
+        ${r.del ? html`<actions menu="press"><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
           confirm=${{ title: r.del.confirm, label: r.del.label, destructive: true }}
           @tap=${save((now) => C.removePlan(now, r.id))}>${r.del.label}</button></actions>` : nothing}
       </row>`)}

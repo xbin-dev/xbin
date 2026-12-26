@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 
-process.env.TZ = 'Europe/Warsaw'; // the person's clock: a cron line's words depend on it
+process.env.TZ = 'UTC'; // the person's clock, which a cron line's words depend on, and the pictures' (native/tools/shots.mjs)
 const here = dirname(fileURLToPath(import.meta.url));
 const TPL = join(here, '..'), ROOT = resolve(TPL, '..', '..');
 const { runNative } = await import(join(ROOT, 'hack/xbn/node.mjs'));
@@ -27,16 +27,16 @@ const ME = { kind: 'user', user: 'admin', level: 'terminal', manager: true, halt
 const sched = (id, name, cron, goal, o = {}) => ({ kind: 'schedule', id, name, access: 'owner', owner: 'admin', visibility: 'private', enabled: true, mode: 'isolated', runs: 12, lastStatus: 'ok', lastRunAt: now - DAY, config: { cron, goal, toolset: 'private', class: 'internal' }, ...o });
 const last = (text, ago, run = 40) => ({ run, text, ms: NOW - ago * 1000 });
 const AUTOS = [
-  sched(1, 'Morning digest', '0 9 * * 1-5', 'Summarise what changed overnight in the repositories, the calendar and my mail. Three lines each, what needs me first. Link what you mention.', { next: now + 18.8 * HOUR, lastRunAt: now - 5.2 * HOUR, unread: 1, last: last('Three pull requests wait for you. The Globex contract came back signed, and Friday’s review moved to 14:00.', 5.2 * HOUR) }),
-  sched(2, 'Overdue invoices', '0 */2 * * *', 'Find invoices past their date.', { next: now + 47 * MIN, lastRunAt: now - 73 * MIN, last: last('Two are overdue: Acme 4 200, Initech 960.', 73 * MIN), runs: 214 }),
-  sched(3, 'Nightly import', '0 3 * * *', 'Import yesterday’s orders and flag anything unusual.', { next: now + 12.8 * HOUR, lastRunAt: now - 11.2 * HOUR, lastStatus: 'error: the warehouse answered 502 three times', last: last('Imported 318 orders.', 35 * HOUR), runs: 31 }),
+  sched(1, 'Morning digest', '0 9 * * 1-5', 'Summarise what changed overnight in the repositories, the calendar and my mail. Three lines each, what needs me first. Link what you mention.', { next: now + 18.777778 * HOUR, lastRunAt: now - 5.2 * HOUR, unread: 1, last: last('Three pull requests wait for you. The Globex contract came back signed, and Friday’s review moved to 14:00.', 5.2 * HOUR) }),
+  sched(2, 'Overdue invoices', '0 */2 * * *', 'Find invoices past their date.', { next: now + 106.666667 * MIN, lastRunAt: now - 73 * MIN, last: last('Two are overdue: Acme 4 200, Initech 960.', 73 * MIN), runs: 214 }),
+  sched(3, 'Nightly import', '0 3 * * *', 'Import yesterday’s orders and flag anything unusual.', { next: now + 12.777778 * HOUR, lastRunAt: now - 11.2 * HOUR, lastStatus: 'error: the warehouse answered 502 three times', last: last('Imported 318 orders.', 35 * HOUR), runs: 31 }),
   sched(4, 'Quarterly report for the people who run the warehouse in the north, with every figure compared', '0 8 1 1,4,7,10 *', 'Write it.', { next: now + 9.7 * DAY, lastRunAt: 0, lastStatus: '', runs: 0 }),
   sched(5, 'Release notes', 'CRON_TZ=America/New_York 0 9 * * 5', 'Collect what was merged.', { next: now + 3.95 * DAY, visibility: 'team', state: 'running', lastRunAt: now - 40, last: last('v2.3 has 14 changes.', 7 * DAY) }),
   { ...sched(6, 'Price of ACME', '*/15 * * * *', 'Watch the price of ACME. Tell me when it is below 100.', { next: now + 1.7 * MIN, lastRunAt: now - 13 * MIN, last: last('It fell to 104, the lowest this month.', 3 * HOUR), runs: 1, currentRun: 61, mode: '' }), kind: 'watcher' },
   { ...sched(7, 'Certificate expiry', '0 7 * * 1', 'x', { access: 'oversee', owner: 'bob', config: undefined, summary: '0 7 * * 1', next: now + 6.6 * DAY, lastRunAt: now - 7 * HOUR, runs: 0 }), kind: 'watcher' },
   sched(8, 'Weekly plan', '0 17 * * 0', 'Plan the week.', { enabled: false, lastRunAt: now - 15 * DAY, last: last('Four meetings, two of them could be a message.', 15 * DAY) }),
   { kind: 'trigger', id: 6, name: 'Deploys', access: 'owner', owner: 'admin', visibility: 'private', enabled: true, runs: 4, mode: 'isolated', lastRunAt: now - 600, lastStatus: 'ok', summary: 'a push from apps/webhooks (deploy…), a new run each time', last: last('v2.3.1 went out, no errors in the first ten minutes.', 540),
-    config: { source: 'push', sourceRef: 'apps/webhooks', match: 'deploy', toolset: 'web', class: 'web', dataClass: 'public', goal: 'Check the {{topic}} deploy and say what changed.', mode: 'isolated', maxPerHour: 30 } },
+    config: { name: 'Deploys', source: 'push', sourceRef: 'apps/webhooks', match: 'deploy', toolset: 'web', class: 'web', dataClass: 'public', goal: 'Check the {{topic}} deploy and say what changed.', mode: 'isolated', maxPerHour: 30 } },
   { kind: 'trigger', id: 9, name: 'Meeting briefs', access: 'owner', owner: 'admin', visibility: 'private', enabled: true, runs: 0, mode: 'isolated', attention: 1, lastStatus: 'needs-grant: add {"target": "res:apps/calendar/bus", "role": "reader"} to uses', summary: 'an event on res:apps/calendar/bus',
     config: { source: 'bus', sourceRef: 'res:apps/calendar/bus', match: '', toolset: 'private', class: 'internal', dataClass: 'private', goal: 'Brief me before each meeting.', mode: 'isolated', maxPerHour: 30 } },
   { kind: 'channel', id: 5, name: 'Acme Slack', access: 'owner', owner: 'admin', visibility: 'team', enabled: true, runs: 9, mode: 'active', attention: 2, summary: 'Acme on slack, via apps/slack-bridge', last: last('The invoice is on its way.', 22 * MIN),
@@ -58,19 +58,19 @@ const ROUTES = [
   ['GET', '/triggers/unmatched$', { items: [{ from: 'apps/webhooks', name: 'release', count: 3, at: now - 2 * HOUR }] }],
   ['GET', '/triggers/6/events$', { events: [{ eventId: 'e1', topic: 'deploy.prod', at: now - 600, accepted: true, runId: 61 }, { eventId: 'e2', topic: 'deploy.staging', at: now - 700, accepted: false, reason: 'rate' }, { eventId: 'e3', topic: 'deploy.prod', at: now - 26 * HOUR, accepted: true, runId: 62 }] }],
   ['GET', '/triggers/9/events$', { events: [] }],
+  ['GET', '/channels/\\d+/peers$', { peers: [] }],
+  ['GET', '/channels/\\d+/sessions$', { sessions: [] }],
+  ['GET', '/channels/\\d+/outbox', { items: [] }],
   ['GET', '/channels/5/peers$', { peers: [{ peerId: 'U777', name: 'Ann Lee', state: 'pending', codeExpires: now + 48 * MIN }, { peerId: 'U778', state: 'pending', codeExpires: now + 12 * MIN },
     { peerId: 'U100', name: 'Dana Fox', state: 'allowed', trusted: true, xbinUser: 'dana', linkedAt: now - 9 * DAY }, { peerId: 'U101', name: 'Marek', state: 'allowed' }, { peerId: 'U102', name: 'spam bot', state: 'blocked' }] }],
-  ['GET', '/channels/\\d+/peers$', { peers: [] }],
   ['GET', '/channels/5/sessions$', { sessions: [{ key: 'chan:5:dm:U100', runId: 51, lastIn: now - 22 * MIN }] }],
-  ['GET', '/channels/\\d+/sessions$', { sessions: [] }],
   ['GET', '/channels/5/outbox\\?state=failed$', { items: [{ id: 3, kind: 'answer', body: { text: 'Here is the offer you asked for, with the discount applied to all forty seats.' }, error: 'channel_not_found' }] }],
-  ['GET', '/channels/\\d+/outbox', { items: [] }],
-  ['GET', '/config$', { models: { general: 'qwen3-32b', code: 'qwen3-coder' }, system: 'Be brief. Say what you did.', tokenBudget: 200000, maxIters: 40, toolTimeout: 120, subagents: true, approve: true, features: {} }],
+  ['GET', '/config$', { models: { general: 'apps/llm|qwen3-32b', code: 'apps/llm|qwen3-coder' }, system: 'Be brief. Say what you did.', tokenBudget: 200000, maxIters: 40, toolTimeout: 120, subagents: true, approve: true, features: {} }],
   ['GET', '/features$', { keys: ['files', 'docs', 'repl', 'vision', 'skills', 'streaming', 'titles', 'parallelTools', 'judge', 'watcher'] }],
   ['GET', '/models$', { data: [{ id: 'qwen3-32b', ref: 'apps/llm|qwen3-32b', provider: 'apps/llm' }, { id: 'qwen3-coder', ref: 'apps/llm|qwen3-coder', provider: 'apps/llm' }, { id: 'claude-opus-5-6', ref: 'apps/claude|claude-opus-5-6', provider: 'apps/claude' }], providers: [{ path: 'apps/llm', ok: true }, { path: 'apps/claude', ok: false, error: 'connection refused' }] }],
   ['GET', '/mcp/servers$', { personal: true, canGlobal: true, errors: [], servers: [{ id: '1', name: 'Linear', url: 'https://mcp.linear.app/mcp', scope: 'personal', auth: 'oauth', signedIn: true, state: 'ok', canEdit: true, tools: ['a', 'b', 'c'] }, { id: '2', name: 'Docs', url: 'https://docs.example/mcp', scope: 'global', auth: 'oauth', signedIn: false, state: 'signin', canEdit: true, tools: [] }] }],
 ];
-const seed = (o = {}) => ({ me: ME, runs: [], views: {}, needs: [], automations: AUTOS, autoZone: 'Europe/Warsaw', autoRuns: RUNS, ...o, routes: [...(o.routes || []), ...ROUTES] });
+const seed = (o = {}) => ({ me: ME, runs: [], views: {}, needs: [], automations: AUTOS, autoZone: 'UTC', autoRuns: RUNS, ...o, routes: [...ROUTES, ...(o.routes || [])] });
 
 const tap = (label, o = {}) => ({ tap: { t: 'button', p: { label }, ...o } });
 const ev = (t, p, name, payload) => ({ event: [{ t, p }, name, payload] });
@@ -83,7 +83,8 @@ const SCENES = {
   'list-one': [auto(), [], { automations: AUTOS.slice(1, 2), routes: [['GET', '/triggers/unmatched$', { items: [] }]] }],
   'list-many': [auto(), [], { automations: [...Array.from({ length: 24 }, (_, i) => ({ ...AUTOS[i % 7], id: 100 + i, name: `${AUTOS[i % 7].name} ${i + 1}`, next: now + (i * 977) % 90000 })), CLAIM] }],
   'list-empty': [auto(), [], { automations: [], routes: [['GET', '/triggers/unmatched$', { items: [] }]] }],
-  'list-loading': [auto(), 'first'],
+  'list-loading': [auto(), [], { hang: ['/automations$'] }],
+  'list-zone': [auto(), [], { autoZone: 'Europe/Warsaw' }],
   'list-failing': [auto(), [], { routes: [['GET', '/automations$', { error: 'the agent is restarting' }, 503]] }],
   'list-old': [auto(), [], { caps: OLD }],
   schedule: [auto('schedule:1'), []],
@@ -132,11 +133,11 @@ await Promise.all(Object.entries(SCENES).map(async ([name, [state, steps, change
   let r;
   try {
     r = await runNative({ caps: { ...caps, width: wide ? 'regular' : 'compact' }, entry: join(TPL, 'native.js'), data: { now: NOW, self: 'apps/agent', setup: join(here, 'native-stub.mjs'), seed: seed(more) },
-      steps: steps === 'first' ? [{ snapshot: 'first' }] : [{ wait: 80 }, ...steps, { wait: 100 }], state });
+      steps: [{ wait: 80 }, ...steps, { wait: 100 }], state });
   } catch (e) { bad++; console.error(`${name}: ${String(e.message).split('\n')[0]}`); return; }
   const problems = [...r.errors.map((e) => e.message), ...r.diagnostics.filter((d) => d.level !== 'info').map((d) => d.message)];
   if (problems.length) { bad++; console.error(`${name}: ${problems.join('; ')}`); }
-  writeFileSync(join(treesDir, `au-${name}.json`), JSON.stringify({ v: 1, root: (steps === 'first' ? r.snapshots.first : r.tree).root }));
+  writeFileSync(join(treesDir, `au-${name}.json`), JSON.stringify({ v: 1, root: r.tree.root }));
 }));
 console.log(`${n} scenes`);
 const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--fixtures', join(OUT, 'none'), '--trees', treesDir, '--out', join(OUT, 'png'), '--texts', opt('--texts', 'default'), '--schemes', opt('--schemes', 'light,dark'), '--size', SIZE, ...(argv.includes('--sheet') ? ['--sheet'] : [])], { stdio: 'inherit' });

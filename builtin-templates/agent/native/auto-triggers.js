@@ -11,8 +11,8 @@ import { st, self, startForm, closeForm, firewall, save, wiring, status, REASONS
 import { whenWords, nameOf } from '../model/auto-list.js';
 import { choices, ofAutomation } from '../model/classes.js';
 import { classPicker } from './classes.js';
-import { glance, factsTpl, seenBy, listTpl, WHERE } from './auto-parts.js';
-import { formSheet, menuPick, VISIBLE } from './auto-form.js';
+import { glance, factsTpl, goalTpl, seenBy, listTpl, WHERE } from './auto-parts.js';
+import { formSheet, menuPick, modesOf, VISIBLE } from './auto-form.js';
 import { rev } from './caps.js';
 
 // The page's `custom` while the trigger form is open (the web puts its form
@@ -24,8 +24,8 @@ export const startTrigger = (p, it, preset = {}) => { was = ''; startForm(p, it,
 export function unmatchedTpl(p) {
   if (!st.unmatched.length) return nothing;
   const make = (u) => startTrigger(p, null, { name: u.name, source: 'push', sourceRef: u.from, match: u.name });
-  return html`<section title="Nothing took these">${repeat(st.unmatched, (u) => `${u.from}:${u.name}`, (u) => html`
-    <row title=${u.name || 'An event'} titleLines=${1} subtitle=${`From ${nameOf(u.from)}${u.count > 1 ? `, ${u.count} times` : ''}`} icon="inbox" detailAt=${u.at ? u.at * 1000 : nothing} detailPlace="title" @tap=${() => make(u)}>
+  return html`<section title="Events without a trigger">${repeat(st.unmatched, (u) => `${u.from}:${u.name}`, (u) => html`
+    <row title=${u.name || 'An event'} titleLines=${1} subtitle=${`From ${nameOf(u.from)}${u.count > 1 ? `, ${u.count} times` : ''}`} icon="inbox" tone="muted" detailAt=${u.at ? u.at * 1000 : nothing} detailPlace="title" @tap=${() => make(u)}>
       <actions menu="press"><button icon="plus" tone="accent" @tap=${() => make(u)}>Create a trigger</button></actions>
     </row>`)}</section>`;
 }
@@ -36,28 +36,31 @@ function conn(it) {
   if (s === 'grant') return { label: 'Connection', word: 'No access', tone: 'warn' };
   if (s === 'error') return { label: 'Connection', word: 'Failed', tone: 'danger' };
   const heard = !!it.lastRunAt;
-  if ((it.config || {}).source === 'bus' || heard) return { label: 'Connection', word: 'Connected', tone: 'ok' };
+  if ((it.config || {}).source === 'bus' || heard) return { label: 'Connection', word: 'Connected' };
   return { label: 'Connection', word: 'Nothing yet', tone: 'muted' };
 }
 
 export function triggerTpl(p, it) {
   const c = it.config;
   const last = { label: 'Last event', at: (it.lastRunAt || 0) * 1000, none: 'None yet' };
-  if (!c) return html`${glance([last, it.enabled ? conn(it) : { label: 'Connection', none: 'Paused' }])}${factsTpl([{ label: 'When', value: whenWords(it) }, seenBy(it)])}`; // a manager's view of another's
+  const link = it.enabled ? conn(it) : { label: 'Connection', none: 'Paused' };
+  if (!c) return { top: glance([last, link]), end: factsTpl([{ label: 'When', value: whenWords(it) }, seenBy(it)]) }; // a manager's view of another's
   const w = wiring(it);
   const cls = ofAutomation(p.classes(), c);
-  return html`
-    ${glance([last, it.enabled ? conn(it) : { label: 'Connection', none: 'Paused' }])}
-    ${status(it) === 'error' ? html`<section><notice tone="danger" title="The bus can't be read" text=${String(it.lastStatus).replace(/^error:?\s*/, '')}/></section>` : nothing}
+  return { top: html`
+    ${glance([last, link])}
+    ${status(it) === 'error' ? html`<notice tone="danger" title="The bus can't be read" text=${String(it.lastStatus).replace(/^error:?\s*/, '')}/>` : nothing}
     ${w === 'grant' ? lineTpl('Allow it to read the bus', 'In the uses of this agent’s xbin.json, then approve it', `{ "target": "${c.sourceRef}", "role": "reader" }`)
       : w === 'push' && !it.lastRunAt ? lineTpl(`Connect ${nameOf(c.sourceRef)}`, nothing, `bx bind ${c.sourceRef} agents=${self()}`) : nothing}
-    ${c.goal ? html`<section title="Does"><text selectable>${c.goal}</text></section>` : nothing}
-    ${factsTpl([{ label: 'When', value: whenWords(it) }, { label: 'From', value: c.sourceRef, mono: true },
+    ${goalTpl('Instructions', c.goal)}`,
+  end: html`
+    ${eventsTpl(it)}
+    ${factsTpl([{ label: 'From', value: c.sourceRef, mono: true }, { label: 'Topic', value: c.match ? `${c.match}…` : 'Any' },
       { label: 'Takes', value: c.dataClass === 'public' ? 'Public data' : 'Private data' },
       { label: 'At most', value: `${c.maxPerHour} an hour` },
-      { label: 'In', value: WHERE[c.mode] || WHERE.isolated }, { label: 'Class', value: cls.name, ...(cls.mixed ? { tone: 'warn' } : {}) },
+      { label: 'Conversation', value: WHERE[c.mode] || WHERE.isolated }, { label: 'Class', value: cls.name, ...(cls.mixed ? { tone: 'warn' } : {}) },
       c.deliver ? { label: 'Announces to', value: chatOf(c.deliver) } : null, seenBy(it)])}
-    ${c.mode === 'conversation' && c.targetRun ? html`<section><row title="Its conversation" icon="chat" nav @tap=${() => ctx.app.select(c.targetRun)}/></section>` : nothing}`;
+    ${c.mode === 'conversation' && c.targetRun ? html`<section><row title="Its conversation" icon="chat" nav @tap=${() => ctx.app.select(c.targetRun)}/></section>` : nothing}` };
 }
 
 const chatOf = (key) => (st.sessions.find((s) => s.key === key) || {}).label || key;
@@ -66,8 +69,8 @@ const chatOf = (key) => (st.sessions.find((s) => s.key === key) || {}).label || 
 const lineTpl = (title, footer, text) => html`<section title=${title} footer=${footer}><code text=${text} copy wrap/>
   <button icon="share" action=${{ share: { text } }}>Share this line</button></section>`;
 
-/** eventsTpl(): what came, and what became of each. */
-export function eventsTpl(it) {
+// eventsTpl: what came, and what became of each
+function eventsTpl(it) {
   return listTpl(`events:${it.id}`, 'Events', st.events, (e, i) => e.eventId || String(i), (e) => {
     const ran = !!(e.accepted && e.runId);
     const why = REASONS[e.reason] || e.reason || '';
@@ -92,11 +95,10 @@ export function triggerSheet(p) {
   const bus = f.source === 'bus';
   const sessions = [{ value: '', label: 'Nobody' }, ...st.sessions.map((s) => ({ value: s.key, label: s.label })),
     ...(f.deliver && !st.sessions.some((s) => s.key === f.deliver) ? [{ value: f.deliver, label: f.deliver }] : [])];
-  const modes = ['isolated', 'persistent', ...(f.mode === 'conversation' ? ['conversation'] : [])].map((value) => ({ value, label: WHERE[value] }));
   const rate = Number(f.maxPerHour) || 30;
   const dirty = said(f) !== was || (!f.id && !!f.goal.trim());
-  return formSheet({ title: f.id ? 'Edit trigger' : 'New trigger', saveLabel: f.id ? 'Save' : 'Create', dirty, ready: dirty && !clash && !!f.goal.trim() && !!f.sourceRef.trim() && !!f.name.trim(),
-    save: () => save(p), close: () => closeForm(p) }, html`
+  return formSheet({ title: f.id ? 'Edit trigger' : 'New trigger', saveLabel: f.id ? 'Save' : 'Create', dirty, ready: dirty && !clash && !!f.goal.trim() && !!f.sourceRef.trim(),
+    save: () => { f.name = f.name.trim() || f.match.trim() || nameOf(f.sourceRef); return save(p); }, close: () => closeForm(p) }, html`
     ${p.err ? html`<section><notice tone="danger" text=${p.err}/></section>` : nothing}
     ${clash ? html`<section><notice tone="danger" title="These don’t go together" text=${why}/></section>` : nothing}
     <section title="When">
@@ -104,7 +106,7 @@ export function triggerSheet(p) {
         : menuPick('Starts on', f.source, [{ value: 'push', label: 'A tile sends' }, { value: 'bus', label: 'A bus event' }], pick('source'))}
       <field label=${bus ? 'Bus' : 'Tile'} inline placeholder=${bus ? 'res:apps/calendar/bus' : 'apps/webhooks'} value=${f.sourceRef} capitalize="none" correct=${false} @input=${set('sourceRef')}/>
       <field label="Topic starts with" inline placeholder="Any" value=${f.match} capitalize="none" correct=${false} @input=${set('match')}/>
-      <field label="Name" inline placeholder="Deploys" value=${f.name} max=${80} @input=${set('name')}/>
+      <field label="Name" inline placeholder=${f.match.trim() || (f.sourceRef && nameOf(f.sourceRef)) || 'From its topic'} value=${f.name} @input=${set('name')}/>
     </section>
     <section title="What to do" tip=${{ text: '{{topic}} and {{text}} are the event\'s. Its data comes after, marked as data.' }}>
       <field kind="multiline" minLines=${3} maxLines=${12} focus=${f.id ? nothing : 'new'} placeholder="Check the {{topic}} deploy and say what changed" value=${f.goal} @input=${set('goal')}/>
@@ -116,7 +118,7 @@ export function triggerSheet(p) {
       ${menuPick('Announces to', f.deliver, sessions, pick('deliver'))}
     </section>
     <section>
-      ${menuPick('Runs in', f.mode, modes, pick('mode'))}
+      ${menuPick('Conversation', f.mode, modesOf(f.mode), pick('mode'))}
       ${menuPick('At most, an hour', rate, [...new Set([...RATES, rate])].sort((a, b) => a - b).map((n) => ({ value: n, label: String(n) })), (v) => { f.maxPerHour = Number(v); })}
       ${menuPick('Seen by', f.visibility, VISIBLE, pick('visibility'))}
     </section>`);

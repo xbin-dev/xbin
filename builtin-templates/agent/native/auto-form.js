@@ -8,10 +8,11 @@
 // a swipe. The state is AutoPage's form (model/auto.js).
 import { html, nothing, native } from '/vendor/xb-native.js';
 import { ctx } from './ui.js';
-import { rev } from './caps.js';
+import { rev, since } from './caps.js';
 import { UNITS, EVERY, pickOf, lineOf, switchUnit, check, words, nextRun, zoneWords, sameClock } from '../model/cadence.js';
 import { choices, ofAutomation } from '../model/classes.js';
 import { classPicker } from './classes.js';
+import { WHERE } from './auto-parts.js';
 
 const paint = () => ctx.paint();
 
@@ -36,13 +37,15 @@ export function formSheet({ title, save, saveLabel = 'Save', ready, dirty, close
   };
   return html`<sheet open title=${title} ?hold=${dirty} @attempt=${attempt} @dismiss=${() => { close(); paint(); }}>
     <screen title=${title} style="form" large=${false}>
-      <toolbar place="leading"><button @tap=${dirty ? attempt : () => { close(); paint(); }}>Cancel</button></toolbar>
-      <toolbar><button role="primary" style="filled" ?disabled=${!ready} @tap=${save}>${saveLabel}</button></toolbar>
+      ${rev('toolbar', 2) ? html`<toolbar place="leading"><button @tap=${dirty ? attempt : () => { close(); paint(); }}>Cancel</button></toolbar>` : nothing}
+      <toolbar><button role="primary" style=${since('button', 3, 'filled')} ?disabled=${!ready} @tap=${save}>${saveLabel}</button></toolbar>
       ${body}
     </screen>
   </sheet>`;
 }
 
+/** modesOf(mode): which conversation the runs are in, as options (one of yours: only where it is that already). */
+export const modesOf = (mode) => ['isolated', 'persistent', ...(mode === 'conversation' ? ['conversation'] : [])].map((value) => ({ value, label: WHERE[value] }));
 export const VISIBLE = [{ value: 'private', label: 'You alone' }, { value: 'team', label: 'Everyone here' }];
 const said = (f) => JSON.stringify([f.name, f.cron, f.goal, f.mode, f.class, f.visibility]);
 
@@ -84,8 +87,6 @@ function daysTpl(k, set) {
   return DAYS.map(([d, label]) => html`<toggle label=${label} value=${on.has(d)} @change=${(e) => { if (e.value) on.add(d); else if (on.size > 1) on.delete(d); set({ days: [...on] }); paint(); }}/>`);
 }
 
-const MODES = [{ value: 'isolated', label: 'A new conversation each time' }, { value: 'persistent', label: 'One conversation that goes on' }];
-
 /** scheduleSheet(p): the schedule or watcher being made or edited. */
 export function scheduleSheet(p) {
   const f = p.form;
@@ -104,8 +105,8 @@ export function scheduleSheet(p) {
     </section>
     ${whenTpl(p, f)}
     <section>
-      <field label="Name" inline placeholder="From its words" value=${f.name} max=${80} @input=${set('name')}/>
-      ${f.watcher ? nothing : menuPick('Runs in', f.mode, [...MODES, ...(f.mode === 'conversation' ? [{ value: 'conversation', label: 'Its conversation' }] : [])], (v) => { f.mode = v; })}
+      <field label="Name" inline placeholder="From its words" value=${f.name} @input=${set('name')}/>
+      ${f.watcher ? nothing : menuPick('Conversation', f.mode, modesOf(f.mode), (v) => { f.mode = v; })}
       ${f.id ? html`<row title="Class" detail=${ofAutomation(p.classes(), f).name}/>` : classPicker('Class', choices(p.classes(), f.class), f.class, (v) => { f.class = v; paint(); })}
       ${menuPick('Seen by', f.visibility === 'team' ? 'team' : 'private', VISIBLE, (v) => { f.visibility = v; })}
     </section>`);

@@ -50,7 +50,7 @@ import { sandboxAskSheet } from './sandboxes.js';
 import { hostedWarnSheet } from './hosted.js';
 import { partitionSheets } from './homes.js';
 import { toolScreen, treeDirty, openRender, openLive } from './tools.js';
-import { settingsAt, closeSettings, settle } from './settings.js';
+import { settingsAt, closeSettings, settle, unsaved, leaveUnsaved } from './settings.js';
 import { autoScreens, autoSheet } from './auto.js';
 import * as nav from './nav.js';
 import { places, keptPlaces } from './places.js';
@@ -122,7 +122,7 @@ function draw() {
 // where it was, and is there again when the sheet goes (D413).
 function settingsSheet(entries) {
   const sets = entries.flatMap(screensOf);
-  return html`<sheet open title="Settings" @dismiss=${closeSettings}>
+  return html`<sheet open title="Settings" ?hold=${unsaved()} @attempt=${leaveUnsaved} @dismiss=${closeSettings}>
     <nav @pop=${(e) => { settle(); sets.slice(Math.max(1, Number(e.depth) || 1)).reverse().forEach((x) => x.leave?.()); paint(); }}>${repeat(sets, (x) => x.key, (x) => x.tpl())}</nav>
   </sheet>`;
 }

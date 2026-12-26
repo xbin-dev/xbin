@@ -9,7 +9,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ctx, push } from './ui.js';
 import { ext } from './ext.js';
-import { toast, rev } from './caps.js';
+import { toast, rev, since } from './caps.js';
 import { st, draftOf, channelCan, pendingPeers, knownPeers, codeMinutes, claim, save, pair, peer, forget, resetSession, retry } from '../model/auto-channels.js';
 import { self } from '../model/auto-triggers.js';
 import { channelClasses } from '../model/classes.js';
@@ -33,19 +33,19 @@ export function channelTpl(p, it) {
   const { owner, claim: claiming } = channelCan(it);
   const heard = (c.lastSeen || 0) * 1000;
   const link = !it.enabled && !claiming ? { label: 'Connection', none: 'Paused' } : c.connected === undefined ? { label: 'Last heard from', at: heard, none: 'Never' }
-    : c.connected ? { label: 'Connection', word: 'Connected', tone: 'ok' } : { label: 'Connection', word: 'Not connected', tone: 'warn', at: heard };
+    : c.connected ? { label: 'Connection', word: 'Connected' } : { label: 'Connection', word: 'Not connected', tone: 'warn', at: heard };
   const facts = [{ label: 'On', value: [cap(c.platform), c.accountName || c.accountId].filter(Boolean).join(', ') || it.summary }, c.botName ? { label: 'As', value: c.botName } : null,
     c.adapter ? { label: 'Bridge', value: c.adapter, mono: true } : null, claiming ? null : seenBy(it)];
   if (claiming) {
-    return html`${glance([link, { label: 'State', word: 'Not claimed', tone: 'warn' }])}
-      ${factsTpl(facts)}
-      <section footer="Until then the bot answers nobody."><button role="primary" @tap=${() => openRules(it)}>Claim…</button></section>`;
+    return { top: html`<notice tone="warn" title="Not claimed yet" text="Until someone claims it, the bot answers nobody.">${rev('notice', 2) ? html`<button @tap=${() => openRules(it)}>Claim…</button>` : nothing}</notice>
+      ${rev('notice', 2) ? nothing : html`<section><button role="primary" @tap=${() => openRules(it)}>Claim…</button></section>`}
+      ${glance([link, { label: 'Last heard from', at: heard, none: 'Never' }])}`, end: factsTpl(facts) };
   }
-  return html`${glance([link, { label: 'Last message', at: it.last ? it.last.ms : 0, none: 'None yet' }])}
+  return { top: html`${glance([link, { label: 'Last message', at: it.last ? it.last.ms : 0, none: 'None yet' }])}
     ${owner ? pairingTpl(p, it) : nothing}
-    ${owner ? failedTpl(p, it) : nothing}
-    ${factsTpl(facts)}
-    ${owner ? html`<section><row title="People" icon="people" detail=${knownPeers().length ? String(knownPeers().length) : nothing} nav @tap=${() => push({ kind: 'auto-people', id: it.id })}/></section>` : nothing}`;
+    ${owner ? failedTpl(p, it) : nothing}`, end: html`
+    ${owner ? html`<section title="Access"><row title="People" icon="people" detail=${knownPeers().length ? String(knownPeers().length) : nothing} nav @tap=${() => push({ kind: 'auto-people', id: it.id })}/></section>` : nothing}
+    ${factsTpl(facts)}` };
 }
 
 // --- who may talk ------------------------------------------------------------------------------------
@@ -57,12 +57,12 @@ const let_ = (p, it, x, state) => act(p, () => peer(it, p, x.peerId, { state }),
 function pairingTpl(p, it) {
   const pending = pendingPeers();
   if (!pending.length) return nothing;
-  return html`<list style="plain"><section title="Wants to talk to it">${repeat(pending, (x) => x.peerId, (x) => html`
-    <row avatar=${{ name: who(x) }} title=${who(x)} titleLines=${1} live="needs" subtitle=${x.name ? x.peerId : nothing} text=${`Its code is good for ${codeMinutes(x)} min`}>
-      <actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${() => let_(p, it, x, 'allowed')}>Allow</button></actions>
+  return html`<section title="Wants to talk to it">${repeat(pending, (x) => x.peerId, (x) => html`
+    <row avatar=${{ name: who(x) }} title=${who(x)} titleLines=${1} live="needs" subtitle=${x.name ? x.peerId : nothing} text=${`Code valid for ${codeMinutes(x)} min`}>
+      ${rev('actions', 2) ? html`<actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${() => let_(p, it, x, 'allowed')}>Allow</button></actions>` : nothing}
       <actions menu="press"><button icon="xmark" tone="danger" @tap=${() => let_(p, it, x, 'blocked')}>Block</button></actions>
-      <stack axis="h" gap="s"><button size="s" style="filled" @tap=${() => let_(p, it, x, 'allowed')}>Allow</button><button size="s" style="bordered" @tap=${() => let_(p, it, x, 'blocked')}>Block</button></stack>
-    </row>`)}</section></list>`;
+      <stack axis="h" gap="s"><button size=${since('button', 3, 's')} style=${since('button', 3, 'filled')} @tap=${() => let_(p, it, x, 'allowed')}>Allow</button><button size=${since('button', 3, 's')} style=${since('button', 3, 'bordered')} @tap=${() => let_(p, it, x, 'blocked')}>Block</button></stack>
+    </row>`)}</section>`;
 }
 
 // the people a channel knows, a screen of its own over the channel's
@@ -75,9 +75,10 @@ function peopleScreen(s) {
   const add = () => { const id = st.add.trim(); if (!id) return; st.add = ''; act(p, () => peer(it, p, id, { state: 'allowed' }), `${id} may talk to it`); };
   const useCode = () => { if (st.code.trim()) act(p, () => pair(it, p)); };
   return html`<screen title="People" subtitle=${it.name} style="list" refreshable @refresh=${() => p.load()}>
+    <list style="plain" density="compact">
     ${p.err ? html`<notice tone="danger" text=${p.err}/>` : nothing}
     ${pairingTpl(p, it)}
-    ${known.length ? html`<list style="plain" density="compact"><section title=${pendingPeers().length ? 'Known' : nothing}>${repeat(known, (x) => x.peerId, (x) => html`
+    ${known.length ? html`<section title=${pendingPeers().length ? 'Known' : nothing}>${repeat(known, (x) => x.peerId, (x) => html`
       <row avatar=${{ name: who(x) }} title=${who(x)} titleLines=${1} subtitle=${[x.state === 'blocked' ? 'Blocked' : '', x.xbinUser ? `@${x.xbinUser}` : '', x.name ? x.peerId : ''].filter(Boolean).join(', ') || nothing}
           tone=${x.state === 'blocked' ? 'danger' : nothing} marks=${x.trusted ? [{ icon: 'shield', label: 'trusted' }] : nothing} detailAt=${x.linkedAt ? x.linkedAt * 1000 : nothing} detailPlace="title">
         <actions menu="press">
@@ -86,13 +87,14 @@ function peopleScreen(s) {
           ${x.xbinUser ? html`<button icon="link" place="menu" @tap=${() => act(p, () => peer(it, p, x.peerId, { unlink: true }))}>Unlink the account</button>` : nothing}
           <button icon="trash" role="destructive" place="menu" @tap=${() => act(p, () => forget(it, p, x.peerId))}>Forget</button>
         </actions>
-      </row>`)}</section></list>` : pendingPeers().length ? nothing : html`<empty icon="people" title="Nobody yet"/>`}
+      </row>`)}</section>` : pendingPeers().length ? nothing : html`<empty icon="people" title="Nobody yet"/>`}
     <section title="Let someone in">
       <field label="Their code" inline value=${st.code} submit="done" capitalize="characters" correct=${false} @input=${(e) => { st.code = e.value; ctx.paint(); }} @submit=${useCode}/>
       ${st.code.trim() ? html`<button role="primary" @tap=${useCode}>Allow by code</button>` : nothing}
       <field label=${`${cap((it.config || {}).platform) || 'Platform'} id`} inline value=${st.add} submit="done" capitalize="none" correct=${false} @input=${(e) => { st.add = e.value; ctx.paint(); }} @submit=${add}/>
       ${st.add.trim() ? html`<button role="primary" @tap=${add}>Allow by id</button>` : nothing}
     </section>
+    </list>
   </screen>`;
 }
 ext.register({ screen: (s) => (s.kind === 'auto-people' ? peopleScreen(s) : null) });
@@ -101,8 +103,8 @@ ext.register({ screen: (s) => (s.kind === 'auto-people' ? peopleScreen(s) : null
 const failedTpl = (p, it) => listTpl(`failed:${it.id}`, 'Not delivered', st.failed, (o) => String(o.id), (o) => {
   const again = () => act(p, () => retry(it, p, o.id));
   return html`<row title=${((o.body || {}).text || cap(o.kind) || 'A reply').slice(0, 160)} titleLines=${2} subtitle=${(o.error || '').slice(0, 120) || nothing} subtitleLines=${1} icon="warning" tone="danger">
-    <actions full menu="press"><button icon="refresh" tone="accent" @tap=${again}>Send again</button></actions>
-    <stack axis="h"><button size="s" style="bordered" @tap=${again}>Send again</button></stack></row>`;
+    <actions full=${since('actions', 2, true)} menu="press"><button icon="refresh" tone="accent" @tap=${again}>Send again</button></actions>
+    <stack axis="h"><button size=${since('button', 3, 's')} style=${since('button', 3, 'bordered')} @tap=${again}>Send again</button></stack></row>`;
 });
 
 /** afreshTpl(p, it, r): a conversation's row: its session starts afresh with the next message. */
@@ -148,7 +150,7 @@ export function rulesSheet(p) {
   return formSheet({ title: claiming ? 'Claim' : 'Rules', saveLabel: claiming ? 'Claim' : 'Save', dirty, ready: claiming || dirty, save: send, close }, html`
     ${p.err ? html`<section><notice tone="danger" text=${p.err}/></section>` : nothing}
     <section>
-      <field label="Name" inline value=${d.name} max=${80} @input=${set('name')}/>
+      <field label="Name" inline value=${d.name} @input=${set('name')}/>
       ${menuPick('Seen by', d.visibility, VISIBLE, pick('visibility'))}
     </section>
     <section title="Direct messages">

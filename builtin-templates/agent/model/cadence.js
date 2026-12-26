@@ -148,7 +148,7 @@ function days([, , dom, mon, dow]) {
       : list([...dow.values.filter(Boolean), ...dow.values.filter((d) => !d)].map((d) => (dow.values.length === 2 ? DAYS[d] + 's' : DAYS[d].slice(0, 3)))));
   if (dom.any && mon.any) return week;
   if (!dom.any && dom.values.length > 4 || !mon.any && mon.values.length > 4) return null;
-  const months = mon.any ? '' : list(mon.values.map((m) => MONTHS[m - 1]));
+  const months = mon.any ? '' : list(mon.values.map((m) => (mon.values.length > 2 ? MONTHS[m - 1].slice(0, 3) : MONTHS[m - 1])));
   if (dom.any) return `${week || 'Every day'} in ${months}`;
   const nth = list(dom.values.map(ordinal));
   if (!week && dom.values.length === 1 && mon.values.length === 1) return `Every year on ${dom.values[0]} ${months}`;
@@ -250,7 +250,7 @@ export function nextRun(line, { from = Date.now(), zone = '', mine = '' } = {}) 
 // --- a form's picks ---------------------------------------------------------------------
 
 /** The kinds of schedule a form offers, in words of one. */
-export const UNITS = [['minutes', 'Minutes'], ['hours', 'Hourly'], ['day', 'Daily'], ['weekdays', 'Weekdays'], ['week', 'Weekly'], ['month', 'Monthly'], ['custom', 'Custom']];
+export const UNITS = [['day', 'Daily'], ['weekdays', 'Weekdays'], ['week', 'Weekly'], ['month', 'Monthly'], ['hours', 'Hourly'], ['minutes', 'Minutes'], ['custom', 'Custom']];
 export const EVERY = { minutes: [5, 10, 15, 20, 30], hours: [1, 2, 3, 4, 6, 8, 12] };
 
 const FRESH = { minutes: { every: 15 }, hours: { every: 1, minute: 0 }, day: {}, weekdays: {}, week: { days: [1] }, month: { date: 1 }, custom: {} };

@@ -6,7 +6,7 @@
 // can't asks first.
 import { html, nothing, native } from '/vendor/xb-native.js';
 import { ctx } from './ui.js';
-import { toast } from './caps.js';
+import { toast, rev, since } from './caps.js';
 import { scheduleCan } from '../model/auto.js';
 import * as channels from '../model/auto-channels.js';
 import * as triggers from '../model/auto-triggers.js';
@@ -80,6 +80,7 @@ async function del(p, it) {
 const LOSS = { channel: 'Its conversations stay. While its bridge is bound it comes back, unclaimed.' };
 export const delTpl = (p, it, place = nothing) => html`<button icon="trash" role="destructive" place=${place}
   confirm=${{ title: `Delete "${it.name}"?`, message: LOSS[it.kind] || 'Its runs stay.', label: 'Delete', destructive: true }} @tap=${() => del(p, it)}>Delete</button>`;
+const runTpl = (p, it) => html`<button icon=${it.kind === 'trigger' ? 'bolt' : 'play'} tone="accent" @tap=${() => runNow(p, it)}>${it.kind === 'trigger' ? 'Test' : 'Run now'}</button>`;
 const pauseTpl = (p, it, place = nothing) => html`<button icon=${it.enabled ? 'pause' : 'play'} tone=${it.enabled ? 'warn' : 'ok'} place=${place} @tap=${() => pause(p, it)}>${it.enabled ? 'Pause' : 'Resume'}</button>`;
 const editTpl = (p, it, place = nothing) => html`<button icon=${it.kind === 'channel' ? 'sliders' : 'pencil'} place=${place} @tap=${() => of(it).edit(p, it)}>${it.kind === 'channel' ? 'Rules' : 'Edit'}</button>`;
 const afreshTpl = (p, it, place = nothing) => html`<button icon="refresh" place=${place} @tap=${() => reset(p, it)}>Start afresh next time</button>`;
@@ -87,7 +88,8 @@ const afreshTpl = (p, it, place = nothing) => html`<button icon="refresh" place=
 /** actionsTpl(p, it): its row's swipes and long press. */
 export function actionsTpl(p, it) {
   const c = can(it);
-  return html`${c.run ? html`<actions edge="leading" full menu="press"><button icon=${it.kind === 'trigger' ? 'bolt' : 'play'} tone="accent" @tap=${() => runNow(p, it)}>${it.kind === 'trigger' ? 'Test' : 'Run now'}</button></actions>` : nothing}
+  if (!rev('actions', 2)) return html`<actions>${c.run ? runTpl(p, it) : nothing}${c.toggle ? pauseTpl(p, it) : nothing}${c.del ? delTpl(p, it) : nothing}</actions>`; // an app without the edges: one ⋯
+  return html`${c.run ? html`<actions edge="leading" full menu="press">${runTpl(p, it)}</actions>` : nothing}
     ${c.toggle || c.del ? html`<actions ?full=${c.toggle} menu="press">
       ${c.toggle ? pauseTpl(p, it) : nothing}
       ${c.edit ? editTpl(p, it, 'menu') : nothing}
@@ -101,7 +103,7 @@ export function barTpl(p, it) {
   const c = can(it);
   const on = starting(it) || it.state === 'running';
   return html`<toolbar>
-    ${c.run ? html`<button icon=${it.kind === 'trigger' ? 'bolt' : 'play'} style="filled" ?busy=${starting(it)} ?disabled=${on && it.kind !== 'trigger'} @tap=${() => runNow(p, it)}>${it.kind === 'trigger' ? 'Test' : 'Run now'}</button>` : nothing}
+    ${c.run ? html`<button icon=${it.kind === 'trigger' ? 'bolt' : 'play'} style=${since('button', 3, 'filled')} ?busy=${starting(it)} ?disabled=${on && it.kind !== 'trigger'} @tap=${() => runNow(p, it)}>${it.kind === 'trigger' ? 'Test' : 'Run now'}</button>` : nothing}
     ${c.toggle || c.edit || c.reset || c.del ? html`<menu icon="ellipsis" label="More">
       ${c.edit ? editTpl(p, it) : nothing}
       ${c.toggle ? pauseTpl(p, it) : nothing}
