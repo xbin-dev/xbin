@@ -10,6 +10,7 @@ import { ctx, when } from './ui.js';
 import { KINDS, kinds, CADENCES, MODES, ago, cadence, scheduleCan } from '../model/auto.js';
 import { choices, ofAutomation } from '../model/classes.js';
 import { classRow, classPicker } from './classes.js';
+import { placesTpl } from './places.js';
 import { channelDetail, channelRow } from './auto-channels.js';
 import { triggerDetail, triggerRow, triggerForm, unmatchedTpl, TRIGGER_FORM, startTrigger, closeForm as closeTrigger } from './auto-triggers.js';
 
@@ -36,6 +37,7 @@ function listTpl(p) {
       <button icon="eye" @tap=${() => p.newSchedule(true)}>New watcher</button>
       <button icon="bolt" @tap=${() => startTrigger(p, null)}>New trigger</button>
     </menu></toolbar>
+    ${placesTpl()}
     ${errTpl(p)}
     ${repeat(groups, (g) => g.kind, (g) => html`<section title=${g.spec.label}>
       ${g.items.length ? repeat(g.items, (i) => i.kind + ':' + i.id, (i) => rowTpl(p, i)) : html`<empty title="None yet"/>`}

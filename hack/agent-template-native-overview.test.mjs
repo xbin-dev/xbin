@@ -215,8 +215,8 @@ test('the overview is read again every minute while its screen is on top and on 
   const covered = await run(seedOf(), cover);
   assert.equal(topScreen(covered.snapshots.covered).p.title, 'Fix the login loop', 'the task\'s conversation covers the board');
   assert.equal(reads(covered), 1, 'covered: nothing read for it');
-  const back = await run(seedOf(), [...cover, { event: [{ t: 'nav' }, 'pop', { depth: 3 }] }, { wait: 60 }, { snapshot: 'back' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 125000 }, event, { wait: 700 }]);
+  const back = await run(seedOf(), [...cover, { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 60 }, { snapshot: 'back' },
+    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] }, { wait: 125000 }, event, { wait: 700 }]);
   assert.equal(topScreen(back.snapshots.back).p.title, 'Web');
   assert.equal(reads(back), 2, 'back on top: read at once; gone: nothing read');
 });

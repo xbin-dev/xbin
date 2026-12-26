@@ -86,6 +86,8 @@ export function createHarnessStore(app) {
       ]).finally(() => { inflight = null; loaded = true; emit(); });
       return inflight;
     },
+    // loaded: the catalog was read (or could not be).
+    get loaded() { return loaded; },
     // ensure reads it once a view needs it.
     ensure() { if (!loaded && !inflight) hs.load().catch(() => {}); },
 

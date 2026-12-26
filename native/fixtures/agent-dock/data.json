@@ -1,0 +1,7 @@
+{
+  "about": "a dock over the composer's box (D425): an approval that waits, with what would run as code past eight lines and an icon (approval rev 2); the transcript scrolls under it",
+  "self": "apps/agent",
+  "interactions": [
+    {"select": "dock approval", "type": "choose", "payload": {"id": "no", "feedback": "not the whole table"}}
+  ]
+}

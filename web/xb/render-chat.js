@@ -1,31 +1,32 @@
 /**
  * xb/render-chat.js — the chat family of the reference renderer: transcript,
- * message, thinking, toolcard, approval, question, plan, diff, activity,
- * step, composer (the workspace agent's nodes, D233, are render-agent.js; what
+ * message, thinking, toolcard, question, plan, diff, activity, step (the
+ * composer is render-composer.js, the dock and an approval render-dock.js,
+ * the workspace agent's nodes, D233, render-agent.js; what
  * a chat between people adds to a message, D419, render-people.js). The
  * app draws these with the same components as its own
  * agent screen; here they follow a phone chat layout — assistant text full
- * width, user turns as bubbles, tool calls as foldable cards, the composer
- * docked at the bottom of its screen.
+ * width, user turns as bubbles, tool calls as foldable cards.
  *
- * Renderer-owned state (a question's draft answers, an approval's feedback,
+ * Renderer-owned state (a question's draft answers,
  * whether a transcript is scrolled to the bottom) lives in cx.ui(k); the
  * tile only hears the events it listens to.
  */
 import { css, live } from '/vendor/lit-all.min.js';
-import { html, nothing, own, P, cls, tone, icon, spinner, str, composing, liveClass } from '/vendor/xb/render-base.js';
+import { html, nothing, own, P, cls, tone, icon, spinner, str, liveClass } from '/vendor/xb/render-base.js';
 import { mdBlocks, tokensOf } from '/vendor/xb/render-markdown.js';
 import { linked, selecting } from '/vendor/xb/render-select.js';
 import { folded, edges, scrollAttr, scrollBase } from '/vendor/xb/render-structure.js';
 import { transcriptEmpty } from '/vendor/xb/render-agent.js';
-import { pasteFiles } from '/vendor/xb/render-media.js';
+import { thinkingLine, toolLine } from '/vendor/xb/render-steps.js';
+import { footOf, thinkingWords } from '/vendor/xb/steps-rules.js';
+import { press } from '/vendor/xb/render-controls.js';
 import { senderOf, besides, avatarTpl, quoteTpl, reactionsTpl, statusTpl, messageMenu, fileTap, chipIcon, MENU_PARTS, PEOPLE_CSS } from '/vendor/xb/render-people.js';
 
 const fmtTime = (t) => {
   if (typeof t === 'number' && Number.isFinite(t)) return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
   return str(t);
 };
-const fmtSecs = (s) => { s = Math.max(0, Math.round(Number(s) || 0)); return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`; };
 const link = (n, cx) => (href) => { if (cx.on(n, 'link')) cx.emit(n, 'link', { href }); };
 
 function transcript(n, cx) {
@@ -40,10 +41,15 @@ function transcript(n, cx) {
   const [edgeStart, edgeEnd] = edges(n, cx);
   scrollBase(n, cx);
   const kids = (n.c || []).length > 0; // none: the empty slot (rev 3), read from its top
-  return html`<xb-transcript data-k=${n.k} class=${cls('transcript', p.follow && kids && 'follow', nested && 'nested', cx.place === 'group' && 'cell')} @scroll=${onScroll}
+  // rev 5: the reader is away from the end: the way back, over it, with room under the last row so that it covers none
+  const latest = kids && !nested && p.latest && typeof p.latest === 'object' ? p.latest : null;
+  const more = latest && Number(latest.count) > 0 ? Math.round(Number(latest.count)) : 0;
+  return html`<xb-transcript data-k=${n.k} class=${cls('transcript', p.follow && kids && 'follow', nested && 'nested', cx.place === 'group' && 'cell', latest && 'has-latest')} @scroll=${onScroll}
     data-anchor=${scrollAttr(p.anchor)} data-scroll-to=${scrollAttr(p.scrollTo)}>
     ${p.older && cx.on(n, 'more') ? html`<xb-more class="older" @more=${() => cx.emit(n, 'more', {})}>${spinner()}</xb-more>` : nothing}
     ${edgeStart}${kids ? cx.in('chat', { beside: besides(n.c) }).kids(n) : transcriptEmpty(n, cx)}${edgeEnd}
+    ${latest ? html`<button class="tr-latest" aria-label=${more ? `Go to the latest, ${more} new` : 'Go to the latest'} @click=${() => cx.emit(n, 'latest', {})}>${icon('arrow-down')}${
+      more ? html`<span class="tr-count">${more > 99 ? '99+' : more}</span>` : nothing}</button>` : nothing}
   </xb-transcript>`;
 }
 
@@ -55,6 +61,18 @@ function thumbBox(f) {
   let h = Math.min(150, f.h), w = h * f.w / f.h;
   if (w > 220) { w = 220; h = Math.max(110, Math.min(h, 220 * f.h / f.w)); }
   return `width:${Math.max(44, w)}px;height:${Math.max(44, h)}px`;
+}
+
+// Rev 5: the line under a message — its `meta`, then the first buttons of an
+// `actions menu="foot"` as quiet glyphs (the menu has them all).
+function footTpl(n, acts, cx) {
+  const meta = str(P(n).meta), glyphs = acts.flatMap(footOf);
+  if (!meta && !glyphs.length) return nothing;
+  return html`<div class="m-foot">${meta ? html`<span class="m-fmeta">${meta}</span>` : nothing}${glyphs.map((b) => {
+    const p = P(b), done = cx.ui(b.k).copied;
+    return html`<button class=${cls('m-glyph', done && 'done', p.role === 'destructive' && 'tone-danger')} data-k=${b.k} aria-label=${done ? 'Copied' : str(p.spoken) || str(p.label)} title=${str(p.label)} ?disabled=${!!p.disabled || !!p.busy}
+      @click=${(e) => { e.stopPropagation(); press(b, cx.v); }}>${icon(done ? 'check' : p.icon || 'copy')}${done ? html`<span>Copied</span>` : nothing}</button>`;
+  })}</div>`;
 }
 
 function message(n, cx) {
@@ -99,15 +117,17 @@ function message(n, cx) {
     ${reactionsTpl(n, cx)}
     ${p.queued ? html`<div class="m-q">${icon('clock')}queued</div>` : nothing}
     ${statusTpl(n, cx)}
+    ${footTpl(n, acts, cx)}
     ${more}
     ${acts.map((a) => folded(a))}
   </xb-message>`;
 }
 
 function thinking(n, cx) {
+  if (cx.place === 'steps') return thinkingLine(n, cx);
   const p = P(n);
   const open = !!cx.val(n, 'open', false);
-  const label = p.live ? 'Thinking…' : p.seconds != null ? `Thought for ${fmtSecs(p.seconds)}` : 'Thought';
+  const label = thinkingWords(p);
   return html`<xb-thinking data-k=${n.k} class=${cls('think', p.live && 'live', open && 'open', p.muted && 'muted')}>
     <button class="th-head" aria-expanded=${open ? 'true' : 'false'} @click=${() => cx.emit(n, 'toggle', { open: !open })}>
       <span class="th-label">${label}</span>${icon('forward', 'th-chev')}</button>
@@ -129,6 +149,7 @@ function toolcard(n, cx) {
   const st = STATE[p.state];
   const chips = Array.isArray(p.chips) ? p.chips.filter((c) => c && c.text != null) : [];
   const toggle = () => { if (has) cx.emit(n, 'toggle', { open: !open }); };
+  if (p.style === 'line') return toolLine(n, cx, { open, toggle }); // rev 3
   return html`<xb-toolcard data-k=${n.k} class=${cls('card', 'tool', `s-${p.state || 'none'}`, open && 'open', p.muted && 'muted', liveClass(p.live))} data-live=${liveClass(p.live) ? p.live : nothing}>
     <div class="tc-head">
       <button class="tc-main" aria-expanded=${has ? (open ? 'true' : 'false') : nothing} @click=${toggle}>
@@ -142,31 +163,6 @@ function toolcard(n, cx) {
     </div>
     ${open ? html`<div class="tc-body">${cx.kids(n, 'card')}</div>` : nothing}
   </xb-toolcard>`;
-}
-
-const optRole = (o, i, opts) => {
-  const k = str(o.kind).toLowerCase();
-  if (/reject|deny|cancel/.test(k)) return 'r-destructive';
-  const firstAllow = opts.findIndex((x) => !/reject|deny|cancel|always/.test(str(x.kind).toLowerCase()));
-  return i === (firstAllow < 0 ? 0 : firstAllow) ? 'r-primary' : 'r-default';
-};
-
-function approval(n, cx) {
-  const p = P(n);
-  const opts = (Array.isArray(p.options) ? p.options : []).filter((o) => o && typeof o === 'object');
-  const s = p.settled && typeof p.settled === 'object' ? p.settled : null;
-  const u = cx.ui(n.k);
-  const choose = (o) => cx.emit(n, 'choose', { id: str(o.id), feedback: p.feedback ? str(u.fb) : '' });
-  const picked = s ? opts.find((o) => str(o.id) === str(s.id)) : null;
-  return html`<xb-approval data-k=${n.k} class=${cls('card', 'appr', s && 'settled')}>
-    <div class="ap-head">${icon(s ? 'ui-circle-check' : 'shield', s ? 'ap-ic ok' : 'ap-ic')}<span class="ap-title">${str(p.title) || 'Permission needed'}</span></div>
-    ${p.text ? html`<div class="ap-text">${p.text}</div>` : nothing}
-    ${p.note ? html`<div class="ap-note">${p.note}</div>` : nothing}
-    ${s ? html`<div class="ap-settled"><span>${picked ? str(picked.label) : str(s.id)}</span>${s.by ? html`<span>answered by ${s.by}</span>` : nothing}</div>`
-      : html`${p.feedback ? html`<textarea class="ap-fb" rows="2" placeholder="Feedback (optional)" .value=${live(str(u.fb))}
-          @input=${(e) => { u.fb = e.target.value; }}></textarea>` : nothing}
-        <div class="ap-opts">${opts.map((o, i) => html`<button class=${cls('btn', 'b-opt', optRole(o, i, opts))} @click=${() => choose(o)}>${str(o.label ?? o.id)}</button>`)}</div>`}
-  </xb-approval>`;
 }
 
 // question: a flat JSON Schema form (string/number/integer/boolean, enums).
@@ -316,71 +312,18 @@ const activity = (n) => html`<xb-activity data-k=${n.k} class=${cls('activity', 
 const step = (n) => html`<xb-step data-k=${n.k} class=${cls('step', P(n).tone && `s-${P(n).tone}`)}>
   <span class=${cls('sp-glyph', tone(P(n).tone))}>${str(P(n).glyph) || '•'}</span><span class="sp-text">${str(P(n).text)}</span></xb-step>`;
 
-function composer(n, cx) {
-  const p = P(n);
-  const u = cx.ui(n.k);
-  const v = str(cx.val(n, 'value', ''));
-  const dis = !!p.disabled;
-  const bound = own(n.p, 'value');
-  const send = () => {
-    const now = str(cx.val(n, 'value', ''));
-    if (dis || !now.trim()) return;
-    cx.emit(n, 'send', { value: now });
-    if (!bound) { u.value = ''; cx.update(); }
-  };
-  const key = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); } };
-  const ime = composing(n, cx);
-  const files = pasteFiles(n, cx); // D419: a pasted or dropped file is uploaded as an attached one
-  // rev 4: `focus` puts the caret in the box — a first value too, and any change; "" doesn't
-  const token = str(p.focus);
-  if (token && token !== u.focusSeen) cx.v.updateComplete.then(() => cx.v.renderRoot.querySelector(`xb-composer[data-k="${CSS.escape(n.k)}"] textarea`)?.focus());
-  u.focusSeen = token;
-  const slash = Array.isArray(p.slash) && /^\/\S*$/.test(v)
-    ? p.slash.filter((s) => s && str(s.name).startsWith(v.slice(1))).slice(0, 6) : [];
-  const atts = (Array.isArray(p.attachments) ? p.attachments : []).filter((a) => a && typeof a === 'object');
-  // rev 3 (D413): its own controls, a row at its foot; the other children are chips above the box
-  const bars = (n.c || []).filter((c) => c.t === 'toolbar');
-  const chips = (n.c || []).filter((c) => c.t !== 'toolbar');
-  // rev 2 (D233): what the next message is about, quick replies, a hint
-  const about = (Array.isArray(p.context) ? p.context : []).filter((c) => c && typeof c === 'object');
-  const replies = (Array.isArray(p.replies) ? p.replies : []).filter((r) => r && typeof r === 'object');
-  const pick = (e) => {
-    const f = e.target.files?.[0]; e.target.value = '';
-    if (f && typeof cx.v.onupload === 'function') cx.v.onupload(n, f);
-  };
-  return html`<xb-composer data-k=${n.k} class=${cls('composer', dis && 'disabled')}>
-    ${slash.length ? html`<div class="cm-slash">${slash.map((s) => html`<button class="cm-cmd" @click=${() => cx.emit(n, 'input', { value: `/${s.name} ` })}>
-      <span class="cm-name">/${s.name}${s.hint ? html` <span class="cm-hint">${s.hint}</span>` : nothing}</span>
-      ${s.description ? html`<span class="cm-desc">${s.description}</span>` : nothing}</button>`)}</div>` : nothing}
-    ${replies.length ? html`<div class="cm-replies">${replies.map((r) => html`<button class="cm-reply" ?disabled=${dis || !cx.on(n, 'reply')}
-      @click=${() => cx.emit(n, 'reply', { id: str(r.id) })}>${str(r.label ?? r.id)}</button>`)}</div>` : nothing}
-    ${chips.length ? html`<div class="cm-chips">${cx.kids({ c: chips }, 'chips')}</div>` : nothing}
-    ${about.length ? html`<div class="cm-about">${about.map((c) => html`<span class=${cls('cm-ctx', tone(c.tone))}>
-      <button class="cm-cl" ?disabled=${!cx.on(n, 'context')} @click=${() => cx.emit(n, 'context', { id: str(c.id) })}>${c.icon ? icon(c.icon) : nothing}<span>${str(c.label)}</span></button>
-      ${cx.on(n, 'remove-context') ? html`<button class="cm-ax" aria-label=${`Remove ${str(c.label)}`} @click=${() => cx.emit(n, 'remove-context', { id: str(c.id) })}>${icon('xmark')}</button>` : nothing}</span>`)}</div>` : nothing}
-    ${atts.length ? html`<div class="cm-atts">${atts.map((a) => html`<span class="cm-att">${icon(/^image\//.test(str(a.mime)) ? 'photo' : 'file')}
-      <span class="cm-an">${str(a.name)}</span>${typeof a.progress === 'number' && a.progress < 1 ? html`<span class="cm-ap">${Math.round(a.progress * 100)}%</span>` : nothing}
-      ${cx.on(n, 'remove') ? html`<button class="cm-ax" aria-label="Remove" @click=${() => cx.emit(n, 'remove', { id: str(a.id) })}>${icon('xmark')}</button>` : nothing}</span>`)}</div>` : nothing}
-    <div class="cm-row">
-      ${p.upload ? html`<label class="cm-attach" aria-label="Attach">${icon('plus')}<input type="file" accept=${str(p.accept) || nothing} ?disabled=${dis} @change=${pick}></label>` : nothing}
-      <div class="cm-box"><textarea rows="1" placeholder=${str(p.placeholder) || 'Message'} ?disabled=${dis} .value=${ime.value(v)}
-        @input=${ime.input} @compositionstart=${ime.start} @compositionend=${ime.end} @keydown=${key}
-        @paste=${files.paste} @drop=${files.drop} @dragover=${files.over}
-        @focus=${() => cx.emit(n, 'focus', { value: true })} @blur=${() => cx.emit(n, 'focus', { value: false })}></textarea></div>
-      ${p.busy ? html`<button class="cm-send stop" aria-label="Stop" @click=${() => cx.emit(n, 'stop', {})}>${icon('ui-square')}</button>`
-        : html`<button class="cm-send" aria-label="Send" ?disabled=${dis || !v.trim()} @click=${send}>${icon('ui-arrow-up')}</button>`}
-    </div>
-    ${bars.map((b) => html`<xb-toolbar data-k=${b.k} class="toolbar cm-bar">${cx.kids(b, 'controls')}</xb-toolbar>`)}
-    ${p.hint ? html`<div class="cm-hint-line">${p.hint}</div>` : nothing}
-  </xb-composer>`;
-}
-
-export const CHAT = { transcript, message, thinking, toolcard, approval, question, plan, diff, activity, step, composer, ...MENU_PARTS };
+export const CHAT = { transcript, message, thinking, toolcard, question, plan, diff, activity, step, ...MENU_PARTS };
 
 export const CHAT_CSS = css`
   xb-transcript > * { flex-shrink: 0; }
   xb-transcript { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 12px var(--xb-margin) 20px; overscroll-behavior: contain; }
   xb-transcript.nested, xb-transcript.cell { overflow: visible; padding: 4px 0; gap: 10px; }
+  xb-transcript.has-latest { padding-bottom: 60px; } /* (a sticky box is held inside the padding: its bottom is -48 for 12 from the edge) */
+  .tr-latest { position: sticky; bottom: -48px; z-index: 3; flex: none; align-self: flex-end; width: 40px; height: 40px; margin: auto 0 -48px; display: flex; align-items: center; justify-content: center;
+    border-radius: 20px; /* theme-ok: a round button of glass, as iOS draws it */ background: color-mix(in srgb, var(--xb-surface) 82%, transparent); box-shadow: inset 0 0 0 0.5px var(--xb-border), var(--xb-shadow); backdrop-filter: blur(12px); color: var(--xb-text); }
+  .tr-latest::after { content: ''; position: absolute; inset: -4px; }
+  .tr-count { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; border-radius: 9px; /* theme-ok: iOS's count badge */ background: var(--xb-accent); color: var(--xb-on-accent);
+    font: var(--xb-font-caption-2); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
   xb-transcript > .older { display: flex; justify-content: center; padding: 4px; }
 
   xb-message { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -411,6 +354,15 @@ export const CHAT_CSS = css`
   .m-text.streaming::after { content: ''; display: inline-block; width: 8px; height: 1em; margin-left: 2px; vertical-align: -2px; border-radius: 2px; background: var(--xb-accent); animation: xb-blink 1s steps(2) infinite; }
   xb-message > xb-actions { padding: 2px 0 0; }
   .m-user > xb-actions { justify-content: flex-end; }
+  /* the line under an answer: how long it took, then quiet glyphs, each 44 to touch */
+  .m-foot { display: flex; align-items: center; gap: 0; min-height: 28px; margin: 0 -8px; font: var(--xb-font-footnote); font-variant-numeric: tabular-nums; color: var(--xb-subtle); }
+  .m-user > .m-foot { justify-content: flex-end; }
+  .m-fmeta { padding: 0 10px 0 8px; }
+  .m-glyph { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 40px; height: 32px; color: var(--xb-muted); }
+  .m-glyph::after { content: ''; position: absolute; inset: -6px -2px; }
+  .m-glyph .ic { width: 16px; height: 16px; }
+  .m-glyph.done { color: var(--xb-ok); padding: 0 8px; }
+  .m-glyph:disabled { opacity: 0.45; }
 
   xb-thinking { display: block; }
   .th-head { display: inline-flex; align-items: center; gap: 4px; font: var(--xb-font-subheadline); color: var(--xb-muted); padding: 2px 0; }
@@ -539,55 +491,5 @@ export const CHAT_CSS = css`
   .sp-glyph.tone-accent { background: color-mix(in srgb, var(--xb-accent) 18%, transparent); }
   .sp-text { padding-top: 1px; overflow-wrap: anywhere; min-width: 0; }
 
-  xb-composer { display: flex; flex-direction: column; gap: 8px; flex: none; padding: 8px 12px 24px; background: color-mix(in srgb, var(--xb-bg) 92%, transparent);
-    border-top: 0.5px solid var(--xb-separator); backdrop-filter: blur(18px); }
-  .cm-row { display: flex; align-items: flex-end; gap: 8px; }
-  .cm-box { flex: 1; min-width: 0; display: flex; background: var(--xb-surface); border-radius: var(--xb-radius); box-shadow: inset 0 0 0 1px var(--xb-border); padding: 7px 12px; }
-  .cm-box textarea { flex: 1; min-width: 0; border: 0; outline: 0; background: none; resize: none; font: var(--xb-font-body); color: var(--xb-text);
-    field-sizing: content; min-height: 22px; max-height: 132px; padding: 0; }
-  .cm-box textarea::placeholder { color: color-mix(in srgb, var(--xb-muted) 75%, transparent); }
-  .cm-send, .cm-attach { flex: none; width: 36px; height: 36px; border-radius: var(--xb-radius); display: flex; align-items: center; justify-content: center; }
-  .cm-send { background: var(--xb-accent); color: var(--xb-on-accent); }
-  .cm-send .ic { stroke-width: 2.6; }
-  .cm-send:disabled { background: var(--xb-fill); color: var(--xb-muted); opacity: 1; }
-  .cm-send.stop { background: var(--xb-text); color: var(--xb-bg); }
-  .cm-send.stop .ic { width: 14px; height: 14px; fill: currentColor; }
-  .cm-attach { background: var(--xb-fill); color: var(--xb-text); cursor: pointer; position: relative; overflow: hidden; }
-  .cm-attach input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  .cm-chips, .cm-atts { display: flex; gap: 6px; overflow-x: auto; }
-  .cm-chips > xb-button { flex: none; }
-  .cm-att { display: inline-flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; border-radius: var(--xb-radius); background: var(--xb-surface); box-shadow: inset 0 0 0 0.5px var(--xb-border); font: var(--xb-font-footnote); flex: none; }
-  .cm-att .ic { width: 16px; height: 16px; color: var(--xb-muted); }
-  .cm-an { max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cm-ap { color: var(--xb-muted); font-variant-numeric: tabular-nums; }
-  .cm-ax { display: flex; color: var(--xb-muted); padding: 2px; }
-  .cm-ax .ic { width: 14px; height: 14px; }
-  .cm-replies { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
-  .cm-reply { flex: none; min-height: 36px; padding: 0 14px; border-radius: var(--xb-radius); background: var(--xb-surface); box-shadow: inset 0 0 0 1px var(--xb-border);
-    font: var(--xb-font-subheadline); font-weight: 600; white-space: nowrap; }
-  .cm-reply:disabled { opacity: 0.5; }
-  .cm-about { display: flex; flex-wrap: wrap; gap: 6px; }
-  .cm-ctx { display: inline-flex; align-items: center; max-width: 100%; border-radius: var(--xb-radius); background: var(--xb-surface); box-shadow: inset 0 0 0 0.5px var(--xb-border); font: var(--xb-font-footnote); color: var(--xb-text); }
-  .cm-cl { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding: 5px 4px 5px 10px; text-align: left; }
-  .cm-cl:disabled { opacity: 1; }
-  .cm-cl .ic { width: 14px; height: 14px; color: var(--xb-muted); }
-  .cm-cl span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .cm-ctx > .cm-ax { padding: 5px 8px 5px 2px; }
-  .cm-ctx.tone-accent .cm-cl .ic { color: var(--xb-accent-text); }
-  .cm-ctx.tone-ok .cm-cl .ic { color: var(--xb-ok); }
-  .cm-ctx.tone-warn { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xb-warn) 55%, transparent); }
-  .cm-ctx.tone-warn .cm-cl .ic { color: var(--xb-warn); }
-  .cm-ctx.tone-danger { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--xb-danger) 55%, transparent); }
-  .cm-ctx.tone-danger .cm-cl .ic { color: var(--xb-danger); }
-  .cm-ctx.tone-muted { color: var(--xb-muted); }
-  .cm-bar { display: flex; align-items: center; gap: 4px; margin: -4px -6px -4px; overflow-x: auto; scrollbar-width: none; }
-  .cm-bar > * { flex: none; }
-  .cm-hint-line { font: var(--xb-font-caption); color: var(--xb-muted); padding: 0 2px; }
-  .cm-slash { display: flex; flex-direction: column; background: var(--xb-surface); border-radius: var(--xb-radius); box-shadow: var(--xb-shadow); overflow: hidden; }
-  .cm-cmd { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 8px 12px; text-align: left; }
-  .cm-cmd + .cm-cmd { border-top: 0.5px solid var(--xb-separator); }
-  .cm-name { font: var(--xb-font-subheadline); font-weight: 600; font-family: var(--xb-mono); font-variant-ligatures: none; }
-  .cm-hint { font-weight: 400; color: var(--xb-muted); }
-  .cm-desc { font: var(--xb-font-caption); color: var(--xb-muted); }
   ${PEOPLE_CSS}
 `;

@@ -1,0 +1,7 @@
+{
+  "about": "a dock in a tab over a composer that is a bar, in a split's second column over a box, and in a sheet's screen without a composer, in the tones ok, danger and muted",
+  "self": "apps/suppliers",
+  "interactions": [
+    {"select": "tabs", "type": "change", "payload": {"key": "runs"}}
+  ]
+}

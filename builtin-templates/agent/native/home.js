@@ -14,7 +14,7 @@ import { openSettings, openMcp, brakeTpl } from './settings.js';
 import { classPickerTpl } from './classes.js';
 import { sandboxPickerTpl } from './sandboxes.js';
 import { homeSetupTpl } from './harness-start.js';
-import { openAutos, compact } from './nav.js';
+import { openAutos, compact, tabbed } from './nav.js';
 
 export function newScreen() {
   const app = ctx.app;
@@ -52,7 +52,7 @@ export function mainMenu() {
   const h = app.rules.halt(app.me, app.halted, app.convs.all());
   const n = app.autos.summary ? (app.autos.summary.unread || 0) + (app.autos.summary.attention || 0) : 0;
   return html`
-    <button icon="clock" @tap=${() => openAutos()}>${n ? `Automations, ${n} new` : 'Automations'}</button>
+    ${tabbed() ? nothing : html`<button icon="clock" @tap=${() => openAutos()}>${n ? `Automations, ${n} new` : 'Automations'}</button>`}
     ${ctx.ext.main(() => {}) || nothing}
     <button icon=${app.me.manager ? 'gear' : 'plug'} @tap=${openSettings}>${app.me.manager ? 'Settings' : 'MCP servers'}</button>
     ${h.shown ? html`<divider/>${brakeTpl(app)}` : nothing}`;

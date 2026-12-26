@@ -23,7 +23,10 @@ export const ui = {
   share: null,      // the share sheet: {run: {id, title}, data, link, err, user, role, linkRole, linkExp}
   sbxAsk: null,     // the Sandbox picker's confirmation sheet: {ref, name, text} (native/sandboxes.js)
   cols: 'auto',     // the split's columns on a wide screen (native/main.js layout): both, or the detail alone
-  stack: [],        // the navigation stack over the conversation list: route entries {kind, …} (native/nav.js)
+  tab: 'chats',     // the place in front: chats | projects | auto | agents (native/places.js); an older app has chats alone
+  stacks: {},       // each place's navigation stack over its first screen: route entries {kind, …} (native/nav.js)
+  get stack() { return (ui.stacks[ui.tab] ||= []); }, // …the one in front's: what modules read, push to and cut
+  set stack(list) { ui.stacks[ui.tab] = list; },
   win: null,        // the open conversation's window of blocks (native/chat.js): {run, fromKey, atBottom, start, n}
   err: '',          // the last failure, said at the top of the screen on top
   note: '',         // what just went right (say(): a copy made, files copied), said like it

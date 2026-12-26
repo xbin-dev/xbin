@@ -1,5 +1,7 @@
-// native/nav.js — where the person is in the native view (D190): a stack of
-// route entries over the conversation list, which is always the root. The
+// native/nav.js — where the person is in the native view (D190): a place
+// (native/places.js: Chats, Projects, Automations, Agents — ui.tab, D424)
+// and a stack of route entries over its first screen, each place with its
+// own. An app from before the four places has one, the conversation list. The
 // model (model/app.js) keeps one selection for both views — the open
 // conversation (app.sel) or a page (app.page) — so the history is this
 // layer's: ui.stack holds every entry, and the model follows the top one.
@@ -16,6 +18,11 @@
 // board, …: native/tools.js and the seams' screens). With no place on the
 // stack the list is the place: the model is home.
 //
+// A place's own first screen is an entry too (root(): the projects' list, the
+// Automations page, the Agents board; the chats' is none — the model is home),
+// under ui.stack and never in it. So "the list ‹" above reads "the place's
+// first screen ‹": #proj=7 is Projects ‹ Web.
+//
 // How it moves:
 //   push(entry)     (native/ui.js) a screen on top — a place among them is
 //                   followed by the model at the next paint (follow())
@@ -28,22 +35,25 @@
 //                   was deleted, revoked, could not be read) takes it off
 //   pop             the nav's back (native/main.js) cuts the stack; the model
 //                   follows the new top
+//   go(key)         a place comes in front, its stack as it was left
 //   link(address)   a deep link (#c=, #auto, #proj, #join=, and the card's
-//                   #new and #list) builds the stack afresh: #c=42 is
-//                   [list, chat 42] (its parents under a subagent once its
-//                   view says them)
-//   saved()/restore a restarted runtime comes back to the same stack
-//                   (xbin.native.saveState: {hash, nav})
+//                   #new and #list) picks its place and builds its stack
+//                   afresh: #c=42 is Chats ‹ chat 42 (its parents under a
+//                   subagent once its view says them)
+//   saved()/restore a restarted runtime comes back to the same place and
+//                   stack (xbin.native.saveState: {hash, nav, tab, at})
 //
-// How it is drawn is native/main.js's (layout()): where the app has the split
-// of vocabulary rev 2 (rev2('split')) the list is its primary column and
-// the stack a nav in its detail one — side by side on an iPad or a Duo,
-// collapsed to the list with the stack pushed over it on a phone; from an
-// app of rev 1 one `nav` of the list and the stack's screens. The stack
-// model here is the same for both.
+// How it is drawn is native/main.js's (layout()): a phone has the places as
+// a bar of tabs, a nav in the one in front (what is pushed covers the bar); a
+// wide screen a split, the place's first screen beside its stack, the places
+// as chips atop it; an older app the list as its root (rev2('split'): a
+// split that collapses; before that one `nav`). The model here is the same
+// for all.
 import { native } from '/vendor/xb-native.js';
 import { ui, ctx } from './ui.js';
 import * as router from '../model/router.js';
+import { PLACES as TABS, placeOf } from '../model/places.js';
+import { modern } from './caps.js';
 
 export const PLACES = new Set(['chat', 'new', 'auto', 'projects', 'project', 'project-team']);
 const PROJECT = new Set(['project', 'project-team']);
@@ -76,6 +86,29 @@ export function wide() {
   try { return native.width === 'regular' && rev2('split'); } catch { return false; }
 }
 
+// --- the places at the root ------------------------------------------------------------
+
+// roots: each place's own first screen as an entry — one object for good, as what a screen loaded lives on it.
+const roots = Object.fromEntries(TABS.map((t) => [t.key, t.root ? { ...t.root, first: true } : null]));
+
+/** root(): the entry of the first screen in front (null: the conversation list). */
+export const root = () => roots[ui.tab] || null;
+
+/** tabbed(): the root is four places (an older app has the list alone, and its ⋯). */
+export const tabbed = modern;
+
+/** go(key): the place `key` comes in front; top: at its first screen. */
+export function go(key, { top = false } = {}) {
+  if (!(key in roots)) return;
+  if (top) (ui.stacks[key] ||= []).length = 0;
+  if (ui.tab !== key) {
+    ui.tab = key;
+    // a conversation this place still had open may be gone by now: that is no news (follow)
+    for (const e of ui.stack) if (e.kind === 'chat') e.restored = true;
+  }
+  paint();
+}
+
 // same: two entries are the same place (a tool screen never is: each push
 // is its own).
 export function same(a, b) {
@@ -101,6 +134,9 @@ export function cut(n) {
 export function open(entry) {
   const i = lastIndex((x) => same(x, entry));
   if (i >= 0) { cut(i + 1); return ui.stack[i]; }
+  // a place's first screen: this place's, or — with nothing open to come back to — its own place
+  const tab = tabbed() ? placeOf(entry) : '';
+  if (tab && (tab === ui.tab || !ui.stack.length)) { go(tab, { top: true }); return root(); }
   const t = ui.stack[ui.stack.length - 1];
   if (t && t.kind === 'new' && entry.kind === 'chat') ui.stack.pop();
   ui.stack.push(entry);
@@ -111,7 +147,9 @@ export function open(entry) {
 // place: the entry that says where the model is (null: the list — home).
 export function place() {
   const i = lastIndex((x) => PLACES.has(x.kind));
-  return i < 0 ? null : ui.stack[i];
+  if (i >= 0) return ui.stack[i];
+  const r = root();
+  return r && PLACES.has(r.kind) ? r : null;
 }
 
 // chatAt: the open conversation's entry (the topmost conversation on the stack).
@@ -177,7 +215,7 @@ export function wire(app) {
     if (t && place() === t && !t.loaded && t.run !== id) ui.stack.splice(ui.stack.indexOf(t));
     const p = place();
     if (p && p.kind === 'chat' && p.run === id) return;
-    open({ kind: 'chat', run: id, up: !ui.stack.length });
+    open({ kind: 'chat', run: id, up: !ui.stack.length && !root() }); // (from another place's first screen, back returns there)
   });
   app.on('selected', (id) => {
     const t = chatAt();
@@ -238,6 +276,14 @@ export function openProjects(pid) {
   else open(projectEntry(pid));
 }
 
+// build: a whole stack, from its first screen — one that is a place's own is that place, in front.
+function build(list) {
+  const tab = tabbed() ? placeOf(list[0]) : '';
+  ui.tab = tab || 'chats';
+  if (tab === 'auto') roots.auto.at = list[0].at || null;
+  setStack(tab ? list.slice(1) : list);
+}
+
 // link: an address (a deep link's fragment, a hash) builds the stack afresh.
 // Two more are this view's own, for the card's inner screens (xbin.json
 // "mobile", native/card.js): #new — the new chat screen (the web's home is
@@ -245,13 +291,13 @@ export function openProjects(pid) {
 // any address the router doesn't know).
 export function link(address) {
   const app = ctx.app;
-  if (/^#?new$/.test(String(address || ''))) { setStack([{ kind: 'new' }]); follow(); paint(); return Promise.resolve(); }
+  if (/^#?new$/.test(String(address || ''))) { build([{ kind: 'new' }]); follow(); paint(); return Promise.resolve(); }
   const to = router.parse(address);
-  if (to.join) { setStack([]); paint(); return app.join(to.join); }
-  if (to.conv != null) setStack([{ kind: 'chat', run: to.conv, up: true }]);
-  else if (to.auto) setStack([{ kind: 'auto', at: to.auto.kind ? { kind: to.auto.kind, id: +to.auto.id } : null }]);
-  else if (to.proj) setStack([{ kind: 'projects' }, ...(to.proj.id != null ? [projectEntry(to.proj.id)] : [])]);
-  else setStack([]);
+  if (to.join) { build([]); paint(); return app.join(to.join); }
+  if (to.conv != null) build([{ kind: 'chat', run: to.conv, up: true }]);
+  else if (to.auto) build([{ kind: 'auto', at: to.auto.kind ? { kind: to.auto.kind, id: +to.auto.id } : null }]);
+  else if (to.proj) build([{ kind: 'projects' }, ...(to.proj.id != null ? [projectEntry(to.proj.id)] : [])]);
+  else build([]);
   if (to.auto) drive(() => app.openAutomations(to.auto.kind, to.auto.id).catch(() => {}));
   else follow();
   paint();
@@ -282,10 +328,18 @@ export function saved() {
   return out;
 }
 
-// restore: the saved stack (nothing when it is not one).
-export function restore(list) {
+// savedPlace: the place in front, with the automation it has open ({} : the chats).
+export function savedPlace() {
+  if (ui.tab === 'chats') return {};
+  const o = ui.tab === 'auto' && ctx.app.autos.open;
+  return { tab: ui.tab, ...(o ? { at: { kind: o.kind, id: o.id } } : {}) };
+}
+
+// restore: the saved stack (nothing when it is not one), over the saved place.
+export function restore(list, { tab = '', at = null } = {}) {
   if (!Array.isArray(list)) return false;
-  setStack(list.filter((e) => e && typeof e === 'object' && (SAVE[e.kind] || e.kind === 'auto'))
+  const first = tabbed() && roots[tab] ? { ...roots[tab], at } : null;
+  build([...(first ? [first] : []), ...list].filter((e) => e && typeof e === 'object' && (SAVE[e.kind] || e.kind === 'auto'))
     .map((e) => ({ ...e, ...(e.kind === 'chat' ? { loaded: true, restored: true } : {}) })));
   const p = place();
   if (p && p.kind === 'auto') {
