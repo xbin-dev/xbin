@@ -1,0 +1,185 @@
+{
+  "about": "builtin-tiles/egress-approver/native.js for somebody who may open the tile and not edit it: what asks, and no way to answer",
+  "self": "apps/egress-approver",
+  "now": "2026-12-26T14:13:20Z",
+  "routes": {
+    "GET /api/apps/egress-approver/state": {
+      "json": {
+        "clients": 3,
+        "egressReady": true,
+        "tell": false,
+        "pending": [
+          {
+            "ip": "140.82.121.6",
+            "name": "api.github.com",
+            "rdns": "lb-140-82-121-6-fra.github.com",
+            "firstSeen": 1798293840000,
+            "lastSeen": 1798294380000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 14,
+            "tiles": 2
+          },
+          {
+            "ip": "203.0.113.7",
+            "name": "",
+            "rdns": "mail.warehouse.example",
+            "firstSeen": 1798293620000,
+            "lastSeen": 1798294160000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/587",
+              "tcp/465"
+            ],
+            "tries": 3,
+            "tiles": 1
+          },
+          {
+            "ip": "13.33.44.7",
+            "name": "a-very-long-name-of-a-content-network-region-eu-central-1.cdn.assets.shop.example",
+            "rdns": "server-13-33-44-7.fra.r.cloudfront.example",
+            "firstSeen": 1798293140000,
+            "lastSeen": 1798293680000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 1,
+            "tiles": 1
+          }
+        ],
+        "approved": [
+          {
+            "ip": "1.1.1.1",
+            "name": "",
+            "rdns": "one.one.one.one",
+            "firstSeen": 1798293858000,
+            "lastSeen": 1798294398000,
+            "bytesIn": 148576,
+            "bytesOut": 48230,
+            "ports": [
+              "udp/53"
+            ],
+            "tries": 1,
+            "tiles": 1,
+            "at": 1797994400000,
+            "by": "alice"
+          },
+          {
+            "ip": "104.18.6.192",
+            "name": "api.openai.com",
+            "rdns": "",
+            "firstSeen": 1798293820000,
+            "lastSeen": 1798294360000,
+            "bytesIn": 61000000,
+            "bytesOut": 9200000,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 1,
+            "tiles": 1,
+            "at": 1798094400000,
+            "by": "alice"
+          },
+          {
+            "ip": "151.101.1.6",
+            "name": "registry.npmjs.org",
+            "rdns": "",
+            "firstSeen": 1798292360000,
+            "lastSeen": 1798292900000,
+            "bytesIn": 4000000,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 1,
+            "tiles": 1,
+            "until": 1798296680000,
+            "at": 1798293080000,
+            "by": "bob"
+          },
+          {
+            "ip": "185.199.108.133",
+            "name": "raw.githubusercontent.com",
+            "rdns": "",
+            "firstSeen": 0,
+            "lastSeen": 0,
+            "bytesIn": 0,
+            "bytesOut": 0,
+            "at": 1797394400000
+          },
+          {
+            "ip": "34.120.1.9",
+            "name": "sentry.io",
+            "rdns": "",
+            "firstSeen": 1798283060000,
+            "lastSeen": 1798283600000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 1,
+            "tiles": 1
+          },
+          {
+            "ip": "52.1.2.3",
+            "name": "hooks.slack.com",
+            "rdns": "",
+            "firstSeen": 1798275860000,
+            "lastSeen": 1798276400000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 1,
+            "tiles": 1
+          }
+        ],
+        "denied": [
+          {
+            "ip": "142.250.1.9",
+            "name": "www.google-analytics.com",
+            "rdns": "fra16s50-in-f9.1e100.example",
+            "firstSeen": 1798293320000,
+            "lastSeen": 1798293860000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 210,
+            "tiles": 1,
+            "at": 1797494400000,
+            "by": "alice"
+          },
+          {
+            "ip": "203.0.113.99",
+            "name": "",
+            "rdns": "",
+            "firstSeen": 1798200260000,
+            "lastSeen": 1798200800000,
+            "bytesIn": 0,
+            "bytesOut": 1536,
+            "ports": [
+              "tcp/443"
+            ],
+            "tries": 1,
+            "tiles": 1,
+            "at": 1797494400000
+          }
+        ],
+        "mayDecide": false
+      }
+    }
+  },
+  "store": {
+    "offered": true
+  }
+}

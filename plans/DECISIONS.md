@@ -8604,4 +8604,9 @@ here: cut from the old end, never reword.
     older one for a reset, and ". " of "Draft. " was gone. It was there since rev 1; `native/screens.js`, which makes a screen as it is drawn, let the agent's editor meet it.
   - Who answers a shake while an undo is on offer has a keyboard of its own, an empty one: without it an iPad brought up the system's with any menu.
   Rejected: keeping the caret by a token alone (the text, the place and the folds went too), longer waits in the tests that found these.
+- **D430 Who may edit the egress approver answers in it (2026-12-26).** The owner: "egress tile net access approval - that should be edit access users".
+  Allow, Block and removing a rule need the person's write level on the tile, asked in its backend (a page of a tile has the tile's own role, whoever
+  clicks), and at least `writer` as the call's role, so a tile that may only read here can't answer for a person who may edit. Who may only open it sees
+  the same lists without buttons ("View only"), and is not asked on the phone; who loses the access is asked no more (`xbin.AccessOf` at each notification).
+  Rejected: hiding the tile from them (they come to see why a connection waits), a setting for it (one more thing to get wrong for a way out).
 

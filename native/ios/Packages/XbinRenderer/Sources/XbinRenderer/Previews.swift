@@ -120,6 +120,7 @@ public struct XbinFixturePreview: View {
 #Preview("tile-chat-list") { XbinFixturePreview("tile-chat-list") }
 #Preview("tile-egress-approver") { XbinFixturePreview("tile-egress-approver") }
 #Preview("tile-egress-approver-one") { XbinFixturePreview("tile-egress-approver-one") }
+#Preview("tile-egress-approver-view-only") { XbinFixturePreview("tile-egress-approver-view-only") }
 #Preview("tile-llm-gw") { XbinFixturePreview("tile-llm-gw") }
 #Preview("tile-llm-gw-models") { XbinFixturePreview("tile-llm-gw-models") }
 #Preview("tile-prometheus-viewer") { XbinFixturePreview("tile-prometheus-viewer") }

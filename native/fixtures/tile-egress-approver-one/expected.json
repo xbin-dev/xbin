@@ -6,51 +6,51 @@
     {"k":"r.0.1.1","t":"list","p":{"style":"plain"},"c":[
       {"k":"r.0.1.1.3","t":"section","p":{"title":"Asking","badge":"3"},"c":[
         {"k":"r.0.1.1.3.0:140.82.121.6","t":"row","p":{"title":"api.github.com","titleLines":2,"detailAt":1798294380000,"detailPlace":"title","subtitle":"140.82.121.6, HTTPS","subtitleLines":2,"live":"needs","text":"Tried 14 times by 2 tiles","textLines":1,"selected":false},"e":["tap"],"c":[
-          {"k":"r.0.1.1.3.0:140.82.121.6.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
-            {"k":"r.0.1.1.3.0:140.82.121.6.0.0","t":"button","p":{"style":"filled","size":"s","icon":"check","label":"Allow"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:140.82.121.6.0.1","t":"button","p":{"style":"tinted","size":"s","label":"For an hour"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:140.82.121.6.0.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","label":"Block"},"e":["tap"]}
+          {"k":"r.0.1.1.3.0:140.82.121.6.0.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+            {"k":"r.0.1.1.3.0:140.82.121.6.0.0.0","t":"button","p":{"style":"filled","size":"s","icon":"check","label":"Allow"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:140.82.121.6.0.0.1","t":"button","p":{"style":"tinted","size":"s","label":"For an hour"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:140.82.121.6.0.0.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","label":"Block"},"e":["tap"]}
           ]},
-          {"k":"r.0.1.1.3.0:140.82.121.6.1","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
-            {"k":"r.0.1.1.3.0:140.82.121.6.1.0","t":"button","p":{"icon":"check","tone":"ok","label":"Allow"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:140.82.121.6.1.1.0","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for an hour"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:140.82.121.6.1.1.1","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for a day"},"e":["tap"]}
+          {"k":"r.0.1.1.3.0:140.82.121.6.0.1","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.1.3.0:140.82.121.6.0.1.0","t":"button","p":{"icon":"check","tone":"ok","label":"Allow"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:140.82.121.6.0.1.1.0","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for an hour"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:140.82.121.6.0.1.1.1","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for a day"},"e":["tap"]}
           ]},
-          {"k":"r.0.1.1.3.0:140.82.121.6.2","t":"actions","p":{"full":true,"menu":"press"},"c":[
-            {"k":"r.0.1.1.3.0:140.82.121.6.2.0","t":"button","p":{"icon":"xmark","tone":"danger","label":"Block"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:140.82.121.6.2.1","t":"button","p":{"place":"menu","icon":"copy","copy":"140.82.121.6","label":"Copy address"}}
+          {"k":"r.0.1.1.3.0:140.82.121.6.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.1.3.0:140.82.121.6.1.0","t":"button","p":{"icon":"xmark","tone":"danger","label":"Block"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:140.82.121.6.1.1","t":"button","p":{"place":"menu","icon":"copy","copy":"140.82.121.6","label":"Copy address"}}
           ]}
         ]},
         {"k":"r.0.1.1.3.0:203.0.113.7","t":"row","p":{"title":"203.0.113.7","titleLines":2,"detailAt":1798294160000,"detailPlace":"title","subtitle":"mail.warehouse.example, Mail","subtitleLines":2,"live":"needs","text":"Tried 3 times","textLines":1,"selected":false},"e":["tap"],"c":[
-          {"k":"r.0.1.1.3.0:203.0.113.7.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
-            {"k":"r.0.1.1.3.0:203.0.113.7.0.0","t":"button","p":{"style":"filled","size":"s","icon":"check","label":"Allow"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:203.0.113.7.0.1","t":"button","p":{"style":"tinted","size":"s","label":"For an hour"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:203.0.113.7.0.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","label":"Block"},"e":["tap"]}
+          {"k":"r.0.1.1.3.0:203.0.113.7.0.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+            {"k":"r.0.1.1.3.0:203.0.113.7.0.0.0","t":"button","p":{"style":"filled","size":"s","icon":"check","label":"Allow"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:203.0.113.7.0.0.1","t":"button","p":{"style":"tinted","size":"s","label":"For an hour"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:203.0.113.7.0.0.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","label":"Block"},"e":["tap"]}
           ]},
-          {"k":"r.0.1.1.3.0:203.0.113.7.1","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
-            {"k":"r.0.1.1.3.0:203.0.113.7.1.0","t":"button","p":{"icon":"check","tone":"ok","label":"Allow"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:203.0.113.7.1.1.0","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for an hour"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:203.0.113.7.1.1.1","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for a day"},"e":["tap"]}
+          {"k":"r.0.1.1.3.0:203.0.113.7.0.1","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.1.3.0:203.0.113.7.0.1.0","t":"button","p":{"icon":"check","tone":"ok","label":"Allow"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:203.0.113.7.0.1.1.0","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for an hour"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:203.0.113.7.0.1.1.1","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for a day"},"e":["tap"]}
           ]},
-          {"k":"r.0.1.1.3.0:203.0.113.7.2","t":"actions","p":{"full":true,"menu":"press"},"c":[
-            {"k":"r.0.1.1.3.0:203.0.113.7.2.0","t":"button","p":{"icon":"xmark","tone":"danger","label":"Block"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:203.0.113.7.2.1","t":"button","p":{"place":"menu","icon":"copy","copy":"203.0.113.7","label":"Copy address"}}
+          {"k":"r.0.1.1.3.0:203.0.113.7.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.1.3.0:203.0.113.7.1.0","t":"button","p":{"icon":"xmark","tone":"danger","label":"Block"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:203.0.113.7.1.1","t":"button","p":{"place":"menu","icon":"copy","copy":"203.0.113.7","label":"Copy address"}}
           ]}
         ]},
         {"k":"r.0.1.1.3.0:13.33.44.7","t":"row","p":{"title":"a-very-long-name-of-a-content-network-region-eu-central-1.cdn.assets.shop.example","titleLines":2,"detailAt":1798293680000,"detailPlace":"title","subtitle":"13.33.44.7, HTTPS","subtitleLines":2,"live":"needs","textLines":1,"selected":false},"e":["tap"],"c":[
-          {"k":"r.0.1.1.3.0:13.33.44.7.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
-            {"k":"r.0.1.1.3.0:13.33.44.7.0.0","t":"button","p":{"style":"filled","size":"s","icon":"check","label":"Allow"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:13.33.44.7.0.1","t":"button","p":{"style":"tinted","size":"s","label":"For an hour"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:13.33.44.7.0.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","label":"Block"},"e":["tap"]}
+          {"k":"r.0.1.1.3.0:13.33.44.7.0.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+            {"k":"r.0.1.1.3.0:13.33.44.7.0.0.0","t":"button","p":{"style":"filled","size":"s","icon":"check","label":"Allow"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:13.33.44.7.0.0.1","t":"button","p":{"style":"tinted","size":"s","label":"For an hour"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:13.33.44.7.0.0.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","label":"Block"},"e":["tap"]}
           ]},
-          {"k":"r.0.1.1.3.0:13.33.44.7.1","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
-            {"k":"r.0.1.1.3.0:13.33.44.7.1.0","t":"button","p":{"icon":"check","tone":"ok","label":"Allow"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:13.33.44.7.1.1.0","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for an hour"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:13.33.44.7.1.1.1","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for a day"},"e":["tap"]}
+          {"k":"r.0.1.1.3.0:13.33.44.7.0.1","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.1.3.0:13.33.44.7.0.1.0","t":"button","p":{"icon":"check","tone":"ok","label":"Allow"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:13.33.44.7.0.1.1.0","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for an hour"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:13.33.44.7.0.1.1.1","t":"button","p":{"place":"menu","icon":"clock","label":"Allow for a day"},"e":["tap"]}
           ]},
-          {"k":"r.0.1.1.3.0:13.33.44.7.2","t":"actions","p":{"full":true,"menu":"press"},"c":[
-            {"k":"r.0.1.1.3.0:13.33.44.7.2.0","t":"button","p":{"icon":"xmark","tone":"danger","label":"Block"},"e":["tap"]},
-            {"k":"r.0.1.1.3.0:13.33.44.7.2.1","t":"button","p":{"place":"menu","icon":"copy","copy":"13.33.44.7","label":"Copy address"}}
+          {"k":"r.0.1.1.3.0:13.33.44.7.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.1.1.3.0:13.33.44.7.1.0","t":"button","p":{"icon":"xmark","tone":"danger","label":"Block"},"e":["tap"]},
+            {"k":"r.0.1.1.3.0:13.33.44.7.1.1","t":"button","p":{"place":"menu","icon":"copy","copy":"13.33.44.7","label":"Copy address"}}
           ]}
         ]}
       ]},

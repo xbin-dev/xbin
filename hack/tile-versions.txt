@@ -2,7 +2,7 @@
 # its files (tile.json excluded). internal/builtins TestTileVersions fails when a tile's
 # files change without a version bump; regenerate with UPDATE_TILE_VERSIONS=1 (see the test).
 chat 10 sha256:823738d5755ebb86b8de3cc667fa0c27cfcd5923f2e5eaf0962999902bebc7d0
-egress-approver 10 sha256:395ffadebed78d970f9f8b3e009b8770e6855bec223b15aab052a4884542a6b0
+egress-approver 10 sha256:ac7dc760ca1949951f58e615757723682644e0bc032b3e65980b2c1fe7bd15ec
 llm-gw 17 sha256:6ea9752e1d56de643845973d951327a784ebcbc56622b3c0285dd95d945c6fcd
 prometheus-viewer 9 sha256:0b9ea350db9c0345d08fb6f2771e95b6d38db98875e840b97e029d99848dd700
 s3-archiver 9 sha256:66e2b50b6921383dacdf24f3a2999ce675b97f0a3ebc90a9138631640b29986c

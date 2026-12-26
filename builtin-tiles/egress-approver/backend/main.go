@@ -87,6 +87,7 @@ type approver struct {
 	changed func()                            // what the views show changed (xbin.TileChanged)
 	notify  func(xbin.UserNotification) error // xbin.NotifyUserWith
 	resolve func(ref string)                  // xbin.ResolveNotification, for everyone
+	answers func(user string) bool            // whether user may answer now (xbin.AccessOf)
 }
 
 func newApprover(kv store) *approver {
@@ -94,6 +95,7 @@ func newApprover(kv store) *approver {
 		approved: map[string]bool{}, denied: map[string]bool{},
 		seen: map[string]*stat{}, rdns: map[string]string{}, rdnsWIP: map[string]bool{}, names: map[string]string{},
 		kv: kv, now: time.Now, changed: func() {}, notify: func(xbin.UserNotification) error { return nil }, resolve: func(string) {},
+		answers: func(string) bool { return true },
 	}
 	a.load()
 	return a
@@ -256,12 +258,26 @@ func (a *approver) handleState(w http.ResponseWriter, r *http.Request) {
 
 	_, _ = xbin.JSONETag(w, r, map[string]any{
 		"pending": pending, "approved": approved, "denied": denied,
-		"clients": clients, "egressReady": egress, "tell": tell,
+		"clients": clients, "egressReady": egress, "tell": tell, "mayDecide": mayDecide(r),
 	})
+}
+
+// mayDecide reports whether r's person may answer. What is allowed is open to
+// every tile bound here, so an answer is for those who may edit this tile;
+// who may only open it looks on. A call of the tile's page has the tile's own
+// role, whoever clicked, so the person's level is asked; another tile's has
+// what it was granted, whoever it rides, so its role is too.
+func mayDecide(r *http.Request) bool {
+	c := xbin.Caller(r)
+	return c.UserCanWrite() && xbin.RoleSatisfies(c.Role, "writer")
 }
 
 func (a *approver) handleDecision(cmd string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		if !mayDecide(r) {
+			xbin.WriteError(w, http.StatusForbidden, "answering needs write access to this tile")
+			return
+		}
 		var body struct {
 			IP      string
 			Seconds int64 // approve: for so long, then it asks again
@@ -324,6 +340,12 @@ func main() {
 		ctx, stop := bye()
 		defer stop()
 		return xbin.NotifyUserWith(ctx, n)
+	}
+	a.answers = func(user string) bool {
+		ctx, stop := bye()
+		defer stop()
+		acc, err := xbin.AccessOf(ctx, user)
+		return err == nil && acc.CanWrite()
 	}
 	a.resolve = func(ref string) {
 		ctx, stop := bye()

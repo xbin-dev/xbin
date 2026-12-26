@@ -10,9 +10,15 @@ The endpoints below are served on the component's own API and are only reachable
 by the tile's own frontend (which is admin of itself) or an admin — there is no
 exposed role for other components.
 
+**Who answers.** `POST /approve`, `/deny` and `/forget` are for people with
+**write access to this tile** (what is allowed is open to every tile bound
+here); anyone else who may open it sees the lists, without buttons, and gets a
+403. `mayDecide` in `GET /state` says which the caller is. A tile that was
+granted a role here needs `writer` as well, whoever it acts for.
+
 | Method | Path | Body / Query | Returns |
 |--------|------|--------------|---------|
-| GET  | `/state`  | — | `{pending, approved, denied, clients, egressReady, tell}`, under an ETag |
+| GET  | `/state`  | — | `{pending, approved, denied, clients, egressReady, tell, mayDecide}`, under an ETag |
 | POST | `/approve` | `{ip, seconds?, asking?}` | `{ok:true}` — allow egress to `ip` (route added); with `seconds` (up to 30 days) for so long, then it asks again |
 | POST | `/deny`    | `{ip, asking?}` | `{ok:true}` — block `ip` and stop prompting |
 | POST | `/forget`  | `{ip}` | `{ok:true}` — drop the decision (re-prompts if still active) |
@@ -51,8 +57,8 @@ about the address, whatever it is called.
   (`rules`). An approval for a while is kept apart (`temporary`), so a version
   of this tile that doesn't know of them asks again instead of letting it
   through for good. Byte counters are in-memory ("since restart").
-- **Being told**: a person who turns it on (`PUT /tell`, the bell in the app)
-  gets a notification for each new destination: *Allow api.example.com?*, the
+- **Being told**: a person who may answer and turns it on (`PUT /tell`, the
+  bell in the app) gets, for as long as they may, a notification for each new destination: *Allow api.example.com?*, the
   address and what it was asked for, with **Allow**, **Allow for an hour** and
   **Block** on it. The first two ask for the phone to be unlocked. More than three within a few seconds are one notification
   that opens the tile. An answered one is taken back everywhere.

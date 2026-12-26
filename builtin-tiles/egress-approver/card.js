@@ -36,18 +36,18 @@ function paint() {
     return;
   }
   // each: its name, where and what for, its answers (90 pt; on a narrow card without the second line 70)
-  const each = wide ? 90 : 70, n = Math.max(1, Math.floor((room + 8) / each));
+  const may = st.mayDecide, each = (wide ? 90 : 70) - (may ? 0 : 36), n = Math.max(1, Math.floor((room + 8) / each));
   const shown = waits.slice(0, n), more = waits.length - shown.length;
   widget(html`<stack gap="s">
     ${shown.map((v, i) => html`<stack key=${v.ip} gap="xs">
       ${i ? html`<divider/>` : nothing}
       <stack axis="h" gap="s"><text style="headline" lines="1">${M.title(v)}</text>${wide && !i && more > 0 ? html`<spacer/><button style="plain" size="s" action=${{ open: '' }}>${`${more} more`}</button>` : nothing}</stack>
       ${wide ? html`<text style="footnote" tone="muted" lines="1">${M.asks(v)}</text>` : nothing}
-      <stack axis="h" gap="s">
+      ${may ? html`<stack axis="h" gap="s">
         <button style="filled" size="s" action=${call('/approve', v.ip)}>Allow</button>
         ${wide ? html`<button style="tinted" size="s" action=${{ call: { path: '/approve', body: { ip: v.ip, seconds: 3600 }, then: 'refresh' } }}>For an hour</button>` : nothing}
         <button style="tinted" size="s" tone="danger" action=${call('/deny', v.ip)}>Block</button>
-      </stack>
+      </stack>` : nothing}
     </stack>`)}
     ${!wide && more > 0 && room >= each * n + 20 ? html`<text style="footnote" tone="muted">${`${more} more`}</text>` : nothing}
   </stack>`);
@@ -57,7 +57,8 @@ async function load() {
   try { st = norm((await cachedApi('/state')).data); failed = ''; } catch (e) { failed = String(e.message ?? e); }
   paint();
   if (st) native.ready();
-  if (st) native.meta({ badge: st.pending.length ? String(st.pending.length) : null, live: st.pending.length ? 'needs' : null });
+  const n = st?.mayDecide ? st.pending.length : 0; // (what waits for this person)
+  if (st) native.meta({ badge: n ? String(n) : null, live: n ? 'needs' : null });
 }
 if (native.supports('cards')) {
   native.on('card', paint);

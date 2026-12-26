@@ -60,7 +60,9 @@
     const api = (p, o) => xbin.fetch(`/api/${self}${p}`, o);
     const open = new Set();          // IPs whose whois detail is expanded
     const detailCache = {};          // ip -> pre-rendered whois HTML (survives polls)
-    let latest = { pending: [], approved: [], denied: [], clients: 0, egressReady: false };
+    let latest = { pending: [], approved: [], denied: [], clients: 0, egressReady: false, mayDecide: true };
+    // the buttons that answer, for who may (the backend refuses anyone else)
+    const ifMay = (html) => latest.mayDecide ? html : '';
     let lastSig = '';
 
     const esc = (s) => (s ?? '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
@@ -107,8 +109,8 @@
         <span class="rdns">${esc(v.rdns) || '<i>resolving…</i>'}</span>
         <span class="stat">↑${fmtBytes(v.bytesOut)}</span><span class="stat">${ago(v.lastSeen)}</span>
         <button class="info" onclick="_detail('${v.ip}')">Whois</button>
-        <button class="primary approve" onclick="_act('${v.ip}','approve')">Approve</button>
-        <button class="danger deny" onclick="_act('${v.ip}','deny')">Deny</button>
+        ${ifMay(`<button class="primary approve" onclick="_act('${v.ip}','approve')">Approve</button>
+        <button class="danger deny" onclick="_act('${v.ip}','deny')">Deny</button>`)}
       </div>${detailBox(v.ip)}`;
     }
     function approvedRow(v) {
@@ -116,14 +118,14 @@
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns)}</span>
         <span class="stat"><b>↑${fmtBytes(v.bytesOut)}</b> <b>↓${fmtBytes(v.bytesIn)}</b></span><span class="stat">${ago(v.lastSeen)}</span>
-        <button class="rm" onclick="_act('${v.ip}','forget')">Revoke</button>
+        ${ifMay(`<button class="rm" onclick="_act('${v.ip}','forget')">Revoke</button>`)}
       </div>`;
     }
     function deniedRow(v) {
       return `<div class="row">
         <span class="ip">${v.ip}</span>
         <span class="rdns">${esc(v.rdns)}</span>
-        <button class="rm" onclick="_act('${v.ip}','forget')">Un-deny</button>
+        ${ifMay(`<button class="rm" onclick="_act('${v.ip}','forget')">Un-deny</button>`)}
       </div>`;
     }
 
@@ -136,7 +138,8 @@
       lastSig = s;
       const st = latest;
       document.getElementById('meta').replaceChildren(...[`${st.clients ?? 0} client${st.clients === 1 ? '' : 's'}`,
-        `egress ${st.egressReady ? 'ready' : 'unbound'}`].map((t) => Object.assign(document.createElement('span'), { textContent: t })));
+        `egress ${st.egressReady ? 'ready' : 'unbound'}`, ...(st.mayDecide ? [] : ['view only'])].map((t) => Object.assign(document.createElement('span'),
+        { textContent: t, title: t === 'view only' ? 'Answering needs write access to this tile' : '' })));
       document.getElementById('pending').innerHTML =
         `<h4>Pending <span class="count">${st.pending.length}</span></h4>` +
         (st.pending.length ? st.pending.map(pendingRow).join('')

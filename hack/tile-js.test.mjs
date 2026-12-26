@@ -21,7 +21,8 @@ test('egress fmt: bytes, ago, norm', () => {
   assert.equal(ago(now - 125_000), '2m ago');
   assert.equal(ago(now - 3 * 3600_000), '3h ago');
   assert.equal(ago(now - 2 * 86400_000), '2d ago');
-  assert.deepEqual(norm({ clients: 1 }), { clients: 1, pending: [], approved: [], denied: [] });
+  assert.deepEqual(norm({ clients: 1 }), { clients: 1, pending: [], approved: [], denied: [], mayDecide: true });
+  assert.equal(norm({ mayDecide: false }).mayDecide, false);
 });
 
 test('prom: parse, labels, rate, formatting', () => {

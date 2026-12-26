@@ -19,5 +19,6 @@ export const ago = (ms) => {
   return `${s / 86400 | 0}d ago`;
 };
 
-// norm(state) fills in the lists a fresh backend may omit.
-export const norm = (d) => { d.pending ??= []; d.approved ??= []; d.denied ??= []; return d; };
+// norm(state) fills in the lists a fresh backend may omit. mayDecide: whether
+// this person may answer (the backend refuses who may not).
+export const norm = (d) => { d.pending ??= []; d.approved ??= []; d.denied ??= []; d.mayDecide ??= true; return d; };
