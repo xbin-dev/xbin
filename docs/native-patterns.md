@@ -302,6 +302,22 @@ html`<screen title=${mail.subject}>
 pages, `<stack axis="h" scroll>`: its children keep their size and run over the
 screen's edge.
 
+### A change to read
+
+A diff on a phone is one file a page, in a `pager`, and in each page one `diff`
+a hunk under a quiet line that says where it stands: git's own lines (`diff`,
+`index`, `---`, `@@`) say what the bar says already. Long lines wrap; offer to
+scroll them instead.
+
+```js
+html`<pager selected=${file.path} dots=${false} @change=${(e) => open(e.key)}>${repeat(files, (f) => f.path, (f) => html`<stack>
+  ${f.hunks.map((h) => html`<text style="footnote" tone="muted" lines=${1}>${h.where}</text>
+    <diff patch=${h.patch} from=${h.from} to=${h.to} style="plain" wrap/>`)}</stack>`)}</pager>`
+```
+
+An app before `diff` rev 2 draws the same patch in a card, unnumbered, scrolled
+sideways.
+
 ### Banners, empty states, a countdown
 
 A `notice` and an `empty` take buttons; a `notice` with `@dismiss` has a close
