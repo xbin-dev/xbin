@@ -1,68 +1,48 @@
-// native/project-wiki.js — a project's wiki in the native view (API-projects.md
-// §Project wiki), read-only: editing pages of Markdown, with a merge on a
-// conflict, is the web's (model/features.js DIFFERENCES); agents write it
-// either way. Pushed screens of the stack (native/nav.js):
-//
-//   'project-wiki'       the pages, the index first, a search; the wiki's
-//                        measures as the footer (model/project-wiki.js statsWords)
-//   'project-wiki-page'  one page as markdown — its [[slug]] links as plain
-//                        words (the runtime opens web links only) and a row
-//                        per page it links, who changed it and when
-//
-// The entry is the project screen's Wiki row (native/projects.js). The state
-// is model/project-wiki.js (projectWiki(app)).
+// native/project-wiki.js — a project's wiki in the app (API-projects.md
+// §Project wiki): pages to read. The list is the project screen's Wiki part
+// (native/project-board.js), the index first; a page is a screen of the stack
+// ('project-wiki-page' {pid, slug}): its markdown, selectable, a link to
+// another page opening it over this one. Editing, with a merge on a conflict,
+// is the web's (model/features.js DIFFERENCES); agents write it either way.
+// The state is model/project-wiki.js (projectWiki(app)).
 import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, push } from './ui.js';
-import { projectWiki, pageWords, statsWords, linkedSlugs, plainLinks, ago } from '../model/project-wiki.js';
+import { rev } from './caps.js';
+import { projectWiki, statsWords, linkedSlugs, appLinks, slugOfLink, kb } from '../model/project-wiki.js';
+import { openUrl } from './projects.js';
+import { loadingRows } from './project-acts.js';
 
 const wiki = () => projectWiki(ctx.app);
 
-ext.register({
-  screen(s) {
-    switch (s.kind) {
-      case 'project-wiki': return listTpl(s);
-      case 'project-wiki-page': return pageTpl(s);
-    }
-    return null;
-  },
-});
+ext.register({ screen: (s) => (s.kind === 'project-wiki-page' ? pageTpl(s) : null) });
 
-/** openWiki(pid): the project's wiki screen. */
-export const openWiki = (pid) => push({ kind: 'project-wiki', pid });
+const openPage = (pid, slug) => push({ kind: 'project-wiki-page', pid, slug });
+const byWords = (who) => (who ? `by ${who}` : '');
 
-function listTpl(s) {
-  const w = wiki();
-  const st = w.ensure(s.pid);
-  const pv = ctx.app.projects.find(s.pid);
-  const list = st.hits || st.pages;
-  return html`<screen title="Wiki" subtitle=${pv ? pv.name : ''} style="list" refreshable @refresh=${() => w.load(s.pid)}>
-    <section><field kind="search" placeholder="Search the wiki" submit="search" value=${st.q}
-      @submit=${(e) => w.search(s.pid, e.value || '')} @change=${(e) => { if ((e.value || '') !== st.q) w.search(s.pid, e.value || ''); }}/></section>
-    ${st.err ? html`<section><notice tone="danger" text=${st.err}/></section>` : nothing}
-    <section footer=${st.stats ? statsWords(st.stats).join(', ') : nothing}>
-      ${list.length ? repeat(list, (x) => x.slug, (x) => {
-        const pw = st.hits ? { title: x.title, meta: x.snippet || `v${x.version}` } : pageWords(x);
-        return html`<row title=${pw.title} subtitle=${st.hits ? pw.meta : [x.slug, ...pw.meta].join(', ')} icon="doc" nav
-          @tap=${() => push({ kind: 'project-wiki-page', pid: s.pid, slug: x.slug })}/>`;
-      }) : html`<empty title=${st.loading ? 'Loading…' : st.q ? 'No page matches' : 'No pages yet'}/>`}
-    </section>
-  </screen>`;
+/** wikiTpl(s, pv): the pages, or what a search found. */
+export function wikiTpl(s, pv) {
+  const w = wiki(), st = w.ensure(pv.id), list = st.hits || st.pages;
+  if (st.err) return html`<section><notice tone="danger" text=${st.err}/></section>`;
+  if (!list.length) return st.loading ? loadingRows(6) : html`<section><empty icon=${st.q ? 'search' : 'book'} title=${st.q ? 'No page matches' : 'No pages yet'}/></section>`;
+  return html`<list style="plain"><section footer=${st.stats && !st.hits ? statsWords(st.stats).join(', ') : nothing}>
+    ${repeat(list, (x) => x.slug, (x) => html`<row title=${x.title || x.slug} titleLines="1" subtitle=${st.hits ? x.snippet || nothing : [byWords(x.updatedBy), kb(x.size | 0)].filter(Boolean).join(', ')} subtitleLines=${st.hits ? 3 : 1}
+      icon=${x.slug === 'index' ? 'home' : 'doc'} detailAt=${x.updatedMs || nothing} detailPlace="title" nav @tap=${() => openPage(pv.id, x.slug)}/>`)}
+  </section></list>`;
 }
 
 function pageTpl(s) {
-  const c = wiki().peek(s.pid, s.slug);
-  const pg = c.page;
-  if (!pg) {
-    return html`<screen title=${s.slug} style="list">
-      <section>${c.err ? html`<notice tone="danger" text=${c.err}/>` : html`<progress label="Loading…"/>`}</section></screen>`;
-  }
-  const links = linkedSlugs(pg.body);
-  const meta = [`version ${pg.version}`, pg.updatedBy ? `by ${pg.updatedBy}` : '', ago(pg.updatedMs), pg.at ? `checked at ${pg.at}` : '', pg.archived ? 'archived' : ''].filter(Boolean).join(', ');
-  return html`<screen title=${pg.title} subtitle=${pg.slug} style="list">
-    <section footer=${meta}><markdown source=${plainLinks(pg.body)}/></section>
-    ${(pg.sources || []).length ? html`<section title="Sources">${repeat(pg.sources, (x) => x, (x) => html`<row title=${x}/>`)}</section>` : nothing}
-    ${links.length ? html`<section title="Pages it links">${repeat(links, (x) => x, (x) => html`<row title=${x} icon="link" nav
-      @tap=${() => push({ kind: 'project-wiki-page', pid: s.pid, slug: x })}/>`)}</section>` : nothing}
+  const c = wiki().peek(s.pid, s.slug), pg = c.page;
+  if (!pg) return html`<screen title=${s.slug} style="scroll">${c.err ? html`<notice tone="danger" text=${c.err}/>` : html`<skeleton kind="text" lines="9"/>`}</screen>`;
+  const inside = rev('markdown', 2), links = linkedSlugs(pg.body);
+  const go = (e) => { const to = slugOfLink(e.href); if (to) openPage(s.pid, to); else openUrl(e.href); };
+  return html`<screen title=${pg.title} style="scroll" refreshable @refresh=${() => { wiki().reread(s.pid, s.slug); }}>
+    <toolbar><button icon="share" @tap=${() => globalThis.xbin.native.share({ text: pg.body })}>Share</button></toolbar>
+    ${pg.archived ? html`<notice tone="muted" text="Archived"/>` : nothing}
+    <markdown source=${appLinks(pg.body)} ?selectable=${inside} @link=${go}/>
+    ${links.length ? html`<stack axis="h" gap="s" scroll>${repeat(links, (x) => x, (x) => html`<button icon="doc" size="s" style="tinted" @tap=${() => openPage(s.pid, x)}>${x}</button>`)}</stack>` : nothing}
+    <divider/>
+    <stack axis="h" gap="s"><text style="footnote" tone="muted">${`Version ${pg.version}${pg.updatedBy ? `, by ${pg.updatedBy}` : ''}`}</text>${pg.updatedMs ? html`<time at=${pg.updatedMs} style="footnote" tone="muted"/>` : nothing}</stack>
+    ${(pg.sources || []).length ? html`<text style="footnote" tone="muted" selectable>${`From ${pg.sources.join(', ')}`}</text>` : nothing}
   </screen>`;
 }

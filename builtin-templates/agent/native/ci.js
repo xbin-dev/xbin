@@ -1,25 +1,28 @@
-// native/ci.js — CI in the conversation in the native view (API.md §CI in
-// the conversation), the web's ci-dock.js and ci-cards.js with the app's
-// primitives, over the same model (app.ci, model/ci.js):
+// native/ci.js — CI in the native view (API-projects.md §CI in the
+// conversation), the web's ci-dock.js and ci-cards.js with the app's
+// primitives, over the same model (app.ci, model/ci.js; the list
+// model/checks.js):
 //
-//   dock         the CI sections of the Coding agents screen (after its
-//                coding agents): per watch its branch and PR (↗ in its
-//                actions, Stop watching unless it is a task's own), its runs
-//                (↗, Re-run failed for a person, confirmed), its jobs with a
-//                progress bar and the step under way (a tap: the ci-job
-//                screen), other checks and statuses; a refusal to sign in
-//                says so; "Watch CI for…" at the end. Its badge rides the
-//                Coding agents toolbar button (no toolbar item of its own)
-//   ci-job       a job: its steps (✓ ✗ ● ○, durations), its log (plain text;
-//                Earlier pages back; the screen's search lists the matching
+//   checksTpl(run, s)  a branch's checks in one list, for a task's own screen
+//                (native/project-task.js) and the 'ci' {root} screen: what
+//                failed, what runs (the step it is at, its time), what waits;
+//                what passed is one line that opens. A tap opens a job, a
+//                check's notes, or its page; what failed can be run again, as
+//                you (a person's, confirmed)
+//   'ci' {root}  the checks of everything a conversation watches: a part per
+//                branch, stop watching, "Watch CI for…"
+//   dock         one row on the Coding agents screen, opening it. Its badge
+//                rides that screen's button (no toolbar item of its own)
+//   'ci-job'     a job: why it failed (its notes), its log (plain text; from
+//                its end, Earlier; the screen's search lists the matching
 //                lines; Follow re-reads every 5 s while a job runs where the
-//                platform serves partial logs), Open live log ↗ — a job
-//                still running where logs come once it ends: its steps and
-//                "the log is ready when the job finishes"
-//   ci-annotations  a check's annotations: path:line, level, title, message
-//   ci-watch     "Watch CI for…": a repo and a branch or a PR number
+//                platform serves partial logs), its steps — a job still
+//                running where logs come once it ends: its steps and the live
+//                log's link
+//   'ci-annotations'  a check's notes: path:line, title, message
+//   'ci-watch'   "Watch CI for…": a repo and a branch or a PR number
 //   childStatus  a coding agent card's CI words (what it pushed)
-//   card         a project board task row's CI words
+//   card         a project task's CI words
 //   end          outcome cards at the transcript's end (Open logs, Dismiss)
 //   menu         "Watch CI for…" in a conversation's ⋯ (when you may)
 //
@@ -28,11 +31,13 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ui, ctx, push, top, fail, guard, when } from './ui.js';
-import { chipWords, elapsed, NATIVE_ICON } from '../model/ci.js';
+import { chipWords, elapsed } from '../model/ci.js';
+import { checkList, checksHead } from '../model/checks.js';
+import { rev, toast } from './caps.js';
 import { isHttps } from '../model/terminals.js';
 
 const TONE = { ok: 'ok', bad: 'danger', warn: 'warn', run: 'accent', idle: 'muted' };
-const icon = (tone) => NATIVE_ICON[tone] || nothing; // a status's glyph (D184): the row's icon, its words the row's
+const ICON = { ok: 'check-circle', bad: 'error', warn: 'warning', run: 'clock', idle: 'circle' }; // a state's glyph (D184), its words the row's
 const rootOf = (v) => (v && v.run ? v.run.rootId || v.run.id : null);
 const read = new Set(); // conversations read once on opening
 const childTpls = new Map(); // a child's CI words → their template
@@ -44,7 +49,7 @@ ext.register({
     const root = rootOf(v);
     if (!app || root == null || (!app.ci.chip(root) && !app.ci.view(root))) return null;
     const c = app.ci.chip(root);
-    return { key: 'ci', title: 'CI', badge: c ? c.text : '', tpl: () => sectionsTpl(v, root) };
+    return { key: 'ci', title: 'CI', badge: c ? c.text : '', tpl: () => dockTpl(root) };
   },
   toolbar(v) { liveFor(v); return null; },
   childStatus(r) {
@@ -79,6 +84,7 @@ ext.register({
     return html`<button icon="eye" @tap=${() => push({ kind: 'ci-watch', root, repo: '', ref: '', err: '' })}>Watch CI for…</button>`;
   },
   screen(s) {
+    if (s.kind === 'ci') return checksScreen(s);
     if (s.kind === 'ci-job') return jobScreen(s);
     if (s.kind === 'ci-annotations') return notesScreen(s);
     if (s.kind === 'ci-watch') return watchScreen(s);
@@ -98,7 +104,7 @@ function liveFor(v) {
   if (!homeWired) { homeWired = true; app.on('home', () => app.ci.live(null, false)); }
   if (root == null) { app.ci.live(null, false); return; }
   if (!read.has(root) && !app.ci.view(root) && app.ci.chip(root)) { read.add(root); app.ci.load(root).catch(() => {}); }
-  const shown = (app.ci.chip(root) || app.ci.view(root)) && ui.stack.some((x) => (x.kind === 'hboard' && x.root === root) || (x.kind === 'ci-job' && x.root === root));
+  const shown = (app.ci.chip(root) || app.ci.view(root)) && ui.stack.some((x) => ['hboard', 'ci', 'ci-job'].includes(x.kind) && x.root === root);
   if (shown) app.ci.live(root, true);
   else app.ci.live(null, false);
 }
@@ -107,54 +113,78 @@ function openJob(root, c) {
   const w = (ctx.app.ci.rows(root) || []).find((x) => x.watch === c.watch);
   const j = w && w.runs.flatMap((r) => r.jobs).find((x) => x.id === c.job);
   if (j) push({ kind: 'ci-job', root, watch: c.watch, job: j.id });
-  else push({ kind: 'hboard', root });
+  else openChecks(root);
 }
 
-// --- the sections of the Coding agents screen -------------------------------------------------
+// --- the checks as a list -----------------------------------------------------------------------------
 
-function sectionsTpl(v, root) {
-  const app = ctx.app;
-  const view = app.ci.view(root);
+/** openChecks(root): the checks of what a conversation watches, over where you are. */
+export const openChecks = (root) => push({ kind: 'ci', root });
+
+/** checksWords(root): how its checks stand (model/checks.js checksHead), from what is read, else the last event's or the conversation's own answer. */
+export function checksWords(root) {
+  const app = ctx.app, s = app && root ? app.ci.summary(root) || taskSummary(root) : null;
+  const l = s && s.state === 'failure' ? checkList(app.ci.rows(root)) : null;
+  return checksHead(s, l && l.bad[0] ? l.bad[0].name : '');
+}
+// a task's summary as its project's list has it, before its CI is read
+function taskSummary(run) {
+  for (const { items } of ctx.app.projects.taskRows.values()) { const t = items.find((x) => x.run === run); if (t) return t.ci || null; }
+  return null;
+}
+
+function openCheck(root, x) {
+  if (x.kind === 'job') push({ kind: 'ci-job', root, watch: x.watch, job: x.id });
+  else if (x.notes) push({ kind: 'ci-annotations', root, watch: x.watch, check: x.check, title: x.name });
+  else open(x.url);
+}
+const checkRow = (root, x) => html`<row title=${x.name} titleLines="1" subtitle=${x.line || nothing} subtitleLines="2" icon=${ICON[x.tone]} tone=${TONE[x.tone]} detail=${x.time || nothing} detailPlace="title" live=${x.live ? 'work' : nothing}
+    ?nav=${x.kind === 'job' || !!x.notes || isHttps(x.url)} @tap=${() => openCheck(root, x)}>
+  ${isHttps(x.url) ? html`<actions menu="press"><button icon="external" @tap=${() => open(x.url)}>Open its page</button></actions>` : nothing}
+</row>`;
+
+const rerun = (root, r) => guard(async () => { await ctx.app.ci.rerun(root, { watch: r.watch, runId: r.id, failedOnly: true }); toast({ text: 'Running again', icon: 'refresh' }); });
+
+/** checksTpl(root, s, only): the rows (s: the screen's entry, what is unfolded; only: a watch's id, else all). */
+export function checksTpl(root, s, only = null) {
+  const app = ctx.app, view = app.ci.view(root);
   if (!view) {
-    const err = app.ci.error(root);
-    return html`<section title="CI">${err ? html`<notice tone="danger" text=${err}/>` : html`<progress label="Loading CI…"/>`}</section>`;
+    if (!app.ci.loading(root) && !app.ci.error(root)) app.ci.load(root).catch(() => {});
+    return app.ci.error(root) ? html`<notice tone="danger" text=${app.ci.error(root)}><button @tap=${() => app.ci.load(root).catch(() => {})}>Try again</button></notice>` : html`<skeleton kind="row"/><skeleton kind="row"/>`;
   }
-  const rows = app.ci.rows(root);
-  return html`${repeat(rows, (w) => w.watch, (w) => watchTpl(app, root, view, w))}
-    <section title=${rows.length ? '' : 'CI'}>
-      ${rows.length || view.canWatch ? nothing : html`<empty icon="eye" title="Nothing watched yet"/>`}
-      ${view.canWatch ? html`<row title="Watch CI for…" icon="eye" nav @tap=${() => push({ kind: 'ci-watch', root, repo: '', ref: '', err: '' })}/>` : nothing}
-    </section>`;
+  const rows = app.ci.rows(root).filter((w) => only == null || w.watch === only);
+  const l = checkList(rows), k = `passed${only ?? ''}`, all = l.passed.length < 3 || s[k];
+  const signin = rows.find((w) => w.refusal === 'signin'), err = rows.find((w) => w.error && w.refusal !== 'signin');
+  return html`
+    ${signin ? html`<notice tone="warn" text="Sign in to the provider in the project's settings to see these"/>` : err ? html`<notice tone="danger" text=${err.error}/>` : nothing}
+    ${repeat([...l.bad, ...l.going], (x) => x.key, (x) => checkRow(root, x))}
+    ${view.canRerun && l.runs.length ? l.runs.map((r) => html`<button icon="refresh" confirm=${{ title: `Run what failed in ${r.name} again?`, message: 'It runs as you, and spends CI time (it may deploy).', label: 'Run again' }} @tap=${rerun(root, r)}>${l.runs.length > 1 ? `Run ${r.name} again` : 'Run the failed ones again'}</button>`) : nothing}
+    ${l.passed.length >= 3 ? html`<row title=${`${l.passed.length} passed`} icon="check-circle" tone="ok" level=${rev('row', 4) ? 0 : nothing} open=${!!s[k]} @tap=${() => { s[k] = !s[k]; ctx.paint(); }}/>` : nothing}
+    ${all ? repeat(l.passed, (x) => x.key, (x) => checkRow(root, x)) : nothing}
+    ${!l.bad.length && !l.going.length && !l.passed.length && !signin && !err ? html`<text tone="muted">Nothing reported yet</text>` : nothing}`;
 }
 
-function watchTpl(app, root, view, w) {
-  const sub = [w.pr ? `PR #${w.pr}` : '', w.state === 'gone' ? 'branch gone' : w.state,
-    w.source === 'task' ? 'the task\'s branch' : w.source === 'pushed' ? 'pushed here' : 'watched by hand', w.since ? 'since ' + when(w.since) : ''].filter(Boolean).join(', ');
-  return html`<section title=${`CI: ${w.title}`} badge=${w.state} footer=${w.error || (w.refusal === 'signin' ? 'Sign in to the provider in the project\'s settings to see this CI.' : '')}>
-    <row title=${w.title} subtitle=${sub} icon="branch" tone=${TONE[w.tone] || nothing} mono="title">
-      <actions>
-        ${isHttps(w.urls.branch) ? html`<button icon="external" @tap=${() => open(w.urls.branch)}>Open the branch</button>` : nothing}
-        ${isHttps(w.urls.pr) ? html`<button icon="external" @tap=${() => open(w.urls.pr)}>Open PR #${w.pr}</button>` : nothing}
-        ${w.source !== 'task' ? html`<button icon="xmark" role="destructive" @tap=${guard(() => app.ci.unwatch(root, w.watch))}>Stop watching</button>` : nothing}
-      </actions>
-    </row>
-    ${w.runs.map((r) => html`<row title=${r.name} subtitle=${[r.event, r.attempt > 1 ? `attempt ${r.attempt}` : '', r.state].filter(Boolean).join(', ') + (elapsed(r.elapsedMs) ? ` (${elapsed(r.elapsedMs)})` : '')}
-        icon=${icon(r.tone)} tone=${TONE[r.tone] || nothing}>
-        <actions>
-          ${isHttps(r.url) ? html`<button icon="external" @tap=${() => open(r.url)}>Open the run</button>` : nothing}
-          ${view.canRerun && r.failed ? html`<button icon="refresh" confirm=${{ title: `Re-run the failed jobs of ${r.name}?`, message: 'It runs as you, and spends CI time (it may deploy).', label: 'Re-run failed' }}
-            @tap=${guard(() => app.ci.rerun(root, { watch: w.watch, runId: r.id, failedOnly: true }))}>Re-run failed</button>` : nothing}
-        </actions>
-      </row>
-      ${r.jobs.map((j) => html`<row title=${j.name} subtitle=${`${j.progress.current || (j.status === 'completed' ? j.conclusion : j.status)}${elapsed(j.elapsedMs) ? ` (${elapsed(j.elapsedMs)})` : ''}`}
-          detail=${j.progress.total ? `${j.progress.done}/${j.progress.total}` : nothing} icon=${icon(j.tone)} tone=${TONE[j.tone] || nothing} nav
-          @tap=${() => push({ kind: 'ci-job', root, watch: w.watch, job: j.id })}>
-        ${j.progress.total ? html`<progress value=${j.progress.pct / 100}/>` : nothing}
-      </row>`)}`)}
-    ${w.checks.map((k) => html`<row title=${k.name} subtitle=${k.title || k.conclusion || k.status} detail=${k.annotations ? `${k.annotations} annotation${k.annotations === 1 ? '' : 's'}` : nothing}
-        icon=${icon(k.tone)} tone=${TONE[k.tone] || nothing} ?nav=${k.annotations > 0} @tap=${() => (k.annotations ? push({ kind: 'ci-annotations', root, watch: w.watch, check: k.id, title: k.name }) : open(k.url))}/>`)}
-    ${w.statuses.map((s) => html`<row title=${s.context} subtitle=${s.description || s.state} icon=${icon(s.tone)} tone=${TONE[s.tone] || nothing} @tap=${() => open(s.url)}/>`)}
-  </section>`;
+// on the Coding agents screen: one row
+function dockTpl(root) {
+  const h = checksWords(root);
+  return html`<section title="CI"><row title=${h ? h.text : 'Nothing reported yet'} icon=${h ? h.icon : 'eye'} tone=${h && h.tone ? h.tone : 'muted'} live=${h && h.live ? 'work' : nothing} nav @tap=${() => openChecks(root)}/></section>`;
+}
+
+const FROM = { task: 'the task\'s branch', pushed: 'pushed here', manual: 'watched by hand' };
+
+function checksScreen(s) {
+  const app = ctx.app, root = s.root, view = app.ci.view(root), rows = app.ci.rows(root), h = checksWords(root);
+  const watch = () => push({ kind: 'ci-watch', root, repo: '', ref: '', err: '' });
+  return html`<screen title="Checks" subtitle=${h ? h.text : nothing} style="list" refreshable @refresh=${() => { app.ci.load(root, { fresh: true }).catch(() => {}); }}>
+    ${view && view.canWatch ? html`<toolbar><button icon="eye" @tap=${watch}>Watch CI for…</button></toolbar>` : nothing}
+    ${!rows.length ? html`<section>${view ? html`<empty icon="eye" title="Nothing watched yet"/>` : checksTpl(root, s)}</section>`
+      : html`<list style="plain">${repeat(rows, (w) => w.watch, (w) => html`<section title=${rows.length > 1 ? w.ref : nothing}>
+        <row title=${w.pr ? `${w.repo}#${w.pr}` : w.repo} subtitle=${[w.ref, w.state === 'gone' ? 'the branch is gone' : FROM[w.source] || ''].filter(Boolean).join(', ')} subtitleLines="2" icon="branch" detailAt=${w.since || nothing} detailPlace="title">
+          <actions menu="press">${isHttps(w.urls.pr) ? html`<button icon="external" @tap=${() => open(w.urls.pr)}>${`Open PR #${w.pr}`}</button>` : nothing}
+            ${isHttps(w.urls.branch) ? html`<button icon="branch" @tap=${() => open(w.urls.branch)}>Open the branch</button>` : nothing}
+            ${w.source !== 'task' ? html`<button icon="xmark" role="destructive" @tap=${guard(() => app.ci.unwatch(root, w.watch))}>Stop watching</button>` : nothing}</actions></row>
+        ${checksTpl(root, s, w.watch)}</section>`)}</list>`}
+  </screen>`;
 }
 
 // --- a job -----------------------------------------------------------------------------------------
@@ -194,54 +224,62 @@ function follow(s) {
   ctx.paint();
 }
 
+// notes: a check's annotations, read once onto the entry
+function notes(s, check) {
+  if (!s.notes && !s.notesBusy && !s.notesErr) {
+    s.notesBusy = true;
+    ctx.app.ci.annotations(s.root, s.watch, check).then((a) => { s.notes = a; }, (e) => { s.notesErr = e.message; }).finally(() => { s.notesBusy = false; ctx.paint(); });
+  }
+  return s.notes || [];
+}
+const NOTE = { failure: ['error', 'danger'], warning: ['warning', 'warn'], notice: ['info', 'muted'] };
+const noteRow = (a) => html`<row title=${a.title || a.message} titleLines="4" subtitle=${`${a.path}:${a.startLine}`} text=${a.title ? a.message : nothing} textLines="4" icon=${(NOTE[a.level] || NOTE.notice)[0]} tone=${(NOTE[a.level] || NOTE.notice)[1]}/>`;
+
 function jobScreen(s) {
   const x = jobOf(s.root, s.watch, s.job);
   if (!s.log && !s.busy && !s.err) loadLog(s);
   const j = x && x.j;
+  if (j && s.wasLive && j.status === 'completed' && s.log && s.log.inProgress) s.log = null; // it ended while one looked: its log is there now
+  s.wasLive = !!j && j.status !== 'completed';
   const live = (s.log && s.log.url) || (j && j.url) || '';
   const q = String(s.q || '').trim().toLowerCase();
   const lines = s.log && q ? s.log.text.split('\n').map((l, i) => [i, l]).filter(([, l]) => l.toLowerCase().includes(q)) : [];
-  return html`<screen title=${j ? j.name : 'Job'} subtitle=${x ? `${x.r.name}, ${x.w.title}` : ''} style="list" search=${s.q || ''}
+  const bad = j && j.tone === 'bad', done = j ? j.steps.filter((st) => st.tone === 'ok') : [], rest = j ? j.steps.filter((st) => st.tone !== 'ok') : [];
+  const why = bad && j.annotations && j.check ? notes(s, j.check) : [];
+  const stepRow = (st) => html`<row title=${st.name} titleLines="2" detail=${elapsed(st.elapsedMs) || nothing} icon=${ICON[st.tone]} tone=${TONE[st.tone]} live=${st.tone === 'run' ? 'work' : nothing}/>`;
+  return html`<screen title=${j ? j.name : 'Job'} subtitle=${j ? [bad ? 'Failed' : j.tone === 'ok' ? 'Passed' : j.status === 'in_progress' ? 'Running' : j.conclusion || 'Waits for a runner', elapsed(j.elapsedMs)].filter(Boolean).join(', ') : nothing} style="list" search=${s.q || ''} searchPlaceholder="Search the log"
       @search=${(e) => { s.q = e.value; ctx.paint(); }}>
-    <toolbar>
-      ${isHttps(live) ? html`<button icon="external" @tap=${() => open(live)}>Open live log</button>` : nothing}
+    <toolbar><menu icon="ellipsis" label="More">
+      ${s.log && s.log.text ? html`<button icon="copy" copy=${s.log.text}>Copy the log</button>` : nothing}
       ${s.log && !s.log.inProgress && !s.log.complete ? html`<button icon="play" @tap=${() => follow(s)}>${s.follow ? 'Stop following' : 'Follow'}</button>` : nothing}
-      ${j && j.annotations && j.check ? html`<button icon="warning" @tap=${() => push({ kind: 'ci-annotations', root: s.root, watch: s.watch, check: j.check, title: j.name })}>Annotations</button>` : nothing}
-    </toolbar>
-    ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
-    ${j ? html`<section title="Steps" badge=${j.progress.total ? `${j.progress.done}/${j.progress.total}` : ''}>
-      ${j.steps.length ? j.steps.map((st) => html`<row title=${st.name} detail=${elapsed(st.elapsedMs) || nothing} icon=${icon(st.tone)} tone=${TONE[st.tone] || nothing}/>`)
-        : html`<empty title="No steps yet"/>`}
-    </section>` : nothing}
-    ${s.log && s.log.inProgress ? html`<section title="Log">
-        <notice tone="muted" text="The log is ready when the job finishes."/>
-        ${isHttps(live) ? html`<row title="Open live log" subtitle=${live} icon="external" @tap=${() => open(live)}/>` : nothing}
-      </section>`
+      ${isHttps(live) ? html`<button icon="external" @tap=${() => open(live)}>Open live log</button>` : nothing}
+    </menu></toolbar>
+    ${s.err ? html`<section><notice tone="danger" text=${s.err}><button @tap=${() => { s.err = ''; ctx.paint(); }}>Try again</button></notice></section>` : nothing}
+    <list style="plain">
+    ${why.length ? html`<section title="What failed">${repeat(why, (a, i) => i, noteRow)}</section>` : nothing}
+    ${j && rest.length ? html`<section title=${rest.length === 1 && bad ? 'The step' : 'Steps'} badge=${j.progress.total ? `${j.progress.done} of ${j.progress.total}` : nothing}>${rest.map(stepRow)}</section>` : nothing}
+    ${s.log && s.log.inProgress ? html`<section title="Log"><text tone="muted">The log is ready when the job finishes.</text>
+        ${isHttps(live) ? html`<row title="Open live log" icon="external" @tap=${() => open(live)}/>` : nothing}</section>`
     : s.log ? html`${q ? html`<section title="Matches" badge=${String(lines.length)}>
           ${lines.length ? html`<code text=${lines.slice(0, 500).map(([i, l]) => `${i + 1}: ${l}`).join('\n')} wrap/>` : html`<empty title=${`Nothing matches “${s.q}”`}/>`}
         </section>` : nothing}
-        <section title=${s.log.truncated ? 'Log, its end' : 'Log'}>
-          ${s.log.truncated ? html`<button icon="refresh" ?busy=${!!s.busy} @tap=${() => loadLog(s, { until: s.log.from })}>Earlier</button>` : nothing}
+        <section title=${s.log.truncated ? 'Log, its end' : 'Log'} more=${s.log.truncated && rev('section', 3) ? 'Earlier' : nothing} @more=${() => loadLog(s, { until: s.log.from })}>
+          ${s.log.truncated && !rev('section', 3) ? html`<button icon="refresh" ?busy=${!!s.busy} @tap=${() => loadLog(s, { until: s.log.from })}>Earlier</button>` : nothing}
           <code text=${s.log.text} copy/>
         </section>`
-    : html`<section><progress label="Reading the log…"/></section>`}
+    : s.err ? nothing : html`<section title="Log"><skeleton kind="text" lines="8"/></section>`}
+    ${done.length ? html`<section title="Done" badge=${String(done.length)} collapsible ?collapsed=${!s.done} @toggle=${(e) => { s.done = !e.collapsed; ctx.paint(); }}>${s.done ? done.map(stepRow) : nothing}</section>` : nothing}
+    </list>
   </screen>`;
 }
 
 // --- a check's annotations ---------------------------------------------------------------------------
 
 function notesScreen(s) {
-  if (!s.items && !s.busy && !s.err) {
-    s.busy = true;
-    ctx.app.ci.annotations(s.root, s.watch, s.check).then((a) => { s.items = a; }, (e) => { s.err = e.message; }).finally(() => { s.busy = false; ctx.paint(); });
-  }
-  const tone = { failure: 'danger', warning: 'warn', notice: 'muted' };
-  return html`<screen title="Annotations" subtitle=${s.title || ''} style="list">
-    ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
-    <section>
-      ${s.items ? (s.items.length ? s.items.map((a) => html`<row title=${`${a.path}:${a.startLine}`} subtitle=${[a.title, a.message].filter(Boolean).join(': ')}
-          detail=${a.level} tone=${tone[a.level] || nothing} mono="title"/>`) : html`<empty title="No annotations"/>`) : html`<progress label="Loading…"/>`}
-    </section>
+  const list = notes(s, s.check);
+  return html`<screen title=${s.title || 'Notes'} style="list">
+    ${s.notesErr ? html`<section><notice tone="danger" text=${s.notesErr}/></section>` : nothing}
+    <list style="plain"><section>${s.notes ? (list.length ? repeat(list, (a, i) => i, noteRow) : html`<empty title="No notes"/>`) : s.notesErr ? nothing : html`<skeleton kind="row"/><skeleton kind="row"/>`}</section></list>
   </screen>`;
 }
 

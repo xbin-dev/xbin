@@ -29,7 +29,7 @@ import { ctx, ui, when, push } from './ui.js';
 import { clock } from '../model/when.js';
 import { POLICY, policyGet, fieldValue, fieldText, can, sharable, canSignin, taskClassChoices } from '../model/projects.js';
 import { resandboxForm, sandboxSettingsWords } from '../model/project-resandbox.js';
-import { openUrl } from './project-task.js';
+import { openUrl } from './projects.js';
 import { sandboxPickersTpl } from './project-new.js';
 
 const pj = () => ctx.app.projects;
