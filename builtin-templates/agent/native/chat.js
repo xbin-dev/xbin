@@ -27,7 +27,7 @@ import { hostedNoticeTpl, hostedComposer, hostedButtonsTpl } from './hosted.js';
 import { steerWords } from '../model/harness-ask.js'; // a coding harness's queued chips
 import { activityStill } from '../model/harness.js'; // …and its activity line
 import { slashOf, typed } from './commands.js'; // xbin's own slash commands (D316)
-import { modern } from './caps.js';
+import { folds } from './caps.js';
 import { talkScreen, underScreen, comingScreen } from './talk.js'; // an app that folds a turn's work (D425)
 import { boxTpl } from './box.js';
 
@@ -169,13 +169,13 @@ export function chatRouteScreen(s) {
 }
 
 const titleOf = (s) => s.title || (ctx.app.convs.find(s.run) || {}).title || '';
-const loadingScreen = (s) => (modern() ? comingScreen(titleOf(s)) : html`<screen title=${s.title || (ctx.app.convs.find(s.run) || {}).title || 'Loading…'} style="scroll"><progress label="Loading…"/></screen>`);
+const loadingScreen = (s) => (folds() ? comingScreen(titleOf(s)) : html`<screen title=${s.title || (ctx.app.convs.find(s.run) || {}).title || 'Loading…'} style="scroll"><progress label="Loading…"/></screen>`);
 
 // A conversation under the open one: the end of its transcript as last seen
 // (back re-reads it) — drawn again only when its blocks changed.
 const parentMemo = new Map(); // run id → {blocks, title, tpl}
 function parentScreen(c) {
-  if (modern()) return underScreen(c);
+  if (folds()) return underScreen(c);
   const blocks = ctx.app.session.blocks(c.id);
   const title = c.title || '#' + c.id;
   const m = parentMemo.get(c.id);
@@ -190,7 +190,7 @@ function parentScreen(c) {
 }
 
 export function chatScreen(v) {
-  if (modern()) return talkScreen(v);
+  if (folds()) return talkScreen(v);
   const app = ctx.app;
   const { rules } = app;
   const s = app.session.shown();
@@ -243,7 +243,7 @@ function questionTpl(r) {
 // extra: the new chat screen's own controls; focus: a word that puts the
 // caret in the box when it changes (composer `focus`).
 export function composerTpl(v, t, pill = '', extra = [], { focus = nothing } = {}) {
-  if (modern()) return boxTpl(v, t, { extra, focus: focus === nothing ? '' : focus });
+  if (folds()) return boxTpl(v, t, { extra, focus: focus === nothing ? '' : focus });
   const app = ctx.app;
   const c = v ? hostedComposer(app.rules.composer(v, app.HOME), v) : app.rules.composer(v, app.HOME);
   // the seams' part (ext.composer): the last placeholder given, every slash command, their buttons

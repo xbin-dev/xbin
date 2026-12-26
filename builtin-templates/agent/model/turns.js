@@ -15,6 +15,7 @@
 //   made     what the work before it made for the person: a rendered page, a
 //            document, a live page {items: [{id, b}]}, the newest of each
 //   flow     a workflow's card {b}
+//   card     a host's own card in place of a call {b}
 //   step     a journal line that stands alone {b}: an error, a note, a
 //            compaction between turns, the agent's switch
 //   day      a new day {ms}; new: where the reader left off
@@ -68,7 +69,7 @@ export function linesOf(text) {
 export const isAnswer = (text) => linesOf(text) >= ANSWER_LINES;
 
 // the engine's own notices: results it hands the agent, told by the first line it writes (model/fold.js NOTICE)
-const ENGINE = /^\[(subagent results|results of the runs|direct message to #)/;
+const ENGINE = /^\[(subagent results|results of the runs|direct message to #|workspace updates)/;
 /** engineNotice(b): a notice the engine wrote for the agent, not something asked. */
 export const engineNotice = (b) => b.k === 'notice' && ENGINE.test(b.text || '');
 const STOPPED = /^(interrupted by the owner|stopped by |the run was stopped)/;
@@ -84,6 +85,7 @@ function kindOf(b) {
     case 'notice': return engineNotice(b) ? 'work' : 'open';
     case 'think': case 'agent': return 'work';
     case 'assistant': case 'draft': return 'text';
+    case 'card': return 'card'; // (a host's own, in place of the call it says: native/ws-rows.js)
     case 'tool': return b.flow || b.workflow ? 'flow' : WORDLESS.has(b.name) ? 'none' : 'work';
     case 'step': switch (b.kind) {
       case 'render': case 'live': return 'made';
@@ -206,7 +208,7 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
       default:
         close(b.kind === 'error' ? 'error' : 'done', b);
         if (kind === 'say' || kind === 'text') row({ id: b.id, k: 'say', at: i, t: b.created || 0, b, text: wordsOf(b) });
-        else row({ id: b.id, k: kind === 'flow' ? 'flow' : 'step', at: i, t: b.created || 0, b });
+        else row({ id: b.id, k: kind === 'flow' || kind === 'card' ? kind : 'step', at: i, t: b.created || 0, b });
     }
   }
   const last = rows[rows.length - 1];

@@ -57,7 +57,7 @@ export function detailsSheet(v, t) {
   const ends = [...of('end'), row && !r.parentId ? html`<button icon="archive" @tap=${archive}>${row.archivedAt ? 'Unarchive' : 'Archive'}</button>` : null, t.del ? html`<button icon="trash" role="destructive" confirm=${{ title: 'Delete this conversation and its history?', label: 'Delete', destructive: true }}
     @tap=${guard(async () => { ui.details = null; await app.actions.deleteRun(id); app.session.runs.delete(id); app.home(); })}>Delete</button>` : null].filter(Boolean);
   const people = [
-    t.sharing ? html`<row icon=${t.share.icon} title=${t.share.action} detail=${t.share.label} nav @tap=${to(() => { ui.share = { run: t.shareRun }; ctx.paint(); })}/>` : null,
+    t.sharing ? html`<row icon=${t.share.icon} title=${t.share.action} detail=${t.share.label.charAt(0).toUpperCase() + t.share.label.slice(1)} nav @tap=${to(() => { ui.share = { run: t.shareRun }; ctx.paint(); })}/>` : null,
     t.publish && t.own ? html`<row icon="people" title="Share a copy" nav @tap=${to(() => openPublish(t.shareRun))}/>` : null,
     ...(host ? readers(v.acl).map((x) => html`<row icon="eye" title=${x}/>`) : []),
     ...t.grants.map((g) => html`<row icon="unlock" title=${g.label}>${g.revoke ? html`<actions menu="press"><button icon="lock" tone="danger" @tap=${guard(() => app.session.revokeGrant(g.run, g.cap))}>Revoke</button></actions>` : nothing}</row>`)].filter(Boolean);

@@ -21,7 +21,7 @@ import { ext } from './ext.js';
 import { inComposer } from './head.js';
 import { ctx, push, clip, fmtN, cardState, FAMILY_ICON } from './ui.js';
 import { blockTpl } from './chat.js';
-import { modern } from './caps.js';
+import { folds } from './caps.js';
 import { argsShown, parseArgs } from '../model/tool-heads.js';
 import {
   isAcp, acpChip, acpKind, commandOf, outputTail, joinPatches, placesOf,
@@ -44,10 +44,10 @@ ext.register({
   full: (b) => (b.k === 'tool' && (b.acp || isAcp(b.name)) ? () => push({ kind: 'hcall', run: ctx.app.sel, id: b.id }) : null),
   // what a conversation's details say of it (native/details.js)
   context: (v) => { const c = contextOf(v.run), h = harnessOf(v.run); return h ? { share: c ? c.share : 0, figures: c ? c.figures : '', known: !!c, open: openProgress(v.run) } : null; },
-  pins: (v) => { if (modern()) return null; const p = planOf(harnessOf(v.run)); return p ? [planPin(v.run, p)] : null; },
+  pins: (v) => { if (folds()) return null; const p = planOf(harnessOf(v.run)); return p ? [planPin(v.run, p)] : null; },
   gauge: (v) => {
     const c = contextOf(v.run);
-    if (c && modern() && c.share < 0.5) return null; // (in the box once it matters)
+    if (c && folds() && c.share < 0.5) return null; // (in the box once it matters)
     return c ? html`<button icon="chart" gauge=${{ value: c.share, ...(c.tone ? { tone: c.tone } : {}) }} @tap=${openProgress(v.run)}>${c.words}</button>` : null;
   },
   screen: (s) => (s.kind === 'hcall' ? callScreen(s) : s.kind === 'hprogress' ? progressScreen(s) : null),

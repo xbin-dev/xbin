@@ -52,7 +52,7 @@ import { newGuided, guidedStarted, guidedFailed, guidedFinished, guidedWords, cl
 import { access } from '../model/rules.js';
 import { partitionState } from '../model/partition.js';
 import { ext } from './ext.js';
-import { modern } from './caps.js';
+import { folds } from './caps.js';
 import { ctx, fail, push, ui } from './ui.js';
 
 // --- the Terminals screen: the shells as tabs -----------------------------------------
@@ -175,7 +175,7 @@ const devOf = (c) => c.device || devices.get(`${c.run}:${c.park}`) || null;
 
 ext.register({
   end(v) {
-    if (modern()) return null; // (docked: waits)
+    if (folds()) return null; // (docked: waits)
     const x = harnessOfView(v);
     if (!x || !x.c) return null;
     const c = x.c;
@@ -195,7 +195,7 @@ ext.register({
       ${!c.ask && !c.gone && c.talk ? html`<button icon="key" style="filled" @tap=${() => push({ kind: 'signin', run: v.run.id })}>Sign in</button>` : nothing}</notice>`;
   },
   composer(v) {
-    if (modern()) return null;
+    if (folds()) return null;
     const x = harnessOfView(v);
     if (!x || !x.c || x.c.ask || x.c.gone || !x.c.talk) return null;
     return { tpl: () => html`<button icon="key" role="primary" @tap=${() => push({ kind: 'signin', run: v.run.id })}>Sign in</button>` };

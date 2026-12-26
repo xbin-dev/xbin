@@ -34,7 +34,7 @@ import { barredWhy } from '../model/harness-homes.js';
 import { accountOf } from '../model/harness-signins.js';
 import { openSignins } from './harness-signins.js';
 import { pickTpl } from './pick.js';
-import { modern } from './caps.js';
+import { folds } from './caps.js';
 import { answer as decided } from './dock.js';
 
 const confirming = new Map(); // park → the explicit option picked, until confirmed or not
@@ -66,7 +66,7 @@ ext.register({
   end(v, s) {
     const r = v.run;
     const ps = r.pendingState || {};
-    if (modern() || !isHarness(r) || r.status !== 'waiting_input' || !ps.harness) return null; // (docked: waits)
+    if (folds() || !isHarness(r) || r.status !== 'waiting_input' || !ps.harness) return null; // (docked: waits)
     const w = who(v);
     if (ps.kind === 'approval') return approvalTpl(r, permission(ps, { ...w, acp: acpOf(s.blocks, ps.harness.callId) }), w);
     if (ps.kind === 'question') return questionTpl(r, question(ps), w);
@@ -113,7 +113,7 @@ ext.register({
       ...(w ? { placeholder: w.placeholder.replace(/ \((?:Interrupt and send sends it now|Send now interrupts)\)$/, '') } : {}),
       slash: app.rules.access(v).talk ? slashCommands(h) : [],
       // (in the box there is something to send first, and a steered message is in the conversation)
-      tpl: modern() ? () => (w && w.busy && String(ui.draft || '').trim() ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing) : () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing}
+      tpl: folds() ? () => (w && w.busy && String(ui.draft || '').trim() ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing) : () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing}
         ${notes.map((n) => html`<button icon="check" @tap=${() => {}}>${'steered: ' + clip(n.text, 40)}</button>`)}`,
     };
   },

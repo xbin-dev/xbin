@@ -24,7 +24,7 @@ import { chip as effortChip, DEFAULT as EFFORT_DEFAULT } from '../model/effort.j
 import { loadNames } from '../model/model-name.js';
 import { DEBUG_WORDS } from '../model/debug-menu.js';
 import { newChat, openAutos, compact, wide } from './nav.js';
-import { modern } from './caps.js';
+import { folds } from './caps.js';
 import { openDetails } from './details.js';
 import { pickTpl } from './pick.js';
 import { sandboxPickerTpl, sandboxMenuTpl } from './sandboxes.js';
@@ -48,7 +48,7 @@ export const choicesOf = (v) => list([modelPickerTpl(v, false, true), effortPick
 export function subtitleOf(v, t) {
   const chain = (v.chain || []).map((c) => c.title || '#' + c.id);
   const st = headState(v.run);
-  if (modern()) return stateLine(v, t, chain, st);
+  if (folds()) return stateLine(v, t, chain, st);
   return [chain.length ? 'in ' + chain.join(' › ') : '', ...(ctx.ext.subtitle(v) || []), st ? st.word : '', hostingOf(v) ? 'not private' : '', t.cls.warn,
     t.viewOnly ? 'view only' : '', ...t.grants.map((g) => g.label)].filter(Boolean).join(', ');
 }
@@ -70,7 +70,7 @@ const openRuns = (v) => () => push({ kind: 'tree', root: v.run.rootId || v.run.i
 const openShare = (t) => () => { ui.share = { run: t.shareRun }; ctx.paint(); };
 
 export function barTpl(v, t) {
-  if (modern()) return shortBarTpl(v, t);
+  if (folds()) return shortBarTpl(v, t);
   const phone = compact(), side = wide();
   // an app whose composer holds no controls: they stay in its bar, or a phone's ⋯
   const old = inComposer() ? [] : choices(v, phone);

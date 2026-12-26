@@ -159,7 +159,8 @@ function thinkTpl(b, o) {
 }
 
 function itemTpl(x, o) {
-  const { b } = x;
+  const { b } = x, own = b && o.own ? o.own(b) : null;
+  if (own) return own;
   switch (x.k) {
     case 'think': return thinkTpl(b, o);
     case 'say': return memo(b, `${!!o.muted}`, () => html`<message role="assistant" markdown text=${b.text} streaming=${on(b.k === 'draft')} muted=${on(o.muted)}/>`);

@@ -83,9 +83,22 @@ function order(b, a) {
     case 'subagent_wait': { const n = Array.isArray(a.ids) ? a.ids.length : 0; return n > 1 ? `Wait for ${n} subagents` : 'Wait for a subagent'; }
     case 'yield': return a.until_job ? 'Wait for a job' : a.seconds ? `Wait ${spanWords(a.seconds)}` : '';
   }
+  if (XBIN[b.name]) return XBIN[b.name](String(a.tile || a.path || '').split('/').pop() || 'a tile', a);
   if (String(b.name).startsWith('mcp:')) { const [, srv, tool] = String(b.name).split(':'); return `Use ${words(srv) || 'a server'}${tool ? `: ${words(tool)}` : ''}`; }
   return '';
 }
+// a workspace agent's own tools (API.md §Workspace mode), by what they do to which tile
+const XBIN = {
+  workspace_map: () => 'Look over the workspace', tile_status: (t) => `Check on ${t}`, tile_logs: (t) => `Read ${t}'s logs`, tile_api_doc: (t) => `Look up what ${t} can do`,
+  tile_call: (t, a) => (String(a.method || 'GET').toUpperCase() === 'GET' ? `Ask ${t}` : `Call ${t}`), tile_create: () => 'Create a tile', repo_look: () => 'Look through a repository',
+  docs_search: (t, a) => (a.query ? `Search the docs for ${one(a.query)}` : 'Search the docs'), docs_read: () => 'Read the docs', web_read: (t, a) => (a.url ? `Read ${place(a.url)}` : 'Read a page'),
+  tile_agents: () => 'Check on the tile agents', tile_agent_brief: (t) => `Write a brief for ${t}'s agent`, tile_agent_start: (t) => `Start ${t}'s agent`, tile_agent_message: () => 'Message a tile agent',
+  tile_agent_status: () => 'Check on a tile agent', tile_agent_result: () => 'Read a tile agent\'s result', tile_agent_cancel: () => 'Stop a tile agent', tile_agent_nudge: () => 'Nudge a tile agent',
+  sessions: () => 'Look at the sessions', session_end: () => 'End a session', pending_requests: () => 'Check what waits for you', request_withdraw: () => 'Withdraw a request', updates: () => 'Check for updates',
+  plan: () => 'Plan the steps', plan_propose: () => 'Propose a plan', admin_propose: () => 'Propose changes', admin_changes: () => 'Look at the changes', preview: () => 'Preview the changes', screens: () => 'Look at the screens',
+  notebook_read: () => 'Read the notebook', notebook_search: () => 'Search the notebook', notebook_write: () => 'Write the notebook', notebook_edit: () => 'Edit the notebook', notebook_archive: () => 'Archive a notebook page',
+  mcp_tools: () => 'Look at the MCP servers', mcp_call: (t, a) => `Use ${words(a.server) || 'a server'}${a.tool ? `: ${words(a.tool)}` : ''}`, import_check: () => 'Check an import', account_lookup: () => 'Look up an account',
+};
 const orders = new WeakMap(); // block → its order (its arguments parsed once)
 function orderOf(b) {
   let t = orders.get(b);
@@ -93,6 +106,7 @@ function orderOf(b) {
     const a = parseArgs(b.args), said = typeof a.summary === 'string' && a.summary.trim();
     // (an adapter's own words for a call are its headline, with `$ cmd` or backticks where they are a command)
     t = (!said && !b.acp && order(b, a)) || String(b.headline || b.name || 'Work').replace(/^\$ /, 'Run ').replace(/^`([^`]+)`$/, 'Run $1');
+    if (t === b.name && /^[a-z]+(_[a-z]+)+$/.test(t)) t = cap(words(t)); // (a tool nobody named in words: its own, readable)
     if (b.name === 'acp:execute' && !/^[A-Z]/.test(t)) t = `Run ${t}`; // (the command is what it called itself)
     orders.set(b, t);
   }
@@ -136,7 +150,7 @@ export function detailOf(b) {
   if (b.state === 'approval') return 'waits for you';
   if (b.state === 'waiting') return 'waits';
   const o = b.outcome && b.outcome.text;
-  if (!o) return '';
+  if (!o || o === '1 replacement') return ''; // (an edit is one, unless it says more)
   const sh = /^(exit \w+)(?:, ([^,]+))?/.exec(o);
   return sh ? (b.outcome.tone === 'bad' ? sh[1] : sh[2] || '') : o;
 }
@@ -153,7 +167,9 @@ export function spanWords(s) {
   return `${Math.floor(n / 3600)} h${Math.floor((n % 3600) / 60) ? ` ${Math.floor((n % 3600) / 60)} min` : ''}`;
 }
 /** iconOf(b): a call's glyph by what it does — the sandbox's tools are one family (model/tool-heads.js) of five kinds; '' : its family's. */
-export const iconOf = (b) => ({ read: 'file', look: 'search', edit: 'pencil', run: 'terminal' }[kindOf(b)] || '');
+export const iconOf = (b) => ({ read: 'file', look: 'search', edit: 'pencil', run: 'terminal' }[kindOf(b)] || (XBIN[b.name] ? xbinIcon(b.name) : ''));
+const xbinIcon = (n) => (/^docs_/.test(n) ? 'book' : /^notebook_/.test(n) ? 'doc' : /^web_/.test(n) ? 'globe' : /^mcp_/.test(n) ? 'plug' : /^tile_agent/.test(n) ? 'agent' : /^plan/.test(n) ? 'list-checks'
+  : /^(admin_|preview)/.test(n) ? 'sliders' : /^(pending_|request_|updates)/.test(n) ? 'bell' : /^session/.test(n) ? 'chat' : /^(repo_|account_)/.test(n) ? 'search' : 'grid');
 /** crowdName(items): subagents started together, by their names. */
 export const crowdName = (items) => { const names = items.map((x) => titleOf(x.b)); return names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -166,6 +182,7 @@ const RUNS = new Set(['bash', 'bash_output', 'bash_kill', 'js_eval', 'js_run', '
 const KINDS = {
   read: ['Reading a file', (n) => `Reading ${n} files`], look: ['Looking through files', () => 'Looking through files'], edit: ['Editing a file', (n) => `Editing ${n} files`],
   run: ['Running a command', (n) => `Running ${n} commands`], web: ['Reading the web', () => 'Reading the web'], net: ['Calling a tile', (n) => `Calling tiles, ${n} times`],
+  tiles: ['Looking at your tiles', () => 'Looking at your tiles'],
   agent: ['Starting a subagent', (n) => `Starting ${n} subagents`], time: ['Setting a time', () => 'Setting times'], mem: ['Looking in its memory', () => 'Looking in its memory'],
 };
 function kindOf(b) {
@@ -174,6 +191,7 @@ function kindOf(b) {
   if (LOOKS.has(n)) return 'look';
   if (EDITS.has(n)) return 'edit';
   if (RUNS.has(n)) return 'run';
+  if (/^(tile_(status|logs|api_doc|call|agents?)|workspace_map|research_tiles)/.test(n || '')) return 'tiles';
   return KINDS[b.fam] ? b.fam : '';
 }
 

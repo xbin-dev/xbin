@@ -66,7 +66,7 @@ test('the conversation: the agent\'s cards where it made them, a request and a t
   const c = find(t, { t: 'composer' });
   assert.equal(c.p.placeholder, W.placeholderQuestion);
   assert.deepEqual(c.p.replies.map((x) => x.label), ['The three with overdue invoices', 'Everyone with an open order']);
-  assert.equal(find(t, { t: 'activity' }).p.text, '2 tile agents working');
+  assert.ok(all(c, { t: 'button' }).some((b) => /^Tile agents: /.test(b.p.spoken || '')), 'the tile agents at work are the box\'s own, in its row');
   // nothing in the tree grants: no Allow, no Deny, no Resume, and never the vocabulary's own approval card
   assert.equal(find(t, { t: 'approval' }), null);
   for (const word of ['"Allow', '"Deny"', '"Resume"', '"Approve"']) assert.ok(!json(t).includes(word), `the view draws no ${word}`);
@@ -464,14 +464,16 @@ test('a tool call no card replaces is the kit\'s tool card — its arguments and
   const view = { messages: [msg(1, 'user', 'What tiles do I have?'), msg(2, 'assistant', '', { toolCalls: [call('m1', 'workspace_map', { filter: 'sales' })] }),
     msg(3, 'tool', MAP, { toolCallId: 'm1', name: 'workspace_map' }), msg(4, 'assistant', 'You have 3 tiles connected in this session: Orders, Invoices and Team calendar.')] };
   const r = await run(seedOf({ cards: { 1: { requests: [], agents: [], briefs: [], plan: [], refusals: [] } }, views: { 1: view } }));
-  const tc = find(r.tree, { t: 'toolcard', in: { t: 'transcript' } });
-  assert.ok(tc && tc.p.title, 'a tool card with its headline');
-  assert.deepEqual([tc.p.state, tc.p.open], ['ok', false]);
+  const work = find(r.tree, { t: 'steps' });
+  assert.deepEqual([work.p.title, work.p.open], ['Looked over the workspace', false], 'one step of work says itself');
+  const opened = await run(seedOf({ cards: { 1: { requests: [], agents: [], briefs: [], plan: [], refusals: [] } }, views: { 1: view } }), [{ event: { k: { t: 'steps' }, type: 'toggle', payload: { open: true } } }, { snapshot: 'o' }]);
+  const tc = find(opened.snapshots.o, { t: 'toolcard', in: { t: 'steps' } });
+  assert.deepEqual([tc.p.style, tc.p.state, tc.p.open], ['line', 'ok', true], 'the only step opens with its group');
   assert.ok(find(tc, { t: 'text', p: { text: 'workspace_map' } }), 'its name inside');
   assert.ok(find(tc, { t: 'text', p: { text: 'filter: sales' } }), 'its arguments inside, as key: value');
   assert.equal(find(tc, { t: 'code' }).p.text, MAP, 'its result inside');
   // outside the card: the person's words and the answer — no arguments, no result
-  const rows = find(r.tree, { t: 'transcript' }).c.filter((x) => x.t !== 'toolcard');
+  const rows = find(r.tree, { t: 'transcript' }).c.filter((x) => x.t !== 'steps');
   assert.ok(!JSON.stringify(rows).includes('"filter"') && !JSON.stringify(rows).includes('This session:'), JSON.stringify(rows));
   assert.deepEqual(all(r.tree.root, { t: 'message' }).map((m) => m.p.text), ['What tiles do I have?', 'You have 3 tiles connected in this session: Orders, Invoices and Team calendar.']);
 });
@@ -653,7 +655,7 @@ test('D324: the summarised turns stay readable, muted; the line says why and fol
   assert.equal(msgs.find((n) => /where were we/.test(n.p.text || ''))?.p.muted, undefined, 'the newest turn is not');
   assert.equal(find(t, { t: 'thinking' })?.p.muted, true, 'its thinking too');
   assert.equal(find(t, { t: 'toolcard', has: 'Updates from xbin' })?.p.muted, true, 'xbin\'s updates folded in a summarised turn: muted');
-  const tool = all(t.root, { t: 'toolcard' }).find((n) => /status/i.test(n.p.title || '') && n.p.muted);
+  const tool = all(t.root, { t: 'toolcard' }).find((n) => /^Checked on/.test(n.p.title || '') && n.p.muted);
   assert.ok(tool, 'a tool call of a summarised turn: muted');
   // the decided start and its tile agent at the end of their turn — the app's own nodes, by id; the answered question there
   // is a quiet card that says what was answered, nothing to tap
