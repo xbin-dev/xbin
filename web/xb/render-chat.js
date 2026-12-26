@@ -338,11 +338,12 @@ export const CHAT_CSS = css`
   xb-transcript > * { flex-shrink: 0; }
   xb-transcript { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 12px var(--xb-margin) 20px; overscroll-behavior: contain; }
   xb-transcript.nested, xb-transcript.cell { overflow: visible; padding: 4px 0; gap: 10px; }
-  xb-transcript.has-latest { padding-bottom: 60px; } /* (a sticky box is held inside the padding: its bottom is -48 for 12 from the edge) */
+  /* room for it under the last row, over what floats there (a box, a dock); a sticky box is held inside the padding: its bottom is -48 for 12 from the edge */
+  xb-transcript.has-latest.has-latest { padding-bottom: calc(var(--xb-dock-h, 0px) + 60px) !important; }
   .tr-latest { position: sticky; bottom: -48px; z-index: 3; flex: none; align-self: flex-end; width: 40px; height: 40px; margin: auto 0 -48px; display: flex; align-items: center; justify-content: center;
     border-radius: 20px; /* theme-ok: a round button of glass, as iOS draws it */ background: color-mix(in srgb, var(--xb-surface) 82%, transparent); box-shadow: inset 0 0 0 0.5px var(--xb-border), var(--xb-shadow); backdrop-filter: blur(12px); color: var(--xb-text); }
   .tr-latest::after { content: ''; position: absolute; inset: -4px; }
-  .tr-count { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; border-radius: 9px; /* theme-ok: iOS's count badge */ background: var(--xb-accent); color: var(--xb-on-accent);
+  .tr-count { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; border-radius: 9px; /* theme-ok: iOS's count badge */ background: var(--xb-accent); color: var(--xb-on-accent);
     font: var(--xb-font-caption-2); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
   xb-transcript > .older { display: flex; justify-content: center; padding: 4px; }
 

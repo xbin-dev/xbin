@@ -169,10 +169,13 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 if let anchor { position.scrollTo(id: anchor, anchor: .top) }
                 // (a fold is a move of the reader's: the end isn't held through it, and is again when they are still at it)
                 hold.willFold = { moved = true; folding = true }
-                hold.didFold = { folding = false; atBottom = said.bottom }
+                // (still away from the end, it stays so until a finger or a jump moves the list: FoldKeeper.swift)
+                hold.didFold = { atBottom = said.bottom; folding = !said.bottom }
             }
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true
+                folding = false
+                hold.keeper.release()
                 switch jump?.target {
                 case .start?, .row?: // away from the end, whatever the geometry last said: what lays out on the way must not hold it
                     atBottom = false
@@ -187,7 +190,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 }
             }
             .onScrollGeometryChange(for: [Bool].self) { geo in
-                let at = ScrollEdges.at(offset: Double(geo.contentOffset.y), viewport: Double(geo.containerSize.height),
+                let at = ScrollEdges.at(offset: Double(geo.clearTop), viewport: Double(geo.containerSize.height),
                                         content: Double(geo.contentSize.height))
                 return [at.start, at.end]
             } action: { _, at in
@@ -206,7 +209,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             }
             .onScrollGeometryChange(for: EndKeeper.Room.self) { geo in
                 EndKeeper.Room(top: geo.contentInsets.top, bottom: geo.contentInsets.bottom, height: geo.containerSize.height, content: geo.contentSize.height,
-                               away: abs(geo.contentSize.height + geo.contentInsets.bottom - geo.containerSize.height - geo.contentOffset.y) > 1)
+                               away: abs(geo.contentSize.height - geo.clearBottom) > 1)
             } action: { _, _ in
                 guard holdsEnd, follow, anchor == nil, !moved else { return }
                 end.keep()
@@ -214,9 +217,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 Task { @MainActor in if !moved { end.keep() } }
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
-                // (what is visible, clear of the bars: with the container's height a list at its end under a composer
-                // read as away from it, and the tile was never told that its reader is back)
-                geo.visibleRect.maxY >= geo.contentSize.height - 32
+                geo.clearBottom >= geo.contentSize.height - 32
             } action: { _, bottom in
                 said.bottom = bottom
                 navTrace("transcript at its end: \(bottom), was \(atBottom), moved \(moved)")
@@ -224,13 +225,10 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 atBottom = bottom
                 scrolled?(bottom)
             }
-            .onScrollGeometryChange(for: String.self) { geo in
-                "offset \(Int(geo.contentOffset.y)) box \(Int(geo.containerSize.height)) content \(Int(geo.contentSize.height)) insets \(Int(geo.contentInsets.top)) \(Int(geo.contentInsets.bottom)) seen \(Int(geo.visibleRect.minY)) \(Int(geo.visibleRect.maxY))"
-            } action: { _, g in navTrace("transcript: \(g)") }
             .onScrollGeometryChange(for: Near.self) { geo in
                 let reach = geo.containerSize.height * 1.5
-                return Near(top: geo.contentOffset.y < reach,
-                            bottom: geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height < reach,
+                return Near(top: geo.clearTop < reach,
+                            bottom: geo.contentSize.height - geo.clearBottom < reach,
                             short: geo.contentSize.height < geo.containerSize.height)
             } action: { _, n in
                 near = n
@@ -257,7 +255,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onScrollPhaseChange { _, phase in
                 idle = phase == .idle
                 if hold.idle != idle { hold.idle = idle }
-                if phase == .interacting { ending = false }
+                if phase == .interacting { ending = false; folding = false; hold.keeper.release() }
                 if idle, ending {
                     ending = false
                     if !said.bottom { position.scrollTo(edge: .bottom) } // (the rows on the way were taller than thought)
@@ -276,7 +274,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 }
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentSize.height - geo.visibleRect.maxY > geo.visibleRect.height * 0.5
+                geo.contentSize.height - geo.clearBottom > geo.containerSize.height * 0.5
             } action: { _, away in far = away }
             .overlay(alignment: .bottomTrailing) {
                 if let latest {
@@ -306,6 +304,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     /// Scrolls to the end, and to the end again where the rows it passed made it further away.
     private func toEnd() {
         ending = true
+        folding = false
+        hold.keeper.release()
         withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
     }
 
@@ -326,6 +326,18 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
         v.spacing = 0
         return v
     }
+}
+
+extension ScrollGeometry {
+    // `containerSize` is what is clear of the bars, and the offset counts from
+    // under the top one: with a composer and a navigation bar over it (116
+    // points and 122), a list at its end has 116 less than its content above
+    // its container's foot (measured, iOS 27.2). These are what a reader sees.
+
+    /// Where the content begins to be seen, clear of the bar.
+    var clearTop: CGFloat { contentOffset.y + contentInsets.top }
+    /// Where it ceases to be.
+    var clearBottom: CGFloat { clearTop + containerSize.height }
 }
 
 /// Holds a transcript that nothing has moved yet at its end while the bars

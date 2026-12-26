@@ -45,7 +45,7 @@ private struct ScreenContent: View {
             }
             .animation(.snappy(duration: 0.3), value: layout.docked.map(\.key)) // (a dock comes and goes with the rows' end)
             // (as tall as it is given, however much stands at its foot: else what doesn't fit made the room it was measured by)
-            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+            .frame(minHeight: layout.floats ? 0 : nil, maxHeight: layout.floats ? .infinity : nil, alignment: .bottom)
             .onGeometryChange(for: DockSpace.self) { g in
                 DockSpace(full: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom, free: g.size.height,
                           foot: g.safeAreaInsets.bottom > 0 && g.safeAreaInsets.bottom < 60)
@@ -433,7 +433,7 @@ struct ListScrollModifier: ViewModifier {
                         }
                     }
                     .onScrollGeometryChange(for: [Bool].self) { geo in
-                        let at = ScrollEdges.at(offset: Double(geo.contentOffset.y), viewport: Double(geo.containerSize.height),
+                        let at = ScrollEdges.at(offset: Double(geo.clearTop), viewport: Double(geo.containerSize.height),
                                                 content: Double(geo.contentSize.height))
                         return [at.start, at.end]
                     } action: { _, at in

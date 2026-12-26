@@ -29,12 +29,14 @@ final class TranscriptHold {
     var idle = true
     @ObservationIgnored var willFold: @MainActor () -> Void = {}
     @ObservationIgnored var didFold: @MainActor () -> Void = {}
+    @ObservationIgnored let keeper = FoldKeeper()
 
     /// Folds or unfolds: what was tapped stays where it is. (The list lets
     /// go of its end first, in an update of its own: with the rows in the same
     /// one it still held it, and the line went up by all that opened.)
-    func fold(still: Bool, _ change: @escaping @MainActor () -> Void) {
+    func fold(_ line: LineProbe, still: Bool, _ change: @escaping @MainActor () -> Void) {
         willFold()
+        keeper.hold(line.view)
         DispatchQueue.main.async { [self] in
             if still {
                 change()
@@ -79,7 +81,7 @@ struct TranscriptRowView<Plain: View>: View {
         case .line: ToolLine(node: row.node)
         case .step where row.node.type == "thinking": ThinkingLine(node: row.node)
         case .step where row.node.type == "step":
-            NodeView(node: row.node).frame(minHeight: StepMetrics.line)
+            StepNote(node: row.node)
         case .step:
             NodeView(node: row.node)
                 .environment(\.xbinPlacement, .toolcard)
@@ -130,6 +132,7 @@ struct StepsNodeView: View {
 /// there were, the time while it goes on, and under it the newest of them.
 private struct StepsLine: View {
     let node: XbinNode
+    @State private var probe = LineProbe()
     @Environment(\.xbin) private var cx
     @Environment(\.xbinTranscriptHold) private var hold
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -164,6 +167,7 @@ private struct StepsLine: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(LineChevron.words(opens: !node.children.isEmpty, open: open))
         .accessibilityIdentifier("steps")
+        .background { LineProbeView(probe: probe) }
         .onChange(of: Rest(wanted: wanted, idle: true), initial: true) { _, now in
             if now.wanted > (room ?? 0) || open { room = now.wanted }
         }
@@ -175,11 +179,11 @@ private struct StepsLine: View {
     }
 
     private func toggle(_ open: Bool) -> @MainActor () -> Void {
-        let n = node, context = cx, still = reduceMotion
+        let n = node, context = cx, still = reduceMotion, probe = probe
         guard !n.children.isEmpty else { return {} }
         let change: @MainActor () -> Void = { context?.emit(n, "toggle", ["open": .bool(!open)]) }
         guard let hold else { return change }
-        return { hold.fold(still: still, change) }
+        return { hold.fold(probe, still: still, change) }
     }
 }
 
@@ -206,10 +210,10 @@ private struct StepsTitle: View {
                 if opens { LineChevron(open: open) }
             }
             .frame(minHeight: height)
+            .overlay(alignment: .leading) {
+                if let live { MarginMark(mark: live).offset(x: -CGFloat(TranscriptRows.indent)).transition(.opacity) }
+            }
             if stacked { HStack(spacing: 10) { figures }.padding(.bottom, 6) }
-        }
-        .overlay(alignment: .leading) {
-            if let live { MarginMark(mark: live).offset(x: -CGFloat(TranscriptRows.indent)).transition(.opacity) }
         }
         .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.2), value: live)
     }
@@ -310,7 +314,31 @@ private struct StepFace: View {
             if !stacked, !line.detail.isEmpty { LineDetail(text: line.detail).layoutPriority(1) }
             LineState(state: line.state)
         }
+        .padding(.vertical, stacked ? 6 : 0) // (two lines of words, close to the next two)
         .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.18), value: line)
+    }
+}
+
+/// A `step` among the steps: its glyph where theirs is, its words whole.
+private struct StepNote: View {
+    let node: XbinNode
+    @ScaledMetric(relativeTo: .subheadline) private var side = StepMetrics.icon
+    @ScaledMetric(relativeTo: .subheadline) private var height = StepMetrics.line
+
+    var body: some View {
+        let step = ChatStep(props: node.props)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: step.glyph)
+                .fontWeight(.semibold)
+                .foregroundStyle(step.tone.map(XbinColor.toneText) ?? XbinColor.muted)
+                .frame(minWidth: side)
+            Text(verbatim: step.text)
+                .foregroundStyle(XbinColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .frame(minHeight: height, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -387,6 +415,7 @@ private struct LineButtonStyle: ButtonStyle {
 /// is nothing in it to open here.
 private struct ToolLine: View {
     let node: XbinNode
+    @State private var probe = LineProbe()
     @Environment(\.xbin) private var cx
     @Environment(\.xbinTranscriptHold) private var hold
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -426,6 +455,7 @@ private struct ToolLine: View {
         .accessibilityElement(children: .combine)
         .accessibilityValue(LineChevron.words(opens: opens, open: open))
         .accessibilityIdentifier("tool-line")
+        .background { LineProbeView(probe: probe) }
     }
 
     /// (its chips show once it is open: only `detail` stands at its end)
@@ -436,10 +466,10 @@ private struct ToolLine: View {
     }
 
     private func toggle(_ open: Bool) -> @MainActor () -> Void {
-        let n = node, context = cx, still = reduceMotion
+        let n = node, context = cx, still = reduceMotion, probe = probe
         let change: @MainActor () -> Void = { context?.emit(n, "toggle", ["open": .bool(!open)]) }
         guard let hold else { return change }
-        return { hold.fold(still: still, change) }
+        return { hold.fold(probe, still: still, change) }
     }
 }
 
@@ -479,6 +509,7 @@ private struct ToolLineChips: View {
 /// A `thinking` among the steps: a line as they are, its words under it.
 private struct ThinkingLine: View {
     let node: XbinNode
+    @State private var probe = LineProbe()
     @Environment(\.xbin) private var cx
     @Environment(\.xbinTranscriptHold) private var hold
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -501,6 +532,7 @@ private struct ThinkingLine: View {
             .disabled(!opens)
             .accessibilityElement(children: .combine)
             .accessibilityValue(LineChevron.words(opens: opens, open: open))
+            .background { LineProbeView(probe: probe) }
             if open {
                 Text(verbatim: thought.text)
                     .font(.subheadline)
@@ -515,10 +547,10 @@ private struct ThinkingLine: View {
     }
 
     private func toggle(_ open: Bool) -> @MainActor () -> Void {
-        let n = node, context = cx, still = reduceMotion
+        let n = node, context = cx, still = reduceMotion, probe = probe
         let change: @MainActor () -> Void = { context?.emit(n, "toggle", ["open": .bool(!open)]) }
         guard let hold else { return change }
-        return { hold.fold(still: still, change) }
+        return { hold.fold(probe, still: still, change) }
     }
 }
 #endif

@@ -152,7 +152,7 @@ struct ComposerBoxView<Chips: View>: View {
             if !composer.attachments.isEmpty {
                 sideways { ForEach(composer.attachments) { BoxFile(file: $0, onRemove: onRemoveAttachment) } }
             }
-            if Chips.self != EmptyView.self { sideways { chips }.tint(XbinColor.muted) }
+            if Chips.self != EmptyView.self { sideways { chips }.environment(\.xbinInBox, true) }
         }
         .dynamicTypeSize(...DynamicTypeSize.accessibility1) // (as a bar's words)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -242,6 +242,34 @@ private struct BoxButton: View {
         .buttonStyle(PlatePress())
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(Text(verbatim: label))
+    }
+}
+
+private struct InBoxKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Among the chips of a composer's box.
+    var xbinInBox: Bool {
+        get { self[InBoxKey.self] }
+        set { self[InBoxKey.self] = newValue }
+    }
+}
+
+/// A tile's button among the box's chips (what is queued): a plate as a file's is.
+struct BoxChipStyle: ButtonStyle {
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption.weight(.medium))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 44)
+            .background { RoundedRectangle.xbinPlate.fill(XbinColor.fill).padding(.vertical, 7) }
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

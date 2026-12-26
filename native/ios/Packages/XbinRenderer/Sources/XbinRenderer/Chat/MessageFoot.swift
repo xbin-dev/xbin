@@ -14,21 +14,36 @@ struct MessageFoot: View {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 0) {
-            if let meta {
-                Text(verbatim: meta)
-                    .font(.footnote)
-                    .monospacedDigit()
-                    .foregroundStyle(XbinColor.subtle)
-                    .lineLimit(1)
-                    .padding(.trailing, 8)
-                    .accessibilityIdentifier("message-meta")
+        Group {
+            if typeSize.isAccessibilitySize { // the glyphs need the line
+                VStack(alignment: .leading, spacing: 2) { words; buttons }
+            } else {
+                HStack(spacing: 0) { words; buttons }
             }
-            ForEach(glyphs) { FootGlyph(node: $0) }
         }
-        // the first glyph's ink stands where the words above begin
-        .padding(.leading, meta == nil && !glyphs.isEmpty ? -FootGlyph.inkInset : 0)
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+    }
+
+    @ViewBuilder
+    private var words: some View {
+        if let meta {
+            Text(verbatim: meta)
+                .font(.footnote)
+                .monospacedDigit()
+                .foregroundStyle(XbinColor.subtle)
+                .lineLimit(1)
+                .padding(.trailing, 8)
+                .accessibilityIdentifier("message-meta")
+        }
+    }
+
+    @ViewBuilder
+    private var buttons: some View {
+        if !glyphs.isEmpty {
+            HStack(spacing: 0) { ForEach(glyphs) { FootGlyph(node: $0) } }
+                // the first glyph's ink stands where the words above begin
+                .padding(.leading, meta == nil || typeSize.isAccessibilitySize ? -FootGlyph.inkInset : 0)
+        }
     }
 }
 

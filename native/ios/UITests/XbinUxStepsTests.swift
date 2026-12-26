@@ -25,7 +25,7 @@ final class XbinUxStepsTests: XCTestCase {
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-steps#t=chats/\(id)")!)
         XCTAssertTrue(e.app.textViews["Message"].waitForExistence(timeout: 60), "the conversation")
-        XCTAssertTrue(steps(e).waitForExistence(timeout: 20), "a turn's line")
+        XCTAssertTrue(steps(e).waitForExistence(timeout: 60), "a turn's line")
         return e
     }
 
@@ -79,7 +79,8 @@ final class XbinUxStepsTests: XCTestCase {
         glyph.tap()
         XCTAssertTrue(e.app.buttons["Copied"].waitForExistence(timeout: 5), "it says so where it was tapped")
         e.shot("steps-04-copied")
-        e.app.buttons.matching(NSPredicate(format: "identifier == 'message-glyph' AND label == 'Quote'")).element(boundBy: last.count - 1).tap()
+        let quotes = e.app.buttons.matching(NSPredicate(format: "identifier == 'message-glyph' AND label == 'Quote'"))
+        quotes.element(boundBy: quotes.count - 1).tap()
         XCTAssertTrue(e.containing("quote o2").waitForExistence(timeout: 10), "the tile heard it")
         XCTAssertFalse(e.app.buttons["Why this answer"].exists, "what is kept for the menu isn't in the line")
         e.app.staticTexts["Two ways out:"].firstMatch.press(forDuration: 1.0)
@@ -94,8 +95,9 @@ final class XbinUxStepsTests: XCTestCase {
         let e = try room("c3")
         e.app.buttons["Twelve steps"].tap()
         let live = steps(e, says: "Running go test")
-        XCTAssertTrue(live.waitForExistence(timeout: 20), "the live line")
+        let there = live.waitForExistence(timeout: 60) // (the first turn builds the tile's backend)
         e.shot("steps-06-live")
+        XCTAssertTrue(there, "the live line")
         let turn = e.app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS 'working'")).firstMatch
         var places: Set<Int> = [], heights: Set<Int> = [], words: Set<String> = []
         let until = Date().addingTimeInterval(2.2)
@@ -137,8 +139,8 @@ final class XbinUxStepsTests: XCTestCase {
     @MainActor
     func test03AReaderFurtherUp() throws {
         let e = try room("c4")
-        e.app.buttons["Twelve steps"].tap()
-        XCTAssertTrue(steps(e, says: "Running go test").waitForExistence(timeout: 20))
+        e.app.buttons["Slow steps"].tap()
+        XCTAssertTrue(steps(e, says: "Reading").waitForExistence(timeout: 60), "it works")
         e.app.swipeDown()
         let words = e.app.staticTexts["Question 2 about the disk"]
         XCTAssertTrue(words.waitForExistence(timeout: 10), "an older turn")
@@ -149,8 +151,10 @@ final class XbinUxStepsTests: XCTestCase {
         XCTAssertTrue(e.until(10) { back.label.contains("new") }, "…that says how many came: \(back.label)")
         e.shot("steps-10-further-up")
         var most: CGFloat = 0
-        let until = Date().addingTimeInterval(11) // (the turn ends in it)
-        while Date() < until, words.exists { most = max(most, abs(words.frame.minY - y)) }
+        let ended = e.containing(": done"), until = Date().addingTimeInterval(60)
+        while Date() < until, !ended.exists, words.exists { most = max(most, abs(words.frame.minY - y)) }
+        XCTAssertTrue(ended.exists, "the turn ended meanwhile")
+        for _ in 0..<5 where words.exists { most = max(most, abs(words.frame.minY - y)) }
         print("ux-steps: what is read moved \(most) while the turn went on and ended")
         XCTAssertLessThan(most, 2, "the reader wasn't moved")
         e.shot("steps-11-ended-below")
