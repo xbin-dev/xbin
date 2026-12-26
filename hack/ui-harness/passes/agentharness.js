@@ -562,12 +562,25 @@ async function native(browser, check, box, parent, stamp) {
     const nav = find(t && (t.root || t));
     return nav ? nav.c.map((x) => (x.p && x.p.title) || '') : [];
   });
+  // a turn's work is one line (D425) until it is opened, its steps in place under it, each opened to what it said; work
+  // of one step is that step's own line
+  const unfold = async (step = '') => {
+    const work = page.locator('.ss-head:visible').last(), line = page.locator('.tl-main:visible', { hasText: step || /./ }).last();
+    await work.or(line).first().waitFor();
+    if (await work.count()) await work.click();
+    if (step) await line.click();
+  };
+  // what has just come up over the composer takes no answer for 350 ms (the template's native/dock.js: a thumb on its
+  // way to the list is none): answered once it was there to be read, as a person does
+  const seen = async (card) => { await page.locator(`xb-dock ${card}`).first().waitFor(); await page.waitForTimeout(400); };
   const done = () => page.evaluate(() => (window.xbnPreview.errors || []).map((e) => String(e.message || e))).then((e) => errs.push(...e));
 
   // a transcript of cards
   const cardsId = await ask('cards', box.ref);
   await open(cardsId);
-  check(await has(['"toolcard"', 'Edit hello.txt', 'go test ./...', 'cards done']), 'native: "cards" — a tool card per call, and the answer');
+  check(await has(['"steps"', 'cards done']), 'native: "cards" — the work on one line, and the answer');
+  await unfold();
+  check(await has(['"toolcard"', 'Edited hello.txt', 'go test ./...']), 'native: …opened: a step per call');
   await shot(page, 'agent-harness-native-cards', { fullPage: false });
   await done();
   // a permission, answered in the app
@@ -575,6 +588,7 @@ async function native(browser, check, box, parent, stamp) {
   await open(permId);
   check(await has(['"approval"', 'Allow once', 'Allow always', 'Reject']), 'native: "perm" — the approval with the agent\'s own options');
   await shot(page, 'agent-harness-native-permission', { fullPage: false });
+  await seen('xb-approval');
   await tap('Allow once');
   check(await has(['listed']), 'native: Allow once — the call runs, the turn completes');
   await done();
@@ -583,7 +597,10 @@ async function native(browser, check, box, parent, stamp) {
   await open(askId);
   check(await has(['"question"', 'Database', 'Extras: Metrics', 'Extras: Tracing']), 'native: "ask" — the question\'s fields, each choice named for its question');
   await shot(page, 'agent-harness-native-question', { fullPage: false });
-  await tap('Skip').catch(async () => tap('Decline'));
+  await seen('xb-question');
+  await tap('Skip');
+  await page.waitForFunction(() => !JSON.stringify(window.xbnPreview.tree()).includes('"t":"question"'), null, { timeout: 20000 });
+  await unfold('AskUserQuestion');
   check(await has(['skipped']), 'native: skipping the question answers decline');
   await done();
   // the sign-in: the notice, the Sign in screen, the relay's login terminal, Retry
@@ -620,15 +637,22 @@ async function native(browser, check, box, parent, stamp) {
   await open(parent);
   check(await has(['coder 1', 'coder 2', 'coder 3', 'Started three coding agents.']), 'native: the parent — a card per coding agent');
   await shot(page, 'agent-harness-native-parent', { fullPage: false });
-  // (a phone's bar in a built-in coding conversation — its model and sandbox
-  // pickers — pushes More past the edge in the reference renderer: an open
-  // issue of the native toolbar, not this pass's; the tap goes to it anyway)
-  await page.getByRole('button', { name: 'More', exact: true }).first().dispatchEvent('click');
-  await page.getByRole('button', { name: /^Coding agents/ }).first().dispatchEvent('click');
-  await page.waitForFunction(() => JSON.stringify(window.xbnPreview.tree()).includes('"title":"Coding agents"'), null, { timeout: 10000 }).catch(() => {});
+  // its coding agents are behind its title, with the rest about it (D425)
+  await page.getByRole('button', { name: 'More', exact: true }).first().click();
+  await tap('Details');
+  await page.getByRole('button', { name: /^Coding agents/ }).first().click();
+  await has(['"title":"Coding agents"'], 10000, true);
   const board = await stack();
-  check(board.at(-1) === 'Coding agents' && await has(['coder 1', 'coder 2', 'coder 3']), `native: ⋯ → Coding agents — the board (${board.join(' › ')})`);
+  check(board.at(-1) === 'Coding agents' && await has(['coder 1', 'coder 2', 'coder 3']), `native: Details → Coding agents — the board (${board.join(' › ')})`);
   await shot(page, 'agent-harness-native-board', { fullPage: false });
+  // those of every conversation are a place of their own (D424): a tab beside the chats, under what is pushed
+  for (let n = board.length; n > 1; n--) {
+    await page.locator('button.back:visible').last().click();
+    await page.waitForFunction((d) => { const t = window.xbnPreview.tree(), f = (x) => (!x ? null : x.t === 'nav' ? x : (x.c || []).map(f).find(Boolean) || null); return f(t && (t.root || t)).c.length === d; }, n - 1);
+  }
+  await page.getByRole('tab', { name: /^Agents/ }).click();
+  check(await has(['"title":"Agents"', 'fake: native hello', 'echo: native hello', 'fake: cards']), `native: Agents, a place beside the chats — a coding agent's chat, and what it said last (${(await stack()).join(' › ')})`);
+  await shot(page, 'agent-harness-native-agents', { fullPage: false });
   await done();
   check(!errs.length, `native: no errors (${errs.join(' | ').slice(0, 300)})`);
   await ctx.close();

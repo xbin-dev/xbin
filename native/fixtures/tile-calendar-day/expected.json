@@ -1,137 +1,133 @@
 {"v":1,"root":{"k":"r","t":"fragment","c":[
   {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
-    {"k":"r.0.0","t":"screen","p":{"title":"September 2026","style":"list","large":false,"refreshable":true},"e":["refresh"],"c":[
-      {"k":"r.0.0.0","t":"toolbar","c":[
-        {"k":"r.0.0.0.0","t":"button","p":{"icon":"back","label":"Previous day"},"e":["tap"]},
-        {"k":"r.0.0.0.1","t":"button","p":{"icon":"forward","label":"Next day"},"e":["tap"]}
+    {"k":"r.0.0","t":"screen","p":{"title":"September 2026","style":"scroll","large":false,"refreshable":true},"e":["refresh"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","p":{"place":"bottom"},"c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"disabled":false,"label":"Today"},"e":["tap"]},
+        {"k":"r.0.0.0.1","t":"picker","p":{"style":"segmented","value":"day","options":[{"value":"month","label":"Month"},{"value":"week","label":"Week"},{"value":"day","label":"Day"}]},"e":["change"]},
+        {"k":"r.0.0.0.2","t":"button","p":{"icon":"plus","style":"filled","shortcut":"cmd+n","label":"New event"},"e":["tap"]}
       ]},
-      {"k":"r.0.0.1","t":"toolbar","p":{"place":"bottom"},"c":[
-        {"k":"r.0.0.1.0","t":"button","p":{"disabled":false,"label":"Today"},"e":["tap"]},
-        {"k":"r.0.0.1.1","t":"picker","p":{"style":"segmented","value":"day","options":[{"value":"month","label":"Month"},{"value":"week","label":"Week"},{"value":"day","label":"Day"}]},"e":["change"]},
-        {"k":"r.0.0.1.2","t":"button","p":{"icon":"plus","style":"filled","shortcut":"cmd+n","label":"New event"},"e":["tap"]}
-      ]},
-      {"k":"r.0.0.3.0","t":"picker","p":{"style":"chips","value":"2026-09-24","options":[{"value":"2026-09-20","label":"Sun 20"},{"value":"2026-09-21","label":"Mon 21","badge":"4","tone":"accent"},{"value":"2026-09-22","label":"Tue 22","badge":"1"},{"value":"2026-09-23","label":"Wed 23"},{"value":"2026-09-24","label":"Thu 24","badge":"2"},{"value":"2026-09-25","label":"Fri 25"},{"value":"2026-09-26","label":"Sat 26"}]},"e":["change"]},
-      {"k":"r.0.0.3.1","t":"pager","p":{"selected":"2026-09-24","dots":false},"e":["change"],"c":[
-        {"k":"r.0.0.3.1.0:2026-09-13","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-13.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+      {"k":"r.0.0.1.0","t":"picker","p":{"style":"chips","value":"2026-09-24","options":[{"value":"2026-09-20","label":"Sun 20"},{"value":"2026-09-21","label":"Mon 21","badge":"4","tone":"accent"},{"value":"2026-09-22","label":"Tue 22","badge":"1"},{"value":"2026-09-23","label":"Wed 23"},{"value":"2026-09-24","label":"Thu 24","badge":"2"},{"value":"2026-09-25","label":"Fri 25"},{"value":"2026-09-26","label":"Sat 26"}]},"e":["change"]},
+      {"k":"r.0.0.1.1","t":"pager","p":{"selected":"2026-09-24","dots":false},"e":["change"],"c":[
+        {"k":"r.0.0.1.1.0:2026-09-13","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-13.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-14","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-14.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-14","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-14.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-15","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-15.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-15","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-15.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-16","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-16.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-16","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-16.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-17","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-17.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-17","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-17.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-18","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-18.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-18","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-18.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-19","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-19.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-19","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-19.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-20","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-20.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
+        {"k":"r.0.0.1.1.0:2026-09-20","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-20.0","t":"empty","p":{"icon":"calendar","title":"Nothing planned"}}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-21","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-21.0.0","t":"row","p":{"title":"Ada's birthday","titleLines":2,"subtitleLines":1,"detail":"All day","detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-21.0.0.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-21.0.0.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.0.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.0.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-21","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-21.0.0","t":"row","p":{"title":"Ada's birthday","titleLines":2,"subtitleLines":1,"detail":"All day","detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-21.0.0.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-21.0.0.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.0.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.0.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-21.0.1","t":"row","p":{"title":"Standup","titleLines":2,"subtitle":"15 min","subtitleLines":1,"detailAt":1789983000000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-21.0.1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-21.0.1.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.1.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.1.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-21.0.1","t":"row","p":{"title":"Standup","titleLines":2,"subtitle":"15 min","subtitleLines":1,"detailAt":1789983000000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-21.0.1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-21.0.1.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.1.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.1.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-21.0.2","t":"row","p":{"title":"Design review","titleLines":2,"subtitle":"1 h, Room 2","subtitleLines":1,"detailAt":1789999200000,"detailFormat":"time","detailPlace":"title","selected":false,"badge":"Now","badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-21.0.2.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-21.0.2.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.2.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.2.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-21.0.2","t":"row","p":{"title":"Design review","titleLines":2,"subtitle":"1 h, Room 2","subtitleLines":1,"detailAt":1789999200000,"detailFormat":"time","detailPlace":"title","selected":false,"badge":"Now","badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-21.0.2.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-21.0.2.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.2.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.2.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-21.0.3","t":"row","p":{"icon":"plus","title":"Free for 1 h 30 min","tone":"muted","detailAt":1790002800000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]},
-          {"k":"r.0.0.3.1.0:2026-09-21.0.4","t":"row","p":{"title":"Call with Chiara","titleLines":2,"subtitle":"30 min","subtitleLines":1,"detailAt":1790008200000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-21.0.4.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-21.0.4.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.4.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-21.0.4.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-21.0.3","t":"row","p":{"icon":"plus","title":"Free for 1 h 30 min","tone":"muted","detailAt":1790002800000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]},
+          {"k":"r.0.0.1.1.0:2026-09-21.0.4","t":"row","p":{"title":"Call with Chiara","titleLines":2,"subtitle":"30 min","subtitleLines":1,"detailAt":1790008200000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-21.0.4.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-21.0.4.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.4.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-21.0.4.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-21.0.5","t":"row","p":{"icon":"plus","title":"Free for 3 h","tone":"muted","detailAt":1790010000000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-21.0.5","t":"row","p":{"icon":"plus","title":"Free for 3 h","tone":"muted","detailAt":1790010000000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-22","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-22.0.0","t":"row","p":{"title":"Dentist","titleLines":2,"subtitle":"45 min, 12 Harbour Street","subtitleLines":1,"detailAt":1790064900000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-22.0.0.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-22.0.0.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-22.0.0.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-22.0.0.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-22","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-22.0.0","t":"row","p":{"title":"Dentist","titleLines":2,"subtitle":"45 min, 12 Harbour Street","subtitleLines":1,"detailAt":1790064900000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-22.0.0.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-22.0.0.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-22.0.0.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-22.0.0.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-22.0.1","t":"row","p":{"icon":"plus","title":"Free for 11 h","tone":"muted","detailAt":1790067600000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-22.0.1","t":"row","p":{"icon":"plus","title":"Free for 11 h","tone":"muted","detailAt":1790067600000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-23","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-23.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790150400000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-23","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-23.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790150400000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-24","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-24.0.0","t":"row","p":{"icon":"plus","title":"Free for 2 h","tone":"muted","detailAt":1790236800000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]},
-          {"k":"r.0.0.3.1.0:2026-09-24.0.1","t":"row","p":{"title":"Survey of the north rail, with the whole crew and the surveyor from Harbour Works","titleLines":2,"subtitle":"2 h, Slipway","subtitleLines":1,"detailAt":1790244000000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-24.0.1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-24.0.1.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-24.0.1.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-24.0.1.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-24","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-24.0.0","t":"row","p":{"icon":"plus","title":"Free for 2 h","tone":"muted","detailAt":1790236800000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]},
+          {"k":"r.0.0.1.1.0:2026-09-24.0.1","t":"row","p":{"title":"Survey of the north rail, with the whole crew and the surveyor from Harbour Works","titleLines":2,"subtitle":"2 h, Slipway","subtitleLines":1,"detailAt":1790244000000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-24.0.1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-24.0.1.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-24.0.1.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-24.0.1.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-24.0.2","t":"row","p":{"icon":"plus","title":"Free for 6 h 30 min","tone":"muted","detailAt":1790251200000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]},
-          {"k":"r.0.0.3.1.0:2026-09-24.0.3","t":"row","p":{"title":"Choir","titleLines":2,"subtitleLines":1,"detailAt":1790274600000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-24.0.3.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-24.0.3.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-24.0.3.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-24.0.3.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-24.0.2","t":"row","p":{"icon":"plus","title":"Free for 6 h 30 min","tone":"muted","detailAt":1790251200000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]},
+          {"k":"r.0.0.1.1.0:2026-09-24.0.3","t":"row","p":{"title":"Choir","titleLines":2,"subtitleLines":1,"detailAt":1790274600000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-24.0.3.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-24.0.3.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-24.0.3.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-24.0.3.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-25","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-25.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790323200000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-25","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-25.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790323200000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-26","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-26.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790409600000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-26","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-26.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790409600000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-27","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-27.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790496000000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-27","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-27.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790496000000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-28","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-28.0.0","t":"row","p":{"title":"Trieste","titleLines":2,"subtitleLines":1,"detail":"All day","detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
-            {"k":"r.0.0.3.1.0:2026-09-28.0.0.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
-              {"k":"r.0.0.3.1.0:2026-09-28.0.0.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-28.0.0.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
-              {"k":"r.0.0.3.1.0:2026-09-28.0.0.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-28","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-28.0.0","t":"row","p":{"title":"Trieste","titleLines":2,"subtitleLines":1,"detail":"All day","detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:2026-09-28.0.0.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:2026-09-28.0.0.0.0","t":"button","p":{"icon":"trash","role":"destructive","place":"menu","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-28.0.0.0.1","t":"button","p":{"icon":"pencil","tone":"accent","place":"menu","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.1.1.0:2026-09-28.0.0.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
             ]}
           ]},
-          {"k":"r.0.0.3.1.0:2026-09-28.0.1","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790582400000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+          {"k":"r.0.0.1.1.0:2026-09-28.0.1","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790582400000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-29","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-29.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790668800000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-29","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-29.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790668800000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-09-30","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-09-30.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790755200000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-09-30","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-09-30.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790755200000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-10-01","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-10-01.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790841600000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-10-01","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-10-01.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790841600000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-10-02","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-10-02.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790928000000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-10-02","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-10-02.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1790928000000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]},
-        {"k":"r.0.0.3.1.0:2026-10-03","t":"list","p":{"style":"plain"},"c":[
-          {"k":"r.0.0.3.1.0:2026-10-03.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1791014400000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
+        {"k":"r.0.0.1.1.0:2026-10-03","t":"list","p":{"style":"plain"},"c":[
+          {"k":"r.0.0.1.1.0:2026-10-03.0.0","t":"row","p":{"icon":"plus","title":"Nothing planned","tone":"muted","detailAt":1791014400000,"detailFormat":"time","detailPlace":"title"},"e":["tap"]}
         ]}
       ]}
     ]},

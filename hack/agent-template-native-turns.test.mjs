@@ -72,6 +72,35 @@ test('a finished turn: what was asked, one line, the answer; under it what it to
   assert.deepEqual(all(line, { t: 'code' }).map((c) => c.p.text.split('\n')[0]), ['$ go test ./internal/auth/...', '--- FAIL: TestLeapDay (0.00s)']);
 });
 
+test('a turn that did one thing: its line is the work\'s, said once; a thought before it is in it; a thought alone opens to its words', async () => {
+  const VET = { t: 'toolcard', p: { title: 'Ran go vet ./...' } }, THOUGHT = { t: 'steps', p: { title: 'Thought for 4 s' } };
+  const r = await scene('lone', [{ snapshot: 'open' }, open(THOUGHT), { snapshot: 'thought' }, open({ t: 'toolcard', p: { title: 'Read store.go' } }), { snapshot: 'read' }]);
+  assert.deepEqual(rows(r.snapshots.open), ['user: Is it clean?', 'toolcard: Ran go vet ./...', 'assistant: Nearly: `store.go` has a line nothing reaches.', 'user: And who wrote it?',
+    'steps: Thought for 4 s', 'assistant: Nora, in March.', 'user: Read it again.', 'toolcard: Read store.go', 'assistant: Done.']);
+  const vet = find(r.snapshots.open, VET);
+  assert.deepEqual([vet.p.style, vet.p.state, vet.p.detail, vet.p.chips], ['line', 'error', 'exit 1', [{ text: 'exit 1, 9s, job 3', tone: 'danger' }]]);
+  const why = find(vet, { t: 'steps' });
+  assert.deepEqual([why.p.title, why.p.open, why.c.map((n) => n.p.text)], ['Thought for 2 s', false, ['Vet says it soonest, and it takes no build of the tests.']]);
+  assert.equal(find(vet, { t: 'code' }).p.text, '$ go vet ./...');
+  const thought = find(r.snapshots.thought, THOUGHT);
+  assert.deepEqual(thought.c.map((n) => [n.t, n.p.text]), [['text', 'The blame of store.go line 12 was in the last answer.']], 'its line said the rest');
+  assert.ok(find(find(r.snapshots.read, { t: 'toolcard', p: { title: 'Read store.go' } }), { t: 'code' }));
+});
+
+test('one opened while it goes on stays the work\'s line with its steps in it once it is over', async () => {
+  const id = 50, seed = (s) => { const v = s.views[id]; v.messages = v.messages.filter((m) => m.seq <= 3); return s; };
+  const call = { id: 'k9', type: 'function', function: { name: 'read', arguments: '{"path":"a.go"}' } };
+  const live = [push('run', id, { id, status: 'running' }), push('message', id, { id: 99001, seq: 9001, runId: id, role: 'user', content: 'Read a.go.', sender: 'admin', created: now }),
+    push('message', id, { id: 99002, seq: 9002, runId: id, role: 'assistant', content: '', toolCalls: [call], created: now }), push('message', id, { id: 99003, seq: 9003, runId: id, role: 'tool', toolCallId: 'k9', name: 'read', content: '(running…)', created: now }), { wait: 30 }];
+  const end = [push('message', id, { id: 99003, seq: 9003, runId: id, role: 'tool', toolCallId: 'k9', name: 'read', content: 'package a', created: now }),
+    push('message', id, { id: 99004, seq: 9004, runId: id, role: 'assistant', content: 'Read.', created: now + 1 }), push('run', id, { id, status: 'idle' }), { wait: 30 }];
+  let r = await scene('lone', [...live, ...end], { seed });
+  assert.equal(rows(r.tree).at(-2), 'toolcard: Read a.go');
+  r = await scene('lone', [...live, open({ t: 'steps', p: { live: 'work' } }), ...end], { seed });
+  assert.equal(rows(r.tree).at(-2), 'steps: Read a.go');
+  assert.equal(find(r.tree, { t: 'steps', p: { title: 'Read a.go' } }).p.open, true);
+});
+
 test('a turn at work: what it is at, since when, the newest step under it; its first words are a step, then stand where the answer will; done, the same line says how long', async () => {
   const id = 50, ANSWER = 'It was the comparison: the dates were compared as text, so a token of September came before one of August and was refused although it was good for weeks.';
   const keyOf = (t) => find(t, G).k;
@@ -217,11 +246,11 @@ test('the person\'s last message once more: back in the box; the one before it c
   assert.match(find(r.tree, { t: 'composer' }).p.value, /Which one would you take\?$/);
 });
 
-test('the title opens the details: the name in place, what it runs on, what it has, who sees it, what ends it; the ⋯ has five things', async () => {
+test('the title opens the details: the name in place, what it has, what it runs on, who sees it, what ends it; the ⋯ has five things', async () => {
   const r = await scene('details', [{ snapshot: 'open' }, { event: [{ t: 'field', p: { label: 'Title' } }, 'input', { value: 'The token check' }] }, { event: [{ t: 'field', p: { label: 'Title' } }, 'submit', { value: 'The token check' }] }, { wait: 30 }, { snapshot: 'renamed' },
     { tap: { t: 'row', p: { title: 'Files' } } }, { wait: 30 }, { snapshot: 'files' }]);
   const s = find(r.snapshots.open, { t: 'sheet', p: { title: 'Details' } });
-  assert.deepEqual(all(s, { t: 'row' }).map((x) => [x.p.title, x.p.detail]).filter(([t]) => t !== 'Diagnose'), [['Internal', undefined], ['Tokens spent', '78k'], ['Files', '2'], ['Memory', '1'], ['Share', 'Private']]);
+  assert.deepEqual(all(s, { t: 'row' }).map((x) => [x.p.title, x.p.detail]).filter(([t]) => t !== 'Diagnose'), [['Files', '2'], ['Memory', '1'], ['Class', 'Internal'], ['Tokens spent', '78k'], ['Share', 'Private']]);
   assert.deepEqual(labels(s), ['Done', 'Compact', 'Learn a skill from it', 'Archive', 'Delete']);
   assert.ok(find(s, { t: 'picker', p: { label: 'Model' } }));
   assert.deepEqual(called(r, 'PATCH', /\/runs\/50$/), [{ title: 'The token check' }]);

@@ -189,13 +189,6 @@ extension MutableCollection where Self: RangeReplaceableCollection {
 extension Animation {
     public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Animation { Animation() }
 }
-public struct Transaction {
-    public init() {}
-    public init(animation: Animation?) {}
-    public var animation: Animation?
-    public var disablesAnimations = false
-}
-public func withTransaction<Result>(_ transaction: Transaction, _ body: () throws -> Result) rethrows -> Result { try body() }
 extension Animation {
     public static func linear(duration: TimeInterval) -> Animation { Animation() }
     public func delay(_ delay: TimeInterval) -> Animation { self }

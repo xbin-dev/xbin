@@ -69,6 +69,9 @@ final class XbinBuiltinTilesTests: XCTestCase {
         e.shot("tile-chat-02-answer")
         button(e, "Chats").tap()
         XCTAssertTrue(row(e, "hello from the phone").waitForExistence(timeout: 15), "the chat, kept")
+        // (first seen by going back to it: the bar was small over it, and the list had no name)
+        let name = e.app.navigationBars.staticTexts["Chats"].firstMatch
+        XCTAssertTrue(e.until(10) { name.exists && name.isHittable }, "the list's large title")
         e.shot("tile-chat-03-chats")
     }
 

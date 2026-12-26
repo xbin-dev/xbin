@@ -71,7 +71,7 @@ function secretsSheet(sh) {
   const enough = fields.every((f) => (v[f.name] || '').trim() || st.secretsSet?.[f.name]);
   const go = async () => {
     if (!typed.length || wrong) return;
-    if (await act('sheet', () => post('/config/secrets', Object.fromEntries(typed.map((f) => [f.name, v[f.name].trim()])), 'PUT'))) { close(); said('Saved in the vault', 'key'); set({ screen: 'connect' }); load(); }
+    if (await act('sheet', () => post('/config/secrets', Object.fromEntries(typed.map((f) => [f.name, v[f.name].trim()])), 'PUT'))) { close(); said('Saved in the vault', 'key'); load(); } // (back to where it was asked: either screen says how it connects)
   };
   return frame(st.info?.title || 'Credentials', enough ? 'Connect' : 'Save', typed.length > 0 && !wrong, s.busy === 'sheet', go, html`${fields.map((f, i) => html`<section>
     <field kind="secure" label=${f.label} value=${v[f.name] || ''} placeholder=${st.secretsSet?.[f.name] ? 'Set; paste another to replace it' : f.prefix ? `${f.prefix}…` : nothing} hint=${f.hint || nothing} error=${B.secretError(f, v[f.name]) || nothing} autofill="none" capitalize="none" correct=${false}

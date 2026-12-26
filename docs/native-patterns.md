@@ -83,7 +83,9 @@ strings. A `selecting` you bind also starts when two fingers are drawn down the 
 ```
 
 While it is on, a tap picks and sends no `tap`, and no swipe or menu opens. Put what
-can be done in a bottom `toolbar`, and Done in the bar. A picked row that leaves the
+can be done in a bottom `toolbar`, with how many are picked as a `text` among the
+buttons (a title that counted them is out of sight once the rows are scrolled),
+and Done in the bar. A picked row that leaves the
 list (a filter) stays in `selected` until you take it out.
 
 **Dragging rows.** `reorder` and `@move`: the row is held, then dragged; while
@@ -341,10 +343,12 @@ An app before it lets the sheet go and reports `dismiss`: keep the draft there.
 `pager` shows one child at a time and turns with a swipe. Give each child a
 `key` and bind `selected`; `change` says which is in front. It builds only that
 one and its neighbours, so two hundred letters are fine. Alone in a `scroll`
-screen it takes the whole of it and each page scrolls by itself; elsewhere it is
+screen, or under a line of `chips` there (its days), it takes the rest of it and
+each page scrolls by itself, a `list` as a list of the screen's own; elsewhere it is
 as tall as the page in front, or its `height`. What scrolls sideways inside a
 page — a wide table, code, a map — keeps its swipes: there a swipe never turns
-the page.
+the page. A row's own swipes are the exception: give the buttons of its
+`actions` `place="menu"` on a page, where a swipe turns the page.
 
 ```js
 html`<screen title=${mail.subject}>
@@ -385,7 +389,8 @@ const paint = () => render(html`<tabs style="bar" selected=${tab} @change=${(e) 
 - Only the tab in front is built. The app keeps what the others showed, so a list
   is where the person left it, at once, and brings it up to date as you render.
 - A `list` screen has its large title, and its `search` under it as the list's
-  first row: a tap opens the field over the keyboard, where the tabs were. Its
+  first row: a tap opens the field over the keyboard, where the tabs were (on an
+  iPad it is a button of the bar). Its
   `place="bottom"` toolbar stands above the tabs.
 - On a wide screen (`native.width === 'regular'`) a list beside its detail serves
   better: render a `split` as the whole view there, not one inside a tab.
@@ -819,8 +824,9 @@ at the screen's foot, in a tab above the tabs, in a sheet, in a split's column.
 - `tone="warn"` rules its top edge and has VoiceOver say "Waits for you" with the
   title as it goes there.
 - It is as tall as what it holds, up to half of the screen, less while the
-  keyboard is up; past that it scrolls, and the buttons of its last approval or
-  question stay at its foot.
+  keyboard is up; past that it scrolls. An approval or a question that is the
+  last thing in it keeps its buttons at the dock's foot: put what else there is
+  before it.
 - What stands in it has no frame of its own: no `card` around an `approval`.
 - It isn't soft: ask `supports('dock')`, and put its children at the transcript's
   end without it.

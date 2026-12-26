@@ -387,7 +387,7 @@ export const LISTS_CSS = css`
 
   /* density */
   .dense .row-main { padding-top: 5px; padding-bottom: 5px; }
-  .dense xb-row.still, .dense xb-row.still > .row-main { min-height: 30px; } /* (nothing to tap: its words' height) */
+  .dense xb-row.still:not(:only-child), .dense xb-row.still:not(:only-child) > .row-main { min-height: 30px; } /* (nothing to tap: its words' height; one that is a section by itself keeps a row's) */
   .dense .row-av { width: 32px; height: 32px; font-size: 13px; }
 
   /* selecting: a circle before the row, a handle after it */

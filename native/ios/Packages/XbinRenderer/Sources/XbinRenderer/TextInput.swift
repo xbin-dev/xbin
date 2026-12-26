@@ -471,6 +471,18 @@ final class XbinTextView: UITextView, TextInputWanting {
         }
     }
 
+    /// Where a tap by name goes (Voice Control, Switch Control, a UI test). By
+    /// itself it is the caret's corner, and with no inset that is the view's
+    /// very edge, where the tap falls beside it: kept a little inside.
+    override var accessibilityActivationPoint: CGPoint {
+        get {
+            let f = accessibilityFrame, p = super.accessibilityActivationPoint
+            let air = min(8, f.width / 2, f.height / 2)
+            return CGPoint(x: min(max(p.x, f.minX + air), f.maxX - air), y: min(max(p.y, f.minY + air), f.maxY - air))
+        }
+        set { super.accessibilityActivationPoint = newValue }
+    }
+
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
         placeholderLabel.textColor = .placeholderText

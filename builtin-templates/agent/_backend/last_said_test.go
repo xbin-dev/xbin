@@ -350,3 +350,39 @@ func TestRecentAsks(t *testing.T) {
 		t.Fatalf("asked: %q", got)
 	}
 }
+
+// A conversation's row on the stream says to who archived it that they did:
+// what it says next is no news for their list. To anybody else it doesn't.
+func TestStreamRowSaysArchived(t *testing.T) {
+	ag, mux := accessFixture(t)
+	id := chatAt(t, ag, "alice", "the plan", 1000)
+	_, _ = ag.db.q.Exec(`UPDATE runs SET visibility='team' WHERE id=?`, id)
+	ag.acl.flush(id)
+	h := http.Handler(mux)
+	hdr := func(c caller) map[string]string {
+		return map[string]string{"X-XBin-From": c.from, "X-XBin-Role": "admin", "X-XBin-User": c.user, "X-XBin-User-Level": c.level}
+	}
+	alice, bob := followAs(t, h, "/stream", hdr(asAlice)), followAs(t, h, "/stream", hdr(asBob))
+	rows := func(s *sseReader) (out []any) {
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		for _, ev := range s.evs {
+			if d, ok := ev.Data.(map[string]any); ok && ev.Type == evRun && ev.Run == id {
+				out = append(out, d["archivedAt"] != nil)
+			}
+		}
+		return out
+	}
+	waitFor(t, "both listen", func() bool {
+		ag.eng.hub.mu.Lock()
+		defer ag.eng.hub.mu.Unlock()
+		return len(ag.eng.hub.subs) == 2
+	})
+	for i, archived := range []bool{true, false} {
+		serveJSON(t, h, as("PATCH", fmt.Sprintf("/runs/%d", id), fmt.Sprintf(`{"archived":%v}`, archived), hdr(asAlice)), 200, nil)
+		waitFor(t, "a row each", func() bool { return len(rows(alice)) == i+1 && len(rows(bob)) == i+1 })
+	}
+	if a, b := fmt.Sprint(rows(alice)), fmt.Sprint(rows(bob)); a != "[true false]" || b != "[false false]" {
+		t.Fatalf("archived, by their rows: alice %s, bob %s", a, b)
+	}
+}

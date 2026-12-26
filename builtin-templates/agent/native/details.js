@@ -1,7 +1,8 @@
 // native/details.js — what there is to a conversation beyond its words
-// (D425): a tap on its title. Its name, changed in place; what it runs on;
-// how full its context is and what it has spent; its files, pictures, memory,
-// runs; who sees it; where it comes from; and what ends it. The bar's ⋯ has
+// (D425): a tap on its title. Its name, changed in place; its files, pictures,
+// memory, runs, which half a screen shows; what it runs on (the box's own
+// choices, with their names), how full its context is, what it has spent; who
+// sees it; where it comes from; and what ends it. The bar's ⋯ has
 // the five things done most, this has everything. Who may do what is
 // model/rules.js topBar; the seams' items (ext.menu) stand by what they do.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
@@ -63,19 +64,13 @@ export function detailsSheet(v, t) {
     ...t.grants.map((g) => html`<row icon="unlock" title=${g.label}>${g.revoke ? html`<actions menu="press"><button icon="lock" tone="danger" @tap=${guard(() => app.session.revokeGrant(g.run, g.cap))}>Revoke</button></actions>` : nothing}</row>`)].filter(Boolean);
   const acts = [t.compact ? html`<button icon="archive" @tap=${control('compact')}>Compact</button>` : null, t.learn ? html`<button icon="book" @tap=${control('learn')}>Learn a skill from it</button>` : null, ...of('act')].filter(Boolean);
   const from = [t.crumb ? html`<row icon="clock" title="Its automation" nav @tap=${to(() => openAutos(t.crumb.kind, t.crumb.id))}/>` : null, ...of('open')].filter(Boolean);
+  const choices = list(choicesOf(v));
   return html`<sheet open title="Details" detents=${['medium', 'large']} @dismiss=${closeDetails}><screen title="Details" style="form">
     <toolbar><button role="primary" @tap=${closeDetails}>Done</button></toolbar>
     <section>
       ${t.own && !r.parentId ? html`<field label="Title" inline value=${s.title} submit="done" @input=${(e) => { s.title = e.value; }} @change=${guard(() => rename(t.shareRun.id, s.title))} @submit=${guard(() => rename(t.shareRun.id, s.title))}/>`
         : html`<row title=${t.title}/>`}
-      ${t.cls.name ? html`<row icon=${t.cls.nativeIcon || 'tag'} title=${t.cls.name.charAt(0).toUpperCase() + t.cls.name.slice(1)} detail=${t.cls.warn || nothing}/>` : nothing}
     </section>
-    ${choicesTpl(v)}
-    ${gauge || spent ? html`<section>
-      ${gauge && gauge.known ? html`<meter kind="bar" label="Context" value=${gauge.share} detail=${gauge.figures} tone=${gauge.share >= 0.9 ? 'danger' : gauge.share >= 0.7 ? 'warn' : nothing}/>` : nothing}
-      ${spent ? html`<row title="Tokens spent" detail=${spent}/>` : nothing}
-      ${gauge && gauge.open ? html`<row title="Plan and changes" icon="list-checks" nav @tap=${to(gauge.open)}/>` : nothing}
-    </section>` : nothing}
     <section>
       ${box ? html`<row icon=${box.broken ? 'warning' : 'box'} title="Sandbox" detail=${box.name} tone=${box.broken ? 'warn' : nothing} nav @tap=${to(() => push({ kind: 'sandbox' }))}/>` : nothing}
       ${place('folder', 'Files', t.files, () => push({ kind: 'files', run: id }))}
@@ -85,15 +80,16 @@ export function detailsSheet(v, t) {
       ${t.task ? place('pin', 'What was asked', count, () => push({ kind: 'task', run: id })) : nothing}
       ${nativeTraceReady() ? place('chart', 'Diagnose', 0, () => openTrace(id, r.title || '')) : nothing}
     </section>
+    ${choices.length || t.cls.name || gauge || spent ? html`<section title="Runs on">
+      ${t.cls.name ? html`<row icon=${t.cls.nativeIcon || 'tag'} title="Class" subtitle=${t.cls.warn || nothing} detail=${t.cls.name.charAt(0).toUpperCase() + t.cls.name.slice(1)}/>` : nothing}
+      ${repeat(choices, (x, i) => i, (x) => x)}
+      ${gauge && gauge.known ? html`<meter kind="bar" label="Context" value=${gauge.share} detail=${gauge.figures} tone=${gauge.share >= 0.9 ? 'danger' : gauge.share >= 0.7 ? 'warn' : nothing}/>` : nothing}
+      ${spent ? html`<row title="Tokens spent" detail=${spent}/>` : nothing}
+      ${gauge && gauge.open ? html`<row title="Plan and changes" icon="list-checks" nav @tap=${to(gauge.open)}/>` : nothing}
+    </section>` : nothing}
     ${people.length ? html`<section title="Who sees it">${people}</section>` : nothing}
     ${from.length ? html`<section>${from}</section>` : nothing}
     ${acts.length ? html`<section>${acts}</section>` : nothing}
     ${ends.length ? html`<section>${ends}</section>` : nothing}
   </screen></sheet>`;
-}
-
-// what it runs on: the same choices as the box's row, with their names
-function choicesTpl(v) {
-  const rows = list(choicesOf(v));
-  return rows.length ? html`<section title="Runs on">${repeat(rows, (x, i) => i, (x) => x)}</section>` : nothing;
 }

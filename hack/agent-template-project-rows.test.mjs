@@ -64,16 +64,17 @@ test('an approval says what would run, and may be answered there only when that 
   const need = (ps) => ({ reason: 'action', tone: 'bad', text: 'clipped…', since: 5, item: { reason: 'action', subRun: 103, run: { id: 103, pendingState: ps } } });
   const long = 'x'.repeat(400);
   const row = (command) => taskRow(T({ column: 'needs-you' }), { need: need({ kind: 'approval', harness: { tool: { command }, options: [{ optionId: 'y', kind: 'allow_once' }] } }) });
-  assert.deepEqual([row('rm -rf dist').text, row('rm -rf dist').run.whole, row('rm -rf dist').line, row('rm -rf dist').at], ['rm -rf dist', true, '#3 Needs your approval', 5]);
-  assert.equal(row(long).run.whole, false, 'cut: read in the conversation');
-  assert.equal(taskRow(T({ column: 'needs-you' }), { act: false, need: need({ kind: 'approval', toolCalls: [{ function: { name: 'bash', arguments: '{"command":"ls"}' } }] }) }).run, null, 'someone who may only read');
+  assert.deepEqual([row('rm -rf dist').text, row('rm -rf dist').would.whole, row('rm -rf dist').line, row('rm -rf dist').at], ['$ rm -rf dist', true, '#3 Needs your approval', 5]);
+  assert.equal(row(long).would.whole, false, 'cut: read in the conversation');
+  assert.equal(taskRow(T({ column: 'needs-you' }), { act: false, need: need({ kind: 'approval', toolCalls: [{ function: { name: 'bash', arguments: '{"command":"ls"}' } }] }) }).would, null, 'someone who may only read');
 });
 
-test('the list: what needs you (the longest waiting first), pull requests by what they need, the line in its order, done last', () => {
+test('the list: what needs you (the newest first), pull requests by what they need, the line in its order, done last', () => {
   const s = fullSeed(NOW), needs = [{ n: 12, reason: 'handed', tone: 'bad', since: 1, text: 'Decide' }, { n: 0, key: 'c', reason: 'question', tone: 'bad', since: 2, text: 'Which repo?', run: 900 }, { n: 17, reason: 'action', tone: 'bad', since: 3 }, { n: 19, reason: 'question', tone: 'bad', since: 4 }];
   const g = taskGroups(s.tasks[7], { needs });
-  assert.deepEqual(g.map((x) => [x.title, x.rows.map((r) => r.n)]), [['Needs you', [0, 12, 17, 19]], ['Pull requests', [9, 11, 14]], ['Working', [20, 18, 16]], ['Next', [21, 22, 23]], ['Done', [8, 7, 6, 5, 4, 3, 2, 1]]]);
+  assert.deepEqual(g.map((x) => [x.title, x.rows.map((r) => r.n)]), [['Needs you', [0, 19, 17, 12]], ['Pull requests', [9, 11, 14]], ['Working', [20, 18, 16]], ['Next', [21, 22, 23]], ['Done', [8, 7, 6, 5, 4, 3, 2, 1]]]);
   assert.deepEqual([g[0].rows[0].title, g[0].rows[0].line, g[0].rows[0].run], ['Coordinator', 'Asks you', 900]);
+  assert.deepEqual(g.flatMap((x) => x.rows).filter((r) => r.task && r.run !== r.task.run), [], 'each row knows its conversation');
   assert.deepEqual(taskGroups([]), [], 'an empty part isn\'t there');
   assert.deepEqual(g.flatMap((x) => x.rows).filter((r) => r.opens === 'task').map((r) => r.group).filter((x, i, a) => a.indexOf(x) === i), ['pulls', 'next', 'done'], 'a pull request opens its own screen, what works its conversation');
 });

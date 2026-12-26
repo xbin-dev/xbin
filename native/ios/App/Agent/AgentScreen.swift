@@ -560,7 +560,8 @@ struct AgentScreen: View {
                     RecentMediaMenuItem(media: m.media)
                     if let o = diagnoseOpen(m) { DiagnoseMenuItem { diagnose = o } }
                     Button("End session", systemImage: "stop.circle", role: .destructive) { Task { await m.end() } }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("More")
             }.preferVerticalBar()
             }
         }

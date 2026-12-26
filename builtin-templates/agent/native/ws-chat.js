@@ -380,7 +380,7 @@ function compactionTpl(b, d) {
   const has = !!(sum && sum.text) && MUTED();
   const more = [d.messages > 0 && MUTED() ? W.summarisedNote : '', d.tight ? '' : next].filter(Boolean).join(' ');
   if (!has && !from) return line;
-  return html`${line}<toolcard title=${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)} icon=${has ? 'archive' : 'info'} family="notice" open=${open} @toggle=${setOpen(k)}>
+  return html`${line}<toolcard style=${folds() ? 'line' : nothing} title=${has ? (open ? W.hideSummary : W.showSummary) : (open ? W.hideBudget : W.showBudget)} icon=${has ? 'archive' : 'info'} family="notice" open=${open} @toggle=${setOpen(k)}>
     ${more ? html`<text style="footnote" tone="muted">${more}</text>` : nothing}${from ? html`<text style="footnote" tone="muted">${from}</text>` : nothing}${has ? html`<markdown source=${sum.text}/>` : nothing}</toolcard>`;
 }
 

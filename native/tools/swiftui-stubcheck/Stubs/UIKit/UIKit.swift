@@ -4,7 +4,8 @@ public final class CGContext {}
 public final class CGColor {}
 
 public enum UIUserInterfaceStyle: Int, Sendable { case unspecified, light, dark }
-public final class UITraitCollection: Sendable { public init() {}; public var userInterfaceStyle: UIUserInterfaceStyle { .light } }
+public final class UITraitCollection: Sendable { public init() {}; public var userInterfaceStyle: UIUserInterfaceStyle { .light }; public var verticalSizeClass: UIUserInterfaceSizeClass { .regular } }
+public enum UIUserInterfaceSizeClass: Int, Sendable { case unspecified, compact, regular }
 public final class UIColor: NSObject, @unchecked Sendable {
     public init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {}
     public init(dynamicProvider: @escaping @Sendable (UITraitCollection) -> UIColor) {}
@@ -96,6 +97,8 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public var frame: CGRect = CGRect(x: 0, y: 0, width: 0, height: 0)
     public var bounds: CGRect = .zero
     public var safeAreaInsets: UIEdgeInsets { UIEdgeInsets() }
+    public var layoutMargins = UIEdgeInsets()
+    public var preservesSuperviewLayoutMargins = false
     public func drawHierarchy(in rect: CGRect, afterScreenUpdates afterUpdates: Bool) -> Bool { false }
     open class var layerClass: AnyClass { CALayer.self }
     public var layer: CALayer { CALayer() }
@@ -326,6 +329,8 @@ extension UITextViewDelegate {
     public func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {}
 }
 @MainActor open class UITextView: UIScrollView, UITextInput {
+    open var accessibilityFrame: CGRect = .zero
+    open var accessibilityActivationPoint: CGPoint = .zero
     public var writingToolsBehavior: UIWritingToolsBehavior = .default
     public var smartQuotesType: UITextSmartQuotesType = .default
     public var smartDashesType: UITextSmartDashesType = .default
@@ -333,6 +338,7 @@ extension UITextViewDelegate {
     public var smartInsertDeleteType: UITextSmartInsertDeleteType = .default
     public var inlinePredictionType: UITextInlinePredictionType = .default
     public var selectedTextRange: UITextRange?
+    public var endOfDocument: UITextPosition { UITextPosition() }
     public var beginningOfDocument: UITextPosition { UITextPosition() }
     public func replace(_ range: UITextRange, withText text: String) {}
     public func position(from position: UITextPosition, offset: Int) -> UITextPosition? { nil }

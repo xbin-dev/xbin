@@ -34,20 +34,21 @@ function go(o) {
   paint();
   if (!events()) load();
 }
-const step = (n) => go({ day: plusDays(day, view === 'week' ? 7 * n : n) });
 
-const row = (e) => html`
+// `turned`: on a page that a swipe turns, where a row's own swipes would be in its way: they are in the long press alone.
+const row = (e, turned) => html`
   <row title=${e.title} titleLines="2" subtitle=${[e.minutes ? lasts(e.minutes) : '', e.place].filter(Boolean).join(', ') || nothing} subtitleLines="1"
       detail=${e.at ? nothing : 'All day'} detailAt=${e.at ?? nothing} detailFormat="time" detailPlace="title" ?selected=${e.id === open}
       badge=${isNow(e, Date.now()) ? 'Now' : nothing} badgeTone="accent" nav @tap=${() => go({ open: e.id })}>
     <actions full menu="press">
-      <button icon="trash" role="destructive" @tap=${() => remove(e)}>Delete</button>
-      <button icon="pencil" tone="accent" @tap=${() => write({ event: e })}>Edit</button>
+      <button icon="trash" role="destructive" place=${turned ? 'menu' : 'both'} @tap=${() => remove(e)}>Delete</button>
+      <button icon="pencil" tone="accent" place=${turned ? 'menu' : 'both'} @tap=${() => write({ event: e })}>Edit</button>
       <button place="menu" icon="calendar-plus" @tap=${() => toPhone(e)}>Add to this phone's calendar</button>
     </actions>
   </row>`;
+const problem = () => (failed ? html`<notice tone="danger" text=${failed}><button @tap=${load}>Try again</button></notice>` : nothing);
 const shapes = () => html`<stack gap="l">${[1, 2, 3].map(() => html`<skeleton kind="row"/>`)}</stack>`;
-const rows = (d, none) => (!events() ? (failed ? nothing : shapes()) : on(d).length ? repeat(on(d), (e) => e.id, row) : none);
+const rows = (d, none, turned = false) => (!events() ? (failed ? nothing : shapes()) : on(d).length ? repeat(on(d), (e) => e.id, (e) => row(e, turned)) : none);
 const nothingOn = html`<stack><text tone="muted">Nothing planned</text></stack>`;
 
 // The month: the system's own, turned and tapped as in any app, with a mark under the days that have something on; under
@@ -55,18 +56,20 @@ const nothingOn = html`<stack><text tone="muted">Nothing planned</text></stack>`
 const turned = (month) => go({ day: month === today().slice(0, 7) ? today() : `${month}-01` });
 function monthView() {
   const later = [...(events() ? byDay(events()) : [])].filter(([d]) => d > day && d.slice(0, 7) === day.slice(0, 7));
-  return html`
+  return html`${problem()}
     <field kind="date" calendar value=${day} days=${marksOf(Object.values(months).flat())} @month=${(e) => turned(e.value)} @change=${(e) => go({ day: e.value })}/>
     <list style="plain">
       <section title=${dayWords(day, today())}>${rows(day, nothingOn)}</section>
-      ${repeat(later, ([d]) => d, ([d, list]) => html`<section title=${dayWords(d, today())}>${repeat(list, (e) => e.id, row)}</section>`)}
+      ${repeat(later, ([d]) => d, ([d, list]) => html`<section title=${dayWords(d, today())}>${repeat(list, (e) => e.id, (e) => row(e, false))}</section>`)}
     </list>`;
 }
-// The week: its seven days one under the other; a day's header takes something new.
-const weekView = () => html`<list style="plain" scrollTo=${`${day}#${view}`}>
-  ${repeat(weekOf(day), (d) => d, (d) => html`<section key=${d} title=${dayWords(d, today())} more="Add" @more=${() => write({ day: d })}>${rows(d, nothing)}</section>`)}
-</list>`;
-// The day: a page each, turned by a swipe; what is free is there to be taken.
+// The week and the day: a page each, turned by a swipe, alone on the screen (a line of chips may stand over a pager).
+// Three weeks' worth are there at a time; the middle one is this one. A day's header takes something new.
+const weekView = () => html`
+  <pager selected=${weekOf(day)[0]} dots=${false} @change=${(e) => go({ day: weekOf(today())[0] === e.key ? today() : e.key })}>
+    ${repeat([-7, 0, 7].map((n) => plusDays(weekOf(day)[0], n)), (d) => d, (first) => html`<list style="plain">${problem()}
+      ${repeat(weekOf(first), (d) => d, (d) => html`<section title=${dayWords(d, today())} more="Add" @more=${() => write({ day: d })}>${rows(d, nothing, true)}</section>`)}</list>`)}
+  </pager>`;
 function dayView() {
   const near = weekOf(day).flatMap((d) => [plusDays(d, -7), d, plusDays(d, 7)]).sort();
   return html`
@@ -75,8 +78,8 @@ function dayView() {
     <pager selected=${day} dots=${false} @change=${(e) => go({ day: e.key })}>${repeat(near, (d) => d, dayPage)}</pager>`;
 }
 function dayPage(d) {
-  if (!events()) return html`<stack>${rows(d)}</stack>`;
-  const lines = [...on(d).map((e) => [e.at ?? 0, row(e)]), ...gaps(on(d), d, Date.now()).map((g) => [g.at, html`
+  if (!events()) return html`<list style="plain">${problem()}<section>${rows(d)}</section></list>`;
+  const lines = [...on(d).map((e) => [e.at ?? 0, row(e, true)]), ...gaps(on(d), d, Date.now()).map((g) => [g.at, html`
     <row icon="plus" title=${g.minutes === 720 ? 'Nothing planned' : `Free for ${lasts(g.minutes)}`} tone="muted" detailAt=${g.at} detailFormat="time" detailPlace="title" @tap=${() => write({ at: g.at })}/>`])];
   return html`<list style="plain">${lines.length ? lines.sort((a, b) => a[0] - b[0]).map((l) => l[1]) : html`<empty icon="calendar" title="Nothing planned"/>`}</list>`;
 }
@@ -84,18 +87,13 @@ function dayPage(d) {
 // Beside the calendar on an iPad, while no event is open: the day's own list
 const besides = () => html`<screen title=${dayTitle(day)} style="list" large=${false}>${dayPage(day)}</screen>`;
 const calendar = () => html`
-  <screen title=${view === 'month' ? 'Calendar' : monthTitle(day)} style="list" large=${false} refreshable @refresh=${load}>
-    ${view === 'month' ? nothing : html`<toolbar>
-      <button icon="back" @tap=${() => step(-1)}>${`Previous ${view}`}</button>
-      <button icon="forward" @tap=${() => step(1)}>${`Next ${view}`}</button>
-    </toolbar>`}
+  <screen title=${view === 'month' ? 'Calendar' : monthTitle(day)} style=${view === 'month' ? 'list' : 'scroll'} large=${false} refreshable @refresh=${load}>
     <toolbar place="bottom">
       <button ?disabled=${day === today()} @tap=${() => go({ day: today() })}>Today</button>
       <picker style="segmented" value=${view} @change=${(e) => go({ view: e.value })}
         options=${[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }]}/>
       <button icon="plus" style="filled" shortcut="cmd+n" @tap=${() => write({ day })}>New event</button>
     </toolbar>
-    ${failed ? html`<notice tone="danger" text=${failed}><button @tap=${load}>Try again</button></notice>` : nothing}
     ${{ month: monthView, week: weekView, day: dayView }[view]()}
   </screen>`;
 

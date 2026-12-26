@@ -22,7 +22,7 @@ const RECORDED = Object.fromEntries(readdirSync(DIR).filter((f) => f.endsWith('.
 // --- playing a stream -------------------------------------------------------------------
 
 // play(rec, see): the events of a recording put into a Session one by one, as the page takes them; see(rows, i, s) after each
-function play(rec, see = () => {}) {
+function play(rec, see = () => {}, o = {}) {
   const s = new Session('/api/apps/agent', { change() {}, frame() {} }, { deltas: true, page: 60 });
   const id = rec.before.run.id;
   s.views.set(id, { ...structuredClone(rec.before), paged: true, messageFiles: {}, below: [], fresh: 0 });
@@ -32,7 +32,7 @@ function play(rec, see = () => {}) {
   let rows = [], clock = 1e12;
   const draw = () => {
     const v = s.current();
-    rows = turnsOf(s.blocks(id), { busy: busy(v.run.status), status: v.run.status, harness: v.run.engine === 'harness', cut: !!v.hasOlder, now: (clock += 250) }, cache);
+    rows = turnsOf(s.blocks(id), { busy: busy(v.run.status), status: v.run.status, harness: v.run.engine === 'harness', cut: !!v.hasOlder, now: (clock += 250), ...o }, cache);
     return rows;
   };
   see(draw(), -1, s);
@@ -54,7 +54,7 @@ function places(rows) {
 }
 
 // held(rec): the invariants, at every event
-function held(name, rec) {
+function held(name, rec, o = {}) {
   const was = new Map();  // block → where it was seen
   let newest = '';        // the newest text at the event before: the one that may still have been being written (a coding agent's)
   let keys = [], list = [];
@@ -86,11 +86,11 @@ function held(name, rec) {
     newest = r0(s) ? (blocks[blocks.length - 1] || {}).id || '' : '';
     // (rows that say the same are the same objects)
     list = rows;
-  });
+  }, o);
   // what the page builds of the whole view at once is what it had grown to
   const whole = { before: { ...structuredClone(rec.after), hasOlder: false }, events: [] };
   const shape = (rows) => rows.map((x) => (x.k === 'steps' ? ['steps', ...x.items.map((y) => (y.k === 'crowd' ? y.items.map((z) => z.id) : y.id))] : x.k === 'made' ? ['made', ...x.items.map((y) => y.id)] : [x.k, x.id, !!x.foot]));
-  if (rec.after) assert.deepEqual(shape(list), shape(play(whole).rows), `${name}: the same as from the view`);
+  if (rec.after) assert.deepEqual(shape(list), shape(play(whole, undefined, o).rows), `${name}: the same as from the view`);
   return { ...r, moved };
 }
 const r0 = (s) => s.current().run.engine === 'harness';
@@ -174,7 +174,7 @@ function script(steps, { engine, status = 'idle', messages = [] } = {}) {
     acts: (kind, title) => { const id = 'a' + ++calls; message('assistant', '', { toolCalls: [{ id, type: 'function', function: { name: `acp:${kind}`, arguments: '{}' } }] });
       const r = message('tool', '(running…)', { toolCallId: id, name: `acp:${kind}`, acp: { kind, title, status: 'in_progress' } });
       message('tool', 'ok', { id: r, toolCallId: id, name: `acp:${kind}`, acp: { kind, title, status: 'completed' } }); },
-    step: (kind, detail) => push('step', { id: ++seq, runId: 9, kind, detail: JSON.stringify(detail || {}), created: t }),
+    step: (kind, detail, x = {}) => push('step', { id: ++seq, runId: 9, kind, detail: JSON.stringify(detail || {}), created: t, ...x }),
     message, state,
     end: (s = 'idle') => state(s),
   };
@@ -240,6 +240,19 @@ test('a compaction in the work is a step, between turns a line; an automation\'s
     e.turn('Nothing changed.'); e.end(); e.step('compaction', { messages: 4, reason: 'asked' });
   }));
   assert.deepEqual(kinds(r.rows), ['ask', 'steps:done:tool+step+tool', 'say*', 'step']);
+  // asked for in the second the answer was stored in (moments are whole seconds): after it all the same
+  const at = { created: T0 + 900 }, same = script((e) => { e.user('look'); e.turn('', [['bash', { command: 'a' }]]); e.message('assistant', 'Seen.', at); e.end(); e.step('compaction', { messages: 4, reason: 'asked' }, at); });
+  assert.deepEqual(kinds(held('in the same second', same).rows), ['user', 'steps:done:tool', 'say*', 'step']);
+  // …while a note of that second is about the work
+  const note = script((e) => { e.user('look'); e.turn('', [['bash', { command: 'a' }]]); e.message('assistant', 'Seen.', at); e.end(); e.step('note', { text: 'approved by the owner' }, at); });
+  assert.deepEqual(kinds(held('a note in the same second', note).rows), ['user', 'steps:done:tool+step', 'say*']);
+});
+
+test('a host that draws what was summarised quieter has the compaction\'s line outside wherever it came; the work goes on under it', () => {
+  const r = held('apart', script((e) => {
+    e.user('go'); e.turn('', [['bash', { command: 'a' }]]); e.step('compaction', { messages: 12, reason: 'budget' }); e.turn('', [['bash', { command: 'b' }]]); e.turn('Done.'); e.end();
+  }), { apart: true });
+  assert.deepEqual(kinds(r.rows), ['user', 'steps:done:tool', 'step', 'steps:done:tool', 'say*']);
 });
 
 test('a workflow stands outside; a page rendered three times is one, the newest, where it was', () => {

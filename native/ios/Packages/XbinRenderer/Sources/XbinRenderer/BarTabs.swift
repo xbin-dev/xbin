@@ -16,6 +16,10 @@ import XbinRendererModel
 final class TabsBar {
     /// The search of the screen in front is open.
     var searching = false
+    /// The screens over the tabs that were left (``TabPushes``).
+    var left = LeftScreens()
+    /// How often a tab's list was made (``TabScrolls`` looks for it again).
+    var lists = 0
 }
 
 private struct TabsBarKey: EnvironmentKey {
@@ -65,20 +69,22 @@ struct TabSearchRow: View {
     }
 }
 
-/// The search of a screen in a tab. A list's opens from its first row
-/// (``TabSearchRow``), another screen's from the bar.
+/// The search of a screen in a tab. A list's opens from its first row on a
+/// phone (``TabSearchRow``), another screen's, and an iPad's, from the bar.
 struct TabSearch: ViewModifier {
     let screen: XbinNode
     let bar: TabsBar
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbin) private var cx
 
     func body(content: Content) -> some View {
         if screen.value("search") == nil {
             content
-        } else if !TabsState.searchesInList(screen) {
+        } else if width == .regular || !TabsState.searchesInList(screen) {
             content.modifier(SearchModifier(node: screen)).modifier(InBar())
         } else if bar.searching {
             content.modifier(SearchModifier(node: screen, opens: true, ended: { [bar] in bar.searching = false })).modifier(InBar())
+                .background { SearchOpener() }
         } else {
             content.onChange(of: SearchProps(screen).focus, initial: true) { _, now in
                 if cx?.takesFocus == true, screen.memory.focus.take(now) { bar.searching = true }
@@ -96,32 +102,132 @@ struct TabSearch: ViewModifier {
     }
 }
 
-/// A tab's content there: its screen, or its `nav`'s.
+/// Opens the system's search field once the bar has it, the caret in it.
+/// SwiftUI is told that the search is presented, and makes its controller,
+/// but whether it then opened it was luck: one run in six of the app it did
+/// not (a tap, the tabs gone, no field: 2026-12-26), and in the hosted tests'
+/// window it never did, `isPresented` set from the first drawing or later. So
+/// the controller is made active here, at each frame from the first on which
+/// the bar has it, until it is and its field is being written in.
+private struct SearchOpener: UIViewRepresentable {
+    func makeUIView(context: Context) -> Opener { Opener() }
+    func updateUIView(_ v: Opener, context: Context) {}
+    static func dismantleUIView(_ v: Opener, coordinator: ()) { v.done() }
+
+    final class Opener: UIView {
+        private var frames: CADisplayLink?
+        private var seen = 0
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            done()
+            guard window != nil else { return }
+            seen = 0
+            let link = CADisplayLink(target: self, selector: #selector(step))
+            link.add(to: .main, forMode: .common)
+            frames = link
+        }
+
+        func done() {
+            frames?.invalidate()
+            frames = nil
+        }
+
+        @objc private func step() {
+            seen += 1
+            guard seen < 300 else { navTrace("search: the bar never had its field"); return done() } // (nothing to open: a screen that went)
+            guard let c = TabScrolls.Probe.screen(over: self)?.navigationItem.searchController else { return }
+            let field = c.searchBar.searchTextField
+            if !c.isActive {
+                c.isActive = true
+            } else if field.window != nil, !field.isFirstResponder {
+                field.becomeFirstResponder()
+            } else if field.isFirstResponder {
+                navTrace("search: open at frame \(seen)")
+                done()
+            }
+        }
+    }
+}
+
+/// A tab's content there: its screen, or its `nav`'s first (the next: ``TabPushes``).
 struct HostedTabPane: View {
     let tab: XbinNode
     let bar: TabsBar
-    /// The tab in front: only its `nav` pushes.
+    /// The tab in front.
     let current: Bool
-    @Environment(\.xbin) private var cx
-    @Environment(\.xbinImages) private var images
-    @Environment(\.xbinCompact) private var compact
 
     var body: some View {
-        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
+        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "", lists: bar.lists, bar: bar) }
             .environment(\.xbinTabsBar, bar)
             .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
     }
 
     @ViewBuilder
     private var content: some View {
-        if TabsState.screen(tab) == nil {
-            TabPane(tab: tab)
-        } else if tab.children[0].type == "nav" {
-            HostedNav(node: tab.children[0], carried: CarriedXbinEnvironment(cx: cx, images: images, compact: compact),
-                      topSheets: false, tab: true, current: current)
+        if let screen = TabsState.screen(tab) {
+            let over = TabsState.stack(tab).map { current && bar.left.shown(of: $0.children) > 1 } ?? false
+            LiveNode(key: screen.key) { NodeView(node: $0).environment(\.xbinNav, XbinNavFlags(inNavigation: true, covered: over, inTab: true)) }
         } else {
-            NodeView(node: tab.children[0]).environment(\.xbinNav, XbinNavFlags(inNavigation: true, inTab: true))
+            TabPane(tab: tab)
         }
+    }
+}
+
+/// What the `nav` of the tab in front has over its first screen, pushed onto
+/// the app's stack from beside the TabView — not from inside a tab: a TabView
+/// builds what is in its tabs as it needs it, and once it is covered it may
+/// let go of it. A sheet that opened over a pushed screen took the tab's
+/// content with it, SwiftUI then unset the push, the tile heard Back and
+/// dropped the screen and the sheet's form, and a blank screen was left
+/// (Edit on an automation opened by its link, 2026-12-26). The tree's sheets
+/// are presented from the screen in front, as a collapsed split's are.
+struct TabPushes: ViewModifier {
+    /// On the app's stack (elsewhere each tab has a stack of its own).
+    let hosted: Bool
+    /// The `nav` in front (nil: that tab has none).
+    let nav: XbinNode?
+    let bar: TabsBar
+    let topSheets: Bool
+    @Environment(\.xbin) private var cx
+    @Environment(\.xbinImages) private var images
+    @Environment(\.xbinCompact) private var compact
+
+    func body(content: Content) -> some View {
+        if hosted { pushes(content) } else { content.modifier(SplitSheets(owner: topSheets, active: true)) }
+    }
+
+    private func pushes(_ content: Content) -> some View {
+        let screens = nav?.children ?? []
+        let keys = screens.map(\.key)
+        let shown = bar.left.shown(of: screens)
+        let n = nav
+        let context = cx
+        let tabs = bar
+        let leave: @MainActor (Int) -> Void = { depth in
+            navTrace("tabs \(n?.key ?? "") pop to \(depth) of \(keys.count)")
+            guard let n, depth < shown else { return }
+            tabs.left.leave(to: depth, of: screens)
+            context?.emit(n, "pop", ["depth": .int(Int64(depth))])
+        }
+        let over = mainBinding(get: { shown > 1 }, set: { (open: Bool) in if !open, shown > 1 { leave(1) } })
+        let carried = CarriedXbinEnvironment(cx: cx, images: images, compact: compact)
+        return content
+            .modifier(SplitSheets(owner: topSheets, active: shown <= 1))
+            .navigationDestination(isPresented: over) {
+                if shown > 1 {
+                    HostedNavLevel(screens: Array(keys.prefix(shown)), index: 1, carried: carried, topSheets: topSheets, pop: leave)
+                        .modifier(carried)
+                        .modifier(PushedChrome())
+                }
+            }
     }
 }
 
@@ -146,19 +252,28 @@ struct TabScrolls: UIViewRepresentable {
     let current: Bool
     /// What the tab shows: another list is looked for when it changes.
     let shows: String
+    /// …and when a list was made anew: a plain one in place of the grouped one the grey rows stood in is another
+    /// list, and the bar went on following the one that was gone — with no title over the new one (2026-12-26).
+    let lists: Int
+    let bar: TabsBar
 
     func makeUIView(context: Context) -> Probe { Probe() }
 
     func updateUIView(_ v: Probe, context: Context) {
         v.current = current
+        v.bar = bar
         v.shows = shows
         v.look()
     }
 
     final class Probe: UIView {
         var current = false
+        /// (the hosted tests open the tab's search by it, as its row does)
+        weak var bar: TabsBar?
         var shows = ""
         private var tries = 0
+        /// A list was found since the last ``look()``.
+        private var found = false
         /// The list the bar was last told of.
         private weak var told: UIScrollView?
 
@@ -179,15 +294,21 @@ struct TabScrolls: UIViewRepresentable {
         func look() {
             guard current else { told = nil; return }
             tries = 0
+            found = false
             DispatchQueue.main.async { [weak self] in self?.attempt() }
         }
 
-        /// (the list is laid out a moment after the tab is)
+        /// (the list is laid out a moment after the tab is; and one that takes
+        /// another's place comes while that one still leaves: the first found
+        /// is not the last word, or the title went with the list that left —
+        /// a filter of the agent's chats, 2026-12-26. Looking on is for the
+        /// screen in front: laying out the bar while another is pushed over it
+        /// moved what that one had scrolled to)
         private func attempt() {
             guard current, window != nil else { return }
-            if let list = list(), let top = over(), let nav = top.navigationController {
-                if told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
-                return
+            if let list = list(), let top = Self.screen(over: self), let nav = top.navigationController {
+                if !found || nav.topViewController === top, told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
+                found = true
             }
             tries += 1
             guard tries < 20 else { return }
@@ -203,11 +324,16 @@ struct TabScrolls: UIViewRepresentable {
             navTrace("tabs: \(shows) scrolls the bar, at \(list.contentOffset.y) of \(list.adjustedContentInset.top), top \(atTop)")
             top.setContentScrollView(list, for: .top)
             guard atTop else { return }
+            Self.pullOut(list, nav)
+            navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
+        }
+
+        /// Brings the large title out over a list that is at its top.
+        static func pullOut(_ list: UIScrollView, _ nav: UINavigationController) {
             list.contentOffset.y -= 200 // (more than the bar can grow by)
             nav.view.setNeedsLayout()
             nav.view.layoutIfNeeded()
             list.contentOffset.y = -list.adjustedContentInset.top
-            navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
         }
 
         /// The first list of the tab this stands in.
@@ -221,15 +347,15 @@ struct TabScrolls: UIViewRepresentable {
             return nil
         }
 
-        private static func scroller(in view: UIView) -> UIScrollView? {
+        static func scroller(in view: UIView) -> UIScrollView? {
             if let s = view as? UIScrollView, !(s is UITextView), s.bounds.height > 120 { return s }
             for sub in view.subviews { if let s = scroller(in: sub) { return s } }
             return nil
         }
 
-        /// The screen of the app's stack the tabs are in.
-        private func over() -> UIViewController? {
-            var r: UIResponder? = self
+        /// The screen of the app's stack that `view` is in.
+        static func screen(over view: UIView) -> UIViewController? {
+            var r: UIResponder? = view
             var screen: UIViewController?
             while let at = r {
                 if at is UINavigationController { return screen }

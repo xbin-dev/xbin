@@ -57,8 +57,8 @@ export function listSeed(NOW, extra = {}) {
   archived.forEach(([t, s], i) => add(t, DAY * (60 + i), said('assistant', s), { archivedAt: NOW - DAY }));
   const by = (id) => runs.find((r) => r.id === id);
   const needs = [
-    { reason: 'approval', subRun: approve, run: by(approve), text: 'Wants to run deploy --env staging --tag v2.4.0', approve: { run: approve, park: 'p1', says: 'deploy --env staging --tag v2.4.0' }, since: NOW - 2 * MIN },
-    { reason: 'approval', subRun: several, run: by(several), text: 'Wants to run mcp:mail:send, mcp:mail:send.', approve: null, since: NOW - 6 * MIN },
+    { reason: 'approval', subRun: approve, run: by(approve), text: 'Needs your approval: Put it on staging', approve: { run: approve, park: 'p1', title: 'Put it on staging', says: '$ deploy --env staging --tag v2.4.0' }, since: NOW - 2 * MIN },
+    { reason: 'approval', subRun: several, run: by(several), text: 'Needs your approval: 2 actions', approve: null, since: NOW - 6 * MIN },
     { reason: 'question', subRun: asks, run: by(asks), text: by(asks).result, since: NOW - 25 * MIN },
     { reason: 'unfinished', subRun: 0, run: by(cut) },
   ];

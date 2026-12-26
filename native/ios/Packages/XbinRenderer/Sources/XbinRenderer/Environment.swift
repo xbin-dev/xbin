@@ -541,6 +541,10 @@ private struct FillsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct RowAloneKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct BleedKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
@@ -728,6 +732,12 @@ extension EnvironmentValues {
         set { self[InHStackKey.self] = newValue }
     }
 
+    /// This row is its section's only one (``ListGroupRows``).
+    var xbinRowAlone: Bool {
+        get { self[RowAloneKey.self] }
+        set { self[RowAloneKey.self] = newValue }
+    }
+
     /// This element has the screen to itself (``ScreenLayout/fillTerminal``).
     var xbinFills: Bool {
         get { self[FillsKey.self] }
@@ -769,7 +779,7 @@ extension EnvironmentValues {
         set { self[ListLeadKey.self] = newValue }
     }
 
-    /// The `split` drawn here presents the tree's top-level sheets
+    /// The `split`, the tabs or the `nav` drawn here present the tree's top-level sheets
     /// (``TopLevelView``): in the app's stack, from the screen in front
     /// (``SplitSheets``).
     var xbinSplitSheets: Bool {
@@ -805,13 +815,30 @@ struct ConfirmHostModifier: ViewModifier {
     @State private var host = ConfirmHost()
 
     func body(content: Content) -> some View {
+        content.environment(\.xbinConfirm, host).modifier(ConfirmDialog(host: host))
+    }
+}
+
+/// A button's own question, at the button (nil: it has none).
+struct AsksHere: ViewModifier {
+    let host: ConfirmHost?
+
+    func body(content: Content) -> some View {
+        if let host { content.modifier(ConfirmDialog(host: host)) } else { content }
+    }
+}
+
+/// The dialog of a ``ConfirmHost``, from the view it is on.
+struct ConfirmDialog: ViewModifier {
+    let host: ConfirmHost
+
+    func body(content: Content) -> some View {
         let showing = mainBinding(
             get: { host.pending != nil },
             set: { if !$0 { host.pending = nil } }
         )
         let title = host.pending?.title ?? ""
         content
-            .environment(\.xbinConfirm, host)
             .confirmationDialog(title, isPresented: showing, titleVisibility: title.isEmpty ? .hidden : .visible,
                                 presenting: host.pending) { request in
                 Button(request.label, role: request.destructive ? .destructive : nil) { request.action() }

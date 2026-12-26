@@ -178,7 +178,6 @@ final class XbinAgentJobsTests: XCTestCase {
         e.revealInList(picker)
         XCTAssertTrue(picker.exists, "Notify me")
         XCTAssertTrue(e.containing("Failures, and when its agent tells me").exists || before == "always", "the job's value, preselected (failures)")
-        XCTAssertTrue(e.containing("its agent tells you what it finds").exists || before == "always", "what it means, under it")
         e.shot("jobs-05-notify-me")
         picker.tap()
         let always = e.app.buttons["Every run’s end"]

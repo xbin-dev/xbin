@@ -45,6 +45,15 @@ final class XbinAgentChatsTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: x1, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
+    /// The list's large title is on the screen (a phone's; beside a
+    /// conversation the bar is the split's).
+    @MainActor
+    private func titled(_ e: E2E, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard !e.isPad else { return }
+        let large = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Chats'")).firstMatch
+        XCTAssertTrue(e.until(5) { e.hittableInWindow(large) }, what, file: file, line: line)
+    }
+
     @MainActor
     private func button(_ e: E2E, _ label: String) -> XCUIElement {
         e.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
@@ -118,7 +127,7 @@ final class XbinAgentChatsTests: XCTestCase {
         try await e.server.prepareAgent()
         for (i, what) in ["hello", "quick", "use a tool"].enumerated() {
             let id = try await e.server.ask(what, title: "E2E pick \(i + 1)")
-            try await e.server.waitForAnswer(id, i == 0 ? "Hello from the fake model." : i == 1 ? "Quick answer." : "done with note")
+            try await e.server.waitForAnswer(id, i == 0 ? "Hello from the fake model." : i == 1 ? "Quick answer." : "Noted it.")
         }
         let one = openList(e, "E2E pick 1"), two = e.agentRow("E2E pick 2"), three = e.agentRow("E2E pick 3")
         XCTAssertNotNil(e.agentMenuOpen(with: "Select chats"), "the list's ⋯")
@@ -137,17 +146,14 @@ final class XbinAgentChatsTests: XCTestCase {
         e.expect(archived, 15, "something is archived: its filter is there")
         archived.tap()
         XCTAssertTrue(one.waitForExistence(timeout: 15) && two.exists, "both in the archive")
+        titled(e, "its title stays over another filter's rows")
         e.shot("chats-08-archive")
         button(e, "All").tap()
         XCTAssertTrue(three.waitForExistence(timeout: 15))
+        titled(e, "…and back")
 
         // words that were said, wherever: the archive too, and where
-        let search = e.app.buttons.matching(NSPredicate(format: "label == %@", "Search")).firstMatch
-        let field = e.app.searchFields.firstMatch
-        if !field.waitForExistence(timeout: 3) { search.tap() }
-        e.expect(field, 10, "the search field")
-        field.tap()
-        field.typeText("fake model")
+        e.search("fake model")
         XCTAssertTrue(one.waitForExistence(timeout: 20), "found by what was said in it")
         XCTAssertTrue(one.label.contains("Archived") || e.containing("Archived").exists, "…and where it is: \(one.label)")
         e.shot("chats-09-found")
@@ -164,6 +170,7 @@ final class XbinAgentChatsTests: XCTestCase {
         let id = try await e.server.ask("call the welcome tile", title: "E2E approve")
         try await e.server.waitForPark(id)
         let row = openList(e, "E2E approve")
+        XCTAssertTrue(row.label.contains("Ask the welcome tile"), "what it is about, in plain words: \(row.label)")
         XCTAssertTrue(row.label.contains("GET /api/apps/welcome/"), "all of what would run is on its row: \(row.label)")
         e.expect(e.containing("Needs you"), 10, "under its header")
         let approve = button(e, "Approve")
@@ -198,7 +205,8 @@ final class XbinAgentChatsTests: XCTestCase {
         e.app.terminate()
         _ = openList(e, "E2E before")
         button(e, "New chat").tap()
-        e.expect(e.containing("quick thought"), 20, "what was typed and not sent")
+        XCTAssertTrue(input.waitForExistence(timeout: 20) && e.until(20) { (input.value as? String) == "quick thought" },
+                      "what was typed and not sent, in the box: \(String(describing: input.value))")
 
         // its options: a sheet of the box's own row, gone with the message
         let options = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Options")).firstMatch
@@ -220,11 +228,11 @@ final class XbinAgentChatsTests: XCTestCase {
     func test06Gallery() async throws {
         let server = try XCTUnwrap(E2EServer.fromEnvironment())
         try await server.prepareAgent()
-        var last = 0
+        var asked: [(id: Int, says: String)] = []
         for i in 1...12 {
-            last = try await server.ask(i % 3 == 0 ? "quick" : "hello", title: ["Compare the three price lists", "Why was the import empty last night?", "Draft the answer to the Harbour Works complaint about the late delivery of the second batch", "Trip to Trieste"][i % 4] + " \(i)")
+            asked.append((try await server.ask(i % 3 == 0 ? "quick" : "hello", title: ["Compare the three price lists", "Why was the import empty last night?", "Draft the answer to the Harbour Works complaint about the late delivery of the second batch", "Trip to Trieste"][i % 4] + " \(i)"), i % 3 == 0 ? "Quick answer." : "Hello from the fake model."))
         }
-        try await server.waitForAnswer(last, "Quick answer.")
+        for a in asked { try await server.waitForAnswer(a.id, a.says) }
         _ = try await server.schedule(name: "E2E digest", goal: "quick")
         for (mode, args) in [("light", ["-XbinAppearance", "light"]), ("dark", ["-XbinAppearance", "dark"]),
                              ("largest", ["-XbinAppearance", "light", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"])] {
@@ -236,7 +244,9 @@ final class XbinAgentChatsTests: XCTestCase {
                 e.shot(String(format: "chats-%@-%02d-%@", mode, n, what))
             }
             e.app.launchArguments += args
-            _ = openList(e, "Compare the three price lists 12")
+            // (the first of the list: at the largest text the others are below the screen)
+            let first = try await server.conversations().first?.title
+            _ = openList(e, try XCTUnwrap(first))
             shot("list")
             let unread = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Unread")).firstMatch
             if unread.exists, unread.isHittable, !unread.label.contains("Trip") { shot("filters") }
@@ -251,6 +261,8 @@ final class XbinAgentChatsTests: XCTestCase {
                 options.tap()
                 e.expect(button(e, "Done"), 10, "the options")
                 shot("options")
+                // (one wrote as it was opened: the keyboard stood over it, 2026-12-26)
+                XCTAssertTrue(e.until(5) { e.softKeyboard() == nil }, "the keyboard went as the options opened (\(mode))")
                 button(e, "Done").tap()
             }
             e.app.terminate()

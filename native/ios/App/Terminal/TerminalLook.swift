@@ -49,6 +49,30 @@ enum TerminalLook {
         view.installColors(t.ansi.map(color))
     }
 
+    /// The UI tests' launch argument (Debug builds, E2E.launch): the cursor
+    /// doesn't blink. SwiftTerm blinks it with a repeating UIView
+    /// animation, and XCUITest waits for the app to idle before every step
+    /// — with a terminal on screen it never did, and each step waited 60 s
+    /// ("App animations complete notification not received").
+    static var uiTesting: Bool {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "XbinUITesting")
+        #else
+        return false
+        #endif
+    }
+
+    /// A blinking style made steady under the UI tests (`uiTesting`).
+    static func caret(_ style: CursorStyle) -> CursorStyle {
+        guard uiTesting else { return style }
+        switch style {
+        case .blinkBlock: return .steadyBlock
+        case .blinkBar: return .steadyBar
+        case .blinkUnderline: return .steadyUnderline
+        default: return style
+        }
+    }
+
     /// A palette entry as SwiftTerm's 16-bit colour.
     static func color(_ hex: UInt32) -> SwiftTerm.Color {
         let c = { (shift: UInt32) in UInt16((hex >> shift) & 0xFF) * 257 }

@@ -45,19 +45,21 @@ export function classSectionTpl(f) {
 }
 
 /**
- * classTpl(): the class of your next new chats among the new chat's options
- * (native/home.js) — remembered, as the web's picker is. What it is for is
- * behind the info button; what it may give away stands in the open.
+ * classTpl(rest): the class of your next new chats, first of the new chat's
+ * options (native/home.js; rest: the others, in one card with it) —
+ * remembered, as the web's picker is. What it is for is behind the info
+ * button; what it may give away stands in the open.
  */
-export function classTpl() {
+export function classTpl(rest) {
   const app = ctx.app;
   const p = C.classPicker(null, app.classes, app.classId);
-  if (!p.shown || app.harness.picked()) return nothing; // (a coding agent resolves its class)
+  if (!p.shown || app.harness.picked()) return html`<section>${rest}</section>`; // (a coding agent resolves its class)
   const cur = C.pickerRows(app.classes, app.classId).find((r) => r.on);
   const short = p.rows.length <= 3 && p.rows.every((r) => r.name.length <= 10);
   return html`<section footer=${cur && cur.mixed ? `It ${C.MIXED}.` : nothing}>
     <picker style=${short ? 'segmented' : 'menu'} label="Class" value=${p.value} tip=${cur && cur.description ? { text: cur.description.replace(/ — /g, ': '), doc: docOf('classes') } : nothing}
       options=${p.rows.map((r) => ({ value: r.value, label: r.name, icon: r.mixed ? 'warning' : r.nativeIcon }))} @change=${(e) => app.pickClass(e.value)}/>
+    ${rest}
   </section>`;
 }
 

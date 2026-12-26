@@ -58,7 +58,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         // The UI tests (-XbinUITesting): UIKit's animations off, so the app
         // is idle between steps — XCUITest waited 60 s for them after every
         // long press and menu. Never in a release build.
-        if TerminalController.uiTesting { UIView.setAnimationsEnabled(false) }
+        if TerminalLook.uiTesting { UIView.setAnimationsEnabled(false) }
         #endif
         // The remote kill switch before anything else (§23): a build whose
         // native views crash learns it's off even if a window restores

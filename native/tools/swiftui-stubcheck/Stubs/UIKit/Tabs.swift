@@ -12,10 +12,22 @@ public struct NSDirectionalRectEdge: OptionSet, Sendable {
     public var title: String?
     public var subtitle: String? // (iOS 26)
     public var hidesSearchBarWhenScrolling = true
-    public var searchController: NSObject?
+    public var searchController: UISearchController?
+}
+@MainActor public class UISearchController: UIViewController {
+    public var isActive = false
+    public var searchBar: UISearchBar { UISearchBar() }
+}
+@MainActor public final class UISearchBar: UIView { public var searchTextField: UISearchTextField { UISearchTextField() } }
+@MainActor public final class UISearchTextField: UITextField {}
+@MainActor public final class CADisplayLink: NSObject {
+    public init(target: Any, selector: Selector) {}
+    public func add(to runloop: RunLoop, forMode mode: RunLoop.Mode) {}
+    public func invalidate() {}
 }
 extension UINavigationController {
     public var navigationBar: UIView { UIView() }
+    public var topViewController: UIViewController? { nil }
 }
 extension UIViewController {
     public var navigationItem: UINavigationItem { UINavigationItem() }

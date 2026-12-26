@@ -33,7 +33,7 @@ function all(n, m, out = [], inside = !m.in) {
   return out;
 }
 const find = (tree, m) => all(tree.root || tree, m)[0] || null;
-const LIST = { t: 'screen', p: { title: 'Agent' } };
+const LIST = { t: 'screen', p: { title: 'Chats' } };
 const row = (title) => ({ t: 'row', p: { title } });
 const btn = (label, title) => ({ t: 'button', p: { label }, ...(title ? { in: row(title) } : {}) });
 const NEEDS = { t: 'section', p: { title: 'Needs you' } };
@@ -54,7 +54,7 @@ test('a phone: the places are a bar of tabs with their counts; what is pushed is
   assert.equal(tabs.p.style, 'bar');
   assert.deepEqual(tabs.c.map((t) => [t.p.title, t.p.icon, t.p.badge || '']), [['Chats', 'chat', '4'], ['Projects', 'folder', ''], ['Automations', 'clock', '1'], ['Agents', 'terminal', '']]);
   assert.deepEqual(tabs.c.map((t) => (t.c || []).length), [1, 0, 0, 0], 'the one in front alone is built');
-  assert.deepEqual(titles(r.snapshots.chat), ['Agent', 'Summary of the offsite'], 'pushed in its tab: it covers the bar');
+  assert.deepEqual(titles(r.snapshots.chat), ['Chats', 'Summary of the offsite'], 'pushed in its tab: it covers the bar');
   assert.deepEqual(titles(r.snapshots.auto), ['Automations']);
   const st = r.messages.filter((m) => m.op === 'state').pop().state;
   assert.equal(st.tab, 'auto');
@@ -96,7 +96,7 @@ test('what waits is first, each once, and answered from its row: the park it was
   assert.equal(find(t, NEEDS).p.more, 'All 4');
   assert.ok(all(find(t, LIST), row('Move the billing tests to the new fixtures')).length === 1, 'the fourth where it stands in the list');
   const a = find(t, { ...row('Release 2.4 to staging') });
-  assert.deepEqual([a.p.live, a.p.subtitle, a.p.subtitleLines], ['needs', 'deploy --env staging --tag v2.4.0', undefined], 'all of what would run, to its end');
+  assert.deepEqual([a.p.live, a.p.subtitle, a.p.subtitleLines], ['needs', 'Put it on staging\n$ deploy --env staging --tag v2.4.0', undefined], 'all of what would run, to its end');
   assert.deepEqual(all(a, { t: 'button' }).filter((b) => b.p.place !== 'menu').map((b) => b.p.label), ['Approve', 'Deny', 'Approve', 'Deny'], 'a swipe from each edge, and two buttons');
   assert.ok(all(a, { t: 'button', p: { place: 'menu' } }).some((b) => b.p.label === 'Archive'), 'the rest by a long press');
   assert.equal(all(find(t, row('Send the three open invoices')), { t: 'button' }).some((b) => b.p.label === 'Approve'), false, 'several calls: read in the conversation');
@@ -170,7 +170,7 @@ test('several at once: picked, archived together, and Done', async () => {
   assert.deepEqual(bar.map((b) => [b.p.label, !!b.p.disabled]), [['Archive', false], ['Mark as read', false], ['Delete', false]]);
   assert.equal(bar[2].p.confirm.title, 'Delete 2 conversations and their history?');
   assert.deepEqual([sent(r, 'PATCH', /\/runs\/194$/), sent(r, 'PATCH', /\/runs\/192$/)], [[{ archived: true }], [{ archived: true }]]);
-  assert.equal(find(r.snapshots.done, { t: 'screen' }).p.title, 'Agent');
+  assert.equal(find(r.snapshots.done, { t: 'screen' }).p.title, 'Chats');
   assert.equal(all(find(r.snapshots.theirs, { t: 'toolbar', p: { place: 'bottom' } }), { t: 'button' })[2].p.disabled, true, 'another\'s conversation isn\'t yours to delete');
   assert.ok(!find(r.snapshots.end, { t: 'list', p: { selecting: true } }));
 });
@@ -264,4 +264,30 @@ test('the Agents place: what needs you, what works, then the coding agents\' cha
   assert.deepEqual(sent(r, 'POST', /\/runs\/27\/approve$/), [{ park: 'Xq3kid', option: 'approved' }], 'on the run that waits, its own option');
   assert.deepEqual(titles(r.snapshots.chat), ['Agents', 'Split the router'], 'back returns to the board');
   assert.deepEqual(all(find(s, { t: 'menu', p: { label: 'New chat with' } }), { t: 'button' }).map((b) => b.p.label), ['Claude Code', 'Codex']);
+});
+
+test('a conversation\'s own coding agents, from its details: they go as the board comes, and Back is the conversation', async () => {
+  const { harnessSeed } = await import(TPL + 'test/harness-fixtures.mjs');
+  // (none waits: while one does, the way to them is a button of the bar)
+  const seed = harnessSeed(), one = seed.runs.find((x) => x.id === 27);
+  Object.assign(one, { status: 'idle', pendingState: null, harness: { ...one.harness, pending: null, state: 'idle' } });
+  const DETAILS = { t: 'sheet', p: { title: 'Details' } };
+  const r = await run([
+    { event: [{ t: 'screen', p: { title: 'Refactor the API' } }, 'title', {}] }, { wait: 20 }, { snapshot: 'details' },
+    { tap: { t: 'button', has: 'Coding agents', in: DETAILS } }, { wait: 40 }, { snapshot: 'board' },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 20 }, { snapshot: 'back' },
+  ], { seed, state: { hash: 'c=25' } });
+  assert.ok(find(r.snapshots.details, DETAILS));
+  assert.deepEqual(titles(r.snapshots.board), ['Chats', 'Refactor the API', 'Coding agents']);
+  assert.deepEqual([titles(r.snapshots.back), find(r.snapshots.back, DETAILS)], [['Chats', 'Refactor the API'], null]);
+});
+
+test('a filter whose rows are on their way: grey ones in the same list — another list would take the bar\'s title with it', async () => {
+  const steps = [{ snapshot: 'all' }, chip('archived'), { wait: 40 }, { snapshot: 'then' }];
+  const [slow, read] = await Promise.all([listSeed(NOW, { hang: ['archived=1'] }), listSeed(NOW)].map((seed) => run(steps, { seed: { ...seed, needs: [] } })));
+  const list = (r, s) => find(find(r.snapshots[s], LIST), { t: 'list' });
+  assert.equal(all(list(slow, 'then'), { t: 'skeleton' }).length, 7);
+  assert.deepEqual(all(list(read, 'then'), { t: 'row' }).map((x) => x.p.title), ['Old price list', 'Test of the webhook']);
+  assert.equal(all(list(read, 'then'), { t: 'skeleton' }).length, 0);
+  for (const r of [slow, read]) assert.equal(list(r, 'then').k, list(r, 'all').k);
 });

@@ -4,7 +4,7 @@
 // Targets a grant of which is a power over the workspace, not a tile using another: read closely, never swiped away.
 export const heavy = (g) => g.target === 'xbin' || g.target.startsWith('cap:');
 const ROLE = { reader: 'read', writer: 'read and change', admin: 'administer' };
-const CAP = { 'cap:open-links': 'open links outside the app', 'cap:containers': 'run containers', 'cap:sandboxes': 'run sandboxes', 'cap:media': 'use the camera and the microphone' };
+const CAP = { 'cap:open-links': 'open links outside the app', 'cap:containers': 'run containers', 'cap:sandboxes': 'run sandboxes', 'cap:media': 'use the camera and the microphone', 'cap:net-admin': 'manage networks of its own' };
 // "Read apps/calendar", "Administer this workspace", "Open links outside the app"
 export function grantWords(g) {
   const s = g.target === 'xbin' ? (g.role === 'admin' ? 'administer this workspace' : `use xbind as ${g.role}`)

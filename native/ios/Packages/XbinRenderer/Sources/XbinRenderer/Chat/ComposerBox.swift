@@ -21,7 +21,6 @@ struct ComposerBoxView<Chips: View>: View {
     @State private var input = TextInputHandle()
     @State private var composing = false
     @State private var typing = false
-    @State private var focusToken = FocusToken()
     @Environment(\.accessibilityReduceMotion) private var still
     /// The controls need this much of the one line (``ComposerLine/leastBar``), more of it in large text.
     @ScaledMetric(relativeTo: .footnote) private var least = CGFloat(ComposerLine.leastBar)
@@ -43,7 +42,7 @@ struct ComposerBoxView<Chips: View>: View {
         }
         // the app asked for the caret here (D335), or the tile did (`focus`): as it appears, and whenever the value changes
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
-        .task(id: extras.focusToken ?? "") { if focusToken.take(extras.focusToken) { input.takeFocus() } }
+        .task(id: extras.focusToken ?? "") { if extras.takesCaret?(extras.focusToken) == true { input.takeFocus() } }
     }
 
     private func box(_ ear: ComposerEar?, _ heard: DictationState?) -> some View {

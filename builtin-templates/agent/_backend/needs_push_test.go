@@ -102,7 +102,7 @@ func TestNeedsPushSubagentApproval(t *testing.T) {
 	waitFor(t, "a push", func() bool { return len(log.all()) == 1 })
 	n := log.all()[0]
 	if n.User != "bob" || n.Kind != needApproval || n.Title != "deploy" || n.Link != fmt.Sprintf("#c=%d", kid) ||
-		!strings.Contains(n.Body, "xbin_call") {
+		n.Body != "Needs your approval: Call apps/x\nGET /api/apps/x/y" {
 		t.Fatalf("push: %+v (a team-wide participant role is nobody in particular)", n)
 	}
 	serve(handleApprove, "POST", "/runs/x/approve", kid, []byte(`{"approve":true}`), "application/json")

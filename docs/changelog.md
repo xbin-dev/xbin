@@ -94,6 +94,13 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
     opens terminals in the app; *chat* keeps your chats on the phone.
 - **A chart says its value under a finger** in native views: held, a rule stands
   at the nearest moment with each series' value. Nothing to do in your tile.
+- **A sheet leaves the view under it as it is** in the app: what is typed, the
+  place in a list and what is open stay when it opens and closes, and the
+  keyboard goes. A `screen` under a sheet doesn't report `appear` again as the
+  sheet closes, as the web preview never did. A `confirm` opens at its button.
+  A plain list has no gap over its sections, so more of it is on the screen.
+  `section` takes `reorder=${false}` in a list that may be reordered: its rows
+  stay where they are.
 
 ## 2026-12-25
 

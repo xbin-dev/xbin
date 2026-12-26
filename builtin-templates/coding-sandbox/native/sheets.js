@@ -89,7 +89,7 @@ KINDS.create = {
     const two = vm.egress.length === 2 && vm.egress.every((e) => e.value === 'none' || e.value === 'internet');
     const built = (ctx.app.images() || []).find((im) => im.id === d.image);
     return html`<section>
-        ${name('Name', d, 'name', { focus: true, code: true, submit: 'go', go: save, max: 64 })}
+        ${name('Name', d, 'name', { code: true, submit: 'go', go: save, max: 64 })}
         <picker label="Image" style=${vm.images.length > 5 && can.chips() ? 'sheet' : 'menu'} value=${d.image} options=${vm.images.map(({ value, label, detail }) => ({ value, label, detail }))} @change=${on('image')}/>
         ${built && built.setup && !built.built ? html`<text style="footnote" tone="muted">The first sandbox of it waits while it is built</text>` : nothing}
         <picker label="Size" style=${sizes.length <= 4 ? 'segmented' : 'menu'} value=${d.size} options=${sizes.map((s) => ({ value: s.id, label: s.title || s.id }))} @change=${on('size')}/>

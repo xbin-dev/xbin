@@ -166,11 +166,28 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .defaultScrollAnchor(follow && anchor == nil && !holdsEnd ? .bottom : .top, for: .alignment)
             .environment(\.xbinTranscriptHold, hold)
             .onAppear {
-                if let anchor { position.scrollTo(id: anchor, anchor: .top) }
+                if let anchor {
+                    // At once, whatever brings the screen: in the animation of a push it was a scroll of its own, to where
+                    // the row stood before the navigation bar was there, and went on to it — the message a search had
+                    // found stood under the bar (2026-12-26). Placed, the row is held as the bars come.
+                    var still = Transaction(animation: nil)
+                    still.disablesAnimations = true
+                    withTransaction(still) { position.scrollTo(id: anchor, anchor: .top) }
+                }
                 // (a fold is a move of the reader's: the end isn't held through it, and is again when they are still at it)
-                hold.willFold = { moved = true; folding = true }
+                hold.willFold = { y in
+                    moved = true
+                    folding = true
+                    // (positioned by us: where it opened is no longer where the next update takes it. Both ways: with
+                    // its height alone a second fold stood a margin, 16 points, too far left — 2026-12-26)
+                    if let y { position.scrollTo(point: CGPoint(x: 0, y: y)) }
+                }
                 // (still away from the end, it stays so until a finger or a jump moves the list: FoldKeeper.swift)
-                hold.didFold = { atBottom = said.bottom; folding = !said.bottom }
+                hold.didFold = {
+                    atBottom = said.bottom
+                    folding = !said.bottom
+                    if said.bottom { hold.keeper.release(); position.scrollTo(edge: .bottom) } // (it follows again)
+                }
             }
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true

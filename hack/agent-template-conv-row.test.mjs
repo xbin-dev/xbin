@@ -57,10 +57,10 @@ test('failed, stopped before the end, stopped by a person: a word and a mark', (
 
 test('what waits says what for; under a header that says it waits, what for alone', () => {
   const r = { status: 'waiting_input', pendingState: approval(bash({ command: 'go test ./...', summary: 'Run the tests' })), last: { role: 'assistant', text: 'May I?' } };
-  assert.deepEqual([row(r).sub, row(r).text, row(r).live], ['Needs your approval', 'go test ./...', 'needs']);
+  assert.deepEqual([row(r).sub, row(r).text, row(r).live], ['Needs your approval: Run the tests\n$ go test ./...', '', 'needs']);
   const need = { reason: 'approval', subRun: 1, run: { id: 1 }, text: 'Wants to run bash', since: 9 };
   const b = row(r, { need, brief: true });
-  assert.deepEqual([b.sub, b.text, b.at], ['go test ./...', '', 9], 'since when it waits');
+  assert.deepEqual([b.sub, b.text, b.at], ['Run the tests\n$ go test ./...', '', 9], 'what it is about, all of what would run, since when it waits');
   assert.equal(row({ status: 'waiting_input', pendingState: { kind: 'ask' }, result: 'Which one?' }).sub, 'Asks you');
   assert.equal(row({}, { need: { reason: 'question', run: {}, text: 'Which one?' }, brief: true }).sub, 'Which one?');
   assert.equal(row({}, { need: { reason: 'login', run: {}, harness: { name: 'Codex' }, text: '' } }).sub, 'Needs you to sign in to Codex');
@@ -72,7 +72,7 @@ test('what waits says what for; under a header that says it waits, what for alon
 
 test('an approval is offered on a row only where the row says all of what would run', () => {
   const w = (ps) => R.wouldRun(ps);
-  assert.deepEqual(w(approval(bash({ command: 'ls -la' }))), { text: 'ls -la', whole: true, allow: undefined });
+  assert.deepEqual(w(approval(bash({ command: 'ls -la' }))), { title: 'Run a command', text: '$ ls -la', whole: true, allow: undefined });
   assert.equal(w(approval(bash({ command: 'ls', timeout: 60, summary: 'List' }))).whole, true, 'a time limit takes nothing away');
   assert.equal(w(approval(bash({ command: 'make', sandbox: 'prod' }))).whole, false, 'where it runs isn\'t said');
   assert.equal(w(approval(bash({ command: 'make', cwd: '/srv' }))).whole, false);
@@ -80,21 +80,22 @@ test('an approval is offered on a row only where the row says all of what would 
   assert.equal(w(approval(bash({ command: 'echo a\u202eb' }))).whole, false, 'a hidden character was taken out');
   assert.equal(w(approval(bash({ command: 'x'.repeat(161) }))).whole, false, 'too long to say');
   assert.ok(w(approval(bash({ command: 'x'.repeat(161) }))).text.endsWith('…'));
-  assert.deepEqual(w(approval(bash({ method: 'post', path: '/api/apps/books/pay', body: { id: 7 } }, 'xbin_call'))), { text: 'POST /api/apps/books/pay {"id":7}', whole: true, allow: undefined });
+  assert.deepEqual(w(approval(bash({ method: 'post', path: '/api/apps/books/pay', body: { id: 7 } }, 'xbin_call'))), { title: 'Call apps/books', text: 'POST /api/apps/books/pay {"id":7}', whole: true, allow: undefined });
   assert.equal(w(approval(bash({ to: 'a@b', subject: 'x', summary: 'Send the invoice' }, 'mcp:mail:send'))).whole, false, 'the model\'s own word for it is not what runs');
   const two = w(approval(bash({ a: 1 }, 'mcp:mail:send'), bash({ a: 2 }, 'mcp:mail:send')));
-  assert.deepEqual([two.text, two.whole], ['send (mail), 2 times', false]);
+  assert.deepEqual([two.title, two.text, two.whole], ['2 actions', 'Send with mail, 2 times', false]);
   assert.equal(w({ ...approval(bash({}, 'threads_list')), grant: 'threads' }), null, 'a grant is given in the conversation');
   const hs = (o) => ({ kind: 'approval', park: 'p', harness: { options: [{ optionId: 'raise', kind: 'allow_once', explicit: true }, { optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }], ...o } });
-  assert.deepEqual(w(hs({ tool: { title: 'Run tests', command: 'npm test' } })), { text: 'npm test', whole: true, allow: 'yes' }, 'a coding agent\'s own option: once, never the one that raises its mode');
+  assert.deepEqual(w(hs({ tool: { title: 'Run tests', command: 'npm test' } })), { title: 'Run tests', text: '$ npm test', whole: true, allow: 'yes' }, 'a coding agent\'s own option: once, never the one that raises its mode');
   assert.equal(w(hs({ tool: { title: 'Edit auth.go' } })).whole, false, 'an edit is read in the conversation');
   assert.equal(w(hs({ planApproval: true, tool: { command: 'x' } })), null);
   assert.equal(w({ kind: 'question' }), null);
   // an item of Needs you says it itself: the backend's rule is the one, both ways
   const need = (o) => row({ pendingState: approval(bash({ command: 'ls' })) }, { need: { reason: 'approval', subRun: 1, run: { id: 1 }, ...o }, brief: true });
-  assert.deepEqual([need({ approve: { run: 1, park: 'q', says: 'ls, in /srv' } }).run.park, need({ approve: { run: 1, park: 'q', says: 'ls, in /srv' } }).sub], ['q', 'ls, in /srv']);
+  const said = need({ approve: { run: 1, park: 'q', title: 'List it', says: '$ ls\nin /srv' } });
+  assert.deepEqual([said.run.park, said.sub, said.text], ['q', 'List it\n$ ls\nin /srv', '']);
   assert.equal(need({ approve: null }).run.whole, false, 'not from here');
-  assert.equal(need({ approve: null }).sub, 'Needs your approval: ls');
+  assert.deepEqual([need({ approve: null }).sub, need({ approve: null }).text], ['Run a command', '$ ls']);
   assert.equal(need({}).run.whole, true, 'one that says neither');
 });
 
@@ -173,10 +174,21 @@ test('archive: at once, sent after; Undo puts them back; one refused comes back 
   await undo();
   assert.deepEqual(seen.map((x) => x[1]), [{ archived: false }, { archived: false }]);
   assert.deepEqual(l.items.map((r) => r.id), [13, 12, 11], 'where they stood');
-  const l2 = listOver({ '*': { pinned: [], items: [conv(13)], next: '' } });
+  // the stream says what one just did oneself, and what the conversation says next: it stays away
+  const l3 = listOver({ '*': { pinned: [], items: [conv(12), conv(11)], next: '' } });
+  await l3.load();
+  await l3.change([12], { archived: true });
+  l3.apply({ type: 'ustate', data: { id: 12, archivedAt: 5, readMs: 1e6 } });
+  l3.apply({ type: 'run', run: 12, root: 12, data: { ...conv(12, { activityMs: 9e6 }), archivedAt: 5 } });
+  assert.deepEqual(l3.items.map((r) => r.id), [11]);
+  l3.apply({ type: 'run', run: 11, root: 11, data: { ...conv(11), archivedAt: 6 } });
+  assert.deepEqual(l3.items, [], 'archived on another device, this row the first to say so');
+  l3.apply({ type: 'run', run: 12, root: 12, data: conv(12) });
+  assert.deepEqual(l3.items.map((r) => r.id), [12], 'moved back there');
+  const l2 = listOver({ '*': { pinned: [], items: [conv(13)], next: '', counts: { archived: 0 } } });
   await l2.load();
   await assert.rejects(l2.change([13], { archived: true }), /no/);
-  assert.deepEqual(l2.items.map((r) => r.id), [13], 'refused: back in the list');
+  assert.deepEqual([l2.items.map((r) => r.id), l2.tally().archived], [[13], 0], 'refused: back in the list');
 });
 
 test('kept: the first rows as they were, nothing that was not on them, for the same view only', async () => {

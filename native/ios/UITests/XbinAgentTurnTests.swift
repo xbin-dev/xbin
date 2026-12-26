@@ -37,12 +37,12 @@ final class XbinAgentTurnTests: XCTestCase {
         addTeardownBlock { _ = try? await s.send("PATCH", "/api/apps/agent/config", json: ["approve": false]) }
     }
 
-    @MainActor private func open(_ e: E2E, _ id: Int) {
+    @MainActor private func open(_ e: E2E, _ id: Int, said: String = "Hello from the fake model.") {
         e.launch()
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        e.expect(e.said("Hello from the fake model."), 60, "the conversation")
+        e.expect(e.said(said), 60, "the conversation")
     }
 
     /// The last turn's line.
@@ -69,7 +69,12 @@ final class XbinAgentTurnTests: XCTestCase {
         var words: Set<String> = [], heights: Set<Int> = []
         let waits = dock(e)
         let until = Date().addingTimeInterval(25)
-        while Date() < until, !waits.exists { if live.exists { words.insert(live.label); heights.insert(Int(live.frame.height.rounded())) } }
+        while Date() < until, !waits.exists {
+            // (its words and its height of one moment: it asks for approval at any time, and is no live line then)
+            guard live.exists, let now = try? live.snapshot() else { continue }
+            words.insert(now.label)
+            heights.insert(Int(now.frame.height.rounded()))
+        }
         print("agent-turn: the live line said \(words.count) things, high \(heights)")
         XCTAssertGreaterThan(words.count, 1, "it says what it is at")
         XCTAssertEqual(heights.count, 1, "as high as it was")
@@ -94,16 +99,19 @@ final class XbinAgentTurnTests: XCTestCase {
         e.shot("turn-03-answer")
         for _ in 0..<2 where !e.hittableInWindow(done) { e.app.swipeDown() }
         e.settled(done)
-        let y = done.frame.minY
+        let at = done.frame.origin
         done.tap()
         let step = e.agentStep("Noted what the files say")
         e.expect(step, 10, "its steps, each by what it did")
         XCTAssertTrue(e.agentStep("Listed the files").exists && e.containing("Nothing in the files.").exists, "…and what was said on the way")
         e.settled(done)
-        XCTAssertLessThan(abs(done.frame.minY - y), 2, "opened under the finger")
+        XCTAssertLessThan(abs(done.frame.minY - at.y), 2, "opened under the finger")
         e.shot("turn-04-steps")
         step.tap()
         XCTAssertTrue(e.containing("text: files: none").waitForExistence(timeout: 10), "a step opens to what it was asked")
+        e.settled(done)
+        XCTAssertLessThan(abs(done.frame.minX - at.x), 1, "…and nothing goes sideways for it")
+        XCTAssertLessThan(abs(done.frame.minY - at.y), 2, "…nor up or down")
         e.shot("turn-05-a-step")
 
         // spoken: heard by the app, sent once the person says so
@@ -125,13 +133,15 @@ final class XbinAgentTurnTests: XCTestCase {
     func test02AskedAbout() async throws {
         let e = try E2E(self), s = e.server
         try await s.prepareAgent()
-        let id = try await s.ask("hello", title: "E2E quote")
-        try await s.waitForAnswer(id, "Hello from the fake model.")
-        open(e, id)
+        // (words the scripted model has no answer of its own for: the quote goes along with the question)
+        let words = "ok: a pelican came by"
+        let id = try await s.ask("a pelican came by", title: "E2E quote")
+        try await s.waitForAnswer(id, words)
+        open(e, id, said: words)
         e.app.buttons.matching(NSPredicate(format: "identifier == 'message-glyph' AND label == 'Quote'")).allElementsBoundByIndex.last?.tap()
         XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 10), "the caret is in the box")
         let box = e.app.textViews.firstMatch
-        XCTAssertTrue(e.until(5) { (box.value as? String ?? "").hasPrefix("> Hello from the fake model.") }, "the words quoted: \(box.value ?? "")")
+        XCTAssertTrue(e.until(5) { (box.value as? String ?? "").hasPrefix("> \(words)") }, "the words quoted: \(box.value ?? "")")
         box.typeText("quick")
         e.tapAfterTyping(e.app.buttons["Send"])
         e.expect(e.said("Quick answer."), 60, "answered")
@@ -191,15 +201,12 @@ final class XbinAgentTurnTests: XCTestCase {
         let row = e.agentRow("E2E found")
         e.backToList(row)
         e.expect(row, 60, "the list")
-        let field = e.app.searchFields.firstMatch
-        if !field.waitForExistence(timeout: 3) { e.app.buttons.matching(NSPredicate(format: "label == 'Search'")).firstMatch.tap() }
-        e.expect(field, 10, "the search field")
-        field.tap()
-        field.typeText("pelican")
+        e.search("pelican")
         XCTAssertTrue(e.until(20) { row.exists && (row.label.contains("pelican") || e.containing("a pelican came by").exists) }, "found by what was said in it: \(row.label)")
         row.tap()
         let found = e.said("ok: a pelican came by")
-        XCTAssertTrue(e.until(30) { e.hittableInWindow(found) }, "open where it was said")
+        XCTAssertTrue(e.until(30) { e.hittableInWindow(found) },
+                      "open where it was said: it stands at \(found.exists ? found.frame : .null), the bar ends at \(e.app.navigationBars.firstMatch.frame.maxY)")
         XCTAssertFalse(e.said("ok: and then 34").exists, "not at its end")
         e.shot("turn-08-found")
         let back = e.app.buttons["transcript-jump"].firstMatch

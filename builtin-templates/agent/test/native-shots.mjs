@@ -197,9 +197,6 @@ const SCENES = {
   'share-readonly': [{ hash: 'c=5' }, [tap({ t: 'button', p: { label: 'People' } })]],
   automations: [{ hash: 'auto' }, []],
   'auto-schedule': [{ hash: 'auto=schedule:3' }, []],
-  'auto-trigger-form': [{ hash: 'auto=trigger:6' }, [tap({ t: 'button', p: { label: 'Edit' } }),
-    { event: [{ t: 'picker', p: { label: 'Class' }, in: { t: 'screen', p: { title: 'Edit trigger' } } }, 'change', { value: 'web' }] },
-    { event: [{ t: 'picker', p: { label: 'The data it takes' } }, 'change', { value: 'private' }] }]],
   'auto-channel': [{ hash: 'auto=channel:5' }, []],
   memory: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Memory (2)' } })]],
   files: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Files (2)' } })]],
@@ -229,7 +226,7 @@ Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatSc
 {
   const { listSeed, AGENTS } = await import(join(here, 'list-seed.mjs'));
   const FULLSEED = (extra = {}) => () => { const s = listSeed(NOW, extra); return { ...s, routes: [...(extra.agents ? [AGENTS] : []), ...(extra.routes || [])] }; };
-  const LIST = { t: 'screen', p: { title: 'Agent' } };
+  const LIST = { t: 'screen', p: { title: 'Chats' } };
   // a place: a phone's tab, a wide screen's chip
   const wide = Number(String(opt('--size', '390x844')).split('x')[0]) >= 700;
   const place = (key) => (wide ? { event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'split' } }, 'change', { value: key }] } : { event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });

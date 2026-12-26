@@ -40,8 +40,8 @@ const on = (x) => (x ? true : nothing);
 // --- the rows of a run -----------------------------------------------------------------------
 
 const caches = new Map(); // run id → {turns, blocks, key, out}
-/** rowsOf(id, blocks, run, {cut}): the rows; cut: an older page isn't held. */
-export function rowsOf(id, blocks, run, { cut = false } = {}) {
+/** rowsOf(id, blocks, run, {cut, apart}): the rows; cut: an older page isn't held; apart: a compaction is a line of its own (model/turns.js). */
+export function rowsOf(id, blocks, run, { cut = false, apart = false } = {}) {
   let c = caches.get(id);
   if (!c) { c = { turns: new TurnCache(), blocks: null, key: '', out: [] }; if (caches.size > 24) caches.delete(caches.keys().next().value); } else caches.delete(id);
   caches.set(id, c);
@@ -49,7 +49,7 @@ export function rowsOf(id, blocks, run, { cut = false } = {}) {
   const status = (run && run.status) || '', key = `${status}|${cut}`;
   if (c.blocks === blocks && c.key === key) return c.out;
   c.blocks = blocks; c.key = key;
-  c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, now: Date.now() }, c.turns);
+  c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, apart, now: Date.now() }, c.turns);
   settle(c);
   return c.out;
 }
@@ -84,7 +84,7 @@ function argsTpl(b) {
   const a = argsShown(b.args);
   if (b.name === 'bash' && a.command) return html`<code text=${'$ ' + a.command} copy wrap/>`;
   for (const [k, v] of Object.entries(a)) { const s = text(v); (s.length > 80 || s.includes('\n') ? long : short).push([k, s]); }
-  return html`${short.length ? html`<text mono selectable>${short.map(([k, s]) => `${k}: ${s}`).join('\n')}</text>` : nothing}
+  return html`${short.length ? html`<text style="footnote" mono selectable>${short.map(([k, s]) => `${k}: ${s}`).join('\n')}</text>` : nothing}
     ${repeat(long, ([k]) => k, ([k, s]) => html`<text style="caption" tone="muted">${k}</text><code text=${clip(s, CUT * 4)} wrap/>`)}`;
 }
 // what an opened line holds: what it was asked, the pictures, what came back
@@ -105,20 +105,25 @@ function memo(b, stamp, make) {
   return tpl;
 }
 
+// what was thought on the way to a call that is a line by itself (loneOf): in it, before what it did
+const thoughtsTpl = (o) => (o.thoughts ? html`${repeat(o.thoughts, (x) => x.id, (x) => html`<steps title=${doneWords({ items: [x], calls: 0, ms: x.b.ms || 0 }).title}
+  open=${isOpen(x.id, false)} @toggle=${setOpen(x.id)}>${thoughtTpl(x.b)}</steps>`)}` : nothing);
+const thoughtTpl = (b) => html`<text style="footnote" tone="muted" selectable>${b.text}</text>`;
+
 // a call: its kids are a coding agent's own subagent's steps
 function callTpl(b, o) {
   const open = isOpen(b.id, !!o.sole && !isLive(b.state)), kids = b.kids && b.kids.length;
   const make = () => {
-    const long = open && b.result && b.result.length > CUT, size = sizeChip(b);
-    const chips = open ? [...(b.outcome ? [chipOf(b.outcome)] : []), ...(size ? [size] : [])] : [];
+    const long = open && b.result && b.result.length > CUT, size = sizeChip(b), detail = detailOf(b) || (size ? size.text : '') || o.took || '';
+    const chips = open && b.outcome ? [chipOf(b.outcome)].filter((x) => x.text !== detail) : []; // (an open one's pictures say their size)
     const all = ctx.ext.full(b) || (() => push({ kind: 'call', run: ctx.app.sel, id: b.id }));
-    return html`<toolcard style="line" title=${titleOf(b)} icon=${iconOf(b) || FAMILY_ICON[b.fam] || 'wrench'} family=${b.fam} state=${STATE[went(b)] || 'ok'} detail=${detailOf(b) || (size ? size.text : nothing)}
+    return html`<toolcard style="line" title=${titleOf(b)} icon=${iconOf(b) || FAMILY_ICON[b.fam] || 'wrench'} family=${b.fam} state=${STATE[went(b)] || 'ok'} detail=${detail || nothing}
         chips=${chips.length ? chips : nothing} open=${open} @toggle=${setOpen(b.id)} @open=${long ? all : nothing} live=${b.state === 'approval' ? 'needs' : kids && isLive(b.state) ? 'agent' : nothing} muted=${on(o.muted)}>
       <text style="caption" tone="muted" mono>${b.name}</text>
-      ${open ? html`${callBody(b)}${kids ? stepsIn(`${b.id}:kids`, b.kids, b.state, o) : nothing}` : nothing}
+      ${open ? html`${thoughtsTpl(o)}${callBody(b)}${kids ? stepsIn(`${b.id}:kids`, b.kids, b.state, o) : nothing}` : nothing}
     </toolcard>`;
   };
-  return kids && open ? make() : memo(b, `${open}|${!!o.muted}`, make);
+  return open && (kids || o.thoughts) ? make() : memo(b, `${open}|${!!o.muted}|${o.took || ''}`, make);
 }
 
 // the steps of a coding agent's own subagent, inside its call's line
@@ -144,11 +149,13 @@ function agentTpl(b, o) {
   if (open && b.childId && !b.blocks) s.ui.act.loadChild(b.childId);
   const err = open && b.childId && !b.blocks ? s.ui.readError(b.childId) : '';
   const answer = !live && b.result && !b.result.startsWith('(') ? answerOf(b.result) : '';
-  const chips = open ? [...(b.fork ? ['fork'] : []), ...(n ? [`${n} step${n === 1 ? '' : 's'}`] : []), ...(spent ? [`${spent} tokens`] : []), ...givenWords(b.link && b.link.files)].map((x) => ({ text: x })) : [];
-  return html`<toolcard style="line" title=${title} icon="branch" family="agent" state=${AGENT[b.state] || 'running'} detail=${!live && n ? `${n} step${n === 1 ? '' : 's'}` : nothing} chips=${chips.length ? chips : nothing}
+  const steps = n ? `${n} step${n === 1 ? '' : 's'}` : '';
+  const chips = open ? [...(b.fork ? ['fork'] : []), ...(steps && live ? [steps] : []), ...(spent ? [`${spent} tokens`] : []), ...givenWords(b.link && b.link.files)].map((x) => ({ text: x })) : [];
+  return html`<toolcard style="line" title=${title} icon="branch" family="agent" state=${AGENT[b.state] || 'running'} detail=${(!live && steps) || nothing} chips=${chips.length ? chips : nothing}
       open=${open} @toggle=${(e) => { if (e.open && b.childId) s.failed.clear(b.childId); setOpen(b.id)(e); }} @open=${b.childId && o.openChild ? () => o.openChild(b.childId) : nothing}
       live=${b.state === 'approval' ? 'needs' : live ? 'agent' : nothing} muted=${on(o.muted)}>
     <text style="footnote" tone="muted" lines=${3}>${b.task || titleOf(b)}</text>
+    ${open ? thoughtsTpl(o) : nothing}
     ${!open ? nothing : rows ? html`${repeat(rows.filter((r) => r.k !== 'user'), (r) => r.id, (r) => inLine(r, { ...o, child: true }))}`
       : html`${answer ? html`<markdown source=${answer}/>` : nothing}${err ? html`<notice tone="danger" title="Couldn't read its steps" text=${err}/>`
         : live || !answer ? html`<text style="footnote" tone="muted">Reading its steps</text>` : nothing}`}
@@ -211,10 +218,24 @@ function crowdTpl(x, o) {
 // --- a group -----------------------------------------------------------------------------------
 
 const isCall = (x) => x.k === 'tool' || x.k === 'agent' || x.k === 'crowd';
+// loneOf(r, o): the one thing a turn that is over did, thoughts aside, or the one report it woke for: its line stands
+// for the work, or it would be said twice, by the work's line and in it. One opened while it went on stays as it is.
+// (A subagent's line holds no lines.)
+const wrapped = new Set(); // the works opened while they went on
+const oneOf = (r) => {
+  const x = r.items.find((y) => isCall(y) || y.k === 'notice');
+  return x && x.k !== 'crowd' && r.items.every((y) => y === x || (y.k === 'think' && x.k !== 'notice')) ? x : null;
+};
+const loneOf = (r, o) => (!o.top || r.state !== 'done' || r.kids || r.cut || wrapped.has(r.id) ? null : oneOf(r));
 /** stepsTpl(r, o): the work, folded to a line. */
 export function stepsTpl(r, o = {}) {
-  const own = r.state === 'live' || r.state === 'waiting', live = own || r.kids > 0;
+  const own = r.state === 'live' || r.state === 'waiting', live = own || r.kids > 0, lone = loneOf(r, o);
+  if (lone) {
+    const thoughts = r.items.filter((x) => x !== lone);
+    return itemTpl(lone, { ...o, thoughts: thoughts.length ? thoughts : null, took: r.to > r.from && r.from ? spanWords(r.to - r.from) : '' });
+  }
   const open = isOpen(r.id, false), calls = r.items.filter(isCall), sole = calls.length === 1 && r.items.every((x) => isCall(x) || x.k === 'think');
+  if (live && open) wrapped.add(r.id);
   const asks = live && r.items.flatMap((x) => (x.k === 'crowd' ? x.items : [x])).some((x) => x.k === 'agent' && x.b.state === 'approval');
   const w = r.state === 'waiting' ? { title: o.waits || 'Waits for you', detail: '' }
     : live ? nowWords(r, { status: own ? o.status : 'awaiting', plan: own ? o.plan : null }) : doneWords(r);
@@ -225,7 +246,8 @@ export function stepsTpl(r, o = {}) {
   return html`<steps title=${w.title} detail=${w.detail || nothing} at=${live && r.state !== 'waiting' && r.from ? r.from * 1000 : nothing} live=${r.state === 'waiting' || asks ? 'needs' : live ? (r.kids || o.harness ? 'agent' : 'work') : nothing}
       tone=${r.state === 'error' ? 'danger' : r.state === 'stopped' ? 'warn' : nothing} open=${open} @toggle=${setOpen(r.id)} muted=${on(o.muted)}>
     ${from && open ? html`<toolcard style="line" title=${`${from} earlier steps`} icon="arrow-up" state="ok" @open=${() => { (ui.more ||= new Map()).set(r.id, more + MOST); ctx.paint(); }}/>` : nothing}
-    ${repeat(items, (x) => x.id, (x) => itemTpl(x, each))}
+    ${!live && n === 1 && r.items[0].k === 'think' ? thoughtTpl(r.items[0].b)
+      : repeat(items, (x) => x.id, (x) => itemTpl(x, each))}
   </steps>`;
 }
 
@@ -322,13 +344,15 @@ export function rowTpl(r, o = {}) {
   drawn.set(r, { stamp, tpl });
   return tpl;
 }
+// opened: the work, or the one call its line stands for
+const opened = (r) => { const x = oneOf(r); return isOpen(r.id, false) || !!(x && isOpen(x.id, false)); };
 // stampOf: what a row's drawing depends on beside the row; null: built every time (what is open in it, or moves)
 function stampOf(r, o) {
   const by = `${!!o.talk}|${!!o.last}|${!!o.muted}`;
   switch (r.k) {
     case 'say': return `${by}|${r.foot ? metaOf(r, o) : ''}`;
     case 'user': return (r.b.files || []).length ? null : by;
-    case 'steps': return (r.state === 'done' || r.state === 'error' || r.state === 'stopped') && !r.kids && !isOpen(r.id, false) ? by : null;
+    case 'steps': return (r.state === 'done' || r.state === 'error' || r.state === 'stopped') && !r.kids && !opened(r) && !(o.own && r.items.some((x) => x.k === 'notice')) ? by : null; // (a host's own line says more than its row)
     case 'ask': return `${by}|${isOpen(r.id, false)}`;
     case 'made': case 'day': case 'new': return by;
   }
@@ -340,7 +364,7 @@ function draw(r, x) {
     case 'user': return userTpl(r, x);
     case 'ask': return askTpl(r, x);
     case 'say': return sayTpl(r, x);
-    case 'steps': return stepsTpl(r, x);
+    case 'steps': return stepsTpl(r, { ...x, top: true });
     case 'made': return madeTpl(r, x);
     case 'flow': return r.b.workflow ? flowTpl(r.b, x.flow || {}) : callTpl(r.b, x);
     case 'step': return lineTpl(r.b, x);

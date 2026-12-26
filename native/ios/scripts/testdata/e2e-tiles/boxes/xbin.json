@@ -1,0 +1,10 @@
+{
+  // The agent's view over a fake backend with sandboxes, for the UI tests
+  // (XbinAgentSandboxesTests): e2e-xbind.sh writes the view and its stub here
+  // (builtin-templates/agent/test/native-tile.mjs sandboxes). The Go backend
+  // is what the page can't stand in for: a sandbox's terminal, a shell of
+  // this machine over the tile's own WebSocket.
+  "title": "boxes",
+  "runtime": "go",
+  "expose": {"roles": {"reader": "read", "writer": "write"}}
+}

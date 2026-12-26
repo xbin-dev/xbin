@@ -7,7 +7,14 @@
     {"k":"r.1.0:db:copy","t":"row","p":{"title":"2. Copy the database","subtitle":"takes about 4 min"},"e":["tap"]},
     {"k":"r.1.0:app.stop","t":"row","p":{"title":"3. Stop the old version"},"e":["tap"]},
     {"k":"r.1.0:dns","t":"row","p":{"title":"4. Point the name at the new one","subtitle":"TTL 60 s"},"e":["tap"]},
-    {"k":"r.1.0:app.start","t":"row","p":{"title":"5. Start the new version"},"e":["tap"]}
+    {"k":"r.1.0:app.start","t":"row","p":{"title":"5. Start the new version"},"e":["tap"]},
+    {"k":"r.1.1","t":"section","p":{"title":"Later","reorder":true},"c":[
+      {"k":"r.1.1.0","t":"row","p":{"title":"Delete the old one","subtitle":"in a week"},"e":["tap"]},
+      {"k":"r.1.1.1","t":"row","p":{"title":"Tell the team"},"e":["tap"]}
+    ]},
+    {"k":"r.1.2","t":"section","p":{"title":"Done","reorder":false},"c":[
+      {"k":"r.1.2.0","t":"row","p":{"title":"Book the hour","subtitle":"yesterday"},"e":["tap"]}
+    ]}
   ]},
   {"k":"r.2","t":"toolbar","p":{"place":"bottom"},"c":[
     {"k":"r.2.0","t":"button","p":{"icon":"check","disabled":false,"label":"Mark done"}},

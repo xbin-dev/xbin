@@ -113,7 +113,7 @@ test('the view: credentials from the banner to connected, a wrong one said befor
   assert.deepEqual([save(r.snapshots.right).label, save(r.snapshots.right).disabled], ['Connect', false]);
   assert.ok(all(r.snapshots.right.root, { t: 'field' }).every((f) => f.p.kind === 'secure'));
   assert.deepEqual(r.sent.find((c) => c.method === 'PUT').body, { 'app-token': 'xapp-1', 'bot-token': 'xoxb-2' });
-  assert.ok(find(top(r.snapshots.done), row('Connected')), 'and it is connected');
+  assert.deepEqual([top(r.snapshots.done).p.title, top(r.snapshots.done).p.subtitle], ['Slack', 'Connected'], 'back on the list it was asked from, and connected');
   assert.ok(!JSON.stringify(r.store).includes('xoxb-2') && !JSON.stringify(r.messages.filter((m) => m.op === 'state')).includes('xoxb-2'), 'never kept on the phone');
 });
 

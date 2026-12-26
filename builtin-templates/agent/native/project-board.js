@@ -21,7 +21,7 @@ import { can, sharable } from '../model/projects.js';
 import { projectFeed } from '../model/project-feed.js';
 import { projectSeen } from '../model/project-seen.js';
 import { projectNeeds, needRows } from '../model/project-needs.js';
-import { taskGroups, hostName, oneLine } from '../model/project-rows.js';
+import { taskGroups, hostName, oneLine, groupOf } from '../model/project-rows.js';
 import { waitingOrder } from '../model/project-order.js';
 import { projectTeam } from '../model/project-team.js';
 import { workspaceWords } from '../model/project-workspace.js';
@@ -68,7 +68,7 @@ function projectTpl(s) {
       search=${search ? s.q || '' : nothing} searchPlaceholder=${tasks ? 'Search tasks' : 'Search the wiki'} @submit=${(e) => find(e.value || '')} @search=${(e) => { s.q = e.value || ''; if (!s.q || rev('screen', 4)) wait(() => find(s.q)); }}
       scopes=${tasks ? [{ value: 'all', label: 'All' }, { value: 'mine', label: 'Mine' }] : nothing} scope=${tasks ? (p.filter.mine ? 'mine' : 'all') : nothing} @scope=${(e) => p.setFilter({ mine: e.value === 'mine' })}>
     <toolbar>
-      ${c.act ? html`<menu icon="plus" label="New" style=${rev('menu', 3) ? 'filled' : nothing}>${newItems(pv)}</menu>` : nothing}
+      ${c.act ? html`<button icon="plus" role="primary" style=${rev('toolbar', 3) ? 'filled' : nothing} shortcut="cmd+n" @tap=${() => p.newTask()}>New task</button>` : nothing}
       ${moreTpl(pv, c)}
     </toolbar>
     ${partsTpl(s, pv)}
@@ -98,13 +98,11 @@ function refresh(s, pv) {
   if (s.at === 'wiki') projectWiki(app).load(pv.id);
 }
 
-const newItems = (pv) => html`<button icon="compose" shortcut="cmd+n" @tap=${() => { pj().newTask(); }}>New task</button>
-  ${(pv.repos || []).length ? html`<button icon="flag" @tap=${() => openIssues(pv)}>Tasks from issues</button>` : nothing}`;
-
 function moreTpl(pv, c) {
   const p = pj();
   const archived = pv.state === 'archived';
   return html`<menu icon="ellipsis" label="More">
+    ${c.act && (pv.repos || []).length ? html`<button icon="flag" @tap=${() => openIssues(pv)}>Tasks from issues</button><divider/>` : nothing}
     <button icon="chart" @tap=${() => push({ kind: 'project-status', pid: pv.id })}>Status</button>
     <button icon="gear" @tap=${() => { p.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button>
     ${c.act ? html`<divider/><button icon="bolt" @tap=${async () => { if (await p.warm(pv.id)) toast({ text: 'The sandbox is starting', icon: 'bolt' }); }}>Warm the sandbox</button>` : nothing}
@@ -120,8 +118,10 @@ function tasksTpl(s, pv, c) {
   const app = ctx.app, p = pj();
   const list = p.taskList(pv.id);
   if (!list.items.length && (list.loading || !p.taskRows.has(pv.id))) return loadingRows(7);
-  const needs = needRows(projectNeeds(app).ensure(pv.id).items);
+  const nd = projectNeeds(app).ensure(pv.id), needs = needRows(nd.items);
   const own = p.board(pv.id).flatMap((col) => col.tasks);
+  // (what waits says what it asks: drawn once that is known, or the rows under a finger would grow)
+  if (!nd.loaded && own.some((t) => groupOf(t) === 'needs')) return loadingRows(7);
   const asked = p.filter.q ? [] : needs.filter((r) => !r.n);
   const groups = taskGroups(own, { needs: [...asked, ...needs.filter((r) => r.n)], act: c.act, host: hostName(pv), pr: !!anyRun(own) && p.prRouteAt(p.find(pv.id).home || '', anyRun(own)) === true });
   const waits = waitingOrder(p, pv.id).length > 1 && c.act && !p.filter.q && rev('list', 3);
@@ -142,7 +142,7 @@ function tasksTpl(s, pv, c) {
     ${team}${coord}
     ${repeat(groups, (g) => g.key, (g) => {
       const folded = g.key === 'done' && !s.done && !searching;
-      return html`<section title=${g.title} badge=${String(g.rows.length)} collapsible=${g.key === 'done' ? true : nothing} collapsed=${g.key === 'done' ? folded : nothing} @toggle=${(e) => { s.done = !e.collapsed; ctx.paint(); }}>
+      return html`<section title=${g.title} badge=${String(g.rows.length)} collapsible=${g.key === 'done' ? true : nothing} collapsed=${g.key === 'done' ? folded : nothing} reorder=${waits && g.key !== 'next' ? false : nothing} @toggle=${(e) => { s.done = !e.collapsed; ctx.paint(); }}>
         ${folded ? nothing : repeat(g.rows, (r) => r.key, (r) => taskTpl(pv, r))}
       </section>`;
     })}
@@ -157,16 +157,16 @@ export function taskTpl(pv, r) {
   const app = ctx.app;
   const words = r.task ? (ext.card(r.task) || []).filter((x) => x && !/^CI/.test(x)) : []; // (its checks are the state's words)
   const open = () => { if (r.opens === 'task') openTask(pv.id, r.n); else if (r.run) app.select(r.run); };
-  return html`<row title=${r.title} titleLines="1" subtitle=${[r.line, ...words].join(', ')} subtitleLines="1" text=${r.text || nothing} textLines=${r.run && r.run.whole ? 4 : r.group === 'needs' ? 2 : 1} detailAt=${r.at || nothing} detailPlace="title"
+  return html`<row title=${r.title} titleLines="1" subtitle=${[r.line, ...words].join(', ')} subtitleLines="1" text=${r.text || nothing} textLines=${r.would && r.would.whole ? 4 : r.group === 'needs' ? 2 : 1} detailAt=${r.at || nothing} detailPlace="title"
       live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} tone=${!rev('row', 6) && r.tone ? r.tone : nothing} ?disabled=${!r.opens} @tap=${open}>
-    ${r.run && r.run.whole ? answerTpl(r) : html`${r.need && r.need.reason === 'unfinished' ? goOnTpl(r) : nothing}${r.task ? rowActs(pv.id, r.task, r) : nothing}`}
+    ${r.would && r.would.whole ? answerTpl(r) : html`${r.need && r.need.reason === 'unfinished' ? goOnTpl(r) : nothing}${r.task ? rowActs(pv.id, r.task, r) : nothing}`}
   </row>`;
 }
 
 // an approval whose row says all of what would run: Approve and Deny in it, and as its swipes
 function answerTpl(r) {
   const n = r.need.item, key = needKey(n), busy = answering(key);
-  const yes = () => settled(answer(key, n, r.run, true)), no = () => settled(answer(key, n, r.run, false));
+  const yes = () => settled(answer(key, n, r.would, true)), no = () => settled(answer(key, n, r.would, false));
   return html`<actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${yes}>Approve</button></actions>
     <actions menu="press"><button icon="xmark" tone="danger" @tap=${no}>Deny</button></actions>
     <stack axis="h" gap="s"><button size="s" style="filled" ?disabled=${busy} ?busy=${busy} @tap=${yes}>Approve</button><button size="s" style="bordered" ?disabled=${busy} @tap=${no}>Deny</button></stack>`;
@@ -197,6 +197,7 @@ function coordRow(pv, c) {
   if (k.missing) return nothing;
   const open = async () => { const run = await f.openCoordinator(pv.id); if (run && run.id) ctx.app.select(run.id); else if (k.err) ctx.paint(); };
   const st = pr.shown ? pr.state : { key: 'none' };
+  if (pr.shown && pr.loading && pr.tail == null) return html`<section><skeleton kind="row"/></section>`; // (as high as it will be)
   const said = (pr.tail || []).filter((b) => b.k !== 'user' || pr.tail.length === 1).at(-1);
   const goal = (((projectOverview(ctx.app).item(pv.id) || {}).data || {}).coordinator || {}).goal;
   const line = k.err ? k.err : st.key === 'working' ? (/^Working/.test(pr.line || '') || !pr.line ? 'Working' : `Working: ${pr.line}`) : st.key === 'waiting' ? 'Waits for you' : st.key === 'failed' ? 'Failed' : '';

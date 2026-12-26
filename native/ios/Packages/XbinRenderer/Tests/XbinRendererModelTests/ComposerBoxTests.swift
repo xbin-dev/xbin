@@ -49,6 +49,18 @@ import XbinCore
         #expect(many.barWidth == 354 - 80 - 74 - 8)
         // long words, or large ones: the controls have the row under them
         #expect(ComposerLine(width: 354, plus: 40, end: 40, placeholder: 230, bar: 170) == nil)
+        // …unless they are whole beside words cut to a few: a long placeholder ends in "…", no control is cut
+        let cut = try #require(ComposerLine(width: 354, plus: 0, end: 40, placeholder: 190, bar: 175))
+        #expect(cut.barWidth == 175)
+        #expect(cut.textWidth >= ComposerLine.leastWords && cut.textWidth < 190)
+        for bar in stride(from: 20.0, through: 270, by: 10) {
+            for words in stride(from: 40.0, through: 400, by: 20) {
+                guard let l = ComposerLine(width: 354, plus: 40, end: 40, placeholder: words, bar: bar) else { continue }
+                #expect(l.barWidth == bar, "\(bar) of controls beside \(words) of words are cut to \(l.barWidth)")
+            }
+        }
+        // (in large text the words need more: the controls go under them)
+        #expect(ComposerLine(width: 354, plus: 40, end: 40, placeholder: 190, bar: 150, least: 160) == nil)
         // a short row of controls still fits beside them
         #expect(ComposerLine(width: 354, plus: 40, end: 40, placeholder: 200, bar: 60) != nil)
         // none: the words have the line, however long
@@ -98,6 +110,10 @@ import XbinCore
         #expect(DockWords.answered(plain) == nil)
         #expect(DockWords(plain).spoken == "Release")
         #expect(DockWords(plain).asks != w.asks)
+        // something under what is asked: it stands in its place, answers and all, and is still what waits
+        let amid = try tree(#"{"k":"d","t":"dock","p":{"tone":"warn"},"c":[{"k":"d.0","t":"question","p":{"title":"Which shop?"}},{"k":"d.1","t":"row","p":{"title":"Notes"}}]}"#)
+        #expect(DockWords.answered(amid) == nil)
+        #expect(DockWords(amid).spoken == "Waits for you: Which shop?")
     }
 
     @Test func aScreenDocksItAndLetsTheRowsRunUnder() throws {

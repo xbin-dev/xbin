@@ -1,0 +1,126 @@
+[
+ {
+  "name": "the model's own summary",
+  "calls": [
+   {
+    "name": "xbin_call",
+    "args": {
+     "method": "GET",
+     "path": "/api/apps/counter/value",
+     "summary": "Ask the counter"
+    }
+   }
+  ],
+  "title": "Ask the counter"
+ },
+ {
+  "name": "a command without one",
+  "calls": [
+   {
+    "name": "bash",
+    "args": {
+     "command": "make"
+    }
+   }
+  ],
+  "title": "Run a command"
+ },
+ {
+  "name": "a request, by its tile",
+  "calls": [
+   {
+    "name": "xbin_call",
+    "args": {
+     "method": "POST",
+     "path": "/api/apps/mail/send?x=1",
+     "body": {
+      "a": 1
+     }
+    }
+   }
+  ],
+  "title": "Call apps/mail"
+ },
+ {
+  "name": "a request to no tile",
+  "calls": [
+   {
+    "name": "xbin_call",
+    "args": {
+     "path": "/healthz"
+    }
+   }
+  ],
+  "title": "Call a tile"
+ },
+ {
+  "name": "a file, by the end of its path",
+  "calls": [
+   {
+    "name": "write",
+    "args": {
+     "path": "/work/api/src/router.go",
+     "content": "x"
+    }
+   }
+  ],
+  "title": "Write src/router.go"
+ },
+ {
+  "name": "an edit",
+  "calls": [
+   {
+    "name": "edit",
+    "args": {
+     "path": "router.go",
+     "old_string": "a",
+     "new_string": "b"
+    }
+   }
+  ],
+  "title": "Edit router.go"
+ },
+ {
+  "name": "a file with no path",
+  "calls": [
+   {
+    "name": "write",
+    "args": {
+     "content": "x"
+    }
+   }
+  ],
+  "title": "Write a file"
+ },
+ {
+  "name": "an outside tool",
+  "calls": [
+   {
+    "name": "mcp:mail:send_message",
+    "args": {
+     "to": "ann@x.org"
+    }
+   }
+  ],
+  "title": "Send message with mail"
+ },
+ {
+  "name": "several",
+  "calls": [
+   {
+    "name": "bash",
+    "args": {
+     "command": "make",
+     "summary": "Build it"
+    }
+   },
+   {
+    "name": "bash",
+    "args": {
+     "command": "make test"
+    }
+   }
+  ],
+  "title": "2 actions"
+ }
+]

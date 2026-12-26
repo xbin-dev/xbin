@@ -27,6 +27,7 @@ struct PagerNodeView: View {
     @State private var at: String?
     /// The pages' own heights, by wire key.
     @State private var heights: [String: CGFloat] = [:]
+    @State private var place = PagerPlace()
 
     init(node: XbinNode, fills: Bool = false, under: Bool = false) {
         self.node = node
@@ -53,6 +54,9 @@ struct PagerNodeView: View {
                         }
                         marks(s).padding(.bottom, s.marks == .none ? 0 : 4)
                     }
+                    // (a point below the bar: touching it, the scroll view went on under it, and a page that is a list was
+                    // inset for the bar a second time and ended below the screen — a week began 140 pt down, 2026-12-26)
+                    .padding(.top, 1)
                 } else {
                     VStack(spacing: 0) {
                         track(s, box: s.height.map { CGFloat($0) }, foot: nil)
@@ -71,6 +75,28 @@ struct PagerNodeView: View {
     private var margin: CGFloat { fills || placement == .list || placement == .card ? 16 : bleed }
 
     private func track(_ s: PagerState, box: CGFloat?, foot: CGFloat?) -> some View {
+        ScrollViewReader { proxy in
+            pages(s, box: box, foot: foot)
+                .onScrollGeometryChange(for: PagerPlace.Spot.self) { g in
+                    PagerPlace.Spot(x: g.contentOffset.x, width: g.containerSize.width, content: g.contentSize.width)
+                } action: { _, now in
+                    place.spot = now
+                    keep(proxy)
+                }
+                .onScrollPhaseChange { _, phase in
+                    place.resting = phase == .idle
+                    if phase == .interacting { place.turned = true }
+                    if phase == .idle {
+                        settle()
+                        keep(proxy)
+                    }
+                }
+                // (once the pages it came with, or others, are laid out)
+                .onChange(of: s.pages.map(\.key), initial: true) { Task { @MainActor in keep(proxy) } }
+        }
+    }
+
+    private func pages(_ s: PagerState, box: CGFloat?, foot: CGFloat?) -> some View {
         let gap = s.cards ? CGFloat(Pager.gap) : 0
         return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: gap) {
@@ -92,7 +118,6 @@ struct PagerNodeView: View {
         .contentMargins(.horizontal, s.cards ? margin : 0, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $at, anchor: .center)
-        .onScrollPhaseChange { _, phase in if phase == .idle { settle() } }
     }
 
     @ViewBuilder private func marks(_ s: PagerState) -> some View {
@@ -107,20 +132,57 @@ struct PagerNodeView: View {
     /// The tile's page (or the marks'): the scroll view goes there — a page
     /// far off at once, not past all the ones between.
     private func turn(to key: String) {
+        place.turned = false
         guard at != key else { return }
         let keys = node.children.map(\.key)
         let far = abs((keys.firstIndex(of: key) ?? 0) - (at.flatMap { keys.firstIndex(of: $0) } ?? 0)) > 1
-        if still || far { at = key } else { withAnimation(.snappy) { at = key } }
+        if still || far {
+            at = key
+        } else {
+            place.resting = false // (from now, not from the scroll view's first word of it: `keep` would cut it short)
+            withAnimation(.snappy) { at = key }
+        }
     }
 
     /// A swipe came to rest.
     private func settle() {
         let s = PagerState(node)
-        guard let at, let page = s.pages.first(where: { $0.key == at }), page !== s.pages[s.front] else { return }
+        guard let at, let page = s.pages.first(where: { $0.key == at }), page !== s.pages[s.front] else {
+            place.turned = false
+            return
+        }
         report(page)
     }
 
+    /// Nothing but a finger turns a page away from the tile's: a pager that
+    /// came in the place of another view opened on its first page, its
+    /// `scrollPosition` naming the second (the calendar's week showed the one
+    /// before, and a swipe led to this one, 2026-12-26).
+    private func keep(_ proxy: ScrollViewProxy) {
+        let s = PagerState(node)
+        guard place.resting, !place.turned, !s.pages.isEmpty else { return }
+        let shows = Pager.page(at: place.spot.x, width: place.spot.width, content: place.spot.content,
+                               count: s.pages.count, gap: s.cards ? Pager.gap : 0)
+        guard shows != s.front else { return }
+        let key = s.pages[s.front].key
+        navTrace("pager \(node.key) shows \(shows.map(String.init) ?? "nothing yet") of \(s.pages.count), the tile's is \(s.front)")
+        if at != key { at = key }
+        proxy.scrollTo(key, anchor: .center)
+    }
+
     private func report(_ page: XbinNode) { cx?.emit(node, "change", PagerState.change(node, to: page)) }
+}
+
+/// Where a pager stands and who put it there. Written as it moves, drawn from
+/// by nothing.
+@MainActor
+private final class PagerPlace {
+    struct Spot: Equatable { var x = 0.0, width = 0.0, content = 0.0 }
+    var spot = Spot()
+    /// Nothing moves it.
+    var resting = true
+    /// By a finger, and the tile has not said its own page since.
+    var turned = false
 }
 
 /// One page: its node while it is near the front, else nothing.
@@ -141,11 +203,16 @@ private struct PagerPage: View {
         if !built {
             Color.clear
         } else if let foot {
-            if PagerState.scrollsItself(page) {
+            if page.type == "list" {
+                // a list a page (a day, a week): the screen's own kind of list, edge to edge, its rows swiped
+                ListNodeView(node: page, asScreenBody: true)
+                    .contentMargins(.bottom, foot, for: .scrollContent)
+                    .background { PageMargins().accessibilityHidden(true) }
+            } else if PagerState.scrollsItself(page) {
                 content.padding(.bottom, foot)
             } else {
                 ScrollView {
-                    content.padding(.top, 8).padding(.bottom, 16).padding(.horizontal, side)
+                    page(bleed: side).padding(.top, 8).padding(.bottom, 16).padding(.horizontal, side)
                 }
                 .contentMargins(.bottom, foot)
                 .onScrollGeometryChange(for: [Bool].self) { g in
@@ -156,12 +223,12 @@ private struct PagerPage: View {
             }
         } else if box != nil {
             if PagerState.fillsBox(page) || PagerState.scrollsItself(page) {
-                content.padding(.horizontal, side).frame(maxHeight: .infinity)
+                page(bleed: side).padding(.horizontal, side).frame(maxHeight: .infinity)
             } else {
-                ScrollView { content.padding(.horizontal, side) }.scrollBounceBehavior(.basedOnSize)
+                ScrollView { page(bleed: side).padding(.horizontal, side) }.scrollBounceBehavior(.basedOnSize)
             }
         } else {
-            content.padding(.horizontal, side)
+            page(bleed: side).padding(.horizontal, side)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured($0) }
         }
@@ -171,11 +238,65 @@ private struct PagerPage: View {
         Rectangle().fill(XbinColor.border).frame(height: 0.5).opacity(on ? 1 : 0).accessibilityHidden(true)
     }
 
-    private var content: some View {
+    private var content: some View { page(bleed: 0) }
+
+    /// `bleed`: how far what runs to the edges (a patch, a line that scrolls sideways) may go past the page's sides.
+    private func page(bleed: CGFloat) -> some View {
         NodeView(node: page)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.xbinPlacement, .free)
-            .environment(\.xbinBleed, 0)
+            .environment(\.xbinBleed, bleed)
+    }
+}
+
+/// The margins of the lists that are a pager's pages: the screen's own, as a
+/// list that is all of a screen has them. UIKit hands them down to what lies
+/// at the edge, and in a row of pages that is the first one's left side: the
+/// rows of every other stood 8 pt from the screen's edge (2026-12-26).
+private struct PageMargins: UIViewRepresentable {
+    func makeUIView(context: Context) -> Finder { Finder() }
+    func updateUIView(_ view: Finder, context: Context) {}
+
+    final class Finder: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        /// (laid out with the list it lies behind, and once more when that is surely there)
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            hand()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.hand() }
+        }
+
+        private func hand() {
+            guard window != nil, let screen = TabScrolls.Probe.screen(over: self)?.view else { return }
+            var v = superview
+            while let x = v, !(x is UIScrollView) { v = x.superview }
+            guard let pager = v else { return }
+            let side = max(16, screen.layoutMargins.left - screen.safeAreaInsets.left)
+            for list in Self.lists(in: pager) where Self.sides(of: list) != [side, side] {
+                list.preservesSuperviewLayoutMargins = false
+                list.layoutMargins = UIEdgeInsets(top: 8, left: side, bottom: 8, right: side)
+            }
+        }
+
+        /// (the safe area is added to what is set)
+        private static func sides(of list: UIScrollView) -> [CGFloat] {
+            [list.layoutMargins.left - list.safeAreaInsets.left, list.layoutMargins.right - list.safeAreaInsets.right]
+        }
+
+        /// The lists of the pages, not what scrolls in them.
+        private static func lists(in view: UIView) -> [UIScrollView] {
+            view.subviews.flatMap { sub -> [UIScrollView] in (sub as? UIScrollView).map { [$0] } ?? lists(in: sub) }
+        }
     }
 }
 

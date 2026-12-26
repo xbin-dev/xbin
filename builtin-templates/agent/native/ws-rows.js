@@ -38,7 +38,7 @@ let kept = { blocks: null, layout: null, rows: [], after: new Map() };
 export function foldRows(store, s, layout) {
   drawsRows((v) => (kept.shown === v.blocks ? kept.rows : foldRows(store, v, store.place().layout).rows));
   const run = store.session.current().run;
-  const rows = rowsOf(store.S.sel, foldable(s.blocks, layout), run, { cut: !!s.hasOlder });
+  const rows = rowsOf(store.S.sel, foldable(s.blocks, layout), run, { cut: !!s.hasOlder, apart: true });
   const after = new Map();
   for (const r of rows) { const l = idsOf(r).flatMap((id) => { const e = layout.at.get(id); return e ? e.after : []; }); if (l.length) after.set(r.id, l); }
   kept = { shown: s.blocks, rows, after };

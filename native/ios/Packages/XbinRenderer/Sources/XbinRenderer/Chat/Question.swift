@@ -23,6 +23,8 @@ public struct QuestionView: View {
     @State private var error: String?
     /// In a dock: what stands over the question there; its buttons stay at the dock's foot.
     var above: AnyView?
+    /// It is what the dock asks (``DockWords/answered(_:)``); elsewhere in one it stands whole among the rest.
+    var atFoot = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.xbinInDock) private var inDock
 
@@ -36,7 +38,7 @@ public struct QuestionView: View {
 
     public var body: some View {
         Group {
-            if inDock, !question.settled {
+            if inDock, atFoot, !question.settled {
                 VStack(spacing: 0) {
                     ScrollView {
                         VStack(spacing: 0) {

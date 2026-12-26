@@ -10,7 +10,8 @@ import XCTest
 /// - test02: a picture where the icon stands, by its small copy, by the
 ///   picture where the small copy is gone; none where there is none.
 /// - test03: code typed as it is, on a line and over several; the tile's keys
-///   go round what is selected; Return keeps the indentation.
+///   go round what is selected; Return keeps the indentation; a tap where
+///   there is no text puts the caret in it, under the text at its end.
 /// - test04: the month of examples/calendar: its marks, and another month's.
 /// Shots: `ux-extras-NN-<what>.png`.
 final class XbinUxExtrasTests: XCTestCase {
@@ -45,17 +46,16 @@ final class XbinUxExtrasTests: XCTestCase {
         XCTAssertTrue(e.until(15) { self.heard(e).hasPrefix(words) }, "the tile heard \(words): \(heard(e))", file: file, line: line)
     }
 
-    /// A day of the month in place, by its date ("March 11"), which is said with a weekday too.
+    /// A day of the month in place, by its date ("March 11"), which is said with a weekday too (as a list's header may be: a day is a button).
     @MainActor private func day(_ e: E2E, _ date: String) -> XCUIElement {
-        e.app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(date)\\b.*")).firstMatch
+        e.app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(date)\\b.*")).firstMatch
     }
 
     /// The day is said with `words` after it.
     @MainActor private func says(_ e: E2E, _ date: String, _ words: String, file: StaticString = #filePath, line: UInt = #line) {
         let d = day(e, date)
         XCTAssertTrue(d.waitForExistence(timeout: 10), date, file: file, line: line)
-        XCTAssertTrue(e.until(10) { (d.label + " " + (d.value as? String ?? "")).contains(words) },
-                      "\(date) says \(words): \(d.label.debugDescription), \(String(describing: d.value)), \(d.descendants(matching: .any).allElementsBoundByIndex.map(\.label))", file: file, line: line)
+        XCTAssertTrue(e.until(10) { self.value(d).contains(words) }, "\(date) says \(words): \(d.label), \(value(d))", file: file, line: line)
     }
 
     /// The month swiped to the next, by the row `d` is in (from the middle: the screen's edge is the app's).
@@ -81,7 +81,7 @@ final class XbinUxExtrasTests: XCTestCase {
         e.shot("ux-extras-01-month")
         says(e, "March 11", "3 events")
         says(e, "March 25", "A holiday, 7 birthdays")
-        XCTAssertFalse(day(e, "March 12").label.contains("event"), "nothing on that day")
+        XCTAssertEqual(value(day(e, "March 12")), "", "nothing on that day")
         turn(e, by: day(e, "March 18"))
         hears(e, "days 2027-04 | month 2027-04")
         says(e, "April 8", "2 birthdays")
@@ -121,7 +121,14 @@ final class XbinUxExtrasTests: XCTestCase {
         let e = try open("Code")
         let line = e.app.textFields["Condition"].firstMatch, script = e.app.textViews["Script"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 20), "Condition")
-        line.tap()
+        // tapped in its middle, where there is no text yet
+        e.settled(script)
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        script.typeText("#")
+        holds(e, script, "#")
+        script.typeText(XCUIKeyboardKey.delete.rawValue)
+        holds(e, script, "")
+        e.tapAfterTyping(line)
         line.typeText("if \"a\" -- teh ")
         holds(e, line, "if \"a\" -- teh ")
         XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the keyboard")
@@ -130,17 +137,25 @@ final class XbinUxExtrasTests: XCTestCase {
         line.typeText("x")
         holds(e, line, "if \"a\" -- teh (x)")
         e.shot("ux-extras-06-line")
-        line.typeKey("a", modifierFlags: .command)
-        e.tapAfterTyping(e.app.buttons["Braces"].firstMatch)
-        holds(e, line, "{if \"a\" -- teh (x)}")
-        e.tapAfterTyping(script)
+        e.tapAfterTyping(script) // (by name, as Voice Control does: at its caret)
         script.typeText("for f\n")
         e.tapAfterTyping(e.app.buttons["Tab key"].firstMatch)
         holds(e, script, "for f\n\t")
         script.typeText("echo \"$f\"\ndone")
         holds(e, script, "for f\n\techo \"$f\"\n\tdone")
-        XCTAssertEqual(value(line), "{if \"a\" -- teh (x)}", "a key puts it into its own field")
+        XCTAssertEqual(value(line), "if \"a\" -- teh (x)", "a key puts it into its own field")
         e.shot("ux-extras-07-script")
+        // (at the edge of its first word: a tap in a word puts the caret at the nearer end of it)
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.05)).tap()
+        script.typeText("# ")
+        holds(e, script, "# for f\n\techo \"$f\"\n\tdone")
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        script.typeText(";")
+        holds(e, script, "# for f\n\techo \"$f\"\n\tdone;")
+        e.tapAfterTyping(line)
+        line.typeKey("a", modifierFlags: .command)
+        e.tapAfterTyping(e.app.buttons["Braces"].firstMatch)
+        holds(e, line, "{if \"a\" -- teh (x)}")
     }
 
     @MainActor
@@ -159,8 +174,11 @@ final class XbinUxExtrasTests: XCTestCase {
         e.launch()
         e.ensureWorkspace()
         e.openTile("apps/calendar")
+        let month = e.app.segmentedControls.buttons["Month"].firstMatch // (the month's own heading is a button "Month" too)
+        XCTAssertTrue(month.waitForExistence(timeout: 240), "the tile (its backend is built when it is first opened)")
+        month.tap() // (it opens as it was left: another test leaves it on its week or its day)
         let today = day(e, title(now))
-        XCTAssertTrue(today.waitForExistence(timeout: 240), "this month")
+        XCTAssertTrue(today.waitForExistence(timeout: 15), "this month")
         e.settled(today)
         e.shot("ux-extras-08-calendar")
         turn(e, by: today)

@@ -73,10 +73,11 @@ public struct ScreenLayout {
     }
 
     /// A scroll screen that is one `pager` with no `height` (D419): the pager
-    /// takes the screen, each page scrolling itself (one letter after another).
+    /// takes the screen, each page scrolling itself (one letter after another)
+    /// — also under a line of `chips` (its days), which then stays.
     public var fillPager: XbinNode? {
-        guard style == .scroll, body.count == 1, body[0].type == "pager", body[0].props.string("height") == nil else { return nil }
-        return body[0]
+        guard style == .scroll, let last = body.last, last.type == "pager", last.props.string("height") == nil else { return nil }
+        return body.count == 1 || (body.count == 2 && leadChips != nil) ? last : nil
     }
 
     /// A scroll screen's `canvas` that fills (canvas rev 2, D208): the
@@ -103,6 +104,13 @@ public struct ScreenLayout {
     public var fadesUnderBar: Bool {
         guard let bottomToolbar, !bottomToolbar.children.isEmpty, BottomToolbar(bottomToolbar).words == nil else { return false }
         return fillPager == nil && !isChat && docked.isEmpty
+    }
+
+    /// Whether the screen's body is one thing that scrolls from under its bar:
+    /// a list, a form, a page — not a chat, a pager, a terminal or a canvas,
+    /// which stand below it.
+    public var scrollsAsOne: Bool {
+        style != .scroll || (!isChat && fillPager == nil && fillTerminal == nil && fillCanvas == nil)
     }
 
     /// Whether the title shows large: `large` when given; else large on a
@@ -388,8 +396,14 @@ public struct ToolbarGroups {
 
     /// The ⋯ the host's items go into (XbinHostMenu): the first menu that
     /// opens on a tap — not one whose tap is a button's (rev 3: Send, held:
-    /// Send later).
-    public var menu: XbinNode? { actions.first { $0.type == "menu" && !$0.listens(to: "tap") } }
+    /// Send later), nor one that says by its glyph or its look what it is for
+    /// (New held Reload under Schedule and Watcher, 2026-12-26).
+    public var menu: XbinNode? {
+        actions.first { m in
+            m.type == "menu" && !m.listens(to: "tap") && m !== prominent
+                && [nil, XbinIcons.UI.more].contains(XbinIcons.symbols[m.props.string("icon") ?? ""])
+        }
+    }
 
     /// Whether the screen a split's column `node` starts on has a ⋯ of its
     /// own: the host's items then go into that one (XbinHostMenu).
@@ -438,6 +452,9 @@ public struct TabsState {
         selected = list.contains { $0.props.string("key") == sel } ? sel : first
     }
 
+    /// `style="bar"`: the system's bar of tabs, not a segmented control.
+    public static func isBar(_ node: XbinNode) -> Bool { node.type == "tabs" && node.props.string("style") == "bar" }
+
     /// The search of a list screen in a tab is the list's first row; another
     /// screen's is a button of the bar.
     public static func searchesInList(_ screen: XbinNode) -> Bool {
@@ -452,6 +469,12 @@ public struct TabsState {
         guard tab.children.count == 1 else { return nil }
         let child = tab.children[0].type == "nav" ? tab.children[0].children.first : tab.children[0]
         return child?.type == "screen" ? child : nil
+    }
+
+    /// The `nav` a tab stands on (nil: none, or not built yet).
+    public static func stack(_ tab: XbinNode?) -> XbinNode? {
+        guard let tab, screen(tab) != nil, tab.children[0].type == "nav" else { return nil }
+        return tab.children[0]
     }
 
     public static func key(_ tab: XbinNode) -> String { tab.props.string("key") ?? "" }

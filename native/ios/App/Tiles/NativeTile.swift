@@ -699,6 +699,13 @@ struct NativeTileScreen: View {
     /// Whether the tile's own first screen holds this screen's ⋯ items.
     @State private var tileMenu = TileMenuPlace()
 
+    /// Opened at a place inside the tile (a link, a notification, a card's New chat), on a phone: that screen covers
+    /// the tile's first one from the start. The first one's large title is then asked for while it is covered, and a
+    /// bar that was small until then stays small over it once one goes back — a list with no name (the chat tile's,
+    /// 2026-12-26). So the page stands large while the tile loads. Any other opening keeps the page's small title: a
+    /// tile whose first screen is small would be left with the tall bar.
+    private var opensInside: Bool { fragment?.isEmpty == false && sizeClass != .regular }
+
     /// What the tile's view last showed at this route (D348): painted at
     /// once while its runtime starts underneath — a still picture of what
     /// was in front (KeptScreen), a split's or nav's included.
@@ -766,6 +773,7 @@ struct NativeTileScreen: View {
                     NativeLoadingView(workspace: workspace, runtime: rt, kept: kept) {
                         fallBack("")
                     }
+                    .navigationBarTitleDisplayMode(opensInside ? .large : .inline)
                 }
             }
         }
@@ -783,7 +791,8 @@ struct NativeTileScreen: View {
                         ForEach(hostMenu.items + innerScreens) { item in
                             Button(item.title, systemImage: item.systemImage) { item.action() }
                         }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("More")
                 }.preferVerticalBar()
             }
         }
