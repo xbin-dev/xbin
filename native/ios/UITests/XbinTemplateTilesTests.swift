@@ -1,0 +1,233 @@
+#if canImport(ObjectiveC)
+import ObjectiveC
+#endif
+import XCTest
+
+/// The native views of the examples, the templates and the scaffold's admin
+/// console, each opened on the e2e xbind and used for what it is for:
+/// here `apps/counter`, `apps/email` and `apps/calendar` (examples/, their
+/// own Go backends), `apps/things` (the starter template's
+/// native.example.js, taken) and `tiles/admin`; in the extensions beside
+/// this file the GitHub, sandbox and messaging bridge templates, which say
+/// what of them can't run on an e2e xbind. Pictures: `tiles-*.png`.
+final class XbinTemplateTilesTests: XCTestCase {
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        try XCTSkipIf(E2EServer.fromEnvironment() == nil,
+                      "XBIN_E2E_URL / _USER / _PASSWORD unset: no xbind to test against (native/AGENTS.md → Mac mini)")
+    }
+
+    // MARK: what each of them needs
+
+    @MainActor
+    func open(_ tile: String, _ hash: String = "", appearance: String? = nil) throws -> E2E {
+        let e = try E2E(self)
+        if let appearance { e.app.launchArguments += ["-XbinAppearance", appearance] }
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/\(tile)\(hash)")!)
+        return e
+    }
+
+    /// The row that says `what`: a row reads as one button, its words in order.
+    @MainActor
+    func row(_ e: E2E, _ what: String) -> XCUIElement {
+        e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", what)).firstMatch
+    }
+
+    @MainActor
+    func button(_ e: E2E, _ label: String) -> XCUIElement { e.app.buttons[label].firstMatch }
+
+    /// A drag along a row, from and to a share of its width. (Never from its last points: an iPad takes a column's
+    /// edge there, to resize it.)
+    @MainActor
+    private func swipe(_ el: XCUIElement, from: CGFloat, to: CGFloat) {
+        el.coordinate(withNormalizedOffset: CGVector(dx: from, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: el.coordinate(withNormalizedOffset: CGVector(dx: to, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+    }
+
+    /// A tile whose Go backend may be built first (minutes, on a cold cache): its first row.
+    private static let built: TimeInterval = 240
+
+    // MARK: the counter
+
+    /// Count, set the goal in the form, reset and take it back.
+    @MainActor
+    func test01Counter() async throws {
+        let e = try open("apps/counter")
+        let before = try await e.server.counter()
+        let plus = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == '+1'")), timeout: 60)
+        XCTAssertNotNil(plus, "+1 in the bottom bar")
+        plus?.tap()
+        await e.eventually("counted", timeout: 30) { try await e.server.counter() == before + 1 }
+        e.shot("tiles-counter-01")
+
+        button(e, "More").tap()
+        button(e, "Goal and step").tap()
+        let save = button(e, "Save")
+        XCTAssertTrue(save.waitForExistence(timeout: 10), "the form")
+        XCTAssertFalse(save.isEnabled, "nothing to save yet")
+        // (a stepper is one adjustable element to VoiceOver: its + is at its end)
+        let goals = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Goal'")).allElementsBoundByIndex.filter { $0.isHittable }
+        try XCTUnwrap(goals.last).coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+        XCTAssertTrue(e.until(5) { save.isEnabled }, "something to save")
+        e.shot("tiles-counter-02-form")
+        save.tap()
+        XCTAssertTrue(e.until(15) { !save.exists }, "saved, and closed")
+
+        button(e, "More").tap()
+        button(e, "Reset").tap()
+        await e.eventually("reset at once", timeout: 20) { try await e.server.counter() == 0 }
+        let undo = button(e, "Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "with a way back")
+        undo.tap()
+        await e.eventually("taken back", timeout: 20) { try await e.server.counter() == before + 1 }
+    }
+
+    // MARK: the inbox
+
+    /// Archive by a swipe and take it back; pick two; search.
+    @MainActor
+    func test02Email() throws {
+        let e = try open("apps/email")
+        let ada = row(e, "Slipway drawings")
+        XCTAssertTrue(ada.waitForExistence(timeout: Self.built), "the inbox")
+        e.shot("tiles-email-01")
+        swipe(ada, from: 0.85, to: 0.02)
+        let undo = button(e, "Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "archived, with a way back")
+        XCTAssertTrue(e.until(5) { !ada.exists }, "the row is gone")
+        undo.tap()
+        XCTAssertTrue(ada.waitForExistence(timeout: 15), "it is back")
+
+        button(e, "Select").tap()
+        XCTAssertTrue(button(e, "Done").waitForExistence(timeout: 10))
+        e.settled(ada)
+        ada.tap()
+        row(e, "Invoice 2041").tap()
+        XCTAssertTrue(e.element("2 selected").waitForExistence(timeout: 10), "the title counts them")
+        e.shot("tiles-email-02-picked")
+        button(e, "Done").tap()
+        XCTAssertTrue(button(e, "Select").waitForExistence(timeout: 10))
+    }
+
+    /// A letter in its original HTML; an answer that is written, sent and taken back.
+    @MainActor
+    func test03EmailLetter() throws {
+        let e = try open("apps/email", "#m=m3")
+        let web = e.app.webViews.firstMatch
+        XCTAssertTrue(web.staticTexts["Dear friends,"].waitForExistence(timeout: Self.built), "the letter's own page")
+        XCTAssertLessThanOrEqual(web.frame.width, e.app.windows.firstMatch.frame.width, "no wider than the screen")
+        e.shot("tiles-email-03-letter")
+
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/email#m=m2")!)
+        XCTAssertTrue(e.containing("A friendly reminder").waitForExistence(timeout: 30), "the other letter")
+        button(e, "Reply").tap()
+        let body = e.app.textViews.matching(NSPredicate(format: "value CONTAINS %@", "Elena Marsh wrote:")).firstMatch
+        XCTAssertTrue(body.waitForExistence(timeout: 20), "the answer")
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the keyboard is up by itself")
+        e.app.typeText("It is paid.")
+        XCTAssertTrue(e.until(10) { (body.value as? String ?? "").hasPrefix("It is paid.") }, "typed above the quote: \(body.value ?? "")")
+        e.shot("tiles-email-04-answer")
+        button(e, "Send").tap()
+        let undo = button(e, "Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 15), "sent, with a way back")
+        undo.tap()
+        XCTAssertTrue(e.until(15) { (body.value as? String ?? "").hasPrefix("It is paid.") }, "back as it was")
+    }
+
+    // MARK: the calendar
+
+    /// A new event from the bar, its screen, the week and the day; deleted, and back.
+    @MainActor
+    func test04Calendar() throws {
+        let e = try open("apps/calendar", "#new")
+        let title = e.app.textFields["Title"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: Self.built), "the form")
+        XCTAssertFalse(button(e, "Add").isEnabled, "nothing to add yet")
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the caret is in its title")
+        let name = "Lunch \(UUID().uuidString.prefix(4))"
+        e.app.typeText(name)
+        e.shot("tiles-calendar-01-new")
+        button(e, "Add").tap()
+        let event = row(e, name)
+        XCTAssertTrue(event.waitForExistence(timeout: 30), "on today's list under the month")
+        e.shot("tiles-calendar-02-month")
+        event.tap()
+        XCTAssertTrue(button(e, "Add to this phone's calendar").waitForExistence(timeout: 15), "its own screen")
+        e.shot("tiles-calendar-03-event")
+        button(e, "Delete").tap()
+        let undo = button(e, "Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 15), "deleted, with a way back")
+        undo.tap()
+        XCTAssertTrue(event.waitForExistence(timeout: 20), "it is back")
+        button(e, "Week").tap()
+        XCTAssertTrue(event.waitForExistence(timeout: 10), "in its week")
+        e.shot("tiles-calendar-04-week")
+        button(e, "Day").tap()
+        XCTAssertTrue(event.waitForExistence(timeout: 10), "on its day")
+        e.shot("tiles-calendar-05-day")
+    }
+
+    // MARK: the starter's own start
+
+    /// An empty list, its one button, a thing saved, deleted and brought back.
+    @MainActor
+    func test05Starter() throws {
+        let e = try open("apps/things")
+        let first = button(e, "Add the first"), new = button(e, "New")
+        XCTAssertTrue(new.waitForExistence(timeout: 60), "the list")
+        e.shot("tiles-starter-01")
+        if first.waitForExistence(timeout: 2) { first.tap() } else { new.tap() }
+        XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the caret is in its title")
+        let name = "Rope \(UUID().uuidString.prefix(4))"
+        e.app.typeText(name)
+        button(e, "Save").tap()
+        let thing = row(e, name)
+        XCTAssertTrue(thing.waitForExistence(timeout: 10), "saved")
+        swipe(thing, from: 0.85, to: 0.02)
+        let undo = button(e, "Undo")
+        XCTAssertTrue(undo.waitForExistence(timeout: 10), "deleted, with a way back")
+        undo.tap()
+        XCTAssertTrue(thing.waitForExistence(timeout: 10), "it is back")
+        e.shot("tiles-starter-02")
+    }
+
+    // MARK: the admin console
+
+    /// A grant that waits, approved here and taken back; the tiles; the people.
+    @MainActor
+    func test06Admin() async throws {
+        let server = try XCTUnwrap(E2EServer.fromEnvironment())
+        let grant: [String: Any] = ["from": "apps/email", "target": "res:apps/calendar/bus", "role": "reader"]
+        _ = try? await server.send("DELETE", "/api/xbin/grants", json: grant)
+        let e = try open("tiles/admin", "#now")
+        let waits = row(e, "Read apps/calendar/bus")
+        XCTAssertTrue(waits.waitForExistence(timeout: 60), "what waits for an admin")
+        e.shot("tiles-admin-01")
+        waits.tap()
+        button(e, "Approve").tap()
+        XCTAssertTrue(button(e, "Undo").waitForExistence(timeout: 20), "approved, with a way back")
+        await e.eventually("the grant is there", timeout: 20) {
+            let all = try JSONSerialization.jsonObject(with: await server.send("GET", "/api/xbin/grants")) as? [String: Any]
+            return (all?["grants"] as? [[String: Any]] ?? []).contains { $0["from"] as? String == "apps/email" && $0["target"] as? String == "res:apps/calendar/bus" }
+        }
+        e.app.open(URL(string: "xbin://\(server.authority)/c/tiles/admin#tiles")!)
+        XCTAssertTrue(row(e, "apps/counter").waitForExistence(timeout: 20), "the tiles")
+        e.shot("tiles-admin-02-tiles")
+        e.app.open(URL(string: "xbin://\(server.authority)/c/tiles/admin#people")!)
+        XCTAssertTrue(row(e, server.user).waitForExistence(timeout: 20), "the people")
+        e.shot("tiles-admin-03-people")
+    }
+
+    /// Each of them in the dark: pictures to look at.
+    @MainActor
+    func test09Dark() throws {
+        for (tile, hash, shows) in [("apps/email", "", "Slipway drawings"), ("apps/calendar", "", "Month"), ("apps/counter", "", "+1"), ("tiles/admin", "#now", "Tiles")] {
+            let e = try open(tile, hash, appearance: "dark")
+            XCTAssertTrue(row(e, shows).waitForExistence(timeout: Self.built), tile)
+            e.shot("tiles-dark-\(tile.split(separator: "/").last ?? "")")
+        }
+    }
+}
