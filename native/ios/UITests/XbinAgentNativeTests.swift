@@ -408,7 +408,7 @@ final class XbinAgentNativeTests: XCTestCase {
         if cancel.waitForExistence(timeout: 3) {
             cancel.tap()
         } else {
-            e.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ask.frame.midY)).tap()
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 8, dy: ask.frame.midY)).tap()
         }
         XCTAssertTrue(ask.waitForNonExistence(timeout: 10), "Cancel closes it")
         XCTAssertTrue(answer.exists, "…and the conversation stays")
