@@ -343,6 +343,7 @@ func (e *Engine) startTurn(run *Run, wakes []*InboxRow) bool {
 			settled_at=0, outcome='', cancel_req=0, updated=? WHERE id=?`, statusRunning, e.unix(), e.unix(), run.ID); err != nil {
 			return err
 		}
+		turnBegan(t, run.ID)
 		e.emitRun(t, run.ID)
 		coordTurnMoved(t, run) // a coordinator's turn began: its project's page hears (project_goal.go)
 		return nil

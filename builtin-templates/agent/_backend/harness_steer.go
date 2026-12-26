@@ -142,6 +142,7 @@ func (e *Engine) harnessSteer(ctx context.Context, run *Run, row *InboxRow) {
 			statusRunning, e.unix(), e.unix(), run.ID); err != nil {
 			return err
 		}
+		turnBegan(t, run.ID)
 		e.emitRun(t, run.ID)
 		return nil
 	})

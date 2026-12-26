@@ -587,6 +587,9 @@ func needsItems(c who, scope string, scopeArgs ...any) ([]map[string]any, error)
 				}
 				pk := agent.db.parkOf(sub) // what it asks, and since when (needs_text.go)
 				item["text"], item["since"] = pk.Text, pk.Since
+				if ap := approveOf(subID, ps); ap != nil { // it may be approved where it is read (needs_acts.go)
+					item["approve"] = ap
+				}
 			}
 			items = append(items, withNeedsProject(agent.db, item, x)) // a project's run: project {id, name, n} (projects_coord_push.go)
 		case !waiting && lv >= lvParticipant && x.Status == statusIdle && it["unfinished"] != nil:
