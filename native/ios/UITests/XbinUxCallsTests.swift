@@ -46,7 +46,10 @@ final class XbinUxCallsTests: XCTestCase {
     private func tap(_ e: E2E, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let b = e.app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
         let bar = e.app.tabBars.firstMatch
-        let ready = { b.exists && b.isHittable && (!bar.exists || b.frame.maxY < bar.frame.minY) }
+        _ = b.waitForExistence(timeout: 20) // (the tile comes up behind the picture the device kept: a swipe before it is one too many)
+        // (a row under the title's bar is called hittable, and the tap there is the bar's: the list goes to its top)
+        let title = e.app.navigationBars.firstMatch
+        let ready = { b.exists && b.isHittable && (!bar.exists || b.frame.maxY < bar.frame.minY) && (!title.exists || b.frame.minY > title.frame.maxY) }
         for _ in 0..<5 where !ready() { e.app.swipeUp(velocity: .slow) }
         for _ in 0..<8 where !ready() { e.app.swipeDown(velocity: .slow) }
         XCTAssertTrue(ready(), "the button \(name)", file: file, line: line)
