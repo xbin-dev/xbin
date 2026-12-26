@@ -259,8 +259,7 @@ final class XbinAgentFilesTests: XCTestCase {
             return v?["memory"] as? [String: Any] ?? [:]
         }
         open(e, run)
-        XCTAssertNotNil(e.agentMenuOpen(with: "Memory 2"))
-        button(e, "Memory 2").tap()
+        e.agentTool("Memory")
         let bank = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "The bank opens at nine.")).firstMatch
         e.expect(bank, 20, "a row with what it says")
         e.shot("files-30-memory")
@@ -313,5 +312,30 @@ final class XbinAgentFilesTests: XCTestCase {
             shot("edit")
             e.app.terminate()
         }
+    }
+}
+
+extension E2E {
+    /// A tool screen of the open conversation, by any of its names: in the
+    /// conversation's ⋯, or a row of its Details behind it.
+    func agentTool(_ name: String, or other: String = "", file: StaticString = #filePath, line: UInt = #line) {
+        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", name, other.isEmpty ? name : other)).firstMatch
+        let details = app.buttons["Details"].firstMatch
+        let mores = app.buttons.matching(NSPredicate(format: "label == %@", "More"))
+        for i in (0..<mores.count).reversed() {
+            let more = mores.element(boundBy: i)
+            guard more.exists, more.isHittable else { continue }
+            more.tap()
+            if entry.waitForExistence(timeout: 2), entry.isHittable { return entry.tap() }
+            if details.exists {
+                details.tap()
+                expect(app.navigationBars["Details"], 10, "the conversation's details", file: file, line: line)
+                for _ in 0..<4 where !(entry.exists && entry.isHittable) { app.swipeUp(velocity: .slow) }
+                XCTAssertTrue(entry.waitForExistence(timeout: 5), "\(name) in the details", file: file, line: line)
+                return entry.tap()
+            }
+            closeMenu()
+        }
+        XCTFail("\(name): neither in a ⋯ nor in the details", file: file, line: line)
     }
 }

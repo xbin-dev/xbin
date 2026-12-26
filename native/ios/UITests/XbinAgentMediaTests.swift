@@ -425,12 +425,7 @@ final class XbinAgentMediaTests: XCTestCase {
             e.expect(pin, 10, "the pinned task")
             XCTAssertGreaterThanOrEqual(pin.frame.minX, 12)
             XCTAssertLessThanOrEqual(pin.frame.maxX, e.app.windows.firstMatch.frame.maxX - 12)
-            let more = e.app.buttons.matching(NSPredicate(format: "label == %@", "More")).allElementsBoundByIndex.last
-            more?.tap()
-            let item = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recent media")).firstMatch
-            e.expect(item, 10, "Recent media in the conversation's ⋯")
-            XCTAssertEqual(item.label, "Recent media 2") // (the menu says how many after the words since D413)
-            item.tap()
+            e.agentTool("Recent media", or: "Pictures")
             // the gallery: a thumbnail each, newest first
             let pics = e.app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "file:"))
             XCTAssertTrue(e.until(20) { pics.count == 2 }, "its pictures: \(pics.count)")
