@@ -141,11 +141,15 @@ private struct PagerPage: View {
         if !built {
             Color.clear
         } else if let foot {
-            if PagerState.scrollsItself(page) {
+            if page.type == "list" {
+                // a list a page (a day, a week): the screen's own kind of list, edge to edge, its rows swiped
+                ListNodeView(node: page, asScreenBody: true)
+                    .contentMargins(.bottom, foot, for: .scrollContent)
+            } else if PagerState.scrollsItself(page) {
                 content.padding(.bottom, foot)
             } else {
                 ScrollView {
-                    content.padding(.top, 8).padding(.bottom, 16).padding(.horizontal, side)
+                    page(bleed: side).padding(.top, 8).padding(.bottom, 16).padding(.horizontal, side)
                 }
                 .contentMargins(.bottom, foot)
                 .onScrollGeometryChange(for: [Bool].self) { g in
@@ -156,12 +160,12 @@ private struct PagerPage: View {
             }
         } else if box != nil {
             if PagerState.fillsBox(page) || PagerState.scrollsItself(page) {
-                content.padding(.horizontal, side).frame(maxHeight: .infinity)
+                page(bleed: side).padding(.horizontal, side).frame(maxHeight: .infinity)
             } else {
-                ScrollView { content.padding(.horizontal, side) }.scrollBounceBehavior(.basedOnSize)
+                ScrollView { page(bleed: side).padding(.horizontal, side) }.scrollBounceBehavior(.basedOnSize)
             }
         } else {
-            content.padding(.horizontal, side)
+            page(bleed: side).padding(.horizontal, side)
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { measured($0) }
         }
@@ -171,11 +175,14 @@ private struct PagerPage: View {
         Rectangle().fill(XbinColor.border).frame(height: 0.5).opacity(on ? 1 : 0).accessibilityHidden(true)
     }
 
-    private var content: some View {
+    private var content: some View { page(bleed: 0) }
+
+    /// `bleed`: how far what runs to the edges (a patch, a line that scrolls sideways) may go past the page's sides.
+    private func page(bleed: CGFloat) -> some View {
         NodeView(node: page)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.xbinPlacement, .free)
-            .environment(\.xbinBleed, 0)
+            .environment(\.xbinBleed, bleed)
     }
 }
 

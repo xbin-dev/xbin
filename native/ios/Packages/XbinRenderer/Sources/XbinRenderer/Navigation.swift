@@ -437,51 +437,55 @@ private struct HostedCollapsedSplit: View {
 /// it is pushed (the agent's conversation closed the moment it opened on an
 /// iPhone, 2026-10-07). Back from a screen of it reports `pop {depth}` (the
 /// screens that remain) as NavView does; Back from its first one is the
-/// split's `close`.
-///
-/// Also a `nav` in a tab of the tile's bar of tabs (`tab`, BarTabs.swift):
-/// its first screen stands in the tab, the next over the tabs — while it is
-/// the `current` one.
-struct HostedNav: View {
+/// split's `close`. (A `nav` in a tab of the tile's bar of tabs: ``TabPushes``.)
+private struct HostedNav: View {
     let node: XbinNode
     let carried: CarriedXbinEnvironment
     let topSheets: Bool
-    var tab = false
-    var current = true
     @Environment(\.xbin) private var cx
-    /// The screens the user left, counted against the stack they left them
-    /// from: once the tile's stack is another (it dropped them, or moved
-    /// on), none are hidden. An `onChange(of:)` reset missed the tile's
-    /// drop now and then, and Back from an automation's run showed the
-    /// Automations list under the automation it came from (2026-10-07).
-    @State private var popped: (count: Int, of: [String]) = (0, [])
+    @State private var left = LeftScreens()
 
     var body: some View {
-        let screens = node.children
-        let keys = screens.map(\.key)
-        let hidden = popped.of == keys ? popped.count : 0
-        let shown = current ? max(1, keys.count - hidden) : 1
+        let keys = node.children.map(\.key)
+        let shown = left.shown(of: keys)
         let n = node
         let context = cx
-        if !screens.isEmpty {
-            HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets, tab: tab) { depth in
+        if !keys.isEmpty {
+            HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets) { depth in
                 navTrace("nav \(n.key) hosted pop to \(depth) of \(keys.count)")
                 guard depth < shown else { return }
-                popped = (keys.count - depth, keys)
+                left.leave(to: depth, of: keys)
                 context?.emit(n, "pop", ["depth": .int(Int64(depth))])
             }
         }
     }
 }
 
+/// The screens of a hosted `nav` the user left, counted against the stack
+/// they left them from: once the tile's stack is another (it dropped them, or
+/// moved on), none are hidden. An `onChange(of:)` reset missed the tile's
+/// drop now and then, and Back from an automation's run showed the
+/// Automations list under the automation it came from (2026-10-07).
+struct LeftScreens {
+    private var count = 0
+    private var of: [String] = []
+
+    /// How many of `keys` show: the first always does.
+    func shown(of keys: [String]) -> Int { max(1, keys.count - (of == keys ? count : 0)) }
+
+    mutating func leave(to depth: Int, of keys: [String]) {
+        count = keys.count - depth
+        of = keys
+    }
+}
+
 /// One screen of a ``HostedNav``, the next one pushed over it — screens by
 /// key, read from the model when drawn (``LiveNode``).
-private struct HostedNavLevel: View {
+struct HostedNavLevel: View {
     let screens: [String]
     let index: Int
     let carried: CarriedXbinEnvironment
     let topSheets: Bool
-    let tab: Bool
     let pop: @MainActor (Int) -> Void
 
     var body: some View {
@@ -491,13 +495,13 @@ private struct HostedNavLevel: View {
         let over = mainBinding(get: { next < count }, set: { (open: Bool) in if !open, next < count { leave(next) } })
         LiveNode(key: screens[index]) { screen in
             NodeView(node: screen)
-                .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: !tab || index > 0, inSheet: false, drawersHosted: false,
-                                                     covered: next < count, inTab: tab && index == 0))
+                .environment(\.xbinNav, XbinNavFlags(inNavigation: true, pushed: true, inSheet: false, drawersHosted: false,
+                                                     covered: next < count))
         }
         .modifier(SplitSheets(owner: topSheets, active: next >= count))
         .navigationDestination(isPresented: over) {
             if next < count {
-                HostedNavLevel(screens: screens, index: next, carried: carried, topSheets: topSheets, tab: tab, pop: pop).modifier(carried)
+                HostedNavLevel(screens: screens, index: next, carried: carried, topSheets: topSheets, pop: pop).modifier(carried)
                     .modifier(PushedChrome())
             }
         }
@@ -526,13 +530,13 @@ struct CarriedXbinEnvironment: ViewModifier {
 }
 
 /// The tree's top-level sheets (``TopLevelView``: the sheets beside a
-/// `split` that is all the tree draws), presented from here while `active`
-/// and `owner` (the split presents them). A split collapsed onto the app's
-/// stack presents them from the screen in front — the list, or the top
-/// screen pushed over it — never from one it covers, as a confirmation
+/// `split` or a bar of tabs that is all the tree draws), presented from here
+/// while `active` and `owner` (the split, or the tabs, present them). What
+/// pushes onto the app's stack presents them from the screen in front — the
+/// list, or the top screen pushed over it — never from one it covers, as a confirmation
 /// isn't (``CarriedXbinEnvironment``). Read from the model when drawn: a
 /// destination keeps the content it was pushed with, and sheets come and go.
-private struct SplitSheets: ViewModifier {
+struct SplitSheets: ViewModifier {
     let owner: Bool
     let active: Bool
 
@@ -558,7 +562,7 @@ private struct TopLevelSheets: View {
 /// The node of `key` as the model has it now: read when drawn, and drawn
 /// again on each tree update (the model's revision), so content a
 /// navigation destination holds never shows a node a remount replaced.
-private struct LiveNode<Content: View>: View {
+struct LiveNode<Content: View>: View {
     let key: String
     @ViewBuilder let content: (XbinNode) -> Content
     @Environment(\.xbin) private var cx
@@ -641,6 +645,8 @@ struct TabsView: View {
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinNav) private var nav
+    /// These tabs present the tree's top-level sheets (``SplitSheets``).
+    @Environment(\.xbinSplitSheets) private var topSheets
     @State private var bar = TabsBar()
 
     var body: some View {
@@ -651,7 +657,7 @@ struct TabsView: View {
                 if key != TabsState(node).selected { cx?.emit(node, "change", ["key": .string(key)]) }
             }
         )
-        if node.props.string("style") == "bar" {
+        if TabsState.isBar(node) {
             let hosted = cx?.options.hostNavigation == true && !nav.inNavigation && !nav.inSheet
             TabView(selection: selection) {
                 ForEach(state.tabs) { tab in
@@ -666,7 +672,9 @@ struct TabsView: View {
                         .badge(tab.props.nonEmpty("badge").map { Text(verbatim: $0) })
                 }
             }
+            .environment(\.xbinSplitSheets, false)
             .background { if hosted { TabScreenBar(tabs: node, bar: bar) } }
+            .modifier(TabPushes(hosted: hosted, nav: TabsState.stack(state.current), bar: bar, topSheets: topSheets))
         } else {
             let picker = Picker(selection: selection) {
                 ForEach(state.tabs) { tab in

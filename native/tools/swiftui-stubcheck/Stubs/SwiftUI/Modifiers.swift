@@ -143,6 +143,7 @@ extension View {
     public func listRowInsets(_ insets: EdgeInsets?) -> some View { _V(self) }
     public func alignmentGuide(_ g: HorizontalAlignment, computeValue: @escaping (ViewDimensions) -> CGFloat) -> some View { _V(self) }
     public func listRowSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View { _V(self) }
+    public func listSectionSeparator(_ visibility: Visibility, edges: VerticalEdge.Set = .all) -> some View { _V(self) }
     public func pickerStyle<S: PickerStyle>(_ style: S) -> some View { _V(self) }
     public func labelStyle<S: LabelStyle>(_ style: S) -> some View { _V(self) }
     public func labelsHidden() -> some View { _V(self) }
@@ -234,7 +235,7 @@ extension _ToolbarLeaf { public var body: Never { fatalError() } }
 public struct ToolbarItemPlacement: Sendable {
     public static let topBarTrailing = ToolbarItemPlacement(), topBarLeading = ToolbarItemPlacement(), cancellationAction = ToolbarItemPlacement(),
         confirmationAction = ToolbarItemPlacement(), primaryAction = ToolbarItemPlacement(), principal = ToolbarItemPlacement(), automatic = ToolbarItemPlacement(),
-        bottomBar = ToolbarItemPlacement(), keyboard = ToolbarItemPlacement()
+        bottomBar = ToolbarItemPlacement(), keyboard = ToolbarItemPlacement(), largeSubtitle = ToolbarItemPlacement()
 }
 public struct ToolbarItem<ID, Content: View>: _ToolbarLeaf {}
 extension ToolbarItem where ID == () {

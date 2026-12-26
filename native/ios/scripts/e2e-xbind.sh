@@ -305,8 +305,11 @@ start)
   # apps/projects (XbinAgentProjectsTests): no provider, no sandbox, no backend
   if command -v node >/dev/null 2>&1; then
     node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/projects"
+    # apps/boxes (XbinAgentSandboxesTests): its shells are its own backend's, copied above
+    node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/boxes" sandboxes
   else
-    say "no node: apps/projects left out — XbinAgentProjectsTests will skip"
+    rm -rf "$ws/apps/boxes"
+    say "no node: apps/projects and apps/boxes left out — XbinAgentProjectsTests and XbinAgentSandboxesTests will skip"
   fi
   cp -r "$repo/examples/calendar" "$ws/apps/calendar"
   cp -r "$repo/examples/email" "$ws/apps/email"

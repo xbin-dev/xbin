@@ -73,10 +73,10 @@ export function moved(st, ip, to, until = 0) {
 export const LASTS = [{ id: 'hour', label: 'For an hour', seconds: 3600 }, { id: 'day', label: 'For a day', seconds: 86400 }];
 
 // owner(detail): whose address it is, from GET /detail: [{label, value}], and
-// why there is nothing.
+// why there is nothing: the registry knows nobody (404), or didn't answer.
 export function owner(d) {
   const w = d?.rdap || {};
   const rows = [['Owner', w.org], ['Network', w.name], ['Range', w.cidr], ['Country', w.country], ['Calls itself', d?.rdns]]
     .filter(([, x]) => x).map(([label, value]) => ({ label, value: String(value) }));
-  return { rows, error: w.error && !w.org && !w.name ? String(w.error) : '' };
+  return { rows, error: !w.error || w.org || w.name ? '' : /\b404\b/.test(w.error) ? 'Not known' : 'The registry didn\'t answer' };
 }

@@ -122,27 +122,28 @@ final class XbinAgentHeadTests: XCTestCase {
         for page in ["Models", "Instructions", "Limits", "Features", "Classes", "Coding agents", "Skills", "MCP"] {
             XCTAssertTrue(e.agentRow(page).waitForExistence(timeout: 10), "the page \(page)")
         }
-        func type(_ value: String) {
+        /// Limits, and Depth (one adjustable element to VoiceOver, its + at its end) up a step.
+        func deeper(to value: Int) {
             e.agentRow("Limits").tap()
-            let field = e.app.textFields.matching(NSPredicate(format: "label BEGINSWITH %@", "Depth")).firstMatch
-            e.expect(field, 20, "a limit with its value on its line")
-            // a figure that is there is selected first (a tap puts the caret before it as well as after), and typed over
-            if field.value as? String == field.placeholderValue { field.tap() } else { field.doubleTap() }
-            field.typeText(value)
-            XCTAssertEqual(field.value as? String, value, "the limit, typed over what it was")
+            e.expect(e.app.navigationBars["Limits"], 20, "Limits")
+            let steps = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == 'Depth' AND value != nil"))
+            guard let depth = e.firstHittable(steps, timeout: 20) else { return XCTFail("a limit with its value on its line") }
+            XCTAssertEqual(depth.value as? String, "\(value - 1)", "the limit as it is")
+            depth.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
+            XCTAssertTrue(e.until(5) { depth.value as? String == "\(value)" }, "a step up: \(depth.value ?? "")")
         }
-        type("5") // (not the default, 3: that is what an unset one says)
+        deeper(to: 4) // (3 is the default: what an unset one says)
         e.shot("head-settings-limits")
-        // back saves what was typed
+        // back saves what was set
         let back = try XCTUnwrap(e.navBack(), "back to the pages")
         back.tap()
-        await e.eventually("saved by leaving the page", timeout: 20) { try await depth() == 5 }
+        await e.eventually("saved by leaving the page", timeout: 20) { try await depth() == 4 }
         // …and so does pulling the sheet away
-        type("6")
-        e.app.swipeDown() // (the keyboard; on an iPad the sheet itself: a drag from the bar behind it would take the window)
+        deeper(to: 5)
+        if e.isPad { e.app.swipeDown() } // (the sheet itself: a drag from the bar behind it would take the window)
         if e.app.navigationBars["Limits"].exists { e.wsDismissSheet(e.app.navigationBars["Limits"]) }
         XCTAssertTrue(e.until(10) { !bar.exists && !e.app.navigationBars["Limits"].exists }, "the sheet goes")
-        await e.eventually("saved by closing it", timeout: 20) { try await depth() == 6 }
+        await e.eventually("saved by closing it", timeout: 20) { try await depth() == 5 }
         XCTAssertTrue(e.agentRow("E2E settings").exists, "what was behind it is there")
     }
 
@@ -214,6 +215,9 @@ extension E2E {
     /// screen's or the list's — the tile's own panel may have a More too.
     @discardableResult
     func agentMenuOpen(with item: String) -> XCUIElement? {
+        // (a fresh simulator is asked about notifications once, whenever that comes: answered first, or the menu goes with it)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.exists { allow.tap(); _ = until(5) { !allow.exists } }
         let entry = app.buttons[item]
         let mores = app.buttons.matching(NSPredicate(format: "label == %@", "More"))
         for i in 0..<mores.count {
@@ -231,9 +235,10 @@ extension E2E {
         _ = until(10) { !app.navigationBars["Details"].exists }
     }
 
+    /// A menu left open, closed: a tap outside it. (Not in the bar at the top: the island there keeps a tap to itself.)
     func closeMenu() {
         let outside = app.buttons["PopoverDismissRegion"]
-        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.04)).tap() }
+        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.84)).tap() }
         _ = until(1) { false }
     }
 }

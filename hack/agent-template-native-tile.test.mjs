@@ -2,7 +2,7 @@
 // Projects open (builtin-templates/agent/test/native-tile.mjs, put at
 // apps/projects by native/ios/scripts/e2e-xbind.sh): written to a directory of
 // its own, it runs from there as the app runs it, with nothing of node's, and
-// what is done in it stays done.
+// what is done in it stays done. And the one with sandboxes (apps/boxes).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
@@ -31,9 +31,29 @@ test('apps/projects: the agent\'s Projects over the fake backend, as a tile of i
     assert.equal(r.fatal, null);
     assert.deepEqual(r.errors, []);
     const needs = (snap) => all(all(top(snap), 'section', { title: 'Needs you' })[0], 'row').map((x) => x.p.title);
-    assert.deepEqual(needs(r.snapshots.board), ['Report on the slow search', 'Clean up the staging database', 'Which address provider']);
-    assert.deepEqual(needs(r.snapshots.answered), ['Report on the slow search', 'Which address provider'], 'answered: it is at work');
+    assert.deepEqual(needs(r.snapshots.board), ['Which address provider', 'Clean up the staging database', 'Report on the slow search']);
+    assert.deepEqual(needs(r.snapshots.answered), ['Which address provider', 'Report on the slow search'], 'answered: it is at work');
     assert.equal(top(r.snapshots.task).p.title, '#9');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('apps/boxes: a conversation beside sandboxes; what a terminal dials is the tile\'s own', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'native-tile-'));
+  try {
+    makeTile(dir, 'sandboxes');
+    assert.deepEqual(readdirSync(dir).sort(), ['debug', 'model', 'native', 'native.js', 'stub', 'view.js'], 'the rest stands there already');
+    for (const f of walk(dir)) if (f.endsWith('.js')) assert.doesNotMatch(readFileSync(f, 'utf8'), /^\s*import[^;]*['"](node:|\.\.\/test\/)/m, `${f}: nothing a page can't load`);
+    const r = await runNative({ caps: PHONE, entry: join(dir, 'native.js'), data: { self: 'apps/boxes' }, state: { hash: 'c=1' }, steps: [{ wait: 200 },
+      { event: [{ t: 'screen', p: { title: 'Clean up the orders' } }, 'title', {}] }, { wait: 30 }, { tap: { t: 'row', p: { title: 'Sandbox' } } }, { wait: 60 }, { snapshot: 'here' },
+      { tap: { t: 'row', p: { title: 'Terminal' } } }, { wait: 60 }, { snapshot: 'one' }, { tap: { t: 'button', p: { label: 'New shell' } } }, { wait: 60 }, { snapshot: 'two' }] });
+    assert.equal(r.fatal, null);
+    assert.deepEqual(r.errors, []);
+    const term = (snap) => all(top(r.snapshots[snap]), 'terminal').map((x) => x.p.src);
+    assert.match(term('one').join(), /^sandboxes\/apps\/coding-sandbox%7Capi\/terminal\?.*tab=t\w+$/);
+    assert.notEqual(term('two')[0], term('one')[0], 'a shell of its own');
+    assert.deepEqual(all(top(r.snapshots.two), 'picker')[0].p.options.map((o) => o.label), ['api', 'api 2']);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

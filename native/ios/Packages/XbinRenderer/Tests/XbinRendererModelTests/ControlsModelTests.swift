@@ -150,6 +150,8 @@ import XbinCore
         let pager = XbinNode(key: "p", type: "pager")
         #expect(layout("scroll", [pager]).fillPager === pager && layout("list", [pager]).fillPager == nil)
         #expect(layout("scroll", [pager, list]).fillPager == nil)
+        #expect(layout("scroll", [chips(), pager]).fillPager === pager && layout("scroll", [chips(), pager]).soleList == nil)
+        #expect(layout("scroll", [XbinNode(key: "n", type: "notice"), pager]).fillPager == nil)
         #expect(layout("scroll", [XbinNode(key: "p", type: "pager", props: ["height": "l"])]).fillPager == nil)
 
         // rows fade out under a bottom bar of buttons alone
@@ -191,6 +193,12 @@ import XbinCore
         let groups = ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [words, send, more]))
         #expect(groups.status.map(\.key) == ["t"] && groups.actions.count == 2 && groups.menu === more)
         #expect(ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [send])).menu == nil)
+        // …nor into one that says what it is for: New, Versions
+        let plus = XbinNode(key: "n", type: "menu", props: ["icon": "plus", "style": "filled"])
+        let versions = XbinNode(key: "v", type: "menu", props: ["icon": "history"])
+        let dots = XbinNode(key: "d", type: "menu", props: ["icon": "ellipsis"])
+        #expect(ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [plus, versions])).menu == nil)
+        #expect(ToolbarGroups(XbinNode(key: "b", type: "toolbar", children: [plus, versions, dots])).menu === dots)
         // the one that stands out, apart from the rest
         #expect(groups.prominent == nil && groups.others.count == 2)
         let filled = XbinNode(key: "f", type: "button", props: ["style": "filled"])

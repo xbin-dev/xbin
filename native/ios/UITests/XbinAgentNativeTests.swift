@@ -402,16 +402,14 @@ final class XbinAgentNativeTests: XCTestCase {
         let ask = e.app.staticTexts["Delete this conversation and its history?"]
         e.expect(ask, 10, "the Delete confirmation shows over the conversation")
         e.shot("agent-15-confirm-pushed")
-        // iOS 27 draws it on an iPhone as a popover over the bar's More,
-        // with no Cancel button: a tap outside it cancels.
+        // iOS 27 draws it on an iPhone as a popover (over the sheet, or the
+        // bar's More) with no Cancel button: a tap outside it cancels —
+        // beside it, at the screen's edge: it can stand in the middle.
         let cancel = e.app.buttons["Cancel"]
-        let outside = e.app.buttons["PopoverDismissRegion"]
         if cancel.waitForExistence(timeout: 3) {
             cancel.tap()
-        } else if outside.exists {
-            outside.tap()
         } else {
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).tap()
+            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: 8, dy: ask.frame.midY)).tap()
         }
         XCTAssertTrue(ask.waitForNonExistence(timeout: 10), "Cancel closes it")
         XCTAssertTrue(answer.exists, "…and the conversation stays")
@@ -731,6 +729,8 @@ extension E2E {
     func agentPlace(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let tab = app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name))
+        // (the view is there once it has a way about: until then neither a tab nor a Back says anything)
+        _ = until(30) { tab.exists || chip.firstMatch.exists || app.buttons.matching(identifier: "BackButton").firstMatch.exists }
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
             if isPad, let c = firstHittable(chip, timeout: 3) { c.tap(); return }
@@ -760,9 +760,9 @@ extension E2E {
         return first(of: [view, field], timeout: 20) == 1 ? field : view
     }
 
-    /// The line of a turn's work that says `words` (D425).
+    /// The line of a turn's work that says `words` (D425): the line of what was done, when that was one thing.
     func agentWork(_ words: String) -> XCUIElement {
-        app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS %@", words)).firstMatch
+        app.buttons.matching(NSPredicate(format: "identifier IN {'steps', 'tool-line'} AND label CONTAINS %@", words)).firstMatch
     }
 
     /// A step of it, once it is open.
@@ -770,12 +770,12 @@ extension E2E {
         app.buttons.matching(NSPredicate(format: "identifier == 'tool-line' AND label CONTAINS %@", words)).firstMatch
     }
 
-    /// The way into the subagent `name`, the turn's one step: its line
-    /// opened (the work's own line says it, and opens to it).
+    /// The way into the subagent `name`, the turn's one step: beside its line,
+    /// which is opened (its answer is in it).
     func agentKid(_ name: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let work = agentWork(name), open = app.buttons.matching(identifier: "toolcard-open").firstMatch
         expect(work, 20, "the subagent's line", file: file, line: line)
-        if !open.exists { work.tap() }
+        if work.value as? String != "expanded" { work.tap() }
         expect(open, 20, "its conversation is a tap away", file: file, line: line)
         settled(open)
         return open

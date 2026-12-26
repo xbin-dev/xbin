@@ -62,6 +62,7 @@ final class XbinAgentAutomationsTests: XCTestCase {
         e.expect(row, 60, "the schedule on the list")
         XCTAssertTrue(row.label.contains("Every day at 03:00"), "its cadence in words: \(row.label)")
         XCTAssertFalse(row.label.contains("* * *"), "never the cron line: \(row.label)")
+        if !e.isPad { e.expect(e.app.navigationBars.staticTexts["Automations"], 10, "the place's name over it") }
         e.shot("autos-01-list")
 
         e.settled(row)
@@ -125,7 +126,7 @@ final class XbinAgentAutomationsTests: XCTestCase {
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#auto=schedule:\(id)")!)
         e.expect(button(e, "Run now"), 60, "the schedule, by its link")
         XCTAssertNotNil(e.agentMenuOpen(with: "Edit"), "its ⋯")
-        button(e, "Edit").tap()
+        button(e, "Edit").tap() // (over the screen the link pushed: SwiftUI took that one away as the sheet came)
         let save = button(e, "Save")
         e.expect(save, 20, "the form")
         e.expect(e.containing("On the 1st of January and July at 08:00"), 10, "the line in words")
@@ -142,6 +143,8 @@ final class XbinAgentAutomationsTests: XCTestCase {
         e.shot("autos-09-unsaved")
         button(e, "Discard").tap()
         XCTAssertTrue(save.waitForNonExistence(timeout: 10), "gone")
+        XCTAssertTrue(e.until(10) { self.button(e, "Run now").isHittable }, "and the schedule is where it was")
+        e.shot("autos-10-after")
         let cronNow = try await e.server.scheduleRow(id)?["cron"] as? String
         XCTAssertEqual(cronNow, "0 8 1 1,7 *", "and nothing saved")
     }

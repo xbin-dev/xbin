@@ -4,6 +4,7 @@
   // this tile's own frontend (self is always admin of itself, see
   // docs/auth.md — that's how the settings panel talks to /config and to
   // this component's own vault key without any extra grant).
+  "title": "LLM Gateway",
   "runtime": "go",
 
   // What a person's workspace agent may do here for them (docs/auth.md

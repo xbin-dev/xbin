@@ -569,7 +569,7 @@
    }
   },
   "section": {
-   "rev": 3,
+   "rev": 4,
    "group": "structure",
    "doc": "a titled group of rows, controls or content",
    "props": {
@@ -614,6 +614,12 @@
      "type": "string",
      "doc": "its entry in the strip along a long list's edge (a letter); a list whose sections carry one shows the strip",
      "since": 3,
+     "soft": true
+    },
+    "reorder": {
+     "type": "bool",
+     "doc": "in a list with `reorder`: false where this section's rows stay where they are",
+     "since": 4,
      "soft": true
     }
    },

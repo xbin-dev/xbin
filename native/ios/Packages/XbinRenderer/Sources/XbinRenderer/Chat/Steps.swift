@@ -27,7 +27,8 @@ struct StepMetrics {
 final class TranscriptHold {
     /// No finger on the list, no deceleration.
     var idle = true
-    @ObservationIgnored var willFold: @MainActor () -> Void = {}
+    /// Takes how far down the list is (nil: not known).
+    @ObservationIgnored var willFold: @MainActor (CGFloat?) -> Void = { _ in }
     @ObservationIgnored var didFold: @MainActor () -> Void = {}
     @ObservationIgnored let keeper = FoldKeeper()
 
@@ -35,8 +36,7 @@ final class TranscriptHold {
     /// go of its end first, in an update of its own: with the rows in the same
     /// one it still held it, and the line went up by all that opened.)
     func fold(_ line: LineProbe, still: Bool, _ change: @escaping @MainActor () -> Void) {
-        willFold()
-        keeper.hold(line.view)
+        willFold(keeper.hold(line.view))
         DispatchQueue.main.async { [self] in
             if still {
                 change()

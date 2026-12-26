@@ -129,13 +129,15 @@ function thin(list) {
 }
 
 // now(metric, series, hist): the figure that stands for it at this moment:
-// {v, text}. A counter needs two samples for its rate: until then its total.
+// {v, text}. A counter needs two samples for its rate: until then its total,
+// said as one ("10 in all").
+export const inAll = (v, unit) => `${figure(v, unit)} in all`;
 export function nowOf(m, s, hist) {
   if (m.unit === 'moment') return { v: s.value, text: '', at: s.value * 1000 };
   if (m.how === 'value') return { v: s.value, text: figure(s.value, m.unit) };
   const l = line(m, s, hist, { since: Date.now() - 60000 });
   if (m.how === 'mean') { const v = l.length ? l.at(-1)[1] : s.value; return { v, text: figure(v, m.unit) }; }
-  if (!l.length) return { v: s.value, text: figure(s.value, m.unit) };
+  if (!l.length) return { v: s.value, text: inAll(s.value, m.unit) };
   const v = l.reduce((a, p) => a + p[1], 0) / l.length;
   return { v, text: each(v, m.unit), rate: true };
 }
@@ -148,7 +150,7 @@ export function row(m, hist) {
   if (all.length === 1) return { text: all[0].n.text, at: all[0].n.at, who: '', per: all[0].n.rate ? per(all[0].n.v) : undefined };
   if (m.how === 'rate') {
     const v = all.reduce((a, x) => a + x.n.v, 0), rated = all.every((x) => x.n.rate);
-    return { text: rated ? each(v, m.unit) : figure(v, m.unit), who: `${all.length} together`, per: rated ? per(v) : undefined };
+    return { text: rated ? each(v, m.unit) : inAll(v, m.unit), who: `${all.length} together`, per: rated ? per(v) : undefined };
   }
   return { text: all[0].n.text, at: all[0].n.at, who: `${all[0].s.label}, highest of ${all.length}` };
 }

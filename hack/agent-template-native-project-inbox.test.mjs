@@ -22,6 +22,7 @@ const { fullSeed, LONG } = await import('../builtin-templates/agent/test/project
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12), B = 2 ** 40;
 
+const STORE = { t: 'screen', p: { title: 'Storefront' } };
 async function run(seed, steps = [], hash = 'proj=7', caps = PHONE, state = hash ? { hash } : null) {
   const r = await runNative({ caps, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-projects-stub.mjs', seed }, steps: [{ wait: 100 }, ...steps], state });
   assert.equal(r.fatal, null);
@@ -84,14 +85,14 @@ test('a project: its tasks by what one does next, each with how it stands; done 
   const r = await run(fullSeed(NOW), [
     { snapshot: 'board' },
     { event: [{ t: 'section', p: { title: 'Done' } }, 'toggle', { collapsed: false }] }, { snapshot: 'done' },
-    { tap: row(ADDRESS) }, { wait: 80 }, { snapshot: 'chat' },
+    { tap: { ...row(ADDRESS), in: STORE } }, { wait: 80 }, { snapshot: 'chat' },
     { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 60 },
     { tap: row(CENTS) }, { wait: 80 }, { snapshot: 'task' },
   ]);
   const s = top(r.snapshots.board);
   assert.deepEqual([s.p.title, s.p.subtitle], ['Storefront', '3 of 3 at work']);
   assert.deepEqual(parts(s), [['Needs you', '3'], ['Pull requests', '3'], ['Working', '3'], ['Next', '3'], ['Done', '8']]);
-  assert.deepEqual(lines(s, 'Needs you'), [[REPORT, '#12 Handed to you'], [DB, '#17 Needs your approval'], [ADDRESS, '#19 Asks you']], 'the longest waiting first');
+  assert.deepEqual(lines(s, 'Needs you'), [[ADDRESS, '#19 Asks you'], [DB, '#17 Needs your approval'], [REPORT, '#12 Handed to you']], 'the newest first, as in the list of projects');
   assert.deepEqual(lines(s, 'Pull requests'), [[CENTS, '#9 Ready to merge, +143 −38 in 6 files'], [DARK, '#11 Checks failed, 1 of 5, +211 −40 in 9 files'], [LONG, '#14 Checks running, 1 of 5, +402 −377 in 14 files']]);
   assert.deepEqual(lines(s, 'Working').map((x) => x[1]), ['#20 Working', '#18 Working', '#16 Running web\'s setup']);
   assert.deepEqual(lines(s, 'Next').map((x) => x[1]), ['#21 1st in line', '#22 2nd in line', '#23 3rd in line']);
@@ -102,6 +103,13 @@ test('a project: its tasks by what one does next, each with how it stands; done 
   assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Ask the coordinator');
   assert.deepEqual(titles(r.snapshots.chat), ['Projects', 'Storefront', ADDRESS], 'a question: its conversation, over the project');
   assert.deepEqual(titles(r.snapshots.task), ['Projects', 'Storefront', '#9'], 'a pull request: its own screen');
+});
+
+test('a tap on any task of the list opens something: what waits and what works its conversation, the rest its own screen', async () => {
+  for (const [title, to] of [[ADDRESS, ADDRESS], [DB, DB], [REPORT, REPORT], ['Retry a payment that timed out', 'Retry a payment that timed out'], ['Turn the flaky upload test into a sure one', 'Turn the flaky upload test into a sure one'], [DARK, '#11'], ['Translate the receipts', '#22']]) {
+    const r = await run(fullSeed(NOW), [{ tap: { ...row(title), in: STORE } }, { wait: 80 }, { snapshot: 's' }]); // (the same rows stand in the list of projects, under this screen)
+    assert.deepEqual(titles(r.snapshots.s), ['Projects', 'Storefront', to]);
+  }
 });
 
 test('from a row: an approval answered, a task settled with a way back, sent back in words, put first in line, stopped after a question', async () => {

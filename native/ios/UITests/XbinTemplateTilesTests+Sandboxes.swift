@@ -30,7 +30,7 @@ extension XbinTemplateTilesTests {
         ask.tap()
         XCTAssertTrue(button(e, "Undo").waitForExistence(timeout: 15), "stopped, with a way back")
 
-        button(e, "All").tap()
+        chip(e, "All").tap()
         XCTAssertTrue(row(e, "crate-audit").waitForExistence(timeout: 10), "everyone's, what failed first")
         e.shot("sandboxes-03-all")
     }
@@ -44,7 +44,9 @@ extension XbinTemplateTilesTests {
         XCTAssertTrue(create.isEnabled, "ready as it opens")
         e.shot("sandboxes-04-new")
         create.tap()
-        XCTAssertTrue(e.app.navigationBars.staticTexts["dev"].firstMatch.waitForExistence(timeout: 15), "its own screen")
+        let its = e.app.navigationBars.staticTexts["dev"].firstMatch.waitForExistence(timeout: 15)
+        e.shot("sandboxes-04b-made")
+        XCTAssertTrue(its, "its own screen")
 
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/sandboxes#mine=sb-3f2a91c0d4")!)
         XCTAssertTrue(row(e, "Claude Code").waitForExistence(timeout: 20), "what works in it now")

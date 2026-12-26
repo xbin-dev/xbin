@@ -83,11 +83,21 @@ struct ScreenBar: ViewModifier {
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
         let place = SearchPlace(node, bottom: inTab ? nil : layout.bottomToolbar, docked: !inTab && !layout.docked.isEmpty)
+        // said once: under the large title at the root (the bar has the tile's own name there, and said it again under
+        // that), and in a title that is a control, which has it
+        let subtitle = p.nonEmpty("subtitle")
+        let once = subtitle != nil && large && !nav.pushed && !nav.inSheet
         content
             .navigationTitle(p.string("title") ?? "")
-            .navigationSubtitle(p.string("subtitle") ?? "")
+            .navigationSubtitle(once || node.listens(to: "title") ? "" : subtitle ?? "")
             .navigationBarTitleDisplayMode(large ? .large : .inline)
             .toolbar {
+                if once, let subtitle {
+                    ToolbarItem(placement: .largeSubtitle) {
+                        Text(verbatim: subtitle).font(.subheadline).foregroundStyle(XbinColor.muted).lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
                 ScreenToolbar(toolbar: layout.toolbar, leading: layout.leadingToolbar,
                               bottom: nav.covered || inTab ? nil : layout.bottomToolbar, search: node.value("search") != nil && place == .bar,
                               hostMenu: takes ? host : nil)
@@ -146,6 +156,7 @@ private struct ScreenBody: View {
     let node: XbinNode
     let layout: ScreenLayout
     @Environment(\.xbinInTabBar) private var inTabBar
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbinNav) private var nav
 
     var body: some View {
@@ -168,7 +179,7 @@ private struct ScreenBody: View {
     private var styled: some View {
         switch layout.style {
         case .list:
-            ListScreenBody(layout: layout, search: nav.inTab && TabsState.searchesInList(node) ? node : nil)
+            ListScreenBody(layout: layout, search: nav.inTab && width != .regular && TabsState.searchesInList(node) ? node : nil)
         case .form:
             Form { rows }
                 .concreteBackground()
@@ -178,7 +189,14 @@ private struct ScreenBody: View {
             if let list = layout.soleList {
                 ListNodeView(node: list, asScreenBody: true).environment(\.xbinListLead, layout.leadChips)
             } else if let pager = layout.fillPager {
-                PagerNodeView(node: pager, fills: true, under: layout.bottomToolbar == nil && layout.docked.isEmpty && !inTabBar)
+                VStack(spacing: 0) {
+                    if let chips = layout.leadChips {
+                        NodeView(node: chips).padding(.horizontal, 16).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.xbinBleed, 16)
+                    }
+                    PagerNodeView(node: pager, fills: true, under: layout.bottomToolbar == nil && layout.docked.isEmpty && !inTabBar)
+                }
                     .background(XbinColor.background)
                     .toolbarBackgroundVisibility(.hidden, for: .navigationBar) // (it is never under the bar: Pager.swift)
                     .environment(\.xbinPlacement, .free)

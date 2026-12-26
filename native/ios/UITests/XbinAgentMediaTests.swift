@@ -417,7 +417,7 @@ final class XbinAgentMediaTests: XCTestCase {
             e.expect(card, 60, "the turn's one step, by what it did")
             card.tap()
             e.expect(e.containing("PNG, 480 × 300"), 20, "opened: the picture's facts")
-            XCTAssertTrue(e.containing("As the agent saw it").exists)
+            XCTAssertTrue(e.containing("as the agent saw it").exists)
             _ = e.until(2) { false }
             e.shot("media-\(look)-40-agtt-card")
             e.agentDetails("Pictures")
@@ -437,7 +437,7 @@ final class XbinAgentMediaTests: XCTestCase {
             // the call that looked at it, in full: how it went, what was asked, the picture
             e.app.buttons["The call"].firstMatch.tap()
             e.expect(e.app.navigationBars["Look at the picture"], 10, "the call")
-            XCTAssertTrue(e.containing("before.png").waitForExistence(timeout: 10) && e.containing("As the agent saw it").exists, "what it asked for, and what it saw")
+            XCTAssertTrue(e.containing("before.png").waitForExistence(timeout: 10) && e.containing("as the agent saw it").exists, "what it asked for, and what it saw")
             _ = e.until(2) { false }
             e.shot("media-\(look)-43-agtt-call")
             e.app.terminate()

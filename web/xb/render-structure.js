@@ -93,6 +93,10 @@ const toolbarAt = (all, place) => all.filter((c) => c.t === 'toolbar' && (P(c).p
 const aloneTerminal = (body) => body.length > 0 && body.length <= 2 && body[body.length - 1].t === 'terminal'
   && (body.length === 1 || (body[0].t === 'picker' && P(body[0]).style === 'chips'));
 
+// alonePager(body): a pager with nothing beside it but a line of chips over it (its days): the rest of the screen, each page scrolling itself
+const alonePager = (body) => body.length > 0 && body.length <= 2 && body[body.length - 1].t === 'pager' && !P(body[body.length - 1]).height
+  && (body.length === 1 || (body[0].t === 'picker' && P(body[0]).style === 'chips'));
+
 function screen(n, cx) {
   const p = P(n);
   const style = p.style || 'scroll';
@@ -110,7 +114,7 @@ function screen(n, cx) {
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the
   // island's own page does (a document reader)
   const fills = !grouped && !chat && (body.some((c) => c.t === 'canvas' && P(c).fill === true)
-    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height) // (a pager alone: one letter a page, D419)
+    || alonePager(body) // (a pager alone: one letter a page, D419; or under a line of chips: its days)
     || aloneTerminal(body));
   const large = p.large === true || (p.large !== false && !cx.x.pushed && !cx.x.sheet && style !== 'scroll');
   const u = cx.ui(n.k);
@@ -170,7 +174,7 @@ function section(n, cx) {
       ${p.badge ? html`<span class="sec-badge">${p.badge}</span>` : nothing}
       ${p.more ? html`<button class="sec-more" @click=${() => cx.emit(n, 'more', {})}>${p.more}</button>` : nothing}
     </div>` : nothing}
-    ${!collapsed && has ? html`<div class="group">${cx.kids(n, 'group')}</div>` : nothing}
+    ${!collapsed && has ? html`<div class="group">${(p.reorder === false && cx.x.list?.reorder ? cx.in(null, { list: { ...cx.x.list, reorder: false } }) : cx).kids(n, 'group')}</div>` : nothing}
     ${p.footer && !collapsed ? html`<div class="sec-foot">${p.footer}</div>` : nothing}
   </xb-section>`;
 }

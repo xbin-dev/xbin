@@ -464,16 +464,16 @@ test('a tool call no card replaces is the kit\'s tool card — its arguments and
   const view = { messages: [msg(1, 'user', 'What tiles do I have?'), msg(2, 'assistant', '', { toolCalls: [call('m1', 'workspace_map', { filter: 'sales' })] }),
     msg(3, 'tool', MAP, { toolCallId: 'm1', name: 'workspace_map' }), msg(4, 'assistant', 'You have 3 tiles connected in this session: Orders, Invoices and Team calendar.')] };
   const r = await run(seedOf({ cards: { 1: { requests: [], agents: [], briefs: [], plan: [], refusals: [] } }, views: { 1: view } }));
-  const work = find(r.tree, { t: 'steps' });
-  assert.deepEqual([work.p.title, work.p.open], ['Looked over the workspace', false], 'one step of work says itself');
-  const opened = await run(seedOf({ cards: { 1: { requests: [], agents: [], briefs: [], plan: [], refusals: [] } }, views: { 1: view } }), [{ event: { k: { t: 'steps' }, type: 'toggle', payload: { open: true } } }, { snapshot: 'o' }]);
-  const tc = find(opened.snapshots.o, { t: 'toolcard', in: { t: 'steps' } });
-  assert.deepEqual([tc.p.style, tc.p.state, tc.p.open], ['line', 'ok', true], 'the only step opens with its group');
+  const work = find(r.tree, { t: 'toolcard' });
+  assert.deepEqual([work.p.title, work.p.open, find(r.tree, { t: 'steps' })], ['Looked over the workspace', false, null], 'one step of work is one line');
+  const opened = await run(seedOf({ cards: { 1: { requests: [], agents: [], briefs: [], plan: [], refusals: [] } }, views: { 1: view } }), [{ event: { k: { t: 'toolcard' }, type: 'toggle', payload: { open: true } } }, { snapshot: 'o' }]);
+  const tc = find(opened.snapshots.o, { t: 'toolcard' });
+  assert.deepEqual([tc.p.style, tc.p.state, tc.p.open], ['line', 'ok', true]);
   assert.ok(find(tc, { t: 'text', p: { text: 'workspace_map' } }), 'its name inside');
   assert.ok(find(tc, { t: 'text', p: { text: 'filter: sales' } }), 'its arguments inside, as key: value');
   assert.equal(find(tc, { t: 'code' }).p.text, MAP, 'its result inside');
   // outside the card: the person's words and the answer — no arguments, no result
-  const rows = find(r.tree, { t: 'transcript' }).c.filter((x) => x.t !== 'steps');
+  const rows = find(r.tree, { t: 'transcript' }).c.filter((x) => x.t !== 'toolcard');
   assert.ok(!JSON.stringify(rows).includes('"filter"') && !JSON.stringify(rows).includes('This session:'), JSON.stringify(rows));
   assert.deepEqual(all(r.tree.root, { t: 'message' }).map((m) => m.p.text), ['What tiles do I have?', 'You have 3 tiles connected in this session: Orders, Invoices and Team calendar.']);
 });

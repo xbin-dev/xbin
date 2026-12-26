@@ -98,6 +98,10 @@ import XbinCore
         #expect(DockWords.answered(plain) == nil)
         #expect(DockWords(plain).spoken == "Release")
         #expect(DockWords(plain).asks != w.asks)
+        // something under what is asked: it stands in its place, answers and all, and is still what waits
+        let amid = try tree(#"{"k":"d","t":"dock","p":{"tone":"warn"},"c":[{"k":"d.0","t":"question","p":{"title":"Which shop?"}},{"k":"d.1","t":"row","p":{"title":"Notes"}}]}"#)
+        #expect(DockWords.answered(amid) == nil)
+        #expect(DockWords(amid).spoken == "Waits for you: Which shop?")
     }
 
     @Test func aScreenDocksItAndLetsTheRowsRunUnder() throws {

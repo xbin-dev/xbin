@@ -4,7 +4,9 @@
 // (projects-full.mjs), no provider, no sandbox, no backend — what one does
 // changes what the page holds and nothing else.
 //
-//   node test/native-tile.mjs <dir>      (native/ios/scripts/e2e-xbind.sh: apps/projects)
+//   node test/native-tile.mjs <dir>            (native/ios/scripts/e2e-xbind.sh: apps/projects)
+//   node test/native-tile.mjs <dir> sandboxes  (apps/boxes: a conversation beside sandboxes, sandboxes-seed.mjs;
+//       its terminals are the Go backend's that stands in <dir>, native/ios/scripts/testdata/e2e-tiles/boxes)
 //
 // <dir> gets the view's modules as they are (native/, model/, debug/), the
 // stubs' functions in stub/ and a native.js that puts them in xbin.fetch's
@@ -16,17 +18,18 @@ import { STUB } from './backend.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url)), tpl = join(here, '..');
 
-/** makeTile(dir): writes the tile. */
-export function makeTile(dir) {
+/** makeTile(dir, what): writes the tile: 'projects', or the view, the stub and native.js of 'sandboxes'. */
+export function makeTile(dir, what = 'projects') {
   mkdirSync(join(dir, 'stub'), { recursive: true });
   for (const d of ['native', 'model', 'debug']) cpSync(join(tpl, d), join(dir, d), { recursive: true });
   cpSync(join(tpl, 'native.js'), join(dir, 'view.js'));
   // (backend.mjs also serves pages to a browser, from node: the app needs its STUB alone)
   writeFileSync(join(dir, 'stub', 'backend.js'), `export ${STUB.toString()}\n`);
-  for (const f of ['native-stub', 'native-projects-stub', 'projects-stub', 'projects-more-stub', 'projects-full']) {
+  for (const f of what === 'projects' ? ['native-stub', 'native-projects-stub', 'projects-stub', 'projects-more-stub', 'projects-full'] : ['native-stub', 'sandboxes-seed']) {
     writeFileSync(join(dir, 'stub', `${f}.js`), readFileSync(join(here, `${f}.mjs`), 'utf8').replace(/(from '\.\/[\w-]+)\.mjs'/g, "$1.js'"));
   }
-  writeFileSync(join(dir, 'native.js'), ENTRY);
+  writeFileSync(join(dir, 'native.js'), what === 'projects' ? ENTRY : SANDBOXES);
+  if (what !== 'projects') return;
   writeFileSync(join(dir, 'index.html'), '<!doctype html>\n<meta charset="utf-8">\n<title>Projects</title>\n<p>A tile for the app\'s UI tests: open it in the app.</p>\n');
   writeFileSync(join(dir, 'xbin.json'), '{\n  // The agent\'s Projects over a fake backend, for the UI tests (XbinAgentProjectsTests).\n}\n');
 }
@@ -54,7 +57,19 @@ for (const what of ['approve', 'message', 'answer']) {
 export const app = (await import('./view.js')).app;
 `;
 
+const SANDBOXES = `// written by builtin-templates/agent/test/native-tile.mjs
+import setup from './stub/native-stub.js';
+import { boxesSeed } from './stub/sandboxes-seed.js';
+
+const self = globalThis.xbin.self;
+globalThis.xbin = { ...globalThis.xbin }; // (xbind's is frozen)
+setup({ data: { seed: boxesSeed(Date.now()) }, touch() {} });
+globalThis.xbin.self = self;
+
+export const app = (await import('./view.js')).app;
+`;
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (!process.argv[2]) { console.error('usage: native-tile.mjs <dir>'); process.exit(2); }
-  makeTile(resolve(process.argv[2]));
+  if (!process.argv[2]) { console.error('usage: native-tile.mjs <dir> [sandboxes]'); process.exit(2); }
+  makeTile(resolve(process.argv[2]), process.argv[3]);
 }

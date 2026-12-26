@@ -174,6 +174,16 @@ test('a pager: a swipe turns the page, only the neighbours are built, a wide tab
   await c.done();
 });
 
+test('a pager under a line of chips has the rest of the screen, each page scrolling itself; beside anything else it is as tall as its page', { skip }, async () => {
+  const pages = [{ k: 'a', t: 'list', p: { style: 'plain' }, c: Array.from({ length: 40 }, (_, i) => ({ k: `a${i}`, t: 'row', p: { title: `Row ${i}` } })) }, { k: 'b', t: 'text', p: { text: 'Two' } }];
+  const screen = (first) => ({ v: 1, root: { k: 'r', t: 'screen', p: { title: 'T' }, c: [first, { k: 'g', t: 'pager', p: { selected: 'a', dots: false }, c: pages }] } });
+  const look = async (first) => { const s = await open(screen(first)); const r = await s.p.evaluate(() => {
+    const root = document.querySelector('xb-view').shadowRoot, body = root.querySelector('.body'), page = root.querySelector('.pgr-page');
+    return { fills: body.classList.contains('fills'), own: page.scrollHeight > page.clientHeight + 1, screen: body.scrollHeight > body.clientHeight + 1 };
+  }); await s.done(); return r; };
+  assert.deepEqual(await look({ k: 'c', t: 'picker', p: { style: 'chips', value: 'x', options: [{ value: 'x', label: 'X' }] } }), { fills: true, own: true, screen: false });
+  assert.deepEqual(await look({ k: 'c', t: 'notice', p: { text: 'No' } }), { fills: false, own: false, screen: true });
+});
 test('a pager: a turn that stops on its way is no swipe back; a finger put on it is', { skip }, async () => {
   for (const [name, finger, want] of [['stops', false, ['wed']], ['stops, then goes on', false, ['wed']], ['a finger', true, ['wed', 'tue']]]) {
     const c = await open(fixture('pager-cards'));

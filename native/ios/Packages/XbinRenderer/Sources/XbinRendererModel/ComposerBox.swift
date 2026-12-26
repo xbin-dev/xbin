@@ -112,21 +112,25 @@ public struct DockWords {
     public init(_ dock: XbinNode) {
         let all = dock.children
         let named = all.compactMap { n in n.props.nonEmpty("title") ?? n.props.nonEmpty("text") }
-        let ask = Self.answered(dock)?.props.nonEmpty("title")
+        let ask = all.last(where: Self.waits)?.props.nonEmpty("title")
         line = ask ?? named.first ?? "Waits for you"
         spoken = dock.props.string("tone") == "warn" && ask != nil ? "Waits for you: \(line)" : line
         asks = ([dock.key] + all.map { "\($0.key) \($0.props.nonEmpty("title") ?? "")" }).joined(separator: "\n")
     }
 
-    /// The child whose answers stay at the dock's foot: the last approval or
-    /// question that isn't settled.
+    /// The child whose answers stay at the dock's foot: an approval or a
+    /// question that isn't settled, and is the last thing in it. Were anything
+    /// under it, its answers would stand below what they don't answer.
     public static func answered(_ dock: XbinNode) -> XbinNode? {
-        dock.children.last { n in
-            guard n.type == "approval" || n.type == "question" else { return false }
-            switch n.props.raw["settled"] {
-            case nil, .null?, .bool(false)?: return true
-            default: return false
-            }
+        guard let n = dock.children.last, waits(n) else { return nil }
+        return n
+    }
+
+    static func waits(_ n: XbinNode) -> Bool {
+        guard n.type == "approval" || n.type == "question" else { return false }
+        switch n.props.raw["settled"] {
+        case nil, .null?, .bool(false)?: return true
+        default: return false
         }
     }
 }

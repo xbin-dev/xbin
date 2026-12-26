@@ -66,7 +66,7 @@ export function rows(st, filter = 'all') {
       const name = h ? h.name : String(d.topic || d.hook).split('/')[0];
       return {
         id: d.id || `${d.at}:${d.hook}:${d.eventId || ''}`, d, hook: h, at: d.at * 1000, day: new Date(d.at * 1000).setHours(0, 0, 0, 0), state: s,
-        name, what, title: what ? what[0].toUpperCase() + what.slice(1) : name, text: d.summary || '',
+        name, what, title: what ? what[0].toUpperCase() + what.slice(1) : d.test ? 'Test' : name, text: d.summary || '',
       };
     });
 }

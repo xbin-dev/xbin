@@ -311,11 +311,11 @@ export function createApp(opts = {}) {
       app.home();
       app.page = 'automations';
       route(router.autoHash(kind, id));
-      // the list: its state is reset now, before the read — the page is drawn already, and what a person starts
-      // on it meanwhile (a new schedule's form) is theirs to keep (the reset used to close it when the read landed)
-      if (!kind) app.autos.show(null);
+      // what is open is so now, before the read — the page is drawn already, and what a person does on it meanwhile
+      // (Back, a new schedule's form) is theirs to keep (the reset used to close it when the read landed)
+      app.autos.enter(kind, +id);
       await app.autos.load();
-      if (kind) await app.autos.show(kind, +id);
+      if (kind && app.autos.item() && app.autos.open.kind === kind && app.autos.open.id === +id) app.autos.seen(kind, +id);
       emit('page');
     },
 

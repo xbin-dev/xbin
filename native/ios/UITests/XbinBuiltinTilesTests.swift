@@ -82,7 +82,8 @@ final class XbinBuiltinTilesTests: XCTestCase {
         let models = row(e, "Models")
         for _ in 0..<5 where !e.hittableInWindow(models) { e.app.swipeUp() }
         models.tap()
-        let search = e.app.searchFields.firstMatch
+        // (by its name: Home's own field stays in the tree under the tile, and comes first)
+        let search = e.element("Search models", in: e.app.searchFields)
         XCTAssertTrue(search.waitForExistence(timeout: 15))
         search.tap()
         search.typeText("fake-chat")
@@ -219,7 +220,8 @@ final class XbinBuiltinTilesTests: XCTestCase {
         field.typeText(String(repeating: "\u{8}", count: 12) + "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl uitest@phone")
         e.shot("tile-sandboxes-01-key")
         button(e, "Add").tap()
-        let key = e.containing("uitest@phone")
+        // its row, by how it begins: the toast says "Added uitest@phone"
+        let key = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "uitest@phone")).firstMatch
         XCTAssertTrue(e.until(20) { key.exists && !e.app.textViews.firstMatch.exists }, "it is listed")
         e.shot("tile-sandboxes-02-keys")
         key.press(forDuration: 1.2)
@@ -228,16 +230,17 @@ final class XbinBuiltinTilesTests: XCTestCase {
         XCTAssertTrue(e.containing("Its SSH connections end now.").waitForExistence(timeout: 10), "asked first")
         guard let sure = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Remove")), timeout: 5) else { return XCTFail("Remove") }
         sure.tap()
-        XCTAssertTrue(e.until(20) { !e.containing("uitest@phone").exists }, "gone")
+        XCTAssertTrue(e.until(20) { !key.exists }, "gone")
     }
 
     /// The public door: how it is as a whole, and its settings.
     @MainActor
     func test08PublicHTTPS() async throws {
         let e = try await open("traefik")
-        let settings = button(e, "Settings")
-        XCTAssertTrue(settings.waitForExistence(timeout: 180), "its state")
+        XCTAssertTrue(e.containing("No site yet").waitForExistence(timeout: 180), "its state")
         e.shot("tile-https-01-home")
+        // (Home has a Settings of its own, still in the tree under the tile: the one that can be tapped)
+        guard let settings = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Settings")), timeout: 10) else { return XCTFail("Settings") }
         settings.tap()
         XCTAssertTrue(e.containing("Test certificates").waitForExistence(timeout: 15))
         XCTAssertFalse(button(e, "Save").isEnabled, "nothing changed")

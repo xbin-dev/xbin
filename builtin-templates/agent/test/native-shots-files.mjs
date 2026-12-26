@@ -12,6 +12,7 @@ import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
+import { sandboxesSeed } from './sandboxes-seed.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const TPL = join(here, '..'), ROOT = resolve(TPL, '..', '..');
@@ -75,22 +76,13 @@ const MESSAGES = [
 const MEMORY = { bank: 'The bank opens at nine. Transfers above 5 000 take two days.', goal: 'A plan for the third quarter that the team agrees on, on one page.', vendors: 'acme, globex',
   style: 'Short sentences. Numbers first. No adjectives about how good something is; say what it does and what it costs, and leave the judgement to the reader. Tables where there are more than three figures.' };
 
-const MGR = 'apps/coding-sandbox';
-const CODING = { id: 'coding', name: 'Coding', icon: 'box', toolsets: ['sandbox', 'web', 'files'], managers: 'all', sandboxEgress: ['none', 'internet'] };
-const box = (id, extra = {}) => ({ ref: `${MGR}|${id}`, provider: MGR, manager: 'Coding sandboxes', id, name: id, state: 'running', egress: 'none', visibility: 'private', owner: { user: 'admin' }, mine: true, canUse: true, canManage: true, canEdit: true, workdir: '/work',
-  caps: ['exec', 'files', 'tar', 'archive', 'tty'], image: { id: 'go', title: 'Go' }, size: { id: 'small', memMiB: 2048, vcpus: 2, diskGiB: 20 }, lastActive: NOW - 60000, ...extra });
-const GIB = 1073741824;
-const SANDBOXES = [box('api', { boundTo: [1], diskBytes: 7.2 * GIB, usage: { at: NOW - 20000, cpuPct: 63.5, memBytes: 1.4 * GIB, memMaxBytes: 2 * GIB, pids: 41 } }),
-  box('web', { egress: 'internet', diskBytes: 18.6 * GIB, usage: { at: NOW - 20000, cpuPct: 0.4, memBytes: 0.3 * GIB, memMaxBytes: 2 * GIB, pids: 6 }, lastActive: NOW - 40 * 60000 }),
-  box('docs', { state: 'stopped', diskBytes: 2.1 * GIB, lastActive: NOW - 5 * 3600000 }), box('ml-train', { state: 'archived', egress: 'internet', image: { id: 'base', title: 'Debian' }, lastActive: NOW - 9 * 86400000 }),
-  box('team-box', { mine: false, owner: { user: 'carol' }, visibility: 'team', canManage: false, canEdit: false, state: 'starting', boundTo: [3, 5] })];
-const bound = (id, cwd = '/work') => ({ ref: `${MGR}|${id}`, name: id, cwd, manager: 'Coding sandboxes', egress: 'none', by: 'admin' });
+const { MGR, CODING, SANDBOXES, MANAGERS, bound } = sandboxesSeed(NOW);
 
 const seed = (o = {}) => {
   const files = o.files || FILES;
   return { me: ME, runs: [{ id: 1, title: 'Clean up the orders', status: 'idle', activityMs: NOW - 60000, readMs: NOW }],
     views: { 1: { access: o.access || 'owner', class: CODING, config: { sandbox: bound('api', '/work/api'), attached: [bound('api', '/work/api'), bound('web')] }, memory: o.memory || MEMORY, files: files.map((f) => ({ path: f.path })), run: { id: 1, title: 'Clean up the orders', status: 'idle', parentId: 0, rootId: 1 }, messages: o.messages || MESSAGES, steps: [{ id: 1, kind: 'render', detail: JSON.stringify({ path: 'q3-report.html', version: 3, links: [{ href: 'data/orders-2026.csv', path: 'data/orders-2026.csv' }] }), created: now - 3600 }] } },
-    sandboxes: o.sandboxes || SANDBOXES, sbxManagers: [{ provider: MGR, title: 'Coding sandboxes', ok: true, caps: ['exec', 'files', 'tar', 'tty', 'ports'], egress: ['none', 'internet'], images: [{ id: 'go', title: 'Go', default: true }, { id: 'base', title: 'Debian' }], sizes: [{ id: 'small', memMiB: 2048, vcpus: 2, diskGiB: 20, default: true }, { id: 'large', memMiB: 8192, vcpus: 8, diskGiB: 80 }], limits: {} }],
+    sandboxes: o.sandboxes || SANDBOXES, sbxManagers: MANAGERS,
     routes: [...fileRoutes(files), ['GET', '/runs/1$', { memory: o.memory || MEMORY }], ['GET', '/runs/1/files$', files],
       ['GET', '/skills$', o.skills || [{ name: 'weekly-report', description: 'How the Monday report is put together: which figures, in what order, and who gets it.', content: '# Monday\n\nOrders first.', updated: now - 3 * DAY }, { name: 'release-notes', description: 'Turn merged pull requests into notes people read.', content: 'x', owner: 'carol', updated: now - 40 * DAY }]],
       ['GET', '/runs/1/ports$', { previews: [{ sandbox: 'api', name: 'api', port: 8080, path: '/', ok: true, status: 200, contentType: 'text/html', ms: 14 }, { sandbox: 'api', name: 'api', port: 5173, path: '/app', ok: false, refusal: 'not-listening', error: 'connection refused' }] }],

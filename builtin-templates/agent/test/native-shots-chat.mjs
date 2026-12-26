@@ -97,6 +97,9 @@ export function chatScenes({ NOW }) {
     'turn-open': [{ hash: 'c=50' }, [open(), { event: [{ t: 'toolcard', p: { title: 'Ran the auth tests' } }, 'toggle', { open: true }] }], conv(50, {}, done())],
     'turn-live': [{ hash: 'c=50' }, [], conv(50, { status: 'running', ago: 84 }, (a) => { a.user(ASK); a.wait(2); work(a, { live: true }); })],
     'turn-live-open': [{ hash: 'c=50' }, [open()], conv(50, { status: 'running', ago: 640, title: long }, (a) => { a.user(ASK); a.wait(2); work(a, { live: true, more: 50 }); })],
+    'lone': [{ hash: 'c=50' }, [open({ t: 'toolcard', p: { title: 'Ran go vet ./...' } })], conv(50, {}, (a) => { a.user('Is it clean?'); a.wait(2);
+      a.work('', [['bash', { command: 'go vet ./...' }, 'store.go:12: unreachable code\n[exit 1 · 9s · job 3]']], { reasoning: 'Vet says it soonest, and it takes no build of the tests.', reasoningMs: 2100 }); a.wait(9); a.say('Nearly: `store.go` has a line nothing reaches.'); a.wait(60);
+      a.user('And who wrote it?'); a.wait(2); a.say('Nora, in March.', { reasoning: 'The blame of store.go line 12 was in the last answer.', reasoningMs: 4000 }); a.wait(60); a.user('Read it again.'); a.wait(2); a.work('', [['read', { path: 'store.go' }, 'package auth']]); a.wait(1); a.say('Done.'); })],
     'turn-begins': [{ hash: 'c=50' }, [{ call: ['push', { type: 'text', run: 50, root: 50, data: { text: ANSWER.slice(0, 84) } }] }, { wait: 900 }], conv(50, { status: 'running', ago: 110 }, (a) => { a.user(ASK); a.wait(2); work(a); })],
     'turn-writing': [{ hash: 'c=50' }, [{ call: ['push', { type: 'text', run: 50, root: 50, data: { text: ANSWER.slice(0, 330) } }] }], conv(50, { status: 'running', ago: 110 }, (a) => { a.user(ASK); a.wait(2); work(a); })],
     'turn-first': [{ hash: 'c=50' }, [], conv(50, { status: 'running', ago: 3 }, (a) => a.user(ASK))],

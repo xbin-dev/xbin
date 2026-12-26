@@ -75,7 +75,8 @@ never holds a time that has passed.
 
 ## The card and the native view
 
-`native.js` is the view in the app: a month to choose a day in, a week, a day
+`native.js` is the view in the app: a month that shows which days have something
+on (a month turned to is fetched then), a week, a day
 turned with a swipe (what is free takes something new); `event.js`, one event
 (edit, delete with Undo, the phone's own calendar) and the form for one;
 `model.js`, days and times. Addresses: `#new`, `#day=YYYY-MM-DD`, `#event=<id>`. `card.js` is its card on the app's mobile
