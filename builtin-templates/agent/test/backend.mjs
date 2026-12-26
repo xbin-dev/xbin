@@ -137,6 +137,12 @@ export function STUB(seed) {
       if ('unread' in b) r.readMs = b.unread ? (r.activityMs || r.id * 1000) - 1 : Date.now();
       if (b.title) r.title = b.title;
       if (b.visibility) r.visibility = b.visibility;
+      // …and says so on the stream: your own state, then the row as everybody gets it (its archivedAt to who archived it)
+      if (r.id && !r.parentId) {
+        const { pinnedAt = 0, archivedAt = 0, readMs = 0, members, unread: _, ...row } = r;
+        window.__push({ type: 'ustate', run: r.id, root: r.id, data: { id: r.id, pinnedAt, archivedAt, readMs } });
+        window.__push({ type: 'run', run: r.id, root: r.id, data: { access: 'owner', mine: true, origin: 'chat', activityMs: r.id * 1000, ...row, ...(archivedAt ? { archivedAt } : {}) } });
+      }
       return json({ access: 'owner', mine: true, origin: 'chat', activityMs: r.id * 1000, ...r });
     }],
     ['POST', /\/runs\/(\d+)\/read$/, () => json({ readMs: Date.now() })],

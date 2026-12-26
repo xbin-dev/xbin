@@ -28,6 +28,7 @@ import Testing
 
     @Test func lineLimits() {
         #expect(XbinRowMetrics.lines(nil) == nil && XbinRowMetrics.lines(.nan) == nil)
+        #expect(XbinRowMetrics.lines(1, large: true) == 2 && XbinRowMetrics.lines(3, large: true) == 3 && XbinRowMetrics.lines(nil, large: true) == nil)
         #expect(XbinRowMetrics.lines(0) == 1 && XbinRowMetrics.lines(2) == 2 && XbinRowMetrics.lines(2.4) == 2 && XbinRowMetrics.lines(9) == 4)
     }
 }

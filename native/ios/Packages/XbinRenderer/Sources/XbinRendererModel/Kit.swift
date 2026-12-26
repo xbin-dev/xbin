@@ -375,10 +375,12 @@ public enum XbinRowMetrics {
     /// …and the least height of one there that takes no tap, swipe or press.
     public static let denseStillHeight: Double = 30
 
-    /// A row's `titleLines` / `subtitleLines` (rev 3): 1 to 4, nil for none.
-    public static func lines(_ v: Double?) -> Int? {
+    /// A row's `titleLines` / `subtitleLines` (rev 3): 1 to 4, nil for none —
+    /// two at least at the accessibility sizes (`large`), where one line holds
+    /// two words.
+    public static func lines(_ v: Double?, large: Bool = false) -> Int? {
         guard let v, v.isFinite else { return nil }
-        return Swift.min(4, Swift.max(1, Int(v.rounded())))
+        return Swift.min(4, Swift.max(large ? 2 : 1, Int(v.rounded())))
     }
 }
 

@@ -229,7 +229,7 @@ Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatSc
 {
   const { listSeed, AGENTS } = await import(join(here, 'list-seed.mjs'));
   const FULLSEED = (extra = {}) => () => { const s = listSeed(NOW, extra); return { ...s, routes: [...(extra.agents ? [AGENTS] : []), ...(extra.routes || [])] }; };
-  const LIST = { t: 'screen', p: { title: 'Agent' } };
+  const LIST = { t: 'screen', p: { title: 'Chats' } };
   // a place: a phone's tab, a wide screen's chip
   const wide = Number(String(opt('--size', '390x844')).split('x')[0]) >= 700;
   const place = (key) => (wide ? { event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'split' } }, 'change', { value: key }] } : { event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });

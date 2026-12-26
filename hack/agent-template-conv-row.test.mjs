@@ -173,10 +173,21 @@ test('archive: at once, sent after; Undo puts them back; one refused comes back 
   await undo();
   assert.deepEqual(seen.map((x) => x[1]), [{ archived: false }, { archived: false }]);
   assert.deepEqual(l.items.map((r) => r.id), [13, 12, 11], 'where they stood');
-  const l2 = listOver({ '*': { pinned: [], items: [conv(13)], next: '' } });
+  // the stream says what one just did oneself, and what the conversation says next: it stays away
+  const l3 = listOver({ '*': { pinned: [], items: [conv(12), conv(11)], next: '' } });
+  await l3.load();
+  await l3.change([12], { archived: true });
+  l3.apply({ type: 'ustate', data: { id: 12, archivedAt: 5, readMs: 1e6 } });
+  l3.apply({ type: 'run', run: 12, root: 12, data: { ...conv(12, { activityMs: 9e6 }), archivedAt: 5 } });
+  assert.deepEqual(l3.items.map((r) => r.id), [11]);
+  l3.apply({ type: 'run', run: 11, root: 11, data: { ...conv(11), archivedAt: 6 } });
+  assert.deepEqual(l3.items, [], 'archived on another device, this row the first to say so');
+  l3.apply({ type: 'run', run: 12, root: 12, data: conv(12) });
+  assert.deepEqual(l3.items.map((r) => r.id), [12], 'moved back there');
+  const l2 = listOver({ '*': { pinned: [], items: [conv(13)], next: '', counts: { archived: 0 } } });
   await l2.load();
   await assert.rejects(l2.change([13], { archived: true }), /no/);
-  assert.deepEqual(l2.items.map((r) => r.id), [13], 'refused: back in the list');
+  assert.deepEqual([l2.items.map((r) => r.id), l2.tally().archived], [[13], 0], 'refused: back in the list');
 });
 
 test('kept: the first rows as they were, nothing that was not on them, for the same view only', async () => {

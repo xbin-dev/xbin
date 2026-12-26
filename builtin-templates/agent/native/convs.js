@@ -181,7 +181,7 @@ function chatsScreen() {
   const any = !!(first.length || shown.length), failed = !!list.err && !list.loading && !looking;
   const n = pick ? pick.keys.length : 0;
   const people = () => peopleOf([...list.pinned, ...list.items, ...(list.results || [])], app.me.user);
-  return html`<screen title=${pick ? (n ? `${n} selected` : 'Select') : app.HOME.title} subtitle=${(!pick && app.HOME.tagline) || nothing} style="list" large
+  return html`<screen title=${pick ? (n ? `${n} selected` : 'Select') : 'Chats'} subtitle=${(!pick && app.HOME.tagline) || nothing} style="list" large
       search=${ui.q} searchPlaceholder="Search" searchTokens=${ui.tokens} suggestions=${suggest(ui.q, { people: people(), tokens: ui.tokens, agents: hasAgents(app) })}
       @search=${typed} @submit=${submit} @remove-token=${dropToken} refreshable refreshing=${ui.refreshing} @refresh=${refresh}>
     ${pick ? picking(shown) : html`<toolbar>

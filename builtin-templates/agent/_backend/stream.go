@@ -271,6 +271,10 @@ func streamWith(w http.ResponseWriter, r *http.Request, ag *Agent) {
 					cp[k] = v
 				}
 				cp["access"], cp["mine"] = ev.acl.level(c).String(), ev.acl.mine(c)
+				// one they archived says so: their list would take it for a new one
+				if at := ag.db.userStates(c.user, []int64{ev.Run})[ev.Run].ArchivedAt; at != 0 && c.kind == whoUser {
+					cp["archivedAt"] = at
+				}
 				dup := *ev
 				dup.Data = cp
 				ev = &dup

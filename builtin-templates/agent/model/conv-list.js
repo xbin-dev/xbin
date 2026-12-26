@@ -277,9 +277,9 @@ export class ConvList {
 
   // belongs: would a conversation first seen on the stream be in this view?
   // (Shared with people only arrives by a reload: the stream's row has no
-  // member count.)
+  // member count. One you archived says so: it stays where it is.)
   belongs(d) {
-    if (this.archived || !CHAT.has(d.origin ?? '')) return false;
+    if (this.archived || d.archivedAt || !CHAT.has(d.origin ?? '')) return false;
     if (this.filter && !TALLY[this.filter](this.fix({ ...d }))) return false; // (one that was in stays: rows don't go under a thumb)
     if (this.scope === 'shared') return d.visibility === 'team' && d.owner !== '';
     if (this.scope === 'team') return !d.mine && d.visibility === 'team' && d.owner !== '';
@@ -316,7 +316,8 @@ export class ConvList {
     if (r) {
       Object.assign(r, d);
       this.fix(r);
-      if (this.held.includes(r)) this.place([]); // it may be above the horizon now
+      if (d.archivedAt && !this.archived) this.reshelve(r);
+      else if (this.held.includes(r)) this.place([]); // it may be above the horizon now
       else this.items.sort(byActivity);
     } else if (this.belongs(d)) {
       this.items.unshift(this.fix({ ...d }));
@@ -366,14 +367,15 @@ export class ConvList {
       put(r, { ...(body.archived != null ? { archivedAt: body.archived ? now : 0 } : {}), ...(body.pinned != null ? { pinnedAt: body.pinned ? now : 0 } : {}),
         ...(body.unread != null ? { readMs: body.unread ? (r.activityMs || 1) - 1 : now } : {}) });
     }
-    if (this.counts && body.archived != null) this.counts.archived = Math.max(0, (this.counts.archived || 0) + (body.archived ? 1 : -1) * rows.length);
+    const count = (n) => { if (this.counts && body.archived != null) this.counts.archived = Math.max(0, (this.counts.archived || 0) + (body.archived ? n : -n)); };
+    count(rows.length);
     this.changed();
     let failed = null;
     const todo = rows.map((r, i) => [r, was[i]]);
     const send = async () => {
       for (let x = todo.shift(); x; x = todo.shift()) {
         const [r, w] = x;
-        try { await api(`/runs/${r.id}`, jbody(body, 'PATCH')); } catch (e) { failed ||= e; put(r, w); this.changed(); }
+        try { await api(`/runs/${r.id}`, jbody(body, 'PATCH')); } catch (e) { failed ||= e; put(r, w); count(-1); this.changed(); }
       }
     };
     await Promise.all([send(), send(), send(), send()]); // (forty are forty requests: four at a time)

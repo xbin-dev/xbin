@@ -132,8 +132,9 @@ root's row goes out again for a new `now` at most once a second, to those who
 may open the conversation, as the rest of the row does. `unfinished: {reason, at}` (or `null`) is the
 judge's "not finished" (§Not finished). Your
 own message marks the conversation read for you. The stream sends `ustate`
-(`{id, pinnedAt, archivedAt, readMs}`) to your own streams only, and
-`revoked` (`{id}`) when you can no longer see a conversation.
+(`{id, pinnedAt, archivedAt, readMs}`) to your own streams only, a `run` row
+with `archivedAt` to those who have that conversation archived (it is not a
+new one for their list), and `revoked` (`{id}`) when you can no longer see a conversation.
 
 **Needs you on your phone** (D106). The moments `/needs` lists are also pushed to the
 xbin app of each person who would see them there (`xbin.NotifyUserWith` →

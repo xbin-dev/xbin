@@ -323,7 +323,8 @@ struct PickerNodeView: View {
                 }
             }
         case "inline" where placement == .list:
-            picker.pickerStyle(.inline)
+            // (the system gives a label its own row over the options, an empty one too)
+            if label.isEmpty { picker.pickerStyle(.inline).labelsHidden() } else { picker.pickerStyle(.inline) }
         case "inline":
             InlineChoices(options: options, selection: selection, label: label)
         default:

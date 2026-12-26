@@ -238,14 +238,14 @@ test('a deep link builds the stack: #c= is the list and the conversation; back r
     { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
     { snapshot: 'list' },
   ], { state: { hash: 'c=1' } });
-  assert.deepEqual(titles(r.snapshots.open), ['Agent', 'plan the quarter']);
-  assert.deepEqual(titles(r.snapshots.list), ['Agent']);
+  assert.deepEqual(titles(r.snapshots.open), ['Chats', 'plan the quarter']);
+  assert.deepEqual(titles(r.snapshots.list), ['Chats']);
   const hashes = r.messages.filter((m) => m.op === 'state').map((m) => m.state.hash);
   assert.equal(hashes.pop(), '', 'the list has no address');
   // a subagent's link: its parents under it, once its view says them
   const r2 = await run(chatSeed(), [{ wait: 30 }, { snapshot: 'child' }, { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 30 }], { state: { hash: 'c=2' } });
-  assert.deepEqual(titles(r2.snapshots.child), ['Agent', 'plan the quarter', 'research']);
-  assert.deepEqual(titles(r2.tree), ['Agent', 'plan the quarter'], 'back goes up the chain');
+  assert.deepEqual(titles(r2.snapshots.child), ['Chats', 'plan the quarter', 'research']);
+  assert.deepEqual(titles(r2.tree), ['Chats', 'plan the quarter'], 'back goes up the chain');
   assert.equal(find(topScreen(r2.tree), { t: 'composer' }) != null, true, 'the parent is the open conversation again');
 });
 
@@ -278,8 +278,8 @@ test('the stack comes back in a restarted runtime; a list row, a board row and a
     { wait: 30 },
     { snapshot: 'pushed' },
   ], { state: { hash: 'c=1', nav: [{ kind: 'chat', run: 1 }, { kind: 'files', run: 1 }] } });
-  assert.deepEqual(titles(r.snapshots.restored), ['Agent', 'plan the quarter', 'Files']);
-  assert.deepEqual(titles(r.snapshots.pushed), ['Agent', 'plan the quarter']);
+  assert.deepEqual(titles(r.snapshots.restored), ['Chats', 'plan the quarter', 'Files']);
+  assert.deepEqual(titles(r.snapshots.pushed), ['Chats', 'plan the quarter']);
   const st = r.messages.filter((m) => m.op === 'state').pop().state;
   assert.deepEqual(st, { hash: 'c=1', nav: [{ kind: 'chat', run: 1 }] }, 'the stack is saved with the address');
 });
@@ -289,7 +289,7 @@ test('a restored stack whose conversation is gone comes back as the list, with n
   // the list then said "no such run")
   const gone = () => ({ ...chatSeed(), routes: [['GET', '/runs/99/view', { error: 'no such run' }, 404]] });
   const r = await run(gone(), [{ wait: 50 }], { state: { hash: 'c=99', nav: [{ kind: 'chat', run: 99 }] } });
-  assert.deepEqual(titles(r.tree), ['Agent'], 'the gone conversation left the stack');
+  assert.deepEqual(titles(r.tree), ['Chats'], 'the gone conversation left the stack');
   assert.equal(find(r.tree, { t: 'notice', p: { tone: 'danger' } }), null, 'and nothing says it failed');
   // a link to it, asked for, still says so
   const l = await run(gone(), [{ wait: 50 }], { state: { hash: 'c=99' } });
@@ -406,8 +406,8 @@ test('a new ask with attachments from home: the app uploads into the draft, Send
   assert.deepEqual(JSON.parse(asks[0].body), { text: 'look at this', class: 'internal', toolset: 'private', draft: key, files: ['shot.png'] }, 'Send sends the draft with the chips still there');
   assert.equal(called(r, 'PUT', /upload/).length, 0, 'the tile uploads nothing itself: the app did');
   assert.equal(topScreen(r.snapshots.sent).p.title, 'look at this', 'the new conversation opens');
-  assert.deepEqual(titles(r.snapshots.sent), ['Agent', 'which vendor?', 'look at this'], '…in the new chat screen\'s place: back returns where it was started from');
-  assert.deepEqual(titles(r.snapshots.again), ['Agent', 'which vendor?', 'look at this', 'New chat']);
+  assert.deepEqual(titles(r.snapshots.sent), ['Chats', 'which vendor?', 'look at this'], '…in the new chat screen\'s place: back returns where it was started from');
+  assert.deepEqual(titles(r.snapshots.again), ['Chats', 'which vendor?', 'look at this', 'New chat']);
   assert.deepEqual(chips('sent'), []);
   const next = find(r.snapshots.again, { t: 'composer' });
   assert.deepEqual(next.p.attachments, [], 'the sent chips are gone');
@@ -705,7 +705,7 @@ test('a render that arrives while you look opens the preview; one you closed sta
     { call: ['push', { type: 'step', run: 9, root: 9, data: { id: 6, seq: 6, kind: 'note', detail: '{"text":"n"}', created: now } }] },
     { snapshot: 'closed' },
   ], { state: { hash: 'c=9' } });
-  assert.deepEqual(titles(r.snapshots.opened), ['Agent', 'report', 'r.html']);
+  assert.deepEqual(titles(r.snapshots.opened), ['Chats', 'report', 'r.html']);
   assert.ok(find(r.snapshots.opened, { t: 'canvas' }).p.html.includes('<p>hi</p>'));
   assert.equal(topScreen(r.snapshots.closed).p.title, 'report');
 });
@@ -725,7 +725,7 @@ test('deep links: #join= joins, the list pages, its menu holds settings and the 
   ], { state: { hash: 'join=TOK_7' } });
   assert.deepEqual(JSON.parse(called(r, 'POST', /\/join$/)[0].body), { token: 'TOK_7' });
   assert.equal(topScreen(r.snapshots.joined).p.title, 'conv 2');
-  assert.deepEqual(titles(r.snapshots.joined), ['Agent', 'conv 2'], 'the list under it');
+  assert.deepEqual(titles(r.snapshots.joined), ['Chats', 'conv 2'], 'the list under it');
   const list = topScreen(r.snapshots.list);
   assert.deepEqual(all(list, { t: 'row', has: 'conv ' }).map((x) => x.p.title), ['conv 1', 'conv 2', 'conv 3'], '"more" reads the next page');
   assert.deepEqual(menuOf(r.snapshots.list), ['Select chats', 'Settings', 'Stop all'], 'the brake shows while something runs');
@@ -848,7 +848,7 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
   const bar = (s) => { const tb = (s.c || []).find((c) => c.t === 'toolbar'); return tb ? tb.c.map((c) => `${c.t}:${c.p.label}`) : []; };
   const list = (await go('compact', []));
   const root = screens(list)[0];
-  assert.equal(root.p.title, 'Agent');
+  assert.equal(root.p.title, 'Chats');
   assert.equal(root.p.subtitle, undefined, 'no subtitle beside the app\'s own buttons');
   assert.deepEqual(bar(root), ['button:New chat', 'menu:More']);
 
