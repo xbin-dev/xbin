@@ -19,7 +19,7 @@ import { html, repeat, nothing } from '/vendor/xb-native.js';
 import * as S from '../model/sandboxes.js';
 import { ctx, fail, guard, push, ui } from './ui.js';
 import { act, again, asks, can, drop, failed, full, held, load, offerUndo, told, waiting } from './screen-kit.js';
-import { openSandboxTerminal } from './terminal.js';
+import { openSandboxTerminal, shellsAt } from './terminal.js';
 import { pickTpl } from './pick.js';
 
 const NEW = '+new';
@@ -243,7 +243,7 @@ function boxTpl(s) {
       ${can('meter') ? html`${meterTpl('Memory', m.memory)}${meterTpl('Disk', m.disk)}` : nothing}
     </section>` : nothing}
     ${tt.shown || (here && b.talk && app.sel != null) ? html`<section>
-      ${tt.shown ? html`<row title="Terminal" icon="terminal" nav ?disabled=${!!tt.why} subtitle=${tt.why ? upper(tt.why) : nothing} @tap=${tt.why ? nothing : () => openSandboxTerminal(ref, cwd)}/>` : nothing}
+      ${tt.shown ? html`<row title="Terminal" icon="terminal" nav ?disabled=${!!tt.why} subtitle=${tt.why ? upper(tt.why) : nothing} detail=${!tt.why && shellsAt(ref, tt.cwd).length ? `${shellsAt(ref, tt.cwd).length} open` : nothing} @tap=${tt.why ? nothing : () => openSandboxTerminal(ref, cwd)}/>` : nothing}
       ${here && b.talk && app.sel != null ? html`<row title="Ports" icon="network" nav @tap=${() => push({ kind: 'ports', run: app.sel, ref, name })}/>` : nothing}
     </section>` : nothing}
     ${here ? html`<section title="In this conversation">

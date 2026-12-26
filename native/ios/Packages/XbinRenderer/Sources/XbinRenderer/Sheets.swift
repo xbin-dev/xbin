@@ -74,11 +74,20 @@ struct SheetView: View {
                         }
                 }
             }
-            // who was typing has put the pen down: the keyboard of what is under it stood over the sheet
-            .onChange(of: props.isOpen, initial: true) { _, open in
-                if open { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
-            }
+            .modifier(PenDown(open: props.isOpen))
         }
+    }
+}
+
+/// As a sheet or a drawer opens, who was writing under it has put the pen
+/// down: the keyboard is of what is under it, and would stand over it. A
+/// field of its own with `focus` asks for the caret after this, once it is on
+/// the screen; closing it brings the keyboard back to nobody.
+private struct PenDown: ViewModifier {
+    let open: Bool
+
+    func body(content: Content) -> some View {
+        content.onChange(of: open, initial: true) { _, now in if now { XbinKeyboard.hide() } }
     }
 }
 
@@ -240,6 +249,7 @@ struct DrawerLayer: View {
         .allowsHitTesting(open)
         .animation(.snappy(duration: 0.3), value: open)
         .onChange(of: open) { offset = 0 }
+        .modifier(PenDown(open: open))
     }
 
     private func dismiss() {

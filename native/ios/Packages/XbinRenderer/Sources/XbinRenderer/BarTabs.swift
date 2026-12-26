@@ -211,6 +211,8 @@ struct TabScrolls: UIViewRepresentable {
         var current = false
         var shows = ""
         private var tries = 0
+        /// A list was found since the last ``look()``.
+        private var found = false
         /// The list the bar was last told of.
         private weak var told: UIScrollView?
 
@@ -231,15 +233,21 @@ struct TabScrolls: UIViewRepresentable {
         func look() {
             guard current else { told = nil; return }
             tries = 0
+            found = false
             DispatchQueue.main.async { [weak self] in self?.attempt() }
         }
 
-        /// (the list is laid out a moment after the tab is)
+        /// (the list is laid out a moment after the tab is; and one that takes
+        /// another's place comes while that one still leaves: the first found
+        /// is not the last word, or the title went with the list that left —
+        /// a filter of the agent's chats, 2026-12-26. Looking on is for the
+        /// screen in front: laying out the bar while another is pushed over it
+        /// moved what that one had scrolled to)
         private func attempt() {
             guard current, window != nil else { return }
             if let list = list(), let top = Self.screen(over: self), let nav = top.navigationController {
-                if told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
-                return
+                if !found || nav.topViewController === top, told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
+                found = true
             }
             tries += 1
             guard tries < 20 else { return }

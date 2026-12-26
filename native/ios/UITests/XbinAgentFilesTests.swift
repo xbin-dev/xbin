@@ -130,11 +130,7 @@ final class XbinAgentFilesTests: XCTestCase {
         XCTAssertTrue(e.until(10) { !e.app.buttons["Copy its path"].exists }, "closed")
 
         // a search, by name, says where it is
-        let search = e.app.searchFields.firstMatch
-        for _ in 0..<2 where !(search.exists && search.isHittable) { e.app.swipeDown() }
-        e.expect(search, 10, "the search field")
-        search.tap()
-        search.typeText("todo")
+        e.search("todo")
         XCTAssertTrue(e.until(10) { todo.exists && todo.label.contains("notes") && !report.exists }, "found, with its folder: \(todo.exists ? todo.label : "none")")
         e.shot("files-04-search")
         let cancel = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label ==[c] 'cancel' OR label ==[c] 'close'")), timeout: 5)

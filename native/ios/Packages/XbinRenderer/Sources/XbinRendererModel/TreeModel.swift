@@ -254,20 +254,27 @@ public final class XbinTreeModel {
         }
     }
 
+    /// A whole tree sent again (`mount`) is read as what became of the one
+    /// shown: a node of the same key and type is the same node, so its view
+    /// stays — what was typed, the caret, a list's place, a fold — as the
+    /// reference renderer keeps what it knows by key. The runtime sends one
+    /// each time a sheet opens beside a tile's one view, or closes (the root
+    /// is a fragment while there are two): with new nodes for all of it, the
+    /// box of a new chat was another box, asked for the caret as it appeared,
+    /// and the keyboard stood over the sheet that had just opened (2026-12-26).
     private func apply(_ d: TreeDelta) {
-        if d.remounted {
-            rebuild()
-            return
-        }
         let tree = store.tree
-        park(d)
+        let whole = d.remounted
+        let inserted = whole ? Array(tree.keysInOrder) : Array(d.inserted)
+        let removed = whole ? nodes.keys.filter { tree[$0] == nil } : Array(d.removed)
+        park(whole ? inserted : Array(d.childrenChanged), removed: Set(removed))
         let keep = parked.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-        for k in d.removed where !keep.contains(k) { nodes[k] = nil }
+        for k in removed where !keep.contains(k) { nodes[k] = nil }
         var born: [XbinNode] = []
-        for k in d.inserted {
+        for k in inserted {
             guard let e = tree[k] else { continue }
-            if keep.contains(k), let kept = nodes[k], kept.type == e.type {
-                // its tab is in front again: the same node, so its view — a list's place — is the same
+            if whole || keep.contains(k), let kept = nodes[k], kept.type == e.type {
+                // its tab is in front again, or the whole tree was sent: the same node, so its view — a list’s place — is the same
                 kept.refresh(from: e, restated: Set(e.props.keys))
                 born.append(kept)
                 continue
@@ -276,8 +283,14 @@ public final class XbinTreeModel {
             nodes[k] = n
             born.append(n)
         }
-        let back = unpark(d)
-        for n in born { link(n) }
+        let back = unpark()
+        for n in born where parked[n.key] == nil { link(n) }
+        if whole {
+            let r = tree.rootKey.flatMap { nodes[$0] }
+            if root !== r { root = r }
+            for k in back where nodes[k]?.listens(to: "appear") == true { emit(k, "appear") }
+            return
+        }
         for k in d.updated.union(d.restated.keys) where !d.inserted.contains(k) {
             guard let n = nodes[k], let e = tree[k] else { continue }
             n.refresh(from: e, restated: d.restated[k] ?? [])
@@ -298,9 +311,9 @@ public final class XbinTreeModel {
     /// kept here instead, out of the tree: what the tab showed stays drawn
     /// behind the others, takes no event, and is the same nodes when the
     /// runtime builds the tab again.
-    private func park(_ d: TreeDelta) {
+    private func park(_ changed: [String], removed: Set<String>) {
         let tree = store.tree
-        for k in d.childrenChanged {
+        for k in changed {
             guard let e = tree[k], e.type == "tab", e.children.isEmpty, let tab = nodes[k], !tab.children.isEmpty, parked[k] == nil,
                   let tabs = nodes.values.first(where: { $0.type == "tabs" && $0.childKeys.contains(k) }),
                   let now = tree[tabs.key], let selected = Props.text(now.props["selected"] ?? tabs.ui["selected"]),
@@ -311,12 +324,12 @@ public final class XbinTreeModel {
             parked[k] = under
         }
         // (a tab that is gone itself takes what it held along)
-        for k in Array(parked.keys) where d.removed.contains(k) && tree[k] == nil { drop(k) }
+        for k in Array(parked.keys) where removed.contains(k) && tree[k] == nil { drop(k) }
     }
 
     /// The tabs built again: what they no longer hold goes. Returns the
     /// screens that came to the front meanwhile.
-    private func unpark(_ d: TreeDelta) -> [String] {
+    private func unpark() -> [String] {
         let tree = store.tree
         var came: [String] = []
         for k in Array(parked.keys) where tree[k]?.children.isEmpty == false {
@@ -340,6 +353,7 @@ public final class XbinTreeModel {
         }
     }
 
+    /// Everything anew: the first tree, or none (a reset: the tile's code was loaded again).
     private func rebuild() {
         let tree = store.tree
         var fresh: [String: XbinNode] = [:]

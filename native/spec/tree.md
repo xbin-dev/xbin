@@ -140,6 +140,10 @@ The tile's handler receives `{type, value, ...payload}` (`value` is
 
 Replaces the whole tree. Sent for the first render, whenever the root's key or
 type changes, and on `xbn.remount()`. `v` is this format's major version (1).
+A node whose key and type were in the tree before is the same node: a renderer
+keeps what it holds by key (what is typed, the caret, a scroll position, a
+fold) and answers a `focus` it has answered once no second time. A sheet beside
+a tile's one view comes and goes this way: the root is a `fragment` meanwhile.
 
 A `mount` or `patch` of the **widget** tree carries `"target": "widget"`
 (§13); main-tree messages have no `target`. Each tree has its own `n`.

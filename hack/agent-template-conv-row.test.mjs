@@ -83,7 +83,7 @@ test('an approval is offered on a row only where the row says all of what would 
   assert.deepEqual(w(approval(bash({ method: 'post', path: '/api/apps/books/pay', body: { id: 7 } }, 'xbin_call'))), { title: 'Call apps/books', text: 'POST /api/apps/books/pay {"id":7}', whole: true, allow: undefined });
   assert.equal(w(approval(bash({ to: 'a@b', subject: 'x', summary: 'Send the invoice' }, 'mcp:mail:send'))).whole, false, 'the model\'s own word for it is not what runs');
   const two = w(approval(bash({ a: 1 }, 'mcp:mail:send'), bash({ a: 2 }, 'mcp:mail:send')));
-  assert.deepEqual([two.title, two.text, two.whole], ['2 actions', 'send (mail), 2 times', false]);
+  assert.deepEqual([two.title, two.text, two.whole], ['2 actions', 'Send with mail, 2 times', false]);
   assert.equal(w({ ...approval(bash({}, 'threads_list')), grant: 'threads' }), null, 'a grant is given in the conversation');
   const hs = (o) => ({ kind: 'approval', park: 'p', harness: { options: [{ optionId: 'raise', kind: 'allow_once', explicit: true }, { optionId: 'yes', kind: 'allow_once' }, { optionId: 'no', kind: 'reject_once' }], ...o } });
   assert.deepEqual(w(hs({ tool: { title: 'Run tests', command: 'npm test' } })), { title: 'Run tests', text: '$ npm test', whole: true, allow: 'yes' }, 'a coding agent\'s own option: once, never the one that raises its mode');
