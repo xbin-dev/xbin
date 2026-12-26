@@ -16,6 +16,7 @@ import { atMs, timeText, fillTime } from '/vendor/xb/kit-format.js';
 import { linkPlace, linkWords } from '/vendor/xb/actions.js';
 import { focusFires } from '/vendor/xb/controls-model.js';
 import { tipTpl } from '/vendor/xb/render-controls.js';
+import { docksTpl } from '/vendor/xb/render-dock.js';
 import { menuOf, opensByPress, gestures, swipeStrip, listState, pickCircle, dragHandle, indexStrip, isFull, avatarLead, rowBody } from '/vendor/xb/render-lists.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
@@ -97,7 +98,7 @@ function screen(n, cx) {
   const lead = toolbarAt(all, 'leading');
   const bottom = toolbarAt(all, 'bottom');
   // (a `request` with `dock`, rev 2 — the pending approval, D302 — docks above the composer, in the screen's order)
-  const docked = all.filter((c) => c.t === 'composer' || (c.t === 'tabs' && P(c).style === 'bar') || (c.t === 'request' && P(c).dock === true));
+  const docked = all.filter((c) => c.t === 'composer' || c.t === 'dock' || (c.t === 'tabs' && P(c).style === 'bar') || (c.t === 'request' && P(c).dock === true));
   const body = all.filter((c) => c.t !== 'toolbar' && !docked.includes(c));
   const chat = body.some((c) => c.t === 'transcript');
   // a list screen whose list is `plain`: edge to edge, as the app's List is then; what stands beside the list is a row of it
@@ -139,7 +140,7 @@ function screen(n, cx) {
       ${own(p, 'search') ? searchField(n, cx) : nothing}
       ${repeat(body, (c) => c.k, (c) => (flat && c.t !== 'list' && c.t !== 'section' ? html`<div class="plain">${inner.in('group').node(c)}</div>` : inner.node(c)))}
     </div>
-    ${repeat(docked, (c) => c.k, (c) => cx.in('dock').node(c))}
+    ${docked.length ? docksTpl(docked, cx.in('dock')) : nothing}
     ${bottom.length ? html`<div class="bottombar">${repeat(bottom, (c) => c.k, (c) => tcx.node(c))}</div>` : nothing}
   </xb-screen>`;
 }
