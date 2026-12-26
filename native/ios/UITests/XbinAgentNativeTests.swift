@@ -778,7 +778,12 @@ extension E2E {
         _ = until(30) { tab.exists || chip.firstMatch.exists || app.buttons.matching(identifier: "BackButton").firstMatch.exists }
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
-            if isPad, let c = firstHittable(chip, timeout: 3) { c.tap(); return }
+            // (asked in the window alone: of one that was scrolled out of it XCUITest can't say, and fails)
+            var front: XCUIElement?
+            if isPad, until(3, { front = (0..<chip.count).map { chip.element(boundBy: $0) }.first { self.hittableInWindow($0) }; return front != nil }) {
+                front?.tap()
+                return
+            }
             // (at the largest text the chips are wider than the list: pulled along until this one is there)
             if isPad, chip.firstMatch.exists {
                 let f = chip.firstMatch.frame, on = f.midX > 180
