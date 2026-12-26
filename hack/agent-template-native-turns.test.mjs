@@ -147,6 +147,19 @@ test('a turn that stopped before its end: what happened stands in the conversati
   assert.equal(called(r, 'POST', /\/runs\/52\/resume$/).length, 1);
   r = await scene('ended-cap', [{ tap: { t: 'button', p: { label: 'Go on' } } }, { wait: 30 }]);
   assert.equal(called(r, 'POST', /\/runs\/52\/message$/)[0].text, 'Go on.');
+  assert.equal(called(r, 'POST', /unfinished/).length, 0, 'the cap is no judged turn: a message');
+  // judged unfinished: by its mark, once, so a turn begun since isn't told twice; one that did begin is no error
+  const mark = { reason: 'It made a plan and stopped.', at: 1790000000123 }, go = { tap: { t: 'button', p: { label: 'Go on' } } };
+  const seed = (s) => { s.views[52].run = { ...s.views[52].run, status: 'idle', result: 'So:', unfinished: mark }; return s; };
+  r = await scene('ended-cap', [{ snapshot: 'dock' }, go, { snapshot: 'gone' }, { wait: 30 }], { seed });
+  assert.equal(find(r.snapshots.gone, { t: 'dock' }), null, 'it leaves at the tap');
+  assert.equal(find(r.snapshots.dock, { t: 'notice', in: { t: 'dock' } }).p.text, mark.reason);
+  assert.deepEqual(called(r, 'POST', /\/runs\/52\/unfinished\/continue$/), [{ at: mark.at }]);
+  assert.equal(called(r, 'POST', /\/runs\/52\/message$/).length, 0);
+  r = await scene('ended-cap', [go, { wait: 30 }], { seed: (s) => ({ ...seed(s), routes: [['POST', '/unfinished/continue$', { error: 'it no longer waits to go on' }, 409]] }) });
+  assert.equal(find(r.tree, { t: 'dock' }), null);
+  r = await scene('ended-cap', [go, { wait: 30 }], { seed: (s) => ({ ...seed(s), routes: [['POST', '/unfinished/continue$', { error: 'the model provider is not set' }, 500]] }) });
+  assert.deepEqual(all(find(r.tree, { t: 'dock' }), { t: 'notice' }).map((n) => n.p.tone), ['danger', 'warn'], 'refused: why, and it is back');
   r = await scene('ended-stopped');
   assert.equal(find(r.tree, { t: 'dock' }), null, 'the person stopped it: nothing to say about it');
   assert.deepEqual(find(r.tree, { t: 'composer' }).p.replies.map((x) => x.label), ['Go on']);
