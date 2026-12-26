@@ -357,6 +357,13 @@ What the packages and tests must do for CI:
   plays the same letters in `hack/xb-canvas-letter.test.mjs`: change `fitPage`
   (`web/xb/fit-page.js`) there first, then copy it into `CanvasFit.source`
   (`canvas-parity.test.mjs` fails until they are equal).
+- **Who has the caret is tested there too** (`CaretTests`, `UndoAnchorTests`):
+  a sheet over a box one writes in, a field that asks by `focus`, a menu with an
+  undo on offer — with the keyboard on the screen, in the tree a tile sends for
+  the width. An iPad answers differently (a form sheet, a column whose content
+  SwiftUI builds twice), so after a change to `TextEditing.swift`, `Sheets.swift`
+  or `TileUndo.swift` run them on both: `ci-hosted-snapshots.sh "$(XBIN_SIM="<an
+  iPad>" pick-sim.sh)"`.
 - **UI tests** (`native/ios/UITests`, target and scheme `XbinUITests`, host
   app `Xbin`) skip unless `XBIN_E2E_URL`, `XBIN_E2E_USER` and
   `XBIN_E2E_PASSWORD` reach them (`TEST_RUNNER_XBIN_E2E_*`); they sign in

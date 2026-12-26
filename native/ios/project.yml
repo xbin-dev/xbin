@@ -161,6 +161,8 @@ targets:
       - path: App/Terminal/TerminalLook.swift
       # A letter as tall as its page, and what it may load (canvas rev 3, D419).
       - path: App/Tiles/LetterCanvas.swift
+      # Who answers a shake while an undo is on offer (UndoAnchorTests).
+      - path: App/Tiles/TileUndo.swift
     dependencies:
       - target: XbinSnapshotHost
       - package: XbinRenderer

@@ -42,7 +42,7 @@ import XbinRendererModel
         for m in UITextInputMode.activeInputModes where m.responds(to: set) { m.perform(set, with: nil) }
     }
 
-    static func stage(_ tree: String) throws -> (TreeStore, UIWindow) {
+    static func stage(_ tree: String) async throws -> (TreeStore, UIWindow) {
         onScreen()
         let store = TreeStore()
         store.apply(.mount(version: 1, root: try Node(parsing: tree), n: 1))
@@ -50,9 +50,12 @@ import XbinRendererModel
             XbinTreeView(store: store, send: { _ in }, options: XbinRenderOptions(hostNavigation: true)).navigationTitle("The tile")
         }
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // (the first test may be here before the app is: just launched on a simulator that has just started)
+        let first = scene.activationState
+        let took = await BarTabsTests.until(30) { scene.activationState == .foregroundActive }
+        print("xbin-nav scene \(first.rawValue), in front after \(took ?? -1) s")
         let w = UIWindow(windowScene: scene)
         w.frame = pad ? scene.coordinateSpace.bounds : CGRect(x: 0, y: 0, width: 402, height: 874)
-        print("xbin-nav window \(w.frame) of \(scene.screen.bounds) state \(scene.activationState.rawValue) \(w.traitCollection.horizontalSizeClass.rawValue)")
         w.rootViewController = UIHostingController(rootView: view)
         w.makeKeyAndVisible()
         return (store, w)
@@ -112,7 +115,7 @@ import XbinRendererModel
         let log = Log()
         defer { log.end() }
         let tree = Self.app(Self.chat)
-        let (store, w) = try Self.stage(tree)
+        let (store, w) = try await Self.stage(tree)
         defer { BarTabsTests.gone(w) }
         #expect(await BarTabsTests.until(5) { Self.writer(w) != nil } != nil)
         let box = try #require(Self.writer(w), "the new chat's box has the caret")
@@ -153,7 +156,7 @@ import XbinRendererModel
         let log = Log()
         defer { log.end() }
         let tree = Self.app(Self.page)
-        let (store, w) = try Self.stage(tree)
+        let (store, w) = try await Self.stage(tree)
         defer { BarTabsTests.gone(w) }
         try? await Task.sleep(for: .milliseconds(500))
         store.apply(.mount(version: 1, root: try Node(parsing: Self.with(tree, Self.sheet(#"{"k":"f","t":"field","p":{"kind":"\#(kind)","plain":true,"minLines":4,"value":"","focus":"t"},"e":["input"]}"#))), n: 2))
@@ -179,7 +182,7 @@ import XbinRendererModel
         let log = Log()
         defer { log.end() }
         let tree = Self.app(Self.page)
-        let (store, w) = try Self.stage(tree)
+        let (store, w) = try await Self.stage(tree)
         defer { BarTabsTests.gone(w) }
         try? await Task.sleep(for: .milliseconds(500))
         store.apply(.mount(version: 1, root: try Node(parsing: Self.with(tree, Self.task)), n: 2))
@@ -197,7 +200,7 @@ import XbinRendererModel
         print("xbin-nav == Edit, a bar of its own \(bar), pad \(Self.pad)")
         let log = Log()
         defer { log.end() }
-        let (store, w) = try Self.stage(Self.app(Self.page))
+        let (store, w) = try await Self.stage(Self.app(Self.page))
         defer { BarTabsTests.gone(w) }
         try? await Task.sleep(for: .milliseconds(500))
         let own = bar ? #"{"k":"ft","t":"toolbar","c":[{"k":"a","t":"button","p":{"icon":"image","label":"Picture"},"e":["tap"]}]}"# : ""
