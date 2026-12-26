@@ -567,7 +567,12 @@ async function native(browser, check, box, parent, stamp) {
   const unfold = async (step = '') => {
     const work = page.locator('.ss-head:visible').last(), line = page.locator('.tl-main:visible', { hasText: step || /./ }).last();
     await work.or(line).first().waitFor();
-    if (await work.count()) await work.click();
+    // (a turn that ends just now turns its fold of one step into that step's line: whichever is there is the one to open)
+    for (const end = Date.now() + 30000; ;) {
+      if (!(await work.count())) break;
+      if (await work.click({ timeout: 1000 }).then(() => true, () => false)) break;
+      if (Date.now() > end) throw new Error('the work on a turn cannot be opened');
+    }
     if (step) await line.click();
   };
   // what has just come up over the composer takes no answer for 350 ms (the template's native/dock.js: a thumb on its
