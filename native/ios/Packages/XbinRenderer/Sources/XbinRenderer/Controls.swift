@@ -50,7 +50,7 @@ struct ButtonNodeView: View {
     @Environment(\.xbinInHStack) private var inHStack
     @State private var copied = false
     /// Asks its `confirm` where it stands: from the level's own dialog the question came up in the middle of the
-    /// screen, away from what was tapped. (A bar's, a menu's, a swipe's and a card's have the level's.)
+    /// screen, away from what was tapped. (A menu's and a swipe's are gone by then: the level asks for them, as for a card's.)
     @State private var here = ConfirmHost()
     /// Its action runs (D350): busy meanwhile.
     @State private var running = false
@@ -92,7 +92,7 @@ struct ButtonNodeView: View {
         let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || placement == .controls || compact != nil
         let destructive = role == "destructive"
         let row = placement == .list && p.string("style") == nil // a row by itself: its icon in the rows' own column
-        let asks = p.has("confirm") && compact == nil && (placement == .list || placement == .free || placement == .dock)
+        let asks = p.has("confirm") && compact == nil
         let button = PressOrMenu(role: destructive ? .destructive : nil, sources: Attach.menu(node, cx: cx), row: row) {
             ButtonPress.press(node, cx: cx, confirm: asks ? here : confirm, copied: { flashCopied() }, running: { running = $0 }, attach: { attach.start(node, cx: cx) })
         } pick: { source in
