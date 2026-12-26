@@ -29,6 +29,8 @@ public struct MessageExtras {
     public var emojis: [String] = []
     /// The tile's own items.
     public var items: AnyView?
+    /// Rev 5: the line under it — a quiet word, the first glyphs of its menu (MessageFoot.swift).
+    public var foot: AnyView?
     /// The same for VoiceOver, as actions of the message.
     public var actions: AnyView?
     public var haptic: (@MainActor (XbinHaptic) -> Void)?
