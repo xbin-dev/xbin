@@ -58,11 +58,15 @@ final class XbinUxExtrasTests: XCTestCase {
         XCTAssertTrue(e.until(10) { self.value(d).contains(words) }, "\(date) says \(words): \(d.label), \(value(d))", file: file, line: line)
     }
 
-    /// The month swiped to the next, by the row `d` is in (from the middle: the screen's edge is the app's).
+    /// The month swiped to the next, by the row `d` is in: within the month, which has its own width on an iPad
+    /// (from its middle: the screen's edge is the app's).
     @MainActor private func turn(_ e: E2E, by d: XCUIElement) {
-        let w = e.app.windows.firstMatch, y = d.frame.midY - w.frame.minY
-        func at(_ x: CGFloat) -> XCUICoordinate { w.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: w.frame.width * x, dy: y)) }
-        at(0.7).press(forDuration: 0.05, thenDragTo: at(0.15), withVelocity: .fast, thenHoldForDuration: 0)
+        let w = e.app.windows.firstMatch.frame, y = d.frame.midY - w.minY
+        let left = e.app.buttons["DatePicker.Show"].firstMatch.frame.minX, right = e.app.buttons["DatePicker.NextMonth"].firstMatch.frame.maxX
+        func at(_ x: CGFloat) -> XCUICoordinate {
+            e.app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0)).withOffset(CGVector(dx: left - w.minX + (right - left) * x, dy: y))
+        }
+        at(0.7).press(forDuration: 0.05, thenDragTo: at(0.12), withVelocity: .fast, thenHoldForDuration: 0)
     }
 
     @MainActor private func value(_ x: XCUIElement) -> String { x.value as? String ?? "" }
@@ -79,6 +83,8 @@ final class XbinUxExtrasTests: XCTestCase {
         XCTAssertTrue(day(e, "March 11").waitForExistence(timeout: 20), "the month of its value")
         e.settled(day(e, "March 11"))
         e.shot("ux-extras-01-month")
+        // the month and nothing of its neighbours at its sides, whatever room there is (on an iPad they showed)
+        for other in ["February 6", "April 4"] { XCTAssertFalse(e.hittableInWindow(day(e, other)), "\(other), beside March") }
         says(e, "March 11", "3 events")
         says(e, "March 25", "A holiday, 7 birthdays")
         XCTAssertEqual(value(day(e, "March 12")), "", "nothing on that day")

@@ -418,6 +418,12 @@ button, with `@tap` its words are one. `<time at=${until} format="timer"/>` coun
 down in minutes and seconds ("4:59"), and up once it is past; the app moves it,
 you render it once.
 
+An `empty` that is all a scroll screen holds stands in its middle: what is
+beside a list on an iPad while nothing is chosen (`<empty icon="mail"
+title="No letter open"/>`). A bottom bar over a list's column has room for
+two things there: put a third, the one that makes something new, in the
+`toolbar` over it where `native.width` is `regular`.
+
 ### An older app
 
 An app without one of these shows your web page instead of the native view, so

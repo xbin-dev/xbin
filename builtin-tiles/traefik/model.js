@@ -13,7 +13,7 @@ export function why(text) {
   if (/connection refused/i.test(s)) return 'Nothing answers from outside';
   if (/unauthorized|Cannot negotiate ALPN|Incorrect validation/i.test(s)) return 'Another server answers there';
   if (/CAA/.test(s)) return 'Its DNS allows another authority only';
-  if (/contact|email/i.test(s) && /acme/i.test(s)) return 'The account email isn\'t accepted';
+  if (/invalidContact|(contact|email)\b.*(invalid|forbidden|unable|not valid)|(invalid|unable)\b.*(contact|email)/i.test(s)) return 'The account email isn\'t accepted';
   if (/address already in use/i.test(s)) return 'The port is taken';
   if (/executable file not found/i.test(s)) return 'Traefik isn\'t installed';
   return 'It failed';
@@ -57,11 +57,13 @@ export const matches = (r, q) => !q.trim() || `${r.host} ${r.tile} ${r.zone}`.to
 // fix: 'email' where the settings can put it right.
 export function overall(st, now = Date.now()) {
   const rs = routes(st, now), bad = rs.filter((r) => !r.state.ok).length, n = rs.length;
-  if (!st.running) {
-    const said = loose(st)[0]?.text || st.error || '';           // what it said last is why
+  const email = !st.settings?.noTls && !st.settings?.email;
+  // what it said last is why; that HTTPS waits for an email (its own note, before it has started) is no fault
+  const said = loose(st)[0]?.text || (email && /^TLS is OFF/.test(st.error) ? '' : st.error) || '';
+  if (!st.running && (said || !email)) {
     return { ok: false, tone: 'danger', icon: 'error', title: 'Not running', text: why(said) === 'It failed' ? said : why(said) };
   }
-  if (!st.settings?.noTls && !st.settings?.email) return { ok: false, tone: 'warn', icon: 'unlock', title: 'HTTPS is off', text: 'Certificates need an email address', fix: 'email' };
+  if (email) return { ok: false, tone: 'warn', icon: 'unlock', title: 'HTTPS is off', text: 'Certificates need an email address', fix: 'email' };
   if (st.error) return { ok: false, tone: 'danger', icon: 'error', title: 'Something is wrong', text: st.error };
   if (st.settings?.noTls) return { ok: true, tone: 'ok', icon: 'globe', title: 'Up, plain HTTP', text: 'HTTPS ends in front of it' };
   if (bad) return { ok: false, tone: 'warn', icon: 'warning', title: `${bad} of ${n} ${n === 1 ? 'site' : 'sites'} not right`, text: '' };

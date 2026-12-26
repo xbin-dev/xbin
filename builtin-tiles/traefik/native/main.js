@@ -110,7 +110,7 @@ function paint() {
   render(html`
     <split detail=${!!open} @close=${() => go('')}>
       ${list()}
-      ${shown ? site(shown) : html`<screen title=""><empty icon="globe"/></screen>`}
+      ${shown ? site(shown) : html`<screen title=""><empty icon="globe" title="Nothing open"/></screen>`}
     </split>
     ${sheet()}`);
   const bad = st ? M.routes(st).filter((r) => !r.state.ok).length : 0;

@@ -102,7 +102,7 @@ let meta = '';
 function draw() {
   // the last tile agent stopped: its sheet goes with the bar's control (as the web's pop-over does)
   if (store.S.pop === 'agents' && !store.activeAgents().list.length) store.S.pop = '';
-  screens = [{ key: 'main', tpl: mainScreen }, ...panels.notebookScreens(), ...panels.callScreens(), ...wsFlowScreens(), ...wsWhyScreens()];
+  screens = [{ key: 'main', tpl: mainScreen, late: true }, ...panels.notebookScreens(), ...panels.callScreens(), ...wsFlowScreens(), ...wsWhyScreens()];
   render(start.frame(screens, pop, html`${panels.sessionsSheet()}${uses.scopeSheet()}${uses.modelSheet()}${uses.contextSheet(store.canSummarise())}${panels.whatCanSheet()}${panels.agentsSheet()}`));
   // the tile's name and how many things wait for the person, for the app's own button
   const n = store.needs();

@@ -28,6 +28,7 @@ extension UIScrollView {
     public var isTracking: Bool { false }
     public var panGestureRecognizer: UIPanGestureRecognizer { UIPanGestureRecognizer(target: nil, action: nil) }
     public var isDecelerating: Bool { false }
+    open var isDragging: Bool { false }
 }
 extension UITextView {
     public var adjustsFontForContentSizeCategory: Bool { get { false } set {} }
