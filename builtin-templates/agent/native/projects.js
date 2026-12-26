@@ -20,10 +20,11 @@ import { html, nothing, repeat } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, ui, push, top, fail } from './ui.js';
 import { rev, toast } from './caps.js';
-import { can } from '../model/projects.js';
+import { can, pinWords, PINNED } from '../model/projects.js';
 import { projectRow } from '../model/project-rows.js';
 import { projectSeen } from '../model/project-seen.js';
-import { openProjects, projectEntry } from './nav.js';
+import { openProjects, projectEntry, tabbed } from './nav.js';
+import { placesTpl } from './places.js';
 import { needsAcrossTpl } from './project-needs.js';
 import { loadingRows } from './project-acts.js';
 
@@ -62,14 +63,33 @@ export function follow(s) {
 }
 
 ext.register({
-  main() { // an app without the places at the root: the list's ⋯
+  // an app without the places at the root (native/places.js): your projects atop your conversations (D209),
+  // those with tasks that need you first, and Projects in the list's ⋯
+  drawer() {
+    const p = pj(), pin = tabbed() ? null : p.pinned(PINNED);
+    if (!pin || !pin.shown) return null;
+    if (pin.none) return html`<section><row title="Projects" icon="folder" nav @tap=${() => openProjects()}/></section>`;
+    const all = html`<row title="All projects" subtitle=${pin.more && !p.folded ? `${pin.more} more` : nothing} detail=${pin.total ? String(pin.total) : nothing} icon="list" nav @tap=${() => openProjects()}/>`;
+    return html`<section title="Projects" collapsible ?collapsed=${p.folded} badge=${p.folded && pin.need ? String((pin.split && pin.asks) || pin.need) : nothing} @toggle=${(e) => p.setFolded(!!e.collapsed)}>
+      ${repeat(pin.items, (pv) => pv.id, pinRow)}${p.folded ? nothing : all}
+    </section>${p.folded ? html`<section>${all}</section>` : nothing}`;
+  },
+  main() {
     const p = pj();
-    if (!p.supported) return null;
+    if (!p.supported || tabbed()) return null;
     const n = p.needsYou();
     return html`<button icon="folder" @tap=${() => openProjects()}>${n ? `Projects, ${n} need you` : 'Projects'}</button>`;
   },
   screen: (s) => (s.kind === 'projects' ? listTpl(s) : null),
 });
+
+// a project atop the conversations: what really waits on you (the badge, danger — #56; else the pull requests ready
+// for review, warn), the ready ones beside it, what is under way
+function pinRow(pv) {
+  const w = pinWords(pv), n = w.asks || w.ready;
+  return html`<row title=${w.name} subtitle=${[w.asks && w.ready ? `${w.ready} ready for review` : '', w.detail].filter(Boolean).join(', ') || nothing} icon=${w.team ? 'people' : 'folder'}
+    badge=${n ? String(n) : nothing} tone=${w.asks && w.split ? 'danger' : n ? 'warn' : nothing} nav @tap=${() => openProject(pv.id)}/>`;
+}
 
 // --- the list ---------------------------------------------------------------------------------------------
 
@@ -86,7 +106,7 @@ function listTpl(s) {
   const add = html`<button icon="plus" role="primary" style=${rev('button', 3) ? 'filled' : nothing} shortcut="cmd+n" @tap=${newProject}>New project</button>`;
   return html`<screen title="Projects" large style="list" refreshable @refresh=${() => p.load()}>
     ${p.supported && !none ? html`<toolbar>${add}</toolbar>` : nothing}
-    ${s.first ? s.first() : nothing}
+    ${placesTpl()}
     ${p.err ? html`<notice tone="danger" text=${p.err}/>` : p.flash ? html`<notice tone="ok" text=${p.flash}/>` : nothing}
     ${!p.supported ? html`<empty icon="folder" title="This agent has no Projects yet"/>`
       : none ? html`<empty icon="folder" title="No projects yet">${add}</empty>`

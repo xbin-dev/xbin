@@ -196,6 +196,9 @@ the fixtures, `expected.json` and the renderers in one change
 | `chat-people` | a chat between people (`message` rev 4): an `avatar` once per sender's messages in a row (a picture, initials, every tone), a day and "New" as `separator`s and `files`, a `player` and `edits` among the messages, what one answers (`quote`), `reactions`, every `status` with Try again, a tap on a file (`file`), `actions menu="press"` with a submenu and a divider, `emojis`, `reply` putting the caret in the `composer` (`focus`) |
 | `chat-people-old-app` | the same kind of chat in an app from before `message` rev 4 (`caps`): what it lacks is left out, nothing is `unsupported`, a day is a `text`, Reply a button of the ⋯ |
 | `composer-controls` | a chat whose composer holds its own controls (`composer` rev 3, a `toolbar` in it: pickers, a menu, a button), the context as a ring (`button` `gauge`) and as a bar; rings in every tone |
+| `steps-live` | an agent at work: `steps` folded and quiet with a failed step's mark, `message` `meta` and `actions menu="foot"` under the answer, `steps` live with the time counted from `at` and its two newest children (`peek`), `transcript` `latest` with a count |
+| `steps-open` | the work behind an answer, opened: `thinking`, `toolcard` `style="line"` in every state with `detail`, one open with its `chips`, a sub-agent's own `steps` inside (three levels), a remark, `step`, `muted`, a stopped turn and one that waits |
+| `rows-live` | an agent's conversations: `row` `live` in the margin in place of the unread dot (`work`, `agent`, `needs`), with a picture, an icon and neither |
 | `chat-tools` | `plan`, `toolcard` in every state with chips and each body (code, text, streaming markdown, notice, image, diff, a subagent's nested `transcript`), `diff` with a patch, a settled and a pending `approval`, a settled `question` and a pending one inside a subagent, a progress line, the composer disabled |
 | `escape-hatches` | `terminal` on the tile's pty and `canvas` (a tile page, and static no-script html) inside a native screen |
 | `sheet-open` | a `fragment` root: a `nav` plus two `sheet`s and a drawer — one open (`edge` bottom, medium and large detents, its own toolbar, a validating field), one closed, and a closed `edge="leading"` drawer |
@@ -241,6 +244,12 @@ the fixtures, `expected.json` and the renderers in one change
 | `old-app-agent` | an app released before D233 (`caps`) and the workspace agent's view written without `supports()`: the four new nodes, `transcript` rev 3, `question`, `plan` and `composer` rev 2 are each reported `unsupported` (`expectUnsupported`), so that app shows the web page |
 | `split-single` | `split prefer="single"`: a sectioned list and the opened contact |
 | `stack-layout` | `stack` vertical and horizontal, every gap, start/center/end, wrap; `spacer`, `divider` |
+| `agent-box` | a conversation whose `composer` is one box (rev 5: `style="box"`, `dictate`), idle: one line over the transcript's end, its controls beside the words, the mic where Send is; words said and accepted arrive as an `input` |
+| `agent-box-writing` | the box full: context chips, files (one on its way), a queued message, quick replies over it, a draft of several lines, Stop beside Send while a turn runs |
+| `agent-dock` | a `dock` over the box: an `approval` (rev 2) that waits, its `icon` and what would run as `code`, longer than eight lines; the script denies the first with a word |
+| `agent-dock-kinds` | a `dock` at the foot of a list screen without a composer, one of everything it may hold, past half of the screen |
+| `agent-dock-places` | a `dock` in a tab over a composer that is a bar, in a split's second column over a box, in a sheet's screen; the tones ok, danger, muted |
+| `approval-looks` | approvals in a transcript: rev 2 settled, with long answers and feedback, and one without the new props, drawn as before; a dock over a composer that is a bar |
 | `calls` | what the app does when a tile's code asks (D420–D422): a letter archived with a toast whose Undo a shake runs too, a choice, files in the app's viewer, contacts, a scanned code, a calendar entry (`calls`, `expectCalls`, `undo`); `link` actions to Mail, the phone and Messages |
 | `tile-counter-go` | the shipped `examples/counter-go/native.js` (plans/native.md §18.1): a form row and a busy `+1` button through one round trip |
 | `tile-calendar` | the shipped `examples/calendar/native.js` (§18.2): a keyed list, a form whose submit clears the draft, a reload on the tile's bus |

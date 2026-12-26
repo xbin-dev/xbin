@@ -9,10 +9,18 @@
 // vocabulary rev 1 throughout (no anchors, no submenus, no split detail).
 // CHAT1: PHONE with a transcript of rev 1 — no anchors or edges: the window
 // never lets the live end go and there is no "jump to latest" (D130's rev-1
-// path, which hears `scrolled`).
+// path, which hears `scrolled`). BEFORE: PHONE from before the four places
+// (D424: no `steps`, no `dock`) — the list is the root, the rest behind its ⋯.
+//
+// A phone (and FULL, which tells no width) has the places as a bar of tabs;
+// WIDE is an iPad's split. place(key) opens one.
 import { fullCaps } from '../web/xb/vocab.js';
 
 export const FULL = fullCaps();
 export const PHONE = (() => { const c = fullCaps(); c.prims.split = 1; return c; })();
 export const OLD = (() => { const c = fullCaps(); for (const k of Object.keys(c.prims)) c.prims[k] = 1; return c; })();
 export const CHAT1 = (() => { const c = fullCaps(); c.prims.split = 1; c.prims.transcript = 1; return c; })();
+export const BEFORE = (() => { const c = fullCaps(); c.prims.split = 1; for (const k of ['steps', 'dock']) c.prims[k] = undefined; return JSON.parse(JSON.stringify(c)); })();
+export const WIDE = { ...FULL, width: 'regular' };
+/** place(key): the step that opens a place of the root: chats, projects, auto, agents. */
+export const place = (key) => ({ event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });

@@ -31,7 +31,7 @@
  * the app draws them (xb/render-calls.js; ⌘Z runs the newest undo), and what
  * would open a screen of the phone's — files, contacts, the camera, the
  * calendar — is said in the strip and answered from `&calls=<JSON object>` or
- * window.xbnPreviewSeed.calls ({contact: [{name, value}], scan: {…}, …}; a
+ * window.xbnPreviewSeed.calls ({contact: [{name, value}], scan: {…}, dictate: 'what is said', …}; a
  * toast's or a choice's answer there is taken at once, with nothing drawn).
  * The arguments pass the app's own check first (xb/calls.js).
  *
@@ -84,6 +84,13 @@ export function previewKit({ q, view, widgetView = null, note = () => {}, known 
   let said = G.xbnPreviewSeed?.calls ?? null;
   try { if (q.get('calls')) said = JSON.parse(q.get('calls')); } catch { note('&calls= is not JSON: nothing is answered from it'); }
   said = said && typeof said === 'object' && !Array.isArray(said) ? said : {};
+  // a composer's mic (D426): `&calls={"dictate": "words"}`, heard one after another as a recogniser hands them over
+  view.ondictate = (say) => {
+    const words = typeof said?.dictate === 'string' ? said.dictate.split(' ') : [];
+    let i = 0;
+    const t = setInterval(() => { if (i < words.length) say(words.slice(0, i += 1).join(' ')); else clearInterval(t); }, 180);
+    return () => clearInterval(t);
+  };
   const calls = document.createElement('xb-calls');
   calls.view = view;
   calls.theme = view.theme;

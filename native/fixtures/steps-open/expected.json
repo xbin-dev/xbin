@@ -1,0 +1,38 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Release notes"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true},"c":[
+    {"k":"r.0.0:t0.0","t":"message","p":{"role":"user","text":"Which version is out?"}},
+    {"k":"r.0.0:t0.1","t":"steps","p":{"title":"Worked for 8 s","detail":"2 steps","muted":true,"open":false},"e":["toggle"],"c":[
+      {"k":"r.0.0:t0.1.0:a1","t":"toolcard","p":{"style":"line","icon":"terminal","title":"git describe --tags","detail":"0.1 s","state":"ok","muted":true,"open":false},"e":["toggle"],"c":[]}
+    ]},
+    {"k":"r.0.0:t0.2","t":"message","p":{"role":"assistant","text":"v0.3.107, of yesterday.","meta":"8 s"}},
+    {"k":"r.0.0:t1.0","t":"message","p":{"role":"user","text":"Write the notes for the next one."}},
+    {"k":"r.0.0:t1.1","t":"steps","p":{"title":"Writing the notes","detail":"9 steps","at":"2026-12-26T09:38:32Z","live":"work","open":true},"e":["toggle"],"c":[
+      {"k":"r.0.0:t1.1.0:s1","t":"thinking","p":{"seconds":134,"text":"The log since the last tag, then the changelog.","open":false},"e":["toggle"]},
+      {"k":"r.0.0:t1.1.0:s2","t":"toolcard","p":{"style":"line","icon":"file","title":"Read builtin-templates/agent/model/history-window.js","detail":"214 lines","state":"ok","open":false},"e":["toggle"],"c":[]},
+      {"k":"r.0.0:t1.1.0:s3","t":"toolcard","p":{"style":"line","icon":"terminal","title":"git log --oneline v0.3.107..","detail":"0.2 s","state":"error","chips":[{"text":"exit 128","tone":"danger"},{"text":"in /srv/repo"}],"open":true},"e":["toggle"],"c":[
+        {"k":"r.0.0:t1.1.0:s3.0","t":"code","p":{"wrap":true,"text":"fatal: your current branch appears to be broken"}}
+      ]},
+      {"k":"r.0.0:t1.1.0:s4","t":"message","p":{"role":"assistant","markdown":true,"text":"The branch pointed nowhere; I use `origin/master`.","tokens":[
+          {"t":"paragraph","c":[{"t":"text","text":"The branch pointed nowhere; I use "},{"t":"codespan","text":"origin/master"},{"t":"text","text":"."}]}
+        ]}},
+      {"k":"r.0.0:t1.1.0:s5","t":"toolcard","p":{"style":"line","icon":"agent","title":"Read every merged change","detail":"4 of 11","state":"running","live":"agent","open":true},"e":["toggle","open"],"c":[
+        {"k":"r.0.0:t1.1.0:s5.1","t":"steps","p":{"title":"Reading web/xb/render.js","at":"2026-12-26T09:40:10Z","live":"agent","peek":1,"open":true},"e":["toggle"],"c":[
+          {"k":"r.0.0:t1.1.0:s5.1.0:s5a","t":"toolcard","p":{"style":"line","icon":"file","title":"Read docs/changelog.md","detail":"88 lines","state":"ok","open":false},"e":["toggle"],"c":[]},
+          {"k":"r.0.0:t1.1.0:s5.1.0:s5b","t":"toolcard","p":{"style":"line","icon":"file","title":"Read web/xb/render.js","state":"running","open":false},"e":["toggle"],"c":[]}
+        ]}
+      ]},
+      {"k":"r.0.0:t1.1.0:s6","t":"toolcard","p":{"style":"line","icon":"globe","title":"Fetched the release page","state":"canceled","open":false},"e":["toggle"],"c":[]},
+      {"k":"r.0.0:t1.1.0:s7","t":"step","p":{"glyph":"!","text":"Two changes have no entry","tone":"warn"}},
+      {"k":"r.0.0:t1.1.0:s8","t":"toolcard","p":{"style":"line","icon":"shield","title":"Push the branch","state":"writing","live":"needs","open":false},"e":["toggle"],"c":[]}
+    ]},
+    {"k":"r.0.0:t2.0","t":"message","p":{"role":"user","text":"And post it."}},
+    {"k":"r.0.0:t2.1","t":"steps","p":{"title":"Waits for your approval","live":"needs","peek":0,"open":false},"e":["toggle"],"c":[
+      {"k":"r.0.0:t2.1.0:b1","t":"toolcard","p":{"style":"line","icon":"send","title":"Post to #releases","state":"writing","open":false},"e":["toggle"],"c":[]}
+    ]},
+    {"k":"r.0.0:t3.0","t":"message","p":{"role":"user","text":"Never mind."}},
+    {"k":"r.0.0:t3.1","t":"steps","p":{"title":"Stopped after 3 s","detail":"1 step","tone":"warn","open":false},"e":["toggle"],"c":[
+      {"k":"r.0.0:t3.1.0:c1","t":"toolcard","p":{"style":"line","icon":"send","title":"Post to #releases","state":"canceled","open":false},"e":["toggle"],"c":[]}
+    ]}
+  ]},
+  {"k":"r.1","t":"composer","p":{"placeholder":"Message"},"e":["send"]}
+]}}
