@@ -112,6 +112,9 @@ export function chatScenes({ NOW, ME, tap }) {
     'coder-plan': [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:switch_mode' } }],
       harness: { pid: '1', planApproval: true, plan: '## The plan\n\n1. Move `users` into `users.go`\n2. Move `orders`, then `items`\n3. Delete what is left of `router.go`\n\nThe tests stay as they are: they call the handlers.', tool: { kind: 'switch_mode', title: 'Ready to code?' }, options: [{ optionId: 'a', name: 'Yes, and accept edits', kind: 'allow_always' }, { optionId: 'b', name: 'Yes, ask about each', kind: 'allow_once' }, { optionId: 'c', name: 'No, keep planning', kind: 'reject_once' }] } } }, (a) => coder(a, { live: false }))],
     'details': [{ hash: 'c=50' }, [{ event: [{ t: 'screen', p: { title: 'Fix the token check' } }, 'title', {}] }], conv(50, { completionTokens: 48200, promptTokens: 410000, cachedTokens: 380000, view: { files: [{ path: 'a' }, { path: 'b' }], memory: { goal: 'x' } } }, done())],
+    'halted': [{ hash: 'c=50' }, [], (s) => { const x = conv(50, {}, done())(s); return { ...x, routes: [...x.routes, ['GET', '/halt$', { on: true }]] }; }],
+    'not-private': [{ hash: 'c=50' }, [{ wait: 60 }, tap({ t: 'button', p: { label: 'Open without sending' } })], conv(50, { owner: 'nora', hosted: { host: 'nora', state: 'active', resources: ['sandboxes', 'tiles'] },
+      view: { access: 'participant', acl: { owner: 'nora', visibility: 'team', teamRole: 'participant', members: [{ user: 'admin', role: 'participant' }] } } }, done())],
     'coming': [{ hash: 'c=999' }, [], (s) => ({ ...s, runs: [{ id: 999, title: 'Fix the token check', status: 'idle', activityMs: NOW }, ...s.runs], hang: ['/runs/999/view'] })],
   };
   void ME; void tap;

@@ -58,9 +58,10 @@ export function subtitleOf(v, t) {
 function stateLine(v, t, chain, st) {
   const app = ctx.app;
   if (app.session.conn === 'reconnecting') return 'Reconnecting';
-  const now = st ? st.word.charAt(0).toUpperCase() + st.word.slice(1) : t.viewOnly ? 'View only' : '';
+  const now = st ? st.word : t.viewOnly ? 'view only' : '';
   const from = [hostingOf(v) ? 'not private' : '', ...(ctx.ext.subtitle(v) || []), chain.length ? `in ${chain[chain.length - 1]}` : '', t.cls.warn].filter(Boolean);
-  return [now, ...from].filter(Boolean).slice(0, 2).join(', ');
+  const line = [now, ...from].filter(Boolean).slice(0, 2).join(', ');
+  return line.charAt(0).toUpperCase() + line.slice(1);
 }
 
 // --- the bar ------------------------------------------------------------------------------
