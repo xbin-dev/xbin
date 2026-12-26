@@ -105,14 +105,11 @@ export function optionsSheet() {
   return html`<sheet open title="Options" detents="fit" @dismiss=${done}>
     <screen title="Options" style="form">
       <toolbar><button role="primary" @tap=${done}>Done</button></toolbar>
-      ${classTpl()}
+      ${classTpl(html`<field label="Title" placeholder="From the first message" value=${f.title} capitalize="sentences" submit="done" @input=${(e) => { f.title = e.value; }} @submit=${done}/>
+        ${coding ? nothing : html`<field label="Instructions" kind="multiline" minLines=${2} value=${f.system} @input=${(e) => { f.system = e.value; }}/>`}
+        ${mcpBound() ? nothing : html`<row title="Add an MCP server" icon="plug" nav @tap=${() => { f.open = false; openMcp(); }}/>`}`)}
       ${more.map((x) => (x.tpl ? x.tpl() : nothing))}
       ${newShareTpl(f)}
-      <section>
-        <field label="Title" placeholder="From the first message" value=${f.title} capitalize="sentences" submit="done" @input=${(e) => { f.title = e.value; }} @submit=${done}/>
-        ${coding ? nothing : html`<field label="Instructions" kind="multiline" minLines=${2} value=${f.system} @input=${(e) => { f.system = e.value; }}/>`}
-      </section>
-      ${mcpBound() ? nothing : html`<section><row title="Add an MCP server" icon="plug" nav @tap=${() => { f.open = false; openMcp(); }}/></section>`}
     </screen>
   </sheet>`;
 }

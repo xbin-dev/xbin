@@ -107,8 +107,8 @@ private struct ChartReading: View {
                         .offset(x: plot.minX + x, y: plot.minY)
                         .allowsHitTesting(false)
                     words(columns[at], span: span(columns.map(\.x)))
-                        .padding(.leading, plot.minX)
-                        .frame(maxWidth: .infinity, alignment: x > plot.width / 2 ? .leading : .trailing)
+                        .frame(width: plot.width, alignment: x > plot.width / 2 ? .leading : .trailing)
+                        .offset(x: plot.minX, y: plot.minY) // (over the plot: the axis keeps its numbers)
                         .allowsHitTesting(false)
                 }
             }
@@ -187,14 +187,17 @@ private struct ChartHold: UIGestureRecognizerRepresentable {
     }
 }
 
-/// A time or number x axis with about three labels; categories keep the
-/// automatic marks.
+/// A time or number x axis with about three labels; categories are named
+/// under their marks, without a line between any two (fourteen days would
+/// stand in a cage).
 private struct XAxisMarks: ViewModifier {
     let categories: Bool
 
     func body(content: Content) -> some View {
         if categories {
-            content
+            content.chartXAxis {
+                AxisMarks { _ in AxisValueLabel() }
+            }
         } else {
             content.chartXAxis {
                 AxisMarks(values: .automatic(desiredCount: 3))

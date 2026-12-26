@@ -49,6 +49,9 @@ struct ButtonNodeView: View {
     @Environment(\.xbinCompact) private var compact
     @Environment(\.xbinInHStack) private var inHStack
     @State private var copied = false
+    /// Asks its `confirm` where it stands: from the level's own dialog the question came up in the middle of the
+    /// screen, away from what was tapped. (A bar's, a menu's, a swipe's and a card's have the level's.)
+    @State private var here = ConfirmHost()
     /// Its action runs (D350): busy meanwhile.
     @State private var running = false
     /// Its uploads (rev 6 `attach`).
@@ -88,17 +91,21 @@ struct ButtonNodeView: View {
         // (a long label at a large text size), as the reference's does.
         let oneLine = placement == .toolbar || placement == .chips || placement == .inlineActions || placement == .controls || compact != nil
         let destructive = role == "destructive"
-        let button = PressOrMenu(role: destructive ? .destructive : nil, sources: Attach.menu(node, cx: cx), row: placement == .list && p.string("style") == nil) {
-            ButtonPress.press(node, cx: cx, confirm: confirm, copied: { flashCopied() }, running: { running = $0 }, attach: { attach.start(node, cx: cx) })
+        let row = placement == .list && p.string("style") == nil // a row by itself: its icon in the rows' own column
+        let asks = p.has("confirm") && compact == nil && (placement == .list || placement == .free || placement == .dock)
+        let button = PressOrMenu(role: destructive ? .destructive : nil, sources: Attach.menu(node, cx: cx), row: row) {
+            ButtonPress.press(node, cx: cx, confirm: asks ? here : confirm, copied: { flashCopied() }, running: { running = $0 }, attach: { attach.start(node, cx: cx) })
         } pick: { source in
             attach.start(node, cx: cx, source: source)
         } label: {
             ButtonLabel(text: text, symbol: symbol, busy: busy || attach.busy, iconOnly: iconOnly, fill: fill, oneLine: oneLine, gauge: copied ? nil : gauge,
-                        sent: sending?.whole)
+                        sent: sending?.whole, column: row)
+                .padding(.horizontal, placement == .toolbar && !iconOnly ? XbinRowMetrics.barWords : 0)
                 .fontWeight(role == "primary" && placement != .toolbar ? .semibold : nil)
         }
         .disabled(p.bool("disabled") || busy || attach.busy || (p.has("attach") && cx?.services.attach == nil))
         .modifier(ButtonKeys(node: node)) // (rev 6)
+        .modifier(AsksHere(host: asks ? here : nil))
         .accessibilityLabel(Text(verbatim: copied || sending != nil ? text : p.nonEmpty("spoken") ?? text)) // (spoken: rev 5)
         .accessibilityHint(Text(verbatim: leaving ?? ""))
         // The renderer's accent tint would otherwise win over the destructive
@@ -215,23 +222,33 @@ struct ButtonLabel: View {
     var gauge: XbinGauge?
     /// How much of what it attaches is up, 0 to 1 (rev 6).
     var sent: Double?
+    /// A row of a list by itself: what leads it stands in the column of the other rows' icons (``RowLead``), so
+    /// the words of rows under each other begin at one line whatever their icons' widths.
+    var column = false
+    @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
 
     var body: some View {
-        HStack(spacing: 6) {
-            if let sent {
-                UploadRing(value: sent)
-            } else if busy {
-                ProgressView().controlSize(.small)
-            } else if let gauge {
-                XbinGaugeRing(gauge)
-            } else if let symbol {
-                Image(systemName: symbol)
+        HStack(spacing: column ? 12 : 6) {
+            if sent != nil || busy || gauge != nil || symbol != nil {
+                lead.frame(width: column ? min(iconSide, 38) + 2 : nil)
             }
             if !(iconOnly && (symbol != nil || gauge != nil || busy)) && !text.isEmpty {
                 Text(verbatim: text).lineLimit(oneLine ? 1 : nil)
             }
         }
         .frame(maxWidth: fill ? .infinity : nil)
+    }
+
+    @ViewBuilder private var lead: some View {
+        if let sent {
+            UploadRing(value: sent)
+        } else if busy {
+            ProgressView().controlSize(.small)
+        } else if let gauge {
+            XbinGaugeRing(gauge)
+        } else if let symbol {
+            Image(systemName: symbol)
+        }
     }
 }
 
@@ -324,7 +341,8 @@ struct PickerNodeView: View {
                 }
             }
         case "inline" where placement == .list:
-            picker.pickerStyle(.inline)
+            // (the system gives a label its own row over the options, an empty one too)
+            if label.isEmpty { picker.pickerStyle(.inline).labelsHidden() } else { picker.pickerStyle(.inline) }
         case "inline":
             InlineChoices(options: options, selection: selection, label: label)
         default:
@@ -342,8 +360,17 @@ struct PickerNodeView: View {
                     BarPicker(options: options, selection: selection, label: label, ownLine: true)
                 }
                 .disabled(p.bool("disabled"))
-            } else {
+            } else if placement == .list || label.isEmpty {
                 picker.pickerStyle(.menu)
+            } else {
+                // (the system writes a menu picker's label in a list or a form alone: in a card, and in a sheet that fits, it is ours)
+                HStack(spacing: 8) {
+                    Text(verbatim: label).layoutPriority(1)
+                    NodeTip(node: node, label: label)
+                    Spacer(minLength: 0)
+                    picker.pickerStyle(.menu).labelsHidden().accessibilityLabel(Text(verbatim: label))
+                        .padding(.trailing, -12) // (the button's own margin: its words end where the others do)
+                }
             }
         }
     }

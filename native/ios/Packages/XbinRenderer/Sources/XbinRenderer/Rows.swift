@@ -128,6 +128,8 @@ private struct RowPlainLabel: View {
     let props: Props
     var dense = false
     @Environment(\.dynamicTypeSize) private var typeSize
+    /// The title's first line, whose middle the icon and the chevron stand at.
+    @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
 
     var body: some View {
         let mono = props.string("mono")
@@ -140,15 +142,15 @@ private struct RowPlainLabel: View {
         let stacked = typeSize.isAccessibilitySize
             || (typeSize >= .xxxLarge && (props.nonEmpty("subtitle") != nil || badge != nil))
         if stacked {
-            HStack(alignment: props.object("picture") == nil ? .firstTextBaseline : .top, spacing: 12) {
-                RowLead(props: props, gap: 0, dense: dense)
+            HStack(alignment: .top, spacing: 12) {
+                RowLead(props: props, gap: 0, dense: dense).frame(minHeight: line)
                 VStack(alignment: .leading, spacing: 4) {
                     titles(mono: mono)
                     if let detail { detailView(detail, at: detailAt, mono: mono) }
                     if let badge { Pill(text: badge, tone: badgeTone).fixedSize() }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                RowAccessories(props: props, gap: 0)
+                RowAccessories(props: props, gap: 0).frame(minHeight: line)
             }
             .accessibilityElement(children: .combine)
             .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
@@ -271,6 +273,7 @@ struct RowLead: View {
 /// limit whose last line ends in "…" (rev 3; the reference's line clamp).
 struct RowTitle: View {
     let props: Props
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let title = props.string("title") ?? ""
@@ -287,7 +290,7 @@ struct RowTitle: View {
         }
         .font(.body)
         .foregroundStyle(XbinColor.text)
-        .lineLimit(XbinRowMetrics.lines(props.number("titleLines")))
+        .lineLimit(XbinRowMetrics.lines(props.number("titleLines"), large: typeSize.isAccessibilitySize))
         .truncationMode(.tail)
     }
 }

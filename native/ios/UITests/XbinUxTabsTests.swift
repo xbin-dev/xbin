@@ -9,7 +9,8 @@ import XCTest
 ///   one at a time; a restart comes back to the tab and all of its screens.
 /// - test03: the tab changes while a screen is pushed, and back.
 /// - test04: a `split` in a tab.
-/// - test05: a tab's search is its list's first row; the tabs give way to it.
+/// - test05: a tab's search is its list's first row (an iPad's a button of the
+///   bar); a phone's tabs give way to it.
 final class XbinUxTabsTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -32,6 +33,12 @@ final class XbinUxTabsTests: XCTestCase {
         return bar.exists ? bar : e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
     }
 
+    /// What opens the search of the tab in front.
+    @MainActor private func search(_ e: E2E) -> XCUIElement {
+        let pad = e.app.windows.firstMatch.frame.width > 700
+        return pad ? e.app.navigationBars.buttons["Search"].firstMatch : e.app.buttons["tab-search"]
+    }
+
     @MainActor private func title(_ e: E2E, _ t: String) -> XCUIElement { e.app.navigationBars.staticTexts[t].firstMatch }
 
     @MainActor private func back(_ e: E2E) {
@@ -48,7 +55,7 @@ final class XbinUxTabsTests: XCTestCase {
         let e = try open("#t=chats")
         let first = e.containing("Conversation 1,")
         XCTAssertTrue(first.waitForExistence(timeout: 60), "the conversations")
-        XCTAssertTrue(e.hittableInWindow(e.app.buttons["tab-search"]), "its search under the title")
+        XCTAssertTrue(e.hittableInWindow(search(e)), "its search under the title, an iPad's in the bar")
         e.shot("tabs-01-chats")
         print("ux-tabs: \(tab(e, "Chats").label) \(tab(e, "Chats").frame) value \(String(describing: tab(e, "Chats").value))")
 
@@ -140,8 +147,9 @@ final class XbinUxTabsTests: XCTestCase {
     @MainActor
     func test05TheSearchOfATab() throws {
         let e = try open("#t=chats")
-        let row = e.app.buttons["tab-search"]
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "the search under the title")
+        XCTAssertTrue(e.containing("Conversation 1,").waitForExistence(timeout: 60), "the conversations")
+        let row = search(e)
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "the search")
         e.settled(row)
         row.tap()
         let field = e.app.searchFields["Search conversations"]
@@ -151,7 +159,7 @@ final class XbinUxTabsTests: XCTestCase {
         field.typeText("37")
         XCTAssertTrue(e.until(10) { e.containing("Conversation 37,").exists && !e.containing("Conversation 1,").exists }, "the rows it finds")
         e.shot("tabs-11-searching")
-        XCTAssertFalse(tabsShown(e), "the tabs are out of its way")
+        if e.app.windows.firstMatch.frame.width < 700 { XCTAssertFalse(tabsShown(e), "the tabs are out of its way") }
         let out = e.app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label ==[c] 'cancel'")).firstMatch
         XCTAssertTrue(out.waitForExistence(timeout: 5), "its way out")
         out.tap()

@@ -135,6 +135,7 @@ import XbinCore
         #expect(try ticks("r.4.0") == [0, 5, 10, 15, 20])
         #expect(try ticks("r.5.0:web-1.0") == [])
         #expect(ChartModel.nice(3, 3) == [1, 2, 3, 4, 5])
+        #expect(ChartModel.nice(0, 0) == [0, 0.25, 0.5, 0.75, 1])
         #expect(ChartModel(props: Props([:])).yTicks == [])
     }
 

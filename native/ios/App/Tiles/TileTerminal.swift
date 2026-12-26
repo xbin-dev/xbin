@@ -385,7 +385,7 @@ final class TileTermAccessory: KeyRowBar {
         super.init(distribution: .fillEqually)
         for key in AccessoryKey.defaultRow {
             let b = addKey(key, title: key.label)
-            b.accessibilityLabel = key.label
+            b.accessibilityLabel = AccessorySlot.describe(key)
             b.addAction(UIAction { [weak self] _ in self?.tap(key) }, for: .touchUpInside)
         }
         refresh()

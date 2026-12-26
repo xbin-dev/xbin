@@ -16,6 +16,7 @@ public struct NSDirectionalRectEdge: OptionSet, Sendable {
 }
 extension UINavigationController {
     public var navigationBar: UIView { UIView() }
+    public var topViewController: UIViewController? { nil }
 }
 extension UIViewController {
     public var navigationItem: UINavigationItem { UINavigationItem() }

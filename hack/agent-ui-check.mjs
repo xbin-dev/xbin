@@ -57,6 +57,7 @@ export const NOT_SCRIPTS = {
   'native-shots-files': 'its scenes of files, documents, tools and sandboxes',
   'native-shots-auto': 'its scenes of agents, automations and the settings',
   'native-projects-shots': 'draws Projects to look at; it asserts nothing',
+  'sandboxes-seed': 'a manager with sandboxes of every state, for native-shots-files and native-tile',
   'native-tile': 'writes the tile the app\'s tests of Projects open (native/ios/scripts/e2e-xbind.sh)',
   'list-seed': 'conversations of every state, for native-shots and hack/agent-template-native-list.test.mjs',
   'native-shots-ws': 'draws a workspace agent\'s conversation to look at; it asserts nothing',

@@ -168,9 +168,18 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onAppear {
                 if let anchor { position.scrollTo(id: anchor, anchor: .top) }
                 // (a fold is a move of the reader's: the end isn't held through it, and is again when they are still at it)
-                hold.willFold = { moved = true; folding = true }
+                hold.willFold = { y in
+                    moved = true
+                    folding = true
+                    // (positioned by us: where it opened is no longer where the next update takes it)
+                    if let y { position.scrollTo(y: y) }
+                }
                 // (still away from the end, it stays so until a finger or a jump moves the list: FoldKeeper.swift)
-                hold.didFold = { atBottom = said.bottom; folding = !said.bottom }
+                hold.didFold = {
+                    atBottom = said.bottom
+                    folding = !said.bottom
+                    if said.bottom { hold.keeper.release(); position.scrollTo(edge: .bottom) } // (it follows again)
+                }
             }
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true

@@ -379,7 +379,8 @@ struct NumberedPatch: View {
         if wrap {
             LazyVStack(alignment: .leading, spacing: 0) { rows }
         } else {
-            VStack(alignment: .leading, spacing: 0) { rows }
+            // (each line as wide as the widest: what went or came is tinted to one edge, not to its own end)
+            VStack(alignment: .leading, spacing: 0) { rows }.fixedSize(horizontal: true, vertical: false)
         }
     }
 
@@ -395,7 +396,7 @@ struct NumberedPatch: View {
                 Text(verbatim: line.text.isEmpty ? " " : line.text)
                     .foregroundStyle(line.number == nil ? XbinColor.muted : XbinColor.text)
                     .fixedSize(horizontal: !wrap, vertical: wrap)
-                    .frame(maxWidth: wrap ? .infinity : nil, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
             }
             .font(.caption.monospaced())

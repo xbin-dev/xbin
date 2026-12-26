@@ -26,6 +26,7 @@ import { WORDS, PATH_ONLY, imagesOf, mediaItems, sizeOf, factsOf, standingWords 
 import { nameOf } from '../model/harness.js';
 import { homeFetch } from '../model/home-api.js';
 import { PREVIEW } from '../model/shown.js';
+import { folds } from './caps.js';
 
 const can = (name, n = 1) => { try { return !!native.supports?.(name, n); } catch { return false; } };
 
@@ -55,13 +56,17 @@ export function sizeChip(b) {
   return text ? { text } : null;
 }
 
+const titleNow = () => (folds() ? 'Pictures' : WORDS.button); // (as what leads to it says: native/details.js, else the ⋯)
 const facts = (list) => html`<stack axis="h" gap="m" wrap>${list.filter(Boolean).map((x) => html`<text style="caption" tone="muted">${x}</text>`)}</stack>`;
+
+// (one line of them: 'As the agent saw it' goes on in small letters after what is before it)
+const line = (words) => words.filter(Boolean).map((w, i) => (i ? w.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase()) : w)).join(', ');
 
 /** shotsTpl(b): an opened card's pictures, each with its facts; a tap shows it large. */
 export function shotsTpl(b) {
   return imagesOf(b).map((img, i) => (img.standing === 'path' ? html`<text style="footnote" tone="muted">${PATH_ONLY}</text>`
     : html`<image src=${picture(img, CARD)} w=${side(img.w)} h=${side(img.h)} alt=${img.path} height=${tall(img, 'l')} @tap=${img.standing === 'unseen' ? nothing : () => push({ kind: 'shot', run: ctx.app.sel, key: `${b.id}:${i}`, w: CARD })}/>
-      <text style="caption" tone="muted">${[...factsOf(img), standingWords(img.standing)].join(', ')}</text>`));
+      <text style="caption" tone="muted">${line([...factsOf(img), standingWords(img.standing)])}</text>`));
 }
 
 // --- the conversation's images ----------------------------------------------------------------
@@ -103,7 +108,7 @@ function mediaTpl(s) {
     <text style="footnote" lines=${2}>${it.name}</text>
     ${facts([it.who, time(it.at), it.img.standing === 'now' ? WORDS.now : ''])}
   </stack>`;
-  return html`<screen title=${WORDS.button} subtitle=${all.length === 1 ? '1 image' : `${all.length} images`} style="scroll">
+  return html`<screen title=${titleNow()} subtitle=${all.length === 1 ? '1 image' : `${all.length} images`} style="scroll">
     ${both ? html`<picker label="Whose" style="segmented" value=${s.filter} options=${[['all', WORDS.all, all.length], ['own', WORDS.own, own], ['sub', WORDS.sub, sub]].map(([value, w, n]) => ({ value, label: `${w} ${n}` }))}
       @change=${(e) => { s.filter = e.value; ctx.paint(); }}/>` : nothing}
     ${!list.length ? html`<empty icon="photo" title=${WORDS.noneHere}/>`
@@ -119,7 +124,7 @@ function gridTpl(s, { all, list, both, own, sub, older }) {
   const items = pics.map((x) => ({ id: x.key, name: base(x.img.path), mime: x.img.mime || 'image/png', ...(x.img.bytes > 0 ? { size: x.img.bytes } : {}), src: picture(x.img), low: picture(x.img, cellWidth()),
     ...(x.img.w > 0 && x.img.h > 0 ? { w: x.img.w, h: x.img.h } : {}) }));
   const more = guard(async () => { s.busy = true; ctx.paint(); try { await ctx.app.session.loadOlder(s.run); } finally { s.busy = false; } });
-  return html`<screen title=${WORDS.button} subtitle=${all.length === 1 ? '1 image' : `${all.length} images`} style="scroll">
+  return html`<screen title=${titleNow()} subtitle=${all.length === 1 ? '1 image' : `${all.length} images`} style="scroll">
     ${both ? html`<picker style=${can('picker', 4) ? 'chips' : 'segmented'} value=${s.filter} options=${[['all', WORDS.all, all.length], ['own', WORDS.own, own], ['sub', WORDS.sub, sub]].map(([value, label, n]) => ({ value, label, badge: String(n) }))}
       @change=${(e) => { s.filter = e.value; ctx.paint(); }}/>` : nothing}
     ${!list.length ? html`<empty icon="photo" title=${WORDS.noneHere}/>` : nothing}
@@ -142,7 +147,7 @@ function probe(s, it) {
 
 function shotTpl(s) {
   const list = itemsOf(s.run).filter((x) => x.img.standing !== 'path'), i = list.findIndex((x) => x.key === s.key), it = list[i];
-  if (!it) return html`<screen title=${WORDS.button} style="scroll"><empty icon="photo" title=${WORDS.noneHere}/></screen>`;
+  if (!it) return html`<screen title=${titleNow()} style="scroll"><empty icon="photo" title=${WORDS.noneHere}/></screen>`;
   probe(s, it);
   if (can('pager')) return pagesTpl(s, list.filter((x) => !s.filter || s.filter === 'all' || x.sub === (s.filter === 'sub')), it);
   const go = (d) => () => { s.key = list[i + d].key; ctx.paint(); };

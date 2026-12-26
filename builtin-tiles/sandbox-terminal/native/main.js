@@ -198,7 +198,7 @@ function addSheet() {
         @attempt=${async () => { if (await native.choose({ title: 'Discard this key?', options: [{ id: 'yes', label: 'Discard', role: 'destructive' }] }) === 'yes') { adding = null; paint(); } }}>
       <toolbar><button role="primary" ?busy=${a.busy} ?disabled=${!a.key.trim()} @tap=${addKey}>Add</button></toolbar>
       <section>
-        <field label="Public key" kind="multiline" minLines="3" maxLines="6" value=${a.key} placeholder="ssh-ed25519 AAAA… you@laptop" focus="key" capitalize="none" correct=${false} error=${a.error || nothing} @input=${set('key')}/>
+        <field label="Public key" kind="multiline" mono minLines="3" maxLines="6" value=${a.key} placeholder="ssh-ed25519 AAAA… you@laptop" focus="key" capitalize="none" correct=${false} error=${a.error || nothing} @input=${set('key')}/>
         <field label="Name" inline value=${a.name} placeholder="Laptop" @input=${set('name')}/>
       </section>
     </sheet>`;

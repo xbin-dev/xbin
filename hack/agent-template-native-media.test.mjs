@@ -80,7 +80,7 @@ test('a card says its picture\'s size, and opens to the version the call showed'
   const [a, , c] = cards;
   const said = (card) => all(card, 'text').map((t) => t.p.text);
   assert.match(all(a, 'image')[0].p.src, /\/runs\/1\/thumb\?path=shots%2Fbefore\.png&v=3&w=512&fmt=auto$/);
-  assert.ok(said(a).includes('PNG, 1600 × 900, 212 KB, As the agent saw it'), said(a).join('|'));
+  assert.ok(said(a).includes('PNG, 1600 × 900, 212 KB, as the agent saw it'), said(a).join('|'));
   // a row from before versions: the file as it is now, and said so
   assert.doesNotMatch(all(c, 'image')[0].p.src, /v=/);
   assert.ok(said(c).includes('The file as it is now'));

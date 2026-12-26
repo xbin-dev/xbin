@@ -22,12 +22,13 @@ import Testing
         guard let js = Self.source() else { return }
         let h = Int(XbinRowMetrics.minHeight), pad = Int(XbinRowMetrics.freePadding)
         #expect(js.contains("min-height: \(h)px; padding: \(pad)px 16px;"), "the reference's row: min-height \(h)px, padding \(pad)px")
-        #expect(Self.source("render-lists.js")?.contains(".dense xb-row.still, .dense xb-row.still > .row-main { min-height: \(Int(XbinRowMetrics.denseStillHeight))px; }") == true, "a compact list's row with nothing to tap")
+        #expect(Self.source("render-lists.js")?.contains(".dense xb-row.still:not(:only-child), .dense xb-row.still:not(:only-child) > .row-main { min-height: \(Int(XbinRowMetrics.denseStillHeight))px; }") == true, "a compact list's row with nothing to tap")
         #expect(js.contains(":host([compact]) xb-row.lone > .row-main { padding: \(pad)px 0; }"), "a card's row: \(pad)px, no side padding")
     }
 
     @Test func lineLimits() {
         #expect(XbinRowMetrics.lines(nil) == nil && XbinRowMetrics.lines(.nan) == nil)
+        #expect(XbinRowMetrics.lines(1, large: true) == 2 && XbinRowMetrics.lines(3, large: true) == 3 && XbinRowMetrics.lines(nil, large: true) == nil)
         #expect(XbinRowMetrics.lines(0) == 1 && XbinRowMetrics.lines(2) == 2 && XbinRowMetrics.lines(2.4) == 2 && XbinRowMetrics.lines(9) == 4)
     }
 }

@@ -31,8 +31,9 @@ extension XbinTemplateTilesTests {
     func test26BridgeConnect() throws {
         let e = try open("apps/bridge", "#new")
         let add = button(e, "Add them")
-        XCTAssertTrue(add.waitForExistence(timeout: 60), "what it needs, with its button")
+        let there = atRoot(e, add)
         e.shot("bridge-03-needs")
+        XCTAssertTrue(there, "what it needs, with its button")
         add.tap()
         let first = e.app.secureTextFields.element(boundBy: 0)
         XCTAssertTrue(first.waitForExistence(timeout: 10), "the first credential")

@@ -187,9 +187,10 @@ public struct ChartModel: Sendable, Equatable {
     }
 
     /// Round tick values covering `lo...hi` in about `count` steps of 1, 2,
-    /// 2.5 or 5 × 10ⁿ (the reference's `nice()`).
+    /// 2.5 or 5 × 10ⁿ (the reference's `nice()`); of nothing but zeros 0 to 1.
     public static func nice(_ lo: Double, _ hi: Double, count: Int = 4) -> [Double] {
         var lo = lo, hi = hi
+        if lo == 0 && hi == 0 { hi = 1 }
         if !(hi > lo) {
             let d = abs(lo) == 0 ? 1 : abs(lo)
             lo -= d / 2

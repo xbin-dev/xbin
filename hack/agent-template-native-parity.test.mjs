@@ -75,7 +75,7 @@ test('the split: the list beside the open place — the new chat screen while no
   const root = sp('root');
   assert.equal(root.p.detail, false, 'nothing open: the detail column is not pushed on a phone');
   assert.equal(root.c[0].t, 'screen');
-  assert.equal(root.c[0].p.title, 'Agent', 'the list is the primary column');
+  assert.equal(root.c[0].p.title, 'Chats', 'the list is the primary column');
   assert.deepEqual(root.c[1].c.map((s) => s.p.title), ['New chat'], 'the detail column: the new chat screen (the web\'s home pane)');
   assert.ok(find(root.c[1], { t: 'composer' }), '…with its composer');
   const chat = sp('chat');
@@ -98,7 +98,7 @@ test('the split: a deep link opens its conversation in the detail column; an app
   for (const caps of [OLD, BEFORE, PHONE]) {
     const o = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps, state: { hash: 'c=3' } });
     assert.equal(find(o.snapshots.s, { t: 'split' }), null, 'no split from an app without its rev 2');
-    assert.deepEqual(titles(o.snapshots.s), ['Agent', 'send the invoices'], 'the list, then the stack, in one nav');
+    assert.deepEqual(titles(o.snapshots.s), [caps === PHONE ? 'Chats' : 'Agent', 'send the invoices'], 'the list, then the stack, in one nav');
   }
 });
 
@@ -367,7 +367,7 @@ test('partitions: Share a copy of one\'s own conversation — who sees it, its f
   const pub = called(r, 'POST', new RegExp(`/runs/${P}/publish$`)).map(bodyOf);
   assert.deepEqual(pub, [{ share: { members: [{ user: 'bob', role: 'participant' }, { user: 'carol', role: 'participant' }] }, files: true, keep: true }]);
   assert.equal(find(r.snapshots.done, { t: 'sheet' }), null, 'the sheet closes…');
-  assert.deepEqual(titles(r.snapshots.done), ['Agent', 'team plan'], '…and the copy opens');
+  assert.deepEqual(titles(r.snapshots.done), ['Chats', 'team plan'], '…and the copy opens');
 });
 
 test('partitions: a shared conversation\'s share sheet — Copy to my own space, Use my private resources (the warning), Add a copy of my files', async () => {

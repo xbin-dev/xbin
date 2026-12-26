@@ -123,11 +123,11 @@ async function closeSecret() {
 
 // ── the list ────────────────────────────────────────────────────────────────
 const deliveryRow = (r, inHook = false) => html`
-  <row icon=${r.state.icon} tone=${r.state.tone} title=${inHook && !r.what ? 'Event' : r.title} titleLines="1" detailAt=${r.at} detailPlace="title"
+  <row icon=${r.state.icon} tone=${r.state.tone} title=${inHook && !r.what && !r.d.test ? 'Event' : r.title} titleLines="1" detailAt=${r.at} detailPlace="title"
        subtitle=${r.text || nothing} subtitleLines="2" ?selected=${front === r.id}
        badge=${inHook || filter === r.d.hook || (st.hooks || []).length < 2 || r.title === r.name ? nothing : r.name} badgeTone="muted"
        chips=${r.state.ok ? nothing : [{ text: r.d.count > 1 ? `${r.state.word} ${r.d.count} times` : r.state.word, tone: r.state.tone }]}
-       marks=${[r.d.again && { icon: 'redo', label: 'sent again' }, r.d.test && { icon: 'play', label: 'a test' }].filter(Boolean)}
+       marks=${[r.d.again && { icon: 'redo', label: 'sent again' }, r.d.test && r.what && { icon: 'play', label: 'a test' }].filter(Boolean)}
        @tap=${() => (inHook ? push('delivery', r.id) : (stack = [], push('delivery', r.id)))}>
     ${r.d.kept && may() && r.hook ? html`<actions edge="leading" full menu="press"><button icon="redo" tone="accent" @tap=${() => sendAgain(r.d)}>Send again</button></actions>` : nothing}
   </row>`;
