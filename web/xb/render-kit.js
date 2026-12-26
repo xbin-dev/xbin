@@ -19,6 +19,9 @@ const TYPES = new Set(['largeTitle', 'title', 'title2', 'title3', 'headline', 'b
   'subheadline', 'footnote', 'caption', 'caption2', 'mono']);
 const TONES = new Set(['muted', 'accent', 'ok', 'warn', 'danger']);
 const num = (v, d) => (typeof v === 'number' && Number.isFinite(v) ? v : d);
+// in an inset group (a form's or a list's section) each is a cell of it, with a cell's own margins, as every row
+// of a List has them in the app
+const cell = (cx) => cx.place === 'group' && 'cell';
 const acting = (cx, n, i) => !!cx.ui(i == null ? n.k : `${n.k}#${i}`).acting;
 // what a tap does, for the eye: copy and share show their glyph, a link
 // (leaving the app) the external one, the rest a chevron
@@ -28,7 +31,7 @@ function grid(n, cx) {
   const p = P(n);
   const cols = Math.min(6, Math.max(1, Math.round(num(p.columns, 2))));
   const gap = GAPS.has(p.gap) ? p.gap : 's';
-  return html`<xb-grid data-k=${n.k} style=${`grid-template-columns:repeat(${cols},minmax(0,1fr));gap:var(--xb-gap-${gap})`}>${cx.kids(n, 'free')}</xb-grid>`;
+  return html`<xb-grid data-k=${n.k} class=${cls(cell(cx))} style=${`grid-template-columns:repeat(${cols},minmax(0,1fr));gap:var(--xb-gap-${gap})`}>${cx.kids(n, 'free')}</xb-grid>`;
 }
 
 function group(n, cx) {
@@ -55,7 +58,7 @@ function stat(n, cx) {
   const busy = acting(cx, n);
   const go = tap && !busy ? () => cx.act(n, 'tap', {}) : null;
   const label = [p.label, figure(p.value, p.unit), p.delta, linkWords(p.action)].filter((x) => x != null && x !== '').join(', ');
-  return html`<xb-stat data-k=${n.k} class=${cls(tap && 'tap', busy && 'busy')} role=${tap ? 'button' : 'group'} aria-label=${label}
+  return html`<xb-stat data-k=${n.k} class=${cls(cell(cx), tap && 'tap', busy && 'busy')} role=${tap ? 'button' : 'group'} aria-label=${label}
       title=${linkPlace(p.action) || nothing}
       tabindex=${tap ? '0' : nothing} @click=${go} @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
     ${p.label ? html`<div class="st-label">${p.label}</div>` : nothing}
@@ -68,7 +71,7 @@ function stat(n, cx) {
 function kv(n, cx) {
   const rows = (Array.isArray(P(n).rows) ? P(n).rows : []).filter((r) => r && typeof r === 'object');
   const listens = cx.on(n, 'tap');
-  return html`<xb-kv data-k=${n.k}>${rows.map((r, i) => {
+  return html`<xb-kv data-k=${n.k} class=${cls(cell(cx))}>${rows.map((r, i) => {
     const tap = !!r.action || listens;
     const busy = acting(cx, n, i);
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;
@@ -93,7 +96,7 @@ function agenda(n, cx) {
   const listens = cx.on(n, 'tap');
   const now = cx.v.clock(), locale = cx.v.locale || undefined;
   const h12 = typeof p.hour12 === 'boolean' ? p.hour12 : undefined;
-  return html`<xb-agenda data-k=${n.k} data-ticks="">${rows.map((r, i) => {
+  return html`<xb-agenda data-k=${n.k} class=${cls(cell(cx))} data-ticks="">${rows.map((r, i) => {
     const tap = !!r.action || listens;
     const busy = acting(cx, n, i);
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;
@@ -120,14 +123,14 @@ function meter(n, cx) {
   const aria = { role: 'meter', min: 0, max: 100, now: Math.round(f * 100), label: [p.label, fig, ...marks.map((k) => k.label)].filter(Boolean).join(', ') };
   if (p.kind === 'ring') {
     const r = 18, c = 2 * Math.PI * r;
-    return html`<xb-meter data-k=${n.k} class="m-ring" role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
+    return html`<xb-meter data-k=${n.k} class=${cls('m-ring', cell(cx))} role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
       <svg class="mt-ring" viewBox="0 0 44 44" aria-hidden="true">${svg`
         <circle cx="22" cy="22" r=${r} fill="none" stroke="var(--xb-fill)" stroke-width="5"/>
         <circle cx="22" cy="22" r=${r} fill="none" stroke=${col} stroke-width="5" stroke-dasharray=${`${(f * c).toFixed(2)} ${c.toFixed(2)}`} transform="rotate(-90 22 22)"/>`}</svg>
       <div class="mt-text">${p.label ? html`<div class="mt-label">${p.label}</div>` : nothing}<div class="mt-fig">${fig}</div></div>
     </xb-meter>`;
   }
-  return html`<xb-meter data-k=${n.k} class="m-bar" role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
+  return html`<xb-meter data-k=${n.k} class=${cls('m-bar', cell(cx))} role=${aria.role} aria-valuemin="0" aria-valuemax="100" aria-valuenow=${aria.now} aria-label=${aria.label}>
     <div class="mt-head">${p.label ? html`<span class="mt-label">${p.label}</span>` : nothing}<span class="mt-fig">${fig}</span></div>
     <div class="mt-track"><div class="mt-fill" style=${`width:${(f * 100).toFixed(1)}%;background:${col}`}></div>${marks.map((k) => html`<i style=${`left:${(fraction(k.at, p.max) * 100).toFixed(1)}%`}></i>`)}</div>
   </xb-meter>`;
@@ -223,7 +226,7 @@ function skeleton(n, cx) {
     : kind === 'stat' ? html`${bar('44%', 'thin')}${bar('62%', 'big')}${bar('30%', 'thin')}`
       : kind === 'chart' ? html`<i class="sk sk-chart"></i>`
         : Array.from({ length: lines }, (_, i) => bar(i === lines - 1 && lines > 1 ? '62%' : i % 2 ? '92%' : '100%'));
-  return html`<xb-skeleton data-k=${n.k} class=${`sk-${kind}`} role="status" aria-label="Loading">${body}</xb-skeleton>`;
+  return html`<xb-skeleton data-k=${n.k} class=${cls(`sk-${kind}`, cell(cx))} role="status" aria-label="Loading">${body}</xb-skeleton>`;
 }
 
 export const KIT = { grid, group, stat, kv, agenda, meter, time, avatar, stepper, slider, skeleton };

@@ -10,6 +10,13 @@
   // call.
   "agent": "off",
 
+  // Its card on the app's mobile screens, and the screens it opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 8 } },
+    "screens": [{ "route": "new", "title": "New endpoint", "icon": "plus" }]
+  },
+
   "uses": [
     { "target": "res:apps/webhooks/state", "role": "writer" }
   ],

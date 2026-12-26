@@ -10,6 +10,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -41,16 +42,6 @@ type hook struct {
 	Created     int64  `json:"created"`
 }
 
-// delivery is one line of the page's recent activity.
-type delivery struct {
-	At      int64  `json:"at"`
-	Hook    string `json:"hook"`
-	Topic   string `json:"topic,omitempty"`
-	EventID string `json:"eventId,omitempty"`
-	Status  int    `json:"status"`
-	Result  string `json:"result"`
-}
-
 // agentEndpoint is one bound agent (XBIN_IFACE_AGENTS, a multi slot).
 type agentEndpoint struct {
 	Provider string `json:"provider"`
@@ -72,14 +63,26 @@ type Tile struct {
 	mu       sync.Mutex
 	hooks    []hook
 	cache    map[string]string // hook id → its secret (read once from the vault)
-	log      []delivery
-	lastHost string // the public host deliveries came in on
+	log      []delivery        // the last deliveries, oldest first (deliveries.go)
+	slot     int               // the slot the newest kept content is in
+	lastHost string            // the public host deliveries came in on
+	now      func() time.Time
+	changed  func() // says that the list or the hooks changed (xbin.TileChanged)
 }
 
 func newTile(kv store, secret func(string) (string, error), setSec func(string, string) error, agents func() []agentEndpoint, hc *http.Client) *Tile {
-	t := &Tile{kv: kv, secret: secret, setSec: setSec, agents: agents, hc: hc, cache: map[string]string{}}
+	t := &Tile{kv: kv, secret: secret, setSec: setSec, agents: agents, hc: hc, cache: map[string]string{}, now: time.Now, changed: func() {}}
 	if b, err := kv.Get("hooks"); err == nil {
 		_ = json.Unmarshal(b, &t.hooks)
+	}
+	if b, err := kv.Get("host"); err == nil {
+		t.lastHost = string(b)
+	}
+	t.loadLog()
+	for _, d := range t.log {
+		if d.Slot > 0 {
+			t.slot = d.Slot // the newest one's: the next goes after it
+		}
 	}
 	return t
 }
@@ -119,16 +122,6 @@ func (t *Tile) hookSecret(h hook) string {
 	return s
 }
 
-func (t *Tile) record(d delivery) {
-	d.At = time.Now().Unix()
-	t.mu.Lock()
-	t.log = append(t.log, d)
-	if len(t.log) > 50 {
-		t.log = t.log[len(t.log)-50:]
-	}
-	t.mu.Unlock()
-}
-
 const maxBody = 256 << 10
 
 // handleHook is a delivery: POST /hook/{id}, from the outside (ingress) —
@@ -150,23 +143,29 @@ func (t *Tile) handleHook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !verify(h, t.hookSecret(h), r, body) {
-		t.record(delivery{Hook: h.ID, Status: 401, Result: "bad token or signature"})
+		t.record(delivery{Hook: h.ID, Status: 401, Result: "bad token or signature", From: line(clip(r.UserAgent(), 200))}, nil)
 		xbin.WriteError(w, http.StatusUnauthorized, "bad token or signature")
 		return
 	}
 	if host := r.Header.Get("X-XBin-Ingress-Host"); host != "" {
 		t.mu.Lock()
+		moved := t.lastHost != host
 		t.lastHost = host
 		t.mu.Unlock()
+		if moved {
+			_ = t.kv.Put("host", []byte(host)) // known after a restart too: the addresses the page shows
+		}
 	}
-	ev := map[string]any{"eventId": eventID(h, r, body), "topic": topic(h, r, body), "dataClass": "public"}
+	id, top := eventID(h, r, body), topic(h, r, body)
+	sent := &content{Query: keepQuery(r), Headers: keepHeaders(h, r)}
 	if json.Valid(body) {
-		ev["data"] = json.RawMessage(body)
-	} else if len(body) > 0 {
-		ev["text"] = string(body)
+		sent.Data = json.RawMessage(body)
+	} else {
+		sent.Text = string(body)
 	}
-	status, result := t.forward(h, ev)
-	t.record(delivery{Hook: h.ID, Topic: ev["topic"].(string), EventID: ev["eventId"].(string), Status: status, Result: result})
+	status, result := t.forward(h, event(id, top, sent.Data, sent.Text))
+	t.record(delivery{Hook: h.ID, Topic: top, EventID: id, Status: status, Result: result,
+		From: line(clip(r.UserAgent(), 200)), Size: len(body), Summary: summary(body)}, sent)
 	xbin.WriteJSON(w, status, map[string]string{"result": result})
 }
 
@@ -263,7 +262,7 @@ func newSecret() string {
 }
 
 func mayWrite(w http.ResponseWriter, r *http.Request) bool {
-	if c := xbin.Caller(r); c.User == "" || c.UserCanWrite() {
+	if may(r) {
 		return true
 	}
 	xbin.WriteError(w, http.StatusForbidden, "changing hooks needs write access to this tile")
@@ -273,12 +272,11 @@ func mayWrite(w http.ResponseWriter, r *http.Request) bool {
 func (t *Tile) handleList(w http.ResponseWriter, r *http.Request) {
 	t.mu.Lock()
 	hooks := append([]hook{}, t.hooks...)
-	log := append([]delivery{}, t.log...)
 	host := t.lastHost
 	t.mu.Unlock()
 	agents := []agentEndpoint{}
 	agents = append(agents, t.agents()...)
-	xbin.WriteJSON(w, 200, map[string]any{"hooks": hooks, "deliveries": log, "agents": agents, "host": host})
+	_, _ = xbin.JSONETag(w, r, map[string]any{"hooks": hooks, "deliveries": t.shownLog(r), "agents": agents, "host": host, "mayChange": may(r)})
 }
 
 // handleCreate makes a hook with a fresh secret, returned this once.
@@ -326,6 +324,7 @@ func (t *Tile) handleCreate(w http.ResponseWriter, r *http.Request) {
 	t.cache[h.ID] = sec
 	err := t.saveHooks()
 	t.mu.Unlock()
+	t.changed()
 	if err != nil {
 		xbin.WriteError(w, 500, err.Error())
 		return
@@ -345,6 +344,7 @@ func (t *Tile) mutate(w http.ResponseWriter, id string, fn func(h *hook) bool) {
 				xbin.WriteError(w, 500, err.Error())
 				return
 			}
+			t.changed()
 			xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 			return
 		}
@@ -437,6 +437,9 @@ func (t *Tile) routes(mux *http.ServeMux) {
 	mux.Handle("PUT /hooks/{id}", xbin.RoleFunc("admin", t.handleUpdate))
 	mux.Handle("DELETE /hooks/{id}", xbin.RoleFunc("admin", t.handleDelete))
 	mux.Handle("POST /hooks/{id}/rotate", xbin.RoleFunc("admin", t.handleRotate))
+	mux.Handle("POST /hooks/{id}/test", xbin.RoleFunc("admin", t.handleTest))
+	mux.Handle("GET /deliveries/{id}", xbin.RoleFunc("admin", t.handleDelivery))
+	mux.Handle("POST /deliveries/{id}/again", xbin.RoleFunc("admin", t.handleAgain))
 	mux.Handle("GET /agent-triggers", xbin.RoleFunc("admin", t.handleAgentTriggers))
 }
 
@@ -463,6 +466,7 @@ func main() {
 		return xbin.SetSecret(name, v)
 	}
 	t := newTile(xbin.KV(xbin.Resource("state")), xbin.Secret, setSec, boundAgents, xbin.Client())
+	t.changed = func() { go func() { _ = xbin.TileChanged(context.Background()) }() }
 	mux := http.NewServeMux()
 	t.routes(mux)
 	xbin.Serve(mux)

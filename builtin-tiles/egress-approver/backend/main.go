@@ -11,7 +11,9 @@
 // reports every forwarded packet — even the ones the gate drops. From that we
 // (a) surface each new remote IP for the owner to approve/deny, with reverse DNS
 // and RDAP/whois on demand, and (b) meter bytes in/out per remote since start.
-// Approvals persist in a kv resource; byte counters are memory-only by design.
+// Decisions persist in a kv resource (rules.go), byte counters are memory-only by
+// design. People who asked to be told get a notification for each new
+// destination, with the answer on it (asks.go).
 package main
 
 import (
@@ -20,6 +22,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -41,14 +44,25 @@ func lookupPTR(ip string) string {
 	return ""
 }
 
-var kv = xbin.KV(xbin.Resource("approvals"))
-
 // stat accumulates what we know about one remote IP since the last restart.
 type stat struct {
 	FirstSeen time.Time
 	LastSeen  time.Time
-	BytesIn   int64 // internet → client
-	BytesOut  int64 // client → internet
+	BytesIn   int64    // internet → client
+	BytesOut  int64    // client → internet
+	Ports     []string // the ports asked for ("tcp/443"), in the order they were, at most 8
+	Tries     int      // connections tried: a client's own port seen for the first time
+
+	last  uint16       // the client's port of the newest try: its repeats aren't another
+	links map[int]bool // the clients' links it was asked for on
+}
+
+// onFlow hears every packet on a client's link (gate_linux.go).
+type onFlow func(link int, remote net.IP, inbound bool, n int, f flow)
+
+type store interface {
+	GetJSON(key string, v any) error
+	PutJSON(key string, v any) error
 }
 
 type approver struct {
@@ -58,42 +72,51 @@ type approver struct {
 	seen     map[string]*stat // every trackable remote observed
 	rdns     map[string]string
 	rdnsWIP  map[string]bool
+	names    map[string]string // ip → the name a client looked it up by (flows.go)
+	until    map[string]int64  // approved for a while: its end, unix ms (rules.go)
+	rules    map[string]rule   // what is noted beside a decision (rules.go)
+	tell     map[string]bool   // who is told of a new destination (asks.go)
+	fresh    []string          // new destinations not told of yet
 
 	egress  string // our own egress iface (bx0), "" until found
 	clients int    // number of client links we're gating
+
+	storeMu sync.Mutex
+	kv      store
+	now     func() time.Time
+	changed func()                            // what the views show changed (xbin.TileChanged)
+	notify  func(xbin.UserNotification) error // xbin.NotifyUserWith
+	resolve func(ref string)                  // xbin.ResolveNotification, for everyone
 }
 
-func newApprover() *approver {
+func newApprover(kv store) *approver {
 	a := &approver{
 		approved: map[string]bool{}, denied: map[string]bool{},
-		seen: map[string]*stat{}, rdns: map[string]string{}, rdnsWIP: map[string]bool{},
+		seen: map[string]*stat{}, rdns: map[string]string{}, rdnsWIP: map[string]bool{}, names: map[string]string{},
+		kv: kv, now: time.Now, changed: func() {}, notify: func(xbin.UserNotification) error { return nil }, resolve: func(string) {},
 	}
-	var app, den []string
-	_ = kv.GetJSON("approved", &app)
-	_ = kv.GetJSON("denied", &den)
-	for _, ip := range app {
-		a.approved[ip] = true
-	}
-	for _, ip := range den {
-		a.denied[ip] = true
-	}
+	a.load()
 	return a
 }
 
 // onFlow records one observed packet and, for a brand-new undecided remote,
 // kicks off a reverse-DNS lookup so the owner has a name to recognise it by.
-func (a *approver) onFlow(remote net.IP, inbound bool, n int) {
+func (a *approver) onFlow(link int, remote net.IP, inbound bool, n int, f flow) {
+	if f.answer != nil {
+		a.learn(f.answer)
+	}
 	if !trackable(remote) {
 		return
 	}
 	ip := remote.String()
-	now := time.Now()
+	now := a.now()
 	a.mu.Lock()
 	s := a.seen[ip]
+	isNew := s == nil && !a.approved[ip] && !a.denied[ip]
 	if s == nil {
-		s = &stat{FirstSeen: now}
+		s = &stat{FirstSeen: now, links: map[int]bool{}}
 		a.seen[ip] = s
-		if !a.approved[ip] && !a.denied[ip] && !a.rdnsWIP[ip] {
+		if a.rdns[ip] == "" && !a.rdnsWIP[ip] {
 			a.rdnsWIP[ip] = true
 			go a.lookupRDNS(ip)
 		}
@@ -103,8 +126,38 @@ func (a *approver) onFlow(remote net.IP, inbound bool, n int) {
 		s.BytesIn += int64(n)
 	} else {
 		s.BytesOut += int64(n)
+		s.links[link] = true
+		if f.port != 0 {
+			if p := service(f.proto, f.port); len(s.Ports) < 8 && !slices.Contains(s.Ports, p) {
+				s.Ports = append(s.Ports, p)
+			}
+		}
+		if f.opens && f.local != s.last {
+			s.last = f.local
+			s.Tries++
+		}
 	}
 	a.mu.Unlock()
+	if isNew {
+		a.asked(ip)
+	}
+}
+
+// learn takes the names out of a DNS answer. The table is bounded: past its
+// size it starts again (a name comes back with the next lookup).
+func (a *approver) learn(msg []byte) {
+	name, ips := dnsNames(msg)
+	if len(ips) == 0 {
+		return
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.names) > 5000 {
+		a.names = map[string]string{}
+	}
+	for _, ip := range ips {
+		a.names[ip] = strings.ToLower(name)
+	}
 }
 
 func (a *approver) lookupRDNS(ip string) {
@@ -113,6 +166,7 @@ func (a *approver) lookupRDNS(ip string) {
 	a.rdns[ip] = name
 	delete(a.rdnsWIP, ip)
 	a.mu.Unlock()
+	a.changed()
 }
 
 // keysSorted returns a set's members, sorted (for persistence + the gate).
@@ -125,43 +179,6 @@ func keysSorted(m map[string]bool) []string {
 	return out
 }
 
-// decide moves an IP into approved / denied / undecided and reconciles the
-// kernel gate to the new approved set. cmd is "approve", "deny", or "forget".
-// The in-memory maps are updated synchronously (so the very next /state — and
-// the optimistic UI — reflect the decision at once); the slow parts (kv writes
-// + `ip` route reconciliation) run off the request path so the click feels
-// instant and never blocks /state on the lock.
-func (a *approver) decide(ip, cmd string) error {
-	if net.ParseIP(ip) == nil {
-		return fmt.Errorf("not an IP: %q", ip)
-	}
-	a.mu.Lock()
-	delete(a.approved, ip)
-	delete(a.denied, ip)
-	switch cmd {
-	case "approve":
-		a.approved[ip] = true
-	case "deny":
-		a.denied[ip] = true
-	case "forget":
-		// leave undecided; it will re-appear as pending if still active
-	default:
-		a.mu.Unlock()
-		return fmt.Errorf("unknown action %q", cmd)
-	}
-	allowed, denied := keysSorted(a.approved), keysSorted(a.denied)
-	a.mu.Unlock()
-
-	go func() {
-		_ = kv.PutJSON("approved", allowed)
-		_ = kv.PutJSON("denied", denied)
-		if err := applyGate(a.egress, allowed); err != nil {
-			logf("apply gate: %v", err)
-		}
-	}()
-	return nil
-}
-
 // --- JSON API (served to this tile's own frontend) ---------------------------
 
 type ipView struct {
@@ -171,19 +188,32 @@ type ipView struct {
 	LastSeen  int64  `json:"lastSeen"`
 	BytesIn   int64  `json:"bytesIn"`
 	BytesOut  int64  `json:"bytesOut"`
+
+	Name  string   `json:"name,omitempty"`  // the name it was looked up by, or was when it was decided
+	Ports []string `json:"ports,omitempty"` // the ports asked for ("tcp/443")
+	Tries int      `json:"tries,omitempty"` // connections tried
+	Tiles int      `json:"tiles,omitempty"` // how many of the clients asked for it
+	Until int64    `json:"until,omitempty"` // approved until then (unix ms); absent: for good
+	At    int64    `json:"at,omitempty"`    // when it was decided, and by whom
+	By    string   `json:"by,omitempty"`
 }
 
+// view is ip as the API says it; s is nil when it wasn't seen since the start.
 func (a *approver) view(ip string, s *stat) ipView {
-	ms := func(t time.Time) int64 {
-		if t.IsZero() {
-			return 0
-		}
-		return t.UnixMilli()
+	r := a.rules[ip]
+	v := ipView{IP: ip, RDNS: a.rdns[ip], Name: a.names[ip], Until: a.until[ip], At: r.At, By: r.By}
+	if v.Name == "" && r.Name != v.RDNS {
+		v.Name = r.Name
 	}
-	return ipView{ip, a.rdns[ip], ms(s.FirstSeen), ms(s.LastSeen), s.BytesIn, s.BytesOut}
+	if s != nil {
+		v.FirstSeen, v.LastSeen, v.BytesIn, v.BytesOut = s.FirstSeen.UnixMilli(), s.LastSeen.UnixMilli(), s.BytesIn, s.BytesOut
+		v.Ports, v.Tries, v.Tiles = slices.Clone(s.Ports), s.Tries, len(s.links)
+	}
+	return v
 }
 
 func (a *approver) handleState(w http.ResponseWriter, r *http.Request) {
+	a.expire()
 	a.mu.Lock()
 	var pending, approved, denied []ipView
 	for ip, s := range a.seen {
@@ -200,38 +230,58 @@ func (a *approver) handleState(w http.ResponseWriter, r *http.Request) {
 	// A decided IP we haven't seen traffic from yet still belongs in its list.
 	for ip := range a.approved {
 		if a.seen[ip] == nil {
-			approved = append(approved, ipView{IP: ip, RDNS: a.rdns[ip]})
+			approved = append(approved, a.view(ip, nil))
 		}
 	}
 	for ip := range a.denied {
 		if a.seen[ip] == nil {
-			denied = append(denied, ipView{IP: ip, RDNS: a.rdns[ip]})
+			denied = append(denied, a.view(ip, nil))
 		}
 	}
 	clients, egress := a.clients, a.egress != ""
+	tell := a.tell[xbin.Caller(r).User]
 	a.mu.Unlock()
 
 	sort.Slice(pending, func(i, j int) bool { return pending[i].FirstSeen < pending[j].FirstSeen })
 	byRecent := func(v []ipView) func(i, j int) bool {
-		return func(i, j int) bool { return v[i].LastSeen > v[j].LastSeen }
+		return func(i, j int) bool {
+			if v[i].LastSeen != v[j].LastSeen {
+				return v[i].LastSeen > v[j].LastSeen
+			}
+			return v[i].IP < v[j].IP // the unseen ones, in one order
+		}
 	}
 	sort.Slice(approved, byRecent(approved))
 	sort.Slice(denied, byRecent(denied))
 
-	xbin.WriteJSON(w, http.StatusOK, map[string]any{
+	_, _ = xbin.JSONETag(w, r, map[string]any{
 		"pending": pending, "approved": approved, "denied": denied,
-		"clients": clients, "egressReady": egress,
+		"clients": clients, "egressReady": egress, "tell": tell,
 	})
 }
 
 func (a *approver) handleDecision(cmd string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		var body struct{ IP string }
+		var body struct {
+			IP      string
+			Seconds int64 // approve: for so long, then it asks again
+			Asking  bool  // only while it still waits for an answer (a notification's button)
+		}
 		if json.NewDecoder(r.Body).Decode(&body) != nil || body.IP == "" {
 			http.Error(w, `{"error":"need {ip}"}`, http.StatusBadRequest)
 			return
 		}
-		if err := a.decide(body.IP, cmd); err != nil {
+		if body.Asking {
+			a.mu.Lock()
+			done := a.approved[body.IP] || a.denied[body.IP]
+			a.mu.Unlock()
+			if done {
+				http.Error(w, `{"error":"it was answered already"}`, http.StatusConflict)
+				return
+			}
+		}
+		lasts := time.Duration(max(-1, min(body.Seconds, int64(maxFor/time.Second)+1))) * time.Second
+		if err := a.decide(body.IP, cmd, lasts, xbin.Caller(r).User); err != nil {
 			http.Error(w, `{"error":`+jsonQuote(err.Error())+`}`, http.StatusBadRequest)
 			return
 		}
@@ -262,7 +312,24 @@ func (a *approver) handleStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
-	a := newApprover()
+	a := newApprover(xbin.KV(xbin.Resource("approvals")))
+	a.changed = func() {
+		go func() {
+			ctx, stop := bye()
+			defer stop()
+			_ = xbin.TileChanged(ctx)
+		}()
+	}
+	a.notify = func(n xbin.UserNotification) error {
+		ctx, stop := bye()
+		defer stop()
+		return xbin.NotifyUserWith(ctx, n)
+	}
+	a.resolve = func(ref string) {
+		ctx, stop := bye()
+		defer stop()
+		_ = xbin.ResolveNotification(ctx, "", ref, xbin.NotificationResolved)
+	}
 
 	// Bring up the dataplane: find our links, enable forwarding, install the
 	// default-deny gate, and load persisted approvals into it. Failures here are
@@ -276,12 +343,18 @@ func main() {
 		logf("apply approvals: %v", err)
 	}
 	go sniffClients(a.onFlow)
+	go func() {
+		for range time.Tick(15 * time.Second) {
+			a.expire()
+		}
+	}()
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /state", a.handleState)
 	mux.HandleFunc("POST /approve", a.handleDecision("approve"))
 	mux.HandleFunc("POST /deny", a.handleDecision("deny"))
 	mux.HandleFunc("POST /forget", a.handleDecision("forget"))
+	mux.HandleFunc("PUT /tell", a.handleTell)
 	mux.HandleFunc("GET /detail", a.handleDetail)
 	mux.HandleFunc("GET /status", a.handleStatus)
 	xbin.Serve(mux)
