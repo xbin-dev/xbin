@@ -14,6 +14,7 @@ import { kindOf } from './harness-start.js';
 import { kidsWords } from './harness-child.js';
 import { HARNESSES } from './harness.js';
 import { settleNeedWords } from './home.js';
+import { askOf } from './waits.js';
 
 const line = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim();
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s);
@@ -33,11 +34,12 @@ export function saying(last, me = null) {
 // --- what waits, in words ------------------------------------------------------------------------
 
 const APPROVE_MAX = 160; // what would run, said whole on a row: longer is read in the conversation
+const lines = (s) => String(s ?? '').split('\n').map(line).filter(Boolean).join('\n');
 
-/** callLine(name, args): one call as what would run: a command as it is typed, a request as method and path, else its headline. */
+/** callLine(name, args): one call as what would run: a command as it is typed ("$ make"), a request as method and path, else its headline. */
 export function callLine(name, args) {
   const a = parseArgs(args);
-  if (typeof a.command === 'string' && a.command.trim()) return a.command.trim();
+  if (typeof a.command === 'string' && a.command.trim()) return `$ ${a.command.trim()}`;
   if (name === 'xbin_call' && a.path) {
     const body = a.body == null || a.body === '' ? '' : ' ' + (typeof a.body === 'string' ? a.body : JSON.stringify(a.body));
     return `${String(a.method || 'GET').toUpperCase()} ${a.path}${body}`;
@@ -46,8 +48,10 @@ export function callLine(name, args) {
 }
 
 /**
- * wouldRun(ps): what an approval would let run — {text, whole, allow}: text on
- * one line; whole: that is all of it (so it may be approved from where it is
+ * wouldRun(ps): what an approval would let run — {title, text, whole, allow}:
+ * title: what it is about, in the plain words the conversation's dock gives it
+ * (model/waits.js askOf); text: the call itself on one line, as it is typed or
+ * sent; whole: that is all of it (so it may be approved from where it is
  * read); allow: how (a coding agent's own option; undefined: approve). null:
  * no approval, or one only given in the conversation (a grant, a plan, a mode).
  */
@@ -62,16 +66,17 @@ export function wouldRun(ps) {
     const command = String(t.command || '').trim();
     const text = line(command || t.title || t.label || t.name || '');
     if (!text) return null;
-    return { text: cut(text, APPROVE_MAX), whole: !!(once && command) && whole(command, text), allow: once ? once.optionId : undefined };
+    const about = [t.title, hs.description].map(line).find((s) => s && !s.includes(command || '\n') && !(command && command.includes(s.replace(/[`…]/g, '').trim())));
+    return { title: cut(about || (command ? 'Run a command' : text), 100), text: cut((command ? '$ ' : '') + text, APPROVE_MAX), whole: !!(once && command) && whole(command, text), allow: once ? once.optionId : undefined };
   }
   const calls = (ps.toolCalls || []).map((c) => (c && c.function) || {}).filter((f) => f.name);
   if (!calls.length) return null;
-  const lines = new Map(); // the same twice is said once
-  for (const f of calls) { const l = line(callLine(f.name, f.arguments)); lines.set(l, (lines.get(l) || 0) + 1); }
-  const text = [...lines].map(([l, n]) => (n > 1 ? `${l}, ${n} times` : l)).join('; ');
+  const each = new Map(); // the same twice is said once
+  for (const f of calls) { const l = line(callLine(f.name, f.arguments)); each.set(l, (each.get(l) || 0) + 1); }
+  const text = [...each].map(([l, n]) => (n > 1 ? `${l}, ${n} times` : l)).join('; ');
   const one = calls.length === 1 && calls[0]; // (several are read one under the other, in the conversation)
   const said = one ? callLine(one.name, one.arguments) : '';
-  return { text: cut(text, APPROVE_MAX), whole: !!one && saysAll(one) && whole(said, text), allow: undefined };
+  return { title: cut(line(askOf(ps.toolCalls).title), 100), text: cut(text, APPROVE_MAX), whole: !!one && saysAll(one) && whole(said, text), allow: undefined };
 }
 
 // whole: the row's one line is the very words of it: not cut, no line break or hidden character taken out
@@ -86,12 +91,12 @@ function saysAll(f) {
 }
 
 // mayApprove: an item of Needs you as wouldRun says it — by the backend's own rule, one for the notification, the card
-// and the row (_backend/needs_acts.go): approve {run, park, says} where its words are all of what would run, null where
-// they aren't. A backend that says neither: what its park says here.
+// and the row (_backend/needs_acts.go): approve {run, park, title, says} where its words are all of what would run (a
+// call or where it runs a line), null where they aren't. A backend that says neither: what its park says here.
 function mayApprove(need, ps) {
   const run = wouldRun(need.pendingState || ps);
   if (need.approve === undefined) return run;
-  if (need.approve) return { ...run, text: line(need.approve.says), whole: true, run: need.approve.run, park: need.approve.park };
+  if (need.approve) return { ...run, title: line(need.approve.title) || (run && run.title) || '', text: lines(need.approve.says), whole: true, run: need.approve.run, park: need.approve.park };
   return run && { ...run, whole: false };
 }
 
@@ -137,7 +142,9 @@ export function marksOf(r) {
  *   {title, unread, at, state, live, sub, text, tone, marks, chips, run}
  * sub: its state in a word while it has one, else who said the last thing and
  * how it starts; text: how that starts where sub is a state (what would run,
- * what it asks, where it waits). tone: sub's. need: its item of GET /needs
+ * what it asks, where it waits). An approval is what it is about, then the
+ * call: where the row says all of it, both in sub, which a row shows to its
+ * end. tone: sub's. need: its item of GET /needs
  * (why it waits, in whose words, since when). brief: under a header that says it waits: what for, at once, on two lines.
  */
 export function rowView(r, { me = null, need = null, brief = false } = {}) {
@@ -152,12 +159,16 @@ export function rowView(r, { me = null, need = null, brief = false } = {}) {
     out.live = 'needs';
     out.run = run;
     out.sub = waits(reason, (need && need.harness) || r.harness);
-    out.text = run ? run.text : line(need && need.text) || (reason === 'question' ? line(r.result) : '') || said;
+    out.text = run ? (run.text === run.title ? '' : run.text) : line(need && need.text) || (reason === 'question' ? line(r.result) : '') || said;
+    if (run) {
+      out.sub = brief ? run.title || run.text : [out.sub, run.title].filter(Boolean).join(': ');
+      if (run.whole) { out.sub = [out.sub, out.text].filter(Boolean).join('\n'); out.text = ''; }
+    }
     if (reason === 'handed' || reason === 'blocked') { // a project's task: in whose words it is (D272)
       out.sub = cap(settleNeedWords(need));
       out.text = brief ? '' : said;
-    } else if (brief && out.text) { // "Run deploy --env staging?": what is asked is all that is new here
-      out.sub = run ? (run.whole ? out.text : `${WAITS.approval}: ${out.text}`) : reason === 'question' ? out.text : `${out.sub}: ${out.text}`;
+    } else if (brief && !run && out.text) { // what is asked is all that is new here
+      out.sub = reason === 'question' ? out.text : `${out.sub}: ${out.text}`;
       out.text = '';
     }
     if (need && need.project && need.project.name) out.chips = [{ text: need.project.n ? `${need.project.name} #${need.project.n}` : need.project.name }];

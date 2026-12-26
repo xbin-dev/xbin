@@ -67,6 +67,7 @@ function placeOf(name, a) {
   if (String(name).startsWith('mcp:')) return String(name).split(':')[1] || '';
   return '';
 }
+// (_backend/needs_acts.go approvalTitle says the same on a notification: _backend/testdata/approval_words.json holds both)
 function titleOf(name, a) {
   const said = typeof a.summary === 'string' && a.summary.trim();
   if (said) return said;
@@ -74,6 +75,7 @@ function titleOf(name, a) {
     case 'bash': return 'Run a command';
     case 'xbin_call': return `Call ${shortPath(placeOf(name, a)) || 'a tile'}`;
     case 'write': case 'file_write': return `Write ${shortPath(a.path || a.name) || 'a file'}`;
+    case 'edit': return `Edit ${shortPath(a.path) || 'a file'}`;
   }
   if (String(name).startsWith('mcp:')) { const [, srv, tool] = String(name).split(':'); return cap(`${(tool || 'use').replace(/[_-]+/g, ' ')} with ${srv}`); }
   return headline(name, a);

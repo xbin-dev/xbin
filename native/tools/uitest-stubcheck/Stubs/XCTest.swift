@@ -179,6 +179,7 @@ public protocol XCUIElementTypeQueryProvider {
     var cells: XCUIElementQuery { get }
     var otherElements: XCUIElementQuery { get }
     var switches: XCUIElementQuery { get }
+    var segmentedControls: XCUIElementQuery { get }
     var sliders: XCUIElementQuery { get }
     var images: XCUIElementQuery { get }
     var windows: XCUIElementQuery { get }
@@ -239,6 +240,7 @@ open class XCUIElement: XCUIElementTypeQueryProvider {
     open var cells: XCUIElementQuery { XCUIElementQuery() }
     open var otherElements: XCUIElementQuery { XCUIElementQuery() }
     open var switches: XCUIElementQuery { XCUIElementQuery() }
+    open var segmentedControls: XCUIElementQuery { XCUIElementQuery() }
     open var sliders: XCUIElementQuery { XCUIElementQuery() }
     open var images: XCUIElementQuery { XCUIElementQuery() }
     open var windows: XCUIElementQuery { XCUIElementQuery() }
@@ -277,6 +279,7 @@ open class XCUIElementQuery: XCUIElementTypeQueryProvider {
     open var scrollViews: XCUIElementQuery { self }
     open var otherElements: XCUIElementQuery { self }
     open var switches: XCUIElementQuery { self }
+    open var segmentedControls: XCUIElementQuery { self }
     open var sliders: XCUIElementQuery { self }
     open var images: XCUIElementQuery { self }
     open var windows: XCUIElementQuery { self }

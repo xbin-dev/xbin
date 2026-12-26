@@ -139,7 +139,7 @@ func TestCardApprove(t *testing.T) {
 	if len(v.NeedsTop) != 3 || v.NeedsTop[1].Approve != nil || v.NeedsTop[2].Approve != nil {
 		t.Fatalf("needs: %+v", v.NeedsTop)
 	}
-	if a := v.NeedsTop[0].Approve; a == nil || *a != (needApprove{Run: short, Park: "p-bash", Says: "bash: make deploy"}) {
+	if a := v.NeedsTop[0].Approve; a == nil || *a != (needApprove{Run: short, Park: "p-bash", Title: "Run a command", Says: "$ make deploy"}) {
 		t.Fatalf("approve: %+v", a)
 	}
 	var needs struct {

@@ -142,8 +142,9 @@ struct WebTileScreen: View {
                         workspace.open(.sessions(tile: tile.path, show: .launcher), in: nav)
                     }
                 } label: {
-                    Image(systemName: "ellipsis.circle")
+                    Image(systemName: "ellipsis")
                 }
+                .accessibilityLabel("More")
             }.preferVerticalBar()
         }
         .onAppear {
