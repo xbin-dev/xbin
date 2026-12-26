@@ -284,11 +284,37 @@ export const deleteMemory = (runId, key) => api(`/runs/${runId}/memory?key=${enc
 // files: a run's session files, metadata only ([{path, bytes, version, mime?,
 // binary?}]); file: one text file with its content ({content, version}).
 export const files = async (runId) => (await api(`/runs/${runId}/files`)) || [];
-export const file = (runId, path) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}`);
+// (v: an earlier version still kept, 0 the current one)
+export const file = (runId, path, v = 0) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}${v ? `&v=${v}` : ''}`);
+// fileVersions: the versions kept of one file, the current one first:
+// {path, version, versions: [{version, bytes, updated, mime?, binary?, w?, h?, sha256?, source?}]}
+export const fileVersions = (runId, path) => api(`/runs/${runId}/file/versions?path=${encodeURIComponent(path)}`);
 // saveFile writes {path, content, version}: the version you loaded (0: a new
 // file) — a write the agent made in between comes back as a 409, not lost.
 export const saveFile = (runId, body) => api(`/runs/${runId}/file`, jbody(body, 'PUT'));
 export const deleteFile = (runId, path) => api(`/runs/${runId}/file?path=${encodeURIComponent(path)}`, { method: 'DELETE' });
+
+// putAside deletes files so that they can come back: {deleted: [path],
+// failed: [{path, error}], undo: [id]} — each id brings one back
+// (bringBack) for fifteen minutes. A backend from before it deletes them
+// for good and answers no id: undo is then shorter than deleted.
+export async function putAside(runId, paths) {
+  const out = { deleted: [], failed: [], undo: [] };
+  for (const p of paths) {
+    try {
+      const r = await api(`/runs/${runId}/file?path=${encodeURIComponent(p)}&undo=1`, { method: 'DELETE' });
+      out.deleted.push(p);
+      if (r && r.undo) out.undo.push(r.undo);
+    } catch (e) { out.failed.push({ path: p, error: e.message || String(e) }); }
+  }
+  return out;
+}
+// bringBack puts files that were put aside back where they were; throws the first refusal, the others back.
+export async function bringBack(runId, undo) {
+  let why = null;
+  for (const id of undo) await api(`/runs/${runId}/file/restore`, jbody({ undo: id }, 'POST')).catch((e) => { why = why || e; });
+  if (why) throw why;
+}
 
 // rawFile is a file's bytes as a Blob (an attachment's preview, a download).
 // Raw bytes go through xbin.fetch — the kit's api() parses JSON — so it
