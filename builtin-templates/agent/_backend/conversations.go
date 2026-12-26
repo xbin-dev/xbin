@@ -251,14 +251,16 @@ func parseConvCursor(c string) (ms, id int64, ok bool) {
 // them (every origin, archived included), among those the caller may see;
 // by narrows them, and alone lists them by their last activity.
 func searchConversations(w http.ResponseWriter, c who, q string, by narrow) {
-	type hit struct {
-		root    int64
-		snippet string
-		msgID   int64
+	// a message found: whose (root's, or a subagent's of it), its place there, and whether a summary took it out of the view
+	type found struct {
+		root, run, msg, seq int64
+		compacted           bool
+		snippet             string
 	}
-	var hits []hit
+	var hits []found
 	seen := map[int64]bool{}
-	add := func(root int64, snip string, msgID int64) {
+	add := func(f found) {
+		root := f.root
 		if seen[root] || len(hits) >= 50 {
 			return
 		}
@@ -267,38 +269,34 @@ func searchConversations(w http.ResponseWriter, c who, q string, by narrow) {
 			return
 		}
 		seen[root] = true
-		hits = append(hits, hit{root, snip, msgID})
+		hits = append(hits, f)
 	}
 	if q == "" {
 		for _, id := range agent.db.narrowed(c, by) {
-			add(id, "", 0)
+			add(found{root: id})
 		}
 	} else {
 		for _, id := range agent.db.ids(`SELECT id FROM runs WHERE parent_id=0 AND origin NOT IN ('held', 'analysis') AND title LIKE ? ORDER BY activity_ms DESC LIMIT 200`,
 			"%"+strings.ReplaceAll(q, "%", "")+"%") {
-			add(id, "", 0)
+			add(found{root: id})
 		}
 	}
 	if q == "" {
 		// (tokens alone: nothing to look for in what was said)
-	} else if rows, err := agent.db.q.Query(`SELECT CASE WHEN r.root_id<>0 THEN r.root_id ELSE r.id END, f.msg_id,
+	} else if rows, err := agent.db.q.Query(`SELECT CASE WHEN r.root_id<>0 THEN r.root_id ELSE r.id END, r.id, f.msg_id, m.seq, m.compacted<>0,
 			snippet(messages_fts, 0, '«', '»', '…', 12)
 		FROM messages_fts f JOIN runs r ON r.id=f.run_id JOIN messages m ON m.id=f.msg_id
 		WHERE messages_fts MATCH ? AND m.role IN ('user','assistant') AND r.origin<>'analysis' ORDER BY f.msg_id DESC LIMIT 500`, ftsQuery(q)); err == nil {
-		type row struct {
-			root, msg int64
-			snip      string
-		}
-		var got []row
+		var got []found
 		for rows.Next() {
-			var x row
-			if rows.Scan(&x.root, &x.msg, &x.snip) == nil {
+			var x found
+			if rows.Scan(&x.root, &x.run, &x.msg, &x.seq, &x.compacted, &x.snippet) == nil {
 				got = append(got, x)
 			}
 		}
 		rows.Close()
 		for _, x := range got {
-			add(x.root, x.snip, x.msg)
+			add(x)
 		}
 	}
 	var ids []int64
@@ -309,13 +307,13 @@ func searchConversations(w http.ResponseWriter, c who, q string, by narrow) {
 	trees := agent.db.treeWaits(ids)
 	items := []map[string]any{}
 	runs := map[int64]*Run{}
-	var found []*Run
+	var listed []*Run
 	for _, h := range hits {
 		if run, err := agent.db.getRun(h.root); err == nil {
-			runs[h.root], found = run, append(found, run)
+			runs[h.root], listed = run, append(listed, run)
 		}
 	}
-	agent.db.fillLast(found)
+	agent.db.fillLast(listed)
 	for _, h := range hits {
 		run := runs[h.root]
 		if run == nil {
@@ -323,7 +321,14 @@ func searchConversations(w http.ResponseWriter, c who, q string, by narrow) {
 		}
 		it := withTreeWait(agent.convItem(run, c, states[h.root]), trees[h.root])
 		if h.snippet != "" {
-			it["match"] = map[string]any{"msgId": h.msgID, "snippet": h.snippet}
+			m := map[string]any{"msgId": h.msg, "seq": h.seq, "snippet": h.snippet}
+			if h.run != h.root {
+				m["run"] = h.run
+			}
+			if h.compacted {
+				m["compacted"] = true
+			}
+			it["match"] = m
 		}
 		items = append(items, it)
 	}

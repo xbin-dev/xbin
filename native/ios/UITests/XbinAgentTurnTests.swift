@@ -12,6 +12,8 @@ import XCTest
 ///   the next message is spoken (the recognizer played: -XbinDictates),
 ///   accepted and sent.
 /// - test02: words of an answer asked about: a quote over the message.
+/// - test04: a search's hit, thirty-four turns up: the conversation opens
+///   there, and the round button goes back to its end.
 /// - test03: light and dark, `turn-<light|dark>-NN-<what>.png`.
 final class XbinAgentTurnTests: XCTestCase {
     override func setUpWithError() throws {
@@ -169,6 +171,42 @@ final class XbinAgentTurnTests: XCTestCase {
             shot("details")
             e.app.terminate()
         }
+    }
+
+    @MainActor
+    func test04OpenedWhereItWasFound() async throws {
+        let e = try E2E(self), s = e.server
+        try await s.prepareAgent()
+        let id = try await s.ask("a pelican came by", title: "E2E found")
+        try await s.waitForAnswer(id, "ok: a pelican came by")
+        // (more than a page of messages: its place has to be read)
+        for i in 1...34 {
+            try await s.message(id, "and then \(i)")
+            try await s.waitForAnswer(id, "ok: and then \(i)")
+        }
+        e.launch()
+        e.ensureWorkspace()
+        e.goHome()
+        e.openAgent()
+        let row = e.agentRow("E2E found")
+        e.backToList(row)
+        e.expect(row, 60, "the list")
+        let field = e.app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 3) { e.app.buttons.matching(NSPredicate(format: "label == 'Search'")).firstMatch.tap() }
+        e.expect(field, 10, "the search field")
+        field.tap()
+        field.typeText("pelican")
+        XCTAssertTrue(e.until(20) { row.exists && (row.label.contains("pelican") || e.containing("a pelican came by").exists) }, "found by what was said in it: \(row.label)")
+        row.tap()
+        let found = e.said("ok: a pelican came by")
+        XCTAssertTrue(e.until(30) { e.hittableInWindow(found) }, "open where it was said")
+        XCTAssertFalse(e.said("ok: and then 34").exists, "not at its end")
+        e.shot("turn-08-found")
+        let back = e.app.buttons["transcript-jump"].firstMatch
+        e.expect(back, 10, "the way back to the end")
+        back.tap()
+        let last = e.said("ok: and then 34")
+        XCTAssertTrue(e.until(30) { e.hittableInWindow(last) }, "at the end")
     }
 }
 

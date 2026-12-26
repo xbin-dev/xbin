@@ -98,12 +98,14 @@ export function STUB(seed) {
       const q = new URLSearchParams(m[1]);
       const conv = (r) => ({ access: 'owner', mine: true, visibility: 'private', origin: 'chat', activityMs: r.id * 1000, ...r, ...below(r) });
       const every = window.__runs.filter((r) => !r.parentId).map(conv);
-      if (q.get('q') || q.get('from') || q.get('has') || q.get('kind')) { // a hit's place in its text: seed.hits = {run id: snippet}
-        const t = (q.get('q') || '').toLowerCase(), hits = seed.hits || {}, kind = q.get('kind');
+      if (q.get('q') || q.get('from') || q.get('has') || q.get('kind')) { // a hit's place in its text: seed.hits = {run id: snippet, or its whole match}
+        const t = (q.get('q') || '').toLowerCase(), kind = q.get('kind');
+        const match = Object.fromEntries(Object.entries(seed.hits || {}).map(([id, h]) => [id, typeof h === 'string' ? { msgId: 2, snippet: h } : h]));
+        const hits = Object.fromEntries(Object.entries(match).map(([id, h]) => [id, h.snippet]));
         return json({ pinned: [], next: '', items: every.filter((r) => (r.title || '').toLowerCase().includes(t) || (hits[r.id] || '').toLowerCase().includes(t))
           .filter((r) => !q.get('from') || r.owner === q.get('from') || (r.last || {}).who === q.get('from'))
           .filter((r) => !q.get('has') || r.files).filter((r) => !kind || (kind === 'agents' ? r.engine === 'harness' : kind === 'projects' ? r.origin === 'project' : ['schedule', 'watcher', 'trigger', 'channel'].includes(r.origin)))
-          .map((r) => (hits[r.id] && t && hits[r.id].toLowerCase().includes(t) ? { ...r, match: { msgId: 2, snippet: hits[r.id] } } : r)) });
+          .map((r) => (hits[r.id] && t && hits[r.id].toLowerCase().includes(t) ? { ...r, match: match[r.id] } : r)) });
       }
       let rows = every.filter((r) => ['', 'chat', 'api'].includes(r.origin));
       // the first page's counts over all of yours (the app's filters)

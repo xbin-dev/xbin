@@ -276,3 +276,42 @@ test('an iPad: Files and Share beside the ⋯, everything else the same', async 
   const bar = all(r.tree.root, { t: 'screen', p: { title: 'Fix the token check' } }).pop().c.find((c) => c.t === 'toolbar');
   assert.deepEqual(bar.c.map((c) => c.p.label), ['Files', 'Share', 'More']);
 });
+
+const T = { t: 'transcript', p: { follow: true } };
+test('what a search found: the conversation opens there, the turn unfolded when it is a step, and the button goes back to the end', async () => {
+  let r = await scene('found-step');
+  let t = find(chat(r.tree), T);
+  const g = t.c.find((n) => n.t === 'steps');
+  assert.equal(g.p.open, true);
+  assert.match(t.p.scrollTo, new RegExp(`^${t.p.anchor}#`), 'it starts at the turn');
+  const said = g.c.findIndex((n) => n.t === 'message' && n.p.text.startsWith('Dates are compared as strings'));
+  assert.equal(said, 3, `after "N earlier steps" and two steps: ${g.c.map((n) => n.p.title || n.p.text)}`);
+  assert.match(g.c[0].p.title, /^\d+ earlier steps$/);
+
+  r = await scene('found-far', [{ snapshot: 'there' }, { event: [T, 'edge', { edge: 'end', at: false }] }, { wait: 20 }, { snapshot: 'away' },
+    { event: [T, 'edge', { edge: 'end', at: true }] }, { wait: 60 }, { snapshot: 'down' }, { event: [T, 'edge', { edge: 'end', at: false }] }, { event: [T, 'latest', {}] }, { wait: 60 }, { snapshot: 'end' }]);
+  const at = (n) => find(chat(r.snapshots[n].root), T), words = (n) => at(n).c.filter((x) => x.t === 'message').map((x) => x.p.text);
+  const views = r.calls.filter((c) => /\/runs\/50\/view\?/.test(c.url)).map((c) => c.url.split('view')[1]);
+  assert.match(views[1], /^\?limit=32&before=\d+&part=transcript$/, 'one page is read, around it');
+  const key = at('there').p.anchor, i = at('there').c.findIndex((n) => n.t === 'message' && n.p.text.startsWith('Package 21 '));
+  assert.ok(i > 1 && i < at('there').c.length - 2, 'what was said before it and after');
+  assert.ok(at('there').c[i].k.endsWith(key), `${at('there').c[i].k} is where it starts`);
+  assert.equal(at('there').p.scrollTo, `${key}#0`);
+  assert.deepEqual(at('there').p.latest, {}, 'the end isn\'t held: the way to it is there at once');
+  assert.ok(!words('there').some((x) => x.startsWith('Package 90 ')), 'the end is not held');
+  assert.deepEqual(at('away').p.latest, {}, 'the way back to it');
+  assert.ok(words('down').length > words('there').length, 'reading down brings what follows');
+  assert.ok(words('end').at(-1).startsWith('Package 90 '));
+  assert.match(at('end').p.scrollTo, /^end#1$/);
+  assert.equal(at('end').p.anchor, undefined);
+});
+
+test('what a search found in a subagent opens its conversation; what a summary took out opens at the end, and says so', async () => {
+  const far = (m) => (s) => ({ ...s, hits: { 50: { ...s.hits[50], ...m } } });
+  let r = await scene('found-step', [], { seed: (s) => ({ ...far({ run: 77, msgId: 77002, seq: 2 })(s), views: { ...s.views, 77: { ...s.views[50], run: { ...s.views[50].run, id: 77, rootId: 50, parentId: 50, title: 'The helper' },
+    messages: [{ id: 77001, runId: 77, seq: 1, role: 'user', content: 'Compare.', created: now }, { id: 77002, runId: 77, seq: 2, role: 'assistant', content: 'As strings.', created: now }] } } }) });
+  assert.equal(chat(r.tree).p.title, 'The helper');
+  r = await scene('found-far', [], { seed: far({ msgId: 1, seq: 1, compacted: true }) });
+  assert.equal(r.calls.filter((c) => /\/runs\/50\/view\?.*before=/.test(c.url) && /limit=32/.test(c.url)).length, 0, 'nothing is read for it');
+  assert.match(find(chat(r.tree), T).p.scrollTo, /^end#/);
+});

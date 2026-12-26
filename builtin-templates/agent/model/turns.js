@@ -112,6 +112,17 @@ const madeOf = (b) => { const d = b.detail || {}; return b.kind === 'live' ? `li
 /** wordsOf(b): what a `say` row says. */
 export const wordsOf = (b) => (b.k === 'step' ? (b.kind === 'ask' ? (b.detail || {}).question : (b.detail || {}).result) || '' : b.text || '');
 
+/** holds(rows, msgId): the row a message's words stand in, and which of its steps they are (-1: the row itself); null: none of these. */
+export function holds(rows, msgId) {
+  const id = 'm' + msgId, is = (x) => x.id === id || (x.b || {}).id === id || !!(x.items && x.items.some(is));
+  for (const row of rows) {
+    if (row.id === id) return { row, step: -1 };
+    const step = row.items ? row.items.findIndex(is) : -1;
+    if (step >= 0) return { row, step };
+  }
+  return null;
+}
+
 /** What turnsOf remembers of a conversation between calls: a block's group, the rows it last made, when an answer began, since when the newest text is written and whether it stands by itself. */
 export class TurnCache {
   constructor() { this.groups = new Map(); this.rows = new Map(); this.ends = new Map(); this.out = null; this.text = null; }

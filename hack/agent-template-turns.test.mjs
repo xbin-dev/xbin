@@ -14,7 +14,7 @@ installHooks();
 globalThis.xbin = { self: 'apps/agent', fetch: () => Promise.reject(new Error('no backend here')) };
 const { Session } = await import('../builtin-templates/agent/model/session.js');
 const { busy } = await import('../builtin-templates/agent/model/fold.js');
-const { turnsOf, withDays, firstNew, TurnCache, linesOf, isAnswer, wordsOf } = await import('../builtin-templates/agent/model/turns.js');
+const { turnsOf, holds, withDays, firstNew, TurnCache, linesOf, isAnswer, wordsOf } = await import('../builtin-templates/agent/model/turns.js');
 
 const DIR = new URL('./testdata/agent-turns/', import.meta.url);
 const RECORDED = Object.fromEntries(readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => [f.slice(0, -5), JSON.parse(readFileSync(new URL(f, DIR), 'utf8'))]));
@@ -123,6 +123,14 @@ test('recorded turns: what each folds to', () => {
   assert.deepEqual(at('work'), ['user', 'steps:done:think+say+tool+tool+tool', 'say', 'steps:done:tool+tool+tool+say+crowd2+tool+think', 'made', 'say*']);
   const work = play(RECORDED.work).rows;
   assert.deepEqual(work.filter((r) => r.k === 'steps').map((r) => [r.calls, r.failed]), [[3, 0], [6, 0]]);
+});
+
+test('where a message stands: a row, or a step of one', () => {
+  const { rows } = play(RECORDED.work), id = (x) => +x.id.slice(1);
+  const say = rows.findLast((r) => r.k === 'say'), g = rows.find((r) => r.k === 'steps'), i = g.items.findIndex((x) => x.k === 'say');
+  assert.deepEqual([holds(rows, id(say)).row, holds(rows, id(say)).step], [say, -1]);
+  assert.deepEqual([holds(rows, id(g.items[i])).row, holds(rows, id(g.items[i])).step], [g, i]);
+  assert.equal(holds(rows, 1), null);
 });
 
 test('an approval: the group waits, under the same key, and goes on once it is answered', () => {

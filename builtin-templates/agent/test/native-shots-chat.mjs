@@ -76,6 +76,18 @@ export function chatScenes({ NOW }) {
     a.work('', [['acp:execute', { command: 'go vet ./...' }, live ? '(running…)' : 'ok', { kind: 'execute', title: 'go vet ./...', status: live ? 'in_progress' : 'completed', rawInput: { command: 'go vet ./...' }, ...(live ? {} : { exitCode: 0, output: '' }) }]]);
   };
   const long = 'Work out why the nightly import of orders from the old shop stops half way through on Mondays and only on Mondays';
+  // a conversation opened from the search: what was said is the last thing with `words` in it
+  const LIST = { t: 'screen', p: { title: 'Agent' } };
+  const found = (q) => [{ event: [LIST, 'search', { value: q }] }, { wait: 250 }, tap({ t: 'row', in: LIST, p: { title: 'Fix the token check' } }), { wait: 60 }];
+  const hit = (list, words) => { const m = list.findLast((x) => ['user', 'assistant'].includes(x.role) && x.content.includes(words)); return { msgId: m.id, seq: m.seq, snippet: `…${m.content.slice(0, 60).replace(words, `«${words}»`)}…` }; };
+  // ninety turns, of which a page is read; the pages around `words` answer as the backend's do
+  const ninety = (words) => (s) => {
+    const x = conv(50, { ago: 90000 }, (a) => { for (let i = 1; i <= 90; i++) { a.user(`What does package ${i} do?`); a.wait(2); a.work('', [['read', { path: `/work/api/pkg${i}/doc.go` }, '  1\tpackage p']]); a.wait(4); a.say(`Package ${i} keeps the records of ${i % 7 ? 'orders' : 'invoices'}. It has ${i} files and no tests.`); a.wait(900); } })(s);
+    const v = x.views[50], all = v.messages, h = hit(all, words);
+    const page = (before, n) => { const o = all.filter((m) => m.seq < before), ms = o.slice(-n); return { ...v, messages: ms, hasOlder: o.length > ms.length, ...(o.length > ms.length ? { nextBefore: ms[0].seq } : {}) }; };
+    const at = (before, n) => ['GET', `/runs/50/view\\?limit=${n}(&bytes=\\d+)?&before=${before}&`, page(before, n)];
+    return { ...x, hits: { 50: h }, pages: { 50: page(Infinity, 60) }, routes: [...x.routes, at(h.seq + 16, 32), at(h.seq + 76, 60), at(h.seq - 16, 60)] };
+  };
   // a permission of the coding agent's; the rule is the backend's: calls of this kind with this very title
   const permit = (title, command, always) => [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:execute' } }],
     harness: { pid: '1', callId: 'k70-4', tool: { kind: 'execute', title, command }, rule: { kind: 'execute', title },
@@ -85,6 +97,7 @@ export function chatScenes({ NOW }) {
     'turn-open': [{ hash: 'c=50' }, [open(), { event: [{ t: 'toolcard', p: { title: 'Ran the auth tests' } }, 'toggle', { open: true }] }], conv(50, {}, done())],
     'turn-live': [{ hash: 'c=50' }, [], conv(50, { status: 'running', ago: 84 }, (a) => { a.user(ASK); a.wait(2); work(a, { live: true }); })],
     'turn-live-open': [{ hash: 'c=50' }, [open()], conv(50, { status: 'running', ago: 640, title: long }, (a) => { a.user(ASK); a.wait(2); work(a, { live: true, more: 50 }); })],
+    'turn-begins': [{ hash: 'c=50' }, [{ call: ['push', { type: 'text', run: 50, root: 50, data: { text: ANSWER.slice(0, 84) } }] }, { wait: 900 }], conv(50, { status: 'running', ago: 110 }, (a) => { a.user(ASK); a.wait(2); work(a); })],
     'turn-writing': [{ hash: 'c=50' }, [{ call: ['push', { type: 'text', run: 50, root: 50, data: { text: ANSWER.slice(0, 330) } }] }], conv(50, { status: 'running', ago: 110 }, (a) => { a.user(ASK); a.wait(2); work(a); })],
     'turn-first': [{ hash: 'c=50' }, [], conv(50, { status: 'running', ago: 3 }, (a) => a.user(ASK))],
     'chat-plain': [{ hash: 'c=51' }, [], conv(51, { title: 'Names for the cat', ago: 90000 }, (a) => {
@@ -117,6 +130,8 @@ export function chatScenes({ NOW }) {
     'coder-plan': [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:switch_mode' } }],
       harness: { pid: '1', planApproval: true, plan: '## The plan\n\n1. Move `users` into `users.go`\n2. Move `orders`, then `items`\n3. Delete what is left of `router.go`\n\nThe tests stay as they are: they call the handlers.', tool: { kind: 'switch_mode', title: 'Ready to code?' }, options: [{ optionId: 'a', name: 'Yes, and accept edits', kind: 'allow_always' }, { optionId: 'b', name: 'Yes, ask about each', kind: 'allow_once' }, { optionId: 'c', name: 'No, keep planning', kind: 'reject_once' }] } } }, (a) => coder(a, { live: false }))],
     'details': [{ hash: 'c=50' }, [{ event: [{ t: 'screen', p: { title: 'Fix the token check' } }, 'title', {}] }], conv(50, { completionTokens: 48200, promptTokens: 410000, cachedTokens: 380000, view: { files: [{ path: 'a' }, { path: 'b' }], memory: { goal: 'x' } } }, done())],
+    'found-step': [{}, found('strings'), (s) => { const x = conv(50, {}, done({ more: 8 }))(s); return { ...x, hits: { 50: hit(x.views[50].messages, 'strings') } }; }],
+    'found-far': [{}, found('Package 21 '), ninety('Package 21 ')],
     'halted': [{ hash: 'c=50' }, [], (s) => { const x = conv(50, {}, done())(s); return { ...x, routes: [...x.routes, ['GET', '/halt$', { on: true }]] }; }],
     'not-private': [{ hash: 'c=50' }, [{ wait: 60 }, tap({ t: 'button', p: { label: 'Open without sending' } })], conv(50, { owner: 'nora', hosted: { host: 'nora', state: 'active', resources: ['sandboxes', 'tiles'] },
       view: { access: 'participant', acl: { owner: 'nora', visibility: 'team', teamRole: 'participant', members: [{ user: 'admin', role: 'participant' }] } } }, done())],
