@@ -140,6 +140,14 @@ check("tunnel" in local.lower(),
       "Support/App-Info.plist: NSLocalNetworkUsageDescription must say the app connects through the workspace's "
       "tunnel (iroh asks for the local network to find a direct path)")
 
+# ---- 4b. the mic's purpose strings ----------------------------------------
+# A tile's composer may have the app's mic (D426), not the workspace agent's
+# alone: the person is told so when the system asks, and that it stays here.
+for key in ("NSMicrophoneUsageDescription", "NSSpeechRecognitionUsageDescription"):
+    words = str(info.get(key, "")).lower()
+    check("tile" in words and "on this device" in words,
+          f"Support/App-Info.plist: {key} must say that a tile may have the mic and that speech becomes text on this device")
+
 # ---- 5. the icon ---------------------------------------------------------
 icon = os.path.join(ios, "App/Resources/AppIcon.icon")
 try:
