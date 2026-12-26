@@ -18,9 +18,9 @@ import XbinRendererModel
 /// unloaded). `onScrolled` reports whether the reader is at the bottom (on
 /// every change), `onVisible` the ids on screen once the list is at rest
 /// (for the host to unload far rows). Away from the bottom,
-/// `fresh` new rows (or rows unloaded below) show a "↓ N new — jump to
-/// latest" pill: it scrolls to the bottom and calls `onJump` (for the host
-/// to read the tail again when it had unloaded it). `nested` (a subagent
+/// `fresh` new rows (or rows unloaded below) show the round button back to
+/// it with their count: it scrolls to the bottom and calls `onJump` (for the
+/// host to read the tail again when it had unloaded it). `nested` (a subagent
 /// inside a tool card) doesn't scroll itself. Rev 2 (a tile's transcript):
 /// `anchor` names the row it opens at — while one is set it stops sticking
 /// to the bottom, so rows arriving below never scroll it away; `jump`
@@ -45,6 +45,13 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     public var onEdge: (@MainActor (String, Bool) -> Void)?
     /// A tile's: with `follow`, held at its end until something moves it (``EndKeeper``).
     public var holdsEnd: Bool
+    /// The room between two of its rows (0: the rows bring their own).
+    public var spacing: CGFloat = 14
+    /// A tile's: the button back to the end is there as soon as the reader
+    /// is well away from it, with nothing new too.
+    var offersEnd = false
+    /// Rev 5: the tile's own way back (``TranscriptLatest``), in place of ours.
+    var latest: TranscriptLatest?
     let content: Content
 
     @State private var position: ScrollPosition
@@ -74,6 +81,12 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     /// The reader is near the top or the bottom of what is loaded.
     @State private var near = Near()
     @State private var edges = ScrollEdges()
+    /// Well away from the end: more than half a screen of rows is below.
+    @State private var far = false
+    /// Keeps the reader's place while a fold opens under their finger (Steps.swift).
+    @State private var hold = TranscriptHold()
+    /// The tile's button stands at the end of what is loaded: room for it under the last row.
+    @State private var latestRoom = false
     /// The edges as the geometry says now, reported once they hold (below).
     @State private var edgesNow: [Bool]?
 
@@ -114,7 +127,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
 
     public var body: some View {
         if nested {
-            VStack(alignment: .leading, spacing: 10) { content }
+            VStack(alignment: .leading, spacing: spacing == 0 ? 0 : 10) { content }
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
             let scrolled = onScrolled, visible = onVisible, more = onMore, newerRows = onNewer
@@ -130,19 +143,26 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     // the web's loading row (agent-top.js: KEPT_WORDS.loading), grey, at the height of a line
                     if older, onMore != nil { MoreRow(label: "loading earlier messages…") }
-                    LazyVStack(alignment: .leading, spacing: 14) { content }
+                    LazyVStack(alignment: .leading, spacing: spacing) { content }
                         .scrollTargetLayout()
                     if newer, onNewer != nil { MoreRow(label: "loading later messages…", id: "transcript-more-later") }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
+                .padding(.bottom, latestRoom ? LatestButton.side + 8 : 0)
                 .background { if holdsEnd { EndProbe(keeper: end) } }
             }
             .scrollPosition($position, anchor: .top)
             .scrollDismissesKeyboard(.interactively) // a drag down takes the composer's keyboard with it (#30)
             .defaultScrollAnchor(follow && anchor == nil ? .bottom : .top)
             .defaultScrollAnchor(follow && atBottom && anchor == nil ? .bottom : nil, for: .sizeChanges)
-            .onAppear { if let anchor { position.scrollTo(id: anchor, anchor: .top) } }
+            .environment(\.xbinTranscriptHold, hold)
+            .onAppear {
+                if let anchor { position.scrollTo(id: anchor, anchor: .top) }
+                // (a fold is a move of the reader's: the end isn't held through it, and is again when they are still at it)
+                hold.willFold = { moved = true; atBottom = false }
+                hold.didFold = { if said.bottom { atBottom = true } }
+            }
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true
                 switch jump?.target {
@@ -222,6 +242,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             }
             .onScrollPhaseChange { _, phase in
                 idle = phase == .idle
+                if hold.idle != idle { hold.idle = idle }
                 if !idle { moved = true }
                 if idle, moved, atBottom != said.bottom {
                     atBottom = said.bottom
@@ -235,19 +256,50 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                     position.scrollTo(edge: .bottom)
                 }
             }
-            .overlay(alignment: .bottom) {
-                if follow, !atBottom, fresh > 0 || newer {
-                    JumpPill(fresh: fresh) {
+            .onScrollGeometryChange(for: Bool.self) { geo in
+                geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height > geo.containerSize.height * 0.5
+            } action: { _, away in far = away }
+            .overlay(alignment: .bottomTrailing) {
+                if let latest {
+                    LatestButton(count: latest.count, action: latest.action)
+                } else if back {
+                    LatestButton(count: fresh) {
                         jumping = newer
-                        position.scrollTo(edge: .bottom)
+                        if offersEnd { withAnimation(.snappy) { position.scrollTo(edge: .bottom) } } else { position.scrollTo(edge: .bottom) }
                         onJump?()
                     }
-                    .padding(.bottom, 10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
-            .animation(.snappy, value: follow && !atBottom && (fresh > 0 || newer))
+            .animation(.snappy, value: back || latest != nil)
+            // At the end of what is loaded with the tile's button still there: more isn't loaded yet, and the last row
+            // is read under it. (One that goes as the reader arrives, as most do, moves nothing.)
+            .task(id: latest != nil && atBottom) {
+                guard latest != nil, atBottom else {
+                    if latestRoom { withAnimation(.snappy) { latestRoom = false } }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(600))
+                if !Task.isCancelled { withAnimation(.snappy) { latestRoom = true } }
+            }
         }
+    }
+
+    /// Our own button is there.
+    private var back: Bool { follow && !atBottom && (fresh > 0 || newer || (offersEnd && far)) }
+
+    /// A tile's: it offers the way back by itself, or shows the tile's.
+    func leading(back latest: TranscriptLatest?) -> TranscriptView {
+        var v = self
+        v.offersEnd = true
+        v.latest = latest
+        return v
+    }
+
+    /// Its rows bring the room between them.
+    func tight() -> TranscriptView {
+        var v = self
+        v.spacing = 0
+        return v
     }
 }
 
@@ -343,25 +395,6 @@ struct MoreRow: View {
     }
 }
 
-/// "↓ N new — jump to latest".
-struct JumpPill: View {
-    let fresh: Int
-    let action: @MainActor () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Label(fresh > 0 ? "\(fresh) new — jump to latest" : "Jump to latest", systemImage: "arrow.down")
-                .font(.footnote.weight(.semibold))
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .background(.bar, in: .xbinPlate)
-                .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border))
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("transcript-jump")
-    }
-}
-
 /// One chat message: the user's turns as trailing bubbles, the assistant's
 /// full width (markdown when it has blocks), system notes centred; sender,
 /// time, files (image thumbnails load through the environment's
@@ -437,6 +470,7 @@ public struct MessageView<Actions: View>: View {
                 }
                 if let status = message.delivery { MessageStatusView(status: status, onRetry: extras.onRetry) }
                 actions
+                extras.foot
             }
             .frame(maxWidth: .infinity, alignment: .trailing)
             .modifier(TapIf(action: onTap))
@@ -460,6 +494,7 @@ public struct MessageView<Actions: View>: View {
                         }
                     }
                 if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
+                extras.foot
             }
             .padding(.leading, MessageAvatarMetrics.side + MessageAvatarMetrics.gap)
             .padding(.trailing, 24)
@@ -474,6 +509,7 @@ public struct MessageView<Actions: View>: View {
                 if let thinking, thinkingOpen.wrappedValue { ThinkingText(thinking: thinking) }
                 bubble.modifier(MessagePress(message: message, extras: extras))
                 if !message.reactions.isEmpty { MessageReactions(reactions: message.reactions, onReact: extras.onReact) }
+                extras.foot
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .modifier(TapIf(action: onTap))
