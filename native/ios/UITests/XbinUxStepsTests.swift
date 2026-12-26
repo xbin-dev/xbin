@@ -9,7 +9,8 @@ import XCTest
 /// - test02: while it works the line stays where it is and as high as it is,
 ///   its words change; when it ends it is the quiet line, a failed step on it.
 /// - test03: a reader who scrolled up isn't moved by the turn that ends
-///   below, sees how many steps came, and goes back by one tap.
+///   below, sees how many steps came, goes back by one tap, and is taken
+///   along with the next turn.
 /// - test04: sixty steps, open, under a finger.
 final class XbinUxStepsTests: XCTestCase {
     override func setUpWithError() throws {
@@ -167,6 +168,15 @@ final class XbinUxStepsTests: XCTestCase {
         XCTAssertFalse(back.exists, "at the end again")
         let end = e.containing("Nothing else reads that clock")
         XCTAssertTrue(end.waitForExistence(timeout: 10) && e.hittableInWindow(end), "the answer's last words")
+
+        // back at the end by their own hand, they are taken along again as the next turn goes on
+        e.app.buttons["Twelve steps"].tap()
+        let next = steps(e, says: "12 steps")
+        XCTAssertTrue(e.until(60) { next.exists && next.label.contains("Worked for") }, "the next turn")
+        let ends = e.app.descendants(matching: .staticText).matching(NSPredicate(format: "label CONTAINS 'Nothing else reads that clock'"))
+        XCTAssertTrue(e.until(10) { ends.count > 0 && e.hittableInWindow(ends.element(boundBy: ends.count - 1)) }, "its answer is in sight, to its last words")
+        XCTAssertFalse(back.exists, "they never left the end")
+        e.shot("steps-12b-followed")
     }
 
     @MainActor
