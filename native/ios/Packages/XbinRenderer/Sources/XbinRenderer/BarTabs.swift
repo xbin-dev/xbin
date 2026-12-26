@@ -11,9 +11,95 @@ import XbinRendererModel
 // what a tab's `nav` pushes goes onto the app's stack, over the tabs, and a
 // bottom toolbar stands above the tab bar.
 
+/// What the tab in front and the bar said for it tell each other.
+@MainActor @Observable
+final class TabsBar {
+    /// The search of the screen in front is open.
+    var searching = false
+}
+
+private struct TabsBarKey: EnvironmentKey {
+    static let defaultValue: TabsBar? = nil
+}
+
+extension EnvironmentValues {
+    /// In a tab of the tile's bar of tabs, on the app's stack.
+    var xbinTabsBar: TabsBar? {
+        get { self[TabsBarKey.self] }
+        set { self[TabsBarKey.self] = newValue }
+    }
+}
+
+/// The search field of a list in a tab: the list's first row, so it stands
+/// under the title and goes by with the rows. The system's own there would
+/// lie at the screen's foot, where the tabs are; a tap opens that one, over
+/// the keyboard, with its filters and suggestions.
+struct TabSearchRow: View {
+    let screen: XbinNode
+    @Environment(\.xbinTabsBar) private var bar
+    @ScaledMetric(relativeTo: .body) private var height: CGFloat = 38
+
+    var body: some View {
+        let words = Props.text(screen.value("search")) ?? ""
+        let hint = SearchProps(screen).placeholder ?? "Search"
+        Button { bar?.searching = true } label: {
+            HStack(spacing: 6) {
+                Image(systemName: XbinIcons.UI.search).accessibilityHidden(true)
+                Text(verbatim: words.isEmpty ? hint : words)
+                    .foregroundStyle(words.isEmpty ? XbinColor.muted : XbinColor.text)
+                    .lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(XbinColor.muted)
+            .padding(.horizontal, 12)
+            .frame(minHeight: height)
+            .background(XbinColor.fill, in: Capsule())
+            .contentShape(Rectangle().inset(by: -3))
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("tab-search")
+        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 8, trailing: 16))
+        .listRowSeparator(.hidden)
+        .listRowBackground(Color.clear)
+        .selectionDisabled()
+    }
+}
+
+/// The search of a screen in a tab. A list's opens from its first row
+/// (``TabSearchRow``), another screen's from the bar.
+struct TabSearch: ViewModifier {
+    let screen: XbinNode
+    let bar: TabsBar
+    @Environment(\.xbin) private var cx
+
+    func body(content: Content) -> some View {
+        if screen.value("search") == nil {
+            content
+        } else if !TabsState.searchesInList(screen) {
+            content.modifier(SearchModifier(node: screen)).modifier(InBar())
+        } else if bar.searching {
+            content.modifier(SearchModifier(node: screen, opens: true, ended: { [bar] in bar.searching = false })).modifier(InBar())
+        } else {
+            content.onChange(of: SearchProps(screen).focus, initial: true) { _, now in
+                if cx?.takesFocus == true, screen.memory.focus.take(now) { bar.searching = true }
+            }
+        }
+    }
+
+    /// The system's field, a button of the bar until it is open: at the
+    /// screen's foot it stood under the tabs.
+    private struct InBar: ViewModifier {
+        func body(content: Content) -> some View {
+            content.searchToolbarBehavior(.minimize)
+                .toolbar { DefaultToolbarItem(kind: .search, placement: .topBarTrailing) }
+        }
+    }
+}
+
 /// A tab's content there: its screen, or its `nav`'s.
 struct HostedTabPane: View {
     let tab: XbinNode
+    let bar: TabsBar
     /// The tab in front: only its `nav` pushes.
     let current: Bool
     @Environment(\.xbin) private var cx
@@ -22,6 +108,8 @@ struct HostedTabPane: View {
 
     var body: some View {
         content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
+            .environment(\.xbinTabsBar, bar)
+            .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
     }
 
     @ViewBuilder
@@ -41,10 +129,12 @@ struct HostedTabPane: View {
 /// its own by screen, so the tabs keep theirs as the bar changes.
 struct TabScreenBar: View {
     let tabs: XbinNode
+    let bar: TabsBar
 
     var body: some View {
         if let screen = TabsState(tabs).current.flatMap(TabsState.screen) {
-            Color.clear.modifier(ScreenBar(node: screen, inTab: true)).id(screen.id)
+            Color.clear.modifier(ScreenBar(node: screen, tabs: bar)).id(screen.id)
+                .onChange(of: screen.id) { bar.searching = false }
         }
     }
 }
@@ -105,23 +195,19 @@ struct TabScrolls: UIViewRepresentable {
         }
 
         /// The bar follows `list`. One at its top is under all of the bar: the
-        /// large title and the search field are out, which the bar only does by
-        /// itself when a finger pulls the list down.
+        /// large title is out, which the bar only does by itself when a finger
+        /// pulls the list down.
         private func follow(_ list: UIScrollView, _ top: UIViewController, _ nav: UINavigationController) {
             told = list
             let atTop = list.contentOffset.y <= -list.adjustedContentInset.top + 1
             navTrace("tabs: \(shows) scrolls the bar, at \(list.contentOffset.y) of \(list.adjustedContentInset.top), top \(atTop)")
             top.setContentScrollView(list, for: .top)
             guard atTop else { return }
-            let item = top.navigationItem
-            let hides = item.hidesSearchBarWhenScrolling
-            item.hidesSearchBarWhenScrolling = false
             list.contentOffset.y -= 200 // (more than the bar can grow by)
             nav.view.setNeedsLayout()
             nav.view.layoutIfNeeded()
             list.contentOffset.y = -list.adjustedContentInset.top
             navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
-            DispatchQueue.main.async { item.hidesSearchBarWhenScrolling = hides }
         }
 
         /// The first list of the tab this stands in.

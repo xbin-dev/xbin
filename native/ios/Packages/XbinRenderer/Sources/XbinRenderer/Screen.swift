@@ -64,9 +64,9 @@ private struct ScreenContent: View {
 struct ScreenBar: ViewModifier {
     let node: XbinNode
     /// Said beside the bar of tabs the screen stands in (BarTabs.swift):
-    /// the bottom toolbar is the screen's own to draw, and its search stands
-    /// under the title, as the tabs have the foot.
-    var inTab = false
+    /// the bottom toolbar is the screen's own to draw, and the tabs have the
+    /// foot, where its search would be (``TabSearch``).
+    var tabs: TabsBar?
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
     @Environment(\.xbinHostMenu) private var hostMenu
@@ -74,11 +74,12 @@ struct ScreenBar: ViewModifier {
     func body(content: Content) -> some View {
         let layout = ScreenLayout(node)
         let p = node.props
+        let inTab = tabs != nil
         let large = ScreenLayout.largeTitle(node, pushed: nav.pushed && !inTab, inSheet: nav.inSheet)
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        let place = inTab ? SearchPlace.title(always: false) : SearchPlace(node, bottom: layout.bottomToolbar)
+        let place = SearchPlace(node, bottom: inTab ? nil : layout.bottomToolbar)
         content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
@@ -96,7 +97,18 @@ struct ScreenBar: ViewModifier {
             }
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
-            .modifier(SearchModifier(node: node, place: place))
+            .modifier(ScreenSearch(node: node, place: place, tabs: tabs))
+    }
+}
+
+/// A screen's search: the system's field, or in a tab the tab's.
+private struct ScreenSearch: ViewModifier {
+    let node: XbinNode
+    let place: SearchPlace
+    let tabs: TabsBar?
+
+    func body(content: Content) -> some View {
+        if let tabs { content.modifier(TabSearch(screen: node, bar: tabs)) } else { content.modifier(SearchModifier(node: node, place: place)) }
     }
 }
 
@@ -153,7 +165,7 @@ private struct ScreenBody: View {
     private var styled: some View {
         switch layout.style {
         case .list:
-            ListScreenBody(layout: layout)
+            ListScreenBody(layout: layout, search: nav.inTab && TabsState.searchesInList(node) ? node : nil)
         case .form:
             Form { rows }
                 .concreteBackground()

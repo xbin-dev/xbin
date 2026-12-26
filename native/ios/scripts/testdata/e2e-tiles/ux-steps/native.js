@@ -9,7 +9,7 @@ const TABS = [['chats', 'Chats', 'chat'], ['projects', 'Projects', 'folder'], ['
 const kept = native.state ?? {};
 let tab = kept.tab ?? 'chats';
 let stacks = { chats: [], projects: [], automations: [], agents: [], ...(kept.stacks ?? {}) };
-let split = false, waiting = 2, more = 0;
+let split = false, waiting = 2, more = 0, query = '';
 
 const save = () => native.saveState({ tab, stacks });
 const go = (name, stack) => { tab = name; stacks = { ...stacks, [name]: stack }; if (name === 'chats' && stack[0]) openRoom(stack[0], paint); save(); paint(); };
@@ -34,12 +34,12 @@ const chatRow = (i) => html`
 
 const lists = {
   chats: () => html`
-    <screen title="Chats" style="list" search="" searchPlaceholder="Search conversations">
+    <screen title="Chats" style="list" search=${query} searchPlaceholder="Search conversations" @search=${(e) => { query = e.value; paint(); }}>
       <toolbar>
         <menu label="More" icon="ellipsis"><button label="Settings" icon="gear" @tap=${() => push('settings')}/><button label="Three deep" @tap=${() => go('projects', ['p1', 'p1.t2', 'p1.t2.r3'])}/></menu>
         <button label="New chat" icon="compose" role="primary" @tap=${() => push('new')}/>
       </toolbar>
-      <list style="plain">${repeat(Array.from({ length: 40 }, (_, i) => i + 1), (i) => `c${i}`, chatRow)}</list>
+      <list style="plain">${repeat(Array.from({ length: 40 }, (_, i) => i + 1).filter((i) => `Conversation ${i}`.includes(query)), (i) => `c${i}`, chatRow)}</list>
     </screen>`,
   projects: () => html`
     <screen title="Projects" style="list"><list style="plain">
