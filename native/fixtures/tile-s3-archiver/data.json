@@ -1,75 +1,95 @@
 {
-  "about": "builtin-tiles/s3-archiver/native.js (§18.4): the settings form — a prefix and a new secret key typed, then Save & test: config, the vault write, a reload and the bucket check",
+  "about": "builtin-tiles/s3-archiver/native.js: how much is kept, what failed in a few words, each tile with its newest backup and one that is late",
   "self": "apps/s3-archiver",
+  "now": "2026-12-26T14:13:20Z",
   "routes": {
-    "GET /api/apps/s3-archiver/config": [
-      {
-        "json": {
-          "config": {
-            "endpoint": "https://s3.eu-central-1.amazonaws.com",
-            "region": "eu-central-1",
-            "bucket": "acme-backups",
-            "prefix": ""
+    "GET /api/apps/s3-archiver/overview": {
+      "json": {
+        "configured": true,
+        "mayChange": true,
+        "bucket": "acme-backups",
+        "host": "s3.eu-central-1.amazonaws.com",
+        "bytes": 4627827261.44,
+        "tiles": [
+          {
+            "tile": "apps/agent",
+            "key": "apps~agent-1a2b3c4d",
+            "versions": 30,
+            "bytes": 2527068160,
+            "last": 1798254800000,
+            "size": 84235605,
+            "every": 86400,
+            "people": 7,
+            "data": 210
           },
-          "hasCreds": true
-        }
-      },
-      {
-        "json": {
-          "config": {
-            "endpoint": "https://s3.eu-central-1.amazonaws.com",
-            "region": "eu-central-1",
-            "bucket": "acme-backups",
-            "prefix": "xbin/"
+          {
+            "tile": "apps/shop",
+            "key": "apps~shop-2b3c4d5e",
+            "versions": 30,
+            "bytes": 851443712,
+            "last": 1798254440000,
+            "size": 28381457,
+            "every": 86400
           },
-          "hasCreds": true
-        }
+          {
+            "tile": "apps/crm",
+            "key": "apps~crm-3c4d5e6f",
+            "versions": 52,
+            "bytes": 671088640,
+            "last": 1798254080000,
+            "size": 12905551,
+            "every": 43200
+          },
+          {
+            "tile": "apps/calendar",
+            "key": "apps~calendar-4d5e6f70",
+            "versions": 30,
+            "bytes": 12582912,
+            "last": 1798035200000,
+            "size": 419430,
+            "every": 86400
+          },
+          {
+            "tile": "users/somebody/a-long-",
+            "key": "users~somebody~a-long-nam-5e6f7081",
+            "versions": 8,
+            "bytes": 3145728,
+            "last": 1797948800000,
+            "size": 393216,
+            "every": 604800,
+            "cut": true
+          },
+          {
+            "tile": "apps/website",
+            "key": "apps~website-6f708192",
+            "versions": 1,
+            "bytes": 92274688,
+            "last": 1796566400000,
+            "size": 92274688,
+            "every": 0
+          },
+          {
+            "tile": "",
+            "key": "",
+            "versions": 0,
+            "bytes": 1048576,
+            "last": 1790518400000,
+            "size": null,
+            "every": 0,
+            "data": 4
+          }
+        ],
+        "failures": [
+          {
+            "at": 1798292000000,
+            "key": "apps~calendar-4d5e6f70",
+            "tile": "apps/calendar",
+            "error": "s3 put xbin/apps~calendar-4d5e6f70/20261226T133000Z-ab12cd.tar: 403 Forbidden: <Error><Code>AccessDenied</Code></Error>",
+            "count": 3
+          }
+        ]
       }
-    ],
-    "PUT /api/apps/s3-archiver/config": {
-      "json": {
-        "ok": true
-      },
-      "delay": 120
-    },
-    "PUT /api/xbin/vault/apps/s3-archiver/secretKey": {
-      "json": {
-        "ok": true
-      },
-      "delay": 80
-    },
-    "POST /api/apps/s3-archiver/check": {
-      "json": {
-        "ok": true,
-        "bucket": "acme-backups"
-      },
-      "delay": 450
     }
   },
-  "interactions": [
-    {
-      "select": "field[label=\"Prefix (optional)\"]",
-      "type": "input",
-      "payload": {
-        "value": "xbin/"
-      }
-    },
-    {
-      "after": 900,
-      "select": "field[label=\"Secret access key\"]",
-      "type": "input",
-      "payload": {
-        "value": "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"
-      },
-      "note": "the AWS documentation's example key"
-    },
-    {
-      "after": 700,
-      "select": "button[label=\"Save & test\"]",
-      "type": "tap"
-    },
-    {
-      "after": 800
-    }
-  ]
+  "store": true
 }

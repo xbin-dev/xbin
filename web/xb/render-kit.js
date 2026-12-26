@@ -58,7 +58,7 @@ function stat(n, cx) {
   const busy = acting(cx, n);
   const go = tap && !busy ? () => cx.act(n, 'tap', {}) : null;
   const label = [p.label, figure(p.value, p.unit), p.delta, linkWords(p.action)].filter((x) => x != null && x !== '').join(', ');
-  return html`<xb-stat data-k=${n.k} class=${cls(tap && 'tap', busy && 'busy')} role=${tap ? 'button' : 'group'} aria-label=${label}
+  return html`<xb-stat data-k=${n.k} class=${cls(cx.place === 'group' && 'cell', tap && 'tap', busy && 'busy')} role=${tap ? 'button' : 'group'} aria-label=${label}
       title=${linkPlace(p.action) || nothing}
       tabindex=${tap ? '0' : nothing} @click=${go} @keydown=${go ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } } : nothing}>
     ${p.label ? html`<div class="st-label">${p.label}</div>` : nothing}
@@ -96,7 +96,7 @@ function agenda(n, cx) {
   const listens = cx.on(n, 'tap');
   const now = cx.v.clock(), locale = cx.v.locale || undefined;
   const h12 = typeof p.hour12 === 'boolean' ? p.hour12 : undefined;
-  return html`<xb-agenda data-k=${n.k} data-ticks="">${rows.map((r, i) => {
+  return html`<xb-agenda data-k=${n.k} class=${inCell(cx)} data-ticks="">${rows.map((r, i) => {
     const tap = !!r.action || listens;
     const busy = acting(cx, n, i);
     const go = tap && !busy ? () => cx.act(n, 'tap', { index: i }) : null;

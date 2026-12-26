@@ -18,11 +18,12 @@ export const HIST = 30;        // samples retained per series for the sparkline
 // series scraped from two sources keeps two histories.
 export const histKey = (i, key) => i + '' + key;
 
-// scrape(endpoints, hist): fetch every source's /metrics once (in parallel)
-// and append each sample to hist (Map histKey → [{t, v}], at most HIST long).
+// scrape(endpoints, hist, fetch?, keep?): fetch every source's /metrics once
+// (in parallel) and append each sample to hist (Map histKey → [{t, v}], at
+// most keep long: HIST).
 // Resolves to one {error, metrics} per endpoint, in order: metrics is the
 // parsed Map, or null with the error.
-export async function scrape(endpoints, hist, fetch = (url) => globalThis.xbin.fetch(url)) {
+export async function scrape(endpoints, hist, fetch = (url) => globalThis.xbin.fetch(url), keep = HIST) {
   const now = Date.now();
   return Promise.all(endpoints.map(async (ep, i) => {
     try {
@@ -36,7 +37,7 @@ export async function scrape(endpoints, hist, fetch = (url) => globalThis.xbin.f
           let arr = hist.get(hk);
           if (!arr) hist.set(hk, (arr = []));
           arr.push({ t: now, v: s.value });
-          if (arr.length > HIST) arr.shift();
+          if (arr.length > keep) arr.shift();
         }
       return { error: '', metrics };
     } catch (e) {

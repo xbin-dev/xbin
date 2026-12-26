@@ -9,6 +9,7 @@ import XCTest
 ///   one at a time; a restart comes back to the tab and all of its screens.
 /// - test03: the tab changes while a screen is pushed, and back.
 /// - test04: a `split` in a tab.
+/// - test05: a tab's search is its list's first row; the tabs give way to it.
 final class XbinUxTabsTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -47,6 +48,7 @@ final class XbinUxTabsTests: XCTestCase {
         let e = try open("#t=chats")
         let first = e.containing("Conversation 1,")
         XCTAssertTrue(first.waitForExistence(timeout: 60), "the conversations")
+        XCTAssertTrue(e.hittableInWindow(e.app.buttons["tab-search"]), "its search under the title")
         e.shot("tabs-01-chats")
         print("ux-tabs: \(tab(e, "Chats").label) \(tab(e, "Chats").frame) value \(String(describing: tab(e, "Chats").value))")
 
@@ -133,5 +135,25 @@ final class XbinUxTabsTests: XCTestCase {
         XCTAssertTrue(e.app.textViews["Message"].waitForExistence(timeout: 20), "the conversation")
         e.shot("tabs-10-split-open")
         print("ux-tabs: split, tabs shown \(tabsShown(e)); bars \(e.app.navigationBars.count)")
+    }
+
+    @MainActor
+    func test05TheSearchOfATab() throws {
+        let e = try open("#t=chats")
+        let row = e.app.buttons["tab-search"]
+        XCTAssertTrue(row.waitForExistence(timeout: 60), "the search under the title")
+        e.settled(row)
+        row.tap()
+        let field = e.app.searchFields["Search conversations"]
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "the system's field")
+        field.typeText("37")
+        XCTAssertTrue(e.until(10) { e.containing("Conversation 37,").exists && !e.containing("Conversation 1,").exists }, "the rows it finds")
+        e.shot("tabs-11-searching")
+        XCTAssertFalse(tabsShown(e), "the tabs are out of its way")
+        let out = e.app.buttons.matching(NSPredicate(format: "label ==[c] 'close' OR label ==[c] 'cancel'")).firstMatch
+        XCTAssertTrue(out.waitForExistence(timeout: 5), "its way out")
+        out.tap()
+        XCTAssertTrue(e.until(10) { self.tabsShown(e) && e.containing("Conversation 1,").exists }, "all of them, and the tabs")
+        e.shot("tabs-12-searched")
     }
 }

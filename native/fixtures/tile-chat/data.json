@@ -1,5 +1,5 @@
 {
-  "about": "builtin-tiles/chat/native.js (§18.8): one question answered with a tool — the model calls an MCP server's search, reads the result, thinks for two seconds and streams its answer",
+  "about": "builtin-tiles/chat/native.js: one question answered with a tool: the model calls an MCP server's search, reads the result, thinks and streams its answer: the work one line of steps, the answer under it with its glyphs, one box to write in",
   "self": "apps/chat",
   "iface": {
     "llm": {

@@ -1,0 +1,96 @@
+{
+  "about": "builtin-tiles/traefik/native.js: the public sites, what fails first and why in a few words, then by when their certificates end",
+  "self": "apps/traefik",
+  "now": "2026-12-26T14:13:20Z",
+  "routes": {
+    "GET /api/apps/traefik/state": {
+      "json": {
+        "running": true,
+        "restarts": 1,
+        "error": "",
+        "acmeReady": true,
+        "mayChange": true,
+        "settings": {
+          "email": "ops@example.com",
+          "staging": false
+        },
+        "routes": [
+          {
+            "host": "blog.example.com",
+            "component": "apps/blog",
+            "slot": "web"
+          },
+          {
+            "host": "hooks.example.com",
+            "component": "apps/webhooks",
+            "slot": "hooks"
+          },
+          {
+            "host": "shop.example.com",
+            "component": "apps/shop",
+            "slot": "web",
+            "zone": "public"
+          },
+          {
+            "host": "www.example.net",
+            "component": "apps/shop",
+            "slot": "web"
+          },
+          {
+            "host": "status.example.com",
+            "component": "users/ada/status",
+            "slot": "web"
+          },
+          {
+            "host": "new.example.com",
+            "component": "apps/new",
+            "slot": "web"
+          }
+        ],
+        "certs": [
+          {
+            "hosts": [
+              "blog.example.com"
+            ],
+            "from": 1796652800000,
+            "until": 1804428800000,
+            "issuer": "Let's Encrypt"
+          },
+          {
+            "hosts": [
+              "hooks.example.com"
+            ],
+            "from": 1793801600000,
+            "until": 1801577600000,
+            "issuer": "Let's Encrypt"
+          },
+          {
+            "hosts": [
+              "shop.example.com"
+            ],
+            "from": 1791296000000,
+            "until": 1799072000000,
+            "issuer": "Let's Encrypt"
+          },
+          {
+            "hosts": [
+              "status.example.com"
+            ],
+            "from": 1795702400000,
+            "until": 1803478400000,
+            "issuer": "Let's Encrypt"
+          }
+        ],
+        "troubles": [
+          {
+            "at": 1798293680000,
+            "host": "www.example.net",
+            "count": 8,
+            "text": "Unable to obtain ACME certificate for domains: unable to generate a certificate for the domains [www.example.net]: error: one or more domains had a problem: [www.example.net] acme: error: 400 :: urn:ietf:params:acme:error:dns :: DNS problem: NXDOMAIN looking up A for www.example.net - check that a DNS record exists for this domain"
+          }
+        ]
+      }
+    }
+  },
+  "store": true
+}

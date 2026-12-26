@@ -438,6 +438,12 @@ public struct TabsState {
         selected = list.contains { $0.props.string("key") == sel } ? sel : first
     }
 
+    /// The search of a list screen in a tab is the list's first row; another
+    /// screen's is a button of the bar.
+    public static func searchesInList(_ screen: XbinNode) -> Bool {
+        screen.value("search") != nil && screen.props.string("style") == "list"
+    }
+
     public var current: XbinNode? { tabs.first { $0.props.string("key") == selected } }
 
     /// The screen a tab stands on: its one child, or its `nav`'s first (nil:

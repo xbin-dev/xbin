@@ -262,11 +262,37 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-calendar-week` | its week: a section a day, Add in each header (`section` `more`) |
 | `tile-calendar-day` | a day there: a `pager` of days under chips with a count, what is free as rows that take something new |
 | `tile-calendar-new` | a new event there: a form in a sheet that holds, likely starts as chips, `datetime`, one Add in the bar |
-| `tile-egress-approver` | the shipped `builtin-tiles/egress-approver/native.js` (§18.3, with the page's `fmt.js`): a pushed whois screen and `pop`, an optimistic approve (a keyed move) reconciled by the poll |
-| `tile-s3-archiver` | the shipped `builtin-tiles/s3-archiver/native.js` (§18.4): a settings form with a `secure` field, Save & test's calls in order, the check's notice |
-| `tile-webhooks` | the shipped `builtin-tiles/webhooks/native.js` (§18.5): a `fragment` of a `nav` and the reveal-once secret `sheet`; a hook's detail screen rotates its secret |
+| `tile-chat` | the shipped `builtin-tiles/chat/native.js`: one question answered with a tool: the model calls an MCP server's search, reads the result, thinks and streams its answer: the work one line of steps, the answer under it with its glyphs, one box to write in |
+| `tile-chat-card` | the shipped `builtin-tiles/chat/card.js` at 4 × 4: New chat, and the last ones to go back to |
+| `tile-chat-failed` | the same tile, a kept chat: an answer with its line of glyphs, a call that failed, the model over its limit with Try again |
+| `tile-chat-list` | the same tile, a step back: the chats the phone keeps, the last thing said on each |
+| `tile-egress-approver` | the shipped `builtin-tiles/egress-approver/native.js`: what asks for the internet first, each with Allow, For an hour and Block; one allowed at once and taken back by Undo; the rules after it |
+| `tile-egress-approver-card` | the shipped `builtin-tiles/egress-approver/card.js` at 4 × 4: what asks, answered on the card (the app's own call, then a refresh) |
+| `tile-egress-approver-one` | the same tile, one destination: how often it asked, what for, whose it is (RDAP), Block and Allow in the bottom bar |
+| `tile-llm-gw` | the shipped `builtin-tiles/llm-gw/native.js`: today's cost, requests and tokens, a bar for each of 14 days, the providers with how they are, what failed, the model each job gets, who uses it |
+| `tile-llm-gw-card` | the shipped `builtin-tiles/llm-gw/card.js` at 4 × 4: today's figures, the week as a line, what is wrong |
+| `tile-llm-gw-models` | the same tile's models: aliases first, then by provider, what each is used for, one that has no key |
+| `tile-prometheus-viewer` | the shipped `builtin-tiles/prometheus-viewer/native.js` after nine scrapes: what is down first, the kept graphs side by side in a pager, every metric with its figure: a rate, a histogram's average, the highest of several |
+| `tile-prometheus-viewer-card` | the shipped `builtin-tiles/prometheus-viewer/card.js` at 4 × 4: the kept metrics with a line each, and what is down |
+| `tile-prometheus-viewer-metric` | the same tile, one metric: its graph large, per second or in total, each series with its rate and its total |
+| `tile-s3-archiver` | the shipped `builtin-tiles/s3-archiver/native.js`: how much is kept, what failed in a few words, each tile with its newest backup and one that is late |
+| `tile-s3-archiver-card` | the shipped `builtin-tiles/s3-archiver/card.js` at 4 × 4: what failed or is late, the last backup, sizes |
+| `tile-s3-archiver-settings` | the same tile's settings: the bucket and its key, Save disabled until something changed, a test that says its network isn't connected and the command for it |
+| `tile-s3-archiver-tile` | the same tile, one that fails: why, in the storage's words; how often its backups came; its versions with their sizes |
+| `tile-sandbox-terminal` | the shipped `builtin-tiles/sandbox-terminal/native.js`: a sandbox: New terminal, the ones open in it, its ssh command, what is known of it |
+| `tile-sandbox-terminal-card` | the shipped `builtin-tiles/sandbox-terminal/card.js` at 4 × 5: how many run, each one's state, one tap from its terminals |
+| `tile-sandbox-terminal-keys` | the same tile's SSH keys as a manager of it sees them: theirs, who is connected, the address people use, the host key |
+| `tile-sandbox-terminal-screen` | the same tile, a terminal with the whole screen: the tile's own page in an island (canvas fill), End in the bar |
+| `tile-traefik` | the shipped `builtin-tiles/traefik/native.js`: the public sites, what fails first and why in a few words, then by when their certificates end |
+| `tile-traefik-card` | the shipped `builtin-tiles/traefik/card.js` at 4 × 4: how many sites aren't right, and which |
+| `tile-traefik-site` | the same tile, a site without a certificate: the reason in words, what Let's Encrypt said, whose tile it is |
+| `tile-webhooks` | the shipped `builtin-tiles/webhooks/native.js`: endpoints, then deliveries as an inbox: what came, its state as a mark and a word where it failed, days between them, refused calls counted on one line |
+| `tile-webhooks-card` | the shipped `builtin-tiles/webhooks/card.js` at 4 × 5: how many came today and failed, then the last ones by when, each opening its delivery |
+| `tile-webhooks-delivery` | the same tile, a delivery: what became of it, where from, its headers folded, its body as code, Send again; then sent again (a call, a toast) |
+| `tile-webhooks-not-kept` | the same tile as it comes: nothing a sender sends is written down; a delivery says so, with the one button that has it kept from now on (a call, a toast) |
+| `tile-webhooks-old-app` | the same tile in an app from before the lists of D419 (caps): the view it always drew (native/before.js), nothing unsupported |
+| `tile-webhooks-secret` | the same tile: an endpoint made (the name checked, Create in the sheet's bar), its address with the token shown this once in a sheet that holds until it is copied |
 | `tile-devbox` | a frozen copy of the retired devbox tile's `native.js` (§18.6): `tabs` with a lazily materialized keys tab, the toolbar's Add sheet, swipe actions with confirm, pull to refresh |
-| `tile-prometheus-viewer` | the shipped `builtin-tiles/prometheus-viewer/native.js` (§18.7, with the page's `prom.js`): two sources after three scrapes — disclosures per metric, rates, sparklines, a failing source |
 | `widget-counter` | a **widget** (`"widget": "small"`): the shipped counter's card (its `card.js`) in an app before the control kit (`caps`) — the card it always had: the count and a `+1` tapped on the card itself |
 | `widget-wide` | a **widget** (`"widget": "wide"`): a deploy pipeline's card using every widget primitive — row, progress, icon, text, badge, a spark `chart` shown only when wide, a button — after Promote from the card |
 | `card-stepper` | a thermostat's **card** (`"card": "2x2"`, D350): painted from the kept copy in the per-tile store (`store`, `cachedApi`, a 304), `ready()`; a stepper whose change is a declarative call the app sends to the tile's own API, then a refresh |
@@ -286,9 +312,6 @@ the fixtures, `expected.json` and the renderers in one change
 | `card-schedule` | a team's schedule as a card, full width and `auto`: today as an `agenda` on a 12-hour clock (the next one in relative words, tones, a detail each), the next days with a word before the time (`label`) and an all-day line; a line that starts a meeting (a call heard back, `@done`, then a refresh), one opening its page outside the workspace (`link`), Hold with the next free slot in its label (`labelAt`) (`expectActions`) |
 | `tile-counter-card` | the shipped `examples/counter-go/card.js` (D350) at its proposed size, full width and `auto`: the count with its sparkline, the goal as a ring, +1, the goal stepper and the step slider as calls, the last increment, earlier ones opening the tile, Reset confirmed |
 | `tile-counter-card-small` | the same card made small (one column, 3 rows): the count and +1; its stat opens the tile |
-| `tile-chat` | the shipped `builtin-tiles/chat/native.js` (§18.8, with the page's `chat-core.js`): a question answered with an MCP tool call — the toolcard, timed thinking, streamed markdown |
-| `tile-sandbox-terminal` | the shipped `builtin-tiles/sandbox-terminal/native.js` (D121, with the page's `sbxterm.js`): sandboxes grouped by manager, a pushed detail screen with its ssh command and a running terminal (End behind the swipe, confirmed), and "Open in the browser" copying the link when the app may not open it — the view opens no terminal (a D96 difference) |
-| `tile-sandbox-terminal-keys` | the same `native.js`, its keys screen as a manager of the tile sees it: your keys, the host key, your live SSH sessions, the address people use, and everyone's keys — one revoked behind the swipe (confirmed), the list read again |
 | `tile-calendar-card` | the shipped `examples/calendar/card.js` (D350) at its proposed 4 × 4, painted from the kept week (a 304, `ready()`): the next event in a `group` — its time the app's (`time format="time"`) and how soon — later ones as a schedule (`agenda`) opening their day, New event (`open`) and Hold with the next free slot in its label (`labelAt`) — a call to `POST /events/quick` whose refresh shows the held slot next and the slot after it on the button; a later event opens `#day=…` |
 | `tile-calendar-card-old-kit` | the same card in an app with D350's kit but before its second round (no `agenda`, `button` rev 3): the later events as `kv` facts with the backend's times, Hold's label filled in by the runtime — nothing `unsupported` |
 | `tile-calendar-card-small` | the same card made small (2 × 3) in today's app (no kept store, tile-changed from the document's event stream): the next event and how soon, how many more today, Hold next slot; a tile-changed reloads it |

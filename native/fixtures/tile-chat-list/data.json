@@ -1,0 +1,300 @@
+{
+  "about": "the same tile, a step back: the chats the phone keeps, the last thing said on each",
+  "self": "apps/chat",
+  "iface": {
+    "llm": {
+      "service": "llm",
+      "multi": true,
+      "endpoints": [
+        {
+          "provider": "apps/llm-gw",
+          "url": "/api/apps/llm-gw",
+          "service": "llm"
+        }
+      ]
+    },
+    "mcp": {
+      "service": "mcp",
+      "multi": true,
+      "endpoints": [
+        {
+          "provider": "apps/github-mcp",
+          "url": "/api/apps/github-mcp",
+          "service": "mcp"
+        }
+      ]
+    }
+  },
+  "routes": {
+    "GET /api/apps/llm-gw/v1/models": {
+      "json": {
+        "object": "list",
+        "data": [
+          {
+            "id": "openai/gpt-4.1-mini",
+            "object": "model",
+            "owned_by": "openai"
+          },
+          {
+            "id": "local/qwen3-32b",
+            "object": "model",
+            "owned_by": "local"
+          }
+        ]
+      }
+    },
+    "POST /api/apps/github-mcp/mcp": [
+      {
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 1,
+          "result": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "tools": {}
+            },
+            "serverInfo": {
+              "name": "github-mcp-server",
+              "version": "0.9.0"
+            }
+          }
+        },
+        "headers": {
+          "Mcp-Session-Id": "a41c0f7e"
+        }
+      },
+      {
+        "status": 202,
+        "text": ""
+      },
+      {
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 2,
+          "result": {
+            "tools": [
+              {
+                "name": "search_issues",
+                "description": "Search issues and pull requests with GitHub's search syntax.",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "query": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "query"
+                  ]
+                }
+              },
+              {
+                "name": "get_issue",
+                "description": "Get one issue by number.",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "owner": {
+                      "type": "string"
+                    },
+                    "repo": {
+                      "type": "string"
+                    },
+                    "issue_number": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "owner",
+                    "repo",
+                    "issue_number"
+                  ]
+                }
+              },
+              {
+                "name": "list_labels",
+                "description": "List a repository's labels.",
+                "inputSchema": {
+                  "type": "object",
+                  "properties": {
+                    "owner": {
+                      "type": "string"
+                    },
+                    "repo": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "owner",
+                    "repo"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "json": {
+          "jsonrpc": "2.0",
+          "id": 3,
+          "result": {
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"total_count\":7,\"incomplete_results\":false}"
+              }
+            ],
+            "isError": false
+          }
+        },
+        "delay": 400
+      }
+    ]
+  },
+  "now": "2026-12-26T14:13:20Z",
+  "store": {
+    "chats": [
+      {
+        "id": "c1",
+        "title": "How many open issues are labelled bug?",
+        "last": "There are 7 open issues labelled bug. Three of them are about uploads",
+        "at": 1798294220000
+      },
+      {
+        "id": "c2",
+        "title": "Write a polite reminder about an invoice that is three weeks late",
+        "last": "Dear Ms Marsh, I hope this finds you well. I am writing about invoice 2047, which was due on 5 December",
+        "at": 1798276400000
+      },
+      {
+        "id": "c3",
+        "title": "What does EXPLAIN ANALYZE show that EXPLAIN does not?",
+        "last": "EXPLAIN shows the plan and its estimates; EXPLAIN ANALYZE runs the query and shows what each step really took",
+        "at": 1798186400000
+      },
+      {
+        "id": "c4",
+        "title": "Regex for a Czech postcode",
+        "last": "^\\d{3} ?\\d{2}$",
+        "at": 1797516800000
+      }
+    ],
+    "chat:c1": {
+      "history": [
+        {
+          "id": 1,
+          "role": "user",
+          "text": "How many open issues are labelled bug?",
+          "at": 1798294040000
+        },
+        {
+          "id": 2,
+          "role": "assistant",
+          "text": "",
+          "think": "I should search the tracker with the label filter.",
+          "thinking": false,
+          "thinkSecs": 2,
+          "streaming": false,
+          "error": "",
+          "errorKind": "",
+          "at": 1798294160000,
+          "ms": 2600
+        },
+        {
+          "id": 3,
+          "role": "tool",
+          "label": "search_issues",
+          "via": "apps/github-mcp",
+          "name": "m0_search_issues",
+          "args": "{\"query\":\"repo:acme/site is:open label:bug\"}",
+          "state": "ok",
+          "result": "{\"total_count\":7,\"items\":[{\"number\":412,\"title\":\"Uploads stop when the network changes\"}]}",
+          "at": 1798294100000,
+          "ms": 900
+        },
+        {
+          "id": 4,
+          "role": "tool",
+          "label": "get_issue",
+          "via": "apps/github-mcp",
+          "name": "m0_get_issue",
+          "args": "{\"number\":412}",
+          "state": "ok",
+          "result": "{\"total_count\":7,\"items\":[{\"number\":412,\"title\":\"Uploads stop when the network changes\"}]}",
+          "at": 1798294100000,
+          "ms": 400
+        },
+        {
+          "id": 5,
+          "role": "assistant",
+          "text": "There are **7 open issues** labelled `bug`. Three of them are about uploads:\n\n1. #412 Uploads stop when the network changes\n2. #398 A paused upload never resumes\n3. #377 The progress bar runs backwards\n\nThe other four have had no comment for a month. The likeliest place to start is #412: it has a reproduction and two people waiting.\n\n```js\nawait upload(file, { retry: true });\n```\n\nShall I draft a comment for it?",
+          "think": "Group them by subject.",
+          "thinking": false,
+          "thinkSecs": 3,
+          "streaming": false,
+          "error": "",
+          "errorKind": "",
+          "at": 1798294160000,
+          "ms": 6400
+        },
+        {
+          "id": 6,
+          "role": "user",
+          "text": "Yes, a short one",
+          "at": 1798294220000
+        },
+        {
+          "id": 7,
+          "role": "assistant",
+          "text": "I looked at how the retry works in the code first; the comment follows.",
+          "think": "",
+          "thinking": false,
+          "thinkSecs": 0,
+          "streaming": false,
+          "error": "",
+          "errorKind": "",
+          "at": 1798294220000,
+          "ms": 1200
+        },
+        {
+          "id": 8,
+          "role": "tool",
+          "label": "read_file",
+          "via": "apps/github-mcp",
+          "name": "m0_read_file",
+          "args": "{\"query\":\"repo:acme/site is:open label:bug\"}",
+          "state": "error",
+          "result": "tool call failed: tools/call → 502",
+          "at": 1798294226000,
+          "ms": 900
+        },
+        {
+          "id": 9,
+          "role": "assistant",
+          "text": "",
+          "think": "",
+          "thinking": false,
+          "thinkSecs": 0,
+          "streaming": false,
+          "error": "Error: 429: {\"error\":{\"message\":\"Rate limit reached for gpt-5.2 in organization org-x\",\"code\":\"rate_limit_exceeded\"}}",
+          "errorKind": "error",
+          "at": 1798294232000,
+          "ms": 3000
+        }
+      ],
+      "model": "0�openai/gpt-4.1-mini",
+      "messages": [
+        {
+          "role": "user",
+          "content": "x"
+        },
+        {
+          "role": "user",
+          "content": "y"
+        }
+      ]
+    }
+  },
+  "hash": "#chats"
+}

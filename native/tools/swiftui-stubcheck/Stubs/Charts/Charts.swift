@@ -84,7 +84,13 @@ public struct _AxisMarks: AxisMark {}
 public struct AxisGridLine: AxisMark { public init() {} }
 public struct AxisValueLabel: AxisMark { public init<C: View>(@ViewBuilder content: () -> C) {} }
 
+@MainActor @preconcurrency public struct ChartProxy {
+    public var plotFrame: Anchor<CGRect>? { nil } // (iOS 17)
+    public func position<P: Plottable>(forX value: P) -> CGFloat? { nil }
+}
+
 extension View {
+    public func chartOverlay<V: View>(alignment: Alignment = .center, @ViewBuilder content: @escaping (ChartProxy) -> V) -> some View { _V(self) }
     public func chartForegroundStyleScale<D: Collection, R: Collection>(domain: D, range: R) -> some View where D.Element: Plottable, R.Element: ShapeStyle { _V(self) }
     public func chartLegend(_ visibility: Visibility) -> some View { _V(self) }
     public func chartXAxis(_ visibility: Visibility) -> some View { _V(self) }

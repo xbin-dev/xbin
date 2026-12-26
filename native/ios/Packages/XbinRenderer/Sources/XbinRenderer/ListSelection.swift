@@ -41,10 +41,13 @@ enum ListLook: Equatable {
 /// the same; else it is the inset grouped one.
 struct ListScreenBody: View {
     let layout: ScreenLayout
+    /// The screen whose search is the list's first row (in a tab, ``TabSearchRow``).
+    var search: XbinNode?
 
     var body: some View {
         let list = layout.body.first { $0.type == "list" }
         TileList(list: list, roots: layout.body, look: ListLook(list) == .plain ? .plain : .inset) {
+            if let search { TabSearchRow(screen: search) }
             ForEach(layout.body) { n in
                 if n === list {
                     NodeView(node: n)

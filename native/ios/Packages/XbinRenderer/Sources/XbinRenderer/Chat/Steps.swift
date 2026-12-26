@@ -83,20 +83,21 @@ struct TranscriptRowView<Plain: View>: View {
         case .step:
             NodeView(node: row.node)
                 .environment(\.xbinPlacement, .toolcard)
-                .environment(\.xbinRemark, true)
+                .modifier(Remark(on: row.node.type == "message" || row.node.type == "markdown"))
         }
     }
 }
 
-/// Among the steps: a message there is a remark said on the way, its words a size smaller.
-private struct RemarkKey: EnvironmentKey {
-    static let defaultValue = false
-}
+/// Among the steps a message is a remark said on the way: its words are as
+/// large as the lines beside it, two text sizes under an answer's.
+private struct Remark: ViewModifier {
+    let on: Bool
+    @Environment(\.dynamicTypeSize) private var size
 
-extension EnvironmentValues {
-    var xbinRemark: Bool {
-        get { self[RemarkKey.self] }
-        set { self[RemarkKey.self] = newValue }
+    func body(content: Content) -> some View {
+        let all = DynamicTypeSize.allCases
+        let at = all.firstIndex(of: size) ?? 0
+        content.dynamicTypeSize(on ? all[max(0, at - 2)] : size)
     }
 }
 

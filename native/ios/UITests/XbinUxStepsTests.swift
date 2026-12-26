@@ -100,10 +100,11 @@ final class XbinUxStepsTests: XCTestCase {
         var places: Set<Int> = [], heights: Set<Int> = [], words: Set<String> = []
         let until = Date().addingTimeInterval(2.2)
         while Date() < until, turn.exists {
-            let f = turn.frame
+            let f = turn.frame, said = turn.label
+            if said.contains("Writing") { break } // (the answer takes its room from here on)
             places.insert(Int(f.minY.rounded()))
             heights.insert(Int(f.height.rounded()))
-            words.insert(turn.label)
+            words.insert(said)
         }
         print("ux-steps: while it works at \(places) high \(heights): \(words.count) different words, \(words.first ?? "")")
         XCTAssertGreaterThan(words.count, 2, "its words change")

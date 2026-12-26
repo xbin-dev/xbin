@@ -1,0 +1,455 @@
+{
+  "about": "the same tile's models: aliases first, then by provider, what each is used for, one that has no key",
+  "self": "apps/llm-gw",
+  "now": "2026-12-26T14:13:20Z",
+  "routes": {
+    "GET /api/apps/llm-gw/overview": {
+      "json": {
+        "today": "2026-12-26",
+        "aliases": 2,
+        "priced": true,
+        "mayChange": true,
+        "days": [
+          {
+            "day": "2026-11-27",
+            "reqs": 360,
+            "tokIn": 1230000,
+            "tokOut": 96000,
+            "cost": 2.13
+          },
+          {
+            "day": "2026-11-28",
+            "reqs": 600,
+            "tokIn": 2050000,
+            "tokOut": 160000,
+            "cost": 3.55
+          },
+          {
+            "day": "2026-11-29",
+            "reqs": 960,
+            "tokIn": 3280000,
+            "tokOut": 256000,
+            "cost": 5.68
+          },
+          {
+            "day": "2026-11-30",
+            "reqs": 840,
+            "tokIn": 2870000,
+            "tokOut": 224000,
+            "cost": 4.97
+          },
+          {
+            "day": "2026-12-01",
+            "reqs": 1080,
+            "tokIn": 3690000,
+            "tokOut": 288000,
+            "cost": 6.39
+          },
+          {
+            "day": "2026-12-02",
+            "reqs": 120,
+            "tokIn": 410000,
+            "tokOut": 32000,
+            "cost": 0.71
+          },
+          {
+            "day": "2026-12-03",
+            "reqs": 48,
+            "tokIn": 164000,
+            "tokOut": 12800,
+            "cost": 0.284
+          },
+          {
+            "day": "2026-12-04",
+            "reqs": 360,
+            "tokIn": 1230000,
+            "tokOut": 96000,
+            "cost": 2.13
+          },
+          {
+            "day": "2026-12-05",
+            "reqs": 600,
+            "tokIn": 2050000,
+            "tokOut": 160000,
+            "cost": 3.55
+          },
+          {
+            "day": "2026-12-06",
+            "reqs": 960,
+            "tokIn": 3280000,
+            "tokOut": 256000,
+            "cost": 5.68
+          },
+          {
+            "day": "2026-12-07",
+            "reqs": 840,
+            "tokIn": 2870000,
+            "tokOut": 224000,
+            "cost": 4.97
+          },
+          {
+            "day": "2026-12-08",
+            "reqs": 1080,
+            "tokIn": 3690000,
+            "tokOut": 288000,
+            "cost": 6.39
+          },
+          {
+            "day": "2026-12-09",
+            "reqs": 120,
+            "tokIn": 410000,
+            "tokOut": 32000,
+            "cost": 0.71
+          },
+          {
+            "day": "2026-12-10",
+            "reqs": 48,
+            "tokIn": 164000,
+            "tokOut": 12800,
+            "cost": 0.284
+          },
+          {
+            "day": "2026-12-11",
+            "reqs": 360,
+            "tokIn": 1230000,
+            "tokOut": 96000,
+            "cost": 2.13
+          },
+          {
+            "day": "2026-12-12",
+            "reqs": 600,
+            "tokIn": 2050000,
+            "tokOut": 160000,
+            "cost": 3.55
+          },
+          {
+            "day": "2026-12-13",
+            "reqs": 960,
+            "tokIn": 3280000,
+            "tokOut": 256000,
+            "cost": 5.68
+          },
+          {
+            "day": "2026-12-14",
+            "reqs": 840,
+            "tokIn": 2870000,
+            "tokOut": 224000,
+            "cost": 4.97
+          },
+          {
+            "day": "2026-12-15",
+            "reqs": 1080,
+            "tokIn": 3690000,
+            "tokOut": 288000,
+            "cost": 6.39
+          },
+          {
+            "day": "2026-12-16",
+            "reqs": 120,
+            "tokIn": 410000,
+            "tokOut": 32000,
+            "cost": 0.71
+          },
+          {
+            "day": "2026-12-17",
+            "reqs": 48,
+            "tokIn": 164000,
+            "tokOut": 12800,
+            "cost": 0.284
+          },
+          {
+            "day": "2026-12-18",
+            "reqs": 360,
+            "tokIn": 1230000,
+            "tokOut": 96000,
+            "cost": 2.13
+          },
+          {
+            "day": "2026-12-19",
+            "reqs": 600,
+            "tokIn": 2050000,
+            "tokOut": 160000,
+            "cost": 3.55
+          },
+          {
+            "day": "2026-12-20",
+            "reqs": 960,
+            "tokIn": 3280000,
+            "tokOut": 256000,
+            "cost": 5.68
+          },
+          {
+            "day": "2026-12-21",
+            "reqs": 840,
+            "tokIn": 2870000,
+            "tokOut": 224000,
+            "cost": 4.97
+          },
+          {
+            "day": "2026-12-22",
+            "reqs": 1080,
+            "tokIn": 3690000,
+            "tokOut": 288000,
+            "cost": 6.39
+          },
+          {
+            "day": "2026-12-23",
+            "reqs": 120,
+            "tokIn": 410000,
+            "tokOut": 32000,
+            "cost": 0.71
+          },
+          {
+            "day": "2026-12-24",
+            "reqs": 48,
+            "tokIn": 164000,
+            "tokOut": 12800,
+            "cost": 0.284
+          },
+          {
+            "day": "2026-12-25",
+            "reqs": 360,
+            "tokIn": 1230000,
+            "tokOut": 96000,
+            "cost": 2.13
+          },
+          {
+            "day": "2026-12-26",
+            "reqs": 600,
+            "tokIn": 2050000,
+            "tokOut": 160000,
+            "cost": 3.55
+          }
+        ],
+        "backends": [
+          {
+            "name": "openai",
+            "host": "api.openai.com",
+            "baseURL": "https://api.openai.com",
+            "hasToken": true,
+            "active": 2,
+            "last": {
+              "ok": 1798294391000
+            },
+            "reqs": 48210,
+            "tokIn": 81000000,
+            "tokOut": 6100000,
+            "cost": 212.4
+          },
+          {
+            "name": "openrouter",
+            "host": "openrouter.ai",
+            "baseURL": "https://openrouter.ai/api/v1",
+            "hasToken": true,
+            "active": 0,
+            "last": {
+              "ok": 1798291400000,
+              "fail": 1798294160000
+            },
+            "reqs": 3120,
+            "tokIn": 9000000,
+            "tokOut": 400000,
+            "cost": 18.02
+          },
+          {
+            "name": "workstation",
+            "host": "10.0.0.8:8000",
+            "baseURL": "http://10.0.0.8:8000/v1",
+            "hasToken": false,
+            "active": 0,
+            "last": {},
+            "reqs": 12,
+            "tokIn": 900,
+            "tokOut": 300,
+            "cost": 0
+          }
+        ],
+        "problems": [
+          {
+            "at": 1798294160000,
+            "kind": "quota",
+            "backend": "openrouter",
+            "model": "anthropic/claude-opus-5.6",
+            "status": 402,
+            "code": "insufficient_quota",
+            "count": 12
+          },
+          {
+            "at": 1798291400000,
+            "kind": "rate",
+            "backend": "openai",
+            "model": "gpt-5.2",
+            "status": 429,
+            "count": 3
+          },
+          {
+            "at": 1798186400000,
+            "kind": "key",
+            "backend": "workstation",
+            "model": "qwen3-coder",
+            "status": 401,
+            "code": "no_key",
+            "count": 1
+          }
+        ]
+      }
+    },
+    "GET /api/apps/llm-gw/config": {
+      "json": {
+        "backends": [
+          {
+            "name": "openai",
+            "baseURL": "https://api.openai.com",
+            "hasToken": true
+          },
+          {
+            "name": "openrouter",
+            "baseURL": "https://openrouter.ai/api/v1",
+            "hasToken": true
+          },
+          {
+            "name": "workstation",
+            "baseURL": "http://10.0.0.8:8000/v1",
+            "hasToken": false
+          }
+        ],
+        "aliases": {
+          "best-model": "openai/gpt-5.2",
+          "fast": "openai/gpt-5-mini"
+        },
+        "preferred": {
+          "agent": "openai/gpt-5.2",
+          "coding": "openrouter/anthropic/claude-opus-5.6",
+          "summarizing": "fast"
+        },
+        "pricing": {
+          "gpt-5.2": {
+            "in": 1.25,
+            "out": 10
+          }
+        },
+        "useTypes": [
+          "agent",
+          "chat",
+          "pipeline",
+          "vlm",
+          "coding",
+          "summarizing"
+        ],
+        "partitionLimit": 2
+      }
+    },
+    "GET /api/apps/llm-gw/stats": {
+      "json": {
+        "backends": {},
+        "canManage": true,
+        "callerTotals": [
+          {
+            "from": "apps/agent",
+            "partitions": 7,
+            "reqs": 8210,
+            "tokIn": 9000000,
+            "tokOut": 500000,
+            "cost": 38.2
+          }
+        ],
+        "callers": [
+          {
+            "from": "apps/agent",
+            "partition": "global",
+            "reqs": 1200,
+            "tokIn": 48210,
+            "tokOut": 3120,
+            "cost": 0.41,
+            "last": 1798294310000,
+            "active": 1
+          }
+        ]
+      }
+    },
+    "GET /api/apps/llm-gw/v1/models": {
+      "json": {
+        "object": "list",
+        "data": [
+          {
+            "id": "best-model",
+            "owned_by": "alias",
+            "alias_of": "openai/gpt-5.2"
+          },
+          {
+            "id": "fast",
+            "owned_by": "alias",
+            "alias_of": "openai/gpt-5-mini"
+          },
+          {
+            "id": "openai/gpt-5.2",
+            "object": "model",
+            "owned_by": "openai",
+            "backend": "openai",
+            "context_window": 400000
+          },
+          {
+            "id": "openai/gpt-5-mini",
+            "object": "model",
+            "owned_by": "openai",
+            "backend": "openai"
+          },
+          {
+            "id": "openai/gpt-5-nano",
+            "object": "model",
+            "owned_by": "openai",
+            "backend": "openai"
+          },
+          {
+            "id": "openai/o4-mini",
+            "object": "model",
+            "owned_by": "openai",
+            "backend": "openai"
+          },
+          {
+            "id": "openai/text-embedding-3-large",
+            "object": "model",
+            "owned_by": "openai",
+            "backend": "openai"
+          },
+          {
+            "id": "openrouter/anthropic/claude-opus-5.6",
+            "object": "model",
+            "owned_by": "openrouter",
+            "backend": "openrouter"
+          },
+          {
+            "id": "openrouter/anthropic/claude-haiku-5.5",
+            "object": "model",
+            "owned_by": "openrouter",
+            "backend": "openrouter"
+          },
+          {
+            "id": "openrouter/google/gemini-3-pro",
+            "object": "model",
+            "owned_by": "openrouter",
+            "backend": "openrouter"
+          },
+          {
+            "id": "openrouter/meta-llama/llama-4-maverick",
+            "object": "model",
+            "owned_by": "openrouter",
+            "backend": "openrouter"
+          },
+          {
+            "id": "openrouter/qwen/qwen3-coder-480b-a35b-instruct",
+            "object": "model",
+            "owned_by": "openrouter",
+            "backend": "openrouter"
+          }
+        ],
+        "error": "workstation: no API token configured",
+        "errors": {
+          "workstation": "no API token configured"
+        }
+      }
+    }
+  },
+  "store": true,
+  "hash": "#models"
+}

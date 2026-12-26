@@ -1,0 +1,106 @@
+{
+  "about": "builtin-tiles/sandbox-terminal/card.js at 4 × 5: how many run, each one's state, one tap from its terminals",
+  "self": "apps/sandbox-terminal",
+  "now": "2026-12-26T14:13:20Z",
+  "card": "4x5",
+  "store": true,
+  "routes": {
+    "GET /api/apps/sandbox-terminal/sandboxes": {
+      "json": {
+        "managers": [
+          {
+            "provider": "apps/coding-sandbox",
+            "title": "Coding sandboxes",
+            "tty": true
+          }
+        ],
+        "sandboxes": [
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s1",
+            "name": "API dev",
+            "login": "api-dev",
+            "state": "running",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s2",
+            "name": "docs site",
+            "login": "docs-site",
+            "state": "archived",
+            "owner": "bob",
+            "via": "apps/agent",
+            "visibility": "team",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s3",
+            "name": "mobile build",
+            "login": "mobile-build",
+            "state": "running",
+            "owner": "carol",
+            "via": "apps/agent",
+            "visibility": "team",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s4",
+            "name": "scratch",
+            "login": "scratch",
+            "state": "stopped",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s5",
+            "name": "importer",
+            "login": "importer",
+            "state": "error",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s6",
+            "name": "nightly-migration-rehearsal-of-the-shop",
+            "login": "nightly-migration-rehearsal-of-the-shop",
+            "state": "starting",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          }
+        ]
+      }
+    }
+  }
+}

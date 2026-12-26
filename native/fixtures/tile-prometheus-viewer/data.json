@@ -1,20 +1,21 @@
 {
-  "about": "builtin-tiles/prometheus-viewer/native.js (§18.7): two bound sources after three scrapes — llm-gw's counters with rates and sparklines, and a source whose /metrics fails",
+  "about": "builtin-tiles/prometheus-viewer/native.js after nine scrapes: what is down first, the kept graphs side by side in a pager, every metric with its figure: a rate, a histogram's average, the highest of several",
   "self": "apps/prometheus-viewer",
+  "now": "2026-12-26T14:13:20Z",
   "iface": {
     "sources": {
-      "service": "prometheus",
-      "multi": true,
       "endpoints": [
         {
-          "provider": "apps/llm-gw",
           "url": "/api/apps/llm-gw",
-          "service": "prometheus"
+          "provider": "apps/llm-gw"
         },
         {
-          "provider": "apps/agent",
           "url": "/api/apps/agent",
-          "service": "prometheus"
+          "provider": "apps/agent"
+        },
+        {
+          "url": "/api/apps/crm",
+          "provider": "apps/crm"
         }
       ]
     }
@@ -22,39 +23,84 @@
   "routes": {
     "GET /api/apps/llm-gw/metrics": [
       {
-        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"local\"} 88\nllmgw_requests_total{backend=\"openai\"} 1520\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"local\"} 40210\nllmgw_tokens_in_total{backend=\"openai\"} 2803115\n# HELP llmgw_tokens_out_total Completion tokens per backend.\n# TYPE llmgw_tokens_out_total counter\nllmgw_tokens_out_total{backend=\"local\"} 9120\nllmgw_tokens_out_total{backend=\"openai\"} 412876\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"local\"} 0.000000\nllmgw_cost_usd_total{backend=\"openai\"} 11.284310\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"local\"} 0\nllmgw_active_requests{backend=\"openai\"} 1\n",
-        "headers": {
-          "content-type": "text/plain; version=0.0.4"
-        }
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48210\nllmgw_requests_total{backend=\"openrouter\"} 3120\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81000000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9000000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.4\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.02\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 2\nllmgw_active_requests{backend=\"openrouter\"} 0\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 900\nllmgw_answer_seconds_count 400\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 48000000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 61\n"
       },
       {
-        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"local\"} 88\nllmgw_requests_total{backend=\"openai\"} 1523\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"local\"} 40210\nllmgw_tokens_in_total{backend=\"openai\"} 2809851\n# HELP llmgw_tokens_out_total Completion tokens per backend.\n# TYPE llmgw_tokens_out_total counter\nllmgw_tokens_out_total{backend=\"local\"} 9120\nllmgw_tokens_out_total{backend=\"openai\"} 413702\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"local\"} 0.000000\nllmgw_cost_usd_total{backend=\"openai\"} 11.311650\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"local\"} 0\nllmgw_active_requests{backend=\"openai\"} 2\n",
-        "headers": {
-          "content-type": "text/plain; version=0.0.4"
-        }
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48217\nllmgw_requests_total{backend=\"openrouter\"} 3121\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81141000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9012000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.49\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.03\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 4\nllmgw_active_requests{backend=\"openrouter\"} 1\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 911.4\nllmgw_answer_seconds_count 405\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 50100000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 62\n"
       },
       {
-        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"local\"} 89\nllmgw_requests_total{backend=\"openai\"} 1527\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"local\"} 40688\nllmgw_tokens_in_total{backend=\"openai\"} 2816302\n# HELP llmgw_tokens_out_total Completion tokens per backend.\n# TYPE llmgw_tokens_out_total counter\nllmgw_tokens_out_total{backend=\"local\"} 9387\nllmgw_tokens_out_total{backend=\"openai\"} 414411\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"local\"} 0.000000\nllmgw_cost_usd_total{backend=\"openai\"} 11.337905\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"local\"} 1\nllmgw_active_requests{backend=\"openai\"} 1\n",
-        "headers": {
-          "content-type": "text/plain; version=0.0.4"
-        }
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48224\nllmgw_requests_total{backend=\"openrouter\"} 3122\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81282000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9024000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.58\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.04\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 6\nllmgw_active_requests{backend=\"openrouter\"} 0\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 922.8\nllmgw_answer_seconds_count 410\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 52200000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 63\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48231\nllmgw_requests_total{backend=\"openrouter\"} 3123\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81423000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9036000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.67000000000002\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.05\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 3\nllmgw_active_requests{backend=\"openrouter\"} 1\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 934.2\nllmgw_answer_seconds_count 415\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 54300000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 64\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48238\nllmgw_requests_total{backend=\"openrouter\"} 3124\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81564000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9048000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.76000000000002\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.06\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 5\nllmgw_active_requests{backend=\"openrouter\"} 0\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 933.6\nllmgw_answer_seconds_count 420\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 56400000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 61\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48230\nllmgw_requests_total{backend=\"openrouter\"} 3125\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81705000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9060000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.85\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.07\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 2\nllmgw_active_requests{backend=\"openrouter\"} 1\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 945\nllmgw_answer_seconds_count 425\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 58500000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 62\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48237\nllmgw_requests_total{backend=\"openrouter\"} 3126\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81846000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9072000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 212.94\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.08\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 4\nllmgw_active_requests{backend=\"openrouter\"} 0\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 956.4\nllmgw_answer_seconds_count 430\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 60600000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 63\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48244\nllmgw_requests_total{backend=\"openrouter\"} 3127\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81637000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9084000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 213.03\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.09\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 6\nllmgw_active_requests{backend=\"openrouter\"} 1\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 967.8\nllmgw_answer_seconds_count 435\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 62700000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 64\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48251\nllmgw_requests_total{backend=\"openrouter\"} 3128\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81778000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9096000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 213.12\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.099999999999998\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 3\nllmgw_active_requests{backend=\"openrouter\"} 0\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 967.2\nllmgw_answer_seconds_count 440\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 64800000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 61\n"
+      },
+      {
+        "text": "# HELP llmgw_requests_total Requests proxied per backend.\n# TYPE llmgw_requests_total counter\nllmgw_requests_total{backend=\"openai\"} 48258\nllmgw_requests_total{backend=\"openrouter\"} 3129\n# HELP llmgw_tokens_in_total Prompt tokens per backend.\n# TYPE llmgw_tokens_in_total counter\nllmgw_tokens_in_total{backend=\"openai\"} 81919000\nllmgw_tokens_in_total{backend=\"openrouter\"} 9108000\n# HELP llmgw_cost_usd_total Estimated USD cost per backend.\n# TYPE llmgw_cost_usd_total counter\nllmgw_cost_usd_total{backend=\"openai\"} 213.21\nllmgw_cost_usd_total{backend=\"openrouter\"} 18.11\n# HELP llmgw_active_requests In-flight requests per backend.\n# TYPE llmgw_active_requests gauge\nllmgw_active_requests{backend=\"openai\"} 5\nllmgw_active_requests{backend=\"openrouter\"} 1\n# TYPE llmgw_answer_seconds histogram\nllmgw_answer_seconds_bucket{le=\"1\"} 5\nllmgw_answer_seconds_sum 978.6\nllmgw_answer_seconds_count 445\n# TYPE process_resident_memory_bytes gauge\nprocess_resident_memory_bytes 48000000\n# TYPE process_start_time_seconds gauge\nprocess_start_time_seconds 1798035200\n# TYPE go_goroutines gauge\ngo_goroutines 62\n"
       }
     ],
-    "GET /api/apps/agent/metrics": {
-      "status": 502,
-      "json": {
-        "error": "apps/agent: backend is starting"
+    "GET /api/apps/agent/metrics": [
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 3\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.61\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 4\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.62\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 3\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.63\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 4\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.61\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 3\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.62\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 4\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.63\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 3\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.61\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 4\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.62\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 3\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.63\n"
+      },
+      {
+        "text": "# TYPE agent_runs gauge\nagent_runs{state=\"working\"} 4\nagent_runs{state=\"waiting\"} 1\n# HELP agent_disk_used_ratio How full the volume is.\n# TYPE agent_disk_used_ratio gauge\nagent_disk_used_ratio 0.61\n"
       }
+    ],
+    "GET /api/apps/crm/metrics": {
+      "status": 502,
+      "text": "no"
     }
   },
   "interactions": [
     {
-      "after": 3000,
-      "note": "the second scrape: rates appear"
-    },
-    {
-      "after": 3000,
-      "note": "the third"
+      "after": 24000,
+      "note": "nine scrapes"
     }
-  ]
+  ],
+  "store": {
+    "kept": [
+      "apps/llm-gw|llmgw_requests_total",
+      "apps/llm-gw|llmgw_active_requests",
+      "apps/llm-gw|llmgw_answer_seconds"
+    ]
+  }
 }

@@ -621,8 +621,8 @@ export const STRUCTURE_CSS = css`
 
   .root { container: xbroot / inline-size; }
   xb-split { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  xb-split > div { flex: 1 1 50%; min-height: 0; display: flex; flex-direction: column; }
-  xb-split > div > * { flex: 1 1 auto; min-height: 0; }
+  xb-split > div { flex: 1 1 50%; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  xb-split > div > * { flex: 1 1 auto; min-width: 0; min-height: 0; }
   xb-split > .split-a { border-bottom: 0.5px solid var(--xb-separator); }
   /* rev 2: a compact split with a detail state is a stack (the list, or the detail over it) */
   xb-split.collapse > div { flex: 1 1 auto; border: 0; }

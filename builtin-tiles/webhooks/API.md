@@ -75,18 +75,65 @@ hooks, their secrets and one public URL for everyone. Nothing changes here:
   isn't partitioned, so it has one wiring for everyone. A partitioned agent
   without a global instance can't be bound (409).
 - **Who sees a delivery.** A hook's body is public data from outside; it
-  passes through this tile (the page lists the last 50 deliveries' topics
-  and event ids, not their bodies) and the agent's global instance on its
-  way to a person's partition. This tile's writers and the agent's are in
-  the trust base of whoever's trigger takes it.
+  passes through this tile, which keeps it for a while where someone switched
+  that on (*What is kept*, below), and the agent's global instance on its way to a person's
+  partition. This tile's writers and the agent's are in the trust base of
+  whoever's trigger takes it.
+
+## What is kept of a delivery
+
+Deliveries come while nobody looks, and the backend stops between them. So
+the tile lists the last 50, for 7 days, in its kv
+(`res:apps/webhooks/state`): when, at which endpoint, what came of it, the
+sender's `User-Agent` and the size.
+
+**What a sender sends is written down only where someone switched it on**:
+`PUT /config {"keep": true}`, *Keep what comes in* in the app; off until then,
+for a tile that was there before the switch too. While it is off:
+
+- nothing of a body, a header (`User-Agent` apart) or a query reaches the kv,
+  nor what an endpoint reads out of them: the topic's second half, the event
+  id, the body's hash. The list has those until the backend stops, as before;
+- a delivery is listed with `kept: false`, can't be looked into and can't be
+  sent again. *Send a test* works.
+
+Once it is on, for what comes from then on:
+
+- its headers, its query and its body are kept (a body up to 64 KB; a larger
+  one isn't), with a line out of it in the list;
+- **never a credential**: not the token, the signature, `Authorization`,
+  cookies, nor any header or query key whose name says it is one;
+- **a refused delivery's body is never kept** (a wrong token or signature),
+  and an endpoint's refusals in a row are one line that counts them: anyone on
+  the internet can make those;
+- **it is for people with write access to this tile**, who could read it in
+  its code as well. Anyone else who opens the page gets the list without it;
+- past its time or its number it is erased, when the tile next runs.
+
+**Switched off, all of it is erased at once**, before the call answers; an
+erasing cut short is finished when the backend next starts.
 
 ## Routes (the tile's own page; admin, changes need write access)
 
 | Method & path | Body | Purpose |
 |---|---|---|
-| `GET /hooks` | — | `{hooks, deliveries: [last 50], agents: [bound], host: the public host last seen}` |
+| `GET /hooks` | — | `{hooks, deliveries: [last 50, oldest first], agents: [bound], host: the public host last seen, keep, mayChange}`, under an ETag. A delivery is `{id, at, hook, topic?, eventId?, status, result, from?, size?, summary?, kept, test?, again?, count?}`: `summary` is a line out of the body and `kept` says its content is here (both only while `keep` is on, for who may read it), `count` how often a hook refused in a row. |
 | `POST /hooks` | `{name, id?, agent?, auth: token\|hmac, sigHeader?, sigPrefix?, eventIdFrom?, topicFrom?}` | Make a hook. Answers `{hook, secret}`; the secret is shown this once. |
 | `PUT /hooks/{id}` | `{enabled?, name?, agent?, eventIdFrom?, topicFrom?}` | Change a hook. |
 | `POST /hooks/{id}/rotate` | — | A new secret, shown once. The old one stops working. |
 | `DELETE /hooks/{id}` | — | Remove a hook and its secret. |
+| `POST /hooks/{id}/test` | `{event?}` | A delivery made here, marked `test`: the hook's topic (with `/<event>`) and `{"test": true, …}`. It goes where a real one goes. Answers `{delivery}`. |
+| `PUT /config` | `{keep}` | Whether what senders send is written down (*What is kept*): on for what comes from now on, off erases what is there. Answers `{keep}`. |
+| `GET /deliveries/{id}` | — | `{delivery, headers: [{name, value}], query, data \| text}`: what was sent; only `delivery`, with `kept: false`, where it isn't kept. 403 without write access. |
+| `POST /deliveries/{id}/again` | — | The same event once more. One an agent took gets an event id of its own, so it runs again; one that failed keeps its id, so an agent that did take it doesn't run it twice. Answers `{delivery}`; 409 when its hook is gone or its content isn't kept. |
 | `GET /agent-triggers` | — | Each bound agent's push triggers for this tile. |
+
+## In the app
+
+`native.js` shows the endpoints, then the deliveries as an inbox: what came
+and from which endpoint, a mark and a word where it wasn't delivered. One
+opens with its body, its headers and **Send again**, or says that they aren't
+kept, with the button that has them kept from now on (the menu on the list
+switches it off again); an endpoint with its
+address, the triggers that take what comes, and **Send a test**. `card.js` is
+its card. The backend says when something came in (`xbin.TileChanged`).

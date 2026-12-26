@@ -13,6 +13,9 @@ import XbinRendererModel
 struct SearchModifier: ViewModifier {
     let node: XbinNode
     var place = SearchPlace.bar
+    /// It is open as soon as it is there, and says when it is closed (a tab's, ``TabSearch``).
+    var opens = false
+    var ended: (@MainActor () -> Void)?
     @Environment(\.xbin) private var cx
     @State private var opened = false
     @State private var deleted = SearchTokens()
@@ -73,7 +76,11 @@ struct SearchModifier: ViewModifier {
                         .foregroundStyle(XbinColor.text)
                     }
                 }
-                .onAppear { ask(search.focus) }
+                .onAppear {
+                    ask(search.focus)
+                    if opens { opened = true; focused = true }
+                }
+                .onChange(of: opened) { _, now in if !now { ended?() } }
                 .onChange(of: search.focus) { _, now in ask(now) }
         } else {
             content

@@ -138,6 +138,21 @@ import XbinCore
         #expect(ChartModel(props: Props([:])).yTicks == [])
     }
 
+    /// What a finger reads: the cases of hack/xb-chart-read.test.mjs.
+    @Test func columnsAndTheNearestOne() throws {
+        let lines = ChartModel(props: Props(["x": "number", "series": [["name": "a", "points": [[3, 30], [1, 10]]], ["name": "b", "points": [[2, 5], [3, 6]]]]]))
+        let c = lines.columns
+        #expect(c.map(\.x) == [.number(1), .number(2), .number(3)])
+        #expect(c.map(\.ys) == [[10, nil], [nil, 5], [30, 6]])
+        let days = ChartModel(props: Props(["kind": "bar", "x": "category", "series": [["name": "n", "points": [["30", 1], ["1", 2]]]]]))
+        #expect(days.columns.map(\.x) == [.category("30"), .category("1")])
+        #expect(ChartModel(props: Props([:])).columns.isEmpty)
+        #expect(ChartModel.nearest([10, nil, 40, 70], to: 26) == 2)
+        #expect(ChartModel.nearest([10, 20], to: 15) == 0)
+        #expect(ChartModel.nearest([10, 20], to: -99) == 0 && ChartModel.nearest([10, 20], to: 999) == 1)
+        #expect(ChartModel.nearest([], to: 1) == nil && ChartModel.nearest([nil], to: 1) == nil)
+    }
+
     @Test func badPointsAreDropped() throws {
         let p = Props(try JSONValue(parsing: """
         {"series":[{"name":"a","points":[[1,2],[2],"x",[3,null],["4","5"],[null,1]]}]}
