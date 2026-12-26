@@ -14,7 +14,17 @@ public struct FocusToken: Sendable, Equatable {
     /// value seen, none and "" too: "a", "", "a" asks twice.
     public mutating func take(_ value: String?) -> Bool {
         defer { last = value }
+        return asks(value)
+    }
+
+    /// Whether `value` still asks: until ``had(_:)``. A split on an iPad
+    /// builds what is in its columns twice, once for a screen that is never
+    /// shown: the first to look took the value along, and the caret came to
+    /// nobody (2026-12-26). It is spent when the caret is there.
+    public func asks(_ value: String?) -> Bool {
         guard let value, !value.isEmpty else { return false }
         return value != last
     }
+
+    public mutating func had(_ value: String?) { last = value }
 }

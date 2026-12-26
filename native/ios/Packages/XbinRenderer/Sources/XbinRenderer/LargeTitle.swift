@@ -92,7 +92,13 @@ private final class LargeTitle {
         navTrace("large title brought out: bar \(nav.navigationBar.frame.height), \(left) left")
     }
 
-    /// A bar with its large title is about 100 pt tall, one without 54.
-    private func small(_ nav: UINavigationController) -> Bool { nav.navigationBar.frame.height < 80 }
+    /// A bar with its large title is about 100 pt tall, one without 54 —
+    /// and a search field in it stands under either (a list beside a
+    /// conversation on an iPad has its own there).
+    private func small(_ nav: UINavigationController) -> Bool {
+        let search = nav.topViewController?.navigationItem.searchController?.searchBar
+        let field = search.map { $0.isDescendant(of: nav.navigationBar) ? $0.frame.height : 0 } ?? 0
+        return nav.navigationBar.frame.height - field < 80
+    }
 }
 #endif

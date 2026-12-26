@@ -76,7 +76,7 @@ struct FieldNodeView: View {
             if phase == .background && kind == "secure" && !text.isEmpty { set("") }
         }
         .onChange(of: p.string("focus"), initial: true) { _, token in
-            if cx?.takesFocus == true, node.memory.focus.take(token) { handle.takeFocus(TextCaret(p.string("caret"))) }
+            if cx?.takesFocus == true { node.asksCaret(token, in: handle, TextCaret(p.string("caret"))) }
         }
         .onChange(of: p.raw["insert"], initial: true) { _, v in
             if let words = node.memory.insert(v) { handle.insert(words) }

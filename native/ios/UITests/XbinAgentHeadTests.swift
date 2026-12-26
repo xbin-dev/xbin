@@ -242,10 +242,12 @@ extension E2E {
         _ = until(10) { !app.navigationBars["Details"].exists }
     }
 
-    /// A menu left open, closed: a tap outside it. (Not in the bar at the top: the island there keeps a tap to itself.)
+    /// A menu left open, closed: a tap outside it. (Not in the bar at the top: the island there keeps a tap to itself.
+    /// An iPad has no region to ask for, and may have a keyboard at its foot: in the middle, beside the list.)
     func closeMenu() {
         let outside = app.buttons["PopoverDismissRegion"]
-        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.84)).tap() }
+        let beside = isPad ? CGVector(dx: 0.7, dy: 0.5) : CGVector(dx: 0.5, dy: 0.84)
+        if outside.exists { outside.tap() } else { app.coordinate(withNormalizedOffset: beside).tap() }
         _ = until(1) { false }
     }
 }

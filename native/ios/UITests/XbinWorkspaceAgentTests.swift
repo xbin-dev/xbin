@@ -1052,7 +1052,9 @@ extension E2E {
     func closeTip() {
         let outside = app.buttons["PopoverDismissRegion"]
         // (at the largest text sizes the tip covers most of a phone, the region's middle too: beside it, where it is not)
-        for at in [CGVector(dx: 0.5, dy: 0.97), CGVector(dx: 0.97, dy: 0.5), CGVector(dx: 0.03, dy: 0.5)] {
+        // (…and on an iPad there is none to ask: beside its sheet, never the keyboard at its foot)
+        let beside = [CGVector(dx: 0.97, dy: 0.5), CGVector(dx: 0.03, dy: 0.5)]
+        for at in isPad ? beside : [CGVector(dx: 0.5, dy: 0.97)] + beside {
             (outside.exists ? outside : app).coordinate(withNormalizedOffset: at).tap()
             if until(2, { !outside.exists }) { break }
         }

@@ -68,6 +68,17 @@ import Testing
         #expect(tab.json["c"] == nil)
     }
 
+    /// A sheet beside a view changes the root, not what the view is.
+    @Test func theViewBesideItsSheets() throws {
+        let split = #"{"k":"r.0","t":"split"}"#, sheet = #"{"k":"r.1","t":"sheet"}"#
+        func view(_ json: String) throws -> String? { try Tree(root: Node(parsing: json)).viewEntry?.key }
+        #expect(try view(split) == "r.0")
+        #expect(try view(#"{"k":"r","t":"fragment","c":[\#(split),\#(sheet)]}"#) == "r.0")
+        #expect(try view(#"{"k":"r","t":"fragment","c":[\#(split),{"k":"r.2","t":"text"},\#(sheet)]}"#) == nil)
+        #expect(try view(#"{"k":"r","t":"fragment","c":[\#(sheet)]}"#) == nil)
+        #expect(Tree().viewEntry == nil)
+    }
+
     @Test func unknownNodeFieldsSurvive() throws {
         let n = try Node(parsing: #"{"k":"r","t":"screen","x":{"src":"native.js:3"},"c":[{"k":"r.0","t":"text","p":{"text":"hi"},"future":1}]}"#)
         #expect(n.extra == ["x": ["src": "native.js:3"]])

@@ -200,7 +200,7 @@ public struct ComposerView<Chips: View>: View {
         // the app asked for the caret here (D335: "Or tell your agent what to do instead…")
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
         // the tile did (rev 4 `focus`): as it appears, and whenever the value changes
-        .task(id: extras.focusToken ?? "") { if extras.takesCaret?(extras.focusToken) == true { input.takeFocus() } }
+        .task(id: extras.focusToken ?? "") { extras.ask(input) }
     }
 }
 
@@ -240,10 +240,11 @@ public struct ComposerExtras {
     public var controls: AnyView?
     /// Takes files pasted or dropped into the text (D419); nil: words alone.
     public var onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)?
-    /// Rev 4: the tile's `focus`, and whether that value asks for the caret — once for a value, whatever becomes of
-    /// this view meanwhile (``NodeMemory``); and the caret came into the box or left it.
+    /// Rev 4: the tile's `focus`; whether that value still asks for the caret, and that it is there (once for a value,
+    /// whatever becomes of this view meanwhile: ``NodeMemory``); and the caret came into the box or left it.
     public var focusToken: String?
-    public var takesCaret: (@MainActor (String?) -> Bool)?
+    public var asksCaret: (@MainActor (String?) -> Bool)?
+    public var hadCaret: (@MainActor (String?) -> Void)?
     public var onFocus: (@MainActor (Bool) -> Void)?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
@@ -251,7 +252,7 @@ public struct ComposerExtras {
                 focus: XbinComposerFocus? = nil, controls: AnyView? = nil,
                 onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)? = nil,
                 focusToken: String? = nil, onFocus: (@MainActor (Bool) -> Void)? = nil,
-                takesCaret: (@MainActor (String?) -> Bool)? = nil) {
+                asksCaret: (@MainActor (String?) -> Bool)? = nil, hadCaret: (@MainActor (String?) -> Void)? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
@@ -261,8 +262,17 @@ public struct ComposerExtras {
         self.controls = controls
         self.onPasteFiles = onPasteFiles
         self.focusToken = focusToken
-        self.takesCaret = takesCaret
+        self.asksCaret = asksCaret
+        self.hadCaret = hadCaret
         self.onFocus = onFocus
+    }
+
+    /// Asks for what `focusToken` asks for, in `input`.
+    @MainActor
+    func ask(_ input: TextInputHandle) {
+        let token = focusToken
+        guard let asksCaret, asksCaret(token) else { hadCaret?(token); return }
+        input.takeFocus(asked: CaretAsked(still: { asksCaret(token) }, had: { hadCaret?(token) }))
     }
 }
 
