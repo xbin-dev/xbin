@@ -178,8 +178,8 @@ ok('Files is pushed', await titled('Files'));
 // The view listens for its links (canvas rev 2, D208), so the reference
 // renderer keeps the frame same-origin to catch a click — sandboxed still,
 // and never with scripts: that is what "island" promises here
-await view.locator('xb-row:has-text("q3.html") .row-more').click();
-await view.locator('.pop button:has-text("Render")').click();
+ok('no ⋯ on a file\'s row', !(await view.locator('xb-row:visible:has-text("q3.html") .row-more').count()));
+await view.locator('xb-row:visible:has-text("q3.html") .row-main').click();
 ok('the render preview is pushed', await titled('q3.html'));
 ok('it draws the file', await page.waitForFunction(() => {
   const f = window.xbnPreview.view.shadowRoot.querySelector('xb-canvas iframe');
@@ -190,7 +190,7 @@ const island = await page.evaluate(() => window.xbnPreview.view.shadowRoot.query
 const doc = /^<!doctype html><html><head><meta charset="utf-8">.*?<\/head><body>(<!doctype html>[\s\S]*)<\/body><\/html>$/.exec(island)?.[1] || island;
 ok('with the CSP first (DOMParser, as in WebKit)', /^<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none';/.test(doc), doc.slice(0, 120));
 ok('the refresh is gone', !/http-equiv="refresh"/i.test(doc));
-ok('it says what it blocked', await shown('xb-notice:has-text("2 external resources blocked")'));
+ok('it says what it blocked', await shown('xb-notice:has-text("2 things from the web not loaded")'));
 await page.waitForTimeout(500);
 ok('nothing escaped the island', escaped.length === 0, escaped.join(' '));
 await back();
@@ -227,10 +227,10 @@ ok('…and it says so', await boxIs('web'), await boxSays());
 await view.locator('xb-menu button[aria-label="More"]:visible').first().click();
 await view.locator('.pop button:has-text("Sandbox web")').click();
 ok('⋯ → Sandbox is pushed', await titled('web'));
-ok('its working directory', await shown('xb-field:has-text("Working directory")'));
-await view.locator('xb-row:has-text("Manage sandboxes") .row-main').click();
+ok('its working directory', await shown('xb-field:has-text("Works in")'));
+await view.locator('xb-row:has-text("All sandboxes") .row-main').click();
 ok('Manage pushes the Sandboxes', await titled('Sandboxes'));
-ok('…listing them', await shown('xb-row:has-text("stopped, active here")') && await shown('xb-row:has-text("running, attached here")'));
+ok('…listing them', await shown('xb-row:has-text("Stopped, active here")') && await shown('xb-row:has-text("Running, attached here")'));
 await view.locator('.back:visible').click();
 await view.locator('.back:visible').click();
 ok('back to the conversation', await titled('fix the build'));
