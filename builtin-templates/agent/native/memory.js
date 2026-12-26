@@ -7,7 +7,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
 import { ctx } from './ui.js';
-import { act, again, asks, can, failed, load, may, offerUndo, refreshRun, runTitle, waiting } from './screen-kit.js';
+import { act, again, asks, can, failed, full, held, load, may, offerUndo, refreshRun, runTitle, waiting } from './screen-kit.js';
 
 const text = (v) => (typeof v === 'string' ? v : JSON.stringify(v, null, 2));
 
@@ -37,7 +37,7 @@ function memoryTpl(s) {
     offerUndo(s, `Deleted ${key}`, () => put(key, was), 'trash');
   });
   const o = s.at, fresh = o && o.fresh, taken = fresh && o.key && Object.prototype.hasOwnProperty.call(s.memory || {}, o.key.trim());
-  const press = can('actions', 3) ? 'press' : nothing, plain = can('field', 3);
+  const plain = can('field', 3);
   const value = () => html`<field kind="multiline" ?plain=${plain && !fresh} label=${fresh ? 'What to remember' : nothing} minLines=${plain ? 2 : nothing} maxLines=${plain ? 0 : nothing} value=${o.value} focus=${fresh ? nothing : `m-${o.n}`} @input=${(e) => { o.value = e.value; }}/>`;
   const row = ([k, v]) => {
     if (o && !fresh && o.key === k) {
@@ -45,9 +45,9 @@ function memoryTpl(s) {
     }
     const said = text(v);
     return html`<row title=${k} mono="title" icon="database" subtitle=${said || 'empty'} subtitleLines=${can('row', 3) ? 4 : nothing} @tap=${writer ? open(k) : nothing}>
-      ${writer ? html`<actions full menu=${press}><button icon="trash" role="destructive" confirm=${asks({ title: `Delete ${k}?`, label: 'Delete', destructive: true })} @tap=${remove(k)}>Delete</button>
+      ${writer ? html`<actions full=${full()} menu=${held()}><button icon="trash" role="destructive" confirm=${asks({ title: `Delete ${k}?`, label: 'Delete', destructive: true })} @tap=${remove(k)}>Delete</button>
         <button icon="copy" copy=${said}>Copy</button></actions>`
-        : html`<actions menu=${press}><button icon="copy" copy=${said}>Copy</button></actions>`}
+        : html`<actions menu=${held()}><button icon="copy" copy=${said}>Copy</button></actions>`}
     </row>`;
   };
   const add = () => { const go = () => { s.at = { fresh: true, key: '', value: '', n: (s.opens = (s.opens || 0) + 1) }; ctx.paint(); }; if (s.at) leave().then(go); else go(); };

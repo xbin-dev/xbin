@@ -86,24 +86,47 @@ test('a card says its picture\'s size, and opens to the version the call showed'
   assert.ok(said(c).includes('The file as it is now'));
 });
 
-test('Recent media: the conversation\'s and its subagents\', by whose; one large, the newer and the older; a version gone says so', async () => {
+test('Recent media: the conversation\'s and its subagents\', by whose; one large, the newer and the older a swipe away; a version gone says so; the call that looked', async () => {
+  const chips = { t: 'picker', p: { style: 'chips' } }, turn = (key) => ({ event: [{ t: 'pager' }, 'change', { key }] });
   const r = await run([
     { tap: { t: 'button', p: { label: 'Recent media 4' } } }, { snapshot: 'all' },
-    { event: [{ t: 'picker', p: { label: 'Whose' } }, 'change', { value: 'sub' }] }, { snapshot: 'sub' },
-    { event: [{ t: 'picker', p: { label: 'Whose' } }, 'change', { value: 'all' }] },
+    { event: [chips, 'change', { value: 'sub' }] }, { snapshot: 'sub' },
+    { event: [chips, 'change', { value: 'all' }] },
+    { event: [{ t: 'files' }, 'open', { id: 'ck:0' }] }, { wait: 20 }, { snapshot: 'newest' },
+    turn('cc:0'), { wait: 20 }, { snapshot: 'gone' },
+    turn('cb:1'), { wait: 20 }, { snapshot: 'webp' },
+    { tap: { t: 'button', p: { label: 'The call' } } }, { snapshot: 'call' },
+  ]);
+  const { all: g, sub, newest, gone, webp, call: c } = r.snapshots, cells = (t) => all(top(t), 'files')[0].p.files;
+  assert.equal(top(g).p.title, 'Recent media');
+  assert.deepEqual(all(top(g), 'picker')[0].p.options.map((o) => [o.label, o.badge]), [['All', '5'], ['This agent', '4'], ['Sub-agents', '1']], 'the subagent\'s were read as it opened');
+  assert.deepEqual(cells(g).map((f) => f.low.replace(/^.*?\/runs/, '/runs')), ['/runs/2/thumb?path=float.png&v=1&w=512&fmt=auto', '/runs/1/thumb?path=old.png&w=512&fmt=auto', '/runs/1/thumb?path=w%2Ftwo.webp&v=2&w=512&fmt=auto', '/runs/1/thumb?path=w%2Fone.png&v=1&sha=ab12&w=512&fmt=auto', '/runs/1/thumb?path=shots%2Fbefore.png&v=3&w=512&fmt=auto'], 'small copies, newest first');
+  assert.deepEqual([cells(g)[0].src.replace(/^.*?\/runs/, '/runs'), cells(g)[0].w, cells(g)[0].h], ['/runs/2/raw?path=float.png&v=1', 1600, 900]);
+  assert.ok(all(top(g), 'button').some((b) => b.p.label === 'Load older'));
+  assert.deepEqual(cells(sub).map((f) => f.id), ['ck:0']);
+  assert.deepEqual([top(newest).p.title, top(newest).p.subtitle], ['float.png', '1 of 5']);
+  assert.deepEqual(srcs(newest), ['/runs/2/raw?path=float.png&v=1', '/runs/1/raw?path=old.png'], 'the file itself, at its version, and the next one: none past it');
+  assert.equal(all(top(newest), 'image')[0].p.preview, true);
+  assert.equal(all(top(newest), 'notice').length, 0);
+  assert.equal(all(top(gone), 'notice')[0].p.text, 'The version it read is no longer kept');
+  assert.deepEqual(srcs(gone), ['/runs/2/raw?path=float.png&v=1', '/runs/1/raw?path=w%2Ftwo.webp&v=2']);
+  assert.ok(srcs(webp).includes('/runs/1/raw?path=w%2Ftwo.webp&v=2'));
+  assert.equal(top(c).p.subtitle, 'browser_check');
+});
+
+test('Recent media in an app without `files` and `pager`: a grid of images, Newer and Older', async () => {
+  const { files, pager, ...prims } = PHONE.prims;
+  void files; void pager;
+  const r = await run([
+    { tap: { t: 'button', p: { label: 'Recent media 4' } } }, { snapshot: 'all' },
     { tap: { t: 'image', in: { t: 'grid' } } }, { snapshot: 'newest' },
     { tap: { t: 'button', p: { label: 'Older' } } }, { snapshot: 'gone' },
     { tap: { t: 'button', p: { label: 'Older' } } }, { snapshot: 'webp' },
-  ]);
-  const { all: g, sub, newest, gone, webp } = r.snapshots;
-  assert.equal(top(g).p.title, 'Recent media');
-  assert.deepEqual(all(top(g), 'picker')[0].p.options.map((o) => o.label), ['All 5', 'This agent 4', 'Sub-agents 1'], 'the subagent\'s were read as it opened');
-  assert.deepEqual(srcs(g), ['/runs/2/thumb?path=float.png&v=1&w=512&fmt=auto', '/runs/1/thumb?path=old.png&w=512&fmt=auto', '/runs/1/thumb?path=w%2Ftwo.webp&v=2&w=512&fmt=auto', '/runs/1/thumb?path=w%2Fone.png&v=1&sha=ab12&w=512&fmt=auto', '/runs/1/thumb?path=shots%2Fbefore.png&v=3&w=512&fmt=auto'], 'no picture itself, a WebP neither');
-  assert.ok(all(top(g), 'button').some((b) => b.p.label === 'Load older'));
-  assert.deepEqual(srcs(sub), ['/runs/2/thumb?path=float.png&v=1&w=512&fmt=auto']);
-  assert.equal(top(newest).p.subtitle, '1 of 5');
+  ], { ...PHONE, prims });
+  const { all: g, newest, gone, webp } = r.snapshots;
+  assert.deepEqual(all(top(g), 'picker')[0].p.options.map((o) => o.label), ['All 5', 'This agent 4', 'Sub-agents 1']);
+  assert.equal(srcs(g).length, 5);
   assert.deepEqual(srcs(newest), ['/runs/2/raw?path=float.png&v=1'], 'the file itself, at its version');
-  assert.equal(all(top(newest), 'image')[0].p.preview, true);
   assert.equal(all(top(newest), 'button').find((b) => b.p.label === 'Newer').p.disabled, true);
   assert.deepEqual(srcs(gone), []);
   assert.equal(all(top(gone), 'notice')[0].p.text, 'The version it read is no longer kept');

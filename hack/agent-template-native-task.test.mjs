@@ -53,9 +53,9 @@ test('the pinned task (D133): the latest request over the transcript, and how ma
   assert.equal(all(chat, { t: 'button', in: { t: 'menu' } }).some((x) => /^Task/.test(x.p.label)), false, 'and not in the ⋯ too');
   const screen = topScreen(r.snapshots.task);
   assert.equal(screen.p.title, 'Task');
-  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.title), ['#1 admin', '#7 schedule nudge']);
+  const heads = all(screen, { t: 'row' }).map((x) => [x.p.title, x.p.detailAt, x.p.badge]);
+  assert.deepEqual(heads, [['You', 1700000000000, 'summarised'], ['schedule nudge', 1700000100000, undefined]], 'who, when, what a compaction took');
   assert.equal(find(screen, { t: 'text' }).p.text, 'reconcile the ledger\nby Friday', 'verbatim');
-  assert.deepEqual(all(screen, { t: 'section' }).map((x) => x.p.badge), ['compacted', undefined]);
   assert.equal(find(screen, { t: 'field' }), null, 'nothing to edit');
   assert.equal(called(r, 'GET', /\/runs\/9\/asks$/).length, 1);
 });

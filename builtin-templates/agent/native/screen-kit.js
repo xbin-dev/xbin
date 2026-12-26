@@ -6,6 +6,7 @@
 // and why it could not, lives on the entry.
 //
 //   can(name, rev)            the app draws `name` at that revision, or has the feature
+//   full(), leading(), held() a row's `actions` as today's app takes them
 //   load(s, fn), again(s)     read once; read again (the pull, Try again)
 //   waiting(n)                n grey rows (a list screen's own children)
 //   failed(s, retry)          the entry's error as a notice (nothing: none)
@@ -13,13 +14,14 @@
 //   offerUndo(s, text, back, icon)   it is done: say so, with Undo
 //   asks(what)                a button's `confirm` where the app can't undo — else nothing
 //   runTitle(run), may(run), refreshRun(run), stale(kind, run)
-import { html, nothing, native } from '/vendor/xb-native.js';
+import { html, nothing } from '/vendor/xb-native.js';
 import { homeOf } from '../model/homes.js';
 import { ui, ctx } from './ui.js';
+import { rev, wideNow, toast } from './caps.js';
 
-export const can = (name, rev = 1) => { try { return !!native.supports?.(name, rev); } catch { return false; } };
+export const can = rev;
 /** narrow(): a phone's width (an app that doesn't say: a phone). */
-export const narrow = () => { try { return native.width !== 'regular'; } catch { return true; } };
+export const narrow = () => !wideNow();
 
 /** load(s, fn): once, and after again(s). What was read before stays on the screen while it is read again. */
 export function load(s, fn) {
@@ -28,6 +30,12 @@ export function load(s, fn) {
   Promise.resolve().then(() => fn(s)).then(() => { s.err = ''; }, (e) => { s.err = (e && e.message) || String(e); }).finally(() => { s.refreshing = false; ctx.paint(); });
 }
 export const again = (s) => () => { s.loaded = false; s.refreshing = true; ctx.paint(); };
+
+/** full(), leading(): a row's `actions` that run at a full swipe, and those of the other edge (an app before `actions` rev 2 has the one ⋯). */
+export const full = () => (rev('actions', 2) ? true : nothing);
+export const leading = () => (rev('actions', 2) ? 'leading' : nothing);
+/** held(): no ⋯ on a row: its menu opens by a long press. */
+export const held = () => (rev('actions', 3) ? 'press' : nothing);
 
 const skeletons = (n) => Array.from({ length: n }, () => html`<skeleton kind="row"/>`);
 /** waiting(n): grey rows in the place of a list's, at once. */
@@ -45,15 +53,14 @@ export const act = (s, fn) => async (...a) => {
   ctx.paint();
 };
 
-const undoes = () => can('toast');
+const undoes = () => rev('toast');
 /** offerUndo(s, text, back, icon): `text` in a bar at the foot, and its Undo (back) — a shake, three fingers and ⌘Z too. */
 export function offerUndo(s, text, back, icon = nothing) {
-  if (!undoes()) return;
-  native.toast({ text, ...(typeof icon === 'string' ? { icon } : {}), undo: act(s, back) }).catch(() => {});
+  toast({ text, ...(typeof icon === 'string' ? { icon } : {}), undo: act(s, back) });
 }
 /** say(text, icon): it worked; nothing to take back. */
 export function told(text, icon) {
-  if (can('toast')) native.toast({ text, ...(icon ? { icon } : {}) }).catch(() => {});
+  toast({ text, ...(icon ? { icon } : {}) });
 }
 /** asks(confirm): what a button asks first where there is no undo to offer. */
 export const asks = (confirm) => (undoes() ? nothing : confirm);

@@ -20,7 +20,7 @@ import { cut } from '../model/call.js';
 import { patchOf } from '../model/patch.js';
 import { ui, ctx, push, base, dl, raw, picture, IMAGE, draftOf, setDraft } from './ui.js';
 import { act, again, asks, can, drop, failed, load, may, offerUndo, reading, refreshRun, runTitle, stale, told, uploadTo, waiting } from './screen-kit.js';
-import { openRender } from './document.js';
+import { openRender } from './reader.js';
 import { openPicture, side, tall, CARD } from './media.js';
 
 const shaOf = (f) => String((f && f.sha256) || '').slice(0, 12);

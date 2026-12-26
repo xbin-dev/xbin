@@ -10,13 +10,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { TODAY } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
 
 async function run(seed, steps = [], { state = null } = {}) {
-  const r = await runNative({ caps: PHONE, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed }, steps, state });
+  const r = await runNative({ caps: TODAY, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed }, steps, state });
   assert.equal(r.fatal, null);
   assert.deepEqual(r.errors, [], 'no runtime errors');
   assert.deepEqual(r.diagnostics.filter((d) => d.level !== 'info'), [], 'no diagnostics');
@@ -42,6 +42,7 @@ const topScreen = (tree) => { const nav = find(tree, { t: 'nav' }); return nav.c
 
 const ME = { kind: 'user', user: 'admin', level: 'terminal', manager: true, halted: false, epochMs: 0 };
 const now = Math.floor(NOW / 1000);
+const toasts = (r) => r.messages.filter((m) => m.op === 'call' && m.what === 'toast').map((m) => m.args.text);
 const texts = (tree, t, prop) => all(tree.root || tree, { t }).map((n) => (n.p || {})[prop]);
 const NEW_CHAT = { t: 'button', p: { label: 'New chat' } };
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
@@ -100,7 +101,7 @@ test('coding sandboxes (D115): a re-pick keeps its cwd; a private one into a tea
   // the Sandboxes screen: Start moves nothing under the finger (review: the rows re-sorted by activity)
   const titles = (tree) => all(topScreen(tree), { t: 'row' }).map((x) => x.p.title);
   assert.deepEqual(titles(r.snapshots.list), ['api', 'private-box', 'wide', 'web', 'bobs', 'team-box']);
-  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^running, /);
+  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^Running/);
   assert.deepEqual(titles(r.snapshots.started), titles(r.snapshots.list), 'the order holds while it is open');
   // one bound here that you may not use: Start through the conversation (review: never offered)
   assert.deepEqual(all(find(r.snapshots.list, row('bobs')), { t: 'button' }).map((b) => b.p.label), ['Start']);
@@ -122,7 +123,7 @@ test('coding sandboxes: a coding agent\'s conversation keeps its sandbox — its
   assert.equal(find(box, { t: 'button', p: { label: 'Detach' } }), null, 'no Detach (the backend refuses it)');
   const cwd = find(box, { t: 'row', p: { title: 'Working directory' } });
   assert.equal(cwd.p.subtitle, '/work/api', 'its cwd, read-only');
-  assert.ok(find(box, { t: 'row', p: { title: 'Manage sandboxes…' } }), 'Manage stays');
+  assert.ok(find(box, { t: 'row', p: { title: 'All sandboxes' } }), 'the way to the others stays');
   assert.deepEqual(called(r, 'PATCH', /\/runs\/21$/), []);
   // its sandbox gone: the way out is a new chat, not "pick another, or detach it"
   const seed = harnessSeed();
@@ -137,7 +138,7 @@ test('coding sandboxes (D115): a viewer makes no sandbox for the conversation', 
   const r = await run(oneSeed(view, { sandboxes: boxes() }), [
     { wait: 50 },
     { tap: { t: 'button', p: { label: 'Sandbox api' } } },
-    { tap: { t: 'row', p: { title: 'Manage sandboxes…' } } },
+    { tap: { t: 'row', p: { title: 'All sandboxes' } } },
     { wait: 50 },
     { snapshot: 'list' },
   ], { state: { hash: 'c=9' } });
@@ -156,7 +157,7 @@ test('coding sandboxes (D121): Share with a terminal tile… pushes its screen; 
   const r = await run(oneSeed(view, { sandboxes }), [
     { wait: 50 },
     { tap: { t: 'button', p: { label: 'Sandbox api' } } },
-    { tap: { t: 'row', p: { title: 'Manage sandboxes…' } } },
+    { tap: { t: 'row', p: { title: 'All sandboxes' } } },
     { wait: 50 },
     { snapshot: 'list' },
     { tap: { t: 'button', p: { label: 'Share with a terminal tile…' }, in: row('api') } },
@@ -178,7 +179,8 @@ test('coding sandboxes (D121): Share with a terminal tile… pushes its screen; 
   assert.ok(labels(r.snapshots.list, 'api').includes('Share with a terminal tile…'));
   assert.ok(labels(r.snapshots.list, 'team-box').includes('Share with a terminal tile…'));
   assert.ok(!labels(r.snapshots.list, 'theirs').includes('Share with a terminal tile…'), 'not yours: not offered');
-  assert.match(find(r.snapshots.list, row('api')).p.subtitle, /shared with apps\/old-term/);
+  assert.deepEqual(find(r.snapshots.list, row('api')).p.marks, [{ icon: 'link', label: 'shared with apps/old-term' }]);
+  assert.deepEqual(find(r.snapshots.list, row('team-box')).p.marks, [{ icon: 'people', label: 'shared with the team' }]);
   const form = topScreen(r.snapshots.form);
   assert.equal(form.p.title, 'Share with a terminal tile');
   assert.equal(find(form, { t: 'field' }).p.value, 'apps/sandbox-terminal', 'the builtin\'s path by default');
@@ -191,7 +193,7 @@ test('coding sandboxes (D121): Share with a terminal tile… pushes its screen; 
   assert.deepEqual(patches[0], { shares: [{ consumer: 'apps/old-term', users: ['admin'] }, { consumer: 'apps/sandbox-terminal', users: ['admin'] }] });
   const back = topScreen(r.snapshots.shared);
   assert.equal(back.p.title, 'Sandboxes', 'Share pops back to the list');
-  assert.match(find(back, { t: 'notice', p: { tone: 'ok' } }).p.text, /^api is shared with apps\/sandbox-terminal/);
+  assert.ok(toasts(r).some((t) => /^api is shared with apps\/sandbox-terminal/.test(t)), 'and says so');
   assert.deepEqual(patches[1], { shares: [{ consumer: 'apps/sandbox-terminal', users: ['admin'] }] }, 'Stop sharing keeps the others');
   assert.deepEqual(all(topScreen(r.snapshots.stopped), { t: 'row', in: { t: 'section', p: { title: 'Shared with now' } } }).map((x) => x.p.title),
     ['apps/sandbox-terminal']);
@@ -216,15 +218,17 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
     { snapshot: 'bound' },
     { tap: { t: 'button', p: { label: 'Sandbox web' } } },
     { snapshot: 'box' },
-    { input: [{ t: 'field', p: { label: 'Working directory' } }, 'src'] },
+    { input: [{ t: 'field', p: { label: 'Works in' } }, 'src'] },
     { tap: { t: 'button', p: { label: 'Set' } } },
     { snapshot: 'relative' },
-    { input: [{ t: 'field', p: { label: 'Working directory' } }, '/work/web'] },
+    { input: [{ t: 'field', p: { label: 'Works in' } }, '/work/web'] },
     { tap: { t: 'button', p: { label: 'Set' } } },
-    { tap: { t: 'row', p: { title: 'api' }, in: { t: 'section', p: { title: 'Attached' } } } },
+    { snapshot: 'set' },
+    { tap: { t: 'row', p: { title: 'api' }, in: { t: 'section', p: { title: 'In this conversation' } } } },
     { snapshot: 'switched' },
     { tap: { t: 'button', p: { label: 'Detach' } } },
     { snapshot: 'detached' },
+    { undo: 'Detached api' }, { wait: 20 },
   ], { state: { hash: 'c=9' } });
 
   // the picker: beside the model, the conversation's sandbox; what it may not use says why when picked
@@ -251,10 +255,13 @@ test('coding sandboxes (D115): the picker, the sandbox badge and its screen, the
   // ⋯ → Sandbox: its working directory, the attached ones, Detach
   const box = topScreen(r.snapshots.box);
   assert.equal(box.p.title, 'web');
-  assert.equal(find(box, { t: 'field', p: { label: 'Working directory' } }).p.value, '/work');
-  assert.deepEqual(all(find(box, { t: 'section', p: { title: 'Attached' } }), { t: 'row' }).map((x) => [x.p.title, !!x.p.selected]), [['api', false], ['web', true]]);
+  const mine = find(box, { t: 'section', p: { title: 'In this conversation' } });
+  assert.equal(find(mine, { t: 'field', p: { label: 'Works in' } }).p.value, '/work');
+  assert.equal(find(box, { t: 'button', p: { label: 'Set' } }), null, 'nothing to set until it differs');
+  assert.equal(find(r.snapshots.set, { t: 'button', p: { label: 'Set' } }), null, 'nor once it is set');
+  assert.deepEqual(all(mine, { t: 'row' }).map((x) => x.p.title), ['api'], 'the other one attached');
   assert.match(texts(r.snapshots.relative, 'notice', 'text').join('|'), /an absolute path/, 'a relative directory is refused before it is sent');
-  assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } }, { sandbox: { ref: `${MGR}|api`, cwd: '/work' } }, { detach: `${MGR}|api` }]);
+  assert.deepEqual(patches.slice(1), [{ sandbox: { ref: `${MGR}|web`, cwd: '/work/web' } }, { sandbox: { ref: `${MGR}|api`, cwd: '/work' } }, { detach: `${MGR}|api` }, { sandbox: { ref: `${MGR}|api`, cwd: '/work' } }], 'Undo attaches it again, where it was');
   assert.equal(topScreen(r.snapshots.switched).p.title, 'api', 'switching makes another the active one');
   assert.equal(topScreen(r.snapshots.detached).p.title, 'fix the build', 'detached: back on the conversation');
   assert.equal(find(r.snapshots.detached, { t: 'button', p: { label: 'Sandbox api' } }), null);
@@ -279,7 +286,6 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
     { tap: { t: 'button', p: { label: 'Delete' }, in: row('web') } },
     { snapshot: 'deleted' },
     { tap: { t: 'button', p: { label: 'New sandbox' } } },
-    { tap: { t: 'button', p: { label: 'Create' } } },
     { snapshot: 'unnamed' },
     { input: [{ t: 'field', p: { label: 'Name' } }, 'scratch'] },
     { event: [{ t: 'picker', p: { label: 'Network' } }, 'change', { value: 'open' }] },
@@ -294,24 +300,25 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   assert.equal(p.p.value, '', 'the coding class: the picker, no sandbox yet');
   // the list: yours first, each with what your rights allow
   const list = topScreen(r.snapshots.list);
-  assert.equal(list.p.subtitle, 'for your next new chat');
   assert.ok(called(r, 'GET', /\/sandboxes\?fresh=1$/).length, 'Manage reads them afresh');
   const acts = (tree, name) => all(find(tree, row(name)), { t: 'button' }).map((b) => b.p.label);
-  assert.deepEqual(acts(r.snapshots.list, 'web'), ['Use for a new chat', 'Start', 'Archive', 'Share with the team', 'Share with a terminal tile…', 'Delete']);
-  assert.deepEqual(acts(r.snapshots.list, 'team-box'), ['Use for a new chat', 'Stop'], 'another\'s team sandbox: use it, no managing');
-  assert.deepEqual(acts(r.snapshots.list, 'wide'), ['Stop', 'Archive', 'Share with the team', 'Share with a terminal tile…', 'Delete'], 'one the class does not allow is not offered for use');
+  assert.deepEqual(acts(r.snapshots.list, 'web'), ['Start', 'Delete', 'Use for a new chat', 'Archive', 'Share with the team', 'Share with a terminal tile…'], 'a swipe one way, a swipe the other, the rest held');
+  assert.deepEqual(acts(r.snapshots.list, 'team-box'), ['Stop', 'Use for a new chat'], 'another\'s team sandbox: use it, no managing');
+  assert.deepEqual(acts(r.snapshots.list, 'wide'), ['Stop', 'Delete', 'Archive', 'Share with the team', 'Share with a terminal tile…'], 'one the class does not allow is not offered for use');
   const del = find(find(r.snapshots.list, row('web')), { t: 'button', p: { label: 'Delete' } });
   assert.match(del.p.confirm.title, /^Delete “web” and everything in it\?/);
   assert.equal(del.p.role, 'destructive');
-  assert.match(find(r.snapshots.list, row('web')).p.subtitle, /^stopped, private, Debian, no network, owner: you, active 1 h ago$/);
-  assert.equal(find(r.snapshots.list, row('api')).p.subtitle.split(', ')[0], 'running');
+  const web = find(r.snapshots.list, row('web')).p;
+  assert.deepEqual([web.subtitle, web.text, web.detailAt], ['Stopped', 'Debian, no network', NOW - 3600e3], 'its state, what it is, when it last worked');
+  assert.equal(find(r.snapshots.list, row('api')).p.subtitle, 'Running');
+  assert.equal(find(find(r.snapshots.list, row('api')), { t: 'button', p: { label: 'Stop' } }).p.confirm.message, 'What runs in it ends. Its files stay.', 'a manager that can\'t tell what runs: it asks');
   assert.equal(called(r, 'POST', /\/sandboxes\/apps\/coding-sandbox%7Cweb\/start\?wait=20$/).length, 1);
-  assert.match(find(r.snapshots.started, row('web')).p.subtitle, /^running, /);
+  assert.equal(find(r.snapshots.started, row('web')).p.subtitle, 'Running');
   assert.equal(called(r, 'DELETE', /\/sandboxes\/apps\/coding-sandbox%7Cweb$/).length, 1);
   assert.equal(find(r.snapshots.deleted, row('web')), null);
-  assert.ok(texts(r.snapshots.deleted, 'notice', 'text').includes('deleted web'));
+  assert.ok(toasts(r).includes('Deleted web'));
   // the create form: its checks, the class's egress, then back on the list
-  assert.ok(texts(r.snapshots.unnamed, 'notice', 'text').includes('Name the sandbox.'));
+  assert.equal(find(topScreen(r.snapshots.unnamed), { t: 'button', p: { label: 'Create' } }).p.disabled, true, 'nothing to create without a name');
   const form = topScreen(r.snapshots.open);
   assert.equal(form.p.subtitle, 'for your next new chat');
   assert.deepEqual(find(form, { t: 'picker', p: { label: 'Network' } }).p.options.map((o) => o.label), ['no network', 'internet', 'open network (not in this class)']);
@@ -319,7 +326,7 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   const made = bodies(r, 'POST', /\/sandboxes$/);
   assert.deepEqual({ ...made[0], clientId: 'x' }, { name: 'scratch', provider: MGR, egress: 'internet', visibility: 'private', image: 'base', size: 'small', clientId: 'x' });
   assert.equal(topScreen(r.snapshots.created).p.title, 'Sandboxes');
-  assert.ok(texts(r.snapshots.created, 'notice', 'text').includes('Created scratch, used by your next chat'));
+  assert.ok(toasts(r).includes('Created scratch, used by your next chat'));
   assert.equal(find(r.snapshots.created, { t: 'picker', p: { label: 'Sandbox' } }).p.value, `${MGR}|sb-scratch`, 'the picker has it');
   // the new chat starts in it
   const ask = bodies(r, 'POST', /\/ask$/)[0];
@@ -339,7 +346,8 @@ test('coding sandboxes (D115): a binding that no longer resolves is marked; a vi
   assert.match(warn.p.text, /^gone: its manager no longer has it: pick another, or detach it\.$/);
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Sandbox' } }), null, 'a viewer gets no picker');
   const box = topScreen(r.snapshots.box);
-  assert.match(find(box, { t: 'notice', p: { tone: 'warn' } }).p.text, /^gone: /);
-  assert.equal(find(box, { t: 'field', p: { label: 'Working directory' } }).p.disabled, true);
-  assert.equal(find(box, { t: 'button', p: { label: 'Detach' } }).p.disabled, true);
+  assert.equal(find(box, { t: 'notice', p: { tone: 'warn' } }).p.text, 'Gone: its manager no longer has it. Pick another, or detach it.');
+  assert.equal(find(box, { t: 'field' }), null, 'nothing to type');
+  assert.equal(find(box, { t: 'row', p: { title: 'Working directory' } }).p.subtitle, '/srv');
+  assert.equal(find(box, { t: 'button', p: { label: 'Detach' } }), null, 'nor to detach');
 });

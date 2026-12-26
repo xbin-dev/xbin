@@ -9,13 +9,13 @@ import { html, repeat, nothing } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
 import { docOf } from '../model/settings.js';
 import { ctx, push } from './ui.js';
-import { act, again, asks, can, drop, failed, load, offerUndo, stale, waiting } from './screen-kit.js';
+import { act, again, asks, can, drop, failed, full, held, load, offerUndo, stale, waiting } from './screen-kit.js';
 
 const whose = (k) => (k.owner ? `${k.owner}'s` : k.lane === 'web' ? 'web' : k.lane ? 'internal' : '');
 
 function skillsTpl(s) {
   load(s, async () => { s.skills = await actions.skills(); });
-  const list = s.skills || [], rich = can('row', 5), press = can('actions', 3) ? 'press' : nothing;
+  const list = s.skills || [], rich = can('row', 5);
   const remove = (k) => act(s, async () => {
     await actions.deleteSkill(k.name);
     s.skills = list.filter((x) => x !== k);
@@ -27,7 +27,7 @@ function skillsTpl(s) {
     ${!s.skills ? (s.err ? nothing : waiting(5)) : list.length ? html`<list style=${rich ? 'plain' : nothing}>${repeat(list, (k) => k.name, (k) => html`
       <row title=${k.name} mono="title" icon="book" subtitle=${k.description || nothing} subtitleLines=${can('row', 3) ? 2 : nothing} badge=${whose(k) || nothing} badgeTone=${rich ? 'muted' : nothing}
         detailAt=${k.updated ? k.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} nav @tap=${() => push({ kind: 'skill', name: k.name, skill: k })}>
-        <actions full menu=${press}><button icon="trash" role="destructive" confirm=${asks({ title: `Delete the skill ${k.name}?`, label: 'Delete', destructive: true })} @tap=${remove(k)}>Delete</button></actions>
+        <actions full=${full()} menu=${held()}><button icon="trash" role="destructive" confirm=${asks({ title: `Delete the skill ${k.name}?`, label: 'Delete', destructive: true })} @tap=${remove(k)}>Delete</button></actions>
       </row>`)}</list>` : html`<empty icon="book" title="No skills yet">${can('empty', 2) ? html`<button icon="plus" @tap=${() => push({ kind: 'skill', name: null })}>New skill</button>` : nothing}</empty>`}
   </screen>`;
 }

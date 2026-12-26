@@ -142,7 +142,7 @@ export function jsonRows(value, { turned = new Set(), limits = new Map(), max = 
       if (rows.length >= max) return;
       const at = `${id}/${k}`, name = list ? String(+k + 1) : k, lv = Math.min(level, 8);
       if (isObj(x)) {
-        const empty = !Object.keys(x).length, open = !empty && (small || level < 1 && sizeOf(x, 8) <= 8) !== turned.has(at);
+        const empty = !Object.keys(x).length, open = !empty && (small || (level < 1 && all.length <= 3 && sizeOf(x, 12) <= 12)) !== turned.has(at);
         rows.push({ id: at, level: lv, name, ...(empty ? { text: Array.isArray(x) ? 'none' : 'empty' } : { open, n: holds(x), words: open ? '' : nameOfItem(x) }) });
         if (open) walk(x, at, level + 1);
       } else {

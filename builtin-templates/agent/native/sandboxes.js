@@ -18,7 +18,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import * as S from '../model/sandboxes.js';
 import { ctx, fail, guard, push, ui } from './ui.js';
-import { act, again, asks, can, drop, failed, load, offerUndo, told, waiting } from './screen-kit.js';
+import { act, again, asks, can, drop, failed, full, held, load, offerUndo, told, waiting } from './screen-kit.js';
 import { openSandboxTerminal } from './terminal.js';
 import { pickTpl } from './pick.js';
 
@@ -168,7 +168,7 @@ function listTpl(s) {
   const rows = app.sbx.rows(s.order);
   s.order = rows.map((r) => r.ref);
   fresh(s, rows.some((r) => r.busy));
-  const cant = app.sbx.createWhy(), press = can('actions', 3) ? 'press' : nothing, rich = can('row', 5), managers = L.managers.length > 1;
+  const cant = app.sbx.createWhy(), rich = can('row', 5), managers = L.managers.length > 1;
   const create = () => push({ kind: 'sandboxNew', f: {}, bind: true });
   const row = (r) => {
     const by = (id) => r.actions.find((a) => a.id === id), turn = by('start') || by('stop') || by('thaw'), del = by('delete');
@@ -178,8 +178,9 @@ function listTpl(s) {
     return html`<row title=${r.name} icon="box" tone=${TONE[r.state] || 'muted'} live=${r.busy || s.busy === r.ref || S.inUse(x) ? 'work' : nothing} subtitle=${rich ? state : `${state}, ${what}`} text=${what || nothing} ?selected=${r.active && !rich}
       marks=${[r.visibility === 'team' && { icon: 'people', label: 'shared with the team' }, r.sharedWith.length && { icon: 'link', label: `shared with ${r.sharedWith.join(', ')}` }].filter(Boolean)}
       detailAt=${r.lastActive || nothing} detailPlace=${rich ? 'title' : nothing} nav @tap=${() => push({ kind: 'sandboxOne', ref: r.ref })}>
-      ${turn ? html`<actions edge="leading" full menu=${press}>${actTpl(s, r, turn)}</actions>` : nothing}
-      <actions menu=${press}>
+      ${turn && can('actions', 2) ? html`<actions edge="leading" full menu=${held()}>${actTpl(s, r, turn)}</actions>` : nothing}
+      <actions menu=${held()}>
+        ${turn && !can('actions', 2) ? actTpl(s, r, turn) : nothing}
         ${del ? actTpl(s, r, del) : nothing}
         ${by('terminal') ? actTpl(s, r, by('terminal')) : nothing}
         ${can('button', 6) && can('actions', 3) ? html`<divider/>${r.actions.filter((a) => ![turn, del, by('terminal')].includes(a)).map((a) => html`<button place="menu" icon=${ACT_ICON[a.id]} ?disabled=${!!s.busy} confirm=${confirmOf(r, a)} @tap=${doIt(s, r, a)}>${a.label}</button>`)}` : nothing}
@@ -349,7 +350,7 @@ function shareTpl(s) {
     </section>
     ${vm.current.length ? html`<section title="Shared with now">${repeat(vm.current, (c) => c.consumer, (c) => html`
       <row title=${c.consumer} mono="title" subtitle=${c.usersLabel} icon="terminal">
-        <actions full menu=${can('actions', 3) ? 'press' : nothing}><button role="destructive" icon="xmark"
+        <actions full=${full()} menu=${held()}><button role="destructive" icon="xmark"
           confirm=${{ title: `Stop sharing “${name}” with ${c.consumer}?`, message: 'Its terminals there can\'t be opened again.', label: 'Stop sharing', destructive: true }}
           @tap=${stop(c)}>Stop sharing</button></actions>
       </row>`)}</section>` : nothing}

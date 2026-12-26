@@ -14,13 +14,18 @@
 //
 // A phone (and FULL, which tells no width) has the places as a bar of tabs;
 // WIDE is an iPad's split. place(key) opens one.
-import { fullCaps } from '../web/xb/vocab.js';
+import { fullCaps, VOCAB } from '../web/xb/vocab.js';
+
+// what came after vocabulary rev 1: the control kit (D350) and D419's, D425's primitives — an app of rev 1 has none of them
+const LATER = new Set([...Object.entries(VOCAB.prims).filter(([, p]) => p.group === 'kit').map(([k]) => k), 'separator', 'pager', 'edits', 'files', 'player', 'map', 'tokenfield', 'steps', 'dock', 'card', 'connection', 'request', 'session']);
 
 export const FULL = fullCaps();
 export const PHONE = (() => { const c = fullCaps(); c.prims.split = 1; return c; })();
-export const OLD = (() => { const c = fullCaps(); for (const k of Object.keys(c.prims)) c.prims[k] = 1; return c; })();
+export const OLD = (() => { const c = fullCaps(); for (const k of Object.keys(c.prims)) { if (LATER.has(k)) delete c.prims[k]; else c.prims[k] = 1; } return c; })();
 export const CHAT1 = (() => { const c = fullCaps(); c.prims.split = 1; c.prims.transcript = 1; return c; })();
 export const BEFORE = (() => { const c = fullCaps(); c.prims.split = 1; for (const k of ['steps', 'dock']) c.prims[k] = undefined; return JSON.parse(JSON.stringify(c)); })();
 export const WIDE = { ...FULL, width: 'regular' };
+/** TODAY: PHONE with what the app does when it is asked (D421: a toast with Undo, its own viewer, …). */
+export const TODAY = { ...PHONE, features: [...PHONE.features, 'toast', 'undo', 'haptic', 'choose', 'preview', 'contact', 'scan', 'addEvent'] };
 /** place(key): the step that opens a place of the root: chats, projects, auto, agents. */
 export const place = (key) => ({ event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });

@@ -1,4 +1,4 @@
-// native/document.js — a rendered page of the conversation's files (a report:
+// native/reader.js — a rendered page of the conversation's files (a report:
 // render_html's output, any HTML file) as a document to read (D208): the page
 // fills the screen, pinches and scrolls by itself, with its zoom at the foot
 // of it, Share in the bar, and behind the ⋯ its earlier versions, the files

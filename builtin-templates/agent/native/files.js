@@ -20,8 +20,8 @@ import * as actions from '../model/actions.js';
 import { hasDirs, toggled } from '../model/file-tree.js';
 import { KIND_ICON, counted, filesRows, filtersOf, isPage, isText, kindOf, writesSeen } from '../model/files.js';
 import { ui, ctx, push, base, dl, raw, zip, picture, IMAGE, setDraft, draftOf } from './ui.js';
-import { act, again, asks, can, failed, load, may, narrow, offerUndo, refreshRun, runTitle, told, uploadTo, waiting } from './screen-kit.js';
-import { openRender } from './document.js';
+import { act, again, asks, can, failed, load, may, narrow, full, held, offerUndo, refreshRun, runTitle, told, uploadTo, waiting } from './screen-kit.js';
+import { openRender } from './reader.js';
 import { openPicture } from './media.js';
 import { hasDraft } from './file.js';
 import { cut as cutStack } from './nav.js';
@@ -112,7 +112,6 @@ function filesTpl(s) {
   const at = (depth, name) => (tree || !depth ? name : INDENT.repeat(Math.min(depth, 6)) + name);
   const share = (paths) => act(s, () => native.share({ file: paths.length === 1 ? dl(s.run, paths[0]) : zip(s.run, paths.length === files.length ? [] : paths) }));
   const flip = (paths) => { const have = new Set(picked), all = paths.every((p) => have.has(p)); for (const p of paths) if (all) have.delete(p); else have.add(p); set({ picked: files.map((f) => f.path).filter((p) => have.has(p)) }); };
-  const press = can('actions', 3) ? 'press' : nothing;
   const box = (k, of) => (on && !picks ? (k && k === of ? 'check-square' : k ? 'minus-square' : 'square') : '');
   // the app's circles stand before every row: a folder's picks what it holds (its key: dir:…)
   const keysOf = (keys) => keys.flatMap((k) => (k.startsWith('dir:') ? files.filter((f) => f.path.startsWith(k.slice(4))).map((f) => f.path) : [k]));
@@ -123,9 +122,11 @@ function filesTpl(s) {
     set({ picked: files.map((f) => f.path).filter((p) => have.has(p)) });
   };
 
+  const shareTpl = (paths) => html`<button icon="share" tone="accent" @tap=${share(paths)}>${paths.length > 1 ? 'Share as zip' : 'Share'}</button>`, two = can('actions', 2);
   const acts = (paths, more = nothing) => html`
-    <actions edge="leading" full menu=${press}><button icon="share" tone="accent" @tap=${share(paths)}>${paths.length > 1 ? 'Share as zip' : 'Share'}</button></actions>
-    <actions full menu=${press}>
+    ${two ? html`<actions edge="leading" full menu=${held()}>${shareTpl(paths)}</actions>` : nothing}
+    <actions full=${full()} menu=${held()}>
+      ${two ? nothing : shareTpl(paths)}
       ${writer ? html`<button icon="trash" role="destructive" confirm=${askDelete(paths)} @tap=${deleteThem(s, s.run, paths)}>Delete</button>` : nothing}
       ${more}
     </actions>`;

@@ -4,7 +4,7 @@
 // the task (every request the conversation was given); the rest:
 //
 //   files, file, versions, version   native/files.js, native/file.js
-//   render                           native/document.js
+//   render                           native/reader.js
 //   memory                           native/memory.js
 //   skills, skill                    native/skills.js
 //   call, hcall                      native/call.js
@@ -22,7 +22,7 @@ import { ctx } from './ui.js';
 import { again, failed, load, runTitle, waiting } from './screen-kit.js';
 import { filesScreens } from './files.js';
 import { fileScreens } from './file.js';
-import { documentScreens } from './document.js';
+import { documentScreens } from './reader.js';
 import { memoryScreens } from './memory.js';
 import { skillScreens } from './skills.js';
 import { callScreens } from './call.js';
@@ -35,7 +35,7 @@ import { runsScreens } from './runs.js'; // the tree of runs below a conversatio
 import { whyScreens } from './why.js'; // an agent message's Why? (D356)
 import { mediaScreens } from './media.js'; // the images its agents looked at (D398)
 
-export { openRender } from './document.js'; // (an instance's own modules import them from here)
+export { openRender } from './reader.js'; // (an instance's own modules import them from here)
 export { openLive } from './ports.js';
 
 const SCREENS = Object.assign(Object.create(null), { task: taskTpl }, filesScreens, fileScreens, documentScreens, memoryScreens, skillScreens, callScreens, portScreens,
