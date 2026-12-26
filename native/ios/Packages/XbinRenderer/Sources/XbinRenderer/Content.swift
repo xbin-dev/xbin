@@ -295,16 +295,18 @@ struct EmptyNodeView: View {
 }
 
 /// `terminal`: the app's terminal view for the tile's pty endpoint
-/// (``XbinServices/terminal``); a placeholder without one.
+/// (``XbinServices/terminal``); a placeholder without one. With the screen to
+/// itself (``ScreenLayout/fillTerminal``) it is typed into where it is.
 struct TerminalNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
+    @Environment(\.xbinFills) private var fills
 
     var body: some View {
         let p = node.props
-        let request = XbinTerminalRequest(key: node.key, src: p.string("src") ?? "", title: p.nonEmpty("title"))
+        let request = XbinTerminalRequest(key: node.key, src: p.string("src") ?? "", title: p.nonEmpty("title"), fills: fills)
         if let make = cx?.services.terminal {
-            make(request).frame(minHeight: 240)
+            make(request).frame(minHeight: fills ? 0 : 240)
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
