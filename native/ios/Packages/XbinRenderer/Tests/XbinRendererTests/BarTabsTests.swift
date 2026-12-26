@@ -134,7 +134,9 @@ import XbinRendererModel
         }
         #expect(up, "the sheet is up")
         #expect(!said.calls.contains { $0.contains("pop") }, "and nobody went back: \(said.calls)")
-        #expect(await Self.bar(w, title: "A letter", groups: 0).0 == "A letter", "over the same screen")
+        // (the bar under the sheet, not the sheet's own, which is the window's last once it is up)
+        let under = Self.all(try #require(w.rootViewController?.view), UINavigationBar.self).last?.topItem?.title
+        #expect(under == "A letter", "over the same screen")
     }
 
     /// A sheet that holds a `nav` (Settings) opens once: the `nav` took it that the tree's sheets were its own to
