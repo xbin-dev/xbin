@@ -125,6 +125,10 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
     /// person's own paste: no prompt) and returns what the field holds.
     @MainActor private func paste(_ e: E2E, into field: XCUIElement, file: StaticString = #filePath, line: UInt = #line) -> String {
         field.tap()
+        // (the box goes up with the keyboard and takes its controls to a row under the text: pressed on the way, it was
+        // the model's button that was under the finger)
+        XCTAssertTrue(e.app.keyboards.firstMatch.waitForExistence(timeout: 10), "the caret is in it", file: file, line: line)
+        e.settled(field)
         field.press(forDuration: 1.2)
         let menu = e.app.menuItems["Paste"], item = e.app.buttons["Paste"]
         let i = e.first(of: [menu, item], timeout: 8)
