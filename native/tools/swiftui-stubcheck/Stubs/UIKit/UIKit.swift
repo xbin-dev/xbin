@@ -333,6 +333,7 @@ extension UITextViewDelegate {
     public var smartInsertDeleteType: UITextSmartInsertDeleteType = .default
     public var inlinePredictionType: UITextInlinePredictionType = .default
     public var selectedTextRange: UITextRange?
+    public var endOfDocument: UITextPosition { UITextPosition() }
     public var beginningOfDocument: UITextPosition { UITextPosition() }
     public func replace(_ range: UITextRange, withText text: String) {}
     public func position(from position: UITextPosition, offset: Int) -> UITextPosition? { nil }
