@@ -88,7 +88,7 @@ function detail(it, p) {
         <span class="muted small">${ago(e.at)}</span><span class="small mono">${e.topic || e.eventId}</span><span style="flex:1"></span>
         ${e.accepted ? (e.runId ? html`<a class="small" @click=${() => p.on.select(e.runId)}>ran #${e.runId}</a>` : html`<span class="small">ran</span>`)
           : html`<span class="small muted">${REASONS[e.reason] || e.reason || 'seen'}</span>`}</div>`)
-      : html`<div class="muted small empty-line">None yet</div>`}`;
+      : st.read ? html`<div class="muted small empty-line">None yet</div>` : nothing}`;
 }
 
 // pushes nobody took: make a trigger from one
