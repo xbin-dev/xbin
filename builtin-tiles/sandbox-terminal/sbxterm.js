@@ -8,8 +8,9 @@
 // manager sees the verified person: a terminal is a <bx-terminal src> on
 // …/sbx/sandboxes/{id}/tty (a new login shell) or …/execs/{eid}/tty (one
 // already running — after a reload, from another browser). The native view
-// can't: the app's `terminal` primitive dials only the tile's own routes
-// (TERMINAL_GAP), so it lists, ends and says where to open them.
+// shows the same terminal in a page of the tile (term.html, termPage), which
+// dials the manager the same way: the app's `terminal` primitive dials only
+// the tile's own routes.
 
 // The tile's glyph: a name in /vendor/bx-icons.js (the page draws <bx-icon>),
 // the native vocabulary's too (D184).
@@ -26,10 +27,6 @@ export const EGRESS = { none: 'no network', internet: 'internet', open: 'open ne
 // A terminal opens in a sandbox that runs or can start (a stopped one starts
 // on it); an archived one is thawed in its manager first.
 const TTY_STATES = new Set(['running', 'stopped', 'starting']);
-
-// TERMINAL_GAP: why the native view opens no terminal (a D96 difference, as
-// the agent template's model/features.js DIFFERENCES.native says it).
-export const TERMINAL_GAP = 'The app\'s terminal reaches only this tile\'s own routes, and a sandbox\'s terminal is its manager\'s — relaying it through this tile\'s backend would make the person the manager checks an asserted one. Open terminals in a browser: this page there opens them, and attaches to the ones running.';
 
 // keyOf: a sandbox's key across managers.
 export const keyOf = (s) => `${s.provider}|${s.id}`;
@@ -68,6 +65,13 @@ const sbxURL = (ep, id, rest = '') => `${String(ep.url).replace(/\/+$/, '')}/sbx
 export const terminalSrc = (ep, id, cwd = '') => sbxURL(ep, id, '/tty') + (cwd ? `?cwd=${encodeURIComponent(cwd)}` : '');
 // attachSrc: a terminal already running (a tty exec): its screen replays, then it goes on.
 export const attachSrc = (ep, id, eid) => sbxURL(ep, id, `/execs/${encodeURIComponent(eid)}/tty`);
+// termPage: the tile's page with one terminal in it (term.html), as the native view opens it: a new shell in the
+// sandbox (key: keyOf), or the running one eid. termOf reads it back: {provider, id, eid} or null.
+export const termPage = (key, eid = '', n = 0) => `term.html#s=${encodeURIComponent(key)}${eid ? `&e=${encodeURIComponent(eid)}` : ''}${n ? `&n=${n}` : ''}`;
+export function termOf(hash) {
+  const q = new URLSearchParams(String(hash || '').replace(/^#/, '')), [provider, id] = String(q.get('s') || '').split('|');
+  return provider && id ? { provider, id, eid: q.get('e') || '' } : null;
+}
 // execsURL: the sandbox's execs; execURL: one of them (DELETE ends it).
 export const execsURL = (ep, id) => sbxURL(ep, id, '/execs');
 export const execURL = (ep, id, eid) => sbxURL(ep, id, `/execs/${encodeURIComponent(eid)}`);
