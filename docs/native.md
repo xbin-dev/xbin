@@ -1907,7 +1907,7 @@ quiets a row validates on an older app.
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `terminal` | a terminal on the tile's own pty WebSocket (tile-relative); alone in a `scroll` screen it takes it | `src`, `title` | — | — |
+| `terminal` | a terminal on the tile's own pty WebSocket (tile-relative). Alone in a `scroll` screen (or under one line of `chips`: its tabs) it takes the whole of it and is typed into where it is, its keys over the keyboard; among other things it is a box that shows, and a tap opens it large | `src`, `title` | — | — |
 | `canvas` (rev 3) | a WebView island: a tile page (src) or static no-script html | `src`, `html`, `height` *height*, `fill` bool (rev 2+), `zoom` number (rev 2+), `fit` bool (rev 3+), `images` none·web (rev 3+), `selectionMenu` [{id, label, icon}] (rev 3+) | `selection` {id, text} (rev 3+), `link` {href} (rev 2+) | — |
 
 - `canvas` `fill`: the island takes the rest of the screen (a document reader): its own page scrolls and pinch-zooms, and a `scroll` screen holding it no longer scrolls around it; `height` is ignored.
