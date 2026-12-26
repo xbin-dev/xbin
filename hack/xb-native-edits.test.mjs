@@ -80,9 +80,10 @@ test('20,000 characters a side are quick, whatever is in them', () => {
     'digits': [Array.from({ length: EDITS_MAX / 2 }, () => rnd(10)).join(' '), Array.from({ length: EDITS_MAX / 2 }, () => rnd(10)).join(' ')],
   };
   for (const [name, [x, y]] of Object.entries(pairs)) {
-    const t = performance.now(), parts = editParts(x, y), ms = performance.now() - t;
+    // the processor's time, not the clock's: on a busy machine a process waits longer than it works
+    const t = process.cpuUsage(), parts = editParts(x, y), used = process.cpuUsage(t), ms = (used.user + used.system) / 1000;
     holds(x, y, parts);
-    assert.ok(ms < 1500, `${name}: ${Math.round(ms)} ms`); // (4 to 60 ms on a quiet machine: the bound is for a square of the length)
+    assert.ok(ms < 1500, `${name}: ${Math.round(ms)} ms`); // (4 to 60 ms: the bound is for a square of the length)
   }
 });
 

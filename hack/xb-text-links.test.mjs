@@ -26,8 +26,9 @@ test('a phone number abroad without its trunk zero; the schemes are only these',
 
 test('a long text of one character is quick', () => {
   for (const ch of ['a', '1', '.', '(', '@', '+', '1 ', 'a.', 'a@', 'http://', 'http://a)', 'a-', '1.', '(1']) {
-    const s = ch.repeat(Math.floor(100000 / ch.length)), t = performance.now();
+    const s = ch.repeat(Math.floor(100000 / ch.length)), t = process.cpuUsage();
     textLinks(s);
-    assert.ok(performance.now() - t < 2000, `${JSON.stringify(ch)}: ${Math.round(performance.now() - t)} ms`);
+    const used = process.cpuUsage(t), ms = (used.user + used.system) / 1000; // the processor's time: a busy machine's clock says more
+    assert.ok(ms < 2000, `${JSON.stringify(ch)}: ${Math.round(ms)} ms`);
   }
 });
