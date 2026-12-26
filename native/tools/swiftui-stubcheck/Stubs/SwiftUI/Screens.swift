@@ -96,6 +96,7 @@ extension View {
     public func scrollPosition(id: Binding<(some Hashable)?>, anchor: UnitPoint? = nil) -> some View { _V(self) }
     public func listSectionMargins(_ edges: Edge.Set = .all, _ length: CGFloat?) -> some View { _V(self) }
     public func listSectionSpacing(_ spacing: ListSectionSpacing) -> some View { _V(self) }
+    public func listSectionSpacing(_ spacing: CGFloat) -> some View { _V(self) }
 }
 extension Rectangle { public func inset(by amount: CGFloat) -> some Shape { self } }
 public struct SpatialTapGesture: Gesture {
