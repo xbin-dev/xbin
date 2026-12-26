@@ -156,7 +156,7 @@ function boxScreen(id) {
 function termScreen(s) {
   const r = list && boxOf(s.id), x = r?.running.find((y) => y.id === s.eid);
   return html`
-    <screen title=${r ? r.name : 'Terminal'} style="scroll">
+    <screen title=${x ? `Terminal ${x.n}` : r ? 'New terminal' : 'Terminal'} style="scroll">
       ${x && !ro() ? html`<toolbar><button role="destructive" confirm=${{ title: 'End this terminal?', message: 'What runs in it stops.', label: 'End', destructive: true }}
         @tap=${async () => { if (await end(r, x)) popTo(stack.length - 1); }}>End</button></toolbar>` : nothing}
       <canvas src=${T.termPage(s.id, s.eid, s.n)} fill height="xl"/>

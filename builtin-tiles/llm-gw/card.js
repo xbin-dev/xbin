@@ -22,7 +22,7 @@ function paint() {
   const wide = box.span > 2, t = M.today(o), kinds = M.figures(o), kind = kinds[0], money = kind === 'cost';
   const week = M.series(o, kind, 7), bad = o.backends.map((b) => ({ b, s: M.state(b, null) })).filter((x) => !x.s.ok);
   const chart = wide && room - 60 - (bad.length ? 26 : 0) >= 96;         // the days as bars where they fit, else as a line
-  const spark = chart ? nothing : week.points.map((p) => p[1]);
+  const spark = chart || room < 72 ? nothing : week.points.map((p) => p[1]); // (a figure with its line is 71 pt)
   const first = money ? html`<stat label="Cost today" value=${M.money(t.cost)} spark=${spark} action=${{ open: '' }}/>`
     : html`<stat label="Requests today" value=${M.count(t.reqs)} spark=${spark} action=${{ open: '' }}/>`;
   const line = bad.length ? html`<stack axis="h" gap="xs"><icon name=${bad[0].s.icon} tone=${bad[0].s.tone}/><text style="footnote" tone=${bad[0].s.tone} lines="1">${`${bad[0].b.name}: ${bad[0].s.word.toLowerCase()}`}</text></stack>` : nothing;

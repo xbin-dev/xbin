@@ -30,8 +30,8 @@ function paint() {
   const wide = box.span > 2;
   const came = html`<stat label="Today" value=${today.length} action=${{ open: '' }}/>`;
   const fails = html`<stat label="Failed" value=${bad} valueTone=${bad ? 'danger' : 'muted'} action=${{ open: '' }}/>`;
-  // under the two figures, a line each: when, and what (24 pt, and 40 with its second line)
-  const n = Math.max(0, Math.floor((room - 54 * k) / ((wide ? 40 : 24) * k)));
+  // under the two figures, a line each: when, and what (24 pt, and 47 with its second line)
+  const n = Math.max(0, Math.floor((room - 54 * k) / ((wide ? 47 : 24) * k)));
   widget(html`<stack gap="s">
     <grid columns="2" gap="s">${came}${fails}</grid>
     ${rows.length && n ? html`<agenda rows=${rows.slice(0, n).map((r) => ({ at: r.at, format: 'relative', title: r.title, tone: r.state.ok ? undefined : r.state.tone,

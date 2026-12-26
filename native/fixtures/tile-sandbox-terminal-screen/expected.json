@@ -79,7 +79,7 @@
           {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.4.0","t":"button","p":{"icon":"external","label":"Open in the browser"},"e":["tap"]}
         ]}
       ]},
-      {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2","t":"screen","p":{"title":"API dev","style":"scroll"},"c":[
+      {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2","t":"screen","p":{"title":"Terminal 1","style":"scroll"},"c":[
         {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2.0","t":"toolbar","c":[
           {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2.0.0","t":"button","p":{"role":"destructive","confirm":{"title":"End this terminal?","message":"What runs in it stops.","label":"End","destructive":true},"label":"End"},"e":["tap"]}
         ]},

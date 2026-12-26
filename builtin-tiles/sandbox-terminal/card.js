@@ -24,7 +24,7 @@ function paint() {
   const k = box.textScale > 1 ? box.textScale : 1;
   const room = (box.grownHeight || box.height || (box.rows === 'auto' ? 372 : 104)) / k;
   const rows = M.order(T.groups(list).flatMap((g) => g.rows)), up = rows.filter((r) => r.state === 'running').length;
-  const n = Math.max(0, Math.floor((room - 50) / 27));
+  const n = Math.max(0, Math.floor((room - 54) / 28)); // (the figure and the gap under it, then a line each)
   widget(html`<stack gap="s">
     <stat label="Running" value=${String(up)} unit=${`of ${rows.length}`} action=${{ open: '' }}/>
     ${!n ? nothing : box.span > 2 ? html`<kv rows=${rows.slice(0, n).map((r) => ({ label: r.name, value: M.row(r).state, tone: M.row(r).tone, action: open(r) }))}/>`

@@ -22,13 +22,17 @@ function paint() {
   const wide = box.span > 2, down = sources.map((s, i) => (s.error ? names[i] : '')).filter(Boolean);
   const mine = kept.map((id) => all.find((m) => m.id === id)).filter(Boolean);
   const line = down.length ? html`<stack axis="h" gap="xs"><icon name="error" tone="danger"/><text style="footnote" tone="danger" lines="1">${`${down.map(M.short).join(', ')} down`}</text></stack>` : nothing;
+  if (down.length && room < 74) { // (no room for a figure under the line: what is wrong comes first)
+    widget(html`<stat label="Down" value=${down.length > 1 ? `${down.length} of ${names.length}` : M.short(down[0])} valueTone="danger" action=${{ open: '' }}/>`);
+    return;
+  }
   const rows = Math.max(1, Math.floor((room - (down.length ? 26 : 0)) / 78));
   const shown = (mine.length ? mine : all).slice(0, rows * (wide ? 2 : 1));
   widget(html`<stack gap="s">
     ${line}
     <grid columns=${wide ? 2 : 1} gap="m">${shown.map((m) => {
       const r = M.row(m, hist), s = m.series.map((x) => M.line(m, x, hist)).sort((a, b) => (b.at(-1)?.[1] || 0) - (a.at(-1)?.[1] || 0))[0] || [];
-      return html`<stat key=${m.id} label=${m.title} value=${r.text} spark=${s.length > 2 ? s.map((p) => p[1]) : nothing} action=${{ open: `m=${encodeURIComponent(m.id)}` }}/>`;
+      return html`<stat key=${m.id} label=${m.title} value=${r.text} spark=${s.length > 2 && room >= 76 ? s.map((p) => p[1]) : nothing} action=${{ open: `m=${encodeURIComponent(m.id)}` }}/>`;
     })}</grid>
   </stack>`);
 }
