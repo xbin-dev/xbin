@@ -35,9 +35,17 @@ import XbinRendererModel
 
     /// A room opened at a message (a search's hit) has it under the bar's edge, also where the bar's inset comes after
     /// the row was placed. (SwiftUI's scroll position holds it: placing it again as the inset came put one of these
-    /// three somewhere else, 2026-12-26.)
-    @Test(arguments: [6, 17, 33])
-    func aRoomOpenedAtAMessageKeepsItClearOfTheBar(_ at: Int) async throws {
+    /// three somewhere else, 2026-12-26.) And where the screen comes with an animation, as a push does: the row is
+    /// where it would be without.
+    @Test(arguments: [6, 17, 33], [false, true])
+    func aRoomOpenedAtAMessageKeepsItClearOfTheBar(_ at: Int, _ animated: Bool) async throws {
+        let plain = animated ? try await Self.opened(at, animated: false) : nil
+        let edge = try await Self.opened(at, animated: animated)
+        if let plain { #expect(abs(edge - plain) <= 1, "opened in an animation \(edge) stands under the bar's edge, without one \(plain)") }
+    }
+
+    /// Opens it, lets the bar grow by 60 and tells what of the content stands under the bar's edge.
+    static func opened(_ at: Int, animated: Bool) async throws -> CGFloat {
         let store = TreeStore()
         let room = Self.room(40, people: false).replacingOccurrences(of: #""follow":true"#, with: #""follow":true,"anchor":"m\#(at)""#)
         store.apply(.mount(version: 1, root: try Node(parsing: #"""
@@ -55,7 +63,8 @@ import XbinRendererModel
         }
         w.layoutIfNeeded()
         try? await Task.sleep(for: .milliseconds(300))
-        store.apply(.patch([.insert(parent: "r", index: 1, node: try Node(parsing: room))], n: 2))
+        let push = BridgeMessage.patch([.insert(parent: "r", index: 1, node: try Node(parsing: room))], n: 2)
+        if animated { withAnimation(.snappy(duration: 0.5)) { _ = store.apply(push) } } else { store.apply(push) }
         /// What of the content stands right under the bar, once it has for half a second.
         func edge() async -> CGFloat? {
             var last = CGFloat.nan, still = 0
@@ -78,6 +87,7 @@ import XbinRendererModel
         screen.additionalSafeAreaInsets.top += 60
         let after = try #require(await edge(), "it comes to rest again")
         #expect(abs(after - before) <= 1, "the bar grew by 60: \(before) stood under its edge, now \(after)")
+        return after
     }
 
     @Test(arguments: [(14, false), (31, false), (5, true), (12, true), (30, true)])
