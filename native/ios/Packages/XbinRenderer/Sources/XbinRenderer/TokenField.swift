@@ -66,7 +66,7 @@ struct TokenFieldNodeView: View {
         .disabled(p.bool("disabled"))
         .onChange(of: tokens.map(\.id)) { _, ids in selection.tokens(ids) }
         .onChange(of: p.string("focus"), initial: true) { _, token in
-            if cx?.takesFocus == true, node.memory.focus.take(token) { handle.takeFocus() }
+            if cx?.takesFocus == true, node.memory.focus.asks(token) { handle.takeFocus() }
         }
     }
 
@@ -131,6 +131,7 @@ struct TokenFieldNodeView: View {
 
     private func focus(_ now: Bool) {
         focused = now
+        if now { node.memory.focus.had() }
         if !now {
             selection.clear()
             // left with something typed: added if it looks whole, else kept

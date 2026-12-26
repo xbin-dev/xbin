@@ -240,7 +240,7 @@ public struct ComposerExtras {
     public var controls: AnyView?
     /// Takes files pasted or dropped into the text (D419); nil: words alone.
     public var onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)?
-    /// Rev 4: the tile's `focus`, and whether that value asks for the caret — once for a value, whatever becomes of
+    /// Rev 4: the tile's `focus`, and whether that value asks for the caret — until it has had it, whatever becomes of
     /// this view meanwhile (``NodeMemory``); and the caret came into the box or left it.
     public var focusToken: String?
     public var takesCaret: (@MainActor (String?) -> Bool)?

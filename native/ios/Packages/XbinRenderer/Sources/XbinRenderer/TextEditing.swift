@@ -17,9 +17,15 @@ import XbinRendererModel
 final class TextInputHandle {
     private weak var worker: TextInputWorker?
     private var waiting: [@MainActor (TextInputWorker) -> Void] = []
+    /// The caret asked for and not had yet: here, not with the control alone,
+    /// which SwiftUI may replace before it has come to a window.
+    private var wanted: TextCaret?
 
     func attach(_ w: TextInputWorker) {
+        guard worker !== w else { return }
         worker = w
+        w.onCaret = { [weak self] in self?.wanted = nil }
+        if let wanted { w.takeFocus(wanted) }
         let asked = waiting
         waiting = []
         for ask in asked { ask(w) }
@@ -34,7 +40,10 @@ final class TextInputHandle {
 
     /// The caret in the control, the keyboard up — as soon as the control is
     /// on screen and can have it (a sheet or a pushed screen still sliding in).
-    func takeFocus(_ caret: TextCaret = .end) { ask { $0.takeFocus(caret) } }
+    func takeFocus(_ caret: TextCaret = .end) {
+        wanted = caret
+        worker?.takeFocus(caret)
+    }
 
     /// The caret is before the first character, nothing selected.
     var atStart: Bool { worker?.atStart ?? false }
@@ -94,6 +103,8 @@ final class TextInputWorker {
     var onInput: (@MainActor (String) -> Void)?
     /// Too long a text was put in: it was cut at the limit.
     var onCut: (@MainActor (Int) -> Void)?
+    /// The caret asked for has been had.
+    var onCaret: (@MainActor () -> Void)?
     /// The text or the selection changed (the markdown bar's pressed buttons).
     var onEdit: (@MainActor (String, Range<Int>) -> Void)?
 
@@ -233,17 +244,22 @@ final class TextInputWorker {
         guard let caret = wanted, let view, view.window != nil, (view as? any TextInputWanting)?.wantsEnabled != false else { return }
         if composing { // (it has the caret already, and a text half composed at it)
             wanted = nil
+            onCaret?()
             return
         }
         place(caret) // (first: the caret is what is scrolled into sight)
         let sliding = view.xbinController?.transitionCoordinator
-        guard view.isFirstResponder || view.becomeFirstResponder() else {
+        let had = view.isFirstResponder
+        let has = had || view.becomeFirstResponder()
+        navTrace("caret \(type(of: view)) \(has ? (had ? "had" : "taken") : "refused"), \(sliding == nil ? "standing" : "sliding")")
+        guard has else {
             // it can't yet: when the screen it is on has arrived
             sliding?.animate(alongsideTransition: nil) { [weak self] _ in self?.ready() }
             return
         }
         place(caret)
         wanted = nil
+        onCaret?()
         // A screen that slides in takes the keyboard from what it covers, and may take it from this one.
         sliding?.animate(alongsideTransition: nil) { [weak self] _ in
             guard let self, let view = self.view, !view.isFirstResponder, view.window != nil else { return }

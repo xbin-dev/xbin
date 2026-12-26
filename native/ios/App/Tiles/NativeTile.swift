@@ -47,7 +47,7 @@ final class NativeTileRuntime: NSObject {
     /// The card's box (`xbin.native.card`).
     private(set) var cardBox: NativeCardBox
     var title: String?
-    /// The tree's root is a `split` (an iPad's or an open Duo's columns, each with a bar of its own).
+    /// The tree's view is a `split` (an iPad's or an open Duo's columns, each with a bar of its own).
     var splitRoot = false
     var shareItems: [Any]?
     var tileDialog: TileDialog?
@@ -321,7 +321,10 @@ final class NativeTileRuntime: NSObject {
         switch event {
         case .tree:
             lifecycle.mounted()
-            let split = store.tree.rootEntry?.type == "split" // the root alone: O(1), not the tree materialized
+            // The view alone, not the tree materialized; and not the root: a sheet that opened beside the split made it a
+            // fragment, the bar took the tile's name again, and everything on the screen was built anew under the sheet —
+            // the lists at their top, who wrote still writing (an iPad, 2026-12-26).
+            let split = store.tree.viewEntry?.type == "split"
             if splitRoot != split { splitRoot = split }
             hatches.prune(store.tree)
             probeWidget()
@@ -859,12 +862,13 @@ private struct TileBarTitleIf: ViewModifier {
     let path: String
     let title: String
 
+    // One view either way: with a branch for each, the tile's whole screen was built anew as one became the other.
     func body(content: Content) -> some View {
-        if shown {
-            content.tileBarTitle(workspace, path, title)
-        } else {
+        content
+            .toolbar {
+                if shown { ToolbarItem(placement: .principal) { TileBarTitle(workspace: workspace, path: path, title: title) } }
+            }
             // the title stays the name Back says on what is pushed over this screen
-            content.toolbar(removing: .title)
-        }
+            .toolbar(removing: shown ? nil : .title)
     }
 }

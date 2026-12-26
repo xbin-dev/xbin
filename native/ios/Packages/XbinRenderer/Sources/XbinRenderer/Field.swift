@@ -76,7 +76,7 @@ struct FieldNodeView: View {
             if phase == .background && kind == "secure" && !text.isEmpty { set("") }
         }
         .onChange(of: p.string("focus"), initial: true) { _, token in
-            if cx?.takesFocus == true, node.memory.focus.take(token) { handle.takeFocus(TextCaret(p.string("caret"))) }
+            if cx?.takesFocus == true, node.memory.focus.asks(token) { handle.takeFocus(TextCaret(p.string("caret"))) }
         }
         .onChange(of: p.raw["insert"], initial: true) { _, v in
             if let words = node.memory.insert(v) { handle.insert(words) }
@@ -95,7 +95,12 @@ struct FieldNodeView: View {
 
     private func focus(_ now: Bool) {
         focused = now
-        if now { atFocus = text } else { commit() }
+        if now {
+            node.memory.focus.had()
+            atFocus = text
+        } else {
+            commit()
+        }
         if node.listens(to: "focus") { cx?.emit(node, "focus", ["value": .bool(now)]) }
     }
 

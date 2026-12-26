@@ -48,6 +48,19 @@ import Testing
         #expect(t.rootEntry?.type == "screen")
     }
 
+    /// What a tree draws is the same node with a sheet beside it (the root is a fragment only then).
+    @Test func theViewBesideASheet() throws {
+        func view(_ json: String) throws -> String? { try Tree(root: Node(parsing: json)).viewEntry?.key }
+        let split = #"{"k":"sp","t":"split","c":[{"k":"a","t":"screen"},{"k":"b","t":"nav"}]}"#
+        let sheet = #"{"k":"sh","t":"sheet","p":{"open":true}}"#
+        #expect(try view(split) == "sp")
+        #expect(try view(#"{"k":"r","t":"fragment","c":[\#(split),\#(sheet)]}"#) == "sp")
+        #expect(try view(#"{"k":"r","t":"fragment","c":[\#(sheet),\#(split),{"k":"s2","t":"sheet"}]}"#) == "sp")
+        #expect(try view(#"{"k":"r","t":"fragment","c":[\#(split),{"k":"t","t":"text"}]}"#) == nil)
+        #expect(try view(sheet) == "sh")
+        #expect(Tree().viewEntry == nil)
+    }
+
     @Test func numbersInPropsKeepTheirKinds() throws {
         let root = try Resources.tree("18.7-prometheus-viewer").root
         let chart = try #require(root.find("r.1:https://node.example/api/apps/node-exporter.0:process_cpu_seconds_total.1:process_cpu_seconds_total{}.0"))

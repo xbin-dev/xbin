@@ -182,7 +182,7 @@ final class XbinAgentProjectsTests: XCTestCase {
         new?.tap()
         let what = e.app.textViews["What to do"]
         XCTAssertTrue(what.waitForExistence(timeout: 10), "what to do")
-        XCTAssertTrue(e.until(5) { e.softKeyboard() != nil || e.isPad }, "the caret is in it: one types at once")
+        XCTAssertTrue(e.until(5) { e.softKeyboard() != nil }, "the caret is in it: one types at once")
         what.typeText("Show how many are left when fewer than five are in stock.")
         e.shot("projects-10-new-task")
         e.tapAfterTyping(button(e, "Create"))

@@ -764,12 +764,39 @@ extension E2E {
         _ = until(30) { tab.exists || chip.firstMatch.exists || app.buttons.matching(identifier: "BackButton").firstMatch.exists }
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
-            if isPad, let c = firstHittable(chip, timeout: 3) { c.tap(); return }
+            if isPad, tapPlaceChip(name) { return }
             guard let back = navBack(timeout: 1) else { break }
             back.tap()
         }
         print("xbin-nav no place \(name):\n\(app.debugDescription)")
         XCTFail("the agent's place \(name)", file: file, line: line)
+    }
+
+    /// A place's chip at the head of an iPad's list, tapped — brought into the column first: the row of them scrolls
+    /// sideways, and at the largest text no two fit. By their frames: whether one beyond the edge can be tapped is a
+    /// question XCUITest answers with a failure.
+    private func tapPlaceChip(_ name: String) -> Bool {
+        let places = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chats' OR label BEGINSWITH 'Projects' OR label BEGINSWITH 'Automations'"))
+        let seen: ClosedRange<CGFloat> = 0...240 // where a chip starts that has a finger's width in the narrowest list
+        for _ in 0..<6 {
+            var row: CGFloat?, at: CGRect?
+            for i in 0..<places.count {
+                let p = places.element(boundBy: i)
+                guard p.exists else { continue }
+                let f = p.frame
+                if seen.contains(f.minX), f.height > 20 { row = f.midY }
+                if p.label.hasPrefix(name) { at = f }
+            }
+            guard let row, let at, abs(at.midY - row) < 30 else { return false }
+            let line = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 0, dy: row))
+            if seen.contains(at.minX) {
+                line.withOffset(CGVector(dx: at.minX + 20, dy: 0)).tap()
+                return true
+            }
+            let (from, to): (CGFloat, CGFloat) = at.minX > 0 ? (240, 60) : (60, 240)
+            line.withOffset(CGVector(dx: from, dy: 0)).press(forDuration: 0.05, thenDragTo: line.withOffset(CGVector(dx: to, dy: 0)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        return false
     }
 
     /// Back to the conversation list (a relaunch restores the stack it

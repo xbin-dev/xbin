@@ -58,6 +58,15 @@ public struct Tree: Sendable, Equatable {
     /// The root entry.
     public var rootEntry: Entry? { rootKey.flatMap { entries[$0] } }
 
+    /// The one node a full-screen tree draws: the root, or the only child of
+    /// a `fragment` root that is no sheet — the runtime makes the root a
+    /// fragment for as long as a sheet stands beside the view. nil: several.
+    public var viewEntry: Entry? {
+        guard let root = rootEntry, root.type == "fragment" else { return rootEntry }
+        let views = root.children.compactMap { entries[$0] }.filter { $0.type != "sheet" }
+        return views.count == 1 ? views[0] : nil
+    }
+
     /// The root as a nested ``Node`` (materialized — O(n)).
     public var root: Node? { rootKey.flatMap(node) }
 

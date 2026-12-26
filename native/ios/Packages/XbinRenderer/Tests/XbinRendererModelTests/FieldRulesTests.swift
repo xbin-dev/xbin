@@ -79,6 +79,12 @@ import XbinCore
             for v in x[0]?.arrayValue ?? [] { got.append(t.take(v.stringValue)) }
             #expect(got == (x[1]?.arrayValue ?? []).map { $0.boolValue ?? false }, "\(x.jsonString)")
         }
+        // (a view that can't have the caret yet asks until it came: the one made in its place asks too, and none after)
+        var t = FocusToken()
+        #expect([t.asks("a"), t.asks("a")] == [true, true])
+        t.had()
+        #expect([t.asks("a"), t.asks("b"), t.asks("b"), t.asks(nil), t.asks("")] == [false, true, true, false, false])
+        #expect(t.asks("b") == true, "asked anew")
         #expect(TextCaret(nil) == .end && TextCaret("start").range(in: 9) == 0..<0 && TextCaret("all").range(in: 9) == 0..<9 && TextCaret("end").range(in: 9) == 9..<9)
     }
 
