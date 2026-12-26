@@ -195,7 +195,12 @@ private struct ScreenBody: View {
                 .modifier(ListScrollModifier(list: layout.body.first { $0.type == "list" }))
                 .environment(\.xbinPlacement, .list)
         case .scroll:
-            if let list = layout.soleList {
+            if let empty = ScreenLayout.soleEmpty(node) {
+                NodeView(node: empty)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background { XbinColor.background.ignoresSafeArea() }
+                    .environment(\.xbinPlacement, .free)
+            } else if let list = layout.soleList {
                 ListNodeView(node: list, asScreenBody: true).environment(\.xbinListLead, layout.leadChips)
             } else if let pager = layout.fillPager {
                 VStack(spacing: 0) {

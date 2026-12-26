@@ -59,7 +59,7 @@
       ]}
     ]},
     {"k":"r.0.1","t":"screen","p":{"title":""},"c":[
-      {"k":"r.0.1.0","t":"empty","p":{"icon":"globe"}}
+      {"k":"r.0.1.0","t":"empty","p":{"icon":"globe","title":"Nothing open"}}
     ]}
   ]},
   {"k":"r.1","t":"sheet","p":{"open":false,"title":"Settings"}}

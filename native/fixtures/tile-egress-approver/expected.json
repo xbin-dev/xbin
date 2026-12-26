@@ -133,6 +133,6 @@
     ]}
   ]},
   {"k":"r.1","t":"screen","p":{"title":""},"c":[
-    {"k":"r.1.0","t":"empty","p":{"icon":"shield"}}
+    {"k":"r.1.0","t":"empty","p":{"icon":"shield","title":"Nothing open"}}
   ]}
 ]}}

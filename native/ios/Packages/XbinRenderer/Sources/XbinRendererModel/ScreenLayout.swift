@@ -65,6 +65,16 @@ public struct ScreenLayout {
         return body.count == 1 || (body.count == 2 && leadChips != nil) ? last : nil
     }
 
+    /// A scroll screen that holds nothing but what says so ("No letter open"
+    /// beside a list, "No longer there"): it stands in the middle of the
+    /// screen, not at the head of a page. One that is pulled to refresh
+    /// scrolls, and keeps it at its head.
+    public static func soleEmpty(_ screen: XbinNode) -> XbinNode? {
+        let layout = ScreenLayout(screen)
+        guard layout.style == .scroll, layout.body.count == 1, !screen.props.bool("refreshable") else { return nil }
+        return layout.body.first { $0.type == "empty" }
+    }
+
     /// A list's filters (`picker style="chips"`, rev 4, D419) as the first
     /// thing in the body: a line above the rows with no card round it.
     public var leadChips: XbinNode? {

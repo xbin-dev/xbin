@@ -503,11 +503,14 @@ struct TileTerminalElement: View {
 /// Reconnect, over its top.
 struct TileTerminalStage: View {
     @Bindable var controller: TileTerminalController
+    @Environment(\.horizontalSizeClass) private var width
 
     var body: some View {
         ZStack(alignment: .top) {
-            // (under the keyboard too: its corners are round, and what is behind them shows)
-            Color(uiColor: UIColor(terminalHex: XbinPalette.Terminal.background)).ignoresSafeArea(.all, edges: [.bottom, .horizontal])
+            // (under the keyboard too: its corners are round, and what is behind them shows. To a phone's edges beside its
+            // camera; an iPad's side is the list's, whose glass was grey with this behind it)
+            Color(uiColor: UIColor(terminalHex: XbinPalette.Terminal.background))
+                .ignoresSafeArea(.all, edges: width == .regular ? .bottom : [.bottom, .horizontal])
             TileTerminalHost(controller: controller)
                 .accessibilityIdentifier("tile-terminal")
                 .padding(.horizontal, 4) // (the first letter off the glass's edge)

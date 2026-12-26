@@ -150,6 +150,13 @@ import XbinCore
         let list = XbinNode(key: "l", type: "list")
         let layout = { (style: String, kids: [XbinNode]) in ScreenLayout(XbinNode(key: "s", type: "screen", props: ["style": .string(style)], children: kids)) }
         #expect(layout("scroll", [list]).soleList === list && layout("scroll", [list]).leadChips == nil)
+        // nothing but what says so: in the middle; beside anything else, or pulled to refresh, at the head
+        let empty = XbinNode(key: "e", type: "empty")
+        func sole(_ style: String, _ kids: [XbinNode], _ more: [String: JSONValue] = [:]) -> XbinNode? {
+            ScreenLayout.soleEmpty(XbinNode(key: "s", type: "screen", props: ["style": .string(style)].merging(more) { $1 }, children: kids))
+        }
+        #expect(sole("scroll", [empty]) === empty && sole("scroll", [empty, XbinNode(key: "t", type: "toolbar")]) === empty)
+        #expect(sole("scroll", [empty, list]) == nil && sole("list", [empty]) == nil && sole("scroll", [empty], ["refreshable": true]) == nil)
         #expect(layout("scroll", [chips(), list]).soleList === list && layout("scroll", [chips(), list]).leadChips != nil)
         #expect(layout("list", [chips(), list]).soleList == nil && layout("list", [chips(), list]).leadChips != nil)
         #expect(layout("scroll", [XbinNode(key: "p", type: "picker"), list]).soleList == nil)

@@ -810,12 +810,16 @@ final class ConfirmHost {
     func ask(_ request: Request) { pending = request }
 }
 
-/// Installs a ``ConfirmHost`` and its dialog.
+/// Installs a ``ConfirmHost`` and its dialog. What asks through it is a row's
+/// swipe or a menu, gone by then: with width (an iPad) the dialog is a bubble
+/// at the view it is on, here the whole screen, and pointed at nothing in the
+/// middle of its top edge. There it is an alert.
 struct ConfirmHostModifier: ViewModifier {
     @State private var host = ConfirmHost()
+    @Environment(\.horizontalSizeClass) private var width
 
     func body(content: Content) -> some View {
-        content.environment(\.xbinConfirm, host).modifier(ConfirmDialog(host: host))
+        content.environment(\.xbinConfirm, host).modifier(ConfirmDialog(host: host, central: width == .regular))
     }
 }
 
@@ -831,21 +835,35 @@ struct AsksHere: ViewModifier {
 /// The dialog of a ``ConfirmHost``, from the view it is on.
 struct ConfirmDialog: ViewModifier {
     let host: ConfirmHost
+    /// As an alert, in the middle of the screen.
+    var central = false
 
     func body(content: Content) -> some View {
-        let showing = mainBinding(
-            get: { host.pending != nil },
-            set: { if !$0 { host.pending = nil } }
-        )
         let title = host.pending?.title ?? ""
         content
-            .confirmationDialog(title, isPresented: showing, titleVisibility: title.isEmpty ? .hidden : .visible,
+            .confirmationDialog(title, isPresented: showing(!central), titleVisibility: title.isEmpty ? .hidden : .visible,
                                 presenting: host.pending) { request in
-                Button(request.label, role: request.destructive ? .destructive : nil) { request.action() }
-                Button("Cancel", role: .cancel) {}
+                choices(request)
             } message: { request in
                 if let m = request.message { Text(verbatim: m) }
             }
+            .alert(title, isPresented: showing(central), presenting: host.pending) { request in
+                choices(request)
+            } message: { request in
+                if let m = request.message { Text(verbatim: m) }
+            }
+    }
+
+    private func showing(_ mine: Bool) -> Binding<Bool> {
+        mainBinding(
+            get: { mine && host.pending != nil },
+            set: { if mine, !$0 { host.pending = nil } }
+        )
+    }
+
+    @ViewBuilder private func choices(_ request: ConfirmHost.Request) -> some View {
+        Button(request.label, role: request.destructive ? .destructive : nil) { request.action() }
+        Button("Cancel", role: .cancel) {}
     }
 }
 /// A message's Copy as Markdown: its Markdown source on the pasteboard as

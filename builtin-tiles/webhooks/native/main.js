@@ -295,7 +295,7 @@ function paint() {
       ${list()}
       <nav @pop=${(e) => popTo(Math.max(1, Number(e.depth) || 1))}>
         ${shown.length ? repeat(shown, (s, i) => `${i}:${s.kind}:${s.id}`, (s) => (s.kind === 'hook' ? hookScreen(s.id) : deliveryScreen(s.id)))
-          : html`<screen title=""><empty icon="link"/></screen>`}
+          : html`<screen title=""><empty icon="link" title="Nothing open"/></screen>`}
       </nav>
     </split>
     ${newSheet()}

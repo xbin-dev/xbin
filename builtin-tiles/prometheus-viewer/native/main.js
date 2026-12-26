@@ -117,7 +117,7 @@ function paint() {
   render(html`
     <split detail=${!!open} @close=${() => go('')}>
       ${list()}
-      ${shown ? screenOf(shown) : html`<screen title=""><empty icon="chart"/></screen>`}
+      ${shown ? screenOf(shown) : html`<screen title=""><empty icon="chart" title="Nothing open"/></screen>`}
     </split>`);
   const down = sources.filter((s) => s?.error).length;
   native.meta({ badge: down ? String(down) : null });

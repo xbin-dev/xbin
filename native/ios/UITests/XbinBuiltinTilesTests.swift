@@ -67,7 +67,7 @@ final class XbinBuiltinTilesTests: XCTestCase {
         XCTAssertTrue(e.containing("Hello from the fake model").waitForExistence(timeout: 60), "the answer")
         XCTAssertTrue(button(e, "Copy").waitForExistence(timeout: 20), "its glyphs, once it is done")
         e.shot("tile-chat-02-answer")
-        button(e, "Chats").tap()
+        if !e.isPad { button(e, "Chats").tap() } // (an iPad has the list beside the chat)
         XCTAssertTrue(row(e, "hello from the phone").waitForExistence(timeout: 15), "the chat, kept")
         // (first seen by going back to it: the bar was small over it, and the list had no name)
         let name = e.app.navigationBars.staticTexts["Chats"].firstMatch
@@ -116,8 +116,9 @@ final class XbinBuiltinTilesTests: XCTestCase {
             return reading.exists
         }, "held, the graph says its value")
         e.shot("tile-metrics-02-reading")
-        e.app.navigationBars.buttons.firstMatch.tap()
-        XCTAssertTrue(e.containing("Kept").waitForExistence(timeout: 15), "on top of the list")
+        // (an iPad has the list beside it; a bar's first button is the app's there: Workspaces)
+        if !e.isPad { e.tapNavBack(listShows: e.containing("Kept"), "back to the list") }
+        XCTAssertTrue(e.until(15) { e.hittableInWindow(e.containing("Kept")) }, "on top of the list")
         e.shot("tile-metrics-03-kept")
     }
 
@@ -148,7 +149,12 @@ final class XbinBuiltinTilesTests: XCTestCase {
         e.shot("tile-webhooks-03-not-kept")
         keep.tap()
         XCTAssertTrue(e.until(20) { !keep.exists }, "switched on")
-        e.app.navigationBars.buttons.firstMatch.tap() // back to the endpoint
+        // to the endpoint again: Back, or on an iPad its row in the list beside it
+        if e.isPad {
+            e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", called)).firstMatch.tap()
+        } else {
+            e.tapNavBack(listShows: button(e, "Send a test"), "back to the endpoint")
+        }
         try sendATest(e).tap()
         XCTAssertTrue(e.containing("A test of \(called)").waitForExistence(timeout: 20), "what was sent")
         XCTAssertTrue(button(e, "Send again").waitForExistence(timeout: 10))

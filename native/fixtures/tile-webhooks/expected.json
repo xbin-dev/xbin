@@ -91,7 +91,7 @@
     ]},
     {"k":"r.0.1","t":"nav","e":["pop"],"c":[
       {"k":"r.0.1.0","t":"screen","p":{"title":""},"c":[
-        {"k":"r.0.1.0.0","t":"empty","p":{"icon":"link"}}
+        {"k":"r.0.1.0.0","t":"empty","p":{"icon":"link","title":"Nothing open"}}
       ]}
     ]}
   ]},
