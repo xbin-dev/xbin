@@ -101,6 +101,18 @@ test('a row\'s own detail wins over the runtime\'s words for an older app', () =
   assert.deepEqual(msgs.find((m) => m.op === 'mount' && m.target === 'widget').root.p, { title: 'Build', detail: 'running' });
 });
 
+test('a newer value of a soft prop: an app below it does without the prop, and has it from its revision on', () => {
+  const menu = (rev) => {
+    const { rt, msgs } = mk(caps({ actions: rev }));
+    rt.render(html`<screen><transcript><message text="a"><actions menu="foot"><button label="Copy" copy="a"/></actions></message></transcript></screen>`);
+    rt.flush();
+    assert.deepEqual(problems(msgs), []);
+    return msgs.find((m) => m.op === 'mount').root.c[0].c[0].c[0].p;
+  };
+  assert.equal(menu(3), undefined, 'its ⋯, as ever');
+  assert.deepEqual(menu(4), { menu: 'foot' });
+});
+
 test('a non-soft prop of a newer revision is still unsupported (the card\'s "update the app")', () => {
   const { rt, msgs } = mk(caps({ button: 2 }));
   rt.widget(html`<button size="s" labelAt=${1790000000000}>${'Hold {time}'}</button>`);

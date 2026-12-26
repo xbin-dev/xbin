@@ -302,6 +302,35 @@ html`<screen title=${mail.subject}>
 pages, `<stack axis="h" scroll>`: its children keep their size and run over the
 screen's edge.
 
+### A bar of tabs
+
+A tile with a few places of equal weight is a bar of tabs, as its whole view: a
+`nav` in each `tab`, whose pushes cover the bar.
+
+```js
+const PLACES = [['chats', 'Chats', 'chat'], ['tasks', 'Tasks', 'list-checks'], ['agents', 'Agents', 'terminal']];
+let tab = native.state?.tab ?? 'chats', stacks = native.state?.stacks ?? { chats: [], tasks: [], agents: [] };
+const go = (place, stack) => { tab = place; stacks = { ...stacks, [place]: stack }; keep(); };
+const keep = () => { native.saveState({ tab, stacks }); paint(); };
+
+const paint = () => render(html`<tabs style="bar" selected=${tab} @change=${(e) => { tab = e.key; keep(); }}>
+  ${PLACES.map(([key, title, icon]) => html`<tab key=${key} title=${title} icon=${icon} badge=${waiting[key] || nothing}>
+    <nav @pop=${(e) => go(key, stacks[key].slice(0, e.depth - 1))}>
+      ${root(key)}
+      ${repeat(stacks[key], (id) => `${key}/${id}`, (id) => screenOf(key, id))}
+    </nav></tab>`)}
+</tabs>`);
+```
+
+- Hold a stack for each tab, and the tab: a restart comes back to both, and a tab
+  one returns to is as it was left. A deep link sets the two at once.
+- Only the tab in front is built. The app keeps what the others showed, so a list
+  is where the person left it, at once, and brings it up to date as you render.
+- A `list` screen has its large title, and its search field under it. Its
+  `place="bottom"` toolbar stands above the tabs.
+- On a wide screen (`native.width === 'regular'`) a list beside its detail serves
+  better: render a `split` as the whole view there, not one inside a tab.
+
 ### Banners, empty states, a countdown
 
 A `notice` and an `empty` take buttons; a `notice` with `@dismiss` has a close
@@ -549,6 +578,104 @@ html`<edits before=${draft} after=${suggestion} decisions=${state.decisions}
 `edits` is a new primitive: an app without it shows your web page. Ask
 `xbin.native.supports('edits')`, and show the suggestion as `markdown` with an
 Accept button where it is missing.
+
+## An agent's conversation
+
+What an agent did on the way to an answer is worth a line, not a page: the
+person's words, one line for the work, the answer.
+
+### The work behind an answer
+
+```js
+import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+
+const open = new Set(); // what the person unfolded, by its id: it stays as they left it
+const fold = (id) => (e) => { if (e.open) open.add(id); else open.delete(id); paint(); };
+
+const tool = (s) => html`
+  <toolcard style="line" icon=${s.icon} title=${s.title} detail=${s.took ?? nothing} state=${s.state}
+            live=${s.agent && s.state === 'running' ? 'agent' : nothing} open=${open.has(s.id)} @toggle=${fold(s.id)}
+            @open=${s.agent ? () => visit(s.agent) : nothing}>
+    ${s.output ? html`<code wrap>${s.output}</code>` : nothing}
+    ${s.steps ? work(s) : nothing}
+  </toolcard>`;
+
+const work = (t) => html`
+  <steps title=${t.live ? t.now : `Worked for ${t.took}`} detail=${`${t.steps.length} steps`}
+         live=${t.live ? 'work' : nothing} at=${t.live ? t.began : nothing} tone=${t.failed ? 'danger' : nothing}
+         open=${open.has(`${t.id}/work`)} @toggle=${fold(`${t.id}/work`)}>
+    ${repeat(t.steps, (s) => s.id, (s) => (s.thought ? html`<thinking text=${s.thought} seconds=${s.seconds}/>` : tool(s)))}
+  </steps>`;
+```
+
+- **While it goes on**: `live`, `title` in the present ("Reading 4 files"), and
+  `at`, when it began: the app counts the time. Change the title as often as
+  you like, the line stays where it is. The newest step shows under it, or as
+  many as `peek` says (0 to 3); you render all of them.
+- **Afterwards**: leave out `live` and `at`, and say how long and how many. It is a
+  quiet line then. `tone="danger"` where a step failed for good, `warn` where the
+  person stopped it: a glyph says so on the folded line.
+- **Opened** it is a line for each step, in the transcript itself: sixty of them
+  scroll as sixty messages do, and what was tapped stays under the finger. Hold
+  `open` yourself, as above, so a new step doesn't fold it.
+- **A step** is a `toolcard style="line"`: what was done in words, `detail` how
+  long it took or how much came back, `state` a glyph where it runs or failed. A
+  title that names a file is cut in its middle, so its end can be read. `chips`
+  show once it is open. `thinking` is a line among them; a `message` is a remark
+  said on the way. Text that answers the person belongs outside, after the
+  `steps`.
+- **A sub-agent** is a line with `live="agent"`, its own `steps` inside, and
+  `@open` to go to it. Three levels still leave the words their room.
+- What belongs in the fold is yours to decide, once for each step: one that
+  moves in or out of it later moves the page under the reader.
+
+An app without them: ask `native.supports('steps')` and show the cards as you
+did. `style` and `detail` alone are soft: an older app draws the framed card.
+
+### The line under an answer
+
+```js
+html`<message role="assistant" markdown text=${t.answer} meta=${t.took}>
+  <actions menu="foot">
+    <button icon="copy" copy=${t.answer}>Copy</button>
+    <button icon="share" @tap=${() => native.share({ text: t.answer })}>Share</button>
+    <button icon="quote" @tap=${() => quote(t)}>Quote</button>
+    <button icon="question" place="menu" @tap=${() => why(t)}>Why this answer</button>
+  </actions>
+</message>`
+```
+
+`meta` is a quiet word under the message, then come the first buttons of its
+`actions` as glyphs, four at most, each with an `icon`; a copy says "Copied" where
+it was tapped. A long press opens all of them, with Select text;
+`place="menu"` keeps one for there. Give `foot` to the last answer of a turn alone
+and `menu="press"` to the other messages. An older app shows the ⋯.
+
+### Back to the end
+
+A `follow` transcript has a round button over its end as soon as the reader is
+well away from it, with how many messages came since. A tile that holds a window
+of its rows, not all of them, gives its own: `latest`, while there is more below,
+and on `@latest` load the end and send the transcript there.
+
+```js
+html`<transcript follow scrollTo=${jump || nothing} latest=${away ? { count: came } : nothing}
+    @scrolled=${(e) => { away = !e.atBottom; if (e.atBottom) came = 0; paint(); }}
+    @latest=${async () => { await loadEnd(); jump = `end#${++n}`; came = 0; paint(); }}>${rows}</transcript>`
+```
+
+### Conversations that work, wait or are new
+
+`row` `live` is the same mark as a line's, in the margin before the row, where the
+unread dot is otherwise: `work` something works on it, `agent` a coding agent
+does, `needs` it waits for the person. Say it in words too, on the second line,
+and what was said last on the third.
+
+```js
+html`<row title=${c.title} unread=${c.unread} live=${c.waits ? 'needs' : c.works ? 'work' : nothing}
+    subtitle=${c.waits ? 'Needs your approval' : c.works ? `Working: ${c.now}` : c.last} text=${c.waits || c.works ? c.last : nothing}
+    detailAt=${c.at} detailPlace="title" titleLines=${1} subtitleLines=${1} textLines=${1} @tap=${() => open(c)}/>`
+```
 
 ## A chat between people
 
