@@ -95,10 +95,10 @@ export async function answer(key, n, run, yes) {
   ctx.paint();
   try {
     if (ps.harness) {
-      const sent = await app.harness.permit(id, { ...(yes && run && run.allow ? { option: run.allow } : { approve: yes }), park: ps.park });
+      const sent = await app.harness.permit(id, { ...(yes && run && run.allow ? { option: run.allow } : { approve: yes }), park: (run && run.park) || ps.park });
       if (!sent) throw new Error(app.session.approveNotes?.get(id)?.text || 'Your answer was not taken.');
     } else {
-      await app.session.approve(id, yes, undefined, ps.park);
+      await app.session.approve(id, yes, undefined, (run && run.park) || ps.park);
     }
     buzz('success');
   } catch (e) { fail(e); } finally {
@@ -113,7 +113,8 @@ export async function goOn(key, n) {
   if (sending.has(key)) return;
   sending.add(key);
   ctx.paint();
-  try { await ctx.app.actions.message(n.run.id, { text: 'Go on.' }); buzz('light'); } catch (e) { fail(e); } finally {
+  // (the mark it answers goes along: a turn begun since is not told to go on)
+  try { await ctx.app.actions.continueUnfinished(n.run.id, (n.run.unfinished || {}).at); buzz('light'); } catch (e) { fail(e); } finally {
     await Promise.resolve(ctx.app.loadNeeds()).catch(() => {});
     sending.delete(key);
     ctx.paint();

@@ -286,6 +286,9 @@ func handleDismissUnfinished(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		agent.eng.emitRun(t, root)
+		if refs := t.takeAsks(root); len(refs) > 0 { // what offered to go on with it goes from everyone's phone too
+			t.AfterCommit(func() { resolveLater(refs) })
+		}
 		return nil
 	})
 	if err != nil {

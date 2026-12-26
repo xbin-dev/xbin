@@ -633,6 +633,12 @@ func needsItems(c who, scope string, scopeArgs ...any) ([]map[string]any, error)
 				if sub.ID != x.ID { // a run below the conversation: what it is parked on (its own row says the conversation's)
 					item["pendingState"] = parsePending(sub.Pending)
 				}
+				if reason == "approval" || reason == needAction { // may it be approved where it is read (needs_acts.go)? null: open it
+					item["approve"] = nil
+					if ap := approveOf(subID, ps); ap != nil {
+						item["approve"] = ap
+					}
+				}
 			}
 			items = append(items, withNeedsProject(agent.db, item, x)) // a project's run: project {id, name, n} (projects_coord_push.go)
 		case !waiting && lv >= lvParticipant && x.Status == statusIdle && it["unfinished"] != nil:

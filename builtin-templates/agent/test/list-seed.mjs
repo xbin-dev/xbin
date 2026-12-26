@@ -28,7 +28,7 @@ export function listSeed(NOW, extra = {}) {
   const asks = add('Pick a vendor for support', 25 * MIN, said('assistant', 'Acme is cheaper per seat, Globex has the better SLA. Which matters more for this contract?'), { status: 'waiting_input',
     pendingState: { kind: 'ask' }, result: 'Acme is cheaper per seat, Globex has the better SLA. Which matters more for this contract?' });
   const cut = add('Move the billing tests to the new fixtures', 50 * MIN, said('assistant', 'I moved 14 of the 31 files. Next I will do the invoices.'), { engine: 'harness', harness: cc({ state: 'idle' }),
-    unfinished: { reason: 'it moved 14 of 31 files and listed the rest' } });
+    unfinished: { reason: 'it moved 14 of 31 files and listed the rest', at: NOW - 50 * MIN } });
   add('Fix the flaky login test', 40000, said('user', 'Look at the retry in auth.go first, I think it races.'), { status: 'running', now: 'Reading internal/auth/auth.go', engine: 'harness', harness: cc() });
   add('Compare the three price lists', 3 * MIN, said('user', 'Compare what Acme, Globex and Initech would cost us over three years, with the discounts they offered.'), { status: 'awaiting', now: 'Globex: fetching the 2027 price list' });
   add('Summary of the offsite', 12 * MIN, said('assistant', 'Three decisions came out of it: the relay moves to its own machine, the beta opens on the 12th, and support is on rotation.'), { readMs: NOW - DAY });
@@ -57,8 +57,8 @@ export function listSeed(NOW, extra = {}) {
   archived.forEach(([t, s], i) => add(t, DAY * (60 + i), said('assistant', s), { archivedAt: NOW - DAY }));
   const by = (id) => runs.find((r) => r.id === id);
   const needs = [
-    { reason: 'approval', subRun: approve, run: by(approve), text: 'Wants to run bash, approve or deny.', since: NOW - 2 * MIN },
-    { reason: 'approval', subRun: several, run: by(several), text: 'Wants to run mcp:mail:send, mcp:mail:send.', since: NOW - 6 * MIN },
+    { reason: 'approval', subRun: approve, run: by(approve), text: 'Wants to run deploy --env staging --tag v2.4.0', approve: { run: approve, park: 'p1', says: 'deploy --env staging --tag v2.4.0' }, since: NOW - 2 * MIN },
+    { reason: 'approval', subRun: several, run: by(several), text: 'Wants to run mcp:mail:send, mcp:mail:send.', approve: null, since: NOW - 6 * MIN },
     { reason: 'question', subRun: asks, run: by(asks), text: by(asks).result, since: NOW - 25 * MIN },
     { reason: 'unfinished', subRun: 0, run: by(cut) },
   ];

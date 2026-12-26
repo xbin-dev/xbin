@@ -32,14 +32,18 @@ const IRREGULAR = {
   tag: ['Tagging', 'Tagged'], reset: ['Resetting', 'Reset'], lay: ['Laying', 'Laid'], teach: ['Teaching', 'Taught'], buy: ['Buying', 'Bought'], pay: ['Paying', 'Paid'], rewrite: ['Rewriting', 'Rewrote'],
 };
 // a regular one is trusted only when it is a verb a step begins with: another first word ("Invoices", "$", "GET") stays
-const REGULAR = new Set(('accept add adjust analyse analyze answer append apply approve archive ask assert attach audit await calculate call cancel change check clean clear click clone close '
-  + 'collect combine compare compile compute configure confirm connect convert copy correct count crawl create deduplicate define delete deliver deploy describe detect determine disable discard discover '
-  + 'document download draft edit email enable ensure enter estimate evaluate examine execute expand explain explore export extend extract fetch fill filter finish fix flag gather generate group guess handle '
-  + 'identify implement import improve include increase index inline insert inspect install integrate investigate join jot label launch learn link list listen load locate look mark match measure merge message migrate '
-  + 'mock modify monitor move name navigate note notify observe open order parse patch pin poll preview print probe process profile propose publish pull push query queue raise reach recall receive recheck record recover reduce refactor '
-  + 'refine refresh register release reload remember remind remove rename render reorder repair replace reply report request research resolve restart restore resume retry return reuse revert review revise rotate save schedule scrape '
-  + 'search select separate serve share simplify sketch smooth sort start stage stash store stream summarise summarize switch sync tail test tidy touch trace track transform translate trigger try turn type uninstall '
-  + 'update upgrade upload use validate verify view visit wait walk warm watch wire work zip schedule unschedule').split(' '));
+const REGULAR = new Set((''
+  + 'accept|add|adjust|analyse|analyze|answer|append|apply|approve|archive|ask|assert|attach|audit|await|calculate|call|cancel|change|check|clean|clear|'
+  + 'click|clone|close|collect|combine|compare|compile|compute|configure|confirm|connect|convert|copy|correct|count|crawl|create|deduplicate|define|delete|'
+  + 'deliver|deploy|describe|detect|determine|disable|discard|discover|document|download|draft|edit|email|enable|ensure|enter|estimate|evaluate|examine|'
+  + 'execute|expand|explain|explore|export|extend|extract|fetch|fill|filter|finish|fix|flag|gather|generate|group|guess|handle|identify|implement|import|'
+  + 'improve|include|increase|index|inline|insert|inspect|install|integrate|investigate|join|jot|label|launch|learn|link|list|listen|load|locate|look|mark|'
+  + 'match|measure|merge|message|migrate|mock|modify|monitor|move|name|navigate|note|notify|observe|open|order|parse|patch|pin|poll|preview|print|probe|'
+  + 'process|profile|propose|publish|pull|push|query|queue|raise|reach|recall|receive|recheck|record|recover|reduce|refactor|refine|refresh|register|'
+  + 'release|reload|remember|remind|remove|rename|render|reorder|repair|replace|reply|report|request|research|resolve|restart|restore|resume|retry|return|'
+  + 'reuse|revert|review|revise|rotate|save|schedule|scrape|search|select|separate|serve|share|simplify|sketch|smooth|sort|stage|start|stash|store|stream|'
+  + 'summarise|summarize|switch|sync|tail|test|tidy|touch|trace|track|transform|translate|trigger|try|turn|type|uninstall|unschedule|update|upgrade|upload|'
+  + 'use|validate|verify|view|visit|wait|walk|warm|watch|wire|work|zip').split('|'));
 const VOWEL = /[aeiou]/;
 function regular(v) {
   if (/e$/.test(v) && !/(ee|oe|ye)$/.test(v)) return [v.slice(0, -1) + 'ing', v + 'd'];

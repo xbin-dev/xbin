@@ -174,6 +174,14 @@ export class ConvList {
     return true;
   }
 
+  // drop: what keep() put there goes, unless it has been read since.
+  drop() {
+    if (this.loaded) return false;
+    this.pinned = []; this.items = []; this.counts = null; this.seen = {};
+    this.changed();
+    return true;
+  }
+
   async more() {
     if (!this.next || this.loading) return;
     const my = this.seq;

@@ -149,7 +149,7 @@ function row(r, hit = false) {
 }
 const withChip = (v, word) => (word ? { ...v, chips: [{ text: word }] } : v);
 
-const MOST = 3; // of what waits, over the rest: more are a tap away (the Waiting filter)
+const MOST = 3; // of what waits, over the rest: more are a tap away (the Waiting filter), and in their place in the list
 
 function chatsScreen() {
   const app = ctx.app, list = app.convs;
@@ -160,7 +160,7 @@ function chatsScreen() {
   const pinned = looking || turning || ui.box === 'waiting' ? [] : list.pinned;
   // one that waits is said once, at the top: not again among the rest
   const waits = pick || looking ? [] : needs;
-  const first = ui.box === 'waiting' ? waits : waits.slice(0, waits.length > MOST + 1 ? MOST : MOST + 1);
+  const first = ui.box === 'waiting' ? waits : waits.slice(0, MOST);
   const said = new Set(first.map((n) => n.run.id));
   const left = (xs) => (said.size && ui.box !== 'archived' ? xs.filter((r) => !said.has(r.id)) : xs);
   const shown = [...left(pinned), ...left(rows)];
@@ -261,7 +261,10 @@ export async function paintKept() {
   const app = ctx.app;
   try {
     const k = unpack(await native.store.get(KEEP));
-    if (k && app.convs.keep(k) && !app.needs.length) app.needs = k.needs;
+    if (!k || !app.convs.keep(k)) return;
+    if (!app.needs.length) app.needs = k.needs;
+    // (kept by somebody else who was signed in here: not theirs to see)
+    const off = app.on('me', () => { off(); if (k.user && app.me.user && k.user !== app.me.user && app.convs.drop()) app.needs = []; });
   } catch { /* an app without a store */ }
 }
 
@@ -295,10 +298,12 @@ export function renameSheet() {
     if (title && app.session.runs.has(f.id)) app.session.runs.set(f.id, { ...app.session.runs.get(f.id), title });
     ui.rename = null;
   });
-  return html`<sheet open title="Rename" detents="medium" @dismiss=${done}>
+  f.was ??= f.title;
+  const same = !f.title.trim() || f.title.trim() === f.was;
+  return html`<sheet open title="Rename" detents=${modern() ? 'fit' : 'medium'} @dismiss=${done}>
     <screen title="Rename" style="form">
-      <toolbar><button role="primary" @tap=${save}>Save</button></toolbar>
-      <section><field label="Title" value=${f.title} submit="done" @input=${(e) => { f.title = e.value; }} @submit=${save}/></section>
+      <toolbar><button role="primary" ?disabled=${same} @tap=${save}>Save</button></toolbar>
+      <section><field label="Title" value=${f.title} submit="done" focus=${`rename-${f.id}`} caret="all" @input=${(e) => { f.title = e.value; ctx.paint(); }} @submit=${save}/></section>
     </screen>
   </sheet>`;
 }

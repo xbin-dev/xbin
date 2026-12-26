@@ -4,8 +4,8 @@
 // app to read it again (xbin.TileChanged, D349) — only when something the
 // card shows changed, at most once a second.
 //
-//		GET /card → {needs, needsTop: [row], running, runningTop: [row], last: row|null, halted}
-//		row = {run, open, title, reason?, text?, at, agent?}
+//		GET /card → {needs, needsTop: [row], running, runningTop: [row], last: row|null, answers: [row], halted}
+//		row = {run, open, title, reason?, text?, at, agent?, approve?}
 //
 //	  - needs: what waits for the caller — GET /needs's items (the same
 //	    reasons, the same rules: questions and approvals they may answer, a
@@ -17,7 +17,7 @@
 //	    it works), and nothing in it waits for a person — the count and the
 //	    four most recently active.
 //	  - last: their newest conversation whose turn ended with an answer — its
-//	    first words.
+//	    first words; answers: the newest four such.
 //
 // `open` is the address the card's row opens (#c=<id>, model/router.js):
 // the run that waits — a subagent's own, where its card is — else the
@@ -53,6 +53,9 @@ type cardRow struct {
 	Text   string `json:"text,omitempty"`
 	At     int64  `json:"at"`
 	Agent  string `json:"agent,omitempty"` // the coding agent that waits or works, by name
+	// Approve, on an approval whose words say all of what would run: it may
+	// be given from the card (needs_acts.go).
+	Approve *needApprove `json:"approve,omitempty"`
 }
 
 type cardView struct {
@@ -61,6 +64,7 @@ type cardView struct {
 	Running    int       `json:"running"`
 	RunningTop []cardRow `json:"runningTop"`
 	Last       *cardRow  `json:"last"`
+	Answers    []cardRow `json:"answers"`
 	Halted     bool      `json:"halted"`
 }
 
@@ -92,7 +96,7 @@ func cardScope(c who) (string, []any) {
 const cardBusy = `('running', 'awaiting', 'queued', 'blocked')`
 
 func cardFor(c who) (cardView, error) {
-	v := cardView{NeedsTop: []cardRow{}, RunningTop: []cardRow{}}
+	v := cardView{NeedsTop: []cardRow{}, RunningTop: []cardRow{}, Answers: []cardRow{}}
 	if agent.eng != nil {
 		v.Halted = agent.eng.halted()
 	}
@@ -130,11 +134,11 @@ func cardFor(c who) (cardView, error) {
 		}
 		v.RunningTop = append(v.RunningTop, row)
 	}
-	// the newest conversation at rest whose turn ended with an answer: its last words to the person
+	// the newest conversations at rest whose turn ended with an answer: their last words to the person
 	// (a coding agent's turn: its own text) — a run's result is no answer (it holds a park's question, an error)
 	last, err := agent.db.queryRuns(`r WHERE r.parent_id=0 AND r.origin<>'analysis' AND `+where+` AND r.status IN ('idle', 'done')
 		AND NOT EXISTS (SELECT 1 FROM runs x WHERE x.root_id=r.id AND x.parent_id<>0 AND x.status IN `+cardBusy+`)
-		ORDER BY r.activity_ms DESC, r.id DESC LIMIT 5`, args...)
+		ORDER BY r.activity_ms DESC, r.id DESC LIMIT 8`, args...)
 	if err != nil {
 		return v, err
 	}
@@ -152,8 +156,13 @@ func cardFor(c who) (cardView, error) {
 		if at == 0 {
 			at = x.Updated * 1000
 		}
-		v.Last = &cardRow{Run: x.ID, Open: "c=" + strconv.FormatInt(x.ID, 10), Title: cardTitle(x), Text: clip(text, cardTextMax), At: at}
-		break
+		v.Answers = append(v.Answers, cardRow{Run: x.ID, Open: "c=" + strconv.FormatInt(x.ID, 10), Title: cardTitle(x), Text: clip(text, cardTextMax), At: at})
+		if len(v.Answers) == cardTop {
+			break
+		}
+	}
+	if len(v.Answers) > 0 {
+		v.Last = &v.Answers[0]
 	}
 	return v, nil
 }
@@ -171,6 +180,7 @@ func cardNeedRow(it map[string]any) cardRow {
 	if t, _ := it["text"].(string); t != "" {
 		row.Text = clip(t, cardTextMax)
 	}
+	row.Approve, _ = it["approve"].(*needApprove)
 	row.At, _ = it["since"].(int64)
 	if row.At == 0 {
 		row.At, _ = run["activityMs"].(int64)

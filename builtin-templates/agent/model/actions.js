@@ -68,6 +68,8 @@ export const control = (runId, action) => api(`/runs/${runId}/${action}`, { meth
 export const deleteRun = (runId) => api(`/runs/${runId}`, { method: 'DELETE' });
 // dismissUnfinished takes the judge's "not finished" mark down, for everyone
 // (D198; the row's `unfinished` goes on the stream).
+/** continueUnfinished(id, at): a turn that stopped part-way goes on; at: the mark's own (`unfinished.at`) — a turn begun since is a 409. */
+export const continueUnfinished = (runId, at) => api(`/runs/${runId}/unfinished/continue`, jbody(at ? { at } : {}, 'POST'));
 export const dismissUnfinished = (runId) => api(`/runs/${runId}/unfinished/dismiss`, { method: 'POST' });
 
 // asks is a run's task ledger (D133): every request it was given, verbatim,

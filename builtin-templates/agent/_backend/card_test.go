@@ -117,6 +117,39 @@ func TestCardIsTheCallersOwn(t *testing.T) {
 	if code != 200 || tag2 == tag || v2.Needs != 0 || v2.Last == nil || v2.Last.Run != asks || v2.Last.Text != "Tagged v2." {
 		t.Errorf("after the answer: %d %+v", code, v2)
 	}
+	if len(v2.Answers) != 2 || v2.Answers[0].Run != asks || v2.Answers[1].Run != done {
+		t.Errorf("the last answers, newest first, each that has one: %+v", v2.Answers)
+	}
+}
+
+// D428: an approval whose words say all of what would run may be given from
+// the card (and from Needs you) — by who may answer it; one that doesn't is
+// opened.
+func TestCardApprove(t *testing.T) {
+	ag, mux := accessFixture(t)
+	st := runStamp{Owner: "alice", Visibility: visPrivate, TeamRole: roleViewer, Origin: "chat"}
+	park := func(name, args, grant string) string {
+		raw, _ := json.Marshal(pendingState{Kind: "approval", Park: "p-" + name, Since: 5, Grant: grant, ToolCalls: []toolCall{callOf(name, args)}})
+		return string(raw)
+	}
+	short := cardRun(t, ag, "Deploy", statusWaiting, st, 5_000_000, "", park("bash", `{"command":"make deploy"}`, ""))
+	_ = cardRun(t, ag, "Write", statusWaiting, st, 4_000_000, "", park("write", `{"path":"a","content":"b\nc"}`, ""))
+	_ = cardRun(t, ag, "Read", statusWaiting, st, 3_000_000, "", park("xbin_call", `{"method":"GET","path":"/x"}`, "chats"))
+	v, _, _ := cardOf(t, mux, asAlice, "")
+	if len(v.NeedsTop) != 3 || v.NeedsTop[1].Approve != nil || v.NeedsTop[2].Approve != nil {
+		t.Fatalf("needs: %+v", v.NeedsTop)
+	}
+	if a := v.NeedsTop[0].Approve; a == nil || *a != (needApprove{Run: short, Park: "p-bash", Says: "bash: make deploy"}) {
+		t.Fatalf("approve: %+v", a)
+	}
+	var needs struct {
+		Items []struct {
+			Approve *needApprove `json:"approve"`
+		} `json:"items"`
+	}
+	if w := callAs(t, mux, asAlice, "GET", "/needs", nil); json.Unmarshal(w.Body.Bytes(), &needs) != nil || len(needs.Items) != 3 || needs.Items[0].Approve == nil || needs.Items[1].Approve != nil {
+		t.Fatalf("GET /needs: %s", w.Body)
+	}
 }
 
 // sends records the card signal's calls.

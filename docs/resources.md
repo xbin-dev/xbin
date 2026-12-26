@@ -297,7 +297,9 @@ PUT /api/xbin/cron/jobs
 A job's `name` is a short label: at most 128 characters, no control or
 formatting character (a name a tile registered before this rule keeps
 working; a workspace agent's tile read shows names past 64 characters cut
-short). Schedules: standard 5-field cron or `@every 30s` / `@hourly`. List:
+short). Schedules: standard 5-field cron or `@every 30s` / `@hourly`, on the
+clock of the machine xbind runs on (the list's `zone`) unless it names another:
+`CRON_TZ=Europe/Warsaw 0 9 * * *`. List:
 `bx cron ls` or `GET /api/xbin/cron/jobs`. Delete:
 `DELETE /api/xbin/cron/jobs/<name>`. Failures are logged (xbind log +
 component log); there are no retries — make handlers idempotent and let the
