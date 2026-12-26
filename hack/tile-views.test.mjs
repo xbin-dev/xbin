@@ -117,6 +117,24 @@ test('egress: allowed for an hour by one tap, and Undo puts it back', async () =
   assert.ok(JSON.stringify(metas).includes('"needs"'), 'the tile says that something waits');
 });
 
+test('egress: who may only open the tile sees what asks, and no way to answer', async () => {
+  const known = { ip: '203.0.113.9', name: 'old.example', rdns: '', ports: ['tcp/443'], lastSeen: NOW, firstSeen: NOW - 9e5, bytesOut: 1, bytesIn: 1 };
+  const st = { pending: [asks], approved: [known], denied: [{ ...known, ip: '203.0.113.10', name: 'bad.example' }], clients: 1, egressReady: false, tell: false };
+  const routes = (mayDecide) => ({ routes: { 'GET /api/apps/egress-approver/state': { json: { ...st, mayDecide } }, [`GET /api/apps/egress-approver/detail?ip=${asks.ip}`]: { json: { rdap: {} } } } });
+  const open = [{ event: { select: `row[title="${asks.name}"]`, type: 'tap', payload: {} } }];
+  const words = (r) => nodes(r.tree.root).filter((n) => n.t === 'button').map((n) => n.p.label);
+  const on = await run('egress-approver', routes(true), open), off = await run('egress-approver', routes(false), open);
+  for (const w of ['Allow', 'For an hour', 'Block', 'Remove rule', 'Ask me on my phone', 'Turn on']) {
+    assert.ok(words(on).includes(w), w);
+    assert.ok(!words(off).includes(w), `not ${w}`);
+  }
+  assert.deepEqual([...new Set(words(off))], ['Copy address']);
+  assert.equal(all(off, 'menu').length, 0);
+  assert.equal(all(off, 'screen', { title: 'Egress' })[0].p.subtitle, 'View only');
+  assert.equal(all(off, 'row', { title: asks.name }).length, 1);
+  assert.ok(!JSON.stringify(off.messages.filter((m) => m.op === 'meta')).includes('"needs"'), 'nothing waits for them');
+});
+
 // ── llm-gw ──────────────────────────────────────────────────────────────────
 test('llm-gw: figures, days, providers, failures', () => {
   assert.deepEqual([0, 999, 9999, 48210, 2.2e6, 81e9].map(GW.count), ['0', '999', '9,999', '48.2K', '2.2M', '81B']);

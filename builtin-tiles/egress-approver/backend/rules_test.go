@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"encoding/binary"
 	"encoding/json"
 	"net"
@@ -132,11 +133,10 @@ func see(a *approver, link int, ip string, sport, dport uint16) {
 
 func state(t *testing.T, a *approver, user string) (out struct {
 	Pending, Approved, Denied []ipView
-	Tell                      bool
+	Tell, MayDecide           bool
 }) {
 	t.Helper()
-	r := httptest.NewRequest("GET", "/state", nil)
-	r.Header.Set("X-XBin-User", user)
+	r := as(httptest.NewRequest("GET", "/state", nil), user)
 	w := httptest.NewRecorder()
 	a.handleState(w, r)
 	if w.Code != 200 || json.Unmarshal(w.Body.Bytes(), &out) != nil {
@@ -145,12 +145,85 @@ func state(t *testing.T, a *approver, user string) (out struct {
 	return out
 }
 
+// as makes r what xbind sends for the tile's page open in front of user:
+// "alice" may edit the tile, "bob:read" may open it.
+func as(r *http.Request, user string) *http.Request {
+	name, level, _ := strings.Cut(user, ":")
+	r.Header.Set("X-XBin-Role", "admin") // (the page is admin of its own tile, whoever looks at it)
+	if name != "" {
+		r.Header.Set("X-XBin-User", name)
+		r.Header.Set("X-XBin-User-Level", cmp.Or(level, "write"))
+	}
+	return r
+}
+
 func post(a *approver, h http.HandlerFunc, user, body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", "/", strings.NewReader(body))
-	r.Header.Set("X-XBin-User", user)
 	w := httptest.NewRecorder()
-	h(w, r)
+	h(w, as(httptest.NewRequest("POST", "/", strings.NewReader(body)), user))
 	return w
+}
+
+// An answer is for who may edit the tile: anyone else sees what asks, and
+// changes nothing — by the page, by a notification's button, through a tile
+// that acts for somebody.
+func TestWhoAnswers(t *testing.T) {
+	a, _ := fixture(&memKV{m: map[string][]byte{}})
+	see(a, 1, "203.0.113.7", 1, 443)
+	const one = `{"ip":"203.0.113.7","asking":true}`
+	still := func(when string) {
+		t.Helper()
+		if s := state(t, a, "bob:read"); len(s.Pending) != 1 || len(s.Approved)+len(s.Denied) != 0 || s.MayDecide {
+			t.Fatalf("%s: %+v", when, s)
+		}
+	}
+	for _, cmd := range []string{"approve", "deny", "forget"} {
+		if w := post(a, a.handleDecision(cmd), "bob:read", one); w.Code != 403 || !strings.Contains(w.Body.String(), "write access") {
+			t.Fatalf("%s by a reader: %d %s", cmd, w.Code, w.Body)
+		}
+		still(cmd)
+	}
+	for name, set := range map[string]func(http.Header){
+		"a tile that may read here, for somebody who may edit": func(h http.Header) { h.Set("X-XBin-Role", "reader") },
+		"a tile with no role here":                             func(h http.Header) { h.Del("X-XBin-Role") },
+		"somebody whose level nobody says":                     func(h http.Header) { h.Del("X-XBin-User-Level") },
+		"an admin looking through somebody's eyes":             func(h http.Header) { h.Set("X-XBin-Preview", "1") },
+	} {
+		r := as(httptest.NewRequest("POST", "/", strings.NewReader(one)), "alice")
+		set(r.Header)
+		w := httptest.NewRecorder()
+		if a.handleDecision("approve")(w, r); w.Code != 403 {
+			t.Fatalf("%s: %d %s", name, w.Code, w.Body)
+		}
+		still(name)
+	}
+	if w := post(a, a.handleTell, "bob:read", `{"on":true}`); w.Code != 403 || state(t, a, "bob:read").Tell {
+		t.Fatalf("asked on the phone what isn't theirs to answer: %d", w.Code)
+	}
+	if w := post(a, a.handleTell, "bob:read", `{"on":false}`); w.Code != 200 {
+		t.Fatalf("off is always theirs: %d", w.Code)
+	}
+	for _, who := range []string{"alice", "carol:terminal", ""} { // ("": the workspace itself, with no person behind it)
+		if w := post(a, a.handleDecision("approve"), who, `{"ip":"203.0.113.7"}`); w.Code != 200 || !state(t, a, who).MayDecide {
+			t.Fatalf("%q: %d %s", who, w.Code, w.Body)
+		}
+		if w := post(a, a.handleDecision("forget"), who, `{"ip":"203.0.113.7"}`); w.Code != 200 {
+			t.Fatalf("%q takes it back: %d", who, w.Code)
+		}
+	}
+	// who may no longer edit the tile is no longer asked
+	var sent []string
+	a.notify = func(n xbin.UserNotification) error { sent = append(sent, n.User); return nil }
+	for _, u := range []string{"alice", "carol"} {
+		if w := post(a, a.handleTell, u, `{"on":true}`); w.Code != 200 {
+			t.Fatal(w.Code)
+		}
+	}
+	a.answers = func(u string) bool { return u != "carol" }
+	see(a, 1, "203.0.113.9", 2, 443)
+	a.tellAll()
+	if !slices.Equal(sent, []string{"alice"}) {
+		t.Fatalf("asked: %v", sent)
+	}
 }
 
 // What is said of a destination: the name it was looked up by, the ports,

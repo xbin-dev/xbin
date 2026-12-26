@@ -269,6 +269,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-egress-approver` | the shipped `builtin-tiles/egress-approver/native.js`: what asks for the internet first, each with Allow, For an hour and Block; one allowed at once and taken back by Undo; the rules after it |
 | `tile-egress-approver-card` | the shipped `builtin-tiles/egress-approver/card.js` at 4 × 4: what asks, answered on the card (the app's own call, then a refresh) |
 | `tile-egress-approver-one` | the same tile, one destination: how often it asked, what for, whose it is (RDAP), Block and Allow in the bottom bar |
+| `tile-egress-approver-view-only` | the same tile for somebody who may open it and not edit it: what asks and the rules, no way to answer |
 | `tile-llm-gw` | the shipped `builtin-tiles/llm-gw/native.js`: today's cost, requests and tokens, a bar for each of 14 days, the providers with how they are, what failed, the model each job gets, who uses it |
 | `tile-llm-gw-card` | the shipped `builtin-tiles/llm-gw/card.js` at 4 × 4: today's figures, the week as a line, what is wrong |
 | `tile-llm-gw-models` | the same tile's models: aliases first, then by provider, what each is used for, one that has no key |

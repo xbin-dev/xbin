@@ -3,7 +3,8 @@ package main
 // asks.go — telling the people who want to know that a new destination
 // waits: a notification with the answer on it (docs/protocol/notifications.md
 // §Buttons). What lets traffic out asks for the phone to be unlocked first:
-// a phone on a table isn't a person's word; Block doesn't. Each person turns it on for themselves (PUT /tell). What
+// a phone on a table isn't a person's word; Block doesn't. Each person who may
+// answer turns it on for themselves (PUT /tell), and is told while they may. What
 // Allow would let through is said in full, or the notification only opens
 // the tile: an address, with every port of it. A page that loads asks for a
 // dozen addresses at once, so what comes within a few seconds is said
@@ -67,6 +68,10 @@ func (a *approver) tellAll() {
 		}
 	}
 	a.mu.Unlock()
+	if len(notes) == 0 {
+		return
+	}
+	users = slices.DeleteFunc(users, func(u string) bool { return !a.answers(u) })
 	for _, n := range notes {
 		n.Kind, n.Group, n.GroupTitle, n.Needs = "ask", "asks", "Destinations", true
 		for _, u := range users {
@@ -178,6 +183,10 @@ func (a *approver) handleTell(w http.ResponseWriter, r *http.Request) {
 	}
 	if c.User == "" || c.ViewedBy != "" || c.Preview {
 		xbin.WriteError(w, http.StatusForbidden, "only a signed-in person can be told")
+		return
+	}
+	if body.On && !mayDecide(r) {
+		xbin.WriteError(w, http.StatusForbidden, "only people with write access to this tile are asked")
 		return
 	}
 	a.mu.Lock()

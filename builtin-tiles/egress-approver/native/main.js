@@ -14,6 +14,7 @@ let st = null, err = '', refreshing = false, query = '', show = 'all';
 let open = '', front = '';           // the address whose screen is open; whose stands beside the list (an iPad)
 let offered = false;                 // "Be asked on your phone" was answered here
 const owners = {};                   // ip → GET /detail
+const may = () => !!st?.mayDecide;   // …answer: who may only open the tile looks on
 let acts = 0;                        // decisions on their way: a read from before one is not shown
 
 async function load() {
@@ -87,25 +88,25 @@ function linked() {
 // ── the list ────────────────────────────────────────────────────────────────
 const lasting = (v) => M.LASTS.map((l) => html`<button place="menu" icon="clock" @tap=${() => decide('approve', v, l)}>${`Allow ${l.label.toLowerCase()}`}</button>`);
 const pendingRow = (v) => html`
-  <row title=${M.title(v)} titleLines="2" detailAt=${v.lastSeen} detailPlace="title" subtitle=${M.asks(v)} subtitleLines="2" live="needs"
+  <row title=${M.title(v)} titleLines="2" detailAt=${v.lastSeen} detailPlace="title" subtitle=${M.asks(v)} subtitleLines="2" live=${may() ? 'needs' : nothing}
        text=${M.often(v) || nothing} textLines="1" ?selected=${front === v.ip} @tap=${() => go(v.ip)}>
-    <stack axis="h" gap="s">
+    ${may() ? html`<stack axis="h" gap="s">
       <button style="filled" size="s" icon="check" @tap=${() => decide('approve', v)}>Allow</button>
       <button style="tinted" size="s" @tap=${() => decide('approve', v, M.LASTS[0])}>For an hour</button>
       <button style="tinted" size="s" tone="danger" @tap=${() => decide('deny', v)}>Block</button>
     </stack>
-    <actions edge="leading" full menu="press"><button icon="check" tone="ok" @tap=${() => decide('approve', v)}>Allow</button>${lasting(v)}</actions>
-    <actions full menu="press"><button icon="xmark" tone="danger" @tap=${() => decide('deny', v)}>Block</button>
+    <actions edge="leading" full menu="press"><button icon="check" tone="ok" @tap=${() => decide('approve', v)}>Allow</button>${lasting(v)}</actions>` : nothing}
+    <actions full menu="press">${may() ? html`<button icon="xmark" tone="danger" @tap=${() => decide('deny', v)}>Block</button>` : nothing}
       <button place="menu" icon="copy" copy=${v.ip}>Copy address</button></actions>
   </row>`;
 const ruleRow = (kind) => (v) => html`
   <row title=${M.title(v)} titleLines="1" subtitle=${v.name ? v.ip : M.claims(v) || nothing} subtitleLines="1" detailPlace="title"
        detailAt=${v.until || v.lastSeen || nothing} chips=${v.until ? [{ text: 'For a while', tone: 'accent' }] : nothing}
        ?selected=${front === v.ip} @tap=${() => go(v.ip)}>
-    <actions edge="leading" full menu="press">${kind === 'approved'
+    ${may() ? html`<actions edge="leading" full menu="press">${kind === 'approved'
       ? html`<button icon="xmark" tone="danger" @tap=${() => decide('deny', v)}>Block</button>`
-      : html`<button icon="check" tone="ok" @tap=${() => decide('approve', v)}>Allow</button>`}</actions>
-    <actions full menu="press"><button icon="trash" tone="muted" @tap=${() => decide('forget', v)}>Remove rule</button>
+      : html`<button icon="check" tone="ok" @tap=${() => decide('approve', v)}>Allow</button>`}</actions>` : nothing}
+    <actions full menu="press">${may() ? html`<button icon="trash" tone="muted" @tap=${() => decide('forget', v)}>Remove rule</button>` : nothing}
       <button place="menu" icon="copy" copy=${v.ip}>Copy address</button></actions>
   </row>`;
 
@@ -119,17 +120,17 @@ function list() {
   const l = M.lists(st, { query, show: chips.length ? show : 'all' });
   const any = st.pending.length + st.approved.length + st.denied.length, found = l.pending.length + l.approved.length + l.denied.length;
   return html`
-    <screen title="Egress" style="list" large refreshable refreshing=${refreshing} @refresh=${() => { refreshing = true; paint(); load(); }}
+    <screen title="Egress" subtitle=${may() ? nothing : 'View only'} style="list" large refreshable refreshing=${refreshing} @refresh=${() => { refreshing = true; paint(); load(); }}
         search=${any > 6 || query ? query : nothing} searchPlaceholder="Name, address or port" @search=${(e) => { query = e.value; paint(); }}>
-      <toolbar><button icon=${st.tell ? 'bell' : 'bell-off'} @tap=${() => tell(!st.tell)}>${st.tell ? 'Stop asking on my phone' : 'Ask me on my phone'}</button></toolbar>
+      ${may() ? html`<toolbar><button icon=${st.tell ? 'bell' : 'bell-off'} @tap=${() => tell(!st.tell)}>${st.tell ? 'Stop asking on my phone' : 'Ask me on my phone'}</button></toolbar>` : nothing}
       ${!any ? (st.clients ? html`<empty icon="shield" title="Nothing asks"/>`
           : html`<empty icon="network" title="No tile goes through here"><button icon="copy" copy=${`bx bind <tile> net=${self}`}>Copy command</button></empty>`)
         : !found ? html`<empty icon="search" title="Nothing found"/>` : html`
       ${chips.length && !l.pending.length ? picker(chips) : nothing}
       <list style="plain">
         ${err ? html`<notice tone="danger" title="Not up to date" text=${err}><button @tap=${load}>Try again</button></notice>` : nothing}
-        ${!st.egressReady ? html`<notice tone="warn" title="No way out yet" text="What you allow is still stopped here"><button icon="copy" copy=${`bx bind ${self} net=internet`}>Copy command</button></notice>` : nothing}
-        ${!st.tell && !offered && !query ? html`<notice tone="info" title="Be asked on your phone" @dismiss=${answeredOffer}><button @tap=${() => tell(true)}>Turn on</button></notice>` : nothing}
+        ${!st.egressReady ? html`<notice tone="warn" title="No way out yet" text="What is allowed is still stopped here">${may() ? html`<button icon="copy" copy=${`bx bind ${self} net=internet`}>Copy command</button>` : nothing}</notice>` : nothing}
+        ${may() && !st.tell && !offered && !query ? html`<notice tone="info" title="Be asked on your phone" @dismiss=${answeredOffer}><button @tap=${() => tell(true)}>Turn on</button></notice>` : nothing}
         ${l.pending.length ? html`<section title="Asking" badge=${String(l.pending.length)}>${repeat(l.pending, (v) => v.ip, pendingRow)}</section>` : nothing}
         ${l.approved.length ? html`<section title="Allowed" badge=${String(l.approved.length)}>${repeat(l.approved, (v) => v.ip, ruleRow('approved'))}</section>` : nothing}
         ${l.denied.length ? html`<section title="Blocked" badge=${String(l.denied.length)}>${repeat(l.denied, (v) => v.ip, ruleRow('denied'))}</section>` : nothing}
@@ -145,11 +146,11 @@ function screenOf(ip) {
   const { v, kind } = f, o = owners[ip], own = M.owner(o), ports = M.ports(v);
   return html`
     <screen title=${M.title(v)} style="form">
-      <toolbar place="bottom">
+      ${may() ? html`<toolbar place="bottom">
         ${kind === 'denied' ? html`<button @tap=${() => decide('forget', v)}>Remove rule</button>` : html`<button role="destructive" @tap=${() => decide('deny', v)}>Block</button>`}
         ${kind === 'approved' ? html`<button @tap=${() => decide('forget', v)}>Remove rule</button>`
           : html`<menu label="Allow" style="filled" @tap=${() => decide('approve', v)}>${M.LASTS.map((l) => html`<button icon="clock" @tap=${() => decide('approve', v, l)}>${l.label}</button>`)}</menu>`}
-      </toolbar>
+      </toolbar>` : nothing}
       <section>
         ${kind === 'pending' ? html`<row icon="hand" tone="warn" title="Waits for an answer" subtitle=${M.often(v) || nothing}/>`
           : html`<row icon=${kind === 'approved' ? 'check-circle' : 'xmark'} tone=${kind === 'approved' ? 'ok' : 'danger'} title=${kind === 'approved' ? 'Allowed' : 'Blocked'}
@@ -179,7 +180,7 @@ function paint() {
       ${list()}
       ${shown ? screenOf(shown) : html`<screen title=""><empty icon="shield" title="Nothing open"/></screen>`}
     </split>`);
-  const n = st ? st.pending.length : 0;
+  const n = may() ? st.pending.length : 0;
   native.meta({ badge: n ? String(n) : null, live: n ? 'needs' : null });
 }
 

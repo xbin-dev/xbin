@@ -90,7 +90,10 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   - *egress-approver*: what asks is answered where it stands, for good or for an
     hour, with Undo; the name a tile looked up; who decided; notifications with
     the answer on them, for each person who turns them on. Allowing from one
-    asks for the phone to be unlocked.
+    asks for the phone to be unlocked. **BREAKING: only people with write
+    access to the tile answer**; anyone who could open it could say yes, for
+    every tile bound to it. Others see the lists, marked *View only*
+    ([what to do](changes/2026-12-26-egress-approver-write-access.md)).
   - *llm-gw* and *traefik* have a view for the first time: today's cost, days,
     failed calls, models; sites with their certificates and what went wrong.
   - *s3-archiver* shows what is backed up, how often, what is late and what
