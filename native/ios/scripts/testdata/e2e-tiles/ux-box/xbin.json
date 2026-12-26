@@ -1,0 +1,6 @@
+{
+  // A static tile with a native view for the UI tests (XbinUxBoxTests): a
+  // conversation whose composer is one box with the app's mic, and what waits
+  // for the person in a dock over it (D425, D426). The line at each screen's
+  // top says the last thing the tile heard, numbered.
+}

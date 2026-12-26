@@ -283,14 +283,18 @@ struct ApprovalNodeView: View {
 /// `question`: `submit {content}`, `skip` when listened to.
 struct QuestionNodeView: View {
     let node: XbinNode
+    /// In a dock, what stands over it there.
+    var above: AnyView?
     @Environment(\.xbin) private var cx
 
     var body: some View {
         let context = cx
         let n = node
-        QuestionView(question: ChatQuestion(id: node.key, props: node.props),
-                     onSubmit: { content in context?.emit(n, "submit", ["content": content]) },
-                     onSkip: cx?.action(node, "skip"))
+        var view = QuestionView(question: ChatQuestion(id: node.key, props: node.props),
+                                onSubmit: { content in context?.emit(n, "submit", ["content": content]) },
+                                onSkip: cx?.action(node, "skip"))
+        view.above = above
+        return view
             .id(node.props["schema"].map(\.jsonString) ?? "")
     }
 }
@@ -312,7 +316,8 @@ struct DiffNodeView: View {
 /// children are chips. Rev 2 (D233): `context` chips in the box (`context
 /// {id}` on a tap, `remove-context {id}` on its ✕), quick `replies` above
 /// it (`reply {id}`), a `hint` under it. Rev 4: `focus`, a token that puts
-/// the caret in the box, and its event of the same name.
+/// the caret in the box, and its event of the same name. Rev 5 (D426):
+/// `style="box"` (``ComposerBoxView``) and `dictate`.
 struct ComposerNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -338,9 +343,9 @@ struct ComposerNodeView: View {
         let extras = ComposerExtras(onContext: cx?.action(node, "context", byID),
                                     onRemoveContext: cx?.action(node, "remove-context", byID),
                                     onReply: cx?.action(node, "reply", byID),
-                                    dictation: cx?.services.dictation, repliesLabel: cx?.services.suggestionsLabel,
+                                    dictation: ear(composer), repliesLabel: cx?.services.suggestionsLabel,
                                     focus: cx?.services.composerFocus,
-                                    controls: bar.isEmpty ? nil : AnyView(ComposerControls(bar: bar)),
+                                    controls: bar.isEmpty ? nil : composer.box ? AnyView(BoxControls(bar: bar)) : AnyView(ComposerControls(bar: bar)),
                                     onPasteFiles: Attach.paste(to: node, cx: cx),
                                     focusToken: p.string("focus"),
                                     onFocus: cx?.action(node, "focus") { (on: Bool) in ["value": .bool(on)] })
@@ -354,6 +359,13 @@ struct ComposerNodeView: View {
                     .environment(\.xbinPlacement, .chips)
             }
         }
+    }
+
+    /// The app's mic for this composer: where it asked (rev 5 `dictate`), or
+    /// the app gives it unasked (the person's workspace agent's, D241).
+    private func ear(_ c: ChatComposer) -> ComposerEar? {
+        guard let s = cx?.services, let app = s.dictation, c.dictate || s.dictatesUnasked else { return nil }
+        return ComposerEar(app: app, composer: node.key)
     }
 
     /// The attach button's action: the app's pickers and upload, then one

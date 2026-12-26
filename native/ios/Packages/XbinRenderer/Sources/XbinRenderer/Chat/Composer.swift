@@ -41,6 +41,16 @@ public struct ComposerView<Chips: View>: View {
     }
 
     public var body: some View {
+        if composer.box {
+            ComposerBoxView(composer: composer, text: $text, onSend: onSend, onStop: onStop, onAttach: onAttach,
+                            onRemoveAttachment: onRemoveAttachment, extras: extras, chips: chips)
+        } else {
+            bar
+        }
+    }
+
+    /// Rev 1 to 4: the parts beside and under the field, on the bar's material.
+    @ViewBuilder private var bar: some View {
         let matches = composer.slashMatches(text)
         VStack(alignment: .leading, spacing: 8) {
             if !matches.isEmpty {
@@ -113,11 +123,8 @@ public struct ComposerView<Chips: View>: View {
                 // circles; the web's composer is square).
                 // Dictating (D241): the level, the time and the words so far
                 // in place of the field; ✓ puts them in the draft.
-                if let d = extras.dictation, d.listening {
-                    DictationBar(model: d) { heard in
-                        let t = heard.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !t.isEmpty { text = text.isEmpty ? t : text + " " + t }
-                    }
+                if let ear = extras.dictation, let heard = ear.state {
+                    DictationBar(ear: ear, heard: heard) { text = Dictated.joined(text, $0) }
                 } else {
                 // Rev 2: what the next message is about sits inside the
                 // box, at its top edge, over the text.
@@ -148,16 +155,16 @@ public struct ComposerView<Chips: View>: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel("Stop")
                 }
-                if let d = extras.dictation, d.available, !d.listening, text.isEmpty, !composing, !composer.disabled,
+                if let ear = extras.dictation, ear.app.available, ear.state == nil, text.isEmpty, !composing, !composer.disabled,
                    !composer.busy || onStop == nil || composer.sendWhileBusy {
                     // The mic where Send will be while the draft is empty (D241).
-                    Button { Task { await d.start() } } label: {
+                    Button { ear.start() } label: {
                         ComposerPlate(symbol: "mic", fill: XbinColor.fill, ink: XbinColor.text)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Dictate")
                     .accessibilityIdentifier("composer-dictate")
-                } else if extras.dictation?.listening != true, !composer.busy || onStop == nil || composer.sendWhileBusy {
+                } else if extras.dictation?.state == nil, !composer.busy || onStop == nil || composer.sendWhileBusy {
                     // The accent while there is something to send, else the
                     // neutral fill with the arrow muted (never a near-white
                     // or black square, as the system's disabled button was).
@@ -176,7 +183,7 @@ public struct ComposerView<Chips: View>: View {
                     .accessibilityLabel("Send")
                 }
             }
-            if let problem = extras.dictation?.problem, !problem.isEmpty, extras.dictation?.listening != true {
+            if let ear = extras.dictation, let problem = ear.app.problem(ear.composer), ear.state == nil {
                 Text(verbatim: problem).font(.caption).foregroundStyle(XbinColor.muted)
             }
             // Rev 3 (D413): its own controls — the model, the effort, how full the context is.
@@ -225,8 +232,8 @@ public struct ComposerExtras {
     public var onContext: (@MainActor (String) -> Void)?
     public var onRemoveContext: (@MainActor (String) -> Void)?
     public var onReply: (@MainActor (String) -> Void)?
-    /// The app's dictation (D241; ``XbinServices/dictation``); nil: no mic.
-    public var dictation: XbinDictationModel?
+    /// The app's mic for this composer (``XbinServices/dictation``); nil: none.
+    public var dictation: ComposerEar?
     /// Whose suggestions the quick replies are (``XbinServices/suggestionsLabel``).
     public var repliesLabel: String?
     /// The app's way to put the caret in the box (``XbinServices/composerFocus``).
@@ -240,7 +247,7 @@ public struct ComposerExtras {
     public var onFocus: (@MainActor (Bool) -> Void)?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
-                onReply: (@MainActor (String) -> Void)? = nil, dictation: XbinDictationModel? = nil, repliesLabel: String? = nil,
+                onReply: (@MainActor (String) -> Void)? = nil, dictation: ComposerEar? = nil, repliesLabel: String? = nil,
                 focus: XbinComposerFocus? = nil, controls: AnyView? = nil,
                 onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)? = nil,
                 focusToken: String? = nil, onFocus: (@MainActor (Bool) -> Void)? = nil) {
@@ -261,7 +268,7 @@ public struct ComposerExtras {
 /// Orders") and a ✕. Each half is a 44 pt target; the plate drawn behind
 /// them is smaller. A `warn` chip (it can't be used as it is) takes the
 /// warn tint and says so with its glyph.
-private struct ContextChip: View {
+struct ContextChip: View {
     let chip: ChatContextChip
     let onTap: (@MainActor (String) -> Void)?
     let onRemove: (@MainActor (String) -> Void)?
@@ -304,21 +311,44 @@ private struct ContextChip: View {
 }
 
 /// A quick reply above the composer: a bordered button, a 44 pt target.
-private struct QuickReply: View {
+struct QuickReply: View {
     let reply: ChatReply
     let disabled: Bool
+    /// Over the transcript (the box): on a plate of its own that hides what passes under it.
+    var floats = false
     let onReply: (@MainActor (String) -> Void)?
 
     var body: some View {
         Button { onReply?(reply.id) } label: {
-            Text(verbatim: reply.label).font(.subheadline.weight(.medium)).lineLimit(1)
-                .padding(.horizontal, 4)
-                .frame(minHeight: 30)
+            if floats {
+                Text(verbatim: reply.label).font(.subheadline.weight(.medium)).foregroundStyle(XbinColor.text).lineLimit(1)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 36)
+                    .modifier(FloatingPlate())
+                    .padding(.vertical, 4)
+                    .contentShape(Rectangle())
+            } else {
+                Text(verbatim: reply.label).font(.subheadline.weight(.medium)).lineLimit(1)
+                    .padding(.horizontal, 4)
+                    .frame(minHeight: 30)
+            }
         }
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
-        .frame(minHeight: 44)
+        .modifier(ReplyStyle(floats: floats))
         .disabled(disabled || onReply == nil)
+    }
+
+    private struct ReplyStyle: ViewModifier {
+        let floats: Bool
+
+        func body(content: Content) -> some View {
+            if floats {
+                content.buttonStyle(PlatePress())
+            } else {
+                content.buttonStyle(.bordered)
+                    .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
+                    .frame(minHeight: 44)
+            }
+        }
     }
 }
 
