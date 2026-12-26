@@ -1085,9 +1085,10 @@ and `fetch` (Info.plist keys only: the `agent.clear` background push and
 `BGTaskSchedulerPermittedIdentifiers`) — the review notes say what they are
 for; the microphone and speech-recognition purpose strings
 (`NSMicrophoneUsageDescription`, `NSSpeechRecognitionUsageDescription`) for
-the agent composer's dictation, which is on-device only
+a composer's dictation, which is on-device only
 (`requiresOnDeviceRecognition`: no audio leaves the phone, nothing is
-collected — the privacy table stays as it is); notifications at
+collected — the privacy table stays as it is; since D426 they name tiles
+too, and store-check holds them to it); notifications at
 `.timeSensitive` for approvals: **Time Sensitive Notifications** is enabled
 on the App ID and `Support/Xbin.entitlements` carries
 `com.apple.developer.usernotifications.time-sensitive` (2026-11-18). No
@@ -2393,10 +2394,15 @@ section above hold for all of it):
 - **Settings**: `App/Shell/AgentNotifySettings.swift` (Settings → the
   workspace, and the agent's Preferences); the registration's kinds follow
   (`AgentNotifyPrefs.kinds`).
-- **Dictation and the agent's suggestions**: XbinRenderer's
-  `XbinServices.dictation` (`XbinDictationModel`, drawn by the composer) and
-  `suggestionsLabel`, both given only to the person's agent's view
-  (`NativeTileRuntime.services`); the engine is `App/Shell/AgentDictation.swift`.
+- **Dictation** (any tile whose composer has `dictate`, D426; the person's
+  agent's without asking): who is heard and who is told is `DictationDesk`
+  (XbinRendererModel, `DictationTests`), the engine and the room
+  `App/Tiles/Dictation.swift`, what a composer sees `XbinDictation`. It hears
+  only while its tile is in front (`TileFront.isOpen`). A simulator recognizes
+  nothing: a Debug build's `-XbinDictates "words | after a pause"` plays them
+  (`XbinUxBoxTests` test02, test03). **The agent's suggestions**:
+  `XbinServices.suggestionsLabel`, given only to the person's agent's view
+  (`NativeTileRuntime.services`).
 - **Handoff**: `HandoffActivity.fill(…, agent:)` → `/xbin/agent`;
   `HandoffLink.agentLink` maps a web URL handed to the app.
 - **Debug hooks**: `-XbinAgentNotice request:<id>|changeset:<id>|ask:<conv>|done:<conv>`
@@ -2418,8 +2424,8 @@ section above hold for all of it):
   extension's class around it is all a device adds.
 - **Stub checks**: widget-stubcheck covers `App/Push` (with
   `Shared/AgentNoticeStore.swift`, UserNotifications and BackgroundTasks
-  stubs), app-stubcheck `App/Shell` (Speech and AVFoundation stubs for
-  the dictation). `NotificationService` and `XbinApp.swift` are type-checked
+  stubs), app-stubcheck `App/Shell` and `App/Tiles/Dictation.swift` (Speech and
+  AVFoundation stubs). `NotificationService` and `XbinApp.swift` are type-checked
   only by a real build (`mac-remote.sh build`).
 
 ### Footage (the promo video, the website)

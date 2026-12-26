@@ -58,6 +58,8 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
     public var note: String?
     public var files: [ChatFile]
     public var queued: Bool
+    /// Rev 5 (D425): a quiet word in the line under it, before the glyphs of `actions menu="foot"`.
+    public var meta: String?
     /// Rev 2 (D324): drawn quieter — a turn the agent now works from a
     /// summary of; still readable (the text in the muted colour, what was
     /// muted in the subtle one, a bubble without its fill).
@@ -99,6 +101,7 @@ public struct ChatMessage: Sendable, Equatable, Identifiable {
                                                    width: $0["w"]?.doubleValue ?? 0, height: $0["h"]?.doubleValue ?? 0) },
             queued: p.bool("queued"), muted: p.bool("muted"))
         person = Self.person(p)
+        meta = p.nonEmpty("meta")
         delivery = role == .user ? p.string("status").flatMap(ChatDelivery.init(rawValue:)) : nil
         quote = role == .system ? nil : ChatQuote(p.object("quote"))
         reactions = role == .system ? [] : ChatReaction.list(p.objects("reactions"))
@@ -232,6 +235,10 @@ public struct ChatApproval: Sendable, Equatable, Identifiable {
     public var feedback: Bool
     /// Answered: by whom, and which option.
     public var settled: Settled?
+    /// Rev 2: before the title, what kind of thing it asks for (an icon's name).
+    public var icon: String?
+    /// Rev 2: what would be run or written.
+    public var code: String?
 
     public struct Settled: Sendable, Equatable {
         public var by: String?
@@ -267,6 +274,32 @@ public struct ChatApproval: Sendable, Equatable, Identifiable {
         if let s = p.object("settled") { settled = Settled(by: Props.text(s["by"]), id: Props.text(s["id"]) ?? "") }
         self.init(id: id, title: p.nonEmpty("title") ?? "Permission needed", text: p.nonEmpty("text"), options: opts,
                   note: p.nonEmpty("note"), feedback: p.bool("feedback"), settled: settled)
+        icon = p.nonEmpty("icon")
+        code = p.nonEmpty("code").map { $0.replacingOccurrences(of: "\\n+$", with: "", options: .regularExpression) }
+    }
+
+    /// Rev 2's look: what is asked, what would run, the answers in a row — with the new props, and in a dock.
+    public var hasNewLook: Bool { icon != nil || code != nil }
+
+    /// What stands under a `code` that is cut at ``codeLines``, and under one that shows all.
+    public func codeMore(all: Bool) -> String {
+        if all { return "Show less" }
+        let n = (code ?? "").split(separator: "\n", omittingEmptySubsequences: false).count
+        return n > 1 ? "Show all \(n) lines" : "Show all"
+    }
+    public static let codeLines = 8
+
+    /// The answers as they stand side by side: refusals first, the likely one
+    /// at the end, under the thumb. In a column they keep the tile's order.
+    public var inARow: [Int] {
+        func at(_ i: Int) -> Int {
+            switch emphasis(i) {
+            case .destructive: return 0
+            case .standard: return 1
+            case .prominent: return 2
+            }
+        }
+        return options.indices.sorted { (at($0), $0) < (at($1), $1) }
     }
 
     /// The reference renderer's rule: reject/deny/cancel kinds are
@@ -524,6 +557,10 @@ public struct ChatComposer: Sendable, Equatable {
     public var replies: [ChatReply]
     /// Rev 2: a quiet line under the box.
     public var hint: String?
+    /// Rev 5 (D426) `style="box"`: one box, everything in it (``ComposerBox``).
+    public var box = false
+    /// Rev 5: the composer asks for the app's mic.
+    public var dictate = false
 
     public init(placeholder: String = "Message", busy: Bool = false, disabled: Bool = false, attachments: [ChatAttachment] = [],
                 accept: String? = nil, canAttach: Bool = false, slash: [SlashCommand] = [], sendWhileBusy: Bool = false,
@@ -563,6 +600,9 @@ public struct ChatComposer: Sendable, Equatable {
                 return ChatReply(id: id, label: label)
             },
             hint: p.nonEmpty("hint"))
+        box = p.string("style") == "box"
+        dictate = p.bool("dictate")
+        sendWhileBusy = box // (Send beside Stop: the tile queues it, or passes it on)
     }
 
     /// The items of a rev-2 list that report by id: one without an id, or

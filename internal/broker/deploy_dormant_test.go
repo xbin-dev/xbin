@@ -320,11 +320,11 @@ func TestDormantRegistrations(t *testing.T) {
 		if !regexp.MustCompile(`,"next":"[0-9T:Z-]+"`).MatchString(rec.Body.String()) {
 			t.Errorf("main's list says no next run: %s", rec.Body)
 		}
-		if want := `{"jobs":[{"name":"tick","resource":"res:apps/calendar/ticks","schedule":"@every 1h","component":"apps/calendar","path":"/tick","role":"writer"}]}` + "\n"; regexp.MustCompile(`,"next":"[0-9T:Z-]+"`).ReplaceAllString(rec.Body.String(), "") != want {
+		if want := `{"jobs":[{"name":"tick","resource":"res:apps/calendar/ticks","schedule":"@every 1h","component":"apps/calendar","path":"/tick","role":"writer"}],"zone":"` + cronZone() + `"}` + "\n"; regexp.MustCompile(`,"next":"[0-9T:Z-]+"`).ReplaceAllString(rec.Body.String(), "") != want {
 			t.Errorf("main's list:\n%s\nwant:\n%s", rec.Body, want)
 		}
 		rec = regCall(t, b.apiCronList, calDev, "GET", "/cron/jobs", "", nil)
-		if want := `{"jobs":[{"name":"tick","resource":"res:apps/calendar/ticks","schedule":"@every 1h","component":"apps/calendar","path":"/dev-tick","role":"writer","deployment":"dev","dormant":true}]}` + "\n"; rec.Body.String() != want {
+		if want := `{"jobs":[{"name":"tick","resource":"res:apps/calendar/ticks","schedule":"@every 1h","component":"apps/calendar","path":"/dev-tick","role":"writer","deployment":"dev","dormant":true}],"zone":"` + cronZone() + `"}` + "\n"; rec.Body.String() != want {
 			t.Errorf("dev's list:\n%s\nwant:\n%s", rec.Body, want)
 		}
 		admin := deployPerson(t, b, fxAdmin)

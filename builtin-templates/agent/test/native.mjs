@@ -115,14 +115,17 @@ const shown = (sel) => view.locator(sel).first().waitFor({ state: 'visible', tim
 // the screens a person can go back through: the list, then the stack — the
 // split of rev 2 (the preview host plays an app with everything, D190 B3:
 // the list its primary column, the stack the detail's nav, pushed over the
-// list while open — collapsed at a phone's width), else the one nav (the
-// root, or the first node of a root fragment: a sheet laid over it)
+// list while open — collapsed at a phone's width), a phone's bar of tabs
+// (D424: the nav of the one in front), else the one nav (the root, or the
+// first node of a root fragment: a sheet laid over it)
 const helpers = () => page.evaluate(() => {
   window.stackOf = () => {
     const r = window.xbnPreview.tree().root;
     const kids = r.t === 'fragment' ? r.c : [r];
     const sp = kids.find((c) => c.t === 'split');
     if (sp) return sp.p.detail ? [sp.c[0], ...sp.c[1].c] : [sp.c[0]];
+    const tabs = kids.find((c) => c.t === 'tabs');
+    if (tabs) return tabs.c.find((t) => t.p.key === tabs.p.selected).c[0].c;
     return kids.find((c) => c.t === 'nav').c;
   };
   window.topTitle = () => { const st = window.stackOf(); return st[st.length - 1].p.title; };
@@ -135,6 +138,7 @@ const titled = (t) => page.waitForFunction((x) => window.topTitle() === x, t).th
 const depth = () => page.evaluate(() => window.stackOf().length);
 const back = async () => { await view.locator('.back:visible').click(); };
 ok('the list is the root', await titled(HOME.title), await topTitle());
+ok('the places are a bar of tabs', (await view.locator('.tabbar .tb-item').allTextContents()).map((t) => t.replace(/\d+/g, '').trim()).slice(0, 3).join() === 'Chats,Projects,Automations');
 ok('the list: Needs you', await shown('xb-row:has-text("send the invoices")'));
 ok('the list: its conversations', await shown('xb-row:has-text("fix the build")'));
 // New chat is pushed: the greeting; back returns to the list
@@ -231,11 +235,13 @@ await view.locator('.back:visible').click();
 await view.locator('.back:visible').click();
 ok('back to the conversation', await titled('fix the build'));
 
-// an iPad's width (D190 B3): the list beside the open conversation, both shown
+// an iPad's width (D190 B3), told as the app tells it: the list beside the open conversation, the places atop it
 await page.setViewportSize({ width: 1024, height: 1366 });
+await page.evaluate(() => window.xbn.width('regular'));
 await page.evaluate(() => { location.hash = 'c=1'; });
 ok('iPad: a link opens the conversation', await titled('plan the quarter'), await topTitle());
 ok('…beside the list', await shown('.split-a xb-row:has-text("fix the build")') && await shown('.split-b xb-toolcard:has-text("Look up open invoices")'));
+ok('…the places as chips atop the list', await shown('.split-a button:has-text("Automations")') && !(await view.locator('.tabbar').count()));
 ok('…its row selected', await shown('.split-a xb-row:has-text("plan the quarter") .row-check'));
 ok('no page errors', errors.length === 0, errors.join(' | '));
 ok('no runtime errors', (await page.evaluate(() => window.xbnPreview.errors)).length === 0, JSON.stringify(await page.evaluate(() => window.xbnPreview.errors)));

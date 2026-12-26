@@ -10,14 +10,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { PHONE, BEFORE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
 const now = Math.floor(NOW / 1000);
 
-async function run(seed, steps = [], { state = null, data = {} } = {}) {
-  const r = await runNative({ caps: PHONE, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed, ...data }, steps, state });
+async function run(seed, steps = [], { state = null, data = {}, caps = PHONE } = {}) {
+  const r = await runNative({ caps, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed, ...data }, steps, state });
   assert.equal(r.fatal, null);
   assert.deepEqual(r.errors, [], 'no runtime errors');
   assert.deepEqual(r.diagnostics.filter((d) => d.level !== 'info'), [], 'no diagnostics');
@@ -99,7 +99,7 @@ const chatSeed = () => ({
   routes: [['POST', '/runs/1/interrupt$', { ok: 'true', returned: [{ text: 'first' }, { text: 'second' }] }]],
 });
 
-test('the list is the root: what needs you first; New chat pushes the greeting, example asks, the pickers and the composer', async () => {
+test('an app from before the four places — the list is the root: what needs you first; New chat pushes the greeting, example asks, the pickers and the composer', async () => {
   const seed = { me: ME, runs: [{ id: 2, title: 'which vendor?', status: 'waiting_input' }],
     needs: [{ reason: 'question', run: { id: 2, title: 'which vendor?' } }, { reason: 'failed', run: { id: 3, title: 'nightly digest' } }] };
   const r = await run(seed, [
@@ -113,7 +113,7 @@ test('the list is the root: what needs you first; New chat pushes the greeting, 
     { tap: { t: 'row', p: { title: 'which vendor?' }, in: { t: 'section', p: { title: 'Needs you' } } } },
     { snapshot: 'need' },
     { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
-  ]);
+  ], { caps: BEFORE });
   const list = r.snapshots.list;
   assert.deepEqual(titles(list), ['Agent'], 'the conversation list is the root');
   const root = topScreen(list);
@@ -291,7 +291,7 @@ test('a restored stack whose conversation is gone comes back as the list, with n
   // …and one whose automation is gone comes back on the Automations page
   const a = await run({ ...gone(), routes: [['GET', '/automations/schedule/99/runs', { error: 'no such automation' }, 404]] }, [{ wait: 50 }],
     { state: { hash: 'auto=schedule:99', nav: [{ kind: 'auto', at: { kind: 'schedule', id: 99 } }] } });
-  assert.deepEqual(titles(a.tree), ['Agent', 'Automations'], 'the page, without the gone automation');
+  assert.deepEqual(titles(a.tree), ['Automations'], 'the page, without the gone automation');
   assert.equal(find(a.tree, { t: 'notice', p: { tone: 'danger' } }), null, 'and nothing says it failed');
 });
 
@@ -532,7 +532,7 @@ test('a subagent\'s approval is given from its parent\'s card', async () => {
   assert.deepEqual(JSON.parse(called(r, 'POST', /\/runs\/2\/approve$/)[0].body), { approve: false });
 });
 
-test('the list: groups, row actions, search with snippets, scope, a pasted invite link', async () => {
+test('an app from before the four places — the list: groups, row actions, search with snippets, scope, a pasted invite link', async () => {
   const day = 86400000;
   const seed = { me: ME, runs: [
     { id: 1, title: 'today one', status: 'running', activityMs: NOW - 1000, readMs: 0 },
@@ -553,13 +553,12 @@ test('the list: groups, row actions, search with snippets, scope, a pasted invit
     { event: [{ t: 'picker', in: LIST }, 'change', { value: 'archived' }] },
     { snapshot: 'archived' },
     { event: [LIST, 'search', { value: 'https://x/c/apps/agent/#join=TOK_1' }] },
-  ]);
+  ], { caps: BEFORE });
   const t = r.snapshots.open;
   const sheet = topScreen(t);
   assert.equal(sheet.p.title, 'Agent', 'the list is the root screen');
   const sections = all(sheet, { t: 'section' }).map((s) => (s.p || {}).title || '');
   assert.deepEqual(sections, ['', '', 'Pinned', 'Today', 'Yesterday', 'Older'], 'the scope, then Projects (D209: no project yet, one row), pinned, by date');
-  assert.ok(find(all(sheet, { t: 'section' })[1], { t: 'row', p: { title: 'Projects' } }), 'one row to the Projects page');
   const row = (title) => find(sheet, { t: 'row', p: { title } });
   assert.equal(row('today one').p.badge, 'working');
   assert.equal(row('old one').p.badge, 'failed');
@@ -582,7 +581,7 @@ test('the list: groups, row actions, search with snippets, scope, a pasted invit
   assert.deepEqual(titles(r.tree), ['Agent', 'their one'], '…pushed over the list');
 });
 
-test('new chat with options, rename and share sheets', async () => {
+test('an app from before the four places — new chat with options, rename and share sheets', async () => {
   const seed = { me: ME, runs: [{ id: 1, title: 'plan', status: 'idle' }], routes: [
     ['POST', '/ask$', { id: 5, title: 'new one', status: 'running', rootId: 5 }],
     ['GET', '/runs/1/members$', { owner: 'admin', visibility: 'private', teamRole: '', members: [{ user: 'bob', role: 'viewer' }], links: [{ id: 3, role: 'viewer', uses: 1 }] }],
@@ -602,7 +601,7 @@ test('new chat with options, rename and share sheets', async () => {
     { snapshot: 'share' },
     { tap: { t: 'button', p: { label: 'Create link' } } },
     { snapshot: 'linked' },
-  ]);
+  ], { caps: BEFORE });
   assert.equal(find(r.snapshots.form, { t: 'sheet' }).p.title, 'New chat');
   assert.deepEqual(JSON.parse(called(r, 'POST', /\/ask$/)[0].body), { text: 'summarise the week', title: 'weekly', system: '', class: 'web', toolset: 'web' });
   assert.match(find(r.snapshots.form, { t: 'section', p: { title: 'Class' } }).p.footer, /^Searches and reads the web/, 'the class says what it is for');
@@ -635,7 +634,7 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
   const r = await run(seed, [
     { snapshot: 'detail' },
     { tap: { t: 'button', p: { label: 'Run now' }, in: { t: 'screen', p: { title: 'digest' } } } },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
     { snapshot: 'list' },
     { tap: { t: 'button', p: { label: 'New schedule' } } },
     { input: [{ t: 'field', p: { label: 'Name' } }, 'standup'] },
@@ -647,7 +646,7 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
   ], { state: { hash: 'auto=schedule:3' } });
   const d = r.snapshots.detail;
   const nav = find(d, { t: 'nav' });
-  assert.deepEqual(nav.c.map((s) => s.p.title), ['Agent', 'Automations', 'digest'], 'a deep link to one automation');
+  assert.deepEqual(nav.c.map((s) => s.p.title), ['Automations', 'digest'], 'a deep link to one automation');
   const detail = topScreen(d);
   assert.ok(find(detail, { t: 'row', p: { title: 'every day at 9:00' } }));
   assert.equal(find(detail, { t: 'row', p: { title: 'Class' } }).p.detail, '🔒 Internal', 'a schedule from before classes: its lane\'s built-in');
@@ -706,13 +705,13 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
     { tap: { t: 'row', p: { title: 'a digest' }, in: { t: 'section', p: { title: 'Runs' } } } },
     { wait: 30 },
     { snapshot: 'run' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { wait: 30 },
     { snapshot: 'back' },
   ], { state: { hash: 'auto=schedule:3' } });
-  assert.deepEqual(titles(rr.snapshots.run), ['Agent', 'Automations', 'digest', 'a digest']);
+  assert.deepEqual(titles(rr.snapshots.run), ['Automations', 'digest', 'a digest']);
   assert.ok(find(topScreen(rr.snapshots.run), { t: 'composer' }), 'the run, open');
-  assert.deepEqual(titles(rr.snapshots.back), ['Agent', 'Automations', 'digest'], 'back: the automation, still open');
+  assert.deepEqual(titles(rr.snapshots.back), ['Automations', 'digest'], 'back: the automation, still open');
   const hashes = rr.messages.filter((m) => m.op === 'state').map((m) => m.state.hash);
   assert.ok(hashes.includes('c=20'), 'the run\'s address on the way');
   assert.equal(hashes.pop(), 'auto=schedule:3', 'and the automation\'s again');
@@ -795,7 +794,7 @@ test('deep links: #join= joins, the list pages, its menu holds settings and the 
   const runs = Array.from({ length: 3 }, (_, i) => ({ id: i + 1, title: 'conv ' + (i + 1), status: i ? 'idle' : 'running', activityMs: NOW - i * 1000 }));
   const conv = (r) => ({ access: 'owner', mine: true, origin: 'chat', ...r });
   const r = await run({ me: ME, runs, routes: [['POST', '/join$', { runId: 2 }],
-    ['GET', '/conversations\\?scope=mine$', { pinned: [], items: runs.slice(0, 2).map(conv), next: 'c2' }],
+    ['GET', '/conversations\\?scope=mine&counts=1$', { pinned: [], items: runs.slice(0, 2).map(conv), next: 'c2' }],
     ['GET', '/conversations\\?scope=mine&cursor=c2$', { pinned: [], items: runs.slice(2).map(conv), next: '' }]] }, [
     { snapshot: 'joined' },
     { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
@@ -809,10 +808,10 @@ test('deep links: #join= joins, the list pages, its menu holds settings and the 
   assert.deepEqual(titles(r.snapshots.joined), ['Agent', 'conv 2'], 'the list under it');
   const list = topScreen(r.snapshots.list);
   assert.deepEqual(all(list, { t: 'row', has: 'conv ' }).map((x) => x.p.title), ['conv 1', 'conv 2', 'conv 3'], '"more" reads the next page');
-  assert.deepEqual(menuOf(r.snapshots.list), ['Automations', 'Projects', 'Settings', 'Stop all'], 'the brake shows while something runs');
+  assert.deepEqual(menuOf(r.snapshots.list), ['Select chats', 'Settings', 'Stop all'], 'the brake shows while something runs');
   assert.equal(find(list, { t: 'button', p: { label: 'Stop all' } }).p.confirm.destructive, true);
   assert.deepEqual(JSON.parse(called(r, 'PUT', /\/halt$/)[0].body), { on: true });
-  assert.ok(find(topScreen(r.snapshots.halted), { t: 'notice', p: { title: 'Halted' } }), 'halted: the list says so');
+  assert.ok(find(topScreen(r.snapshots.halted), { t: 'notice', p: { title: 'Stopped' } }), 'halted: the list says so');
 });
 
 test('live updates lost: the chat says it is reconnecting', async () => {
@@ -853,7 +852,10 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
     { snapshot: 'chat' },
     { tap: { t: 'button', p: { label: 'New chat' } } },
     { snapshot: 'home' },
+    { tap: { t: 'button', p: { icon: 'sliders' } } },
+    { snapshot: 'options' },
     { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] },
+    { tap: { t: 'button', p: { label: 'Done' } } },
     { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
     { tap: { t: 'button', p: { label: 'Settings' } } },
     { tap: { t: 'row', p: { title: 'Classes' } } },
@@ -874,7 +876,8 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
   assert.equal(menuOf(r.snapshots.chat)[0], 'Bridge');
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Class' } }), null, 'an open conversation\'s class is fixed: no picker');
   // the picker: the tile's default first (a manager may use a managers' class), a pick is remembered
-  assert.equal(find(r.snapshots.home, { t: 'picker', p: { label: 'Class' } }).p.value, 'ops');
+  assert.equal(find(r.snapshots.home, { t: 'button', p: { icon: 'sliders' } }).p.label, 'Ops', 'what a new chat may reach is on the box\'s Options');
+  assert.equal(find(r.snapshots.options, { t: 'picker', p: { label: 'Class' } }).p.value, 'ops');
   assert.deepEqual(JSON.parse(called(r, 'PUT', /\/prefs\/class$/)[0].body), 'coding');
   // the list: tags, and Delete only where it means something
   const list = setScreen(r.snapshots.list);
@@ -932,8 +935,9 @@ test('a phone\'s narrow bar (xbin.native.width compact): two items and the title
   assert.equal(all(chat.c.find((c) => c.t === 'toolbar'), { t: 'picker' }).length, 0, 'no picker in the bar');
 
   const home = screens(await go('compact', [{ tap: NEW_CHAT }])).find((s) => s.p.title === 'New chat');
-  assert.deepEqual(bar(home), ['button:New chat with options…']);
-  assert.deepEqual(own(home).map((x) => x.p.label), ['Class', 'Model'], 'what the new chat goes to: the composer\'s');
+  assert.deepEqual(bar(home), [], 'the new chat screen: its bar is Back and the title');
+  assert.deepEqual(own(home).map((x) => x.p.label), ['Model'], 'what the new chat goes to: the composer\'s');
+  assert.equal(all(find(home, { t: 'composer' }), { t: 'button', in: { t: 'toolbar' } })[0].p.icon, 'sliders', '…with its options');
 
   // a wide screen, the list beside it: what is worth a button, as on the web, and not in the ⋯ too
   const wide = screens(await go('regular', [], { hash: 'c=1' })).find((s) => s.p.title === 'plan the quarter');

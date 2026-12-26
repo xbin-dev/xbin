@@ -85,7 +85,8 @@
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
  *              enum?: [...], token?: <tokens key>, of?: <prop>, shape?: {field: <prop>},
  *              since?: <rev>, soft?: true (a prop, or a field of a prop's shape:
- *              an app below `since` does without it), enumSince?: {<enum value>: <rev>},
+ *              an app below `since` does without it), enumSince?: {<enum value>: <rev>} (on a
+ *              soft prop: an app below it does without the prop),
  *              features?: {<enum value>: <feature flag>},
  *              runtime?: true (set by the runtime, never by a tile), doc?}
  *   event:    {payload?: {field: type}, reports?: {prop, from?, value?}, since?: <rev>}
@@ -317,7 +318,7 @@ const P = {
   actions: { rev: 4, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),
       full: since(2, { ...B, doc: 'a full swipe runs the first button' }),
-      menu: soft(3, { ...en('button', 'press', 'foot'), enumSince: { foot: 4 }, doc: 'how the menu opens: `button` (the default) a button at the row\'s end, and a long press; `press` a long press alone, so the row (or the message) keeps the width; `foot`, under a message: its first buttons (4 at most) stand as quiet glyphs in a line under it, after its `meta`, and all of them open by a long press. VoiceOver has the actions either way' }) },
+      menu: soft(3, { ...en('button', 'press', 'foot'), enumSince: { foot: 4 }, doc: 'how the menu opens: `button` (the default) a button at the row\'s end, and a long press; `press` a long press alone, so the row (or the message) keeps the width; `foot`, under a message: its first buttons (4 at most) stand as quiet glyphs in a line under it, after its `meta`, and all of them open by a long press (`place="menu"` keeps one for the menu alone). VoiceOver has the actions either way' }) },
     events: {}, children: { ...only('button', 'menu', 'divider'), since: { menu: 3, divider: 3 } } },
   disclosure: { rev: 1, group: 'structure', doc: 'a collapsible group',
     props: { title: S, open: B }, events: { toggle: { payload: { open: 'bool' }, ...reports('open') } },
@@ -537,7 +538,7 @@ const P = {
       style: soft(3, { ...en('card', 'line'), doc: '`line`: one line without a frame (its icon, its title on one line, `detail` at the end, its state as a glyph only where it runs or failed), as a step among `steps` is; it opens in place, its content stepped in under it. `chips` show once it is open' }),
       detail: soft(3, { ...S, doc: 'at the end of a `line`, quieter: how long it took, how much came back' }) },
     events: { toggle: { payload: { open: 'bool' }, ...reports('open') }, open: {} },
-    children: only('code', 'text', 'diff', 'image', 'transcript', 'markdown', 'notice') },
+    children: { ...only('code', 'text', 'diff', 'image', 'transcript', 'markdown', 'notice', 'steps', 'files'), since: { steps: 3, files: 3 } } },
   approval: { rev: 2, group: 'chat',
     props: { title: S, text: S, options: arr(obj({ id: S, label: S, kind: S })), note: S, feedback: B,
       settled: obj({ by: S, id: S }),
@@ -573,7 +574,7 @@ const P = {
       context: since(2, { ...arr(obj({ id: S, label: S, icon: tok('icon'), tone: tok('tone') })), doc: 'what the next message is about, as chips in the box ("About Orders"): a tap reports `context`, its remove button `remove-context`' }),
       replies: since(2, { ...arr(obj({ id: S, label: S })), doc: 'quick replies in a row above the box (they scroll sideways and stay with the keyboard down): a tap reports `reply`' }),
       hint: since(2, { ...S, doc: 'a quiet line under the box' }), focus: FOCUS(4),
-      style: soft(5, { ...en('bar', 'box'), doc: '`box`: one box over the transcript\'s end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`\'s items (they scroll sideways), the mic and Send; nothing else under or beside it. `bar` (the default): the parts beside and under the field' }),
+      style: soft(5, { ...en('bar', 'box'), doc: '`box`: one box over the transcript\'s end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`\'s items (they scroll sideways), the mic and Send; nothing else under or beside it. While nobody writes in it and nothing is written it is one line, the controls beside the words. While `busy`, Stop stands before Send, which sends all the same: queue it, or pass it on. `bar` (the default): the parts beside and under the field' }),
       dictate: soft(5, { ...B, doc: 'a mic where Send is while the draft is empty: what is said becomes text on the device, by the app, and goes into the draft. The tile hears the words when the person has accepted them, as if typed, and never any sound' }) },
     events: { focus: FOCUSED(4), input: { payload: { value: 'string' }, ...reports('value') },
       send: { payload: { value: 'string' }, ...reports('value') }, stop: {},

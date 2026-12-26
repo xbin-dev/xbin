@@ -190,8 +190,9 @@ public struct ChatPressRules: Sendable, Equatable {
         var seen = Set<String>()
         self.emojis = reacts ? Array(emojis.filter { !$0.isEmpty && seen.insert($0).inserted }.prefix(6)) : []
         reply = replies
-        button = items > 0 && menu != "press"
-        press = (items > 0 && menu == "press") || replies || !self.emojis.isEmpty
+        let quiet = menu == "press" || menu == "foot" // (rev 4 of `actions`: its glyphs are under the message)
+        button = items > 0 && !quiet
+        press = (items > 0 && quiet) || replies || !self.emojis.isEmpty
     }
 }
 

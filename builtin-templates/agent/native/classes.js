@@ -43,6 +43,23 @@ export function classSectionTpl(f) {
   </section>`;
 }
 
+/**
+ * classTpl(): the class of your next new chats among the new chat's options
+ * (native/home.js) — remembered, as the web's picker is. What it is for is
+ * behind the info button; what it may give away stands in the open.
+ */
+export function classTpl() {
+  const app = ctx.app;
+  const p = C.classPicker(null, app.classes, app.classId);
+  if (!p.shown || app.harness.picked()) return nothing; // (a coding agent resolves its class)
+  const cur = C.pickerRows(app.classes, app.classId).find((r) => r.on);
+  const short = p.rows.length <= 3 && p.rows.every((r) => r.name.length <= 10);
+  return html`<section footer=${cur && cur.mixed ? `It ${C.MIXED}.` : nothing}>
+    <picker style=${short ? 'segmented' : 'menu'} label="Class" value=${p.value} tip=${cur && cur.description ? { text: cur.description.replace(/ — /g, ': '), doc: docOf('classes') } : nothing}
+      options=${p.rows.map((r) => ({ value: r.value, label: r.name, icon: r.mixed ? 'warning' : r.nativeIcon }))} @change=${(e) => app.pickClass(e.value)}/>
+  </section>`;
+}
+
 // classRow: an automation's class (model/classes.js ofAutomation) — a class
 // that can move internal data out says so.
 export const classRow = (c) => html`<row title="Class" detail=${c.label} icon=${c.nativeIcon} subtitle=${c.warn || nothing}
@@ -76,7 +93,7 @@ function classesTpl(s) {
   load(s, async () => { app.setClasses(await actions.classes()); s.state = app.classes; });
   app.harness.ensure(); // the coding agents' names (a class's checklist)
   const st = s.state;
-  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><progress label="Loading…"/></section></screen>`;
+  if (!st) return html`<screen title="Classes" style="list">${errTpl(s)}<section><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/></section></screen>`;
   // PUT /classes replaces the whole set: it is read again right before each change, so another window's stay
   const save = (plan) => act(s, async () => { s.state = await app.saveClasses(plan(C.listOf(await actions.classes())).body); });
   return html`<screen title="Classes" style="list">
@@ -91,7 +108,7 @@ function classesTpl(s) {
       ${repeat(C.editorRows(st), (r) => r.id, (r) => html`<row title=${r.name} subtitle=${r.toolsets} subtitleLines=${lines()} detail=${r.tags.join(', ') || nothing}
           icon=${r.nativeIcon} tone=${r.mixed ? 'warn' : nothing} nav
           @tap=${() => push({ kind: 'classForm', form: C.formOf(st.classes.find((c) => c.id === r.id)) })}>
-        ${r.del ? html`<actions><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
+        ${r.del ? html`<actions menu="press"><button icon=${r.del.label === 'Delete' ? 'trash' : 'refresh'} role="destructive"
           confirm=${{ title: r.del.confirm, label: r.del.label, destructive: true }}
           @tap=${save((now) => C.removePlan(now, r.id))}>${r.del.label}</button></actions>` : nothing}
       </row>`)}

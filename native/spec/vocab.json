@@ -1166,7 +1166,7 @@
      "enumSince": {
       "foot": 4
      },
-     "doc": "how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width; `foot`, under a message: its first buttons (4 at most) stand as quiet glyphs in a line under it, after its `meta`, and all of them open by a long press. VoiceOver has the actions either way",
+     "doc": "how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width; `foot`, under a message: its first buttons (4 at most) stand as quiet glyphs in a line under it, after its `meta`, and all of them open by a long press (`place=\"menu\"` keeps one for the menu alone). VoiceOver has the actions either way",
      "since": 3,
      "soft": true
     }
@@ -3814,8 +3814,14 @@
      "image",
      "transcript",
      "markdown",
-     "notice"
-    ]
+     "notice",
+     "steps",
+     "files"
+    ],
+    "since": {
+     "steps": 3,
+     "files": 3
+    }
    }
   },
   "approval": {
@@ -4239,7 +4245,7 @@
       "bar",
       "box"
      ],
-     "doc": "`box`: one box over the transcript's end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`'s items (they scroll sideways), the mic and Send; nothing else under or beside it. `bar` (the default): the parts beside and under the field",
+     "doc": "`box`: one box over the transcript's end, and everything in it: chips and files, the text, and at its foot the +, the `toolbar`'s items (they scroll sideways), the mic and Send; nothing else under or beside it. While nobody writes in it and nothing is written it is one line, the controls beside the words. While `busy`, Stop stands before Send, which sends all the same: queue it, or pass it on. `bar` (the default): the parts beside and under the field",
      "since": 5,
      "soft": true
     },

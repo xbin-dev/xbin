@@ -1028,7 +1028,10 @@ err = xbin.NotifyUserWith(ctx, xbin.UserNotification{User: u, Title: "Ann: lunch
 At most four, one of which takes words; a `Body` is JSON of at most 4 KiB. A
 press runs once: answer 2xx and the notification is taken back everywhere,
 anything else and it stays, with "mail answered 500." under it (your status,
-never your words). Handle a press like any request — check the caller, make a
+never your words; 409 reads as "already decided, or has changed since", so
+answer that to a press that comes too late). `Unlock` makes a phone ask to be
+unlocked first, as `Destructive` and an `Input` do: for an approval, or an
+answer in the person's name. Handle a press like any request — check the caller, make a
 second one harmless — and don't count on it alone: an older xbind or app
 shows no buttons, and a long text can leave a push no room for them. The
 wire: [protocol/notifications.md](/docs/protocol/notifications.md) §Buttons.

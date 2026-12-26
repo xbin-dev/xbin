@@ -5,8 +5,8 @@ import XbinRendererModel
 
 /// `screen`: a `List` (style list), a `Form` (form) or a `ScrollView`
 /// (scroll, the default) with a navigation title; its `toolbar`s go to the
-/// bar (trailing, leading) or a bottom toolbar by `place`, a composer (or
-/// bar tabs) docks at the bottom, sheets present over it. Outside a
+/// bar (trailing, leading) or a bottom toolbar by `place`, a composer, a
+/// `dock` or bar tabs dock at the bottom, sheets present over it. Outside a
 /// navigation container it brings its own `NavigationStack`.
 struct ScreenView: View {
     let node: XbinNode
@@ -30,23 +30,23 @@ private struct ScreenContent: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
+    /// How much room there is, for a dock (Chat/Dock.swift).
+    @State private var space = DockSpace()
 
     var body: some View {
         let layout = ScreenLayout(node)
         let foot = nav.inTab ? layout.bottomToolbar?.children ?? [] : []
         // (the rows' fade: as under a bar with words, ScreenLayout.fadesUnderBar; a tab's bar is not the system's)
         bar(ScreenBody(node: node, layout: layout)
-            .scrollEdgeEffectStyle(!nav.inTab && layout.fadesUnderBar ? .hard : .automatic, for: .bottom)
+            .scrollEdgeEffectStyle(!nav.inTab && layout.fadesUnderBar ? .hard : layout.floats ? .soft : .automatic, for: .bottom)
             .modifier(RefreshModifier(node: node)))
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !layout.docked.isEmpty || !foot.isEmpty {
-                    VStack(spacing: 0) {
-                        ForEach(layout.docked) { NodeView(node: $0) }
-                        if !foot.isEmpty { TabBottomBar(items: foot) }
-                    }
-                    .environment(\.xbinPlacement, .dock)
-                }
+                if !layout.docked.isEmpty || !foot.isEmpty { DockedStack(layout: layout, foot: foot, screen: space) }
             }
+            .animation(.snappy(duration: 0.3), value: layout.docked.map(\.key)) // (a dock comes and goes with the rows' end)
+            .onGeometryChange(for: DockSpace.self) { g in
+                DockSpace(full: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom, free: g.size.height)
+            } action: { space = $0 }
             // Drawers the container doesn't draw (a split's column) go over
             // the content.
             .modifier(SheetsModifier(sheets: layout.sheets, drawers: nav.drawersHosted ? [] : layout.drawers))
@@ -64,8 +64,8 @@ private struct ScreenContent: View {
 struct ScreenBar: ViewModifier {
     let node: XbinNode
     /// Said beside the bar of tabs the screen stands in (BarTabs.swift):
-    /// no large title (nothing scrolls it away there), the bottom toolbar
-    /// is the screen's own to draw, its search is a button of the bar.
+    /// the bottom toolbar is the screen's own to draw, and its search stands
+    /// under the title, as the tabs have the foot.
     var inTab = false
     @Environment(\.xbin) private var cx
     @Environment(\.xbinNav) private var nav
@@ -74,12 +74,11 @@ struct ScreenBar: ViewModifier {
     func body(content: Content) -> some View {
         let layout = ScreenLayout(node)
         let p = node.props
-        let large = !inTab && ScreenLayout.largeTitle(node, pushed: nav.pushed, inSheet: nav.inSheet)
+        let large = ScreenLayout.largeTitle(node, pushed: nav.pushed && !inTab, inSheet: nav.inSheet)
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        // (in a tab the bottom toolbar is not the system's, and a field under the title pushed the tabs up: a button of the bar)
-        let place = inTab ? .bar : SearchPlace(node, bottom: layout.bottomToolbar)
+        let place = inTab ? SearchPlace.title(always: false) : SearchPlace(node, bottom: layout.bottomToolbar)
         content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
@@ -98,7 +97,6 @@ struct ScreenBar: ViewModifier {
             .onAppear { host?.merged(takes) }
             .onChange(of: takes) { _, now in host?.merged(now) }
             .modifier(SearchModifier(node: node, place: place))
-            .modifier(TabSearch(active: inTab && node.value("search") != nil))
     }
 }
 

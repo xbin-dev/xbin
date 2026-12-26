@@ -34,7 +34,12 @@ type AutomationItem struct {
 	Runs       int    `json:"runs"`
 	Unread     int    `json:"unread"`
 	Attention  int    `json:"attention,omitempty"` // things waiting on the caller: a channel to claim, pairing requests, failed replies
-	Config     any    `json:"config,omitempty"`    // the kind's own fields (the detail view)
+	// What it is at now (automations_now.go): its next run (unix seconds,
+	// xbind's word), running | waiting, and how its last answer begins.
+	Next   int64     `json:"next,omitempty"`
+	State  string    `json:"state,omitempty"`
+	Last   *autoLast `json:"last,omitempty"`
+	Config any       `json:"config,omitempty"` // the kind's own fields (the detail view)
 }
 
 // automationKind is one kind of automation. Origin is the run origin its runs
@@ -182,7 +187,8 @@ func handleAutomations(w http.ResponseWriter, r *http.Request) {
 	if items == nil {
 		items = []AutomationItem{}
 	}
-	xbin.WriteJSON(w, 200, map[string]any{"items": items})
+	zone := withNow(r.Context(), c, items)
+	xbin.WriteJSON(w, 200, map[string]any{"items": items, "zone": zone})
 }
 
 func automationFor(w http.ResponseWriter, r *http.Request) (*AutomationItem, automationKind, bool) {
@@ -208,7 +214,9 @@ func automationFor(w http.ResponseWriter, r *http.Request) (*AutomationItem, aut
 
 func handleAutomation(w http.ResponseWriter, r *http.Request) {
 	if it, _, ok := automationFor(w, r); ok {
-		xbin.WriteJSON(w, 200, it)
+		one := []AutomationItem{*it}
+		withNow(r.Context(), callerOf(r), one)
+		xbin.WriteJSON(w, 200, one[0])
 	}
 }
 

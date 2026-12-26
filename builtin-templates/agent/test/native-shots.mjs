@@ -26,7 +26,7 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const OUT = resolve(opt('--out', join(tmpdir(), 'agent-native-shots')));
 const only = opt('--only', '');
 
-const NOW = Date.UTC(2026, 8, 21, 12);
+const NOW = Date.UTC(2026, 8, 21, 14, 13, 20); // (what the pictures' clock says: native/tools/shots.mjs)
 const now = Math.floor(NOW / 1000);
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const msg = (id, role, content, extra = {}) => ({ id, runId: extra.runId || 1, seq: id, role, content, created: now - 600 + id * 5, ...extra });
@@ -192,9 +192,9 @@ const SCENES = {
   failed: [{ hash: 'c=4' }, []],
   'view-only': [{ hash: 'c=5' }, []],
   menu: [{ hash: 'c=1' }, []], // the menu is an overlay; the tree is the chat
-  'new-chat': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { label: 'New chat with options…' } })]],
+  'new-chat': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { icon: 'sliders' } })]],
   share: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Share' } })]],
-  'share-readonly': [{ hash: 'c=5' }, [tap({ t: 'button', p: { label: 'Shared' } })]],
+  'share-readonly': [{ hash: 'c=5' }, [tap({ t: 'button', p: { label: 'People' } })]],
   automations: [{ hash: 'auto' }, []],
   'auto-schedule': [{ hash: 'auto=schedule:3' }, []],
   'auto-trigger-form': [{ hash: 'auto=trigger:6' }, [tap({ t: 'button', p: { label: 'Edit' } }),
@@ -207,7 +207,7 @@ const SCENES = {
   render: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Files (2)' } }), tap({ t: 'button', p: { label: 'Render' } })]],
   tree: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Workflow tree' } })]],
   settings: [{}, [tap({ t: 'button', p: { label: 'Settings' } }), tap({ t: 'row', p: { title: 'Config' } })]],
-  'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }]],
+  'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), tap({ t: 'button', p: { icon: 'sliders' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }, tap({ t: 'button', p: { label: 'Done' } })]],
   'sandbox-chat': [{ hash: 'c=8' }, [{ event: [{ t: 'toolcard', p: { title: 'Run the tests' } }, 'toggle', { open: true }] }]],
   sandbox: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } })]],
   sandboxes: [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+manage' }] }]],
@@ -218,11 +218,46 @@ const SCENES = {
     tap({ t: 'button', p: { label: 'New shell' } })], TTY],
   ports: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } }), tap({ t: 'row', p: { title: 'Ports' } }), { wait: 50 }], PORTS],
   'partition-publish': [{}, [tap({ t: 'button', p: { label: 'Share a copy…' } })], PART],
-  'partition-share': [{ hash: 'c=5' }, [{ wait: 50 }, tap({ t: 'button', p: { label: 'Shared' } }), { wait: 50 }], PART],
+  'partition-share': [{ hash: 'c=5' }, [{ wait: 50 }, tap({ t: 'button', p: { label: 'People' } }), { wait: 50 }], PART],
   'jump-latest': [{ hash: 'c=1' }, [{ wait: 100 }, { event: [{ t: 'transcript', p: { follow: true } }, 'edge', { edge: 'end', at: false }] },
     live(40, 'Acme answered: €12/seat.'), live(41, 'Globex answered: €14/seat, but 24/7 support.'), live(42, 'Comparing the two now.')]],
   'child-card': [{ hash: 'c=25' }, [{ event: [{ t: 'toolcard', p: { title: 'Split the router' } }, 'toggle', { open: true }] }, { wait: 50 }], KIDS],
 };
+
+// the four places and Chats (D424): forty conversations of every state, the first run, nobody answering… (list-seed.mjs)
+{
+  const { listSeed, AGENTS } = await import(join(here, 'list-seed.mjs'));
+  const FULLSEED = (extra = {}) => () => { const s = listSeed(NOW, extra); return { ...s, routes: [...(extra.agents ? [AGENTS] : []), ...(extra.routes || [])] }; };
+  const LIST = { t: 'screen', p: { title: 'Agent' } };
+  // a place: a phone's tab, a wide screen's chip
+  const wide = Number(String(opt('--size', '390x844')).split('x')[0]) >= 700;
+  const place = (key) => (wide ? { event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'split' } }, 'change', { value: key }] } : { event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });
+  const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips', value: 'all' }, in: LIST }, 'change', { value }] }); // (a wide screen's places are chips too)
+  const search = (value) => ({ event: [LIST, 'search', { value }] });
+  Object.assign(SCENES, {
+    'chats-full': [{}, [{ wait: 200 }], FULLSEED({ agents: true })],
+    'chats-unread': [{}, [{ wait: 200 }, chip('unread')], FULLSEED()],
+    'chats-waiting': [{}, [{ wait: 200 }, chip('waiting')], FULLSEED()],
+    'chats-archived': [{}, [{ wait: 200 }, chip('archived')], FULLSEED()],
+    'chats-shared': [{}, [{ wait: 200 }, chip('shared')], FULLSEED()],
+    'start-unsent': [{ hash: 'c=194' }, [{ wait: 200 }, { input: [{ t: 'composer' }, 'Send the summary to Bo too, and ask him about the relay machine'] }, { event: [{ t: wide ? 'split' : 'nav' }, wide ? 'close' : 'pop', { depth: 1 }] },
+      tap({ t: 'button', p: { label: 'New chat' } }), { wait: 100 }], FULLSEED({ agents: true })],
+    'chats-search': [{}, [{ wait: 200 }, search('bracket')], FULLSEED()],
+    'chats-tokens': [{}, [{ wait: 200 }, { event: [LIST, 'submit', { value: 'from:carol' }] }], FULLSEED()],
+    'chats-nothing-found': [{}, [{ wait: 200 }, search('zeppelin')], FULLSEED()],
+    'chats-picking': [{}, [{ wait: 200 }, tap({ t: 'button', p: { label: 'Select chats' } }), { event: [{ t: 'list', p: { style: 'plain' } }, 'select', { keys: ['194', '193', '189'] }] }], FULLSEED()],
+    'chats-first-run': [{}, [{ wait: 200 }], () => ({ me: ME, runs: [], views: {}, needs: [], models: { data: [], providers: [] } })],
+    'chats-none': [{}, [{ wait: 200 }], FULLSEED({ runs: [], needs: [] })],
+    'chats-one': [{}, [{ wait: 200 }], () => { const s = listSeed(NOW); return { ...s, runs: s.runs.filter((r) => r.id === 194), needs: [], automations: [] }; }],
+    'chats-loading': [{}, [], FULLSEED({ hang: ['/conversations\\?'], needs: [] })],
+    'chats-failing': [{}, [{ wait: 200 }], FULLSEED({ runs: [], needs: [], routes: [['GET', '/conversations\\?', { error: 'the agent is restarting' }, 503]] })],
+    'chats-halted': [{}, [{ wait: 200 }], FULLSEED({ halted: true })],
+    'start': [{ hash: 'new' }, [{ wait: 200 }], FULLSEED({ agents: true })],
+    'start-first': [{ hash: 'new' }, [{ wait: 200 }], () => ({ me: ME, runs: [], views: {}, needs: [], models: { data: [], providers: [] } })],
+    'start-options': [{ hash: 'new' }, [{ wait: 200 }, tap({ t: 'button', p: { icon: 'sliders' } })], FULLSEED()],
+    'place-agents': [{}, [{ wait: 200 }, place('agents'), { wait: 200 }], KIDS],
+  });
+}
 
 const PICKS = new Set(['sandbox-home', 'sandboxes', 'sandbox-new']);
 const treesDir = join(OUT, 'trees');
@@ -249,7 +284,7 @@ for (const [name, [state, steps, change]] of Object.entries(SCENES)) {
   writeFileSync(join(treesDir, `agent-${name}.json`), JSON.stringify({ v: 1, root: thumbs(r.tree.root) }));
 }
 
-const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--trees', treesDir, '--out', join(OUT, 'png'),
+const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--fixtures', join(OUT, 'none'), '--trees', treesDir, '--out', join(OUT, 'png'),
   '--texts', opt('--texts', 'default'), '--schemes', 'light,dark', '--size', opt('--size', '390x844'),
   ...(argv.includes('--sheet') ? ['--sheet'] : [])], { stdio: 'inherit' });
 if (shots.status) console.error(`shots.mjs exited ${shots.status} (a blocked external load in a render preview logs a CSP console error — expected)`);

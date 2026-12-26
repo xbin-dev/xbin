@@ -212,8 +212,8 @@ func TestPartitionCron(t *testing.T) {
 	list := func(p auth.Principal) string {
 		return call(t, b.apiCronList, p, "GET", "/cron/jobs", "", nil).Body.String()
 	}
-	if got := list(alice); !strings.Contains(got, `"j0"`) {
-		t.Errorf("alice's list: %s", got)
+	if got := list(alice); !strings.Contains(got, `"j0"`) || strings.Count(got, `"next":"20`) != partCronCap || !strings.Contains(got, `"zone":"`) {
+		t.Errorf("alice's list, each with its next run and the schedules' zone: %s", got)
 	}
 	if got := list(partInst("apps/pu", "bob")); strings.Contains(got, `"j0"`) {
 		t.Errorf("bob's partition lists alice's jobs: %s", got)

@@ -53,9 +53,10 @@ button of every top bar and a row on Home open it. When it
 asks to change one of the person's apps or start a coding session, the app
 shows its own approval sheet with the exact request as the server reports
 it; nothing happens until the person taps Allow or Deny. Wider grants and
-administrator changes ask for Face ID first; Pause stops it at once. The mic
-uses on-device speech only. The app runs no model. The demo account has an
-agent.
+administrator changes ask for Face ID first; Pause stops it at once. The
+app runs no model. The demo has an agent.
+
+**Dictation** starts by a tap on a box's mic and is on-device.
 
 **Not a VPN.** The tunnel carries only this app's own traffic to the user's
 own workspace: no NetworkExtension, no VPN configuration, nothing routed for

@@ -4,11 +4,12 @@
 // view is native/ws.js). It
 // renders the SAME model the web view drives (model/: the Session and its
 // blocks, the conversation list, the Automations page, rules, actions, the
-// router), as a navigation stack over the conversation list (D190):
+// router), as four places, each with a navigation stack (D190, D424):
 //
-//   the conversation list — the root: search, Needs you, pinned, by date;
-//   │   New chat and the main menu (Automations, Projects, Coding agents,
-//   │   Settings) in its bar
+//   Chats (the conversation list), Projects, Automations, Agents — a phone's
+//   │   bar of tabs, a wide screen's chips atop its first column
+//   │   (native/places.js); an app from before them has the list alone, the
+//   │   rest in the ⋯ of its bar
 //   └─ pushed: a conversation (a subagent's over its parent: back goes up),
 //      the new chat screen, the Automations screens, Projects (a project's
 //      board, a task's conversation over it), and tools over any of them:
@@ -19,10 +20,10 @@
 //     chat with options, rename, share, a person's partition forms
 //     (native/homes.js)
 //
-// On an iPad or a Duo (an app with the rev-2 split) the list and the stack
-// sit side by side (layout()) — a render preview and its conversation half
-// each instead (split rev 3, D208); a phone, and any app of rev 1, has the
-// one stack.
+// What is pushed covers the bar of tabs, so a conversation has the whole
+// screen. On an iPad or a Duo the place and its stack sit side by side
+// (layout()) — a render preview and its conversation half each instead
+// (split rev 3, D208).
 //
 // The stack is this view's own (native/nav.js: route entries in ui.stack,
 // saved for a restarted runtime); the model keeps one selection, as for the
@@ -41,8 +42,9 @@ import { VIEW_PAGE } from '../model/session.js';
 import { RELAY } from '../model/sandboxes.js';
 import { ui, ctx, fail, nextFrame } from './ui.js';
 import { chatRouteScreen, chatDrawn } from './chat.js';
-import { newScreen } from './home.js';
-import { listScreen, newChatSheet, renameSheet } from './convs.js';
+import { newScreen, newChatSheet, optionsSheet, wireNext } from './home.js';
+import { listScreen, renameSheet, paintKept, keepList } from './convs.js';
+import { readDrafts, keepDrafts } from './drafts.js';
 import { shareSheet } from './share.js';
 import { sandboxAskSheet } from './sandboxes.js';
 import { hostedWarnSheet } from './hosted.js';
@@ -51,6 +53,8 @@ import { toolScreen, treeDirty, openRender, openLive } from './tools.js';
 import { settingsAt, closeSettings, settle } from './settings.js';
 import { autoScreens } from './auto.js';
 import * as nav from './nav.js';
+import { places, keptPlaces } from './places.js';
+import { wideNow, modern } from './caps.js';
 import './harness-all.js'; // the coding harnesses' modules (their hooks on ctx.ext, native/ext.js)
 import './project-all.js'; // Projects' modules (native/project-all.js)
 
@@ -68,14 +72,14 @@ function route(h) {
 }
 function save() {
   // cols: the list hidden beside the open place (an iPad's sidebar) stays so
-  const st = { hash, nav: nav.saved(), ...(ui.cols === 'detail' ? { cols: 'detail' } : {}) };
+  const st = { hash, nav: nav.saved(), ...nav.savedPlace(), ...keptPlaces(), ...(ui.cols === 'detail' ? { cols: 'detail' } : {}) };
   const key = JSON.stringify(st);
   if (key === savedKey) return;
   savedKey = key;
   try { native.saveState(st); } catch { /* no app */ }
 }
 
-const app = createApp({ deltas: true, ...VIEW_PAGE, route, visible, frame: nextFrame });
+const app = createApp({ deltas: true, ...VIEW_PAGE, counts: modern(), route, visible, frame: nextFrame });
 ctx.app = app;
 app.sbx.tty = RELAY; // terminals through the tile's own relay (native/terminal.js: the app's terminal dials only the tile's routes)
 
@@ -89,18 +93,19 @@ function paint() {
   nextFrame(() => { queued = false; nav.follow(); draw(); });
 }
 ctx.paint = paint;
+ctx.typed = keepDrafts;
 
 let screens = [];
 let meta = '';
 function draw() {
   syncPreview();
-  // the list, then each entry of the stack as its screen(s)
-  const list = { key: 'list', tpl: listScreen };
+  // the place's first screen, then each entry of its stack as its screen(s)
   const at = settingsAt();
-  const stack = (at < 0 ? ui.stack : ui.stack.slice(0, at)).flatMap(screensOf);
+  const [list, ...own] = firstOf();
+  const stack = [...own, ...(at < 0 ? ui.stack : ui.stack.slice(0, at)).flatMap(screensOf)];
   screens = [list, ...stack];
   render(html`${layout(list, stack)}${at < 0 ? nothing : settingsSheet(ui.stack.slice(at))}
-    ${newChatSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}`);
+    ${newChatSheet()}${optionsSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}`);
   // the tile's title and badge in the app's navigator and switcher — the open
   // conversation's on a phone; beside the split (an iPad) the tile's own, as
   // the detail column already names the conversation (D190)
@@ -122,7 +127,34 @@ function settingsSheet(entries) {
   </sheet>`;
 }
 
-// layout: how the screens are drawn. Where the app has the collapsing split
+// firstOf: the place in front's first screen — the list, the projects, the Agents board, or the Automations page with
+// what the model has open on it (an automation, a form).
+function firstOf() {
+  const r = nav.root();
+  if (!r) return [{ key: 'list', tpl: listScreen }];
+  if (r.kind === 'auto') return autoScreens();
+  return [{ key: `first:${r.kind}`, entry: r, tpl: () => toolScreen(r) }];
+}
+
+// tabs: a phone's root (D424): the places as a bar of tabs, a nav in the one in front — what is pushed covers the bar.
+function tabs(list, stack) {
+  return html`<tabs style="bar" selected=${ui.tab} @change=${(e) => nav.go(String(e.key))}>
+    ${places().map((p) => html`<tab key=${p.key} title=${p.title} icon=${p.icon} badge=${p.badge || nothing}>
+      ${p.key === ui.tab ? html`<nav @pop=${pop}>${repeat([list, ...stack], (s) => s.key, (s) => s.tpl())}</nav>` : nothing}
+    </tab>`)}
+  </tabs>`;
+}
+
+// idle: a wide screen's second column while its place has nothing open: the new chat screen, or nothing chosen.
+const NONE = { projects: ['folder', 'No project open'], auto: ['clock', 'No automation open'], agents: ['terminal', 'No agent open'] };
+function idle() {
+  const [icon, title] = NONE[ui.tab] || [];
+  if (!title) return { key: 'home', tpl: () => newScreen() };
+  return { key: `none:${ui.tab}`, tpl: () => html`<screen style="scroll"><empty icon=${icon} title=${title}/></screen>` };
+}
+
+// layout: how the screens are drawn: a phone's places as tabs (tabs()), else
+// a split. Where the app has the collapsing split
 // of vocabulary rev 2 (D189; nav.rev2('split')), the list is its primary
 // column and the stack a nav in its detail one (D190 B3): side by side on an
 // iPad or a Duo — the list beside the open conversation and what is pushed
@@ -139,6 +171,7 @@ function settingsSheet(entries) {
 // The bar's sidebar button hides the conversation for a wider report. On a
 // phone the preview stays pushed over the conversation, a full-screen reader.
 function layout(list, stack) {
+  if (nav.tabbed() && !(wideNow() && nav.rev2('split'))) return tabs(list, stack);
   if (!nav.rev2('split')) return html`<nav @pop=${pop}>${repeat([list, ...stack], (s) => s.key, (s) => s.tpl())}</nav>`;
   const h = halves(stack);
   if (h) {
@@ -149,7 +182,7 @@ function layout(list, stack) {
     </split>`;
   }
   ui.docCols = '';
-  const detail = stack.length ? stack : [{ key: 'home', tpl: newScreen }];
+  const detail = stack.length ? stack : [idle()];
   // the context debugger on top (native/debug.js) has the whole width: a desktop-sized tool, never squeezed beside
   // the list (D355); the person's own choice of columns comes back when it goes
   const top = ui.stack[ui.stack.length - 1];
@@ -188,7 +221,7 @@ function screensOf(s) {
   const leave = () => { s.flush?.(); const i = ui.stack.indexOf(s); if (i >= 0) nav.cut(i); }; // flush: what was being typed
   switch (s.kind) {
     case 'chat': return [{ key: `chat:${s.id}`, entry: s, tpl: () => chatRouteScreen(s), leave }];
-    case 'new': return [{ key: `new:${s.id}`, entry: s, tpl: newScreen, leave }];
+    case 'new': return [{ key: `new:${s.id}`, entry: s, tpl: () => newScreen(s), leave }];
     case 'auto': return autoScreens().map((x, i) => (i ? x : { ...x, entry: s, leave }));
   }
   return [{ key: `tool:${s.id}`, entry: s, tpl: () => toolScreen(s), leave }];
@@ -210,6 +243,9 @@ function pop(e) {
 }
 
 app.on('*', () => paint());
+app.on('list', keepList);
+app.on('needs', keepList);
+wireNext(app);
 app.on('error', (e) => { if (!nav.quietly()) fail(e); }); // a restored stack's gone conversation just leaves it
 // What the model does on its own reaches the stack: a conversation opened
 // anywhere is pushed, one deleted or revoked leaves it (native/nav.js).
@@ -250,6 +286,9 @@ function syncPreview() {
 
 // --- start --------------------------------------------------------------------------------
 
+// What was here the last time first — the list, what was typed — from the app's store, which answers in a moment; a store
+// that doesn't holds nothing up (the grey rows then stand for the list).
+await Promise.race([Promise.all([paintKept(), readDrafts()]), new Promise((ok) => { setTimeout(ok, 80); })]);
 paint();
 app.start();
 // Where to start: the address the app opened (#c=<id>, #auto[=kind:id],
@@ -259,7 +298,7 @@ const st = native.state && typeof native.state === 'object' ? native.state : {};
 if (st.cols === 'detail') ui.cols = 'detail'; // the sidebar the person hid stays hidden
 const opened = globalThis.location?.hash || '';
 if (opened.length > 1) nav.link(opened).catch(fail);
-else if (!nav.restore(st.nav)) nav.link(st.hash ? '#' + st.hash : '').catch(fail);
+else if (!nav.restore(st.nav, st)) nav.link(st.hash ? '#' + st.hash : '').catch(fail);
 // the screen's width class changed (an iPad's Split View, xbin.native.width): the bars lay out again
 try { native.on('width', () => paint()); } catch { /* a runtime from before width */ }
 // a deep link while the runtime runs (the app's xbn.navigate fires hashchange)

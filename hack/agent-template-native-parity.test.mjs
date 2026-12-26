@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { FULL, PHONE, OLD } from './agent-template-native-caps.mjs';
+import { WIDE, PHONE, OLD, BEFORE } from './agent-template-native-caps.mjs';
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
@@ -68,7 +68,7 @@ test('the split: the list beside the open place — the new chat screen while no
     { snapshot: 'wide' },
     { event: [{ t: 'split' }, 'close', {}] },
     { snapshot: 'closed' },
-  ], { caps: FULL });
+  ], { caps: WIDE });
   const sp = (snap) => find(r.snapshots[snap], { t: 'split' });
   const root = sp('root');
   assert.equal(root.p.detail, false, 'nothing open: the detail column is not pushed on a phone');
@@ -89,11 +89,11 @@ test('the split: the list beside the open place — the new chat screen while no
 });
 
 test('the split: a deep link opens its conversation in the detail column; an app of rev 1 gets the one nav', async () => {
-  const r = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps: FULL, state: { hash: 'c=3' } });
+  const r = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps: WIDE, state: { hash: 'c=3' } });
   const sp = find(r.snapshots.s, { t: 'split' });
   assert.equal(sp.p.detail, true);
   assert.deepEqual(sp.c[1].c.map((s) => s.p.title), ['send the invoices']);
-  for (const caps of [OLD, PHONE]) {
+  for (const caps of [OLD, BEFORE, PHONE]) {
     const o = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps, state: { hash: 'c=3' } });
     assert.equal(find(o.snapshots.s, { t: 'split' }), null, 'no split from an app without its rev 2');
     assert.deepEqual(titles(o.snapshots.s), ['Agent', 'send the invoices'], 'the list, then the stack, in one nav');
@@ -243,7 +243,7 @@ test('Terminals: shells as tabs of one screen — New shell, switching, Back lea
   const s = harnessSeed();
   s.sbxManagers = [{ provider: SBX, title: 'Coding sandboxes', ok: true, caps: ['exec', 'files', 'tar', 'tty'], egress: ['none'], images: [], sizes: [], limits: {} }];
   s.routes = [['DELETE', '/terminals/t[a-z0-9]+$', { ended: 1 }]];
-  const TABS = { t: 'tabs' };
+  const TABS = { t: 'tabs', in: { t: 'screen' } };
   const r = await run(s, [
     { wait: 50 },
     { tap: { t: 'button', p: { label: 'Terminal' }, in: { t: 'menu' } } },
@@ -402,7 +402,7 @@ test('partitions: a shared conversation\'s share sheet — Copy to my own space,
   assert.equal(find(c.snapshots.done, { t: 'notice', p: { tone: 'ok' } }).p.text, 'Copied into the conversation: notes.md');
 });
 
-test('partitions: New chat with options asks who can see it; people chosen and none named stays; unpartitioned, no word of it', async () => {
+test('an app from before the four places — partitions: New chat with options asks who can see it; people chosen and none named stays; unpartitioned, no word of it', async () => {
   const steps = [
     { tap: { t: 'button', p: { label: 'New chat' } } },
     { tap: { t: 'button', p: { label: 'New chat with options…' } } },
@@ -415,7 +415,7 @@ test('partitions: New chat with options asks who can see it; people chosen and n
     { snapshot: 'nobody' },
     { event: [{ t: 'field', p: { label: 'People who can write' } }, 'input', { value: 'bob' }] },
     { tap: { t: 'button', p: { label: 'Start' } } }, { wait: 30 },
-  ]);
+  ], { caps: BEFORE });
   const who = find(r.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } });
   assert.equal(who.p.value, 'mine');
   assert.equal(who.p.options[0].label, 'Only you');
@@ -423,7 +423,7 @@ test('partitions: New chat with options asks who can see it; people chosen and n
   const asks = called(r, 'POST', /\/ask$/).map(bodyOf);
   assert.equal(asks.length, 1, 'once named, it starts');
   assert.deepEqual(asks[0].share, { members: [{ user: 'bob', role: 'participant' }] });
-  const u = await run({ ...twoSeed() }, steps);
+  const u = await run({ ...twoSeed() }, steps, { caps: BEFORE });
   assert.equal(find(u.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } }), null);
 });
 

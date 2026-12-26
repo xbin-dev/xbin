@@ -15,8 +15,9 @@
  * rules a drop and a pick follow are xb/rt-lists.js, the runtime's own.
  */
 import { css } from '/vendor/lit-all.min.js';
-import { html, svg, nothing, P, cls, tone, icon, str } from '/vendor/xb/render-base.js';
+import { html, svg, nothing, P, cls, tone, icon, markTpl, str } from '/vendor/xb/render-base.js';
 import { atMs, dayText, initials } from '/vendor/xb/kit-format.js';
+import { liveOf } from '/vendor/xb/steps-rules.js';
 import { press } from '/vendor/xb/render-controls.js';
 import { dropBefore, groupsOf, moveRow, pick } from '/vendor/xb/rt-lists.js';
 
@@ -264,7 +265,7 @@ export function indexStrip(n, cx) {
 
 // ── a row with a person ─────────────────────────────────────────────────────
 /** isFull(p) → whether a row uses any of rev 5's parts, and is drawn by rowBody. */
-export const isFull = (p) => !!(p.avatar || p.unread || p.text || p.detailPlace === 'title' || (Array.isArray(p.marks) && p.marks.length) || (Array.isArray(p.chips) && p.chips.length));
+export const isFull = (p) => !!(p.avatar || p.unread || liveOf(p.live) || p.text || p.detailPlace === 'title' || (Array.isArray(p.marks) && p.marks.length) || (Array.isArray(p.chips) && p.chips.length));
 
 function avatarTpl(a, cx) {
   const letters = initials(a.name);
@@ -273,8 +274,11 @@ function avatarTpl(a, cx) {
     url ? html`<img src=${url} alt="" @error=${(e) => e.currentTarget.setAttribute('data-failed', '')}>` : nothing}</span>`;
 }
 
-/** avatarLead(p, cx): the avatar of a row, with the dot of an unread one in the margin before it. */
-export const avatarLead = (p, cx) => html`<span class="row-lead">${p.unread ? unreadDot() : nothing}${avatarTpl(p.avatar, cx)}</span>`;
+/** inMargin(p): what stands in a row's margin: its live mark (rev 6), else the dot of an unread one. */
+export const inMargin = (p) => (liveOf(p.live) ? markTpl(p.live, p.unread ? 'unread' : '') : p.unread ? unreadDot() : nothing);
+
+/** avatarLead(p, cx): the avatar of a row, what its margin holds before it. */
+export const avatarLead = (p, cx) => html`<span class="row-lead">${inMargin(p)}${avatarTpl(p.avatar, cx)}</span>`;
 const unreadDot = () => html`<span class="row-unread" role="img" aria-label="unread"></span>`;
 
 /**
@@ -289,7 +293,7 @@ export function rowBody(p, { title, detail, tl, sl, mono, badge, clamp }) {
   const chips = (Array.isArray(p.chips) ? p.chips : []).filter((c) => c && str(c.text));
   const xl = typeof p.textLines === 'number' && Number.isFinite(p.textLines) ? Math.min(4, Math.max(1, Math.round(p.textLines))) : 2;
   return html`<div class="row-text">
-    <div class="row-line">${p.unread && !p.avatar && !p.icon ? unreadDot() : nothing}
+    <div class="row-line">${p.avatar || p.icon ? nothing : inMargin(p)}
       <div class=${cls('row-title', p.unread && 'unread', mono('title') && 'mono', tl && 'clamp')} style=${clamp(tl)}>${title}</div>
       ${marks.length ? html`<span class="row-marks">${marks.map((m) => html`<span class=${tone(m.tone)} role=${m.label ? 'img' : nothing} aria-label=${m.label || nothing}>${icon(m.icon)}</span>`)}</span>` : nothing}
       ${onTitle && detail ? html`<span class=${cls('row-when', mono('detail') && 'mono')}>${detail}</span>` : nothing}
@@ -327,6 +331,9 @@ export const LISTS_CSS = css`
   .row-av img[data-failed] { display: none; }
   .row-av .ic { width: 60%; height: 60%; }
   .row-unread { position: absolute; left: -13px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--xb-accent); }
+  .row-lead > .mark, .row-ic > .mark, .row-line > .mark { left: -10px; }
+  .row-lead > .mark { height: 20px; margin-top: -10px; }
+  .row-ic > .mark, .row-line > .mark { margin-top: 0; top: calc((var(--xb-line-body) - 16px) / 2); }
   .row-ic > .row-unread, .row-line > .row-unread { margin-top: 0; top: calc((var(--xb-line-body) - 10px) / 2); }
   .row-main.full > .row-ic { position: relative; }
   .row-line { position: relative; display: flex; align-items: baseline; gap: 6px; min-width: 0; }
@@ -353,7 +360,7 @@ export const LISTS_CSS = css`
   /* selecting: a circle before the row, a handle after it */
   xb-row.picking { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
   xb-row.picking > .row-main { grid-column: 2; padding-left: 4px; cursor: pointer; }
-  xb-row.picking > .row-main:has(> .row-lead), xb-row.picking:has(.row-unread) > .row-main { padding-left: 14px; } /* (a column of pictures: read or not, one line) */
+  xb-row.picking > .row-main:has(> .row-lead), xb-row.picking:has(.row-unread, .row-main .mark) > .row-main { padding-left: 14px; } /* (a column of pictures: read or not, one line) */
   xb-row.picking > .row-content { grid-column: 2; padding-left: 4px; }
   xb-row.picked { background: color-mix(in srgb, var(--xb-accent) 9%, var(--xb-surface)); }
   .row-pick { grid-column: 1; grid-row: 1; display: flex; align-items: center; justify-content: center; width: 44px; min-height: 44px; align-self: stretch; color: var(--xb-muted); touch-action: none; }

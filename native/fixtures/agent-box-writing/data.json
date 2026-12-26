@@ -1,0 +1,7 @@
+{
+  "about": "the composer's box full: context chips, files (one uploading), a queued message, quick replies over it, a draft of several lines, Stop beside Send while a turn runs",
+  "self": "apps/agent",
+  "interactions": [
+    {"select": "composer", "type": "remove-context", "payload": {"id": "gone"}, "note": "an id that isn't there changes nothing"}
+  ]
+}
