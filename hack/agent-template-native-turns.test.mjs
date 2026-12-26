@@ -14,7 +14,7 @@ import { chatScenes } from '../builtin-templates/agent/test/native-shots-chat.mj
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 14, 13, 20), now = Math.floor(NOW / 1000);
 const ME = { kind: 'user', user: 'admin', level: 'terminal', manager: true, halted: false, epochMs: 0 };
-const SCENES = chatScenes({ NOW, ME });
+const SCENES = chatScenes({ NOW });
 
 function all(root, m, out = [], inside = !m.in) {
   if (!root) return out;

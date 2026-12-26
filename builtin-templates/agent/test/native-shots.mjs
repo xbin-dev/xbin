@@ -224,7 +224,7 @@ const SCENES = {
   'child-card': [{ hash: 'c=25' }, [{ event: [{ t: 'toolcard', p: { title: 'Split the router' } }, 'toggle', { open: true }] }, { wait: 50 }], KIDS],
 };
 
-Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatScenes({ NOW, ME, tap })); // a conversation's (D425)
+Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatScenes({ NOW })); // a conversation's (D425)
 // the four places and Chats (D424): forty conversations of every state, the first run, nobody answering… (list-seed.mjs)
 {
   const { listSeed, AGENTS } = await import(join(here, 'list-seed.mjs'));
