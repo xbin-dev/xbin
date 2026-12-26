@@ -213,7 +213,7 @@ function paint() {
     <split detail=${stack.length > 0} @close=${() => popTo(0)}>
       ${home()}
       <nav @pop=${(e) => popTo(Math.max(1, Number(e.depth) || 1))}>
-        ${shown.length ? repeat(shown, (s, i) => `${i}:${s.kind}:${s.id}:${s.eid || ''}${s.n || ''}`, (s) => TPL[s.kind](s)) : html`<screen title=""><empty icon="box"/></screen>`}
+        ${shown.length ? repeat(shown, (s, i) => `${i}:${s.kind}:${s.id}:${s.eid || ''}${s.n || ''}`, (s) => TPL[s.kind](s)) : html`<screen title=""><empty icon="box" title="Nothing open"/></screen>`}
       </nav>
     </split>
     ${addSheet()}`);

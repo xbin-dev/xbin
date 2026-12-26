@@ -176,7 +176,7 @@ function paint() {
   render(html`
     <split detail=${!!open} @close=${() => go('')}>
       ${list()}
-      ${shown === 'settings' ? settingsScreen() : shown ? tileScreen(shown) : html`<screen title=""><empty icon="archive"/></screen>`}
+      ${shown === 'settings' ? settingsScreen() : shown ? tileScreen(shown) : html`<screen title=""><empty icon="archive" title="Nothing open"/></screen>`}
     </split>`);
   const bad = (o?.failures || []).length;
   native.meta({ badge: bad ? String(bad) : null });

@@ -291,3 +291,17 @@ test('a filter whose rows are on their way: grey ones in the same list — anoth
   assert.equal(all(list(read, 'then'), { t: 'skeleton' }).length, 0);
   for (const r of [slow, read]) assert.equal(list(r, 'then').k, list(r, 'all').k);
 });
+
+test('a restart comes back to where one was, however fast the kept list is there and however slow the drafts', async () => {
+  const first = await run([{ wait: 1700 }]); // (a moment later the list is kept)
+  const kept = first.store;
+  assert.ok(kept && Object.keys(kept).length, 'the list is kept on the device');
+  for (const drafts of [0, 60, 75, 200]) {
+    const does = { ...PHONE, features: [...PHONE.features, 'toast', 'undo', 'haptic'] };
+    const r = await runNative({ caps: does, store: kept, entry: TPL + 'native.js', state: { hash: 'proj', nav: [], tab: 'projects' }, steps: [{ wait: 260 }],
+      data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed: listSeed(NOW), storeSlow: { drafts } } });
+    assert.equal(find(r.tree, { t: 'tabs' }).p.selected, 'projects', `drafts after ${drafts} ms`);
+    const saved = r.messages.filter((m) => m.op === 'state').map((m) => m.state.tab);
+    assert.deepEqual([...new Set(saved)], ['projects'], `no other place is saved meanwhile (${drafts} ms)`);
+  }
+});

@@ -86,18 +86,22 @@ function dayPage(d) {
 
 // Beside the calendar on an iPad, while no event is open: the day's own list
 const besides = () => html`<screen title=${dayTitle(day)} style="list" large=${false}>${dayPage(day)}</screen>`;
+// (an iPad's column has room for two things in its bottom bar: New event is over it there)
+const wide = () => native.width === 'regular';
+const newEvent = () => html`<button icon="plus" style="filled" shortcut="cmd+n" @tap=${() => write({ day })}>New event</button>`;
 const calendar = () => html`
   <screen title=${view === 'month' ? 'Calendar' : monthTitle(day)} style=${view === 'month' ? 'list' : 'scroll'} large=${false} refreshable @refresh=${load}>
+    ${wide() ? html`<toolbar>${newEvent()}</toolbar>` : nothing}
     <toolbar place="bottom">
       <button ?disabled=${day === today()} @tap=${() => go({ day: today() })}>Today</button>
       <picker style="segmented" value=${view} @change=${(e) => go({ view: e.value })}
         options=${[{ value: 'month', label: 'Month' }, { value: 'week', label: 'Week' }, { value: 'day', label: 'Day' }]}/>
-      <button icon="plus" style="filled" shortcut="cmd+n" @tap=${() => write({ day })}>New event</button>
+      ${wide() ? nothing : newEvent()}
     </toolbar>
     ${{ month: monthView, week: weekView, day: dayView }[view]()}
   </screen>`;
 
-const paint = () => render(html`<split ?detail=${!!find(open)} @close=${() => go({ open: '' })}>${calendar()}${find(open) || native.width !== 'regular' ? eventScreen(find(open)) : besides()}</split>${eventForm(paint)}`);
+const paint = () => render(html`<split ?detail=${!!find(open)} @close=${() => go({ open: '' })}>${calendar()}${find(open) || !wide() ? eventScreen(find(open)) : besides()}</split>${eventForm(paint)}`);
 
 function route() {
   const [what, value = ''] = decodeURIComponent(location.hash.slice(1)).split('=');

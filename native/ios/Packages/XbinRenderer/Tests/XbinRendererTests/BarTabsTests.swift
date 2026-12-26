@@ -140,6 +140,23 @@ import XbinRendererModel
         #expect(under == "A letter", "over the same screen")
     }
 
+    /// A list somebody holds is not moved for the title's sake.
+    @Test func aListInHandStaysWhereItIs() {
+        final class Held: UIScrollView {
+            var finger = true
+            override var isTracking: Bool { finger }
+        }
+        let list = Held(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        list.contentSize = CGSize(width: 300, height: 2000)
+        let nav = UINavigationController(rootViewController: UIViewController())
+        list.contentOffset.y = 40
+        TabScrolls.Probe.pullOut(list, nav)
+        #expect(list.contentOffset.y == 40, "a finger is on it")
+        list.finger = false
+        TabScrolls.Probe.pullOut(list, nav)
+        #expect(list.contentOffset.y == 0, "let go of, it goes to its top with the title")
+    }
+
     /// A sheet that holds a `nav` (Settings) opens once: the `nav` took it that the tree's sheets were its own to
     /// present, and opened the same one in itself, again and again (2026-12-26).
     @Test(arguments: [true, false])

@@ -9,6 +9,10 @@ import XbinRendererModel
 /// Rev 4: dots under the days that have something on (`days`), said after
 /// the day, and which month it shows (`month`, ``CalendarMonth``).
 struct MonthView: UIViewRepresentable {
+    /// As wide as the system draws a month: in more room (an iPad's screen) the
+    /// ones before and after it showed at its sides, and a swipe turned two.
+    static let widest: CGFloat = 390
+
     let day: Date?
     let bounds: (low: Date?, high: Date?)
     let today: Date

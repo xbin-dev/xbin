@@ -36,7 +36,7 @@
 //
 // Streaming uses GET /stream?deltas=1 and the open conversation is read in
 // pages (API.md); images come as sized thumbnails the app loads itself.
-import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+import { html, render, nothing, native } from '/vendor/xb-native.js';
 import { createApp } from '../model/app.js';
 import { VIEW_PAGE } from '../model/session.js';
 import { RELAY } from '../model/sandboxes.js';
@@ -55,6 +55,7 @@ import { treeDirty } from './runs.js';
 import { settingsAt, closeSettings, settle, unsaved, leaveUnsaved } from './settings.js';
 import { autoScreens, autoSheet } from './auto.js';
 import * as nav from './nav.js';
+import { screensTpl } from './screens.js';
 import { places, keptPlaces } from './places.js';
 import { wideNow, modern } from './caps.js';
 import './harness-all.js'; // the coding harnesses' modules (their hooks on ctx.ext, native/ext.js)
@@ -88,8 +89,9 @@ app.sbx.tty = RELAY; // terminals through the tile's own relay (native/terminal.
 // --- painting ------------------------------------------------------------------
 
 let queued = false;
+let begun = false; // it is known where to start: until then nothing is drawn, and so nothing saved over what was
 function paint() {
-  if (queued) return;
+  if (queued || !begun) return;
   queued = true;
   // the model follows the stack first (native/nav.js), then the screens are drawn
   nextFrame(() => { queued = false; nav.follow(); draw(); });
@@ -126,7 +128,7 @@ function draw() {
 function settingsSheet(entries) {
   const sets = entries.flatMap(screensOf);
   return html`<sheet open title="Settings" ?hold=${unsaved()} @attempt=${leaveUnsaved} @dismiss=${closeSettings}>
-    <nav @pop=${(e) => { settle(); sets.slice(Math.max(1, Number(e.depth) || 1)).reverse().forEach((x) => x.leave?.()); paint(); }}>${repeat(sets, (x) => x.key, (x) => x.tpl())}</nav>
+    <nav @pop=${(e) => { settle(); sets.slice(Math.max(1, Number(e.depth) || 1)).reverse().forEach((x) => x.leave?.()); paint(); }}>${screensTpl(sets)}</nav>
   </sheet>`;
 }
 
@@ -143,7 +145,7 @@ function firstOf() {
 function tabs(list, stack) {
   return html`<tabs style="bar" selected=${ui.tab} @change=${(e) => nav.go(String(e.key))}>
     ${places().map((p) => html`<tab key=${p.key} title=${p.title} icon=${p.icon} badge=${p.badge || nothing}>
-      ${p.key === ui.tab ? html`<nav @pop=${pop}>${repeat([list, ...stack], (s) => s.key, (s) => s.tpl())}</nav>` : nothing}
+      ${p.key === ui.tab ? html`<nav @pop=${pop}>${screensTpl([list, ...stack])}</nav>` : nothing}
     </tab>`)}
   </tabs>`;
 }
@@ -175,7 +177,7 @@ function idle() {
 // phone the preview stays pushed over the conversation, a full-screen reader.
 function layout(list, stack) {
   if (nav.tabbed() && !(wideNow() && nav.rev2('split'))) return tabs(list, stack);
-  if (!nav.rev2('split')) return html`<nav @pop=${pop}>${repeat([list, ...stack], (s) => s.key, (s) => s.tpl())}</nav>`;
+  if (!nav.rev2('split')) return html`<nav @pop=${pop}>${screensTpl([list, ...stack])}</nav>`;
   const h = halves(stack);
   if (h) {
     return html`<split halves detail=${true} columns=${ui.docCols || 'all'} @close=${h.close}
@@ -198,7 +200,7 @@ function layout(list, stack) {
         ui.cols = e.value; paint();
       }}>
     ${list.tpl()}
-    <nav @pop=${(e) => pop({ depth: (Number(e.depth) || 1) + 1 })}>${repeat(detail, (s) => s.key, (s) => s.tpl())}</nav>
+    <nav @pop=${(e) => pop({ depth: (Number(e.depth) || 1) + 1 })}>${screensTpl(detail)}</nav>
   </split>`;
 }
 
@@ -291,13 +293,16 @@ function syncPreview() {
 
 // What was here the last time first — the list, what was typed — from the app's store, which answers in a moment; a store
 // that doesn't holds nothing up (the grey rows then stand for the list).
+// Where one was is read before it: a view that drew the kept list first saved that place over the one it was to come
+// back to, now and then (2026-12-26).
+const st = native.state && typeof native.state === 'object' ? native.state : {};
 await Promise.race([Promise.all([paintKept(), readDrafts()]), new Promise((ok) => { setTimeout(ok, 80); })]);
+begun = true;
 paint();
 app.start();
 // Where to start: the address the app opened (#c=<id>, #auto[=kind:id],
 // #proj[=<id>], #join=<token> — model/router.js) builds the stack; else the
 // stack the runtime had last; else its address (saved before the stack was).
-const st = native.state && typeof native.state === 'object' ? native.state : {};
 if (st.cols === 'detail') ui.cols = 'detail'; // the sidebar the person hid stays hidden
 const opened = globalThis.location?.hash || '';
 if (opened.length > 1) nav.link(opened).catch(fail);

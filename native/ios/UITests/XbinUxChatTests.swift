@@ -29,7 +29,8 @@ final class XbinUxChatTests: XCTestCase {
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-chat")!)
         let row = e.containing(name)
-        XCTAssertTrue(row.waitForExistence(timeout: 60), "the tile's rooms")
+        // (what the device kept of the tile stands there first, a picture: it may be of the room, whose name is in the bar)
+        XCTAssertTrue(e.until(60) { row.exists && !e.app.navigationBars[name].exists }, "the tile's rooms")
         row.tap()
         let end = e.app.staticTexts[last]
         XCTAssertTrue(end.waitForExistence(timeout: 30), "the room")

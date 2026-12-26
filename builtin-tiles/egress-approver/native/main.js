@@ -177,7 +177,7 @@ function paint() {
   render(html`
     <split detail=${!!open} @close=${() => go('')}>
       ${list()}
-      ${shown ? screenOf(shown) : html`<screen title=""><empty icon="shield"/></screen>`}
+      ${shown ? screenOf(shown) : html`<screen title=""><empty icon="shield" title="Nothing open"/></screen>`}
     </split>`);
   const n = st ? st.pending.length : 0;
   native.meta({ badge: n ? String(n) : null, live: n ? 'needs' : null });

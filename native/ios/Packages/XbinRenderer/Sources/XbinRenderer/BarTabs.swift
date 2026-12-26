@@ -306,6 +306,10 @@ struct TabScrolls: UIViewRepresentable {
         /// moved what that one had scrolled to)
         private func attempt() {
             guard current, window != nil else { return }
+            if let list = list(), Self.inHand(list) { // (looked at again once it is let go of: this doesn't count as a try)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.attempt() }
+                return
+            }
             if let list = list(), let top = Self.screen(over: self), let nav = top.navigationController {
                 if !found || nav.topViewController === top, told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
                 found = true
@@ -328,8 +332,12 @@ struct TabScrolls: UIViewRepresentable {
             navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
         }
 
-        /// Brings the large title out over a list that is at its top.
+        /// A finger is on `list`, or it still goes on from one: nothing else moves it then.
+        static func inHand(_ list: UIScrollView) -> Bool { list.isTracking || list.isDragging || list.isDecelerating }
+
+        /// Brings the large title out over a list that is at its top, and that nobody holds.
         static func pullOut(_ list: UIScrollView, _ nav: UINavigationController) {
+            guard !inHand(list) else { return }
             list.contentOffset.y -= 200 // (more than the bar can grow by)
             nav.view.setNeedsLayout()
             nav.view.layoutIfNeeded()
