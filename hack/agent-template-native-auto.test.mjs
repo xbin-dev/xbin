@@ -13,7 +13,7 @@ import { FULL, OLD } from './agent-template-native-caps.mjs';
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12), now = NOW / 1000;
 const ME = { kind: 'user', user: 'admin', level: 'terminal', manager: true, halted: false, epochMs: 0 };
-const PHONE = { ...FULL, width: 'compact' };
+const PHONE = { ...FULL, width: 'compact', features: [...FULL.features, 'toast', 'undo', 'haptic', 'choose'] };
 process.env.TZ = 'Europe/Warsaw'; // the person's clock (the machine's is the seed's autoZone)
 
 async function run(seed, steps, { state = { hash: 'auto' }, caps = PHONE } = {}) {
