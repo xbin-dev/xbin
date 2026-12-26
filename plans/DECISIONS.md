@@ -8598,5 +8598,8 @@ here: cut from the old end, never reword.
     once it is covered, and with it of the push. What was left is told by the node, not by its key.
   - A `confirm` opens at its button; a menu's, a swipe's and a card's from the level they are on. A sheet that opens puts the keyboard down.
   - Nothing of the system's is asked on the main thread as a tile opens (the speech service held the whole app for half a minute).
+  - A tile's view is a `split` with a sheet over it too (`Tree.viewEntry`): the app built the whole view anew as the root became a `fragment`. A `focus`
+    is spent when the caret is there, not when it is first read: an iPad builds a column's content twice, once for a screen nobody sees.
+  - Who answers a shake while an undo is on offer has a keyboard of its own, an empty one: without it an iPad brought up the system's with any menu.
   Rejected: keeping the caret by a token alone (the text, the place and the folds went too), longer waits in the tests that found these.
 

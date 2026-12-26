@@ -68,12 +68,25 @@ import XbinRendererModel
     }
 
     /// A map is MapKit's only where there is an app (the hosted run).
-    static func options(now: Date) -> XbinRenderOptions {
-        var o = XbinRenderOptions(inlineSheets: true, now: now)
+    static func options(now: Date, onAppStack: Bool = false) -> XbinRenderOptions {
+        var o = XbinRenderOptions(inlineSheets: true, hostNavigation: onAppStack, now: now)
         #if !XBIN_SNAPSHOT_HOST
         o.maps = false
         #endif
         return o
+    }
+
+    /// A split with a `nav` in its detail. A stack of its own there is a
+    /// stack inside a stack, which SwiftUI closes at once: the phone's
+    /// picture showed the list. The app gives such a one its own stack.
+    static func detailIsNav(_ n: Node) -> Bool {
+        if n.type == "split" { return n.children.count > 1 && n.children[1].type == "nav" }
+        return n.children.contains(where: detailIsNav)
+    }
+
+    /// Drawn in place, over the tree (`inlineSheets`): under what is pushed onto an app's stack it wouldn't be seen.
+    static func sheetIsOpen(_ n: Node) -> Bool {
+        n.type == "sheet" && n.props["open"] == .bool(true) || n.children.contains(where: sheetIsOpen)
     }
 
     @Test func everyFixture() throws {
@@ -145,6 +158,10 @@ import XbinRendererModel
                         CardStrip(store: store, box: card, now: now)
                     } else if let widget {
                         WidgetStrip(store: store, size: widget)
+                    } else if Self.detailIsNav(root), !Self.sheetIsOpen(root) {
+                        NavigationStack {
+                            XbinTreeView(store: store, send: { _ in }, services: services, options: Self.options(now: now, onAppStack: true))
+                        }
                     } else {
                         XbinTreeView(store: store, send: { _ in }, services: services, options: Self.options(now: now))
                     }
