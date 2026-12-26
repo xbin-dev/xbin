@@ -119,7 +119,7 @@ private struct ListLookModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         switch look {
-        case .plain: content.listStyle(.plain)
+        case .plain: content.listStyle(.plain).listSectionSpacing(0) // (its headers part its sections; the system's gap over each cost a row)
         case .grouped: content.listStyle(.grouped).concreteBackground()
         case .inset: content.listStyle(.insetGrouped).concreteBackground()
         }

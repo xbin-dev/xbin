@@ -247,6 +247,7 @@ import XbinCore
         // as before: buttons alone, and a tile that knows no tokens; no bottom toolbar
         #expect(SearchPlace(plain, bottom: bar([b("1"), b("2"), b("3")])) == .bar)
         #expect(SearchPlace(filters(ada), bottom: nil) == .bar && SearchPlace(filters(ada), bottom: bar([])) == .bar)
+        #expect(SearchPlace(plain, bottom: nil, docked: true) == .title(always: false), "a composer at the foot: not under it")
         #expect(SearchPlace(plain, bottom: bar([b("1"), words, b("2")])) == .title(always: false))
         // the same place before the first token, with one and after the last
         #expect(SearchPlace(filters([]), bottom: bar([b("1"), b("2")])) == .title(always: false))
