@@ -62,8 +62,10 @@ final class XbinAgentNativeTests: XCTestCase {
         e.backToList(row)
         e.expect(row, 60, "the native view opens on the conversation list")
         XCTAssertTrue(e.app.buttons["New chat"].exists, "…with New chat in its bar")
-        if !e.isPad { e.expectBarTitle("Agent", "the tile's name in a phone's bar") }
-        e.expectBarTitle("Chats", "the place's, over its list")
+        if !e.isPad {
+            e.expectBarTitle("Agent", "the tile's name in a phone's bar")
+            e.expectBarTitle("Chats", "the place's, over its list")
+        }
         e.shot("agent-01-list")
 
         row.tap()

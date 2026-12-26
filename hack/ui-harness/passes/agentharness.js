@@ -562,10 +562,13 @@ async function native(browser, check, box, parent, stamp) {
     const nav = find(t && (t.root || t));
     return nav ? nav.c.map((x) => (x.p && x.p.title) || '') : [];
   });
-  // a turn's work is one line (D425) until it is opened, its steps in place under it, each opened to what it said
+  // a turn's work is one line (D425) until it is opened, its steps in place under it, each opened to what it said; work
+  // of one step is that step's own line
   const unfold = async (step = '') => {
-    await page.locator('.ss-head:visible').last().click();
-    if (step) await page.locator('.tl-main:visible', { hasText: step }).last().click();
+    const work = page.locator('.ss-head:visible').last(), line = page.locator('.tl-main:visible', { hasText: step || /./ }).last();
+    await work.or(line).first().waitFor();
+    if (await work.count()) await work.click();
+    if (step) await line.click();
   };
   // what has just come up over the composer takes no answer for 350 ms (the template's native/dock.js: a thumb on its
   // way to the list is none): answered once it was there to be read, as a person does
