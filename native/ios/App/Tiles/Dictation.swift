@@ -23,7 +23,8 @@ final class DictationRoom {
     static let shared = DictationRoom()
 
     private(set) var desk = DictationDesk()
-    private(set) var available = false
+    /// As it was last time until the system has said (``refreshAvailable()``): the mic is there at once.
+    private(set) var available = UserDefaults.standard.bool(forKey: DictationRoom.remembered)
     private(set) var level = 0.0
     private(set) var startedAt: Date?
     private var problems: [DictationSeat: String] = [:]
@@ -32,6 +33,9 @@ final class DictationRoom {
     @ObservationIgnored private var inFront: @MainActor () -> Bool = { false }
     @ObservationIgnored private var looked = Date.distantPast
     @ObservationIgnored private var observers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var asking = false
+    @ObservationIgnored private var asked = Date.distantPast
+    private static let remembered = "xbinDictationAvailable"
 
     init() {
         #if DEBUG
@@ -50,9 +54,23 @@ final class DictationRoom {
         })
     }
 
-    func refreshAvailable() {
-        let now = ear.available
-        if now != available { available = now }
+    /// Asks the system whether it can hear on this device — beside the main
+    /// thread: the answer comes from another process, which may have to start
+    /// first. Asked on it, the first tile opened held the whole app for a
+    /// sixth of a second, and for half a minute where that process got no
+    /// time (2026-12-26). A tile's page says it each time it is drawn: once a
+    /// minute is enough, but after the person was asked (`now`).
+    func refreshAvailable(now: Bool = false) {
+        guard !asking, now || Date().timeIntervalSince(asked) > 60 else { return }
+        asking = true
+        asked = Date()
+        Task { @MainActor in
+            let hears = await ear.available()
+            asking = false
+            guard hears != available else { return }
+            available = hears
+            UserDefaults.standard.set(hears, forKey: Self.remembered)
+        }
     }
 
     func problem(_ seat: DictationSeat) -> String? { problems[seat] }
@@ -80,7 +98,7 @@ final class DictationRoom {
         problems[seat] = nil
         Task { @MainActor in
             let no = await ear.ready() // (the system asks, the first time)
-            refreshAvailable()
+            refreshAvailable(now: true)
             guard desk.wants(turn) else { return }
             guard no == nil, inFront(), UIApplication.shared.applicationState != .background else {
                 change { $0.hush() }
@@ -128,7 +146,7 @@ final class DictationRoom {
     /// What turns sound into words.
     @MainActor
     protocol Ear {
-        var available: Bool { get }
+        func available() async -> Bool
         /// The permissions, asked for the first time; why not, in a line.
         func ready() async -> String?
         /// The mic goes on; why it couldn't, in a line.
@@ -165,15 +183,23 @@ final class TileDictation: XbinDictation {
 /// The system's recognizer, on this device alone.
 @MainActor
 private final class SpeechEar: DictationRoom.Ear {
-    private let recognizer = SFSpeechRecognizer(locale: Locale.current)
+    private lazy var recognizer = SFSpeechRecognizer(locale: Locale.current)
+    /// Where the system is asked: each question waits for another process.
+    private nonisolated static let asks = DispatchQueue(label: "dev.xbin.dictation.asks", qos: .userInitiated)
     private var engine: AVAudioEngine?
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
 
-    var available: Bool {
-        recognizer?.supportsOnDeviceRecognition == true
-            && SFSpeechRecognizer.authorizationStatus() != .denied && SFSpeechRecognizer.authorizationStatus() != .restricted
-            && AVAudioApplication.shared.recordPermission != .denied
+    func available() async -> Bool {
+        await Self.ask {
+            SFSpeechRecognizer(locale: Locale.current)?.supportsOnDeviceRecognition == true
+                && SFSpeechRecognizer.authorizationStatus() != .denied && SFSpeechRecognizer.authorizationStatus() != .restricted
+                && AVAudioApplication.shared.recordPermission != .denied
+        }
+    }
+
+    private nonisolated static func ask(_ question: @escaping @Sendable () -> Bool) async -> Bool {
+        await withCheckedContinuation { c in asks.async { c.resume(returning: question()) } }
     }
 
     func ready() async -> String? {
@@ -182,7 +208,11 @@ private final class SpeechEar: DictationRoom.Ear {
         }
         guard speech == .authorized else { return "Speech recognition is off for xbin in Settings." }
         guard await AVAudioApplication.requestRecordPermission() else { return "The microphone is off for xbin in Settings." }
-        guard let recognizer, recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
+        let hears = await Self.ask {
+            guard let r = SFSpeechRecognizer(locale: Locale.current) else { return false }
+            return r.isAvailable && r.supportsOnDeviceRecognition
+        }
+        guard hears else {
             return "Dictation isn’t available on this device now."
         }
         return nil
@@ -274,7 +304,7 @@ private final class ScriptedEar: DictationRoom.Ear {
 
     init(_ words: String) { phrases = words.split(separator: "|").map { $0.split(separator: " ") } }
 
-    let available = true
+    func available() async -> Bool { true }
     func ready() async -> String? { nil }
 
     func open(_ heard: @escaping @MainActor @Sendable (DictationRoom.Heard) -> Void) -> String? {
