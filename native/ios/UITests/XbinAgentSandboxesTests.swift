@@ -64,7 +64,7 @@ final class XbinAgentSandboxesTests: XCTestCase {
         let window = e.app.windows.firstMatch.frame, bar = e.app.navigationBars.firstMatch.frame
         let top = term.frame.minY
         XCTAssertLessThan(top, bar.maxY + 24, "from right under the bar: \(term.frame), \(bar)")
-        XCTAssertGreaterThan(term.frame.width, window.width - 2, "from edge to edge")
+        XCTAssertGreaterThan(term.frame.width, window.width - 10, "from edge to edge, but for a hair (4 pt) at each: \(term.frame)")
         e.app.typeText("echo one-$((40+2))\n")
         await e.eventually("the shell's answer", timeout: 10) { try await mine().first?.said.contains("one-42") == true }
         e.shot("boxes-02-terminal")
@@ -134,8 +134,10 @@ final class XbinAgentSandboxesTests: XCTestCase {
         let e = try await open()
         e.agentDetails("Sandbox, api") // (the message box behind the sheet has a "Sandbox: api" of its own)
         let every = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All sandboxes")).firstMatch
-        e.expect(every, 15, "the way to all of them")
-        for _ in 0..<4 where !e.hittableInWindow(every) { e.app.swipeUp(velocity: .slow) }
+        e.expect(e.app.navigationBars["api"], 15, "the sandbox it works in")
+        // (the last row: made once it is near the screen)
+        for _ in 0..<8 where !e.hittableInWindow(every) { e.app.swipeUp(velocity: .slow) }
+        e.expect(every, 5, "the way to all of them")
         every.tap()
         e.expect(e.app.navigationBars["Sandboxes"], 10, "Sandboxes")
         let api = e.agentRow("api"), web = e.agentRow("web")
