@@ -69,6 +69,8 @@ struct TabScrolls: UIViewRepresentable {
         var current = false
         var shows = ""
         private var tries = 0
+        /// The list the bar was last told of.
+        private weak var told: UIScrollView?
 
         override init(frame: CGRect) {
             super.init(frame: frame)
@@ -83,21 +85,43 @@ struct TabScrolls: UIViewRepresentable {
             look()
         }
 
+        /// (what the tab says of the bar is taken in the same update as this: after it)
         func look() {
+            guard current else { told = nil; return }
             tries = 0
-            attempt()
+            DispatchQueue.main.async { [weak self] in self?.attempt() }
         }
 
         /// (the list is laid out a moment after the tab is)
         private func attempt() {
             guard current, window != nil else { return }
-            if let list = list(), let top = over() {
-                if top.contentScrollView(for: .top) !== list { top.setContentScrollView(list, for: .top) }
+            if let list = list(), let top = over(), let nav = top.navigationController {
+                if told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
                 return
             }
             tries += 1
             guard tries < 20 else { return }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.attempt() }
+        }
+
+        /// The bar follows `list`. One at its top is under all of the bar: the
+        /// large title and the search field are out, which the bar only does by
+        /// itself when a finger pulls the list down.
+        private func follow(_ list: UIScrollView, _ top: UIViewController, _ nav: UINavigationController) {
+            told = list
+            let atTop = list.contentOffset.y <= -list.adjustedContentInset.top + 1
+            navTrace("tabs: \(shows) scrolls the bar, at \(list.contentOffset.y) of \(list.adjustedContentInset.top), top \(atTop)")
+            top.setContentScrollView(list, for: .top)
+            guard atTop else { return }
+            let item = top.navigationItem
+            let hides = item.hidesSearchBarWhenScrolling
+            item.hidesSearchBarWhenScrolling = false
+            list.contentOffset.y -= 200 // (more than the bar can grow by)
+            nav.view.setNeedsLayout()
+            nav.view.layoutIfNeeded()
+            list.contentOffset.y = -list.adjustedContentInset.top
+            navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
+            DispatchQueue.main.async { item.hidesSearchBarWhenScrolling = hides }
         }
 
         /// The first list of the tab this stands in.
