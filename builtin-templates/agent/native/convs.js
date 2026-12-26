@@ -149,7 +149,7 @@ function row(r, hit = false) {
 }
 const withChip = (v, word) => (word ? { ...v, chips: [{ text: word }] } : v);
 
-const MOST = 3; // of what waits, over the rest: more are a tap away (the Waiting filter)
+const MOST = 3; // of what waits, over the rest: more are a tap away (the Waiting filter), and in their place in the list
 
 function chatsScreen() {
   const app = ctx.app, list = app.convs;
@@ -160,7 +160,7 @@ function chatsScreen() {
   const pinned = looking || turning || ui.box === 'waiting' ? [] : list.pinned;
   // one that waits is said once, at the top: not again among the rest
   const waits = pick || looking ? [] : needs;
-  const first = ui.box === 'waiting' ? waits : waits.slice(0, waits.length > MOST + 1 ? MOST : MOST + 1);
+  const first = ui.box === 'waiting' ? waits : waits.slice(0, MOST);
   const said = new Set(first.map((n) => n.run.id));
   const left = (xs) => (said.size && ui.box !== 'archived' ? xs.filter((r) => !said.has(r.id)) : xs);
   const shown = [...left(pinned), ...left(rows)];
