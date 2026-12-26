@@ -74,20 +74,20 @@ struct RowFullLabel: View {
         if let a = parts.avatar {
             RowAvatar(person: a, side: dense ? 32 : 40, named: a.name != props.string("title"))
                 .padding(.trailing, 12)
-                .modifier(UnreadDot(on: parts.unread, margin: compact == nil, alignment: .leading))
+                .modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
         } else if props.nonEmpty("icon") != nil || XbinTreeRow(props) != nil {
-            RowLead(props: props, gap: 12).modifier(UnreadDot(on: parts.unread, margin: compact == nil, alignment: .leading))
+            RowLead(props: props, gap: 12).modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
         }
     }
 
     // MARK: the words
 
     private func titleLine(_ mono: String?, stacked: Bool) -> some View {
-        let dotHere = parts.unread && parts.avatar == nil && props.nonEmpty("icon") == nil && XbinTreeRow(props) == nil
+        let here = parts.avatar == nil && props.nonEmpty("icon") == nil && XbinTreeRow(props) == nil
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             RowTitle(props: props)
                 .fontWeight(parts.unread ? .bold : nil)
-                .modifier(UnreadDot(on: dotHere, margin: compact == nil, alignment: .topLeading))
+                .modifier(InMargin(unread: here && parts.unread, live: here ? parts.live : nil, margin: compact == nil, alignment: .topLeading))
             ForEach(Array(parts.marks.enumerated()), id: \.offset) { _, m in
                 Image(systemName: XbinIcons.symbol(m.icon) ?? XbinIcons.placeholder)
                     .font(.footnote)
@@ -141,16 +141,29 @@ struct RowFullLabel: View {
     }
 }
 
-/// An unread row's dot, in the margin before `content` (on a card, which has
-/// none, before it in the line).
-private struct UnreadDot: ViewModifier {
-    let on: Bool
+/// What stands in the margin before `content` (on a card, which has none,
+/// before it in the line): the row's live mark (rev 6), else an unread one's
+/// dot. A row that is both keeps its bold title, and both are read out.
+private struct InMargin: ViewModifier {
+    let unread: Bool
+    let live: String?
     let margin: Bool
     let alignment: Alignment
     @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
 
     func body(content: Content) -> some View {
-        if !on {
+        if let live, let mark = LiveMark(prop: live) {
+            let shown = MarginMark(mark: mark)
+                .accessibilityLabel(Text(verbatim: [StepsRules.spoken(live: live), unread ? "Unread" : nil].compactMap(\.self).joined(separator: ", ")))
+            if margin {
+                // (its height grows with the text as the line does: centred on the title's, or on the picture)
+                content.overlay(alignment: alignment) {
+                    shown.frame(height: alignment == .topLeading ? line : nil).offset(x: -10)
+                }
+            } else {
+                HStack(spacing: 6) { shown; content }
+            }
+        } else if !unread {
             content
         } else if margin {
             content.overlay(alignment: alignment) {

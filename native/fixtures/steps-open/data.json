@@ -1,0 +1,32 @@
+{
+  "about": "the work behind an answer, opened in place: a thought, lines that ran, failed and were stopped, one open with its chips and output, a sub-agent at work with its own live line inside (three levels), a remark, a turn that was stopped, one that waits for the person",
+  "self": "apps/agent",
+  "now": "2026-12-26T09:41:14Z",
+  "routes": {
+    "/api/apps/agent/turns": {"json": {"turns": [
+      {"id": "t0", "ask": "Which version is out?", "old": true, "title": "Worked for 8 s", "detail": "2 steps", "steps": [
+        {"id": "a1", "kind": "tool", "old": true, "icon": "terminal", "title": "git describe --tags", "took": "0.1 s", "state": "ok"}
+      ], "answer": "v0.3.107, of yesterday.", "took": "8 s"},
+      {"id": "t1", "ask": "Write the notes for the next one.", "title": "Writing the notes", "detail": "9 steps", "at": "2026-12-26T09:38:32Z", "live": "work", "open": ["t1/w", "s3", "s5", "s5/w"], "steps": [
+        {"id": "s1", "kind": "thought", "seconds": 134, "text": "The log since the last tag, then the changelog."},
+        {"id": "s2", "kind": "tool", "icon": "file", "title": "Read builtin-templates/agent/model/history-window.js", "took": "214 lines", "state": "ok"},
+        {"id": "s3", "kind": "tool", "icon": "terminal", "title": "git log --oneline v0.3.107..", "took": "0.2 s", "state": "error", "chips": [{"text": "exit 128", "tone": "danger"}, {"text": "in /srv/repo"}], "out": "fatal: your current branch appears to be broken"},
+        {"id": "s4", "kind": "said", "text": "The branch pointed nowhere; I use `origin/master`."},
+        {"id": "s5", "kind": "tool", "icon": "agent", "title": "Read every merged change", "took": "4 of 11", "state": "running", "live": "agent", "goes": "r-91", "work": "Reading web/xb/render.js", "at": "2026-12-26T09:40:10Z", "peek": 1, "steps": [
+          {"id": "s5a", "kind": "tool", "icon": "file", "title": "Read docs/changelog.md", "took": "88 lines", "state": "ok"},
+          {"id": "s5b", "kind": "tool", "icon": "file", "title": "Read web/xb/render.js", "state": "running"}
+        ]},
+        {"id": "s6", "kind": "tool", "icon": "globe", "title": "Fetched the release page", "state": "canceled"},
+        {"id": "s7", "kind": "note", "glyph": "!", "text": "Two changes have no entry"},
+        {"id": "s8", "kind": "tool", "icon": "shield", "title": "Push the branch", "state": "writing", "live": "needs"}
+      ]},
+      {"id": "t2", "ask": "And post it.", "title": "Waits for your approval", "live": "needs", "peek": 0, "steps": [
+        {"id": "b1", "kind": "tool", "icon": "send", "title": "Post to #releases", "state": "writing"}
+      ]},
+      {"id": "t3", "ask": "Never mind.", "title": "Stopped after 3 s", "detail": "1 step", "tone": "warn", "steps": [
+        {"id": "c1", "kind": "tool", "icon": "send", "title": "Post to #releases", "state": "canceled"}
+      ]}
+    ]}}
+  },
+  "interactions": []
+}

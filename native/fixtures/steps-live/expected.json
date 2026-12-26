@@ -1,0 +1,31 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Flaky login test","subtitle":"Working"},"c":[
+  {"k":"r.0","t":"transcript","p":{"follow":true,"latest":{"count":3}},"e":["latest"],"c":[
+    {"k":"r.0.0:t1.0","t":"message","p":{"role":"user","text":"Why does TestLogin fail now and then on arm64?"}},
+    {"k":"r.0.0:t1.1","t":"steps","p":{"title":"Worked for 2 min 14 s","detail":"12 steps","tone":"danger","open":false},"e":["toggle"],"c":[
+      {"k":"r.0.0:t1.1.0:s1","t":"thinking","p":{"seconds":9}},
+      {"k":"r.0.0:t1.1.0:s2","t":"toolcard","p":{"style":"line","icon":"file","title":"Read internal/auth/login_test.go","detail":"214 lines","state":"ok"}},
+      {"k":"r.0.0:t1.1.0:s3","t":"toolcard","p":{"style":"line","icon":"terminal","title":"go test -run TestLogin -count 200","detail":"exit 1","state":"error"}}
+    ]},
+    {"k":"r.0.0:t1.2:t1","t":"message","p":{"role":"assistant","markdown":true,"text":"The test sets the clock back while the session's own timer still runs, so on a slow machine the cookie is older than the login that made it.\n\nTwo ways out:\n\n- give the session the test's clock, as `TestRefresh` does\n- compare the two moments to the second","meta":"2 min 14 s","tokens":[
+        {"t":"paragraph","c":[{"t":"text","text":"The test sets the clock back while the session's own timer still runs, so on a slow machine the cookie is older than the login that made it."}]},
+        {"t":"paragraph","c":[{"t":"text","text":"Two ways out:"}]},
+        {"t":"list","ordered":false,"loose":false,"items":[{"c":[{"t":"paragraph","c":[{"t":"text","text":"give the session the test's clock, as "},{"t":"codespan","text":"TestRefresh"},{"t":"text","text":" does"}]}]},{"c":[{"t":"paragraph","c":[{"t":"text","text":"compare the two moments to the second"}]}]}]}
+      ]},"c":[
+      {"k":"r.0.0:t1.2:t1.0","t":"actions","p":{"menu":"foot"},"c":[
+        {"k":"r.0.0:t1.2:t1.0.0","t":"button","p":{"label":"Copy","icon":"copy","copy":"The test sets the clock back while the session's own timer still runs, so on a slow machine the cookie is older than the login that made it.\n\nTwo ways out:\n\n- give the session the test's clock, as `TestRefresh` does\n- compare the two moments to the second"}},
+        {"k":"r.0.0:t1.2:t1.0.1","t":"button","p":{"label":"Share","icon":"share"},"e":["tap"]},
+        {"k":"r.0.0:t1.2:t1.0.2","t":"button","p":{"label":"Quote","icon":"quote"},"e":["tap"]},
+        {"k":"r.0.0:t1.2:t1.0.3","t":"button","p":{"label":"Select a part","icon":"list","place":"menu"},"e":["tap"]},
+        {"k":"r.0.0:t1.2:t1.0.4","t":"divider"},
+        {"k":"r.0.0:t1.2:t1.0.5","t":"button","p":{"label":"Why this answer","icon":"question"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.0:t2.0","t":"message","p":{"role":"user","text":"Take the first and prove it with a thousand runs."}},
+    {"k":"r.0.0:t2.1","t":"steps","p":{"title":"Running the test 1000 times","detail":"7 steps","at":"2026-12-26T09:38:32Z","live":"work","peek":2,"open":false},"e":["toggle"],"c":[
+      {"k":"r.0.0:t2.1.0:s4","t":"toolcard","p":{"style":"line","icon":"file","title":"Read internal/auth/session.go","detail":"96 lines","state":"ok"}},
+      {"k":"r.0.0:t2.1.0:s5","t":"toolcard","p":{"style":"line","icon":"pencil","title":"Edited internal/auth/session_clock_under_test.go","detail":"+18 -4","state":"ok"}},
+      {"k":"r.0.0:t2.1.0:s6","t":"toolcard","p":{"style":"line","icon":"terminal","title":"go test -run TestLogin -count 1000 ./internal/auth","state":"running"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"composer","p":{"placeholder":"Message","busy":true},"e":["send","stop"]}
+]}}

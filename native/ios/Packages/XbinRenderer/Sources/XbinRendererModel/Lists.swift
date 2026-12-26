@@ -31,6 +31,8 @@ public struct XbinRowParts: Sendable, Equatable {
 
     public let avatar: Person?
     public let unread: Bool
+    /// Rev 6: the live mark in the margin, in place of the unread dot (``XbinLive``).
+    public let live: String?
     public let text: String?
     /// 1 to 4, 2 unless told.
     public let textLines: Int
@@ -45,6 +47,7 @@ public struct XbinRowParts: Sendable, Equatable {
             Person(name: Props.text($0["name"]) ?? "", src: Props.text($0["src"]) ?? "", tone: XbinTone(Props.text($0["tone"])) ?? .accent)
         }
         unread = p.bool("unread")
+        live = XbinLive.mark(p.string("live"))
         text = p.nonEmpty("text")
         textLines = XbinRowMetrics.lines(p.number("textLines")) ?? 2
         detailOnTitle = p.string("detailPlace") == "title"
@@ -55,7 +58,7 @@ public struct XbinRowParts: Sendable, Equatable {
             guard let t = Props.text(c["text"]), !t.isEmpty else { return nil }
             return Chip(text: t, tone: XbinTone(Props.text(c["tone"])))
         }
-        if avatar == nil && !unread && text == nil && !detailOnTitle && marks.isEmpty && chips.isEmpty { return nil }
+        if avatar == nil && !unread && live == nil && text == nil && !detailOnTitle && marks.isEmpty && chips.isEmpty { return nil }
     }
 
     /// More than a title and a subtitle: the picture stands at the top, not
