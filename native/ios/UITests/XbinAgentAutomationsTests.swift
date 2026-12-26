@@ -1,7 +1,7 @@
 import XCTest
 
 /// The agent template's Automations place on the app's native controls
-/// (plan of 2026-12-26 §3.3; native/auto*.js of the template), against the
+/// (native/auto*.js of the template), against the
 /// e2e xbind's apps/agent with the scripted model (XbinAgentNativeTests'
 /// helpers).
 ///
