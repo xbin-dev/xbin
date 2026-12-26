@@ -190,7 +190,7 @@ function chatsScreen() {
         ${mainMenu()}
       </menu>
     </toolbar>`}
-    ${placesTpl()}
+    ${pick ? nothing : placesTpl()}
     ${ui.err && !ui.stack.length ? html`<notice tone="danger" text=${ui.err} @dismiss=${() => { ui.err = ''; ctx.paint(); }}/>` : nothing}
     ${ui.note ? html`<notice tone="ok" text=${ui.note}/>` : nothing}
     ${app.halted ? html`<notice tone="warn" title="Stopped" text="Every agent is stopped until a manager resumes them.">
