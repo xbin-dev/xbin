@@ -50,6 +50,6 @@
     ]}
   ]},
   {"k":"r.1","t":"screen","p":{"title":""},"c":[
-    {"k":"r.1.0","t":"empty","p":{"icon":"archive"}}
+    {"k":"r.1.0","t":"empty","p":{"icon":"archive","title":"Nothing open"}}
   ]}
 ]}}

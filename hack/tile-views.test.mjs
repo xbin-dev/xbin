@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
+import { PHONE } from './agent-template-native-caps.mjs';
 import { SEP } from '../builtin-tiles/chat/chat-core.js';
 import { Chat } from '../builtin-tiles/chat/chat-core.js';
 import * as CH from '../builtin-tiles/chat/model.js';
@@ -144,6 +145,10 @@ test('traefik: what fails first, then by when certificates end', () => {
   assert.equal(TR.overall(st, NOW).title, '5 of 7 sites not right');
   assert.equal(TR.overall({ ...st, running: false, error: 'traefik exited' }, NOW).text, 'The port is taken', 'what it said last is why');
   assert.equal(TR.overall({ running: true, settings: {}, routes: [] }, NOW).fix, 'email');
+  const note = 'TLS is OFF until you set an ACME email in settings'; // the tile's own, also while traefik is starting
+  assert.deepEqual([note, 'exec: "traefik": executable file not found in $PATH', ''].map((error) => TR.overall({ running: false, error, settings: {}, routes: [] }, NOW).title), ['HTTPS is off', 'Not running', 'HTTPS is off']);
+  assert.equal(TR.overall({ running: false, error: '', settings: { email: 'a@b.c' }, routes: [] }, NOW).title, 'Not running');
+  assert.deepEqual([note, 'acme: error: 400 :: urn:ietf:params:acme:error:invalidContact :: contact email has forbidden domain'].map(TR.why), ['It failed', 'The account email isn\'t accepted']);
   assert.equal(TR.overall({ running: true, settings: { noTls: true }, routes: st.routes, certs: [] }, NOW).ok, true);
   assert.deepEqual(TR.loose(st).length, 1);
   assert.deepEqual([TR.mode({ noTls: true }), TR.mode({ staging: true }), TR.mode({})], ['plain', 'staging', 'https']);
@@ -272,4 +277,16 @@ test('chat: what is asked while it answers waits in the box; a chat deleted can 
   assert.deepEqual(all({ tree: r.snapshots.both }, 'message').map((m) => m.p.text ?? ''), ['a question of mine', 'First', 'and another', 'Second']);
   assert.deepEqual(r.store.chats.map((c) => c.title), ['a question of mine'], 'Undo brought it back');
   assert.equal(r.requests.filter((q) => q.url.endsWith('/chat/completions')).length, 2);
+});
+
+// ── examples/calendar on an iPad ────────────────────────────────────────────
+test('the calendar beside its day (an iPad): New event is over the list, whose bottom bar has no room for it', async () => {
+  const at = async (width) => {
+    const r = await runNative({ entry: new URL('../examples/calendar/native.js', import.meta.url).pathname, steps: [], store: true, ...(width ? { caps: { ...PHONE, width } } : {}),
+      data: { self: 'apps/calendar', now: NOW, tz: 'UTC', locale: 'en-US', routes: { 'GET /api/apps/calendar/events': { json: { events: [] } } } } });
+    const bars = nodes(r.tree.root).filter((n) => n.t === 'toolbar');
+    return bars.map((b) => [b.p?.place ?? 'top', nodes(b).filter((n) => n.t === 'button').map((n) => n.p.label)]);
+  };
+  assert.deepEqual(await at(''), [['bottom', ['Today', 'New event']]]);
+  assert.deepEqual(await at('regular'), [['top', ['New event']], ['bottom', ['Today']]]);
 });

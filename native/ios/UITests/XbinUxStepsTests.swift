@@ -95,11 +95,11 @@ final class XbinUxStepsTests: XCTestCase {
     func test02WhileItWorks() throws {
         let e = try room("c3")
         e.app.buttons["Twelve steps"].tap()
-        let live = steps(e, says: "Running go test")
-        let there = live.waitForExistence(timeout: 60) // (the first turn builds the tile's backend)
+        // (what runs is said for 0.4 s, and XCTest looks once a second: its line is known by what it says all the while)
+        let turn = e.app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS 'working'")).firstMatch
+        let there = turn.waitForExistence(timeout: 60) // (the first turn builds the tile's backend)
         e.shot("steps-06-live")
         XCTAssertTrue(there, "the live line")
-        let turn = e.app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS 'working'")).firstMatch
         var places: Set<Int> = [], heights: Set<Int> = [], words: Set<String> = []
         let until = Date().addingTimeInterval(8)
         while Date() < until, words.count < 5, turn.exists {

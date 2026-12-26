@@ -65,7 +65,9 @@ commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
   `menu="foot"`, `transcript` `latest`, `row` `live`, `approval` `icon` and
   `code`, `diff` `style` and `wrap`, a small picture in a row, marks under a
   calendar's days, a field for code. A `terminal` alone in a scroll screen takes
-  the whole of it and is typed into there.
+  the whole of it and is typed into there; an `empty` alone in one stands in its
+  middle. On an iPad a month is as wide as a month, and what a swipe or a menu
+  asks first (`confirm`) is an alert.
 - A template your view hands over again unchanged costs nothing: a list of 400
   kept rows is drawn again in about 1 ms, from 9. Keep a row's `html` result
   while the row stays the same.
