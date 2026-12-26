@@ -52,28 +52,17 @@ final class XbinDiagnoseTests: XCTestCase {
         #endif
     }
 
-    /// The entry, in whatever menu is open.
-    /// The newest agent message's line with the transcript at its end: its Copy takes a tap (it says Copied), then
-    /// its ⋯ opens with Why? — the Why? item, the menu open. Each by the element's own tap, at its centre.
-    @MainActor static func newestLineActs(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let mores = e.app.buttons.matching(NSPredicate(format: "label == %@", "Message actions"))
-        e.expect(mores.firstMatch, 30, "the agent message's ⋯", file: file, line: line)
-        let more = mores.allElementsBoundByIndex.max { $0.frame.minY < $1.frame.minY } ?? mores.firstMatch
-        let at = more.frame
-        let copy = e.app.buttons.matching(identifier: "copy-markdown").allElementsBoundByIndex
-            .first { abs($0.frame.midY - at.midY) < 4 && $0.frame.maxX <= at.minX + 1 }
-        XCTAssertNotNil(copy, "the newest answer's Copy beside its ⋯ \(at)", file: file, line: line)
-        copy?.tap()
-        XCTAssertTrue(e.until(2) { e.app.buttons["Copied"].exists }, "the newest answer's Copy takes its tap: \(copy?.frame ?? .zero)",
-                      file: file, line: line)
-        // (Copied for 1.5 s: the line as it was before the ⋯)
+    /// Why? among the glyphs under the newest answer (D425), its Copy taking its tap beside it.
+    @MainActor static func newestWhy(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let glyphs = { (label: String) in e.app.buttons.matching(NSPredicate(format: "identifier == 'message-glyph' AND label == %@", label)) }
+        e.expect(glyphs("Why?").firstMatch, 30, "Why? under the agent's answer", file: file, line: line)
+        glyphs("Copy as Markdown").allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(e.until(3) { e.app.buttons["Copied"].exists }, "the newest answer's Copy takes its tap", file: file, line: line)
         _ = e.until(3) { !e.app.buttons["Copied"].exists }
-        more.tap()
-        let why = e.app.buttons["Why?"]
-        XCTAssertTrue(why.waitForExistence(timeout: 10), "Why? in the newest answer's ⋯ \(at)", file: file, line: line)
-        return why
+        return glyphs("Why?").allElementsBoundByIndex.last ?? glyphs("Why?").firstMatch
     }
 
+    /// The entry, in whatever menu is open.
     @MainActor private func tapDiagnose(_ e: E2E, file: StaticString = #filePath, line: UInt = #line) {
         let item = e.app.buttons["Diagnose context"]
         XCTAssertTrue(item.waitForExistence(timeout: 10), "Diagnose context in the menu", file: file, line: line)
@@ -424,7 +413,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.goHome()
         e.wsOpen()
         XCTAssertTrue(e.containing("E2E ws why").waitForExistence(timeout: 30), "the agent on the prepared conversation")
-        let why = Self.newestLineActs(e)
+        let why = Self.newestWhy(e)
         e.shot("diag-18-ws-why-item")
         why.tap()
         // the template's own Why (native/why.js) or the conversation's debugger at its Why view (the web kit)
@@ -476,7 +465,7 @@ final class XbinDiagnoseTests: XCTestCase {
         e.expect(e.containing("Hello from the fake model."), 30, "the conversation")
         // the agent's message: its Copy beside a ⋯ that now holds Why? (the person's has its Copy alone) — each takes
         // its tap
-        let why = Self.newestLineActs(e)
+        let why = Self.newestWhy(e)
         e.shot("diag-13-message-why-item")
         why.tap()
         let ask = e.app.buttons["Ask"]

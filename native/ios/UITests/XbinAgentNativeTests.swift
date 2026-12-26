@@ -21,10 +21,10 @@ import XCTest
 /// - test03: New chat → the caret is in the box → a first message → the
 ///   conversation takes the new chat screen's place (Back goes to the list,
 ///   not to New chat).
-/// - test04: a subagent's card opens it pushed over its parent, Back
+/// - test04: a subagent's line opens it pushed over its parent, Back
 ///   returns to the parent; the place Automations → a schedule →
 ///   its run, pushed, and Back returns to the schedule.
-/// - test05: the jump-to-latest pill of a long conversation when news
+/// - test05: the button back to the end of a long conversation when news
 ///   arrives while the reader is up the transcript.
 /// - test08: a `confirm` on a pushed screen (the conversation's Delete)
 ///   asks over that screen.
@@ -151,8 +151,7 @@ final class XbinAgentNativeTests: XCTestCase {
         let settled = e.until(45) { !working.exists }
         print("xbin-e2e: the started conversation settled \(settled) after \(Date().timeIntervalSince(started)) s")
         XCTAssertTrue(settled, "the started conversation settles (its Working… goes)")
-        let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "jump to latest")).firstMatch
-        XCTAssertFalse(e.until(2) { pill.exists }, "no jump-to-latest pill at the end of a conversation just started")
+        XCTAssertFalse(e.until(2) { e.app.buttons["transcript-jump"].exists }, "no way back to the end at the end of a conversation just started")
         e.shot("agent-07-new-chat-started")
         // (the agent titles it from the message: "Titled quick" from the fake model)
         var title = ""
@@ -214,17 +213,17 @@ final class XbinAgentNativeTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
 
-        // the subagent, opened from its card, over its parent
+        // the subagent, opened from its line, over its parent
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
         let counted = e.containing("The helper counted.")
         e.expect(counted, 60, "the parent conversation")
-        let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch // the subagent card's own Open
-        e.expect(open, 20, "the subagent's card opens it")
-        e.shot("agent-08-subagent-card")
+        let open = e.agentKid("counter")
+        XCTAssertTrue(e.containing("one, two, three").waitForExistence(timeout: 20), "its answer in its line")
+        e.shot("agent-08-subagent-line")
         open.tap()
+        XCTAssertTrue(e.until(30) { !(counted.exists && counted.isHittable) }, "pushed over its parent")
         let child = e.containing("one, two, three")
         e.expect(child, 30, "the subagent's conversation")
-        XCTAssertFalse(counted.exists && counted.isHittable, "…pushed over its parent")
         e.shot("agent-09-subagent")
         e.tapNavBack(listShows: counted, "Back from the subagent returns to its parent")
 
@@ -264,10 +263,9 @@ final class XbinAgentNativeTests: XCTestCase {
         // a render under a minute old opens by itself; else its card opens it
         if !page.waitForExistence(timeout: 20) {
             e.expect(answer, 30, "the conversation")
-            e.expect(e.containing("rendered report.html"), 20, "the render's card")
-            let open = e.app.buttons.matching(NSPredicate(format: "label == %@", "Open")).firstMatch
-            e.expect(open, 10, "the card's Open")
-            open.tap()
+            let made = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "report.html")).firstMatch
+            e.expect(made, 20, "what the turn made, under its work")
+            made.tap()
         }
         e.expect(page, 30, "the report")
         XCTAssertTrue(page.staticTexts["Q3 revenue"].waitForExistence(timeout: 20), "the report drawn")
@@ -322,24 +320,25 @@ final class XbinAgentNativeTests: XCTestCase {
     func test05JumpToLatest() async throws {
         let e = try E2E(self)
         try await e.server.prepareAgent()
-        let id = try await e.server.ask("long 40", title: "E2E long")
-        try await e.server.waitForAnswer(id, "done: 40 units", timeout: 120)
+        let id = try await e.server.ask("paras 40", title: "E2E long")
+        try await e.server.waitForAnswer(id, "Paragraph 40 of the answer", timeout: 120)
         e.launch()
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        e.expect(e.containing("done: 40 units"), 60, "the long conversation's end")
+        e.expect(e.containing("Paragraph 40 of the answer"), 60, "the long conversation's end")
         // up the transcript, then news from the server
         for _ in 0..<4 { e.drag(by: e.app.windows.firstMatch.frame.height * 0.5) }
         _ = e.until(1) { false }
         try await e.server.message(id, "quick")
-        let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "jump to latest")).firstMatch
-        e.expect(pill, 30, "the jump-to-latest pill counts the news")
-        e.shot("agent-12-jump-pill")
+        let pill = e.app.buttons["transcript-jump"]
+        e.expect(pill, 30, "a way back to the end")
+        XCTAssertTrue(e.until(20) { pill.label.contains("new") }, "…that counts the news: \(pill.label)")
+        e.shot("agent-12-back-to-the-end")
         pill.tap()
         let answer = e.containing("Quick answer.")
         XCTAssertTrue(answer.waitForExistence(timeout: 30) && e.until(10) { answer.isHittable }, "the newest rows after the jump")
-        XCTAssertTrue(pill.waitForNonExistence(timeout: 10), "the pill goes at the bottom")
+        XCTAssertTrue(pill.waitForNonExistence(timeout: 10), "it goes at the bottom")
     }
 
     /// An iPad (or an open Duo): the list hides behind the bar's sidebar
@@ -382,8 +381,8 @@ final class XbinAgentNativeTests: XCTestCase {
 
     /// A button's `confirm` on a screen pushed over the list (a phone: the
     /// conversation is a destination of the app's stack) asks there and
-    /// then: the conversation's More → Delete shows its dialog over the
-    /// conversation, and Cancel keeps it. The dialog used to be presented
+    /// then: Delete among the conversation's details shows its dialog over
+    /// them, and Cancel keeps it. The dialog used to be presented
     /// from the covered list — nothing showed, and it popped up over the
     /// list after Back (QA, 2026-10-08).
     @MainActor
@@ -398,7 +397,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
         let answer = e.containing("Hello from the fake model.")
         e.expect(answer, 60, "the conversation")
-        e.agentMenu("Delete")
+        e.agentDetails("Delete")
         let ask = e.app.staticTexts["Delete this conversation and its history?"]
         e.expect(ask, 10, "the Delete confirmation shows over the conversation")
         e.shot("agent-15-confirm-pushed")
@@ -472,12 +471,10 @@ final class XbinAgentNativeTests: XCTestCase {
         let row = e.agentRow("E2E delegate")
         XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
         e.toggleSidebar(hides: row)
-        let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch // the subagent card's own Open
-        e.expect(open, 20, "the subagent's card opens it")
-        open.tap()
+        e.agentKid("counter").tap()
+        XCTAssertTrue(e.until(30) { !(counted.exists && counted.isHittable) }, "the subagent, pushed over its parent")
         let child = e.containing("one, two, three")
-        e.expect(child, 30, "the subagent, pushed over its parent")
-        XCTAssertFalse(counted.exists && counted.isHittable, "…covering it")
+        e.expect(child, 30, "…with what it answered")
         // one set of bars: the split's columns name what they show, the tile's panel bar doesn't name the tile again
         XCTAssertFalse(e.app.descendants(matching: .any).matching(identifier: "tile-bar-title").firstMatch.exists,
                        "no tile name over the columns' own bars")
@@ -525,8 +522,8 @@ final class XbinAgentNativeTests: XCTestCase {
         try await server.waitForAnswer(hello, "Hello from the fake model.")
         let parent = try await server.ask("delegate", title: "E2E delegate")
         try await server.waitForAnswer(parent, "The helper counted.")
-        let long = try await server.ask("long 40", title: "E2E long")
-        try await server.waitForAnswer(long, "done: 40 units", timeout: 120)
+        let long = try await server.ask("paras 40", title: "E2E long")
+        try await server.waitForAnswer(long, "Paragraph 40 of the answer", timeout: 120)
         let schedule = try await server.schedule(name: "E2E digest", goal: "quick")
         try await server.trigger(schedule)
         for mode in ["light", "dark"] {
@@ -563,23 +560,21 @@ final class XbinAgentNativeTests: XCTestCase {
             e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
             e.expect(e.containing("The helper counted."), 60, "the linked conversation")
             shot("deep-link")
-            let open = e.app.buttons["Open"]
-            if open.waitForExistence(timeout: 20) {
-                open.tap()
-                _ = e.containing("one, two, three").waitForExistence(timeout: 30)
-                shot("subagent")
-            }
+            let open = e.agentKid("counter")
+            shot("subagent-line")
+            open.tap()
+            _ = e.until(20) { !e.containing("The helper counted.").isHittable }
+            shot("subagent")
 
             e.openInRunningApp("xbin://\(e.server.authority)/c/apps/agent#auto=schedule:\(schedule)")
             if e.agentRow("⏱ E2E digest").waitForExistence(timeout: 30) { shot("automation") }
 
             e.openInRunningApp("xbin://\(e.server.authority)/c/apps/agent#c=\(long)")
-            if e.containing("done: 40 units").waitForExistence(timeout: 30) {
+            if e.containing("Paragraph 40 of the answer").waitForExistence(timeout: 30) {
                 for _ in 0..<4 { e.drag(by: e.app.windows.firstMatch.frame.height * 0.5) }
                 _ = e.until(1) { false }
                 try await server.message(long, "quick")
-                let pill = e.app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "jump to latest")).firstMatch
-                if pill.waitForExistence(timeout: 30) { shot("jump-pill") }
+                if e.app.buttons["transcript-jump"].waitForExistence(timeout: 30) { shot("back-to-the-end") }
                 try await server.waitForAnswer(long, "Quick answer.")
             }
             e.app.terminate()
@@ -763,6 +758,40 @@ extension E2E {
     /// An item of the conversation list's More menu. The tile's own panel
     /// has a More too: the one whose menu holds `item` is the list's. A place
     /// (Automations, Projects) is not in it any more: its tab, or its chip.
+    /// The line of a turn's work that says `words` (D425).
+    func agentWork(_ words: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS %@", words)).firstMatch
+    }
+
+    /// A step of it, once it is open.
+    func agentStep(_ words: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "identifier == 'tool-line' AND label CONTAINS %@", words)).firstMatch
+    }
+
+    /// The way into the subagent `name`, the turn's one step: its line
+    /// opened (the work's own line says it, and opens to it).
+    func agentKid(_ name: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let work = agentWork(name), open = app.buttons.matching(identifier: "toolcard-open").firstMatch
+        expect(work, 20, "the subagent's line", file: file, line: line)
+        if !open.exists { work.tap() }
+        expect(open, 20, "its conversation is a tap away", file: file, line: line)
+        settled(open)
+        return open
+    }
+
+    /// The open conversation's details (a tap on its title), and `item` in
+    /// them tapped.
+    func agentDetails(_ item: String? = nil, file: StaticString = #filePath, line: UInt = #line) {
+        guard let title = firstHittable(app.buttons.matching(identifier: "screen-title"), timeout: 10) else { return XCTFail("the title opens the details", file: file, line: line) }
+        title.tap()
+        expect(app.navigationBars["Details"], 15, "the details", file: file, line: line)
+        guard let item else { return }
+        let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch
+        for _ in 0..<5 where !(entry.exists && entry.isHittable) { app.swipeUp() }
+        expect(entry, 5, "\(item) among the details", file: file, line: line)
+        entry.tap()
+    }
+
     func agentMenu(_ item: String, file: StaticString = #filePath, line: UInt = #line) {
         if Self.agentPlaces.contains(item) { return agentPlace(item, file: file, line: line) }
         let entry = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", item)).firstMatch

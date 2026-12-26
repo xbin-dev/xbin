@@ -297,15 +297,15 @@ final class XbinDuoBarTests: XCTestCase {
                     e.barOnce("duo-\(n + 1)-conversation", all)
                     e.titleClear("duo-\(n + 1)-conversation", "E2E delegate", of: pushed)
                 }
-                // the subagent card's own Open (a toolcard's), never another "Open" a panel under it holds
-                let card = e.app.buttons.matching(identifier: "toolcard-open").firstMatch
-                e.expect(card, 20, "the subagent's card")
+                // the subagent's line, opened: its own way in, never another "Open" a panel under it holds
+                let card = e.agentKid("counter")
                 // wholly in the window and clear of the bar: a hittable sliver is not enough — before a6bff20ee the
                 // largest text left Open 1.3 pt in a phone's window (its tap still landed) or under a Duo's bar
                 let at = card.frame, window = e.app.windows.firstMatch.frame
                 XCTAssertTrue(card.isHittable && window.insetBy(dx: -0.5, dy: -0.5).contains(at), "the card's Open wholly inside the window: \(at) in \(window)")
                 for key in all { if let b = e.barItem(key) { XCTAssertTrue(at.intersection(b.frame).isNull, "the card's Open \(at) clear of the bar's \(key) \(b.frame)") } }
                 card.tap()
+                XCTAssertTrue(e.until(30) { !(counted.exists && counted.isHittable) }, "the subagent, over its parent")
                 e.expect(e.containing("one, two, three"), 30, "the subagent")
                 // (an iPad: the split's detail column shows it, with a Back of its own)
                 e.barCheck("duo-\(n + 2)-subagent", pad ? ["Workspaces", "BackButton", "panel-back", "panel-agent"] : pushed)

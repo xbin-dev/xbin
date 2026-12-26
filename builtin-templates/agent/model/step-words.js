@@ -187,7 +187,8 @@ const KINDS = {
   read: ['Reading a file', (n) => `Reading ${n} files`], look: ['Looking through files', () => 'Looking through files'], edit: ['Editing a file', (n) => `Editing ${n} files`],
   run: ['Running a command', (n) => `Running ${n} commands`], web: ['Reading the web', () => 'Reading the web'], net: ['Calling a tile', (n) => `Calling tiles, ${n} times`],
   tiles: ['Looking at your tiles', () => 'Looking at your tiles'],
-  agent: ['Starting a subagent', (n) => `Starting ${n} subagents`], time: ['Setting a time', () => 'Setting times'], mem: ['Looking in its memory', () => 'Looking in its memory'],
+  agent: ['Starting a subagent', (n) => `Starting ${n} subagents`], time: ['Setting a time', () => 'Setting times'], mem: ['Looking in its memory', () => 'Looking in its memory'], note: ['Taking a note', () => 'Taking notes'],
+  skill: ['Reading a skill', () => 'Reading skills'], thread: ['Reading your conversations', () => 'Reading your conversations'], notify: ['Telling you', () => 'Telling you'],
 };
 function kindOf(b) {
   const n = b.name;
