@@ -274,7 +274,9 @@ test('coding sandboxes (D115): no picker without the toolset; the Sandboxes scre
   const r = await run(seed, [
     { tap: NEW_CHAT },
     { snapshot: 'home' },
+    { tap: { t: 'button', p: { icon: 'sliders' } } },
     { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] },
+    { tap: { t: 'button', p: { label: 'Done' } } },
     { wait: 50 },
     { snapshot: 'coding' },
     { event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+manage' }] },

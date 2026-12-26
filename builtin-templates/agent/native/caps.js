@@ -21,5 +21,5 @@ export function wideNow() {
 /** toast(o): a word that it worked, with a way back (undo) — nothing from an app without it. */
 export function toast(o) {
   if (!rev('toast')) return false;
-  try { native.toast(o); return true; } catch { return false; }
+  try { Promise.resolve(native.toast(o)).catch(() => {}); return true; } catch { return false; }
 }
