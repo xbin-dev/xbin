@@ -88,20 +88,24 @@ test('what waits is first, each once, and answered from its row: the park it was
   const r = await run([
     { snapshot: 's' },
     { tap: btn('Approve', 'Release 2.4 to staging') }, { wait: 30 },
+    { event: [NEEDS, 'more', {}] }, { wait: 20 },
     { tap: btn('Go on', 'Move the billing tests to the new fixtures') }, { wait: 30 },
   ]);
   const t = r.snapshots.s;
-  assert.deepEqual(rowsIn(t, NEEDS), ['Release 2.4 to staging', 'Send the three open invoices', 'Pick a vendor for support', 'Move the billing tests to the new fixtures']);
+  assert.deepEqual(rowsIn(t, NEEDS), ['Release 2.4 to staging', 'Send the three open invoices', 'Pick a vendor for support'], 'three of them: a phone keeps room for the rest');
+  assert.equal(find(t, NEEDS).p.more, 'All 4');
+  assert.ok(all(find(t, LIST), row('Move the billing tests to the new fixtures')).length === 1, 'the fourth where it stands in the list');
   const a = find(t, { ...row('Release 2.4 to staging') });
   assert.deepEqual([a.p.live, a.p.subtitle, a.p.subtitleLines], ['needs', 'deploy --env staging --tag v2.4.0', undefined], 'all of what would run, to its end');
-  assert.deepEqual(all(a, { t: 'button' }).map((b) => b.p.label), ['Approve', 'Deny', 'Approve', 'Deny'], 'a swipe from each edge, and two buttons');
-  assert.deepEqual(all(find(t, row('Send the three open invoices')), { t: 'button' }), [], 'several calls: read in the conversation');
+  assert.deepEqual(all(a, { t: 'button' }).filter((b) => b.p.place !== 'menu').map((b) => b.p.label), ['Approve', 'Deny', 'Approve', 'Deny'], 'a swipe from each edge, and two buttons');
+  assert.ok(all(a, { t: 'button', p: { place: 'menu' } }).some((b) => b.p.label === 'Archive'), 'the rest by a long press');
+  assert.equal(all(find(t, row('Send the three open invoices')), { t: 'button' }).some((b) => b.p.label === 'Approve'), false, 'several calls: read in the conversation');
   assert.equal(all(find(t, LIST), row('Release 2.4 to staging')).length, 1, 'not again among the rest');
   assert.deepEqual(sent(r, 'POST', /\/runs\/200\/approve$/), [{ approve: true, park: 'p1' }]);
   assert.deepEqual(sent(r, 'POST', /\/runs\/197\/unfinished\/continue$/), [{ at: NOW - 50 * 60000 }], 'the mark it answers goes along');
 });
 
-test('more than four wait: three, and all of them behind All 6', async () => {
+test('six wait: three, and all of them behind All 6', async () => {
   const s = listSeed(NOW);
   const more = s.runs.slice(14, 16).map((x) => ({ reason: 'question', subRun: x.id, run: x, text: 'Which one?' }));
   const r = await run([{ snapshot: 'all' }, { event: [NEEDS, 'more', {}] }, { wait: 20 }, { snapshot: 'waiting' }], { seed: { ...s, needs: [...s.needs, ...more] } });
@@ -201,7 +205,7 @@ test('the list is painted from what was kept before anything is read; and what i
   assert.deepEqual(first.store.drafts, { new: 'half a thought' });
   const seed = listSeed(NOW, { hang: ['/conversations\\?', '/me$', '/needs$'] });
   const r = await run([{ snapshot: 's' }, { tap: { t: 'button', p: { label: 'New chat' } } }, { snapshot: 'new' }], { seed, store: first.store });
-  assert.equal(rowsIn(r.snapshots.s, NEEDS).length, 4);
+  assert.equal(rowsIn(r.snapshots.s, NEEDS).length, 3);
   assert.ok(find(r.snapshots.s, row('Trip to Trieste in January')));
   assert.equal(find(r.snapshots.new, { t: 'composer' }).p.value, 'half a thought');
   // nothing kept: grey rows, and no word that there is none

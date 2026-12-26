@@ -29,7 +29,7 @@ export function itemTpl(i, r, place = nothing) {
       if (publishes(r.id)) return openPublish({ id: r.id, title: r.title }); // one of their own: a copy shares it
       ui.share = { run: { id: r.id, title: r.title, engine: r.engine, parentId: r.parentId } }; ctx.paint();
     }}>${i.label}</button>`;
-    case 'archive': return html`<button icon="archive" tone="ok" place=${place} @tap=${() => archive([r.id], !r.archivedAt)}>${i.label}</button>`;
+    case 'archive': return html`<button icon="archive" tone="ok" place=${place} @tap=${() => archive([r], !r.archivedAt)}>${i.label}</button>`;
     case 'unfinished': return html`<button icon="check" place=${place} @tap=${guard(async () => { await app.actions.dismissUnfinished(r.id); app.loadNeeds(); })}>${i.label}</button>`;
     case 'diagnose': return html`<button icon="chart" place=${place} @tap=${() => openTrace(r.id, title)}>${i.label}</button>`;
     case 'delete': return html`<button icon="trash" role="destructive" place=${place} confirm=${{ title: `Delete "${title}" and its history?`, label: 'Delete', destructive: true }}
@@ -43,22 +43,24 @@ export function itemTpl(i, r, place = nothing) {
 // --- done at once -------------------------------------------------------------------------------
 
 // undoable: a change of one's own state (ConvList.change), said with an Undo.
-async function undoable(ids, body, text, icon) {
+async function undoable(rows, body, text, icon) {
   const app = ctx.app;
+  const waits = () => { if (rows.some((r) => app.needs.some((n) => n.run.id === r.id))) app.loadNeeds(); }; // its row there says it too
   buzz('light');
   try {
-    const back = await app.convs.change(ids, body);
-    if (text) toast({ text, icon, undo: () => { back().catch(fail); } });
+    const back = await app.convs.change(rows, body);
+    waits();
+    if (text) toast({ text, icon, undo: () => { back().then(waits, fail); } });
   } catch (e) { fail(e); }
 }
 const many = (n, one) => (n === 1 ? one : `${n} ${one[0].toLowerCase()}${one.slice(1)}`);
 
-/** archive(ids, on): out of the list (or back in it), with an Undo. */
-export const archive = (ids, on = true) => undoable(ids, { archived: on }, many(ids.length, on ? 'Archived' : 'Moved to chats'), 'archive');
-/** mark(ids, unread): read, or unread again (what it was is a swipe away: nothing is said). */
-export const mark = (ids, unread) => undoable(ids, { unread }, ids.length > 1 ? `${ids.length} marked as ${unread ? 'unread' : 'read'}` : '', 'mail-open');
+/** archive(rows, on): out of the list (or back in it), with an Undo. */
+export const archive = (rows, on = true) => undoable(rows, { archived: on }, many(rows.length, on ? 'Archived' : 'Moved to chats'), 'archive');
+/** mark(rows, unread): read, or unread again (what it was is a swipe away: nothing is said). */
+export const mark = (rows, unread) => undoable(rows, { unread }, rows.length > 1 ? `${rows.length} marked as ${unread ? 'unread' : 'read'}` : '', 'mail-open');
 /** pin(r): to the top of the list, or down again with an Undo. */
-export const pin = (r) => undoable([r.id], { pinned: !r.pinnedAt }, r.pinnedAt ? 'Unpinned' : '', 'pin');
+export const pin = (r) => undoable([r], { pinned: !r.pinnedAt }, r.pinnedAt ? 'Unpinned' : '', 'pin');
 
 /** remove(rows): deleted with their history (asked before: a button's confirm). */
 export async function remove(rows) {
@@ -68,6 +70,7 @@ export async function remove(rows) {
     try {
       await app.actions.deleteRun(r.id);
       app.convs.remove(r.id);
+      r.gone = true; // (a list of another's own drops it)
       if (app.root === r.id) app.home();
     } catch (e) { failed ||= e; }
   }
@@ -123,8 +126,16 @@ export async function goOn(key, n) {
 
 // --- as swipes and the long press ----------------------------------------------------------------
 
+/** menuTpl(r, but): all of a row's actions for the long press alone, under a rule (a row whose swipes answer what it asks). */
+export function menuTpl(r, but = []) {
+  const items = itemsOf(r).filter((i) => !but.includes(i.action));
+  const last = items.filter((i) => i.action === 'delete' || i.action === 'leave');
+  return html`<divider/>${repeat(items.filter((i) => !last.includes(i)), (i) => i.action, (i) => itemTpl(i, r, 'menu'))}
+    <divider/>${repeat(last, (i) => i.action, (i) => itemTpl(i, r, 'menu'))}`;
+}
+
 /**
- * actionsTpl(r, n): the two things done most at each edge — Read or Unread and
+ * actionsTpl(r): the two things done most at each edge — Read or Unread and
  * Pin leading, Archive and Delete trailing — and all of them by a long press.
  */
 export function actionsTpl(r) {
@@ -133,7 +144,7 @@ export function actionsTpl(r) {
   const lead = of('pin'), swiped = of('archive', 'delete', 'leave');
   const rest = items.filter((i) => !lead.includes(i) && !swiped.includes(i));
   return html`<actions edge="leading" full menu="press">
-      <button icon=${r.unread ? 'mail-open' : 'mail'} tone="accent" @tap=${() => mark([r.id], !r.unread)}>${r.unread ? 'Read' : 'Unread'}</button>
+      <button icon=${r.unread ? 'mail-open' : 'mail'} tone="accent" @tap=${() => mark([r], !r.unread)}>${r.unread ? 'Read' : 'Unread'}</button>
       ${repeat(lead, (i) => i.action, (i) => itemTpl(i, r))}
     </actions>
     <actions full menu="press">
