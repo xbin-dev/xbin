@@ -783,7 +783,8 @@ struct NativeTileScreen: View {
                         ForEach(hostMenu.items + innerScreens) { item in
                             Button(item.title, systemImage: item.systemImage) { item.action() }
                         }
-                    } label: { Image(systemName: "ellipsis.circle") }
+                    } label: { Image(systemName: "ellipsis") }
+                    .accessibilityLabel("More")
                 }.preferVerticalBar()
             }
         }
