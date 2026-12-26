@@ -83,6 +83,8 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     @State private var edges = ScrollEdges()
     /// On the way to the end (a jump).
     @State private var ending = false
+    /// Something opens or closes under the reader's finger: the rows above it stay.
+    @State private var folding = false
     /// Well away from the end: more than half a screen of rows is below.
     @State private var far = false
     /// Keeps the reader's place while a fold opens under their finger (Steps.swift).
@@ -156,14 +158,18 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             }
             .scrollPosition($position, anchor: .top)
             .scrollDismissesKeyboard(.interactively) // a drag down takes the composer's keyboard with it (#30)
-            .defaultScrollAnchor(follow && anchor == nil ? .bottom : .top)
-            .defaultScrollAnchor(follow && atBottom && anchor == nil ? .bottom : nil, for: .sizeChanges)
+            // each for itself: one for all of them has the last word over the one for a change of size, and what opened
+            // at the end then pushed the line under the finger up (2026-12-26). A tile's short conversation begins at
+            // the top, so what opens in it goes down too.
+            .defaultScrollAnchor(follow && anchor == nil ? .bottom : .top, for: .initialOffset)
+            .defaultScrollAnchor(folding ? .top : follow && atBottom && anchor == nil ? .bottom : nil, for: .sizeChanges)
+            .defaultScrollAnchor(follow && anchor == nil && !holdsEnd ? .bottom : .top, for: .alignment)
             .environment(\.xbinTranscriptHold, hold)
             .onAppear {
                 if let anchor { position.scrollTo(id: anchor, anchor: .top) }
                 // (a fold is a move of the reader's: the end isn't held through it, and is again when they are still at it)
-                hold.willFold = { moved = true; atBottom = false }
-                hold.didFold = { if said.bottom { atBottom = true } }
+                hold.willFold = { moved = true; folding = true }
+                hold.didFold = { folding = false; atBottom = said.bottom }
             }
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true
@@ -208,13 +214,19 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 Task { @MainActor in if !moved { end.keep() } }
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentOffset.y + geo.containerSize.height >= geo.contentSize.height - 32
+                // (what is visible, clear of the bars: with the container's height a list at its end under a composer
+                // read as away from it, and the tile was never told that its reader is back)
+                geo.visibleRect.maxY >= geo.contentSize.height - 32
             } action: { _, bottom in
                 said.bottom = bottom
+                navTrace("transcript at its end: \(bottom), was \(atBottom), moved \(moved)")
                 if !bottom, follow, anchor == nil, !moved { return }
                 atBottom = bottom
                 scrolled?(bottom)
             }
+            .onScrollGeometryChange(for: String.self) { geo in
+                "offset \(Int(geo.contentOffset.y)) box \(Int(geo.containerSize.height)) content \(Int(geo.contentSize.height)) insets \(Int(geo.contentInsets.top)) \(Int(geo.contentInsets.bottom)) seen \(Int(geo.visibleRect.minY)) \(Int(geo.visibleRect.maxY))"
+            } action: { _, g in navTrace("transcript: \(g)") }
             .onScrollGeometryChange(for: Near.self) { geo in
                 let reach = geo.containerSize.height * 1.5
                 return Near(top: geo.contentOffset.y < reach,
@@ -264,7 +276,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 }
             }
             .onScrollGeometryChange(for: Bool.self) { geo in
-                geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height > geo.containerSize.height * 0.5
+                geo.contentSize.height - geo.visibleRect.maxY > geo.visibleRect.height * 0.5
             } action: { _, away in far = away }
             .overlay(alignment: .bottomTrailing) {
                 if let latest {

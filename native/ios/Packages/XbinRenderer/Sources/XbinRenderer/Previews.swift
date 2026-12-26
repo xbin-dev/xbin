@@ -102,6 +102,11 @@ public struct XbinFixturePreview: View {
 #Preview("split-single") { XbinFixturePreview("split-single") }
 #Preview("stack-layout") { XbinFixturePreview("stack-layout") }
 #Preview("structure-nav") { XbinFixturePreview("structure-nav") }
+#Preview("rows-live") { XbinFixturePreview("rows-live") }
+#Preview("steps-kinds") { XbinFixturePreview("steps-kinds") }
+#Preview("steps-live") { XbinFixturePreview("steps-live") }
+#Preview("steps-old-app") { XbinFixturePreview("steps-old-app") }
+#Preview("steps-open") { XbinFixturePreview("steps-open") }
 #Preview("tabs") { XbinFixturePreview("tabs") }
 #Preview("tabs-bar") { XbinFixturePreview("tabs-bar") }
 #Preview("text") { XbinFixturePreview("text") }
@@ -193,11 +198,6 @@ public struct XbinFixturePreview: View {
 #Preview("workspace-agent-starting") { XbinFixturePreview("workspace-agent-starting") }
 #Preview("workspace-agent-summarised") { XbinFixturePreview("workspace-agent-summarised") }
 #Preview("workspace-agent-tile-agents") { XbinFixturePreview("workspace-agent-tile-agents") }
-#Preview("rows-live") { XbinFixturePreview("rows-live") }
-#Preview("steps-kinds") { XbinFixturePreview("steps-kinds") }
-#Preview("steps-live") { XbinFixturePreview("steps-live") }
-#Preview("steps-old-app") { XbinFixturePreview("steps-old-app") }
-#Preview("steps-open") { XbinFixturePreview("steps-open") }
 
 #Preview("chat components") {
     ScrollView {

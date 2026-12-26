@@ -26,3 +26,4 @@ extension View { public func hoverEffect(_ effect: HoverEffect = .automatic) -> 
 public enum AnimationCompletionCriteria: Sendable { case logicallyComplete, removed }
 public func withAnimation<Result>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
                                   _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result { try body() }
+extension View { public func toolbarVisibility(_ visibility: Visibility, for bars: ToolbarPlacement...) -> some View { _V(self) } }

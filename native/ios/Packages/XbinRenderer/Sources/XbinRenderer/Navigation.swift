@@ -641,6 +641,7 @@ struct TabsView: View {
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinNav) private var nav
+    @State private var bar = TabsBar()
 
     var body: some View {
         let state = TabsState(node)
@@ -655,7 +656,7 @@ struct TabsView: View {
             TabView(selection: selection) {
                 ForEach(state.tabs) { tab in
                     Group {
-                        if hosted { HostedTabPane(tab: tab, current: TabsState.key(tab) == state.selected) } else { TabPane(tab: tab) }
+                        if hosted { HostedTabPane(tab: tab, bar: bar, current: TabsState.key(tab) == state.selected) } else { TabPane(tab: tab) }
                     }
                         .environment(\.xbinInTabBar, true)
                         .tabItem {
@@ -665,7 +666,7 @@ struct TabsView: View {
                         .badge(tab.props.nonEmpty("badge").map { Text(verbatim: $0) })
                 }
             }
-            .background { if hosted { TabScreenBar(tabs: node) } }
+            .background { if hosted { TabScreenBar(tabs: node, bar: bar) } }
         } else {
             let picker = Picker(selection: selection) {
                 ForEach(state.tabs) { tab in
