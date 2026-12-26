@@ -215,6 +215,7 @@ func TestHistoryKept(t *testing.T) {
 	// the next process
 	next, nmux := newTestTile(t, a, kv, "flaky", nil)
 	next.loadHistory()
+	call(nmux, "PUT", "/config", map[string]any{"keep": true}) // (newTestTile writes the settings anew)
 	cs := conversationsOf(t, nmux)
 	if len(cs) != 2 || cs[0].Conv.Name != "general" || cs[0].Last.Text != "hello all" || cs[0].Ignored != 1 || !cs[1].Last.Hidden || cs[1].Peer != "Uma" {
 		t.Fatalf("after a restart: %+v", cs)
