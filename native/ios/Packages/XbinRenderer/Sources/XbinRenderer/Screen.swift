@@ -418,7 +418,7 @@ struct ListScrollModifier: ViewModifier {
                         }
                     }
                     .onScrollGeometryChange(for: [Bool].self) { geo in
-                        let at = ScrollEdges.at(offset: Double(geo.contentOffset.y), viewport: Double(geo.containerSize.height),
+                        let at = ScrollEdges.at(offset: Double(geo.clearTop), viewport: Double(geo.containerSize.height),
                                                 content: Double(geo.contentSize.height))
                         return [at.start, at.end]
                     } action: { _, at in
