@@ -161,7 +161,7 @@ test('s3: saving puts the config, then the keys into the vault, then asks the bu
 // ── prometheus-viewer ───────────────────────────────────────────────────────
 test('prometheus: names, units and figures as a person reads them', () => {
   assert.deepEqual([[48210, ''], [1536, 'bytes'], [0.32, 'seconds'], [5400, 'seconds'], [0.61, 'ratio'], [12.345, 'usd'], [0.000123, ''], [NaN, '']].map(([v, u]) => PM.figure(v, u)), ['48.2K', '1.5 KB', '320 ms', '90 min', '61%', '$12.35', '0.000123', 'No value']);
-  assert.deepEqual([2.2, 0.333, 0.001, 0].map((v) => PM.each(v, '')), ['2.2/s', '20/min', '3.6/h', '0/s']);
+  assert.deepEqual([2.2, 0.333, 0.001, 0].map((v) => PM.each(v, '')), ['2.2/s', '20/min', '3.6/h', '0']);
   assert.deepEqual(PM.name('llmgw_tokens_in_total', 'llmgw_'), { title: 'Tokens in', unit: '' });
   assert.deepEqual(PM.name('process_resident_memory_bytes'), { title: 'Process resident memory', unit: 'bytes' });
   assert.equal(PM.prefixOf(['a_x', 'a_y', 'b_z']), 'a_');

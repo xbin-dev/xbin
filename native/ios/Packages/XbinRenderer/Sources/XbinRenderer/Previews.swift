@@ -162,6 +162,14 @@ public struct XbinFixturePreview: View {
 #Preview("tile-calendar-card") { XbinFixturePreview("tile-calendar-card") }
 #Preview("tile-calendar-card-small") { XbinFixturePreview("tile-calendar-card-small") }
 #Preview("tile-calendar-card-old-kit") { XbinFixturePreview("tile-calendar-card-old-kit") }
+#Preview("tile-chat-card") { XbinFixturePreview("tile-chat-card") }
+#Preview("tile-egress-approver-card") { XbinFixturePreview("tile-egress-approver-card") }
+#Preview("tile-llm-gw-card") { XbinFixturePreview("tile-llm-gw-card") }
+#Preview("tile-prometheus-viewer-card") { XbinFixturePreview("tile-prometheus-viewer-card") }
+#Preview("tile-s3-archiver-card") { XbinFixturePreview("tile-s3-archiver-card") }
+#Preview("tile-sandbox-terminal-card") { XbinFixturePreview("tile-sandbox-terminal-card") }
+#Preview("tile-traefik-card") { XbinFixturePreview("tile-traefik-card") }
+#Preview("tile-webhooks-card") { XbinFixturePreview("tile-webhooks-card") }
 #Preview("tile-email-card") { XbinFixturePreview("tile-email-card") }
 #Preview("tile-email-card-small") { XbinFixturePreview("tile-email-card-small") }
 #Preview("tile-email-card-refused") { XbinFixturePreview("tile-email-card-refused") }

@@ -39,7 +39,7 @@ export function figure(v, unit = '') {
 // A rate is told for the time in which something happens: 2.2/s, 20/min,
 // 3/h: per(v) → {k, word}, v a second's.
 export const per = (v) => { const a = Math.abs(v); return a === 0 || a >= 1 ? { k: 1, word: 's' } : a * 60 >= 1 ? { k: 60, word: 'min' } : { k: 3600, word: 'h' }; };
-export const each = (v, unit, p = per(v)) => `${figure(v * p.k, unit)}/${p.word}`;
+export const each = (v, unit, p = per(v)) => (v === 0 ? '0' : `${figure(v * p.k, unit)}/${p.word}`);
 
 const UNITS = [[/(^|_)bytes$/, 'bytes'], [/(^|_)seconds$/, 'seconds'], [/(^|_)ratio$/, 'ratio'], [/(^|_)usd$/, 'usd']];
 // name('llmgw_tokens_in_total', 'llmgw_') → {title: 'Tokens in', unit: ''}
