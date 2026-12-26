@@ -50,7 +50,7 @@ import { hostedWarnSheet } from './hosted.js';
 import { partitionSheets } from './homes.js';
 import { toolScreen, treeDirty, openRender, openLive } from './tools.js';
 import { settingsAt, closeSettings, settle } from './settings.js';
-import { autoScreens } from './auto.js';
+import { autoScreens, autoSheet } from './auto.js';
 import * as nav from './nav.js';
 import { places, keptPlaces } from './places.js';
 import { wideNow } from './caps.js';
@@ -103,7 +103,7 @@ function draw() {
   const stack = [...own, ...(at < 0 ? ui.stack : ui.stack.slice(0, at)).flatMap(screensOf)];
   screens = [list, ...stack];
   render(html`${layout(list, stack)}${at < 0 ? nothing : settingsSheet(ui.stack.slice(at))}
-    ${newChatSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}`);
+    ${newChatSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}${autoSheet()}`);
   // the tile's title and badge in the app's navigator and switcher — the open
   // conversation's on a phone; beside the split (an iPad) the tile's own, as
   // the detail column already names the conversation (D190)

@@ -1,130 +1,138 @@
-// native/auto.js — the Automations page as pushed screens (D83): the list
-// (a section per kind, a row per automation with its badges), one
-// automation (what it does, its actions, its runs — opening them marks them
-// read), and the schedule/watcher form. Channels and triggers draw their own
-// detail (auto-channels.js, auto-triggers.js). The state and the actions are
-// the model's AutoPage (model/auto.js) — the web's automations.js draws the
-// same; destructive actions are confirmed natively (a button's confirm).
+// native/auto.js — Automations, one of the view's four places (D424): what
+// works without anyone typing, as one list — what needs its person first, then
+// by when each runs next — and one automation: when, what came of the last
+// run, what it does, its runs. What a row says is model/auto-list.js, a cron
+// line in words model/cadence.js, what may be done to one auto-acts.js, a
+// schedule's or watcher's form auto-form.js; a channel's and a trigger's own
+// parts are auto-channels.js and auto-triggers.js. The state is the model's
+// AutoPage (model/auto.js), which the web's automations.js draws too.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
-import { ctx, when } from './ui.js';
-import { KINDS, kinds, CADENCES, MODES, ago, cadence, scheduleCan } from '../model/auto.js';
-import { choices, ofAutomation } from '../model/classes.js';
-import { classRow, classPicker } from './classes.js';
+import { ctx } from './ui.js';
+import { rev } from './caps.js';
 import { placesTpl } from './places.js';
-import { channelDetail, channelRow } from './auto-channels.js';
-import { triggerDetail, triggerRow, triggerForm, unmatchedTpl, TRIGGER_FORM, startTrigger, closeForm as closeTrigger } from './auto-triggers.js';
+import { convRow } from './conv-row.js';
+import { rowView as convView } from '../model/conv-row.js';
+import { KIND, groupsOf, kindsOf, rowView, runView, whenWords, failed } from '../model/auto-list.js';
+import { ofAutomation } from '../model/classes.js';
+import { actionsTpl, barTpl, runNow, can } from './auto-acts.js';
+import { glance, lastCell, factsTpl, seenBy, WHERE } from './auto-parts.js';
+import { scheduleSheet } from './auto-form.js';
+import { channelTpl, afreshTpl, rulesSheet, connectSheet, openConnect } from './auto-channels.js';
+import { triggerTpl, eventsTpl, unmatchedTpl, triggerSheet, startTrigger, TRIGGER_FORM } from './auto-triggers.js';
 
-// autoScreens: the page, one automation, a form — as the model has them open.
+// autoScreens: the list, and the automation the model has open on it.
 export function autoScreens() {
   const p = ctx.app.autos;
-  const out = [{ key: 'auto', tpl: () => listTpl(p), back: () => { if (p.open || p.form || p.custom) p.show(null); } }];
+  const out = [{ key: 'auto', tpl: () => listTpl(p), back: () => { if (p.open) p.show(null); } }];
   const it = p.item();
-  if (p.open && it) {
-    out.push({ key: `auto:${it.kind}:${it.id}`, tpl: () => detailTpl(p, it), back: () => { if (p.form) p.closeForm(); if (p.custom) closeTrigger(p); } });
-  }
-  if (p.form) out.push({ key: 'auto-form', tpl: () => scheduleForm(p) });
-  else if (p.custom === TRIGGER_FORM) out.push({ key: 'auto-trigger-form', tpl: () => triggerForm(p) });
+  if (p.open && it) out.push({ key: `auto:${it.kind}:${it.id}`, tpl: () => itemTpl(p, it) });
   return out;
 }
 
-const errTpl = (p) => (p.err ? html`<section><notice tone="danger" text=${p.err}/></section>` : nothing);
+/** autoSheet(): the form that is open: a schedule's or watcher's, a trigger's, a channel's rules. */
+export function autoSheet() {
+  const p = ctx.app.autos;
+  if (p.form) return scheduleSheet(p);
+  if (p.custom === TRIGGER_FORM) return triggerSheet(p);
+  return html`${rulesSheet(p)}${connectSheet()}`;
+}
+
+const errTpl = (p) => (p.err ? html`<notice tone="danger" text=${p.err} @dismiss=${() => { p.err = ''; ctx.paint(); }}/>` : nothing);
+
+// --- the list -----------------------------------------------------------------------------------
+
+let kind = ''; // the filter: one kind ('' all)
+let refreshing = false;
+async function refresh(p) {
+  refreshing = true;
+  ctx.paint();
+  await p.load();
+  refreshing = false;
+  ctx.paint();
+}
+
+const newTpl = (p) => html`<menu icon="plus" label="New" style="filled">
+  <button icon=${KIND.schedule.icon} @tap=${() => p.newSchedule(false)}>Schedule</button>
+  <button icon=${KIND.watcher.icon} @tap=${() => p.newSchedule(true)}>Watcher</button>
+  <button icon=${KIND.trigger.icon} @tap=${() => startTrigger(p, null)}>Trigger</button>
+  <button icon=${KIND.channel.icon} @tap=${openConnect}>Channel</button>
+</menu>`;
 
 function listTpl(p) {
-  const groups = kinds().map(([kind, spec]) => ({ kind, spec, items: p.items.filter((i) => i.kind === kind) }));
-  return html`<screen title="Automations" style="list" refreshable @refresh=${() => p.load()}>
-    <toolbar><menu icon="plus" label="New">
-      <button icon="clock" @tap=${() => p.newSchedule(false)}>New schedule</button>
-      <button icon="eye" @tap=${() => p.newSchedule(true)}>New watcher</button>
-      <button icon="bolt" @tap=${() => startTrigger(p, null)}>New trigger</button>
-    </menu></toolbar>
+  const kinds = kindsOf(p.items);
+  if (kind && !kinds.some((k) => k.value === kind)) kind = '';
+  const groups = groupsOf(p.items, { kind });
+  const missed = !kind || kind === 'trigger' ? unmatchedTpl(p) : nothing;
+  const chips = kinds.length && rev('picker', 4) ? html`<picker style="chips" value=${kind || 'all'} options=${[{ value: 'all', label: 'All' }, ...kinds]}
+    @change=${(e) => { kind = e.value === 'all' ? '' : String(e.value); ctx.paint(); }}/>` : nothing;
+  return html`<screen title="Automations" style="list" large refreshable refreshing=${refreshing} @refresh=${() => refresh(p)}>
+    <toolbar>${newTpl(p)}</toolbar>
     ${placesTpl()}
     ${errTpl(p)}
-    ${repeat(groups, (g) => g.kind, (g) => html`<section title=${g.spec.label}>
-      ${g.items.length ? repeat(g.items, (i) => i.kind + ':' + i.id, (i) => rowTpl(p, i)) : html`<empty title="None yet"/>`}
-    </section>${g.kind === 'trigger' ? unmatchedTpl(p) : nothing}`)}
+    ${chips}
+    ${!p.loaded ? (p.err ? nothing : html`${[1, 2, 3, 4, 5].map(() => html`<skeleton kind="row"/>`)}`)
+      : groups.length || missed !== nothing ? html`<list style="plain" density="compact">
+          ${repeat(groups, (g) => g.key, (g) => html`<section title=${g.title || nothing}>${repeat(g.items, (it) => `${it.kind}:${it.id}`, (it) => rowTpl(p, it))}</section>`)}
+          ${missed}
+        </list>`
+      : html`<empty icon="clock" title="No automations">${rev('empty', 2) ? html`<button @tap=${() => p.newSchedule(false)}>New schedule</button>` : nothing}</empty>`}
   </screen>`;
 }
 
-// a row's facts as the one line of text a subtitle is: whose first (a colon), the rest with commas
-const said = (whose, xs) => (whose ? whose + ': ' : '') + xs.filter(Boolean).join(', ');
 function rowTpl(p, it) {
-  if (it.kind === 'channel') return channelRow(p, it);
-  if (it.kind === 'trigger') return triggerRow(p, it);
-  const can = scheduleCan(it);
-  const failed = (it.lastStatus || '').startsWith('error');
-  const badge = failed ? ['failed', 'danger'] : it.unread ? [`${it.unread} new`, 'accent'] : !it.enabled ? ['off', 'muted'] : null;
-  const whose = it.access === 'oversee' ? `${it.owner}'s` : !can.mine && it.owner ? `by ${it.owner}` : '';
-  const what = it.config ? [cadence(it.config.cron), (it.config.goal || '').slice(0, 140)] : [it.summary];
-  const how = [it.config ? ofAutomation(p.classes(), it.config).label : '', it.kind === 'schedule' ? MODES[it.mode] || '' : '',
-    it.lastRunAt ? `last ${ago(it.lastRunAt)}` : '', it.runs ? `${it.runs} run${it.runs === 1 ? '' : 's'}` : ''];
-  return html`<row title=${it.name} subtitle=${said(whose, [...what, ...how])} icon=${it.kind === 'watcher' ? 'eye' : 'clock'}
-      badge=${badge ? badge[0] : nothing} tone=${badge ? badge[1] : nothing} nav @tap=${() => p.show(it.kind, it.id)}>
-    ${can.runNow ? html`<actions><button icon="play" @tap=${() => p.runNow(it)}>Run now</button></actions>` : nothing}
+  const v = rowView(it, p.clocks());
+  const wide = ctx.app.autos.open && p.open.kind === it.kind && p.open.id === it.id;
+  return html`<row title=${v.title} titleLines=${1} ?unread=${v.unread} live=${v.live || nothing} icon=${v.icon} tone=${v.tone === 'muted' ? 'muted' : nothing}
+      detailAt=${v.at || nothing} detailPlace="title" subtitle=${v.sub} subtitleLines=${1} text=${v.text || nothing} textLines=${1}
+      marks=${v.mark ? [v.mark] : nothing} ?selected=${wide} @tap=${() => p.show(it.kind, it.id)}>
+    ${actionsTpl(p, it)}
   </row>`;
 }
 
-function detailTpl(p, it) {
-  const body = it.kind === 'channel' ? channelDetail(p, it) : it.kind === 'trigger' ? triggerDetail(p, it) : scheduleDetail(p, it);
-  const spec = KINDS.get(it.kind) || {};
-  return html`<screen title=${it.name} subtitle=${spec.label || nothing} style="list" refreshable @refresh=${() => p.load()}>
+// --- one automation ------------------------------------------------------------------------------
+
+function itemTpl(p, it) {
+  const body = it.kind === 'channel' ? channelTpl(p, it) : it.kind === 'trigger' ? triggerTpl(p, it) : scheduleTpl(p, it);
+  return html`<screen title=${it.name} subtitle=${it.enabled || it.access === 'claim' ? KIND[it.kind].one : `${KIND[it.kind].one}, paused`} style="list" refreshable refreshing=${refreshing} @refresh=${() => refresh(p)}>
+    ${barTpl(p, it)}
     ${errTpl(p)}
     ${body}
-    <section title=${spec.runsLabel || 'Runs'}>
-      ${p.runs.length ? repeat(p.runs, (r) => r.id, (r) => html`<row title=${r.title || 'run ' + r.id} subtitle=${when(r.activityMs)}
-          badge=${r.status === 'error' ? 'failed' : r.status === 'running' ? 'running' : nothing}
-          tone=${r.status === 'error' ? 'danger' : r.unread ? 'accent' : nothing} nav @tap=${() => ctx.app.select(r.id)}/>`)
-        : html`<empty title="None yet"/>`}
-      ${p.next ? html`<button @tap=${() => p.loadRuns(true)}>More</button>` : nothing}
-    </section>
+    ${runsTpl(p, it)}
+    ${it.kind === 'trigger' ? eventsTpl(it) : nothing}
   </screen>`;
 }
 
-function scheduleDetail(p, it) {
-  const can = scheduleCan(it);
+/** failedTpl(p, it): why its last run failed, with a way to run it again. */
+export function failedTpl(p, it) {
+  const why = failed(it);
+  if (!why || it.state) return nothing;
+  return html`<section><notice tone="danger" title="The last run failed" text=${why === 'failed' ? nothing : why}>${rev('notice', 2) && can(it).run && it.kind !== 'trigger' ? html`<button @tap=${() => runNow(p, it)}>Run again</button>` : nothing}</notice></section>`;
+}
+
+function scheduleTpl(p, it) {
   const c = it.config;
-  return html`<section>
-      <row title=${c ? cadence(c.cron) : it.summary} subtitle=${c ? (it.kind === 'schedule' ? MODES[it.mode] : 'a watcher') : nothing}
-        detail=${it.lastStatus ? `last run: ${it.lastStatus}` : nothing}/>
-      ${c ? classRow(ofAutomation(p.classes(), c)) : nothing}
-      ${c && c.goal ? html`<text selectable>${c.goal}</text>` : nothing}
-      ${it.mode === 'conversation' && it.targetRun ? html`<row title="Reports to its conversation" icon="chat" nav @tap=${() => ctx.app.select(it.targetRun)}/>` : nothing}
-    </section>
-    <section>
-      ${can.runNow ? html`<button icon="play" @tap=${() => p.runNow(it)}>Run now</button>` : nothing}
-      ${can.toggle ? html`<toggle label="On" value=${!!it.enabled} @change=${() => p.toggle(it)}/>` : nothing}
-      ${can.edit ? html`<button icon="pencil" @tap=${() => p.editSchedule(it)}>Edit</button>` : nothing}
-      ${can.reset ? html`<button icon="refresh" confirm=${{ title: 'Start afresh?', message: 'Its next run starts a new conversation; the old ones stay.', label: 'Start afresh' }}
-        @tap=${() => p.reset(it)}>Start afresh</button>` : nothing}
-      ${can.del ? html`<button icon="trash" role="destructive" confirm=${{ title: `Delete "${it.name}"?`, message: 'Its runs stay.', label: 'Delete', destructive: true }}
-        @tap=${() => p.del(it)}>Delete</button>` : nothing}
-    </section>`;
+  const cls = c ? ofAutomation(p.classes(), c) : null;
+  const goal = c && c.goal ? c.goal : '';
+  return html`
+    ${glance([it.enabled ? { label: 'Next run', at: (it.next || 0) * 1000, none: 'Not known' } : { label: 'Next run', none: 'Paused' }, lastCell(it)])}
+    ${failedTpl(p, it)}
+    ${goal ? html`<section title=${it.kind === 'watcher' ? 'Watches' : 'Does'}><text selectable>${goal}</text></section>` : nothing}
+    ${factsTpl([{ label: 'When', value: whenWords(it, p.clocks()) },
+      it.kind === 'schedule' ? { label: 'In', value: WHERE[it.mode] || WHERE.isolated } : null,
+      cls ? { label: 'Class', value: cls.name || cls.label, ...(cls.mixed ? { tone: 'warn' } : {}) } : null,
+      seenBy(it)])}
+    ${it.mode === 'conversation' && it.targetRun ? html`<section><row title="Its conversation" icon="chat" nav @tap=${() => ctx.app.select(it.targetRun)}/></section>` : nothing}`;
 }
 
-const CUSTOM = '';
-function scheduleForm(p) {
-  const f = p.form;
-  const set = (k, paint = false) => (e) => { f[k] = e.value; if (paint) p.changed(); };
-  const preset = CADENCES.some(([c]) => c === f.cron);
-  const title = f.id ? 'Edit ' + (f.watcher ? 'watcher' : 'schedule') : f.watcher ? 'New watcher' : 'New schedule';
-  const modes = [{ value: 'isolated', label: 'A new run each time' }, { value: 'persistent', label: 'One ongoing thread' },
-    ...(f.mode === 'conversation' ? [{ value: 'conversation', label: 'Into its conversation' }] : [])];
-  return html`<screen title=${title} style="form">
-    <toolbar><button role="primary" @tap=${() => p.save()}>${f.id ? 'Save' : 'Create'}</button></toolbar>
-    ${errTpl(p)}
-    <section>
-      <field label="Name" placeholder="Morning digest" value=${f.name} @input=${set('name')}/>
-      <picker label="When" style="menu" value=${preset ? f.cron : CUSTOM}
-        options=${[...CADENCES.map(([c, l]) => ({ value: c, label: l })), { value: CUSTOM, label: 'Custom…' }]}
-        @change=${(e) => { f.cron = e.value || (preset ? '' : f.cron); p.changed(); }}/>
-      ${preset ? nothing : html`<field label="Cron" placeholder="0 9 * * * or @every 30m" value=${f.cron} @input=${set('cron')}/>`}
-      <field label=${f.watcher ? 'What to watch' : 'What to do'} kind="multiline" value=${f.goal} @input=${set('goal')}/>
-    </section>
-    <section>
-      ${f.watcher ? nothing : html`<picker label="Where each run goes" style="menu" value=${f.mode} options=${modes} @change=${set('mode', true)}/>`}
-      ${f.id ? classRow(ofAutomation(p.classes(), f))
-        : classPicker('Class', choices(p.classes(), f.class), f.class, (v) => { f.class = v; p.changed(); })}
-      <picker label="Who can see its runs" style="menu" value=${f.visibility === 'team' ? 'team' : 'private'}
-        options=${[{ value: 'private', label: 'Only you' }, { value: 'team', label: 'Everyone who can open this agent' }]} @change=${set('visibility', true)}/>
-    </section>
-  </screen>`;
+// --- its runs ---------------------------------------------------------------------------------------
+
+// runsTpl: what it did, newest first: a run is what it came to, as they share the automation's name
+function runsTpl(p, it) {
+  const label = it.kind === 'channel' ? 'Conversations' : 'Runs';
+  if (it.access === 'claim') return nothing;
+  if (!p.runs.length) return !p.runsRead && it.runs ? html`<section title=${label}><skeleton kind="row"/><skeleton kind="row"/></section>` : nothing;
+  const me = ctx.app.me;
+  return html`<list style="plain" density="compact"><section title=${label}>${repeat(p.runs, (r) => String(r.id), (r) => convRow(r, {
+    view: runView(convView(r, { me }), it.name), tap: () => ctx.app.select(r.id), actions: it.kind === 'channel' ? afreshTpl(p, it, r) : nothing }))}</section></list>
+    ${p.next ? html`<button style="plain" @tap=${() => p.loadRuns(true)}>Earlier runs</button>` : nothing}`;
 }
