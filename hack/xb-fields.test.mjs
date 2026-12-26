@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { applyMark, newline, activeMarks } from '../web/xb/markdown-edit.js';
-import { pasted, typed, looksWhole, fit, counter, moment, within, colour, asks } from '../web/xb/field-rules.js';
+import { pasted, typed, looksWhole, fit, counter, moment, within, colour, asks, dayMarks, monthShown, inserted, indented } from '../web/xb/field-rules.js';
 
 const vectors = (f) => JSON.parse(readFileSync(new URL(`../native/spec/${f}-vectors.json`, import.meta.url), 'utf8'));
 
@@ -64,6 +64,26 @@ test('max: a person\'s characters, what was put in is cut', () => {
     const c = counter(text, max);
     assert.deepEqual(c && [c.n, c.max, c.full], want, text);
   }
+});
+
+test('a calendar: the marks under its days, the month it shows', () => {
+  const v = vectors('field');
+  for (const [days, want] of v.days) assert.deepEqual(Object.fromEntries([...dayMarks(days)].map(([d, m]) => [d, [m.dots, m.words]])), want, JSON.stringify(days));
+  assert.equal(dayMarks(undefined).size, 0);
+  for (const steps of v.month) {
+    let seen;
+    for (const [month, day, first, want, turned] of steps) {
+      const r = monthShown(seen, { month, day, first });
+      seen = r.seen;
+      assert.deepEqual([r.month, r.turned], [want, turned], JSON.stringify(steps));
+    }
+  }
+});
+
+test('code: what is put in at the caret, and Return', () => {
+  const v = vectors('field');
+  for (const [text, sel, put, after, want, at] of v.inserted) assert.deepEqual(inserted(text, sel, put, after), { text: want, sel: at }, JSON.stringify([text, sel, put]));
+  for (const [text, sel, want] of v.indented) assert.deepEqual(indented(text, sel), want && { text: want[0], sel: want[1] }, JSON.stringify([text, sel]));
 });
 
 test('dates, their bounds, colours, and when focus asks', () => {

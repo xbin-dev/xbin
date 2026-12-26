@@ -1,0 +1,10 @@
+{
+  "about": "fields for code and expressions: fixed-width type, Tab and brackets over the keyboard",
+  "self": "apps/rules",
+  "interactions": [
+    {
+      "k": "r.0.0.0.0.1",
+      "type": "tap"
+    }
+  ]
+}

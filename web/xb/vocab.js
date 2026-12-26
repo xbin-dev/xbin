@@ -80,6 +80,9 @@
  * a small copy that stands in it meanwhile — and `message` rev 3, `w` and `h`
  * on an entry of `files`, which is a soft FIELD: `since` and `soft` on a
  * field of a shape mean there what they mean on a prop.
+ * After D428 (what the builtin tiles still missed), all soft: `field` rev 4 —
+ * `days`, marks under the days of a `calendar`, and its event `month`; `mono`,
+ * a field for code — and `row` rev 7 `picture`, a small one in place of its icon.
  *
  * Schema (all plain JSON):
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
@@ -293,7 +296,7 @@ const P = {
     props: { text: { ...S, doc: 'its words' }, at: { ...AT, doc: 'a day instead of words, in the app\'s: Today, Yesterday, a weekday in the last week, else the date (ms since the epoch, or an ISO 8601 time)' },
       tone: { ...tok('tone'), doc: 'the line and its words ("New" in accent); absent: quiet' } },
     events: {}, children: NONE },
-  row: { rev: 6, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
+  row: { rev: 7, group: 'structure', doc: 'a list row; optional swipe/context actions and content',
     props: { title: S, subtitle: S, detail: S, icon: tok('icon'), badge: S, tone: tok('tone'),
       mono: en('title', 'subtitle', 'detail', 'all'), nav: B, selected: B, disabled: B, action: since(2, ACTION),
       titleLines: soft(3, { ...N, doc: 'the title\'s lines at most, 1 to 4, the last ending in "…" (absent: it wraps)' }),
@@ -313,7 +316,9 @@ const P = {
       badgeTone: soft(5, { ...tok('tone'), doc: 'the badge\'s own colour (absent: `tone`)' }),
       marks: soft(5, { ...arr(obj({ icon: tok('icon'), tone: tok('tone'), label: S })), doc: 'small glyphs at the end of the title, at most 4 (has a file, starred, muted); each `label` is read out' }),
       chips: soft(5, { ...arr(obj({ text: S, tone: tok('tone') })), doc: 'labels in a line under the words, each in its own tone' }),
-      live: soft(6, { ...en('work', 'agent', 'needs'), doc: 'the live mark in the margin before the row, in place of the unread dot: `work` something works on it, `agent` the same in the agents\' colour, `needs` it waits for the person. The words of the row say it too; VoiceOver says "working" or "needs you"' }) },
+      live: soft(6, { ...en('work', 'agent', 'needs'), doc: 'the live mark in the margin before the row, in place of the unread dot: `work` something works on it, `agent` the same in the agents\' colour, `needs` it waits for the person. The words of the row say it too; VoiceOver says "working" or "needs you"' }),
+      picture: soft(7, { ...obj({ src: { ...S, doc: 'a picture of the tile\'s own, as an image\'s src' }, low: { ...S, doc: 'a small copy, by `src`\'s rules: drawn instead of it (`src` only when `low` can\'t be loaded). Give one where `src` is a photograph' } }),
+        doc: 'a small square picture in place of `icon` (a file, a product): as wide as an icon\'s column in a row of one line, larger in one of two or three; grey until it is there, `icon` in the square when it can\'t be loaded, or when it is `{}` (a row among others with pictures, so the titles line up). Not `avatar`, which is whom a row is from: round, and initials where it has no picture' }) },
     events: { tap: {}, done: since(2, DONE) }, children: ANY },
   actions: { rev: 4, group: 'structure', doc: "a row's swipe actions and context menu; a row may have one per `edge`",
     props: { edge: since(2, { ...en('trailing', 'leading'), doc: 'the edge its swipe actions come from: trailing (the default) or leading' }),
@@ -436,7 +441,7 @@ const P = {
     events: { tap: {}, done: since(3, DONE), uploaded: since(6, { payload: { name: 'string', response: 'json' }, doc: 'a file of `attach` was uploaded: the backend\'s answer' }) }, children: NONE },
   toggle: { rev: 3, group: 'control', props: { label: S, value: B, disabled: B, action: since(2, VALUE_ACTION), tip: TIP(3) },
     events: { change: { payload: { value: 'bool' }, ...reports('value') }, done: since(2, DONE) }, children: NONE },
-  field: { rev: 3, group: 'control', doc: 'a text field; app-owned while focused',
+  field: { rev: 4, group: 'control', doc: 'a text field; app-owned while focused',
     props: { label: S, value: S,
       kind: { ...en('text', 'secure', 'number', 'email', 'url', 'multiline', 'search', 'date', 'time', 'datetime', 'tel', 'code', 'color'),
         enumSince: { datetime: 3, tel: 3, code: 3, color: 3 },
@@ -451,7 +456,7 @@ const P = {
       minLines: soft(3, { ...N, doc: '`multiline`: as tall as this many lines at least (default 3)' }),
       maxLines: soft(3, { ...N, doc: '`multiline`: scrolls inside itself past this many (default 8); 0: grows with the text' }),
       format: soft(3, { ...en('plain', 'markdown'), doc: '`multiline`: `markdown` puts a bar over the keyboard (bold, italic, strike, link, list, numbers, quote, code) that writes the marks round what is selected; the value is markdown' }),
-      insert: soft(3, { ...obj({ id: S, text: S }), doc: 'puts `text` in at the caret whenever `id` changes (a snippet, an emoji); reported as `input`' }),
+      insert: soft(3, { ...obj({ id: S, text: S, after: soft(4, { ...S, doc: 'put in behind the caret, or behind what is selected (a closing bracket: `text` "(", `after` ")")' }) }), doc: 'puts `text` in at the caret whenever `id` changes (a snippet, an emoji); reported as `input`' }),
       suggestions: soft(3, SUGGESTIONS('offered under it while it has the caret; a choice sets the value (`input`, `change`) and reports `suggestion`')),
       autofill: soft(3, { ...en('none', 'name', 'email', 'tel', 'address', 'organization', 'username', 'password', 'new-password', 'one-time-code', 'url'), doc: 'what the keyboard may fill in' }),
       capitalize: soft(3, { ...en('none', 'words', 'sentences', 'characters'), doc: 'default: sentences for `text` and `multiline`, else none' }),
@@ -460,11 +465,16 @@ const P = {
       max: soft(3, { ...N, doc: 'characters at most; the count shows from four fifths of it' }),
       from: soft(3, { ...S, doc: '`date`, `datetime`, `time`: the earliest, in the value\'s form' }),
       to: soft(3, { ...S, doc: 'the latest' }),
-      calendar: soft(3, { ...B, doc: '`date`, `datetime`: the month drawn in place' }) },
+      calendar: soft(3, { ...B, doc: '`date`, `datetime`: the month drawn in place' }),
+      month: soft(4, { ...S, doc: '`calendar`: the month shown (`2026-12`; default the value\'s, else this one). Set it to turn there; a `value` you set in another month turns there by itself' }),
+      days: soft(4, { ...arr(obj({ day: { ...S, doc: '`2026-12-26`' }, count: { ...N, doc: 'how many (default 1; 0: no mark)' }, tone: { ...tok('tone'), doc: 'default accent' },
+        label: { ...S, doc: 'read out after the day ("3 events"; absent: the count)' } })), doc: '`calendar`: what is on, as one to three dots under each day; a day named twice has the dots of both' }),
+      mono: soft(4, { ...B, doc: '`text`, `multiline`: what is written is code or an expression: fixed-width type, no corrections, predictions or capitals, quotes and dashes as typed; in `multiline` Return keeps the line\'s indentation. Keys (Tab, brackets) go in its `toolbar`' }) },
     events: { input: { payload: { value: 'string' }, ...reports('value') },
       change: { payload: { value: 'string' }, ...reports('value') },
       submit: { payload: { value: 'string' }, ...reports('value') },
-      focus: FOCUSED(3), suggestion: soft(3, { payload: { value: 'string' } }) },
+      focus: FOCUSED(3), suggestion: soft(3, { payload: { value: 'string' } }),
+      month: soft(4, { payload: { value: 'string' }, ...reports('month', 'value'), doc: '`calendar`: another month is shown, turned to by the person or by your `value`: its `days` are wanted. Not said of the first one' }) },
     children: { ...only('toolbar'), since: { toolbar: 3 } } },
   tokenfield: { rev: 1, group: 'control', doc: 'a field that holds things, not words: the people a letter goes to, labels',
     props: { label: { ...S, doc: 'before them, on the same line ("To")' },

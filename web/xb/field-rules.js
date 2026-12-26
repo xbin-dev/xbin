@@ -1,9 +1,11 @@
 /**
  * xb/field-rules.js — the rules of `field` rev 3 and `tokenfield` (D419) that
  * draw nothing: what a paste of addresses holds, what is long enough to be
- * one, the limit of `max`, a date's bounds, when `focus` asks. The app has
- * them in Swift (XbinRendererModel: TokenText, TextLimit, FieldValue,
- * FocusToken); native/spec/field-vectors.json holds both.
+ * one, the limit of `max`, a date's bounds, when `focus` asks; and rev 4's:
+ * the marks under a calendar's days, what `insert` puts round the caret, the
+ * indentation Return keeps in code. The app has them in Swift
+ * (XbinRendererModel: TokenText, TextLimit, FieldValue, FocusToken, DayMark,
+ * CodeText); native/spec/field-vectors.json holds both.
  */
 
 // ── tokens ──────────────────────────────────────────────────────────────────
@@ -165,11 +167,61 @@ export function within(value, from, to, kind) {
   return lo && value < lo ? lo : hi && value > hi ? hi : value;
 }
 
+/**
+ * dayMarks(days) → Map(day → {dots, words}): one to three tones for the dots
+ * under each day of a calendar, and what is read out after it. A day named
+ * twice has both; one that is no day, or with a count below one, has none.
+ */
+export function dayMarks(days) {
+  const out = new Map();
+  for (const d of Array.isArray(days) ? days : []) {
+    const day = moment(d?.day, 'date'), n = typeof d?.count === 'number' ? Math.floor(d.count) : 1;
+    if (!day || !(n >= 1)) continue;
+    const had = out.get(day) ?? { dots: [], count: 0, said: [] };
+    had.dots.push(...Array.from({ length: Math.min(n, 3 - had.dots.length) }, () => (TONES.includes(d.tone) ? d.tone : 'accent')));
+    if (d.label) had.said.push(String(d.label)); else had.count += n;
+    out.set(day, had);
+  }
+  for (const [day, { dots, count, said }] of out) out.set(day, { dots, words: [...said, ...(count ? [String(count)] : [])].join(', ') });
+  return out;
+}
+const TONES = ['muted', 'accent', 'ok', 'warn', 'danger'];
+
+const monthOf = (v) => (moment(`${v ?? ''}-01`, 'date') ? String(v) : '');
+
+/**
+ * monthShown(seen, {month, day, first}) → {month, turned, seen}: the month a
+ * calendar shows — the one asked for (`month`: the tile's, or where the
+ * person turned to), else it stays, but a `day` (the value) that has changed
+ * to one in another month turns it there: `turned`, and the tile is to hear.
+ * `first`: a day of the month to begin with when there is neither. `seen` is
+ * what the last answer gave.
+ */
+export function monthShown(seen, { month, day, first }) {
+  const asked = monthOf(month), of = (day || first).slice(0, 7);
+  const next = !seen ? asked || of : asked && asked !== seen.asked ? asked : day && day !== seen.day ? of : seen.month;
+  return { month: next, turned: !!seen && next !== seen.month && next !== asked, seen: { asked, day, month: next } };
+}
+
 /** colour('#1F3DFF') → '#1f3dff'; '#abc' → '#aabbcc'; '' when it is none. */
 export function colour(v) {
   const t = String(v ?? '').trim().toLowerCase();
   if (/^#[0-9a-f]{6}$/.test(t)) return t;
   return /^#[0-9a-f]{3}$/.test(t) ? `#${[...t.slice(1)].map((c) => c + c).join('')}` : '';
+}
+
+// ── code (`mono`), and what is put in at the caret ─────────────────────────
+
+/** inserted(text, [a, b], put, after) → {text, sel}: `put` in place of what is selected — with an `after`, before it and `after` behind it. */
+export function inserted(text, [a, b], put, after = '') {
+  const kept = after ? text.slice(a, b) : '';
+  return { text: text.slice(0, a) + put + kept + after + text.slice(b), sel: [a + put.length, a + put.length + kept.length] };
+}
+
+/** indented(text, [a, b]) → {text, sel}: Return in code: the next line starts where this one does. Null: an ordinary line break. */
+export function indented(text, [a, b]) {
+  const lead = /^[ \t]*/.exec(text.slice(text.lastIndexOf('\n', a - 1) + 1, a))[0];
+  return lead && a > 0 ? inserted(text, [a, b], `\n${lead}`) : null;
 }
 
 // ── asked once ──────────────────────────────────────────────────────────────

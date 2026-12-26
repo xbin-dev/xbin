@@ -109,13 +109,16 @@ struct FieldFoot: View {
 /// `field kind=date|time|datetime`: a compact native picker over the web's
 /// value format (`YYYY-MM-DD`, `HH:MM`, both with a T between), in UTC so
 /// the value never shifts; `from` and `to` its bounds; with `calendar` the
-/// month in place.
+/// month in place (MonthView.swift).
 struct DateField: View {
     let kind: String
     let label: String
     let text: String
     let props: Props
     let now: () -> Date
+    /// The month asked for: the tile's, or where the person turned to (rev 4).
+    var month = ""
+    var onMonth: @MainActor (String) -> Void = { _ in }
     let onChange: (String) -> Void
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -125,7 +128,7 @@ struct DateField: View {
         if kind != "time", props.bool("calendar") {
             VStack(alignment: .leading, spacing: 4) {
                 if !label.isEmpty { Text(verbatim: label).foregroundStyle(XbinColor.text) }
-                MonthView(day: parsed, bounds: bounds, today: FieldValue.start(now(), kind: "date")) { day in
+                MonthView(day: parsed, bounds: bounds, today: FieldValue.start(now(), kind: "date"), marks: DayMark.all(props), asked: month, turned: onMonth) { day in
                     set(kind == "date" ? day : day.addingTimeInterval(clock(parsed)), bounds)
                 }
                 .frame(maxWidth: .infinity)
@@ -190,55 +193,6 @@ struct DateField: View {
         }
         .environment(\.timeZone, FieldValue.pickerTimeZone)
         .environment(\.calendar, FieldValue.pickerCalendar)
-    }
-}
-
-/// The month, in place: a day chosen or none, the days out of bounds grey.
-private struct MonthView: UIViewRepresentable {
-    let day: Date?
-    let bounds: (low: Date?, high: Date?)
-    let today: Date
-    let choose: @MainActor (Date) -> Void
-
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeUIView(context: Context) -> UICalendarView {
-        let v = UICalendarView()
-        v.calendar = FieldValue.pickerCalendar
-        v.timeZone = FieldValue.pickerTimeZone
-        v.locale = context.environment.locale
-        let s = UICalendarSelectionSingleDate(delegate: context.coordinator)
-        v.selectionBehavior = s
-        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        v.visibleDateComponents = parts(day ?? FieldValue.within(today, bounds), [.calendar, .year, .month])
-        return v
-    }
-
-    func updateUIView(_ v: UICalendarView, context: Context) {
-        context.coordinator.choose = choose
-        v.tintColor = XbinColor.uiTint
-        let range = DateInterval(start: bounds.low.map { FieldValue.pickerCalendar.startOfDay(for: $0) } ?? .distantPast, end: bounds.high ?? .distantFuture)
-        if v.availableDateRange != range { v.availableDateRange = range }
-        guard let s = v.selectionBehavior as? UICalendarSelectionSingleDate else { return }
-        let want = day.map { parts($0, [.year, .month, .day]) }
-        let has = s.selectedDate.flatMap { FieldValue.pickerCalendar.date(from: $0) }
-        if has != day.map({ FieldValue.pickerCalendar.startOfDay(for: $0) }) { s.setSelected(want, animated: false) }
-    }
-
-    private func parts(_ d: Date, _ c: Set<Calendar.Component>) -> DateComponents { FieldValue.pickerCalendar.dateComponents(c, from: d) }
-
-    @MainActor
-    final class Coordinator: NSObject, UICalendarSelectionSingleDateDelegate {
-        var choose: (@MainActor (Date) -> Void)?
-
-        func dateSelection(_ selection: UICalendarSelectionSingleDate, didSelectDate dateComponents: DateComponents?) {
-            guard let c = dateComponents,
-                  let d = FieldValue.pickerCalendar.date(from: DateComponents(year: c.year, month: c.month, day: c.day)) else { return }
-            choose?(d)
-        }
-
-        /// A tap on the chosen day keeps it.
-        func dateSelection(_ selection: UICalendarSelectionSingleDate, canSelectDate dateComponents: DateComponents?) -> Bool { dateComponents != nil }
     }
 }
 

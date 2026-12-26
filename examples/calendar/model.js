@@ -43,6 +43,9 @@ export function byDay(events) {
   for (const e of [...events].sort((a, b) => (dayOf(a) < dayOf(b) ? -1 : dayOf(a) > dayOf(b) ? 1 : (a.at ?? 0) - (b.at ?? 0)))) out.set(dayOf(e), [...(out.get(dayOf(e)) ?? []), e]);
   return out;
 }
+// The marks under a month's days: how many events each has. An event known from two months counts once.
+export const marksOf = (events) => [...byDay([...new Map(events.map((e) => [e.id, e])).values()])]
+  .map(([day, list]) => ({ day, count: list.length, label: list.length === 1 ? '1 event' : `${list.length} events` }));
 export const endOf = (e) => (e.at && e.minutes ? e.at + e.minutes * 60000 : null);
 export const isNow = (e, now) => !!e.at && e.at <= now && now < (endOf(e) ?? e.at + 30 * 60000);
 

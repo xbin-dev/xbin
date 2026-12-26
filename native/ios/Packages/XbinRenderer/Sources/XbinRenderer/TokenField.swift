@@ -118,7 +118,7 @@ struct TokenFieldNodeView: View {
         guard let t = TokenText.pasted(text, kind) else { return false }
         selection.clear()
         add(t.add)
-        if !t.rest.isEmpty { handle.insert(t.rest) }
+        if !t.rest.isEmpty { handle.insert(TextSnippet(t.rest)) }
         return true
     }
 
