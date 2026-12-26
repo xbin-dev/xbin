@@ -190,12 +190,21 @@ function chatsScreen() {
           @select=${(e) => { ui.pick = { keys: e.keys || [] }; ctx.paint(); }}
           @more=${list.next && !looking && !turning && ui.box !== 'waiting' ? () => list.more().catch(() => {}) : nothing}>
         ${first.length ? html`<section title="Needs you" more=${waits.length > first.length ? `All ${waits.length}` : nothing} @more=${() => openBox('waiting')}>${repeat(first, (x) => 'need:' + needKey(x), needRow)}</section>` : nothing}
-        ${shown.length ? html`<section title=${first.length ? (ui.box === 'all' ? 'Recent' : BOXES[ui.box].label) : nothing}>${repeat(shown, (r) => String(r.id), (r) => row(r, looking))}</section>` : nothing}
+        ${ui.box === 'shared' && !looking && !pick ? sharedTpl(shown)
+          : shown.length ? html`<section title=${first.length ? (ui.box === 'all' ? 'Recent' : BOXES[ui.box].label) : nothing}>${repeat(shown, (r) => String(r.id), (r) => row(r, looking))}</section>` : nothing}
       </list>`
     : failed ? html`<empty icon="warning" title="The conversations can't be read" text=${list.err[0].toUpperCase() + list.err.slice(1)}><button @tap=${refresh}>Try again</button></empty>`
     : (looking ? list.searching : turning || !list.loaded) ? html`<skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/>`
     : emptyTpl(looking)}
   </screen>`;
+}
+
+// sharedTpl: sharing both ways, apart: another's says whose it is.
+function sharedTpl(rows) {
+  const theirs = rows.filter((r) => !(rowShared(r) || {}).byMe), yours = rows.filter((r) => (rowShared(r) || {}).byMe);
+  const sel = (r) => wide() && ctx.app.root === r.id;
+  return html`${theirs.length ? html`<section title="Shared with you">${repeat(theirs, (r) => String(r.id), (r) => convRow(r, { actions: actionsTpl(r), selected: sel(r), owner: true }))}</section>` : nothing}
+    ${yours.length ? html`<section title="Shared by you">${repeat(yours, (r) => String(r.id), (r) => convRow(r, { actions: actionsTpl(r), selected: sel(r) }))}</section>` : nothing}`;
 }
 
 // emptyTpl: nothing to show, and the one thing to do about it.

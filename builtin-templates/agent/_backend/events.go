@@ -332,6 +332,7 @@ func (e *Engine) publishRun(runID int64) {
 	if err != nil {
 		return
 	}
+	e.db.fillLast([]*Run{r})
 	data := runSummary(r)
 	data["task"] = e.db.taskView(r.ID) // the pinned task (D133)
 	if cfg, err := e.db.runConfig(r.ID); err == nil {
@@ -350,6 +351,10 @@ func (e *Engine) publishRun(runID int64) {
 		e.decorate(r, data) // the global instance's team view: a hosted conversation's hosting (hosted_global.go)
 	}
 	e.hub.publish(ev)
+	if r.ParentID == 0 {
+		now, _ := data["now"].(string)
+		e.rowSaid(r.ID, now, !resting(r.Status))
+	}
 	if r.ParentID != 0 {
 		e.followTreeWait(rootOf(r))
 		e.followWorkflow(r)
@@ -448,6 +453,7 @@ func runSummary(r *Run) map[string]any {
 	if h := harnessSummaryOf(r); h != nil { // a coding agent's run (D147 §4.3.2)
 		v["harness"] = h
 	}
+	lastView(r, v) // the last thing said, what it is at (last_said.go)
 	return v
 }
 

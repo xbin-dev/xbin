@@ -794,7 +794,7 @@ test('deep links: #join= joins, the list pages, its menu holds settings and the 
   const runs = Array.from({ length: 3 }, (_, i) => ({ id: i + 1, title: 'conv ' + (i + 1), status: i ? 'idle' : 'running', activityMs: NOW - i * 1000 }));
   const conv = (r) => ({ access: 'owner', mine: true, origin: 'chat', ...r });
   const r = await run({ me: ME, runs, routes: [['POST', '/join$', { runId: 2 }],
-    ['GET', '/conversations\\?scope=mine$', { pinned: [], items: runs.slice(0, 2).map(conv), next: 'c2' }],
+    ['GET', '/conversations\\?scope=mine&counts=1$', { pinned: [], items: runs.slice(0, 2).map(conv), next: 'c2' }],
     ['GET', '/conversations\\?scope=mine&cursor=c2$', { pinned: [], items: runs.slice(2).map(conv), next: '' }]] }, [
     { snapshot: 'joined' },
     { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },

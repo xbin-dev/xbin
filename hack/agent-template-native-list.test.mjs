@@ -119,7 +119,7 @@ test('the filters: those with something behind them, by the backend\'s count; a 
   assert.deepEqual(chipsOf(r.snapshots.all), ['All', 'Unread 2', 'Working 2', 'Waiting 4', 'Shared', 'Archived']);
   const rest = (s) => all(find(r.snapshots[s], LIST), { t: 'section' }).filter((x) => x.p.title !== 'Needs you').flatMap((x) => all(x, { t: 'row' }).map((y) => y.p.title));
   assert.deepEqual(rest('unread').sort(), ['Summary of the offsite', 'Why was the invoice import empty last night?']);
-  assert.ok(r.calls.some((c) => /\/conversations\?scope=mine&filter=unread$/.test(c.url)));
+  assert.ok(r.calls.some((c) => /\/conversations\?scope=mine&filter=unread&counts=1$/.test(c.url)));
   assert.deepEqual(rest('archived'), ['Old price list', 'Test of the webhook']);
   assert.equal(all(find(r.snapshots.archived, LIST), { t: 'section' })[1].p.title, 'Archived');
   assert.ok(rest('back').length > 30);
