@@ -62,7 +62,7 @@ function paint() {
     return;
   }
   const stats = html`<grid columns="3" gap="s">
-    <stat label="In" value=${c.in} unit=${c.in === 1 ? 'message' : 'messages'}/>
+    <stat label="Messages" value=${c.in}/>
     <stat label="Replies" value=${c.out} delta=${c.failed ? `${c.failed} not sent` : undefined} deltaTone="danger"/>
     <stat label="Channels" value=${`${c.claimed} of ${c.accounts}`} delta=${c.unclaimed ? `${c.unclaimed} to claim` : undefined} deltaTone="warn"/>
   </grid>`;

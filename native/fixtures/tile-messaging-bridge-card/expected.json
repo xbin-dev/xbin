@@ -6,7 +6,7 @@
     {"k":"r.0.2.1","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"Slack"}}
   ]},
   {"k":"r.2","t":"grid","p":{"columns":3,"gap":"s"},"c":[
-    {"k":"r.2.0","t":"stat","p":{"label":"In","value":"14","unit":"messages"}},
+    {"k":"r.2.0","t":"stat","p":{"label":"Messages","value":"14"}},
     {"k":"r.2.1","t":"stat","p":{"label":"Replies","value":"11","delta":"1 not sent","deltaTone":"danger"}},
     {"k":"r.2.2","t":"stat","p":{"label":"Channels","value":"1 of 2","delta":"1 to claim","deltaTone":"warn"}}
   ]},

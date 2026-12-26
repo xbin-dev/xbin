@@ -6,7 +6,7 @@ export const IMPLEMENTS = {
   'ops.list': 'native/boxes.js — listScreen, the chip All (model/boxes.js all, sections)',
   'ops.facts': 'native/boxes.js — the row (state and why, whose, memory, last use); native/box.js — boxScreen (every fact)',
   'ops.lifecycle': 'native/boxes.js — start, stop: a swipe, and boxScreen\'s foot (native/box.js)',
-  'ops.delete': 'native/boxes.js — remove: a swipe, boxScreen\'s ⋯ (native/box.js), confirmed',
+  'ops.delete': 'native/boxes.js — remove: a swipe, boxScreen\'s menu (native/box.js), confirmed',
   'ops.snapshots': 'native/box.js — snapsScreen (delete confirmed); native/sheets.js — snapshot',
   'ops.snapshots.restore': 'native/box.js — snapsScreen, Go back to it, confirmed',
   'ops.shares': 'native/box.js — people(): shown; no control unless it is yours',

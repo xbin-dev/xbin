@@ -137,7 +137,7 @@ const EGRESS = [{ value: '', label: 'Internet, where bound' }, { value: 'none', 
 const images = () => ctx.app.ops.config.images || [];
 
 KINDS.image = {
-  title: (s) => (s.draft.was ? s.draft.title || s.draft.was : 'New image'), tall: true,
+  title: (s) => (s.draft.was ? 'Edit image' : 'New image'), tall: true,
   draft: (a) => E.imageDraft(images().find((im) => im.id === a.id)),
   error: (d) => (String(d.title).trim() ? '' : 'An image needs a name'),
   save: async (d) => {

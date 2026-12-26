@@ -52,7 +52,7 @@ function people(r) {
 }
 
 const facts = (r) => html`<section title="Made of"><stack><kv rows=${[
-  { label: 'Image', value: r.image }, { label: 'Size', value: r.sizeText || r.size }, { label: 'Network', value: r.egressText },
+  { label: 'Image', value: r.image }, { label: 'Size', value: r.sizeShort || r.size }, { label: 'Disk', value: r.diskMax }, { label: 'Network', value: r.egressText },
   { label: 'Isolation', value: r.isolation + (r.sudo ? ', with sudo' : '') }, { label: 'Directory', value: r.workdir, mono: true },
   { label: 'Owner', value: r.owner }, r.consumer && r.consumer !== ctx.app.self ? { label: 'Made by', value: r.consumer, mono: true } : null,
   { label: 'Id', value: r.id, mono: true, action: { copy: r.id } }].filter((x) => x && x.value && x.value !== '—')}/></stack></section>`;
@@ -95,9 +95,9 @@ export function boxScreen(s) {
     ${r.restartNeeded && r.canStop ? html`<section><notice tone="warn" title="A restart changes it" text=${r.stateDetail || r.egressText}/></section>` : nothing}
     ${running(r, execs)}
     ${figures(r, look)}
-    ${r.here || r.snapshots ? html`<section>
+    ${r.here || r.snapshots || (r.op && r.state === 'running') ? html`<section>
       ${r.here ? html`<row title="Files" icon="folder" nav ?disabled=${!r.canFiles} subtitle=${r.canFiles ? r.workdir : r.filesWhy} mono=${r.canFiles ? 'subtitle' : nothing} @tap=${() => openFiles(r)}/>` : nothing}
-      ${r.readOnly ? nothing : html`<row title="Ports" icon="globe" nav @tap=${() => { push({ kind: 'ports', id: r.id }); app.portsOf(r.id); }}/>`}
+      ${r.readOnly || r.state !== 'running' ? nothing : html`<row title="Ports" icon="globe" nav @tap=${() => { push({ kind: 'ports', id: r.id }); app.portsOf(r.id); }}/>`}
       ${r.snapshots ? html`<row title="Snapshots" icon="camera" nav @tap=${() => { push({ kind: 'snaps', id: r.id }); app.opSnapshots(r.id); }}/>` : nothing}
     </section>` : nothing}
     ${facts(r)}

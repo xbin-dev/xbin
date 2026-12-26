@@ -93,6 +93,7 @@ function one(raw, mine, op) {
     tone: failed ? 'danger' : state === 'running' ? 'ok' : 'muted', live: failed ? '' : MOVING.has(state) || execs ? 'work' : '',
     here: !!mine, owned: !!(mine && mine.mine), op: !!op, execs, at: raw.lastActive || 0,
     about: [r.image, size].filter(Boolean).join(', '), whose, image: r.image, size, sizeText: r.sizeText,
+    sizeShort: raw.size && raw.size.memMiB ? `${gib(raw.size.memMiB * (1 << 20))} GiB, ${plural(raw.size.vcpus, 'core')}` : '', diskMax: raw.size && raw.size.diskGiB ? `${raw.size.diskGiB} GiB` : '',
     memory: state === 'running' ? memory(raw) : null, disk: disk(raw), cpu: state === 'running' ? cpu(raw) : null,
     egress: raw.egress || 'none', egressText: F.egressText(raw), isolation: r.isolation, sudo: !!raw.sudo, workdir: raw.workdir || '/',
     owner: r.owner, consumer: op ? op.consumer : '', stateDetail: raw.stateDetail || '', restartNeeded: !!raw.restartNeeded,

@@ -105,7 +105,7 @@
           ]},
           {"k":"r.0.0.0.0.1:0:box:sb-3f2a91c0d4:.8","t":"section","p":{"title":"Made of"},"c":[
             {"k":"r.0.0.0.0.1:0:box:sb-3f2a91c0d4:.8.0","t":"stack","c":[
-              {"k":"r.0.0.0.0.1:0:box:sb-3f2a91c0d4:.8.0.0","t":"kv","p":{"rows":[{"label":"Image","value":"Ubuntu with git, Go, Node and Python"},{"label":"Size","value":"4 GiB RAM, 4 vCPU, 40 GiB disk"},{"label":"Network","value":"internet"},{"label":"Isolation","value":"VM"},{"label":"Directory","value":"/work","mono":true},{"label":"Owner","value":"ada"},{"label":"Id","value":"sb-3f2a91c0d4","mono":true,"action":{"copy":"sb-3f2a91c0d4"}}]}}
+              {"k":"r.0.0.0.0.1:0:box:sb-3f2a91c0d4:.8.0.0","t":"kv","p":{"rows":[{"label":"Image","value":"Ubuntu with git, Go, Node and Python"},{"label":"Size","value":"4 GiB, 4 cores"},{"label":"Disk","value":"40 GiB"},{"label":"Network","value":"internet"},{"label":"Isolation","value":"VM"},{"label":"Directory","value":"/work","mono":true},{"label":"Owner","value":"ada"},{"label":"Id","value":"sb-3f2a91c0d4","mono":true,"action":{"copy":"sb-3f2a91c0d4"}}]}}
             ]}
           ]},
           {"k":"r.0.0.0.0.1:0:box:sb-3f2a91c0d4:.9","t":"section","p":{"title":"Who may use it"},"c":[
