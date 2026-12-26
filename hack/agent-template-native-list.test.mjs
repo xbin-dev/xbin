@@ -265,3 +265,19 @@ test('the Agents place: what needs you, what works, then the coding agents\' cha
   assert.deepEqual(titles(r.snapshots.chat), ['Agents', 'Split the router'], 'back returns to the board');
   assert.deepEqual(all(find(s, { t: 'menu', p: { label: 'New chat with' } }), { t: 'button' }).map((b) => b.p.label), ['Claude Code', 'Codex']);
 });
+
+test('a conversation\'s own coding agents, from its details: they go as the board comes, and Back is the conversation', async () => {
+  const { harnessSeed } = await import(TPL + 'test/harness-fixtures.mjs');
+  // (none waits: while one does, the way to them is a button of the bar)
+  const seed = harnessSeed(), one = seed.runs.find((x) => x.id === 27);
+  Object.assign(one, { status: 'idle', pendingState: null, harness: { ...one.harness, pending: null, state: 'idle' } });
+  const DETAILS = { t: 'sheet', p: { title: 'Details' } };
+  const r = await run([
+    { event: [{ t: 'screen', p: { title: 'Refactor the API' } }, 'title', {}] }, { wait: 20 }, { snapshot: 'details' },
+    { tap: { t: 'button', has: 'Coding agents', in: DETAILS } }, { wait: 40 }, { snapshot: 'board' },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 20 }, { snapshot: 'back' },
+  ], { seed, state: { hash: 'c=25' } });
+  assert.ok(find(r.snapshots.details, DETAILS));
+  assert.deepEqual(titles(r.snapshots.board), ['Chats', 'Refactor the API', 'Coding agents']);
+  assert.deepEqual([titles(r.snapshots.back), find(r.snapshots.back, DETAILS)], [['Chats', 'Refactor the API'], null]);
+});
