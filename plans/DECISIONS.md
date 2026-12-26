@@ -8591,4 +8591,12 @@ here: cut from the old end, never reword.
 - **D428 An answer where it is seen: the dock, the row, the notification.** The template's `/needs` pushes carry D423's buttons. Approve is
   among them only where the notification says all of what would run; else Open. A grant is given in the app alone. Rejected: Approve on everything
   (a press on words that left something out), a second confirmation in the app after a press on the phone's lock screen.
+- **D429 What the app keeps while a tile's tree changes (2026-12-26).** From the runs of D424 to D428 in the app.
+  - A whole tree sent again (`mount`) is what became of the one shown: the same key and type is the same node, with its text, caret, place and folds
+    (`native/spec/tree.md`). A sheet beside a tile's one view sends one each time; with new nodes the box under it took the keyboard back.
+  - What a `nav` or a bar of tabs pushes goes onto the app's own stack, from beside the tabs, never from inside one: SwiftUI lets go of what a tab holds
+    once it is covered, and with it of the push. What was left is told by the node, not by its key.
+  - A `confirm` opens at its button; a menu's, a swipe's and a card's from the level they are on. A sheet that opens puts the keyboard down.
+  - Nothing of the system's is asked on the main thread as a tile opens (the speech service held the whole app for half a minute).
+  Rejected: keeping the caret by a token alone (the text, the place and the folds went too), longer waits in the tests that found these.
 
