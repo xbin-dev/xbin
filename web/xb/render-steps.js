@@ -97,6 +97,7 @@ export const STEPS_CSS = css`
 
   /* a line of work: an icon, its title on one line, a quiet word and a glyph at its end; the tap reaches 44 */
   xb-steps { display: block; min-width: 0; }
+  xb-transcript > xb-steps, xb-transcript > .tline { margin: -8px 0; } /* (the line has room of its own above and under its words) */
   .ln { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 34px; text-align: left; font: var(--xb-font-subheadline); color: var(--xb-muted); }
   button.ln::after { content: ''; position: absolute; inset: -5px 0; }
   .ln-ic { flex: none; width: 20px; display: flex; justify-content: center; }
