@@ -62,10 +62,11 @@ function steps(n, cx) {
 /** toolLine(n, cx, {open, toggle}): a toolcard with style="line". */
 export function toolLine(n, cx, { open, toggle }) {
   const p = P(n), has = kids(n).length > 0;
+  const goes = cx.on(n, 'open'), go = () => cx.emit(n, 'open', {}); // (with nothing in it, the whole line goes there)
   const chips = open && Array.isArray(p.chips) ? p.chips.filter((x) => x && x.text != null) : [];
   return html`<xb-toolcard data-k=${n.k} class=${cls('tline', `s-${p.state || 'none'}`, open && 'open', p.muted && p.live !== 'needs' && 'muted', liveOf(p.live) && `is-${p.live}`)} data-live=${liveOf(p.live) || nothing}>
-    <div class="tl-row"><button class="ln tl-main" aria-expanded=${has ? String(open) : nothing} @click=${toggle}>${lineTpl({ ...lineOf(n), detail: str(p.detail), more: has })}</button>
-      ${cx.on(n, 'open') ? html`<button class="tl-open" aria-label="Open" @click=${() => cx.emit(n, 'open', {})}>${icon('external')}</button>` : nothing}</div>
+    <div class="tl-row"><button class="ln tl-main" aria-expanded=${has ? String(open) : nothing} ?disabled=${!has && !goes} @click=${has ? toggle : go}>${lineTpl({ ...lineOf(n), detail: str(p.detail), more: has })}</button>
+      ${goes && has ? html`<button class="tl-open" aria-label="Open" @click=${go}>${icon('external')}</button>` : nothing}</div>
     ${open ? html`<div class="ln-body">${chips.length ? html`<span class="tc-chips">${chips.map((x) => html`<span class=${cls('chip', x.tone && `pill-${x.tone}`)}>${str(x.text)}</span>`)}</span>` : nothing}${
       cx.in('steps').kids(n)}</div>` : nothing}
   </xb-toolcard>`;
@@ -80,14 +81,9 @@ export function thinkingLine(n, cx) {
   </xb-thinking>`;
 }
 
-export const STEPS = {
-  steps,
-  dock: (n, cx) => html`<xb-dock data-k=${n.k}>${kids(n).map((c) => cx.node(c))}</xb-dock>`,
-};
+export const STEPS = { steps };
 
 export const STEPS_CSS = css`
-  xb-dock { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-
   /* the live mark without a frame (D313): 3 by 16, in the margin before the words */
   .mark { position: absolute; left: -12px; top: 50%; width: 3px; height: 16px; margin-top: -8px; overflow: hidden; pointer-events: none; }
   .mk-work { --mk: var(--xb-accent); } .mk-agent { --mk: var(--xb-agent); }

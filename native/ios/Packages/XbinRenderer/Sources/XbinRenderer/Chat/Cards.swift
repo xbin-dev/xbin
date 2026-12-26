@@ -11,12 +11,13 @@ struct ChatCard: ViewModifier {
     var muted = false
     var mark: LiveMark?
     @Environment(\.xbinLiveMark) private var worn
+    @Environment(\.xbinInDock) private var inDock // (the dock is the card: no frame in it)
 
     func body(content: Content) -> some View {
         let m = mark ?? worn
         content
-            .background(m == .needs ? XbinColor.warnBackground : muted ? Color.clear : XbinColor.surface, in: RoundedRectangle.xbinPlate)
-            .overlay(RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: muted ? 1 : 0.5))
+            .background(m == .needs ? XbinColor.warnBackground : muted || inDock ? Color.clear : XbinColor.surface, in: RoundedRectangle.xbinPlate)
+            .overlay { if !inDock { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: muted ? 1 : 0.5) } }
     }
 }
 
@@ -165,87 +166,6 @@ struct ToolStateBadge: View {
             Image(systemName: XbinIcons.UI.stateCanceled).foregroundStyle(XbinColor.muted).accessibilityLabel("Canceled")
         case nil:
             EmptyView()
-        }
-    }
-}
-
-/// A permission card (D77 rules live in the model: the agent's own option
-/// order, destructive rejects, the first plain allow prominent). Settled:
-/// which option, and who answered.
-public struct ApprovalView: View {
-    public let approval: ChatApproval
-    public var onChoose: @MainActor (_ optionID: String, _ feedback: String) -> Void
-    @State private var feedback = ""
-
-    public init(approval: ChatApproval, onChoose: @escaping @MainActor (_ optionID: String, _ feedback: String) -> Void) {
-        self.approval = approval
-        self.onChoose = onChoose
-    }
-
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Image(systemName: approval.settled == nil ? XbinIcons.UI.approval : XbinIcons.UI.answered)
-                    .foregroundStyle(approval.settled == nil ? XbinColor.accentText : XbinColor.tone(.ok))
-                Text(verbatim: approval.title).font(.headline)
-            }
-            if let text = approval.text {
-                Text(verbatim: text)
-                    .font(.callout)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
-            }
-            if let note = approval.note {
-                Text(verbatim: note).font(.footnote).foregroundStyle(XbinColor.muted)
-            }
-            if let parts = approval.settledParts {
-                // the option and who answered, each its own element (no "·" between them)
-                Label {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 8) { ForEach(Array(parts.enumerated()), id: \.offset) { Text(verbatim: $0.element) } }
-                        VStack(alignment: .leading, spacing: 2) { ForEach(Array(parts.enumerated()), id: \.offset) { Text(verbatim: $0.element) } }
-                    }
-                } icon: { Image(systemName: XbinIcons.UI.checkmark) }
-                    .font(.subheadline)
-                    .foregroundStyle(XbinColor.muted)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: approval.settledText ?? ""))
-            } else {
-                if approval.feedback {
-                    TextField("Feedback (optional)", text: $feedback, axis: .vertical)
-                        .lineLimit(2...5)
-                        .padding(10)
-                        .background(XbinColor.fill, in: RoundedRectangle.xbinPlate)
-                }
-                VStack(spacing: 8) {
-                    ForEach(Array(approval.options.enumerated()), id: \.offset) { i, option in
-                        optionButton(option, emphasis: approval.emphasis(i))
-                    }
-                }
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ChatCard())
-    }
-
-    @ViewBuilder
-    private func optionButton(_ option: ApprovalOption, emphasis: ApprovalOption.Emphasis) -> some View {
-        let choose = onChoose
-        let text = feedback
-        let button = Button(role: emphasis == .destructive ? .destructive : nil) {
-            choose(option.id, approval.feedback ? text : "")
-        } label: {
-            Text(verbatim: option.label).frame(maxWidth: .infinity)
-        }
-        .controlSize(.large)
-        if emphasis == .prominent {
-            button.buttonStyle(.borderedProminent).tint(XbinColor.tint).foregroundStyle(XbinColor.onTint)
-                .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
-        } else {
-            // A reject is red (the reference's r-destructive), not the tint.
-            button.buttonStyle(.bordered).modifier(DangerTint(on: emphasis == .destructive))
-                .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
         }
     }
 }

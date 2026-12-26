@@ -81,8 +81,9 @@ async function open(hash, ctxOptions = {}) {
 test('a live line stays where it is as its words change; ended, it is quiet, and a failure shows on it', { skip }, async () => {
   const { p, view, tell, box, done } = await open('t=chats/c3');
   await view.getByRole('button', { name: 'Twelve steps' }).click();
-  const turn = view.locator('xb-steps').last(), head = turn.locator('.ss-head').first();
   await p.waitForFunction(() => typeof window.tell === 'function');
+  await view.getByText('Take twelve steps').waitFor(); // (its turn is the last one now)
+  const turn = view.locator('xb-steps').last(), head = turn.locator('.ss-head').first();
   await tell('start', { at: Date.now() - 65000 });
   await tell('step', { id: 's1', icon: 'file', title: 'Read a.go', state: 'running' });
   await head.getByText('Reading a.go').waitFor();
@@ -116,7 +117,7 @@ test('opened in place, a sub-agent\'s steps step in and leave the words their ro
   await tell('start', { at: Date.now() });
   await tell('step', { id: 'a', icon: 'agent', title: 'Look for other readers', state: 'running' });
   await tell('step', { id: 'a-1', in: 'a', icon: 'search', title: 'Searched native/ios/Packages/XbinRenderer/Sources/XbinRenderer/Chat/Transcript.swift', state: 'running' });
-  const turn = view.locator('xb-steps').last();
+  const turn = view.locator('xb-steps', { hasText: 'Look for other readers' }).first(); // (there once the first step is)
   await turn.locator('.ss-head').first().click();
   const agent = view.locator('xb-toolcard', { hasText: 'Look for other readers' });
   await agent.locator('.tl-main').first().click();
