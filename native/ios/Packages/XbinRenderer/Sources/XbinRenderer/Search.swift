@@ -78,9 +78,17 @@ struct SearchModifier: ViewModifier {
                 }
                 .onAppear {
                     ask(search.focus)
-                    if opens { opened = true; focused = true }
+                    guard opens else { return }
+                    opened = true
+                    focused = true
+                    navTrace("search of \(n.key) opens")
+                    // (an iPad's field, a button of the bar until then, is laid out first)
+                    DispatchQueue.main.async { opened = true; focused = true }
                 }
-                .onChange(of: opened) { _, now in if !now { ended?() } }
+                .onChange(of: opened) { _, now in
+                    navTrace("search of \(n.key) open \(now)")
+                    if !now { ended?() }
+                }
                 .onChange(of: search.focus) { _, now in ask(now) }
         } else {
             content

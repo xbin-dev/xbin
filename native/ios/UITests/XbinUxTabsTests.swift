@@ -145,7 +145,9 @@ final class XbinUxTabsTests: XCTestCase {
         e.settled(row)
         row.tap()
         let field = e.app.searchFields["Search conversations"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10), "the system's field")
+        let there = field.waitForExistence(timeout: 10)
+        e.shot("tabs-11-search")
+        XCTAssertTrue(there, "the system's field")
         field.typeText("37")
         XCTAssertTrue(e.until(10) { e.containing("Conversation 37,").exists && !e.containing("Conversation 1,").exists }, "the rows it finds")
         e.shot("tabs-11-searching")
