@@ -1,0 +1,84 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Inbox","style":"list","large":true,"refreshable":true,"search":"","searchPlaceholder":"Search mail"},"e":["refresh","search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"label":"Select"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"toolbar","p":{"place":"bottom"},"c":[
+        {"k":"r.0.0.1.0","t":"text","p":{"style":"caption","tone":"muted","text":"2 unread"}},
+        {"k":"r.0.0.1.1","t":"button","p":{"icon":"compose","style":"filled","shortcut":"cmd+n","label":"New message"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.2","t":"picker","p":{"style":"chips","value":"inbox","options":[{"value":"inbox","label":"Inbox"},{"value":"unread","label":"Unread","badge":"2"},{"value":"sent","label":"Sent"},{"value":"archive","label":"Archive"}]},"e":["change"]},
+      {"k":"r.0.0.4","t":"list","p":{"style":"plain","selecting":false,"selected":[]},"e":["selecting","select"],"c":[
+        {"k":"r.0.0.4.0:m1","t":"row","p":{"avatar":{"name":"Ada Okafor"},"title":"Ada Okafor","titleLines":1,"unread":true,"detailAt":1789999280000,"detailPlace":"title","subtitle":"Slipway drawings, last changes","subtitleLines":1,"text":"Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier","selected":true},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m1.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m1.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m1.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m1.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m1.1.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m2","t":"row","p":{"avatar":{"name":"Elena Marsh"},"title":"Elena Marsh","titleLines":1,"unread":true,"detailAt":1789997180000,"detailPlace":"title","subtitle":"Invoice 2041 is due on Monday","subtitleLines":1,"text":"Hello Nora, A friendly reminder: invoice 2041 over EUR 3,480.00 is due on Monday. Elena Marsh","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m2.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m2.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m2.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m2.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m2.1.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m3","t":"row","p":{"avatar":{"name":"Harbour Works"},"title":"Harbour Works","titleLines":1,"unread":false,"detailAt":1789989200000,"detailPlace":"title","subtitle":"Harbour Works, winter letter","subtitleLines":1,"text":"Dear friends, the new slipway opened on the third of December, two weeks early. Forty boats have been lifted since.","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m3.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m3.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m3.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m3.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m3.1.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m4","t":"row","p":{"avatar":{"name":"Chiara Conti"},"title":"Chiara Conti","titleLines":1,"unread":false,"detailAt":1789906400000,"detailPlace":"title","subtitle":"Trieste in January?","subtitleLines":1,"text":"We could take the night train on the 14th. I found rooms near the old port, and Dmitri would join for the weekend.","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m4.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m4.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m4.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m4.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m4.1.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.0:m5","t":"row","p":{"avatar":{"name":"Dmitri Volkov"},"title":"Dmitri Volkov","titleLines":1,"unread":false,"detailAt":1789740800000,"detailPlace":"title","subtitle":"Re: Lamp samples","subtitleLines":1,"text":"They are on the way, tracking to follow.","selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.4.0:m5.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m5.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.4.0:m5.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.4.0:m5.1.0","t":"button","p":{"icon":"archive","tone":"ok","label":"Archive"},"e":["tap"]},
+            {"k":"r.0.0.4.0:m5.1.1","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":"Slipway drawings, last changes","style":"scroll"},"c":[
+      {"k":"r.0.1.0","t":"toolbar","p":{"place":"bottom"},"c":[
+        {"k":"r.0.1.0.0","t":"button","p":{"icon":"trash","label":"Delete"},"e":["tap"]},
+        {"k":"r.0.1.0.1","t":"button","p":{"icon":"archive","shortcut":"cmd+e","label":"Archive"},"e":["tap"]},
+        {"k":"r.0.1.0.2","t":"button","p":{"icon":"mail","label":"Mark as unread"},"e":["tap"]},
+        {"k":"r.0.1.0.3","t":"button","p":{"icon":"reply","style":"filled","shortcut":"cmd+r","label":"Reply"},"e":["tap"]}
+      ]},
+      {"k":"r.0.1.1","t":"text","p":{"style":"title3","text":"Slipway drawings, last changes"}},
+      {"k":"r.0.1.2","t":"row","p":{"avatar":{"name":"Ada Okafor"},"title":"Ada Okafor","subtitle":"to me, Chiara Conti","detailAt":1789999280000,"detailFormat":"datetime","detailPlace":"title"}},
+      {"k":"r.0.1.4","t":"text","p":{"links":true,"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"text":"Hi Nora,\n\nThe surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door.\n\nCould you send the final drawings by Friday? If it is easier to talk, I am on +44 20 7946 0958 all day.\n\nAda"},"e":["selection"]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":true,"detents":"large","hold":true},"e":["attempt","dismiss"],"c":[
+    {"k":"r.1.0","t":"screen","p":{"title":"Re: Slipway drawings, last changes"},"c":[
+      {"k":"r.1.0.0","t":"toolbar","c":[
+        {"k":"r.1.0.0.0","t":"button","p":{"icon":"arrow-up","style":"filled","shortcut":"cmd+return","disabled":true,"label":"Send"},"e":["tap"]}
+      ]},
+      {"k":"r.1.0.2","t":"tokenfield","p":{"label":"To","kind":"email","contacts":"email","value":[{"id":"ada@harbourworks.example","text":"Ada Okafor","detail":"ada@harbourworks.example","avatar":{"name":"Ada Okafor"}},{"id":"bob@","text":"bob@","detail":"bob@","avatar":{"name":"bob@"},"tone":"danger"}],"query":"chi","suggestions":[{"value":"chiara@conti-studio.example","label":"Chiara Conti","detail":"chiara@conti-studio.example","avatar":{"name":"Chiara Conti"}}]},"e":["input","add","remove"]},
+      {"k":"r.1.0.3","t":"divider"},
+      {"k":"r.1.0.4","t":"field","p":{"label":"Subject","inline":true,"align":"start","plain":true,"capitalize":"sentences","submit":"next","value":"Re: Slipway drawings, last changes"},"e":["input"]},
+      {"k":"r.1.0.5","t":"divider"},
+      {"k":"r.1.0.6","t":"field","p":{"kind":"multiline","plain":true,"format":"markdown","minLines":8,"maxLines":0,"placeholder":"Write…","caret":"start","focus":"n1","value":"\n\nAda Okafor wrote:\n> Hi Nora,\n> \n> The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door.\n> \n> Could you send the final drawings by Friday? If it is easier to talk, I am on +44 20 7946 0958 all day.\n> \n> Ada"},"e":["input"]}
+    ]}
+  ]}
+]}}

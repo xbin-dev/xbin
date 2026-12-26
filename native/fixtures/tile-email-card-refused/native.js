@@ -1,3 +1,3 @@
-// tile-email-card-refused — examples/email's card (its card.js, D350) as shipped, imported
-// through its native.js as a runtime opened for the whole tile loads it.
-import '../../../examples/email/native.js';
+// tile-email-card-refused — examples/email's card as shipped (its card.js), booted alone as the app does, imported
+// rather than copied so the fixture cannot drift from it.
+import '../../../examples/email/card.js';
