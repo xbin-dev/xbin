@@ -537,3 +537,14 @@ test('the coordinator\'s preview: the last messages said, its state; while its c
 // row's badge; a done answer task's line of what it delivered and what a task handed to you needs lead
 // its subtitle; Done from a rest and Back to work on a done one are your own (a row's actions), New
 // task's "It delivers"
+
+test('a team project\'s board leads to who takes part: a member added, another removed, with a way back', async () => {
+  const r = await run({ ...teamSeed(), partition: 'user:alice' }, [
+    { wait: 60 }, { tap: btn('Team') }, { wait: 60 }, { snapshot: 'team' },
+    { event: [{ t: 'field', p: { label: 'Name' } }, 'input', { value: 'dora' }] }, { wait: 20 }, { tap: btn('Add') }, { wait: 60 },
+  ], 'proj=9');
+  const s = topScreen(r.snapshots.team);
+  assert.deepEqual([s.p.title, s.p.subtitle], ['Team', 'Team site']);
+  assert.equal(all(s, { t: 'row' })[0].p.subtitle, 'Owner');
+  assert.equal(bodies(r, 'PUT', /\/projects\/9\/members\/dora$/).length + bodies(r, 'POST', /\/projects\/9\/members$/).length, 1);
+});

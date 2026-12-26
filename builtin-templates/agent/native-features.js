@@ -285,7 +285,7 @@ export const IMPLEMENTS = {
   'proj.task.write': 'native/project-acts.js — writeSheet: Send back and Write to it, from a row, a task\'s screen or its change',
   'proj.repos': 'native/project-settings.js — reposTpl: each repo\'s checkout and setup script, Remove (and Remove anyway when busy), Add repo',
   'proj.policy': 'native/project-settings.js — policyTpl: a foldable section per model/projects.js POLICY group, Save policy at the draft\'s version',
-  'proj.members': 'native/project-people.js — the \'project\' screen\'s Team: owner, members (Remove with a way back, Leave), what they may do, Add, what everyone who can open the agent may do (model/projects.js sharable)',
+  'proj.members': 'native/project-people.js — the \'project\' screen\'s Team, and from a team project\'s board (\'project-people\'): owner, members (Remove with a way back, Leave), what they may do, Add, what everyone who can open the agent may do (model/projects.js sharable)',
   'proj.status': 'native/project-settings.js — statusTpl: warnings, the sandbox, repos, credentials (never a token), jobs, Warm',
   'proj.signin': 'native/project-settings.js — signinTpl in the status and the new-project screen (the device code, Copy the code, Forget); native/project-task.js — the sign-in card',
   'proj.coordinator': 'native/project-board.js — coordRow (opens its conversation) and boxTpl: the box at the foot of the tasks writes to it (D212)',

@@ -1,9 +1,11 @@
 // native/project-people.js — who takes part in a project that can be shared:
-// the Team part of its screen (native/project-board.js). A person each, what
+// the Team part of its screen (native/project-board.js), and of a team
+// project's board a screen of its own: 'project-people' {pid}. A person each, what
 // they may do; the owner adds and removes them (removing has a way back) and
 // says what everybody who can open the agent may do. The state is
 // app.projects' membersOf (model/projects.js).
 import { html, nothing, repeat } from '/vendor/xb-native.js';
+import { ext } from './ext.js';
 import { ctx } from './ui.js';
 import { toast } from './caps.js';
 import { can } from '../model/projects.js';
@@ -12,6 +14,13 @@ import { loadingRows } from './project-acts.js';
 
 const pj = () => ctx.app.projects;
 const MAY = { participant: 'Makes and steers tasks', viewer: 'Reads' };
+
+ext.register({ screen: (s) => {
+  if (s.kind !== 'project-people') return null;
+  const pv = pj().find(s.pid);
+  return html`<screen title="Team" subtitle=${pv ? pv.name : nothing} style="list">
+    ${pj().err ? html`<notice tone="danger" text=${pj().err}/>` : nothing}${pv ? peopleTpl(s, pv) : loadingRows(3)}</screen>`;
+} });
 
 function read(s, pid) {
   if (s.people === pid) return;

@@ -23,6 +23,7 @@ import { ctx, push } from './ui.js';
 import { projectTeam, boardColumns, securityDiff } from '../model/project-team.js';
 import { openProject, openUrl, follow, TONE } from './projects.js';
 import { prWords } from '../model/project-task.js';
+import { sharable } from '../model/projects.js';
 import { loadingRows } from './project-acts.js';
 
 ext.register({ screen: (s) => (s.kind === 'project-team' ? teamTpl(s) : null) });
@@ -40,7 +41,7 @@ function boardTpl(pv) {
   const app = ctx.app, t = projectTeam(app), b = t.ensureBoard(pv.id), mine = t.membershipOf(pv.id);
   const cols = boardColumns(t.rows(pv.id)).filter((c) => c.rows.length);
   return html`<screen title=${pv.name} subtitle="Team project" style="list" refreshable @refresh=${() => t.load(pv.id)}>
-    <toolbar><button icon="gear" @tap=${() => { app.projects.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button></toolbar>
+    <toolbar>${sharable(pv) ? html`<button icon="people" @tap=${() => push({ kind: 'project-people', pid: pv.id })}>Team</button>` : nothing}<button icon="gear" @tap=${() => { app.projects.showTab('settings'); push({ kind: 'project-settings', pid: pv.id }); }}>Project settings</button></toolbar>
     ${b.err ? html`<notice tone="danger" text=${b.err}><button @tap=${() => t.load(pv.id)}>Try again</button></notice>` : nothing}
     <list style="plain">
       ${mine ? html`<section><row title="Your tasks" subtitle=${mine.name} icon="folder" nav @tap=${() => openProject(mine.id)}/></section>` : t.canWork(pv) ? workTpl(pv) : nothing}
@@ -74,7 +75,7 @@ function seedTpl(pv) {
 function rowTpl(pv, w) {
   const t = projectTeam(ctx.app);
   const links = [...w.prs.filter((x) => x.url).map((x) => ({ text: `Open ${x.text}`, url: x.url })), ...(w.ci && w.ci.url ? [{ text: 'Open its CI', url: w.ci.url }] : [])];
-  return html`<row title=${w.title} titleLines="1" avatar=${{ name: w.member }} subtitle=${[w.stale ? `${w.member}, no longer a member` : w.member, `#${w.num} ${w.state.text}`].join(', ')} subtitleLines="1" text=${[...w.prs.map(prWords), w.ci ? w.ci.text : ''].filter(Boolean).join(', ') || nothing} textLines="1"
+  return html`<row title=${w.title} titleLines="1" avatar=${{ name: w.member }} subtitle=${[w.stale ? `${w.member}, no longer a member` : w.member, `#${w.num} ${w.state.text.replace(/ \(waiting for [^)]*\)$/, '')}`].join(', ')} subtitleLines="1" text=${[...w.prs.map(prWords), w.ci ? w.ci.text : ''].filter(Boolean).join(', ') || nothing} textLines="1"
       tone=${w.stale ? 'muted' : TONE[w.state.tone] || nothing} ?nav=${!!w.open} ?disabled=${w.stale} @tap=${() => { if (w.open) ctx.app.select(w.open); }}>
     ${links.length || w.hide ? html`<actions menu="press">
       ${w.hide ? html`<button icon="eye-slash" confirm=${{ title: `Hide ${w.member}'s task ${w.n} from the board?`, label: 'Hide' }} @tap=${() => t.hide(pv.id, w.who, w.num)}>Hide</button>` : nothing}

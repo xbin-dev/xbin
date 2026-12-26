@@ -15,7 +15,7 @@ const { runNative } = await import(join(ROOT, 'hack/xbn/node.mjs'));
 const { FULL } = await import(join(ROOT, 'hack/agent-template-native-caps.mjs'));
 const { installHooks } = await import(join(ROOT, 'hack/xbn/hooks.mjs'));
 installHooks();
-const { fullSeed, WIKI_INDEX } = await import('./projects-full.mjs');
+const { fullSeed } = await import('./projects-full.mjs');
 const { teamSeed } = await import('./projects-more-stub.mjs');
 const { fixtures } = await import('./workflow-fixtures.mjs');
 
@@ -76,10 +76,13 @@ const SCENES = {
   'settings-tasks': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('Tasks')), W()], full()],
   'settings-repo': [TASK, [W(), tap(btn('Project settings')), W(120), tap(row('acme/api')), W()], full()],
   'task-chat': [TASK, [W(), tap(row('Clean up the staging database')), W(120)], full()],
+  'task-chat-asks': ['c=119', [W(120)], full()],
   'task-chat-ready': [TASK, [...open('Prices in cents, everywhere'), tap({ t: 'row', p: { icon: 'chat' } }), W(120)], full()],
   'new-project': ['proj', [W(), tap(btn('New project')), W(150), { event: [{ t: 'list', p: { selecting: true } }, 'select', { keys: ['acme/web'] }] }, W(60)], full()],
   'new-project-more': ['proj', [W(), tap(btn('New project')), W(150), { event: [{ t: 'list', p: { selecting: true } }, 'select', { keys: ['acme/web'] }] }, W(60), tap({ t: 'row', p: { icon: 'sliders' } }), W(60)], full()],
   runs: ['c=9', [W(120), tap({ t: 'button', p: { icon: 'branch' } }), W(120)], flowSeed({ ...F.big.detail, id: 31 })],
+  'team-board': ['proj=9', [W(200)], () => ({ ...teamSeed(), partition: 'user:alice' })],
+  'team-review': ['proj', [W(160), tap(row('Docs site')), W(200)], () => ({ ...teamSeed(), partition: 'user:alice' })],
   'flow-card': ['c=9', [W(200)], flowSeed({ ...F.big.detail, id: 31 })],
   flow: ['c=9', [W(120), { event: [{ t: 'toolcard' }, 'open', {}] }, W(120)], flowSeed({ ...F.big.detail, id: 31 })],
   'flow-small': ['c=9', [W(120), { event: [{ t: 'toolcard' }, 'open', {}] }, W(120)], flowSeed(F.small.detail)],
@@ -88,7 +91,6 @@ const SCENES = {
 };
 const LOG = [...Array.from({ length: 30 }, (_, i) => ` ✓ src/cart/${['total', 'voucher', 'line', 'store'][i % 4]}.test.ts (${3 + i} tests) ${12 + i * 3}ms`), '', ' FAIL  src/checkout/total.test.tsx > the total can be read on the dark page',
   'AssertionError: expected rgb(255, 255, 255) to have a contrast of 4.5 with rgb(196, 196, 196), got 1.7', '    at src/checkout/total.test.tsx:41:22', '', ' Tests  2 failed | 309 passed (311)', '##[error]Process completed with exit code 1.'].join('\n');
-void WIKI_INDEX; void teamSeed;
 
 const trees = join(OUT, 'trees');
 rmSync(trees, { recursive: true, force: true });
