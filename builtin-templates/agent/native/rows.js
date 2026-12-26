@@ -40,8 +40,8 @@ const on = (x) => (x ? true : nothing);
 // --- the rows of a run -----------------------------------------------------------------------
 
 const caches = new Map(); // run id → {turns, blocks, key, out}
-/** rowsOf(id, blocks, run, {cut}): the rows; cut: an older page isn't held. */
-export function rowsOf(id, blocks, run, { cut = false } = {}) {
+/** rowsOf(id, blocks, run, {cut, apart}): the rows; cut: an older page isn't held; apart: a compaction is a line of its own (model/turns.js). */
+export function rowsOf(id, blocks, run, { cut = false, apart = false } = {}) {
   let c = caches.get(id);
   if (!c) { c = { turns: new TurnCache(), blocks: null, key: '', out: [] }; if (caches.size > 24) caches.delete(caches.keys().next().value); } else caches.delete(id);
   caches.set(id, c);
@@ -49,7 +49,7 @@ export function rowsOf(id, blocks, run, { cut = false } = {}) {
   const status = (run && run.status) || '', key = `${status}|${cut}`;
   if (c.blocks === blocks && c.key === key) return c.out;
   c.blocks = blocks; c.key = key;
-  c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, now: Date.now() }, c.turns);
+  c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, apart, now: Date.now() }, c.turns);
   settle(c);
   return c.out;
 }
@@ -218,14 +218,15 @@ function crowdTpl(x, o) {
 // --- a group -----------------------------------------------------------------------------------
 
 const isCall = (x) => x.k === 'tool' || x.k === 'agent' || x.k === 'crowd';
-// loneOf(r, o): the one thing a turn that is over did, thoughts aside: its line stands for the work, or it would be said
-// twice, by the work's line and in it. One opened while it went on stays as it is. (A subagent's line holds no lines.)
+// loneOf(r, o): the one thing a turn that is over did, thoughts aside, or the one report it woke for: its line stands
+// for the work, or it would be said twice, by the work's line and in it. One opened while it went on stays as it is.
+// (A subagent's line holds no lines.)
 const wrapped = new Set(); // the works opened while they went on
-function loneOf(r, o) {
-  if (!o.top || r.state !== 'done' || r.kids || r.cut || wrapped.has(r.id)) return null;
-  const x = r.items.find(isCall);
-  return x && x.k !== 'crowd' && r.items.every((y) => y === x || y.k === 'think') && !(o.own && o.own(x.b)) ? x : null;
-}
+const oneOf = (r) => {
+  const x = r.items.find((y) => isCall(y) || y.k === 'notice');
+  return x && x.k !== 'crowd' && r.items.every((y) => y === x || (y.k === 'think' && x.k !== 'notice')) ? x : null;
+};
+const loneOf = (r, o) => (!o.top || r.state !== 'done' || r.kids || r.cut || wrapped.has(r.id) ? null : oneOf(r));
 /** stepsTpl(r, o): the work, folded to a line. */
 export function stepsTpl(r, o = {}) {
   const own = r.state === 'live' || r.state === 'waiting', live = own || r.kids > 0, lone = loneOf(r, o);
@@ -344,14 +345,14 @@ export function rowTpl(r, o = {}) {
   return tpl;
 }
 // opened: the work, or the one call its line stands for
-const opened = (r) => { const calls = r.items.filter(isCall); return isOpen(r.id, false) || (calls.length === 1 && isOpen(calls[0].id, false)); };
+const opened = (r) => { const x = oneOf(r); return isOpen(r.id, false) || !!(x && isOpen(x.id, false)); };
 // stampOf: what a row's drawing depends on beside the row; null: built every time (what is open in it, or moves)
 function stampOf(r, o) {
   const by = `${!!o.talk}|${!!o.last}|${!!o.muted}`;
   switch (r.k) {
     case 'say': return `${by}|${r.foot ? metaOf(r, o) : ''}`;
     case 'user': return (r.b.files || []).length ? null : by;
-    case 'steps': return (r.state === 'done' || r.state === 'error' || r.state === 'stopped') && !r.kids && !opened(r) ? by : null;
+    case 'steps': return (r.state === 'done' || r.state === 'error' || r.state === 'stopped') && !r.kids && !opened(r) && !(o.own && r.items.some((x) => x.k === 'notice')) ? by : null; // (a host's own line says more than its row)
     case 'ask': return `${by}|${isOpen(r.id, false)}`;
     case 'made': case 'day': case 'new': return by;
   }

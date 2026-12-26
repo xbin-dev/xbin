@@ -50,7 +50,9 @@
 //     that made them, one each, the newest version: the group is not split.
 //  7. A workflow stands outside: it goes on after the turn that began it.
 //  8. A failed or stopped turn's group says so; the error stands outside.
-//     A compaction in the middle of the work is a step, between turns a line.
+//     A compaction in the middle of the work is a step, between turns a line;
+//     always a line for a host that draws what was summarised quieter
+//     (o.apart): it says where that ends, and why.
 //  9. A question to the person is the agent's words, outside; `finish` and
 //     `ask_user` are not steps: their words stand there already.
 // 10. Results that come while the agent rests begin a turn of their own: the
@@ -145,6 +147,7 @@ function itemOf(b, k = b.k, id = b.id) {
  *   o.status   its status
  *   o.harness  a coding agent's run (rule 4)
  *   o.cut      an older page isn't held: the first group may have more
+ *   o.apart    a compaction stands outside the work (rule 8)
  *   o.now      ms, for when an answer began (a clock of the caller's)
  *   cache      a TurnCache: rows that say the same are the same objects
  */
@@ -216,6 +219,11 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
         open(i).items.push(itemOf(b));
         break;
       case 'mid':
+        if (b.kind === 'compaction' && (o.apart || !g)) { // (never the work's of the second its answer came in)
+          close('done', b);
+          row({ id: b.id, k: 'step', at: i, t: b.created || 0, b });
+          break;
+        }
         if (!g && late(b)) { const r = late(b); r.items = [...r.items, itemOf(b)]; break; }
         if (!g) { row({ id: b.id, k: 'step', at: i, t: b.created || 0, b }); break; }
         if (b.kind === 'cancel' || STOPPED.test((b.detail || {}).text || '')) g.stopped = true;

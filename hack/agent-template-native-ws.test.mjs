@@ -629,6 +629,38 @@ const MORE = `${W.summarisedNote} ${W.idleWhere}`; // what the web says in the l
 // the transcript's loader, fired until the person's first message is held (as a reader scrolling up)
 const upTo = (text, n = 6) => Array.from({ length: n }, () => [{ event: { k: { t: 'transcript' }, type: 'more', payload: {} } }, { wait: 200 }]).flat();
 
+test('the compaction\'s line stands where it happened: after the answer of the very second too, and among the work of a turn', async () => {
+  // a turn of one call, its answer, and the person's /compact in the second the answer was stored in
+  const T1 = Math.floor(NOW / 1000) - 50, at = (id, role, content, x = {}) => ({ id, seq: id, runId: 1, role, content, created: T1, ...x });
+  const step = (created) => ({ id: 5, runId: 1, seq: 4, kind: 'compaction', detail: JSON.stringify({ messages: 2, reason: 'asked' }), created });
+  const summaries = [{ step: 5, id: 1, uptoSeq: 2, messages: 2, at: T1, text: 'They asked twice what there is.' }];
+  const map = (id, k) => [at(id, 'assistant', '', { toolCalls: [call(k, 'workspace_map', {})] }), at(id + 1, 'tool', '3 tiles', { toolCallId: k, name: 'workspace_map' })];
+  const old = [at(1, 'user', 'What is there?', { compacted: true, created: T1 - 90 }), at(2, 'assistant', 'Three tiles.', { compacted: true, created: T1 - 80 })];
+  const told = (t) => find(t, { t: 'transcript' }).c.map((n) => (n.t === 'message' ? `${n.p.role}: ${n.p.text}` : `${n.t}: ${n.p.title || n.p.text}`));
+  const seed = (messages, created) => seedOf({ views: { 1: { messages: [...old, ...messages], steps: [step(created)], summaries } } });
+  const ASKED = 'step: Earlier turns were summarised because you asked', SUMMARY = `toolcard: ${W.showSummary}`;
+  let r = await run(seed([at(3, 'user', 'And now?', { created: T1 - 1 }), ...map(4, 'k1'), at(6, 'assistant', 'Three still.')], T1));
+  assert.deepEqual(told(r.tree), ['user: What is there?', 'assistant: Three tiles.', 'user: And now?', 'toolcard: Looked over the workspace', 'assistant: Three still.', ASKED, SUMMARY]);
+  assert.equal(find(r.tree, { t: 'toolcard', p: { title: W.showSummary } }).p.style, 'line', 'as quiet as the lines around it');
+  // in the middle of a turn's work: its line is out, not in the fold
+  r = await run(seed([at(3, 'user', 'And now?', { created: T1 - 1 }), ...map(4, 'k1'), ...map(6, 'k2').map((m) => ({ ...m, created: T1 + 5 })), at(8, 'assistant', 'Three still.', { created: T1 + 6 })], T1 + 3));
+  assert.deepEqual(told(r.tree).slice(3), ['toolcard: Looked over the workspace', ASKED, SUMMARY, 'toolcard: Looked over the workspace', 'assistant: Three still.']);
+});
+
+test('what xbin and the tile agents reported is one line in the page\'s words, said once, and never "the subagents"', async () => {
+  const T1 = Math.floor(NOW / 1000) - 50, at = (id, role, content, x = {}) => ({ id, seq: id, runId: 1, role, content, created: T1 + id, ...x });
+  const messages = [at(1, 'user', 'Set the note.'), at(2, 'assistant', 'I have asked.'), at(3, 'user', '[workspace updates — 15:25 — xbin and tile agents reporting, not your person]\nrequest 1: approved, and it ran'), at(4, 'assistant', 'Done — you approved it, and it ran.')];
+  const line = { t: 'toolcard', p: { title: 'Updates from xbin and your tile agents' } };
+  const r = await run(seedOf({ views: { 1: { messages } } }), [{ snapshot: 'a' }, { event: { k: line, type: 'toggle', payload: { open: true } } }, { snapshot: 'b' }]);
+  const t = find(r.snapshots.a, { t: 'transcript' });
+  assert.deepEqual(t.c.map((n) => n.t), ['message', 'message', 'toolcard', 'message'], 'one line, no line around it');
+  assert.equal(find(t, line).p.style, 'line');
+  const open = find(r.snapshots.b, line);
+  assert.equal(open.p.open, true);
+  assert.equal(find(open, { t: 'text' }).p.text, 'request 1: approved, and it ran');
+  assert.equal(W.updates, line.p.title, 'the page\'s words');
+});
+
 test('D324: the summarised turns stay readable, muted; the line says why and folds what that means with the summary; what waits keeps the tail', async () => {
   const r = await run(compactedSeed(), [{ snapshot: 'opened' }, { event: { k: { t: 'toolcard', p: { title: W.showSummary } }, type: 'toggle', payload: { open: true } } },
     { snapshot: 'summary' }, ...upTo('Make me')]);

@@ -263,7 +263,8 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
             }
             let note = any(e, "subagent-note:claude")
             XCTAssertTrue(note.waitForExistence(timeout: 10), "a choice that can't hold says so")
-            XCTAssertTrue(note.label.hasPrefix("No saved sign-in"), note.label)
+            // (what it then does: the workspace's models, where its LLM connector carries claude; else it can't start — Subagents.swift)
+            XCTAssertTrue(["No saved sign-in: the workspace's models until you save one", "Can't start: save a sign-in first"].contains(note.label), note.label)
             shot(e, "12-subagents")
         }
 
@@ -438,7 +439,8 @@ final class XbinTileAgentProgrammeTests: XCTestCase {
         XCTAssertTrue(mine.waitForExistence(timeout: 30))
         // the person's own message holds its Copy behind a long press (D425: no glyph by what one said oneself)
         mine.press(forDuration: 1.0)
-        let b = e.app.buttons["Copy as Markdown"]
+        // (the menu's: the answers behind it have theirs as a glyph under them)
+        let b = e.app.buttons.matching(NSPredicate(format: "label == 'Copy as Markdown' AND identifier != 'message-glyph'")).firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 10), "a copy in the message's menu")
         shot(e, "41-ws-copy")
         b.tap()

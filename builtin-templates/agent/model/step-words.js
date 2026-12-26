@@ -119,12 +119,14 @@ function orderOf(b) {
 /** isLive(state): the call isn't over (model/fold.js). */
 export const isLive = (st) => st === 'running' || st === 'writing' || st === 'waiting' || st === 'approval';
 
+// what the engine's notices are, by their first line; the last as the workspace agent's page has it (ws/words.js updates)
+const NOTICES = [[/^\[direct message/, 'A message to a coding agent'], [/^\[results of the runs/, 'Read what the runs before it answered'], [/^\[workspace updates/, 'Updates from xbin and your tile agents']];
 /** titleOf(b): a block of the work on one line. */
 export function titleOf(b) {
   switch (b.k) {
     case 'tool': return inflect(orderOf(b), isLive(b.state));
     case 'agent': return (b.link && b.link.label) || b.headline || 'Subagent';
-    case 'notice': return /^\[direct message/.test(b.text) ? 'A message to a coding agent' : 'Read what the subagents answered';
+    case 'notice': return (NOTICES.find(([re]) => re.test(b.text || '')) || ['', 'Read what the subagents answered'])[1];
     case 'step': return stepWords(b);
   }
   return one(b.text);
