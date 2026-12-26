@@ -204,7 +204,9 @@ final class XbinTemplateTilesTests: XCTestCase {
         XCTAssertTrue(undo.waitForExistence(timeout: 15), "deleted, with a way back")
         undo.tap()
         XCTAssertTrue(event.waitForExistence(timeout: 20), "it is back")
-        button(e, "Week").tap()
+        let week = e.app.segmentedControls.buttons["Week"].firstMatch
+        week.tap()
+        XCTAssertTrue(e.until(5) { week.isSelected }, "the week is chosen")
         XCTAssertTrue(button(e, "Add").waitForExistence(timeout: 10), "a week: something new from any day's header")
         XCTAssertTrue(event.waitForExistence(timeout: 10), "in its week")
         e.settled(event)

@@ -131,6 +131,7 @@ struct DateField: View {
                 MonthView(day: parsed, bounds: bounds, today: FieldValue.start(now(), kind: "date"), marks: DayMark.all(props), asked: month, turned: onMonth) { day in
                     set(kind == "date" ? day : day.addingTimeInterval(clock(parsed)), bounds)
                 }
+                .frame(maxWidth: MonthView.widest)
                 .frame(maxWidth: .infinity)
                 if kind == "datetime" {
                     picker(parsed ?? FieldValue.start(now(), kind: kind), bounds, [.hourAndMinute]) { Text("Time") }

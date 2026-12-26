@@ -62,10 +62,15 @@ final class XbinAgentSandboxesTests: XCTestCase {
         XCTAssertTrue(e.until(15) { e.softKeyboard() != nil }, "the keyboard is up by itself")
         e.keyRowAboveKeyboard()
         await e.eventually("a prompt", timeout: 20) { try await mine().first?.said.contains("api $ ") == true }
-        let window = e.app.windows.firstMatch.frame, bar = e.app.navigationBars.firstMatch.frame
-        let top = term.frame.minY
-        XCTAssertLessThan(top, bar.maxY + 24, "from right under the bar: \(term.frame), \(bar)")
-        XCTAssertGreaterThan(term.frame.width, window.width - 10, "from edge to edge, but for a hair (4 pt) at each: \(term.frame)")
+        // under the lowest bar over it and as wide as its place: a phone's screen; on an iPad the column beside the list,
+        // which has the tile's bar under the app's
+        let window = e.app.windows.firstMatch.frame, at = term.frame
+        let bars: [CGRect] = e.app.navigationBars.allElementsBoundByIndex.map { $0.frame }.filter { $0.minX < at.midX && $0.maxX > at.midX }
+        let bar: CGFloat = bars.map { $0.maxY }.max() ?? 0
+        XCTAssertGreaterThan(bar, 0, "a bar over it: \(bars)")
+        XCTAssertLessThan(at.minY, bar + 24, "from right under the bar: \(at), \(bars)")
+        XCTAssertGreaterThan(at.maxX, window.maxX - 10, "to the edge, but for a hair (4 pt): \(at)")
+        if !e.isPad { XCTAssertGreaterThan(at.width, window.width - 10, "from edge to edge: \(at)") }
         e.app.typeText("echo one-$((40+2))\n")
         await e.eventually("the shell's answer", timeout: 10) { try await mine().first?.said.contains("one-42") == true }
         e.shot("boxes-02-terminal")

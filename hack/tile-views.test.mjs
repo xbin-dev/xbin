@@ -6,6 +6,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
+import { PHONE } from './agent-template-native-caps.mjs';
 import { SEP } from '../builtin-tiles/chat/chat-core.js';
 import { Chat } from '../builtin-tiles/chat/chat-core.js';
 import * as CH from '../builtin-tiles/chat/model.js';
@@ -272,4 +273,16 @@ test('chat: what is asked while it answers waits in the box; a chat deleted can 
   assert.deepEqual(all({ tree: r.snapshots.both }, 'message').map((m) => m.p.text ?? ''), ['a question of mine', 'First', 'and another', 'Second']);
   assert.deepEqual(r.store.chats.map((c) => c.title), ['a question of mine'], 'Undo brought it back');
   assert.equal(r.requests.filter((q) => q.url.endsWith('/chat/completions')).length, 2);
+});
+
+// ── examples/calendar on an iPad ────────────────────────────────────────────
+test('the calendar beside its day (an iPad): New event is over the list, whose bottom bar has no room for it', async () => {
+  const at = async (width) => {
+    const r = await runNative({ entry: new URL('../examples/calendar/native.js', import.meta.url).pathname, steps: [], store: true, ...(width ? { caps: { ...PHONE, width } } : {}),
+      data: { self: 'apps/calendar', now: NOW, tz: 'UTC', locale: 'en-US', routes: { 'GET /api/apps/calendar/events': { json: { events: [] } } } } });
+    const bars = nodes(r.tree.root).filter((n) => n.t === 'toolbar');
+    return bars.map((b) => [b.p?.place ?? 'top', nodes(b).filter((n) => n.t === 'button').map((n) => n.p.label)]);
+  };
+  assert.deepEqual(await at(''), [['bottom', ['Today', 'New event']]]);
+  assert.deepEqual(await at('regular'), [['top', ['New event']], ['bottom', ['Today']]]);
 });
