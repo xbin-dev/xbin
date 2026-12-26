@@ -219,7 +219,9 @@ export class XbChart extends LitElement {
       return out;
     }
     const span = sx.hi - sx.lo;
-    const vals = span ? [sx.lo, sx.lo + span / 2, sx.hi] : [sx.lo];
+    // the middle one only where all three have room
+    const fits = [sx.lo, sx.hi].reduce((a, v) => a + fmtX(xKind, v, span).length * 1.5, 0) * fs * 0.62 < W - left;
+    const vals = span ? (fits ? [sx.lo, sx.lo + span / 2, sx.hi] : [sx.lo, sx.hi]) : [sx.lo];
     vals.forEach((v, i) => {
       const anchor = vals.length === 1 ? 'middle' : i === 0 ? 'start' : i === vals.length - 1 ? 'end' : 'middle';
       out.push(svg`<text class="lbl" x=${sx.f(v)} y=${y0 + fs * 1.4} text-anchor=${anchor}>${fmtX(xKind, v, span)}</text>`);
