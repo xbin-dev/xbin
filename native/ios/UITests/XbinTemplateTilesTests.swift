@@ -210,17 +210,19 @@ final class XbinTemplateTilesTests: XCTestCase {
         e.settled(event)
         e.shot("tiles-calendar-04-week")
         XCTAssertTrue(event.isHittable, "this week in front, not the one before")
-        let bar = e.app.navigationBars.allElementsBoundByIndex.map(\.frame).filter { $0.minX == 0 && $0.height > 0 }.map(\.maxY).max() ?? 0
-        let sunday = e.app.collectionViews.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "(\\w+day, \\w+ \\d+|Today|Yesterday)"))
-            .allElementsBoundByIndex.map(\.frame).filter { $0.minX >= 0 && $0.minX < 100 }.map(\.minY).min() ?? .infinity
-        XCTAssertLessThan(sunday, bar + 60, "its first day right under the bar")
+        let bar: CGFloat = e.app.navigationBars.allElementsBoundByIndex.map { $0.frame }.filter { $0.minX == 0 }.map { $0.maxY }.max() ?? 0
+        let days = NSPredicate(format: "label MATCHES %@", "(\\w+day, \\w+ \\d+|Today|Yesterday)")
+        let heads: [CGRect] = e.app.collectionViews.staticTexts.matching(days).allElementsBoundByIndex.map { $0.frame }
+        let front: [CGRect] = heads.filter { $0.minX >= 0 && $0.minX < 100 } // (the weeks at its sides are beyond the edges)
+        let first: CGFloat = front.map { $0.minY }.min() ?? .infinity
+        XCTAssertLessThan(first, bar + 60, "its first day right under the bar")
         e.app.swipeLeft()
         XCTAssertTrue(e.until(10) { !event.exists || !event.isHittable }, "the next week")
         e.shot("tiles-calendar-04b-next")
         button(e, "Today").tap()
         button(e, "Day").tap()
-        let days = e.app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\w{3} \\d{1,2}(, \\d+)?"))
-        XCTAssertTrue(e.until(10) { days.count >= 5 }, "a day: its week as a line of days")
+        let line = e.app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\\w{3} \\d{1,2}(, \\d+)?"))
+        XCTAssertTrue(e.until(10) { line.count >= 5 }, "a day: its week as a line of days")
         XCTAssertTrue(event.waitForExistence(timeout: 10), "on its day")
         e.settled(event)
         e.shot("tiles-calendar-05-day")
