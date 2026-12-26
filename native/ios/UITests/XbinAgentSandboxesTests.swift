@@ -48,7 +48,7 @@ final class XbinAgentSandboxesTests: XCTestCase {
     func test01ATerminalHasTheScreen() async throws {
         let e = try await open(), before = Set(try await shells(e).map(\.tab))
         func mine() async throws -> [Shell] { try await shells(e).filter { !before.contains($0.tab) } }
-        e.agentDetails("Sandbox")
+        e.agentDetails("Sandbox, api") // (the message box behind the sheet has a "Sandbox: api" of its own)
         let way = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Terminal")).firstMatch
         e.expect(way, 15, "the sandbox it works in")
         for _ in 0..<4 where !e.hittableInWindow(way) { e.app.swipeUp(velocity: .slow) }
@@ -113,20 +113,26 @@ final class XbinAgentSandboxesTests: XCTestCase {
         e.expect(way, 10, "back at the sandbox")
         XCTAssertTrue(e.until(10) { e.softKeyboard() == nil }, "the keyboard went with it")
         await e.eventually("no page at either", timeout: 10) { try await mine().allSatisfy { !$0.open } }
+        XCTAssertTrue(way.label.contains("2 open"), "said where they are: \(way.label)")
+        e.shot("boxes-06-left")
+        way.tap()
+        e.expect(second, 10, "Terminal goes back to them")
+        await e.eventually("no third shell", timeout: 15) { let all = try await mine(); return all.count == 2 && all.contains { $0.open } }
+        e.navBack()?.tap()
+        e.expect(way, 10, "the sandbox again")
         e.navBack()?.tap()
         e.expect(e.containing("They pass, all 41."), 10, "the conversation")
-        XCTAssertNotNil(e.agentMenuOpen(with: "Terminals 2"), "the way back to them")
-        button(e, "Terminals 2").tap()
+        e.agentDetails("Terminals 2")
         e.expect(second, 10, "both names")
         await e.eventually("the shell it was, its page back", timeout: 15) { try await mine().contains { $0.said.contains("in-2-second") && $0.open } }
         _ = e.until(1) { false }
-        e.shot("boxes-06-again")
+        e.shot("boxes-07-again")
     }
 
     @MainActor
     func test02Sandboxes() async throws {
         let e = try await open()
-        e.agentDetails("Sandbox")
+        e.agentDetails("Sandbox, api") // (the message box behind the sheet has a "Sandbox: api" of its own)
         let every = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "All sandboxes")).firstMatch
         e.expect(every, 15, "the way to all of them")
         for _ in 0..<4 where !e.hittableInWindow(every) { e.app.swipeUp(velocity: .slow) }

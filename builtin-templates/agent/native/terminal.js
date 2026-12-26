@@ -84,11 +84,17 @@ export function openTerms() {
 const tabSrc = (t) => `${t.src}${t.src.includes('?') ? '&' : '?'}tab=${t.tab}`;
 const homeOfSrc = (src) => (/[?&]xbin-partition=global(&|$)/.test(src) ? 'global' : '');
 
-// openSandboxTerminal opens a shell in sandbox ref at cwd (app.sbx.terminal
-// through the relay) as a tab; says why when there is none.
-export function openSandboxTerminal(ref, cwd = '') {
+// shellsAt(ref, cwd): the shells that run there, the newest last.
+export const shellsAt = (ref, cwd = '') => termsOf(ctx.app).tabs.filter((t) => t.ref === ref && !t.run && t.purpose === 'shell' && (t.cwd || '') === cwd);
+
+// openSandboxTerminal: a shell in sandbox ref at cwd (app.sbx.terminal
+// through the relay): back to the one shown last of those that run there, which Back left —
+// `fresh`: another one, as a tab; says why when there is none.
+export function openSandboxTerminal(ref, cwd = '', fresh = false) {
   const t = ctx.app.sbx.terminal(ref, cwd);
   if (!t.src) return fail(t.why ? `No terminal: ${t.why}` : 'No terminal here');
+  const T = termsOf(ctx.app), run = fresh ? [] : shellsAt(ref, t.cwd), was = run.find((x) => x.key === T.active) || run.at(-1);
+  if (was) { T.select(was.key); openTerms(); return; }
   openTab({ ...t, purpose: 'shell' });
 }
 
@@ -110,7 +116,7 @@ function termsTpl(s) {
   const names = labels(T.tabs);
   // New shell: another tab where the shown one is (a sandbox's shell, or the run's)
   const another = () => {
-    if (cur.ref && !cur.run) return openSandboxTerminal(cur.ref, cur.cwd);
+    if (cur.ref && !cur.run) return openSandboxTerminal(cur.ref, cur.cwd, true);
     openTab({ src: cur.src, name: cur.name, cwd: cur.cwd, ref: cur.ref, run: cur.run, purpose: 'shell' });
   };
   // Close: its shell ends (the relay's DELETE /terminals/{tab}); the last one leaves the screen
