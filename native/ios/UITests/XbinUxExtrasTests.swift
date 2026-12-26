@@ -158,8 +158,9 @@ final class XbinUxExtrasTests: XCTestCase {
         script.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
         script.typeText(";")
         holds(e, script, "# for f\n\techo \"$f\"\n\tdone;")
+        // (three taps, not ⌘A: with other simulators beside it, one doesn't always get a key with ⌘)
         e.tapAfterTyping(line)
-        line.typeKey("a", modifierFlags: .command)
+        line.tap(withNumberOfTaps: 3, numberOfTouches: 1)
         e.tapAfterTyping(e.app.buttons["Braces"].firstMatch)
         holds(e, line, "{if \"a\" -- teh (x)}")
     }

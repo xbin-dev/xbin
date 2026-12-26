@@ -96,7 +96,9 @@ final class XbinAgentProjectsTests: XCTestCase {
         e.shot("projects-01-tasks")
         let db = e.agentRow("Clean up the staging database")
         e.expect(db, 10, "a task that waits for an approval")
-        XCTAssertTrue(db.label.contains("Run a command") && db.label.contains("psql staging"), "what would run is in the row: \(db.label)")
+        // (its own row says its state; an iPad's first is the one of all that waits, which says what it is about)
+        XCTAssertTrue((db.label.contains("Needs your approval") || db.label.contains("Run a command")) && db.label.contains("psql staging"),
+                      "what would run is in the row: \(db.label)")
         let yes = button(e, "Approve")
         XCTAssertTrue(e.until(10) { e.hittableInWindow(yes) }, "answered where it is read")
         yes.tap()
@@ -188,7 +190,7 @@ final class XbinAgentProjectsTests: XCTestCase {
     func test04ATaskMade() async throws {
         let e = try await open()
         let new = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "New task")), timeout: 10)
-        XCTAssertNotNil(new, "New task in the bar")
+        XCTAssertTrue(e.until(20) { new?.isEnabled == true }, "New task in the bar, once the tile runs")
         new?.tap()
         let what = e.app.textViews["What to do"]
         XCTAssertTrue(what.waitForExistence(timeout: 10), "what to do")
