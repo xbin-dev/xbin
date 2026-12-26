@@ -9,8 +9,13 @@ import { jbody } from '/vendor/bx-kit.js';
 import { homeOf, listHomes, splitRows, twoHomes } from './homes.js';
 import { runApi as api, homeApi } from './home-api.js';
 import { byActivity, isUnread } from './conv-groups.js';
+import { rowGlyph } from './rules.js';
 
 const CHAT = new Set(['', 'chat', 'api']); // the origins that are conversations
+
+// what the list's filters count (GET /conversations' first page: counts, over all of Mine) and how a row says it
+const TALLY = { unread: (r) => !!r.unread, working: (r) => rowGlyph(r) === 'spin' };
+const mineOf = (r) => !!(r.mine || r.owner === '' || r.access === 'system');
 
 export class ConvList {
   /**
@@ -24,6 +29,11 @@ export class ConvList {
     this.loading = false;
     this.scope = 'mine';     // mine | shared (both ways: yours and others') | team (older: others' team ones)
     this.archived = false;
+    this.filter = '';        // '' | unread | working: a part of Mine (GET /conversations ?filter=)
+    this.counts = null;      // of all of Mine, as last read: {unread, working, shared, archived} (tally says them now)
+    this.seen = {};          // …how many of the rows read since are counted in them
+    this.loaded = false;     // a page was read (what is shown before is kept: keep())
+    this.err = '';           // why the list could not be read ('' : it was)
     this.q = '';
     this.results = null;     // search hits, while searching
     this.seq = 0;            // the latest load; older answers are dropped
@@ -45,6 +55,7 @@ export class ConvList {
   params(extra = {}) {
     const p = new URLSearchParams({ scope: this.scope, ...extra });
     if (this.archived) p.set('archived', '1');
+    if (this.filter) p.set('filter', this.filter);
     return p.toString();
   }
 
@@ -80,8 +91,25 @@ export class ConvList {
       this.cursors[h] = ps[i].next || '';
       if (items.length) { const l = items[items.length - 1]; this.lasts[h] = { id: l.id, activityMs: l.activityMs }; }
       rows.push(...items);
+      if (ps[i].counts) for (const [k, n] of Object.entries(ps[i].counts)) this.counts = { ...this.counts, [k]: ((this.counts || {})[k] || 0) + (Number(n) || 0) };
     });
+    this.count(rows, 1);
     return rows;
+  }
+
+  // count: rows the counts already hold (as read) — tally() goes by how they and the rows that came differ now.
+  count(rows, by) {
+    for (const k of Object.keys(TALLY)) this.seen[k] = (this.seen[k] || 0) + by * rows.filter((r) => mineOf(r) && TALLY[k](r)).length;
+  }
+
+  /** tally(): how many of yours are unread and at work now, how many are shared and archived — as the backend counted
+   * them, and what has changed since in the rows held here. */
+  tally() {
+    const c = this.counts || {};
+    const rows = [...this.pinned, ...this.items, ...this.held].filter((r) => mineOf(r) && !r.archivedAt);
+    const out = { shared: c.shared || 0, archived: c.archived || 0 };
+    for (const k of Object.keys(TALLY)) out[k] = Math.max(0, (c[k] || 0) - (this.seen[k] || 0) + rows.filter(TALLY[k]).length);
+    return out;
   }
 
   // place shows rows with what is held, newest first, down to the horizon —
@@ -113,14 +141,34 @@ export class ConvList {
       this.lasts = {};
       this.items = [];
       this.held = [];
+      this.counts = null;
+      this.seen = {};
+      this.loaded = true;
+      this.err = '';
+      this.count(ps.flatMap((p) => p.pinned || []).map((r) => this.fix(r)), 1);
       this.pinned = this.fresh(ps.flatMap((p) => p.pinned || [])).map((r) => this.fix(r));
       if (homes.length > 1) this.pinned.sort((a, b) => (b.pinnedAt || 0) - (a.pinnedAt || 0));
       this.place(this.fresh(this.took(homes, ps)));
+    } catch (e) {
+      if (my === this.seq) this.err = (e && e.message) || String(e);
+      throw e;
     } finally {
       this.end();
       if (my === this.seq) this.loading = false;
       this.changed();
     }
+  }
+
+  // keep: rows kept from the last time (model/conv-kept.js), shown until the first page is read.
+  keep(k) {
+    if (this.loaded || !k || this.pinned.length || this.items.length) return false;
+    this.pinned = (k.pinned || []).map((r) => this.fix(r));
+    this.items = (k.items || []).map((r) => this.fix(r));
+    this.counts = k.counts || null;
+    this.seen = {};
+    this.count([...this.pinned, ...this.items], 1);
+    this.changed();
+    return true;
   }
 
   async more() {
@@ -140,18 +188,30 @@ export class ConvList {
     }
   }
 
-  async search(q) {
+  // search: q's words, and what narrows it (by: {from: a person, has: 'files', kind: agents | automations | projects}).
+  async search(q, by = null) {
     this.q = (q || '').trim();
     const my = ++this.seq;
-    if (!this.q) { this.results = null; this.changed(); return; }
+    const extra = by ? Object.entries(by).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('') : '';
+    if (!this.q && !extra) { this.results = null; this.searching = false; this.changed(); return; }
     const homes = listHomes('mine');
+    this.searching = true;
     this.begin();
     try {
-      const ps = await Promise.all(homes.map((h) => this.page(h, homes, `q=${encodeURIComponent(this.q)}`)));
-      if (my === this.seq && this.q) { this.results = this.fresh(ps.flatMap((p) => p.items || [])).map((r) => this.fix(r)); this.changed(); }
+      const ps = await Promise.all(homes.map((h) => this.page(h, homes, `q=${encodeURIComponent(this.q)}${extra}`)));
+      if (my === this.seq) this.searching = false;
+      if (my === this.seq && (this.q || extra)) { this.results = this.fresh(ps.flatMap((p) => p.items || [])).map((r) => this.fix(r)); this.changed(); }
     } finally {
+      if (my === this.seq) this.searching = false;
       this.end();
     }
+  }
+
+  // ofKind: the conversations of a kind (agents | automations | projects), newest first — a list of their own.
+  async ofKind(kind) {
+    const homes = listHomes('mine');
+    const ps = await Promise.all(homes.map((h) => homeApi(h, `/conversations?kind=${kind}`).catch((e) => { if (h === '') throw e; return {}; })));
+    return ps.flatMap((p) => p.items || []).map((r) => this.fix(r)).sort(byActivity);
   }
 
   // wantsGlobal: should the shared space's stream keep this list current —
@@ -177,12 +237,13 @@ export class ConvList {
     return true;
   }
 
-  view(scope, archived) {
+  view(scope, archived, filter = '') {
     this.scope = scope;
     this.archived = archived;
+    this.filter = filter;
     this.results = null;
     this.q = '';
-    this.load();
+    return this.load().catch(() => {}); // (err says why)
   }
 
   fix(r) { r.unread = isUnread(r, this.on.epoch?.()); return r; }
@@ -203,6 +264,7 @@ export class ConvList {
   // member count.)
   belongs(d) {
     if (this.archived || !CHAT.has(d.origin ?? '')) return false;
+    if (this.filter && !TALLY[this.filter](this.fix({ ...d }))) return false; // (one that was in stays: rows don't go under a thumb)
     if (this.scope === 'shared') return d.visibility === 'team' && d.owner !== '';
     if (this.scope === 'team') return !d.mine && d.visibility === 'team' && d.owner !== '';
     return d.mine || d.owner === '' || d.access === 'system';
@@ -267,6 +329,55 @@ export class ConvList {
     }
     this.changed();
     return r;
+  }
+
+  // change: your own state of several conversations at once (body: {archived?, pinned?, unread?}) — shown at once, sent
+  // after; one the backend refuses is put back, and the first refusal thrown. Returns what puts them all back.
+  async change(ids, body) {
+    const rows = ids.map((id) => this.find(id) || (this.results || []).find((r) => r.id === id)).filter(Boolean);
+    const was = rows.map((r) => ({ id: r.id, archivedAt: r.archivedAt || 0, pinnedAt: r.pinnedAt || 0, readMs: r.readMs || 0, unread: !!r.unread }));
+    const now = Date.now();
+    const put = (r, to) => {
+      const moved = (to.archivedAt != null && !!to.archivedAt !== !!r.archivedAt) || (to.pinnedAt != null && !!to.pinnedAt !== !!r.pinnedAt);
+      Object.assign(r, to);
+      this.fix(r);
+      if (moved) this.reshelve(r);
+    };
+    for (const r of rows) {
+      put(r, { ...(body.archived != null ? { archivedAt: body.archived ? now : 0 } : {}), ...(body.pinned != null ? { pinnedAt: body.pinned ? now : 0 } : {}),
+        ...(body.unread != null ? { readMs: body.unread ? (r.activityMs || 1) - 1 : now } : {}) });
+    }
+    this.changed();
+    let failed = null;
+    const todo = rows.map((r, i) => [r, was[i]]);
+    const send = async () => {
+      for (let x = todo.shift(); x; x = todo.shift()) {
+        const [r, w] = x;
+        try { await api(`/runs/${r.id}`, jbody(body, 'PATCH')); } catch (e) { failed ||= e; put(r, w); this.changed(); }
+      }
+    };
+    await Promise.all([send(), send(), send(), send()]); // (forty are forty requests: four at a time)
+    if (failed) throw failed;
+    const back = new Map(was.map((w) => [w.id, w]));
+    return () => Promise.all([...back.values()].map((w) => this.restore(w, body)));
+  }
+
+  // restore: one conversation's state as it was before change() — its row comes back where it stood.
+  async restore(w, body) {
+    const to = { ...(body.archived != null ? { archived: !!w.archivedAt } : {}), ...(body.pinned != null ? { pinned: !!w.pinnedAt } : {}), ...(body.unread != null ? { unread: w.unread } : {}) };
+    const r = await api(`/runs/${w.id}`, jbody(to, 'PATCH'));
+    const cur = this.find(w.id);
+    const row = Object.assign(cur || {}, r);
+    this.fix(row);
+    if (cur || this.fits(row)) this.reshelve(row);
+    this.changed();
+  }
+
+  // fits: does a conversation known to be yours belong in the view in front?
+  fits(r) {
+    if (!!r.archivedAt !== this.archived) return false;
+    if (this.scope === 'shared') return r.visibility === 'team' || r.members > 0;
+    return !this.filter || TALLY[this.filter](r);
   }
 
   // read: you have seen it (the selected conversation, while you look).
