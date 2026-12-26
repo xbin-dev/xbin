@@ -1,6 +1,6 @@
 @_exported import Foundation
 
-// What the composer's dictation uses of AVFAudio (D241; App/Shell/AgentDictation);
+// What the composer's dictation uses of AVFAudio (D241; App/Tiles/Dictation);
 // the session itself is the renderer's (swiftui-stubcheck/Stubs/AVFoundation).
 
 open class AVAudioFormat: NSObject {}
@@ -30,3 +30,4 @@ open class AVAudioApplication: NSObject {
     open var recordPermission: RecordPermission { .undetermined }
     open class func requestRecordPermission() async -> Bool { false }
 }
+extension AVAudioSession { public static var interruptionNotification: Notification.Name { Notification.Name("interruption") } }

@@ -98,7 +98,7 @@ test('what waits is first, each once, and answered from its row: the park it was
   assert.deepEqual(all(find(t, row('Send the three open invoices')), { t: 'button' }), [], 'several calls: read in the conversation');
   assert.equal(all(find(t, LIST), row('Release 2.4 to staging')).length, 1, 'not again among the rest');
   assert.deepEqual(sent(r, 'POST', /\/runs\/200\/approve$/), [{ approve: true, park: 'p1' }]);
-  assert.deepEqual(sent(r, 'POST', /\/runs\/197\/message$/), [{ text: 'Go on.' }]);
+  assert.deepEqual(sent(r, 'POST', /\/runs\/197\/unfinished\/continue$/), [{ at: NOW - 50 * 60000 }], 'the mark it answers goes along');
 });
 
 test('more than four wait: three, and all of them behind All 6', async () => {
@@ -119,7 +119,7 @@ test('the filters: those with something behind them, by the backend\'s count; a 
   assert.deepEqual(chipsOf(r.snapshots.all), ['All', 'Unread 2', 'Working 2', 'Waiting 4', 'Shared', 'Archived']);
   const rest = (s) => all(find(r.snapshots[s], LIST), { t: 'section' }).filter((x) => x.p.title !== 'Needs you').flatMap((x) => all(x, { t: 'row' }).map((y) => y.p.title));
   assert.deepEqual(rest('unread').sort(), ['Summary of the offsite', 'Why was the invoice import empty last night?']);
-  assert.ok(r.calls.some((c) => /\/conversations\?scope=mine&filter=unread$/.test(c.url)));
+  assert.ok(r.calls.some((c) => /\/conversations\?scope=mine&filter=unread&counts=1$/.test(c.url)));
   assert.deepEqual(rest('archived'), ['Old price list', 'Test of the webhook']);
   assert.equal(all(find(r.snapshots.archived, LIST), { t: 'section' })[1].p.title, 'Archived');
   assert.ok(rest('back').length > 30);

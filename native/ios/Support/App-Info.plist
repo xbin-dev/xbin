@@ -49,9 +49,9 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Face ID unlocks this device's key for your workspaces, and confirms it is you before the widest approvals you give your workspace agent.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Dictate a message to your workspace agent. What you say is turned into text on this device; you edit it, then send it yourself.</string>
+	<string>Dictate a message instead of typing it, to your workspace agent or in a tile that has a mic. It listens only after you tap the mic. What you say is turned into text on this device; you see it, then use it or drop it.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Turn what you dictate to your workspace agent into text, on this device only. Nothing is sent until you press Send.</string>
+	<string>Turn what you dictate into text, on this device only. A tile gets the words once you accept them, never the sound.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Connect directly to your workspaces on your local network, including through their encrypted tunnel.</string>
 	<key>NSSupportsLiveActivities</key>

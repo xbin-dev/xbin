@@ -465,6 +465,8 @@ func (s *hsess) onTool(ev acp.Event) {
 			if _, err := t.q.Exec(`UPDATE messages SET tool_calls=? WHERE id=?`, c.asst.ToolCalls, c.asst.ID); err != nil {
 				return err
 			}
+			t.noteNow(s.run, c.asst.ToolCalls) // (its title came after it began)
+			s.e.rowSoon(t, s.root)
 			s.e.emitMessage(t, s.root, c.asst)
 		}
 		if err := s.textRowTx(t, sub, c.id); err != nil {
@@ -506,6 +508,7 @@ func (s *hsess) newCall(ev acp.Event, d acp.ToolEvent) {
 		if _, err := t.addMessage(c.row); err != nil {
 			return err
 		}
+		s.e.rowSoon(t, s.root)
 		s.e.emitMessage(t, s.root, c.asst)
 		s.e.emitMessage(t, s.root, c.row)
 		var n hCounts

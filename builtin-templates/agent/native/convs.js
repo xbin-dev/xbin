@@ -190,12 +190,21 @@ function chatsScreen() {
           @select=${(e) => { ui.pick = { keys: e.keys || [] }; ctx.paint(); }}
           @more=${list.next && !looking && !turning && ui.box !== 'waiting' ? () => list.more().catch(() => {}) : nothing}>
         ${first.length ? html`<section title="Needs you" more=${waits.length > first.length ? `All ${waits.length}` : nothing} @more=${() => openBox('waiting')}>${repeat(first, (x) => 'need:' + needKey(x), needRow)}</section>` : nothing}
-        ${shown.length ? html`<section title=${first.length ? (ui.box === 'all' ? 'Recent' : BOXES[ui.box].label) : nothing}>${repeat(shown, (r) => String(r.id), (r) => row(r, looking))}</section>` : nothing}
+        ${ui.box === 'shared' && !looking && !pick ? sharedTpl(shown)
+          : shown.length ? html`<section title=${first.length ? (ui.box === 'all' ? 'Recent' : BOXES[ui.box].label) : nothing}>${repeat(shown, (r) => String(r.id), (r) => row(r, looking))}</section>` : nothing}
       </list>`
     : failed ? html`<empty icon="warning" title="The conversations can't be read" text=${list.err[0].toUpperCase() + list.err.slice(1)}><button @tap=${refresh}>Try again</button></empty>`
     : (looking ? list.searching : turning || !list.loaded) ? html`<skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/>`
     : emptyTpl(looking)}
   </screen>`;
+}
+
+// sharedTpl: sharing both ways, apart: another's says whose it is.
+function sharedTpl(rows) {
+  const theirs = rows.filter((r) => !(rowShared(r) || {}).byMe), yours = rows.filter((r) => (rowShared(r) || {}).byMe);
+  const sel = (r) => wide() && ctx.app.root === r.id;
+  return html`${theirs.length ? html`<section title="Shared with you">${repeat(theirs, (r) => String(r.id), (r) => convRow(r, { actions: actionsTpl(r), selected: sel(r), owner: true }))}</section>` : nothing}
+    ${yours.length ? html`<section title="Shared by you">${repeat(yours, (r) => String(r.id), (r) => convRow(r, { actions: actionsTpl(r), selected: sel(r) }))}</section>` : nothing}`;
 }
 
 // emptyTpl: nothing to show, and the one thing to do about it.
@@ -252,7 +261,10 @@ export async function paintKept() {
   const app = ctx.app;
   try {
     const k = unpack(await native.store.get(KEEP));
-    if (k && app.convs.keep(k) && !app.needs.length) app.needs = k.needs;
+    if (!k || !app.convs.keep(k)) return;
+    if (!app.needs.length) app.needs = k.needs;
+    // (kept by somebody else who was signed in here: not theirs to see)
+    const off = app.on('me', () => { off(); if (k.user && app.me.user && k.user !== app.me.user && app.convs.drop()) app.needs = []; });
   } catch { /* an app without a store */ }
 }
 
@@ -286,10 +298,12 @@ export function renameSheet() {
     if (title && app.session.runs.has(f.id)) app.session.runs.set(f.id, { ...app.session.runs.get(f.id), title });
     ui.rename = null;
   });
-  return html`<sheet open title="Rename" detents="medium" @dismiss=${done}>
+  f.was ??= f.title;
+  const same = !f.title.trim() || f.title.trim() === f.was;
+  return html`<sheet open title="Rename" detents=${modern() ? 'fit' : 'medium'} @dismiss=${done}>
     <screen title="Rename" style="form">
-      <toolbar><button role="primary" @tap=${save}>Save</button></toolbar>
-      <section><field label="Title" value=${f.title} submit="done" @input=${(e) => { f.title = e.value; }} @submit=${save}/></section>
+      <toolbar><button role="primary" ?disabled=${same} @tap=${save}>Save</button></toolbar>
+      <section><field label="Title" value=${f.title} submit="done" focus=${`rename-${f.id}`} caret="all" @input=${(e) => { f.title = e.value; ctx.paint(); }} @submit=${save}/></section>
     </screen>
   </sheet>`;
 }
