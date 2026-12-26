@@ -302,6 +302,12 @@ start)
   # and wider than a phone, and apps/phone, with a mobile viewport; and
   # apps/parted, a partitioned tile (XbinPartitionsTests, D181).
   for t in "$repo"/native/ios/scripts/testdata/e2e-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
+  # apps/projects (XbinAgentProjectsTests): no provider, no sandbox, no backend
+  if command -v node >/dev/null 2>&1; then
+    node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/projects"
+  else
+    say "no node: apps/projects left out — XbinAgentProjectsTests will skip"
+  fi
   cp -r "$repo/examples/calendar" "$ws/apps/calendar"
   cp -r "$repo/examples/email" "$ws/apps/email"
   # Three templates' native views on a stand-in backend of their own
@@ -323,12 +329,6 @@ start)
   cp "$repo/builtin-templates/starter/index.html" "$repo/builtin-templates/starter/card.js" "$ws/apps/things/"
   cp "$repo/builtin-templates/starter/native.example.js" "$ws/apps/things/native.js"
   echo '{ "title": "Things" }' >"$ws/apps/things/xbin.json"
-  # apps/projects (XbinAgentProjectsTests): no provider, no sandbox, no backend
-  if command -v node >/dev/null 2>&1; then
-    node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/projects"
-  else
-    say "no node: apps/projects left out — XbinAgentProjectsTests will skip"
-  fi
   fakeacp=$bin/fakeacp
   if [ "$wsagent" = 1 ] || [ -n "${XBIN_E2E_FAKE_ARGS:-}" ]; then
     # apps/note: a note an agent may write (XbinWorkspaceAgentTests), with the

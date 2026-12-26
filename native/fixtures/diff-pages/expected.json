@@ -1,0 +1,14 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"total.ts","subtitle":"src/cart","style":"scroll"},"c":[
+  {"k":"r.0","t":"pager","p":{"selected":"src/cart/total.ts","dots":false},"e":["change"],"c":[
+    {"k":"r.0.0:src/cart/total.ts","t":"stack","p":{"gap":"s"},"c":[
+      {"k":"r.0.0:src/cart/total.ts.0.0.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"export interface Line {"}},
+      {"k":"r.0.0:src/cart/total.ts.0.0.1","t":"diff","p":{"patch":"   quantity: number;\n }\n \n-export function total(lines: Line[], discount = 0) {\n-  return lines.reduce((sum, l) => sum + l.price * l.quantity, 0) - discount;\n+/** What the person pays: in cents, never below nothing. */\n+export function total(lines: Line[], discount = 0): number {\n+  const gross = lines.reduce((sum, l) => sum + Math.round(l.price * 100) * l.quantity, 0);\n+  return Math.max(0, gross - Math.round(discount * 100));\n }","from":12,"to":12,"style":"plain","wrap":true}},
+      {"k":"r.0.0:src/cart/total.ts.0.1.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"function applyVoucher(cart: Cart, code: string) {"}},
+      {"k":"r.0.0:src/cart/total.ts.0.1.1","t":"diff","p":{"patch":"   if (!voucher) return { ...cart, error: 'This voucher does not exist' };\n-  if (voucher.until < Date.now()) return { ...cart, error: 'This voucher has ended' };\n+  if (voucher.until < now()) return { ...cart, error: `This voucher ended on ${formatDay(voucher.until, cart.locale)}` };\n   return { ...cart, voucher, error: '' };","from":53,"to":55,"style":"plain","wrap":true}}
+    ]},
+    {"k":"r.0.0:src/money.ts","t":"stack","p":{"gap":"s"},"c":[
+      {"k":"r.0.0:src/money.ts.0.0.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"The whole file"}},
+      {"k":"r.0.0:src/money.ts.0.0.1","t":"diff","p":{"patch":"-export const cents = (n) => n * 100;\n+export const cents = (n: number): number => Math.round(n * 100);","from":1,"to":1,"style":"card","wrap":true}}
+    ]}
+  ]}
+]}}

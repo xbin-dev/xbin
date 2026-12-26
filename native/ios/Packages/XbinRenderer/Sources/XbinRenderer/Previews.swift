@@ -58,6 +58,7 @@ public struct XbinFixturePreview: View {
 #Preview("chat-transcript") { XbinFixturePreview("chat-transcript") }
 #Preview("composer-controls") { XbinFixturePreview("composer-controls") }
 #Preview("controls") { XbinFixturePreview("controls") }
+#Preview("diff-pages") { XbinFixturePreview("diff-pages") }
 #Preview("doc-reader") { XbinFixturePreview("doc-reader") }
 #Preview("drawer") { XbinFixturePreview("drawer") }
 #Preview("escape-hatches") { XbinFixturePreview("escape-hatches") }
