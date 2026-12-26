@@ -293,7 +293,12 @@ final class XbinTemplateTilesTests: XCTestCase {
     func test09Dark() throws {
         for (tile, hash, shows) in [("apps/email", "", "Slipway drawings"), ("apps/calendar", "", "Month"), ("apps/counter", "", "+1"), ("tiles/admin", "#now", "Tiles")] {
             let e = try open(tile, hash, appearance: "dark")
-            XCTAssertTrue(row(e, shows).waitForExistence(timeout: Self.built), tile)
+            // (a tile comes back to where one was: the letter another test left open)
+            let first = row(e, shows)
+            XCTAssertTrue(e.until(Self.built) {
+                if !first.exists, let back = e.navBack(timeout: 0) { back.tap() }
+                return first.waitForExistence(timeout: 2)
+            }, tile)
             e.shot("tiles-dark-\(tile.split(separator: "/").last ?? "")")
         }
     }

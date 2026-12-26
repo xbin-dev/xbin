@@ -142,6 +142,7 @@ export function createRuntime(opts = {}) {
     value: undefined,
     n: 0, // tree messages sent for this tree (mount/patch carry it)
     sentAt: new Map(), // `${k}\0${prop}` -> n of the patch that last set a controlled prop
+    told: new Map(), // k -> {prop: value}: reported since the render that waits was made (keepTold)
   });
   const main = target(null);
   const wdg = target('widget');
@@ -222,6 +223,7 @@ export function createRuntime(opts = {}) {
 
   function renderTo(T, v) {
     T.value = v;
+    T.told.clear();
     T.pending = true;
     if (!scheduled) { scheduled = true; schedule(flush); }
   }
@@ -250,6 +252,7 @@ export function createRuntime(opts = {}) {
       try { built = buildTree(v, e$); } catch (e) { fail('exception', e); return null; }
       e$.md.end();
     } finally { building = null; }
+    if (T.told.size) keepTold(T, built.root, e$);
     T.handlers = built.handlers;
     // (kept from render to render: a pick may name a row that a patch on its way takes out)
     if (T.own.size > 4 * built.own.size + 10000) T.own = built.own; else for (const [k, v] of built.own) T.own.set(k, v);
@@ -272,6 +275,24 @@ export function createRuntime(opts = {}) {
     const out = cloneJSON(msg); // the shadow keeps changing; the message must not
     send(out);
     return out;
+  }
+  // keepTold(T, root): a render is made before the frame that sends it, and a
+  // person types in between. What the tile was told since, and heard, its
+  // template could not know: that value stands, or the older one would go out
+  // as a reset — ". " of "Draft. " was taken back an instant after it was
+  // typed, and stayed gone where no other render followed (2026-12-26). A tile
+  // that wants another value renders again, and that render is newer. Another
+  // control in the same place (a form that got a line more) keeps its own.
+  function keepTold(T, root, e$) {
+    const walk = (x) => {
+      const told = T.told.get(x.k), was = told && T.nodes.get(x.k);
+      if (was && was.t === x.t && x.p && ['label', 'title', 'kind'].every((p) => was.p?.[p] === x.p[p])) {
+        for (const prop of Object.keys(told)) if (own(x.p, prop)) { x.p[prop] = cloneJSON(told[prop]); e$.built?.touch(x.k); }
+      }
+      for (const c of x.c || []) walk(c);
+    };
+    walk(root);
+    T.told.clear();
   }
   function adopt(T, root) {
     T.tree = root;
@@ -296,7 +317,11 @@ export function createRuntime(opts = {}) {
       if (rep && own(node.p, rep.prop)) {
         const v = own(rep, 'value') ? rep.value : pl[rep.from || rep.prop];
         const stale = typeof seenN === 'number' && (T.sentAt.get(`${k}\0${rep.prop}`) ?? 0) > seenN;
-        if (v !== undefined && !stale) { node.p[rep.prop] = cloneJSON(v); (T === wdg ? widgetEnv : env).built?.touch(k); }
+        if (v !== undefined && !stale) {
+          node.p[rep.prop] = cloneJSON(v);
+          (T === wdg ? widgetEnv : env).built?.touch(k);
+          if (T.pending && typeof T.handlers.get(k)?.[type] === 'function') T.told.set(k, { ...T.told.get(k), [rep.prop]: v });
+        }
       }
     }
     const list = node?.t === 'list' ? node : null; // (its rows by key: rt-lists.js)
