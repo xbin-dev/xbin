@@ -541,6 +541,10 @@ private struct FillsKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct RowAloneKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct BleedKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
@@ -726,6 +730,12 @@ extension EnvironmentValues {
     var xbinInHStack: Bool {
         get { self[InHStackKey.self] }
         set { self[InHStackKey.self] = newValue }
+    }
+
+    /// This row is its section's only one (``ListGroupRows``).
+    var xbinRowAlone: Bool {
+        get { self[RowAloneKey.self] }
+        set { self[RowAloneKey.self] = newValue }
     }
 
     /// This element has the screen to itself (``ScreenLayout/fillTerminal``).

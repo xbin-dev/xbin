@@ -246,7 +246,7 @@ function versionsTpl(s) {
     ${failed(s, again(s))}
     ${!s.list ? (s.err ? nothing : waiting(4)) : html`<list style=${rich ? 'plain' : nothing}>${repeat(list, (v) => v.version, (v, i) => html`
       <row title=${whoWrote(v.source, me()) || `Version ${v.version}`} subtitle=${[whoWrote(v.source, me()) ? `Version ${v.version}` : '', actions.fmtBytes(Number(v.bytes) || 0)].filter(Boolean).join(', ')} icon=${v.source && v.source.kind === 'person' ? 'person' : 'agent'}
-        detailAt=${v.updated ? v.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} badge=${i ? nothing : 'Now'} badgeTone=${rich ? 'ok' : nothing} nav @tap=${() => open(v)}/>`)}</list>`}
+        detailAt=${v.updated ? v.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} badge=${i ? nothing : 'Current'} badgeTone=${rich ? 'ok' : nothing} nav @tap=${() => open(v)}/>`)}</list>`}
   </screen>`;
 }
 

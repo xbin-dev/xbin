@@ -17,6 +17,8 @@ struct RowFullLabel: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.xbinCompact) private var compact
     @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
+    /// The title's first line, whose middle the icon and the chevron stand at.
+    @ScaledMetric(relativeTo: .body) private var line: CGFloat = 22
 
     var body: some View {
         let mono = props.string("mono")
@@ -59,7 +61,7 @@ struct RowFullLabel: View {
                 if !parts.detailOnTitle { when(mono, font: .body).padding(.leading, 12) }
                 if !parts.detailOnTitle, let badge { badge.padding(.leading, 8) }
             }
-            RowAccessories(props: props, gap: 8, chevron: !parts.detailOnTitle || stacked)
+            RowAccessories(props: props, gap: 8, chevron: !parts.detailOnTitle || stacked).frame(minHeight: line)
         }
         .accessibilityElement(children: .combine)
         .accessibilityHint(Text(verbatim: StatNodeView.leaving(props.raw["action"]) ?? ""))
@@ -76,7 +78,7 @@ struct RowFullLabel: View {
                 .padding(.trailing, 12)
                 .modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
         } else if props.nonEmpty("icon") != nil || XbinTreeRow(props) != nil || XbinRowPicture(props) != nil {
-            RowLead(props: props, gap: 12, dense: dense).modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
+            RowLead(props: props, gap: 12, dense: dense).frame(minHeight: line).modifier(InMargin(unread: parts.unread, live: parts.live, margin: compact == nil, alignment: .leading))
         }
     }
 

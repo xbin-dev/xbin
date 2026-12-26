@@ -125,7 +125,8 @@ final class XbinAgentFilesTests: XCTestCase {
         e.expect(button(e, "Copy its path"), 10, "the row's menu")
         XCTAssertTrue(button(e, "Ask about it").exists && button(e, "Delete").exists)
         e.shot("files-03-menu")
-        e.closeMenu()
+        // a tap beside it, on the rows behind (one in the status bar is the system's)
+        e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.86)).tap()
         XCTAssertTrue(e.until(10) { !e.app.buttons["Copy its path"].exists }, "closed")
 
         // a search, by name, says where it is
@@ -302,8 +303,10 @@ final class XbinAgentFilesTests: XCTestCase {
             e.expect(e.containing("35"), 20, "a table")
             shot("table")
             e.navBack()?.tap()
-            e.expect(row(e, "report.md"), 10, "the list")
-            for _ in 0..<4 where !e.hittableInWindow(row(e, "report.md")) { e.app.swipeUp(velocity: .slow) }
+            e.expect(row(e, "orders.csv"), 10, "the list")
+            // (a row is made once it is near the screen: the last one, at the largest text, is far below)
+            for _ in 0..<8 where !e.hittableInWindow(row(e, "report.md")) { e.app.swipeUp(velocity: .slow) }
+            if mode == "largest" { shot("tree-end") }
             row(e, "report.md").tap()
             e.expect(e.containing("Invoices are late."), 20, "a text")
             shot("text")

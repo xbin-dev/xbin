@@ -109,8 +109,8 @@ function memo(b, stamp, make) {
 function callTpl(b, o) {
   const open = isOpen(b.id, !!o.sole && !isLive(b.state)), kids = b.kids && b.kids.length;
   const make = () => {
-    const long = open && b.result && b.result.length > CUT, size = sizeChip(b);
-    const chips = open ? [...(b.outcome ? [chipOf(b.outcome)] : []), ...(size ? [size] : [])] : [];
+    const long = open && b.result && b.result.length > CUT, size = sizeChip(b); // (an open one's pictures say theirs)
+    const chips = open && b.outcome ? [chipOf(b.outcome)] : [];
     const all = ctx.ext.full(b) || (() => push({ kind: 'call', run: ctx.app.sel, id: b.id }));
     return html`<toolcard style="line" title=${titleOf(b)} icon=${iconOf(b) || FAMILY_ICON[b.fam] || 'wrench'} family=${b.fam} state=${STATE[went(b)] || 'ok'} detail=${detailOf(b) || (size ? size.text : nothing)}
         chips=${chips.length ? chips : nothing} open=${open} @toggle=${setOpen(b.id)} @open=${long ? all : nothing} live=${b.state === 'approval' ? 'needs' : kids && isLive(b.state) ? 'agent' : nothing} muted=${on(o.muted)}>

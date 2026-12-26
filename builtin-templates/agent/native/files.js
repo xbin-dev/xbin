@@ -191,7 +191,7 @@ function filesTpl(s) {
       @change=${(e) => set({ filter: e.value === 'all' ? '' : e.value })}/>` : nothing}
     ${failed(s, again(s))}
     ${on && !can('toolbar', 2) ? html`<section>${bulk}</section>` : nothing}
-    ${s.filter === 'pictures' && !q && !on && can('files') ? html`<files style="grid" files=${rows.map((r) => fileItem(s.run, r.file, narrow() ? 256 : 384))}/>` : body}
+    ${s.filter === 'pictures' && !q && !on && can('files') ? html`<list style=${rich ? 'plain' : nothing}><section><files style="grid" files=${rows.map((r) => fileItem(s.run, r.file, narrow() ? 256 : 384))}/></section></list>` : body}
   </screen>`;
 }
 

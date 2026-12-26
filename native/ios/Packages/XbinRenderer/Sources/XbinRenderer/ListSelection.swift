@@ -175,11 +175,13 @@ struct ListGroupRows: View {
             let kids = nodes
             let offers = XbinListRows.offersPicking(list)
             let picked = XbinListRows.isPicking(list) ? XbinListRows.picked(list) : []
+            let alone = nodes.count == 1
             ForEach(nodes) { n in
                 if n.type == "section" {
                     NodeView(node: n)
                 } else {
                     NodeView(node: n)
+                        .environment(\.xbinRowAlone, alone)
                         .modifier(PickedPlate(picked: offers && n.type == "row" ? picked.contains(n.key) : nil))
                         .tag(n.key)
                         .selectionDisabled(n.type != "row")
@@ -248,12 +250,13 @@ struct ListRows: View {
 /// below, a tap still 44 pt.
 struct ListRowDensity: ViewModifier {
     let list: XbinNode?
-    /// Nothing to tap, swipe or press on it: as high as its words.
+    /// Nothing to tap, swipe or press on it: as high as its words, unless it is a section by itself.
     var still = false
+    @Environment(\.xbinRowAlone) private var alone
 
     func body(content: Content) -> some View {
         if let list, list.props.string("density") == "compact" {
-            content.frame(minHeight: (still ? XbinRowMetrics.denseStillHeight : XbinRowMetrics.minHeight) - 2 * XbinRowMetrics.densePadding).listRowInsets(.vertical, XbinRowMetrics.densePadding)
+            content.frame(minHeight: (still && !alone ? XbinRowMetrics.denseStillHeight : XbinRowMetrics.minHeight) - 2 * XbinRowMetrics.densePadding).listRowInsets(.vertical, XbinRowMetrics.densePadding)
         } else {
             content
         }

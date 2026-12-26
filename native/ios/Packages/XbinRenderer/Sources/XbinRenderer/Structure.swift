@@ -86,8 +86,10 @@ struct SectionView: View {
             } header: {
                 SectionHeader(node: node, collapsible: collapsible, collapsed: collapsed)
             } footer: {
-                if let footer { Text(verbatim: footer) }
+                // (a plain list draws one as a row, in the text's size and ink, a line under it)
+                if let footer { Text(verbatim: footer).font(.footnote).foregroundStyle(XbinColor.muted).listRowSeparator(.hidden) }
             }
+            .listSectionSeparator(footer == nil ? .automatic : .hidden, edges: .bottom)
             .modifier(SectionIndex(letter: p.nonEmpty("index")))
         } else {
             VStack(alignment: .leading, spacing: 6) {
