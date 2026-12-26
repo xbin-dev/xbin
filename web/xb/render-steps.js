@@ -85,6 +85,7 @@ export const STEPS = {
 };
 
 export const STEPS_CSS = css`
+
   /* the live mark without a frame (D313): 3 by 16, in the margin before the words */
   .mark { position: absolute; left: -12px; top: 50%; width: 3px; height: 16px; margin-top: -8px; overflow: hidden; pointer-events: none; }
   .mk-work { --mk: var(--xb-accent); } .mk-agent { --mk: var(--xb-agent); }

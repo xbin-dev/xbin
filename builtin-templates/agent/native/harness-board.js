@@ -25,7 +25,8 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ui, ctx, push, top } from './ui.js';
-import { wide } from './nav.js';
+import { wide, tabbed } from './nav.js';
+import { placesTpl } from './places.js';
 import { openChild } from './chat.js';
 import { parkTpl } from './harness-child.js';
 import { sectioned, emptyWords, delegatedWords } from '../model/harness-board.js';
@@ -44,6 +45,7 @@ ext.register({
     return b && b.inBar ? b.tpl : null;
   },
   main(before) {
+    if (tabbed()) return null; // it is a place of its own (native/places.js)
     const c = ctx.app.board.chip(null);
     if (!c) return null;
     return html`<button icon="terminal" @tap=${() => { before(); push({ kind: 'hboard', root: null }); }}>${words(c)}</button>`;
@@ -102,6 +104,7 @@ function boardScreen(s) {
   const secs = sectioned(rows);
   return html`<screen title="Coding agents" subtitle=${home ? nothing : 'in ' + title(s.root)} style="list"
       refreshable @refresh=${() => { app.board.reset(); ctx.paint(); }}>
+    ${s.first ? placesTpl() : nothing}
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : s.note ? html`<section><notice tone="ok" text=${s.note}/></section>` : nothing}
     ${secs.length ? repeat(secs, (x) => x.key, (x) => html`<section title=${x.title} badge=${String(x.rows.length)}>
         ${repeat(x.rows, (r) => r.id, (r) => rowTpl(s, r, home))}

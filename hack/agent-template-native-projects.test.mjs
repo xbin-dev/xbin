@@ -13,7 +13,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { PHONE, BEFORE, place } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 import { installHooks } from './xbn/hooks.mjs';
 
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's models import (web/<name>)
@@ -27,8 +27,8 @@ const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
 const B = 2 ** 40;
 
-async function run(seed, steps = [], hash = '') {
-  const r = await runNative({ caps: PHONE, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-projects-stub.mjs', seed },
+async function run(seed, steps = [], hash = '', caps = PHONE) {
+  const r = await runNative({ caps, entry: TPL + 'native.js', data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-projects-stub.mjs', seed },
     steps: [{ wait: 60 }, ...steps], state: hash ? { hash } : null });
   assert.equal(r.fatal, null);
   assert.deepEqual(r.errors, [], 'no runtime errors');
@@ -124,24 +124,22 @@ test('Make this a project…: offered on a root conversation of yours with a san
 
 // --- the screens -----------------------------------------------------------------------------------------
 
-test('Projects: the list\'s menu, the list, a project\'s board with ext.card\'s words', async () => {
+test('Projects: the place, the list, a project\'s board with ext.card\'s words', async () => {
   const r = await run(projSeed(), [
     { wait: 20 },
-    { snapshot: 'drawer' },
-    { tap: btn('Projects, 3 need you') },
+    place('projects'),
     { wait: 60 },
     { snapshot: 'list' },
     { tap: rowIn('Web', 'Projects') },
     { wait: 60 },
     { snapshot: 'board' },
   ]);
-  assert.ok(find(r.snapshots.drawer, { ...btn('Projects, 3 need you'), in: { t: 'menu' } }), 'in the list\'s menu, with the tasks that need you');
-  assert.deepEqual(titles(r.snapshots.list), ['Agent', 'Projects']);
+  assert.deepEqual(titles(r.snapshots.list), ['Projects'], 'a place of its own (D424)');
   assert.deepEqual(sections(topScreen(r.snapshots.list)), ['Projects', 'Archived']);
   const web = find(r.snapshots.list, rowIn('Web', 'Projects'));
   assert.match(web.p.subtitle, /^acme\/web, acme\/api, 1\/3 at work, 1 working, 1 queued, 1 in PR, 1 done|3 need you/);
   assert.equal(web.p.badge, '3');
-  assert.deepEqual(titles(r.snapshots.board), ['Agent', 'Projects', 'Web']);
+  assert.deepEqual(titles(r.snapshots.board), ['Projects', 'Web']);
   const board = topScreen(r.snapshots.board);
   assert.deepEqual(sections(board), ['Coordinator', 'Queued', 'Working', 'Needs you', 'PR', 'Done', 'Activity']);
   assert.equal(find(board, { t: 'row', p: { title: '#1 Fix the login loop' } }).p.subtitle, 'awaiting review, branch xbin/k3x9qa/1-task-1, PR #42 open (checks failed)');
@@ -160,7 +158,7 @@ function many() {
 const LIST = { t: 'screen', p: { title: 'Agent' } };
 const projSec = { t: 'section', p: { title: 'Projects' }, in: LIST };
 
-test('Projects atop your conversations (D209): needs-you first, at most five, All projects; a tap opens the board; Mine only, not while searching', async () => {
+test('an app from before the four places — Projects atop your conversations (D209): needs-you first, at most five, All projects; a tap opens the board; Mine only, not while searching', async () => {
   const r = await run(many(), [
     { wait: 40 },
     { snapshot: 'list' },
@@ -181,7 +179,7 @@ test('Projects atop your conversations (D209): needs-you first, at most five, Al
     { tap: { t: 'row', p: { title: 'All projects' }, in: projSec } },
     { wait: 60 },
     { snapshot: 'all' },
-  ]);
+  ], '', BEFORE);
   const list = topScreen(r.snapshots.list);
   const sec = find(list, { t: 'section', p: { title: 'Projects' } });
   assert.ok(sec, 'the section, in the list');
@@ -200,17 +198,17 @@ test('Projects atop your conversations (D209): needs-you first, at most five, Al
   assert.ok(find(r.snapshots.list, { ...btn('Projects, 3 need you'), in: { t: 'menu' } }), 'the ⋯ menu keeps Projects (Shared, Archived)');
 });
 
-test('Projects atop your conversations: folding is kept in your prefs, and folded the section says how many tasks need you', async () => {
+test('an app from before the four places — Projects atop your conversations: folding is kept in your prefs, and folded the section says how many tasks need you', async () => {
   const r = await run(many(), [
     { wait: 40 },
     { event: [projSec, 'toggle', { collapsed: true }] },
     { wait: 30 },
     { snapshot: 'folded' },
-  ]);
+  ], '', BEFORE);
   const sec = find(topScreen(r.snapshots.folded), { t: 'section', p: { title: 'Projects' } });
   assert.deepEqual([sec.p.collapsed, sec.p.badge], [true, '3']);
   assert.deepEqual(bodies(r, 'PUT', /\/api\/xbin\/prefs\/projects-folded$/), [true]);
-  const again = await run({ ...many(), prefs: { 'projects-folded': true } }, [{ wait: 40 }, { snapshot: 'list' }]);
+  const again = await run({ ...many(), prefs: { 'projects-folded': true } }, [{ wait: 40 }, { snapshot: 'list' }], '', BEFORE);
   const kept = find(topScreen(again.snapshots.list), { t: 'section', p: { title: 'Projects' } });
   assert.equal(kept.p.collapsed, true, 'read back at start');
 });
@@ -220,32 +218,32 @@ test('Projects: a task opened from the board is pushed over it; back returns to 
     { tap: rowIn('#1 Fix the login loop', 'Web') },
     { wait: 60 },
     { snapshot: 'task' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { wait: 60 },
     { snapshot: 'board' },
   ], 'proj=7');
   const t = titles(r.snapshots.task);
-  assert.deepEqual(t.slice(0, 3), ['Agent', 'Projects', 'Web']);
-  assert.equal(t.length, 4, 'the task\'s conversation on top');
+  assert.deepEqual(t.slice(0, 2), ['Projects', 'Web']);
+  assert.equal(t.length, 3, 'the task\'s conversation on top');
   assert.ok(find(topScreen(r.snapshots.task), { t: 'composer' }), 'open');
   assert.ok(called(r, 'GET', /\/runs\/101\/view/).length, 'its conversation read');
-  assert.deepEqual(titles(r.snapshots.board), ['Agent', 'Projects', 'Web'], 'back: the board');
+  assert.deepEqual(titles(r.snapshots.board), ['Projects', 'Web'], 'back: the board');
   assert.ok(find(topScreen(r.snapshots.board), { t: 'section', p: { title: 'Coordinator' } }), 'the board, drawn');
   assert.equal(lastHash(r), 'proj=7', 'the project\'s address again');
 });
 
-test('Projects: #proj=<id> opens the list and the project; back leaves the project, then the page', async () => {
+test('Projects: #proj=<id> opens its place and the project; back leaves the project, and the chats are a tab away', async () => {
   const r = await run(projSeed(), [
     { snapshot: 'deep' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
     { wait: 30 },
     { snapshot: 'list' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
+    place('chats'),
     { wait: 30 },
     { snapshot: 'home' },
   ], 'proj=7');
-  assert.deepEqual(titles(r.snapshots.deep), ['Agent', 'Projects', 'Web']);
-  assert.deepEqual(titles(r.snapshots.list), ['Agent', 'Projects']);
+  assert.deepEqual(titles(r.snapshots.deep), ['Projects', 'Web']);
+  assert.deepEqual(titles(r.snapshots.list), ['Projects']);
   assert.deepEqual(titles(r.snapshots.home), ['Agent']);
   assert.equal(lastHash(r), '', 'home has no address');
   assert.ok(r.messages.filter((m) => m.op === 'state').some((m) => m.state.hash === 'proj'), 'the list\'s address on the way');
@@ -314,7 +312,7 @@ test('Projects: settings — status, the policy saved at its version (unknown ke
   assert.deepEqual(patch.policy.futureKey, { kept: true }, 'a key this build doesn\'t know is kept');
   assert.equal(find(r.snapshots.saved, { t: 'section', p: { footer: 'Saved.' } }) !== null, true);
   assert.equal(called(r, 'DELETE', /\/projects\/7\?sandbox=keep$/).length, 1);
-  assert.deepEqual(titles(r.snapshots.deleted), ['Agent', 'Projects']);
+  assert.deepEqual(titles(r.snapshots.deleted), ['Projects']);
 });
 
 test('Projects: a policy says what a pick lets happen beside it, and what a key means behind its info button', async () => {
@@ -342,7 +340,7 @@ test('Projects: the coordinator — write to it (the composer docked at the bott
     { snapshot: 'feed' },
     { call: ['push', { type: 'project', run: 0, root: 0, data: { id: 7, change: 'event', n: 0 } }] },
     { wait: 400 },
-    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { tap: { t: 'row', p: { title: 'Open the coordinator' } } },
     { wait: 60 },
     { snapshot: 'coord' },
@@ -504,7 +502,7 @@ test('Projects: a new project — the wizard, a screen per step: a repo found an
   assert.deepEqual(body.sandbox.new, { provider: 'apps/coding-sandbox', image: 'base', size: 's', egress: 'internet' },
     'the manager\'s defaults, and internet: a sandbox made without an egress has no network, and the repo is cloned in it');
   assert.deepEqual(body.starter, { build: true, wiki: true });
-  assert.deepEqual(titles(r.snapshots.made), ['Agent', 'Projects', 'web'], 'the wizard\'s screens go, the board comes');
+  assert.deepEqual(titles(r.snapshots.made), ['Projects', 'web'], 'the wizard\'s screens go, the board comes');
 });
 
 test('Projects: Edit on Review goes back to each step\'s own screen — Code\'s too, the first one pushed', async () => {
@@ -878,7 +876,7 @@ test('Waiting for you (#56): first on a project\'s screen — the questions red,
     { reason: 'question', subRun: 0, run: { id: 300, title: 'Coordinator — Web' }, project: { id: 7, name: 'Web', n: 0 }, text: 'Which repo first: web or api?', since: NOW - 5 * 60e3 },
     { reason: 'review', subRun: 0, run: { id: 101, title: 'Fix the login loop' }, project: { id: 7, name: 'Web', n: 1 } },
   ];
-  const drawer = await run(s, [{ wait: 40 }, { snapshot: 'list' }]);
+  const drawer = await run(s, [{ wait: 40 }, { snapshot: 'list' }], '', BEFORE);
   const web = find(topScreen(drawer.snapshots.list), { t: 'row', p: { title: 'Web' }, in: projSec });
   assert.deepEqual([web.p.badge, web.p.tone], ['3', 'danger'], 'the red count: asks + failed + coord');
   assert.match(web.p.subtitle, /^1 ready for review/, 'the ready one beside it');
@@ -900,7 +898,7 @@ test('Waiting for you (#56): first on a project\'s screen — the questions red,
   assert.match(q.p.detail, /^.+ ago$/, 'how long it has waited: the row\'s trailing detail');
   assert.match(find(sec, { t: 'row', p: { title: 'Coordinator' } }).p.subtitle, /Which repo first: web or api\?/);
   assert.ok(called(r, 'GET', /\/projects\/7\/needs$/).length >= 1, 'read from GET /projects/{pid}/needs');
-  assert.equal(titles(r.snapshots.task).length, 4, 'the task\'s conversation pushed over the board');
+  assert.equal(titles(r.snapshots.task).length, 3, 'the task\'s conversation pushed over the board');
   assert.ok(called(r, 'GET', /\/runs\/103\/view/).length, 'the conversation it waits in read');
 });
 
