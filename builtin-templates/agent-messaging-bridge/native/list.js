@@ -43,6 +43,6 @@ export function listScreen() {
     ${chips.length ? html`<picker style=${can.chips() ? 'chips' : 'segmented'} value=${filter} options=${chips} @change=${(e) => set({ filter: e.value })}/>` : nothing}
     ${!rows.length && (list || s.down) ? html`${s.err ? html`<section>${banner()}</section>` : nothing}${way === nothing ? nothing : html`<section>${way}</section>`}
         ${s.query ? blank('search', `Nothing for “${s.query}”`) : way === nothing ? blank('chat', 'No message yet', console_ ? button('Say something', tryIt) : nothing) : nothing}`
-      : html`<list style="plain">${banner()}${way}${!list ? html`<section>${[0, 1, 2, 3, 4].map(() => html`<skeleton kind="row"/>`)}</section>` : repeat(rows, (r) => r.key, row)}</list>`}
+      : html`<list style="plain">${banner()}${way}${!list ? html`<section><stack gap="xl">${[0, 1, 2, 3, 4].map(() => html`<skeleton kind="row"/>`)}</stack></section>` : repeat(rows, (r) => r.key, row)}</list>`}
   </screen>`;
 }

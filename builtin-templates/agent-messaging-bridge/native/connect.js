@@ -24,7 +24,7 @@ async function keep(on) {
 
 export function connectScreen() {
   const st = s.st;
-  if (!st) return html`<screen title="Connection" style="form"><section>${[0, 1, 2].map(() => html`<skeleton kind="row"/>`)}</section></screen>`;
+  if (!st) return html`<screen title="Connection" style="form"><section><stack gap="xl">${[0, 1, 2].map(() => html`<skeleton kind="row"/>`)}</stack></section></screen>`;
   const p = st.state || {}, names = st.platforms || [];
   const secrets = st.info?.secrets || [];
   const w = mayWrite();

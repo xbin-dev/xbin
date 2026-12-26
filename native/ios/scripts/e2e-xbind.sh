@@ -301,12 +301,13 @@ start)
   for t in "$repo"/native/ios/scripts/testdata/e2e-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
   cp -r "$repo/examples/calendar" "$ws/apps/calendar"
   cp -r "$repo/examples/email" "$ws/apps/email"
-  # Two templates' native views on a stand-in backend of their own
+  # Three templates' native views on a stand-in backend of their own
   # (XbinTemplateTilesTests): apps/gh is scm-github with a scripted GitHub,
-  # apps/sandboxes the sandbox manager with scripted sandboxes. The stand-in
+  # apps/sandboxes the sandbox manager with scripted sandboxes, apps/bridge
+  # the messaging bridge with a scripted chat platform. The stand-in
   # (e2e-tiles/<name>: stub.js, native.js) is copied above; the view is the
   # template's own files, under tile/.
-  for v in gh:scm-github sandboxes:coding-sandbox; do
+  for v in gh:scm-github sandboxes:coding-sandbox bridge:agent-messaging-bridge; do
     to=$ws/apps/${v%%:*} from=$repo/builtin-templates/${v#*:}
     [ -d "$to" ] || continue
     mkdir -p "$to/tile"

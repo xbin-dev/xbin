@@ -21,7 +21,7 @@ final class XbinCardsGalleryTests: XCTestCase {
     /// The shipped tiles in screen order: (path, the template that makes it, nil: copied in by e2e-xbind.sh).
     static let tiles: [(path: String, template: String?)] = [
         ("apps/agent", nil), ("apps/calendar", nil), ("apps/email", nil), ("apps/counter", nil),
-        ("apps/sandbox", "coding-sandbox"), ("apps/github", "scm-github"), ("apps/bridge", "agent-messaging-bridge"),
+        ("apps/sandbox", "coding-sandbox"), ("apps/github", "scm-github"), ("apps/messaging", "agent-messaging-bridge"),
         ("apps/starter", "starter"), ("tiles/admin", nil),
     ]
 

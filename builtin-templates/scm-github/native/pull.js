@@ -83,7 +83,7 @@ function filesSection(it, p) {
   const title = `${count(p.files, 'file')}`;
   const openAt = (path) => push({ kind: 'files', path });
   if (err && !f) return html`<section title="Files"><notice tone="danger" text=${err}><button @tap=${() => loadFiles(it)}>Try again</button></notice></section>`;
-  if (!f) return p.files ? html`<section title="Files" badge=${String(p.files)}><skeleton kind="row"/><skeleton kind="row"/></section>` : nothing;
+  if (!f) return p.files ? html`<section title="Files" badge=${String(p.files)}><stack gap="l"><skeleton kind="row"/><skeleton kind="row"/></stack></section>` : nothing;
   if (!f.files.length) return nothing;
   return html`<section title=${title} badge=${`+${p.add} −${p.del}`} more="Read" @more=${() => openAt(f.files[0].path)}>
     ${repeat(f.files.slice(0, FILES), (x) => x.path, (x) => fileRow(x, p.thread, () => openAt(x.path)))}

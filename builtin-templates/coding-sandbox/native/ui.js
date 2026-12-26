@@ -82,7 +82,7 @@ export const blank = (icon, title, label = '', tap = null, more = {}) => (label 
   ? html`<empty icon=${icon} title=${title}><button icon=${more.icon ?? nothing} copy=${more.copy ?? nothing} @tap=${tap ?? nothing}>${label}</button></empty>`
   : html`<empty icon=${icon} title=${title}/>`);
 
-export const grey = (n = 4) => Array.from({ length: n }, () => html`<skeleton kind="row"/>`);
+export const grey = (n = 4) => html`<stack gap="xl">${Array.from({ length: n }, () => html`<skeleton kind="row"/>`)}</stack>`;
 
 // nextFrame(fn): once, at the next display frame — or within 50 ms where
 // frames stall (a hidden runtime document).
