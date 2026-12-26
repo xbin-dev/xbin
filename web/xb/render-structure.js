@@ -539,7 +539,7 @@ export const STRUCTURE_CSS = css`
   .bg-warn { background: var(--xb-warn); } .bg-danger { background: var(--xb-danger); }
   .row-text { min-width: 0; }
   .row-title { overflow-wrap: anywhere; }
-  .row-sub { font: var(--xb-font-subheadline); color: var(--xb-muted); margin-top: 1px; overflow-wrap: anywhere; }
+  .row-sub { font: var(--xb-font-subheadline); color: var(--xb-muted); margin-top: 1px; overflow-wrap: anywhere; white-space: pre-line; }
   .row-sub.mono { font-family: var(--xb-mono); font-variant-ligatures: none; font-size: calc(var(--xb-size-subheadline) * 0.94); }
   .row-detail { color: var(--xb-muted); text-align: right; min-width: 0; overflow-wrap: anywhere; }
   .row-detail.at { white-space: nowrap; font-variant-numeric: tabular-nums; }

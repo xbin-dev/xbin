@@ -4,6 +4,7 @@
 // them (D425, D428). Run by `make js-test`.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { installHooks } from './xbn/hooks.mjs';
 
 installHooks();
@@ -36,6 +37,12 @@ test('an approval says what would run, all of it, and where', () => {
   assert.equal(two.title, '2 actions');
   assert.equal(two.text, 'Run a command\nCall apps/books');
   assert.equal(two.code, '$ make\n\nGET /api/apps/books/x', 'nothing left out');
+});
+
+test('what an approval is about, in the words its notification says too', () => {
+  const cases = JSON.parse(readFileSync(new URL('../builtin-templates/agent/_backend/testdata/approval_words.json', import.meta.url), 'utf8'));
+  assert.ok(cases.length > 5);
+  for (const c of cases) assert.equal(askOf(c.calls.map((x) => call(x.name, x.args))).title, c.title, c.name);
 });
 
 test('a turn that ended before its end: what can be done now', () => {

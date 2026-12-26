@@ -64,7 +64,7 @@ test('an approval says what would run, and may be answered there only when that 
   const need = (ps) => ({ reason: 'action', tone: 'bad', text: 'clipped…', since: 5, item: { reason: 'action', subRun: 103, run: { id: 103, pendingState: ps } } });
   const long = 'x'.repeat(400);
   const row = (command) => taskRow(T({ column: 'needs-you' }), { need: need({ kind: 'approval', harness: { tool: { command }, options: [{ optionId: 'y', kind: 'allow_once' }] } }) });
-  assert.deepEqual([row('rm -rf dist').text, row('rm -rf dist').would.whole, row('rm -rf dist').line, row('rm -rf dist').at], ['rm -rf dist', true, '#3 Needs your approval', 5]);
+  assert.deepEqual([row('rm -rf dist').text, row('rm -rf dist').would.whole, row('rm -rf dist').line, row('rm -rf dist').at], ['$ rm -rf dist', true, '#3 Needs your approval', 5]);
   assert.equal(row(long).would.whole, false, 'cut: read in the conversation');
   assert.equal(taskRow(T({ column: 'needs-you' }), { act: false, need: need({ kind: 'approval', toolCalls: [{ function: { name: 'bash', arguments: '{"command":"ls"}' } }] }) }).would, null, 'someone who may only read');
 });

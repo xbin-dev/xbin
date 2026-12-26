@@ -46,6 +46,7 @@ const (
 	saysCalls  = 3
 	choicesMax = 3
 	choiceMax  = 24 // characters of a choice's button
+	titleMax   = 100
 )
 
 // needActs is what a need's buttons are made from.
@@ -251,9 +252,80 @@ func wordsContent(schema json.RawMessage, text string) json.RawMessage {
 
 // --- what would run, in words -------------------------------------------------------
 
-// approvalSays is what the built-in engine's approval would run, all of it:
-// each call by its name with every argument ("bash: go test ./...", "xbin_call:
-// POST /api/apps/mail/send, body {…}"). ok false: it can't be said whole in a
+// approvalTitle is what an approval is about, in the plain words the app's dock
+// gives it (model/waits.js askOf; testdata/approval_words.json holds the two to
+// each other): the model's own summary where the call has one, else a word for
+// the tool. It is never what is approved: that stands beside it (approvalSays).
+func approvalTitle(calls []toolCall) string {
+	if len(calls) != 1 {
+		return fmt.Sprintf("%d actions", len(calls))
+	}
+	name, args := calls[0].Function.Name, decodeArgs(calls[0].Function.Arguments)
+	if s := titleWords(argStr(args, summaryParam)); s != "" {
+		return s
+	}
+	of := func(verb, what, none string) string { return verb + " " + orStr(titleWords(shortPath(what)), none) }
+	switch name {
+	case "bash":
+		return "Run a command"
+	case "xbin_call":
+		return of("Call", calledTile(argStr(args, "path")), "a tile")
+	case "write", "file_write":
+		return of("Write", orStr(argStr(args, "path"), argStr(args, "name")), "a file")
+	case "edit":
+		return of("Edit", argStr(args, "path"), "a file")
+	}
+	if srv, tool, ok := strings.Cut(strings.TrimPrefix(name, "mcp:"), ":"); ok && strings.HasPrefix(name, "mcp:") {
+		return firstUpper(nameWords(tool)) + " with " + srv
+	}
+	return firstUpper(nameWords(name))
+}
+
+// titleWords is s as a title: one short plain line, no secret's shape in it; "" when it isn't.
+func titleWords(s string) string {
+	s = strings.TrimSpace(s)
+	if !plainWords(s) || redactText(s) != s {
+		return ""
+	}
+	return clip(s, titleMax)
+}
+
+func nameWords(s string) string {
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r == '_' || r == '-' || r == ' ' }), " ")
+}
+
+func firstUpper(s string) string {
+	r, n := utf8.DecodeRuneInString(s)
+	if n == 0 {
+		return s
+	}
+	return string(unicode.ToUpper(r)) + s[n:]
+}
+
+// calledTile is the tile a request goes to: "apps/mail" of /api/apps/mail/send.
+func calledTile(path string) string {
+	rest, ok := strings.CutPrefix(path, "/api/")
+	if !ok {
+		return ""
+	}
+	parts := strings.SplitN(strings.SplitN(rest, "?", 2)[0], "/", 3)
+	return strings.Join(parts[:min(2, len(parts))], "/")
+}
+
+// shortPath is a path's end: the last two parts of a long or absolute one.
+func shortPath(p string) string {
+	s := strings.TrimRight(p, "/")
+	parts := strings.FieldsFunc(s, func(r rune) bool { return r == '/' })
+	if strings.HasPrefix(s, "/") || len(parts) > 3 {
+		return strings.Join(parts[max(0, len(parts)-2):], "/")
+	}
+	return s
+}
+
+// approvalSays is what the built-in engine's approval would run, all of it: a
+// command as it is typed ("$ go test ./..."), a request as method and path
+// ("POST /api/apps/mail/send, body {…}"), any other call by its name, each with
+// every argument. ok false: it can't be said whole in a
 // notification — too long, a value that isn't one plain line, a secret in it —
 // and is opened instead.
 func approvalSays(ps pendingState) (says string, ok bool) {
@@ -273,32 +345,58 @@ func approvalSays(ps pendingState) (says string, ok bool) {
 }
 
 // needApprove is an approval that may be given where it is read, beside its
-// words (GET /needs items' and GET /card rows' approve): Says is all of what
-// would run, Park the one the verdict answers (POST /runs/{run}/approve
-// {approve, park}).
+// words (GET /needs items' and GET /card rows' approve): Title what it is
+// about, Says all of what would run, Park the one the verdict answers (POST
+// /runs/{run}/approve {approve, park}).
 type needApprove struct {
-	Run  int64  `json:"run"`
-	Park string `json:"park"`
-	Says string `json:"says"`
+	Run   int64  `json:"run"`
+	Park  string `json:"park"`
+	Title string `json:"title"`
+	Says  string `json:"says"`
 }
 
 // approveOf is run's approval as one that may be given by its words; nil: it
 // is looked at first — the rule a notification's Approve follows.
 func approveOf(run int64, ps pendingState) *needApprove {
+	title := ""
 	says, ok := approvalSays(ps)
 	if ps.Kind == "approval" && ps.Harness != nil {
-		says, ok = harnessSays(ps.Harness)
+		if says, ok = harnessSays(ps.Harness); ok {
+			title = harnessTitle(ps.Harness)
+		}
+	} else if ok {
+		title = approvalTitle(ps.ToolCalls)
 	}
 	if !ok || ps.Park == "" {
 		return nil
 	}
-	return &needApprove{Run: run, Park: ps.Park, Says: says}
+	return &needApprove{Run: run, Park: ps.Park, Title: title, Says: says}
 }
 
-// leads are the calls this knows: some of their arguments read better first,
-// without their names (the rest follow by name, as every other call's do), and
-// a summary of theirs is the model's word about the call.
-var leads = map[string][]string{"bash": {"command"}, "xbin_call": {"method", "path"}}
+// callLeads are the calls that read as what they do without their name — a
+// command as it is typed, a request as it is sent; the rest of their arguments
+// follow by name, as every other call's do. A summary of theirs is the model's
+// word about the call (approvalTitle).
+var callLeads = map[string]func(args map[string]any) (string, bool){
+	"bash": func(args map[string]any) (string, bool) {
+		s, ok := args["command"].(string)
+		delete(args, "command")
+		return "$ " + s, ok && plainWords(s)
+	},
+	"xbin_call": func(args map[string]any) (string, bool) {
+		path, ok := args["path"].(string)
+		method := "GET"
+		if m, has := args["method"]; has && m != nil && m != "" {
+			var isWords bool
+			if method, isWords = m.(string); !isWords {
+				return "", false
+			}
+		}
+		delete(args, "path")
+		delete(args, "method")
+		return strings.ToUpper(method) + " " + path, ok && plainWords(path) && plainWords(method)
+	},
+}
 
 func callSays(c toolCall) (string, bool) {
 	name := c.Function.Name
@@ -311,24 +409,15 @@ func callSays(c toolCall) (string, bool) {
 	// what the model says a call is for is no part of it: the engine takes it
 	// off (callArgs) — but for a tool with such an argument of its own, so it is
 	// left out for the ones known to have none
-	order, known := leads[name]
-	if known {
-		delete(args, summaryParam)
-	}
 	var parts []string
-	var lead []string
-	for _, k := range order {
-		if v, has := args[k]; has {
-			s, ok := argSays(v)
-			if !ok {
-				return "", false
-			}
-			lead = append(lead, s)
-			delete(args, k)
+	head := name + ": "
+	if lead := callLeads[name]; lead != nil {
+		delete(args, summaryParam)
+		s, ok := lead(args)
+		if !ok {
+			return "", false
 		}
-	}
-	if len(lead) > 0 {
-		parts = append(parts, strings.Join(lead, " "))
+		head, parts = "", []string{s}
 	}
 	keys := make([]string, 0, len(args))
 	for k := range args {
@@ -348,7 +437,7 @@ func callSays(c toolCall) (string, bool) {
 	if len(parts) == 0 {
 		return name, true
 	}
-	return name + ": " + strings.Join(parts, ", "), true
+	return head + strings.Join(parts, ", "), true
 }
 
 // argSays is one argument as it is: words of one plain line, a number, yes or
@@ -372,8 +461,23 @@ func argSays(v any) (string, bool) {
 	return s, plainWords(s)
 }
 
+// harnessTitle is what a coding agent's permission is about: its title, or what
+// it says the command is for, where that isn't the command over again.
+func harnessTitle(h *hPark) string {
+	var raw struct {
+		Description string `json:"description"`
+	}
+	_ = json.Unmarshal(h.Tool.RawInput, &raw)
+	for _, s := range []string{h.Tool.Title, raw.Description} {
+		if s = titleWords(s); s != "" && !strings.Contains(s, h.Tool.Command) && !strings.Contains(h.Tool.Command, strings.Trim(s, "`… ")) {
+			return s
+		}
+	}
+	return "Run a command"
+}
+
 // harnessSays is what a coding agent's permission would run, all of it: a
-// command, where it says no more than that. ok false: anything else — an edit
+// command, where it says no more than that, and under it where it runs. ok false: anything else — an edit
 // (its change isn't in the words), a plan, a tool of another kind, one that
 // says more than its command, or one whose Approve isn't once.
 func harnessSays(h *hPark) (says string, ok bool) {
@@ -393,7 +497,7 @@ func harnessSays(h *hPark) (says string, ok bool) {
 	if json.Unmarshal(h.Tool.RawInput, &raw) != nil {
 		return "", false
 	}
-	says = h.Tool.Command
+	says = "$ " + h.Tool.Command
 	for k, v := range raw {
 		switch k {
 		case "command", "cmd", "description", "summary", "timeout", "timeout_ms": // the command; what it is said to be for; how long it may take
@@ -403,7 +507,7 @@ func harnessSays(h *hPark) (says string, ok bool) {
 			if !isWords || !plainWords(dir) {
 				return "", false
 			}
-			says += " in " + dir
+			says += "\nin " + dir
 			continue
 		}
 		switch v {
@@ -412,7 +516,7 @@ func harnessSays(h *hPark) (says string, ok bool) {
 		}
 		return "", false
 	}
-	return says, plainWords(says) && saidWhole(says)
+	return says, plainWords(h.Tool.Command) && saidWhole(says)
 }
 
 // saidWhole: s can be shown as it is — short, no line that only looks like
@@ -421,7 +525,7 @@ func saidWhole(s string) bool {
 	if utf8.RuneCountInString(s) > saysMax || redactText(s) != s {
 		return false
 	}
-	for _, line := range strings.Split(s, "\n") { // (approvalSays': a call each)
+	for _, line := range strings.Split(s, "\n") { // (approvalSays': a call each; harnessSays': where, under what)
 		if !plainWords(line) {
 			return false
 		}

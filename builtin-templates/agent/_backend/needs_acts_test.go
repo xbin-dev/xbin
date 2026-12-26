@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -27,12 +28,12 @@ func TestApprovalSays(t *testing.T) {
 		calls []toolCall
 		want  string // "" it isn't said: Open alone
 	}{
-		{"a short command", []toolCall{callOf("bash", `{"command":"go test ./...","summary":"Run the tests"}`)}, "bash: go test ./..."},
+		{"a short command", []toolCall{callOf("bash", `{"command":"go test ./...","summary":"Run the tests"}`)}, "$ go test ./..."},
 		{"…where, how long, how", []toolCall{callOf("bash", `{"command":"make clean","cwd":"/work/api","timeout_s":600,"background":true}`)},
-			"bash: make clean, background true, cwd /work/api, timeout_s 600"},
-		{"a named call", []toolCall{callOf("xbin_call", `{"method":"GET","path":"/api/apps/x/y"}`)}, "xbin_call: GET /api/apps/x/y"},
+			"$ make clean, background true, cwd /work/api, timeout_s 600"},
+		{"a named call", []toolCall{callOf("xbin_call", `{"method":"GET","path":"/api/apps/x/y"}`)}, "GET /api/apps/x/y"},
 		{"…with its body", []toolCall{callOf("xbin_call", `{"method":"POST","path":"/api/apps/mail/send","body":{"to":"ann@x.org","text":"See <b>you</b>"}}`)},
-			`xbin_call: POST /api/apps/mail/send, body {"text":"See <b>you</b>","to":"ann@x.org"}`},
+			`POST /api/apps/mail/send, body {"text":"See <b>you</b>","to":"ann@x.org"}`},
 		{"a tool it doesn't know, every argument by its name", []toolCall{callOf("mcp:mail:send", `{"to":"ann@x.org","urgent":false,"cc":null}`)},
 			"mcp:mail:send: cc, to ann@x.org, urgent false"},
 		{"no arguments", []toolCall{callOf("mcp:deploy:now", `{}`)}, "mcp:deploy:now"},
@@ -40,7 +41,7 @@ func TestApprovalSays(t *testing.T) {
 		{"a tool's own summary is one of its arguments", []toolCall{callOf("mcp:jira:create", `{"summary":"Drop the table"}`)}, "mcp:jira:create: summary Drop the table"},
 		{"a number as it was written", []toolCall{callOf("mcp:pay:send", `{"amount":10000000000000001}`)}, "mcp:pay:send: amount 10000000000000001"},
 		{"two calls, a line each", []toolCall{callOf("bash", `{"command":"ls"}`), callOf("xbin_call", `{"method":"DELETE","path":"/api/apps/x/7"}`)},
-			"bash: ls\nxbin_call: DELETE /api/apps/x/7"},
+			"$ ls\nDELETE /api/apps/x/7"},
 
 		{"four calls", []toolCall{callOf("a", "{}"), callOf("b", "{}"), callOf("c", "{}"), callOf("d", "{}")}, ""},
 		{"none", nil, ""},
@@ -72,6 +73,54 @@ func TestApprovalSays(t *testing.T) {
 	}
 }
 
+// What an approval is about, in plain words: the same the app's dock says of
+// it (hack/agent-template-waits.test.mjs reads the same cases). It never stands
+// for the call, and says nothing it can't say plainly.
+func TestApprovalTitle(t *testing.T) {
+	var cases []struct {
+		Name  string
+		Calls []struct {
+			Name string
+			Args json.RawMessage
+		}
+		Title string
+	}
+	raw, err := os.ReadFile("testdata/approval_words.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &cases); err != nil || len(cases) == 0 {
+		t.Fatal(len(cases), err)
+	}
+	for _, c := range cases {
+		var calls []toolCall
+		for _, x := range c.Calls {
+			calls = append(calls, callOf(x.Name, string(x.Args)))
+		}
+		if got := approvalTitle(calls); got != c.Title {
+			t.Errorf("%s: %q, want %q", c.Name, got, c.Title)
+		}
+	}
+	for _, c := range []struct{ name, summary string }{
+		{"a second line that looks like the call", `Look\nGET /api/apps/x/safe`},
+		{"something no one sees", `Look\u202e`},
+		{"a secret", "Send sk-ant-api03-" + strings.Repeat("a", 24)},
+	} {
+		if got := approvalTitle([]toolCall{callOf("bash", `{"command":"make","summary":"`+c.summary+`"}`)}); got != "Run a command" {
+			t.Errorf("%s: %q", c.name, got)
+		}
+	}
+	for title, want := range map[string]string{"Run the tests": "Run the tests", "npm test": "Run a command", "`npm test`": "Run a command", "": "Check it"} {
+		h := &hPark{Tool: &hParkTool{Title: title, Kind: "execute", Command: "npm test"}}
+		if title == "" {
+			h.Tool.RawInput = json.RawMessage(`{"command":"npm test","description":"Check it"}`)
+		}
+		if got := harnessTitle(h); got != want {
+			t.Errorf("a coding agent's %q: %q, want %q", title, got, want)
+		}
+	}
+}
+
 // A coding agent's permission: a command said whole, approved once — nothing
 // that raises its mode, holds for later, or that the words leave out.
 func TestHarnessSays(t *testing.T) {
@@ -90,9 +139,9 @@ func TestHarnessSays(t *testing.T) {
 		h    *hPark
 		want string
 	}{
-		{"a command", bash(ls), "ls -la"},
-		{"…where", bash(`{"command":"rm -r build","cwd":"/work/api","timeout":60000}`), "rm -r build in /work/api"},
-		{"what isn't asked for is nothing", bash(`{"command":"ls","run_in_background":false,"env":null}`), "ls"},
+		{"a command", bash(ls), "$ ls -la"},
+		{"…where", bash(`{"command":"rm -r build","cwd":"/work/api","timeout":60000}`), "$ rm -r build\nin /work/api"},
+		{"what isn't asked for is nothing", bash(`{"command":"ls","run_in_background":false,"env":null}`), "$ ls"},
 		{"outside its sandbox", bash(`{"command":"ls","dangerouslyDisableSandbox":true}`), ""},
 		{"with an environment", bash(`{"command":"ls","env":{"PATH":"/tmp"}}`), ""},
 		{"two lines", bash(`{"command":"ls\nrm x"}`), ""},
@@ -234,7 +283,7 @@ func TestNoticeApprove(t *testing.T) {
 	waitStatus(t, ag.db, id, statusWaiting)
 	waitFor(t, "two pushes", func() bool { return len(l.all()) == 2 })
 	for _, n := range l.all() {
-		if n.User == "dave" || labels(n.Actions) != "Approve | Deny" || n.Body != "Wants to run xbin_call: GET /api/apps/x/y" {
+		if n.User == "dave" || labels(n.Actions) != "Approve | Deny" || n.Body != "Needs your approval: Look\nGET /api/apps/x/y" {
 			t.Fatalf("%s gets %q, %s", n.User, n.Body, labels(n.Actions))
 		}
 	}
@@ -390,7 +439,7 @@ func TestNoticeHarnessAnswers(t *testing.T) {
 		t.Fatalf("the question's Yes, now that it asks something else: %d", code)
 	}
 	ps = ag.needsPushes(id)
-	if len(ps) != 2 || !strings.HasSuffix(ps[0].body, " wants to run: go test ./...") || labels(ps[0].acts) != "Approve | Deny" {
+	if len(ps) != 2 || !strings.HasSuffix(ps[0].body, " needs your approval: Run the tests\n$ go test ./...") || labels(ps[0].acts) != "Approve | Deny" {
 		t.Fatalf("%+v", ps)
 	}
 	if code, body := press(t, mux, asCarol, ps[0].acts[0], ""); code != 200 {
