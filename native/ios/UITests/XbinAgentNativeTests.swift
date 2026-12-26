@@ -740,7 +740,7 @@ extension E2E {
         func front(_ query: XCUIElementQuery, _ timeout: TimeInterval) -> XCUIElement? {
             var found: XCUIElement?
             _ = until(timeout) {
-                found = (0..<query.count).map { query.element(boundBy: $0) }.first { $0.exists && $0.frame.midX > half && $0.isHittable }
+                found = (0..<query.count).map { query.element(boundBy: $0) }.first { self.hittableInWindow($0) && $0.frame.midX > half } // (of one that slides away XCUITest can't say, and fails)
                 return found != nil
             }
             return found
