@@ -1,0 +1,23 @@
+{"text": "hello", "acts": [],
+"before": {"run": {"id": 16, "title": "hello", "status": "idle", "parentId": 0, "rootId": 16, "kind": "quick", "origin": "api", "pendingState": {"kind": ""}, "llmCalls": 0, "created": 1798270769, "updated": 1798270769}, "messages": [], "steps": [], "links": [], "queued": []},
+"events": [
+{"type":"inbox","run":16,"root":16,"ts":1798270769088,"data":{"queued":[{"created":1798270769,"files":null,"id":15,"sender":"","source":"human","text":"hello"}]}},
+{"type":"run","run":16,"root":16,"ts":1798270769099,"data":{"id":16,"title":"hello","status":"running","parentId":0,"rootId":16,"kind":"quick","origin":"api","pendingState":{"kind":""},"llmCalls":0,"created":1798270769,"updated":1798270769}},
+{"type":"message","run":16,"root":16,"ts":1798270769104,"data":{"compacted":false,"content":"hello","created":1798270769,"id":82,"name":"","role":"user","runId":16,"seq":1,"toolCallId":""}},
+{"type":"inbox","run":16,"root":16,"ts":1798270769104,"data":{"queued":[]}},
+{"type":"run","run":16,"root":16,"ts":1798270769108,"data":{"id":16,"title":"hello","status":"running","parentId":0,"rootId":16,"kind":"quick","origin":"api","pendingState":{"kind":""},"llmCalls":0,"created":1798270769,"updated":1798270769}},
+{"type":"text","run":16,"root":16,"ts":1798270769115,"data":{"model":"fake/fake-chat","msgId":"m-17982707-1n","started":1798270769115,"text":""}},
+{"type":"thinking","run":16,"root":16,"ts":1798270769117,"data":{"msgId":"m-17982707-1n","started":1798270769117,"text":"Considering "}},
+{"type":"thinking.delta","run":16,"root":16,"ts":1798270769268,"data":{"at":12,"delta":"the "}},
+{"type":"thinking.delta","run":16,"root":16,"ts":1798270769419,"data":{"at":16,"delta":"greeting…"}},
+{"type":"text.delta","run":16,"root":16,"ts":1798270769569,"data":{"at":0,"delta":"Hello "}},
+{"type":"text.delta","run":16,"root":16,"ts":1798270769610,"data":{"at":6,"delta":"from "}},
+{"type":"text.delta","run":16,"root":16,"ts":1798270769650,"data":{"at":11,"delta":"the "}},
+{"type":"text.delta","run":16,"root":16,"ts":1798270769690,"data":{"at":15,"delta":"fake "}},
+{"type":"text.delta","run":16,"root":16,"ts":1798270769731,"data":{"at":20,"delta":"model."}},
+{"type":"draft.end","run":16,"root":16,"ts":1798270769771},
+{"type":"message","run":16,"root":16,"ts":1798270769775,"data":{"compacted":false,"content":"Hello from the fake model.","created":1798270769,"id":91,"model":"fake/fake-chat","name":"","reasoning":"Considering the greeting…","reasoningMs":451,"role":"assistant","runId":16,"seq":2,"toolCallId":"","usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,"reasoning_tokens":9}}},
+{"type":"run","run":16,"root":16,"ts":1798270769779,"data":{"id":16,"title":"hello","status":"running","parentId":0,"rootId":16,"kind":"quick","origin":"api","pendingState":{"kind":""},"llmCalls":1,"created":1798270769,"updated":1798270769}},
+{"type":"run","run":16,"root":16,"ts":1798270769782,"data":{"id":16,"title":"hello","status":"idle","parentId":0,"rootId":16,"kind":"quick","origin":"api","pendingState":{"kind":""},"llmCalls":1,"created":1798270769,"updated":1798270769}}
+],
+"after": {"run":{"id":16,"title":"hello","status":"idle","parentId":0,"rootId":16,"kind":"quick","origin":"api","pendingState":{"kind":""},"llmCalls":1,"created":1798270769,"updated":1798270769},"messages":[{"compacted":false,"content":"hello","created":1798270769,"id":82,"name":"","role":"user","runId":16,"seq":1,"toolCallId":""},{"compacted":false,"content":"Hello from the fake model.","created":1798270769,"id":91,"model":"fake/fake-chat","name":"","reasoning":"Considering the greeting…","reasoningMs":451,"role":"assistant","runId":16,"seq":2,"toolCallId":"","usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120,"reasoning_tokens":9}}],"steps":[{"id":40,"runId":16,"seq":0,"kind":"llm_call","detail":"{\"completionTokens\":20,\"finishReason\":\"stop\",\"latencyMs\":656,\"model\":\"fake/fake-chat\",\"msg\":91,\"promptTokens\":100,\"reasoningTokens\":9,\"toolCalls\":0,\"trace\":\"17982707-1p\",\"wire\":\"chat\"}","created":1798270769}],"links":[],"queued":[]}}
