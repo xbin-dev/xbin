@@ -98,7 +98,6 @@ final class XbinAgentProjectsTests: XCTestCase {
         reveal(e, asks, "a task that asks")
         XCTAssertTrue(asks.label.contains("Asks you") && asks.label.contains("Loqate"), asks.label)
         asks.tap()
-        for k in 0..<4 { e.shot("dbg-01-\(k)") }
         e.expect(e.app.textViews.matching(NSPredicate(format: "label CONTAINS %@", "Answer the question")).firstMatch, 20, "its conversation, to answer in")
         e.shot("projects-03-its-conversation")
         e.navBack()?.tap()
@@ -164,7 +163,6 @@ final class XbinAgentProjectsTests: XCTestCase {
         XCTAssertTrue(day.frame.minY < stock.frame.minY && day.label.contains("1st in line"), day.label)
         day.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.5))
             .press(forDuration: 0.6, thenDragTo: e.agentRow("Translate the receipts").coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: 0.9)), withVelocity: .slow, thenHoldForDuration: 0.4)
-        for k in 0..<3 { e.shot("dbg-03-\(k)") }
         let receipts = e.agentRow("Translate the receipts")
         XCTAssertTrue(e.until(10) { receipts.frame.minY < day.frame.minY }, "dragged below the one after it")
         XCTAssertTrue(e.until(10) { receipts.label.contains("1st in line") && !day.label.contains("1st in line") }, "that one starts next: \(receipts.label); \(day.label)")
