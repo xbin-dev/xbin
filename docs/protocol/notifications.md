@@ -171,13 +171,16 @@ takes them as `actions`:
   most 4 KiB (8 KiB for all of them together). There is no `confirm`: a
   button that destroys says `destructive`, or opens the tile. `open` is a
   link as the notification's own.
+- **`unlock`** `true`: a phone asks to be unlocked first (Face ID, the
+  code). `destructive` and `input` do by themselves; say it for whatever else
+  isn't a passer-by's to press, such as an approval.
 - **`input`** asks for the person's words first, at most 4000 characters;
   they arrive as the body's `text` (`body` is an object then, or absent).
 - A label with a control character, a line break or an invisible character
   that changes how the rest reads is refused. Anything wrong is a 400 that
   names it, and nothing is stored.
 - **The call stays in xbind**: the row, the push and every answer carry
-  `id`, `label`, `icon`, `destructive`, `input` and `open` alone — never a
+  `id`, `label`, `icon`, `destructive`, `unlock`, `input` and `open` alone — never a
   method, a path or a body.
 
 **Pressing one** is `POST /notifications/<id>/act {action, count, text?}`,
@@ -195,7 +198,10 @@ deployment — and never the person's or xbind's own credential.
   the device that pressed it), and the alert goes from the person's other
   devices. The tile needn't resolve it.
 - **Failed** leaves the row as it was, unread, with `acted.why` in xbind's
-  words and the tile's status ("mail answered 500.") — never its answer.
+  words and the tile's status ("mail answered 500.") — never its answer. Two
+  statuses say more: 409 (and 410), "mail says it was already decided, or
+  has changed since (409)."; 403, "mail says you may not do this (403)." So
+  answer a press on something settled meanwhile with 409.
 - **Slow**: a tile that takes over 20 s — its backend still starts — is
   answered 202 with `acted.state` `running`; the call goes on, 2 minutes at
   most, and the event says how it ended (`inbox.clear` then goes to the

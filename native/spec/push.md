@@ -238,6 +238,7 @@ The iOS app with them (XbinCore `InboxNotice`, `Shared/PushDraw.swift`):
   {"id": "archive", "label": "Archive", "icon": "archive"},
   {"id": "reply", "label": "Reply…", "input": {"placeholder": "Your reply", "button": "Send"}},
   {"id": "delete", "label": "Delete", "destructive": true},
+  {"id": "approve", "label": "Approve", "unlock": true},
   {"id": "open", "label": "See the thread", "open": "c/apps/mail/#thread=42"}]
 ```
 
@@ -266,8 +267,8 @@ The iOS app with them (XbinCore `NoticeActions`; the extension,
   has no buttons.
 - **What it holds**, in order: the tile's buttons, then Open and Mute this
   tile as every tile notification's. `input` is a text field with its
-  `button` ("Send" without one) and `placeholder`; `destructive` and `input`
-  ask for the phone to be unlocked (`authenticationRequired`); an `open` one
+  `button` ("Send" without one) and `placeholder`; `destructive`, `input`
+  and `unlock` ask for the phone to be unlocked (`authenticationRequired`); an `open` one
   brings the app to the front. An `icon` the app doesn't know is left out.
 - **A press** runs in the background: one request with the device's session,
   within the time iOS gives. Done: the notification is gone here, and xbind
