@@ -192,5 +192,5 @@ export const DOCK_CSS = css`
   .dk > .quest > .ap-opts > .b-opt { flex: 1 1 0; max-width: 260px; min-height: 44px; margin: 0; padding: 6px 14px; text-align: center; font: var(--xb-font-headline); }
   .dk > .quest > .ap-opts > .b-opt:not(.r-primary) { background: var(--xb-fill); color: var(--xb-text); }
   /* in a dock what one answers with stays in sight while the rest scrolls */
-  .dk > .appr2 > .ap-ans, .dk > .quest > .ap-opts { position: sticky; bottom: 0; background: var(--xb-surface); margin: -4px 0 -12px; padding: 8px 0 12px; }
+  .dk > .appr2:last-child > .ap-ans, .dk > .quest:last-child > .ap-opts { position: sticky; bottom: 0; background: var(--xb-surface); margin: -4px 0 -12px; padding: 8px 0 12px; }
 `;

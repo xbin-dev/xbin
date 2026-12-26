@@ -744,8 +744,9 @@ at the screen's foot, in a tab above the tabs, in a sheet, in a split's column.
 - `tone="warn"` rules its top edge and has VoiceOver say "Waits for you" with the
   title as it goes there.
 - It is as tall as what it holds, up to half of the screen, less while the
-  keyboard is up; past that it scrolls, and the buttons of its last approval or
-  question stay at its foot.
+  keyboard is up; past that it scrolls. An approval or a question that is the
+  last thing in it keeps its buttons at the dock's foot: put what else there is
+  before it.
 - What stands in it has no frame of its own: no `card` around an `approval`.
 - It isn't soft: ask `supports('dock')`, and put its children at the transcript's
   end without it.
