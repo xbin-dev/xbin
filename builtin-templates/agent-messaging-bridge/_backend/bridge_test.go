@@ -27,10 +27,11 @@ type fakeAgent struct {
 	acks    []ackItem
 	rows    chan string
 	files   map[string][]byte // "row/i" → bytes to download
+	settled int               // what an ack answers it settled
 }
 
 func newFakeAgent(t *testing.T) *fakeAgent {
-	a := &fakeAgent{rows: make(chan string, 16), uploads: map[string][]byte{}, files: map[string][]byte{}}
+	a := &fakeAgent{settled: 1, rows: make(chan string, 16), uploads: map[string][]byte{}, files: map[string][]byte{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /adapter/hello", func(w http.ResponseWriter, r *http.Request) {
 		var b map[string]any
@@ -61,8 +62,9 @@ func newFakeAgent(t *testing.T) *fakeAgent {
 		_ = json.NewDecoder(r.Body).Decode(&b)
 		a.mu.Lock()
 		a.acks = append(a.acks, b.Acks...)
+		n := a.settled
 		a.mu.Unlock()
-		_, _ = io.WriteString(w, `{"settled":1}`)
+		_, _ = fmt.Fprintf(w, `{"settled":%d}`, n)
 	})
 	mux.HandleFunc("GET /adapter/files/{oid}/{i}", func(w http.ResponseWriter, r *http.Request) {
 		a.mu.Lock()

@@ -77,6 +77,12 @@ func TestViewUsage(t *testing.T) {
 	if g := withSeries(v, in); len(g.Usage.Series) != 1 || len(in.Usage.Series) != 1 {
 		t.Fatalf("withSeries: %+v (the substrate's: %+v)", g.Usage, in.Usage)
 	}
+	if v := m.view(record{ID: "sb-1"}, &xbin.SandboxInfo{State: "running", ExecsRunning: 2, DiskBytes: 734003200}, caller{}, nil); v.ExecsRunning != 2 || v.DiskBytes != 734003200 {
+		t.Fatalf("what runs in it and its disk: %d, %d", v.ExecsRunning, v.DiskBytes)
+	}
+	if v := m.view(record{ID: "sb-1"}, nil, caller{}, nil); v.ExecsRunning != 0 || v.DiskBytes != 0 {
+		t.Fatalf("figures without info: %+v", v)
+	}
 	if v := m.view(record{ID: "sb-1"}, &xbin.SandboxInfo{State: "running"}, caller{}, nil); v.Usage != nil {
 		t.Fatalf("usage without the substrate's: %+v", v.Usage)
 	}

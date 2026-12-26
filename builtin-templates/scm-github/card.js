@@ -1,13 +1,8 @@
 // card.js — scm-github's card on the xbin app's mobile screens (xbin.json
 // "mobile"; docs/native.md §The control kit). In a person's own partition,
-// signed in: their open pull requests on GitHub (authored, assigned, asked
-// to review, mentioned) — how many, how many fail their checks, each one
-// with its checks and review, opening it on GitHub — a `link` action the
-// app runs even from its kept copy (D350's second round: the system
-// browser, the host named on the line; the tile holds cap:open-links). An
-// app that doesn't run links (no `action.link`) opens its screen in this
-// tile instead (native.js #pr=<owner>/<repo>/<n>: its checks, Open on
-// GitHub, Copy the link).
+// signed in: what of their open pull requests waits for them — a review asked
+// of them, their own that fail, were answered or can be merged — then the
+// rest, a line each, opening in this tile (native.js #pr=<owner>/<repo>/<n>).
 // Not signed in: Sign in, which opens the native view's sign-in. Elsewhere
 // (the shared instance, an unpartitioned copy): the GitHub App's state.
 // One read, GET /api/card (_backend/card.go), under its ETag; the backend
@@ -42,19 +37,14 @@ export function checksWords(k) {
 export const REVIEW = { approved: ['approved', 'ok'], changes: ['changes asked', 'warn'], required: ['review needed', 'muted'] };
 export const prRoute = (p) => `pr=${p.repo}/${p.number}`;
 
-// CHECKS: a pull request's checks in a word or two, for a line of the card
-const CHECKS = { failure: 'failing', success: 'passing', pending: 'running', none: 'no checks' };
-// prs: the pull requests as facts, a line each — its number and its checks
-// in words, its title in their tone — each opening it on GitHub where the
-// app runs links, else its screen in this tile
-const prs = (list) => {
-  const links = native.supports('action.link');
-  return html`<kv rows=${list.map((p) => {
-    const k = checksWords(p.checks);
-    return { label: `#${p.number} ${p.draft ? 'draft' : CHECKS[p.checks.state] ?? ''}`, value: p.title, tone: p.draft ? 'muted' : k.tone === 'muted' ? undefined : k.tone,
-      action: links && /^https:\/\//.test(p.url ?? '') ? { link: p.url } : { open: prRoute(p) } };
-  })}/>`;
-};
+// WAITS, CHECKS: what a pull request waits for, else its checks, in a word or two for a line of the card
+const WAITS = { review: ['review', 'accent'], changes: ['changes asked', 'warn'], failing: ['failing', 'danger'], conflict: ['conflicts', 'warn'], merge: ['merge', 'ok'] };
+const CHECKS = { failure: ['failing', 'danger'], success: ['passing'], pending: ['running'], none: [''] };
+// prs: the pull requests as facts, a line each — its number and that word, its title in its tone — each opening in this tile
+const prs = (list) => html`<kv rows=${list.map((p) => {
+  const [word, tone] = WAITS[p.waits] ?? (p.draft ? ['draft', 'muted'] : CHECKS[p.checks.state] ?? ['']);
+  return { label: `#${p.number} ${word}`.trim(), value: p.title, tone, action: { open: prRoute(p) } };
+})}/>`;
 // the room the card lays out in: its content's height — at a large text size the box it grows to (grownHeight),
 // where every line is textScale taller (docs/native.md §Cards): more of the same, never clipped
 const scaleOf = (box) => (Number(box.textScale) > 1 ? Number(box.textScale) : 1);
@@ -76,6 +66,7 @@ function paint() {
     return;
   }
   native.cardState(null);
+  native.meta({ live: c.waiting ? 'needs' : null });
   const box = native.card ?? { span: 2, rows: 3 };
   const rows = box.rows === 'auto' ? 8 : box.rows;
   const small = box.span <= 2;
@@ -103,10 +94,11 @@ function paint() {
     </stack>`);
     return;
   }
+  const waiting = c.waiting ?? 0;
   const failing = c.pulls.filter((p) => p.checks.state === 'failure').length;
-  const approved = c.pulls.filter((p) => p.review === 'approved' && p.checks.state !== 'failure').length;
-  const open = html`<stat label="Open pull requests" value=${c.open} delta=${failing ? `${failing} failing` : c.open ? 'none failing' : undefined}
-    deltaTone=${failing ? 'danger' : 'ok'} action=${{ open: 'pulls' }}/>`;
+  // the number that matters: how many wait for them; none do: how many are open
+  const open = waiting ? html`<stat label="Waits for you" value=${waiting} delta=${`${c.open} open`} deltaTone="muted" action=${{ open: 'pulls' }}/>`
+    : html`<stat label="Open pull requests" value=${c.open} delta=${failing ? `${failing} failing` : undefined} deltaTone=${failing ? 'danger' : undefined} action=${{ open: 'pulls' }}/>`;
   const problem = c.pullsError ? html`<notice tone="warn" text=${c.pullsError}/>` : nothing;
   if (!c.pulls.length) {
     widget(html`<stack gap="s">${open}${problem}
@@ -114,28 +106,27 @@ function paint() {
     return;
   }
   if (small) {
-    // one column: the count, and the pull request that most needs a look (failing first) in a line
-    const top = c.pulls.find((p) => p.checks.state === 'failure') ?? c.pulls[0];
-    const k = checksWords(top.checks);
-    // two rows hold the count alone: in the danger tone while one fails (valueTone, D350's second round)
+    // one column: the count, and the pull request that most needs a look (what waits, then what fails) in a line
+    const top = c.pulls.find((p) => p.waits) ?? c.pulls.find((p) => p.checks.state === 'failure') ?? c.pulls[0];
+    const tone = WAITS[top.waits]?.[1] ?? checksWords(top.checks).tone;
+    // two rows hold the count alone: in the warning tone while something waits (valueTone, D350's second round)
     if (rows <= 2) {
-      widget(html`<stat label="Open pull requests" value=${c.open} valueTone=${failing ? 'danger' : undefined} action=${{ open: 'pulls' }}/>`);
+      widget(html`<stat label=${waiting ? 'Waits for you' : 'Open pull requests'} value=${waiting || c.open} valueTone=${waiting ? 'warn' : undefined} action=${{ open: 'pulls' }}/>`);
       return;
     }
     widget(html`<stack gap="xs">${open}
-      ${linesIn(box, 66) >= 1 ? html`<text style="footnote" tone=${k.tone === 'muted' ? undefined : k.tone} lines=${linesIn(box, 66) >= 2 ? 2 : 1}>${`#${top.number} ${top.title}`}</text>` : nothing}
+      ${linesIn(box, 66) >= 1 ? html`<text style="footnote" tone=${tone === 'muted' ? undefined : tone} lines=${linesIn(box, 66) >= 2 ? 2 : 1}>${`#${top.number} ${top.title}`}</text>` : nothing}
     </stack>`);
     return;
   }
   // wide: the counts in a line (or as stats where there is room), then a row a pull request
   const stats = rows >= 6;
   const head = stats ? html`<grid columns="3" gap="s">${open}
-      <stat label="Approved" value=${approved}/>
-      <stat label="Waiting on review" value=${c.pulls.filter((p) => p.review === 'required').length}/></grid>`
+      <stat label="Failing" value=${failing} valueTone=${failing ? 'danger' : undefined}/>
+      <stat label="Approved" value=${c.pulls.filter((p) => p.review === 'approved').length}/></grid>`
     : html`<stack axis="h" gap="s" align="center">
-      <text style="subheadline" lines="1">${`${c.open} open`}</text>
-      ${failing ? html`<text style="subheadline" tone="danger" lines="1">${`${failing} failing`}</text>` : nothing}
-      ${approved ? html`<text style="subheadline" tone="ok" lines="1">${`${approved} approved`}</text>` : nothing}
+      <text style="subheadline" tone=${waiting ? 'warn' : undefined} lines="1">${waiting ? `${waiting} wait${waiting === 1 ? 's' : ''} for you` : `${c.open} open`}</text>
+      ${waiting ? html`<text style="subheadline" tone="muted" lines="1">${`${c.open} open`}</text>` : failing ? html`<text style="subheadline" tone="danger" lines="1">${`${failing} failing`}</text>` : nothing}
       <spacer/><button style="plain" size="s" action=${{ open: 'pulls' }}>All</button></stack>`;
   const n = Math.max(1, Math.min(c.pulls.length, linesIn(box, (stats ? 66 : 38) + 8 + (c.pullsError ? 52 : 0))));
   widget(html`<stack gap="s">

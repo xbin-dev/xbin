@@ -1,0 +1,14 @@
+{
+  "about": "the coding-sandbox template's list for an operator, everyone's sandboxes (the chip All): what needs a look first, then what runs with what works in it and its memory, a full one's meter, then the stopped",
+  "self": "apps/coding-sandbox",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": [
+    {
+      "select": "picker[style=chips]",
+      "type": "change",
+      "payload": {
+        "value": "all"
+      }
+    }
+  ]
+}

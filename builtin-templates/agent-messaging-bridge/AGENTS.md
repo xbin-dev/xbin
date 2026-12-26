@@ -47,6 +47,12 @@ the agent is `/docs/agent-inbox.md` (`curl -s -H "Authorization: Bearer $XBIN_TO
    the egress bind, bind the agent (`bx bind <tile> agent=apps/<agent>`), then
    claim the account on the agent's Automations page.
 
+The app shows the bridge's own view (`native.js`, `native/`, words in
+`model/bridge.js`): the conversations, what failed and why, the connection and
+its credentials. A platform needs nothing for it: `Info()` and the errors
+`Send` and `Start` return are what it shows, so write errors a person can act
+on ("not_in_channel: invite the bot to #ops").
+
 Keep your code in `platform_<name>*.go`. The template's own files may get
 updates later, and they merge cleanly when you haven't edited them.
 

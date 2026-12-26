@@ -34,7 +34,8 @@
     "screens": [
       { "route": "mine", "title": "Your sandboxes", "icon": "box" },
       { "route": "new", "title": "New sandbox", "icon": "plus" },
-      { "route": "images", "title": "Images", "icon": "archive" }
+      { "route": "images", "title": "Images", "icon": "archive" },
+      { "route": "settings", "title": "Settings", "icon": "gear" }
     ]
   },
 

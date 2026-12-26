@@ -1,0 +1,105 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"GitHub","style":"list","large":true,"refreshable":true,"refreshing":false,"search":"","searchPlaceholder":"Search","searchTokens":[],"suggestions":[]},"e":["refresh","search","submit","remove-token"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"gear","label":"Settings"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"waits","label":"Waits for you","badge":"3"},{"value":"mine","label":"Yours"},{"value":"reviews","label":"Reviews"},{"value":"issues","label":"Issues"}]},"e":["change"]},
+      {"k":"r.0.0.3","t":"notice","p":{"tone":"info","title":"Get these as notifications?"},"e":["dismiss"],"c":[
+        {"k":"r.0.0.3.0","t":"button","p":{"label":"Turn on"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.4","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.4.0","t":"section","p":{"title":"Waits for you"},"c":[
+          {"k":"r.0.0.4.0.0:northlight/harbour#231","t":"row","p":{"icon":"eye","tone":"accent","title":"Keep the lift schedule when a berth is renamed","titleLines":2,"unread":true,"detailAt":1798292360000,"detailPlace":"title","subtitle":"harbour #231, ada-okafor asks for your review","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.0.0:northlight/harbour#231.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0.0:northlight/harbour#231.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/pull/231","label":"Copy link"}},
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.0.0:northlight/harbour#231.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.0.0:northlight/harbour#228","t":"row","p":{"icon":"error","tone":"danger","title":"Lift plan: two boats on one cradle","titleLines":2,"unread":true,"detailAt":1798287200000,"detailPlace":"title","subtitle":"harbour #228, e2e (webkit) failed","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.0.0:northlight/harbour#228.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.0.0","t":"button","p":{"icon":"mail-open","tone":"accent","label":"Read"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0.0:northlight/harbour#228.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/pull/228","label":"Copy link"}},
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.0.0:northlight/harbour#228.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.0.0:northlight/lamps#77","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Dim the quay lights between midnight and five","titleLines":2,"unread":false,"detailAt":1798276400000,"detailPlace":"title","subtitle":"lamps #77, ready to merge","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.0.0:northlight/lamps#77.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.0.0:northlight/lamps#77.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/lamps/pull/77","label":"Copy link"}},
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.0.0:northlight/lamps#77.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.4.2","t":"section","p":{"title":"Open"},"c":[
+          {"k":"r.0.0.4.2.0:northlight/harbour#225","t":"row","p":{"icon":"clock","tone":"warn","title":"Print the plan in landscape, with the tide at the foot of each day and the crane driver’s name beside it","titleLines":2,"unread":false,"live":"work","detailAt":1798294340000,"detailPlace":"title","subtitle":"harbour #225, 6 of 7 checks done","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/harbour#225.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/harbour#225.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/pull/225","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/harbour#225.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/lamps#80","t":"row","p":{"icon":"pencil","tone":"muted","title":"Lamp samples over Bluetooth","titleLines":2,"unread":false,"detailAt":1798208000000,"detailPlace":"title","subtitle":"lamps #80, draft","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/lamps#80.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/lamps#80.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/lamps/pull/80","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/lamps#80.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/harbour#198","t":"row","p":{"icon":"circle","tone":"ok","title":"A renamed berth loses its lifts","titleLines":2,"unread":false,"detailAt":1798200800000,"detailPlace":"title","subtitle":"harbour #198, assigned to you, 1 comment","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/harbour#198.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/harbour#198.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/harbour/issues/198","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/harbour#198.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/site#12","t":"row","p":{"icon":"branch","tone":"ok","title":"Winter opening hours","titleLines":2,"unread":false,"detailAt":1798035200000,"detailPlace":"title","subtitle":"site #12, chiara-conti, approved","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/site#12.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#12.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/site#12.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#12.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/site/pull/12","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/site#12.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/site#12.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.4.2.0:northlight/site#9","t":"row","p":{"icon":"circle","tone":"muted","title":"Tide table in the reader’s own time zone","titleLines":2,"unread":false,"detailAt":1797776000000,"detailPlace":"title","subtitle":"site #9","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.4.2.0:northlight/site#9.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#9.0.0","t":"button","p":{"icon":"mail","tone":"accent","label":"Unread"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.4.2.0:northlight/site#9.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.4.2.0:northlight/site#9.1.0.0","t":"button","p":{"icon":"copy","tone":"muted","copy":"https://github.com/northlight/site/issues/9","label":"Copy link"}},
+              {"k":"r.0.0.4.2.0:northlight/site#9.1.0.1","t":"button","p":{"icon":"external","label":"GitHub"},"e":["tap"]},
+              {"k":"r.0.0.4.2.0:northlight/site#9.1.0.2","t":"button","p":{"place":"menu","icon":"share","label":"Share…"},"e":["tap"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":""},"c":[
+      {"k":"r.0.1.0","t":"empty","p":{"icon":"branch","title":"Nothing selected"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Comment"}},
+  {"k":"r.2","t":"sheet","p":{"open":false,"title":"Files"}},
+  {"k":"r.3","t":"sheet","p":{"open":false,"title":"Settings"}}
+]}}

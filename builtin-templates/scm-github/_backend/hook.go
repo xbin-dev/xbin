@@ -162,6 +162,7 @@ func (s *srv) handleHook(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		s.cardEvents(evs) // a pull request, a review, a check suite's end: the cards refresh (card.go)
+		s.tellHook(ghEvent, &hk)
 	}
 	s.markSeen(inst, delivery, now.UnixMilli())
 	if n > 0 {

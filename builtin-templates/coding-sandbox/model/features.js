@@ -53,6 +53,8 @@ export const FEATURES = {
   'mine.shares': 'share one of yours with another consumer, or stop sharing',
   'mine.visibility': 'who may use one of yours: you (and members) or the team',
   'mine.ports': 'the Ports row of one of yours (as ops.ports); a reader is told it takes write access',
+  'mine.now': 'what runs in one of yours now — a coding agent, a terminal, a command, since when — and end one of them',
+  'mine.usage': 'how full a running sandbox is: processor, memory and disk against its size, and the last hour',
 
   // Files
   'files.browse': 'a directory\'s entries, directories first; into one, up, or to a path typed',
@@ -72,6 +74,8 @@ export const FEATURES = {
   'state.readonly': 'someone with read access to the tile looks and never changes: every change (create, lifecycle, sharing, a terminal, file changes) is hidden or disabled, saying it needs write access',
   'state.refresh': 'the page reads everything again (by hand, and while it is on screen)',
   'state.card': 'a card on the xbin app\'s mobile screens: your sandboxes (running of all, each one\'s state and last use), Start and Stop, New sandbox; for an operator the fleet and the images\' builds — from GET /card, refreshed when the backend says a sandbox or an image changed',
+  'state.search': 'find a sandbox by its name, image, owner or tile',
+  'state.kept': 'what was seen before is drawn at once, then brought up to date',
   'state.links': 'addresses for the places a card or a link opens: Yours, one of yours, the operators\' tabs, the new sandbox form',
 };
 
@@ -80,12 +84,12 @@ export const DIFFERENCES = {
   web: {
     'state.card': 'a card is drawn by the native runtime (the app, and the web\'s mobile screen editor previewing it), never by the page',
     'state.links': 'the page keeps its tabs in its own state; the addresses are what the app\'s card actions and links open',
+    'mine.now': 'made for the phone first (2026-12-26), where a stop asks only when something runs; the page\'s terminal and files show the same work',
+    'mine.usage': 'as mine.now: the figures are in the same answers (usage, diskBytes)',
+    'state.search': 'the page is one long table the browser searches itself',
+    'state.kept': 'the app\'s store on the device; the page has none',
   },
-  native: {
-    'ops.ports': 'a port-forward diagnostic for the web page first (the owner asked for it there); the probe route is the same for the app when it is wanted',
-    'mine.ports': 'as ops.ports',
-    'files.upload': 'the app uploads only from its composer (a chat\'s attachments): there is no file-picker primitive for a browser of files, so uploads stay on the web page',
-  },
+  native: {},
 };
 
 // gaps checks a view's declaration against the registry:

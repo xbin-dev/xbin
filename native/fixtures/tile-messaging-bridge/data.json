@@ -1,0 +1,6 @@
+{
+  "about": "the agent-messaging-bridge template's view: the conversations a Slack bridge carries, the last thing said in each, one reply that was not sent and why, one the agent ignored and why, a direct message without its words",
+  "self": "apps/messaging-bridge",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": []
+}

@@ -12,7 +12,8 @@
 // it: a runtime opened for the whole tile draws it too.
 import { html, widget, native, nothing } from '/vendor/xb-native.js';
 import { cachedApi, peekCached } from '/vendor/bx-kit.js';
-import { STATES, stateTone } from '../model/format.js';
+import { stateTone } from '../model/format.js';
+import { WORDS } from '../model/boxes.js';
 
 let c = null;
 let failed = '';
@@ -27,7 +28,7 @@ async function load() {
   paint();
 }
 
-const word = (s) => (s.state ? STATES[s.state] || s.state : 'unknown');
+const word = (s) => (s.state ? WORDS[s.state] || s.state : 'Unknown');
 
 // problemWords: xbind's refusal while this tile's cap:sandboxes grant waits
 // for a workspace admin, in the card's few words (the web's operations page
@@ -50,7 +51,7 @@ function power(s) {
 }
 
 // facts: a line a sandbox — its name and its state in words (opening its screen)
-const facts = (list) => html`<kv rows=${list.map((s) => ({ label: s.name, value: s.state === 'error' && s.detail ? `error: ${s.detail}` : word(s),
+const facts = (list) => html`<kv rows=${list.map((s) => ({ label: s.name, value: s.state === 'error' && s.detail ? `Failed: ${s.detail}` : word(s),
   tone: stateTone(s.state), action: { open: `mine=${s.id}` } }))}/>`;
 
 // room: how many facts fit in the card's height under what is drawn already

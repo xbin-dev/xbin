@@ -1,0 +1,13 @@
+{
+ "about": "the files of a pull request, one a page of a pager, with what was said on its lines; the title opens the list of them",
+ "self": "apps/gh",
+ "now": "2026-12-26T14:13:20Z",
+ "hash": "#pr=northlight/harbour/231",
+ "interactions": [
+  {
+   "after": 100,
+   "select": "row[title=\"schedule.go\"]",
+   "type": "tap"
+  }
+ ]
+}

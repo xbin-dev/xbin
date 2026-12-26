@@ -70,13 +70,11 @@ func (m *Manager) operatorRoutes(mux *http.ServeMux) {
 // resource (as its home consumer sees it) and the substrate's side.
 type opView struct {
 	sandboxView
-	Consumer     string           `json:"consumer"`
-	Runtime      string           `json:"runtime"`
-	Mode         string           `json:"mode,omitempty"`
-	DiskBytes    int64            `json:"diskBytes,omitempty"`
-	ExecsRunning int              `json:"execsRunning,omitempty"`
-	Base         xbin.SandboxBase `json:"base"`
-	Sudo         bool             `json:"sudo,omitempty"` // its user may sudo (its image's, D182)
+	Consumer string           `json:"consumer"`
+	Runtime  string           `json:"runtime"`
+	Mode     string           `json:"mode,omitempty"`
+	Base     xbin.SandboxBase `json:"base"`
+	Sudo     bool             `json:"sudo,omitempty"` // its user may sudo (its image's, D182)
 }
 
 // orphan is a sandbox the substrate has for this tile and the manager
@@ -144,7 +142,7 @@ func (m *Manager) opState(w http.ResponseWriter, r *http.Request) {
 		in := byName[rec.Runtime]
 		v := opView{sandboxView: m.view(rec, in, homeOf(rec), nil), Consumer: rec.Owner.Via, Runtime: rec.Runtime, Sudo: rec.Sudo}
 		if in != nil {
-			v.Mode, v.DiskBytes, v.ExecsRunning, v.Base = in.Mode, in.DiskBytes, in.ExecsRunning, in.Base
+			v.Mode, v.Base = in.Mode, in.Base
 		}
 		if rec.Owner.PartitionID != "" {
 			k := homeOf(rec).key()

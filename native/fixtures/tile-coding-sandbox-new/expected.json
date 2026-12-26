@@ -1,0 +1,82 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"tabs","p":{"style":"bar","selected":"boxes"},"e":["change"],"c":[
+    {"k":"r.0.0.0","t":"tab","p":{"key":"boxes","title":"Sandboxes","icon":"box"},"c":[
+      {"k":"r.0.0.0.0","t":"nav","e":["pop"],"c":[
+        {"k":"r.0.0.0.0.0","t":"screen","p":{"title":"Sandboxes","style":"list","large":true,"refreshable":true,"refreshing":false,"search":"","searchPlaceholder":"Name, image, owner"},"e":["refresh","search"],"c":[
+          {"k":"r.0.0.0.0.0.0","t":"toolbar","c":[
+            {"k":"r.0.0.0.0.0.0.0","t":"button","p":{"icon":"plus","style":"filled","shortcut":"cmd+n","label":"New sandbox"},"e":["tap"]}
+          ]},
+          {"k":"r.0.0.0.0.0.2","t":"picker","p":{"style":"chips","value":"mine","options":[{"value":"mine","label":"Mine","badge":"4"},{"value":"all","label":"All","badge":"10"}]},"e":["change"]},
+          {"k":"r.0.0.0.0.0.3","t":"list","p":{"style":"plain"},"c":[
+            {"k":"r.0.0.0.0.0.3.2:runs","t":"section","p":{"title":"Running","badge":"2"},"c":[
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4","t":"row","p":{"title":"api-dev","titleLines":1,"detailAt":1798279900000,"detailPlace":"title","subtitle":"Running, 3 commands","subtitleLines":1,"text":"2.9 of 4 GiB, Ubuntu with git, Go, Node and Python, medium","textLines":1,"live":"work","icon":"box","marks":[{"icon":"people","label":"Shared"}],"selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.0.0","t":"button","p":{"icon":"stop","tone":"warn","confirm":{"title":"Stop api-dev?","message":"3 commands run in it and end.","label":"Stop","destructive":true},"label":"Stop"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-3f2a91c0d4","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-3f2a91c0d4.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete api-dev?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2","t":"row","p":{"title":"web-preview","titleLines":1,"detailAt":1798279260000,"detailPlace":"title","subtitle":"Running, 1 command","subtitleLines":1,"text":"0.7 of 2 GiB, Node 24 and pnpm, small","textLines":1,"live":"work","icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.0.0","t":"button","p":{"icon":"stop","tone":"warn","confirm":{"title":"Stop web-preview?","message":"1 command runs in it and ends.","label":"Stop","destructive":true},"label":"Stop"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-77c1e0a9b2","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:runs.0:sb-77c1e0a9b2.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete web-preview?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]}
+            ]},
+            {"k":"r.0.0.0.0.0.3.2:rest","t":"section","p":{"title":"Stopped","badge":"2"},"c":[
+              {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711","t":"row","p":{"title":"release-notes","titleLines":1,"detailAt":1798186320000,"detailPlace":"title","subtitle":"Ubuntu with git, Go, Node and Python, small","subtitleLines":1,"textLines":1,"icon":"box","selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.0.0","t":"button","p":{"icon":"play","tone":"ok","label":"Start"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-5b0d2c7711","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-5b0d2c7711.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete release-notes?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]},
+              {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c","t":"row","p":{"title":"postgres-upgrade-rehearsal","titleLines":1,"detailAt":1797761520000,"detailPlace":"title","subtitle":"Ubuntu with git, Go, Node and Python, large","subtitleLines":1,"textLines":1,"icon":"box","marks":[{"icon":"people","label":"Shared"}],"selected":false},"e":["tap"],"c":[
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.0.0","t":"button","p":{"icon":"play","tone":"ok","label":"Start"},"e":["tap"]}
+                ]},
+                {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1","t":"actions","p":{"full":true,"menu":"press"},"c":[
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.1","t":"button","p":{"icon":"folder","place":"menu","label":"Files"},"e":["tap"]},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.2","t":"button","p":{"icon":"copy","place":"menu","copy":"sb-9e4410aa3c","label":"Copy its id"}},
+                  {"k":"r.0.0.0.0.0.3.2:rest.0:sb-9e4410aa3c.1.3","t":"button","p":{"icon":"trash","role":"destructive","confirm":{"title":"Delete postgres-upgrade-rehearsal?","message":"Its files and snapshots go with it.","label":"Delete","destructive":true},"label":"Delete"},"e":["tap"]}
+                ]}
+              ]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.0.1","t":"tab","p":{"key":"images","title":"Images","icon":"archive","badge":"1"},"c":[]},
+    {"k":"r.0.0.2","t":"tab","p":{"key":"settings","title":"Settings","icon":"gear"},"c":[]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":true,"title":"New sandbox","detents":"fit","hold":false},"e":["attempt","dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"plain","label":"Cancel"},"e":["tap"]},
+      {"k":"r.1.0.1","t":"button","p":{"role":"primary","style":"filled","disabled":false,"busy":false,"shortcut":"cmd+return","label":"Create"},"e":["tap"]}
+    ]},
+    {"k":"r.1.2.0","t":"section","c":[
+      {"k":"r.1.2.0.0","t":"field","p":{"label":"Name","inline":true,"value":"dev","submit":"go","focus":"s1","caret":"all","capitalize":"none","correct":false,"max":64},"e":["input","submit"]},
+      {"k":"r.1.2.0.1","t":"picker","p":{"label":"Image","style":"menu","value":"base","options":[{"value":"base","label":"Ubuntu with git, Go, Node and Python","detail":"git, go, node, python3"},{"value":"node","label":"Node 24 and pnpm","detail":"git, node, pnpm"},{"value":"xbin","label":"xbin development: sudo, podman, Node 24","detail":"git, go, podman, zstd"},{"value":"rust","label":"Rust","detail":"cargo"}]},"e":["change"]},
+      {"k":"r.1.2.0.3","t":"picker","p":{"label":"Size","style":"segmented","value":"small","options":[{"value":"small","label":"Small"},{"value":"medium","label":"Medium"},{"value":"large","label":"Large"}]},"e":["change"]},
+      {"k":"r.1.2.0.4","t":"text","p":{"style":"footnote","tone":"muted","text":"2 GiB RAM, 2 vCPU, 20 GiB disk"}}
+    ]},
+    {"k":"r.1.2.1","t":"section","c":[
+      {"k":"r.1.2.1.0","t":"toggle","p":{"label":"Internet","value":false},"e":["change"]},
+      {"k":"r.1.2.1.1","t":"picker","p":{"label":"Who may use it","value":"private","options":[{"value":"private","label":"Only you"},{"value":"team","label":"Everyone here"}]},"e":["change"]}
+    ]}
+  ]}
+]}}
