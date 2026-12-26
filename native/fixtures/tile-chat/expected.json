@@ -1,19 +1,59 @@
-{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Chat","style":"scroll"},"c":[
-  {"k":"r.0","t":"toolbar","c":[
-    {"k":"r.0.0","t":"picker","p":{"style":"menu","value":"0�local/qwen3-32b","options":[{"value":"0�local/qwen3-32b","label":"local/qwen3-32b"},{"value":"0�openai/gpt-4.1-mini","label":"openai/gpt-4.1-mini"}]},"e":["change"]},
-    {"k":"r.0.1","t":"badge","p":{"tone":"muted","text":"3 tools"}},
-    {"k":"r.0.2","t":"button","p":{"icon":"plus","label":"New chat"},"e":["tap"]}
-  ]},
-  {"k":"r.1","t":"transcript","p":{"follow":true},"c":[
-    {"k":"r.1.0:1","t":"message","p":{"role":"user","text":"How many open issues are labelled bug?"}},
-    {"k":"r.1.0:3","t":"toolcard","p":{"title":"search_issues","icon":"wrench","family":"tool","state":"ok","chips":[{"text":"apps/github-mcp"}]},"c":[
-      {"k":"r.1.0:3.0","t":"code","p":{"text":"{\"query\":\"repo:acme/shop is:issue is:open label:bug\"}"}},
-      {"k":"r.1.0:3.1","t":"code","p":{"text":"{\"total_count\":7,\"incomplete_results\":false}"}}
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Chats","style":"list","large":true,"searchPlaceholder":"Search chats"},"e":["search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"compose","style":"filled","label":"New chat"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.1.0:mubbs7i8-1","t":"row","p":{"title":"How many open issues are labelled bug?","titleLines":1,"detailAt":1790000004120,"detailPlace":"title","subtitle":"There are 7 open issues labelled bug.","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.1.0:mubbs7i8-1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.1.0:mubbs7i8-1.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]}
+      ]}
     ]},
-    {"k":"r.1.0:4.0","t":"thinking","p":{"text":"The search found 7 open issues with the bug label.","live":false,"seconds":2}},
-    {"k":"r.1.0:4.1","t":"message","p":{"role":"assistant","markdown":true,"text":"There are **7** open issues labelled `bug`.","streaming":false,"tokens":[
-        {"t":"paragraph","c":[{"t":"text","text":"There are "},{"t":"strong","c":[{"t":"text","text":"7"}]},{"t":"text","text":" open issues labelled "},{"t":"codespan","text":"bug"},{"t":"text","text":"."}]}
-      ]}}
+    {"k":"r.0.1","t":"screen","p":{"title":"How many open issues are labelled bug?","style":"scroll"},"c":[
+      {"k":"r.0.1.0","t":"toolbar","c":[
+        {"k":"r.0.1.0.0.0","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+          {"k":"r.0.1.0.0.0.0","t":"button","p":{"icon":"share","label":"Share chat"},"e":["tap"]},
+          {"k":"r.0.1.0.0.0.1","t":"button","p":{"icon":"copy","copy":"**How many open issues are labelled bug?**\n\nThere are **7** open issues labelled `bug`.","copyFormat":"markdown","label":"Copy chat"}},
+          {"k":"r.0.1.0.0.0.2","t":"divider"},
+          {"k":"r.0.1.0.0.0.3","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete chat"},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0.0.1","t":"button","p":{"icon":"compose","shortcut":"cmd+n","label":"New chat"},"e":["tap"]}
+      ]},
+      {"k":"r.0.1.1.0","t":"transcript","p":{"follow":true,"empty":{"title":"What is it about?","suggestionsTitle":"Asked before","suggestions":[{"id":"How many open issues are labelled bug?","text":"How many open issues are labelled bug?"}]}},"e":["suggestion"],"c":[
+        {"k":"r.0.1.1.0.0:u1","t":"message","p":{"role":"user","text":"How many open issues are labelled bug?","selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}]},"e":["selection"],"c":[
+          {"k":"r.0.1.1.0.0:u1.0","t":"actions","p":{"menu":"press"},"c":[
+            {"k":"r.0.1.1.0.0:u1.0.0","t":"button","p":{"icon":"copy","copy":"How many open issues are labelled bug?","label":"Copy"}},
+            {"k":"r.0.1.1.0.0:u1.0.1","t":"button","p":{"icon":"pencil","label":"Edit and ask again"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.1.1.0.0:w3","t":"steps","p":{"title":"Search issues","detail":"2 s","peek":0,"open":false},"e":["toggle"],"c":[
+          {"k":"r.0.1.1.0.0:w3.0:3","t":"toolcard","p":{"style":"line","icon":"wrench","title":"Search issues","state":"ok","chips":[{"text":"apps/github-mcp"}],"open":false},"e":["toggle"],"c":[
+            {"k":"r.0.1.1.0.0:w3.0:3.0","t":"code","p":{"text":"{\n  \"query\": \"repo:acme/shop is:issue is:open label:bug\"\n}","copy":true}},
+            {"k":"r.0.1.1.0.0:w3.0:3.1","t":"code","p":{"text":"{\n  \"total_count\": 7,\n  \"incomplete_results\": false\n}","wrap":true,"copy":true}}
+          ]},
+          {"k":"r.0.1.1.0.0:w3.0:4","t":"thinking","p":{"text":"The search found 7 open issues with the bug label.","live":false,"seconds":2,"open":false},"e":["toggle"]}
+        ]},
+        {"k":"r.0.1.1.0.0:t4","t":"message","p":{"role":"assistant","markdown":true,"text":"There are **7** open issues labelled `bug`.","streaming":false,"meta":"3 s","selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"tokens":[
+            {"t":"paragraph","c":[{"t":"text","text":"There are "},{"t":"strong","c":[{"t":"text","text":"7"}]},{"t":"text","text":" open issues labelled "},{"t":"codespan","text":"bug"},{"t":"text","text":"."}]}
+          ]},"e":["selection","link"],"c":[
+          {"k":"r.0.1.1.0.0:t4.0","t":"actions","p":{"menu":"foot"},"c":[
+            {"k":"r.0.1.1.0.0:t4.0.0","t":"button","p":{"icon":"copy","copy":"There are **7** open issues labelled `bug`.","copyFormat":"markdown","label":"Copy"}},
+            {"k":"r.0.1.1.0.0:t4.0.1","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]},
+            {"k":"r.0.1.1.0.0:t4.0.2","t":"button","p":{"icon":"refresh","label":"Answer again"},"e":["tap"]}
+          ]}
+        ]}
+      ]},
+      {"k":"r.0.1.1.1","t":"composer","p":{"style":"box","dictate":true,"value":"","placeholder":"Follow up","busy":false,"disabled":false,"focus":"w1"},"e":["input","send","stop"],"c":[
+        {"k":"r.0.1.1.1.0","t":"toolbar","c":[
+          {"k":"r.0.1.1.1.0.0","t":"button","p":{"spoken":"Model: qwen3-32b","label":"qwen3-32b"},"e":["tap"]},
+          {"k":"r.0.1.1.1.0.1","t":"button","p":{"icon":"wrench","spoken":"3 tools","label":"3"},"e":["tap"]}
+        ]}
+      ]}
+    ]}
   ]},
-  {"k":"r.2","t":"composer","p":{"value":"","placeholder":"Message","busy":false},"e":["input","send","stop"]}
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Model"}},
+  {"k":"r.2","t":"sheet","p":{"open":false,"title":"Tools"}}
 ]}}

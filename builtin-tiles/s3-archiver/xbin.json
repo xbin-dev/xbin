@@ -11,6 +11,13 @@
   // §Delegation): nothing — where backups go, and the bucket's credentials.
   "agent": "off",
 
+  // Its card on the app's mobile screens, and the screen it opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 8 } },
+    "screens": [{ "route": "settings", "title": "Settings", "icon": "gear" }]
+  },
+
   "uses": [
     { "target": "res:apps/s3-archiver/state", "role": "writer" }
   ],

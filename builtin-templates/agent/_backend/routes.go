@@ -39,7 +39,8 @@ func routeTable() []routeDef {
 		{"GET /runs", needAny, handleListRuns},
 		{"GET /conversations", needAny, handleConversations},
 		{"GET /needs", needAny, handleNeeds},
-		{"GET /card", needAny, handleCard}, // the mobile screens' card (card.go, D350)
+		{"GET /asks/recent", needAny, handleRecentAsks}, // what the caller last asked to start one (conv_filters.go)
+		{"GET /card", needAny, handleCard},              // the mobile screens' card (card.go, D350)
 		{"PATCH /runs/{id}", needViewer, handlePatchRun},
 		{"POST /runs/{id}/read", needViewer, handleRead},
 		{"GET /runs/{id}/members", needViewer, handleMembers},
@@ -65,7 +66,8 @@ func routeTable() []routeDef {
 		{"POST /runs/{id}/answer", needParticipant, handleMessage},
 		{"DELETE /runs/{id}/inbox/{iid}", needParticipant, handleRemoveQueued},
 		{"POST /runs/{id}/approve", needParticipant, handleApprove},
-		{"POST /runs/{id}/unfinished/dismiss", needParticipant, handleDismissUnfinished}, // the judge's mark (judge.go, D198)
+		{"POST /runs/{id}/unfinished/dismiss", needParticipant, handleDismissUnfinished},   // the judge's mark (judge.go, D198)
+		{"POST /runs/{id}/unfinished/continue", needParticipant, handleContinueUnfinished}, // …taken up: Go on (needs_acts.go, D428)
 		{"DELETE /runs/{id}/grants/{cap}", needOwner, handleRevokeGrant},
 		{"POST /runs/{id}/interrupt", needParticipant, handleInterrupt},
 		{"POST /runs/{id}/cancel", needParticipant, handleCancel},
@@ -82,6 +84,9 @@ func routeTable() []routeDef {
 		{"GET /runs/{id}/file", needViewer, handleFileGet},
 		{"PUT /runs/{id}/file", needParticipant, handleFilePut},
 		{"DELETE /runs/{id}/file", needParticipant, handleFileDelete},
+		// its versions, and a delete taken back (files_trash.go)
+		{"GET /runs/{id}/file/versions", needViewer, handleFileVersions},
+		{"POST /runs/{id}/file/restore", needParticipant, handleFileRestore},
 		// Attachments: the raw body in, metadata in the query string (the tile is
 		// a sandboxed opaque origin; no custom headers pass the gateway's CORS).
 		{"PUT /runs/{id}/upload", needParticipant, handleUpload},

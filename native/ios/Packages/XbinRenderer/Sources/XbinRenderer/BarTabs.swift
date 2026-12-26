@@ -65,17 +65,18 @@ struct TabSearchRow: View {
     }
 }
 
-/// The search of a screen in a tab. A list's opens from its first row
-/// (``TabSearchRow``), another screen's from the bar.
+/// The search of a screen in a tab. A list's opens from its first row on a
+/// phone (``TabSearchRow``), another screen's, and an iPad's, from the bar.
 struct TabSearch: ViewModifier {
     let screen: XbinNode
     let bar: TabsBar
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbin) private var cx
 
     func body(content: Content) -> some View {
         if screen.value("search") == nil {
             content
-        } else if !TabsState.searchesInList(screen) {
+        } else if width == .regular || !TabsState.searchesInList(screen) {
             content.modifier(SearchModifier(node: screen)).modifier(InBar())
         } else if bar.searching {
             content.modifier(SearchModifier(node: screen, opens: true, ended: { [bar] in bar.searching = false })).modifier(InBar())

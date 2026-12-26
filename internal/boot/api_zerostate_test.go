@@ -763,6 +763,7 @@ var zsListingGoldens = []zsListing{
   "tileCreation": "any"
 }`},
 	{path: "/api/xbin/cron/jobs", as: "the owner",
+		drop: []string{"zone"}, // the clock's zone (2026-12-26): the host's
 		want: `{
   "jobs": []
 }`},

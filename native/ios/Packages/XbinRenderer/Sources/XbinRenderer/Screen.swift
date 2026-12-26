@@ -82,7 +82,7 @@ struct ScreenBar: ViewModifier {
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        let place = SearchPlace(node, bottom: inTab ? nil : layout.bottomToolbar)
+        let place = SearchPlace(node, bottom: inTab ? nil : layout.bottomToolbar, docked: !inTab && !layout.docked.isEmpty)
         content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
@@ -146,6 +146,7 @@ private struct ScreenBody: View {
     let node: XbinNode
     let layout: ScreenLayout
     @Environment(\.xbinInTabBar) private var inTabBar
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbinNav) private var nav
 
     var body: some View {
@@ -168,7 +169,7 @@ private struct ScreenBody: View {
     private var styled: some View {
         switch layout.style {
         case .list:
-            ListScreenBody(layout: layout, search: nav.inTab && TabsState.searchesInList(node) ? node : nil)
+            ListScreenBody(layout: layout, search: nav.inTab && width != .regular && TabsState.searchesInList(node) ? node : nil)
         case .form:
             Form { rows }
                 .concreteBackground()
@@ -204,6 +205,21 @@ private struct ScreenBody: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(XbinColor.background)
                     .environment(\.xbinPlacement, .free)
+            } else if let shell = layout.fillTerminal {
+                // A terminal with the screen to itself: its tabs' line over
+                // it, then the terminal to the edges, over the keyboard.
+                VStack(spacing: 0) {
+                    if let chips = layout.leadChips {
+                        NodeView(node: chips).padding(.horizontal, 16).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.xbinBleed, 16)
+                    }
+                    NodeView(node: shell).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .environment(\.xbinFills, true)
+                        .id(shell.key)
+                }
+                .background(XbinColor.background)
+                .environment(\.xbinPlacement, .free)
             } else if let island = layout.fillCanvas {
                 // A canvas that fills (rev 2, D208): no scroll view around
                 // it — the rest of the body above it, the island edge to
@@ -418,7 +434,7 @@ struct ListScrollModifier: ViewModifier {
                         }
                     }
                     .onScrollGeometryChange(for: [Bool].self) { geo in
-                        let at = ScrollEdges.at(offset: Double(geo.contentOffset.y), viewport: Double(geo.containerSize.height),
+                        let at = ScrollEdges.at(offset: Double(geo.clearTop), viewport: Double(geo.containerSize.height),
                                                 content: Double(geo.contentSize.height))
                         return [at.start, at.end]
                     } action: { _, at in

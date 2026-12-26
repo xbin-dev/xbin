@@ -8,6 +8,9 @@
 //   chat.addEventListener('change', paint);      // after every event below
 //   chat.loadModels(); chat.loadTools();
 //   chat.send(text[, model]);  chat.abort();  chat.reset();
+//   chat.again();              // the last question once more, its answer dropped
+//   chat.back(turnId);         // to before that question: its text, and all as it was
+//   chat.dump(); chat.load(d); // the conversation as plain data, and back from it
 //
 // Events (CustomEvent; detail in braces), each followed by a plain 'change':
 //   note {text, error}    the status line (no LLM bound, failed providers)
@@ -21,7 +24,7 @@
 //   round-end {turn}      the round's stream finished
 //   tool {turn}           a tool call started;  tool-result {turn}: it ended
 //   fail {turn, text}     a failure line on a turn (truncated, stopped, error)
-//   reset                 the conversation was discarded
+//   reset                 the conversation was discarded, or another took its place
 //
 // history holds the turns the views draw, in order:
 //   {id, role: 'user', text}
@@ -29,6 +32,7 @@
 //   {id, role: 'tool', label, via, name, args, state: 'running'|'ok'|'error', result}
 //   (label: the tool's name; via: the MCP server it is on, '' when unknown —
 //   the views draw the two apart)
+//   each with at, when it began (ms), and ms, how long it took once it ended
 // messages is the OpenAI conversation sent to the model (memory only).
 
 // ── interface bindings (docs/overview/11-interfaces.md, both multi:true) ─────
@@ -111,7 +115,7 @@ export class Chat extends EventTarget {
     this.dispatchEvent(new Event('change'));
   }
   setNote(text, error = false) { this.note = text || ''; this.noteError = !!error; this.emit('note', { text: this.note, error: this.noteError }); }
-  turn(t) { const x = { id: ++this.seq, ...t }; this.history.push(x); return x; }
+  turn(t) { const x = { id: ++this.seq, at: Date.now(), ...t }; this.history.push(x); return x; }
   fail(turn, text, kind) { turn.error = text; turn.errorKind = kind; this.emit('fail', { turn, text }); }
   setModel(value) { this.model = String(value ?? ''); this.emit('model', { model: this.model }); }
   abort() { if (this.controller) this.controller.abort(); }
@@ -119,6 +123,44 @@ export class Chat extends EventTarget {
     this.abort();
     this.messages = [];
     this.history = [];
+    this.emit('reset');
+  }
+
+  // again(): the last question once more (the model may have been changed):
+  // what came after it goes. False while a turn runs or with none asked.
+  again() {
+    const h = this.history.findLastIndex((t) => t.role === 'user'), m = this.messages.findLastIndex((x) => x.role === 'user');
+    if (this.controller || !this.model || h < 0 || m < 0) return false;
+    this.history = this.history.slice(0, h + 1);
+    this.messages = this.messages.slice(0, m + 1);
+    this.emit('reset');
+    this.start(this.model);
+    return true;
+  }
+
+  // back(id): the conversation as it was before the question id: {text, was},
+  // the question's words and the whole as it stood (load(was) brings it
+  // back); null while a turn runs or for no question.
+  back(id) {
+    const h = this.history.findIndex((t) => t.id === id && t.role === 'user');
+    if (this.controller || h < 0) return null;
+    const was = this.dump(), nth = this.history.slice(0, h).filter((t) => t.role === 'user').length;
+    let m = -1;
+    for (let i = 0, n = 0; i < this.messages.length; i++) if (this.messages[i].role === 'user' && n++ === nth) { m = i; break; }
+    const text = this.history[h].text;
+    this.history = this.history.slice(0, h);
+    this.messages = this.messages.slice(0, Math.max(0, m));
+    this.emit('reset');
+    return { text, was };
+  }
+
+  dump() { return structuredClone({ history: this.history, messages: this.messages, model: this.model }); }
+  load(d) {
+    this.abort();
+    this.history = structuredClone(d?.history ?? []).map((t) => ({ ...t, streaming: false, thinking: false }));
+    this.messages = structuredClone(d?.messages ?? []);
+    this.seq = Math.max(this.seq, 0, ...this.history.map((t) => t.id));
+    if (d?.model && (!this.models.length || this.models.some((m) => m.value === d.model))) this.model = d.model;
     this.emit('reset');
   }
 
@@ -302,6 +344,7 @@ export class Chat extends EventTarget {
     }
     update(true);
     turn.streaming = false;
+    turn.ms = Date.now() - started;
     this.emit('round-end', { turn });
     return { content: turn.text, toolCalls: toolCalls.filter(Boolean), finish };
   }
@@ -314,10 +357,13 @@ export class Chat extends EventTarget {
     if (!text || this.controller || !model) return false;
     this.messages.push({ role: 'user', content: text });
     this.emit('user', { turn: this.turn({ role: 'user', text }) });
+    this.start(model);
+    return true;
+  }
+  start(model) {
     this.controller = new AbortController();
     this.emit('busy', { busy: true });
     this.running = this.agentLoop(model, this.controller);
-    return true;
   }
 
   async agentLoop(model, controller) {
@@ -340,7 +386,7 @@ export class Chat extends EventTarget {
             const t = this.turn({ role: 'tool', label, via, name: tc.function.name, args: tc.function.arguments || '{}', state: 'running', result: null });
             this.emit('tool', { turn: t });
             const { text: out, isError } = await this.callTool(tc.function.name, tc.function.arguments);
-            t.state = isError ? 'error' : 'ok'; t.result = out;
+            t.state = isError ? 'error' : 'ok'; t.result = out; t.ms = Date.now() - t.at;
             this.emit('tool-result', { turn: t });
             this.messages.push({ role: 'tool', tool_call_id: tc.id, content: out.slice(0, 100_000) });
             if (controller.signal.aborted) throw new DOMException('aborted', 'AbortError');
@@ -353,7 +399,7 @@ export class Chat extends EventTarget {
         break;                    // no tools requested → turn done
       }
     } catch (e) {
-      if (live) { live.streaming = false; live.thinking = false; }
+      if (live) { live.streaming = false; live.thinking = false; live.ms ??= Date.now() - live.at; }
       const b = assistant(false);
       this.emit('round', { turn: b });
       if (e.name === 'AbortError') this.fail(b, '— stopped —', 'stopped');

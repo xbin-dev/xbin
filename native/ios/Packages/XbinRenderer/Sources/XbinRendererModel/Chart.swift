@@ -128,6 +128,45 @@ public struct ChartModel: Sendable, Equatable {
         return xs.map { xv in (xv, series.reduce(0) { $0 + max(0, $1.points.first { $0.x == xv }?.y ?? 0) }) }
     }
 
+    /// What a finger held on the chart reads (web/xb/chart-read.js
+    /// `columns`): its moments from left to right, each with every series'
+    /// value there (nil: that series has none). A category keeps its first
+    /// place, numbers and times are in order.
+    public var columns: [(x: X, ys: [Double?])] {
+        var xs: [X] = []
+        var by: [X: [Double?]] = [:]
+        for (i, s) in series.enumerated() {
+            for p in s.points {
+                if by[p.x] == nil {
+                    xs.append(p.x)
+                    by[p.x] = Array(repeating: nil, count: series.count)
+                }
+                by[p.x]?[i] = p.y
+            }
+        }
+        if x != .category {
+            xs.sort { a, b in
+                switch (a, b) {
+                case (.number(let l), .number(let r)): return l < r
+                case (.time(let l), .time(let r)): return l < r
+                default: return false
+                }
+            }
+        }
+        return xs.map { ($0, by[$0] ?? []) }
+    }
+
+    /// The index of the place nearest to `at` (`nearest` there); nil of none.
+    public static func nearest(_ places: [Double?], to at: Double) -> Int? {
+        var best: Int?
+        for (i, p) in places.enumerated() {
+            guard let p, p.isFinite else { continue }
+            if let b = best, let q = places[b], abs(q - at) <= abs(p - at) { continue }
+            best = i
+        }
+        return best
+    }
+
     /// The y axis's tick values, the reference renderer's (`frame()` in
     /// web/xb/render-chart.js): round steps over the data — from zero for
     /// area and bar charts — two of them under 120 points of height, four

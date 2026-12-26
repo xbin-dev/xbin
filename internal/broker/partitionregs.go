@@ -428,10 +428,10 @@ func (b *Broker) partCronList(w http.ResponseWriter, t partTarget) {
 	dormant := !b.partRegFires(t)
 	rows := []cronJobView{}
 	for _, j := range b.cron.partRows(t) {
-		rows = append(rows, cronJobView{cronJob: j, Dormant: dormant})
+		rows = append(rows, cronJobView{cronJob: j, Dormant: dormant, Next: b.cron.nextWords(partKey(t, j.Name), dormant)})
 	}
 	sort.Slice(rows, func(i, k int) bool { return rows[i].Name < rows[k].Name })
-	server.WriteJSON(w, http.StatusOK, map[string]any{"jobs": rows})
+	server.WriteJSON(w, http.StatusOK, map[string]any{"jobs": rows, "zone": cronZone()})
 }
 
 // putPartCron is PUT /cron/jobs for a person's partition: stored in its

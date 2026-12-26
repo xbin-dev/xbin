@@ -1,0 +1,14 @@
+{
+  "about": "a change to read: a file a page, its hunks numbered from where they stand, long lines wrapped, without a frame; the last in its card",
+  "self": "apps/agent",
+  "now": "2026-12-26T09:41:14Z",
+  "routes": {
+    "/api/apps/agent/change": {"json": {"files": [
+      {"path": "src/cart/total.ts", "hunks": [
+        {"where": "export interface Line {", "from": 12, "to": 12, "patch": "   quantity: number;\n }\n \n-export function total(lines: Line[], discount = 0) {\n-  return lines.reduce((sum, l) => sum + l.price * l.quantity, 0) - discount;\n+/** What the person pays: in cents, never below nothing. */\n+export function total(lines: Line[], discount = 0): number {\n+  const gross = lines.reduce((sum, l) => sum + Math.round(l.price * 100) * l.quantity, 0);\n+  return Math.max(0, gross - Math.round(discount * 100));\n }"},
+        {"where": "function applyVoucher(cart: Cart, code: string) {", "from": 53, "to": 55, "patch": "   if (!voucher) return { ...cart, error: 'This voucher does not exist' };\n-  if (voucher.until < Date.now()) return { ...cart, error: 'This voucher has ended' };\n+  if (voucher.until < now()) return { ...cart, error: `This voucher ended on ${formatDay(voucher.until, cart.locale)}` };\n   return { ...cart, voucher, error: '' };"}
+      ]},
+      {"path": "src/money.ts", "card": true, "hunks": [{"where": "The whole file", "from": 1, "to": 1, "patch": "-export const cents = (n) => n * 100;\n+export const cents = (n: number): number => Math.round(n * 100);"}]}
+    ]}}
+  }
+}

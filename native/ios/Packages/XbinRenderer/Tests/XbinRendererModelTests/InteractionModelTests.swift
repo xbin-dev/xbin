@@ -92,12 +92,12 @@ import XbinCore
         #expect(SplitLayout(children: 1, regularWidth: true, prefer: nil) == .stacked)
     }
 
-    @Test func theChatToolbarGroupsStatusApartFromActions() throws {
-        let m = try model("tile-chat")
+    @Test func aToolbarGroupsStatusApartFromActions() throws {
+        let m = try model("buttons")
         let toolbar = ScreenLayout(try #require(m.root)).toolbar
         let groups = ToolbarGroups(toolbar)
         #expect(groups.status.map(\.type) == ["picker", "badge"])
-        #expect(groups.actions.map(\.type) == ["button"])
+        #expect(groups.actions.map(\.type) == ["menu", "button"])
         #expect(ToolbarGroups(nil).status.isEmpty && ToolbarGroups(nil).actions.isEmpty)
     }
 }

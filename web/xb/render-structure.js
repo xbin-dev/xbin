@@ -89,6 +89,10 @@ function searchField(n, cx) {
 // A screen's toolbars by place (rev 2): trailing (the default), leading, bottom.
 const toolbarAt = (all, place) => all.filter((c) => c.t === 'toolbar' && (P(c).place || 'trailing') === place);
 
+// aloneTerminal(body): a terminal with nothing beside it but a line of chips over it (its tabs) takes the screen and is typed into where it is
+const aloneTerminal = (body) => body.length > 0 && body.length <= 2 && body[body.length - 1].t === 'terminal'
+  && (body.length === 1 || (body[0].t === 'picker' && P(body[0]).style === 'chips'));
+
 function screen(n, cx) {
   const p = P(n);
   const style = p.style || 'scroll';
@@ -106,7 +110,8 @@ function screen(n, cx) {
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the
   // island's own page does (a document reader)
   const fills = !grouped && !chat && (body.some((c) => c.t === 'canvas' && P(c).fill === true)
-    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height)); // (a pager alone: one letter a page, D419)
+    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height) // (a pager alone: one letter a page, D419)
+    || aloneTerminal(body));
   const large = p.large === true || (p.large !== false && !cx.x.pushed && !cx.x.sheet && style !== 'scroll');
   const u = cx.ui(n.k);
   if (!cx.x.offstage) cx.v.shown(n, cx);
@@ -261,7 +266,7 @@ function row(n, cx) {
   const dragged = cx.ui(n.k).drag;
   const at = `${level ? `padding-left:${16 + level * 20}px;` : ''}${g.shiftBy}`;
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}${dragged ? `;transform:translateY(${dragged.dy}px)` : ''}`} data-ticks=${ticks ? '' : nothing}
-    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
+    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', !cx.on(n, 'tap') && !p.action && !acts.length && !picking && 'still', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
       dragged && 'dragging', list && !dragged && cx.ui(list.n.k).dropAt === n.k && 'drop-here')}>
     ${picking ? pickCircle(n, list, cx) : nothing}${cx.ui(n.k).swipe ? swipeStrip(n, acts, cx) : nothing}
     <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub', full && 'full', full && (p.text || p.chips?.length) && 'top')} style=${at || nothing} role=${tap && !picking ? 'button' : nothing} tabindex=${tap && !picking ? '0' : nothing}
@@ -322,7 +327,9 @@ function tabs(n, cx) {
     ${bar ? icon(q.icon || 'ui-circle') : nothing}<span>${str(q.title || q.key)}</span>${q.badge ? html`<span class="tab-badge">${q.badge}</span>` : nothing}
   </button>`; });
   const panes = repeat(list, (t) => t.k, (t) => html`<xb-tab data-k=${t.k} class="tab" ?hidden=${t !== cur}>${cx.kids(t)}</xb-tab>`);
-  if (bar) return html`<xb-tabs data-k=${n.k} class="tabs tabs-bar"><div class="tabs-body">${panes}</div><div class="tabbar" role="tablist">${items}</div></xb-tabs>`;
+  // what a tab's nav pushes covers the bar, as in the app
+  const deep = bar && ((cur && cur.c) || []).some((c) => c.t === 'nav' && (c.c || []).length > 1);
+  if (bar) return html`<xb-tabs data-k=${n.k} class="tabs tabs-bar"><div class="tabs-body">${panes}</div>${deep ? nothing : html`<div class="tabbar" role="tablist">${items}</div>`}</xb-tabs>`;
   return html`<xb-tabs data-k=${n.k} class=${cls('tabs', 'tabs-seg', cx.place === 'group' && 'cell')}>
     <div class="seg" role="tablist">${items}</div>${panes}</xb-tabs>`;
 }
@@ -410,6 +417,8 @@ export const STRUCTURE_CSS = css`
   .bt { font: var(--xb-font-headline); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   button.bt { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; min-height: 36px; padding: 0 4px; color: inherit; }
   button.bt > span { overflow: hidden; text-overflow: ellipsis; } button.bt .ic { flex: none; width: 12px; height: 12px; color: var(--xb-muted); }
+  /* with a line under it the two are the button, within the bar's height: what a screen starts with is not under it */
+  button.bt:has(+ .bs) { position: relative; min-height: 0; } button.bt:has(+ .bs)::after { content: ''; position: absolute; inset: -4px -4px -20px; }
   .bs { font: var(--xb-font-caption); color: var(--xb-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .back { display: flex; align-items: center; gap: 2px; color: var(--xb-accent-text); padding: 8px 8px 8px 0; font: var(--xb-font-body); min-width: 0; }
   .back .ic { width: calc(var(--xb-icon) + 6px); height: calc(var(--xb-icon) + 6px); stroke-width: 2.4; margin-right: -2px; }
@@ -424,8 +433,11 @@ export const STRUCTURE_CSS = css`
   .body.free { gap: 12px; padding: 56px var(--xb-margin) 32px; }
   .has-large > .body.grouped, .has-large > .body.free { padding-top: 44px; }
   .body.chat { overflow: hidden; padding: 44px 0 0; gap: 0; }
+  :host([text="large"]) .bar:has(.bs) ~ .body.chat { padding-top: 58px; }
   .body.chat > xb-transcript { flex: 1 1 auto; min-height: 0; }
   .body.fills { overflow: hidden; padding-bottom: 0; }
+  .body.fills > xb-terminal { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
+  .body.fills > xb-terminal > .term-bar { display: none; }
   .body.fills > xb-canvas.fill { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
   .lt-block { padding: 2px 4px 0; margin-bottom: -6px; }
   .lt { margin: 0; font: var(--xb-font-large-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }
@@ -480,7 +492,8 @@ export const STRUCTURE_CSS = css`
   /* rev 2 scroll: its children keep their size, to the screen's edges */
   xb-stack.scroll { overflow-x: auto; scrollbar-width: none; }
   xb-stack.scroll::-webkit-scrollbar { display: none; }
-  xb-stack.scroll > * { flex: none; max-width: 85%; }
+  xb-stack.h.scroll > * { flex: none; max-width: 85%; }
+  xb-stack.h.scroll > :is(xb-button, xb-menu) .b-label { white-space: nowrap; }
   .body > xb-stack.scroll, .body.free > xb-stack.v > xb-stack.scroll { margin: 0 calc(-1 * var(--xb-margin)); padding: 0 var(--xb-margin); }
   xb-list { display: flex; flex-direction: column; gap: 22px; }
 
@@ -608,8 +621,8 @@ export const STRUCTURE_CSS = css`
 
   .root { container: xbroot / inline-size; }
   xb-split { display: flex; flex-direction: column; height: 100%; min-height: 0; }
-  xb-split > div { flex: 1 1 50%; min-height: 0; display: flex; flex-direction: column; }
-  xb-split > div > * { flex: 1 1 auto; min-height: 0; }
+  xb-split > div { flex: 1 1 50%; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  xb-split > div > * { flex: 1 1 auto; min-width: 0; min-height: 0; }
   xb-split > .split-a { border-bottom: 0.5px solid var(--xb-separator); }
   /* rev 2: a compact split with a detail state is a stack (the list, or the detail over it) */
   xb-split.collapse > div { flex: 1 1 auto; border: 0; }

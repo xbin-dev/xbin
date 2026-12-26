@@ -326,6 +326,9 @@ func handleRunTree(w http.ResponseWriter, r *http.Request) {
 			"result": clip(n.Result, 160), "lastStep": last[n.ID],
 			"llmCalls": n.LLMCalls, "promptTokens": n.PromptTokens, "completionTokens": n.CompletionTokens, "cachedTokens": n.CachedTokens,
 		}
+		if word == statusRunning && n.Engine == "" {
+			node["now"] = e.db.callOf(n.ID)
+		}
 		if n.ParentID != 0 && e.db.forkOf(n.ID) != nil { // it started with the conversation (fork.go, D410)
 			node["fork"] = true
 		}
@@ -594,9 +597,8 @@ func handleFileGet(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 400, err.Error())
 		return
 	}
-	f, err := agent.db.replFile(pathID(r), path)
-	if err != nil {
-		xbin.WriteError(w, 404, err.Error())
+	f := fileAsked(w, r, path) // ?v=: an earlier version (files_trash.go)
+	if f == nil {
 		return
 	}
 	// a report over the text cap (stored as a binary file) comes with its
@@ -678,7 +680,7 @@ func handleFilePut(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 400, "need {path}")
 		return
 	}
-	f, err := agent.db.replPutFile(id, body.Path, body.Content, body.Version)
+	f, err := agent.db.replPutFileSrc(id, body.Path, body.Content, body.Version, personSource(callerOf(r)))
 	if err != nil {
 		code := 400
 		if strings.Contains(err.Error(), "version conflict") {
@@ -694,6 +696,16 @@ func handleFileDelete(w http.ResponseWriter, r *http.Request) {
 	path, err := normReplPath(r.URL.Query().Get("path"))
 	if err != nil {
 		xbin.WriteError(w, 400, err.Error())
+		return
+	}
+	if r.URL.Query().Get("undo") == "1" { // put aside, to take back (files_trash.go)
+		undo, err := agent.db.trashFile(pathID(r), path)
+		if err != nil {
+			xbin.WriteError(w, 404, err.Error())
+			return
+		}
+		agent.sweepFileTrash()
+		xbin.WriteJSON(w, 200, map[string]string{"ok": "true", "undo": undo})
 		return
 	}
 	blobs, err := agent.db.replDeleteFileBlobs(pathID(r), path) // its earlier versions' objects too (D136)

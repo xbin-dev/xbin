@@ -385,9 +385,10 @@ func (e *Engine) publishHarness(runID int64) {
 
 // handleHarnessAnswer answers a coding agent's parked question (§4.2.5):
 // an hanswer row the pass delivers — accept with the form's values,
-// decline or cancel.
+// decline or cancel. text answers a question of words, or one with an
+// "Other" box, without the form (a notification's Reply…, needs_acts.go).
 //
-//	POST /runs/{id}/harness/answer {park, action, content?} → {ok}
+//	POST /runs/{id}/harness/answer {park, action, content?} | {park, text} → {ok}
 func handleHarnessAnswer(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
 	run, _, _, ok := harnessRoute(w, id)
@@ -398,13 +399,25 @@ func handleHarnessAnswer(w http.ResponseWriter, r *http.Request) {
 		Park    string          `json:"park"`
 		Action  string          `json:"action"`
 		Content json.RawMessage `json:"content"`
+		Text    string          `json:"text"`
 	}
 	if !decodeHarnessBody(w, r, &body) {
 		return
 	}
 	p := parsePending(run.Pending)
+	pending := run.Status == statusWaiting && p.Kind == "question" && p.Harness != nil
+	if words := strings.TrimSpace(body.Text); pending && words != "" && body.Action == "" && len(body.Content) == 0 {
+		if body.Content = wordsContent(p.Harness.Schema, words); body.Content == nil {
+			xbin.WriteError(w, http.StatusBadRequest, "text: this question isn't answered by words alone: send content")
+			return
+		}
+		body.Action = "accept"
+	}
 	switch {
-	case run.Status != statusWaiting || p.Kind != "question" || p.Harness == nil:
+	case !pending && body.Park != "":
+		xbin.WriteError(w, http.StatusConflict, "that question is no longer pending: it was answered, or withdrawn")
+		return
+	case !pending:
 		xbin.WriteError(w, http.StatusBadRequest, "no pending question")
 		return
 	case body.Park != "" && body.Park != p.Park:

@@ -82,11 +82,14 @@ test('Limits: every field of the table by its name, its default, its tip; a numb
   ]);
   const page = top(r.snapshots.open);
   const fields = CONFIG.limits.flatMap((g) => g.fields);
-  assert.deepEqual(all(page, { t: 'field' }).map((f) => f.p.label), fields.map((f) => f.label + (f.unit ? `, ${f.unit}` : '')));
+  const few = (f) => typeof f.def === 'number' && f.max > 0 && f.max <= 32; // a figure of a few is stepped, the rest typed
+  assert.deepEqual([...all(page, { t: 'field' }), ...all(page, { t: 'stepper' })].map((f) => f.p.label), [...fields.filter((f) => !few(f)), ...fields.filter(few)].map((f) => f.label + (f.unit ? `, ${f.unit}` : '')));
+  assert.deepEqual([find(page, { t: 'stepper', p: { label: 'Whole agent' } }).p.value, find(page, { t: 'stepper', p: { label: 'Depth' } }).p.max], [8, 8], 'its default stands there');
   assert.deepEqual(all(page, { t: 'section' }).map((s) => s.p.title), CONFIG.limits.map((g) => g.title));
   assert.ok(all(page, { t: 'field' }).every((f) => f.p.inline), 'a line each');
   assert.equal(find(page, steps).p.value, '40', 'maxIters 5, the old way of saying it: eight times that');
-  assert.deepEqual(find(page, { t: 'field', p: { label: 'Depth' } }).p.tip, { text: FIELDS.maxDepth.tip, doc: '/docs/agent-settings.md#limits' });
+  assert.deepEqual(find(page, { t: 'field', p: { label: 'Per conversation' } }).p.tip, { text: FIELDS.maxSpawn.tip, doc: '/docs/agent-settings.md#limits' });
+  assert.deepEqual(find(page, { t: 'section', p: { title: 'Subagents' } }).p.tip, { text: FIELDS.maxDepth.tip, doc: '/docs/agent-settings.md#limits' }, 'a stepper has no tip: its group does');
   assert.deepEqual(texts(page), [], 'nothing explained in the open');
   assert.equal(find(top(r.snapshots.typing), steps).p.value, '900', 'a paint for something else doesn\'t take what is typed');
   assert.equal(find(top(r.snapshots.refused), steps).p.error, '1 to 500');
@@ -116,9 +119,23 @@ test('Models: a picker per use by the short name, whose default it is, the provi
   const page = top(r.snapshots.open);
   assert.deepEqual(all(page, { t: 'picker' }).map((x) => x.p.label), ['Conversations', 'Code', 'Memory', 'Vision', 'Effort']);
   assert.deepEqual(find(page, code).p.options.map((o) => o.label), ['As conversations', 'deepseek-v4.1-flash', 'kimi-k3']);
+  assert.equal(find(page, code).p.style, 'sheet', 'a list with a search: a workspace has hundreds');
   assert.deepEqual(all(page, { t: 'section', p: { title: 'Providers' } })[0].c.map((x) => [x.p.title, x.p.tone, x.p.subtitle]), [['apps/llm-gw', 'ok', undefined], ['apps/openrouter', 'danger', '401: the key was refused']]);
   assert.deepEqual(called(r, 'PATCH', /\/config$/), [{ models: { code: 'apps/llm-gw|default/moonshot/kimi-k3' } }]);
   assert.equal(find(top(r.snapshots.picked), code).p.value, 'apps/llm-gw|default/moonshot/kimi-k3');
+});
+
+test('a figure is stepped and saved at once; a form that saves by a button of its own holds the sheet while something is typed in it', async () => {
+  const add = { t: 'field', p: { label: 'Address' } };
+  const r = await run(seedOf({ routes: [['GET', '/mcp/servers$', { servers: [], personal: true, canGlobal: true, errors: [] }]] }), [
+    ...GO, { tap: { t: 'row', p: { title: 'Limits' } } }, { wait: 20 }, { event: [{ t: 'stepper', p: { label: 'Depth' } }, 'change', { value: 4 }] }, { wait: 20 },
+    { event: [{ t: 'nav', in: SHEET }, 'pop', { depth: 1 }] }, { tap: { t: 'row', p: { title: 'MCP' } } }, { wait: 20 }, { snapshot: 'mcp' }, { tap: { t: 'button', p: { label: 'Add an MCP server' } } }, { snapshot: 'add' },
+    { input: [add, 'https://x.example/mcp'] }, { snapshot: 'typed' },
+  ]);
+  assert.deepEqual(called(r, 'PATCH', /\/config$/), [{ maxDepth: 4 }]);
+  assert.equal(find(top(r.snapshots.mcp), { t: 'empty' }), null, 'no "None yet"');
+  const held = (n) => [!!find(r.snapshots[n], SHEET).p.hold, !!find(top(r.snapshots[n]), { t: 'button', p: { label: 'Add' } }).p.disabled];
+  assert.deepEqual([held('add'), held('typed')], [[false, true], [true, false]]);
 });
 
 test('Features: the groups; what needs subagents waits for them; a refused switch goes back and says why; one the table lacks is under Other', async () => {
@@ -143,63 +160,4 @@ test('someone who isn\'t a manager has their own MCP servers, in the same sheet'
   const m = await run(s, [{ tap: { t: 'button', p: { label: 'MCP servers' } } }, { wait: 20 }, { snapshot: 'open' }, { tap: { t: 'button', p: { label: 'Close' }, in: SHEET } }]);
   assert.deepEqual(sheetNav(m.snapshots.open).c.map((x) => x.p.title), ['MCP']);
   assert.equal(find(m.tree, SHEET), null);
-});
-
-// --- a conversation's files -------------------------------------------------------------------------
-
-const FILES = [
-  { path: 'notes.md', bytes: 640, version: 1 },
-  { path: 'reports/2026/q3.html', mime: 'text/html', bytes: 18432, version: 4 },
-  { path: 'reports/2026/q3.xlsx', mime: 'application/vnd.ms-excel', bytes: 41000, version: 1, binary: true },
-];
-const files = (steps, opts = {}) => run(seedOf({ view: { files: FILES, ...opts.view }, routes: [['GET', '/runs/1/files$', FILES], ['GET', '/prefs/files-flat$', !!opts.flat], ['PUT', '/prefs/files-flat$', {}], ['DELETE', '/runs/1/file\\?', {}]] }),
-  [{ tap: { t: 'button', p: { label: 'Files 3' } } }, { wait: 20 }, ...steps], { state: { hash: 'c=1' }, caps: opts.caps || PHONE });
-const screen = (t) => { const n = find(t, { t: 'nav' }); return n.c[n.c.length - 1]; };
-const rows = (t) => all(screen(t), { t: 'row' }).map((x) => [x.p.title, x.p.level ?? null, x.p.open ?? null, x.p.icon, x.p.detail ?? null]);
-const DIR = { t: 'row', p: { title: 'reports/2026' } };
-
-test('files: the tree of their directories; a directory folds, says how many it holds when shut, shares as a zip and goes whole', async () => {
-  const r = await files([
-    { snapshot: 'open' }, { tap: DIR }, { snapshot: 'shut' },
-    { tap: { t: 'button', p: { label: 'Delete' }, in: DIR } }, { wait: 20 },
-  ]);
-  assert.deepEqual(rows(r.snapshots.open), [['reports/2026', 0, true, 'folder', null], ['q3.html', 1, null, 'globe', '18 KB'], ['q3.xlsx', 1, null, 'file', '40 KB'], ['notes.md', 0, null, 'doc', '640 B']],
-    'a directory that holds only another is one row with it, directories first');
-  assert.deepEqual(rows(r.snapshots.shut), [['reports/2026', 0, false, 'folder', '2 files'], ['notes.md', 0, null, 'doc', '640 B']]);
-  assert.deepEqual(all(find(r.snapshots.open, DIR), { t: 'button' }).map((b) => b.p.label), ['Share as zip', 'Delete']);
-  assert.deepEqual(find(r.snapshots.open, { t: 'button', p: { label: 'Delete' }, in: DIR }).p.confirm, { title: 'Delete 2 files?', label: 'Delete', destructive: true, message: 'reports/2026/' });
-  assert.deepEqual(r.calls.filter((c) => c.method === 'DELETE').map((c) => decodeURIComponent(c.url.split('path=')[1])), ['reports/2026/q3.html', 'reports/2026/q3.xlsx']);
-  assert.equal(screen(r.snapshots.open).p.subtitle, 'plan the quarter');
-  assert.deepEqual(texts(screen(r.snapshots.open)), ['screen.subtitle: plan the quarter'], 'nothing explained');
-});
-
-test('files, Select: a directory picks what it holds, and says when it is part of it', async () => {
-  const r = await files([
-    { tap: { t: 'button', p: { label: 'Select' } } }, { snapshot: 'none' },
-    { tap: { t: 'row', p: { title: 'q3.html' } } }, { snapshot: 'part' },
-    { tap: DIR }, { snapshot: 'whole' }, { tap: DIR }, { snapshot: 'off' },
-  ]);
-  const boxes = (s) => rows(r.snapshots[s]).map((x) => x[3]);
-  assert.deepEqual(boxes('none'), ['square', 'square', 'square', 'square']);
-  assert.deepEqual(boxes('part'), ['minus-square', 'check-square', 'square', 'square']);
-  assert.deepEqual(boxes('whole'), ['check-square', 'check-square', 'check-square', 'square']);
-  assert.equal(screen(r.snapshots.whole).p.title, '2 selected');
-  assert.deepEqual(boxes('off'), ['square', 'square', 'square', 'square']);
-});
-
-test('files: one list instead, the person\'s pick, from the ⋯; an app before the tree\'s rows steps the names in', async () => {
-  const r = await files([{ tap: { t: 'button', p: { label: 'Show one list' } } }, { wait: 10 }, { snapshot: 'flat' }]);
-  assert.deepEqual(rows(r.snapshots.flat).map((x) => x.slice(0, 2)), [['notes.md', null], ['q3.html', null], ['q3.xlsx', null]]);
-  assert.equal(all(screen(r.snapshots.flat), { t: 'row' })[1].p.subtitle, 'reports/2026/');
-  assert.deepEqual(called(r, 'PUT', /files-flat$/), [true]);
-  assert.ok(find(r.snapshots.flat, { t: 'button', p: { label: 'Show directories' } }));
-  const kept = await files([{ snapshot: 's' }], { flat: true });
-  assert.equal(rows(kept.snapshots.s).length, 3, 'kept');
-  const old = await files([{ snapshot: 's' }], { caps: OLD });
-  assert.deepEqual(rows(old.snapshots.s).map((x) => [x[0], x[1], x[3]]), [['reports/2026', null, 'expand'], ['\u2003q3.html', null, 'globe'], ['\u2003q3.xlsx', null, 'file'], ['notes.md', null, 'doc']]);
-});
-
-test('files of a conversation one may only read: opened and shared, never changed', async () => {
-  const r = await files([{ snapshot: 'open' }], { view: { access: 'viewer', files: FILES } });
-  assert.deepEqual([...new Set(all(screen(r.snapshots.open), { t: 'button' }).map((b) => b.p.label))], ['Select', 'Show one list', 'Share as zip', 'Render', 'Share']);
 });

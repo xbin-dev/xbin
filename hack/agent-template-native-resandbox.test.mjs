@@ -70,7 +70,8 @@ test('Projects: settings — the sandbox\'s settings; Recreate sandbox… a scre
   const f = topScreen(r.snapshots.form);
   assert.deepEqual([f.p.title, f.p.subtitle], ['Recreate the sandbox', 'Web']);
   const val = (screen, label) => find(screen, { t: 'picker', p: { label } }).p.value;
-  assert.deepEqual(['Manager', 'Image', 'Size', 'Network'].map((l) => val(f, l)), ['apps/coding-sandbox', 'go', 'small', 'internet'], 'the sandbox\'s own settings, not the manager\'s defaults');
+  assert.deepEqual(['Image', 'Size', 'Network'].map((l) => val(f, l)), ['go', 'small', 'internet'], 'the sandbox\'s own settings, not the manager\'s defaults');
+  assert.equal(find(f, { t: 'picker', p: { label: 'Manager' } }), null, 'one manager: nothing to pick');
   assert.deepEqual(find(f, { t: 'picker', p: { label: 'Size' } }).p.options.map((o) => o.label), ['small (2 vCPU, 2 GiB RAM, 20 GiB disk)', 'large (8 vCPU, 8 GiB RAM, 80 GiB disk)']);
   const stays = find(f, { t: 'notice', p: { title: 'The old sandbox stays' } });
   assert.match(stays.p.text, /web stays, without the project's credentials\. What was never pushed stays only there/);

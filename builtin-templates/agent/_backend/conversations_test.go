@@ -100,6 +100,35 @@ func TestConversationSearch(t *testing.T) {
 	if p := find(asBob, "acme"); len(p.Items) != 0 {
 		t.Fatalf("bob found alice's private content: %v", p.Items)
 	}
+	// where it is: the message, its place in the transcript a page is read by, whose it is when a subagent said it, and
+	// whether a summary took it out of the view
+	match := func(q string) map[string]any {
+		p := find(asAlice, q)
+		if len(p.Items) != 1 || int64(p.Items[0]["id"].(float64)) != id {
+			t.Fatalf("%s: %v", q, p.Items)
+		}
+		return p.Items[0]["match"].(map[string]any)
+	}
+	m := match("acme overdue")
+	if m["seq"] == nil || m["run"] != nil || m["compacted"] != nil {
+		t.Fatalf("the conversation's own: %v", m)
+	}
+	if _, err := ag.db.q.Exec(`UPDATE messages SET compacted=1 WHERE id=?`, int64(m["msgId"].(float64))); err != nil {
+		t.Fatal(err)
+	}
+	if m = match("acme overdue"); m["compacted"] != true {
+		t.Fatalf("one a summary took out: %v", m)
+	}
+	kid, err := ag.db.createRun("helper", "{}", id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ag.db.addMessage(&Message{RunID: kid, Role: "assistant", Content: "the crate from Globex arrived"}); err != nil {
+		t.Fatal(err)
+	}
+	if m = match("globex"); m["run"] != float64(kid) {
+		t.Fatalf("a subagent's: %v", m)
+	}
 }
 
 // Unread is activity after you last looked — with the upgrade as everyone's
@@ -121,7 +150,19 @@ func TestUnreadAndRename(t *testing.T) {
 	if u := unread(); u[old] || !u[fresh] {
 		t.Fatalf("unread: %v", u)
 	}
+	// a view says when its reader last read it, as it stood before (where the app draws "New")
+	lastRead := func(c caller) any {
+		var v map[string]any
+		_ = json.Unmarshal(callAs(t, mux, c, "GET", fmt.Sprintf("/runs/%d/view?limit=5", fresh), nil).Body.Bytes(), &v)
+		return v["readMs"]
+	}
+	if at := lastRead(asAlice); at != nil {
+		t.Fatalf("never read: %v", at)
+	}
 	callAs(t, mux, asAlice, "POST", fmt.Sprintf("/runs/%d/read", fresh), nil)
+	if at, _ := lastRead(asAlice).(float64); at < 1e12 {
+		t.Fatalf("the view says when it was read: %v", at)
+	}
 	if u := unread(); u[fresh] {
 		t.Fatal("read clears it")
 	}

@@ -10,7 +10,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { FULL, PHONE, OLD } from './agent-template-native-caps.mjs';
+import { WIDE, PHONE, OLD, BEFORE } from './agent-template-native-caps.mjs';
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
@@ -25,6 +25,8 @@ async function run(seed, steps = [], { state = null, caps = PHONE, setup = 'test
   r.calls = (r.extra && r.extra.calls) || [];
   return r;
 }
+// an app from before a turn folds (D425) draws what it drew; today's conversation is agent-template-native-turns.test.mjs
+const before = (seed, steps, o = {}) => run(seed, steps, { caps: BEFORE, ...o });
 
 function all(root, m, out = [], inside = !m.in) {
   if (!root) return out;
@@ -68,7 +70,7 @@ test('the split: the list beside the open place — the new chat screen while no
     { snapshot: 'wide' },
     { event: [{ t: 'split' }, 'close', {}] },
     { snapshot: 'closed' },
-  ], { caps: FULL });
+  ], { caps: WIDE });
   const sp = (snap) => find(r.snapshots[snap], { t: 'split' });
   const root = sp('root');
   assert.equal(root.p.detail, false, 'nothing open: the detail column is not pushed on a phone');
@@ -89,11 +91,11 @@ test('the split: the list beside the open place — the new chat screen while no
 });
 
 test('the split: a deep link opens its conversation in the detail column; an app of rev 1 gets the one nav', async () => {
-  const r = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps: FULL, state: { hash: 'c=3' } });
+  const r = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps: WIDE, state: { hash: 'c=3' } });
   const sp = find(r.snapshots.s, { t: 'split' });
   assert.equal(sp.p.detail, true);
   assert.deepEqual(sp.c[1].c.map((s) => s.p.title), ['send the invoices']);
-  for (const caps of [OLD, PHONE]) {
+  for (const caps of [OLD, BEFORE, PHONE]) {
     const o = await run(twoSeed(), [{ wait: 20 }, { snapshot: 's' }], { caps, state: { hash: 'c=3' } });
     assert.equal(find(o.snapshots.s, { t: 'split' }), null, 'no split from an app without its rev 2');
     assert.deepEqual(titles(o.snapshots.s), ['Agent', 'send the invoices'], 'the list, then the stack, in one nav');
@@ -147,6 +149,7 @@ const longSeed = () => {
 const live = (id, text) => ({ call: ['push', { type: 'message', run: 9, root: 9, data: msg(id, 'assistant', text, { runId: 9 }) }] });
 
 test('jump to latest: away from the end what arrives is counted, the window grown far up is cut below its anchor, the pill reads the newest again', async () => {
+  const run = before;
   const r = await run(longSeed(), [
     { wait: 100 },
     { snapshot: 'open' },
@@ -201,6 +204,7 @@ test('jump to latest: an app of rev 1 never lets the end go — no anchor, no pi
 // --- a coding agent's card: steering it (chat.harnessChild.steer) -----------------------------------
 
 test('a coding agent\'s card: Send, Interrupt and send, Stop and Cancel task (confirmed) from the card, on the child\'s run', async () => {
+  const run = before;
   const { kidsSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const CARD = { t: 'toolcard', p: { title: 'Split the router' } };
   const STEER = { t: 'approval', has: 'Steer' };
@@ -238,19 +242,20 @@ test('a coding agent\'s card: Send, Interrupt and send, Stop and Cancel task (co
 
 // --- Terminals as tabs, and Ports --------------------------------------------------------------------
 
-test('Terminals: shells as tabs of one screen — New shell, switching, Back leaves them running, Terminals (N) brings them back, Close tab ends one', async () => {
+test('Terminals: one shell has the screen, the others a line of names over it — New shell, switching, Back leaves them running, Terminals (N) brings them back, Close tab ends one', async () => {
+  const run = before;
   const { harnessSeed, SBX } = await import(TPL + 'test/harness-fixtures.mjs');
   const s = harnessSeed();
   s.sbxManagers = [{ provider: SBX, title: 'Coding sandboxes', ok: true, caps: ['exec', 'files', 'tar', 'tty'], egress: ['none'], images: [], sizes: [], limits: {} }];
   s.routes = [['DELETE', '/terminals/t[a-z0-9]+$', { ended: 1 }]];
-  const TABS = { t: 'tabs' };
-  const r = await run(s, [
+  const CHIPS = { t: 'picker', p: { style: 'chips' } };
+  const steps = (pick) => [
     { wait: 50 },
     { tap: { t: 'button', p: { label: 'Terminal' }, in: { t: 'menu' } } },
     { snapshot: 'one' },
     { tap: { t: 'button', p: { label: 'New shell' } } },
     { snapshot: 'two' },
-    { event: [TABS, 'change', { key: '1' }] },
+    pick,
     { snapshot: 'first' },
     { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { snapshot: 'left' },
@@ -258,61 +263,67 @@ test('Terminals: shells as tabs of one screen — New shell, switching, Back lea
     { snapshot: 'back' },
     { tap: { t: 'button', p: { label: 'Close tab' } } }, { wait: 20 },
     { snapshot: 'closed' },
-  ], { state: { hash: 'c=21' } });
-  const tabs = (snap) => find(topScreen(r.snapshots[snap]), TABS);
-  const one = tabs('one');
-  assert.equal(topScreen(r.snapshots.one).p.title, 'Terminals');
-  assert.equal(one.p.style, 'bar');
-  assert.deepEqual(one.c.map((t) => t.p.title), ['api-dev']);
-  // only the shown tab is materialized (tabs: lazy) — the others' sockets close, their shells run on at the relay
-  const shown = (snap) => all(tabs(snap), { t: 'terminal' }).map((x) => x.p.src);
+  ];
+  const r = await run(s, steps({ event: [CHIPS, 'change', { value: '1' }] }), { state: { hash: 'c=21' } });
+  const at = (snap) => topScreen(r.snapshots[snap]), names = (snap) => (find(at(snap), CHIPS)?.p.options || []).map((o) => o.label);
+  const shown = (snap) => all(at(snap), { t: 'terminal' }).map((x) => x.p.src);
+  assert.deepEqual([at('one').p.title, names('one')], ['api-dev', []], 'one shell: its name, and nothing over it');
+  assert.deepEqual(at('one').c.filter((x) => x.t !== 'toolbar').map((x) => x.t), ['terminal'], 'it is alone in the screen, which gives it all of it');
+  // only the shown one is drawn — the others' sockets close, their shells run on at the relay
   assert.equal(shown('one').length, 1);
   assert.match(shown('one')[0], /^runs\/21\/harness\/terminal\?tab=t[a-z0-9]+$/, 'its relay, with the tab\'s name');
-  const two = tabs('two');
-  assert.deepEqual(two.c.map((t) => t.p.title), ['api-dev', 'api-dev 2'], 'another shell beside it');
-  assert.equal(two.p.selected, '2', 'the new one shown');
-  assert.notEqual(shown('two')[0], shown('one')[0], 'each tab its own name');
-  assert.equal(tabs('first').p.selected, '1');
-  assert.deepEqual(shown('first'), shown('one'), 'switching back dials the same tab: the relay attaches to its shell again');
+  assert.deepEqual([at('two').p.title, names('two'), find(at('two'), CHIPS).p.value], ['api-dev 2', ['api-dev', 'api-dev 2'], '2'], 'another shell beside it, the new one shown');
+  assert.notEqual(shown('two')[0], shown('one')[0], 'each its own name');
+  assert.deepEqual([at('first').p.title, shown('first')], ['api-dev', shown('one')], 'switching back dials the same tab: the relay attaches to its shell again');
   assert.equal(titles(r.snapshots.left).length, 2, 'Back leaves the screen…');
   assert.ok(menuOf(r.snapshots.left).includes('Terminals 2'), '…the shells run on: Terminals 2 in ⋯');
-  assert.deepEqual(tabs('back').c.map((t) => t.p.title), ['api-dev', 'api-dev 2'], 'back to them');
+  assert.deepEqual(names('back'), ['api-dev', 'api-dev 2'], 'back to them');
   const del = called(r, 'DELETE', /\/terminals\/t[a-z0-9]+$/);
   assert.equal(del.length, 1, 'Close tab ends its shell');
   assert.ok(shown('one')[0].endsWith('tab=' + del[0].url.split('/').pop()), 'the shown one (the first, picked)');
-  assert.deepEqual(tabs('closed').c.map((t) => t.p.title), ['api-dev'], 'one left');
-  assert.deepEqual(shown('closed'), shown('two'), '…the other');
+  assert.deepEqual([names('closed'), shown('closed')], [[], shown('two')], 'one left: the other');
+
+  // an app before chips: a bar of tabs, the shown one alone drawn
+  const o = await run(s, steps({ event: [{ t: 'tabs' }, 'change', { key: '1' }] }), { state: { hash: 'c=21' }, caps: { ...BEFORE, prims: { ...BEFORE.prims, picker: 3 } } });
+  const tabs = (snap) => find(topScreen(o.snapshots[snap]), { t: 'tabs' });
+  assert.equal(topScreen(o.snapshots.two).p.title, 'Terminals');
+  assert.deepEqual([tabs('two').p.style, tabs('two').p.selected, tabs('two').c.map((t) => t.p.title)], ['bar', '2', ['api-dev', 'api-dev 2']]);
+  assert.equal(all(tabs('two'), { t: 'terminal' }).length, 1);
+  assert.equal(tabs('first').p.selected, '1');
 });
 
-test('Ports: the conversation\'s live previews, probed, with Open; a probe of any port of its sandbox', async () => {
+test('Ports: the conversation\'s live pages, asked now; any port of its sandbox; one opened says what is there, never the page', async () => {
+  const run = before;
   const { harnessSeed } = await import(TPL + 'test/harness-fixtures.mjs');
   const s = harnessSeed();
   s.routes = [
     ['GET', '/runs/21/ports$', { previews: [{ sandbox: 'sb-7f3a', name: 'api-dev', port: 8080, path: '/', ok: true, status: 200, contentType: 'text/html', ms: 12 }] }],
     ['GET', '/runs/21/ports/sb-7f3a/3000\\?path=%2Fhealth$', { ok: false, refusal: 'not-listening', error: 'connection refused' }],
+    ['GET', '/runs/21/ports/sb-7f3a/8080\\?path=%2F$', { ok: true, status: 200, contentType: 'text/html', ms: 9 }],
   ];
   const r = await run(s, [
     { wait: 50 },
     { tap: { t: 'button', has: 'Sandbox api-dev', in: { t: 'menu' } } }, { wait: 20 },
     { tap: { t: 'row', p: { title: 'Ports' } } }, { wait: 30 },
     { snapshot: 'ports' },
+    { event: [{ t: 'field', p: { label: 'Port' } }, 'input', { value: '99999' }] }, { tap: { t: 'button', p: { label: 'Check it' } } }, { snapshot: 'bad' },
     { event: [{ t: 'field', p: { label: 'Port' } }, 'input', { value: '3000' }] },
-    { event: [{ t: 'field', p: { label: 'Path' } }, 'input', { value: '/health' }] },
-    { tap: { t: 'button', p: { label: 'Probe' } } }, { wait: 30 },
-    { snapshot: 'probed' },
-    { tap: { t: 'row', has: 'api-dev:8080/' } },
+    { event: [{ t: 'field', p: { label: 'Page' } }, 'input', { value: '/health' }] },
+    { tap: { t: 'button', p: { label: 'Check it' } } }, { wait: 30 },
+    { snapshot: 'asked' },
+    { tap: { t: 'row', p: { title: 'api-dev:8080' } } }, { wait: 30 },
     { snapshot: 'live' },
   ], { state: { hash: 'c=21' } });
   const scr = topScreen(r.snapshots.ports);
   assert.equal(scr.p.title, 'Ports');
-  const row = find(scr, { t: 'row', has: 'api-dev:8080/' });
-  assert.deepEqual([row.p.title, row.p.subtitle, row.p.tone], ['api-dev:8080/', 'HTTP 200, text/html, 12 ms', 'ok']);
-  assert.ok(find(row, { t: 'button', p: { label: 'Open' } }), 'Open beside it');
-  const probed = topScreen(r.snapshots.probed);
-  const said = all(find(probed, { t: 'section', p: { title: 'Probe a port' } }), { t: 'text' }).map((x) => x.p.text);
-  assert.equal(said[0], 'not-listening: connection refused');
-  assert.match(said[1], /^no server runs on that port/);
-  assert.equal(topScreen(r.snapshots.live).p.title, 'Live preview', 'a preview row opens it');
+  const row = find(scr, { t: 'row', p: { title: 'api-dev:8080' } });
+  assert.deepEqual([row.p.subtitle, row.p.tone, row.p.nav], ['Listening, HTTP 200, text/html, 12 ms', 'ok', true]);
+  assert.equal(find(topScreen(r.snapshots.bad), { t: 'field', p: { label: 'Port' } }).p.error, '1 to 65535', 'said at the field, nothing sent');
+  const asked = find(topScreen(r.snapshots.asked), { t: 'row', p: { title: 'Not reached' } });
+  assert.match(asked.p.subtitle, /^not-listening: connection refused\nNo server runs on that port/);
+  const live = topScreen(r.snapshots.live);
+  assert.deepEqual([live.p.title, find(live, { t: 'row', p: { title: 'Listening' } }).p.subtitle], ['api-dev:8080', 'HTTP 200, text/html, 9 ms'], 'asked again as it opened');
+  assert.equal(find(live, { t: 'canvas' }), null, 'a page of the sandbox\'s own scripts is never drawn here');
 });
 
 // --- a person's partition: the share sheet's forms, a shared new chat -------------------------------
@@ -402,7 +413,7 @@ test('partitions: a shared conversation\'s share sheet — Copy to my own space,
   assert.equal(find(c.snapshots.done, { t: 'notice', p: { tone: 'ok' } }).p.text, 'Copied into the conversation: notes.md');
 });
 
-test('partitions: New chat with options asks who can see it; people chosen and none named stays; unpartitioned, no word of it', async () => {
+test('an app from before the four places — partitions: New chat with options asks who can see it; people chosen and none named stays; unpartitioned, no word of it', async () => {
   const steps = [
     { tap: { t: 'button', p: { label: 'New chat' } } },
     { tap: { t: 'button', p: { label: 'New chat with options…' } } },
@@ -415,7 +426,7 @@ test('partitions: New chat with options asks who can see it; people chosen and n
     { snapshot: 'nobody' },
     { event: [{ t: 'field', p: { label: 'People who can write' } }, 'input', { value: 'bob' }] },
     { tap: { t: 'button', p: { label: 'Start' } } }, { wait: 30 },
-  ]);
+  ], { caps: BEFORE });
   const who = find(r.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } });
   assert.equal(who.p.value, 'mine');
   assert.equal(who.p.options[0].label, 'Only you');
@@ -423,61 +434,6 @@ test('partitions: New chat with options asks who can see it; people chosen and n
   const asks = called(r, 'POST', /\/ask$/).map(bodyOf);
   assert.equal(asks.length, 1, 'once named, it starts');
   assert.deepEqual(asks[0].share, { members: [{ user: 'bob', role: 'participant' }] });
-  const u = await run({ ...twoSeed() }, steps);
+  const u = await run({ ...twoSeed() }, steps, { caps: BEFORE });
   assert.equal(find(u.snapshots.sheet, { t: 'picker', p: { label: 'Who can see it' } }), null);
-});
-
-// --- session files: Share, Select, a zip, one Delete (D207, #47) ------------------------------------
-
-test('files: a row shares its file by name; Select picks some or all to share as one zip or delete with one confirmation — a bottom toolbar on rev 2, a section on rev 1', async () => {
-  const FILES = [{ path: 'a.csv', bytes: 4, version: 1 }, { path: 'out/r.html', mime: 'text/html', bytes: 20, version: 2 },
-    { path: 'shot.png', mime: 'image/png', binary: true, bytes: 9, version: 1 }];
-  for (const caps of [PHONE, OLD]) {
-    const R = caps === OLD ? '\u2003r.html' : 'r.html'; // under its directory: an app before the tree's rows steps it in with a space
-    const seed = twoSeed();
-    seed.routes = [['GET', '/runs/1/files$', FILES], ['DELETE', '/runs/1/file\\?path=', { ok: 'true' }],
-      ['GET', '/runs/1/file\\?path=out%2Fr\\.html$', { path: 'out/r.html', content: '<p>r</p>', version: 2 }]];
-    const shares = (r) => r.messages.filter((m) => m.op === 'call' && m.what === 'share').map((m) => m.args.file);
-    const r = await run(seed, [
-      { wait: 20 },
-      { snapshot: 'files' },
-      { tap: { t: 'button', p: { label: 'Share' }, in: { t: 'row', p: { title: R } } } },
-      { tap: { t: 'button', p: { label: 'Render' }, in: { t: 'row', p: { title: R } } } }, { wait: 20 },
-      { snapshot: 'render' },
-      { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
-      { tap: { t: 'button', p: { label: 'Select' } } },
-      { snapshot: 'none' },
-      { tap: { t: 'row', p: { title: 'a.csv' } } },
-      { tap: { t: 'row', p: { title: R } } },
-      { snapshot: 'two' },
-      { tap: { t: 'button', p: { label: 'Share as zip' } } },
-      { tap: { t: 'button', p: { label: 'Select all' } } },
-      { tap: { t: 'button', p: { label: 'Share as zip' } } },
-      { tap: { t: 'button', p: { label: 'Select none' } } },
-      { tap: { t: 'row', p: { title: 'a.csv' } } },
-      { tap: { t: 'row', p: { title: R } } },
-      { tap: { t: 'button', p: { label: 'Delete' }, in: { t: 'screen', p: { title: '2 selected' } } } }, { wait: 20 },
-      { snapshot: 'deleted' },
-    ], { caps, state: { hash: 'c=1', nav: [{ kind: 'chat', run: 1 }, { kind: 'files', run: 1 }] } });
-    const tag = caps === OLD ? 'rev 1' : 'rev 2';
-    const files = topScreen(r.snapshots.files);
-    assert.equal(files.p.title, 'Files', tag);
-    assert.ok(find(files, { t: 'button', p: { label: 'Share' }, in: { t: 'row', p: { title: 'a.csv' } } }), `${tag}: every row shares, text too`);
-    assert.deepEqual(shares(r), ['/api/apps/agent/runs/1/dl/out/r.html', '/api/apps/agent/runs/1/zip?path=a.csv&path=out%2Fr.html&name=run-1-files.zip',
-      '/api/apps/agent/runs/1/zip?name=run-1-files.zip'], `${tag}: a row's file by its name, the picked ones as one zip, every file as the backend's all`);
-    assert.deepEqual(titles(r.snapshots.render).slice(-2), ['Files', 'r.html'], `${tag}: Render over the list`);
-    const none = topScreen(r.snapshots.none);
-    assert.equal(none.p.title, 'Select files', tag);
-    assert.equal(find(none, { t: 'button', p: { label: 'Share as zip' } }).p.disabled, true, `${tag}: nothing picked, nothing to share`);
-    assert.equal(find(none, { t: 'button', p: { label: 'Share' }, in: { t: 'row' } }), null, `${tag}: picking, a row's actions step aside`);
-    const two = topScreen(r.snapshots.two);
-    assert.equal(two.p.title, '2 selected', tag);
-    assert.deepEqual(all(two, { t: 'row' }).map((x) => [x.p.title.trim(), !!x.p.selected]), [['out', true], ['r.html', true], ['a.csv', true], ['shot.png', false]], tag);
-    const bar = find(two, { t: 'toolbar', p: { place: 'bottom' } });
-    if (caps === OLD) assert.equal(bar, null, 'rev 1: no bottom toolbar — the actions sit above the list');
-    else assert.deepEqual(all(bar, { t: 'button' }).map((b) => b.p.label), ['Share as zip', 'Delete'], 'rev 2: the bulk actions in the bottom toolbar');
-    assert.deepEqual(find(two, { t: 'button', p: { label: 'Delete' } }).p.confirm, { title: 'Delete 2 files?', label: 'Delete', destructive: true }, `${tag}: one confirmation for all`);
-    assert.deepEqual(called(r, 'DELETE', /\/runs\/1\/file\?/).map((c) => decodeURIComponent(c.url.split('path=')[1])), ['a.csv', 'out/r.html'], `${tag}: each picked file deleted`);
-    assert.equal(topScreen(r.snapshots.deleted).p.title, 'Files', `${tag}: back to the list once deleted`);
-  }
 });

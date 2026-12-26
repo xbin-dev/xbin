@@ -1,144 +1,203 @@
-// native/auto-channels.js — chat channels on the Automations screens (D86):
-// a channel appears when an adapter tile bound to this agent (a messaging
-// bridge) says hello; a manager claims it; its owner decides who may talk
-// (pairing codes, allowlists), which lane its conversations run in, and sees
-// its sessions and the replies that could not be delivered. The state and
-// the actions are model/auto-channels.js — the web's auto-channels.js draws
-// the same.
+// native/auto-channels.js — a chat channel on the Automations screens (D86):
+// whether its bridge is connected and when it last heard something; who waits
+// to be let in and what was not delivered, answerable from the row; its
+// conversations; the people it knows, a screen of their own; its rules in a
+// sheet, which is also how one that just appeared is claimed. How a channel
+// comes to be (a bridge tile bound to this agent) is the sheet New › Channel
+// opens. The state and the actions are model/auto-channels.js — the web's
+// auto-channels.js draws the same.
 import { html, repeat, nothing } from '/vendor/xb-native.js';
-import { ago } from '../model/auto.js';
-import { st, draftOf, channelCan, pendingPeers, knownPeers, codeMinutes, claim, save, toggle, pair, peer, forget, resetSession, retry,
-  del } from '../model/auto-channels.js';
+import { ctx, push } from './ui.js';
+import { ext } from './ext.js';
+import { toast, rev, since } from './caps.js';
+import { st, draftOf, channelCan, pendingPeers, knownPeers, codeMinutes, claim, save, pair, peer, forget, resetSession, retry } from '../model/auto-channels.js';
+import { self } from '../model/auto-triggers.js';
 import { channelClasses } from '../model/classes.js';
 import { classPicker } from './classes.js';
+import { glance, factsTpl, seenBy, listTpl } from './auto-parts.js';
+import { formSheet, menuPick, VISIBLE } from './auto-form.js';
 
-// a row's facts as the one line of text a subtitle is: whose first (a colon), the rest with commas
-const said = (whose, xs) => (whose ? whose + ': ' : '') + xs.filter(Boolean).join(', ');
-export function channelRow(p, it) {
-  const c = it.config || {};
-  const { live } = channelCan(it);
-  const badge = it.access === 'claim' ? ['new', 'accent'] : c.failedDeliveries ? [`${c.failedDeliveries} not delivered`, 'danger']
-    : c.pendingPeers ? [`${c.pendingPeers} waiting to pair`, 'accent'] : it.unread ? [`${it.unread} new`, 'accent'] : !live ? ['off', 'muted'] : null;
-  const whose = it.access === 'oversee' ? `${it.owner || 'managers'}'s` : it.access !== 'owner' && it.owner ? `by ${it.owner}` : '';
-  return html`<row title=${it.name} subtitle=${said(whose, [it.summary, c.lastSeen ? `heard from ${ago(c.lastSeen)}` : '', it.runs ? `${it.runs} conversation${it.runs === 1 ? '' : 's'}` : ''])}
-    icon="chat" badge=${badge ? badge[0] : nothing} tone=${badge ? badge[1] : nothing} nav @tap=${() => p.show('channel', it.id)}/>`;
+const cap = (s) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+// said: the model's note after an act, as a word that it worked
+async function act(p, fn, text = '') {
+  await fn();
+  const note = text || st.note;
+  st.note = '';
+  if (!p.err && note) toast({ text: note.replace(/\.$/, ''), icon: 'check' });
+  ctx.paint();
 }
 
-export function channelDetail(p, it) {
+export function channelTpl(p, it) {
   const c = it.config || {};
-  const { owner, manage, claim: claiming } = channelCan(it);
-  if (!st.draft || st.id !== it.id) st.draft = draftOf(it);
-  const info = html`<section>
-    <row title=${it.summary || it.name} subtitle=${said('', [c.botName ? `as ${c.botName}` : '', c.lastSeen ? `last heard from ${ago(c.lastSeen)}` : '']) || nothing}/>
-    ${st.note ? html`<notice tone="ok" text=${st.note}/>` : nothing}
-    ${manage && !claiming ? html`<toggle label="On" value=${!!it.enabled} @change=${() => toggle(it, p)}/>
-      <button icon="trash" role="destructive" confirm=${{ title: `Remove "${it.name}"?`, destructive: true, label: 'Remove',
-        message: 'Its conversations stay; if its adapter is still bound it shows up again, unclaimed.' }} @tap=${() => del(it, p)}>Remove</button>` : nothing}
-  </section>`;
+  const { owner, claim: claiming } = channelCan(it);
+  const heard = (c.lastSeen || 0) * 1000;
+  const link = !it.enabled && !claiming ? { label: 'Connection', none: 'Paused' } : c.connected === undefined ? { label: 'Last heard from', at: heard, none: 'Never' }
+    : c.connected ? { label: 'Connection', word: 'Connected' } : { label: 'Connection', word: 'Not connected', tone: 'warn', at: heard };
+  const facts = [{ label: 'On', value: [cap(c.platform), c.accountName || c.accountId].filter(Boolean).join(', ') || it.summary }, c.botName ? { label: 'As', value: c.botName } : null,
+    c.adapter ? { label: 'Bridge', value: c.adapter, mono: true } : null, claiming ? null : seenBy(it)];
   if (claiming) {
-    return html`${info}<section>
-      <text>${`${c.adapter} connected this ${c.platform || 'chat'} account. Until someone claims it, the bot ignores every message.`}</text>
-    </section>${rulesTpl(it, p, true)}`;
+    return { top: html`<notice tone="warn" title="Not claimed yet" text="Until someone claims it, the bot answers nobody.">${rev('notice', 2) ? html`<button @tap=${() => openRules(it)}>Claim…</button>` : nothing}</notice>
+      ${rev('notice', 2) ? nothing : html`<section><button role="primary" @tap=${() => openRules(it)}>Claim…</button></section>`}
+      ${glance([link, { label: 'Last heard from', at: heard, none: 'Never' }])}`, end: factsTpl(facts) };
   }
-  return html`${info}
-    ${owner ? pairingTpl(it, p) : nothing}
-    ${owner ? peopleTpl(it, p) : nothing}
-    ${sessionsTpl(it, p, owner)}
-    ${owner && st.failed.length ? failedTpl(it, p) : nothing}
-    ${owner ? rulesTpl(it, p, false) : nothing}`;
+  return { top: html`${glance([link, { label: 'Last message', at: it.last ? it.last.ms : 0, none: 'None yet' }])}
+    ${owner ? pairingTpl(p, it) : nothing}
+    ${owner ? failedTpl(p, it) : nothing}`, end: html`
+    ${owner ? html`<section title="Access"><row title="People" icon="people" detail=${knownPeers().length ? String(knownPeers().length) : nothing} nav @tap=${() => push({ kind: 'auto-people', id: it.id })}/></section>` : nothing}
+    ${factsTpl(facts)}` };
 }
 
-function pairingTpl(it, p) {
+// --- who may talk ------------------------------------------------------------------------------------
+
+const who = (x) => x.name || x.peerId;
+const let_ = (p, it, x, state) => act(p, () => peer(it, p, x.peerId, { state }), state === 'allowed' ? `${who(x)} may talk to it` : `${who(x)} is blocked`);
+
+// pairingTpl: who waits to be let in, answered on the row; the code someone tells you instead
+function pairingTpl(p, it) {
   const pending = pendingPeers();
-  if (st.draft.dmPolicy !== 'pairing' && !pending.length) return nothing;
-  return html`<section title="Pairing" tip=${{ text: `Someone new who messages the bot gets a code and tells it to you. With an account here they link it themselves, on ${(it.config || {}).adapter}'s page.` }}>
-    <field label="Code" inline value=${st.code} submit="done" @input=${(e) => { st.code = e.value; }} @submit=${() => pair(it, p)}/>
-    <button @tap=${() => pair(it, p)}>Approve</button>
-    ${repeat(pending, (x) => x.peerId, (x) => html`<row title=${x.name || x.peerId} subtitle=${x.peerId} mono="subtitle" detail=${`code valid for ${codeMinutes(x)} min`}>
-      <actions><button @tap=${() => peer(it, p, x.peerId, { state: 'allowed' })}>Allow</button>
-        <button role="destructive" @tap=${() => peer(it, p, x.peerId, { state: 'blocked' })}>Block</button></actions></row>`)}
-  </section>`;
+  if (!pending.length) return nothing;
+  return html`<section title="Wants to talk to it">${repeat(pending, (x) => x.peerId, (x) => html`
+    <row avatar=${{ name: who(x) }} title=${who(x)} titleLines=${1} live="needs" subtitle=${x.name ? x.peerId : nothing} text=${`Code valid for ${codeMinutes(x)} min`}>
+      ${rev('actions', 2) ? html`<actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${() => let_(p, it, x, 'allowed')}>Allow</button></actions>` : nothing}
+      <actions menu="press"><button icon="xmark" tone="danger" @tap=${() => let_(p, it, x, 'blocked')}>Block</button></actions>
+      <stack axis="h" gap="s"><button size=${since('button', 3, 's')} style=${since('button', 3, 'filled')} @tap=${() => let_(p, it, x, 'allowed')}>Allow</button><button size=${since('button', 3, 's')} style=${since('button', 3, 'bordered')} @tap=${() => let_(p, it, x, 'blocked')}>Block</button></stack>
+    </row>`)}</section>`;
 }
 
-function peopleTpl(it, p) {
+// the people a channel knows, a screen of its own over the channel's
+function peopleScreen(s) {
+  const p = ctx.app.autos;
+  const it = p.items.find((i) => i.kind === 'channel' && i.id === s.id);
+  if (!it) return html`<screen title="People"><empty icon="people" title="This channel is gone"/></screen>`;
   const known = knownPeers();
-  return html`<section title="People">
-    ${known.length ? repeat(known, (x) => x.peerId, (x) => html`<row title=${x.name || x.peerId}
-        subtitle=${said('', [x.peerId, x.xbinUser ? `linked to @${x.xbinUser} ${ago(x.linkedAt)}` : '', x.trusted ? 'trusted' : ''])}
-        badge=${x.state} tone=${x.state === 'blocked' ? 'danger' : nothing}>
-      <actions>
-        <button @tap=${() => peer(it, p, x.peerId, { state: x.state === 'blocked' ? 'allowed' : 'blocked' })}>${x.state === 'blocked' ? 'Allow' : 'Block'}</button>
-        ${st.draft.privateLane ? html`<button @tap=${() => peer(it, p, x.peerId, { trusted: !x.trusted })}>${x.trusted ? 'Untrust' : 'Trust'}</button>` : nothing}
-        ${x.xbinUser ? html`<button @tap=${() => peer(it, p, x.peerId, { unlink: true })}>Unlink</button>` : nothing}
-        <button role="destructive" @tap=${() => forget(it, p, x.peerId)}>Forget</button>
-      </actions></row>`) : html`<empty title="Nobody yet"/>`}
-    <field label="Allow someone" placeholder=${`their ${(it.config || {}).platform || 'platform'} user id`} value=${st.add} @input=${(e) => { st.add = e.value; }}/>
-    <button @tap=${() => { const id = st.add.trim(); st.add = ''; if (id) peer(it, p, id, { state: 'allowed' }); }}>Allow</button>
-  </section>`;
+  const lane = !!((it.config || {}).policy || {}).privateLane;
+  const add = () => { const id = st.add.trim(); if (!id) return; st.add = ''; act(p, () => peer(it, p, id, { state: 'allowed' }), `${id} may talk to it`); };
+  const useCode = () => { if (st.code.trim()) act(p, () => pair(it, p)); };
+  return html`<screen title="People" subtitle=${it.name} style="list" refreshable @refresh=${() => p.load()}>
+    <list style="plain" density="compact">
+    ${p.err ? html`<notice tone="danger" text=${p.err}/>` : nothing}
+    ${pairingTpl(p, it)}
+    ${known.length ? html`<section title=${pendingPeers().length ? 'Known' : nothing}>${repeat(known, (x) => x.peerId, (x) => html`
+      <row avatar=${{ name: who(x) }} title=${who(x)} titleLines=${1} subtitle=${[x.state === 'blocked' ? 'Blocked' : '', x.xbinUser ? `@${x.xbinUser}` : '', x.name ? x.peerId : ''].filter(Boolean).join(', ') || nothing}
+          tone=${x.state === 'blocked' ? 'danger' : nothing} marks=${x.trusted ? [{ icon: 'shield', label: 'trusted' }] : nothing} detailAt=${x.linkedAt ? x.linkedAt * 1000 : nothing} detailPlace="title">
+        <actions menu="press">
+          ${x.state === 'blocked' ? html`<button icon="check" tone="ok" @tap=${() => let_(p, it, x, 'allowed')}>Allow</button>` : html`<button icon="xmark" tone="danger" @tap=${() => let_(p, it, x, 'blocked')}>Block</button>`}
+          ${lane ? html`<button icon="shield" place="menu" @tap=${() => act(p, () => peer(it, p, x.peerId, { trusted: !x.trusted }))}>${x.trusted ? 'Don’t trust' : 'Trust'}</button>` : nothing}
+          ${x.xbinUser ? html`<button icon="link" place="menu" @tap=${() => act(p, () => peer(it, p, x.peerId, { unlink: true }))}>Unlink the account</button>` : nothing}
+          <button icon="trash" role="destructive" place="menu" @tap=${() => act(p, () => forget(it, p, x.peerId))}>Forget</button>
+        </actions>
+      </row>`)}</section>` : pendingPeers().length ? nothing : html`<empty icon="people" title="Nobody yet"/>`}
+    <section title="Let someone in">
+      <field label="Their code" inline value=${st.code} submit="done" capitalize="characters" correct=${false} @input=${(e) => { st.code = e.value; ctx.paint(); }} @submit=${useCode}/>
+      ${st.code.trim() ? html`<button role="primary" @tap=${useCode}>Allow by code</button>` : nothing}
+      <field label=${`${cap((it.config || {}).platform) || 'Platform'} id`} inline value=${st.add} submit="done" capitalize="none" correct=${false} @input=${(e) => { st.add = e.value; ctx.paint(); }} @submit=${add}/>
+      ${st.add.trim() ? html`<button role="primary" @tap=${add}>Allow by id</button>` : nothing}
+    </section>
+    </list>
+  </screen>`;
+}
+ext.register({ screen: (s) => (s.kind === 'auto-people' ? peopleScreen(s) : null) });
+
+// failedTpl: replies the platform refused, each sent again from its row
+const failedTpl = (p, it) => listTpl(`failed:${it.id}`, 'Not delivered', st.failed, (o) => String(o.id), (o) => {
+  const again = () => act(p, () => retry(it, p, o.id));
+  return html`<row title=${((o.body || {}).text || cap(o.kind) || 'A reply').slice(0, 160)} titleLines=${2} subtitle=${(o.error || '').slice(0, 120) || nothing} subtitleLines=${1} icon="warning" tone="danger">
+    <actions full=${since('actions', 2, true)} menu="press"><button icon="refresh" tone="accent" @tap=${again}>Send again</button></actions>
+    <stack axis="h"><button size=${since('button', 3, 's')} style=${since('button', 3, 'bordered')} @tap=${again}>Send again</button></stack></row>`;
+});
+
+/** afreshTpl(p, it, r): a conversation's row: its session starts afresh with the next message. */
+export function afreshTpl(p, it, r) {
+  const s = channelCan(it).owner && st.sessions.find((x) => x.runId === r.id);
+  return s ? html`<actions menu="press"><button icon="refresh" tone="warn" @tap=${() => act(p, () => resetSession(it, p, s.key), 'It starts afresh with the next message')}>Start afresh</button></actions>` : nothing;
 }
 
-function sessionsTpl(it, p, owner) {
-  return html`<section title="Sessions">
-    ${st.sessions.length ? repeat(st.sessions, (s) => s.key, (s) => html`<row title=${s.key} mono="title"
-        subtitle=${s.resets ? `started afresh ${s.resets}×` : nothing} detail=${s.lastIn ? ago(s.lastIn) : nothing}
-        nav=${!!s.runId} @tap=${s.runId ? () => p.on.select(s.runId) : nothing}>
-      ${owner && s.runId ? html`<actions><button icon="refresh" @tap=${() => resetSession(it, p, s.key)}>Start afresh</button></actions>` : nothing}
-    </row>`) : html`<empty title="None yet"/>`}
-  </section>`;
+// --- its rules, in a sheet ------------------------------------------------------------------------------
+
+let rules = null; // the channel whose rules are open: {id, was}
+export function openRules(it) {
+  st.draft = draftOf(it);
+  rules = { id: it.id, was: JSON.stringify(st.draft) };
+  ctx.paint();
 }
 
-function failedTpl(it, p) {
-  return html`<section title="Not delivered">${repeat(st.failed, (o) => o.id, (o) => html`<row title=${((o.body || {}).text || '').slice(0, 120)}
-      subtitle=${(o.error || '').slice(0, 60) || nothing} badge=${o.kind} tone="danger">
-    <actions><button icon="refresh" @tap=${() => retry(it, p, o.id)}>Retry</button></actions></row>`)}</section>`;
-}
-
+const DM = [['pairing', 'Who pairs or links'], ['linked', 'Linked accounts'], ['allowlist', 'Who you allow'], ['open', 'Anyone'], ['disabled', 'Nobody']];
+const GROUPS = [['allowlist', 'The ones listed'], ['open', 'Any it is in'], ['disabled', 'None']];
+const FRESH = [['', 'Never'], ['idle:3600', 'After an hour of quiet'], ['idle:86400', 'After a day of quiet'], ['daily:4', 'Every day at 04:00']];
+const RATES = [5, 10, 20, 60];
 const O = (pairs) => pairs.map(([value, label]) => ({ value, label }));
 
-// classesTpl: the classes its conversations run in (D116) — everyone else's
-// reaches outside with no internal reach; trusted people's, with the private lane.
-function classesTpl(d, p) {
+export function rulesSheet(p) {
+  const it = rules && p.items.find((i) => i.kind === 'channel' && i.id === rules.id);
+  if (!it || !st.draft) return nothing;
+  const d = st.draft;
+  const claiming = it.access === 'claim';
+  const dirty = JSON.stringify(d) !== rules.was;
+  const close = () => { rules = null; st.draft = null; };
+  const set = (k) => (e) => { d[k] = e.value; ctx.paint(); };
+  const pick = (k) => (v) => { d[k] = v; };
+  const send = async () => {
+    await (claiming ? claim(it, p) : save(it, p));
+    if (p.err) return;
+    st.note = '';
+    close();
+    toast({ text: claiming ? 'It is yours now' : 'Saved', icon: 'check' });
+    ctx.paint();
+  };
   const cls = channelClasses(p.classes(), d);
-  const pick = (k) => (v) => { d[k] = v; p.changed(); };
-  return html`<section title="Classes">
-    ${classPicker('Everyone else\'s class', cls.web.rows, cls.web.value, pick('webClass'))}
-    ${d.privateLane ? classPicker('Trusted people\'s class', cls.private.rows, cls.private.value, pick('privateClass')) : nothing}
-  </section>`;
+  const rate = Number(d.ratePerMin) || 20;
+  return formSheet({ title: claiming ? 'Claim' : 'Rules', saveLabel: claiming ? 'Claim' : 'Save', dirty, ready: claiming || dirty, save: send, close }, html`
+    ${p.err ? html`<section><notice tone="danger" text=${p.err}/></section>` : nothing}
+    <section>
+      <field label="Name" inline value=${d.name} @input=${set('name')}/>
+      ${menuPick('Seen by', d.visibility, VISIBLE, pick('visibility'))}
+    </section>
+    <section title="Direct messages">
+      ${menuPick('From', d.dmPolicy, O(DM), pick('dmPolicy'))}
+      ${menuPick('One chat for', d.dmScope, O([['', 'Each person'], ['main', 'All of them']]), pick('dmScope'))}
+    </section>
+    <section title="Groups">
+      ${menuPick('In', d.groupPolicy, O(GROUPS), pick('groupPolicy'))}
+      ${d.groupPolicy === 'allowlist' ? html`<field label="Ids" inline placeholder="C0123, C0456" value=${d.allow} capitalize="none" correct=${false} @input=${set('allow')}/>` : nothing}
+      ${d.groupPolicy === 'disabled' ? nothing : html`
+        <toggle label="Only when mentioned" value=${d.requireMention} @change=${set('requireMention')}/>
+        <toggle label="Follow a thread it answered in" value=${d.followThreads} @change=${set('followThreads')}/>
+        <toggle label="One chat a group" value=${d.groupThreads === 'parent'} @change=${(e) => { d.groupThreads = e.value ? 'parent' : ''; ctx.paint(); }}/>
+        <toggle label="Linked accounts only" value=${d.linkedOnly} @change=${set('linkedOnly')}/>`}
+    </section>
+    <section title="Internal systems" tip=${{ text: 'A reply leaves the workspace, so a conversation here holds no internal data. Trusted people\'s and groups\' may.', doc: '/docs/agent-automations.md#channels' }}>
+      <toggle label="Trusted people and groups" value=${d.privateLane} @change=${set('privateLane')}/>
+      ${d.privateLane ? html`<toggle label="Trust linked accounts" value=${d.trustLinked} @change=${set('trustLinked')}/>
+        <field label="Trusted groups" inline placeholder="C0123" value=${d.trustedGroups} capitalize="none" correct=${false} @input=${set('trustedGroups')}/>` : nothing}
+    </section>
+    <section title="Class">
+      ${classPicker(d.privateLane ? 'Everyone else' : 'Everyone', cls.web.rows, cls.web.value, (v) => { d.webClass = v; ctx.paint(); })}
+      ${d.privateLane ? classPicker('Trusted', cls.private.rows, cls.private.value, (v) => { d.privateClass = v; ctx.paint(); }) : nothing}
+    </section>
+    <section>
+      ${menuPick('Starts afresh', d.reset, O(FRESH), pick('reset'))}
+      ${menuPick('Messages a minute, each', rate, [...new Set([...RATES, rate])].sort((a, b) => a - b).map((n) => ({ value: n, label: String(n) })), (v) => { d.ratePerMin = Number(v) === 20 && !((d.orig || {}).ratePerMin) ? '' : Number(v); })}
+    </section>
+    <section title="Instructions"><field kind="multiline" minLines=${2} maxLines=${10} placeholder="Answer in the language you are written to" value=${d.system} @input=${set('system')}/></section>`);
 }
 
-function rulesTpl(it, p, claiming) {
-  const d = st.draft;
-  const set = (k, paint = false) => (e) => { d[k] = e.value; if (paint) p.changed(); };
-  return html`<section title="Rules">
-      <field label="Name" value=${d.name} @input=${set('name')}/>
-      <picker label="Who can read its conversations" style="menu" value=${d.visibility}
-        options=${O([['private', 'Only its owner'], ['team', 'Everyone who can open this agent']])} @change=${set('visibility', true)}/>
-      <picker label="Direct messages" style="menu" value=${d.dmPolicy} @change=${set('dmPolicy', true)} options=${O([
-        ['pairing', 'Anyone who pairs or links an account'], ['linked', 'Only people who linked their account'],
-        ['allowlist', 'Only people you allow'], ['open', 'Anyone'], ['disabled', 'Off']])}/>
-      <picker label="A conversation per" style="menu" value=${d.dmScope} options=${O([['', 'Person'], ['main', 'Everyone shares one']])} @change=${set('dmScope', true)}/>
-    </section>
-    <section title="Groups and channels">
-      <picker label="Groups" style="menu" value=${d.groupPolicy} @change=${set('groupPolicy', true)}
-        options=${O([['allowlist', 'Only the ones listed'], ['open', 'Any the bot is in'], ['disabled', 'Off']])}/>
-      ${d.groupPolicy === 'allowlist' ? html`<field label="Listed conversation ids" placeholder="C0123, C0456" value=${d.allow} @input=${set('allow')}/>` : nothing}
-      <toggle label="Answer only when mentioned" value=${d.requireMention} @change=${set('requireMention', true)}/>
-      <toggle label="Follow a thread it answered in" value=${d.followThreads} @change=${set('followThreads', true)}/>
-      <toggle label="One conversation per group, not per thread" value=${d.groupThreads === 'parent'}
-        @change=${(e) => { d.groupThreads = e.value ? 'parent' : ''; p.changed(); }}/>
-      <toggle label="Only people who linked their account" value=${d.linkedOnly} @change=${set('linkedOnly', true)}/>
-    </section>
-    <section title="Internal systems" tip=${{ text: 'A reply leaves the workspace, so a conversation here holds no internal data. Trusted people\'s and groups\' may.' }}>
-      <toggle label="Trusted people and groups may reach them" value=${d.privateLane} @change=${set('privateLane', true)}/>
-      ${d.privateLane ? html`<field label="Trusted group ids" value=${d.trustedGroups} @input=${set('trustedGroups')}/>
-        <toggle label="People who linked their account are trusted" value=${d.trustLinked} @change=${set('trustLinked', true)}/>` : nothing}
-    </section>
-    ${classesTpl(d, p)}
-    <section>
-      <picker label="Start a conversation afresh" style="menu" value=${d.reset} @change=${set('reset', true)}
-        options=${O([['', 'Never'], ['idle:3600', 'After an hour of quiet'], ['idle:86400', 'After a day of quiet'], ['daily:4', 'Every day at 4:00']])}/>
-      <field label="Messages per person per minute" kind="number" placeholder="20" value=${String(d.ratePerMin || '')} @input=${set('ratePerMin')}/>
-      <field label="Extra instructions" kind="multiline" placeholder="e.g. answer in the language you are written to" value=${d.system} @input=${set('system')}/>
-      <button role="primary" @tap=${() => (claiming ? claim(it, p) : save(it, p))}>${claiming ? 'Claim' : 'Save rules'}</button>
-    </section>`;
+// --- how a channel comes to be ----------------------------------------------------------------------------
+
+let connecting = false;
+export const openConnect = () => { connecting = true; ctx.paint(); };
+export function connectSheet() {
+  if (!connecting) return nothing;
+  const text = `bx bind apps/my-bridge agent=${self()}`;
+  const close = () => { connecting = false; ctx.paint(); };
+  return html`<sheet open title="New channel" detents=${rev('sheet', 3) ? 'fit' : 'medium'} @dismiss=${close}>
+    <screen title="New channel" style="form" large=${false}>
+      <toolbar><button role="primary" @tap=${close}>Done</button></toolbar>
+      <section title="1. Make a bridge" tip=${{ text: 'A tile that speaks for a chat app: Slack, Discord, Telegram. A coding agent fits it to yours.', doc: '/docs/agent-automations.md#channels' }}>
+        <row title="agent-messaging-bridge" mono="title" subtitle="Template" icon="box"/>
+      </section>
+      <section title="2. Bind it to this agent"><code text=${text} copy wrap/><button icon="share" action=${{ share: { text } }}>Share this line</button></section>
+      <section title="3. Claim it here"><row title="It shows under Needs you" icon="chat"/></section>
+    </screen>
+  </sheet>`;
 }

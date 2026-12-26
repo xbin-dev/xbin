@@ -78,7 +78,10 @@ struct SearchModifier: ViewModifier {
                 }
                 .onAppear {
                     ask(search.focus)
-                    if opens { opened = true; focused = true }
+                    guard opens else { return }
+                    // (at once: a moment later the bar had its button already, and took no note)
+                    opened = true
+                    focused = true
                 }
                 .onChange(of: opened) { _, now in if !now { ended?() } }
                 .onChange(of: search.focus) { _, now in ask(now) }

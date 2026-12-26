@@ -128,7 +128,7 @@ import XbinRendererModel
         let s = Shown(LetterPage(unit: 160), screen: 800)
         s.show("<div style=\"height:5000px;background:#ff0000\"></div><div style=\"height:1000px;background:#0000ff\"></div>")
         try await s.settles(at: 6000)
-        #expect(s.colour(195, 400) == [255, 0, 0])
+        try await s.until("its start is drawn: \(s.colour(195, 400))") { s.colour(195, 400) == [255, 0, 0] } // (measured before it is painted)
         s.scroll.contentOffset.y = 5200
         try await s.until("its end is drawn: \(s.colour(195, 400))") { s.colour(195, 400) == [0, 0, 255] }
     }

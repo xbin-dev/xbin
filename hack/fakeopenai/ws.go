@@ -49,6 +49,13 @@ package main
 // reply was not delivered …", the agent's retry: leaked_call.go); a step
 // "leak twice" leaks again after that message.
 //
+// An argument "$say" of a call is what the model writes beside it, "$think"
+// what it reasons before it (neither reaches the tool), and a last step
+// "answer" gives the words the script ends with in place of "Done: …" —
+// a turn shaped as a real model's, for the app's view of one (D425):
+//
+//	ws: note {"text":"a","$think":"Where to start?","$say":"I'll note it."} ;; answer {"text":"Noted."}
+//
 // A JSON argument that must hold ";;" or "++" itself (a brief that carries
 // a script of its own) writes those characters escaped (\u003b, \u002b).
 //
@@ -168,7 +175,9 @@ const (
 	wsWaitWords = "That waits for you. I'll go on as soon as it is decided."
 	wsSleepStep = "sleep"
 	wsLeakStep  = "leak"
-	wsLeakTold  = "[xbin: your last reply was not delivered"
+	// wsAnswerStep ends a script in words of its own
+	wsAnswerStep = "answer"
+	wsLeakTold   = "[xbin: your last reply was not delivered"
 )
 
 // wsLeakText is call c written out as text, as DeepSeek's DSML markup is.
@@ -249,7 +258,7 @@ func wsScript(conv []turn) (plan, bool) {
 			}
 			results = append(results, line)
 			done++
-		case t.Role == "assistant" && strings.HasPrefix(t.Text, wsDone):
+		case t.Role == "assistant" && (strings.HasPrefix(t.Text, wsDone) || done < len(steps) && steps[done].Name == wsAnswerStep && t.Text == steps[done].Args["text"]):
 			return plan{}, false // summarized already: the script is over
 		}
 	}
@@ -266,11 +275,40 @@ func wsScript(conv []turn) (plan, bool) {
 		}
 		return plan{Fast: true, Delay: delay, Text: wsLeakText(next)}, true
 	}
+	if steps[done].Name == wsAnswerStep {
+		text, _ := steps[done].Args["text"].(string)
+		think, _ := steps[done].Args["$think"].(string)
+		return plan{Delay: delay, Thinking: wsWords(think), Text: text}, true
+	}
 	calls := []call{wsFill(steps[done].call, filed)}
 	for i := done + 1; i < len(steps) && steps[i].join; i++ { // the step's other calls, in the same request
 		calls = append(calls, wsFill(steps[i].call, filed))
 	}
-	return plan{Fast: true, Delay: delay, Calls: calls}, true
+	p := plan{Fast: true, Delay: delay, Calls: calls}
+	for i, c := range calls {
+		say, _ := c.Args["$say"].(string)
+		think, _ := c.Args["$think"].(string)
+		if say == "" && think == "" {
+			continue
+		}
+		p.Text, p.Thinking = p.Text+say, append(p.Thinking, wsWords(think)...)
+		args := map[string]any{}
+		for k, v := range c.Args {
+			if k != "$say" && k != "$think" {
+				args[k] = v
+			}
+		}
+		calls[i].Args = args
+	}
+	return p, true
+}
+
+// wsWords is text in the pieces a model streams (none of an empty one).
+func wsWords(text string) []string {
+	if text == "" {
+		return nil
+	}
+	return strings.SplitAfter(text, " ")
 }
 
 // wsFiledRe reads what a tool result says it filed for the person: a

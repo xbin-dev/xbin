@@ -10,9 +10,11 @@ package main
 import (
 	"archive/tar"
 	"bufio"
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -66,12 +68,16 @@ func fail(w http.ResponseWriter, code int, msg string) {
 // putArchive stores a new version. The body is buffered to a temp file so we can
 // give S3 a Content-Length (backups are a component's worth of data, not huge).
 func putArchive(w http.ResponseWriter, r *http.Request) {
+	key := r.PathValue("key")
+	fail := func(w http.ResponseWriter, code int, msg string) { // said in the view as well (overview.go)
+		noted(key, errors.New(msg))
+		fail(w, code, msg)
+	}
 	s3, cfg, err := client()
 	if err != nil {
 		fail(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
-	key := r.PathValue("key")
 	tmp, err := os.CreateTemp("", "bk-*.tar")
 	if err != nil {
 		fail(w, http.StatusInternalServerError, err.Error())
@@ -109,6 +115,7 @@ func putArchive(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	noted(key, nil)
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{"version": version, "size": n})
 }
@@ -304,6 +311,13 @@ func checkConn(w http.ResponseWriter, r *http.Request) {
 }
 
 func main() {
+	changed = func() {
+		go func() {
+			ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+			defer stop()
+			_ = xbin.TileChanged(ctx)
+		}()
+	}
 	m := http.NewServeMux()
 	// The archive contract (called by xbind as the owner).
 	m.HandleFunc("PUT /archive/{key}", putArchive)
@@ -313,6 +327,7 @@ func main() {
 	m.HandleFunc("DELETE /archive/{key}/versions/{v}", deleteVersion)
 	m.HandleFunc("POST /archive/erase", eraseSubkeys) // optional: every version sealed under erased keys
 	// This tile's own settings panel.
+	m.HandleFunc("GET /overview", overview)
 	m.HandleFunc("GET /config", getConfig)
 	m.HandleFunc("PUT /config", putConfig)
 	m.HandleFunc("POST /check", checkConn)

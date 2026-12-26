@@ -124,6 +124,9 @@ func fresh(t *testing.T, limit int) {
 	callerRows, gates, limitNow = map[callerKey]*callerRow{}, map[callerKey]*gate{}, 0
 	callersLoaded, callersDirty, loadRetryAt = false, false, 0
 	callersMu.Unlock()
+	hist.Lock()
+	hist.loaded = false
+	hist.Unlock()
 	selfPath = "apps/llm-gw"
 	holdMu.Lock()
 	hold = make(chan struct{})

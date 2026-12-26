@@ -452,8 +452,9 @@ type cronJobView struct {
 	cronJob
 	Deployment string `json:"deployment,omitempty"`
 	Dormant    bool   `json:"dormant,omitempty"`
-	// Next and LastRun / LastStatus: a main job's next run, and its last
-	// since xbind started with what its endpoint answered (D246)
+	// Next is its next run (a dormant one has none). LastRun / LastStatus:
+	// a main job's last since xbind started with what its endpoint answered
+	// (D246)
 	Next       string `json:"next,omitempty"`
 	LastRun    string `json:"lastRun,omitempty"`
 	LastStatus int    `json:"lastStatus,omitempty"`
@@ -466,13 +467,14 @@ func (b *Broker) cronList(r *http.Request, dep string, jobs []cronJob) map[strin
 		v := cronJobView{cronJob: j, Dormant: !b.firing(j.Component, dep)}
 		if dep != util.MainDeployment {
 			v.Deployment = dep
+			v.Next = b.cron.nextWords(depKey(j.Component, dep, j.Name), v.Dormant)
 		} else {
 			v.Next, v.LastRun, v.LastStatus = b.cron.runWords(j)
 		}
 		rows = append(rows, v)
 	}
 	sort.Slice(rows, func(i, k int) bool { return rows[i].Name < rows[k].Name })
-	out := map[string]any{"jobs": rows}
+	out := map[string]any{"jobs": rows, "zone": cronZone()}
 	if q := r.URL.Query().Get("deployment"); q != "" {
 		out["deployment"] = q
 	}

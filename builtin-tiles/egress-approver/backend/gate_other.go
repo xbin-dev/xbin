@@ -2,8 +2,6 @@
 
 package main
 
-import "net"
-
 // The dataplane is Linux-only (AF_PACKET + policy routing in a network
 // namespace). On other platforms the control plane still builds and runs — the
 // UI shows state — but nothing is gated or metered. xbind only ever runs this
@@ -15,4 +13,4 @@ func setupGate(egress string) error { return nil }
 
 func applyGate(egress string, approved []string) error { return nil }
 
-func sniffClients(onFlow func(remote net.IP, inbound bool, n int)) {}
+func sniffClients(onFlow onFlow) {}

@@ -1,0 +1,15 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0.0:140.82.121.6","t":"stack","p":{"gap":"xs"},"c":[
+    {"k":"r.0.0:140.82.121.6.1","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+      {"k":"r.0.0:140.82.121.6.1.0","t":"text","p":{"style":"headline","lines":1,"text":"api.github.com"}},
+      {"k":"r.0.0:140.82.121.6.1.1.0","t":"spacer"},
+      {"k":"r.0.0:140.82.121.6.1.1.1","t":"button","p":{"style":"plain","size":"s","action":{"open":""},"label":"2 more"}}
+    ]},
+    {"k":"r.0.0:140.82.121.6.2","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"140.82.121.6, HTTPS"}},
+    {"k":"r.0.0:140.82.121.6.3","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+      {"k":"r.0.0:140.82.121.6.3.0","t":"button","p":{"style":"filled","size":"s","action":{"call":{"path":"/approve","body":{"ip":"140.82.121.6"},"then":"refresh"}},"label":"Allow"}},
+      {"k":"r.0.0:140.82.121.6.3.1","t":"button","p":{"style":"tinted","size":"s","action":{"call":{"path":"/approve","body":{"ip":"140.82.121.6","seconds":3600},"then":"refresh"}},"label":"For an hour"}},
+      {"k":"r.0.0:140.82.121.6.3.2","t":"button","p":{"style":"tinted","size":"s","tone":"danger","action":{"call":{"path":"/deny","body":{"ip":"140.82.121.6"},"then":"refresh"}},"label":"Block"}}
+    ]}
+  ]}
+]}}

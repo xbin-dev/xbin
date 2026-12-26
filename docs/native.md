@@ -1247,7 +1247,7 @@ diagnostic (§Checking it) — the render goes on.
 - `stack` `scroll`: `axis="h"`: its children keep their size and scroll sideways where they don't fit.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
-- `list` `density`: `compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt).
+- `list` `density`: `compact`: less room above and below each row (more of them on a screen; one to tap still has 44 pt, one that only says something is as high as its words).
 - `list` `selecting`: the person picks rows: a circle before each, a tap picks, a drag down the circles picks many, and no swipe or menu opens. Bind it: two fingers drawn down the rows start it too, reported by `selecting`.
 - `list` `selected`: the picked rows, by key (their key=); reported by `select`.
 - `list` `reorder`: its rows can be dragged to another place (held first; while `selecting`, by a handle); the drop reports `move`.
@@ -1300,7 +1300,9 @@ diagnostic (§Checking it) — the render goes on.
 - **`chart`**: `series` is `[{name, points: [[x, y], …]}]`; `x` is `time`
   (ms since the epoch), `number` or `category` (x values are strings); `y`
   formats as `number`, `bytes` or `percent`. `spark` is a small axis-less
-  line for rows.
+  line for rows. A finger held on any other chart reads it: a rule stands at
+  the nearest moment with each series' value there. That is the app's; your
+  view has nothing to do.
 - **`code`**: `copy` adds a copy button, `wrap` wraps long lines instead of
   scrolling sideways.
 - **`progress`**: `value` from 0 to 1, or none for an indeterminate spinner.
@@ -1597,6 +1599,11 @@ given.)
   motion, and folds to "Thought for Ns" (`seconds`). **`toolcard`**: `state` is `writing`·`running`·`ok`·`error`·`canceled`;
   its children (the call's code, output, a diff, a nested `transcript` for a
   subagent) show when it is open; `@open` asks for a full-screen view.
+  Rev 3: `style="line"` is one line without a frame, as a step is.
+- **`steps`**: the work behind an answer as one line, live while it goes on, a
+  line for each step when it is opened; `message` `meta` and `actions
+  menu="foot"` are the line under the answer, `transcript` `latest` the button
+  back to the end: [native-patterns.md](/docs/native-patterns.md#an-agents-conversation).
 - **`approval`**: `options` are the answers `[{id, label, kind}]` (agent
   kinds such as `allow_once`, `allow_always`, `reject_once`); `feedback`
   adds a text box; `@choose {id, feedback}`; `settled {by, id}` shows who
@@ -1623,7 +1630,11 @@ given.)
   by position, `{text, icon, tone}`: what the step does or where it stands
   ("reads only", "asks you", "done") —, a `note` under the entries and a
   quiet `meta` line beside the title. **`diff`**: `files` `[{path, status, add, del}]` plus a
-  unified `patch`; `@open-file {path}`. **`activity`** is a status line,
+  unified `patch`; `@open-file {path}`. Rev 2 (soft), for a change to read:
+  `style="plain"` leaves the frame out and lets the lines reach the screen's
+  edges, `wrap` continues a long line under its own start, and the lines are
+  numbered — by the patch's `@@` lines, or, for one hunk without its `@@`
+  line, from `from` and `to`. **`activity`** is a status line,
   **`step`** a glyph and a line.
 - **`composer`**: bind `value` with `@input`, send on `@send {value}`;
   `busy` turns the send button into stop (`@stop`); `slash` lists commands
@@ -1675,7 +1686,7 @@ given.)
 | `approval` (rev 2) | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id}, `icon` *icon* (rev 2+), `code` (rev 2+) | `choose` {id, feedback} | — |
 | `question` (rev 2) | a form built from a flat JSON Schema | `title`, `schema` JSON, `settled` JSON, `style` form·rows (rev 2+), `other` JSON (rev 2+), `paged` bool (rev 2+), `submitLabel` (rev 2+), `skipLabel` (rev 2+) | `submit` {content}, `skip` | — |
 | `plan` (rev 2) | a checklist of plan entries | `entries` [{text, status}], `title` (rev 2+), `numbered` bool (rev 2+), `tags` [{text, icon, tone}] (rev 2+), `note` (rev 2+), `meta` (rev 2+) | — | — |
-| `diff` | changed files (+/-) and a unified patch | `files` [{path, status, add, del}], `patch` | `open-file` {path} | — |
+| `diff` (rev 2) | changed files (+/-) and a unified patch | `files` [{path, status, add, del}], `patch`, `style` card·plain (rev 2+), `wrap` bool (rev 2+), `from` number (rev 2+), `to` number (rev 2+) | `open-file` {path} | — |
 | `activity` | a status line, shimmering while `live` | `text`, `live` bool | — | — |
 | `step` | a glyph and a line of text | `glyph`, `text`, `tone` *tone* | — | — |
 | `dock` | a screen's child, over its composer (or at the screen's foot): what waits for the person — an approval, a question, the plan under way. It stays while the transcript scrolls and gives way to nothing but the keyboard; it takes half of the screen at most and scrolls in itself past that. An app without it: put its children at the transcript's end | `tone` *tone* | — | `approval`, `question`, `plan`, `notice`, `card`, `row`, `text`, `button`, `steps`, `request` |
@@ -1722,6 +1733,10 @@ given.)
 - `plan` `tags`: a tag per entry, by position (what the step does or where it stands: "reads only", "asks you"); an item without `text` is no tag.
 - `plan` `note`: a sentence under the entries.
 - `plan` `meta`: a quiet line beside the title.
+- `diff` `style`: `plain`: the patch alone on the screen itself, edge to edge, without a frame (a file of a change as a page to read).
+- `diff` `wrap`: long lines go on under their own start; without it the patch scrolls sideways.
+- `diff` `from`: the number of the patch's first line in the old file, with `to`: each line is numbered (as it is now; a line that went, as it was). For a patch without its @@ line; one that has it is numbered by that.
+- `diff` `to`: the number of its first line in the new file.
 - `dock` `tone`: a rule along its top edge in this tone (warn: it waits for the person).
 - `composer` `context`: what the next message is about, as chips in the box ("About Orders"): a tap reports `context`, its remove button `remove-context`.
 - `composer` `replies`: quick replies in a row above the box (they scroll sideways and stay with the keyboard down): a tap reports `reply`.
@@ -1922,9 +1937,12 @@ quiets a row validates on an older app.
   A relative `src` is under `/api/<self>/`; like an upload target it must
   be your own. It connects as your tile (your frame token as `?frame=`,
   through xbind's proxy); the user's own xbind terminal is the app's, never
-  a tile element. The app shows it inline as live output and opens it
-  larger, with the keyboard, when tapped. Any other close (a drop, 1001, an error code) reconnects
-  with backoff, keeping the screen (whether a new socket is the same shell
+  a tile element. Alone in a `scroll` screen — or under one `picker` of the
+  style `chips`, its tabs — it takes the whole screen and is typed into where
+  it is, with the terminal's keys over the keyboard; beside anything else the
+  app shows it as live output and opens it larger, with the keyboard, when
+  tapped (an app before 2026-12-26: everywhere). Any other close (a drop, 1001,
+  an error code) reconnects with backoff, keeping the screen (whether a new socket is the same shell
   is your backend's call); the backoff starts over only after a socket
   stayed open 5 s, so a backend that keeps closing new sockets at once is
   given up on after six tries.
@@ -1951,7 +1969,7 @@ quiets a row validates on an older app.
 <!-- generated:prims-escape (node hack/native-docs.mjs --write) -->
 | Primitive | What | Props | Events | Children |
 |---|---|---|---|---|
-| `terminal` | a terminal on the tile's own pty WebSocket (tile-relative) | `src`, `title` | — | — |
+| `terminal` | a terminal on the tile's own pty WebSocket (tile-relative). Alone in a `scroll` screen (or under one line of `chips`: its tabs) it takes the whole of it and is typed into where it is, its keys over the keyboard; among other things it is a box that shows, and a tap opens it large | `src`, `title` | — | — |
 | `canvas` (rev 3) | a WebView island: a tile page (src) or static no-script html | `src`, `html`, `height` *height*, `fill` bool (rev 2+), `zoom` number (rev 2+), `fit` bool (rev 3+), `images` none·web (rev 3+), `selectionMenu` [{id, label, icon}] (rev 3+) | `selection` {id, text} (rev 3+), `link` {href} (rev 2+) | — |
 
 - `canvas` `fill`: the island takes the rest of the screen (a document reader): its own page scrolls and pinch-zooms, and a `scroll` screen holding it no longer scrolls around it; `height` is ignored.

@@ -14,6 +14,17 @@
 //                    harness park (run.pendingState.harness) is left to these
 //                    hooks: while any answers, the built-in approval and
 //                    question are not drawn for it
+//   waits(w, v)      what waits for the person, docked over the composer
+//                    (native/dock.js): w is one of model/waits.js waitsOf (a
+//                    coding agent's park: kind permission, question, login);
+//                    the first answer is drawn. In an app that docks, `end`
+//                    draws no park
+//   line(b, o)       a call or a subagent among the steps of a turn, on one
+//                    line (native/rows.js): the first answer replaces it
+//   body(b)          what a call's line holds once it is open (after its name)
+//   full(b)          what its ↗ does: a function
+//   context(v)       a coding agent's figures for the details (native/
+//                    details.js): {share, figures, known, open()}
 //   toolbar(v)       buttons in the conversation's bar (v the open view): only
 //                    what is worth one — a phone's holds two items
 //   controls(v, {fold}) what the next message goes to (v null at home), in
@@ -30,7 +41,9 @@
 //                    {open, act, end} — what opens a place of it, what is done
 //                    to it, what ends something — or a template, an act
 //   main(before)     items in the main ⋯ menu (the conversation list's bar);
-//                    before() runs first when one is tapped
+//                    before() runs first when one is tapped. What is a place
+//                    of its own (Projects, Agents: below) answers only while
+//                    nav.js tabbed() is false: an app from before the places
 //   composer(v, t)   {placeholder?, slash?: [{name, hint, description}],
 //                    tpl?()} — the last placeholder given wins, the slash
 //                    commands add up, tpl() draws buttons into the composer
@@ -41,7 +54,8 @@
 //   screen(s)        a pushed screen (ui.stack entry s = {kind, …}) of a kind
 //                    native/tools.js doesn't know — push({kind: 'mine', …})
 //   task(s)          sections at the end of the Task screen (s = {kind: 'task', run})
-//   drawer(close)    sections at the top of your conversations — Mine, not
+//   drawer(close)    an app from before the places alone: sections at the top
+//                    of your conversations — Mine, not
 //                    while searching, below the scope and above Pinned (D209;
 //                    a row answered alone stands in the list as it is). The
 //                    list is the stack's root since D190: the name is from
@@ -53,10 +67,20 @@
 //   drawn()          after each draw, the stack as drawn (native/nav.js): a
 //                    module notices which of its screens is on top — and when
 //                    none is (popped, covered), stops what it does for it
+//
+// The root is four places (D424: model/places.js, native/places.js): Chats,
+// Projects, Automations, Agents — a phone's bar of tabs, a wide screen's
+// chips. A place's first screen is an entry like any other, with
+// `first: true` ({kind: 'projects', first: true}): drawn by the module that
+// draws its kind (screen(s), native/auto.js autoScreens), which puts
+// `${placesTpl()}` (native/places.js) first in it, before anything else:
+// nothing on a phone. What it pushes (push(entry)) covers the bar. Its badge
+// is model/places.js placesOf's. nav.go(key) brings a place in front.
+//
 // Their call sites: drawer in native/convs.js (native/projects.js: Projects), dock in native/harness-board.js,
 // card in native/projects.js (the board), childStatus in native/harness-child.js, drawn in native/main.js
 // (native/project-status.js: a project's overview read again while it shows).
 import { makeExt } from '../model/ext.js';
 
-export const ext = makeExt({ block: 'first', end: 'all', toolbar: 'all', controls: 'all', gauge: 'all', pins: 'all', subtitle: 'all', menu: 'all', main: 'all', composer: 'all', newChat: 'all', screen: 'first', task: 'all',
+export const ext = makeExt({ block: 'first', line: 'first', body: 'first', full: 'first', waits: 'first', context: 'first', end: 'all', toolbar: 'all', controls: 'all', gauge: 'all', pins: 'all', subtitle: 'all', menu: 'all', main: 'all', composer: 'all', newChat: 'all', screen: 'first', task: 'all',
   drawer: 'all', dock: 'all', card: 'all', childStatus: 'all', drawn: 'each' });

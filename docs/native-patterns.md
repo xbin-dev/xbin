@@ -2,7 +2,8 @@
 
 How to build the things a phone app is made of with [native.md](/docs/native.md)'s
 vocabulary: an inbox's rows, a screen to write on, files, undo, a chat between
-people, an agent's conversation. Every prop and event is in native.md's tables; here is how they go
+people, an agent's conversation. Every prop and event is in native.md's tables;
+here is how they go
 together. The xbin repository's `examples/email` has most of it in one small
 tile of 200 lines, to read top to bottom: a list with swipes, Undo, filters,
 search and picking, a letter with its original HTML, a letter to write;
@@ -383,10 +384,28 @@ const paint = () => render(html`<tabs style="bar" selected=${tab} @change=${(e) 
   one returns to is as it was left. A deep link sets the two at once.
 - Only the tab in front is built. The app keeps what the others showed, so a list
   is where the person left it, at once, and brings it up to date as you render.
-- A `list` screen has its large title, and its search field under it. Its
+- A `list` screen has its large title, and its `search` under it as the list's
+  first row: a tap opens the field over the keyboard, where the tabs were (on an
+  iPad it is a button of the bar). Its
   `place="bottom"` toolbar stands above the tabs.
 - On a wide screen (`native.width === 'regular'`) a list beside its detail serves
   better: render a `split` as the whole view there, not one inside a tab.
+
+### A change to read
+
+A diff on a phone is one file a page, in a `pager`, and in each page one `diff`
+a hunk under a quiet line that says where it stands: git's own lines (`diff`,
+`index`, `---`, `@@`) say what the bar says already. Long lines wrap; offer to
+scroll them instead.
+
+```js
+html`<pager selected=${file.path} dots=${false} @change=${(e) => open(e.key)}>${repeat(files, (f) => f.path, (f) => html`<stack>
+  ${f.hunks.map((h) => html`<text style="footnote" tone="muted" lines=${1}>${h.where}</text>
+    <diff patch=${h.patch} from=${h.from} to=${h.to} style="plain" wrap/>`)}</stack>`)}</pager>`
+```
+
+An app before `diff` rev 2 draws the same patch in a card, unnumbered, scrolled
+sideways.
 
 ### Banners, empty states, a countdown
 
@@ -919,7 +938,13 @@ once.
 - A 2xx takes the notification back on every device. Don't notify about what
   the person just did there.
 - Put the likeliest first: a banner shows few until it is held.
-  `Destructive` and a reply ask for the phone to be unlocked.
+  `Destructive` and a reply ask for the phone to be unlocked; `Unlock` does
+  for whatever else isn't a passer-by's to press.
+- An approval belongs on a button only where the notification says all of
+  what is approved: a short command, a named call with everything it is given.
+  Where it doesn't, leave the button out: a tap opens the tile.
+- Name what the button answers in its body, and answer 409 when that is
+  settled: the person reads "already decided, or has changed since".
 - An act that needs a choice or a look (a date to pick, a person to forward to)
   is an action with `Open`: "#m=42&forward".
 - Resolve the notification yourself (`xbin.ResolveNotification`) when the same

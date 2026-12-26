@@ -5,7 +5,7 @@
 // its agents' answers, its script and arguments with it — and the stream's
 // `workflow` events, the same without those. (Not the run tree, which this
 // tile's files called "the workflow pane" before there were any:
-// workflow.js, native/tools.js.)
+// workflow.js, native/runs.js.)
 //
 // Flows holds a view per workflow, by its run id, and answers what a card
 // asks (chat-kit.js on the web, native/flow.js in the app): the fold

@@ -387,6 +387,7 @@ export const LISTS_CSS = css`
 
   /* density */
   .dense .row-main { padding-top: 5px; padding-bottom: 5px; }
+  .dense xb-row.still, .dense xb-row.still > .row-main { min-height: 30px; } /* (nothing to tap: its words' height) */
   .dense .row-av { width: 32px; height: 32px; font-size: 13px; }
 
   /* selecting: a circle before the row, a handle after it */
@@ -421,7 +422,8 @@ export const LISTS_CSS = css`
   .list-plain > xb-section > .sec-foot { padding-bottom: 10px; }
   .body.grouped.flat { gap: 0; padding-bottom: 0; scroll-padding-top: 44px; }
   .body.grouped.flat > .search-wrap, .body.grouped.flat > .lt-block { margin-bottom: 8px; }
-  .body .list-plain > xb-section > .sec-head, .body.flat > xb-section > .sec-head { top: 44px; }
+  /* (a large title scrolls away under the bar, which then lies over the list; a small one's bar stands above it) */
+  .body:has(.lt-block) .list-plain > xb-section > .sec-head, .body.flat:has(.lt-block) > xb-section > .sec-head { top: 44px; }
 
   .sec-more { margin-left: auto; font: var(--xb-font-footnote); font-weight: 600; color: var(--xb-accent-text); min-height: 28px; }
   .index-strip { position: sticky; top: 30%; height: 0; align-self: flex-end; z-index: 3; display: flex; flex-direction: column; align-items: center; margin-right: calc(-1 * var(--xb-margin)); }

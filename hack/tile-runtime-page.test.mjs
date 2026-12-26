@@ -110,7 +110,7 @@ before(async () => {
     }
     res.writeHead(404); res.end('not found');
   });
-  await new Promise((r) => srv.listen(Number(process.env.PORT) || 0, '127.0.0.1', r));
+  await new Promise((ok, no) => { srv.once('error', no); srv.listen(Number(process.env.PORT) || 0, '127.0.0.1', ok); }); // (a port that is taken fails here)
   base = `http://127.0.0.1:${srv.address().port}`;
   browser = await pw.chromium.launch();
   if (SHOTS) mkdirSync(SHOTS, { recursive: true });

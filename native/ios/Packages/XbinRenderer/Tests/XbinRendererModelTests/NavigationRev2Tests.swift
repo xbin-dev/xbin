@@ -222,6 +222,21 @@ import XbinCore
         #expect(!CanvasProps(fixed).fill && CanvasProps(fixed).zoom == 1 && CanvasProps(fixed).height == 48)
     }
 
+    @Test("a terminal alone in a scroll screen, or under a line of chips, takes it") func terminalFills() {
+        func screen(_ style: String, _ body: [XbinNode]) -> ScreenLayout {
+            ScreenLayout(XbinNode(key: "s", type: "screen", props: ["style": .string(style)], children: body))
+        }
+        let shell = XbinNode(key: "t", type: "terminal", props: ["src": "pty"]), words = XbinNode(key: "w", type: "text", props: ["text": "x"])
+        let chips = XbinNode(key: "c", type: "picker", props: ["style": "chips"]), menu = XbinNode(key: "m", type: "picker", props: [:])
+        let bar = XbinNode(key: "b", type: "toolbar", props: [:])
+        #expect(screen("scroll", [shell]).fillTerminal === shell)
+        #expect(screen("scroll", [bar, chips, shell]).fillTerminal === shell, "a toolbar is the bar's, the chips its tabs")
+        #expect(screen("scroll", [words, shell]).fillTerminal == nil, "among other things: a box that shows")
+        #expect(screen("scroll", [menu, shell]).fillTerminal == nil)
+        #expect(screen("scroll", [shell, words]).fillTerminal == nil)
+        #expect(screen("form", [shell]).fillTerminal == nil)
+    }
+
     private func first(_ type: String, in n: XbinNode) -> XbinNode? {
         if n.type == type { return n }
         for c in n.children { if let f = first(type, in: c) { return f } }

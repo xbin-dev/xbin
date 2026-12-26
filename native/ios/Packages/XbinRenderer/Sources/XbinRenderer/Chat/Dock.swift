@@ -68,8 +68,22 @@ struct DockedStack: View {
         }
         // (over the keyboard or the tabs a little room; over the phone's foot there is some)
         .padding(.bottom, layout.docked.last.map(ScreenLayout.floats) == true ? screen.foot ? 0 : 8 : 0)
+        .background(alignment: .bottom) { if layout.floats, layout.docked.last?.type == "composer" { under } }
         .environment(\.xbinPlacement, .dock)
         .environment(\.xbinDockSpace, space)
+    }
+
+    /// Under the box and beside it the screen's own colour, from the middle of the box down: rows that went on
+    /// below it were read there, in a strip a line high.
+    private var under: some View {
+        VStack(spacing: 0) {
+            LinearGradient(colors: [XbinColor.background.opacity(0), XbinColor.background], startPoint: .top, endPoint: .bottom)
+                .frame(height: composer / 2)
+            XbinColor.background.frame(height: composer / 2 + (screen.foot ? 0 : 8))
+        }
+        .ignoresSafeArea(edges: .bottom)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

@@ -704,7 +704,7 @@
       "regular",
       "compact"
      ],
-     "doc": "`compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt)",
+     "doc": "`compact`: less room above and below each row (more of them on a screen; one to tap still has 44 pt, one that only says something is as high as its words)",
      "since": 3,
      "soft": true
     },
@@ -4093,7 +4093,7 @@
    }
   },
   "diff": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "props": {
     "files": {
@@ -4118,6 +4118,34 @@
     },
     "patch": {
      "type": "string"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "card",
+      "plain"
+     ],
+     "doc": "`plain`: the patch alone on the screen itself, edge to edge, without a frame (a file of a change as a page to read)",
+     "since": 2,
+     "soft": true
+    },
+    "wrap": {
+     "type": "bool",
+     "doc": "long lines go on under their own start; without it the patch scrolls sideways",
+     "since": 2,
+     "soft": true
+    },
+    "from": {
+     "type": "number",
+     "doc": "the number of the patch's first line in the old file, with `to`: each line is numbered (as it is now; a line that went, as it was). For a patch without its @@ line; one that has it is numbered by that",
+     "since": 2,
+     "soft": true
+    },
+    "to": {
+     "type": "number",
+     "doc": "the number of its first line in the new file",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -5411,7 +5439,7 @@
   "terminal": {
    "rev": 1,
    "group": "escape",
-   "doc": "a terminal on the tile's own pty WebSocket (tile-relative)",
+   "doc": "a terminal on the tile's own pty WebSocket (tile-relative). Alone in a `scroll` screen (or under one line of `chips`: its tabs) it takes the whole of it and is typed into where it is, its keys over the keyboard; among other things it is a box that shows, and a tap opens it large",
    "props": {
     "src": {
      "type": "string"

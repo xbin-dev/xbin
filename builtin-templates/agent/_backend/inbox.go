@@ -279,6 +279,10 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 		// still holds as waiting is withdrawn before the message is queued.
 		// Ignored anywhere else (ws_instead.go).
 		Instead []string `json:"instead"`
+		// Asked names the built-in agent's question the text answers
+		// (askedMark, needs_acts.go: a notification's Reply…): 409 when that
+		// one is no longer asked, where the words would begin a turn of their own.
+		Asked string `json:"asked"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&body)
 	body.Text = strings.TrimSpace(body.Text)
@@ -289,6 +293,10 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 	run, err := agent.db.getRun(id)
 	if err != nil {
 		xbin.WriteError(w, 404, "no such run")
+		return
+	}
+	if body.Asked != "" && (run.Status != statusWaiting || run.Pending != "" || askedMark(run.Result) != body.Asked) {
+		xbin.WriteError(w, http.StatusConflict, "that question is no longer asked: it was answered, or the agent asks something else now")
 		return
 	}
 	if run.Engine == engineWorkflow { // a script reads no messages (workflow_pass.go)
@@ -352,7 +360,7 @@ func handleMessage(w http.ResponseWriter, r *http.Request) {
 // conversation owner's to allow — anyone who may steer it may still deny it;
 // grant says for how long ("once" when absent). park names the park the
 // verdict answers (pendingState.park): 409 when that one is no longer
-// pending; absent, the one pending now. Either way the verdict is applied to
+// pending (decided, or the agent asks something else now); absent, the one pending now. Either way the verdict is applied to
 // that park only — a verdict queued for one park is never spent on the next.
 func handleApprove(w http.ResponseWriter, r *http.Request) {
 	id := pathID(r)
@@ -371,7 +379,11 @@ func handleApprove(w http.ResponseWriter, r *http.Request) {
 	}
 	p := parsePending(run.Pending)
 	if p.Kind != "approval" {
-		xbin.WriteError(w, 400, "no pending approval")
+		code := 400
+		if body.Park != "" { // one that was: a notification's button, a page a moment behind
+			code = http.StatusConflict
+		}
+		xbin.WriteError(w, code, "no pending approval")
 		return
 	}
 	if body.Park != "" && body.Park != p.Park {

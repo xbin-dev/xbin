@@ -28,7 +28,7 @@ struct RowView: View {
         let picking = list.map(XbinListRows.isPicking) ?? false
         let dense = list?.props.string("density") == "compact"
         // rev 2 (D350): a row with an action is a button too
-        let tappable = (node.listens(to: "tap") || p.has("action")) && !disabled
+        let takesTap = node.listens(to: "tap") || p.has("action"), tappable = takesTap && !disabled
         let tap: @MainActor () -> Void = {
             if picking, let list { return ListPick.toggle(node, in: list, cx: cx) }
             cx?.act(node, "tap", confirm: confirm) { running = $0 }
@@ -83,7 +83,7 @@ struct RowView: View {
         .padding(.vertical, placement == .free ? XbinRowMetrics.freePadding : 0)
         .frame(minHeight: placement == .free ? XbinRowMetrics.minHeight : nil, alignment: .leading)
         .opacity(disabled ? 0.5 : 1)
-        .modifier(ListRowDensity(list: placement == .list ? list : nil))
+        .modifier(ListRowDensity(list: placement == .list ? list : nil, still: !takesTap && !picking && actions.trailing.isEmpty && actions.leading.isEmpty))
         .modifier(RowActionsModifier(actions: actions, swipe: placement == .list, quiet: picking, cx: cx, confirm: confirm))
     }
 }

@@ -177,6 +177,8 @@ public struct XbinTerminalRequest: Sendable, Hashable {
     /// Tile-relative WebSocket path of the tile's pty endpoint.
     public let src: String
     public let title: String?
+    /// It has the screen to itself: typed into where it is, no box of its own.
+    public var fills: Bool = false
 }
 
 /// A `canvas` element to draw.
@@ -535,6 +537,10 @@ private struct InHStackKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct FillsKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
 private struct BleedKey: EnvironmentKey {
     static let defaultValue: CGFloat = 0
 }
@@ -720,6 +726,12 @@ extension EnvironmentValues {
     var xbinInHStack: Bool {
         get { self[InHStackKey.self] }
         set { self[InHStackKey.self] = newValue }
+    }
+
+    /// This element has the screen to itself (``ScreenLayout/fillTerminal``).
+    var xbinFills: Bool {
+        get { self[FillsKey.self] }
+        set { self[FillsKey.self] = newValue }
     }
 
     /// The margin between this content and the screen's edges, which what

@@ -296,14 +296,34 @@ function diff(n, cx) {
   const lines = p.patch ? str(p.patch).replace(/\n$/, '').split('\n') : [];
   const lc = (l) => (l.startsWith('+++') || l.startsWith('---') || l.startsWith('diff ') || l.startsWith('index ') ? 'dl-file'
     : l.startsWith('@@') ? 'dl-hunk' : l.startsWith('+') ? 'dl-add' : l.startsWith('-') ? 'dl-del' : '');
-  return html`<xb-diff data-k=${n.k} class="card diff">
+  const plain = p.style === 'plain', numbers = numberedPatch(lines, p.from, p.to);
+  return html`<xb-diff data-k=${n.k} class=${cls('diff', plain ? 'plain' : 'card')}>
     ${files.length ? html`<div class="df-files">${files.map((f) => { const s = DIFF_ST[str(f.status).toLowerCase()] || (str(f.status).slice(0, 1).toUpperCase() || 'M'); return html`
       <button class=${cls('df-row', tap && 'tap')} ?disabled=${!tap} @click=${() => cx.emit(n, 'open-file', { path: str(f.path) })}>
         <span class=${`df-st st-${s}`}>${s}</span><span class="df-path"><span dir="ltr">${str(f.path)}</span></span>
         ${Number(f.add) ? html`<span class="df-add">+${f.add}</span>` : nothing}${Number(f.del) ? html`<span class="df-del">−${f.del}</span>` : nothing}
       </button>`; })}</div>` : nothing}
-    ${lines.length ? html`<pre class="df-patch">${lines.map((l) => html`<span class=${cls('dl', lc(l))}>${l || ' '}</span>`)}</pre>` : nothing}
+    ${lines.length ? html`<pre class=${cls('df-patch', p.wrap && 'wrap', numbers && 'num')} style=${numbers ? `--dn:${String(Math.max(...numbers.map((x) => x.n || 0))).length}ch` : nothing}>${numbers
+      ? numbers.map((x) => html`<span class=${cls('dl', lc(x.text))}>${x.n == null ? html`<span class="dc">${x.text || ' '}</span>` : html`<i class="dn">${x.n}</i><i class="ds">${x.sign}</i><span class="dc">${x.text.slice(1) || ' '}</span>`}</span>`)
+      : lines.map((l) => html`<span class=${cls('dl', lc(l))}>${p.wrap ? html`<span class="dc">${l || ' '}</span>` : l || ' '}</span>`)}</pre>` : nothing}
   </xb-diff>`;
+}
+
+// numberedPatch(lines, from, to): rev 2 — a patch's lines with their numbers, {text, sign, n} (n: the new file's, a removed
+// line's the old one's; null: not a line of the file), by its @@ lines, else from where the tile says it starts; null: neither.
+export function numberedPatch(lines, from, to) {
+  let a = Number.isInteger(from) ? from : 0, b = Number.isInteger(to) ? to : 0, on = a > 0 || b > 0;
+  if (!on && !lines.some((l) => l.startsWith('@@'))) return null;
+  return lines.map((text) => {
+    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(text);
+    if (m) { a = +m[1]; b = +m[2]; on = true; return { text, sign: '', n: null }; }
+    const c = text[0] || ' ';
+    if (!on || c === '\\' || (c === 'd' && text.startsWith('diff ')) || (c === 'i' && text.startsWith('index ')) || text.startsWith('--- ') || text.startsWith('+++ ')) return { text, sign: '', n: null };
+    if (c === '-') return { text, sign: '−', n: a++ };
+    if (c === '+') return { text, sign: '+', n: b++ };
+    a++;
+    return { text, sign: '', n: b++ };
+  });
 }
 
 const activity = (n) => html`<xb-activity data-k=${n.k} class=${cls('activity', P(n).live && 'live')}>
@@ -318,11 +338,12 @@ export const CHAT_CSS = css`
   xb-transcript > * { flex-shrink: 0; }
   xb-transcript { display: flex; flex-direction: column; gap: 14px; overflow-y: auto; padding: 12px var(--xb-margin) 20px; overscroll-behavior: contain; }
   xb-transcript.nested, xb-transcript.cell { overflow: visible; padding: 4px 0; gap: 10px; }
-  xb-transcript.has-latest { padding-bottom: 60px; } /* (a sticky box is held inside the padding: its bottom is -48 for 12 from the edge) */
+  /* room for it under the last row, over what floats there (a box, a dock); a sticky box is held inside the padding: its bottom is -48 for 12 from the edge */
+  xb-transcript.has-latest.has-latest { padding-bottom: calc(var(--xb-dock-h, 0px) + 60px) !important; }
   .tr-latest { position: sticky; bottom: -48px; z-index: 3; flex: none; align-self: flex-end; width: 40px; height: 40px; margin: auto 0 -48px; display: flex; align-items: center; justify-content: center;
     border-radius: 20px; /* theme-ok: a round button of glass, as iOS draws it */ background: color-mix(in srgb, var(--xb-surface) 82%, transparent); box-shadow: inset 0 0 0 0.5px var(--xb-border), var(--xb-shadow); backdrop-filter: blur(12px); color: var(--xb-text); }
   .tr-latest::after { content: ''; position: absolute; inset: -4px; }
-  .tr-count { position: absolute; top: -7px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; border-radius: 9px; /* theme-ok: iOS's count badge */ background: var(--xb-accent); color: var(--xb-on-accent);
+  .tr-count { position: absolute; top: -9px; left: 50%; transform: translateX(-50%); min-width: 20px; padding: 0 5px; border-radius: 9px; /* theme-ok: iOS's count badge */ background: var(--xb-accent); color: var(--xb-on-accent);
     font: var(--xb-font-caption-2); font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
   xb-transcript > .older { display: flex; justify-content: center; padding: 4px; }
 
@@ -475,6 +496,16 @@ export const CHAT_CSS = css`
   .df-patch { margin: 0; padding: 6px 0; overflow-x: auto; font-family: var(--xb-mono); font-variant-ligatures: none; font-size: calc(var(--xb-size-footnote) * 0.95); line-height: 1.5; border-top: 0.5px solid var(--xb-separator); }
   .df-files:empty + .df-patch { border-top: 0; }
   .dl { display: block; padding: 0 12px; white-space: pre; min-width: max-content; }
+  /* rev 2: numbered lines, wrapped ones, a page of them without a frame */
+  .diff.plain { margin: 0 calc(-1 * var(--xb-margin)); background: var(--xb-surface); }
+  .diff.plain .df-patch { border-top: 0; padding: 2px 0; }
+  .df-patch.num .dl { display: flex; padding: 0 12px 0 8px; }
+  .df-patch.num .dc { flex: 1; min-width: 0; }
+  .df-patch.wrap .dl { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+  .dn, .ds { flex: none; font-style: normal; user-select: none; color: var(--xb-muted); }
+  .dn { width: var(--dn, 3ch); text-align: right; font-variant-numeric: tabular-nums; }
+  .ds { width: 2.2ch; text-align: center; }
+  .dl-add .ds { color: var(--xb-ok); } .dl-del .ds { color: var(--xb-danger); }
   .dl-add { background: color-mix(in srgb, var(--xb-ok) 14%, transparent); }
   .dl-del { background: color-mix(in srgb, var(--xb-danger) 14%, transparent); }
   .dl-hunk { color: var(--xb-muted); background: var(--xb-fill); }

@@ -152,6 +152,9 @@ function shippedByTile() {
   }
   return byTile;
 }
+// A card kept on a screen is read later than its data was made: the words of its times change ("2 min ago",
+// then a date, then one with its year), and a wider one may wrap. Each is measured on its own day and then.
+const LATER = 400 * 864e5;
 // contentOf(p, tree, box, limit, text) — the card's content height, drawn by the reference renderer in a box `limit` tall
 async function contentOf(p, tree, box, limit, text, now) {
   await p.evaluate((t) => window.xbnFixture.set({ text: t }), text);
@@ -180,8 +183,10 @@ test('every shipped card fits the box it grows to at the largest text size', { s
     const box = cardBoxOf(spec, 23 / 17);
     const r = await runNative({ ...fx.run, card: box, widget: box.span <= 2 ? 'small' : 'wide', steps: [], timeout: 60000 });
     if (!r.widget?.root) { clips.push(`${name} at ${spec}: no card`); continue; }
-    const h = await contentOf(p, r.widget, box, box.grownHeight, 'large', fx.run.now);
-    if (h > box.grownHeight + 4) clips.push(`${relative(ROOT, dir)} (${name}) at ${spec}, xxxLarge: ${h} pt of content in a ${box.grownHeight} pt box`);
+    for (const late of [0, LATER]) {
+      const h = await contentOf(p, r.widget, box, box.grownHeight, 'large', fx.run.data.now + late);
+      if (h > box.grownHeight + 4) clips.push(`${relative(ROOT, dir)} (${name}) at ${spec}, xxxLarge${late ? ', 400 days later' : ''}: ${h} pt of content in a ${box.grownHeight} pt box`);
+    }
   }
   await ctx.close();
   assert.deepEqual(clips, [], 'a shipped card clips at the largest text size');
@@ -212,16 +217,10 @@ test('every shipped card fits each size its manifest declares (as bx lint --nati
       const r = await runNative({ ...fx.run, card: box, widget: box.span <= 2 ? 'small' : 'wide', steps: [], timeout: 60000 });
       const tree = r.widget;
       if (!tree?.root) { clips.push(`${name} at ${spec}: no card`); continue; }
-      await p.evaluate(() => window.xbnFixture.set({ text: '' }));
-      await p.evaluate((b) => window.xbnFixture.card(b), { w: box.width + 16, h: box.height + 16 });
-      await p.evaluate((ms) => window.xbnFixture.now(ms), fx.run.now);
-      await p.evaluate((t) => window.xbnFixture.load(t), tree);
-      const h = Math.round(await p.evaluate(() => {
-        const sr = document.querySelector('xb-view').shadowRoot;
-        const root = sr.querySelector('.loose > *') ?? sr.querySelector('.root > *');
-        return root ? root.getBoundingClientRect().height : 0;
-      }));
-      if (h > box.height + 4) clips.push(`${relative(ROOT, dir)} (${name}) at ${spec}: ${h} pt of content in a ${box.height} pt box`);
+      for (const late of [0, LATER]) {
+        const h = await contentOf(p, tree, box, box.height, '', fx.run.data.now + late);
+        if (h > box.height + 4) clips.push(`${relative(ROOT, dir)} (${name}) at ${spec}${late ? ', 400 days later' : ''}: ${h} pt of content in a ${box.height} pt box`);
+      }
     }
   }
   await ctx.close();

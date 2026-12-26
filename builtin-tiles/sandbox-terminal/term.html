@@ -1,0 +1,76 @@
+<!doctype html>
+<!-- One terminal of the sandbox-terminal tile, filling the page: what the
+     native view (native/main.js) shows when a terminal is opened in the xbin
+     app. The page dials the sandbox's manager itself with its frame token, as
+     index.html does, so the manager checks the verified person. The hash
+     says which (sbxterm.js termPage). Under it the keys a phone's keyboard
+     lacks. -->
+<html lang="en" data-bx-theme="auto">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Terminal</title>
+  <link rel="stylesheet" href="/vendor/theme.css">
+  <style>
+    html, body { margin: 0; height: 100%; }
+    body.bx { display: flex; flex-direction: column; background: var(--bx-panel); overflow: hidden; }
+    bx-terminal { flex: 1; min-height: 0; }
+    #keys { flex: none; display: flex; gap: 6px; padding: 6px 8px; overflow-x: auto; border-top: 1px solid var(--bx-border); background: var(--bx-panel-2); }
+    #keys button { flex: none; min-width: 44px; min-height: 36px; padding: 0 10px; font: var(--bx-font-code); letter-spacing: var(--bx-tracking-code); }
+    #keys button[aria-pressed=true] { background: var(--bx-accent); color: var(--bx-accent-ink); border-color: var(--bx-accent); }
+    #why { margin: auto; padding: 24px; color: var(--bx-muted); text-align: center; }
+  </style>
+</head>
+<body class="bx">
+<div id="keys" role="toolbar" aria-label="Keys" hidden></div>
+<script type="module">
+import * as T from './sbxterm.js';
+
+const at = T.termOf(location.hash);
+const eps = window.xbin?.iface('sandboxes')?.endpoints || [];
+const ep = at && T.endpointOf(eps, at.provider);
+
+function say(text) { const p = document.createElement('p'); p.id = 'why'; p.textContent = text; document.body.replaceChildren(p); }
+
+if (!ep) say(at ? 'This tile is no longer connected to its manager.' : 'No sandbox named.');
+else {
+  await import('/vendor/bx-terminal.js');
+  const term = document.createElement('bx-terminal');
+  term.setAttribute('src', at.eid ? T.attachSrc(ep, at.id, at.eid) : T.terminalSrc(ep, at.id));
+  document.body.prepend(term);
+  const bar = document.getElementById('keys');
+
+  // a key, as the keyboard would send it: xterm reads it off its textarea
+  let ctrl = false;
+  const input = () => term.shadowRoot?.querySelector('textarea');
+  const press = (key, keyCode, mods = {}) => {
+    const el = input();
+    if (!el) return;
+    for (const type of ['keydown', 'keyup']) el.dispatchEvent(new KeyboardEvent(type, { key, keyCode, bubbles: true, cancelable: true, composed: true, ctrlKey: ctrl || !!mods.ctrl }));
+    set(false);
+    el.focus({ preventScroll: true });
+  };
+  const KEYS = [['esc', 'Escape', 27], ['tab', 'Tab', 9], ['ctrl'], ['^C', 'c', 67, { ctrl: true }], ['↑', 'ArrowUp', 38], ['↓', 'ArrowDown', 40], ['←', 'ArrowLeft', 37], ['→', 'ArrowRight', 39],
+    ['^D', 'd', 68, { ctrl: true }], ['^Z', 'z', 90, { ctrl: true }], ['home', 'Home', 36], ['end', 'End', 35], ['pg↑', 'PageUp', 33], ['pg↓', 'PageDown', 34]];
+  let held = null;
+  const set = (on) => { ctrl = on; held.setAttribute('aria-pressed', String(on)); };
+  for (const [label, ...k] of KEYS) {
+    const b = document.createElement('button');
+    b.textContent = label;
+    b.addEventListener('pointerdown', (e) => e.preventDefault());   // the keyboard stays up
+    if (k.length) b.addEventListener('click', () => press(...k));
+    else { held = b; b.setAttribute('aria-pressed', 'false'); b.addEventListener('click', () => { set(!ctrl); input()?.focus({ preventScroll: true }); }); }
+    bar.append(b);
+  }
+  // ctrl held: the next letter typed goes with it
+  document.addEventListener('beforeinput', (e) => {
+    const ch = ctrl && e.data && e.data.length === 1 ? e.data.toLowerCase() : '';
+    if (!ch || !/[a-z[\]\\]/.test(ch)) return;
+    e.preventDefault(); e.stopPropagation();
+    press(ch, ch.toUpperCase().charCodeAt(0), { ctrl: true });
+  }, true);
+  bar.hidden = !matchMedia('(pointer: coarse)').matches;
+}
+</script>
+</body>
+</html>

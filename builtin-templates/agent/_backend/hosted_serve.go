@@ -574,6 +574,7 @@ func handleHostedPatch(w http.ResponseWriter, r *http.Request) {
 		Title      *string         `json:"title"`
 		Pinned     *bool           `json:"pinned"`
 		Archived   *bool           `json:"archived"`
+		Unread     *bool           `json:"unread"`
 		Visibility *string         `json:"visibility"`
 		TeamRole   *string         `json:"teamRole"`
 		Model      *string         `json:"model"`
@@ -600,13 +601,16 @@ func handleHostedPatch(w http.ResponseWriter, r *http.Request) {
 		xbin.WriteError(w, 400, effortWords+", by someone who may talk in it")
 		return
 	}
-	if body.Pinned != nil || body.Archived != nil {
+	if body.Pinned != nil || body.Archived != nil || body.Unread != nil {
 		if c.kind != whoUser {
-			xbin.WriteError(w, 400, "pin and archive are a person's own")
+			xbin.WriteError(w, 400, "pin, archive and unread are a person's own")
 			return
 		}
 		ms := time.Now().UnixMilli()
 		s := tv.db.setUserState(root.ID, c.user, func(s *userState) {
+			if body.Unread != nil {
+				s.ReadMs = readUpTo(*body.Unread, root.ActivityMs, ms, tv.convEpoch())
+			}
 			if body.Pinned != nil {
 				s.PinnedAt = map[bool]int64{true: ms, false: 0}[*body.Pinned]
 			}
@@ -724,7 +728,7 @@ func hostedList(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 	c := principal(r)
 	tv := teamView()
 	scope := qs.Get("scope")
-	if tv == nil || c.kind != whoUser || qs.Get("cursor") != "" || strings.TrimSpace(qs.Get("q")) != "" || scope == "team" {
+	if tv == nil || c.kind != whoUser || qs.Get("cursor") != "" || strings.TrimSpace(qs.Get("q")) != "" || narrowOf(qs).any() || scope == "team" {
 		next(w, r)
 		return
 	}
@@ -746,6 +750,15 @@ func hostedList(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 		ids = append(ids, x.ID)
 	}
 	states := tv.db.userStates(c.user, ids)
+	tv.db.fillLast(runs)
+	var counts map[string]int64 // what each filter holds: these among them (conv_filters.go)
+	_ = json.Unmarshal(out["counts"], &counts)
+	count := func(key string, yes bool) {
+		if counts != nil && yes {
+			counts[key]++
+		}
+	}
+	filter := qs.Get("filter")
 	var pinned, items []map[string]any
 	_ = json.Unmarshal(out["pinned"], &pinned)
 	_ = json.Unmarshal(out["items"], &items)
@@ -761,11 +774,15 @@ func hostedList(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 			}
 		}
 		it := tv.convItem(x, c, states[x.ID])
-		if scope != "shared" && it["mine"] != true {
-			continue
-		}
 		st := states[x.ID]
-		if (st.ArchivedAt != 0) != archived {
+		away, unread, works := st.ArchivedAt != 0, it["unread"] == true, atWork(x.Status)
+		count("shared", !away)
+		if it["mine"] == true {
+			count("archived", away)
+			count("unread", !away && unread)
+			count("working", !away && works)
+		}
+		if scope != "shared" && it["mine"] != true || away != archived || filter == "unread" && !unread || filter == "working" && !works {
 			continue
 		}
 		it["hosted"] = hostedInfo(h)
@@ -783,5 +800,12 @@ func hostedList(w http.ResponseWriter, r *http.Request, next http.HandlerFunc) {
 	}
 	var nextCur string
 	_ = json.Unmarshal(out["next"], &nextCur)
-	xbin.WriteJSON(w, 200, map[string]any{"pinned": pinned, "items": items, "next": nextCur})
+	res := map[string]any{"pinned": pinned, "items": items, "next": nextCur}
+	if counts != nil {
+		res["counts"] = counts
+	}
+	xbin.WriteJSON(w, 200, res)
 }
+
+// atWork: a hosted conversation's status is one of workingStatus.
+func atWork(status string) bool { return strings.Contains(workingStatus, "'"+status+"'") }

@@ -10,6 +10,13 @@
   // §Delegation): nothing — terminals and people's SSH keys.
   "agent": "off",
 
+  // Its card on the app's mobile screens, and the screen it opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 8 } },
+    "screens": [{ "route": "keys", "title": "SSH keys", "icon": "key" }]
+  },
+
   // keys (people's SSH public keys) and settings; the SSH host key is in
   // this tile's vault
   "uses": [

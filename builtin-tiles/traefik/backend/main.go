@@ -59,6 +59,17 @@ type state struct {
 
 var st state
 
+// changed tells who shows the tile that what it shows changed.
+var changed = func() {
+	go func() {
+		ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
+		defer stop()
+		_ = xbin.TileChanged(ctx)
+	}()
+}
+
+var tlog = &watchLog{to: os.Stderr, now: time.Now, changed: func() { changed() }}
+
 func dataDir() string {
 	d := xbin.Resource("certs")
 	if d == "" {
@@ -209,7 +220,7 @@ func supervise(restart bool) {
 		st.traefik = nil
 	}
 	cmd := exec.Command("traefik", "--configfile", filepath.Join(dataDir(), "traefik.toml"))
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr // tile log
+	cmd.Stdout, cmd.Stderr = tlog, tlog // the tile's log, its errors kept (certs.go)
 	if err := cmd.Start(); err != nil {
 		st.lastErr = "traefik start: " + err.Error()
 		return
@@ -224,6 +235,7 @@ func supervise(restart bool) {
 			st.lastErr = "traefik exited"
 		}
 		st.mu.Unlock()
+		changed()
 	}()
 }
 
@@ -236,7 +248,9 @@ func reconcile(ctx context.Context) {
 		st.mu.Unlock()
 		return
 	}
-	changed := !reflect.DeepEqual(routes, st.routes)
+	if !reflect.DeepEqual(routes, st.routes) {
+		defer changed()
+	}
 	st.routes = routes
 	set := st.set
 	running := st.traefik != nil
@@ -256,7 +270,7 @@ func reconcile(ctx context.Context) {
 		st.mu.Unlock()
 		return
 	}
-	_ = changed // dynamic config is hot-reloaded by traefik's file watcher
+	// the dynamic config is hot-reloaded by traefik's file watcher
 	if staticChanged || !running {
 		supervise(true)
 	}
@@ -276,13 +290,17 @@ func main() {
 	mux := http.NewServeMux()
 	// Status for the tile UI (its own frontend is admin of it).
 	mux.Handle("GET /state", xbin.RoleFunc("reader", func(w http.ResponseWriter, r *http.Request) {
+		certs := readCerts(acmeFile())
 		st.mu.Lock()
 		defer st.mu.Unlock()
-		_ = json.NewEncoder(w).Encode(map[string]any{
+		c := xbin.Caller(r)
+		_, _ = xbin.JSONETag(w, r, map[string]any{
 			"routes": st.routes, "settings": st.set,
 			"running": st.traefik != nil, "restarts": st.restarts,
 			"error":     st.lastErr,
 			"acmeReady": st.set.NoTLS || st.set.Email != "",
+			"certs":     certs, "troubles": tlog.troubles(certs),
+			"mayChange": xbin.RoleSatisfies(c.Role, "writer") && (c.User == "" || c.UserCanWrite()),
 		})
 	}))
 	mux.Handle("POST /settings", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
