@@ -106,7 +106,7 @@ function screenOf(id) {
       </section>
       ${rows.length > 1 || m.how !== 'value' ? html`<section title=${rows.length > 1 ? 'Series' : nothing} badge=${rows.length > 1 ? String(rows.length) : nothing}>${rows.slice(0, 60).map(({ s, n }) => html`
         <row key=${s.key} title=${s.label || 'Now'} titleLines="2" detail=${n.at ? nothing : n.text} detailAt=${n.at || nothing}
-             subtitle=${n.rate ? `${M.figure(s.value, m.unit)} in all` : nothing}/>`)}</section>` : nothing}
+             subtitle=${n.rate ? M.inAll(s.value, m.unit) : nothing}/>`)}</section>` : nothing}
       <section><kv rows=${[{ label: 'Name', value: m.name, mono: true, action: { copy: m.name } }, { label: 'Kind', value: m.type }, { label: 'From', value: names[m.src], mono: true }]}/></section>
     </screen>`;
 }

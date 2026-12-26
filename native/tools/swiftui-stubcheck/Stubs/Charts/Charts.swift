@@ -82,7 +82,7 @@ public struct _AxisMarks: AxisMark {}
     public static func buildBlock<each C: AxisMark>(_ c: repeat each C) -> _AxisMarks { _AxisMarks() }
 }
 public struct AxisGridLine: AxisMark { public init() {} }
-public struct AxisValueLabel: AxisMark { public init<C: View>(@ViewBuilder content: () -> C) {} }
+public struct AxisValueLabel: AxisMark { public init() {}; public init<C: View>(@ViewBuilder content: () -> C) {} }
 
 @MainActor @preconcurrency public struct ChartProxy {
     public var plotFrame: Anchor<CGRect>? { nil } // (iOS 17)

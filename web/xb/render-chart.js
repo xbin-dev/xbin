@@ -51,8 +51,9 @@ function fmtX(kind, v, span) {
   return compact(Number(v));
 }
 
-// nice(lo, hi, n): round tick values covering [lo, hi]
+// nice(lo, hi, n): round tick values covering [lo, hi]; of nothing but zeros 0 to 1 (a count is never below nothing)
 function nice(lo, hi, n = 4) {
+  if (lo === 0 && hi === 0) hi = 1;
   if (!(hi > lo)) { const d = Math.abs(lo) || 1; lo -= d / 2; hi += d / 2; }
   const raw = (hi - lo) / n;
   const mag = 10 ** Math.floor(Math.log10(raw));

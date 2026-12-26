@@ -103,7 +103,7 @@ test('egress: what asks, in words; a name nobody looked up is never the title', 
   const st = { pending: [asks], approved: [bare], denied: [] };
   assert.deepEqual(Object.values(EG.lists(st, { query: 'ssh' })).map((l) => l.length), [0, 1, 0]);
   assert.deepEqual(EG.moved(st, asks.ip, 'approved', 5).approved.map((v) => [v.ip, v.until]), [[asks.ip, 5], [bare.ip, undefined]]);
-  assert.deepEqual(EG.owner({ rdap: { error: 'timeout' } }), { rows: [], error: 'timeout' });
+  assert.deepEqual(['timeout', 'rdap 404 Not Found'].map((error) => EG.owner({ rdap: { error } })), [{ rows: [], error: 'The registry didn\'t answer' }, { rows: [], error: 'Not known' }]);
 });
 test('egress: allowed for an hour by one tap, and Undo puts it back', async () => {
   const st = { pending: [asks], approved: [], denied: [], clients: 1, egressReady: true, tell: false };

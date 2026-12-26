@@ -137,18 +137,20 @@ struct InlineOptions: View {
                 ForEach(s.options) { row($0, state) }
             }
         } else {
+            // a cell of a card (a section of a sheet that fits what it holds) has the card's inset and plate
+            let inset: CGFloat = placement == .card ? 0 : 16
             VStack(alignment: .leading, spacing: 6) {
-                if !state.label.isEmpty { PickerHeading(node: node, label: state.label).padding(.horizontal, 16) }
+                if !state.label.isEmpty { PickerHeading(node: node, label: state.label).padding(.horizontal, inset) }
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(PickerOptions.sections(state.options)) { s in
-                        if !s.title.isEmpty { heading(s.title).padding(.horizontal, 16).padding(.top, 10) }
+                        if !s.title.isEmpty { heading(s.title).padding(.horizontal, inset).padding(.top, 10) }
                         ForEach(s.options) { o in
-                            if o.id != state.options.first?.id { Divider().padding(.leading, 16) }
-                            row(o, state).buttonStyle(.plain).padding(.horizontal, 16).padding(.vertical, 11)
+                            if o.id != state.options.first?.id { Divider().padding(.leading, inset) }
+                            row(o, state).buttonStyle(.plain).padding(.horizontal, inset).padding(.vertical, 11)
                         }
                     }
                 }
-                .background(XbinColor.surface, in: RoundedRectangle.xbinPlate)
+                .background(placement == .card ? Color.clear : XbinColor.surface, in: RoundedRectangle.xbinPlate)
             }
         }
     }

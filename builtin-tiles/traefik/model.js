@@ -15,6 +15,7 @@ export function why(text) {
   if (/CAA/.test(s)) return 'Its DNS allows another authority only';
   if (/contact|email/i.test(s) && /acme/i.test(s)) return 'The account email isn\'t accepted';
   if (/address already in use/i.test(s)) return 'The port is taken';
+  if (/executable file not found/i.test(s)) return 'Traefik isn\'t installed';
   return 'It failed';
 }
 
@@ -57,8 +58,8 @@ export const matches = (r, q) => !q.trim() || `${r.host} ${r.tile} ${r.zone}`.to
 export function overall(st, now = Date.now()) {
   const rs = routes(st, now), bad = rs.filter((r) => !r.state.ok).length, n = rs.length;
   if (!st.running) {
-    const t = loose(st)[0];           // what it said last is why
-    return { ok: false, tone: 'danger', icon: 'error', title: 'Not running', text: t ? (why(t.text) === 'It failed' ? t.text : why(t.text)) : st.error || '' };
+    const said = loose(st)[0]?.text || st.error || '';           // what it said last is why
+    return { ok: false, tone: 'danger', icon: 'error', title: 'Not running', text: why(said) === 'It failed' ? said : why(said) };
   }
   if (!st.settings?.noTls && !st.settings?.email) return { ok: false, tone: 'warn', icon: 'unlock', title: 'HTTPS is off', text: 'Certificates need an email address', fix: 'email' };
   if (st.error) return { ok: false, tone: 'danger', icon: 'error', title: 'Something is wrong', text: st.error };

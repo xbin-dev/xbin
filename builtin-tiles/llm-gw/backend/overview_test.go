@@ -107,6 +107,17 @@ func TestOverviewProblems(t *testing.T) {
 	if strings.Contains(raw, "SECRET") || strings.Contains(raw, "sk-abc") || o.MayChange {
 		t.Fatalf("it says too much: %s", raw)
 	}
+	// every call is one of its provider's and one of its day's: also the one nobody answered
+	var ofDays, ofBackends int64
+	for _, d := range o.Days {
+		ofDays += d.Reqs
+	}
+	for _, x := range o.Backends {
+		ofBackends += x.Reqs
+	}
+	if ofDays != ofBackends || ofDays == 0 {
+		t.Fatalf("%d calls by day, %d by provider", ofDays, ofBackends)
+	}
 	b := o.Backends
 	if len(b) != 2 || b[0].Name != "fake" || !b[0].HasToken || b[0].Last.OK == 0 || b[0].Last.Fail == 0 || b[1].Host != "llm.example" || b[1].HasToken || b[1].Last.OK != 0 {
 		t.Fatalf("backends: %+v", b)
