@@ -130,6 +130,7 @@ public struct XbinFixturePreview: View {
 #Preview("tile-traefik-site") { XbinFixturePreview("tile-traefik-site") }
 #Preview("tile-webhooks") { XbinFixturePreview("tile-webhooks") }
 #Preview("tile-webhooks-delivery") { XbinFixturePreview("tile-webhooks-delivery") }
+#Preview("tile-webhooks-not-kept") { XbinFixturePreview("tile-webhooks-not-kept") }
 #Preview("tile-webhooks-old-app") { XbinFixturePreview("tile-webhooks-old-app") }
 #Preview("tile-webhooks-secret") { XbinFixturePreview("tile-webhooks-secret") }
 #Preview("tile-counter-go") { XbinFixturePreview("tile-counter-go") }

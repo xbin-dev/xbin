@@ -156,6 +156,7 @@
             }
           ],
           "host": "hooks.example.com",
+          "keep": true,
           "mayChange": true
         }
       },
@@ -318,6 +319,7 @@
             }
           ],
           "host": "hooks.example.com",
+          "keep": true,
           "mayChange": true
         }
       }

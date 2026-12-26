@@ -82,6 +82,20 @@ const toggle = (h, enabled) => {
     if (native.supports('toast')) native.toast({ text: enabled ? `${h.name} is on` : `${h.name} is off`, undo: () => toggle(hookOf(h.id) || h, !enabled) });
   }, 'Not changed');
 };
+// what senders send, written down by the tile or not: off erases it, so that is asked first
+async function setKeep(on) {
+  if (!on && await native.choose({ title: 'Erase what is kept?', options: [{ id: 'yes', label: 'Erase and stop keeping', role: 'destructive' }] }) !== 'yes') { paint(); return; }
+  busy = 'keep'; paint();
+  const r = await act(() => api('/config', jbody({ keep: on }, 'PUT')), 'Not changed');
+  busy = '';
+  if (r) {
+    st.keep = r.keep;
+    if (!on) for (const id of Object.keys(ones)) delete ones[id];
+    native.haptic('success');
+    say(on ? 'Kept from now on, for 7 days' : 'Nothing is kept', 'check', 'ok');
+  }
+  paint();
+}
 const rotate = (h) => act(async () => { const r = await api(`/hooks/${h.id}/rotate`, { method: 'POST' }); secret = { hook: h, secret: r.secret, copied: false }; }, 'No new secret');
 const remove = (h) => act(async () => { await api(`/hooks/${h.id}`, { method: 'DELETE' }); stack = []; keep(); native.haptic('success'); }, 'Not removed');
 
@@ -151,7 +165,8 @@ function list() {
   if (!all && !chips.some((c) => c.value === filter)) { filter = 'all'; return list(); }
   return html`
     <screen title="Webhooks" style="list" large refreshable refreshing=${refreshing} @refresh=${() => { refreshing = true; paint(); load(); }}>
-      ${may() ? html`<toolbar><button icon="plus" shortcut="cmd+n" @tap=${() => { creating = blank(); paint(); }}>New endpoint</button></toolbar>` : nothing}
+      ${may() ? html`<toolbar><button icon="plus" shortcut="cmd+n" @tap=${() => { creating = blank(); paint(); }}>New endpoint</button>
+        <menu icon="ellipsis" label="More"><toggle label="Keep what comes in" value=${!!st.keep} @change=${(e) => setKeep(e.value)}/></menu></toolbar>` : nothing}
       ${!hooks.length && !rows.length ? html`<empty icon="link" title="No endpoints yet">
         ${may() ? html`<button role="primary" icon="plus" @tap=${() => { creating = blank(); paint(); }}>New endpoint</button>` : nothing}</empty>` : html`
       ${chips.length ? html`<picker style="chips" value=${filter} options=${chips} @change=${(e) => { filter = e.value; keep(); paint(); }}/>` : nothing}
@@ -171,7 +186,7 @@ function deliveryScreen(id) {
   const r = M.rows(st).find((x) => x.id === id);
   if (!r) return html`<screen title="Delivery"><empty icon="inbox" title="No longer kept"/></screen>`;
   if (r.d.kept && !ones[id]) read(id);
-  const one = ones[id], b = M.body(one?.delivery ? one : null), h = r.hook;
+  const one = ones[id], b = M.body(one?.delivery ? one : null), h = r.hook, not = M.unkept(st, r);
   const kv = [
     r.d.from && { label: 'From', value: r.d.from, action: { copy: r.d.from } },
     r.d.size && { label: 'Size', value: M.size(r.d.size) },
@@ -191,6 +206,9 @@ function deliveryScreen(id) {
         ${h ? html`<row title="Endpoint" detail=${h.name} nav @tap=${() => push('hook', h.id)}/>` : html`<row title="Endpoint" detail="Removed"/>`}
       </section>
       ${kv.length ? html`<section><kv rows=${kv}/></section>` : nothing}
+      ${not ? html`<section title="Body" footer=${not.offer ? M.KEPT : nothing}>
+          <row icon="inbox" tone="muted" title="Not kept" subtitle=${not.why || nothing}/>
+          ${not.offer ? html`<button icon="history" ?busy=${busy === 'keep'} @tap=${() => setKeep(true)}>Keep what comes in</button>` : nothing}</section>` : nothing}
       ${!r.d.kept ? nothing : one?.error ? html`<notice tone="danger" title="Not loaded" text=${one.error}><button @tap=${() => { delete ones[id]; paint(); }}>Try again</button></notice>`
         : !one?.delivery ? html`<section title="Body"><skeleton lines="8"/></section>`
           : html`

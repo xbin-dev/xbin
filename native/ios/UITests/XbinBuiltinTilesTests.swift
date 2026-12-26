@@ -117,12 +117,15 @@ final class XbinBuiltinTilesTests: XCTestCase {
         e.shot("tile-metrics-03-kept")
     }
 
-    /// An endpoint made, its secret shown once, a test sent, what was sent.
+    /// An endpoint made, its secret shown once, a test sent; what was sent is
+    /// kept only once someone switches that on.
     @MainActor
     func test04Webhooks() async throws {
         let e = try await open("webhooks", "#new")
         let name = e.element("Name", in: e.app.textFields)
         XCTAssertTrue(name.waitForExistence(timeout: 120), "the sheet (its backend built the first time)")
+        // (a run before may have switched it on: off, as a tile comes)
+        _ = try await e.server.send("PUT", "/api/apps/webhooks/config", json: ["keep": false])
         let called = "ui\(Int(Date().timeIntervalSince1970) % 100_000)"
         e.fill(name, called)
         button(e, "Create").tap()
@@ -131,18 +134,36 @@ final class XbinBuiltinTilesTests: XCTestCase {
         e.app.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Copy address", "Copy secret")).firstMatch.tap()
         XCTAssertTrue(button(e, "Copied").waitForExistence(timeout: 10))
         e.tapSheetDone()
+        let came = try sendATest(e)
+        e.shot("tile-webhooks-02-endpoint")
+        came.tap()
+        let keep = button(e, "Keep what comes in")
+        XCTAssertTrue(keep.waitForExistence(timeout: 20), "nothing is kept as it comes")
+        XCTAssertTrue(e.containing("Not kept").exists)
+        XCTAssertFalse(e.containing("A test of \(called)").exists, "not a word of what was sent")
+        e.shot("tile-webhooks-03-not-kept")
+        keep.tap()
+        XCTAssertTrue(e.until(20) { !keep.exists }, "switched on")
+        e.app.navigationBars.buttons.firstMatch.tap() // back to the endpoint
+        try sendATest(e).tap()
+        XCTAssertTrue(e.containing("A test of \(called)").waitForExistence(timeout: 20), "what was sent")
+        XCTAssertTrue(button(e, "Send again").waitForExistence(timeout: 10))
+        e.shot("tile-webhooks-04-delivery")
+    }
+
+    /// Send a test on an endpoint's own screen → the newest of its deliveries.
+    @MainActor
+    private func sendATest(_ e: E2E) throws -> XCUIElement {
         let test = button(e, "Send a test")
         XCTAssertTrue(test.waitForExistence(timeout: 15), "the endpoint's own screen")
         for _ in 0..<4 where !e.hittableInWindow(test) { e.app.swipeUp() }
+        let before = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Not delivered")).count
         test.tap()
-        let came = row(e, "Not delivered")
-        XCTAssertTrue(came.waitForExistence(timeout: 30), "no agent is connected here: it says so")
-        e.shot("tile-webhooks-02-endpoint")
+        let sent = e.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Not delivered"))
+        XCTAssertTrue(e.until(30) { sent.count > before }, "no agent is connected here: it says so")
+        let came = sent.firstMatch // (newest first)
         for _ in 0..<4 where !e.hittableInWindow(came) { e.app.swipeUp() }
-        came.tap()
-        XCTAssertTrue(e.containing("A test of \(called)").waitForExistence(timeout: 20), "what was sent")
-        XCTAssertTrue(button(e, "Send again").waitForExistence(timeout: 10))
-        e.shot("tile-webhooks-03-delivery")
+        return came
     }
 
     /// A rule removed by a swipe, and taken back.

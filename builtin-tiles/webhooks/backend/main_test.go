@@ -14,15 +14,41 @@ import (
 	"testing"
 )
 
-type memStore struct{ m map[string][]byte }
+type memStore struct {
+	mu sync.Mutex
+	m  map[string][]byte
+}
 
 func (s *memStore) Get(k string) ([]byte, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
 	if v, ok := s.m[k]; ok {
 		return v, nil
 	}
 	return nil, fmt.Errorf("not found")
 }
-func (s *memStore) Put(k string, v []byte) error { s.m[k] = v; return nil }
+func (s *memStore) Put(k string, v []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.m[k] = v
+	return nil
+}
+func (s *memStore) Delete(k string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.m, k)
+	return nil
+}
+func (s *memStore) List(prefix string) (keys []string, err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for k := range s.m {
+		if strings.HasPrefix(k, prefix) {
+			keys = append(keys, k)
+		}
+	}
+	return keys, nil
+}
 
 // fakeAgent answers /adapter/event with status (and records the events).
 type fakeAgent struct {

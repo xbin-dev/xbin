@@ -54,7 +54,7 @@ about the address, whatever it is called.
 - **Being told**: a person who turns it on (`PUT /tell`, the bell in the app)
   gets a notification for each new destination: *Allow api.example.com?*, the
   address and what it was asked for, with **Allow**, **Allow for an hour** and
-  **Block** on it. More than three within a few seconds are one notification
+  **Block** on it. The first two ask for the phone to be unlocked. More than three within a few seconds are one notification
   that opens the tile. An answered one is taken back everywhere.
 - **In the app** (`native.js`, `card.js`): what asks is first, answered where
   it stands and taken back with Undo; the rules after it, to search and to

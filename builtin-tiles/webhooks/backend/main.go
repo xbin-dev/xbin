@@ -51,6 +51,8 @@ type agentEndpoint struct {
 type store interface {
 	Get(key string) ([]byte, error)
 	Put(key string, val []byte) error
+	Delete(key string) error
+	List(prefix string) ([]string, error)
 }
 
 // Tile is the adapter.
@@ -64,6 +66,7 @@ type Tile struct {
 	hooks    []hook
 	cache    map[string]string // hook id → its secret (read once from the vault)
 	log      []delivery        // the last deliveries, oldest first (deliveries.go)
+	keep     bool              // what senders send is written down (deliveries.go)
 	slot     int               // the slot the newest kept content is in
 	lastHost string            // the public host deliveries came in on
 	now      func() time.Time
@@ -272,11 +275,11 @@ func mayWrite(w http.ResponseWriter, r *http.Request) bool {
 func (t *Tile) handleList(w http.ResponseWriter, r *http.Request) {
 	t.mu.Lock()
 	hooks := append([]hook{}, t.hooks...)
-	host := t.lastHost
+	host, keep := t.lastHost, t.keep
 	t.mu.Unlock()
 	agents := []agentEndpoint{}
 	agents = append(agents, t.agents()...)
-	_, _ = xbin.JSONETag(w, r, map[string]any{"hooks": hooks, "deliveries": t.shownLog(r), "agents": agents, "host": host, "mayChange": may(r)})
+	_, _ = xbin.JSONETag(w, r, map[string]any{"hooks": hooks, "deliveries": t.shownLog(r), "agents": agents, "host": host, "keep": keep, "mayChange": may(r)})
 }
 
 // handleCreate makes a hook with a fresh secret, returned this once.
@@ -438,6 +441,7 @@ func (t *Tile) routes(mux *http.ServeMux) {
 	mux.Handle("DELETE /hooks/{id}", xbin.RoleFunc("admin", t.handleDelete))
 	mux.Handle("POST /hooks/{id}/rotate", xbin.RoleFunc("admin", t.handleRotate))
 	mux.Handle("POST /hooks/{id}/test", xbin.RoleFunc("admin", t.handleTest))
+	mux.Handle("PUT /config", xbin.RoleFunc("admin", t.handleConfig))
 	mux.Handle("GET /deliveries/{id}", xbin.RoleFunc("admin", t.handleDelivery))
 	mux.Handle("POST /deliveries/{id}/again", xbin.RoleFunc("admin", t.handleAgain))
 	mux.Handle("GET /agent-triggers", xbin.RoleFunc("admin", t.handleAgentTriggers))

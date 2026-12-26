@@ -2,7 +2,10 @@
   {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
     {"k":"r.0.0","t":"screen","p":{"title":"Webhooks","style":"list","large":true,"refreshable":true,"refreshing":false},"e":["refresh"],"c":[
       {"k":"r.0.0.0","t":"toolbar","c":[
-        {"k":"r.0.0.0.0","t":"button","p":{"icon":"plus","shortcut":"cmd+n","label":"New endpoint"},"e":["tap"]}
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"plus","shortcut":"cmd+n","label":"New endpoint"},"e":["tap"]},
+        {"k":"r.0.0.0.1","t":"menu","p":{"icon":"ellipsis","label":"More"},"c":[
+          {"k":"r.0.0.0.1.0","t":"toggle","p":{"label":"Keep what comes in","value":true},"e":["change"]}
+        ]}
       ]},
       {"k":"r.0.0.1.0","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"failed","label":"Failed","badge":"3","tone":"danger"},{"value":"3f9c2a71be04","label":"gh"},{"value":"77ab12cd90ef","label":"deploy"}]},"e":["change"]},
       {"k":"r.0.0.1.1","t":"list","p":{"style":"plain"},"c":[

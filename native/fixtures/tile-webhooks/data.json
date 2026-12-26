@@ -155,6 +155,7 @@
           }
         ],
         "host": "hooks.example.com",
+        "keep": true,
         "mayChange": true
       }
     },

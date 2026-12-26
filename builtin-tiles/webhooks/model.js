@@ -116,6 +116,16 @@ export function takers(triggers, h) {
   return out;
 }
 
+// unkept(st, row): what a delivery's screen says where what was sent isn't
+// here: null (it is, or that is not this person's to know), or {why, offer}.
+// offer: nothing is kept yet and this person may have it kept from now on; a
+// refused delivery's body never is.
+export function unkept(st, r) {
+  if (r.d.kept || (st.keep && st.mayChange === false)) return null;
+  return { why: st.keep && r.d.size > 65536 ? 'Over 64 KB' : '', offer: !st.keep && st.mayChange !== false && r.d.status !== 401 };
+}
+export const KEPT = 'The last 50, for 7 days';
+
 // body(one): what was sent, readable: {text, kind}. GET /deliveries/{id}.
 export function body(one) {
   if (!one) return { text: '', kind: '' };

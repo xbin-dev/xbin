@@ -1,9 +1,13 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -11,7 +15,193 @@ import (
 type listOut struct {
 	Deliveries []delivery
 	MayChange  bool
+	Keep       bool
 	Host       string
+}
+
+// keep switches the keeping of what is sent.
+func keep(t *testing.T, mux *http.ServeMux, on bool) {
+	t.Helper()
+	if w := call(mux, "PUT", "/config", "apps/webhooks", "admin", fmt.Sprintf(`{"keep":%t}`, on), nil); w.Code != 200 {
+		t.Fatalf("keep %t: %d %s", on, w.Code, w.Body)
+	}
+}
+
+// restarted is the tile as the next backend finds it.
+func restarted(tile *Tile) (*Tile, *http.ServeMux) {
+	next := newTile(tile.kv, tile.secret, tile.setSec, tile.agents, http.DefaultClient)
+	next.now = tile.now
+	mux := http.NewServeMux()
+	next.routes(mux)
+	return next, mux
+}
+
+// inKV is the first key whose value (or name) has one of words in it, "" when none has.
+func inKV(tile *Tile, words ...string) string {
+	kv := tile.kv.(*memStore)
+	kv.mu.Lock()
+	defer kv.mu.Unlock()
+	for k, v := range kv.m {
+		for _, w := range words {
+			if strings.Contains(k, w) || strings.Contains(string(v), w) {
+				return k + ": " + w + " in " + string(v)
+			}
+		}
+	}
+	return ""
+}
+
+// Until someone switches it on, nothing of what a sender sends is written
+// down: not the body, a header, the query, a line out of them, nor the topic,
+// the event id or the hash an endpoint makes of them. The list says what it
+// always said, and who sent it and how much.
+func TestNothingIsWrittenUntilAsked(t *testing.T) {
+	agent := newFakeAgent(t, 200)
+	tile, mux, _ := fixture(t, agent)
+	read, tok := create(t, mux, `{"name":"gh","auth":"token","topicFrom":"header:X-Event","eventIdFrom":"json:id"}`)
+	hashed, tok2 := create(t, mux, `{"name":"ci","auth":"token","topicFrom":"json:kind"}`)
+	body := `{"id":"ID-BODY","kind":"KIND-BODY","action":"ACTION-BODY","title":"TITLE-BODY","deep":{"x":"DEEP-BODY"}}`
+	hdr := map[string]string{"X-Event": "EVENT-HEADER", "X-Other": "OTHER-HEADER", "User-Agent": "curl/8", "X-XBin-Ingress-Host": "hooks.example.com"}
+	send := func(mux *http.ServeMux) {
+		t.Helper()
+		for _, p := range []string{read.ID + "?token=" + tok + "&q=IN-QUERY", hashed.ID + "?token=" + tok2} {
+			if w := call(mux, "POST", "/hook/"+p, "ingress", "", body, hdr); w.Code != 202 {
+				t.Fatalf("send: %d %s", w.Code, w.Body)
+			}
+		}
+		if w := call(mux, "POST", "/hook/"+read.ID+"?token=WRONG-TOKEN", "ingress", "", body, hdr); w.Code != 401 {
+			t.Fatalf("refused: %d", w.Code)
+		}
+	}
+	send(mux)
+	if w := call(mux, "POST", "/hooks/"+read.ID+"/test", "apps/webhooks", "admin", `{"event":"TEST-EVENT"}`, nil); w.Code != 200 || !strings.Contains(w.Body.String(), `"kept":false`) || !strings.Contains(w.Body.String(), `"status":202`) {
+		t.Fatalf("a test, nothing kept: %d %s", w.Code, w.Body)
+	}
+	sum := sha256.Sum256([]byte(body))
+	sent := []string{"-BODY", "-HEADER", "IN-QUERY", "WRONG-TOKEN", tok, tok2, "A test of", "TEST-EVENT", "test-", hex.EncodeToString(sum[:12]), slotPrefix}
+	if at := inKV(tile, sent...); at != "" {
+		t.Fatalf("written down though nobody asked for it: %s", at)
+	}
+	l := list(t, mux, nil)
+	if l.Keep || len(l.Deliveries) != 4 {
+		t.Fatalf("the list: %+v", l)
+	}
+	d := l.Deliveries[0]
+	if d.Topic != "gh/EVENT-HEADER" || d.EventID != read.ID+":ID-BODY" || d.Status != 202 || d.Result != "delivered to apps/agent0" { // as before there was a switch
+		t.Fatalf("what the list always said: %+v", d)
+	}
+	if d.From != "curl/8" || d.Size != len(body) || d.At == 0 || d.Kept || d.Summary != "" {
+		t.Fatalf("who sent it, how much: %+v", d)
+	}
+	w := call(mux, "GET", "/deliveries/"+d.ID, "apps/webhooks", "admin", "", nil)
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"kept":false`) || strings.Contains(w.Body.String(), "TITLE-BODY") {
+		t.Fatalf("one of them: %d %s", w.Code, w.Body)
+	}
+	if w := call(mux, "POST", "/deliveries/"+d.ID+"/again", "apps/webhooks", "admin", "", nil); w.Code != 409 {
+		t.Fatalf("again, with nothing to send: %d", w.Code)
+	}
+	// a restart knows when, where and what came of it
+	next, mux2 := restarted(tile)
+	d = list(t, mux2, nil).Deliveries[0]
+	if d.ID != l.Deliveries[0].ID || d.Hook != read.ID || d.Topic != "gh" || d.EventID != "" || d.Status != 202 || d.From != "curl/8" || d.Size != len(body) {
+		t.Fatalf("after a restart: %+v", d)
+	}
+	send(mux2)
+	if at := inKV(next, sent...); at != "" {
+		t.Fatalf("written down after a restart: %s", at)
+	}
+	// switched on, it is for what comes from then on
+	keep(t, mux2, true)
+	send(mux2)
+	if at := inKV(next, tok, tok2, "WRONG-TOKEN"); at != "" {
+		t.Fatalf("a credential: %s", at)
+	}
+	got := list(t, mux2, nil)
+	kept := 0
+	for _, d := range got.Deliveries {
+		if d.Kept {
+			kept++
+		}
+	}
+	if !got.Keep || kept != 2 || len(got.Deliveries) != 10 {
+		t.Fatalf("switched on: %d of %d kept", kept, len(got.Deliveries))
+	}
+	var lines []delivery
+	b, _ := next.kv.Get("deliveries")
+	_ = json.Unmarshal(b, &lines)
+	for i, d := range lines {
+		if whole := d.Topic == "gh/EVENT-HEADER" || d.Topic == "ci/KIND-BODY"; whole != (i == 7 || i == 8) {
+			t.Fatalf("line %d: %+v", i, d)
+		}
+	}
+	// and off again it is all gone at once
+	keep(t, mux2, false)
+	if at := inKV(next, sent...); at != "" {
+		t.Fatalf("switched off, still there: %s", at)
+	}
+	for _, d := range list(t, mux2, nil).Deliveries {
+		if d.Kept || d.Summary != "" {
+			t.Fatalf("switched off: %+v", d)
+		}
+	}
+	last, mux3 := restarted(next)
+	send(mux3)
+	if at := inKV(last, sent...); at != "" || list(t, mux3, nil).Keep {
+		t.Fatalf("off, after a restart: %s", at)
+	}
+}
+
+// The switch is for who may change the tile, and says what it needs.
+func TestKeepIsForWriters(t *testing.T) {
+	tile, mux, _ := fixture(t, newFakeAgent(t, 200))
+	if w := call(mux, "PUT", "/config", "apps/webhooks", "admin", `{"keep":true}`, reader); w.Code != 403 || inKV(tile, "keep") != "" {
+		t.Fatalf("by a reader: %d", w.Code)
+	}
+	for _, body := range []string{`{}`, `nope`, ``} {
+		if w := call(mux, "PUT", "/config", "apps/webhooks", "admin", body, nil); w.Code != 400 {
+			t.Fatalf("%q: %d", body, w.Code)
+		}
+	}
+	keep(t, mux, true)
+	if _, mux2 := restarted(tile); !list(t, mux2, reader).Keep {
+		t.Fatal("on, after a restart")
+	}
+}
+
+// Deliveries that arrive while it is switched off leave nothing behind, and
+// an erasing that was cut short is finished by the next backend.
+func TestSwitchedOffMidway(t *testing.T) {
+	tile, mux, _ := fixture(t, newFakeAgent(t, 200))
+	h, tok := create(t, mux, `{"name":"x","auth":"token","topicFrom":"json:kind"}`)
+	keep(t, mux, true)
+	var wg sync.WaitGroup
+	for range 40 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			call(mux, "POST", "/hook/"+h.ID+"?token="+tok, "ingress", "", `{"kind":"KIND-BODY","title":"TITLE-BODY"}`, nil)
+		}()
+	}
+	keep(t, mux, false)
+	wg.Wait()
+	if at := inKV(tile, "-BODY", slotPrefix); at != "" {
+		t.Fatalf("left behind: %s", at)
+	}
+	keep(t, mux, true)
+	call(mux, "POST", "/hook/"+h.ID+"?token="+tok, "ingress", "", `{"kind":"KIND-BODY","title":"TITLE-BODY"}`, nil)
+	if inKV(tile, slotPrefix) == "" {
+		t.Fatal("nothing was kept")
+	}
+	_ = tile.kv.Put("config", []byte(`{"keep":false}`)) // the backend ended here
+	next, mux2 := restarted(tile)
+	if at := inKV(next, "TITLE-BODY", slotPrefix); at != "" {
+		t.Fatalf("not finished: %s", at)
+	}
+	for _, d := range list(t, mux2, nil).Deliveries {
+		if d.Kept || d.Summary != "" {
+			t.Fatalf("listed as kept: %+v", d)
+		}
+	}
 }
 
 func list(t *testing.T, mux *http.ServeMux, hdr map[string]string) listOut {
@@ -31,6 +221,7 @@ var reader = map[string]string{"X-XBin-User": "bob", "X-XBin-User-Level": "read"
 func TestDeliveryIsKept(t *testing.T) {
 	agent := newFakeAgent(t, 200)
 	_, mux, _ := fixture(t, agent)
+	keep(t, mux, true)
 	h, tok := create(t, mux, `{"name":"gh","auth":"token","topicFrom":"header:X-GitHub-Event"}`)
 	body := `{"action":"opened","pull_request":{"title":"Fix the login\nand more"}}`
 	w := call(mux, "POST", "/hook/"+h.ID+"?token="+tok+"&run=7", "ingress", "", body, map[string]string{
@@ -78,6 +269,7 @@ func TestDeliveryIsKept(t *testing.T) {
 func TestSendAgain(t *testing.T) {
 	agent := newFakeAgent(t, 503)
 	_, mux, _ := fixture(t, agent)
+	keep(t, mux, true)
 	h, tok := create(t, mux, `{"name":"ci","auth":"token","eventIdFrom":"json:id"}`)
 	call(mux, "POST", "/hook/"+h.ID+"?token="+tok, "ingress", "", `{"id":"e1","status":"failed"}`, nil)
 	first := list(t, mux, nil).Deliveries[0]
@@ -125,6 +317,7 @@ func TestSendATest(t *testing.T) {
 func TestDeliveriesOutliveTheBackend(t *testing.T) {
 	agent := newFakeAgent(t, 200)
 	tile, mux, _ := fixture(t, agent)
+	keep(t, mux, true)
 	h, tok := create(t, mux, `{"name":"x","auth":"token"}`)
 	now := time.Now()
 	tile.now = func() time.Time { return now }
@@ -145,10 +338,7 @@ func TestDeliveriesOutliveTheBackend(t *testing.T) {
 		now = now.Add(time.Minute)
 		send()
 	}
-	again := newTile(tile.kv, tile.secret, tile.setSec, tile.agents, http.DefaultClient)
-	again.now = tile.now
-	mux2 := http.NewServeMux()
-	again.routes(mux2)
+	_, mux2 := restarted(tile)
 	got := list(t, mux2, nil)
 	if len(got.Deliveries) != maxLog || got.Host != "h.example.com" {
 		t.Fatalf("after a restart: %d, %q", len(got.Deliveries), got.Host)
@@ -162,10 +352,8 @@ func TestDeliveriesOutliveTheBackend(t *testing.T) {
 	if l := list(t, mux2, nil).Deliveries; len(l) != 0 {
 		t.Fatalf("after 8 days: %d", len(l))
 	}
-	for k, v := range tile.kv.(*memStore).m {
-		if strings.HasPrefix(k, "delivery-") && string(v) != "{}" {
-			t.Fatalf("%s still holds %s", k, v)
-		}
+	if at := inKV(tile, slotPrefix); at != "" {
+		t.Fatalf("still there: %s", at)
 	}
 }
 

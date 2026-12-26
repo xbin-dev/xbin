@@ -69,10 +69,27 @@ test('webhooks: an endpoint is made, its secret held until it is copied; a deliv
   assert.deepEqual(posts(again), [['POST', '/deliveries/d1/again', null]].map(([a, b]) => [a, b, posts(again)[0][2]]));
   assert.equal(again.calls.find((c) => c.what === 'toast').args.text, 'Delivered to agent');
 });
+test('webhooks: what is sent is kept only where someone switched it on, and erased after a question', async () => {
+  const d = { id: 'd1', at: NOW / 1000 - 60, hook: 'h2', topic: 'deploy', status: 202, result: 'delivered to apps/agent', size: 90, kept: false };
+  const st = { hooks, deliveries: [d], agents: [{ provider: 'apps/agent' }], host: 'h', keep: false, mayChange: true };
+  const row = (x, s = st) => WH.unkept(s, { d: { ...d, ...x } });
+  assert.deepEqual([row({}), row({ status: 401 }), row({}, { ...st, mayChange: false }), row({}, { ...st, keep: true }), row({ size: 70000 }, { ...st, keep: true })],
+    [{ why: '', offer: true }, { why: '', offer: false }, { why: '', offer: false }, { why: '', offer: false }, { why: 'Over 64 KB', offer: false }]);
+  assert.deepEqual([row({ kept: true }), row({}, { ...st, keep: true, mayChange: false })], [null, null], 'it is here; whether it is isn\'t a reader\'s to know');
+  const routes = (keep) => ({ 'GET /api/apps/webhooks/hooks': [{ json: { ...st, keep } }, { json: { ...st, keep: !keep } }], 'GET /api/apps/webhooks/agent-triggers': { json: {} }, 'PUT /api/apps/webhooks/config': { json: { keep: !keep } } });
+  const on = await run('webhooks', { routes: routes(false), hash: '#d=d1' }, [{ snapshot: 'off' }, tap('button[label="Keep what comes in"]')]);
+  assert.equal(all({ tree: on.snapshots.off }, 'row', { title: 'Not kept' }).length, 1);
+  assert.equal(all({ tree: on.snapshots.off }, 'button', { label: 'Send again' }).length, 0, 'nothing to send');
+  assert.deepEqual(posts(on), [['PUT', '/config', { keep: true }]]);
+  assert.equal(all(on, 'button', { label: 'Keep what comes in' }).length, 0, 'done: not offered again');
+  const off = { event: { select: 'toggle[label="Keep what comes in"]', type: 'change', payload: { value: false } } };
+  assert.deepEqual(posts(await run('webhooks', { routes: routes(true), calls: { choose: 'cancel' } }, [off])), [], 'asked first');
+  assert.deepEqual(posts(await run('webhooks', { routes: routes(true), calls: { choose: 'yes' } }, [off])), [['PUT', '/config', { keep: false }]]);
+});
 test('webhooks: someone who may only look changes nothing', async () => {
   const st = { hooks, deliveries: [{ id: 'd1', at: NOW / 1000, hook: 'h2', topic: 'deploy', status: 202, result: 'delivered to apps/agent' }], agents: [{ provider: 'apps/agent' }], host: 'h', mayChange: false };
   const r = await run('webhooks', { routes: { 'GET /api/apps/webhooks/hooks': { json: st }, 'GET /api/apps/webhooks/agent-triggers': { json: {} } }, hash: '#h=h1' });
-  for (const label of ['New endpoint', 'Send again', 'Send a test', 'New secret', 'Remove endpoint', 'Turn off']) assert.equal(all(r, 'button', { label }).length, 0, label);
+  for (const label of ['New endpoint', 'Keep what comes in', 'Send again', 'Send a test', 'New secret', 'Remove endpoint', 'Turn off']) assert.equal(all(r, 'button', { label }).length, 0, label);
   assert.equal(all(r, 'toggle')[0].p.disabled, true);
 });
 

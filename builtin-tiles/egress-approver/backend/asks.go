@@ -2,7 +2,8 @@ package main
 
 // asks.go — telling the people who want to know that a new destination
 // waits: a notification with the answer on it (docs/protocol/notifications.md
-// §Buttons). Each person turns it on for themselves (PUT /tell). What
+// §Buttons). What lets traffic out asks for the phone to be unlocked first:
+// a phone on a table isn't a person's word; Block doesn't. Each person turns it on for themselves (PUT /tell). What
 // Allow would let through is said in full, or the notification only opens
 // the tile: an address, with every port of it. A page that loads asks for a
 // dozen addresses at once, so what comes within a few seconds is said
@@ -112,7 +113,7 @@ func (a *approver) askLocked(ip string) xbin.UserNotification {
 		for k, v := range extra {
 			b[k] = v
 		}
-		return xbin.NotificationAction{ID: id, Label: label, Icon: icon, Path: path, Body: b}
+		return xbin.NotificationAction{ID: id, Label: label, Icon: icon, Path: path, Body: b, Unlock: path == "/approve"}
 	}
 	return xbin.UserNotification{Title: "Allow " + name + "?", Body: body, Link: "#ip=" + ip, CollapseID: "ask-" + ip, Actions: []xbin.NotificationAction{
 		act("allow", "Allow", "check", "/approve", nil),

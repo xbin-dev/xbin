@@ -244,6 +244,11 @@ func TestAsks(t *testing.T) {
 	if n := sent[1]; n.Title != "Allow 203.0.113.8?" || n.Body != "All traffic to it, asked for SSH. It calls itself github.com" {
 		t.Fatalf("a name nobody looked up: %+v", n)
 	}
+	for _, act := range sent[0].Actions { // what lets traffic out isn't a passer-by's to press
+		if act.Unlock != (act.ID != "block") || act.Unlock != (act.Path == "/approve") {
+			t.Fatalf("asks for the phone to be unlocked: %+v", act)
+		}
+	}
 	// its button, twice: the second time it says that it was answered
 	body, _ := json.Marshal(sent[0].Actions[1].Body)
 	if w := post(a, a.handleDecision("approve"), "alice", string(body)); w.Code != 200 {

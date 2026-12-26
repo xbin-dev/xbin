@@ -33,7 +33,7 @@ function paint() {
     ...(o.tiles || []).filter((t) => t.key && !late.includes(t) && !bad.some((f) => f.key === t.key)).map((t) => ({ label: M.name(t), value: M.size(t.size), action: { open: `t=${t.key}` } }))].slice(0, n);
   widget(html`<stack gap="s">
     <stack axis="h" gap="s"><icon name=${words.icon} tone=${words.tone}/><text style="headline" lines="1">${words.text}</text>${wide && last ? html`<spacer/><time at=${last} style="footnote" tone="muted"/>` : nothing}</stack>
-    ${!wide && last ? html`<stack axis="h" gap="s"><time at=${last} style="footnote" tone="muted"/><text style="footnote" tone="muted">${M.size(o.bytes)}</text></stack>` : nothing}
+    ${!wide && last ? html`<stack axis="h" gap="s"><time at=${last} style="footnote" tone="muted"/>${k > 1 ? nothing : html`<text style="footnote" tone="muted">${M.size(o.bytes)}</text>`}</stack>` : nothing}
     ${wide && rows.length ? html`<kv rows=${rows}/>` : rows.length ? html`<agenda rows=${rows.map((r) => ({ title: r.label, tone: r.tone, action: r.action }))}/>` : nothing}
   </stack>`);
 }

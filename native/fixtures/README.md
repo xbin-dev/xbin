@@ -285,6 +285,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-webhooks` | the shipped `builtin-tiles/webhooks/native.js`: endpoints, then deliveries as an inbox: what came, its state as a mark and a word where it failed, days between them, refused calls counted on one line |
 | `tile-webhooks-card` | the shipped `builtin-tiles/webhooks/card.js` at 4 × 5: how many came today and failed, then the last ones by when, each opening its delivery |
 | `tile-webhooks-delivery` | the same tile, a delivery: what became of it, where from, its headers folded, its body as code, Send again; then sent again (a call, a toast) |
+| `tile-webhooks-not-kept` | the same tile as it comes: nothing a sender sends is written down; a delivery says so, with the one button that has it kept from now on (a call, a toast) |
 | `tile-webhooks-old-app` | the same tile in an app from before the lists of D419 (caps): the view it always drew (native/before.js), nothing unsupported |
 | `tile-webhooks-secret` | the same tile: an endpoint made (the name checked, Create in the sheet's bar), its address with the token shown this once in a sheet that holds until it is copied |
 | `tile-devbox` | a frozen copy of the retired devbox tile's `native.js` (§18.6): `tabs` with a lazily materialized keys tab, the toolbar's Add sheet, swipe actions with confirm, pull to refresh |
