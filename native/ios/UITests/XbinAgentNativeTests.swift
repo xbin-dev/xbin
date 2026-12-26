@@ -218,7 +218,7 @@ final class XbinAgentNativeTests: XCTestCase {
 
         // the subagent, opened from its line, over its parent
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
-        let counted = e.containing("The helper counted.")
+        let counted = e.said("The helper counted.")
         e.expect(counted, 60, "the parent conversation")
         let open = e.agentKid("counter")
         XCTAssertTrue(e.containing("one, two, three").waitForExistence(timeout: 20), "its answer in its line")
@@ -261,7 +261,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        let answer = e.containing("Report rendered.")
+        let answer = e.said("Report rendered.")
         let page = e.app.webViews.firstMatch
         // a render under a minute old opens by itself; else its card opens it
         if !page.waitForExistence(timeout: 20) {
@@ -339,7 +339,7 @@ final class XbinAgentNativeTests: XCTestCase {
         XCTAssertTrue(e.until(20) { pill.label.contains("new") }, "…that counts the news: \(pill.label)")
         e.shot("agent-12-back-to-the-end")
         pill.tap()
-        let answer = e.containing("Quick answer.")
+        let answer = e.said("Quick answer.")
         XCTAssertTrue(answer.waitForExistence(timeout: 30) && e.until(10) { answer.isHittable }, "the newest rows after the jump")
         XCTAssertTrue(pill.waitForNonExistence(timeout: 10), "it goes at the bottom")
     }
@@ -361,14 +361,14 @@ final class XbinAgentNativeTests: XCTestCase {
         try XCTSkipUnless(e.isPad, "the sidebar is an iPad's (a phone's list is the stack's root)")
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(first)")!)
-        e.expect(e.containing("Hello from the fake model."), 60, "the linked conversation")
+        e.expect(e.said("Hello from the fake model."), 60, "the linked conversation")
         let row = e.agentRow("E2E second")
         XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
         e.toggleSidebar(hides: row)
         e.shot("agent-13-sidebar-hidden")
 
         e.openInRunningApp("xbin://\(e.server.authority)/c/apps/agent#c=\(second)")
-        e.expect(e.containing("Quick answer."), 30, "a link opens another conversation")
+        e.expect(e.said("Quick answer."), 30, "a link opens another conversation")
         XCTAssertFalse(e.until(3) { row.isHittable }, "…with the list still hidden")
 
         e.app.terminate()
@@ -376,7 +376,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.openAgent()
-        e.expect(e.containing("Quick answer."), 60, "a relaunch comes back to the conversation")
+        e.expect(e.said("Quick answer."), 60, "a relaunch comes back to the conversation")
         XCTAssertFalse(e.until(3) { row.isHittable }, "…with the list still hidden")
         e.toggleSidebar(shows: row)
         e.shot("agent-14-sidebar-shown")
@@ -398,7 +398,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        let answer = e.containing("Hello from the fake model.")
+        let answer = e.said("Hello from the fake model.")
         e.expect(answer, 60, "the conversation")
         e.agentDetails("Delete")
         let ask = e.app.staticTexts["Delete this conversation and its history?"]
@@ -467,7 +467,7 @@ final class XbinAgentNativeTests: XCTestCase {
         try XCTSkipUnless(e.isPad, "a split's column (a phone's stack pops with the system's own swipe)")
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
-        let counted = e.containing("The helper counted.")
+        let counted = e.said("The helper counted.")
         e.expect(counted, 60, "the parent conversation")
         let row = e.agentRow("E2E delegate")
         XCTAssertTrue(e.until(10) { row.isHittable }, "the list beside it")
@@ -499,7 +499,7 @@ final class XbinAgentNativeTests: XCTestCase {
         try XCTSkipUnless(e.isPad, "a split's column (a phone has no list beside the conversation)")
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        let answer = e.containing("Hello from the fake model.")
+        let answer = e.said("Hello from the fake model.")
         e.expect(answer, 60, "the conversation, the column's root")
         let row = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND identifier != %@", "E2E root", "BackButton")).firstMatch
         if !(row.exists && row.isHittable) {
@@ -544,7 +544,7 @@ final class XbinAgentNativeTests: XCTestCase {
             e.expect(row, 60, "the list")
             shot(e.isPad ? "split-list" : "list")
             row.tap()
-            e.expect(e.containing("Hello from the fake model."), 30, "a conversation")
+            e.expect(e.said("Hello from the fake model."), 30, "a conversation")
             shot(e.isPad ? "split-chat" : "chat-pushed")
             if e.isPad {
                 e.toggleSidebar(hides: row)
@@ -559,12 +559,12 @@ final class XbinAgentNativeTests: XCTestCase {
             shot("new-chat")
 
             e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(parent)")!)
-            e.expect(e.containing("The helper counted."), 60, "the linked conversation")
+            e.expect(e.said("The helper counted."), 60, "the linked conversation")
             shot("deep-link")
             let open = e.agentKid("counter")
             shot("subagent-line")
             open.tap()
-            _ = e.until(20) { !e.containing("The helper counted.").isHittable }
+            _ = e.until(20) { !e.said("The helper counted.").isHittable }
             shot("subagent")
 
             e.openInRunningApp("xbin://\(e.server.authority)/c/apps/agent#auto=schedule:\(schedule)")
@@ -717,10 +717,39 @@ extension E2E {
     /// the push has come to its end.
     func covered(_ row: XCUIElement) -> Bool { until(5) { !row.exists || !row.isHittable } }
 
-    /// `text` said in the open conversation — not on a row of a list, whose
-    /// second line is how the last thing said starts.
+    /// `text` said in the open conversation: in what it scrolls, a scroll view.
+    /// A list is a collection view, and its rows say how the last thing said
+    /// starts — the row as a button, and its line as a text of its own.
     func said(_ text: String) -> XCUIElement {
-        app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND elementType != %d", text, XCUIElement.ElementType.button.rawValue)).firstMatch
+        app.scrollViews.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ AND elementType != %d", text, XCUIElement.ElementType.button.rawValue)).firstMatch
+    }
+
+    /// Types `words` into the search of the screen in front, and gives its
+    /// field. Home, kept aside behind a tile, has one of its own ("Search
+    /// tiles"), before it in the tree. A list in a tab has its search as its
+    /// first row, or a button of the bar: that opens the field.
+    @discardableResult
+    func search(_ words: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let fields = frontSearchFields
+        var field = firstHittable(fields, timeout: 3)
+        if field == nil, let way = firstHittable(app.buttons.matching(NSPredicate(format: "label == 'Search'")), timeout: 3) {
+            way.tap()
+            field = firstHittable(fields, timeout: 10)
+        }
+        guard let field else {
+            shot("fail-\(line)")
+            print("xbin-e2e: no search in front:\n\(app.debugDescription)")
+            XCTFail("the search of the screen in front", file: file, line: line)
+            return fields.firstMatch
+        }
+        field.tap()
+        field.typeText(words)
+        return field
+    }
+
+    /// The search fields but Home's.
+    var frontSearchFields: XCUIElementQuery {
+        app.searchFields.matching(NSPredicate(format: "NOT (label == 'Search tiles' OR placeholderValue == 'Search tiles')"))
     }
 
     /// The agent's places (D424): a phone's bar of tabs, a wide screen's chips.

@@ -45,7 +45,7 @@ final class XbinAgentProjectsTests: XCTestCase {
     @MainActor
     private func foot(_ e: E2E) -> CGFloat {
         let h = e.app.windows.firstMatch.frame.maxY
-        let docked = [box(e), e.app.searchFields.firstMatch, e.app.toolbars.buttons.firstMatch].filter(\.exists).map(\.frame).filter { !$0.isEmpty && $0.minY > h / 2 && $0.minX >= 0 }
+        let docked = [box(e), e.frontSearchFields.firstMatch, e.app.toolbars.buttons.firstMatch].filter(\.exists).map(\.frame).filter { !$0.isEmpty && $0.minY > h / 2 && $0.minX >= 0 }
         return (docked.map(\.minY).min() ?? h - 40) - 8
     }
 

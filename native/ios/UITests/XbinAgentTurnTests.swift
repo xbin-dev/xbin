@@ -201,15 +201,12 @@ final class XbinAgentTurnTests: XCTestCase {
         let row = e.agentRow("E2E found")
         e.backToList(row)
         e.expect(row, 60, "the list")
-        let field = e.app.searchFields["Search"] // (Home, kept aside, has "Search tiles")
-        if !field.waitForExistence(timeout: 3) { e.app.buttons.matching(NSPredicate(format: "label == 'Search'")).firstMatch.tap() }
-        e.expect(field, 10, "the search field")
-        field.tap()
-        field.typeText("pelican")
+        e.search("pelican")
         XCTAssertTrue(e.until(20) { row.exists && (row.label.contains("pelican") || e.containing("a pelican came by").exists) }, "found by what was said in it: \(row.label)")
         row.tap()
         let found = e.said("ok: a pelican came by")
-        XCTAssertTrue(e.until(30) { e.hittableInWindow(found) }, "open where it was said")
+        XCTAssertTrue(e.until(30) { e.hittableInWindow(found) },
+                      "open where it was said: it stands at \(found.exists ? found.frame : .null), the bar ends at \(e.app.navigationBars.firstMatch.frame.maxY)")
         XCTAssertFalse(e.said("ok: and then 34").exists, "not at its end")
         e.shot("turn-08-found")
         let back = e.app.buttons["transcript-jump"].firstMatch
