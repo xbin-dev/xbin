@@ -232,17 +232,22 @@ DELETE /bus/subscriptions/<name>[?component=]  element: own; admin: any.
                                          only; ?partition= → 400 (the vault
                                          rows above)
 
-GET    /cron/jobs                        own jobs (admin: all). {jobs}
+GET    /cron/jobs                        own jobs (admin: all). {jobs, zone}
                                          A tile credential lists its own
                                          deployment's; rows carry deployment
                                          (absent for main) and dormant (absent
                                          while active); ?deployment=<name>
                                          (admin) lists that deployment's,
-                                         echoed as deployment. A main job's
-                                         row also carries next (its next run,
-                                         RFC 3339) and lastRun, lastStatus
-                                         (its last run since xbind started and
-                                         the status its endpoint answered)
+                                         echoed as deployment. A row carries
+                                         next, its next run (RFC 3339; none
+                                         while dormant); a main job's also
+                                         lastRun, lastStatus (its last run
+                                         since xbind started and the status
+                                         its endpoint answered). zone is the
+                                         clock a schedule is read on unless it
+                                         begins with CRON_TZ=<zone>: this
+                                         machine's, by its IANA name ("" when
+                                         it can't be told)
 PUT    /cron/jobs                        writer on the cron resource.
                                          body {name, resource, schedule, path, role?, component?¹}
                                          A tile credential schedules for its
