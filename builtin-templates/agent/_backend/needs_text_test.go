@@ -53,7 +53,7 @@ func TestNeedsItemsCarryText(t *testing.T) {
 		t.Fatalf("the question's item: %v", it)
 	}
 	it = needFor(items, a.ID)
-	if it == nil || it["text"] != "Wants to run bash — approve or deny." || int64(it["since"].(float64)) != asked+1000 {
+	if it == nil || it["text"] != "Needs your approval: Run a command" || int64(it["since"].(float64)) != asked+1000 {
 		t.Fatalf("the approval's item: %v", it)
 	}
 	// a park stored before since existed: its age is the run's last write

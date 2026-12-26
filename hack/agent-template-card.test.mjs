@@ -77,9 +77,9 @@ test('halted: the card says so above what it shows', async () => {
 
 test('an approval whose words say all of it is answered on the card, by the page\'s own call naming what it answers; one that doesn\'t is opened', async () => {
   const need = (o) => ({ ...ONE, needs: 2, needsTop: [{ run: 7, open: 'c=9', title: 'Deploy', reason: 'approval', text: 'Wants to run bash', at: NOW, ...o }, { run: 8, open: 'c=8', title: 'Write', reason: 'approval', text: 'Wants to run write', at: NOW, approve: null }] });
-  const r = await run({ routes: route(need({ approve: { run: 9, park: 'p1', says: 'bash: make deploy' } })), box: '4xauto' });
+  const r = await run({ routes: route(need({ approve: { run: 9, park: 'p1', title: 'Put it live', says: '$ make deploy' } })), box: '4xauto' });
   const row = (title) => all(r.widget.root, 'row').find((x) => x.p.title === title);
-  assert.equal(row('Deploy').p.subtitle, 'bash: make deploy');
+  assert.equal(row('Deploy').p.subtitle, 'Put it live\n$ make deploy');
   assert.equal(row('Deploy').p.subtitleLines, undefined, 'read to its end');
   assert.deepEqual(all(r.widget.root, 'button').filter((b) => b.p.action.call).map((b) => [b.p.label, b.p.action.call]),
     [['Approve', { path: 'runs/9/approve', body: { approve: true, park: 'p1' } }], ['Deny', { path: 'runs/9/approve', body: { approve: false, park: 'p1' } }]]);
