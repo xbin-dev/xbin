@@ -208,7 +208,7 @@ struct ListRowRule: ViewModifier {
 
     @ViewBuilder func body(content: Content) -> some View {
         switch type {
-        case "separator", "empty": content.listRowSeparator(.hidden)
+        case "separator": content.listRowSeparator(.hidden)
         case "meter", "kv", "grid", "chart", "diff", "code", "progress", "skeleton":
             content.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         default: content

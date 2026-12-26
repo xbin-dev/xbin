@@ -87,6 +87,11 @@ What we know of this shop's code. Start with [[architecture]]; to run it, [[buil
 | \`npm test\` | 1 min 32 s |
 
 The address form has two sets of rules until task 14 is merged; read [[architecture]] before you change either.
+
+## All of it
+
+- [[architecture]]
+- [[build-and-test]]
 `;
 const page = (slug, title, now, o = {}) => ({ slug, title, version: 4, size: 2100, updatedBy: 'task #6', updatedMs: now - 5 * H, reads: 21, ...o });
 
