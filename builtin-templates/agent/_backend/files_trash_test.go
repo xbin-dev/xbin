@@ -15,7 +15,9 @@ import (
 // carried it, its object.
 func TestFileVersionsForPeople(t *testing.T) {
 	db := newTestDB(t)
-	newTestAgent(t, db)
+	old := agent
+	agent = newTestAgent(t, db)
+	defer func() { agent = old }()
 	id, _ := db.createRun("t", "", 0)
 	for i := 1; i <= 3; i++ {
 		body, _ := json.Marshal(map[string]any{"path": "plan.md", "content": fmt.Sprintf("v%d", i), "version": i - 1})
@@ -59,6 +61,9 @@ func TestFileVersionsForPeople(t *testing.T) {
 func TestDeletedFileTakenBack(t *testing.T) {
 	db := newTestDB(t)
 	ag := newTestAgent(t, db)
+	old := agent
+	agent = ag
+	defer func() { agent = old }()
 	blobs := ag.blobs.(*memBlobs)
 	id, _ := db.createRun("t", "", 0)
 	other, _ := db.createRun("u", "", 0)
