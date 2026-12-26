@@ -135,8 +135,9 @@ import XbinRendererModel
         #expect(up, "the sheet is up")
         try? await Task.sleep(for: .seconds(1)) // (the push went as the sheet came to stand)
         #expect(!said.calls.contains { $0.contains("pop") }, "and nobody went back: \(said.calls)")
-        // (the last bar is the sheet's own)
-        #expect(Self.all(w, UINavigationBar.self).contains { $0.topItem?.title == "A letter" }, "over the same screen")
+        // (the bar under the sheet, not the sheet's own, which is the window's last once it is up)
+        let under = Self.all(try #require(w.rootViewController?.view), UINavigationBar.self).last?.topItem?.title
+        #expect(under == "A letter", "over the same screen")
     }
 
     /// A sheet that holds a `nav` (Settings) opens once: the `nav` took it that the tree's sheets were its own to
@@ -178,6 +179,70 @@ import XbinRendererModel
         try? await Task.sleep(for: .seconds(1)) // (the fault came as the field opened: what stands once it has)
         #expect(Self.all(w, UINavigationBar.self).last?.topItem?.title == "A letter", "the screen it searches")
         #expect(!said.calls.contains { $0.contains("pop") }, "\(said.calls)")
+    }
+
+    /// A new chat as the agent template has it: pushed in a tab, its box with the caret from the start.
+    static let writing = #"""
+        {"k":"tabs","t":"tabs","p":{"style":"bar","selected":"a"},"e":["change"],"c":[
+          {"k":"ta","t":"tab","p":{"key":"a","title":"One","icon":"inbox"},"c":[{"k":"n","t":"nav","e":["pop"],"c":[
+            {"k":"s0","t":"screen","p":{"title":"Chats","style":"list"},"c":[{"k":"r0","t":"row","p":{"title":"A chat"}}]},
+            {"k":"s1","t":"screen","p":{"title":"New chat"},"c":[{"k":"w","t":"text","p":{"text":"What do you need?"}},
+              {"k":"co","t":"composer","p":{"style":"box","value":"","placeholder":"Ask anything","focus":"new-1"},"e":["input","send"],
+               "c":[{"k":"tb","t":"toolbar","c":[{"k":"o","t":"button","p":{"label":"Options"},"e":["tap"]}]}]}]}]}]},
+          {"k":"tb2","t":"tab","p":{"key":"b","title":"Two","icon":"inbox"},"c":[]}]}
+        """#
+
+    /// Every time a text view takes the keyboard from now on: the calls that led to it.
+    @MainActor final class Taken { var by: [String] = [] }
+    final class Pens {
+        let taken: Taken
+        private let token: any NSObjectProtocol
+
+        @MainActor init() {
+            let t = Taken()
+            taken = t
+            token = NotificationCenter.default.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: nil) { _ in
+                let calls = Thread.callStackSymbols.prefix(32).joined(separator: "\n")
+                MainActor.assumeIsolated { t.by.append(calls) }
+            }
+        }
+
+        deinit { NotificationCenter.default.removeObserver(token) }
+    }
+
+    /// Who has the keyboard.
+    static func writer(_ w: UIWindow) -> UIView? {
+        all(w, UIView.self).first { ($0 is UITextView || $0 is UITextField) && $0.isFirstResponder }
+    }
+
+    /// The keyboard goes as a sheet opens over a chat one writes in — a new chat's options opened under it (2026-12-26) —
+    /// unless the sheet has a field with the caret of its own; the box is the same one all along, and closing the sheet
+    /// brings the keyboard back to nobody.
+    @Test(arguments: [false, true])
+    func aSheetPutsTheKeyboardDown(_ field: Bool) async throws {
+        let (store, w, _) = try Self.stage(Self.writing)
+        defer { Self.gone(w) }
+        for _ in 0..<100 where Self.writer(w) == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        let box = try #require(Self.writer(w), "the new chat's box has the caret")
+        let pens = Pens()
+        let own = field ? #","focus":"name""# : ""
+        let sheet = #"{"k":"sh","t":"sheet","p":{"open":true,"title":"Options","detents":["fit"]},"e":["dismiss"],"c":[{"k":"os","t":"screen","p":{"title":"Options","style":"form"},"c":[{"k":"f","t":"field","p":{"label":"Title","value":""\#(own)},"e":["input"]}]}]}"#
+        store.apply(.mount(version: 1, root: try Node(parsing: #"{"k":"r","t":"fragment","c":[\#(Self.writing),\#(sheet)]}"#), n: 2))
+        for _ in 0..<100 where w.rootViewController?.presentedViewController == nil { try? await Task.sleep(for: .milliseconds(50)) }
+        #expect(w.rootViewController?.presentedViewController != nil, "the sheet is up")
+        try? await Task.sleep(for: .seconds(1)) // (what stands once it has slid in: something took the caret back as it did)
+        let now = Self.writer(w)
+        if field {
+            #expect(now is UITextField, "the sheet's own field has the caret: \(String(describing: now))")
+        } else {
+            #expect(now == nil, "nobody writes under the sheet: \(String(describing: now))")
+        }
+        #expect(box.window != nil, "the box is still the one that was there")
+        #expect(pens.taken.by.isEmpty, "the caret was taken again by:\n\(pens.taken.by.joined(separator: "\n\n"))")
+        store.apply(.mount(version: 1, root: try Node(parsing: Self.writing), n: 3))
+        for _ in 0..<100 where w.rootViewController?.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
+        try? await Task.sleep(for: .seconds(1))
+        #expect(Self.writer(w) == nil && box.window != nil, "closed: nobody is asked to write")
     }
 }
 #endif

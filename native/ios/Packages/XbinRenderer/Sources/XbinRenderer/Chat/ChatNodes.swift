@@ -363,6 +363,7 @@ struct ComposerNodeView: View {
         }
         let bar = ComposerBar(node)
         let byID: @Sendable (String) -> JSONValue = { id in ["id": .string(id)] }
+        let live = cx?.takesFocus == true
         let extras = ComposerExtras(onContext: cx?.action(node, "context", byID),
                                     onRemoveContext: cx?.action(node, "remove-context", byID),
                                     onReply: cx?.action(node, "reply", byID),
@@ -371,7 +372,8 @@ struct ComposerNodeView: View {
                                     controls: bar.isEmpty ? nil : composer.box ? AnyView(BoxControls(bar: bar)) : AnyView(ComposerControls(bar: bar)),
                                     onPasteFiles: Attach.paste(to: node, cx: cx),
                                     focusToken: p.string("focus"),
-                                    onFocus: cx?.action(node, "focus") { (on: Bool) in ["value": .bool(on)] })
+                                    onFocus: cx?.action(node, "focus") { (on: Bool) in ["value": .bool(on)] },
+                                    takesCaret: { live && n.memory.focus.take($0) })
         Group {
             if bar.chips.isEmpty {
                 ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
