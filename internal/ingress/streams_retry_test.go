@@ -45,18 +45,30 @@ func TestStreamPortTakenForAMomentComesUp(t *testing.T) {
 		t.Fatal("the port was free at once: the copy did not hold it")
 	}
 	copyOf.Close() // its exec
+	// The port is anybody's until the relay has it again: on a busy host
+	// another program was given it, and its silence was taken for the
+	// relay's (2026-12-26). Here one is, for a moment.
+	if other, err := net.Listen("tcp", addr); err == nil {
+		go func() {
+			for c, err := other.Accept(); err == nil; c, err = other.Accept() {
+				_ = c.Close()
+			}
+		}()
+		time.AfterFunc(100*time.Millisecond, func() { _ = other.Close() })
+	}
+	said := ""
 	go func() { _, _ = back.Write([]byte("hi")); _ = back.Close() }()
 	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if c, err := net.Dial("tcp", addr); err == nil {
 			b, _ := io.ReadAll(c)
 			_ = c.Close()
-			if string(b) != "hi" {
-				t.Fatalf("through the relay: %q", b)
+			if string(b) == "hi" {
+				break
 			}
-			break
+			said = string(b)
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("still closed: %+v", s.Status())
+			t.Fatalf("still closed (what answered there said %q): %+v", said, s.Status())
 		}
 	}
 	if st := s.Status(); st[0].Error != "" {

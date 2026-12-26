@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 import Testing
 import XbinCore
 @testable import XbinRendererModel
@@ -25,6 +26,31 @@ import XbinCore
         #expect(root.children.map(\.key) == ["r.0"])
         #expect(root.children[0].children.map(\.type) == ["field", "toggle", "toggle", "button", "disclosure"])
         #expect(model.node("r.0.3")?.listens(to: "tap") == true)
+    }
+
+    /// Who looks in the moment it is told sees the new value: SwiftUI may
+    /// draw right then, and is told no second time (the hint of a box stayed
+    /// as it was after the first keyboard of a session, 2026-12-26).
+    @Test func whoLooksAsItIsToldSeesTheNewValue() throws {
+        final class Seen: @unchecked Sendable { var words: [String] = [] }
+        let (store, model, _) = mounted(try node(Self.form))
+        let field = try #require(model.node("r.0.0")), section = try #require(model.node("r.0")), free = try #require(model.node("r.0.2"))
+        let seen = Seen()
+        func watch(_ look: @escaping @MainActor () -> String) {
+            withObservationTracking { _ = look() } onChange: { MainActor.assumeIsolated { seen.words.append(look()) } }
+        }
+        watch { "hint \(field.props.string("hint") ?? "-")" }
+        watch { "listens \(field.events.joined(separator: " "))" }
+        watch { "children \(section.children.map(\.key).joined(separator: " "))" }
+        watch { "free \(free.value("value")?.boolValue == true)" }
+        watch { "revision \(model.revision)" }
+        let was = model.revision
+        store.apply(.patch([.set(key: "r.0.0", props: ["hint": "new"]), .events(key: "r.0.0", events: ["input", "focus"]), .remove(key: "r.0.4")], n: 2))
+        model.emit("r.0.2", "change", ["value": true])
+        #expect(Set(seen.words) == ["hint new", "listens input focus", "children r.0.0 r.0.1 r.0.2 r.0.3", "free true", "revision \(was + 1)"])
+        watch { "root \(model.root?.type ?? "-")" }
+        store.apply(.mount(version: 1, root: try node(#"{"k":"r","t":"fragment","c":[]}"#), n: 3))
+        #expect(seen.words.last == "root fragment")
     }
 
     @Test func patchesUpdateOnlyTheirNodes() throws {

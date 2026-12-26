@@ -12,24 +12,58 @@ import XbinCore
 /// (native/spec/tree.md §6). A value the user reported for a prop the tile
 /// did *not* bind lives in ``ui`` (renderer-owned state). Read both through
 /// ``value(_:)``.
+///
+/// What is observed changes first and is told of then (``Held``). The macro
+/// tells first, and SwiftUI may draw in that very moment: as the first
+/// keyboard of a session came up it did, drew what was there before, and had
+/// nothing left to hear — a line the tile had changed stayed as it was until
+/// the next change (one start in ten, 2026-12-26).
 @MainActor
 @Observable
 public final class XbinNode: Identifiable {
     /// The node's key (`k`), unique in the tree and stable across renders.
     public let key: String
     /// The primitive (`t`).
-    public private(set) var type: String
+    public private(set) var type: String {
+        get { access(keyPath: \.type); return held.type }
+        set { held.type = newValue; withMutation(keyPath: \.type) {} }
+    }
     /// The props the app shows (see the type's doc).
-    public private(set) var props: Props
+    public private(set) var props: Props {
+        get { access(keyPath: \.props); return held.props }
+        set { held.props = newValue; withMutation(keyPath: \.props) {} }
+    }
     /// The events the tile listens to (`e`).
-    public private(set) var events: [String]
+    public private(set) var events: [String] {
+        get { access(keyPath: \.events); return held.events }
+        set { held.events = newValue; withMutation(keyPath: \.events) {} }
+    }
     /// Child nodes, in order.
-    public internal(set) var children: [XbinNode] = []
+    public internal(set) var children: [XbinNode] {
+        get { access(keyPath: \.children); return held.children }
+        set { held.children = newValue; withMutation(keyPath: \.children) {} }
+    }
     /// Renderer-owned values of controlled props the tile left unbound.
-    public private(set) var ui: [String: JSONValue] = [:]
+    public private(set) var ui: [String: JSONValue] {
+        get { access(keyPath: \.ui); return held.ui }
+        set { held.ui = newValue; withMutation(keyPath: \.ui) {} }
+    }
     /// Counts the changes of a list's (a section's) children that are to be
     /// seen moving (``ListMotion``).
-    public internal(set) var motion = 0
+    public internal(set) var motion: Int {
+        get { access(keyPath: \.motion); return held.motion }
+        set { held.motion = newValue; withMutation(keyPath: \.motion) {} }
+    }
+
+    private struct Held {
+        var type: String
+        var props: Props
+        var events: [String]
+        var children: [XbinNode]
+        var ui: [String: JSONValue] = [:]
+        var motion = 0
+    }
+    @ObservationIgnored private var held: Held
     @ObservationIgnored var motionRule = ListMotion()
 
     /// What the app remembers of it whatever becomes of its view (D419).
@@ -47,10 +81,7 @@ public final class XbinNode: Identifiable {
     public init(key: String, type: String, props: [String: JSONValue] = [:], events: [String] = [],
                 children: [XbinNode] = []) {
         self.key = key
-        self.type = type
-        self.props = Props(props)
-        self.events = events
-        self.children = children
+        held = Held(type: type, props: Props(props), events: events, children: children)
         tileProps = props
         childKeys = children.map(\.key)
     }
@@ -132,12 +163,25 @@ public final class XbinTreeModel {
     /// on the tile's runtime WebView).
     @ObservationIgnored public var send: @MainActor (RuntimeCall) -> Void
 
+    // (each changed first and told of then, as a node's: XbinNode)
     /// The root node; nil before the first mount (and after a reset).
-    public private(set) var root: XbinNode?
+    public private(set) var root: XbinNode? {
+        get { access(keyPath: \.root); return heldRoot }
+        set { heldRoot = newValue; withMutation(keyPath: \.root) {} }
+    }
     /// Why the native view gave up (the app shows the web tile), if it did.
-    public private(set) var failure: TreeStoreFailure?
+    public private(set) var failure: TreeStoreFailure? {
+        get { access(keyPath: \.failure); return heldFailure }
+        set { heldFailure = newValue; withMutation(keyPath: \.failure) {} }
+    }
     /// The store revision last applied.
-    public private(set) var revision = 0
+    public private(set) var revision: Int {
+        get { access(keyPath: \.revision); return heldRevision }
+        set { heldRevision = newValue; withMutation(keyPath: \.revision) {} }
+    }
+    @ObservationIgnored private var heldRoot: XbinNode?
+    @ObservationIgnored private var heldFailure: TreeStoreFailure?
+    @ObservationIgnored private var heldRevision = 0
     /// Seconds, for ``ListMotion`` (tests set their own).
     @ObservationIgnored var clock: () -> Double = { ProcessInfo.processInfo.systemUptime }
 
