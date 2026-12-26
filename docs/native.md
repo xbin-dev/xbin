@@ -1083,8 +1083,9 @@ scrolled: decide what fits. Rows of about 44 pt (one line) and 62 pt (two)
 budget; `titleLines`/`subtitleLines` hold a row to that; on two columns show the
 counts and the top item; on four the items as rows and a row of small
 buttons; `auto` grows to what it draws, up to 8 rows. A row's text wraps
-unless you limit its lines; a long identifier wraps inside only when it is
-wider than its line. `bx lint --native` draws the card
+unless you limit its lines (a title held to one has two at the accessibility
+text sizes); a long identifier wraps inside only when it is wider than its
+line. `bx lint --native` draws the card
 at its proposed, min and max sizes and says which one clips.
 
 **4. Data.** One small read of your backend, cheap to answer and to keep:
