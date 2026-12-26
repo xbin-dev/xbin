@@ -185,7 +185,7 @@ struct TabScrolls: UIViewRepresentable {
         /// (the list is laid out a moment after the tab is)
         private func attempt() {
             guard current, window != nil else { return }
-            if let list = list(), let top = over(), let nav = top.navigationController {
+            if let list = list(), let top = Self.screen(over: self), let nav = top.navigationController {
                 if told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
                 return
             }
@@ -203,11 +203,16 @@ struct TabScrolls: UIViewRepresentable {
             navTrace("tabs: \(shows) scrolls the bar, at \(list.contentOffset.y) of \(list.adjustedContentInset.top), top \(atTop)")
             top.setContentScrollView(list, for: .top)
             guard atTop else { return }
+            Self.pullOut(list, nav)
+            navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
+        }
+
+        /// Brings the large title out over a list that is at its top.
+        static func pullOut(_ list: UIScrollView, _ nav: UINavigationController) {
             list.contentOffset.y -= 200 // (more than the bar can grow by)
             nav.view.setNeedsLayout()
             nav.view.layoutIfNeeded()
             list.contentOffset.y = -list.adjustedContentInset.top
-            navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
         }
 
         /// The first list of the tab this stands in.
@@ -221,15 +226,15 @@ struct TabScrolls: UIViewRepresentable {
             return nil
         }
 
-        private static func scroller(in view: UIView) -> UIScrollView? {
+        static func scroller(in view: UIView) -> UIScrollView? {
             if let s = view as? UIScrollView, !(s is UITextView), s.bounds.height > 120 { return s }
             for sub in view.subviews { if let s = scroller(in: sub) { return s } }
             return nil
         }
 
-        /// The screen of the app's stack the tabs are in.
-        private func over() -> UIViewController? {
-            var r: UIResponder? = self
+        /// The screen of the app's stack that `view` is in.
+        static func screen(over view: UIView) -> UIViewController? {
+            var r: UIResponder? = view
             var screen: UIViewController?
             while let at = r {
                 if at is UINavigationController { return screen }
