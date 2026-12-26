@@ -10,6 +10,14 @@
   //          exposes the MCP Streamable-HTTP endpoint at "/mcp" under itself.
   //
   // Binding is also the call grant, so no separate `uses` is needed.
+
+  // Its card on the app's mobile screens, and the screens it opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 2, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } },
+    "screens": [{ "route": "new", "title": "New chat", "icon": "compose" }, { "route": "chats", "title": "Chats", "icon": "chat" }]
+  },
+
   "interfaces": {
     "llm": { "kind": "http", "service": "openai", "multi": true },
     "mcp": { "kind": "http", "service": "mcp", "multi": true }

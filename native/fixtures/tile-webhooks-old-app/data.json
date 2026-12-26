@@ -1,0 +1,259 @@
+{
+  "about": "the same tile in an app from before the lists of D419 (caps): the view it always drew (native/before.js), nothing unsupported",
+  "self": "apps/webhooks",
+  "now": "2026-12-26T14:13:20Z",
+  "routes": {
+    "GET /api/apps/webhooks/hooks": {
+      "json": {
+        "hooks": [
+          {
+            "id": "3f9c2a71be04",
+            "name": "gh",
+            "auth": "hmac",
+            "sigHeader": "X-Hub-Signature-256",
+            "sigPrefix": "sha256=",
+            "eventIdFrom": "header:X-GitHub-Delivery",
+            "topicFrom": "header:X-GitHub-Event",
+            "enabled": true,
+            "created": 1789294400
+          },
+          {
+            "id": "77ab12cd90ef",
+            "name": "deploy",
+            "auth": "token",
+            "enabled": true,
+            "created": 1790294400
+          },
+          {
+            "id": "91ee00aa1122",
+            "name": "status-page-alerts",
+            "auth": "token",
+            "enabled": false,
+            "created": 1791294400
+          }
+        ],
+        "deliveries": [
+          {
+            "id": "d18",
+            "at": 1798024400,
+            "hook": "77ab12cd90ef",
+            "topic": "deploy",
+            "eventId": "y",
+            "status": 202,
+            "result": "delivered to apps/agent",
+            "test": true,
+            "size": 80,
+            "summary": "A test of deploy",
+            "kept": true
+          },
+          {
+            "id": "d17",
+            "at": 1798203400,
+            "hook": "3f9c2a71be04",
+            "topic": "gh/push",
+            "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e17",
+            "status": 202,
+            "result": "delivered to apps/agent",
+            "from": "GitHub-Hookshot/0a1b2c3",
+            "size": 18234,
+            "summary": "docs: how a tile is published under two hostnames",
+            "kept": true
+          },
+          {
+            "id": "d16",
+            "at": 1798206400,
+            "hook": "3f9c2a71be04",
+            "topic": "gh/issue_comment",
+            "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e16",
+            "status": 202,
+            "result": "delivered to apps/agent",
+            "from": "GitHub-Hookshot/0a1b2c3",
+            "size": 18234,
+            "summary": "created: The backup page says \"never\" after a restart",
+            "kept": true
+          },
+          {
+            "id": "d15",
+            "at": 1798224400,
+            "hook": "3f9c2a71be04",
+            "topic": "gh/issues",
+            "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e15",
+            "status": 202,
+            "result": "delivered to apps/agent",
+            "from": "GitHub-Hookshot/0a1b2c3",
+            "size": 18234,
+            "summary": "opened: The backup page says \"never\" after a restart",
+            "kept": true
+          },
+          {
+            "id": "d14",
+            "at": 1798285400,
+            "hook": "77ab12cd90ef",
+            "status": 401,
+            "result": "bad token or signature",
+            "from": "python-requests/2.31",
+            "count": 41
+          },
+          {
+            "id": "d13",
+            "at": 1798290400,
+            "hook": "3f9c2a71be04",
+            "topic": "gh/push",
+            "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e13",
+            "status": 202,
+            "result": "delivered to apps/agent",
+            "from": "GitHub-Hookshot/0a1b2c3",
+            "size": 18234,
+            "summary": "Merge the retry of uploads",
+            "kept": true,
+            "again": "d9"
+          },
+          {
+            "id": "d12",
+            "at": 1798292900,
+            "hook": "3f9c2a71be04",
+            "topic": "gh/check_run",
+            "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e12",
+            "status": 404,
+            "result": "no trigger takes it on apps/agent",
+            "from": "GitHub-Hookshot/0a1b2c3",
+            "size": 18234,
+            "summary": "completed: integration (ubuntu-latest, isolated)",
+            "kept": true
+          },
+          {
+            "id": "d11",
+            "at": 1798293940,
+            "hook": "77ab12cd90ef",
+            "topic": "deploy",
+            "eventId": "x",
+            "status": 503,
+            "result": "try again: apps/agent (503)",
+            "from": "curl/8.5.0",
+            "size": 210,
+            "summary": "failed: Deploy of site to production",
+            "kept": true
+          },
+          {
+            "id": "d10",
+            "at": 1798294310,
+            "hook": "3f9c2a71be04",
+            "topic": "gh/pull_request",
+            "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10",
+            "status": 202,
+            "result": "delivered to apps/agent",
+            "from": "GitHub-Hookshot/0a1b2c3",
+            "size": 18234,
+            "summary": "opened: Retry the upload when the network changes under it",
+            "kept": true
+          }
+        ],
+        "agents": [
+          {
+            "provider": "apps/agent",
+            "url": "http://a"
+          }
+        ],
+        "host": "hooks.example.com",
+        "keep": true,
+        "mayChange": true
+      }
+    },
+    "POST /api/apps/webhooks/hooks": {
+      "json": {
+        "hook": {
+          "id": "ffffffffffff",
+          "name": "ci",
+          "auth": "token",
+          "enabled": true,
+          "created": 1790294400
+        },
+        "secret": "9b1f3c5e7a2d4f6081a3c5e7f9b1d3f5a7c9e1b3d5f7a9c1"
+      }
+    }
+  },
+  "caps": {
+    "v": 1,
+    "renderer": "xb-native",
+    "app": null,
+    "prims": {
+      "fragment": 1,
+      "nav": 1,
+      "screen": 3,
+      "toolbar": 2,
+      "section": 2,
+      "stack": 1,
+      "list": 2,
+      "separator": 1,
+      "row": 4,
+      "actions": 2,
+      "disclosure": 1,
+      "tabs": 1,
+      "tab": 1,
+      "sheet": 2,
+      "split": 1,
+      "pager": 1,
+      "spacer": 1,
+      "divider": 1,
+      "text": 2,
+      "markdown": 2,
+      "edits": 1,
+      "image": 2,
+      "files": 1,
+      "player": 1,
+      "map": 1,
+      "icon": 1,
+      "badge": 1,
+      "notice": 1,
+      "progress": 1,
+      "chart": 1,
+      "code": 1,
+      "empty": 1,
+      "button": 5,
+      "toggle": 3,
+      "field": 2,
+      "tokenfield": 1,
+      "picker": 3,
+      "menu": 2,
+      "transcript": 5,
+      "steps": 1,
+      "message": 5,
+      "thinking": 2,
+      "toolcard": 3,
+      "approval": 2,
+      "question": 2,
+      "plan": 2,
+      "diff": 1,
+      "activity": 1,
+      "step": 1,
+      "dock": 1,
+      "composer": 5,
+      "card": 2,
+      "connection": 1,
+      "request": 3,
+      "session": 2,
+      "grid": 1,
+      "group": 1,
+      "stat": 2,
+      "kv": 1,
+      "agenda": 1,
+      "meter": 2,
+      "time": 3,
+      "avatar": 1,
+      "stepper": 1,
+      "slider": 1,
+      "skeleton": 1,
+      "terminal": 1,
+      "canvas": 3
+    },
+    "features": [
+      "chart.area",
+      "markdown.tables",
+      "chart.donut",
+      "chart.stackedBar",
+      "action.link",
+      "open.schemes"
+    ]
+  },
+  "interactions": []
+}

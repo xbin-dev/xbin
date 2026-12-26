@@ -87,6 +87,7 @@ struct TileList<Rows: View>: View {
         .animation(motion, value: ListMotion.tick(roots))
         .animation(motion, value: picking)
         .modifier(ListScrollModifier(list: list))
+        .modifier(ListLeastHeight(dense: list?.props.string("density") == "compact"))
         .environment(\.xbinPlacement, .list)
     }
 
@@ -247,13 +248,25 @@ struct ListRows: View {
 /// below, a tap still 44 pt.
 struct ListRowDensity: ViewModifier {
     let list: XbinNode?
+    /// Nothing to tap, swipe or press on it: as high as its words.
+    var still = false
 
     func body(content: Content) -> some View {
         if let list, list.props.string("density") == "compact" {
-            content.frame(minHeight: 44 - 2 * XbinRowMetrics.densePadding).listRowInsets(.vertical, XbinRowMetrics.densePadding)
+            content.frame(minHeight: (still ? XbinRowMetrics.denseStillHeight : XbinRowMetrics.minHeight) - 2 * XbinRowMetrics.densePadding).listRowInsets(.vertical, XbinRowMetrics.densePadding)
         } else {
             content
         }
+    }
+}
+
+/// A `List` holds every row to a tap's height unless told otherwise; a compact
+/// one has rows that take none (ListRowDensity keeps 44 pt for the rest).
+struct ListLeastHeight: ViewModifier {
+    let dense: Bool
+
+    func body(content: Content) -> some View {
+        if dense { content.environment(\.defaultMinListRowHeight, XbinRowMetrics.denseStillHeight) } else { content }
     }
 }
 

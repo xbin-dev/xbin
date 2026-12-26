@@ -50,11 +50,8 @@ public struct UIBackgroundConfiguration {
 extension UIGestureRecognizerDelegate {
     public func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { false }
 }
-@MainActor open class UILongPressGestureRecognizer: UIGestureRecognizer {
-    public var minimumPressDuration: TimeInterval = 0.5
-    public var allowableMovement: CGFloat = 10
-}
-// UIPanGestureRecognizer: swiftui-stubcheck's Gestures.swift (a message's swipe to reply)
+// UIPanGestureRecognizer, UILongPressGestureRecognizer: swiftui-stubcheck's Gestures.swift
+// (a message's swipe to reply, a finger held on a chart)
 @MainActor open class UIPinchGestureRecognizer: UIGestureRecognizer { public var scale: CGFloat = 1 }
 
 @MainActor public final class UITextLoupeSession {

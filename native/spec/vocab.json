@@ -704,7 +704,7 @@
       "regular",
       "compact"
      ],
-     "doc": "`compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt)",
+     "doc": "`compact`: less room above and below each row (more of them on a screen; one to tap still has 44 pt, one that only says something is as high as its words)",
      "since": 3,
      "soft": true
     },
@@ -813,7 +813,7 @@
    }
   },
   "row": {
-   "rev": 6,
+   "rev": 7,
    "group": "structure",
    "doc": "a list row; optional swipe/context actions and content",
    "props": {
@@ -1118,6 +1118,22 @@
      ],
      "doc": "the live mark in the margin before the row, in place of the unread dot: `work` something works on it, `agent` the same in the agents' colour, `needs` it waits for the person. The words of the row say it too; VoiceOver says \"working\" or \"needs you\"",
      "since": 6,
+     "soft": true
+    },
+    "picture": {
+     "type": "object",
+     "shape": {
+      "src": {
+       "type": "string",
+       "doc": "a picture of the tile's own, as an image's src"
+      },
+      "low": {
+       "type": "string",
+       "doc": "a small copy, by `src`'s rules: drawn instead of it (`src` only when `low` can't be loaded). Give one where `src` is a photograph"
+      }
+     },
+     "doc": "a small square picture in place of `icon` (a file, a product): as wide as an icon's column in a row of one line, larger in one of two or three; grey until it is there, `icon` in the square when it can't be loaded, or when it is `{}` (a row among others with pictures, so the titles line up). Not `avatar`, which is whom a row is from: round, and initials where it has no picture",
+     "since": 7,
      "soft": true
     }
    },
@@ -2496,7 +2512,7 @@
    }
   },
   "field": {
-   "rev": 3,
+   "rev": 4,
    "group": "control",
    "doc": "a text field; app-owned while focused",
    "props": {
@@ -2632,6 +2648,12 @@
       },
       "text": {
        "type": "string"
+      },
+      "after": {
+       "type": "string",
+       "doc": "put in behind the caret, or behind what is selected (a closing bracket: `text` \"(\", `after` \")\")",
+       "since": 4,
+       "soft": true
       }
      },
      "doc": "puts `text` in at the caret whenever `id` changes (a snippet, an emoji); reported as `input`",
@@ -2746,6 +2768,46 @@
      "doc": "`date`, `datetime`: the month drawn in place",
      "since": 3,
      "soft": true
+    },
+    "month": {
+     "type": "string",
+     "doc": "`calendar`: the month shown (`2026-12`; default the value's, else this one). Set it to turn there; a `value` you set in another month turns there by itself",
+     "since": 4,
+     "soft": true
+    },
+    "days": {
+     "type": "array",
+     "of": {
+      "type": "object",
+      "shape": {
+       "day": {
+        "type": "string",
+        "doc": "`2026-12-26`"
+       },
+       "count": {
+        "type": "number",
+        "doc": "how many (default 1; 0: no mark)"
+       },
+       "tone": {
+        "type": "string",
+        "token": "tone",
+        "doc": "default accent"
+       },
+       "label": {
+        "type": "string",
+        "doc": "read out after the day (\"3 events\"; absent: the count)"
+       }
+      }
+     },
+     "doc": "`calendar`: what is on, as one to three dots under each day; a day named twice has the dots of both",
+     "since": 4,
+     "soft": true
+    },
+    "mono": {
+     "type": "bool",
+     "doc": "`text`, `multiline`: what is written is code or an expression: fixed-width type, no corrections, predictions or capitals, quotes and dashes as typed; in `multiline` Return keeps the line's indentation. Keys (Tab, brackets) go in its `toolbar`",
+     "since": 4,
+     "soft": true
     }
    },
    "events": {
@@ -2786,6 +2848,18 @@
       "value": "string"
      },
      "since": 3,
+     "soft": true
+    },
+    "month": {
+     "payload": {
+      "value": "string"
+     },
+     "reports": {
+      "prop": "month",
+      "from": "value"
+     },
+     "doc": "`calendar`: another month is shown, turned to by the person or by your `value`: its `days` are wanted. Not said of the first one",
+     "since": 4,
      "soft": true
     }
    },
@@ -4019,7 +4093,7 @@
    }
   },
   "diff": {
-   "rev": 1,
+   "rev": 2,
    "group": "chat",
    "props": {
     "files": {
@@ -4044,6 +4118,34 @@
     },
     "patch": {
      "type": "string"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "card",
+      "plain"
+     ],
+     "doc": "`plain`: the patch alone on the screen itself, edge to edge, without a frame (a file of a change as a page to read)",
+     "since": 2,
+     "soft": true
+    },
+    "wrap": {
+     "type": "bool",
+     "doc": "long lines go on under their own start; without it the patch scrolls sideways",
+     "since": 2,
+     "soft": true
+    },
+    "from": {
+     "type": "number",
+     "doc": "the number of the patch's first line in the old file, with `to`: each line is numbered (as it is now; a line that went, as it was). For a patch without its @@ line; one that has it is numbered by that",
+     "since": 2,
+     "soft": true
+    },
+    "to": {
+     "type": "number",
+     "doc": "the number of its first line in the new file",
+     "since": 2,
+     "soft": true
     }
    },
    "events": {
@@ -5337,7 +5439,7 @@
   "terminal": {
    "rev": 1,
    "group": "escape",
-   "doc": "a terminal on the tile's own pty WebSocket (tile-relative)",
+   "doc": "a terminal on the tile's own pty WebSocket (tile-relative). Alone in a `scroll` screen (or under one line of `chips`: its tabs) it takes the whole of it and is typed into where it is, its keys over the keyboard; among other things it is a box that shows, and a tap opens it large",
    "props": {
     "src": {
      "type": "string"

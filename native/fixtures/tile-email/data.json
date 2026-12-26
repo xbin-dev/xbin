@@ -1,0 +1,233 @@
+{
+ "about": "examples/email/native.js: the inbox (rows with a person, unread, the time on the title's line; filters as chips; words and a filled button in the bottom bar) after a letter was archived by its swipe and taken back with the toast's Undo",
+ "self": "apps/email",
+ "calls": {
+  "toast": "action"
+ },
+ "routes": {
+  "GET /api/apps/email/letters": {
+   "json": {
+    "me": {
+     "name": "Nora Lind",
+     "email": "nora@fieldnotes.example"
+    },
+    "letters": [
+     {
+      "id": "m1",
+      "box": "inbox",
+      "from": {
+       "name": "Ada Okafor",
+       "email": "ada@harbourworks.example"
+      },
+      "to": [
+       {
+        "name": "Nora Lind",
+        "email": "nora@fieldnotes.example"
+       },
+       {
+        "name": "Chiara Conti",
+        "email": "chiara@conti-studio.example"
+       }
+      ],
+      "at": 1789999280000,
+      "unread": true,
+      "subject": "Slipway drawings, last changes",
+      "preview": "Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier"
+     },
+     {
+      "id": "m2",
+      "box": "inbox",
+      "from": {
+       "name": "Elena Marsh",
+       "email": "elena.marsh@accounts.example"
+      },
+      "to": [
+       {
+        "name": "Nora Lind",
+        "email": "nora@fieldnotes.example"
+       }
+      ],
+      "at": 1789997180000,
+      "unread": true,
+      "subject": "Invoice 2041 is due on Monday",
+      "preview": "Hello Nora, A friendly reminder: invoice 2041 over EUR 3,480.00 is due on Monday. Elena Marsh"
+     },
+     {
+      "id": "m3",
+      "box": "inbox",
+      "from": {
+       "name": "Harbour Works",
+       "email": "news@harbourworks.example"
+      },
+      "to": [
+       {
+        "name": "Nora Lind",
+        "email": "nora@fieldnotes.example"
+       }
+      ],
+      "at": 1789989200000,
+      "unread": false,
+      "subject": "Harbour Works, winter letter",
+      "preview": "Dear friends, the new slipway opened on the third of December, two weeks early. Forty boats have been lifted since."
+     },
+     {
+      "id": "m4",
+      "box": "inbox",
+      "from": {
+       "name": "Chiara Conti",
+       "email": "chiara@conti-studio.example"
+      },
+      "to": [
+       {
+        "name": "Nora Lind",
+        "email": "nora@fieldnotes.example"
+       }
+      ],
+      "at": 1789906400000,
+      "unread": false,
+      "subject": "Trieste in January?",
+      "preview": "We could take the night train on the 14th. I found rooms near the old port, and Dmitri would join for the weekend."
+     },
+     {
+      "id": "m5",
+      "box": "inbox",
+      "from": {
+       "name": "Dmitri Volkov",
+       "email": "dmitri@northlight.example"
+      },
+      "to": [
+       {
+        "name": "Nora Lind",
+        "email": "nora@fieldnotes.example"
+       }
+      ],
+      "at": 1789740800000,
+      "unread": false,
+      "subject": "Re: Lamp samples",
+      "preview": "They are on the way, tracking to follow."
+     },
+     {
+      "id": "m6",
+      "box": "archive",
+      "from": {
+       "name": "Ada Okafor",
+       "email": "ada@harbourworks.example"
+      },
+      "to": [
+       {
+        "name": "Nora Lind",
+        "email": "nora@fieldnotes.example"
+       }
+      ],
+      "at": 1789222400000,
+      "unread": false,
+      "subject": "Re: Parking on the quay",
+      "preview": "Agreed. Let us use the east gate until spring."
+     }
+    ]
+   }
+  },
+  "GET /api/apps/email/card": {
+   "json": {
+    "imap": {
+     "configured": false
+    },
+    "calendar": {
+     "state": "ok",
+     "day": "2026-09-21",
+     "events": []
+    },
+    "mail": {
+     "unread": 2,
+     "latest": [
+      {
+       "id": "m1",
+       "box": "inbox",
+       "from": {
+        "name": "Ada Okafor",
+        "email": "ada@harbourworks.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        },
+        {
+         "name": "Chiara Conti",
+         "email": "chiara@conti-studio.example"
+        }
+       ],
+       "at": 1789999280000,
+       "unread": true,
+       "subject": "Slipway drawings, last changes",
+       "preview": "Hi Nora, The surveyor was here this morning. Two things changed: the north rail moves 40 cm inland, and the winch house gets a second door. Could you send the final drawings by Friday? If it is easier"
+      },
+      {
+       "id": "m2",
+       "box": "inbox",
+       "from": {
+        "name": "Elena Marsh",
+        "email": "elena.marsh@accounts.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        }
+       ],
+       "at": 1789997180000,
+       "unread": true,
+       "subject": "Invoice 2041 is due on Monday",
+       "preview": "Hello Nora, A friendly reminder: invoice 2041 over EUR 3,480.00 is due on Monday. Elena Marsh"
+      },
+      {
+       "id": "m3",
+       "box": "inbox",
+       "from": {
+        "name": "Harbour Works",
+        "email": "news@harbourworks.example"
+       },
+       "to": [
+        {
+         "name": "Nora Lind",
+         "email": "nora@fieldnotes.example"
+        }
+       ],
+       "at": 1789989200000,
+       "unread": false,
+       "subject": "Harbour Works, winter letter",
+       "preview": "Dear friends, the new slipway opened on the third of December, two weeks early. Forty boats have been lifted since."
+      }
+     ]
+    }
+   }
+  },
+  "PATCH /api/apps/email/letters": {
+   "status": 204
+  }
+ },
+ "interactions": [
+  {
+   "select": "row[title=\"Elena Marsh\"] button[label=Archive]",
+   "type": "tap",
+   "note": "gone at once; Undo sends what it was"
+  },
+  {
+   "after": 200
+  }
+ ],
+ "expectCalls": [
+  {
+   "what": "haptic",
+   "args": {
+    "kind": "success"
+   }
+  },
+  {
+   "what": "toast",
+   "args": {
+    "text": "Archived"
+   }
+  }
+ ]
+}

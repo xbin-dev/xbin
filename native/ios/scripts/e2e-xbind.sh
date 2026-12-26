@@ -11,7 +11,10 @@
 #
 #   e2e-xbind.sh start [--port P]   build bin/{xbind,bx,fakeacp,fakeopenai},
 #                                   init a fresh workspace (+ testdata/
-#                                   e2e-tiles/* as apps/*), start fakeopenai
+#                                   e2e-tiles/* as apps/*, and apps/projects:
+#                                   the agent's native Projects over a fake
+#                                   backend, written by its test/native-tile.mjs
+#                                   where there is node), start fakeopenai
 #                                   on 127.0.0.1:P+1 and xbind on 127.0.0.1:P,
 #                                   create the admin account e2e with a random
 #                                   password, delete the login --dev seeds
@@ -86,13 +89,6 @@
 #                       connector (so with XBIN_E2E_WSAGENT=1): its sub-agents
 #                       and workflows (D409-D411; XbinAgentWorkflowEngineTests
 #                       test04). 0 (default): the scripted agent in its place
-#   XBIN_E2E_CARDS      1: the shipped examples whose cards a mobile screen
-#                       shows (D350; XbinCardsGalleryTests): examples/calendar
-#                       and examples/email as apps/calendar and apps/email
-#                       (Go backends, built on first use). The templates'
-#                       tiles (starter, coding sandbox, GitHub, messaging
-#                       bridge) the gallery makes through the API. 0
-#                       (default): none of it
 #   XBIN_E2E_BIN        where start builds xbind, bx, fakeacp and fakeopenai
 #                       (default <repo>/bin; a directory elsewhere keeps a
 #                       full disk's checkout small)
@@ -306,10 +302,33 @@ start)
   # and wider than a phone, and apps/phone, with a mobile viewport; and
   # apps/parted, a partitioned tile (XbinPartitionsTests, D181).
   for t in "$repo"/native/ios/scripts/testdata/e2e-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
-  if [ "${XBIN_E2E_CARDS:-0}" = 1 ]; then
-    cp -r "$repo/examples/calendar" "$ws/apps/calendar"
-    cp -r "$repo/examples/email" "$ws/apps/email"
+  # apps/projects (XbinAgentProjectsTests): no provider, no sandbox, no backend
+  if command -v node >/dev/null 2>&1; then
+    node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/projects"
+  else
+    say "no node: apps/projects left out — XbinAgentProjectsTests will skip"
   fi
+  cp -r "$repo/examples/calendar" "$ws/apps/calendar"
+  cp -r "$repo/examples/email" "$ws/apps/email"
+  # Three templates' native views on a stand-in backend of their own
+  # (XbinTemplateTilesTests): apps/gh is scm-github with a scripted GitHub,
+  # apps/sandboxes the sandbox manager with scripted sandboxes, apps/bridge
+  # the messaging bridge with a scripted chat platform. The stand-in
+  # (e2e-tiles/<name>: stub.js, native.js) is copied above; the view is the
+  # template's own files, under tile/.
+  for v in gh:scm-github sandboxes:coding-sandbox bridge:agent-messaging-bridge; do
+    to=$ws/apps/${v%%:*} from=$repo/builtin-templates/${v#*:}
+    [ -d "$to" ] || continue
+    mkdir -p "$to/tile"
+    cp "$from"/*.js "$to/tile/"
+    for d in native model test; do if [ -d "$from/$d" ]; then cp -r "$from/$d" "$to/tile/$d"; fi; done
+  done
+  # …and apps/things, the starter template's start of a native view as a
+  # tile that took it (native.example.js, named native.js)
+  mkdir -p "$ws/apps/things"
+  cp "$repo/builtin-templates/starter/index.html" "$repo/builtin-templates/starter/card.js" "$ws/apps/things/"
+  cp "$repo/builtin-templates/starter/native.example.js" "$ws/apps/things/native.js"
+  echo '{ "title": "Things" }' >"$ws/apps/things/xbin.json"
   fakeacp=$bin/fakeacp
   if [ "$wsagent" = 1 ] || [ -n "${XBIN_E2E_FAKE_ARGS:-}" ]; then
     # apps/note: a note an agent may write (XbinWorkspaceAgentTests), with the
@@ -403,6 +422,11 @@ start)
   # could sign in with it. Only the e2e account's random password opens
   # this one (and the owner token, which stays here).
   api DELETE /api/xbin/users/admin >/dev/null || { say "could not delete the dev login admin/admin — stopping"; stop; exit 1; }
+  # The stand-in GitHub's links and a letter's open outside the app (XbinTemplateTilesTests).
+  for t in apps/gh apps/email; do
+    api POST /api/xbin/grants "{\"from\":\"$t\",\"target\":\"cap:open-links\",\"role\":\"writer\"}" >/dev/null ||
+      { say "could not let $t open links — stopping"; stop; exit 1; }
+  done
   # apps/agent, as the UI harness seeds it (hack/ui-harness/seed.sh): llm-gw
   # with host egress (fakeopenai listens on loopback) and one backend
   # "fake"; the agent's `llm` bound to it, unpartitioned (the e2e account's

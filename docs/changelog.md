@@ -10,6 +10,31 @@ Maintainers: every builder-visible change lands an entry here in the same
 commit; breaking ones add `changes/YYYY-MM-DD-<slug>.md` (rules: repo
 `AGENTS.md`).
 
+## 2026-12-26
+
+- **The builtin tiles in the app, rebuilt.** Each has a view made for a phone,
+  an iPad's two columns and a card; the web pages are as they were. An older
+  app shows what it showed.
+  - *webhooks*: deliveries as an inbox, a test delivery, the triggers an
+    endpoint runs. What senders send is **kept only where someone with write
+    access to the tile switches it on** (*Keep what comes in*, `PUT /config
+    {keep}`): then a delivery opens with its headers and body and has **Send
+    again**, for the last 50, for 7 days, without credentials. Off, as it is
+    after an upgrade, nothing of a body or a header is written down but the
+    `User-Agent`; switching it off erases the rest at once (its API.md, What
+    is kept of a delivery).
+  - *egress-approver*: what asks is answered where it stands, for good or for an
+    hour, with Undo; the name a tile looked up; who decided; notifications with
+    the answer on them, for each person who turns them on. Allowing from one
+    asks for the phone to be unlocked.
+  - *llm-gw* and *traefik* have a view for the first time: today's cost, days,
+    failed calls, models; sites with their certificates and what went wrong.
+  - *s3-archiver* shows what is backed up, how often, what is late and what
+    failed; *prometheus-viewer* keeps the graphs you choose; *sandbox-terminal*
+    opens terminals in the app; *chat* keeps your chats on the phone.
+- **A chart says its value under a finger** in native views: held, a rule stands
+  at the nearest moment with each series' value. Nothing to do in your tile.
+
 ## 2026-12-25
 
 - **Native views have what an inbox needs, and what a phone app has besides**

@@ -205,6 +205,12 @@ func viewWith(w http.ResponseWriter, r *http.Request, ag *Agent, more func(v map
 			}
 			v["acl"] = map[string]any{"owner": acl.owner, "visibility": acl.visibility, "teamRole": acl.teamRole, "members": members}
 		}
+		// when the caller last read it: a reader that opens it draws "New" where they left off (D425)
+		if u := callerOf(r).user; u != "" {
+			if st, ok := ag.db.userStates(u, []int64{rootOf(run)})[rootOf(run)]; ok && st.ReadMs > 0 {
+				v["readMs"] = st.ReadMs
+			}
+		}
 		runViewExtras(ag.db, callerOf(r), run, v) // runViewHooks (project_events.go): project, projectTask, ci
 	}
 	if more != nil {

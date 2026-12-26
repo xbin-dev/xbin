@@ -952,7 +952,7 @@ extension E2E {
         // (exactly: the empty state's heading is "Ask for an outcome", without the ellipsis)
         // (while an approval waits, docked above it, D302: "Or ask for something else…"; once the person chose to tell
         // their agent what to do instead, D335: what sending does)
-        let first = "Ask for an outcome…", later = "Reply, or ask for something else…", waits = "Or ask for something else…"
+        let first = "Ask for an outcome…", later = "Reply…", waits = "Or ask for something else…"
         let instead = "Say what to do instead: this withdraws what waits"
         return app.descendants(matching: .any).matching(NSPredicate(
             format: "placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR placeholderValue == %@ OR label == %@ OR label == %@ OR label == %@ OR label == %@",

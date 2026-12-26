@@ -39,7 +39,7 @@ final class XbinAgentHeadTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        e.expect(e.containing("Hello from the fake model."), 60, "the conversation")
+        e.expect(e.said("Hello from the fake model."), 60, "the conversation")
     }
 
     @MainActor
@@ -51,14 +51,21 @@ final class XbinAgentHeadTests: XCTestCase {
         let row = e.element("composer-controls")
         e.expect(row, 20, "the message box's own row")
         XCTAssertTrue(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Model")).firstMatch.exists, "the model there")
-        // the one menu: places, acts, Delete last
-        let menu = e.agentMenuOpen(with: "Delete")
+        // the one menu: the few things done most, everything else behind the title
+        let menu = e.agentMenuOpen(with: "Details")
         XCTAssertNotNil(menu, "the conversation's ⋯")
-        XCTAssertTrue(e.app.buttons["Rename…"].exists)
+        XCTAssertFalse(e.app.buttons["Delete"].exists, "what ends it is among the details")
         XCTAssertFalse(e.app.buttons["Reload"].exists, "the app's items for the tile are in the list's ⋯ alone, beside this one too")
-        if !e.isPad { XCTAssertTrue(e.app.buttons["Files 4"].exists && e.app.buttons["Share"].exists, "a phone's bar holds New chat alone") }
+        if !e.isPad { XCTAssertTrue(e.app.buttons["Files 4"].exists && e.app.buttons["Share"].exists, "a phone's bar holds the ⋯ alone") }
         e.shot("head-menu")
-        if e.isPad { e.closeMenu(); e.app.buttons["Files 4"].tap() } else { e.app.buttons["Files 4"].tap() }
+        e.closeMenu()
+        e.agentDetails()
+        for words in ["Files", "Memory", "Share", "Compact"] {
+            XCTAssertTrue(e.until(5) { e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch.exists }, "\(words) among the details")
+        }
+        e.shot("head-details")
+        e.agentDetailsClose()
+        if e.isPad { e.app.buttons["Files 4"].tap() } else { XCTAssertNotNil(e.agentMenuOpen(with: "Files 4")); e.app.buttons["Files 4"].tap() }
         // the tree: directories first, folded or not; a tap turns one
         e.expect(e.app.navigationBars["Files"], 20, "Files")
         let notes = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "notes")).firstMatch
@@ -67,6 +74,7 @@ final class XbinAgentHeadTests: XCTestCase {
         XCTAssertTrue(["expanded", "collapsed"].contains(before), "VoiceOver: \(before)")
         let inside = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "todo.md")).firstMatch
         XCTAssertEqual(inside.exists, before == "expanded")
+        XCTAssertFalse(e.app.buttons.matching(NSPredicate(format: "label == %@", "Actions")).firstMatch.exists, "no ⋯ on a row")
         e.shot("head-files")
         notes.tap()
         XCTAssertTrue(e.until(10) { (notes.value as? String ?? "") != before }, "it turned: \(notes.value ?? "")")
@@ -75,15 +83,18 @@ final class XbinAgentHeadTests: XCTestCase {
         // one list, and the tree again
         XCTAssertNotNil(e.agentMenuOpen(with: "Show one list"))
         e.app.buttons["Show one list"].tap()
-        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "todo.md", "notes/")).firstMatch, 10, "one list, each file with where it is")
+        e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "todo.md", "notes")).firstMatch, 10, "one list, each file with where it is")
         XCTAssertNotNil(e.agentMenuOpen(with: "Show directories"))
         e.app.buttons["Show directories"].tap()
         e.expect(notes, 10, "the tree again")
         // select: a directory takes what it holds
         XCTAssertNotNil(e.agentMenuOpen(with: "Select"))
         e.app.buttons["Select"].tap()
+        e.expect(e.app.buttons["Done"].firstMatch, 10, "picking")
+        e.settled(notes)
         notes.tap()
-        XCTAssertTrue(e.until(10) { notes.wsSelected && inside.wsSelected }, "the directory and what is in it")
+        XCTAssertTrue(e.element("2 selected").waitForExistence(timeout: 10), "the directory is what it holds")
+        XCTAssertTrue(e.until(10) { notes.isSelected && inside.isSelected }, "both picked, and read out so")
         e.shot("head-files-select")
     }
 
@@ -102,7 +113,7 @@ final class XbinAgentHeadTests: XCTestCase {
         // the list's ⋯ holds the app's items for the tile too, and says each thing once
         XCTAssertNotNil(e.agentMenuOpen(with: "Settings"), "the list's ⋯")
         XCTAssertTrue(e.app.buttons["Reload"].exists, "the app's items at its end")
-        XCTAssertEqual(e.app.buttons.matching(NSPredicate(format: "label == %@", "Automations")).count, 1, "Automations once")
+        XCTAssertTrue(e.app.buttons["Select chats"].exists, "what is done to several is there; Automations and Projects are places of their own (D424)")
         e.shot("head-list-menu")
         e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Settings")), timeout: 5)?.tap() // (Home has one, behind)
         let bar = e.app.navigationBars["Settings"]
@@ -159,7 +170,7 @@ final class XbinAgentHeadTests: XCTestCase {
             shot("files")
             if let back = e.navBack() { back.tap() }
             if !e.isPad {
-                e.expect(e.containing("Hello from the fake model."), 20, "the conversation again")
+                e.expect(e.said("Hello from the fake model."), 20, "the conversation again")
                 e.tapNavBack(listShows: e.agentRow("E2E gallery head"), "the list")
             }
             shot("list")
@@ -213,6 +224,11 @@ extension E2E {
             closeMenu()
         }
         return nil
+    }
+
+    func agentDetailsClose() {
+        firstHittable(app.buttons.matching(NSPredicate(format: "label == %@", "Done")), timeout: 10)?.tap()
+        _ = until(10) { !app.navigationBars["Details"].exists }
     }
 
     func closeMenu() {

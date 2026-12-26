@@ -1,6 +1,7 @@
 {
-  "about": "builtin-tiles/sandbox-terminal/native.js, its keys screen for a manager of the tile: your keys, the host key, your live SSH sessions, the address people use, and everyone's keys — one revoked (confirmed), the list read again",
+  "about": "the same tile's SSH keys as a manager of it sees them: theirs, who is connected, the address people use, the host key",
   "self": "apps/sandbox-terminal",
+  "now": "2026-12-26T14:13:20Z",
   "iface": {
     "sandboxes": {
       "endpoints": [
@@ -11,10 +12,6 @@
         }
       ]
     }
-  },
-  "calls": {
-    "open": false,
-    "copy": true
   },
   "routes": {
     "GET /api/apps/sandbox-terminal/me": {
@@ -27,7 +24,7 @@
         "managers": [
           "apps/coding-sandbox"
         ],
-        "keys": 1,
+        "keys": 2,
         "ssh": {
           "port": 2222,
           "address": "sbx.example.com:2222",
@@ -52,180 +49,189 @@
         "sandboxes": [
           {
             "provider": "apps/coding-sandbox",
-            "id": "sb-7f3a",
+            "id": "s1",
             "name": "API dev",
             "login": "api-dev",
             "state": "running",
             "owner": "alice",
             "via": "apps/agent",
             "visibility": "private",
-            "members": [],
-            "shared": true,
-            "egress": "none",
-            "isolation": "vm",
+            "egress": "internet",
             "image": "Debian with git, Go and Node",
             "workdir": "/work",
-            "tty": true,
-            "created": 1789990000000
+            "tty": true
           },
           {
             "provider": "apps/coding-sandbox",
-            "id": "sb-91c0",
+            "id": "s2",
             "name": "docs site",
             "login": "docs-site",
             "state": "archived",
             "owner": "bob",
             "via": "apps/agent",
             "visibility": "team",
-            "members": [],
-            "shared": true,
             "egress": "internet",
-            "isolation": "vm",
             "image": "Debian with git, Go and Node",
             "workdir": "/work",
-            "tty": true,
-            "created": 1789980000000
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s3",
+            "name": "mobile build",
+            "login": "mobile-build",
+            "state": "running",
+            "owner": "carol",
+            "via": "apps/agent",
+            "visibility": "team",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s4",
+            "name": "scratch",
+            "login": "scratch",
+            "state": "stopped",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s5",
+            "name": "importer",
+            "login": "importer",
+            "state": "error",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s6",
+            "name": "nightly-migration-rehearsal-of-the-shop",
+            "login": "nightly-migration-rehearsal-of-the-shop",
+            "state": "starting",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
           }
-        ],
-        "ssh": {
-          "port": 2222,
-          "address": "sbx.example.com:2222",
-          "listening": true
-        }
+        ]
       }
     },
     "GET /api/apps/sandbox-terminal/keys": {
       "json": {
         "keys": [
           {
-            "id": "bW9ja2tleQ",
+            "id": "k1",
             "user": "alice",
             "name": "alice@laptop",
             "type": "ssh-ed25519",
             "fingerprint": "SHA256:2VqfN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
-            "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM alice@laptop",
-            "added": 1789900000000,
-            "lastUsed": 1789999000000
+            "added": 1789294400000,
+            "lastUsed": 1798292600000
+          },
+          {
+            "id": "k2",
+            "user": "alice",
+            "name": "desktop",
+            "type": "ssh-ed25519",
+            "fingerprint": "SHA256:9aafN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
+            "added": 1789294400000
           }
         ]
       }
     },
-    "GET /api/apps/coding-sandbox/sbx/sandboxes/sb-7f3a/execs": [
-      {
-        "json": {
-          "execs": [
-            {
-              "id": "e12",
-              "label": "terminal",
-              "cmd": "",
-              "argv": [
-                "/bin/bash",
-                "-l"
-              ],
-              "cwd": "/work",
-              "tty": true,
-              "state": "running",
-              "exitCode": null,
-              "signal": "",
-              "started": 1789999400000,
-              "ended": 0,
-              "total": 2048,
-              "clientId": ""
-            },
-            {
-              "id": "e9",
-              "label": "",
-              "cmd": "make test",
-              "argv": [],
-              "cwd": "/work",
-              "tty": false,
-              "state": "exited",
-              "exitCode": 0,
-              "signal": "",
-              "started": 1789998000000,
-              "ended": 1789998060000,
-              "total": 512,
-              "clientId": ""
-            }
-          ]
-        }
+    "GET /api/apps/sandbox-terminal/keys?all=1": {
+      "json": {
+        "keys": [
+          {
+            "id": "k1",
+            "user": "alice",
+            "name": "alice@laptop",
+            "type": "ssh-ed25519",
+            "fingerprint": "SHA256:2VqfN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
+            "added": 1789294400000,
+            "lastUsed": 1798292600000
+          },
+          {
+            "id": "k2",
+            "user": "alice",
+            "name": "desktop",
+            "type": "ssh-ed25519",
+            "fingerprint": "SHA256:9aafN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
+            "added": 1789294400000
+          },
+          {
+            "id": "k3",
+            "user": "bob",
+            "name": "bob@thinkpad",
+            "type": "ssh-rsa",
+            "fingerprint": "SHA256:77afN8yW4c1mT0x",
+            "added": 1789294400000,
+            "lastUsed": 1797394400000,
+            "inactive": 1797694400000
+          }
+        ]
       }
-    ],
-    "GET /api/apps/sandbox-terminal/keys?all=1": [
-      {
-        "json": {
-          "keys": [
-            {
-              "id": "bW9ja2tleQ",
-              "user": "alice",
-              "name": "alice@laptop",
-              "type": "ssh-ed25519",
-              "fingerprint": "SHA256:2VqfN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
-              "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM alice@laptop",
-              "added": 1789900000000,
-              "lastUsed": 1789999000000
-            },
-            {
-              "id": "Ym9ia2V5",
-              "user": "bob",
-              "name": "bob@desk",
-              "type": "ssh-ed25519",
-              "fingerprint": "SHA256:Qm9iS2V5RmluZ2VycHJpbnRPZkJvYnNEZXNrS2V5MDA",
-              "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM alice@laptop",
-              "added": 1789900000000
-            }
-          ]
-        }
-      },
-      {
-        "json": {
-          "keys": [
-            {
-              "id": "bW9ja2tleQ",
-              "user": "alice",
-              "name": "alice@laptop",
-              "type": "ssh-ed25519",
-              "fingerprint": "SHA256:2VqfN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
-              "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM alice@laptop",
-              "added": 1789900000000,
-              "lastUsed": 1789999000000
-            }
-          ]
-        }
-      }
-    ],
+    },
     "GET /api/apps/sandbox-terminal/sessions": {
       "json": {
         "sessions": [
           {
             "user": "alice",
             "login": "api-dev",
-            "provider": "apps/coding-sandbox",
-            "sandbox": "sb-7f3a",
             "name": "API dev",
             "kind": "terminal",
-            "remote": "10.0.0.7:52144",
-            "started": 1789999000000,
-            "key": "bW9ja2tleQ"
+            "remote": "192.0.2.7",
+            "started": 1798293920000
           }
         ]
       }
     },
-    "DELETE /api/apps/sandbox-terminal/keys/Ym9ia2V5": {
-      "status": 204
+    "GET /api/apps/coding-sandbox/sbx/sandboxes/s1/execs": {
+      "json": {
+        "execs": [
+          {
+            "id": "e1",
+            "label": "terminal",
+            "tty": true,
+            "state": "running",
+            "cwd": "/work/api",
+            "started": 1798293680000
+          },
+          {
+            "id": "e2",
+            "label": "terminal",
+            "tty": true,
+            "state": "running",
+            "cwd": "/work",
+            "started": 1798282400000
+          }
+        ]
+      }
+    },
+    "GET /api/apps/coding-sandbox/sbx/sandboxes/s3/execs": {
+      "json": {
+        "execs": []
+      }
     }
   },
-  "interactions": [
-    {
-      "select": "row[title=\"Your keys\"]",
-      "type": "tap",
-      "note": "the keys screen: its sessions and everyone's keys are read as it opens"
-    },
-    {
-      "after": 300,
-      "select": "screen[title=\"Your SSH keys\"] row[title=\"bob\"] button[label=\"Revoke\"]",
-      "type": "tap",
-      "note": "a manager revokes bob's key (confirmed); everyone's keys are read again"
-    }
-  ]
+  "store": true,
+  "hash": "#keys"
 }

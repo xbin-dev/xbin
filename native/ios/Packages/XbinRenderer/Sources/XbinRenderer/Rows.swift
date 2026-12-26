@@ -28,7 +28,7 @@ struct RowView: View {
         let picking = list.map(XbinListRows.isPicking) ?? false
         let dense = list?.props.string("density") == "compact"
         // rev 2 (D350): a row with an action is a button too
-        let tappable = (node.listens(to: "tap") || p.has("action")) && !disabled
+        let takesTap = node.listens(to: "tap") || p.has("action"), tappable = takesTap && !disabled
         let tap: @MainActor () -> Void = {
             if picking, let list { return ListPick.toggle(node, in: list, cx: cx) }
             cx?.act(node, "tap", confirm: confirm) { running = $0 }
@@ -83,7 +83,7 @@ struct RowView: View {
         .padding(.vertical, placement == .free ? XbinRowMetrics.freePadding : 0)
         .frame(minHeight: placement == .free ? XbinRowMetrics.minHeight : nil, alignment: .leading)
         .opacity(disabled ? 0.5 : 1)
-        .modifier(ListRowDensity(list: placement == .list ? list : nil))
+        .modifier(ListRowDensity(list: placement == .list ? list : nil, still: !takesTap && !picking && actions.trailing.isEmpty && actions.leading.isEmpty))
         .modifier(RowActionsModifier(actions: actions, swipe: placement == .list, quiet: picking, cx: cx, confirm: confirm))
     }
 }
@@ -119,13 +119,14 @@ struct RowLabel: View {
     var dense = false
 
     var body: some View {
-        if let parts = XbinRowParts(props) { RowFullLabel(props: props, parts: parts, dense: dense) } else { RowPlainLabel(props: props) }
+        if let parts = XbinRowParts(props) { RowFullLabel(props: props, parts: parts, dense: dense) } else { RowPlainLabel(props: props, dense: dense) }
     }
 }
 
 /// The plain row (``RowLabel``).
 private struct RowPlainLabel: View {
     let props: Props
+    var dense = false
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -139,8 +140,8 @@ private struct RowPlainLabel: View {
         let stacked = typeSize.isAccessibilitySize
             || (typeSize >= .xxxLarge && (props.nonEmpty("subtitle") != nil || badge != nil))
         if stacked {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                RowLead(props: props, gap: 0)
+            HStack(alignment: props.object("picture") == nil ? .firstTextBaseline : .top, spacing: 12) {
+                RowLead(props: props, gap: 0, dense: dense)
                 VStack(alignment: .leading, spacing: 4) {
                     titles(mono: mono)
                     if let detail { detailView(detail, at: detailAt, mono: mono) }
@@ -155,7 +156,7 @@ private struct RowPlainLabel: View {
             .accessibilityAddTraits(props.bool("selected") ? .isSelected : [])
         } else {
             HStack(alignment: .center, spacing: 0) {
-                RowLead(props: props, gap: 12)
+                RowLead(props: props, gap: 12, dense: dense)
                 titles(mono: mono).layoutPriority(2)
                 Spacer(minLength: 12)
                 if let detail {
@@ -216,11 +217,12 @@ private struct RowPlainLabel: View {
     }
 }
 
-/// A row's icon or tone dot, `gap` points before the text (nothing at all
-/// without either).
+/// A row's icon, small picture or tone dot, `gap` points before the text
+/// (nothing at all without any).
 struct RowLead: View {
     let props: Props
     let gap: CGFloat
+    var dense = false
     /// The icon's column, which grows with it (to a point: see `icon(_:)`).
     @ScaledMetric(relativeTo: .body) private var iconSide: CGFloat = 24
 
@@ -239,10 +241,17 @@ struct RowLead: View {
                 .font(.caption.weight(.semibold)).foregroundStyle(XbinColor.muted)
                 .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(width: 14, height: 14)
-                if let name = props.nonEmpty("icon") { icon(name, tone).frame(width: min(iconSide, 38)) }
+                if let picture = XbinRowPicture(props) {
+                    RowPicture(picture: picture, icon: props.nonEmpty("icon"), tone: tone, side: picture.side(dense: dense).map { CGFloat($0) } ?? min(iconSide, 38))
+                } else if let name = props.nonEmpty("icon") {
+                    icon(name, tone).frame(width: min(iconSide, 38))
+                }
             }
             .padding(.leading, CGFloat(tree.level) * 18 - 4)
             .padding(.trailing, gap == 0 ? 0 : 8)
+        } else if let picture = XbinRowPicture(props) {
+            RowPicture(picture: picture, icon: props.nonEmpty("icon"), tone: tone, side: picture.side(dense: dense).map { CGFloat($0) } ?? min(iconSide, 38) + 2)
+                .padding(.trailing, gap)
         } else if let name = props.nonEmpty("icon") {
             icon(name, tone)
                 .frame(width: min(iconSide, 38) + 2)

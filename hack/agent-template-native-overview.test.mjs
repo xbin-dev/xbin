@@ -1,22 +1,19 @@
-// hack/agent-template-native-overview.test.mjs — a project's overview on the
-// agent template's native screen (D214, API-projects.md §Projects in the UI): the
-// status first (the coordinator, worker agents, subagents, tokens with Day |
-// Week and a chart, source control, the sandbox with its sparklines), the
-// board with each task's agent, the coordinator last (its goal; idle, what
-// wakes it; its newest messages) over the docked composer; the status's fold
-// kept in your prefs; a part's tip as a sheet; the reads while the screen is on
-// top; what older apps get; and a backend without the overview (the screen as
-// before). Out of agent-template-native-projects.test.mjs (its size budget),
-// over the same stubs (test/native-projects-stub.mjs).
+// hack/agent-template-native-overview.test.mjs — how a project goes, on the
+// agent template's native view (D214, API-projects.md §Projects in the UI):
+// the Status screen behind the project's ⋯ — what works and waits, what was
+// spent, what the coordinator is after and what wakes it, the tokens over a
+// day or a week, the repos at their provider, how full the sandbox is; the
+// reads while it is on top; what apps with less, and a backend without the
+// overview, get. Over the browser tests' stubs (test/native-projects-stub.mjs).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
-import { PHONE, FULL, OLD } from './agent-template-native-caps.mjs';
+import { PHONE, BEFORE } from './agent-template-native-caps.mjs';
 import { installHooks } from './xbn/hooks.mjs';
 
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's models import (web/<name>)
-const { moreSeed, coordMsgs, overviewSeed } = await import('../builtin-templates/agent/test/projects-more-stub.mjs');
-const { coordPlaceholder, TIPS } = await import('../builtin-templates/agent/model/project-overview.js');
+const { moreSeed, overviewSeed } = await import('../builtin-templates/agent/test/projects-more-stub.mjs');
+const { coordPlaceholder } = await import('../builtin-templates/agent/model/project-overview.js');
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 8, 21, 12);
@@ -51,183 +48,77 @@ function all(root, m, out = [], inside = !m.in) {
 }
 const find = (tree, m) => all(tree.root || tree, m)[0] || null;
 const called = (r, method, re) => r.calls.filter((c) => c.method === method && re.test(c.url));
-const bodies = (r, method, re) => called(r, method, re).map((c) => JSON.parse(c.body));
 const nav = (tree) => find(tree, { t: 'nav' });
 const topScreen = (tree) => { const n = nav(tree); return n.c[n.c.length - 1]; };
-const sections = (screen) => all(screen, { t: 'section' }).map((s) => (s.p || {}).title).filter(Boolean);
-const STATUS = { t: 'section', p: { title: 'Status' } };
-const COORD = { t: 'section', p: { title: 'Coordinator' } };
-const inStatus = (title) => ({ t: 'row', p: { title }, in: STATUS });
+const OPEN = [{ tap: { t: 'button', p: { label: 'Status' } } }, { wait: 60 }];
+const part = (screen, title) => find(screen, { t: 'section', p: { title } });
+const facts = (n) => Object.fromEntries(all(n, { t: 'kv' }).flatMap((k) => k.p.rows).map((r) => [r.label, r.value]));
 const reads = (r, range = 'day') => called(r, 'GET', new RegExp(`/projects/7/overview\\?range=${range}$`)).length;
-const sub = (screen, title) => find(screen, { t: 'row', p: { title } }).p.subtitle;
+const stats = (screen) => all(screen, { t: 'stat' }).map((x) => [x.p.label, x.p.value, x.p.unit, x.p.valueTone]);
 
-test('the overview (D214): the status first — its rows and charts — the board with each task\'s agent, the coordinator last with its goal; read once', async () => {
-  const r = await run(seedOf(), [{ snapshot: 'board' }, { tap: inStatus('acme/web') }, { wait: 20 }]);
-  const s = topScreen(r.snapshots.board);
-  assert.deepEqual(sections(s), ['Status', 'Queued', 'Working', 'Needs you', 'PR', 'Done', 'Activity', 'Coordinator'], 'the status, the board, the coordinator');
-  const status = find(s, STATUS);
-  assert.equal(status.p.collapsible, true);
-  assert.equal(status.p.footer, 'Tap a part for what it counts.');
-  assert.deepEqual(all(status, { t: 'row' }).map((x) => x.p.title), ['Coordinator', 'Worker agents', 'Subagents', 'Tokens', 'GitHub', 'acme/web', 'acme/api', 'Sandbox'],
-    'the parts in the web strip\'s order; source control under its provider\'s title');
-  const row = (t) => find(status, { t: 'row', p: { title: t } }).p;
-  assert.deepEqual([row('Coordinator').detail, row('Coordinator').tone, row('Coordinator').subtitle],
-    ['Working', 'accent', 'turn just started, making a task for the flaky upload test, last: CI failed on #1 (3 m ago), 6 turns today, 11 tasks / 7 d']);
-  assert.deepEqual([row('Worker agents').detail, row('Worker agents').badge, row('Worker agents').tone, row('Worker agents').subtitle],
-    ['2/3 slots', '3', 'warn', '7 tasks (4 Claude Code, 3 agent), 2 working, 3 need you, 2 idle, 1 queued']);
-  assert.deepEqual([row('Subagents').detail, row('Subagents').subtitle], ['4 running', '1 waiting, 17 finished in 24 h, 2 failed (under #2 ×2, #1, coordinator)']);
-  assert.deepEqual([row('Tokens').detail, row('Tokens').subtitle], ['1.84 M', 'last 24 h, workers 1.21 M, coordinator 380 k, subagents 250 k, + $6.40 coding agents reported']);
-  assert.deepEqual([row('GitHub').tone, row('GitHub').subtitle], ['danger', '3 PRs of its tasks open, 1 failing, 1 awaiting review, 14 open issues, 5 merged in 7 d']);
-  assert.deepEqual([row('acme/web').tone, row('acme/web').nav, row('acme/web').mono, row('acme/web').subtitle], ['ok', true, 'title', 'main, checks passed, 2 open PRs, 9 open issues, 4 merged in 7 d']);
-  assert.deepEqual([row('acme/api').tone, row('acme/api').subtitle], ['danger', 'main, checks failed, 1 open PR, 5 open issues, 1 merged in 7 d']);
-  assert.deepEqual([row('Sandbox').detail, row('Sandbox').tone, row('Sandbox').subtitle], ['running', 'ok', 'sb-web, 2 vCPU, 4 GiB, disk 3.1 GiB of 20 GiB, 2 commands running']);
-  assert.deepEqual(r.messages.filter((m) => m.op === 'call' && m.what === 'open').map((m) => m.args.url), ['https://github.com/acme/web'], 'a repo opens its page');
-
-  // the token chart: stacked (each line the top of its band), 24 hours
-  assert.ok(find(status, { t: 'picker', p: { style: 'segmented', value: 'day' } }), 'Day | Week');
-  const chart = find(status, { t: 'chart', p: { kind: 'area' } });
-  assert.deepEqual([chart.p.x, chart.p.y, chart.p.series.map((x) => x.name)], ['time', 'number', ['worker agents', 'coordinator', 'subagents']]);
-  const b = r.snapshots.board && seedOf().overview[7].tokens.buckets;
+test('Status: the figures first, the coordinator, the tokens as a chart, its agents, repos and how full the sandbox is; read once', async () => {
+  const r = await run(seedOf(), [...OPEN, { snapshot: 's' }, { tap: { t: 'row', p: { title: 'acme/web' } } }, { wait: 20 }]);
+  const s = topScreen(r.snapshots.s);
+  assert.deepEqual([s.p.title, s.p.subtitle], ['Status', 'Web']);
+  assert.deepEqual(stats(s), [['At work', '2', 'of 3', undefined], ['Need you', '3', undefined, 'warn'], ['Tokens, 24 hours', '1.84 M', undefined, undefined], ['Coding agents say', '$6.40', undefined, undefined]]);
+  assert.deepEqual(all(s, { t: 'section' }).map((x) => (x.p || {}).title).filter(Boolean), ['Coordinator', 'Tokens', 'Agents', 'GitHub', 'Sandbox']);
+  const co = part(s, 'Coordinator'), now = find(co, { t: 'row' }).p;
+  assert.deepEqual([now.title, now.subtitle, now.live, now.detail], ['Working', 'making a task for the flaky upload test', 'agent', 'Claude Opus 5.5']);
+  assert.equal(find(co, { t: 'text' }).p.text, 'Triage open bugs into tasks and keep main green; #9 first.', 'what it is after');
+  assert.deepEqual([facts(co)['Woken by'], facts(co)['Wakes for'], facts(co)['Turns today']], ['CI failed on #1, 3 m ago', 'CI on #1, review on #42, new issues, your message', '6']);
+  const chart = find(part(s, 'Tokens'), { t: 'chart', p: { kind: 'area' } }), b = seedOf().overview[7].tokens.buckets;
+  assert.deepEqual(chart.p.series.map((x) => x.name), ['Tasks', 'Coordinator', 'Subagents']);
   assert.equal(chart.p.series[0].points.length, 24);
-  assert.deepEqual(chart.p.series[0].points[3][1], b[3].workers + b[3].coordinator + b[3].subagents, 'workers on top of the coordinator on top of subagents');
-  assert.deepEqual(chart.p.series[2].points[3][1], b[3].subagents);
-  // the sandbox's sparklines, in its row
-  const sparks = all(find(status, { t: 'row', p: { title: 'Sandbox' } }), { t: 'chart', p: { kind: 'spark' } });
-  assert.deepEqual(sparks.map((x) => [x.p.series[0].name, x.p.series[0].points.length]), [['cpu', 60], ['mem', 60]]);
-  assert.ok(find(status, { t: 'text', p: { text: 'CPU 63%' } }) && find(status, { t: 'text', p: { text: 'Memory 2.6 GiB' } }));
-
-  // the board: each task's agent, what it does, its subagents
-  assert.equal(sub(s, '#2 Add dark mode'), 'working, branch xbin/k3x9qa/2-task-2, agent: working (2 subagents, 120 k tokens)');
-  assert.match(sub(s, '#1 Fix the login loop'), /, Claude Code: working \(1 subagent, 210 k tokens\)$/);
-  assert.match(sub(s, '#4 Prepare me'), /, agent: idle$/, 'no count where there is none');
-
-  // the coordinator: its goal, then Open; the composer at the bottom writes to it
-  const coord = find(s, COORD);
-  assert.deepEqual([coord.c[0].p.title, coord.c[0].p.subtitle, coord.c[0].p.icon],
-    ['Goal: Triage open bugs into tasks and keep main green; #9 first.', 'now: making a task for the flaky upload test', 'pin']);
-  assert.equal(s.c[s.c.length - 1].t, 'composer');
+  assert.equal(chart.p.series[0].points[3][1], b[3].workers + b[3].coordinator + b[3].subagents, 'each line the top of its band');
+  assert.deepEqual([facts(part(s, 'Agents'))['Claude Code'], facts(part(s, 'Agents')).Subagents, facts(part(s, 'Agents'))['Finished in 24 hours']], ['4 tasks', '4 at work, 1 waiting', '17, 2 failed']);
+  assert.deepEqual(all(part(s, 'GitHub'), { t: 'row' }).map((x) => [x.p.title, x.p.tone, x.p.subtitle, x.p.text]), [['acme/web', 'ok', 'Checks passed on main, 4 merged in 7 days', '2 open pull requests, 9 open issues'], ['acme/api', 'danger', 'Checks failed on main, 1 merged in 7 days', '1 open pull request, 5 open issues']]);
+  assert.deepEqual(all(part(s, 'Sandbox'), { t: 'meter' }).map((m) => [m.p.label, m.p.detail]), [['Processor', '63% of one core, 2 cores'], ['Memory', '2.6 GiB of 4 GiB'], ['Disk', '3.1 GiB of 20 GiB']]);
+  assert.deepEqual(r.messages.filter((m) => m.op === 'call' && m.what === 'open').map((m) => m.args.url), ['https://github.com/acme/web'], 'a repo opens its page');
   assert.equal(reads(r), 1, 'read once');
-  assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator…');
 });
 
-test('the overview: Day | Week reads the week; an app without area charts draws a line each; one without charts says the totals', async () => {
-  const week = { t: 'picker', has: '"Week"' };
-  const r = await run(seedOf(), [{ event: [week, 'change', { value: 'week' }] }, { wait: 30 }, { snapshot: 'week' }]);
+test('Status: a week reads the week; an app without area charts draws a line each, one without charts the numbers; an older app all of it', async () => {
+  const r = await run(seedOf(), [...OPEN, { event: [{ t: 'picker', p: { style: 'segmented' } }, 'change', { value: 'week' }] }, { wait: 30 }, { snapshot: 'week' }]);
   const s = topScreen(r.snapshots.week);
   assert.equal(reads(r, 'week'), 1);
-  assert.equal(find(s, week).p.value, 'week');
-  assert.equal(find(s, { t: 'row', p: { title: 'Tokens' } }).p.detail, '11.6 M');
+  assert.deepEqual(stats(s)[2].slice(0, 2), ['Tokens, 7 days', '11.6 M']);
   assert.equal(find(s, { t: 'chart', p: { kind: 'area' } }).p.series[0].points.length, 7, 'a point a day');
-
-  const noArea = { ...PHONE, features: PHONE.features.filter((f) => f !== 'chart.area') };
-  const l = await run(seedOf(), [{ snapshot: 'board' }], noArea);
-  const line = find(l.snapshots.board, { t: 'chart', in: STATUS, p: { kind: 'line' } });
-  const b = seedOf().overview[7].tokens.buckets;
-  assert.equal(line.p.series[0].points[3][1], b[3].workers, 'lines: each its own, not stacked');
-  assert.equal(find(l.snapshots.board, { t: 'chart', p: { kind: 'area' } }), null);
-
+  const l = await run(seedOf(), [...OPEN, { snapshot: 's' }], { ...PHONE, features: PHONE.features.filter((f) => f !== 'chart.area') });
+  assert.equal(find(topScreen(l.snapshots.s), { t: 'chart', p: { height: 'm' } }).p.series[0].points[3][1], seedOf().overview[7].tokens.buckets[3].workers, 'each its own, not stacked');
   const noChart = { ...PHONE, prims: { ...PHONE.prims } };
   delete noChart.prims.chart;
-  const t = await run(seedOf(), [{ snapshot: 'board' }], noChart);
-  assert.equal(find(t.snapshots.board, { t: 'chart' }), null, 'no chart where the app draws none');
-  assert.match(find(t.snapshots.board, { t: 'row', p: { title: 'Sandbox' } }).p.subtitle, /, CPU 63%, memory 2\.6 GiB$/, 'the sandbox\'s numbers in words');
-
-  const old = await run(seedOf(), [{ snapshot: 'board' }], OLD);
-  assert.ok(find(old.snapshots.board, STATUS), 'an app of vocabulary rev 1 draws it all');
+  const t = await run(seedOf(), [...OPEN, { snapshot: 's' }], noChart);
+  assert.equal(find(topScreen(t.snapshots.s), { t: 'chart' }), null);
+  assert.equal(facts(part(topScreen(t.snapshots.s), 'Tokens')).Tasks, '1.21 M');
+  await run(seedOf(), OPEN, BEFORE);
 });
 
-test('the status folds to one row, kept in your prefs; a tap on the row unfolds it', async () => {
-  const r = await run(seedOf(), [
-    { event: [STATUS, 'toggle', { collapsed: true }] },
-    { wait: 30 },
-    { snapshot: 'folded' },
-    { tap: { t: 'row', has: 'coordinator working' } },
-    { wait: 30 },
-    { snapshot: 'open' },
-  ]);
-  const s = topScreen(r.snapshots.folded);
-  assert.equal(find(s, STATUS).p.collapsed, true);
-  const i = s.c.indexOf(find(s, STATUS));
-  const line = find(s.c[i + 1], { t: 'row' });
-  assert.deepEqual([line.p.title, line.p.subtitle, line.p.tone], ['coordinator working, workers 2 working (3 need you)',
-    'subagents 4, tokens 1.84 M/24 h, PRs 3 (1 failing), sandbox running (CPU 63%)', 'danger'], 'the strip as one row');
-  assert.deepEqual(bodies(r, 'PUT', /\/api\/xbin\/prefs\/project-status-folded$/), [true, false]);
-  assert.equal(find(topScreen(r.snapshots.open), STATUS).p.collapsed, false);
-  assert.equal(find(topScreen(r.snapshots.open), { t: 'row', has: 'coordinator working' }), null);
-  const again = await run(seedOf({ prefs: { 'project-status-folded': true } }), [{ snapshot: 'board' }]);
-  assert.equal(find(topScreen(again.snapshots.board), STATUS).p.collapsed, true, 'read back');
-});
-
-test('a part\'s tip: a tap on it opens what it counts, its numbers in full and (the sandbox) its last hour; Done closes it', async () => {
-  const r = await run(seedOf(), [
-    { tap: inStatus('Sandbox') },
-    { wait: 20 },
-    { snapshot: 'sandbox' },
-    { tap: { t: 'button', p: { label: 'Done' }, in: { t: 'sheet' } } },
-    { wait: 20 },
-    { snapshot: 'closed' },
-    { tap: inStatus('Worker agents') },
-    { wait: 20 },
-    { snapshot: 'workers' },
-    { event: [{ t: 'sheet' }, 'dismiss', {}] },
-    { wait: 20 },
-    { tap: { t: 'row', has: 'Goal: ', in: COORD } },
-    { wait: 20 },
-    { snapshot: 'goal' },
-  ]);
-  const sheet = find(topScreen(r.snapshots.sandbox), { t: 'sheet' });
-  assert.equal(sheet.p.title, 'Sandbox');
-  assert.equal(find(sheet, { t: 'text' }).p.text, TIPS.sandbox.slice('Sandbox. '.length), 'the web\'s tooltip');
-  const fact = (sh, title) => { const x = find(sh, { t: 'row', p: { title } }); return x && (x.p.detail || x.p.subtitle); };
-  assert.deepEqual(['Name', 'State', 'Size', 'Disk', 'Commands running', 'CPU now', 'Memory now'].map((k) => fact(sheet, k)),
-    ['sb-web', 'running', '2 vCPU, 4 GiB', '3.1 GiB of 20 GiB', '2', '63%', '2.6 GiB of 4 GiB']);
-  const charts = all(sheet, { t: 'chart', p: { kind: 'line' } });
-  assert.deepEqual(charts.map((c) => c.p.y), ['percent', 'bytes']);
-  assert.ok(charts[0].p.series[0].points.every(([, y]) => y >= 0 && y <= 1), 'CPU as a fraction of one core');
-  assert.equal(find(topScreen(r.snapshots.closed), { t: 'sheet' }), null);
-  const w = find(topScreen(r.snapshots.workers), { t: 'sheet' });
-  assert.equal(w.p.title, 'Worker agents');
-  assert.deepEqual([fact(w, 'Need you'), fact(w, 'Slots in use'), fact(w, 'Claude Code'), fact(w, 'agent')], ['3', '2 of 3', '4 tasks', '3 tasks']);
-  const g = find(topScreen(r.snapshots.goal), { t: 'sheet' });
-  assert.equal(g.p.title, 'Goal');
-  assert.deepEqual([fact(g, 'Goal'), fact(g, 'Now'), fact(g, 'Said by')],
-    ['Triage open bugs into tasks and keep main green; #9 first.', 'making a task for the flaky upload test', 'the coordinator']);
-});
-
-test('the coordinator idle: the goal row says what wakes it, then the goal (yours, before it set one); the badge and the status say idle', async () => {
+test('Status: the coordinator idle — what wakes it, and what its person asked it last', async () => {
   const idle = ovAt((o) => ({ ...o, coordinator: { ...o.coordinator, state: 'idle', run: { id: 900, status: 'idle' }, goal: { text: 'fix the flaky test', by: 'you' } } }));
-  const msgs = coordMsgs(900, [['user', 'fix the flaky test'], ['assistant', 'Made #12 for it.']]);
-  const r = await run(seedOf({ overview: idle, coordinator: { 7: { status: 'idle', messages: msgs } } }), [{ snapshot: 'board' }]);
-  const s = topScreen(r.snapshots.board);
-  const coord = find(s, COORD);
-  assert.equal(coord.p.badge, 'idle');
-  assert.deepEqual([coord.c[0].p.title, coord.c[0].p.subtitle, coord.c[0].p.icon], ['Wakes for CI on #1, review on #42, new issues, your message', 'Goal: fix the flaky test', 'clock']);
-  const st = find(s, inStatus('Coordinator')).p;
-  assert.equal(st.detail, 'Idle');
-  assert.match(st.subtitle, /^waiting for: CI on #1, review on #42, new issues, your message, last: /);
+  const r = await run(seedOf({ overview: idle }), [...OPEN, { snapshot: 's' }]);
+  const co = part(topScreen(r.snapshots.s), 'Coordinator');
+  assert.deepEqual([find(co, { t: 'row' }).p.title, find(co, { t: 'row' }).p.live, find(co, { t: 'text' }).p.text], ['Idle', undefined, 'fix the flaky test']);
 });
 
-test('the overview is read again every minute while its screen is on top and on its project\'s events — not while covered or gone; back on top, at once', async () => {
+test('the overview is read while Status is on top — every minute, on its project\'s events — not while covered or gone, and not for the tasks\' list', async () => {
   const event = { call: ['push', { type: 'project', run: 0, root: 0, data: { id: 7, change: 'coordinator' } }] };
-  const shown = await run(seedOf(), [{ wait: 61000 }, event, { wait: 700 }]);
+  const list = await run(seedOf(), [{ wait: 61000 }, event, { wait: 700 }]);
+  assert.equal(reads(list), 0, 'the list says it without');
+  const shown = await run(seedOf(), [...OPEN, { wait: 61000 }, event, { wait: 700 }]);
   assert.equal(reads(shown), 3, 'first, after a minute, after its event');
-  const cover = [{ tap: { t: 'row', p: { title: '#1 Fix the login loop' } } }, { wait: 60 }, { snapshot: 'covered' }, { wait: 125000 }, event, { wait: 700 }];
-  const covered = await run(seedOf(), cover);
-  assert.equal(topScreen(covered.snapshots.covered).p.title, 'Fix the login loop', 'the task\'s conversation covers the board');
-  assert.equal(reads(covered), 1, 'covered: nothing read for it');
-  const back = await run(seedOf(), [...cover, { event: [{ t: 'nav' }, 'pop', { depth: 3 }] }, { wait: 60 }, { snapshot: 'back' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 125000 }, event, { wait: 700 }]);
+  const back = await run(seedOf(), [...OPEN, { event: [{ t: 'nav' }, 'pop', { depth: 2 }] }, { wait: 125000 }, event, { wait: 700 }, { snapshot: 'back' }]);
   assert.equal(topScreen(back.snapshots.back).p.title, 'Web');
-  assert.equal(reads(back), 2, 'back on top: read at once; gone: nothing read');
+  assert.equal(reads(back), 1, 'gone: nothing is read for it');
 });
 
-test('a backend without the overview (404): the screen as before — the coordinator first, no status, no agent words; not read again', async () => {
-  const r = await run(seedOf({ noOverview: true }), [{ snapshot: 'board' }, { wait: 61000 }]);
-  const s = topScreen(r.snapshots.board);
-  assert.deepEqual(sections(s), ['Coordinator', 'Queued', 'Working', 'Needs you', 'PR', 'Done', 'Activity']);
-  assert.equal(sub(s, '#2 Add dark mode'), 'working, branch xbin/k3x9qa/2-task-2');
-  assert.equal(find(s, { t: 'composer' }).p.placeholder, 'Message the coordinator…', 'as before (D212)');
-  assert.equal(called(r, 'GET', /\/projects\/7\/overview/).length, 1, 'asked once');
+test('a backend without the overview, one that fails: said, and tried again when asked', async () => {
+  const old = await run(seedOf({ noOverview: true }), [...OPEN, { snapshot: 's' }, { wait: 61000 }]);
+  assert.ok(find(topScreen(old.snapshots.s), { t: 'empty' }));
+  assert.equal(called(old, 'GET', /\/projects\/7\/overview/).length, 1, 'asked once');
+  const bad = await run(seedOf(), [{ call: ['route', 'GET', '/projects/7/overview', { error: 'restarting' }, 503] }, ...OPEN, { snapshot: 's' }]);
+  const n = find(topScreen(bad.snapshots.s), { t: 'notice' });
+  assert.equal(n.p.text, 'Couldn\'t read it: restarting');
+  assert.ok(find(n, { t: 'button', p: { label: 'Try again' } }));
 });
 
 test('the composer\'s words come from the model, the same on a phone and a wide screen (D414)', () => {

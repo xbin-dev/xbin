@@ -185,6 +185,7 @@ func boot() *Engine {
 		return eng
 	}
 	go agent.reRegisterSchedules()
+	go agent.sweepFileTrash() // deleted files nobody took back (files_trash.go)
 	go agent.reRegisterTriggers()
 	go agent.pullMailAtStart() // mail that waited (mailbox.go; nothing unpartitioned)
 	go agent.startPartitionMail()

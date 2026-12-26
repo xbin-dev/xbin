@@ -31,6 +31,8 @@ type fPull struct {
 	MergedAt  time.Time // zero: 2026-10-03T10:00:00Z
 	Mergeable *bool
 	User      string
+	Asked     []string // whose review is asked
+	Protected bool     // a required review is missing: blocked
 }
 
 type fIssue struct {
@@ -66,6 +68,8 @@ type fakeCI struct {
 	extra      map[string]func(http.ResponseWriter, *http.Request)
 	searchAll  bool     // search answers every readable repo, whatever q names
 	searches   []string // the q of every search
+	patch      string   // the patch of a pull request's first file
+	merges     []string // "<repo>#<n> <method> <login>"
 	gqlFail    string   // a part of the stats query (fakegh_stats_test.go) GitHub answers null, with an error
 }
 
@@ -86,11 +90,12 @@ func (f *fakeGH) pullJSON(repo string, p *fPull) map[string]any {
 	}
 	return map[string]any{"number": p.Number, "node_id": "PR_" + strconv.Itoa(p.Number), "html_url": f.srv.URL + "/" + repo + "/pull/" + strconv.Itoa(p.Number),
 		"title": p.Title, "body": p.Body, "state": p.State, "draft": p.Draft, "merged_at": merged, "mergeable": p.Mergeable,
-		"mergeable_state": map[bool]string{true: "clean", false: "unknown"}[p.Mergeable != nil],
+		"mergeable_state": map[bool]string{true: map[bool]string{true: "blocked", false: "clean"}[p.Protected], false: "unknown"}[p.Mergeable != nil],
 		"head":            map[string]any{"ref": p.Head, "sha": p.HeadSHA, "repo": map[string]any{"full_name": repo}, "label": owner + ":" + p.Head},
 		"base":            map[string]any{"ref": p.Base, "sha": strings.Repeat("a", 40)},
 		"user":            map[string]any{"login": p.User, "type": map[bool]string{true: "Bot", false: "User"}[strings.HasSuffix(p.User, "[bot]")]}, "author_association": "MEMBER", "labels": []any{},
-		"updated_at": "2026-10-03T10:00:00Z"}
+		"updated_at": "2026-10-03T10:00:00Z", "created_at": "2026-10-01T10:00:00Z", "additions": 12, "deletions": 3, "changed_files": 2, "commits": 1,
+		"requested_reviewers": logins(p.Asked), "requested_teams": []any{}}
 }
 
 func (f *fakeGH) ciRoutes(mux *http.ServeMux) {
@@ -265,8 +270,8 @@ func (f *fakeGH) ciRoutes(mux *http.ServeMux) {
 			f.repoStatsGQL(w, r, b.Variables)
 			return
 		}
-		if strings.HasPrefix(b.Query, "query cardPulls(") {
-			f.cardPullsGQL(w, r, b.Variables) // card_test.go
+		if strings.HasPrefix(b.Query, "query inbox(") {
+			f.inboxGQL(w, r, b.Variables) // fakegh_mine_test.go
 			return
 		}
 		id, _ := b.Variables["id"].(string)
@@ -428,9 +433,13 @@ func (f *fakeGH) ciRoutes(mux *http.ServeMux) {
 		}
 		var b map[string]string
 		json.NewDecoder(r.Body).Decode(&b)
+		who := "acme-xbin[bot]"
+		if u := f.userTok(r); u != nil {
+			who = u.login
+		}
 		f.mu.Lock()
 		key := repo + "|" + r.PathValue("n")
-		c := map[string]any{"id": 9000 + len(f.ci.comments[key]), "body": b["body"], "user": map[string]any{"login": "acme-xbin[bot]", "type": "Bot"},
+		c := map[string]any{"id": 9000 + len(f.ci.comments[key]), "body": b["body"], "user": map[string]any{"login": who, "type": map[bool]string{true: "Bot", false: "User"}[who == "acme-xbin[bot]"]},
 			"author_association": "NONE", "html_url": f.srv.URL + "/c", "created_at": f.now().Format(time.RFC3339)}
 		f.ci.comments[key] = append(f.ci.comments[key], c)
 		f.mu.Unlock()

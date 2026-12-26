@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE as PHONE } from './agent-template-native-caps.mjs'; // an app from before a turn folds (D425): what it draws stays; today's is agent-template-native-turns.test.mjs
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)
@@ -42,6 +42,50 @@ test('permission: the harness\'s options in its order, the call, the rule', () =
   assert.equal(p.plan, false);
   assert.equal(A.permission({ kind: 'approval', toolCalls: [] }), null, 'a built-in park is not one');
   assert.equal(A.permission({ kind: 'question', harness: {} }), null);
+});
+
+test('what "always" covers, in a few words: the rule the answer records, never more than it, and the agent\'s own words where they say it', () => {
+  const say = (tool, rule, name = 'Always allow', x = {}) => {
+    const ps = { kind: 'approval', park: 'p', harness: { pid: '1', tool, rule, options: [{ optionId: 'a', name: 'Allow once', kind: 'allow_once' }, { optionId: 'b', name, kind: 'allow_always' }], ...x } };
+    return A.alwaysWords(ps, A.permission(ps));
+  };
+  const at = (kind, title, command) => say({ kind, title, command }, { kind, title });
+  // the seeds' two, and the shapes the backend records (kind and title; kind alone for changes to files)
+  assert.equal(A.alwaysWords(ps22, A.permission(ps22)), 'Always allow: this command, in this conversation');
+  assert.equal(at('execute', '`psql -f a.sql`', 'psql -f a.sql'), 'Always allow: this command, in this conversation');
+  assert.equal(at('execute', 'Apply the migration', 'psql -f a.sql'), 'Always allow: every command with this title, in this conversation', 'the title is all the rule goes by');
+  assert.equal(at('read', 'Read a.go'), 'Always allow: every read with this title, in this conversation');
+  assert.equal(at('', 'mail: send'), 'Always allow: every call with this title, in this conversation');
+  assert.equal(say({ kind: 'edit', title: 'Edit main.go' }, { kind: 'edit', title: '' }), 'Always allow: every edit, in this conversation');
+  assert.equal(say({ kind: 'edit', title: 'Edit main.go' }, { kind: 'edit', title: 'Edit a file' }), 'Always allow: every edit named “Edit a file”, in this conversation');
+  assert.equal(say({ kind: 'other', title: 'a' }, { kind: 'other', title: 'x'.repeat(60) }), '', 'not in a few words: nothing');
+  assert.equal(say({ kind: 'execute', title: 'ls', command: 'ls' }, { kind: 'execute', title: 'ls' }, 'Allow for this session'), 'Allow for this session: this command, in this conversation');
+  // an option that says itself what it covers is the agent's promise
+  for (const own of ['Always allow psql', 'Yes, and don\'t ask again for commands that start with go test', 'Always allow edits in this session', 'Always allow *']) assert.equal(say({ kind: 'execute', title: 'ls', command: 'ls' }, { kind: 'execute', title: 'ls' }, own), '', own);
+  // nothing is remembered: a plan's options are modes; no rule; one that raises it is confirmed in its own words
+  assert.equal(say({ kind: 'switch_mode', title: 'Ready to code?' }, null, 'Always allow', { planApproval: true, plan: 'x' }), '');
+  assert.equal(say({ kind: 'execute', title: 'ls' }, undefined), '');
+  assert.equal(say({ kind: 'execute', title: 'ls' }, { kind: 'execute', title: 'ls' }, 'Always allow', { options: [{ optionId: 'b', name: 'Always allow', kind: 'allow_always', explicit: true }] }), '');
+});
+
+test('a question docked in the app: the recommended choice is marked from the start, other words take its place', () => {
+  const schema = (lib, x = {}) => ({ type: 'object', required: ['lib'], properties: { lib: { type: 'string', title: 'Library', ...lib }, ...x } });
+  const q = (s) => A.question({ kind: 'question', park: 'p', harness: { eid: '1', message: 'Which?', mode: 'form', schema: s } });
+  const three = [{ const: 'std', title: 'The standard library' }, { const: 'chi', title: 'chi (Recommended)' }, { const: 'gin', title: 'gin' }];
+  let d = A.docked(q(schema({ oneOf: three })));
+  assert.equal(d.schema.properties.lib.default, 'chi');
+  assert.deepEqual([d.other, d.schema.required], [null, ['lib']]);
+  assert.deepEqual(d.content({ lib: 'gin' }), { lib: 'gin' });
+  d = A.docked(q(schema({ oneOf: three, default: 'std' })));
+  assert.equal(d.schema.properties.lib.default, 'std', 'the agent\'s own default is the one');
+  assert.equal(A.docked(q(schema({ oneOf: [three[0], three[2]] }))).schema.properties.lib.default, undefined, 'none recommended: none marked');
+  d = A.docked(q(schema({ oneOf: three }, { own: { type: 'string', description: 'Another one', _meta: { _askUserQuestionCustomAnswer: { questionId: 'lib' } } } })));
+  assert.deepEqual([d.other, d.schema.required, d.schema.properties.own.description], [{ lib: 'own' }, ['lib'], 'Another one']);
+  assert.deepEqual(d.content({ own: ' echo ' }), { own: 'echo' }, 'typed instead of the marked one: that alone is the answer');
+  // a number is a number again, and the web's form is as it was
+  const n = q(schema({ oneOf: [{ const: 1, title: 'One (recommended)' }, { const: 2, title: 'Two' }] }));
+  assert.deepEqual(A.docked(n).content({ lib: '1' }), { lib: 1 });
+  assert.equal(n.fields[0].dflt, undefined);
 });
 
 test('permission: reject first when it defaults to no; explicit options the owner\'s only', () => {

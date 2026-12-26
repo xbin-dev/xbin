@@ -200,6 +200,17 @@ the workspace owner.
   cost}]` (each calling tile's people's partitions together), and
   `canManage: true` when the viewer may set the fairness limit (also when
   one is set and no partitioned tile called yet).
+- `GET /overview` is the tile at a glance, for its view in the app:
+  `{backends: [{name, host, baseURL, hasToken, active, reqs, tokIn, tokOut,
+  cost, last: {ok?, fail?}}], days: [{day, reqs, tokIn, tokOut, cost}],
+  today, problems: [{at, kind, backend, model?, status?, code?, count}],
+  aliases, priced, mayChange}`, under an ETag. `last` is when a call to the
+  backend last went well or failed (unix ms, since the start); `days` the
+  counters by UTC day, the last 60, for the whole gateway; `problems` the last
+  20 kinds of failed calls, the newest first. A `kind` is `unreachable`, `key`,
+  `quota`, `rate`, `model`, `request` or `provider`; `code` the provider's own
+  error code. Never the provider's message, which may quote the prompt, and
+  never who called.
 - `PUT /config {aliases?, partitionLimit?}`: `partitionLimit` is 0 (off) to
   64 and needs write access to the tile (403 otherwise); `GET /config` names
   it only while it is set. Tokens (`PUT /config/backend {name, baseURL, token?}`,
@@ -208,3 +219,11 @@ backend into its own vault, and only by a user with write access to the tile:
 a tile's frontend can't reach the vault API itself (D30). They are not part of the
 reader/writer surface and granting `writer` does not expose them. (`GET
 /preferred` and `GET /metrics` above are the reader-visible slices.)
+
+## In the app
+
+`native.js` shows today's cost, requests and tokens, a bar for each of the last
+14 days, the backends with how they are, the calls that failed in words, the
+model each use-type gets and all the models (search, copy, alias, use for). A
+backend's address and token are set there too. `card.js` is its card.
+`GET /v1/models` carries `errors` beside `error`: the same, by backend.

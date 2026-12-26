@@ -67,9 +67,11 @@ type srv struct {
 	reposC  *shortCache // GET /scm/repos per identity, 5 min
 	statsC  *shortCache // GET /scm/repo/stats per (identity, repo), 5 min
 	logsC   *shortCache // completed jobs' logs, 10 min (a few: each up to 8 MiB)
-	cardC   *shortCache // GET /api/card: a person's open pull requests, cardTTL (card.go)
+	cardC   *shortCache // a person's inbox (inbox.go), which the card reads too: inboxTTL
 	changed *changeNote // the card's changed signal (card.go); nil: none (tests)
+	tell    *teller     // people's notifications (tell.go); nil: none (tests)
 
+	seenMu    sync.Mutex // state "seen" (inbox.go)
 	seenGen   int64      // modeUser: the conf "public" tokenGen the cache was filled under (mu)
 	refreshMu sync.Mutex // a person's token refresh: one at a time
 	signin    *deviceFlow
@@ -122,6 +124,7 @@ func main() {
 	s := newSrv(part, xbin.Self(), state, conf, sdkVault{}, hc, time.Now)
 	s.bgPoll = true
 	s.changed = &changeNote{every: time.Second, send: tileChanged()}
+	s.tell = newTeller()
 	s.relayCall = func(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, method, xbin.GlobalURL(path), bytes.NewReader(body))
 		if err != nil {
@@ -186,6 +189,8 @@ func (s *srv) routes() http.Handler {
 	mux.HandleFunc("POST /partition/revoke-grant", s.relayGuard(s.handleRelayRevokeGrant))
 	mux.HandleFunc("POST /partition/check-token", s.relayGuard(s.handleRelayCheckToken))
 	mux.HandleFunc("POST /partition/bot-token", s.relayGuard(s.handleRelayBotToken))
+	mux.HandleFunc("GET /partition/tell", s.relayGuard(s.handleRelayTell))
+	mux.HandleFunc("PUT /partition/tell", s.relayGuard(s.handleRelayTell))
 
 	// Setup and policy (managers, at global or legacy; setup.go, policy.go).
 	mux.HandleFunc("GET /setup/app", s.managerGuard(s.handleSetupGet))
@@ -200,6 +205,7 @@ func (s *srv) routes() http.Handler {
 	mux.HandleFunc("POST /api/revoke-all", s.managerGuard(s.handleRevokeAll))
 	mux.HandleFunc("GET /api/page", s.pageGuard(s.handlePage))
 	mux.HandleFunc("GET /api/card", s.pageGuard(s.handleCard)) // the app's card (card.go)
+	s.mineRoutes(mux)                                          // a person's own GitHub, in their partition (mine.go)
 
 	mux.HandleFunc("POST /tick", s.handleTick)
 	for _, f := range extraRoutes {

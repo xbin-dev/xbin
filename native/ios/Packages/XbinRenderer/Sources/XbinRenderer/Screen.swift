@@ -45,7 +45,7 @@ private struct ScreenContent: View {
             }
             .animation(.snappy(duration: 0.3), value: layout.docked.map(\.key)) // (a dock comes and goes with the rows' end)
             // (as tall as it is given, however much stands at its foot: else what doesn't fit made the room it was measured by)
-            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
+            .frame(minHeight: layout.floats ? 0 : nil, maxHeight: layout.floats ? .infinity : nil, alignment: .bottom)
             .onGeometryChange(for: DockSpace.self) { g in
                 DockSpace(full: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom, free: g.size.height,
                           foot: g.safeAreaInsets.bottom > 0 && g.safeAreaInsets.bottom < 60)
@@ -204,6 +204,21 @@ private struct ScreenBody: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(XbinColor.background)
                     .environment(\.xbinPlacement, .free)
+            } else if let shell = layout.fillTerminal {
+                // A terminal with the screen to itself: its tabs' line over
+                // it, then the terminal to the edges, over the keyboard.
+                VStack(spacing: 0) {
+                    if let chips = layout.leadChips {
+                        NodeView(node: chips).padding(.horizontal, 16).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.xbinBleed, 16)
+                    }
+                    NodeView(node: shell).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .environment(\.xbinFills, true)
+                        .id(shell.key)
+                }
+                .background(XbinColor.background)
+                .environment(\.xbinPlacement, .free)
             } else if let island = layout.fillCanvas {
                 // A canvas that fills (rev 2, D208): no scroll view around
                 // it — the rest of the body above it, the island edge to

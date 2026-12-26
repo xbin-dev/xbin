@@ -200,6 +200,23 @@ func TestWsScriptSleep(t *testing.T) {
 	}
 }
 
+// What the model writes beside a call and before it, and the script's own last words (D425: a turn shaped as a real
+// model's): they stand in the plan, never in the tool's arguments, and the script is over once its answer is said.
+func TestWsScriptSay(t *testing.T) {
+	conv := []turn{{Role: "user", Text: `ws: note {"text":"a","$think":"Where to start?","$say":"I'll note it."} ;; answer {"text":"Noted."}`}}
+	p, ok := wsScript(conv)
+	if !ok || p.Text != "I'll note it." || strings.Join(p.Thinking, "") != "Where to start?" || len(p.Calls) != 1 || len(p.Calls[0].Args) != 1 {
+		t.Fatalf("a call with words beside it: %+v %v", p, ok)
+	}
+	conv = append(conv, turn{Role: "assistant", Text: "I'll note it."}, turn{Role: "tool", Tool: "note", Text: "noted"})
+	if p, ok = wsScript(conv); !ok || p.Text != "Noted." || len(p.Calls) != 0 {
+		t.Fatalf("the answer: %+v %v", p, ok)
+	}
+	if p, ok = wsScript(append(conv, turn{Role: "assistant", Text: "Noted."}, turn{Role: "user", Text: "thanks"})); ok {
+		t.Fatalf("over once it is said: %+v", p)
+	}
+}
+
 // "$filed" in a step's arguments is what the script filed last — a
 // request's number, a change set's id — and "$filed<N>" the Nth: a turn that
 // files and then withdraws or replaces what it filed (earlyApproval, D381).

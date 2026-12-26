@@ -5,6 +5,7 @@
  *   - `separator`: a line with a word on it, a day in the reader's own;
  *   - a row with a person (`avatar`, `unread`, `text`, `marks`, `chips`, the
  *     time on the title's line): rowBody, for a row that uses one of them;
+ *   - a row's small picture (`picture`, rev 7) in the place of its icon;
  *   - a row's gestures: a swipe either way with a pointer, a right click or a
  *     long press for the menu, a drag to another place where the list has
  *     `reorder`, a tap or a drag down the circles while it is `selecting`;
@@ -274,6 +275,28 @@ function avatarTpl(a, cx) {
     url ? html`<img src=${url} alt="" @error=${(e) => e.currentTarget.setAttribute('data-failed', '')}>` : nothing}</span>`;
 }
 
+/**
+ * pictureOf(p) → {lines, side, from} | null: a row's `picture` — how many
+ * lines its words stand in (1 to 3), the side of the square, and where the
+ * picture is tried in turn (its small copy first).
+ */
+export function pictureOf(p) {
+  const v = p.picture;
+  if (p.avatar || !v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const lines = p.text || (Array.isArray(p.chips) && p.chips.length) ? 3 : p.subtitle || (p.detailPlace === 'title' && p.badge) ? 2 : 1;
+  return { lines, side: `var(--xb-pic-${lines})`, from: [str(v.low), str(v.src)].filter(Boolean) };
+}
+
+/** pictureLead(n, pic, caret, cx): the square: grey until the picture is there; the row's icon in it when there is none, or none can be loaded. */
+export function pictureLead(n, pic, caret, cx) {
+  const p = P(n), u = cx.ui(n.k);
+  const from = pic.from.find((s) => !u.gone?.has(s) && !cx.v.imageFailed(s));
+  const url = from ? cx.v.image(from) : '';
+  const gone = () => { (u.gone ??= new Set()).add(from); cx.update(); };
+  return html`<span class=${cls('row-ic', 'has-pic', tone(p.tone || 'accent'))}>${inMargin(p)}${caret}<span class=${`row-pic l${pic.lines}`} style=${`width:${pic.side};height:${pic.side}`} aria-hidden="true">${
+    url ? html`<img src=${url} alt="" @error=${gone}>` : from ? nothing : icon(p.icon || 'photo')}</span></span>`;
+}
+
 /** inMargin(p): what stands in a row's margin: its live mark (rev 6), else the dot of an unread one. */
 export const inMargin = (p) => (liveOf(p.live) ? markTpl(p.live, p.unread ? 'unread' : '') : p.unread ? unreadDot() : nothing);
 
@@ -293,7 +316,7 @@ export function rowBody(p, { title, detail, tl, sl, mono, badge, clamp }) {
   const chips = (Array.isArray(p.chips) ? p.chips : []).filter((c) => c && str(c.text));
   const xl = typeof p.textLines === 'number' && Number.isFinite(p.textLines) ? Math.min(4, Math.max(1, Math.round(p.textLines))) : 2;
   return html`<div class="row-text">
-    <div class="row-line">${p.avatar || p.icon ? nothing : inMargin(p)}
+    <div class="row-line">${p.avatar || p.icon || pictureOf(p) ? nothing : inMargin(p)}
       <div class=${cls('row-title', p.unread && 'unread', mono('title') && 'mono', tl && 'clamp')} style=${clamp(tl)}>${title}</div>
       ${marks.length ? html`<span class="row-marks">${marks.map((m) => html`<span class=${tone(m.tone)} role=${m.label ? 'img' : nothing} aria-label=${m.label || nothing}>${icon(m.icon)}</span>`)}</span>` : nothing}
       ${onTitle && detail ? html`<span class=${cls('row-when', mono('detail') && 'mono')}>${detail}</span>` : nothing}
@@ -331,6 +354,15 @@ export const LISTS_CSS = css`
   .row-av img[data-failed] { display: none; }
   .row-av .ic { width: 60%; height: 60%; }
   .row-unread { position: absolute; left: -13px; top: 50%; width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--xb-accent); }
+  /* a small picture where the icon stands: as wide as its column, larger beside two or three lines */
+  xb-list, xb-section, .body, xb-row { --xb-pic-1: var(--xb-icon); --xb-pic-2: 40px; --xb-pic-3: 56px; }
+  .dense { --xb-pic-2: 32px; --xb-pic-3: 44px; }
+  .row-pic { position: relative; display: flex; flex: none; align-items: center; justify-content: center; overflow: hidden; border-radius: var(--xb-radius); background: var(--xb-fill); }
+  .row-pic.l1 { box-sizing: content-box; padding: 3px; margin: -3px; }
+  .row-pic img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .row-ic.has-pic { position: relative; align-items: center; }
+  :host([text="large"]) .has-sub > .row-ic.has-pic { margin-top: 2px; }
+  .row-ic.has-pic > .mark { top: 50%; height: 20px; margin-top: -10px; } .row-ic.has-pic > .row-unread { top: 50%; margin-top: -5px; }
   .row-lead > .mark, .row-ic > .mark, .row-line > .mark { left: -10px; }
   .row-lead > .mark { height: 20px; margin-top: -10px; }
   .row-ic > .mark, .row-line > .mark { margin-top: 0; top: calc((var(--xb-line-body) - 16px) / 2); }
@@ -355,6 +387,7 @@ export const LISTS_CSS = css`
 
   /* density */
   .dense .row-main { padding-top: 5px; padding-bottom: 5px; }
+  .dense xb-row.still, .dense xb-row.still > .row-main { min-height: 30px; } /* (nothing to tap: its words' height) */
   .dense .row-av { width: 32px; height: 32px; font-size: 13px; }
 
   /* selecting: a circle before the row, a handle after it */
@@ -389,7 +422,8 @@ export const LISTS_CSS = css`
   .list-plain > xb-section > .sec-foot { padding-bottom: 10px; }
   .body.grouped.flat { gap: 0; padding-bottom: 0; scroll-padding-top: 44px; }
   .body.grouped.flat > .search-wrap, .body.grouped.flat > .lt-block { margin-bottom: 8px; }
-  .body .list-plain > xb-section > .sec-head, .body.flat > xb-section > .sec-head { top: 44px; }
+  /* (a large title scrolls away under the bar, which then lies over the list; a small one's bar stands above it) */
+  .body:has(.lt-block) .list-plain > xb-section > .sec-head, .body.flat:has(.lt-block) > xb-section > .sec-head { top: 44px; }
 
   .sec-more { margin-left: auto; font: var(--xb-font-footnote); font-weight: 600; color: var(--xb-accent-text); min-height: 28px; }
   .index-strip { position: sticky; top: 30%; height: 0; align-self: flex-end; z-index: 3; display: flex; flex-direction: column; align-items: center; margin-right: calc(-1 * var(--xb-margin)); }

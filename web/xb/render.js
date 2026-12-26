@@ -372,11 +372,14 @@ export class XbView extends LitElement {
       const p = Promise.resolve(this.loadImage(src)).then((u) => {
         this._images.set(src, u || '');
         this.requestUpdate();
-      }, () => this._images.set(src, ''));
+      }, () => { this._images.set(src, ''); this.requestUpdate(); });
       this._images.set(src, p);
     }
     return '';
   }
+
+  // imageFailed(src): it was asked for, and there is none
+  imageFailed(src) { return this._images.get(src) === ''; }
 
   // the image full screen; `low`, a small copy, stands there until it is
   showImage(src, alt, low = '') { this._overlay = { kind: 'image', src, alt, low }; this.requestUpdate(); }

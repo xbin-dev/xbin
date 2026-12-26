@@ -263,6 +263,7 @@ func main() {
 	mux.Handle("PUT /config/backend/{name}/token", xbin.RoleFunc("admin", handlePutToken))
 	mux.Handle("PUT /config/preferred", xbin.RoleFunc("admin", handlePutPreferred))
 	mux.Handle("GET /stats", xbin.RoleFunc("admin", handleStats))
+	mux.Handle("GET /overview", xbin.RoleFunc("admin", handleOverview))
 
 	// Reader surface: the aggregated model list, the workspace's preferred
 	// models (callers resolve their default here), and Prometheus metrics
@@ -582,6 +583,7 @@ func handleModels(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		resp["error"] = strings.Join(parts, " · ")
+		resp["errors"] = errs // by backend
 	}
 	xbin.WriteJSON(w, http.StatusOK, resp)
 }
@@ -641,6 +643,7 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := tokenFor(beName)
 	if tok == "" {
+		ended(beName, reqModel, http.StatusUnauthorized, []byte(`{"error":{"message":"no token","code":"no_key"}}`))
 		xbin.WriteError(w, http.StatusBadGateway, "no API token configured for backend "+beName+" — set one in the llm-gw tile")
 		return
 	}
@@ -692,6 +695,9 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 			}
 			bumpStats(beName, 0, 0, 0)
 			countCaller(caller, 0, 0, 0)
+			if r.Context().Err() == nil { // the caller going away isn't the provider's doing
+				ended(beName, reqModel, 0, nil)
+			}
 			xbin.WriteError(w, http.StatusBadGateway, fmt.Sprintf("%s %s: %s", r.Method, target, derr.Error()))
 			return
 		}
@@ -756,4 +762,7 @@ func handleProxy(w http.ResponseWriter, r *http.Request) {
 	cost := costOf(c, reqModel, u)
 	bumpStats(beName, u.InputTokens, u.OutputTokens, cost)
 	countCaller(caller, u.InputTokens, u.OutputTokens, cost)
+	countDay(u, cost)
+	ended(beName, reqModel, resp.StatusCode, tail)
+	changedSoon()
 }

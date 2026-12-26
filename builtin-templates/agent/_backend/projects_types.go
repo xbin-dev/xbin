@@ -151,6 +151,8 @@ type ProjectView struct {
 	// Workspace: the project's own workspace, derived (project_workspace.go);
 	// absent for a team's definition.
 	Workspace *ProjectWorkspace `json:"workspace,omitempty"`
+	// Last: the newest thing of its feed, for a list (project_order.go).
+	Last *ProjectLast `json:"last,omitempty"`
 }
 
 // ProjectSlots: tasks holding a slot now, of policy.maxTasks.
@@ -351,6 +353,7 @@ type ProjectTask struct {
 	SettleNote string `json:"-"`
 	SettleBy   string `json:"-"`
 	Blocked    string `json:"-"`
+	Change     string `json:"-"` // what it changed, in numbers, as last read (TaskChange; project_change.go)
 }
 
 // A task's deliverable (TaskSpec.Deliver, project_tasks.deliver).
@@ -522,9 +525,12 @@ type TaskView struct {
 	Step       string            `json:"step,omitempty"` // the workspace step under way
 	Error      string            `json:"error,omitempty"`
 	Last       string            `json:"last,omitempty"`    // its latest answer, clipped
+	Now        string            `json:"now,omitempty"`     // what its conversation is at while it works (last_said.go)
 	Deliver    string            `json:"deliver"`           // pr | answer (D272)
 	Settle     *TaskSettle       `json:"settle,omitempty"`  // who settles its rest, or how it was settled
 	Blocked    *TaskBlock        `json:"blocked,omitempty"` // what it waits on
+	Change     *TaskChange       `json:"change,omitempty"`  // what it changed, in numbers (project_change.go)
+	Place      int               `json:"place,omitempty"`   // its place among the tasks that wait to start, 1 the next (project_order.go)
 	CreatedBy  string            `json:"createdBy"`
 	CreatedMs  int64             `json:"createdMs"`
 	UpdatedMs  int64             `json:"updatedMs"`

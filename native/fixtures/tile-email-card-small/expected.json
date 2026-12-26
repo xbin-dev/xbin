@@ -1,11 +1,9 @@
-{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
-  {"k":"r.0","t":"stack","p":{"gap":"none"},"c":[
-    {"k":"r.0.0","t":"text","p":{"style":"footnote","tone":"muted","lines":1,"text":"3 today in apps/calendar"}},
-    {"k":"r.0.1","t":"text","p":{"style":"headline","lines":1,"text":"Call the bank"}},
-    {"k":"r.0.2","t":"stack","p":{"axis":"h","gap":"xs"},"c":[
-      {"k":"r.0.2.0","t":"time","p":{"at":1790001000000,"format":"time","style":"subheadline"}},
-      {"k":"r.0.2.1","t":"time","p":{"at":1790001000000,"style":"subheadline","tone":"accent"}}
-    ]}
-  ]},
-  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"ok","text":"IMAP password set"}}
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"xs"},"c":[
+  {"k":"r.0","t":"text","p":{"style":"headline","lines":1,"text":"2 unread"}},
+  {"k":"r.1","t":"text","p":{"style":"footnote","tone":"muted","lines":2,"text":"Ada Okafor: Slipway drawings, last changes"}},
+  {"k":"r.2","t":"stack","p":{"axis":"h","gap":"xs"},"c":[
+    {"k":"r.2.0","t":"icon","p":{"name":"calendar","tone":"muted"}},
+    {"k":"r.2.1","t":"time","p":{"at":1790002800000,"format":"time","style":"footnote","tone":"muted"}},
+    {"k":"r.2.2","t":"text","p":{"style":"footnote","lines":1,"text":"Design review"}}
+  ]}
 ]}}

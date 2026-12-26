@@ -88,7 +88,7 @@ func ipRun(args ...string) {
 // sniffClients taps every client link with an AF_PACKET socket and reports each
 // packet — including ones the gate drops — so we can surface new destinations
 // and meter bytes. On a TUN there is no link header, so the payload is raw IPv4.
-func sniffClients(onFlow func(remote net.IP, inbound bool, n int)) {
+func sniffClients(onFlow onFlow) {
 	ifaces, _ := net.Interfaces()
 	for _, i := range ifaces {
 		if strings.HasPrefix(i.Name, clientIface) {
@@ -97,7 +97,7 @@ func sniffClients(onFlow func(remote net.IP, inbound bool, n int)) {
 	}
 }
 
-func sniff(ifindex int, onFlow func(remote net.IP, inbound bool, n int)) {
+func sniff(ifindex int, onFlow onFlow) {
 	fd, err := syscall.Socket(syscall.AF_PACKET, syscall.SOCK_DGRAM, int(htons(ethPAll)))
 	if err != nil {
 		logf("af_packet socket: %v", err)
@@ -130,10 +130,11 @@ func sniff(ifindex int, onFlow func(remote net.IP, inbound bool, n int)) {
 		if ll, ok := from.(*syscall.SockaddrLinklayer); ok && ll.Pkttype == pktOutgoing {
 			inbound = true
 		}
+		f := parseFlow(buf[:n], inbound)
 		if inbound {
-			onFlow(src, true, n)
+			onFlow(ifindex, src, true, n, f)
 		} else {
-			onFlow(dst, false, n)
+			onFlow(ifindex, dst, false, n, f)
 		}
 	}
 }

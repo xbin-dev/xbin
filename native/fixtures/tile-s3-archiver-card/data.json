@@ -1,0 +1,96 @@
+{
+  "about": "builtin-tiles/s3-archiver/card.js at 4 × 4: what failed or is late, the last backup, sizes",
+  "self": "apps/s3-archiver",
+  "now": "2026-12-26T14:13:20Z",
+  "card": "4x4",
+  "store": true,
+  "routes": {
+    "GET /api/apps/s3-archiver/overview": {
+      "json": {
+        "configured": true,
+        "mayChange": true,
+        "bucket": "acme-backups",
+        "host": "s3.eu-central-1.amazonaws.com",
+        "bytes": 4627827261.44,
+        "tiles": [
+          {
+            "tile": "apps/agent",
+            "key": "apps~agent-1a2b3c4d",
+            "versions": 30,
+            "bytes": 2527068160,
+            "last": 1798254800000,
+            "size": 84235605,
+            "every": 86400,
+            "people": 7,
+            "data": 210
+          },
+          {
+            "tile": "apps/shop",
+            "key": "apps~shop-2b3c4d5e",
+            "versions": 30,
+            "bytes": 851443712,
+            "last": 1798254440000,
+            "size": 28381457,
+            "every": 86400
+          },
+          {
+            "tile": "apps/crm",
+            "key": "apps~crm-3c4d5e6f",
+            "versions": 52,
+            "bytes": 671088640,
+            "last": 1798254080000,
+            "size": 12905551,
+            "every": 43200
+          },
+          {
+            "tile": "apps/calendar",
+            "key": "apps~calendar-4d5e6f70",
+            "versions": 30,
+            "bytes": 12582912,
+            "last": 1798035200000,
+            "size": 419430,
+            "every": 86400
+          },
+          {
+            "tile": "users/somebody/a-long-",
+            "key": "users~somebody~a-long-nam-5e6f7081",
+            "versions": 8,
+            "bytes": 3145728,
+            "last": 1797948800000,
+            "size": 393216,
+            "every": 604800,
+            "cut": true
+          },
+          {
+            "tile": "apps/website",
+            "key": "apps~website-6f708192",
+            "versions": 1,
+            "bytes": 92274688,
+            "last": 1796566400000,
+            "size": 92274688,
+            "every": 0
+          },
+          {
+            "tile": "",
+            "key": "",
+            "versions": 0,
+            "bytes": 1048576,
+            "last": 1790518400000,
+            "size": null,
+            "every": 0,
+            "data": 4
+          }
+        ],
+        "failures": [
+          {
+            "at": 1798292000000,
+            "key": "apps~calendar-4d5e6f70",
+            "tile": "apps/calendar",
+            "error": "s3 put xbin/apps~calendar-4d5e6f70/20261226T133000Z-ab12cd.tar: 403 Forbidden: <Error><Code>AccessDenied</Code></Error>",
+            "count": 3
+          }
+        ]
+      }
+    }
+  }
+}

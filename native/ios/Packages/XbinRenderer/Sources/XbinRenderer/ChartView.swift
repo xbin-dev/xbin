@@ -56,6 +56,9 @@ public struct XbinChart: View {
                         .modifier(XAxisMarks(categories: model.x == .category))
                 }
             }
+            .chartOverlay { proxy in
+                if !spark { ChartReading(model: model, names: names, proxy: proxy) }
+            }
             .frame(height: CGFloat(model.height))
             // Axis labels grow with the text size only so far: at the
             // accessibility sizes they would squeeze the plot to nothing
@@ -74,6 +77,113 @@ public struct XbinChart: View {
             seen.insert(n)
             return n
         }
+    }
+}
+
+/// The value where the finger is: held on the plot (a short press first, so a
+/// list still scrolls and a pager still turns over it), a rule stands at the
+/// nearest moment and says it with each series' value; it goes with the
+/// finger, stays when it is lifted and leaves at a tap. The words stand in the
+/// corner the finger isn't in.
+private struct ChartReading: View {
+    let model: ChartModel
+    let names: [String]
+    let proxy: ChartProxy
+    @State private var at: Int?
+
+    var body: some View {
+        GeometryReader { geo in
+            let plot = proxy.plotFrame.map { geo[$0] } ?? .zero
+            let columns = model.columns
+            ZStack(alignment: .topLeading) {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .gesture(ChartHold { x in read(Double(x - plot.minX), columns.map(\.x)) })
+                    .onTapGesture { at = nil }
+                if let at, columns.indices.contains(at), let x = place(columns[at].x) {
+                    Rectangle()
+                        .fill(XbinColor.muted)
+                        .frame(width: 1, height: plot.height)
+                        .offset(x: plot.minX + x, y: plot.minY)
+                        .allowsHitTesting(false)
+                    words(columns[at], span: span(columns.map(\.x)))
+                        .padding(.leading, plot.minX)
+                        .frame(maxWidth: .infinity, alignment: x > plot.width / 2 ? .leading : .trailing)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+    }
+
+    private func place(_ x: ChartModel.X) -> CGFloat? {
+        switch x {
+        case .time(let d): return proxy.position(forX: d)
+        case .number(let n): return proxy.position(forX: n)
+        case .category(let c): return proxy.position(forX: c)
+        }
+    }
+
+    private func read(_ x: Double, _ xs: [ChartModel.X]) {
+        at = ChartModel.nearest(xs.map { place($0).map(Double.init) }, to: x)
+    }
+
+    private func span(_ xs: [ChartModel.X]) -> TimeInterval {
+        guard case .time(let a)? = xs.first, case .time(let b)? = xs.last else { return 0 }
+        return b.timeIntervalSince(a)
+    }
+
+    private func when(_ x: ChartModel.X, span: TimeInterval) -> String {
+        switch x {
+        case .category(let c): return c
+        case .number(let n): return ChartFormat.y(.number, n)
+        case .time(let d):
+            if span < 3600 { return d.formatted(date: .omitted, time: .standard) }
+            if span < 2 * 86400 { return d.formatted(date: .omitted, time: .shortened) }
+            return d.formatted(date: .abbreviated, time: .shortened)
+        }
+    }
+
+    private func words(_ c: (x: ChartModel.X, ys: [Double?]), span: TimeInterval) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(verbatim: when(c.x, span: span)).foregroundStyle(XbinColor.muted)
+            ForEach(names.indices, id: \.self) { i in
+                if i < c.ys.count, let y = c.ys[i] {
+                    HStack(spacing: 6) {
+                        if names.count > 1 {
+                            RoundedRectangle(cornerRadius: 2).fill(XbinColor.chart(i)).frame(width: 8, height: 8)
+                            Text(verbatim: names[i]).foregroundStyle(XbinColor.muted).lineLimit(1)
+                        }
+                        Text(verbatim: ChartFormat.y(model.y, y)).fontWeight(.semibold).monospacedDigit()
+                    }
+                }
+            }
+        }
+        .font(.caption)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(XbinColor.surface)
+        .overlay { Rectangle().stroke(XbinColor.border, lineWidth: 1) }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("chart-reading")
+    }
+}
+
+/// A finger held on a chart, then moved. UIKit's long press: a list's scroll
+/// and a pager's turn begin as ever where the finger moves at once, and once
+/// it is held they wait for it.
+private struct ChartHold: UIGestureRecognizerRepresentable {
+    let onMove: @MainActor (CGFloat) -> Void
+
+    init(onMove: @escaping @MainActor (CGFloat) -> Void) { self.onMove = onMove }
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let g = UILongPressGestureRecognizer(target: nil, action: nil)
+        g.minimumPressDuration = 0.2
+        return g
+    }
+
+    func handleUIGestureRecognizerAction(_ g: UILongPressGestureRecognizer, context: Context) {
+        if g.state == .began || g.state == .changed { onMove(context.converter.localLocation.x) }
     }
 }
 

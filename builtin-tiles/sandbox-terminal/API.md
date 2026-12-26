@@ -109,19 +109,22 @@ port, one key store keyed by person — and is one consumer,
 What the page shows is `sbxterm.js` (no DOM; `index.html` and `native.js`
 both draw from it).
 
-## The native view (the xbin app)
+## In the app
 
-`native.js` shows the same list, a detail screen per sandbox (its `ssh`
-command, the terminals running in it — **End** behind the swipe), and a
-keys screen (add, remove, the host key, your live SSH sessions; a manager
-sets the address, and sees and revokes everyone's keys). It
-opens **no terminal** — a difference from the page (D96): the app's
-`terminal` primitive dials only this tile's own routes, and a sandbox's
-terminal is its manager's; relaying it through this tile's backend would
-turn the verified person the manager checks into an asserted one. So where
-a terminal would be it says so and offers **Open in the browser**: the
-workspace the app reached, opened outside the app when this tile holds
-`cap:open-links`, and otherwise copied to paste into a browser.
+`native.js` shows the same sandboxes, what runs first; one with **New
+terminal**, the terminals open in it (**End** by a swipe or a long press), its
+`ssh` command and what is known of it; and the SSH keys (add, remove, the host
+key, who is connected; a manager sets the address, and sees and revokes
+everyone's). `card.js` is its card.
+
+**A terminal** has the whole screen: it is a page of this tile's own,
+`term.html#s=<manager>|<sandbox>[&e=<exec>]`, in the view. The page dials the
+manager's `tty` with its frame token, as `index.html` does, so the manager
+checks the **verified** person and this backend isn't in the path. (The app's
+`terminal` element dials only a tile's own routes; relaying a sandbox's
+terminal through this backend would turn that person into an asserted one.)
+Under it are the keys a phone's keyboard lacks: esc, tab, ctrl, the arrows.
+Going back leaves the shell running.
 
 ## SSH
 

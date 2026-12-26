@@ -1,16 +1,158 @@
 {
-  "about": "examples/counter-go/native.js (§18.1): the count in a form row and a +1 button; one tap posts, reloads and shows the new count",
+  "about": "examples/counter-go/native.js, the first native view a builder reads: the count and its goal, who counted last (`detailAt` on the title's line), +1 in the bottom bar (tapped once: it posts, reloads and shows 42), then Reset from the menu and Undo in its toast",
   "self": "apps/counter-go",
+  "calls": {
+    "toast": "action"
+  },
   "routes": {
-    "GET /api/apps/counter-go/count": [
-      {"json": {"count": 41, "servedTo": "apps/counter-go"}},
-      {"json": {"count": 42, "servedTo": "apps/counter-go"}}
+    "GET /api/apps/counter-go/stats": [
+      {
+        "json": {
+          "count": 41,
+          "step": 1,
+          "goal": 50,
+          "history": [
+            {
+              "at": 1789999960000,
+              "by": "Ada Lovelace",
+              "count": 41
+            },
+            {
+              "at": 1789998800000,
+              "by": "apps/standup",
+              "count": 40
+            },
+            {
+              "at": 1789995200000,
+              "by": "Ada Lovelace",
+              "count": 39
+            },
+            {
+              "at": 1789991600000,
+              "by": "Grace Hopper",
+              "count": 38
+            }
+          ]
+        }
+      },
+      {
+        "json": {
+          "count": 42,
+          "step": 1,
+          "goal": 50,
+          "history": [
+            {
+              "at": 1790000000000,
+              "by": "Ada Lovelace",
+              "count": 42
+            },
+            {
+              "at": 1789999960000,
+              "by": "Ada Lovelace",
+              "count": 41
+            },
+            {
+              "at": 1789998800000,
+              "by": "apps/standup",
+              "count": 40
+            },
+            {
+              "at": 1789995200000,
+              "by": "Ada Lovelace",
+              "count": 39
+            },
+            {
+              "at": 1789991600000,
+              "by": "Grace Hopper",
+              "count": 38
+            }
+          ]
+        }
+      },
+      {
+        "json": {
+          "count": 0,
+          "step": 1,
+          "goal": 50,
+          "history": []
+        }
+      },
+      {
+        "json": {
+          "count": 42,
+          "step": 1,
+          "goal": 50,
+          "history": [
+            {
+              "at": 1790000000000,
+              "by": "Ada Lovelace",
+              "count": 42
+            },
+            {
+              "at": 1789999960000,
+              "by": "Ada Lovelace",
+              "count": 41
+            },
+            {
+              "at": 1789998800000,
+              "by": "apps/standup",
+              "count": 40
+            },
+            {
+              "at": 1789995200000,
+              "by": "Ada Lovelace",
+              "count": 39
+            },
+            {
+              "at": 1789991600000,
+              "by": "Grace Hopper",
+              "count": 38
+            }
+          ]
+        }
+      }
     ],
-    "POST /api/apps/counter-go/count": {"json": {"count": 42}, "delay": 150},
-    "GET /api/apps/counter-go/stats": {"json": {"count": 41, "step": 1, "goal": 50, "history": [{"at": 1789999700000, "by": "Ada Lovelace", "count": 41}, {"at": 1789998800000, "by": "apps/standup", "count": 40}, {"at": 1789995200000, "by": "Ada Lovelace", "count": 39}, {"at": 1789991600000, "by": "Grace Hopper", "count": 38}]}}
+    "POST /api/apps/counter-go/count": {
+      "json": {
+        "count": 42
+      },
+      "delay": 150
+    },
+    "POST /api/apps/counter-go/reset": {
+      "json": {
+        "count": 0
+      }
+    },
+    "POST /api/apps/counter-go/reset/undo": {
+      "json": {
+        "count": 42
+      }
+    }
   },
   "interactions": [
-    {"select": "button[label=\"+1\"]", "type": "tap", "note": "busy while the POST is in flight, then the reload shows 42"},
-    {"after": 200}
+    {
+      "select": "button[label=\"+1\"]",
+      "type": "tap",
+      "note": "the POST, then the reload shows 42"
+    },
+    {
+      "after": 200
+    },
+    {
+      "select": "button[label=Reset]",
+      "type": "tap",
+      "note": "at once, with a way back"
+    },
+    {
+      "after": 200
+    }
+  ],
+  "expectCalls": [
+    {
+      "what": "toast",
+      "args": {
+        "text": "Counter reset"
+      }
+    }
   ]
 }

@@ -6,6 +6,7 @@
 //                   the session to a bypass mode — only for the owner, marked),
 //                   the call, a preview of its diff, what "always" remembers;
 //                   a plan approval (a plan-mode exit) with its plan
+//   alwaysWords     what "always" remembers, in a few words (the app's card)
 //   question(ps)    a question park: a form from its schema (formFields), or
 //                   a page to open (url mode)
 //   controls(h)     the live mode and config options (#hctl, the native toolbar)
@@ -23,7 +24,7 @@ import { isHarness, nameOf, modeOf } from './harness.js';
 import { busy, ownApproval } from './fold.js';
 import { barredWhy, BARRED_WORDS } from './harness-homes.js';
 import { callIdOf } from './harness-heads.js';
-import { permission as permCard, question as askCard, slashCommands as commandsOf, slashMenu, composerWords, steerTracker } from '/vendor/chat/ask.js';
+import { permission as permCard, question as askCard, nativeSchema, nativeContent, slashCommands as commandsOf, slashMenu, composerWords, steerTracker } from '/vendor/chat/ask.js';
 
 // The kit's, under the names they had here: an option's kind; the form of a
 // question (formFields: a single choice → radio — oneOf, anyOf or enum, with
@@ -75,6 +76,26 @@ export function permission(ps, { owner = false, talk = true, name = 'the coding 
   return { park: perm.park, ...permCard(perm, { name, can: { answer: talk, raise: owner }, diffs: acp && acp.diffs }), talk };
 }
 
+const NOUN = { execute: 'command', edit: 'edit', delete: 'deletion', move: 'move', read: 'read', search: 'search', fetch: 'fetch' };
+const BARE = new Set("yes|no|and|always|allow|approve|accept|do|not|don't|don’t|ask|asking|again|without|for|in|during|the|this|that|it|session|conversation|chat".split('|'));
+const namesNothing = (name) => name.toLowerCase().split(/[\s,.:;()]+/).filter(Boolean).every((w) => BARE.has(w));
+/**
+ * alwaysWords(ps, p): what a bare "Always allow" of a permission covers, in a
+ * few words ("Always allow: this command, in this conversation"), '' when
+ * there is nothing to add. p: permission(ps)'s. It is the rule the answer
+ * records (sdk/acp RuleFor): the calls of one kind with one very title, or
+ * every one of a kind. An option that says itself what it covers ("Always
+ * allow psql") is the agent's own promise and stands as it is; so does one
+ * whose rule takes more than a few words.
+ */
+export function alwaysWords(ps, p) {
+  const { tool = {}, rule } = (ps && ps.harness) || {}, o = p && !p.plan && p.options.find((x) => x.kind === 'allow_always' && !x.explicit);
+  if (!o || !rule || !namesNothing(o.name)) return '';
+  const noun = NOUN[rule.kind || tool.kind] || 'call', title = String(rule.title || '').trim(), bare = title.replace(/^`(.*)`$/s, '$1');
+  const what = !title ? `every ${noun}` : bare === String(tool.command || '').trim() ? `this ${noun}` : title === p.title ? `every ${noun} with this title` : title.length <= 40 ? `every ${noun} named “${title}”` : '';
+  return what && `${o.name}: ${what}, in this conversation`;
+}
+
 // --- a question (elicitation) ---------------------------------------------------------
 
 // askBlock: a harness's question park as the kit's ask block — null for
@@ -85,6 +106,28 @@ export function askBlock(ps) {
   const url = hs.url || '';
   return { k: 'park:' + (ps.park || ''), v: 0, kind: 'ask', eid: hs.eid || '', park: ps.park || '', callId: callIdOf(hs.callId), message: hs.message || '',
     mode: url || hs.mode === 'url' ? 'url' : 'form', schema: hs.schema ?? null, url, action: null, by: null, content: null };
+}
+
+const RECOMMENDED = /\(recommended\)\s*$/i; // how a coding agent marks the choice it would take, when it sets no default
+/**
+ * docked(q) → {schema, other, content(values)}: a question for the app's
+ * `question` drawn as rows. A tap marks a choice, Answer sends it — an answer
+ * can't be taken back, and the first tap may be one meant for the list that
+ * moved — so the choice the agent recommends is marked from the start: one
+ * tap then too. The free text riding on a choice is part of it.
+ */
+export function docked(q) {
+  const { fields } = q, schema = nativeSchema(fields), props = schema.properties, other = {};
+  for (const f of fields) {
+    const mark = f.kind === 'radio' && f.dflt === undefined ? f.options.find((o) => RECOMMENDED.test(o.title)) : null;
+    if (mark) props[f.key].default = String(mark.value);
+    if (!f.other || f.kind !== 'radio') continue;
+    other[f.key] = f.other;
+    if (f.required) schema.required = [...(schema.required || []), f.key];
+  }
+  // (what was marked from the start is in the answer unless it was cleared: a default isn't put back over other words)
+  const bare = fields.map((f) => ({ ...f, dflt: undefined }));
+  return { schema, other: Object.keys(other).length ? other : null, content: (v) => nativeContent(bare, v) };
 }
 
 // parkBlock: what a run is parked on, as the kit's block that asks — a

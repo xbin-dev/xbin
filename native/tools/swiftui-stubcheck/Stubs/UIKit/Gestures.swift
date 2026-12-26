@@ -10,6 +10,10 @@ import Foundation
     public func setTranslation(_ t: CGPoint, in view: UIView?) {}
     public func velocity(in view: UIView?) -> CGPoint { .zero }
 }
+@MainActor open class UILongPressGestureRecognizer: UIGestureRecognizer {
+    public var minimumPressDuration: TimeInterval = 0.5
+    public var allowableMovement: CGFloat = 10
+}
 public struct UIRectEdge: OptionSet, Sendable {
     public let rawValue: UInt
     public init(rawValue: UInt) { self.rawValue = rawValue }

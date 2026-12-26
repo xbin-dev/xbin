@@ -71,6 +71,9 @@ func (d *DB) addConvSchema() error {
 	} {
 		_, _ = d.q.Exec(q)
 	}
+	for _, q := range lastSchema { // what a row says of a conversation (last_said.go)
+		_, _ = d.q.Exec(q)
+	}
 	_, err := d.q.Exec(convSchemaSQL)
 	return err
 }

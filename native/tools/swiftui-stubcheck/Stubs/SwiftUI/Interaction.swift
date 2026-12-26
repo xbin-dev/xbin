@@ -7,7 +7,9 @@
 // MARK: Geometry
 
 public enum CoordinateSpace: Sendable { case global, local }
+public struct Anchor<Value> {}
 public struct GeometryProxy {
+    public subscript<T>(anchor: Anchor<T>) -> T { fatalError() }
     public var size: CGSize { .zero }
     public var safeAreaInsets: EdgeInsets { EdgeInsets() }
     public func frame(in coordinateSpace: CoordinateSpace) -> CGRect { .zero }

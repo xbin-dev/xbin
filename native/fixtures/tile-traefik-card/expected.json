@@ -1,0 +1,7 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stack","p":{"axis":"h","gap":"s"},"c":[
+    {"k":"r.0.0","t":"icon","p":{"name":"warning","tone":"warn"}},
+    {"k":"r.0.1","t":"text","p":{"style":"headline","lines":1,"text":"3 of 6 sites not right"}}
+  ]},
+  {"k":"r.1","t":"kv","p":{"rows":[{"label":"www.example.net","value":"No certificate","tone":"danger","action":{"open":"host=www.example.net"}},{"label":"new.example.com","value":"Waits for a certificate","tone":"warn","action":{"open":"host=new.example.com"}},{"label":"shop.example.com","value":"Ends in 9 days","tone":"warn","action":{"open":"host=shop.example.com"}}]}}
+]}}

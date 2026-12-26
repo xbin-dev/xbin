@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { BEFORE as PHONE } from './agent-template-native-caps.mjs'; // an app from before a turn folds (D425): what it draws stays; today's is agent-template-native-turns.test.mjs
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)
@@ -315,7 +315,7 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
     { tap: { t: 'button', has: 'Sandbox api-dev', in: { t: 'menu' } } },
     { wait: 20 },
     { snapshot: 'box' },
-    { tap: { t: 'row', p: { title: 'Open terminal' } } },
+    { tap: { t: 'row', p: { title: 'Terminal' } } },
     { snapshot: 'boxTerm' },
   ], 'c=21');
   assert.deepEqual(tabTerm(r3.snapshots.boxTerm),
@@ -324,13 +324,13 @@ test('native: whom to ask; a shell at the agent\'s cwd; a sandbox\'s terminal th
     { wait: 50 },
     { tap: { t: 'button', has: 'Sandbox api-dev', in: { t: 'menu' } } },
     { wait: 20 },
-    { tap: { t: 'row', p: { title: 'Manage sandboxes…' } } },
+    { tap: { t: 'row', p: { title: 'All sandboxes' } } },
     { wait: 50 },
     { snapshot: 'list' },
     { tap: { t: 'button', p: { label: 'Terminal' }, in: { t: 'row', p: { title: 'api-dev' } } } },
     { snapshot: 'rowTerm' },
   ], 'c=21');
-  const rows = all(topScreen(r4.snapshots.list), { t: 'row', in: { t: 'section' } }).filter((x) => x.p.icon === 'box')
+  const rows = all(topScreen(r4.snapshots.list), { t: 'row', in: { t: 'list' } }).filter((x) => x.p.icon === 'box')
     .map((x) => [x.p.title, all(x, { t: 'button' }).some((b) => b.p.label === 'Terminal')]);
   assert.deepEqual(rows.sort(), [['api-dev', true], ['go-dev', true], ['scratch', true]], 'a row\'s Terminal where the manager has tty');
   assert.deepEqual(tabTerm(r4.snapshots.rowTerm),

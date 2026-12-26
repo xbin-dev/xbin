@@ -183,11 +183,11 @@ function copyInTpl(f) {
         <button role="primary" ?busy=${f.busy} ?disabled=${f.busy} @tap=${go}>${f.busy ? 'Copying…' : 'Add the copies'}</button></toolbar>
       ${f.err ? html`<section><notice tone="danger" text=${f.err}/></section>` : nothing}
       <section title="From your conversation">
-        ${!f.convs ? html`<progress label="Loading…"/>` : html`<picker label="Conversation" style="menu" value=${f.pick} options=${options}
+        ${!f.convs ? html`<skeleton kind="row"/>` : html`<picker label="Conversation" style="menu" value=${f.pick} options=${options}
           @change=${(e) => pick(f, e.value)}/>`}
       </section>
       ${f.pick ? html`<section title="Its files">
-        ${!f.files ? html`<progress label="Loading…"/>` : !f.files.length ? html`<empty icon="folder" title="No files"/>`
+        ${!f.files ? html`<skeleton kind="row"/><skeleton kind="row"/>` : !f.files.length ? html`<empty icon="folder" title="No files"/>`
           : repeat(f.files, (x) => x.path, (x) => html`<toggle label=${x.path} value=${f.chosen.has(x.path)}
             @change=${(e) => { if (e.value) f.chosen.add(x.path); else f.chosen.delete(x.path); ctx.paint(); }}/>`)}
       </section>` : nothing}

@@ -95,6 +95,21 @@ The router (`admin.js`, `GROUPS`) and one element per tab under `tabs/`
   the partitioned tiles' switches through `/workspace-policies`) and says
   what it lacks; the old `#terminals` and `#policies` links open it.
 
+## In the xbin app
+
+`native.js` (its words: `native/model.js`) is what an admin does with a phone
+in hand: **Waiting**, what needs a decision (people asking for a tile, tiles
+asking for a grant; a grant over the workspace itself, `xbin` or a `cap:`, is
+approved on its own screen and asks once more), what is down with the line that
+says why and the end of its log, and the workspace's alerts; **Tiles**, switched
+off and on; **People**, invited, switched off, signed out everywhere;
+**Updates** of builtin tiles, applied where nothing local is lost (`mode:
+safe`), else filed as a proposal. Approving, switching off and updating are the
+page's own calls with the same grant: the view can do nothing the page can't.
+Every other tab is the page, in the view's ⋯. Addresses: `#now`,
+`#tiles[=<path>]`, `#people[=<id>]`, `#updates`; a link to another tab
+(`#orgs`) offers it. `card.js` is the card on a mobile screen.
+
 ## Endpoints used
 
 All under `/api/xbin`, gated by owner-or-`xbin:admin` unless
@@ -115,7 +130,7 @@ All under `/api/xbin`, gated by owner-or-`xbin:admin` unless
 `/partitions/stop`, `/partitions/reset`, `/partitions/purge`,
 `/partitions/binds`, `/partitions/backups`, `/partitions/restore`,
 `/llm`, `/llm/config`, `/llm/upstreams/<name>` (+ `/test`), `/llm/quotas`,
-`/llm/usage`, `/llm/v1/models`, `/llm/setup/dismiss` (workspace → LLM, the
+`/llm/usage`, `/llm/v1/models`, `/logs`, `/builtins/updates`, `/builtins/update` (the app's view), `/llm/setup/dismiss` (workspace → LLM, the
 users and organisations tabs' quota rows, the setup card; D226).
 
 The partitions tab reads and acts as the person who opened the console,

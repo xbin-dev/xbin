@@ -49,7 +49,7 @@ final class TileHatches {
                                        canOpenLinks: tile.canOpenLinks)
             terminals[r.key] = c
         }
-        return AnyView(TileTerminalElement(controller: c))
+        return r.fills ? AnyView(TileTerminalStage(controller: c)) : AnyView(TileTerminalElement(controller: c))
     }
 
     /// `canvas`: static no-script html, or a page of the tile in an island.

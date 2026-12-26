@@ -15,6 +15,7 @@
 import { html, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, fail, guard, push } from './ui.js';
+import { modern } from './caps.js';
 import * as HS from '../model/harness-start.js';
 import { AGENT } from '../model/harness-start.js';
 
@@ -26,7 +27,7 @@ const options = (rows) => rows.map((r) => ({ value: r.value, icon: r.disabled ? 
 // of the page, not in its toolbar: a phone's home bar already holds the
 // class, model and sandbox pickers and More — then what a new chat with the
 // coding agent picked needs first.
-export function homeSetupTpl() {
+export function homeSetupTpl({ who: ask = true } = {}) {
   const app = ctx.app;
   if (!app || app.sel != null || app.page) return nothing;
   app.harness.ensure();
@@ -38,7 +39,7 @@ export function homeSetupTpl() {
     HS.chooseAgent(app, e.value);
     ctx.paint();
   };
-  const who = p.shown ? html`<section><picker label="Who answers" style="menu" value=${p.value} options=${options(p.rows)} @change=${change}/></section>` : nothing;
+  const who = p.shown && ask ? html`<section><picker label="Who answers" style="menu" value=${p.value} options=${options(p.rows)} @change=${change}/></section>` : nothing;
   const c = st.setup;
   if (!c) return who;
   if (c.kind === 'create') {
@@ -51,6 +52,23 @@ export function homeSetupTpl() {
     <notice tone="warn" text=${c.text}/>
     ${c.use ? html`<button icon="box" @tap=${guard(() => app.sbx.choose(c.use.ref))}>${c.use.label}</button>` : nothing}
   </section>`;
+}
+
+/**
+ * whoTpl(): who answers the next new chat, as chips over the message box — the
+ * built-in agent and each coding agent that can start here; nothing while
+ * there is one alone. (One that can't start isn't there: the settings' Coding
+ * agents say why.)
+ */
+export function whoTpl() {
+  const app = ctx.app;
+  if (!app || app.sel != null || app.page) return nothing;
+  app.harness.ensure();
+  const p = HS.startOf(app).picker;
+  const rows = p.rows.filter((r) => !r.disabled);
+  if (rows.length < 2) return nothing;
+  return html`<picker style="chips" value=${p.value} options=${rows.map((r) => ({ value: r.value, icon: r.value === AGENT ? 'sparkles' : r.icon, label: r.value === AGENT ? app.HOME.title : r.name }))}
+    @change=${(e) => { HS.chooseAgent(app, e.value); ctx.paint(); }}/>`;
 }
 
 ext.register({
@@ -74,7 +92,8 @@ ext.register({
     app.harness.ensure();
     app.sbx.ensure('', '');
     const list = HS.newChatList(app);
-    if (f.agent == null) f.agent = app.harness.picked() ? app.harness.pick : AGENT;
+    const chips = modern(); // who answers is chosen on the screen (whoTpl): here its sandbox alone
+    if (f.agent == null || chips) f.agent = app.harness.picked() ? app.harness.pick : AGENT;
     const h = f.agent !== AGENT ? app.harness.find(f.agent) : null;
     const coding = h && h.available ? h : null;
     if (coding) {
@@ -104,8 +123,9 @@ ext.register({
           f.hsbx = e.value;
           ctx.paint();
         };
-        return html`<section title="Who answers" footer=${coding && row && row.detail ? `${row.detail[0].toUpperCase()}${row.detail.slice(1)}.` : nothing}>
-          <picker label="Who answers" style="menu" value=${coding ? coding.id : AGENT} options=${options(p.rows)} @change=${pick}/>
+        if (chips && !coding) return nothing;
+        return html`<section title=${chips ? row.name : 'Who answers'} footer=${coding && row && row.detail ? `${row.detail[0].toUpperCase()}${row.detail.slice(1)}.` : nothing}>
+          ${chips ? nothing : html`<picker label="Who answers" style="menu" value=${coding ? coding.id : AGENT} options=${options(p.rows)} @change=${pick}/>`}
           ${coding ? (opts.some((o) => !o.disabled)
             ? html`<picker label="Sandbox" style="menu" value=${f.hsbx} options=${opts.map((o) => ({ value: o.value, label: o.disabled ? `${o.label} (unavailable)` : o.label, icon: o.disabled ? 'lock' : 'box' }))} @change=${sbx}/>`
             : html`<notice tone="warn" text=${`No sandbox you may use has ${row ? row.name : 'it'} with internet. Make one from the Sandbox picker.`}/>`) : nothing}

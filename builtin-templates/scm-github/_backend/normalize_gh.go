@@ -35,6 +35,7 @@ type ghHookPull struct {
 	Merged      bool   `json:"merged"`
 	UpdatedAt   string `json:"updated_at"`
 	Association string `json:"author_association"`
+	User        ghUser `json:"user"`
 	Head        struct {
 		Ref  string      `json:"ref"`
 		SHA  string      `json:"sha"`
@@ -73,9 +74,11 @@ type ghHook struct {
 	Organization *ghUser     `json:"organization"`
 	Sender       *ghUser     `json:"sender"`
 
-	PullRequest *ghHookPull `json:"pull_request"`
-	Issue       *struct {
+	PullRequest       *ghHookPull `json:"pull_request"`
+	RequestedReviewer *ghUser     `json:"requested_reviewer"`
+	Issue             *struct {
 		Number      int             `json:"number"`
+		User        ghUser          `json:"user"`
 		Title       string          `json:"title"`
 		State       string          `json:"state"`
 		HTMLURL     string          `json:"html_url"`

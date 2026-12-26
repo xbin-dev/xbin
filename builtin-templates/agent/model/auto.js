@@ -7,6 +7,7 @@
 // "are you sure?" before a delete), a native view draws the same.
 import { selfApi as api, jbody } from '/vendor/bx-kit.js';
 import { listOf, laneClass, laneFor } from './classes.js';
+import { words, myZone } from './cadence.js';
 
 // KINDS: kind → spec. A view adds its drawing to a kind (extendKind).
 export const KINDS = new Map();
@@ -46,9 +47,12 @@ export class AutoPage {
   constructor(on) {
     this.on = on;
     this.items = [];
+    this.loaded = false; // the list was read once
+    this.zone = '';      // the clock a cron line is read on (GET /automations zone; '' unknown)
     this.summary = { count: 0, unread: 0, failing: 0 };
     this.open = null;   // {kind, id}
     this.runs = [];
+    this.runsRead = false; // the open one's runs were read
     this.next = '';
     this.form = null;   // the schedule being created or edited
     this.custom = null; // a kind's own page (its form): custom(page) → template
@@ -67,11 +71,20 @@ export class AutoPage {
   }
 
   async load() {
-    try { this.items = (await api('/automations')).items || []; this.err = ''; } catch (e) { this.err = e.message; }
+    try {
+      const r = await api('/automations');
+      this.items = r.items || [];
+      this.zone = r.zone || '';
+      this.loaded = true;
+      this.err = '';
+    } catch (e) { this.err = e.message; }
     await Promise.all([...KINDS.values()].map((s) => s.load?.(this)));
     if (this.open) await Promise.all([this.loadRuns(), KINDS.get(this.open.kind)?.open?.(this.open.id, this)]);
     this.changed();
   }
+
+  // clocks: whose clock a cron line is read on, and the person's own (model/cadence.js).
+  clocks() { return { zone: this.zone, mine: myZone() }; }
 
   item() { return this.open && this.items.find((i) => i.kind === this.open.kind && i.id === this.open.id); }
 
@@ -81,7 +94,9 @@ export class AutoPage {
     this.custom = null;
     this.on.route?.(kind, id); // a reload (or a copied link) comes back here
     this.runs = [];
+    this.runsRead = false;
     this.next = '';
+    this.changed(); // it is open at once: what was known of it, then its runs
     if (this.open) {
       await Promise.all([this.loadRuns(), KINDS.get(kind)?.open?.(id, this)]);
       api(`/automations/${kind}/${id}/read`, { method: 'POST' }).then(() => this.loadSummary()).catch(() => {});
@@ -97,6 +112,7 @@ export class AutoPage {
       this.runs = more ? [...this.runs, ...(p.items || [])] : p.items || [];
       this.next = p.next || '';
     } catch (e) { this.err = e.message; }
+    this.runsRead = true;
     this.changed();
   }
 
@@ -179,4 +195,8 @@ export const ago = (sec) => {
   const s = Math.max(0, Date.now() / 1000 - sec);
   return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} d ago`;
 };
-export const cadence = (cron) => (CADENCES.find(([c]) => c === cron) || [cron, cron])[1];
+// cadence: a cron line in words, in the middle of a sentence ("every day at 9:00"); one no words fit is itself.
+export const cadence = (cron, clocks) => {
+  const w = (CADENCES.find(([c]) => c === cron) || [])[1] || words(cron, clocks);
+  return w.startsWith('Custom: ') ? cron : /^(Every|Weekdays|Weekends|On)\b/.test(w) ? w[0].toLowerCase() + w.slice(1) : w;
+};

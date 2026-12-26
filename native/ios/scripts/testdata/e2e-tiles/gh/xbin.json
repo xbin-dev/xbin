@@ -1,0 +1,8 @@
+{
+  // The scm-github template's view for the app's UI tests (XbinTemplateTilesTests):
+  // its own files (e2e-xbind.sh copies them into tile/) over a GitHub that is
+  // made up and lives in memory (stub.js). No backend, no account: nothing leaves.
+  "uses": [
+    { "target": "cap:open-links", "role": "writer" }
+  ]
+}

@@ -216,6 +216,7 @@ export class Session {
       const pages = next ? [await api(`/runs/${id}/view${this.pq(c.n, next.from, false)}`)] : await this.pagesDownTo(id, null, c.from);
       if (this.views.get(id) !== v || v.below[0] !== c) return false;
       merge(v, pages, (m) => m.seq >= c.from && (!next || m.seq < next.from));
+      if (next) { const at = cutCalls(v, next.from); next.n += next.from - at; next.from = at; } // (a page of reach()'s ends anywhere)
       v.below.shift();
       if (!next) { v.detached = false; v.fresh = 0; }
       return true;
@@ -226,6 +227,33 @@ export class Session {
       this.loading.delete(key);
       this.changed();
     }
+  }
+
+  // reach(seq): the messages around message `seq` of the open conversation, far above what is held (a search's hit): the
+  // pages between are noted as let go below (each `pageSize` numbers of seq, so no more messages than that), and the
+  // live tail with them, so the end is latest() away and reading down brings one page at a time. True when seq's place
+  // is held now, whether or not anything had to be read.
+  async reach(seq, id = this.sel) {
+    const v = this.views.get(id), first = v && v.messages.find(this.shownMsg);
+    if (!first || !(seq > 0) || seq >= first.seq || !v.hasOlder || !v.paged || !this.pageSize) return !!first && seq >= first.seq;
+    const tail = first.seq, p = await api(`/runs/${id}/view${this.pq(AROUND * 2, Math.min(tail, seq + AROUND), false)}`);
+    if (this.views.get(id) !== v || v.messages.find(this.shownMsg)?.seq !== tail) return false; // read again, or let go, meanwhile
+    if (!(p.messages || []).length) return false;
+    const n = v.messages.filter(this.shownMsg).length, held = { messages: v.messages, steps: v.steps, below: v.below || [] };
+    Object.assign(v, { messages: [], steps: [], hasOlder: !!p.hasOlder, nextBefore: p.nextBefore });
+    merge(v, [p]);
+    const from = cutCalls(v, Math.min(tail, seq + AROUND));
+    if (from >= tail) { // side by side: nothing between them
+      merge(v, [held]);
+    } else {
+      const between = [];
+      for (let s = from; s < tail; s += this.pageSize) between.push({ from: s, n: this.pageSize });
+      v.below = [...between, { from: tail, n }, ...held.below];
+      v.detached = true;
+      v.fresh = 0;
+    }
+    this.changed();
+    return true;
   }
 
   // pagesDownTo reads pages newest first (before `top`, or from the newest)
@@ -444,6 +472,7 @@ export class Session {
     this.rereads.get(ev.type === 'link' ? d.parentId : ev.run)?.push(ev); // its view is being read again (reread)
     this.flows.touch(ev);
     // what a run nobody looks at streams (eight subagents at once do) changes nothing on the screen: held, not drawn
+    if (ev.type !== 'link' && ev.type !== 'inbox' && ev.type !== 'draft.end' && this.drafts.get(ev.run)?.ended) this.drafts.delete(ev.run);
     if (!v && DRAFTS.has(ev.type)) { if (ev.type === 'draft.end') this.drafts.delete(ev.run); else if (ev.type.endsWith('.delta')) this.delta(ev); else this.draft(ev); return; }
     switch (ev.type) {
       case 'run':
@@ -495,9 +524,13 @@ export class Session {
       case 'text.delta': case 'thinking.delta': case 'tool.delta':
         this.delta(ev);
         break;
-      case 'draft.end':
-        this.drafts.delete(ev.run);
+      case 'draft.end': {
+        // its message comes next, as an event of its own: the words stay until then, or a paint between the two would
+        // take them away and bring them back
+        const dr = this.drafts.get(ev.run);
+        if (dr) dr.ended = true;
         break;
+      }
       case 'resync':
         if (v) this.reread(ev.run).then(() => this.changed()).catch(() => {});
         break;
@@ -787,6 +820,7 @@ const shownWithCompacted = (m) => m.role !== 'system';
 // folded: a compaction step that folded messages into a summary (its detail's `messages`) — what moves rows into the summarised part
 const folded = (s) => s && s.kind === 'compaction' && (() => { try { return (JSON.parse(s.detail || '{}') || {}).messages > 0; } catch { return false; } })();
 const bySeq = (a, b) => a.seq - b.seq || a.id - b.id;
+const AROUND = 16; // reach(): this many numbers of seq after the message looked for, and as many messages before it
 const count = (v, f, sh = shown) => v.messages.reduce((n, m) => n + (sh(m) && f(m) ? 1 : 0), 0);
 
 // merge folds pages into a view: messages (those `keep` passes) and links
@@ -823,6 +857,17 @@ function filesOf(files, msgs) {
   const out = {};
   for (const m of msgs) if (files && files[m.id]) out[m.id] = files[m.id];
   return out;
+}
+
+// cutCalls: v ends before message seq `end`; a last call whose results lie from there on goes with them, so nothing is
+// drawn as running that isn't. → where what is held ends now.
+function cutCalls(v, end) {
+  const i = v.messages.findLastIndex((m) => (m.toolCalls || []).length), m = v.messages[i];
+  if (i < 1 || v.messages.slice(i + 1).some((x) => x.role !== 'tool') || m.toolCalls.every((c) => v.messages.some((x) => x.toolCallId === c.id))) return end;
+  v.messages = v.messages.slice(0, i);
+  v.steps = v.steps.filter((s) => s.created < m.created);
+  v.messageFiles = filesOf(v.messageFiles, v.messages);
+  return m.seq;
 }
 
 // blockSeqs maps the ids of a view's message blocks (fold.js: m<id> the

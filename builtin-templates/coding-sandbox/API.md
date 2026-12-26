@@ -153,6 +153,10 @@ trusts its consumers.
   operators' `/ops/state`) leave the series out. Absent before the
   substrate's first reading, once stopped, on an xbind without cgroup
   delegation or from before it, and on a backend that doesn't measure.
+- **`execsRunning`** and **`diskBytes`** on every answer carrying a sandbox:
+  how many commands run in it now, and what it takes on disk, the
+  substrate's figures. Left out at 0. The app's view asks before it stops a
+  sandbox something runs in, and stops another at once.
 - **`hello.limits`** are the substrate's, with `sandboxes` the caller's
   effective count quota, plus (additive) `running`, `memMiB`, `vcpus` and
   `diskGiB` — 0 is no fixed limit. `hello.notes`, when present, says what
@@ -442,12 +446,21 @@ it (`hack/coding-sandbox-ui.test.mjs` holds them level, D96).
   disabled with the reason: New sandbox, start, stop, delete, sharing, the
   terminal, upload, new folder, remove. A stopped sandbox's files say that
   starting it needs write access.
-- **The native view** has the same, one screen at a time. Its terminal is
-  the app's `terminal` on the tile's own route: it starts a login shell as a
-  `tty` exec (`POST …/execs {argv: [<shell>, -l], tty: true}`) and attaches to
-  `sbx/sandboxes/{id}/execs/{eid}/tty`, so a reconnect is the same shell;
-  leaving the screen ends it. Downloads go through the app's share sheet.
-  Uploads are the one difference: the app uploads only from a composer.
+- **The native view** has the same, made for a thumb. The sandboxes are one
+  list, in sections by what a person decides (needs a look, running,
+  stopped): theirs, and for an operator everyone's behind a chip. A row
+  says what works in it and how full its memory is; a swipe starts or stops
+  it (asking only when `execsRunning` says something runs in it) or opens a
+  terminal. One sandbox's screen has what runs in it (`GET …/execs`; end
+  one), its processor, memory and disk with the last hour (`usage`,
+  `diskBytes`), files, ports, snapshots, what it is made of and who may use
+  it. Images and Settings are an operator's tabs; every form is a sheet.
+  Its terminal is the app's `terminal` on the tile's own route: it starts a
+  login shell as a `tty` exec (`POST …/execs {argv: [<shell>, -l], tty:
+  true}`) and attaches to `sbx/sandboxes/{id}/execs/{eid}/tty`, so a
+  reconnect is the same shell; leaving the screen ends it. A file is shared
+  through the app's share sheet, a picture or a document opens in its
+  viewer, and files are added from the phone (`PUT …/files/content`).
 - **The card** on the app's mobile screens (`native/card.js`,
   `"mobile"` in `xbin.json`): the sandboxes you may use here — how many
   run, each one's state and last use, **Start** and **Stop** (the app sends
@@ -464,8 +477,8 @@ it (`hack/coding-sandbox-ui.test.mjs` holds them level, D96).
   `tile-changed` (keys `sandboxes`, `images`; at most once a second), so the
   card reloads only then — a sandbox the substrate stops by itself (its idle
   stop) shows at the card's next reload. The card's places are the native
-  view's addresses: `#mine`, `#mine=<id>`, `#ops`, `#images`, `#settings`,
-  `#new` (the new sandbox sheet).
+  view's addresses: `#mine`, `#mine=<id>`, `#ops`, `#ops=<id>`, `#images`,
+  `#settings`, `#new` (the new sandbox sheet).
 - Tests: `hack/coding-sandbox-ui.test.mjs` (`make js-test`: the model, the
   parity, the native trees against `test/stub.mjs`); `test/web.mjs`
   (`PLAYWRIGHT_DIR=… node test/web.mjs`, `SHOTS=<dir>` for screenshots);

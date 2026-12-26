@@ -93,9 +93,9 @@ func reply() map[string]any {
 func TestActPressed(t *testing.T) {
 	a := newActRig(t)
 	a.register(alice, "phone", "handle-alice-1")
-	row := a.send(archive(), reply(), map[string]any{"id": "see", "label": "See it", "open": "#m-1"},
+	row := a.send(archive(), reply(), map[string]any{"id": "see", "label": "See it", "unlock": true, "open": "#m-1"},
 		map[string]any{"id": "del", "label": "Delete", "destructive": true, "call": map[string]any{"method": "delete", "path": "mail/m-1"}})
-	if len(row.Actions) != 4 || row.Actions[2].Open != "c/apps/cal/#m-1" || !row.Actions[3].Destructive || *row.Actions[1].Input != (inbox.ActionInput{Placeholder: "Your words", Button: "Send"}) {
+	if len(row.Actions) != 4 || row.Actions[2].Open != "c/apps/cal/#m-1" || !row.Actions[2].Unlock || row.Actions[3].Unlock || !row.Actions[3].Destructive || *row.Actions[1].Input != (inbox.ActionInput{Placeholder: "Your words", Button: "Send"}) {
 		t.Fatalf("row %+v", row)
 	}
 	plain := a.plain(a.relay.waitPushes(1)[0])
@@ -317,6 +317,10 @@ func TestActFails(t *testing.T) {
 		why string
 	}{
 		{ActAnswer{500, true}, "cal answered 500."}, {ActAnswer{302, true}, "cal answered 302."}, {ActAnswer{404, true}, "cal answered 404."},
+		// what a status means for a press: decided meanwhile, not theirs to do
+		{ActAnswer{409, true}, "cal says it was already decided, or has changed since (409)."},
+		{ActAnswer{410, true}, "cal says it was already decided, or has changed since (410)."},
+		{ActAnswer{403, true}, "cal says you may not do this (403)."},
 		{ActAnswer{502, false}, "cal couldn't be reached (502)."}, {ActAnswer{403, false}, "You may not do this in cal (403)."},
 		{ActAnswer{200, false}, "cal couldn't be reached (200)."}, // whoever answered, it wasn't the tile
 		{ActAnswer{}, "cal didn't answer within 2 minutes: it may have been done all the same."},
@@ -328,7 +332,7 @@ func TestActFails(t *testing.T) {
 			t.Fatalf("%+v: %d %v", c.a, code, out)
 		}
 	}
-	if len(a.made()) != 7 {
+	if len(a.made()) != 10 {
 		t.Fatal("each press after a failure runs")
 	}
 }

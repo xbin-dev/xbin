@@ -5,6 +5,15 @@
 import { native } from '/vendor/xb-native.js';
 import { ui, ctx, guard } from './ui.js';
 
+// A view that folds its blocks into rows (native/turns.js, D425) says so once,
+// with drawsRows: the window is then one of rows — a turn's work is one of
+// them however long it is — and what lies far from it is let go by the blocks
+// its rows were made of (a row's `at`).
+let rowsOf = (v) => v.blocks;
+/** drawsRows(f): f(shown) → the rows drawn of what Session.shown() says, each {id, at: the index of its first block}. */
+export const drawsRows = (f) => { rowsOf = f; };
+const blockAt = (list, i, n) => (i >= list.length ? n : list[i].at ?? i);
+
 // --- a window of the transcript (D130) ------------------------------------------------
 //
 // The chat renders a window of its blocks: the tail when it opens, growing a
@@ -28,14 +37,22 @@ import { ui, ctx, guard } from './ui.js';
 export const PAGE = 40;  // rows the window opens on, and grows by
 export const TRIM = 120; // a window longer than this is cut back to KEEP rows — at the bottom from the top; away, below the anchor
 export const KEEP = 60;
+const LEAD = 8;           // rows above the one the reader starts at, when that is far from the end
 const FEW = 20;          // rows that may not fill two screens: a first page this short is followed by the one before it (D417)
 
 export const anchors = () => { try { return !!native.supports?.('transcript', 2); } catch { return false; } };
 
 // winOf: the window of s.blocks for the open run, placed for this render.
-export function winOf(s, run) {
+export function winOf(s, run, { at = '', go = false } = {}) {
   let w = ui.win;
-  if (!w || w.run !== run) w = ui.win = { run, fromKey: null, toKey: null, atBottom: true, anchor: null, jumps: 0, start: 0, end: 0, n: 0 };
+  if (!w || w.run !== run || go) {
+    // (at: a row the reader starts at instead of the end — where they left off; the app then says whether the end is in view.
+    // go: to it now, wherever they are — what a search found)
+    const i = at ? s.blocks.findIndex((b) => b.id === at) : -1, up = i >= 0 && s.blocks.length - i > PAGE ? s.blocks[Math.max(0, i - LEAD)].id : null;
+    w = ui.win = { run, fromKey: up, toKey: null, atBottom: !at, anchor: at || null, target: go ? at : null, jumps: go && w && w.run === run ? w.jumps + 1 : 0,
+      start: 0, end: 0, n: 0, told: !at, left: '' };
+    if (at) ctx.app.session.follow(false);
+  }
   const blocks = s.blocks, n = blocks.length;
   w.start = startOf(w, blocks);
   w.end = endOf(w, blocks);
@@ -68,19 +85,23 @@ function endOf(w, blocks) {
 export const more = guard(async () => {
   const w = ui.win, s = ctx.app.session;
   if (!w || w.run !== ctx.app.sel) return;
-  const blocks = s.shown().blocks;
+  if (w.atBottom) w.unasked = (w.unasked || 0) + 1;
+  const blocks = rowsOf(s.shown());
   if (anchors() && !w.atBottom && w.fromKey != null) w.anchor = w.fromKey;
   if (w.start > 0) { w.fromKey = blocks[Math.max(0, w.start - PAGE)].id; return; }
   if (!s.shown().hasOlder) return;
   await s.loadOlder();
-  const now = s.shown().blocks, i = now.findIndex((b) => b.id === w.fromKey);
+  const now = rowsOf(s.shown()), i = now.findIndex((b) => b.id === w.fromKey);
   if (i > 0) w.fromKey = now[Math.max(0, i - PAGE)].id;
 });
 
 // atEnd: the reader is at the live end (true) or left it — the model counts
 // what arrives meanwhile (Session.follow); at the end no row is anchored.
 function atEnd(w, at) {
-  if (at === w.atBottom) return;
+  const first = !w.told;
+  w.told = true;
+  if (!at && (first || w.atBottom)) { const rows = rowsOf(ctx.app.session.shown()); w.left = rows.length ? rows[rows.length - 1].id : ''; }
+  if (at === w.atBottom) { if (first) ctx.paint(); return; }
   w.atBottom = at;
   if (at) w.anchor = null;
   ctx.app.session.follow(at);
@@ -101,13 +122,13 @@ export function edge(e) {
   const w = ui.win, s = ctx.app.session;
   if (!w || e.edge !== 'end' || w.run !== ctx.app.sel) return;
   const v = s.shown();
-  if (e.at && (w.end < v.blocks.length || v.hasNewer || v.detached)) return below(w, v);
+  if (e.at && (w.end < rowsOf(v).length || v.hasNewer || v.detached)) return below(w, v);
   atEnd(w, !!e.at);
 }
 
 const below = guard(async (w, v) => {
-  const n = v.blocks.length;
-  if (w.end < n) { const e = w.end + PAGE; w.toKey = e < n ? v.blocks[e - 1].id : null; return; }
+  const rows = rowsOf(v), n = rows.length;
+  if (w.end < n) { const e = w.end + PAGE; w.toKey = e < n ? rows[e - 1].id : null; return; }
   if (v.hasNewer) await ctx.app.session.loadNewer();
   else await ctx.app.session.latest();
   w.toKey = null;
@@ -132,12 +153,37 @@ export function pillOf(w, v) {
   return `↓ ${v.fresh ? `${v.fresh} new — ` : ''}jump to latest`;
 }
 
+/**
+ * asksMore(w): may the app go on asking for older rows by itself? A turn is
+ * one line however many pages it was, so a screen that stays short would read
+ * them all while its reader looks at the answer (on a slow link: minutes of
+ * it). Past three pages nobody scrolled for, the reader asks (moreAsked).
+ */
+export const asksMore = (w) => !w.atBottom || (w.unasked || 0) < 3;
+export const moreAsked = () => { const w = ui.win; if (w) w.unasked = 0; return more(); };
+
+/**
+ * latestOf(w, v): the transcript's way back to the end (`latest`, rev 5)
+ * while the reader is away from it: {count: how many rows of words came since
+ * they left it}, or null. With the live end let go nobody counts: the arrow alone.
+ */
+export function latestOf(w, v) {
+  if (w.atBottom) return null;
+  if (v.hasNewer || v.detached) return {}; // (not held: it can't be in view)
+  if (!w.told) return null;
+  const rows = rowsOf(v), i = w.left ? rows.findIndex((r) => r.id === w.left) : -1;
+  const n = i < 0 ? 0 : rows.slice(i + 1).filter((r) => r.k === 'say' || r.k === 'user' || r.k === 'ask' || r.k === 'made').length;
+  return n ? { count: n } : {};
+}
+
 // ahead: the first page is on screen and short — a page is cut by its weight too, and a few long results are one — so
 // the page before it is read at once, once for a conversation opened, rather than when the reader meets the top.
 function ahead(w, v) {
-  if (w.read || !v.hasOlder || !w.atBottom) return;
-  w.read = true;
-  if (v.blocks.length < FEW) ctx.app.session.loadOlder().then(() => { if (w === ui.win && w.atBottom) { w.fromKey = null; ctx.paint(); } }, () => {});
+  // (a view of rows: a long turn is one of them, and may be more than a page: up to two)
+  const folds = rowsOf(v) !== v.blocks, most = folds ? 2 : 1;
+  if ((w.read || 0) >= most || w.reading || !v.hasOlder || !w.atBottom) return;
+  if (!folds) w.read = 1;
+  if (rowsOf(v).length < (folds ? 6 : FEW)) { w.read = (w.read || 0) + 1; w.reading = true; ctx.app.session.loadOlder().then(() => { if (w === ui.win && w.atBottom) { w.fromKey = null; ctx.paint(); } }, () => {}).finally(() => { w.reading = false; }); }
 }
 
 // chatDrawn (native/main.js, after a render): at the bottom, what lies far above
@@ -147,7 +193,7 @@ function ahead(w, v) {
 export function chatDrawn() {
   const w = ui.win, app = ctx.app;
   if (!w || app.sel !== w.run) return;
-  const v = app.session.shown(), blocks = v.blocks;
+  const v = app.session.shown(), blocks = rowsOf(v), all = v.blocks.length;
   ahead(w, v);
   if (!w.atBottom) {
     if (!anchors() || w.anchor == null) return;
@@ -155,11 +201,11 @@ export function chatDrawn() {
     if (a < 0 || endOf(w, blocks) - a <= TRIM) return;
     const e = Math.min(blocks.length, a + KEEP);
     w.toKey = blocks[e - 1].id;
-    if (!app.session.keep(0, e, true)) ctx.paint();
+    if (!app.session.keep(0, blockAt(blocks, e, all), true)) ctx.paint();
     return;
   }
   const i = startOf(w, blocks); // where the render this paint asked for places it
   if (i <= KEEP) return;
   w.fromKey = blocks[i].id;
-  app.session.keep(i - KEEP, blocks.length, false);
+  app.session.keep(blockAt(blocks, i - KEEP, all), all, false);
 }

@@ -66,6 +66,29 @@ public struct XbinRowParts: Sendable, Equatable {
     public var isTall: Bool { text != nil || !chips.isEmpty }
 }
 
+/// A row's small picture in the place of its icon (`row` rev 7 `picture`):
+/// a square as wide as the icon's column in a row of one line, larger beside
+/// two or three (render-lists.js `pictureOf`, `--xb-pic-…`).
+public struct XbinRowPicture: Sendable, Equatable {
+    /// Where it is tried in turn: its small copy first. Empty: it has none,
+    /// and the icon stands in the square.
+    public let from: [String]
+    /// How many lines the row's words stand in, 1 to 3.
+    public let lines: Int
+
+    /// Nil: the row has none (or an `avatar`, which goes first).
+    public init?(_ p: Props) {
+        guard let o = p.object("picture"), p.object("avatar") == nil else { return nil }
+        from = [Props.text(o["low"]), Props.text(o["src"])].compactMap(\.self).filter { !$0.isEmpty }
+        let chips = p.objects("chips").contains { Props.text($0["text"])?.isEmpty == false }
+        lines = p.nonEmpty("text") != nil || chips ? 3
+            : p.nonEmpty("subtitle") != nil || (p.string("detailPlace") == "title" && p.nonEmpty("badge") != nil) ? 2 : 1
+    }
+
+    /// The square's side; nil: the icon's column.
+    public func side(dense: Bool) -> Double? { lines == 1 ? nil : lines == 2 ? (dense ? 32 : 40) : (dense ? 44 : 56) }
+}
+
 /// The plate of a swipe's button by its `tone`: Concrete Day's status
 /// colours in both appearances, because the system writes white on it
 /// (4.5:1 — on Night's lighter ones white is not readable). render-theme.js

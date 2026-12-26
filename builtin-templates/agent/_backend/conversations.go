@@ -122,7 +122,10 @@ func (ag *Agent) convItem(r *Run, w who, st userState) map[string]any {
 // first, paged by a (activity, id) cursor so rows inserted meanwhile never
 // shift a page. The first page also returns the pinned ones separately.
 //
-//	GET /conversations?limit=30&cursor=&q=&archived=0|1&scope=mine|shared|team
+//	GET /conversations?limit=30&cursor=&q=&archived=0|1&scope=mine|shared|team&filter=unread|working&counts=1
+//
+// filter is a part of it, and counts=1 adds what each part holds (counts) to
+// the first page; q, from, has and kind search instead (conv_filters.go).
 //
 // scope=shared is sharing both ways: what the caller shared (with the team or
 // with people) and what reaches them from others (team-visible, or they were
@@ -130,8 +133,12 @@ func (ag *Agent) convItem(r *Run, w who, st userState) map[string]any {
 func handleConversations(w http.ResponseWriter, r *http.Request) {
 	c := callerOf(r)
 	qs := r.URL.Query()
-	if q := strings.TrimSpace(qs.Get("q")); q != "" {
-		searchConversations(w, c, q)
+	if q, n := strings.TrimSpace(qs.Get("q")), narrowOf(qs); q != "" || n.any() {
+		if _, _, ok := n.cond(); !ok {
+			xbin.WriteError(w, 400, "has: files; kind: agents, automations or projects")
+			return
+		}
+		searchConversations(w, c, q, n)
 		return
 	}
 	limit, _ := strconv.Atoi(qs.Get("limit"))
@@ -168,6 +175,15 @@ func handleConversations(w http.ResponseWriter, r *http.Request) {
 			cond = append(cond, "COALESCE(us.archived_at,0)<>0")
 		} else {
 			cond = append(cond, "COALESCE(us.archived_at,0)=0")
+		}
+		part, more, ok := convFilter(qs.Get("filter"), agent.convEpoch())
+		if !ok {
+			xbin.WriteError(w, 400, "filter: unread or working")
+			return
+		}
+		if part != "" {
+			cond = append(cond, part)
+			args = append(args, more...)
 		}
 	}
 	first := qs.Get("cursor") == ""
@@ -206,6 +222,7 @@ func handleConversations(w http.ResponseWriter, r *http.Request) {
 	}
 	states := agent.db.userStates(c.user, ids)
 	trees := agent.db.treeWaits(ids)
+	agent.db.fillLast(append(append([]*Run{}, pinned...), runs...)) // a page of what was never read before (last_said.go)
 	conv := func(list []*Run) []map[string]any {
 		out := []map[string]any{}
 		for _, x := range list {
@@ -213,7 +230,11 @@ func handleConversations(w http.ResponseWriter, r *http.Request) {
 		}
 		return out
 	}
-	xbin.WriteJSON(w, 200, map[string]any{"pinned": conv(pinned), "items": conv(runs), "next": next})
+	out := map[string]any{"pinned": conv(pinned), "items": conv(runs), "next": next}
+	if first && c.kind == whoUser && qs.Get("counts") == "1" {
+		out["counts"] = agent.convCounts(c)
+	}
+	xbin.WriteJSON(w, 200, out)
 }
 
 func parseConvCursor(c string) (ms, id int64, ok bool) {
@@ -227,58 +248,55 @@ func parseConvCursor(c string) (ms, id int64, ok bool) {
 }
 
 // searchConversations finds conversations by title or by anything said in
-// them (every origin, archived included), among those the caller may see.
-func searchConversations(w http.ResponseWriter, c who, q string) {
-	type hit struct {
-		root    int64
-		snippet string
-		msgID   int64
+// them (every origin, archived included), among those the caller may see;
+// by narrows them, and alone lists them by their last activity.
+func searchConversations(w http.ResponseWriter, c who, q string, by narrow) {
+	// a message found: whose (root's, or a subagent's of it), its place there, and whether a summary took it out of the view
+	type found struct {
+		root, run, msg, seq int64
+		compacted           bool
+		snippet             string
 	}
-	var hits []hit
+	var hits []found
 	seen := map[int64]bool{}
-	add := func(root int64, snip string, msgID int64) {
+	add := func(f found) {
+		root := f.root
 		if seen[root] || len(hits) >= 50 {
 			return
 		}
 		a, err := agent.aclOf(root)
-		if err != nil || a.level(c) < lvViewer {
+		if err != nil || a.level(c) < lvViewer || !agent.db.matches(root, by) {
 			return
 		}
 		seen[root] = true
-		hits = append(hits, hit{root, snip, msgID})
+		hits = append(hits, f)
 	}
-	if rows, err := agent.db.q.Query(`SELECT id FROM runs WHERE parent_id=0 AND origin NOT IN ('held', 'analysis') AND title LIKE ? ORDER BY activity_ms DESC LIMIT 200`,
-		"%"+strings.ReplaceAll(q, "%", "")+"%"); err == nil {
-		var ids []int64
-		for rows.Next() {
-			var id int64
-			if rows.Scan(&id) == nil {
-				ids = append(ids, id)
-			}
+	if q == "" {
+		for _, id := range agent.db.narrowed(c, by) {
+			add(found{root: id})
 		}
-		rows.Close()
-		for _, id := range ids {
-			add(id, "", 0)
+	} else {
+		for _, id := range agent.db.ids(`SELECT id FROM runs WHERE parent_id=0 AND origin NOT IN ('held', 'analysis') AND title LIKE ? ORDER BY activity_ms DESC LIMIT 200`,
+			"%"+strings.ReplaceAll(q, "%", "")+"%") {
+			add(found{root: id})
 		}
 	}
-	if rows, err := agent.db.q.Query(`SELECT CASE WHEN r.root_id<>0 THEN r.root_id ELSE r.id END, f.msg_id,
+	if q == "" {
+		// (tokens alone: nothing to look for in what was said)
+	} else if rows, err := agent.db.q.Query(`SELECT CASE WHEN r.root_id<>0 THEN r.root_id ELSE r.id END, r.id, f.msg_id, m.seq, m.compacted<>0,
 			snippet(messages_fts, 0, '«', '»', '…', 12)
 		FROM messages_fts f JOIN runs r ON r.id=f.run_id JOIN messages m ON m.id=f.msg_id
 		WHERE messages_fts MATCH ? AND m.role IN ('user','assistant') AND r.origin<>'analysis' ORDER BY f.msg_id DESC LIMIT 500`, ftsQuery(q)); err == nil {
-		type row struct {
-			root, msg int64
-			snip      string
-		}
-		var got []row
+		var got []found
 		for rows.Next() {
-			var x row
-			if rows.Scan(&x.root, &x.msg, &x.snip) == nil {
+			var x found
+			if rows.Scan(&x.root, &x.run, &x.msg, &x.seq, &x.compacted, &x.snippet) == nil {
 				got = append(got, x)
 			}
 		}
 		rows.Close()
 		for _, x := range got {
-			add(x.root, x.snip, x.msg)
+			add(x)
 		}
 	}
 	var ids []int64
@@ -288,14 +306,29 @@ func searchConversations(w http.ResponseWriter, c who, q string) {
 	states := agent.db.userStates(c.user, ids)
 	trees := agent.db.treeWaits(ids)
 	items := []map[string]any{}
+	runs := map[int64]*Run{}
+	var listed []*Run
 	for _, h := range hits {
-		run, err := agent.db.getRun(h.root)
-		if err != nil {
+		if run, err := agent.db.getRun(h.root); err == nil {
+			runs[h.root], listed = run, append(listed, run)
+		}
+	}
+	agent.db.fillLast(listed)
+	for _, h := range hits {
+		run := runs[h.root]
+		if run == nil {
 			continue
 		}
 		it := withTreeWait(agent.convItem(run, c, states[h.root]), trees[h.root])
 		if h.snippet != "" {
-			it["match"] = map[string]any{"msgId": h.msgID, "snippet": h.snippet}
+			m := map[string]any{"msgId": h.msg, "seq": h.seq, "snippet": h.snippet}
+			if h.run != h.root {
+				m["run"] = h.run
+			}
+			if h.compacted {
+				m["compacted"] = true
+			}
+			it["match"] = m
 		}
 		items = append(items, it)
 	}
@@ -305,7 +338,7 @@ func searchConversations(w http.ResponseWriter, c who, q string) {
 // handlePatchRun changes a conversation: your own pin and archive (any
 // viewer), or its title and who may see it (its owner).
 //
-//	PATCH /runs/{id} {title?, pinned?, archived?, visibility?, teamRole?, model?, effort?, sandbox?, detach?}
+//	PATCH /runs/{id} {title?, pinned?, archived?, unread?, visibility?, teamRole?, model?, effort?, sandbox?, detach?}
 //
 // model is the conversation's pick (Config.Pick, "" = the agent's default):
 // anyone who may talk in it may switch it; its next turn uses it. So is its
@@ -325,6 +358,7 @@ func handlePatchRun(w http.ResponseWriter, r *http.Request) {
 		Title      *string `json:"title"`
 		Pinned     *bool   `json:"pinned"`
 		Archived   *bool   `json:"archived"`
+		Unread     *bool   `json:"unread"`
 		Visibility *string `json:"visibility"`
 		TeamRole   *string `json:"teamRole"`
 		Model      *string `json:"model"`
@@ -394,13 +428,16 @@ func handlePatchRun(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if body.Pinned != nil || body.Archived != nil {
+	if body.Pinned != nil || body.Archived != nil || body.Unread != nil {
 		if c.kind != whoUser {
-			xbin.WriteError(w, 400, "pin and archive are a person's own")
+			xbin.WriteError(w, 400, "pin, archive and unread are a person's own")
 			return
 		}
 		now := time.Now().UnixMilli()
 		s := agent.db.setUserState(root, c.user, func(s *userState) {
+			if body.Unread != nil {
+				s.ReadMs = readUpTo(*body.Unread, run.ActivityMs, now, agent.convEpoch())
+			}
 			if body.Pinned != nil {
 				s.PinnedAt = map[bool]int64{true: now, false: 0}[*body.Pinned]
 			}
@@ -484,6 +521,16 @@ func handlePatchRun(w http.ResponseWriter, r *http.Request) {
 	xbin.WriteJSON(w, 200, withTreeWait(agent.convItem(run, c, st), agent.db.treeWaits([]int64{root})[root]))
 }
 
+// readUpTo is what a person has read of a conversation once they say it is
+// read (up to now), or unread again: up to just before its last activity —
+// which, before the read state began (epoch), is not news again.
+func readUpTo(unread bool, activity, now, epoch int64) int64 {
+	if unread {
+		return max(activity-1, epoch)
+	}
+	return now
+}
+
 // aclChanged re-reads a conversation's ACL and applies it to live streams.
 func (ag *Agent) aclChanged(root int64) {
 	ag.acl.flush(root)
@@ -547,6 +594,7 @@ func needsItems(c who, scope string, scopeArgs ...any) ([]map[string]any, error)
 	}
 	states := agent.db.userStates(c.user, ids)
 	trees := agent.db.treeWaits(ids)
+	agent.db.fillLast(runs)
 	items := []map[string]any{}
 	listed := map[int64]bool{} // in for a reason of its own: not again as a review (ciPassedNeeds)
 	for _, x := range runs {
@@ -587,6 +635,15 @@ func needsItems(c who, scope string, scopeArgs ...any) ([]map[string]any, error)
 				}
 				pk := agent.db.parkOf(sub) // what it asks, and since when (needs_text.go)
 				item["text"], item["since"] = pk.Text, pk.Since
+				if sub.ID != x.ID { // a run below the conversation: what it is parked on (its own row says the conversation's)
+					item["pendingState"] = parsePending(sub.Pending)
+				}
+				if reason == "approval" || reason == needAction { // may it be approved where it is read (needs_acts.go)? null: open it
+					item["approve"] = nil
+					if ap := approveOf(subID, ps); ap != nil {
+						item["approve"] = ap
+					}
+				}
 			}
 			items = append(items, withNeedsProject(agent.db, item, x)) // a project's run: project {id, name, n} (projects_coord_push.go)
 		case !waiting && lv >= lvParticipant && x.Status == statusIdle && it["unfinished"] != nil:

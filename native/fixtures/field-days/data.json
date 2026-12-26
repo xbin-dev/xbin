@@ -1,0 +1,93 @@
+{
+  "about": "a month in place with dots under the days that have something on; the next month's come when it is turned to",
+  "self": "apps/calendar",
+  "now": "2026-12-26T10:00:00Z",
+  "routes": {
+    "/api/apps/calendar/days?month=2026-12": {
+      "json": [
+        {
+          "day": "2026-12-04",
+          "count": 1,
+          "tone": "accent",
+          "label": "Dentist"
+        },
+        {
+          "day": "2026-12-11",
+          "count": 2,
+          "tone": "accent",
+          "label": "2 events"
+        },
+        {
+          "day": "2026-12-24",
+          "count": 1,
+          "tone": "danger",
+          "label": "A holiday"
+        },
+        {
+          "day": "2026-12-24",
+          "count": 5,
+          "tone": "accent",
+          "label": "5 events"
+        },
+        {
+          "day": "2026-12-26",
+          "count": 3,
+          "tone": "accent",
+          "label": "3 events"
+        },
+        {
+          "day": "2026-12-31",
+          "count": 1,
+          "tone": "warn"
+        }
+      ]
+    },
+    "/api/apps/calendar/days?month=2027-01": {
+      "json": [
+        {
+          "day": "2027-01-01",
+          "count": 1,
+          "tone": "danger",
+          "label": "A holiday"
+        },
+        {
+          "day": "2027-01-04",
+          "count": 1,
+          "tone": "ok"
+        },
+        {
+          "day": "2027-01-05",
+          "tone": "muted"
+        },
+        {
+          "day": "2027-01-08",
+          "count": 4,
+          "tone": "accent",
+          "label": "4 events"
+        },
+        {
+          "day": "2027-01-19",
+          "count": 2,
+          "tone": "warn",
+          "label": "2 to confirm"
+        }
+      ]
+    }
+  },
+  "interactions": [
+    {
+      "select": "field",
+      "type": "month",
+      "payload": {
+        "value": "2027-01"
+      }
+    },
+    {
+      "select": "field",
+      "type": "change",
+      "payload": {
+        "value": "2027-01-08"
+      }
+    }
+  ]
+}

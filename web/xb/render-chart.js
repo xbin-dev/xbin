@@ -9,10 +9,12 @@
  *   y       number | bytes | percent (a fraction: 0.42 → 42%)
  *   height  a height token (default: spark 36px, others m = 160px)
  * Colours are --xb-chart-1…6 in series order; labels use the caption size,
- * so the chart follows the text scale. Width follows the element (resize
+ * so the chart follows the text scale. Pressed or hovered (in the app: held),
+ * a rule stands at the nearest moment with its values. Width follows the element (resize
  * observer), so the SVG is drawn 1:1 and text never stretches.
  */
 import { LitElement, html, svg, css, nothing } from '/vendor/lit-all.min.js';
+import { columns, nearest } from '/vendor/xb/chart-read.js';
 
 const HEIGHTS = { xs: 48, s: 96, m: 160, l: 240, xl: 360 };
 
@@ -80,7 +82,7 @@ function clean(series, xKind) {
 }
 
 export class XbChart extends LitElement {
-  static properties = { node: { attribute: false }, _w: { state: true } };
+  static properties = { node: { attribute: false }, _w: { state: true }, _at: { state: true } };
   static styles = css`
     :host { display: block; min-width: 0; }
     svg { display: block; overflow: visible; }
@@ -90,6 +92,13 @@ export class XbChart extends LitElement {
     .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font: var(--xb-font-caption); color: var(--xb-muted); }
     .legend span { display: inline-flex; align-items: center; gap: 6px; }
     .legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .plot { position: relative; touch-action: pan-y; }
+    .read { position: absolute; top: 0; pointer-events: none; display: grid; gap: 1px; padding: 4px 8px; background: var(--xb-surface); border: 1px solid var(--xb-border);
+      border-radius: 2px; font: var(--xb-font-caption); color: var(--xb-muted); font-variant-numeric: tabular-nums; }
+    .read span { display: flex; align-items: center; gap: 6px; }
+    .read i { width: 8px; height: 8px; border-radius: 2px; }
+    .read b { margin-left: auto; padding-left: 8px; color: var(--xb-text); }
+    .rule { stroke: var(--xb-muted); stroke-width: 1; }
     .none { font: var(--xb-font-footnote); color: var(--xb-muted); display: flex; align-items: center; justify-content: center; }
     .donut { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .donut svg { flex: none; }
@@ -100,7 +109,7 @@ export class XbChart extends LitElement {
     .slices em { font-style: normal; color: var(--xb-muted); font-variant-numeric: tabular-nums; }
   `;
 
-  constructor() { super(); this.node = null; this._w = 0; }
+  constructor() { super(); this.node = null; this._w = 0; this._at = -1; }
   connectedCallback() {
     super.connectedCallback();
     // the content box: in an inset-group cell the element has padding, and
@@ -127,8 +136,31 @@ export class XbChart extends LitElement {
       : kind === 'spark' ? this.spark(series, W, H, xKind, color)
       : kind === 'bar' ? this.bars(series, W, H, xKind, yKind, color)
         : this.lines(series, W, H, xKind, yKind, color, kind === 'area');
-    return html`<svg width=${W} height=${H} viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${label}>${body}</svg>
+    const drawn = html`<svg width=${W} height=${H} viewBox=${`0 0 ${W} ${H}`} role="img" aria-label=${label}>${body}${kind === 'spark' ? nothing : this.rule()}</svg>`;
+    return html`${kind === 'spark' ? drawn : html`<div class="plot" @pointermove=${(e) => { if (e.pointerType === 'mouse' || e.pressure) this.touch(e); }} @pointerdown=${(e) => this.touch(e)}
+        @pointerleave=${() => { this._at = -1; }}>${drawn}${this.reading(series, xKind, yKind, color)}</div>`}
       ${series.length > 1 ? html`<div class="legend">${series.map((s, i) => html`<span><i style=${`background:${color(i)}`}></i>${s.name}</span>`)}</div>` : nothing}`;
+  }
+
+  // what a finger reads: this._cols (the moments), this._place (where each
+  // stands), both set as the chart is drawn; this._at, the one read
+  placed(series, xKind, f, y1, y0) {
+    this._cols = columns(series, xKind);
+    this._place = this._cols.map((c) => f(c.x));
+    this._rule = [y1, y0];
+  }
+  touch(e) { this._at = nearest(this._place || [], e.clientX - e.currentTarget.getBoundingClientRect().left); }
+  rule() {
+    const x = this._place?.[this._at];
+    return x == null ? nothing : svg`<line class="rule" x1=${x} x2=${x} y1=${this._rule[0]} y2=${this._rule[1]}/>`;
+  }
+  reading(series, xKind, yKind, color) {
+    const c = this._cols?.[this._at];
+    if (!c) return nothing;
+    const xs = this._cols, span = xKind === 'category' ? 0 : xs[xs.length - 1].x - xs[0].x;
+    // in the corner the finger isn't in
+    return html`<div class="read" style=${this._place[this._at] > (this._w || 300) / 2 ? 'left:0' : 'right:0'}><span>${fmtX(xKind, c.x, span)}</span>${c.ys.map((y, i) => (y == null ? nothing
+      : html`<span>${series.length > 1 ? html`<i style=${`background:${color(i)}`}></i>${series[i].name}` : nothing}<b>${fmtY(yKind, y)}</b></span>`))}</div>`;
   }
 
   // x positions for time/number (linear) or category (band centres)
@@ -187,7 +219,9 @@ export class XbChart extends LitElement {
       return out;
     }
     const span = sx.hi - sx.lo;
-    const vals = span ? [sx.lo, sx.lo + span / 2, sx.hi] : [sx.lo];
+    // the middle one only where all three have room
+    const fits = [sx.lo, sx.hi].reduce((a, v) => a + fmtX(xKind, v, span).length * 1.5, 0) * fs * 0.62 < W - left;
+    const vals = span ? (fits ? [sx.lo, sx.lo + span / 2, sx.hi] : [sx.lo, sx.hi]) : [sx.lo];
     vals.forEach((v, i) => {
       const anchor = vals.length === 1 ? 'middle' : i === 0 ? 'start' : i === vals.length - 1 ? 'end' : 'middle';
       out.push(svg`<text class="lbl" x=${sx.f(v)} y=${y0 + fs * 1.4} text-anchor=${anchor}>${fmtX(xKind, v, span)}</text>`);
@@ -200,6 +234,7 @@ export class XbChart extends LitElement {
     for (const s of series) for (const [, y] of s.pts) { lo = Math.min(lo, y); hi = Math.max(hi, y); }
     const { left, fy, grid, y0, fs } = this.frame(W, H, yKind, lo, hi, area);
     const sx = this.xScale(series, xKind, left + 4, W - 4);
+    this.placed(series, xKind, sx.f, fs * 0.6, y0);
     const paths = series.map((s, i) => {
       if (!s.pts.length) return nothing;
       const pts = xKind === 'category' ? s.pts : [...s.pts].sort((a, b) => a[0] - b[0]);
@@ -240,6 +275,7 @@ export class XbChart extends LitElement {
     const sums = xs.map((x) => series.reduce((a, s) => a + Math.max(0, s.pts.find((p) => p[0] === x)?.[1] ?? 0), 0));
     const { left, fy, grid, y0, fs } = this.frame(W, H, yKind, 0, Math.max(...sums, 0), true);
     const band = (W - left - 4) / Math.max(1, xs.length);
+    this.placed(series, xKind, (x) => left + 4 + band * (xs.indexOf(x) + 0.5), fs * 0.6, y0);
     const bw = Math.max(1, band - Math.min(10, band * 0.3));
     const rects = xs.map((x, j) => {
       let acc = 0;
@@ -267,6 +303,7 @@ export class XbChart extends LitElement {
     for (const s of series) for (const [x] of s.pts) if (!xs.includes(x)) xs.push(x);
     if (xKind !== 'category') xs.sort((a, b) => a - b);
     const band = (W - left - 4) / Math.max(1, xs.length);
+    this.placed(series, xKind, (x) => left + 4 + band * (xs.indexOf(x) + 0.5), fs * 0.6, y0);
     const gap = Math.min(8, band * 0.25);
     const bw = Math.max(1, (band - gap) / Math.max(1, series.length));
     const base = fy(Math.max(0, Math.min(...[0, lo].filter(Number.isFinite))));

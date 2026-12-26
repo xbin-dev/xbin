@@ -119,6 +119,12 @@ import XbinCore
         let diff = ChatDiff(props: try props("chat-tools", "r.0.0:d1"))
         #expect(diff.files.map(\.letter) == ["M", "A", "D", "M"] && diff.files[1].added == 38 && diff.files[2].removed == 57)
         #expect(diff.lines.map(\.kind) == [.file, .file, .hunk, .context, .removed, .added, .added, .context])
+        // rev 2: a patch without its @@ line, numbered from where the tile says it starts; a removed line has its old number
+        let page = ChatDiff(files: [], patch: " a\n-b\n+c\n+d\n e", plain: true, wrap: true, from: 9, to: 12)
+        #expect(page.numbered?.map(\.number) == [12, 10, 13, 14, 15] && page.numbered?.map(\.sign) == ["", "−", "+", "+", ""] && page.numbered?.map(\.text) == ["a", "b", "c", "d", "e"])
+        #expect(page.numberWidth == 2 && ChatDiff(files: [], patch: "+c").numbered == nil)
+        let hunks = ChatDiff(files: [], patch: "--- a/x\n+++ b/x\n@@ -3,2 +4,2 @@ func f\n-b\n+c\n@@ -90 +91 @@\n z")
+        #expect(hunks.numbered?.map(\.number) == [nil, nil, nil, 3, 4, nil, 91] && hunks.numbered?[2].kind == .hunk)
         #expect(ChatDiff.File(path: "p", status: "renamed").letter == "R" && ChatDiff.File(path: "p", status: "copied").letter == "C")
         let act = ChatActivity(props: try props("chat-transcript", "r.0.2.2"))
         #expect(act.live && act.text == "Comparing configs…")

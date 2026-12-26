@@ -17,13 +17,21 @@ export const ui = {
   get draft() { return draftOf(); },       // the open place's (draftKey)
   set draft(text) { setDraft(text); },
   q: '',            // the conversation list's search field
+  tokens: [],       // …what narrows it beside words: {id, label, icon} (model/conv-search.js)
+  box: 'all',       // …the filter chosen: all | unread | working | waiting | shared | archived (native/convs.js)
+  pick: null,       // …while conversations are picked: {keys: [their ids, as strings]}
+  find: null,       // the search hit a conversation was opened at: {run, msgId, seq, …} (native/find.js)
+  opts: null,       // the next new chat's options: {open, title, system, class, …} (native/home.js)
   refreshing: false, // the list is being read again (pull to refresh)
   newChat: null,    // the "new chat with options" sheet: {text, title, system, class}
   rename: null,     // the rename sheet: {id, title}
   share: null,      // the share sheet: {run: {id, title}, data, link, err, user, role, linkRole, linkExp}
   sbxAsk: null,     // the Sandbox picker's confirmation sheet: {ref, name, text} (native/sandboxes.js)
   cols: 'auto',     // the split's columns on a wide screen (native/main.js layout): both, or the detail alone
-  stack: [],        // the navigation stack over the conversation list: route entries {kind, …} (native/nav.js)
+  tab: 'chats',     // the place in front: chats | projects | auto | agents (native/places.js); an older app has chats alone
+  stacks: {},       // each place's navigation stack over its first screen: route entries {kind, …} (native/nav.js)
+  get stack() { return (ui.stacks[ui.tab] ||= []); }, // …the one in front's: what modules read, push to and cut
+  set stack(list) { ui.stacks[ui.tab] = list; },
   win: null,        // the open conversation's window of blocks (native/chat.js): {run, fromKey, atBottom, start, n}
   err: '',          // the last failure, said at the top of the screen on top
   note: '',         // what just went right (say(): a copy made, files copied), said like it
@@ -36,6 +44,7 @@ export const draftOf = (key = draftKey()) => ui.drafts.get(key) || '';
 export function setDraft(text, key = draftKey()) {
   if (text) ui.drafts.set(key, String(text));
   else ui.drafts.delete(key);
+  ctx.typed();
 }
 // clearer: what a send calls once it went — the draft of the place it was
 // written in, wherever the person is by then (a new chat opens its conversation).
@@ -43,7 +52,7 @@ export const clearer = (key = draftKey()) => () => setDraft('', key);
 
 // The model and the repaint, set once by native/main.js; the seams feature
 // modules draw through (native/ext.js).
-export const ctx = { app: null, paint: () => {}, ext };
+export const ctx = { app: null, paint: () => {}, typed: () => {}, ext }; // typed: a draft changed (native/drafts.js keeps it)
 
 // fail says why something did not work (the web's alert(); a notice here).
 let errT = null;

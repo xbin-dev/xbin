@@ -141,6 +141,7 @@ func newFakeGH(t *testing.T, now func() time.Time) *fakeGH {
 	mux := http.NewServeMux()
 	f.routes(mux)
 	f.ciRoutes(mux)
+	f.mineRoutes(mux)
 	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.hits[r.Method+" "+r.URL.Path]++

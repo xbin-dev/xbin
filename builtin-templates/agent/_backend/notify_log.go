@@ -141,6 +141,19 @@ func (ag *Agent) notifyReadWhere(user, where string, args ...any) {
 	ag.needs.resolveRefs(refs, xbin.NotificationRead)
 }
 
+// takeAsks takes run's asks down: the live notifications that wait for its
+// people, and the one that offers to go on with a turn that stopped part-way
+// (it waits for nobody, but a new turn is its answer as well). They read as
+// resolved here from now on; the caller resolves the refs at xbind.
+func (d *DB) takeAsks(runID int64) []notifyRef {
+	const asks = `run=? AND (needs=1 OR kind='` + needUnfinished + `')`
+	refs := d.liveRefs(asks+` OR state='read' AND `+asks, runID, runID)
+	if len(refs) > 0 {
+		_, _ = d.q.Exec(`UPDATE notify_log SET state='resolved' WHERE state IN ('', 'read') AND `+asks, runID)
+	}
+	return refs
+}
+
 // notifyStatusChanged (runStatusHooks): a run that starts a new turn or is
 // stopped no longer waits for what its waiting notification asked — that
 // one is resolved for everyone it reached, once this commits.
@@ -150,12 +163,20 @@ func notifyStatusChanged(t *DB, runID int64, status string) {
 	default:
 		return
 	}
-	refs := t.liveRefs(`run=? AND needs=1`, runID)
-	if len(refs) == 0 {
-		return
+	if refs := t.takeAsks(runID); len(refs) > 0 {
+		t.AfterCommit(func() { resolveLater(refs) })
 	}
-	_, _ = t.q.Exec(`UPDATE notify_log SET state='resolved' WHERE run=? AND needs=1 AND state=''`, runID)
-	t.AfterCommit(func() { resolveLater(refs) })
+}
+
+// turnBegan: a resting run starts a new turn — written past setStatus
+// (startTurn, a coding agent's prompt), so past its hooks. The last turn's
+// "not finished" goes before the row says it runs, and what asked its people
+// is answered.
+func turnBegan(t *DB, runID int64) {
+	if hooksOn(t, runID) {
+		judgeStatusChanged(t, runID, statusRunning)
+		notifyStatusChanged(t, runID, statusRunning)
+	}
 }
 
 // notifyRunDeleted (runDeletedHooks): a deleted conversation's notifications

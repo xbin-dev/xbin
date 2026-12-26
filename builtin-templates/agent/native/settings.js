@@ -14,19 +14,20 @@
 // The screens are entries of ui.stack as any other ({kind: 'settings'} and
 // what was pushed over it); native/main.js draws them in the sheet
 // (settingsAt). Someone who isn't a manager has one page: MCP.
-import { html, repeat, nothing } from '/vendor/xb-native.js';
+import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
 import { PAGES, CONFIG, FIELDS, featureGroups, effortLabel, docOf, pagesFor, placeholderOf } from '../model/settings.js';
 import { ConfigStore } from '../model/config-store.js';
 import { configOptions as effortOptions } from '../model/effort.js';
 import { shortModel } from '../model/model-name.js';
 import { ui, ctx, push, guard, fail } from './ui.js';
+import { rev, waitingTpl } from './caps.js';
 import { classScreens } from './classes.js';
 import { partitionState, staticMcp, mcpNote } from '../model/partition.js';
 import { directSectionTpl, loadDirect } from './mcp-direct.js'; // servers connected by URL
 
 const errTpl = (e) => (e ? html`<section><notice tone="danger" text=${e}/></section>` : nothing);
-const loadingTpl = (title) => html`<screen title=${title} style="form"><section><progress label="Loading…"/></section></screen>`;
+const loadingTpl = (title) => html`<screen title=${title} style="form"><section>${waitingTpl(4)}</section></screen>`;
 
 // the pages' kinds on the stack ('harnesses' is harness-catalog.js's, through the screen seam)
 const KIND = { models: 'set-models', instructions: 'set-instructions', limits: 'set-limits', features: 'set-features',
@@ -57,6 +58,19 @@ export function openMcp() {
 export const settingsAt = () => ui.stack.findIndex((s) => s.kind === 'settings' || s.sheet);
 /** closeBar(s): the sheet's Close, on its first screen; what is being typed is saved as when a field is left. */
 export const closeBar = (s) => (s && (s.kind === 'settings' || s.sheet) ? html`<toolbar place="leading"><button icon="xmark" @tap=${closeSettings}>Close</button></toolbar>` : nothing);
+/** unsaved(): the form on top has something typed in it that only its own button saves: the sheet holds (native/main.js). */
+export function unsaved() {
+  const s = settingsAt() < 0 ? null : ui.stack[ui.stack.length - 1];
+  if (s && s.kind === 'mcp-add') return !!String(s.url || s.name || '').trim();
+  if (!s || s.kind !== 'classForm') return false;
+  s.was ||= JSON.stringify(s.form); // (as it was first drawn)
+  return JSON.stringify(s.form) !== s.was;
+}
+/** leaveUnsaved(): the person tried to close the sheet over it: asked, then closed. */
+export async function leaveUnsaved() {
+  const what = rev('choose') ? await native.choose({ title: 'Leave without saving?', options: [{ id: 'drop', label: 'Discard', role: 'destructive' }, { id: 'keep', label: 'Go on editing' }] }).catch(() => null) : 'drop';
+  if (what === 'drop') closeSettings();
+}
 export function closeSettings() {
   settle();
   const i = settingsAt();
@@ -113,11 +127,17 @@ const grouped = (v) => (/^\d+$/.test(v) ? Number(v).toLocaleString('en-US') : v)
 function pickTpl(f, options, page) {
   const cur = store.value(f);
   const opts = options.some((o) => o.value === cur) ? options : [...options, { value: cur, label: `${shortModel(cur)} (not listed)` }];
-  return html`<picker label=${f.label} style="menu" value=${cur} options=${opts} tip=${tipOf(f, page)} @change=${(e) => { store.set(f, e.value); }}/>
+  // models are many, by provider: a list with a search; a level is a menu
+  return html`<picker label=${f.label} style=${f.kind === 'model' && rev('picker', 4) ? 'sheet' : 'menu'} value=${cur} options=${opts} tip=${tipOf(f, page)} @change=${(e) => { store.set(f, e.value); }}/>
     ${whyOf(f) === nothing ? nothing : html`<text style="footnote" tone="danger">${whyOf(f)}</text>`}`;
 }
 const numberTpl = (f) => html`<field label=${f.label + (f.unit ? `, ${f.unit}` : '')} kind=${f.kind === 'number' ? 'number' : 'text'} inline submit="done" placeholder=${placeholderOf(f)}
   value=${typing.get(f.key) ?? grouped(store.value(f))} error=${whyOf(f)} tip=${tipOf(f, 'limits')} @input=${type(f)} @change=${leave(f)}/>`;
+// a figure of a few: a step at a time, its default standing there; what it means is the group's tip (a stepper has none)
+const few = (f) => f.kind === 'number' && typeof f.def === 'number' && f.max > 0 && f.max <= 32 && rev('stepper');
+const stepTpl = (f) => html`<stepper label=${f.label} value=${Number(store.value(f)) || f.def} min=${1} max=${f.max} unit=${f.unit || nothing} @change=${(e) => { store.set(f, String(e.value)); }}/>
+  ${whyOf(f) === nothing ? nothing : html`<text style="footnote" tone="danger">${whyOf(f)}</text>`}`;
+const figureTpl = (f) => (few(f) ? stepTpl(f) : numberTpl(f));
 function switchTpl(f) {
   const off = !!f.needs && !store.value(FIELDS[f.needs]);
   return html`<toggle label=${f.label} value=${store.value(f)} ?disabled=${off} tip=${tipOf(f, 'features')} @change=${(e) => { store.set(f, e.value); }}/>
@@ -137,7 +157,9 @@ function modelsBody() {
   const refs = data.map((m) => m.ref || m.id);
   const many = new Set(data.map((m) => m.provider)).size > 1;
   // several providers: whose each is, said after its name (a phone's menu has no groups)
-  const listed = refs.map((r, i) => ({ value: r, label: shortModel(r, refs) + (many && !/\)$/.test(shortModel(r, refs)) ? ` (${provName(data[i].provider)})` : '') }));
+  const sheet = rev('picker', 4); // …or stands under its provider's name, in a list
+  const listed = refs.map((r, i) => (sheet ? { value: r, label: shortModel(r, refs), ...(many ? { section: provName(data[i].provider) } : {}) }
+    : { value: r, label: shortModel(r, refs) + (many && !/\)$/.test(shortModel(r, refs)) ? ` (${provName(data[i].provider)})` : '') }));
   // Conversations empty, the catalog's default is what runs: say which
   const general = store.cfg.models?.general || store.cfg.model || '';
   const dflt = (f) => (f.key === 'models.general' && !general && cat.defaultModel ? `Default (${shortModel(cat.defaultModel, refs)})`
@@ -145,7 +167,7 @@ function modelsBody() {
   const [tiers, reasoning] = CONFIG.models;
   return html`
     <section title=${tiers.title} badge=${badgeOf(tiers)}>
-      ${data.length ? nothing : html`<notice tone="danger" text="No models. Bind an LLM provider to llm."/>`}
+      ${data.length ? nothing : html`<notice tone="danger" title="No models" text="Bind an LLM provider to llm."/>`}
       ${repeat(tiers.fields, (f) => f.key, (f) => pickTpl(f, [{ value: '', label: dflt(f) }, ...listed], 'models'))}
     </section>
     <section title=${reasoning.title} badge=${badgeOf(reasoning)}>
@@ -164,13 +186,14 @@ function instructionsBody() {
 }
 
 let keys = null; // the switches this backend has (GET /features)
-const groupsTpl = (gs, one) => repeat(gs, (g) => g.title, (g) => html`<section title=${g.title} badge=${badgeOf(g)}>${repeat(g.fields, (f) => f.key, one)}</section>`);
+const groupsTpl = (gs, one) => repeat(gs, (g) => g.title, (g) => html`<section title=${g.title} badge=${badgeOf(g)} tip=${g.fields.some(few) ? tipOf(g.fields.find(few), 'limits') : nothing}>${repeat(g.fields, (f) => f.key, one)}</section>`);
 
 // --- MCP --------------------------------------------------------------------------------------
 
 // the bound MCP providers (the multi:true `mcp` http slot), read-only; in a partitioned instance also the config's
 // static servers, the ones with headers marked as working in shared (global) conversations only (model/partition.js
 // staticMcp); then the servers connected by URL (native/mcp-direct.js), which is what everyone has here
+const BOUND = { text: 'MCP tiles of this workspace are listed here too: bind one to the mcp slot in this tile’s Interfaces.', doc: docOf('mcp') };
 function mcpTpl(s = {}) {
   const eps = globalThis.xbin?.iface?.('mcp')?.endpoints || [];
   const state = partitionState();
@@ -181,14 +204,13 @@ function mcpTpl(s = {}) {
   const st = s.static || [];
   return html`<screen title="MCP" style="list" refreshable @refresh=${() => loadDirect(true)}>
     ${closeBar(s)}
-    <section title="Bound tiles" tip=${{ text: 'MCP tiles of this workspace. Bind one to the mcp slot in this tile’s Interfaces.', doc: docOf('mcp') }}>
-      ${eps.length ? repeat(eps, (e, i) => i, (e) => html`<row title=${e.provider || e.instance || e.service || ''} subtitle=${e.url || nothing} mono="subtitle" icon="plug"/>`)
-        : html`<empty icon="plug" title="None bound to mcp"/>`}
-    </section>
+    ${eps.length ? html`<section title="Bound tiles" tip=${BOUND}>
+      ${repeat(eps, (e, i) => i, (e) => html`<row title=${e.provider || e.instance || e.service || ''} subtitle=${e.url || nothing} mono="subtitle" icon="plug"/>`)}
+    </section>` : nothing}
     ${st.length ? html`<section title="Static servers" footer=${mcpNote(st) || nothing}>
       ${repeat(st, (x, i) => i, (x) => html`<row title=${x.name} subtitle=${x.url} mono="subtitle" icon="server" detail=${x.globalOnly ? 'shared only' : nothing}/>`)}
     </section>` : nothing}
-    ${directSectionTpl()}
+    ${directSectionTpl(eps.length ? nothing : BOUND)}
   </screen>`;
 }
 
@@ -196,7 +218,7 @@ export const settingsScreens = {
   settings: settingsTpl,
   'set-models': configPage('models', modelsBody, () => ctx.app.loadModels()),
   'set-instructions': configPage('instructions', instructionsBody),
-  'set-limits': configPage('limits', () => groupsTpl(CONFIG.limits, numberTpl)),
+  'set-limits': configPage('limits', () => groupsTpl(CONFIG.limits, figureTpl)),
   'set-features': configPage('features', () => groupsTpl(featureGroups(keys), switchTpl), async () => { keys = (await actions.features()).keys || []; }, () => !!keys),
   mcp: mcpTpl, ...classScreens,
 };

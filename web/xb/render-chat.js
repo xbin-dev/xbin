@@ -296,14 +296,34 @@ function diff(n, cx) {
   const lines = p.patch ? str(p.patch).replace(/\n$/, '').split('\n') : [];
   const lc = (l) => (l.startsWith('+++') || l.startsWith('---') || l.startsWith('diff ') || l.startsWith('index ') ? 'dl-file'
     : l.startsWith('@@') ? 'dl-hunk' : l.startsWith('+') ? 'dl-add' : l.startsWith('-') ? 'dl-del' : '');
-  return html`<xb-diff data-k=${n.k} class="card diff">
+  const plain = p.style === 'plain', numbers = numberedPatch(lines, p.from, p.to);
+  return html`<xb-diff data-k=${n.k} class=${cls('diff', plain ? 'plain' : 'card')}>
     ${files.length ? html`<div class="df-files">${files.map((f) => { const s = DIFF_ST[str(f.status).toLowerCase()] || (str(f.status).slice(0, 1).toUpperCase() || 'M'); return html`
       <button class=${cls('df-row', tap && 'tap')} ?disabled=${!tap} @click=${() => cx.emit(n, 'open-file', { path: str(f.path) })}>
         <span class=${`df-st st-${s}`}>${s}</span><span class="df-path"><span dir="ltr">${str(f.path)}</span></span>
         ${Number(f.add) ? html`<span class="df-add">+${f.add}</span>` : nothing}${Number(f.del) ? html`<span class="df-del">−${f.del}</span>` : nothing}
       </button>`; })}</div>` : nothing}
-    ${lines.length ? html`<pre class="df-patch">${lines.map((l) => html`<span class=${cls('dl', lc(l))}>${l || ' '}</span>`)}</pre>` : nothing}
+    ${lines.length ? html`<pre class=${cls('df-patch', p.wrap && 'wrap', numbers && 'num')} style=${numbers ? `--dn:${String(Math.max(...numbers.map((x) => x.n || 0))).length}ch` : nothing}>${numbers
+      ? numbers.map((x) => html`<span class=${cls('dl', lc(x.text))}>${x.n == null ? html`<span class="dc">${x.text || ' '}</span>` : html`<i class="dn">${x.n}</i><i class="ds">${x.sign}</i><span class="dc">${x.text.slice(1) || ' '}</span>`}</span>`)
+      : lines.map((l) => html`<span class=${cls('dl', lc(l))}>${p.wrap ? html`<span class="dc">${l || ' '}</span>` : l || ' '}</span>`)}</pre>` : nothing}
   </xb-diff>`;
+}
+
+// numberedPatch(lines, from, to): rev 2 — a patch's lines with their numbers, {text, sign, n} (n: the new file's, a removed
+// line's the old one's; null: not a line of the file), by its @@ lines, else from where the tile says it starts; null: neither.
+export function numberedPatch(lines, from, to) {
+  let a = Number.isInteger(from) ? from : 0, b = Number.isInteger(to) ? to : 0, on = a > 0 || b > 0;
+  if (!on && !lines.some((l) => l.startsWith('@@'))) return null;
+  return lines.map((text) => {
+    const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(text);
+    if (m) { a = +m[1]; b = +m[2]; on = true; return { text, sign: '', n: null }; }
+    const c = text[0] || ' ';
+    if (!on || c === '\\' || (c === 'd' && text.startsWith('diff ')) || (c === 'i' && text.startsWith('index ')) || text.startsWith('--- ') || text.startsWith('+++ ')) return { text, sign: '', n: null };
+    if (c === '-') return { text, sign: '−', n: a++ };
+    if (c === '+') return { text, sign: '+', n: b++ };
+    a++;
+    return { text, sign: '', n: b++ };
+  });
 }
 
 const activity = (n) => html`<xb-activity data-k=${n.k} class=${cls('activity', P(n).live && 'live')}>
@@ -475,6 +495,16 @@ export const CHAT_CSS = css`
   .df-patch { margin: 0; padding: 6px 0; overflow-x: auto; font-family: var(--xb-mono); font-variant-ligatures: none; font-size: calc(var(--xb-size-footnote) * 0.95); line-height: 1.5; border-top: 0.5px solid var(--xb-separator); }
   .df-files:empty + .df-patch { border-top: 0; }
   .dl { display: block; padding: 0 12px; white-space: pre; min-width: max-content; }
+  /* rev 2: numbered lines, wrapped ones, a page of them without a frame */
+  .diff.plain { margin: 0 calc(-1 * var(--xb-margin)); background: var(--xb-surface); }
+  .diff.plain .df-patch { border-top: 0; padding: 2px 0; }
+  .df-patch.num .dl { display: flex; padding: 0 12px 0 8px; }
+  .df-patch.num .dc { flex: 1; min-width: 0; }
+  .df-patch.wrap .dl { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+  .dn, .ds { flex: none; font-style: normal; user-select: none; color: var(--xb-muted); }
+  .dn { width: var(--dn, 3ch); text-align: right; font-variant-numeric: tabular-nums; }
+  .ds { width: 2.2ch; text-align: center; }
+  .dl-add .ds { color: var(--xb-ok); } .dl-del .ds { color: var(--xb-danger); }
   .dl-add { background: color-mix(in srgb, var(--xb-ok) 14%, transparent); }
   .dl-del { background: color-mix(in srgb, var(--xb-danger) 14%, transparent); }
   .dl-hunk { color: var(--xb-muted); background: var(--xb-fill); }

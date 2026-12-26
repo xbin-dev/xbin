@@ -39,6 +39,9 @@ import { figures } from '/vendor/chat/gauge-model.js';
 import * as dock from '../ws/dock.js';
 import { reviewable } from '../ws/store.js';
 import * as cmds from './ws-commands.js';
+import { folds } from './caps.js';
+import { foldRows, drawRow } from './ws-rows.js';
+import { latestOf, asksMore, moreAsked } from './win.js';
 
 /** has(name, rev): the app draws this primitive at this revision (or lists this feature). */
 export const has = (name, rev = 1) => { try { return !!native.supports?.(name, rev); } catch { return false; } };
@@ -422,6 +425,7 @@ export function transcriptTpl() {
   const S = st.S;
   if (!st.session.current()) return { tpl: html`<progress label="Loading…"/>`, pill: '' };
   const { shown: s, layout } = st.place();
+  if (folds()) return foldedTpl(s, layout);
   const w = winOf(s, S.sel);
   const rows = w.start || w.end < s.blocks.length ? s.blocks.slice(w.start, w.end) : s.blocks;
   const atEnd = w.end >= s.blocks.length && !s.hasNewer;
@@ -447,6 +451,30 @@ export function transcriptTpl() {
     ${cmds.saidTpl()}
   </transcript>`;
   return { tpl, pill: pillOf(w, s) };
+}
+
+// foldedTpl: the conversation in an app that folds a turn's work (D425): the same cards, under the line of the work that
+// made them; what goes on is the live line's, and the way back to the end the transcript's own (`latest`)
+function foldedTpl(s, layout) {
+  const S = st.S, { rows, after } = foldRows(st, s, layout), w = winOf({ blocks: rows }, S.sel);
+  const seen = w.start || w.end < rows.length ? rows.slice(w.start, w.end) : rows;
+  const atEnd = w.end >= rows.length && !s.hasNewer, empty = !s.blocks.length && !s.hasOlder, slot = empty && S.empty;
+  const host = { placed: placedTpl, step: stepTpl, muted, status: s.run.status, agents: () => (S.cards && S.cards.agents) || [],
+    replaced: (id, past) => { const e = layout.at.get(id); return e && !e.hide && e.replace ? e.replace.map((x) => placedTpl(x, past)) : nothing; },
+    about: (b) => { const a = aboutOf(contextOf(b)); return a ? aboutLabel(a) : ''; } };
+  const drawn = seen.map((r) => ({ id: r.id, tpl: drawRow(r, after.get(r.id), host) }));
+  const older = w.start > 0 || s.hasOlder, by = asksMore(w);
+  const tpl = html`<transcript follow ?older=${older && by} @more=${more} anchor=${!w.atBottom && w.anchor != null ? String(w.anchor) : nothing}
+      scrollTo=${`${w.target || 'end'}#${w.jumps}`} @edge=${edge} latest=${latestOf(w, s) || nothing} @latest=${jump}
+      empty=${slot ? emptyOf(S.empty) : nothing} @suggestion=${slot ? (e) => starter(e.id) : nothing}>
+    ${empty && !S.empty ? html`<progress label="Loading…"/>` : nothing}
+    ${older && !by ? html`<toolcard style="line" title="Earlier messages" icon="arrow-up" state="ok" @open=${moreAsked}/>` : nothing}
+    ${!w.start && !s.hasOlder ? layout.head.map(placedTpl) : nothing}
+    ${repeat(drawn, (x) => x.id, (x) => x.tpl)}
+    ${atEnd ? layout.tail.map((x) => placedTpl(x)) : nothing}
+    ${cmds.saidTpl()}
+  </transcript>`;
+  return { tpl, pill: '' };
 }
 
 // ---- Show in conversation (the bar's tile agents, D313) -----------------------------------------
@@ -488,8 +516,10 @@ export async function showCard(a) {
   if (at === 'tail') { w.fromKey = w.toKey = w.anchor = null; }
   else {
     // the window from a little above its row (or from the first row: the head is drawn above it), down to the end held
-    const i = at === 'head' ? 0 : Math.max(0, blocks.findIndex((b) => b.id === at) - 2);
-    w.fromKey = blocks[i] ? blocks[i].id : null;
+    const list = folds() ? foldRows(st, st.session.shown(), st.place().layout).rows : blocks;
+    const has = (r) => r.id === at || (r.items || []).some((x) => x.id === at || (x.items || []).some((y) => y.id === at));
+    const i = at === 'head' ? 0 : Math.max(0, list.findIndex(has) - 2);
+    w.fromKey = list[i] ? list[i].id : null;
     w.toKey = null;
     w.anchor = null;
     if (w.atBottom) { w.atBottom = false; st.session.follow(false); }
@@ -556,7 +586,7 @@ export function composerTpl(pill = '', uses = nothing) {
   S.dockAware = DOCK(); // (the placeholder says the other way forward while one waits: ws/words.js composerState)
   if (st.paused()) {
     // the words the person typed stay where they were, read-only, until they resume
-    return html`<composer value=${S.drafts.get(S.sel) || ''} placeholder=${W.paused} disabled hint=${has('composer', 2) ? W.keptPaused : nothing}>${uses}</composer>`;
+    return html`${nothing}<composer style=${folds() ? 'box' : nothing} value=${S.drafts.get(S.sel) || ''} placeholder=${W.paused} disabled hint=${has('composer', 2) ? W.keptPaused : nothing}>${uses}</composer>`;
   }
   const cs = st.composerNow();
   const c2 = has('composer', 2);
@@ -564,7 +594,8 @@ export function composerTpl(pill = '', uses = nothing) {
   const chips = c ? [{ id: 'about', label: aboutLabel(c), icon: c.tile ? 'box' : 'list', ...(c.not ? { tone: 'warn' } : {}) }] : [];
   const replies = cs.disabled ? [] : st.replies();
   const off = cs.disabled || S.sel == null;
-  return html`${dockTpl()}<composer value=${S.drafts.get(S.sel) || ''} placeholder=${cs.placeholder} ?busy=${st.busy()} ?disabled=${off}
+  const box = folds();
+  return html`${dockTpl()}<composer style=${box ? 'box' : nothing} ?dictate=${box && !off} value=${S.drafts.get(S.sel) || ''} placeholder=${box && cs.placeholder === W.placeholderLater ? 'Reply…' : cs.placeholder} ?busy=${st.busy()} ?disabled=${off}
       context=${c2 && chips.length ? chips : nothing} replies=${c2 && replies.length ? replies.map((r) => ({ id: r.id, label: r.label })) : nothing}
       hint=${c2 && cs.note ? cs.note : nothing}
       slash=${cmds.slashOf().length ? cmds.slashOf() : nothing}
