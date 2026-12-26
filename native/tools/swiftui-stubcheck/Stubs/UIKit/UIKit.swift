@@ -326,6 +326,8 @@ extension UITextViewDelegate {
     public func setContentOffset(_ contentOffset: CGPoint, animated: Bool) {}
 }
 @MainActor open class UITextView: UIScrollView, UITextInput {
+    open var accessibilityFrame: CGRect = .zero
+    open var accessibilityActivationPoint: CGPoint = .zero
     public var writingToolsBehavior: UIWritingToolsBehavior = .default
     public var smartQuotesType: UITextSmartQuotesType = .default
     public var smartDashesType: UITextSmartDashesType = .default

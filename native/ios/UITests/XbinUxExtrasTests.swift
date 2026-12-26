@@ -10,8 +10,8 @@ import XCTest
 /// - test02: a picture where the icon stands, by its small copy, by the
 ///   picture where the small copy is gone; none where there is none.
 /// - test03: code typed as it is, on a line and over several; the tile's keys
-///   go round what is selected; Return keeps the indentation; a tap under the
-///   text puts the caret at its end.
+///   go round what is selected; Return keeps the indentation; a tap where
+///   there is no text puts the caret in it, under the text at its end.
 /// - test04: the month of examples/calendar: its marks, and another month's.
 /// Shots: `ux-extras-NN-<what>.png`.
 final class XbinUxExtrasTests: XCTestCase {
@@ -121,7 +121,14 @@ final class XbinUxExtrasTests: XCTestCase {
         let e = try open("Code")
         let line = e.app.textFields["Condition"].firstMatch, script = e.app.textViews["Script"].firstMatch
         XCTAssertTrue(line.waitForExistence(timeout: 20), "Condition")
-        line.tap()
+        // tapped in its middle, where there is no text yet
+        e.settled(script)
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+        script.typeText("#")
+        holds(e, script, "#")
+        script.typeText(XCUIKeyboardKey.delete.rawValue)
+        holds(e, script, "")
+        e.tapAfterTyping(line)
         line.typeText("if \"a\" -- teh ")
         holds(e, line, "if \"a\" -- teh ")
         XCTAssertTrue(e.until(10) { e.softKeyboard() != nil }, "the keyboard")
@@ -130,7 +137,7 @@ final class XbinUxExtrasTests: XCTestCase {
         line.typeText("x")
         holds(e, line, "if \"a\" -- teh (x)")
         e.shot("ux-extras-06-line")
-        e.tapAfterTyping(script) // (in its middle, where there is no text)
+        e.tapAfterTyping(script) // (by name, as Voice Control does: at its caret)
         script.typeText("for f\n")
         e.tapAfterTyping(e.app.buttons["Tab key"].firstMatch)
         holds(e, script, "for f\n\t")
@@ -166,8 +173,11 @@ final class XbinUxExtrasTests: XCTestCase {
         e.launch()
         e.ensureWorkspace()
         e.openTile("apps/calendar")
+        let month = e.app.buttons["Month"].firstMatch
+        XCTAssertTrue(month.waitForExistence(timeout: 240), "the tile (its backend is built when it is first opened)")
+        month.tap() // (it opens as it was left: another test leaves it on its week or its day)
         let today = day(e, title(now))
-        XCTAssertTrue(today.waitForExistence(timeout: 240), "this month")
+        XCTAssertTrue(today.waitForExistence(timeout: 15), "this month")
         e.settled(today)
         e.shot("ux-extras-08-calendar")
         turn(e, by: today)

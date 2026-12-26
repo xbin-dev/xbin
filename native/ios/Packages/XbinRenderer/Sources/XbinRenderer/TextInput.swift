@@ -397,30 +397,6 @@ struct XbinTextArea: UIViewRepresentable {
     }
 }
 
-/// Puts the caret at the end of a text view tapped under its text; a tap on
-/// the text is the system's.
-@MainActor
-private final class TapAnywhere: NSObject, UIGestureRecognizerDelegate {
-    private weak var view: UITextView?
-
-    func follow(_ v: UITextView) {
-        view = v
-        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
-        tap.cancelsTouchesInView = false
-        tap.delegate = self
-        v.addGestureRecognizer(tap)
-    }
-
-    @objc private func tapped(_ g: UITapGestureRecognizer) {
-        guard let view, view.isEditable, view.markedTextRange == nil else { return }
-        let end = view.endOfDocument
-        guard g.location(in: view).y > view.caretRect(for: end).maxY, view.isFirstResponder || view.becomeFirstResponder() else { return }
-        view.selectedTextRange = view.textRange(from: end, to: end)
-    }
-
-    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
-}
-
 /// A UITextView with a placeholder (UITextView has none), hidden as soon
 /// as there is any text, marked text included.
 final class XbinTextView: UITextView, TextInputWanting {
@@ -495,14 +471,20 @@ final class XbinTextView: UITextView, TextInputWanting {
         }
     }
 
-    /// A tap where it has no text yet: under its last line the system's own
-    /// does nothing, and a page to write on is mostly that (a field of six
-    /// lines couldn't be tapped but on the first, 2026-12-26).
-    private let anywhere = TapAnywhere()
+    /// Where a tap by name goes (Voice Control, Switch Control, a UI test). By
+    /// itself it is the caret's corner, and with no inset that is the view's
+    /// very edge, where the tap falls beside it: kept a little inside.
+    override var accessibilityActivationPoint: CGPoint {
+        get {
+            let f = accessibilityFrame, p = super.accessibilityActivationPoint
+            let air = min(8, f.width / 2, f.height / 2)
+            return CGPoint(x: min(max(p.x, f.minX + air), f.maxX - air), y: min(max(p.y, f.minY + air), f.maxY - air))
+        }
+        set { super.accessibilityActivationPoint = newValue }
+    }
 
     override init(frame: CGRect, textContainer: NSTextContainer?) {
         super.init(frame: frame, textContainer: textContainer)
-        anywhere.follow(self)
         placeholderLabel.textColor = .placeholderText
         placeholderLabel.numberOfLines = 0
         placeholderLabel.textAlignment = .natural
