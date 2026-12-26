@@ -137,7 +137,7 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.expect(work, 20, "every agent, those at work first")
         e.shot("flow-real-09-ws-all")
         work.tap()
-        e.expect(e.containing("Show its steps"), 20, "one of them")
+        e.expect(e.containing("Hide its steps"), 20, "one of them, its steps there at once while it works")
         e.shot("flow-real-10-ws-agent")
         e.navBack(timeout: 5)?.tap()
         e.expect(work, 10, "back: every agent")

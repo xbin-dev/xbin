@@ -109,9 +109,10 @@ test('the whole of it: how far, its limits, each phase with who works first, wha
   assert.deepEqual(find(agent, { t: 'kv' }).p.rows.map((x) => [x.label, x.value]), [['State', 'Running'], ['Phase', 'Check'], ['For', '1:03'], ['Steps', '5'], ['Tokens', '22k'], ['Began with', 'the whole conversation']]);
   assert.ok(find(agent, { t: 'button', p: { label: 'Open its conversation' } }));
   assert.ok(find(agent, { t: 'message', p: { role: 'assistant' } }), 'at work: its steps are there at once, read from its run');
+  assert.equal(find(agent, { t: 'transcript' }), null, 'which would make a conversation of the page, its facts at the very edge of the screen');
   assert.equal(called(r, 'GET', /\/runs\/104\/view\?limit=60&bytes=131072$/).length, 1);
   assert.match(find(topScreen(r.snapshots.answer), { t: 'code' }).p.text, /The timeout is never cleared/, 'done: what it answered');
-  assert.equal(find(topScreen(r.snapshots.answer), { t: 'transcript' }), null, 'its steps when asked for');
+  assert.ok(find(topScreen(r.snapshots.answer), { t: 'button', p: { label: 'Show its steps' } }) && !find(topScreen(r.snapshots.answer), { t: 'message' }), 'its steps when asked for');
   assert.ok(find(topScreen(r.snapshots.script), { t: 'code' }).p.text.includes("phase('Check')"));
   const stop = called(r, 'POST', /\/runs\/12\/cancel$/);
   assert.equal(stop.length, 1);
