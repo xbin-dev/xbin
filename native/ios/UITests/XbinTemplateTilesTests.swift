@@ -216,6 +216,7 @@ final class XbinTemplateTilesTests: XCTestCase {
         let front: [CGRect] = heads.filter { $0.minX >= 0 && $0.minX < 100 } // (the weeks at its sides are beyond the edges)
         let first: CGFloat = front.map { $0.minY }.min() ?? .infinity
         XCTAssertLessThan(first, bar + 60, "its first day right under the bar")
+        XCTAssertGreaterThanOrEqual(front.map { $0.minX }.min() ?? 0, 16, "as far from the edge as any list's (8, before)")
         e.app.swipeLeft()
         XCTAssertTrue(e.until(10) { !event.exists || !event.isHittable }, "the next week")
         e.shot("tiles-calendar-04b-next")

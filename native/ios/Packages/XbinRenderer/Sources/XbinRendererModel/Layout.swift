@@ -126,6 +126,36 @@ public enum NavStack {
     }
 }
 
+/// The screens of a `nav` on the app's stack that the person went back from,
+/// while the tile still has them: counted against the stack they were left
+/// from, none once it is another (the tile dropped them, or moved on). An
+/// `onChange(of:)` reset missed the tile's drop now and then, and Back from an
+/// automation's run showed the Automations list under the automation it came
+/// from (2026-10-07). Another stack is told by its last screen being another
+/// node, not by the keys alone: what is pushed next, or the same row opened
+/// again, comes under the key of the screen that was left, and nothing opened
+/// (the bridge's Connection after a conversation, 2026-12-26).
+@MainActor
+public struct LeftScreens {
+    private var count = 0
+    private var keys: [String] = []
+    private weak var top: XbinNode?
+
+    public init() {}
+
+    /// How many of `screens` show: the first always does.
+    public func shown(of screens: [XbinNode]) -> Int {
+        guard let top, screens.last === top, screens.map(\.key) == keys else { return max(1, screens.count) }
+        return max(1, screens.count - count)
+    }
+
+    public mutating func leave(to depth: Int, of screens: [XbinNode]) {
+        count = screens.count - depth
+        keys = screens.map(\.key)
+        top = screens.last
+    }
+}
+
 /// The text values of `field kind=date|time` (the web's input values:
 /// `YYYY-MM-DD`, `HH:MM`) ↔ dates for a native picker, in a fixed calendar
 /// and time zone so the value never shifts.

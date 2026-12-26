@@ -212,6 +212,25 @@ import XbinCore
 }
 
 @Suite struct NavAndFieldTests {
+    @Test @MainActor func screensThatWereLeft() {
+        func screen(_ key: String) -> XbinNode { XbinNode(key: key, type: "screen") }
+        let list = screen("r.0.0"), run = screen("r.0.2")
+        var chat: XbinNode? = screen("r.0.1")
+        var left = LeftScreens()
+        #expect(left.shown(of: [list]) == 1 && left.shown(of: [list, chat!]) == 2 && left.shown(of: []) == 1)
+        left.leave(to: 1, of: [list, chat!])
+        #expect(left.shown(of: [list, chat!]) == 1) // the tile has it still
+        #expect(left.shown(of: [list]) == 1)
+        // what is opened next comes under the same key: it is another screen
+        #expect(left.shown(of: [list, screen("r.0.1")]) == 2)
+        chat = nil // (and the one that was left is gone, whatever took its place in memory)
+        #expect(left.shown(of: [list, screen("r.0.1")]) == 2)
+        // one of three, then the tile moves on under it
+        let task = screen("r.0.1")
+        left.leave(to: 2, of: [list, task, run])
+        #expect(left.shown(of: [list, task, run]) == 2 && left.shown(of: [list, screen("r.0.9"), run]) == 3 && left.shown(of: [list, task]) == 2)
+    }
+
     @Test func navPath() {
         let s = ["a", "b", "c"]
         #expect(NavStack.path(s, popped: 0) == ["b", "c"])

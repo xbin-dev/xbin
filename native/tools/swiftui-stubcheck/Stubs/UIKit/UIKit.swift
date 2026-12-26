@@ -97,6 +97,8 @@ public enum UIUserInterfaceLayoutDirection: Int, Sendable { case leftToRight, ri
     public var frame: CGRect = CGRect(x: 0, y: 0, width: 0, height: 0)
     public var bounds: CGRect = .zero
     public var safeAreaInsets: UIEdgeInsets { UIEdgeInsets() }
+    public var layoutMargins = UIEdgeInsets()
+    public var preservesSuperviewLayoutMargins = false
     public func drawHierarchy(in rect: CGRect, afterScreenUpdates afterUpdates: Bool) -> Bool { false }
     open class var layerClass: AnyClass { CALayer.self }
     public var layer: CALayer { CALayer() }
