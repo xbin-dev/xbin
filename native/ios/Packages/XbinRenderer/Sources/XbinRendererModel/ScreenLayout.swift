@@ -393,7 +393,7 @@ public struct ToolbarGroups {
     public var menu: XbinNode? {
         actions.first { m in
             m.type == "menu" && !m.listens(to: "tap") && m !== prominent
-                && [nil, XbinIcons.UI.more].contains(XbinIcons.symbol(m.props.string("icon")))
+                && [nil, XbinIcons.UI.more].contains(XbinIcons.symbols[m.props.string("icon") ?? ""])
         }
     }
 
