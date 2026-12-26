@@ -177,9 +177,9 @@ export function taskActs(t, { act = true, host = 'GitHub', pr = false } = {}) {
 /** runOf(need): what an approval that waits would let run (model/conv-row.js wouldRun: {text, whole, allow}), or null. */
 export const runOf = (need) => { const n = need && need.item; return n ? wouldRun(n.pendingState || (!n.subRun || n.subRun === n.run.id ? n.run.pendingState : null)) : null; };
 
-/** taskRow(task, {need, act, host, pr, agent}): a task as a row (above); run: what would run, when that is what waits. */
+/** taskRow(task, {need, act, host, pr, agent}): a task as a row (above); run: its conversation; would: what would run, when that is what waits. */
 export function taskRow(t, o = {}) {
-  const st = stateOf(t, o), run = o.need && o.act !== false ? runOf(o.need) : null;
+  const st = stateOf(t, o), would = o.need && o.act !== false ? runOf(o.need) : null;
   const group = groupOf(t);
   const pull = openPull(t);
   const marks = [];
@@ -190,7 +190,7 @@ export function taskRow(t, o = {}) {
   return {
     key: `t${t.n}`, n: t.n, run: t.run || 0, group, title: plain(t.title, 200) || `Task ${t.n}`,
     line: [t.placeholder ? '' : `#${t.n}`, st.text + (delta ? `, ${delta}` : '')].filter(Boolean).join(' '),
-    state: st, text: run ? run.text : underneath(t, o.need), run, need: o.need || null, at: t.placeholder ? 0 : (o.need && o.need.since) || t.updatedMs || t.createdMs || 0,
+    state: st, text: would ? would.text : underneath(t, o.need), would, need: o.need || null, at: t.placeholder ? 0 : (o.need && o.need.since) || t.updatedMs || t.createdMs || 0,
     live: st.live || '', marks, tone: st.tone || '',
     // what a tap opens: a pull request and what isn't under way its own screen (the change, the checks, the brief), else its conversation
     opens: t.placeholder ? '' : group === 'pulls' || group === 'next' || group === 'done' ? 'task' : 'chat',
