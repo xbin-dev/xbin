@@ -401,16 +401,14 @@ final class XbinAgentNativeTests: XCTestCase {
         let ask = e.app.staticTexts["Delete this conversation and its history?"]
         e.expect(ask, 10, "the Delete confirmation shows over the conversation")
         e.shot("agent-15-confirm-pushed")
-        // iOS 27 draws it on an iPhone as a popover over the bar's More,
-        // with no Cancel button: a tap outside it cancels.
+        // iOS 27 draws it on an iPhone as a popover (over the sheet, or the
+        // bar's More) with no Cancel button: a tap outside it cancels —
+        // beside it, at the screen's edge: it can stand in the middle.
         let cancel = e.app.buttons["Cancel"]
-        let outside = e.app.buttons["PopoverDismissRegion"]
         if cancel.waitForExistence(timeout: 3) {
             cancel.tap()
-        } else if outside.exists {
-            outside.tap()
         } else {
-            e.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)).tap()
+            e.app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 8, dy: ask.frame.midY)).tap()
         }
         XCTAssertTrue(ask.waitForNonExistence(timeout: 10), "Cancel closes it")
         XCTAssertTrue(answer.exists, "…and the conversation stays")
