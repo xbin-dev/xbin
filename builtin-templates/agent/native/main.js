@@ -50,6 +50,7 @@ import { sandboxAskSheet } from './sandboxes.js';
 import { hostedWarnSheet } from './hosted.js';
 import { partitionSheets } from './homes.js';
 import { toolScreen, openRender, openLive } from './tools.js';
+import { seenWrites } from './files.js'; // the agent wrote a file: what shows it is read again
 import { treeDirty } from './runs.js';
 import { settingsAt, closeSettings, settle, unsaved, leaveUnsaved } from './settings.js';
 import { autoScreens, autoSheet } from './auto.js';
@@ -116,6 +117,7 @@ function draw() {
   if (key !== meta) { meta = key; try { native.meta(m); } catch { /* no app */ } }
   save();
   chatDrawn();
+  seenWrites();
   ctx.ext.drawn(); // the seams' modules see what is on top now (native/ext.js)
 }
 

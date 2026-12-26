@@ -341,7 +341,8 @@ func (d *DB) runBlobs(ids []int64) []string {
 	var out []string
 	for _, id := range ids {
 		rows, err := d.q.Query(`SELECT blob FROM repl_files WHERE run_id=?1 AND blob<>''
-			UNION SELECT blob FROM repl_file_versions WHERE run_id=?1 AND blob<>''`, id)
+			UNION SELECT blob FROM repl_file_versions WHERE run_id=?1 AND blob<>''
+			UNION SELECT blob FROM repl_file_trash WHERE run_id=?1 AND blob<>''`, id)
 		if err != nil {
 			continue
 		}

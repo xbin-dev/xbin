@@ -17,7 +17,7 @@ import { linkPlace, linkWords } from '/vendor/xb/actions.js';
 import { focusFires } from '/vendor/xb/controls-model.js';
 import { tipTpl } from '/vendor/xb/render-controls.js';
 import { docksTpl } from '/vendor/xb/render-dock.js';
-import { menuOf, opensByPress, gestures, swipeStrip, listState, pickCircle, dragHandle, indexStrip, isFull, avatarLead, inMargin, rowBody } from '/vendor/xb/render-lists.js';
+import { menuOf, opensByPress, gestures, swipeStrip, listState, pickCircle, dragHandle, indexStrip, isFull, avatarLead, inMargin, pictureOf, pictureLead, rowBody } from '/vendor/xb/render-lists.js';
 
 // lines(v) → a row's line limit (1–4), or 0 for none (rev 3, D350)
 const lines = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.min(4, Math.max(1, Math.round(v))) : 0);
@@ -89,6 +89,10 @@ function searchField(n, cx) {
 // A screen's toolbars by place (rev 2): trailing (the default), leading, bottom.
 const toolbarAt = (all, place) => all.filter((c) => c.t === 'toolbar' && (P(c).place || 'trailing') === place);
 
+// aloneTerminal(body): a terminal with nothing beside it but a line of chips over it (its tabs) takes the screen and is typed into where it is
+const aloneTerminal = (body) => body.length > 0 && body.length <= 2 && body[body.length - 1].t === 'terminal'
+  && (body.length === 1 || (body[0].t === 'picker' && P(body[0]).style === 'chips'));
+
 function screen(n, cx) {
   const p = P(n);
   const style = p.style || 'scroll';
@@ -106,7 +110,8 @@ function screen(n, cx) {
   // a canvas that fills (rev 2): the screen doesn't scroll around it — the
   // island's own page does (a document reader)
   const fills = !grouped && !chat && (body.some((c) => c.t === 'canvas' && P(c).fill === true)
-    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height)); // (a pager alone: one letter a page, D419)
+    || (body.length === 1 && body[0].t === 'pager' && !P(body[0]).height) // (a pager alone: one letter a page, D419)
+    || aloneTerminal(body));
   const large = p.large === true || (p.large !== false && !cx.x.pushed && !cx.x.sheet && style !== 'scroll');
   const u = cx.ui(n.k);
   if (!cx.x.offstage) cx.v.shown(n, cx);
@@ -235,10 +240,12 @@ function row(n, cx) {
   const tree = typeof p.level === 'number' || typeof p.open === 'boolean';
   const caret = !tree ? nothing : html`<span class="row-caret">${typeof p.open === 'boolean' ? icon(p.open ? 'expand' : 'forward') : nothing}</span>`;
   const full = isFull(p); // rev 5: a row with a person, more lines, the time on the title's line
+  const pic = pictureOf(p); // rev 7: a small picture in the icon's place
   const lead = p.avatar ? avatarLead(p, cx)
+    : pic ? pictureLead(n, pic, caret, cx)
     : p.icon || tree ? html`<span class=${cls('row-ic', tone(t || 'accent'))}>${p.icon ? inMargin(p) : nothing}${caret}${p.icon ? icon(p.icon) : nothing}</span>`
     : t && !p.badge ? html`<span class=${cls('row-dot', `bg-${t}`)}></span>` : nothing;
-  const inset = p.avatar ? '68px' : p.icon ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
+  const inset = p.avatar ? '68px' : pic && pic.lines > 1 ? `calc(16px + ${pic.side} + 12px)` : p.icon || pic ? 'calc(16px + var(--xb-icon) + 14px)' : t && !p.badge ? '36px' : '16px';
   const list = ['group', 'screen'].includes(cx.place) ? cx.x.list ?? null : null; // rev 3 of its list: picking, reorder
   const picking = !!list?.picking;
   const menu = menuOf(n, acts);
@@ -259,7 +266,7 @@ function row(n, cx) {
   const dragged = cx.ui(n.k).drag;
   const at = `${level ? `padding-left:${16 + level * 20}px;` : ''}${g.shiftBy}`;
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}${dragged ? `;transform:translateY(${dragged.dy}px)` : ''}`} data-ticks=${ticks ? '' : nothing}
-    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
+    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', !cx.on(n, 'tap') && !p.action && !acts.length && !picking && 'still', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
       dragged && 'dragging', list && !dragged && cx.ui(list.n.k).dropAt === n.k && 'drop-here')}>
     ${picking ? pickCircle(n, list, cx) : nothing}${cx.ui(n.k).swipe ? swipeStrip(n, acts, cx) : nothing}
     <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub', full && 'full', full && (p.text || p.chips?.length) && 'top')} style=${at || nothing} role=${tap && !picking ? 'button' : nothing} tabindex=${tap && !picking ? '0' : nothing}
@@ -429,6 +436,8 @@ export const STRUCTURE_CSS = css`
   :host([text="large"]) .bar:has(.bs) ~ .body.chat { padding-top: 58px; }
   .body.chat > xb-transcript { flex: 1 1 auto; min-height: 0; }
   .body.fills { overflow: hidden; padding-bottom: 0; }
+  .body.fills > xb-terminal { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
+  .body.fills > xb-terminal > .term-bar { display: none; }
   .body.fills > xb-canvas.fill { flex: 1 1 auto; min-height: 0; margin: 0 calc(-1 * var(--xb-margin)); border-radius: 0; }
   .lt-block { padding: 2px 4px 0; margin-bottom: -6px; }
   .lt { margin: 0; font: var(--xb-font-large-title); letter-spacing: -0.02em; overflow-wrap: anywhere; }

@@ -164,10 +164,10 @@ function time(n, cx) {
   const p = P(n);
   const t = atMs(p.at);
   if (p.format === 'timer' && t !== null) {
-    return html`<xb-time data-k=${n.k} class=${cls('timer', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))} role="timer"
+    return html`<xb-time data-k=${n.k} class=${cls('timer', cx.place === 'group' && 'cell', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))} role="timer"
       title=${new Date(t).toISOString()}><xb-ticker .spec=${{ at: t, now: Number.isFinite(cx.v.now) ? cx.v.now : null }}></xb-ticker></xb-time>`;
   }
-  return html`<xb-time data-k=${n.k} class=${cls(`t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))}
+  return html`<xb-time data-k=${n.k} class=${cls(cx.place === 'group' && 'cell', `t-${TYPES.has(p.style) ? p.style : 'body'}`, tone(p.tone))}
     title=${t === null ? nothing : new Date(t).toISOString()}>${timeText(p, cx.v.clock(), cx.v.locale || undefined)}</xb-time>`;
 }
 

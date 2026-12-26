@@ -202,6 +202,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `steps-kinds` | everything `steps` may hold, opened: a remark, markdown, text, a notice, a picture, `files` alone and in a tool's line, a card, a framed `toolcard`, `steps` within it; every tone; three newest steps under a live line |
 | `steps-old-app` | the same kind of conversation in an app from before `steps` (`caps`): its framed cards, the soft props left out, nothing `unsupported` |
 | `rows-live` | an agent's conversations: `row` `live` in the margin in place of the unread dot (`work`, `agent`, `needs`), with a picture, an icon and neither |
+| `rows-pictures` | `row` `picture`: files and products with a small picture where an icon stands, in rows of one, two and three lines and in a tree: there, on its way, gone, `{}` |
 | `chat-tools` | `plan`, `toolcard` in every state with chips and each body (code, text, streaming markdown, notice, image, diff, a subagent's nested `transcript`), `diff` with a patch, a settled and a pending `approval`, a settled `question` and a pending one inside a subagent, a progress line, the composer disabled |
 | `escape-hatches` | `terminal` on the tile's pty and `canvas` (a tile page, and static no-script html) inside a native screen |
 | `sheet-open` | a `fragment` root: a `nav` plus two `sheet`s and a drawer — one open (`edge` bottom, medium and large detents, its own toolbar, a validating field), one closed, and a closed `edge="leading"` drawer |
@@ -218,6 +219,8 @@ the fixtures, `expected.json` and the renderers in one change
 | `chat-media` | a conversation with `files` and a `player` between its messages (`transcript` rev 4), and a picture pasted into the `composer` reported as `uploaded` |
 | `ime-field` | a Japanese address form typed with an input method: committed text only, a full-width postal code normalized by the tile (a set back), an address filled from a lookup |
 | `field-gallery` | `field` rev 3 besides a letter (D419): `datetime` with bounds and not set, `calendar`, `color`, `tel`, `code`; `suggestions` with an icon, a picture and neither, `focus` with `caret` all; `autofill`, `capitalize`, `correct`, `clear`; `minLines`, `maxLines`, `max` with its count |
+| `field-days` | `field` rev 4 `days` and `month`: a month with dots under the days that have something on, two kinds on one day, the next month's fetched when it is turned to |
+| `field-code` | `field` rev 4 `mono`: a condition on one line and a script over several, Tab and brackets over the keyboard (`insert` with `after`) |
 | `mail-compose` | a reply (D419): `tokenfield`s with pictures, a long address and one that is none, `Subject` right after its label (`align="start"`, `plain`), a page that grows (`maxLines` 0) with `format="markdown"`, the caret above the quoted letter (`focus`, `caret="start"`), a `toolbar` over the keyboard, a template put in (`insert`) |
 | `mail-compose-old-app` | the same letter in an app released before it: addresses with commas, a box to write in, nothing `unsupported` |
 | `mail-recipients` | `tokenfield` (D419): tokens in every tone, with a picture, initials or an icon; `suggestions` while typing; a paste as one `add` each; phone numbers, labels, a disabled one; `contacts`, `error`, `hint` |

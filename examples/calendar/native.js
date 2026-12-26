@@ -7,7 +7,7 @@
 // Addresses of this view (the card, a link, a notification open them): #new, #day=YYYY-MM-DD, #event=<id>
 import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
 import { cachedApi, peekCached } from '/vendor/bx-kit.js';
-import { isoDay, plusDays, weekOf, monthSpan, monthTitle, dayTitle, dayWords, weekday, byDay, isNow, gaps, lasts } from './model.js';
+import { isoDay, plusDays, weekOf, monthSpan, monthTitle, dayTitle, dayWords, weekday, byDay, marksOf, isNow, gaps, lasts } from './model.js';
 import { eventScreen, eventForm, write, remove, toPhone } from './event.js';
 import './card.js';
 
@@ -50,11 +50,13 @@ const shapes = () => html`<stack gap="l">${[1, 2, 3].map(() => html`<skeleton ki
 const rows = (d, none) => (!events() ? (failed ? nothing : shapes()) : on(d).length ? repeat(on(d), (e) => e.id, row) : none);
 const nothingOn = html`<stack><text tone="muted">Nothing planned</text></stack>`;
 
-// The month: the system's own, turned and tapped as in any app; under it the day chosen, then what else is ahead.
+// The month: the system's own, turned and tapped as in any app, with a mark under the days that have something on; under
+// it the day chosen, then what else is ahead. A month turned to begins at today, or its first day, and is fetched.
+const turned = (month) => go({ day: month === today().slice(0, 7) ? today() : `${month}-01` });
 function monthView() {
   const later = [...(events() ? byDay(events()) : [])].filter(([d]) => d > day && d.slice(0, 7) === day.slice(0, 7));
   return html`
-    <field kind="date" calendar value=${day} @change=${(e) => go({ day: e.value })}/>
+    <field kind="date" calendar value=${day} days=${marksOf(Object.values(months).flat())} @month=${(e) => turned(e.value)} @change=${(e) => go({ day: e.value })}/>
     <list style="plain">
       <section title=${dayWords(day, today())}>${rows(day, nothingOn)}</section>
       ${repeat(later, ([d]) => d, ([d, list]) => html`<section title=${dayWords(d, today())}>${repeat(list, (e) => e.id, row)}</section>`)}

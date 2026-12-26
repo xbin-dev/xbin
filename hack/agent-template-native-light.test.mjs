@@ -11,7 +11,7 @@ import { BEFORE as PHONE } from './agent-template-native-caps.mjs'; // an app fr
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
 const NOW = Date.UTC(2026, 11, 24, 12), now = NOW / 1000;
-const LIGHT = { ...PHONE, prims: { ...PHONE.prims, image: 2, message: 3 } }, OLD = { ...PHONE, prims: { ...PHONE.prims, image: 1, message: 2 } };
+const LIGHT = { ...PHONE, prims: { ...PHONE.prims, image: 2, message: 3 } }, BARE = (() => { const { files, pager, ...prims } = PHONE.prims; void files; void pager; return { ...PHONE, prims: { ...prims, image: 2, message: 3 } }; })();
 
 const msg = (id, runId, role, content, extra = {}) => ({ id, runId, seq: id, role, content, created: now - 6000 + id, ...extra });
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
@@ -63,25 +63,32 @@ test('a picture\'s box: its size with it, so nothing moves; not known (a WebP no
   assert.match(src, /last\.webp.*fmt=auto$/, 'the backend answers a light one as it is');
 });
 
-test('Recent media: forty at half a phone\'s width, then the next; large: the picture itself over the copy that is there', async () => {
+test('Recent media: a thumbnail each at half a phone\'s width, which the app loads as they come on the screen; large: the picture itself over the copy that is there', async () => {
   const r = await run([
     { tap: { t: 'button', has: 'Recent media' } }, { snapshot: 'grid' },
-    { tap: { t: 'image', nth: 2, in: { t: 'grid' } } }, { snapshot: 'large' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
-    { tap: { t: 'button', p: { label: 'Load older' } } }, { snapshot: 'more' },
+    { event: [{ t: 'files' }, 'open', { id: 'cc42:0' }] }, { snapshot: 'large' },
   ]);
-  const cells = all(top(r.snapshots.grid), 'image');
-  assert.equal(cells.length, 40);
-  assert.ok(cells.every((i) => /&w=256&fmt=auto$/.test(i.p.src)), 'about 10 KB each');
-  const [big] = all(top(r.snapshots.large), 'image');
+  const cells = all(top(r.snapshots.grid), 'files')[0].p.files;
+  assert.equal(cells.length, 44, 'what is held is shown');
+  assert.ok(cells.every((i) => /&w=256&fmt=auto$/.test(i.low)), 'about 10 KB each');
+  const pages = all(top(r.snapshots.large), 'image'), big = pages[1];
+  assert.equal(pages.length, 3, 'the picture, and the one on each side of it: no more is asked for');
   assert.match(big.p.src, /\/raw\?path=step-42\.png&v=1&sha=ab42$/);
-  assert.equal(big.p.low, cells[2].p.src, 'the copy the gallery drew');
+  assert.equal(big.p.low, cells[2].low, 'the copy the gallery drew');
   assert.deepEqual([big.p.w, big.p.h, big.p.preview], [2880, 1800, true]);
-  assert.equal(all(top(r.snapshots.more), 'image').length, 44, 'what is held is shown before anything is read');
+});
+
+test('Recent media in an app without `files`: forty at a time, then the next', async () => {
+  const r = await run([
+    { tap: { t: 'button', has: 'Recent media' } }, { snapshot: 'grid' },
+    { tap: { t: 'button', p: { label: 'Load older' } } }, { snapshot: 'more' },
+  ], BARE);
+  assert.equal(all(top(r.snapshots.grid), 'image').length, 40);
+  assert.equal(all(top(r.snapshots.more), 'image').length, 44);
 });
 
 test('an app from before a picture\'s size: nothing it doesn\'t know, previews all the same', async () => {
-  const r = await run([{ tap: { t: 'button', has: 'Recent media' } }, { tap: { t: 'image', in: { t: 'grid' } } }], OLD);
+  const r = await run([{ tap: { t: 'button', has: 'Recent media' } }, { tap: { t: 'image', in: { t: 'grid' } } }], { ...BARE, prims: { ...BARE.prims, image: 1, message: 2 } });
   const said = JSON.stringify(r.tree);
   assert.ok(!/"low":|"w":2880/.test(said));
   assert.ok(/"height":"xl"/.test(said) && /"height":"m"/.test(said));

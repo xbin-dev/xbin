@@ -380,6 +380,36 @@ const sizeWords = (z) => {
   const gives = [z.memMiB && `${+(z.memMiB / 1024).toFixed(1)} GiB`, z.vcpus && `${z.vcpus} vCPU`, z.diskGiB && `${z.diskGiB} GiB disk`].filter(Boolean).join(', ');
   return z.id ? `${z.id}${gives ? ` (${gives})` : ''}` : gives;
 };
+
+// --- what one uses, for a phone's rows ------------------------------------------------
+
+const GIB = 1073741824;
+const gib = (n) => `${+(n / GIB).toFixed(n < 10 * GIB ? 1 : 0)}`;
+const share = (used, max, unit = 'GB') => ({ value: Math.min(1, used / max), detail: `${gib(used)}/${gib(max)} ${unit}`, tone: used / max >= 0.9 ? 'danger' : used / max >= 0.75 ? 'warn' : '' });
+// metersOf: how full a sandbox is, as its manager says it (the contract's
+// optional usage and diskBytes): {memory, disk} — each {value (0 to 1),
+// detail, tone} or null where it isn't said — and cpu in words ('').
+export function metersOf(s) {
+  const u = (s && s.usage) || null, size = (s && s.size) || {}, running = !!s && s.state === 'running';
+  const memMax = (u && u.memMaxBytes) || (size.memMiB || 0) * 1048576, disk = Number(s && s.diskBytes) || 0;
+  const cores = u && u.cpuPct != null ? u.cpuPct / 100 : 0;
+  return {
+    memory: running && u && u.memBytes > 0 && memMax > 0 ? share(u.memBytes, memMax) : null,
+    disk: disk > 0 && size.diskGiB > 0 ? share(disk, size.diskGiB * GIB) : null,
+    cpu: running && u && u.cpuPct != null ? (cores >= 0.95 ? `${cores.toFixed(1)} cores` : `${Math.round(u.cpuPct)}% of a core`) : '',
+  };
+}
+// inUse: something runs in it now: a command the manager counts
+// (execsRunning), or a processor at work (null: it can't tell).
+export function inUse(s) {
+  if (!s || s.state !== 'running') return false;
+  if (typeof s.execsRunning === 'number') return s.execsRunning > 0;
+  return s.usage && typeof s.usage.cpuPct === 'number' ? s.usage.cpuPct >= 5 : null;
+}
+// stopConfirm: what to ask before a stop (null: nothing runs in it, and a
+// start brings it back as it was).
+export const stopConfirm = (s) => (inUse(s) === false ? null : { title: `Stop ${nameOf(s)}?`, message: 'What runs in it ends. Its files stay.', label: 'Stop', destructive: true });
+
 const capsOf = (s, list) => s.caps || ((list.managers.find((m) => m.provider === s.provider) || {}).caps) || [];
 
 // viaConv: the conversation start/stop/thaw goes through for s (its root;

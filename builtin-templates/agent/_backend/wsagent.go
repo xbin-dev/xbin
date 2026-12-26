@@ -72,7 +72,7 @@ var agentMay = map[string]bool{
 	"GET /runs/{id}": true, "GET /runs/{id}/view": true, "GET /runs/{id}/stream": true, "GET /runs/{id}/tree": true,
 	"GET /runs/{id}/asks": true, "GET /runs/{id}/members": true, "GET /runs/{id}/harness": true,
 	"GET /runs/{id}/files": true, "GET /runs/{id}/file": true, "GET /runs/{id}/raw": true, "GET /runs/{id}/thumb": true,
-	"GET /runs/{id}/dl/{path...}": true, "GET /runs/{id}/zip": true,
+	"GET /runs/{id}/dl/{path...}": true, "GET /runs/{id}/zip": true, "GET /runs/{id}/file/versions": true,
 	"GET /automations": true, "GET /automations/{kind}/{aid}": true, "GET /automations/{kind}/{aid}/runs": true,
 
 	"POST /runs/{id}/interrupt": true,

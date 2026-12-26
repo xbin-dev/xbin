@@ -15,7 +15,8 @@ import XbinRendererModel
 /// reports `submit`. Rev 3 (D419): the tile may put the caret in it
 /// (`focus`), offer (`suggestions`), limit (`max`) and add to it (`insert`),
 /// and put its own buttons over the keyboard (`toolbar`), beside the
-/// markdown marks (`format`).
+/// markdown marks (`format`). Rev 4: what is on in a month in place (`days`,
+/// `month`), and a text that is code (`mono`).
 struct FieldNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
@@ -36,7 +37,8 @@ struct FieldNodeView: View {
         let plain = p.bool("plain")
         VStack(alignment: .leading, spacing: 6) {
             if kind == "date" || kind == "time" || kind == "datetime" {
-                DateField(kind: kind, label: label, text: text, props: p, now: { cx?.options.now ?? Date() }) { set($0, change: true) }
+                DateField(kind: kind, label: label, text: text, props: p, now: { cx?.options.now ?? Date() }, month: Props.text(node.value("month")) ?? "",
+                          onMonth: { cx?.emit(node, "month", ["value": .string($0)]) }) { set($0, change: true) }
             } else if kind == "color" {
                 ColorField(label: label, text: text, onInput: { set($0) }, onChange: { cx?.emit(node, "change", ["value": .string($0)]) })
             } else if p.bool("inline"), kind != "multiline", !label.isEmpty, !typeSize.isAccessibilitySize {
@@ -201,6 +203,12 @@ struct FieldNodeView: View {
         }
         if p.optionalBool("correct") == false { s.autocorrection = .no }
         s.literal = p.string("format") == "markdown" || p.optionalBool("correct") == false || kind == "code"
+        if prose, p.bool("mono") { // rev 4
+            s.code = true
+            s.literal = true
+            s.autocorrection = .no
+            if p.string("capitalize") == nil { s.autocapitalization = .none }
+        }
         s.clear = p.bool("clear")
         s.max = TextLimit.max(p)
         return s

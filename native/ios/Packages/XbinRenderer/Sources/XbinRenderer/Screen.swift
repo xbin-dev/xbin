@@ -192,6 +192,21 @@ private struct ScreenBody: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(XbinColor.background)
                     .environment(\.xbinPlacement, .free)
+            } else if let shell = layout.fillTerminal {
+                // A terminal with the screen to itself: its tabs' line over
+                // it, then the terminal to the edges, over the keyboard.
+                VStack(spacing: 0) {
+                    if let chips = layout.leadChips {
+                        NodeView(node: chips).padding(.horizontal, 16).padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.xbinBleed, 16)
+                    }
+                    NodeView(node: shell).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .environment(\.xbinFills, true)
+                        .id(shell.key)
+                }
+                .background(XbinColor.background)
+                .environment(\.xbinPlacement, .free)
             } else if let island = layout.fillCanvas {
                 // A canvas that fills (rev 2, D208): no scroll view around
                 // it — the rest of the body above it, the island edge to
