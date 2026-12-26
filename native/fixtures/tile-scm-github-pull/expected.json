@@ -136,7 +136,7 @@
           {"k":"r.0.1.0.0.8.0:web/berths/rename-dialog.js","t":"row","p":{"icon":"arrow-right","tone":"muted","title":"rename-dialog.js","titleLines":1,"subtitle":"web/berths","subtitleLines":1,"mono":"subtitle","detail":"moved","nav":true},"e":["tap"]}
         ]},
         {"k":"r.0.1.0.0.9","t":"section","p":{"title":"Conversation"},"c":[
-          {"k":"r.0.1.0.0.9.1:rc:1","t":"row","p":{"avatar":{"name":"bram-dewit"},"title":"bram-dewit","titleLines":1,"detailAt":1798290800000,"detailPlace":"title","subtitle":"internal/schedule/schedule.go:27","subtitleLines":1,"mono":"subtitle"},"c":[
+          {"k":"r.0.1.0.0.9.1:rc:1","t":"row","p":{"avatar":{"name":"bram-dewit"},"title":"bram-dewit","titleLines":1,"detailAt":1798290800000,"detailPlace":"title","subtitle":"schedule.go:27","subtitleLines":1,"mono":"subtitle"},"e":["tap"],"c":[
             {"k":"r.0.1.0.0.9.1:rc:1.0","t":"markdown","p":{"selectable":true,"selectionMenu":[{"id":"quote","label":"Quote","icon":"quote"}],"tokens":[
                 {"t":"paragraph","c":[{"t":"text","text":"Do we want the crane to see this at once, or with the next plan?"}]}
               ]},"e":["selection"]},

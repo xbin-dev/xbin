@@ -23,9 +23,9 @@ export function settings() {
     <sheet open title="Settings" detents=${['medium', 'large']} @dismiss=${() => set({ sheet: '', note: '' })}>
       ${s.note ? html`<notice tone="danger" text=${s.note}/>` : nothing}
       ${me ? html`<section title="Notifications" tip=${s.page?.events?.webhooks === 'active' ? nothing : { text: 'They come with GitHub\'s webhooks, which don\'t reach this tile yet.' }}>
-        ${t ? html`<toggle label="A review is asked of you" value=${t.reviews} @change=${flip('reviews')}/>
-          <toggle label="Yours fails, or can be merged" value=${t.mine} @change=${flip('mine')}/>
-          <toggle label="Someone answers on yours" value=${t.comments} @change=${flip('comments')}/>` : html`<skeleton lines="3"/>`}
+        ${t ? html`<toggle label="Your review is asked" value=${t.reviews} @change=${flip('reviews')}/>
+          <toggle label="Your checks fail, or you can merge" value=${t.mine} @change=${flip('mine')}/>
+          <toggle label="Comments on your pull requests" value=${t.comments} @change=${flip('comments')}/>` : html`<skeleton lines="3"/>`}
       </section>` : nothing}
       ${s.page ? appFacts(s.page) : nothing}
       ${me ? html`<section title="Account">

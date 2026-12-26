@@ -23,7 +23,7 @@ function page(it, p, f) {
     </stack>
     ${f.patch ? html`<diff patch=${f.patch}/>` : html`<empty icon="file" title=${f.status === 'renamed' ? 'Only its name changed' : 'No text to show'}/>`}
     ${f.clipped || f.none ? html`<button icon="external" style="bordered" @tap=${() => leave(url)}>${f.clipped ? 'The rest on GitHub' : 'Open on GitHub'}</button>` : nothing}
-    ${notes.length ? html`<section title="On its lines">${repeat(notes, (c) => c.id, (c) => said(it, c))}</section>` : nothing}
+    ${notes.length ? html`<section title="On its lines">${repeat(notes, (c) => c.id, (c) => said(it, c, true))}</section>` : nothing}
   </stack>`;
 }
 

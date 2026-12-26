@@ -6,7 +6,7 @@ import { s, paint, set, push, back, mark, loadView, loadFiles, leave, act, merge
 import { write } from './write.js';
 import { fileRow } from './files.js';
 import { itemKey } from '../model/inbox.js';
-import { stateOf, METHOD, mergeAsk, checksHead, CHECK, took, REVIEW, holds, nextAct, readable } from '../model/pull.js';
+import { stateOf, METHOD, mergeAsk, checksHead, CHECK, took, REVIEW, holds, nextAct, readable, fileName } from '../model/pull.js';
 import { count } from '../model/inbox.js';
 
 export const QUOTE = [{ id: 'quote', label: 'Quote', icon: 'quote' }];
@@ -91,12 +91,14 @@ function filesSection(it, p) {
   </section>`;
 }
 
-// said(c): one thing somebody said, with a way to answer it
-export function said(it, c) {
+// said(it, c, here): one thing somebody said, with a way to answer it. One about a line says which, and a tap goes
+// there; `here`: it stands under its file already.
+export function said(it, c, here = false) {
   const rv = c.kind === 'review' ? REVIEW[c.state] : null;
+  const where = !c.path ? null : here ? (c.line ? `Line ${c.line}` : 'An older line') : `${fileName(c.path)}${c.line ? `:${c.line}` : ''}`;
   const answer = (t) => write(it, { kind: 'comment', quote: t, ...(c.kind === 'review-comment' ? { replyTo: c.id, to: c.author.login } : {}) });
   return html`<row avatar=${{ name: c.author.login }} title=${c.author.login} titleLines="1" detailAt=${c.at} detailPlace="title"
-      subtitle=${c.path ? `${c.path}${c.line ? `:${c.line}` : ''}` : rv ? rv[0] : nothing} subtitleLines="1" mono=${c.path ? 'subtitle' : nothing}>
+      subtitle=${where ?? (rv ? rv[0] : nothing)} subtitleLines="1" mono=${where && !here ? 'subtitle' : nothing} @tap=${where && !here ? () => push({ kind: 'files', path: c.path }) : nothing}>
     ${c.body ? html`<markdown source=${readable(c.body)} selectable selectionMenu=${QUOTE} @selection=${(e) => answer(e.text)}/>` : nothing}
     <actions menu="press">
       <button icon="reply" tone="accent" @tap=${() => answer(c.kind === 'review-comment' ? '' : c.body)}>Reply</button>
