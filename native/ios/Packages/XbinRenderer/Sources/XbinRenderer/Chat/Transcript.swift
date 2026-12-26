@@ -169,13 +169,13 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 if let anchor { position.scrollTo(id: anchor, anchor: .top) }
                 // (a fold is a move of the reader's: the end isn't held through it, and is again when they are still at it)
                 hold.willFold = { moved = true; folding = true }
-                // (still away from the end, it stays so until a finger or a jump moves the list: let go of, it went
-                // to the end it was opened at, a quarter of a second later)
+                // (still away from the end, it stays so until a finger or a jump moves the list: FoldKeeper.swift)
                 hold.didFold = { atBottom = said.bottom; folding = !said.bottom }
             }
             .onChange(of: jump?.token ?? "") { _, _ in
                 moved = true
                 folding = false
+                hold.keeper.release()
                 switch jump?.target {
                 case .start?, .row?: // away from the end, whatever the geometry last said: what lays out on the way must not hold it
                     atBottom = false
@@ -255,7 +255,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
             .onScrollPhaseChange { _, phase in
                 idle = phase == .idle
                 if hold.idle != idle { hold.idle = idle }
-                if phase == .interacting { ending = false; folding = false }
+                if phase == .interacting { ending = false; folding = false; hold.keeper.release() }
                 if idle, ending {
                     ending = false
                     if !said.bottom { position.scrollTo(edge: .bottom) } // (the rows on the way were taller than thought)
@@ -305,6 +305,7 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
     private func toEnd() {
         ending = true
         folding = false
+        hold.keeper.release()
         withAnimation(.snappy) { position.scrollTo(edge: .bottom) }
     }
 
