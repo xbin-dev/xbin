@@ -98,6 +98,12 @@ test('the mic: the tile hears the words that were accepted, and nothing of the r
   await page.locator('[aria-label="Use these words"]').click();
   assert.deepEqual(await events(), [['r.9', 'input', { value: 'and tell finance' }]]);
   assert.equal(await on(), 0);
+  // the tile takes `dictate` back: the mic doesn't stay on unseen
+  await load(talk({ dictate: true }));
+  await page.locator('[aria-label=Dictate]').click();
+  await page.evaluate(() => { const v = window.xbnFixture.view; delete v.find('r.9').p.dictate; v.requestUpdate(); });
+  await settle();
+  assert.equal(await on(), 0, 'no longer asked for: off');
   // the composer goes while it is heard: the mic with it, and the words
   await load(talk({ dictate: true }));
   await page.locator('[aria-label=Dictate]').click();
