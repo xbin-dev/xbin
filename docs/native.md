@@ -1255,7 +1255,7 @@ diagnostic (§Checking it) — the render goes on.
 - `separator` `at`: a day instead of words, in the app's: Today, Yesterday, a weekday in the last week, else the date (ms since the epoch, or an ISO 8601 time).
 - `separator` `tone`: the line and its words ("New" in accent); absent: quiet.
 - `row` `action`: what the app does on a tap, runtime or not (tree.md §14): exactly one of open, web, copy, share, call, link.
-- `row` `titleLines`: the title's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
+- `row` `titleLines`: the title's lines at most, 1 to 4, the last ending in "…" (absent: it wraps); two at least at the accessibility text sizes, where a line holds two words.
 - `row` `subtitleLines`: the subtitle's lines at most, 1 to 4, the last ending in "…" (absent: it wraps).
 - `row` `detailAt`: the trailing detail is this moment, formatted and kept current by the app as `time` is (in place of `detail`; an app before rev 3 shows the runtime's words for it, fixed when rendered).
 - `row` `detailFormat`: how `detailAt` reads (default relative).
