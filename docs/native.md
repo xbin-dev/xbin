@@ -1143,6 +1143,8 @@ diagnostic (§Checking it) — the render goes on.
   A bar of them (`style="bar"`) that is your whole view: a `screen` in each
   `tab`, or a `nav` (what it pushes covers the tabs). The app's bar shows the
   buttons of the one in front; its `place="bottom"` toolbar stands above the tabs.
+  A tab one leaves is drawn from what it showed when one comes back, its list
+  where it was: [native-patterns.md](/docs/native-patterns.md#a-bar-of-tabs).
 - **`sheet`** is modal over everything. Bind `open` and clear your state in
   `@dismiss` (the user swiped it away). It usually sits beside the `nav` in
   a two-root template. In the sheet's own `toolbar`, the first `plain`
@@ -1222,7 +1224,7 @@ diagnostic (§Checking it) — the render goes on.
 - `row` `live`: the live mark in the margin before the row, in place of the unread dot: `work` something works on it, `agent` the same in the agents' colour, `needs` it waits for the person. The words of the row say it too; VoiceOver says "working" or "needs you".
 - `actions` `edge`: the edge its swipe actions come from: trailing (the default) or leading.
 - `actions` `full`: a full swipe runs the first button.
-- `actions` `menu`: how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width; `foot`, under a message: its first buttons (4 at most) stand as quiet glyphs in a line under it, after its `meta`, and all of them open by a long press. VoiceOver has the actions either way.
+- `actions` `menu`: how the menu opens: `button` (the default) a button at the row's end, and a long press; `press` a long press alone, so the row (or the message) keeps the width; `foot`, under a message: its first buttons (4 at most) stand as quiet glyphs in a line under it, after its `meta`, and all of them open by a long press (`place="menu"` keeps one for the menu alone). VoiceOver has the actions either way.
 - `actions` `menu="foot"` is rev 4+.
 - `sheet` `detents`: `full` covers the whole screen (no swipe to dismiss: give it a way out); `fit`: as tall as what it holds.
 - `sheet` `detents="full"` is rev 2+.
@@ -1614,7 +1616,7 @@ given.)
 | `steps` | what was done on the way to an answer, folded to one line: while it goes on, the live mark, what it is at now and the newest of its steps; afterwards how long it took and how many there were. A tap opens it in place | `title`, `detail`, `at` number\|string, `live` work·agent·needs, `tone` *tone*, `open` bool, `peek` number, `muted` bool | `toggle` {open} | `toolcard`, `thinking`, `step`, `message`, `markdown`, `text`, `notice`, `image`, `files`, `card`, `steps` |
 | `message` (rev 5) | one chat message (a user bubble, assistant text, a system line) | `role` user·assistant·system, `sender`, `text`, `markdown` bool, `streaming` bool, `time` string\|number, `queued` bool, `files` [{name, mime, src, w, h}], `muted` bool (rev 2+), `avatar` {name, src, tone} (rev 4+), `status` sending·sent·delivered·read·failed (rev 4+), `quote` {sender, text} (rev 4+), `reactions` [{emoji, count, mine, label}] (rev 4+), `emojis` [string] (rev 4+), `links` bool (rev 4+), `selectionMenu` [{id, label, icon}] (rev 4+), `meta` (rev 5+) | `tap`, `link` {href}, `quote` (rev 4+), `react` {emoji} (rev 4+), `retry` (rev 4+), `reply` (rev 4+), `file` {index} (rev 4+), `selection` {id, text} (rev 4+) | `actions` |
 | `thinking` (rev 2) | the model's reasoning, folded to "Thought for Ns" | `text`, `live` bool, `seconds` number, `open` bool, `muted` bool (rev 2+) | `toggle` {open} | — |
-| `toolcard` (rev 3) | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+), `style` card·line (rev 3+), `detail` (rev 3+) | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice` |
+| `toolcard` (rev 3) | a tool call: title, state, chips; its children show when open | `title`, `icon` *icon*, `family`, `state` writing·running·ok·error·canceled, `chips` [{text, tone}], `open` bool, `muted` bool (rev 2+), `live` work·agent·needs (rev 2+), `style` card·line (rev 3+), `detail` (rev 3+) | `toggle` {open}, `open` | `code`, `text`, `diff`, `image`, `transcript`, `markdown`, `notice`, `steps` (rev 3+), `files` (rev 3+) |
 | `approval` (rev 2) | a permission request: the options to choose from, optional feedback | `title`, `text`, `options` [{id, label, kind}], `note`, `feedback` bool, `settled` {by, id}, `icon` *icon* (rev 2+), `code` (rev 2+) | `choose` {id, feedback} | — |
 | `question` (rev 2) | a form built from a flat JSON Schema | `title`, `schema` JSON, `settled` JSON, `style` form·rows (rev 2+), `other` JSON (rev 2+), `paged` bool (rev 2+), `submitLabel` (rev 2+), `skipLabel` (rev 2+) | `submit` {content}, `skip` | — |
 | `plan` (rev 2) | a checklist of plan entries | `entries` [{text, status}], `title` (rev 2+), `numbered` bool (rev 2+), `tags` [{text, icon, tone}] (rev 2+), `note` (rev 2+), `meta` (rev 2+) | — | — |

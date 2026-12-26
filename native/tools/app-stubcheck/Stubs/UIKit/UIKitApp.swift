@@ -98,14 +98,10 @@ public struct UIContentUnavailableConfiguration {
 extension UIBarButtonItem {
     public var isEnabled: Bool { get { true } set {} }
 }
-@MainActor public final class UINavigationItem: NSObject {
-    public var title: String?
-    public var subtitle: String? // (iOS 26)
-    public var leftBarButtonItem: UIBarButtonItem?
+extension UINavigationItem {
+    public var leftBarButtonItem: UIBarButtonItem? { get { nil } set {} }
 }
 extension UIViewController {
-    public var navigationItem: UINavigationItem { UINavigationItem() }
-    public var navigationController: UINavigationController? { nil }
     public var toolbarItems: [UIBarButtonItem]? { get { nil } set {} }
     public var isViewLoaded: Bool { true }
     public var viewIfLoaded: UIView? { nil }

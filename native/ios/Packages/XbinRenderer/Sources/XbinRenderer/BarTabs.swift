@@ -21,6 +21,11 @@ struct HostedTabPane: View {
     @Environment(\.xbinCompact) private var compact
 
     var body: some View {
+        content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
+    }
+
+    @ViewBuilder
+    private var content: some View {
         if TabsState.screen(tab) == nil {
             TabPane(tab: tab)
         } else if tab.children[0].type == "nav" {
@@ -44,17 +49,108 @@ struct TabScreenBar: View {
     }
 }
 
-/// The search of a screen in a tab opens from the bar: iOS puts the field at
-/// the screen's foot, and there it stood under the tabs.
-struct TabSearch: ViewModifier {
-    let active: Bool
+/// Tells the app's navigation bar which list scrolls under it: the tab's in
+/// front. The bar looks for one in the screen it is over, and that is the
+/// TabView — without this a large title stood still as the rows went by.
+struct TabScrolls: UIViewRepresentable {
+    let current: Bool
+    /// What the tab shows: another list is looked for when it changes.
+    let shows: String
 
-    func body(content: Content) -> some View {
-        if active {
-            content.searchToolbarBehavior(.minimize)
-                .toolbar { DefaultToolbarItem(kind: .search, placement: .topBarTrailing) }
-        } else {
-            content
+    func makeUIView(context: Context) -> Probe { Probe() }
+
+    func updateUIView(_ v: Probe, context: Context) {
+        v.current = current
+        v.shows = shows
+        v.look()
+    }
+
+    final class Probe: UIView {
+        var current = false
+        var shows = ""
+        private var tries = 0
+        /// The list the bar was last told of.
+        private weak var told: UIScrollView?
+
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+            isHidden = true
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            look()
+        }
+
+        /// (what the tab says of the bar is taken in the same update as this: after it)
+        func look() {
+            guard current else { told = nil; return }
+            tries = 0
+            DispatchQueue.main.async { [weak self] in self?.attempt() }
+        }
+
+        /// (the list is laid out a moment after the tab is)
+        private func attempt() {
+            guard current, window != nil else { return }
+            if let list = list(), let top = over(), let nav = top.navigationController {
+                if told !== list || top.contentScrollView(for: .top) !== list { follow(list, top, nav) }
+                return
+            }
+            tries += 1
+            guard tries < 20 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.attempt() }
+        }
+
+        /// The bar follows `list`. One at its top is under all of the bar: the
+        /// large title and the search field are out, which the bar only does by
+        /// itself when a finger pulls the list down.
+        private func follow(_ list: UIScrollView, _ top: UIViewController, _ nav: UINavigationController) {
+            told = list
+            let atTop = list.contentOffset.y <= -list.adjustedContentInset.top + 1
+            navTrace("tabs: \(shows) scrolls the bar, at \(list.contentOffset.y) of \(list.adjustedContentInset.top), top \(atTop)")
+            top.setContentScrollView(list, for: .top)
+            guard atTop else { return }
+            let item = top.navigationItem
+            let hides = item.hidesSearchBarWhenScrolling
+            item.hidesSearchBarWhenScrolling = false
+            list.contentOffset.y -= 200 // (more than the bar can grow by)
+            nav.view.setNeedsLayout()
+            nav.view.layoutIfNeeded()
+            list.contentOffset.y = -list.adjustedContentInset.top
+            navTrace("tabs: \(shows) now at \(list.contentOffset.y) of \(list.adjustedContentInset.top), bar \(nav.navigationBar.frame.height)")
+            DispatchQueue.main.async { item.hidesSearchBarWhenScrolling = hides }
+        }
+
+        /// The first list of the tab this stands in.
+        private func list() -> UIScrollView? {
+            var v = superview
+            while let at = v, !(at.next is UITabBarController) {
+                if let found = Self.scroller(in: at) { return found }
+                if at.next is UIViewController { return nil } // (the tab's own, and nothing in it scrolls)
+                v = at.superview
+            }
+            return nil
+        }
+
+        private static func scroller(in view: UIView) -> UIScrollView? {
+            if let s = view as? UIScrollView, !(s is UITextView), s.bounds.height > 120 { return s }
+            for sub in view.subviews { if let s = scroller(in: sub) { return s } }
+            return nil
+        }
+
+        /// The screen of the app's stack the tabs are in.
+        private func over() -> UIViewController? {
+            var r: UIResponder? = self
+            var screen: UIViewController?
+            while let at = r {
+                if at is UINavigationController { return screen }
+                if let c = at as? UIViewController { screen = c }
+                r = at.next
+            }
+            return nil
         }
     }
 }

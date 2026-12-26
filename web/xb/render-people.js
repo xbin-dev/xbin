@@ -88,7 +88,7 @@ export function messageMenu(n, acts, cx) {
   const p = P(n), own = acts[0], items = own?.c || [];
   const emojis = cx.on(n, 'react') && Array.isArray(p.emojis) ? [...new Set(p.emojis.map(str).filter(Boolean))].slice(0, 6) : [];
   const reply = cx.on(n, 'reply');
-  const only = items.length > 0 && P(own).menu === 'press';
+  const only = items.length > 0 && ['press', 'foot'].includes(P(own).menu);
   const press = only || reply || emojis.length > 0;
   if (!press) return { press, button: items.length > 0, menu: own };
   const words = str(p.text);
