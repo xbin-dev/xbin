@@ -145,7 +145,8 @@ final class XbinUxExtrasTests: XCTestCase {
         holds(e, script, "for f\n\techo \"$f\"\n\tdone")
         XCTAssertEqual(value(line), "if \"a\" -- teh (x)", "a key puts it into its own field")
         e.shot("ux-extras-07-script")
-        script.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
+        // (at the edge of its first word: a tap in a word puts the caret at the nearer end of it)
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.05)).tap()
         script.typeText("# ")
         holds(e, script, "# for f\n\techo \"$f\"\n\tdone")
         script.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
@@ -173,7 +174,7 @@ final class XbinUxExtrasTests: XCTestCase {
         e.launch()
         e.ensureWorkspace()
         e.openTile("apps/calendar")
-        let month = e.app.buttons["Month"].firstMatch
+        let month = e.app.segmentedControls.buttons["Month"].firstMatch // (the month's own heading is a button "Month" too)
         XCTAssertTrue(month.waitForExistence(timeout: 240), "the tile (its backend is built when it is first opened)")
         month.tap() // (it opens as it was left: another test leaves it on its week or its day)
         let today = day(e, title(now))
