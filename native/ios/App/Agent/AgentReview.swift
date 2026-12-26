@@ -237,7 +237,8 @@ struct FileReviewScreen: View {
                         Label("Wrap lines", systemImage: "arrow.turn.down.left")
                     }
                     Button("Copy path", systemImage: "doc.on.doc") { UIPasteboard.general.string = file.path }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { Image(systemName: "ellipsis") }
+                .accessibilityLabel("More")
                 .accessibilityIdentifier("review-menu")
             }
             ToolbarItemGroup(placement: .bottomBar) {
