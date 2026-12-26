@@ -78,7 +78,7 @@ struct TerminalScreen: View {
                             Button("Network and VM…", systemImage: "network") { showSessions = true }
                         }
                     } label: {
-                        Image(systemName: "ellipsis.circle")
+                        Image(systemName: "ellipsis")
                     }
                     .accessibilityLabel("More")
                     if tab == nil {
