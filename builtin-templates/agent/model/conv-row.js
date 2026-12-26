@@ -8,7 +8,7 @@
 //   last  {role: user | assistant, text, ms, who?}  the last thing said
 //   now   one short line: what it is at, while it works
 // Pure, no DOM: node tests in hack/agent-template-conv-row.test.mjs.
-import { headline, parseArgs } from './tool-heads.js';
+import { parseArgs } from './tool-heads.js';
 import { rowGlyph, rowShared } from './rules.js';
 import { kindOf } from './harness-start.js';
 import { kidsWords } from './harness-child.js';
@@ -36,7 +36,7 @@ export function saying(last, me = null) {
 const APPROVE_MAX = 160; // what would run, said whole on a row: longer is read in the conversation
 const lines = (s) => String(s ?? '').split('\n').map(line).filter(Boolean).join('\n');
 
-/** callLine(name, args): one call as what would run: a command as it is typed ("$ make"), a request as method and path, else its headline. */
+/** callLine(name, args): one call as what would run: a command as it is typed ("$ make"), a request as method and path, else what it is about. */
 export function callLine(name, args) {
   const a = parseArgs(args);
   if (typeof a.command === 'string' && a.command.trim()) return `$ ${a.command.trim()}`;
@@ -44,7 +44,7 @@ export function callLine(name, args) {
     const body = a.body == null || a.body === '' ? '' : ' ' + (typeof a.body === 'string' ? a.body : JSON.stringify(a.body));
     return `${String(a.method || 'GET').toUpperCase()} ${a.path}${body}`;
   }
-  return headline(name, args); // (the model's own word for it, maybe: never "all of it", wouldRun)
+  return askOf([{ function: { name, arguments: args } }]).title; // (the model's own word for it, maybe: never "all of it", wouldRun)
 }
 
 /**
