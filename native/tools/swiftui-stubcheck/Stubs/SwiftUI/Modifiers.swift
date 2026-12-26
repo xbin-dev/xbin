@@ -66,6 +66,7 @@ public struct ScrollGeometry: Sendable {
     public var containerSize: CGSize
     public var contentSize: CGSize
     public var contentInsets: EdgeInsets
+    public var visibleRect: CGRect { .zero }
 }
 public struct ScrollAnchorRole: Sendable { public static let initialOffset = ScrollAnchorRole(), sizeChanges = ScrollAnchorRole(), alignment = ScrollAnchorRole() }
 public enum ScrollPhase: Sendable, Equatable {
