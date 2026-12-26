@@ -573,7 +573,9 @@ private struct TopLevelSheets: View {
     var body: some View {
         let _ = cx?.model.revision
         if let root = cx?.model.root, root.type == "fragment" {
-            ForEach(FragmentLayout(root.children).sheets) { SheetView(node: $0) }
+            // (what is in the sheet presents none of these: a `nav` in it took that over with the rest of the environment,
+            // and opened the sheet again in the sheet, and in that one, 2026-12-26)
+            ForEach(FragmentLayout(root.children).sheets) { SheetView(node: $0) }.environment(\.xbinSplitSheets, false)
         }
     }
 }

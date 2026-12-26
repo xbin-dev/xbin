@@ -61,6 +61,7 @@ struct DockedStack: View {
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if n.type == "composer" { composer = $0 } }
                 }
                 .padding(.horizontal, layout.floats && (ScreenLayout.floats(n) || n.type == "request") ? 16 : 0)
+                .background { if layout.floats, n.type == "composer", n === docked.last { under } }
                 .zIndex(n.type == "composer" ? 1 : 0)
                 .transition(n.type == "dock" ? .offset(y: 24).combined(with: .opacity) : .identity) // (not its whole height: that went by under the box)
             }
@@ -68,20 +69,19 @@ struct DockedStack: View {
         }
         // (over the keyboard or the tabs a little room; over the phone's foot there is some)
         .padding(.bottom, layout.docked.last.map(ScreenLayout.floats) == true ? screen.foot ? 0 : 8 : 0)
-        .background(alignment: .bottom) { if layout.floats, layout.docked.last?.type == "composer" { under } }
         .environment(\.xbinPlacement, .dock)
         .environment(\.xbinDockSpace, space)
     }
 
-    /// Under the box and beside it the screen's own colour, from the middle of the box down: rows that went on
-    /// below it were read there, in a strip a line high.
+    /// Under the box and beside it the screen's own colour, from the middle of the box down to the phone's foot (or
+    /// to the keyboard, the tabs): rows that went on below it were read there, in a strip a line high.
     private var under: some View {
         VStack(spacing: 0) {
             LinearGradient(colors: [XbinColor.background.opacity(0), XbinColor.background], startPoint: .top, endPoint: .bottom)
-                .frame(height: composer / 2)
-            XbinColor.background.frame(height: composer / 2 + (screen.foot ? 0 : 8))
+            XbinColor.background
         }
-        .ignoresSafeArea(edges: .bottom)
+        .padding(.bottom, screen.foot ? 0 : -8)
+        .ignoresSafeArea(.container, edges: .bottom)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
