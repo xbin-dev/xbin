@@ -7,7 +7,7 @@ import XCTest
 /// XbinAgentWorkflowTests plays logs.
 /// - test01: the agent template's native view (apps/agent, its model
 ///   scripted: "ws: workflow {…}" makes it call the tool, "ws: sleep …" keeps
-///   an agent at work): the card in the conversation; opened, every agent;
+///   an agent at work): the line in the conversation; opened, every agent;
 ///   one of them, its answer; back, twice; Stop, confirmed, ends it.
 /// - test02: the Agent tab through xbind, the fake agent's "workflow N"
 ///   script (sdk/acp/acptest/flow.go): one that is done as xbind's log has
@@ -52,9 +52,9 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        let card = e.containing("Workflow: review")
-        e.expect(card, 60, "the workflow's card in the conversation")
-        for w in ["3 of 6 agents", "Find", "Check", "Report"] { e.expect(e.containing(w), 20, "the card says “\(w)”") }
+        let card = e.app.buttons.matching(NSPredicate(format: "identifier == 'tool-line' AND label CONTAINS %@", "review")).firstMatch
+        e.expect(card, 60, "the workflow's line in the conversation")
+        for w in ["3 of 6", "Find", "Check", "Report"] { e.expect(e.containing(w), 20, "it says “\(w)”") }
         e.shot("flow-real-01-template-card")
 
         let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch
@@ -63,8 +63,6 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         let work = e.agentRow("The timeout is never cleared")
         e.expect(work, 20, "every agent, those at work first")
         e.shot("flow-real-02-template-all")
-        let find = e.containing("Find")
-        if !e.agentRow("main.go").exists { find.tap() }
         let main = e.agentRow("main.go")
         e.expect(main, 10, "a finished phase's agents")
         main.tap()
@@ -81,7 +79,7 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.shot("flow-real-04-template-stop")
         sure.tap()
         await e.eventually("the workflow is stopped on the server", timeout: 20) { (try await e.server.workflowState(run)) == "canceled" }
-        e.expect(e.containing("stopped after"), 20, "…and says so here")
+        e.expect(e.agentRow("Stopped"), 20, "…and says so here")
         e.navBack(timeout: 5)?.tap()
         e.expect(card, 10, "back: the conversation")
         e.shot("flow-real-05-template-stopped")
@@ -128,9 +126,9 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         e.launch()
         e.ensureWorkspace()
         e.app.open(URL(string: "xbin://\(e.server.authority)/xbin/agent#c=\(id)")!)
-        let card = e.containing("Workflow: review")
-        e.expect(card, 90, "the workflow's card in the conversation")
-        e.expect(e.containing("3 of 6 agents"), 20, "how far it is")
+        let card = e.app.buttons.matching(NSPredicate(format: "identifier == 'tool-line' AND label CONTAINS %@", "review")).firstMatch
+        e.expect(card, 90, "the workflow's line in the conversation")
+        e.expect(e.containing("3 of 6"), 20, "how far it is")
         e.shot("flow-real-08-ws-card")
         let open = e.app.buttons.matching(identifier: "toolcard-open").firstMatch
         XCTAssertTrue(e.until(10) { open.exists && open.isHittable }, "the card's Open")
@@ -149,7 +147,7 @@ final class XbinAgentWorkflowEngineTests: XCTestCase {
         let sure = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop it")).firstMatch
         e.expect(sure, 10, "it asks first")
         sure.tap()
-        e.expect(e.containing("stopped after"), 30, "stopped, and says so")
+        e.expect(e.agentRow("Stopped"), 30, "stopped, and says so")
         e.navBack(timeout: 5)?.tap()
         e.expect(card, 10, "back: the conversation")
         e.shot("flow-real-11-ws-stopped")

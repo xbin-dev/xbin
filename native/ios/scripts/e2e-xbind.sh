@@ -11,7 +11,10 @@
 #
 #   e2e-xbind.sh start [--port P]   build bin/{xbind,bx,fakeacp,fakeopenai},
 #                                   init a fresh workspace (+ testdata/
-#                                   e2e-tiles/* as apps/*), start fakeopenai
+#                                   e2e-tiles/* as apps/*, and apps/projects:
+#                                   the agent's native Projects over a fake
+#                                   backend, written by its test/native-tile.mjs
+#                                   where there is node), start fakeopenai
 #                                   on 127.0.0.1:P+1 and xbind on 127.0.0.1:P,
 #                                   create the admin account e2e with a random
 #                                   password, delete the login --dev seeds
@@ -306,6 +309,12 @@ start)
   # and wider than a phone, and apps/phone, with a mobile viewport; and
   # apps/parted, a partitioned tile (XbinPartitionsTests, D181).
   for t in "$repo"/native/ios/scripts/testdata/e2e-tiles/*/; do cp -r "$t" "$ws/apps/$(basename "$t")"; done
+  # apps/projects (XbinAgentProjectsTests): no provider, no sandbox, no backend
+  if command -v node >/dev/null 2>&1; then
+    node "$repo/builtin-templates/agent/test/native-tile.mjs" "$ws/apps/projects"
+  else
+    say "no node: apps/projects left out — XbinAgentProjectsTests will skip"
+  fi
   if [ "${XBIN_E2E_CARDS:-0}" = 1 ]; then
     cp -r "$repo/examples/calendar" "$ws/apps/calendar"
     cp -r "$repo/examples/email" "$ws/apps/email"
