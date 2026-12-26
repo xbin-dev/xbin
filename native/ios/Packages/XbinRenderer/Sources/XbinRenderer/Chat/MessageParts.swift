@@ -108,6 +108,7 @@ struct MessageQuoteView: View {
             face
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(Text(verbatim: quote.spoken))
+                .accessibilityIdentifier("message-quote")
         }
     }
 }
