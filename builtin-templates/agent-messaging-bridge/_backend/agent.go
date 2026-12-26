@@ -148,6 +148,16 @@ func (a *agentClient) ack(items ...ackItem) error {
 	return a.post("/adapter/ack", map[string]any{"acks": items}, nil)
 }
 
+// settle acks one row and answers how many rows that settled: none when the
+// agent had settled it already (as failed).
+func (a *agentClient) settle(item ackItem) (int, error) {
+	var out struct {
+		Settled int `json:"settled"`
+	}
+	err := a.post("/adapter/ack", map[string]any{"acks": []ackItem{item}}, &out)
+	return out.Settled, err
+}
+
 func (a *agentClient) outbox(since int64) (*http.Response, error) {
 	resp, err := a.hc.Get(a.base + "/adapter/outbox?since=" + strconv.FormatInt(since, 10))
 	if err != nil {

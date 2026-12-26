@@ -14,6 +14,7 @@
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
 import { ctx, guard, push, ui } from './ui.js';
+import { since, waitingTpl } from './caps.js';
 import { listDirect, addDirect, removeDirect, signinDirect, signoutDirect, refreshDirect, stateOf, scopeWords, SIGNIN_WATCH_MS } from '../model/mcp-direct.js';
 
 const TONE = { ok: nothing, warn: 'warn', bad: 'danger' };
@@ -51,28 +52,29 @@ const signin = (s) => act(async () => {
   open(r.url);
 });
 
-/** directSectionTpl(): the servers connected by URL, for the MCP screen. */
-export function directSectionTpl() {
+/** directSectionTpl(bound): the servers connected by URL, for the MCP screen (bound: the tip that says where tiles of the workspace are). */
+export function directSectionTpl(bound = nothing) {
   loadDirect();
   const l = st.list;
   const servers = (l && l.servers) || [];
   const canAdd = !!(l && (l.personal || l.canGlobal));
   return html`
     ${st.err || (l && l.errors.length) ? html`<section>${[st.err, ...((l && l.errors) || [])].filter(Boolean).map((e) => html`<notice tone="danger" text=${e}/>`)}</section>` : nothing}
-    <section title="Connected by URL" footer="What a conversation sends one goes to that server.">
-      ${!l ? html`<progress label="Loading…"/>` : servers.length ? repeat(servers, (s) => s.id, (s) => {
+    <section title="Connected by URL" tip=${bound === nothing ? { text: 'What a conversation sends one goes to that server.' } : bound}>
+      ${!l ? waitingTpl(2) : servers.length ? repeat(servers, (s) => s.id, (s) => {
         const sd = stateOf(s);
         const oauth = s.auth === 'oauth';
-        return html`<row title=${s.name} subtitle=${[scopeWords(s), sd.text, s.url].join(', ')} icon="server" tone=${TONE[sd.tone]}
-          detail=${(s.tools || []).length ? String(s.tools.length) : nothing}>
-          <actions>
-            ${s.canEdit && oauth ? html`<button icon="key" @tap=${signin(s)}>${s.signedIn ? 'Sign in again' : 'Sign in'}</button>` : nothing}
-            ${s.canEdit && oauth && s.signedIn ? html`<button icon="xmark" @tap=${act(() => signoutDirect(s))}>Sign out</button>` : nothing}
-            ${s.state !== 'signin' ? html`<button icon="refresh" @tap=${act(() => refreshDirect(s))}>Refresh</button>` : nothing}
+        const words = [sd.text, scopeWords(s)].join(', ');
+        return html`<row title=${s.name} titleLines=${1} subtitle=${words[0].toUpperCase() + words.slice(1)} text=${s.url} textLines=${1} icon="server" tone=${TONE[sd.tone]}>
+          <actions menu="press">
+            ${s.canEdit && oauth ? html`<button icon="key" tone="accent" @tap=${signin(s)}>${s.signedIn ? 'Sign in again' : 'Sign in'}</button>` : nothing}
+            ${s.canEdit && oauth && s.signedIn ? html`<button icon="xmark" place="menu" @tap=${act(() => signoutDirect(s))}>Sign out</button>` : nothing}
+            ${s.state !== 'signin' ? html`<button icon="refresh" place="menu" @tap=${act(() => refreshDirect(s))}>Refresh</button>` : nothing}
             ${s.canEdit ? html`<button icon="trash" role="destructive" confirm=${{ title: `Remove ${s.name}${s.scope === 'global' ? ' for everyone' : ''}?`, message: 'Its sign-in is forgotten.', label: 'Remove', destructive: true }}
               @tap=${act(() => removeDirect(s))}>Remove</button>` : nothing}
-          </actions></row>`;
-      }) : html`<empty icon="server" title="None yet"/>`}
+          </actions>
+          ${s.canEdit && s.state === 'signin' ? html`<stack axis="h"><button size=${since('button', 3, 's')} style=${since('button', 3, 'filled')} @tap=${signin(s)}>Sign in</button></stack>` : nothing}</row>`;
+      }) : nothing}
       ${canAdd ? html`<button icon="plus" @tap=${() => push({ kind: 'mcp-add' })}>Add an MCP server</button>` : nothing}
     </section>`;
 }
@@ -101,14 +103,14 @@ function addScreen(s) {
     ctx.paint();
   });
   return html`<screen title="Add an MCP server" style="form">
+    <toolbar><button role="primary" style=${since('button', 3, 'filled')} ?busy=${!!s.busy} ?disabled=${!String(s.url || '').trim()} @tap=${save}>Add</button></toolbar>
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
     <section>
-      <field kind="text" label="Address" placeholder="https://api.example.com/mcp" value=${s.url || ''} @input=${(e) => { s.url = e.value; }}/>
-      <field kind="text" label="Name" placeholder="from its address" value=${s.name || ''} @input=${(e) => { s.name = e.value; }}/>
+      <field kind="url" label="Address" focus="add" placeholder="https://api.example.com/mcp" value=${s.url || ''} @input=${(e) => { s.url = e.value; ctx.paint(); }}/>
+      <field kind="text" label="Name" placeholder="From its address" value=${s.name || ''} @input=${(e) => { s.name = e.value; }}/>
       ${scopes.length > 1 ? html`<picker label="For" value=${scope} options=${scopes} @change=${(e) => { s.scope = e.value; ctx.paint(); }}/>` : nothing}
-      <field kind="secure" label="Token" placeholder="only for a server that takes one" value="" @input=${(e) => secrets.set(s, e.value)}/>
+      <field kind="secure" label="Token" placeholder="For a server that takes one" value="" @input=${(e) => secrets.set(s, e.value)}/>
     </section>
-    <section><button role="primary" ?busy=${!!s.busy} @tap=${save}>Add</button></section>
   </screen>`;
 }
 

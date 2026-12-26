@@ -54,8 +54,9 @@ export function asks(it) {
   if (it.state === 'waiting') return 'A run needs you';
   if (it.access !== 'owner') return '';
   if (it.kind === 'channel') {
-    return [c.pendingPeers ? n(c.pendingPeers, 'Someone wants to pair', 'people want to pair') : '',
-      c.failedDeliveries ? n(c.failedDeliveries, 'A reply was not delivered', 'replies were not delivered') : ''].filter(Boolean).join(', ');
+    const pair = c.pendingPeers ? n(c.pendingPeers, 'Someone wants to pair', 'people want to pair') : '';
+    const lost = c.failedDeliveries ? n(c.failedDeliveries, 'A reply was not delivered', 'replies were not delivered') : '';
+    return pair && lost ? `${pair}, ${lost[0].toLowerCase()}${lost.slice(1)}` : pair || lost;
   }
   if (it.kind === 'trigger' && line(it.lastStatus).startsWith('needs-grant')) return `May not read ${nameOf(c.sourceRef)} yet`;
   return '';
@@ -126,13 +127,23 @@ export function groupsOf(items, { kind = '' } = {}) {
   return out.length === 1 && out[0].key === 'next' ? [{ ...out[0], title: '' }] : out;
 }
 
+// lead(text) → its first sentence, where that is short enough to stand for it, and what follows
+function lead(text) {
+  const m = line(text).match(/^(.{8,70}?[.!?:])\s+(\S.*)$/);
+  return m ? [m[1].replace(/[.:]$/, ''), m[2]] : [line(text).replace(/([^.])\.$/, '$1'), ''];
+}
+
 /**
  * runView(v, name) → a run of an automation's as a row says it, from the row
  * any conversation has (v: {title, sub, text, …}): the runs of one automation
- * share its name, so what a run came to is its title.
+ * share its name, so what a run came to is its title: its first sentence, the
+ * rest under it.
  */
 export function runView(v, name = '') {
   const title = plain(v.title);
   if (title && title !== plain(name)) return { ...v, title };
-  return v.sub ? { ...v, title: v.sub, sub: v.text, text: '' } : { ...v, title: 'No answer' };
+  if (!v.sub) return { ...v, title: 'No answer' };
+  if (v.state) return { ...v, title: v.sub, sub: v.text, text: '' };
+  const [first, rest] = lead(v.sub);
+  return { ...v, title: first, sub: rest, text: '' };
 }

@@ -22,8 +22,13 @@
             "open": "c=39",
             "title": "Migrate the billing tables",
             "reason": "approval",
-            "text": "Run psql against db-2 (it writes)",
-            "at": 1789999400000
+            "text": "Wants to run bash — approve or deny.",
+            "at": 1789999400000,
+            "approve": {
+              "run": 39,
+              "park": "park-39",
+              "says": "bash: psql -h db-2 -f migrate.sql, cwd /work/billing"
+            }
           },
           {
             "run": 35,
@@ -58,7 +63,30 @@
           "text": "Root cause: the cache volume on ci-3 filled up at 02:10, so the build could not write its artefacts. I cleared it and re-ran the job, which passed.",
           "at": 1789996400000
         },
-        "halted": false
+        "halted": false,
+        "answers": [
+          {
+            "run": 40,
+            "open": "c=40",
+            "title": "Why did the nightly build fail?",
+            "text": "Root cause: the cache volume on ci-3 filled up at 02:10, so the build could not write its artefacts. I cleared it and re-ran the job, which passed.",
+            "at": 1789996400000
+          },
+          {
+            "run": 30,
+            "open": "c=30",
+            "title": "Which vendor for support?",
+            "text": "Acme is cheaper per seat, Globex answers at night.",
+            "at": 1789990000000
+          },
+          {
+            "run": 29,
+            "open": "c=29",
+            "title": "Office move checklist",
+            "text": "Eleven things, four of them before Friday.",
+            "at": 1789950000000
+          }
+        ]
       }
     }
   },

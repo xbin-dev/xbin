@@ -1,0 +1,11 @@
+{
+  "about": "one sandbox: what works in it now (a coding agent, a test run, a terminal), its processor, memory and disk with the last hour as a chart, Terminal filled at the foot",
+  "self": "apps/coding-sandbox",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": [
+    {
+      "select": "row[title=api-dev]",
+      "type": "tap"
+    }
+  ]
+}

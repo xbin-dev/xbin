@@ -32,6 +32,10 @@ type Event struct {
 	Day   string `json:"day"`  // YYYY-MM-DD
 	Time  string `json:"time"` // HH:MM, "" for all day
 	Title string `json:"title"`
+	// What the app's view adds to it; absent where nobody said.
+	Minutes int    `json:"minutes,omitempty"` // how long it lasts
+	Place   string `json:"place,omitempty"`
+	Notes   string `json:"notes,omitempty"`
 	// At is when it starts, ms since the epoch: Day and Time in this
 	// backend's zone (time.Local: its TZ, UTC without one). Absent for an
 	// all-day event. Computed on read, never stored.
@@ -41,7 +45,27 @@ type Event struct {
 const (
 	dayFmt      = "2006-01-02"
 	upcomingMax = 20 // events GET /upcoming lists at most
+	rangeMax    = 62 // days GET /events?from=&to= answers at most
 )
+
+// readEvent reads an event a person wrote: its day and time as they stand,
+// or, with "at", the moment they meant (their phone's clock may be in
+// another zone than this backend's: at is what both agree on).
+func readEvent(r *http.Request) (Event, error) {
+	var ev Event
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&ev); err != nil {
+		return ev, err
+	}
+	if ev.At > 0 {
+		t := time.UnixMilli(ev.At).In(time.Local)
+		ev.Day, ev.Time = t.Format(dayFmt), t.Format("15:04")
+	}
+	if ev.Day == "" || ev.Title == "" || ev.Minutes < 0 {
+		return ev, errors.New("need {day, time?, title}, or {at, title}")
+	}
+	ev.At = 0
+	return ev, nil
+}
 
 // startOf is when ev starts in this backend's zone; 0 for an all-day event
 // or a time that doesn't parse.
@@ -123,29 +147,85 @@ func main() {
 		return events, nil
 	}
 
-	// add stores ev under a fresh id, tells the bus and the app, and
-	// answers it.
-	add := func(w http.ResponseWriter, r *http.Request, ev Event) {
-		ev.ID = fmt.Sprintf("%s/%d", ev.Day, time.Now().UnixNano())
+	// tell: the bus (anyone granted reader on res:apps/calendar/bus sees it
+	// live) and the app, which refreshes this tile's card and open views.
+	tell := func(r *http.Request, topic string, ev Event) {
+		_ = xbin.Publish(xbin.Resource("bus"), topic, ev)
+		_ = xbin.TileChanged(r.Context(), "events", "day/"+ev.Day)
+	}
+
+	// put stores ev, under a fresh id of its day unless it has one there,
+	// tells of it and answers it.
+	put := func(w http.ResponseWriter, r *http.Request, ev Event, topic string) {
+		if !strings.HasPrefix(ev.ID, ev.Day+"/") {
+			ev.ID = fmt.Sprintf("%s/%d", ev.Day, time.Now().UnixNano())
+		}
 		ev.At = 0
 		if err := kv.PutJSON(ev.ID, ev); err != nil {
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
-		// Anyone granted reader on res:apps/calendar/bus sees this live.
-		_ = xbin.Publish(xbin.Resource("bus"), "events/created", ev)
-		// The app refreshes this tile's card and open views (best effort).
-		_ = xbin.TileChanged(r.Context(), "events", "day/"+ev.Day)
+		tell(r, topic, ev)
 		ev.At = startOf(ev)
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(ev)
 	}
+	add := func(w http.ResponseWriter, r *http.Request, ev Event) {
+		ev.ID = ""
+		put(w, r, ev, "events/created")
+	}
+
+	// stored is the event a path names, if there is one.
+	stored := func(r *http.Request) (Event, bool) {
+		id := r.PathValue("id")
+		var ev Event
+		ok := id != "" && kv.GetJSON(id, &ev) == nil && ev.ID == id
+		return ev, ok
+	}
+
+	// between lists the events from one day to another, both included.
+	between := func(from, to string) ([]Event, error) {
+		events := []Event{}
+		first, _ := time.Parse(dayFmt, from)
+		for m := first.AddDate(0, 0, 1-first.Day()); m.Format(dayFmt) <= to; m = m.AddDate(0, 1, 0) {
+			keys, err := kv.List(m.Format("2006-01") + "-") // a month's keys at once
+			if err != nil {
+				return nil, err
+			}
+			for _, k := range keys {
+				day, _, _ := strings.Cut(k, "/")
+				var ev Event
+				if day >= from && day <= to && kv.GetJSON(k, &ev) == nil {
+					ev.At = startOf(ev)
+					events = append(events, ev)
+				}
+			}
+		}
+		byStart(events)
+		return events, nil
+	}
 
 	mux := http.NewServeMux()
 
-	// GET /events?day=YYYY-MM-DD (default today) — role: reader
+	// GET /events?day=YYYY-MM-DD (default today), or ?from=&to= — role: reader
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
-		day := r.URL.Query().Get("day")
+		q := r.URL.Query()
+		if q.Has("from") || q.Has("to") {
+			from, err1 := time.Parse(dayFmt, q.Get("from"))
+			to, err2 := time.Parse(dayFmt, q.Get("to"))
+			if err1 != nil || err2 != nil || to.Before(from) || to.Sub(from) > rangeMax*24*time.Hour {
+				xbin.WriteError(w, http.StatusBadRequest, fmt.Sprintf("from and to are days, at most %d apart", rangeMax))
+				return
+			}
+			events, err := between(q.Get("from"), q.Get("to"))
+			if err != nil {
+				xbin.WriteError(w, http.StatusBadGateway, err.Error())
+				return
+			}
+			_, _ = xbin.JSONETag(w, r, map[string]any{"from": q.Get("from"), "to": q.Get("to"), "events": events})
+			return
+		}
+		day := q.Get("day")
 		if day == "" {
 			day = time.Now().Format(dayFmt)
 		}
@@ -189,14 +269,52 @@ func main() {
 		_, _ = xbin.JSONETag(w, r, map[string]any{"day": now.Format(dayFmt), "days": days, "zone": zone, "events": events, "slot": slot})
 	})
 
-	// POST /events {day, time, title} — role: writer
+	// POST /events {day, time, title} or {at, title}, and minutes, place,
+	// notes — role: writer
 	mux.Handle("POST /events", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
-		var ev Event
-		if err := json.NewDecoder(r.Body).Decode(&ev); err != nil || ev.Day == "" || ev.Title == "" {
+		ev, err := readEvent(r)
+		if err != nil {
 			http.Error(w, `{"error":"need {day, time?, title}"}`, http.StatusBadRequest)
 			return
 		}
 		add(w, r, ev)
+	}))
+
+	// PUT /events/{id} — role: writer. The event as it is now; on another
+	// day it gets another id (an id starts with its day).
+	mux.Handle("PUT /events/{id...}", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
+		old, ok := stored(r)
+		if !ok {
+			xbin.WriteError(w, http.StatusNotFound, "no such event")
+			return
+		}
+		ev, err := readEvent(r)
+		if err != nil {
+			xbin.WriteError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		ev.ID = old.ID
+		if ev.Day != old.Day {
+			_ = kv.Delete(old.ID)
+			tell(r, "events/deleted", old)
+		}
+		put(w, r, ev, "events/updated")
+	}))
+
+	// DELETE /events/{id} — role: writer. POST /events with what it was
+	// brings it back (the view's Undo).
+	mux.Handle("DELETE /events/{id...}", xbin.RoleFunc("writer", func(w http.ResponseWriter, r *http.Request) {
+		old, ok := stored(r)
+		if !ok {
+			xbin.WriteError(w, http.StatusNotFound, "no such event")
+			return
+		}
+		if err := kv.Delete(old.ID); err != nil {
+			xbin.WriteError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		tell(r, "events/deleted", old)
+		w.WriteHeader(http.StatusNoContent)
 	}))
 
 	// POST /events/quick {title?, in?, at?} — role: writer. An event at a

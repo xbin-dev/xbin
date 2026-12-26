@@ -224,14 +224,14 @@ export function stepsTpl(r, o = {}) {
 // --- what is said -------------------------------------------------------------------------------
 
 const metaOf = (r, o) => [r.work || !r.from || !(r.t > r.from) ? '' : spanWords(r.t - r.from), o.spent ? o.spent(r) : ''].filter(Boolean).join(', ');
-const canShare = () => rev('actions', 4);
+const feet = () => rev('actions', 4); // glyphs in a line under a message
 
 /** sayTpl(r, o): the agent's words; under the last of a turn how long it took, and what to do with them. */
 export function sayTpl(r, o = {}) {
   const b = r.b, live = b.k === 'draft', t = r.text;
   return html`<message role="assistant" markdown text=${t} streaming=${on(live)} meta=${(r.foot && metaOf(r, o)) || nothing} muted=${on(o.muted)}
       selectionMenu=${o.talk && !live ? MENU : nothing} @selection=${o.talk && !live ? picked : nothing}>
-    ${t ? html`<actions menu=${r.foot && canShare() ? 'foot' : 'press'}>
+    ${t ? html`<actions menu=${r.foot && feet() ? 'foot' : 'press'}>
       ${copyTpl(t)}
       <button icon="share" @tap=${() => Promise.resolve(native.share({ text: t })).catch(() => {})}>Share…</button>
       ${o.talk && !live ? html`<button icon="quote" @tap=${() => quote(t)}>Quote</button>` : nothing}
@@ -269,7 +269,6 @@ export function askTpl(r, o = {}) {
 
 // --- what stands between ---------------------------------------------------------------------------
 
-const DOC = { xlsx: 'grid', docx: 'doc', pptx: 'window' };
 const MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', pdf: 'application/pdf', html: 'text/html', htm: 'text/html', md: 'text/markdown' };
 const extOf = (p) => String(p || '').split('.').pop().toLowerCase();
@@ -281,7 +280,6 @@ export function madeTpl(r, o = {}) {
       @open=${(e) => { const x = pages.find((y) => y.id === e.id); if (x && o.openRender) { const d = x.b.detail; o.openRender(run(x.b), d.path, d.version, false, d.links); } }}/>` : nothing}
     ${repeat(live, (x) => x.id, ({ b }) => html`<toolcard title=${`Live page on ${b.detail.name || b.detail.sandbox}:${b.detail.port}`} icon="globe" family="live" state="ok" @open=${() => o.openLive && o.openLive(run(b), b.detail, false)}/>`)}`;
 }
-export const docIcon = (p) => DOC[extOf(p)] || 'file';
 
 /** lineTpl(b): a journal line that stands by itself. */
 export function lineTpl(b, o = {}) {

@@ -18,7 +18,9 @@ contract, and it wins.
 | the `/scm/*` routes | `_backend/{hello,tokens,repos,stats,pulls,checks,issues,poll}.go` |
 | the page's API; kv and the vault | `_backend/page.go`, `_backend/store.go` |
 | events: webhooks (signature, accounts, dedupe, access caches, health, catch-up); GitHub → event v1 and the checks a body's fields get; a CI event's branch shown to be this repo's, never a fork's; subscriptions and the relay's; the outbox and `GET /scm/events`; delivery and retries | `_backend/hook.go`; `_backend/normalize.go`, `_backend/normalize_gh.go`; `_backend/forks.go`; `_backend/subs.go`; `_backend/outbox.go`; `_backend/deliver.go` |
-| the page; the xbin app's view | `index.html` + `scm.js`; `native.js` |
+| a person's own GitHub (API.md §10): what waits for them, one pull request or issue, what they do about it, what they are told of | `_backend/inbox.go`, `_backend/mine.go`, `_backend/acts.go`, `_backend/tell.go` |
+| the page | `index.html` + `scm.js` |
+| the xbin app's view: words and decisions (pure); state and requests; the screens; its card; the short view of an older app | `model/inbox.js`, `model/pull.js`; `native/state.js`; `native.js`, `native/*.js`; `card.js`; `native/plain.js` |
 | the fake GitHub (its webhook side: signed fixtures, fake consumers) and the tests | `_backend/fakegh*_test.go`, `_backend/harness_test.go`, `_backend/*_test.go`, `_backend/testdata/` |
 
 ## Rules
@@ -34,6 +36,10 @@ contract, and it wins.
   anything — so global re-checks every field against GitHub and the policy.
 - **A person's sign-in stays in their partition.** Global may see an access
   token in transit (identity, scope, revoke) and never keeps it.
+- **What a person does here is theirs**: the routes of `mine.go` and
+  `acts.go` take their own page alone (`mineGuard`) and their own sign-in,
+  never the bot, a consumer or an agent. An approval and a merge name the
+  commit that was read.
 - Text GitHub's users wrote (bodies, comments, CI output, logs) passes
   through untrusted, clipped where the contract says. A webhook body is
   attacker-controlled: every field an event takes from it goes through

@@ -30,6 +30,7 @@ import (
 // config is the tile's settings (kv "config").
 type config struct {
 	Platform string `json:"platform,omitempty"` // which registered platform runs ("" = the first real one, else the console)
+	Keep     *bool  `json:"keep,omitempty"`     // write the last messages down (history.go); absent: no
 }
 
 // state is what the page shows.
@@ -69,6 +70,8 @@ type Tile struct {
 	plat     Platform
 	channels map[string]accountView // account id → its channel
 	events   []eventLog
+	hist     []histMsg // the last messages, oldest first (history.go)
+	histSeq  int
 	wake     chan struct{}
 	work     chan spoolItem
 	ow, wo   sync.Once
@@ -318,6 +321,7 @@ func (t *Tile) routes(mux *http.ServeMux) {
 		t.kick()
 		xbin.WriteJSON(w, 200, map[string]string{"ok": "true"})
 	}))
+	t.historyRoutes(mux) // the app's view (history.go)
 	consoleRoutes(t, mux)
 }
 
@@ -340,7 +344,8 @@ func (t *Tile) handleStatus(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	xbin.WriteJSON(w, 200, map[string]any{"state": st, "info": info, "secretsSet": secrets, "events": events,
-		"platforms": platformNames(), "agent": t.agent.base != ""})
+		"platforms": platformNames(), "agent": t.agent.base != "", "keep": t.keeps(),
+		"write": maySeeWords(r)})
 }
 
 // mayWrite: settings and credentials need write access to this tile — anyone
@@ -353,15 +358,28 @@ func mayWrite(w http.ResponseWriter, r *http.Request) bool {
 	return false
 }
 
-// handleConfig picks the platform: PUT /config {platform}.
+// handleConfig picks the platform and whether the last messages are written
+// down: PUT /config {platform?, keep?}. A field left out stays as it is.
 func (t *Tile) handleConfig(w http.ResponseWriter, r *http.Request) {
 	if !mayWrite(w, r) {
 		return
 	}
-	var c config
-	if err := json.NewDecoder(r.Body).Decode(&c); err != nil {
-		xbin.WriteError(w, 400, "need {platform}")
+	var in struct {
+		Platform *string `json:"platform"`
+		Keep     *bool   `json:"keep"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		xbin.WriteError(w, 400, "need {platform} or {keep}")
 		return
+	}
+	t.mu.Lock()
+	c := t.cfg
+	t.mu.Unlock()
+	if in.Platform != nil {
+		c.Platform = *in.Platform
+	}
+	if in.Keep != nil {
+		c.Keep = in.Keep
 	}
 	if c.Platform != "" && choosePlatform(c.Platform) != c.Platform {
 		xbin.WriteError(w, 400, "no platform "+c.Platform+" (registered: "+strings.Join(platformNames(), ", ")+")")
@@ -375,7 +393,13 @@ func (t *Tile) handleConfig(w http.ResponseWriter, r *http.Request) {
 	t.mu.Lock()
 	t.cfg = c
 	t.mu.Unlock()
-	t.kick()
+	if in.Keep != nil && !*in.Keep {
+		t.forgetHistory()
+	}
+	if in.Platform != nil || in.Keep == nil { // the platform starts over (a page that sends {} too, as before)
+		t.kick()
+	}
+	t.changed.note("status")
 	xbin.WriteJSON(w, 200, c)
 }
 
@@ -449,6 +473,7 @@ func main() {
 		return xbin.SetSecret(name, v)
 	}
 	t.changed = &changeNote{every: time.Second, send: tileChanged()}
+	t.loadHistory()
 	t.replaySpool()
 	go t.run()
 	mux := http.NewServeMux()

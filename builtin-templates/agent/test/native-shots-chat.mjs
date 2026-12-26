@@ -4,8 +4,9 @@
 // is one conversation the backend's stub answers.
 const T = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 
-/** chatScenes({NOW, ME, tap, base}) → {name: [state, steps, change]}; base: the seed they add to. */
-export function chatScenes({ NOW, ME, tap }) {
+/** chatScenes({NOW}) → {name: [state, steps, change]}; change(seed) adds the conversation to a seed. */
+export function chatScenes({ NOW }) {
+  const tap = (m) => ({ tap: m });
   const now = Math.floor(NOW / 1000);
   // conv: a seed with one conversation: f(api) writes its rows, `t` the seconds before now
   const conv = (id, run, f, extra = {}) => (s) => {
@@ -117,5 +118,4 @@ export function chatScenes({ NOW, ME, tap }) {
       view: { access: 'participant', acl: { owner: 'nora', visibility: 'team', teamRole: 'participant', members: [{ user: 'admin', role: 'participant' }] } } }, done())],
     'coming': [{ hash: 'c=999' }, [], (s) => ({ ...s, runs: [{ id: 999, title: 'Fix the token check', status: 'idle', activityMs: NOW }, ...s.runs], hang: ['/runs/999/view'] })],
   };
-  void ME; void tap;
 }

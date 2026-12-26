@@ -144,6 +144,13 @@ func (t *Tile) deliverIn(e Event) {
 				}
 			}
 			t.logEvent(eventLog{Kind: "in", Where: where, Who: e.Sender.Name, Text: text, Verdict: verdict})
+			switch {
+			case v.Dup: // told before
+			case v.Accepted:
+				t.historyIn(e, "ok", "", nil)
+			default:
+				t.historyIn(e, "ignored", v.Reason, nil)
+			}
 			return
 		}
 		if errors.Is(err, errUnknownChannel) {
@@ -155,6 +162,14 @@ func (t *Tile) deliverIn(e Event) {
 		t.sleep(&backoff)
 	}
 	t.logEvent(eventLog{Kind: "error", Where: where, Text: "gave up reaching the agent: " + clip(e.Text, 60)})
+	lost := e
+	lost.Files = nil
+	for _, f := range e.Files { // a file by reference can be fetched again; inline bytes aren't kept
+		if f.Data == nil {
+			lost.Files = append(lost.Files, f)
+		}
+	}
+	t.historyIn(e, "failed", "the agent couldn't be reached", &lost)
 }
 
 func (t *Tile) sleep(backoff *time.Duration) {

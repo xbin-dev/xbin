@@ -1,0 +1,78 @@
+{
+ "about": "examples/calendar: a day turned by a swipe (`pager`), the week's days as chips with how much is on each, what is free between two events as a row that takes something new",
+ "self": "apps/calendar",
+ "hash": "#day=2026-09-24",
+ "routes": {
+  "GET /api/apps/calendar/events?from=2026-08-25&to=2026-10-07": {
+   "json": {
+    "from": "",
+    "to": "",
+    "events": [
+     {
+      "id": "2026-09-21/1",
+      "day": "2026-09-21",
+      "time": "",
+      "title": "Ada's birthday"
+     },
+     {
+      "id": "2026-09-21/2",
+      "day": "2026-09-21",
+      "time": "09:30",
+      "title": "Standup",
+      "minutes": 15,
+      "at": 1789983000000
+     },
+     {
+      "id": "2026-09-21/3",
+      "day": "2026-09-21",
+      "time": "14:00",
+      "title": "Design review",
+      "minutes": 60,
+      "place": "Room 2",
+      "notes": "Bring the two sketches. Agenda: https://docs.example/review",
+      "at": 1789999200000
+     },
+     {
+      "id": "2026-09-21/4",
+      "day": "2026-09-21",
+      "time": "16:30",
+      "title": "Call with Chiara",
+      "minutes": 30,
+      "at": 1790008200000
+     },
+     {
+      "id": "2026-09-22/5",
+      "day": "2026-09-22",
+      "time": "08:15",
+      "title": "Dentist",
+      "minutes": 45,
+      "place": "12 Harbour Street",
+      "at": 1790064900000
+     },
+     {
+      "id": "2026-09-24/6",
+      "day": "2026-09-24",
+      "time": "10:00",
+      "title": "Survey of the north rail, with the whole crew and the surveyor from Harbour Works",
+      "minutes": 120,
+      "place": "Slipway",
+      "at": 1790244000000
+     },
+     {
+      "id": "2026-09-24/7",
+      "day": "2026-09-24",
+      "time": "18:30",
+      "title": "Choir",
+      "at": 1790274600000
+     },
+     {
+      "id": "2026-09-28/8",
+      "day": "2026-09-28",
+      "time": "",
+      "title": "Trieste"
+     }
+    ]
+   }
+  }
+ }
+}

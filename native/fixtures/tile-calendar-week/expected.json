@@ -1,0 +1,80 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"September 2026","style":"list","large":false,"refreshable":true},"e":["refresh"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"back","label":"Previous week"},"e":["tap"]},
+        {"k":"r.0.0.0.1","t":"button","p":{"icon":"forward","label":"Next week"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"toolbar","p":{"place":"bottom"},"c":[
+        {"k":"r.0.0.1.0","t":"button","p":{"disabled":true,"label":"Today"},"e":["tap"]},
+        {"k":"r.0.0.1.1","t":"picker","p":{"style":"segmented","value":"week","options":[{"value":"month","label":"Month"},{"value":"week","label":"Week"},{"value":"day","label":"Day"}]},"e":["change"]},
+        {"k":"r.0.0.1.2","t":"button","p":{"icon":"plus","style":"filled","shortcut":"cmd+n","label":"New event"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.3","t":"list","p":{"style":"plain","scrollTo":"2026-09-21#week"},"c":[
+        {"k":"r.0.0.3.0:2026-09-20:2026-09-20","t":"section","p":{"title":"Yesterday","more":"Add"},"e":["more"],"c":[]},
+        {"k":"r.0.0.3.0:2026-09-21:2026-09-21","t":"section","p":{"title":"Today","more":"Add"},"e":["more"],"c":[
+          {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/1","t":"row","p":{"title":"Ada's birthday","titleLines":2,"subtitleLines":1,"detail":"All day","detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/1.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/1.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/1.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/2","t":"row","p":{"title":"Standup","titleLines":2,"subtitle":"15 min","subtitleLines":1,"detailAt":1789983000000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/2.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/2.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/2.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/2.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/3","t":"row","p":{"title":"Design review","titleLines":2,"subtitle":"1 h, Room 2","subtitleLines":1,"detailAt":1789999200000,"detailFormat":"time","detailPlace":"title","selected":false,"badge":"Now","badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/3.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/3.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/3.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/3.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/4","t":"row","p":{"title":"Call with Chiara","titleLines":2,"subtitle":"30 min","subtitleLines":1,"detailAt":1790008200000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/4.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/4.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/4.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-21:2026-09-21.0:2026-09-21/4.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.3.0:2026-09-22:2026-09-22","t":"section","p":{"title":"Tomorrow","more":"Add"},"e":["more"],"c":[
+          {"k":"r.0.0.3.0:2026-09-22:2026-09-22.0:2026-09-22/5","t":"row","p":{"title":"Dentist","titleLines":2,"subtitle":"45 min, 12 Harbour Street","subtitleLines":1,"detailAt":1790064900000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-22:2026-09-22.0:2026-09-22/5.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-22:2026-09-22.0:2026-09-22/5.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-22:2026-09-22.0:2026-09-22/5.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-22:2026-09-22.0:2026-09-22/5.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.3.0:2026-09-23:2026-09-23","t":"section","p":{"title":"Wednesday, September 23","more":"Add"},"e":["more"],"c":[]},
+        {"k":"r.0.0.3.0:2026-09-24:2026-09-24","t":"section","p":{"title":"Thursday, September 24","more":"Add"},"e":["more"],"c":[
+          {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/6","t":"row","p":{"title":"Survey of the north rail, with the whole crew and the surveyor from Harbour Works","titleLines":2,"subtitle":"2 h, Slipway","subtitleLines":1,"detailAt":1790244000000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/6.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/6.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/6.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/6.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/7","t":"row","p":{"title":"Choir","titleLines":2,"subtitleLines":1,"detailAt":1790274600000,"detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/7.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/7.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/7.0.1","t":"button","p":{"icon":"pencil","tone":"accent","label":"Edit"},"e":["tap"]},
+              {"k":"r.0.0.3.0:2026-09-24:2026-09-24.0:2026-09-24/7.0.2","t":"button","p":{"place":"menu","icon":"calendar-plus","label":"Add to this phone's calendar"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.3.0:2026-09-25:2026-09-25","t":"section","p":{"title":"Friday, September 25","more":"Add"},"e":["more"],"c":[]},
+        {"k":"r.0.0.3.0:2026-09-26:2026-09-26","t":"section","p":{"title":"Saturday, September 26","more":"Add"},"e":["more"],"c":[]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":""},"c":[
+      {"k":"r.0.1.0","t":"empty","p":{"icon":"calendar","title":"No event open"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false}}
+]}}

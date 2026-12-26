@@ -42,7 +42,7 @@
  * of its own; without it the call rejects at once (haptic does nothing).
  */
 import { VOCAB, fullCaps } from '/vendor/xb/vocab.js';
-import { buildTree } from '/vendor/xb/rt-build.js';
+import { buildTree, Built } from '/vendor/xb/rt-build.js';
 import { diff, cloneJSON } from '/vendor/xb/rt-diff.js';
 import { MarkdownCache } from '/vendor/xb/rt-markdown.js';
 import { moveRow, orderOps, ownEvent, rowsOf } from '/vendor/xb/rt-lists.js';
@@ -212,11 +212,12 @@ export function createRuntime(opts = {}) {
     if (e?.stack) m.stack = String(e.stack);
     send(m);
   }
-  const env = { caps, diag, unsupported, md, self };
+  const reuse = () => (opts.reuse === false ? null : new Built()); // (false: a test's comparison)
+  const env = { caps, diag, unsupported, md, self, built: reuse() };
   // the widget's own markdown cache: a build evicts what it did not touch;
   // its vocabulary is a card's with the `card` feature, else rev 1's list —
   // where a kit primitive the app doesn't know is unsupported (§15)
-  const widgetEnv = { ...env, md: new MarkdownCache(), allow: cardOn ? VOCAB.card.prims : VOCAB.widget.prims,
+  const widgetEnv = { ...env, md: new MarkdownCache(), built: reuse(), allow: cardOn ? VOCAB.card.prims : VOCAB.widget.prims,
     kit: VOCAB.card.prims, cards: cardOn };
 
   function renderTo(T, v) {
@@ -295,11 +296,11 @@ export function createRuntime(opts = {}) {
       if (rep && own(node.p, rep.prop)) {
         const v = own(rep, 'value') ? rep.value : pl[rep.from || rep.prop];
         const stale = typeof seenN === 'number' && (T.sentAt.get(`${k}\0${rep.prop}`) ?? 0) > seenN;
-        if (v !== undefined && !stale) node.p[rep.prop] = cloneJSON(v);
+        if (v !== undefined && !stale) { node.p[rep.prop] = cloneJSON(v); (T === wdg ? widgetEnv : env).built?.touch(k); }
       }
     }
     const list = node?.t === 'list' ? node : null; // (its rows by key: rt-lists.js)
-    if (list && type === 'move' && !moved(T, list, pl, seenN)) return false;
+    if (list && type === 'move') { (T === wdg ? widgetEnv : env).built?.touch(k); if (!moved(T, list, pl, seenN)) return false; }
     const h = T.handlers.get(k)?.[type];
     if (typeof h !== 'function') return false;
     const given = list ? ownEvent(type, pl, T.own) : pl;
@@ -681,6 +682,7 @@ export function createRuntime(opts = {}) {
     get readySent() { return readySent; },
     // the memory store's contents (tests), null when the app keeps the store
     get storeDump() { return memoryStore ? memoryStore.dump() : null; },
+    get reused() { return env.built?.reused ?? 0; }, // how often a kept template gave its nodes again (tests)
     get markdownStats() { return { ...md.stats }; },
     // uncaught(e, where): report an error thrown outside a render or handler.
     uncaught: (e, where) => fail('uncaught', e, where),

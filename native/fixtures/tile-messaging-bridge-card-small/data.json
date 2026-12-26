@@ -87,6 +87,11 @@
         ],
         "agent": true
       }
+    },
+    "GET /api/apps/messaging-bridge/conversations": {
+      "json": {
+        "conversations": []
+      }
     }
   },
   "interactions": [

@@ -632,105 +632,6 @@ test('an app from before the four places — new chat with options, rename and s
   assert.equal(find(link, { t: 'button', p: { label: 'Copy' } }).p.copy, 'https://xbin.test/c/apps/agent/#join=TOKEN_9');
 });
 
-test('automations: the page, one schedule with its runs, the forms (all four kinds)', async () => {
-  const seed = { me: ME, runs: [{ id: 20, title: 'a digest', status: 'idle' }],
-    automations: [
-      { kind: 'schedule', id: 3, name: 'digest', access: 'owner', enabled: true, mode: 'isolated', config: { cron: '0 9 * * *', goal: 'sum up' }, unread: 2, runs: 4 },
-      { kind: 'watcher', id: 4, name: 'prices', access: 'oversee', owner: 'bob', enabled: false, config: { cron: '@every 1h', goal: 'watch' } },
-      { kind: 'channel', id: 5, name: 'slack', access: 'claim', summary: 'Slack · acme', config: { adapter: 'apps/slack', platform: 'slack' } },
-      { kind: 'trigger', id: 6, name: 'deploys', access: 'owner', enabled: true, summary: 'apps/webhooks pushes deploy', lastStatus: 'error: boom',
-        config: { source: 'push', sourceRef: 'apps/webhooks', toolset: 'private', dataClass: 'public', goal: 'check it', mode: 'isolated' } },
-    ],
-    autoRuns: { 3: [{ id: 20, title: 'a digest', activityMs: NOW - 5000, status: 'idle', unread: true }] },
-    routes: [['GET', '/triggers/unmatched$', { items: [{ from: 'apps/webhooks', name: 'release', count: 2 }] }],
-      ['GET', '/triggers/6/events$', { events: [{ eventId: 'e1', topic: 'deploy.prod', at: now - 60, accepted: true, runId: 20 }, { eventId: 'e2', topic: 'deploy.dev', at: now - 30, accepted: false, reason: 'rate' }] }]],
-  };
-  const r = await run(seed, [
-    { snapshot: 'detail' },
-    { tap: { t: 'button', p: { label: 'Run now' }, in: { t: 'screen', p: { title: 'digest' } } } },
-    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
-    { snapshot: 'list' },
-    { tap: { t: 'button', p: { label: 'New schedule' } } },
-    { input: [{ t: 'field', p: { label: 'Name' } }, 'standup'] },
-    { input: [{ t: 'field', p: { label: 'What to do' } }, 'post the standup'] },
-    { event: [{ t: 'picker', p: { label: 'Class' }, in: { t: 'screen', p: { title: 'New schedule' } } }, 'change', { value: 'coding' }] },
-    { snapshot: 'form' },
-    { tap: { t: 'button', p: { label: 'Create' } } },
-    { snapshot: 'created' },
-  ], { state: { hash: 'auto=schedule:3' } });
-  const d = r.snapshots.detail;
-  const nav = find(d, { t: 'nav' });
-  assert.deepEqual(nav.c.map((s) => s.p.title), ['Automations', 'digest'], 'a deep link to one automation');
-  const detail = topScreen(d);
-  assert.ok(find(detail, { t: 'row', p: { title: 'every day at 9:00' } }));
-  assert.equal(find(detail, { t: 'row', p: { title: 'Class' } }).p.detail, '🔒 Internal', 'a schedule from before classes: its lane\'s built-in');
-  assert.deepEqual(all(find(detail, { t: 'section', p: { title: 'Runs' } }), { t: 'row' }).map((x) => x.p.title), ['a digest']);
-  assert.equal(find(detail, { t: 'button', p: { label: 'Delete' } }).p.confirm.title, 'Delete "digest"?');
-  assert.ok(called(r, 'POST', /\/automations\/schedule\/3\/read$/).length, 'opening it marks its runs read');
-  assert.equal(called(r, 'POST', /\/schedules\/3\/trigger$/).length, 1);
-  const list = topScreen(r.snapshots.list);
-  assert.equal(list.p.title, 'Automations');
-  assert.deepEqual(all(list, { t: 'section' }).map((s) => (s.p || {}).title), ['Channels', 'Schedules', 'Watchers', 'Triggers', 'Pushes nothing took']);
-  const row = (title) => find(list, { t: 'row', p: { title } });
-  assert.equal(row('digest').p.badge, '2 new');
-  assert.equal(row('prices').p.badge, 'off');
-  assert.match(row('prices').p.subtitle, /^bob's/);
-  assert.equal(row('slack').p.badge, 'new');
-  assert.equal(row('deploys').p.badge, 'error');
-  assert.ok(find(list, { t: 'button', p: { label: 'Create a trigger' } }));
-  assert.equal(topScreen(r.snapshots.form).p.title, 'New schedule');
-  assert.deepEqual(find(topScreen(r.snapshots.form), { t: 'picker', p: { label: 'Class' } }).p.options.map((o) => o.value), ['internal', 'web', 'coding'],
-    'the classes you may use');
-  assert.deepEqual(JSON.parse(called(r, 'POST', /\/schedules$/)[0].body), { name: 'standup', cron: '0 9 * * *', goal: 'post the standup', mode: 'isolated',
-    visibility: 'private', watcher: false, class: 'coding', toolset: 'web', targetRun: 0 }, 'the class, and its lane as the legacy toolset');
-  assert.equal(topScreen(r.snapshots.created).p.title, 'standup', 'a new schedule opens');
-
-  // a trigger: its events and actions; the form refuses a lane/data-class clash
-  const t = await run(seed, [
-    { snapshot: 'trigger' },
-    { tap: { t: 'button', p: { label: 'Edit' } } },
-    { event: [{ t: 'picker', p: { label: 'Class' }, in: { t: 'screen', p: { title: 'Edit trigger' } } }, 'change', { value: 'web' }] },
-    { event: [{ t: 'picker', p: { label: 'The data it takes' } }, 'change', { value: 'private' }] },
-    { snapshot: 'clash' },
-  ], { state: { hash: 'auto=trigger:6' } });
-  const tr = topScreen(t.snapshots.trigger);
-  assert.equal(tr.p.title, 'deploys');
-  assert.deepEqual(all(find(tr, { t: 'section', p: { title: 'Recent events' } }), { t: 'row' }).map((x) => [x.p.title, x.p.detail]),
-    [['deploy.prod', 'ran #20'], ['deploy.dev', 'over its hourly cap']]);
-  assert.ok(find(tr, { t: 'notice', p: { tone: 'info' } }).p.text.startsWith('Pushes come from apps/webhooks'));
-  assert.ok(find(tr, { t: 'button', p: { label: 'Fire a test event' } }));
-  assert.equal(find(tr, { t: 'row', p: { title: 'Class' } }).p.detail, '🔒 Internal');
-  const form = topScreen(t.snapshots.clash);
-  assert.equal(form.p.title, 'Edit trigger');
-  assert.equal(find(form, { t: 'button', p: { label: 'Save' } }).p.disabled, true, 'the firewall holds Save');
-  assert.match(find(form, { t: 'notice', p: { tone: 'danger' } }).p.text, /^Its answers leave the workspace/);
-
-  // a channel to claim: its rules and Claim
-  const c = await run(seed, [{ snapshot: 'channel' }], { state: { hash: 'auto=channel:5' } });
-  const ch = topScreen(c.snapshots.channel);
-  assert.ok(find(ch, { t: 'picker', p: { label: 'Direct messages' } }));
-  assert.ok(find(ch, { t: 'button', p: { label: 'Claim' } }));
-  const web = find(ch, { t: 'picker', p: { label: 'Everyone else\'s class' } });
-  assert.deepEqual([web.p.value, web.p.options.map((o) => o.value)], ['web', ['web', 'coding']], 'everyone else\'s: web-lane classes only');
-  assert.equal(find(ch, { t: 'picker', p: { label: 'Trusted people\'s class' } }), null, 'no trusted class without the private lane');
-
-  // a run is pushed over its automation; back returns to it (D190)
-  const rr = await run(seed, [
-    { tap: { t: 'row', p: { title: 'a digest' }, in: { t: 'section', p: { title: 'Runs' } } } },
-    { wait: 30 },
-    { snapshot: 'run' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
-    { wait: 30 },
-    { snapshot: 'back' },
-  ], { state: { hash: 'auto=schedule:3' } });
-  assert.deepEqual(titles(rr.snapshots.run), ['Automations', 'digest', 'a digest']);
-  assert.ok(find(topScreen(rr.snapshots.run), { t: 'composer' }), 'the run, open');
-  assert.deepEqual(titles(rr.snapshots.back), ['Automations', 'digest'], 'back: the automation, still open');
-  const hashes = rr.messages.filter((m) => m.op === 'state').map((m) => m.state.hash);
-  assert.ok(hashes.includes('c=20'), 'the run\'s address on the way');
-  assert.equal(hashes.pop(), 'auto=schedule:3', 'and the automation\'s again');
-});
-
 test('run tools: memory, files and the editor, the run tree', async () => {
   const run = before;
   const seed = chatSeed();
@@ -894,7 +795,7 @@ test('classes (D116): the picker remembers your pick, the badge warns, managers 
     { snapshot: 'deleted' },
   ], { state: { hash: 'c=9' } });
   // the badge: the conversation's class, and the warning of a mixed one
-  assert.equal(topScreen(r.snapshots.chat).p.subtitle, 'can move internal data out', 'the warning in words; its class is among its details');
+  assert.equal(topScreen(r.snapshots.chat).p.subtitle, 'Can move internal data out', 'the warning in words; its class is among its details');
   assert.equal(find(r.snapshots.details, { t: 'row', p: { title: 'Bridge' } }).p.detail, 'can move internal data out');
   assert.equal(find(r.snapshots.chat, { t: 'picker', p: { label: 'Class' } }), null, 'an open conversation\'s class is fixed: no picker');
   // the picker: the tile's default first (a manager may use a managers' class), a pick is remembered

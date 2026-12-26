@@ -1,0 +1,25 @@
+{
+  "about": "the operators' settings, a size on its sheet: steppers in GiB, Save on once something differs",
+  "self": "apps/coding-sandbox",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": [
+    {
+      "select": "tabs",
+      "type": "change",
+      "payload": {
+        "key": "settings"
+      }
+    },
+    {
+      "select": "row[title=Medium]",
+      "type": "tap"
+    },
+    {
+      "select": "stepper[label=Memory]",
+      "type": "change",
+      "payload": {
+        "value": 6
+      }
+    }
+  ]
+}

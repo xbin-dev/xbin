@@ -234,7 +234,7 @@ final class XbinAgentNativeTests: XCTestCase {
         e.expect(item, 30, "the Automations screen lists the schedule")
         e.shot("agent-10-automations")
         item.tap()
-        let run = e.agentRow("⏱ E2E digest")
+        let run = e.agentRow("Quick answer") // (its runs share its name: each is what it came to)
         e.expect(run, 30, "the schedule's runs")
         run.tap()
         let answer = e.said("Quick answer.")
@@ -567,7 +567,7 @@ final class XbinAgentNativeTests: XCTestCase {
             shot("subagent")
 
             e.openInRunningApp("xbin://\(e.server.authority)/c/apps/agent#auto=schedule:\(schedule)")
-            if e.agentRow("⏱ E2E digest").waitForExistence(timeout: 30) { shot("automation") }
+            if e.agentRow("Quick answer").waitForExistence(timeout: 30) { shot("automation") }
 
             e.openInRunningApp("xbin://\(e.server.authority)/c/apps/agent#c=\(long)")
             if e.containing("Paragraph 40 of the answer").waitForExistence(timeout: 30) {
@@ -647,9 +647,9 @@ extension E2EServer {
     }
 
     /// A schedule of the account's (POST /api/apps/agent/schedules); its id.
-    func schedule(name: String, goal: String) async throws -> Int {
+    func schedule(name: String, goal: String, cron: String = "0 3 * * *") async throws -> Int {
         let o = try JSONSerialization.jsonObject(with: await send("POST", "/api/apps/agent/schedules",
-                                                                  json: ["name": name, "cron": "0 3 * * *", "goal": goal])) as? [String: Any]
+                                                                  json: ["name": name, "cron": cron, "goal": goal])) as? [String: Any]
         return try XCTUnwrap(o?["id"] as? Int, "the new schedule's id")
     }
 

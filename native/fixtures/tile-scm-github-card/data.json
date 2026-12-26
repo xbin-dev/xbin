@@ -1,5 +1,5 @@
 {
- "about": "the scm-github template's card (card.js, D350) at its proposed 4 × 4, signed in in the person's partition: painted from the kept copy (store, a 304), ready(); their open pull requests in a line (open, failing, approved; All opens #pulls), then a row each — its number and title, its checks in words — opening it on GitHub — a `link` the app runs from the card, even a kept copy, in the system browser",
+ "about": "the scm-github template's card (card.js, D350) at its proposed 4 × 4, signed in in the person's partition: painted from the kept copy (store, a 304), ready(); how many of their pull requests wait for them and how many fail (All opens #pulls), then a line each, what waits first — its number, what it waits for, its title — opening it in the tile (#pr=<owner>/<repo>/<n>)",
  "self": "apps/scm-github",
  "card": "4x4",
  "store": {
@@ -31,7 +31,8 @@
        "failing": [
         "test (ubuntu)"
        ]
-      }
+      },
+      "waits": "failing"
      },
      {
       "repo": "acme/api",
@@ -46,7 +47,8 @@
        "state": "success",
        "passed": 6,
        "total": 6
-      }
+      },
+      "waits": "merge"
      },
      {
       "repo": "acme/web",
@@ -61,7 +63,8 @@
        "state": "pending",
        "passed": 3,
        "total": 6
-      }
+      },
+      "waits": "changes"
      },
      {
       "repo": "acme/infra",
@@ -79,7 +82,8 @@
       }
      }
     ],
-    "open": 5
+    "open": 5,
+    "waiting": 3
    }
   }
  },
@@ -120,14 +124,14 @@
     "index": 0
    },
    "target": "widget",
-   "note": "the failing pull request's line: the app opens it on GitHub (a link, its host named)"
+   "note": "the failing pull request's line: the app opens the tile at #pr=acme/web/142"
   }
  ],
  "expectActions": [
   {
-   "kind": "link",
+   "kind": "open",
    "ok": true,
-   "host": "github.com"
+   "open": "pr=acme/web/142"
   }
  ]
 }

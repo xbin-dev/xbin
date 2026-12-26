@@ -1,0 +1,11 @@
+{
+  "about": "one of them as a chat: people on the left, the agent's replies on the right, one not sent with Try again and the reason",
+  "self": "apps/messaging-bridge",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": [
+    {
+      "select": "row[title=ops]",
+      "type": "tap"
+    }
+  ]
+}

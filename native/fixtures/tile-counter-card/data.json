@@ -1,5 +1,5 @@
 {
-  "about": "examples/counter-go's card (its card.js, D350) at its proposed size, full width and rows auto: the count with its sparkline (opens History), the goal as a ring, +1 the app sends and refreshes, the goal stepper and the step slider (calls), the last increment's avatar and time, earlier ones (opening History), Reset confirmed",
+  "about": "examples/counter-go's card (its card.js, D350) at its proposed size, full width and rows auto: the count with its sparkline (opens the tile), the goal as a ring, +1 the app sends and refreshes, the goal stepper and the step slider (calls), the last increment's avatar and time, earlier ones (opening the tile), Reset confirmed",
   "self": "apps/counter-go",
   "card": "4xauto",
   "routes": {

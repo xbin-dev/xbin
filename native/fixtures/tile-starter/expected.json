@@ -1,0 +1,34 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"screen","p":{"title":"Things","style":"list"},"c":[
+    {"k":"r.0.0","t":"toolbar","c":[
+      {"k":"r.0.0.0","t":"button","p":{"icon":"plus","style":"filled","disabled":false,"label":"New"},"e":["tap"]}
+    ]},
+    {"k":"r.0.1","t":"list","p":{"style":"plain"},"c":[
+      {"k":"r.0.1.0:1790000000000","t":"row","p":{"title":"Varnish","titleLines":1,"subtitleLines":2,"detailAt":1790000000000,"detailPlace":"title"},"e":["tap"],"c":[
+        {"k":"r.0.1.0:1790000000000.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.0.1.0:1790000000000.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.0.1.0:3","t":"row","p":{"title":"Order the rope","titleLines":1,"subtitle":"40 m, 12 mm, before Friday","subtitleLines":2,"detailAt":1789999760000,"detailPlace":"title"},"e":["tap"],"c":[
+        {"k":"r.0.1.0:3.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.0.1.0:3.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.0.1.0:2","t":"row","p":{"title":"Call the surveyor","titleLines":1,"subtitleLines":2,"detailAt":1789989200000,"detailPlace":"title"},"e":["tap"],"c":[
+        {"k":"r.0.1.0:2.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.0.1.0:2.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.0.1.0:1","t":"row","p":{"title":"Paint for the winch house","titleLines":1,"subtitle":"The blue of the door, two tins of it and one of the primer, and a wide brush","subtitleLines":2,"detailAt":1789906400000,"detailPlace":"title"},"e":["tap"],"c":[
+        {"k":"r.0.1.0:1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+          {"k":"r.0.1.0:1.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"New","detents":"fit","hold":false},"e":["attempt","dismiss"],"c":[
+    {"k":"r.1.0","t":"toolbar","c":[
+      {"k":"r.1.0.0","t":"button","p":{"role":"primary","disabled":true,"label":"Save"},"e":["tap"]}
+    ]}
+  ]}
+]}}

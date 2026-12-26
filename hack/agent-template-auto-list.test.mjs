@@ -40,6 +40,7 @@ test('what it asks, and where it stands', () => {
     [chan({ access: 'claim', enabled: false }), 'Not claimed yet', 'needs'],
     [chan({}, { pendingPeers: 1 }), 'Someone wants to pair', 'needs'],
     [chan({}, { pendingPeers: 2, failedDeliveries: 3 }), '2 people want to pair, 3 replies were not delivered', 'needs'],
+    [chan({}, { pendingPeers: 2, failedDeliveries: 1 }), '2 people want to pair, a reply was not delivered', 'needs'],
     [chan(), '', 'events'],
   ]) assert.deepEqual([asks(it), placeOf(it)], [ask, place], JSON.stringify(it));
 });
@@ -77,7 +78,11 @@ test('a run is what it came to: the runs of one automation share its name', () =
   assert.equal(plain('👁 prices'), 'prices');
   const v = { title: '⏱ Morning digest', sub: 'Three invoices', text: '' };
   assert.deepEqual(runView(v, 'Morning digest'), { title: 'Three invoices', sub: '', text: '' });
-  assert.deepEqual(runView({ ...v, sub: 'Working: reading', text: 'So far' }, 'Morning digest'), { title: 'Working: reading', sub: 'So far', text: '' });
+  assert.deepEqual(runView({ ...v, state: 'works', sub: 'Working: reading', text: 'So far' }, 'Morning digest'), { state: 'works', title: 'Working: reading', sub: 'So far', text: '' });
+  assert.deepEqual(runView({ ...v, sub: 'Three pull requests wait. The contract came back, and Friday moved.' }, 'Morning digest'),
+    { title: 'Three pull requests wait', sub: 'The contract came back, and Friday moved.', text: '' }, 'its first sentence, then the rest');
+  assert.equal(runView({ ...v, sub: 'v2.3.1 went out, no errors in the first ten minutes' }, 'Morning digest').title, 'v2.3.1 went out, no errors in the first ten minutes');
+  assert.equal(runView({ ...v, state: 'failed', sub: 'Failed: llm-gw: 502 bad gateway' }, 'Morning digest').title, 'Failed: llm-gw: 502 bad gateway', 'a state is said whole');
   assert.equal(runView({ ...v, sub: '' }, 'Morning digest').title, 'No answer');
   assert.equal(runView({ ...v, title: 'ann in general' }, 'acme').title, 'ann in general', 'a channel\'s conversations have names of their own');
 });

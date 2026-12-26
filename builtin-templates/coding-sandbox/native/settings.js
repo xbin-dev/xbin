@@ -1,138 +1,102 @@
-// native/settings.js — the operators' Settings tab in the native view: the
-// isolation mode, the sandbox networks, the sizes, the quotas and the rest
-// (layout, idle stop, mounts), each saved as the web's are (PUT /ops/config
-// with its own top-level fields; model/ops.js).
+// native/settings.js — the operators' settings: how sandboxes are kept
+// apart, the networks they may have, the sizes, the quotas, where people
+// work, when an idle one stops, the mounts — and, a screen each, what is
+// used against the quotas and the host itself. A choice applies at once and
+// can be taken back; what has several fields is a sheet (native/sheets.js).
 import { html, nothing, repeat } from '/vendor/xb-native.js';
-import * as O from '../model/ops.js';
+import * as B from '../model/boxes.js';
+import * as E from '../model/edit.js';
 import * as F from '../model/format.js';
-import { ui, ctx, act, push, back, set } from './ui.js';
+import * as O from '../model/ops.js';
+import { ui, ctx, act, said, select, banner, grey } from './ui.js';
+import { openSheet } from './sheets.js';
+import { trouble } from './boxes.js';
 
-export function settingsSections() {
+// apply: one setting, at once; Undo puts the one before back.
+async function apply(fields, words) {
+  const cfg = ctx.app.ops.config;
+  const was = Object.fromEntries(Object.keys(fields).map((k) => [k, cfg[k] ?? null]));
+  if (await act('apply', () => ctx.app.saveConfig(fields))) said(words, 'check', () => ctx.app.saveConfig(was));
+}
+
+const MODES = { auto: 'Whichever works', vm: 'Virtual machines', namespace: 'Namespaces' };
+
+export function settingsScreen(places = nothing) {
   const app = ctx.app;
-  if (app.opsErr) return html`<section><notice tone="danger" text=${app.opsErr}/></section>`;
-  if (!app.ops) return html`<section><progress label="loading…"/></section>`;
+  const body = app.ops ? settings(app) : app.opsErr ? nothing : html`<section>${grey(4)}</section>`;
+  return html`<screen title="Settings" style="form" large refreshable refreshing=${ui.refreshing} @refresh=${ctx.refresh}>
+    ${places}
+    ${B.problem(app) ? html`<section>${trouble()}</section>` : nothing}
+    ${banner()}
+    ${body}
+  </screen>`;
+}
+
+function settings(app) {
   const m = app.mode();
-  const pick = ui.forms.mode ?? m.value;
   const b = app.backend();
   const cfg = app.ops.config;
+  const usage = app.usage();
+  const full = usage.filter((u) => u.full).length;
+  const other = m.options.some((o) => o.value === m.value) ? [] : [{ value: m.value, label: m.value }];
   return html`
-    <section title="Isolation" footer=${m.now ? `Now ${m.nowText}; existing ones keep theirs.` : ''}>
-      <picker label="Mode" value=${pick} options=${m.options.map((o) => ({ value: o.value, label: o.why ? `${o.label} (unavailable)` : o.label }))}
-        @change=${(e) => { ui.forms.mode = e.value; ctx.paint(); }}/>
-      ${m.blocked ? html`<notice tone="danger" title="No new sandbox can be made now" text=${m.blocked}/>` : nothing}
-      ${pick !== m.value ? html`<button icon="check" role="primary" ?busy=${ui.busy === 'mode'}
-        @tap=${() => act('mode', () => app.saveConfig({ mode: pick }).then(() => { ui.forms.mode = undefined; }), 'the mode is saved')}>Save the mode</button>` : nothing}
+    <section title="Isolation">
+      <picker label="Sandboxes are" value=${m.value} options=${[...m.options.map((o) => ({ value: o.value, label: MODES[o.value] + (o.why ? ', not here' : '') })), ...other]} @change=${(e) => apply({ mode: e.value }, 'For new sandboxes')}/>
+      ${m.blocked ? html`<notice tone="danger" title="No sandbox can be made now" text=${m.blocked}/>` : nothing}
     </section>
-    <section title="Networks" footer="A sandbox-net class of this tile's, bound by an approver (the binding panel, or bx bind); unbound, sandboxes get no network.">
-      ${repeat(b.classes, (c) => c.slot, (c) => html`<row title=${c.slot} subtitle=${c.ref ? `bound to ${c.ref}` : c.bind} mono="subtitle"
-        detail=${c.offered ? `offered (${F.EGRESS[c.reach] || c.reach})` : 'not offered'} tone=${c.offered ? 'ok' : 'muted'} icon="network"/>`)}
+    ${b.classes.length ? html`<section title="Networks">${repeat(b.classes, (c) => c.slot, (c) => html`<row title=${c.slot === 'internet' ? 'Internet' : c.slot === 'open' ? 'Open network' : c.slot} icon=${c.slot === 'internet' ? 'globe' : 'network'}
+      subtitle=${c.ref ? `Bound to ${c.ref}` : c.bind} mono=${c.ref ? nothing : 'subtitle'} detail=${c.offered ? 'Offered' : 'Not bound'} detailPlace="title" action=${c.ref ? nothing : { copy: c.bind }}/>`)}</section>` : nothing}
+    <section title="Sizes" more="Add" @more=${() => openSheet('size', { fresh: true })}>
+      ${repeat(cfg.sizes || [], (s) => s.id, (s) => html`<row title=${s.title || s.id} subtitle=${F.sizeText(s)} badge=${s.default ? 'Default' : nothing} badgeTone="muted" nav @tap=${() => openSheet('size', { id: s.id })}/>`)}
     </section>
-    <section title="Sizes">
-      ${repeat(cfg.sizes || [], (s) => s.id, (s) => html`<row title=${s.title || s.id} subtitle=${F.sizeText(s)} badge=${s.default ? 'default' : undefined} nav
-        @tap=${() => { ui.forms.size = { ...s, was: s.id }; push({ kind: 'size' }); }}/>`)}
-      <button icon="plus" @tap=${() => { ui.forms.size = { id: '', title: '', memMiB: 2048, vcpus: 2, diskGiB: 20, was: '' }; push({ kind: 'size' }); }}>Add a size</button>
+    <section title="Quotas" more="Add" @more=${() => openSheet('quota', { fresh: true })}>
+      ${repeat(app.quotas(), (r) => `${r.kind}:${r.key}`, (r) => html`<row title=${E.quotaTitle(r)} mono=${r.key ? 'title' : nothing} subtitle=${E.quotaWords(r.values)} icon=${r.kind === 'person' ? 'person' : 'box'} nav @tap=${() => openSheet('quota', { row: r })}/>`)}
+      <row title="In use" icon="chart" badge=${full ? `${full} full` : nothing} badgeTone="warn" nav @tap=${() => select({ kind: 'usage' })}/>
     </section>
-    <section title="Quotas" footer="0 is no limit. The substrate's own limits for this tile bind too.">
-      ${repeat(app.quotas(), (r) => r.kind + ':' + r.key, (r) => html`<row title=${r.label} nav
-        subtitle=${Object.entries(O.QUOTA_LABELS).map(([k, l]) => `${r.values[k] || '∞'} ${l}`).join(', ')}
-        @tap=${() => { ui.forms.quota = { kind: r.kind, key: r.key, ...r.values }; push({ kind: 'quota', label: r.label, removable: r.removable }); }}/>`)}
-      <button icon="plus" @tap=${() => { ui.forms.quota = { kind: 'consumer', key: '', fresh: true, ...defaultQuota(cfg, 'consumer') }; push({ kind: 'quota', label: 'Its own quota', removable: false }); }}>A consumer's or a person's own quota</button>
+    <section title="New sandboxes">
+      <row title="Where people work" subtitle=${`${cfg.layout.user} in ${cfg.layout.workdir}`} icon="folder" nav @tap=${() => openSheet('layout')}/>
+      <picker label="An idle one stops after" value=${cfg.autoStopMin || 0} options=${E.idleOptions(cfg.autoStopMin || 0)} @change=${(e) => apply({ autoStopMin: Number(e.value) }, 'For new sandboxes')}/>
     </section>
-    <section title="Where people work">
-      <row title="Layout, idle stop, mounts" subtitle=${`${cfg.layout.user} in ${cfg.layout.workdir}, ${(cfg.mounts || []).length} mount(s)`} nav
-        @tap=${() => { ui.forms.adv = { ...cfg.layout, autoStopMin: String(cfg.autoStopMin || 0), mounts: [...(cfg.mounts || [])], mount: '' }; push({ kind: 'advanced' }); }}/>
-      <row title="Backend" detail=${b.name} subtitle=${`registered: ${((app.ops.backend && app.ops.backend.registered) || []).join(', ')}`}/>
+    <section title="Mounts" more="Add" @more=${() => openSheet('mount')}>
+      ${(cfg.mounts || []).length ? repeat(cfg.mounts, (x) => x.res + x.at, (x, i) => html`<row title=${x.at} subtitle=${`${x.res}${x.path ? `/${x.path}` : ''}`} mono="all" detail=${x.ro ? 'Read only' : nothing} icon="database">
+          <actions full menu="press"><button icon="trash" role="destructive" @tap=${() => apply({ mounts: cfg.mounts.filter((_, j) => j !== i) }, 'Mount removed')}>Remove</button></actions></row>`)
+        : html`<row title="None" tone="muted"/>`}
+    </section>
+    <section title="This manager">
+      <row title="The host" subtitle=${[b.name, ...b.modes.map((x) => (x.mode === 'vm' ? `virtual machines${x.accel === 'emulate' ? ', emulated' : ''}` : `${x.mode}s`))].join(', ')} icon="server" tone=${b.errors.length ? 'danger' : nothing} nav @tap=${() => select({ kind: 'host' })}/>
     </section>`;
 }
 
-// sizeScreen: one size (ui.forms.size), saved into config.sizes.
-export function sizeScreen() {
-  const app = ctx.app;
-  const f = ui.forms.size || {};
-  const sizes = O.sizeForms(app.ops.config.sizes);
-  const save = (remove = false) => {
-    let next = remove ? sizes.filter((s) => s.id !== f.was) : f.was ? sizes.map((s) => (s.id === f.was ? f : s)) : [...sizes, f];
-    if (f.default && !remove) next = next.map((s) => (s === f ? s : { ...s, default: false }));
-    const r = O.applySizes(next.map(({ was, ...s }) => s));
-    if (r.error) { ui.err = r.error; ctx.paint(); return; }
-    act('size', async () => { await app.saveConfig({ sizes: r.sizes }); ui.forms.size = null; back(); }, 'the sizes are saved');
+const meters = (list) => list.map((x) => html`<meter label=${x.label} value=${x.value} detail=${x.detail} tone=${x.tone}/>`);
+
+// usageScreen: what each tile and each person has, against its quota.
+export function usageScreen() {
+  const rows = ctx.app.usage();
+  const part = (kind, title, icon) => {
+    const of = rows.filter((r) => r.kind === kind);
+    return of.length ? html`<section title=${title}>${repeat(of, (r) => r.who, (r) => {
+      const u = B.usageMeters(r);
+      return html`<row title=${r.who} mono=${kind === 'consumer' ? 'title' : nothing} icon=${icon} subtitle=${u.words || nothing} badge=${r.full ? 'Full' : nothing} badgeTone="warn">${u.meters.length ? html`<stack gap="s">${meters(u.meters)}</stack>` : nothing}</row>`;
+    })}</section>` : nothing;
   };
-  return html`<screen title=${f.was ? `Size ${f.was}` : 'New size'} style="form">
-    ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
-    <section footer="A size over the substrate's per-sandbox caps isn't offered.">
-      <field label="Id" value=${f.id} @input=${set('size', 'id')}/>
-      <field label="Title" value=${f.title || ''} @input=${set('size', 'title')}/>
-      <field label="Memory, MiB" kind="number" value=${String(f.memMiB ?? '')} @input=${set('size', 'memMiB')}/>
-      <field label="vCPUs" kind="number" value=${String(f.vcpus ?? '')} @input=${set('size', 'vcpus')}/>
-      <field label="Disk, GiB" kind="number" value=${String(f.diskGiB ?? '')} @input=${set('size', 'diskGiB')}/>
-      <toggle label="The default" value=${!!f.default} @change=${(e) => { ui.forms.size = { ...f, default: e.value }; ctx.paint(); }}/>
-    </section>
-    <section>
-      <button icon="check" role="primary" ?busy=${ui.busy === 'size'} @tap=${() => save()}>Save</button>
-      ${f.was ? html`<button icon="trash" role="destructive" confirm=${{ title: `Remove ${f.was}?`, message: 'Consumers are no longer offered it.', label: 'Remove', destructive: true }}
-        @tap=${() => save(true)}>Remove</button>` : nothing}
-    </section>
-  </screen>`;
+  return html`<screen title="In use" style="form" refreshable refreshing=${ui.refreshing} @refresh=${ctx.refresh}>${part('consumer', 'Tiles', 'box')}${part('person', 'People', 'person')}
+    ${rows.length ? nothing : html`<empty icon="chart" title="Nothing in use"/>`}</screen>`;
 }
 
-const KINDS = [{ value: 'consumer', label: 'a consumer' }, { value: 'person', label: 'a person' }];
-
-// defaultQuota: a new override starts from its kind's default (as the web's).
-const defaultQuota = (cfg, kind) => ({ sandboxes: 1, ...(((cfg && cfg.quotas) || {})[kind] || {}) });
-
-// quotaScreen: one quota row (ui.forms.quota): the defaults or an override.
-export function quotaScreen(s) {
-  const app = ctx.app;
-  const f = ui.forms.quota || {};
-  const save = (remove = false) => {
-    const key = String(f.key || '').trim();
-    if (f.fresh && !key) { ui.err = 'whose quota: a consumer tile (apps/…) or a user id'; ctx.paint(); return; }
-    const quotas = O.setQuota(app.ops.config.quotas, f.kind, key, remove ? null : f);
-    act('quota', async () => { await app.saveConfig({ quotas }); ui.forms.quota = null; back(); }, 'the quotas are saved');
-  };
-  return html`<screen title=${s.label} style="form">
-    ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
-    ${f.fresh ? html`<section title="Whose">
-      <picker label="For" value=${f.kind} options=${KINDS} @change=${(e) => { ui.forms.quota = { ...f, kind: e.value, ...defaultQuota(app.ops.config, e.value) }; ctx.paint(); }}/>
-      <field label=${f.kind === 'person' ? 'User id' : 'Consumer tile'} placeholder=${f.kind === 'person' ? 'alice' : 'apps/agent'} value=${f.key} @input=${set('quota', 'key')}/>
-    </section>` : nothing}
-    <section title="Limits" footer="0 is no limit.">
-      ${Object.entries(O.QUOTA_LABELS).map(([k, l]) => html`<field label=${l} kind="number" value=${String(f[k] ?? 0)} @input=${set('quota', k)}/>`)}
-    </section>
-    <section>
-      <button icon="check" role="primary" ?busy=${ui.busy === 'quota'} @tap=${() => save()}>Save</button>
-      ${s.removable ? html`<button icon="trash" role="destructive" @tap=${() => save(true)}>Remove its own quota</button>` : nothing}
-    </section>
-  </screen>`;
-}
-
-// advancedScreen: the layout, the idle stop and the mounts (ui.forms.adv).
-export function advancedScreen() {
-  const app = ctx.app;
-  const f = ui.forms.adv || {};
-  const addMount = () => {
-    const r = O.parseMount(f.mount);
-    if (r.error) { ui.err = r.error; ctx.paint(); return; }
-    ui.forms.adv = { ...f, mounts: [...f.mounts, r.mount], mount: '' };
-    ctx.paint();
-  };
-  const save = () => {
-    const layout = { workdir: f.workdir, home: f.home, user: f.user, uid: Number(f.uid), gid: Number(f.gid), shell: f.shell };
-    act('adv', async () => { await app.saveConfig({ layout, autoStopMin: Number(f.autoStopMin) || 0, mounts: f.mounts }); ui.forms.adv = null; back(); }, 'saved: new sandboxes get it');
-  };
-  return html`<screen title="Layout, idle stop, mounts" style="form">
-    ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
-    <section title="Layout" footer="Where people work in every new sandbox (on a substrate that runs everything as root, root at /root).">
-      ${['workdir', 'home', 'user', 'uid', 'gid', 'shell'].map((k) => html`<field label=${k} kind=${k === 'uid' || k === 'gid' ? 'number' : 'text'}
-        value=${String(f[k] ?? '')} @input=${set('adv', k)}/>`)}
-    </section>
-    <section title="Idle stop"><field label="Minutes (0: the substrate's)" kind="number" value=${String(f.autoStopMin ?? '0')} @input=${set('adv', 'autoStopMin')}/></section>
-    <section title="Mounts" footer="Filesystem resources this tile holds, in every new sandbox.">
-      ${repeat(f.mounts || [], (m) => m.res + m.at, (m, i) => html`<row title=${O.mountText(m)} mono="title">
-        <actions><button icon="trash" role="destructive" @tap=${() => { ui.forms.adv = { ...f, mounts: f.mounts.filter((_, j) => j !== i) }; ctx.paint(); }}>Remove</button></actions></row>`)}
-      <field label="A mount" placeholder=${`res:${app.self}/cache:go /cache ro`} value=${f.mount || ''} @input=${set('adv', 'mount')}/>
-      <button icon="plus" @tap=${addMount}>Add the mount</button>
-    </section>
-    <section><button icon="check" role="primary" ?busy=${ui.busy === 'adv'} @tap=${save}>Save</button></section>
+const CAPS = { exec: 'commands', files: 'files', tar: 'whole trees', tty: 'terminals', stdio: 'pipes', snapshots: 'snapshots', clone: 'clones', ports: 'ports', llm: 'the workspace model' };
+// hostScreen: what runs the sandboxes: its errors, what it offers and what not, its own limits.
+export function hostScreen() {
+  const b = ctx.app.backend();
+  const l = b.limits || {}, u = b.used || {};
+  const own = [['sandboxes', 'Sandboxes'], ['running', 'Running']].filter(([k]) => l[k]).map(([k, label]) => ({ label, value: Math.min(1, (u[k] || 0) / l[k]), detail: `${u[k] || 0} of ${l[k]}`, tone: (u[k] || 0) >= l[k] ? 'warn' : 'accent' }));
+  return html`<screen title="The host" subtitle=${b.name} style="form" refreshable refreshing=${ui.refreshing} @refresh=${ctx.refresh}>
+    ${b.errors.length || b.notes.length ? html`<section>${b.errors.map((e) => html`<notice tone="danger" text=${e}/>`)}${b.notes.map((n) => html`<notice tone="info" text=${n}/>`)}</section>` : nothing}
+    ${own.length ? html`<section title="Its own limits"><stack gap="m">${meters(own)}</stack></section>` : nothing}
+    <section title="It offers"><stack><kv rows=${[
+      { label: 'Isolation', value: b.modes.map((x) => x.mode + (x.accel ? ` (${x.accel})` : '')).join(', ') || 'nothing now', tone: b.modes.length ? undefined : 'danger' },
+      { label: 'Networks', value: b.egress.map((e) => F.EGRESS[e] || e).join(', ') },
+      { label: 'Other backends', value: ((ctx.app.ops.backend || {}).registered || []).filter((x) => x !== b.name).join(', ') }].filter((x) => x.value)}/></stack>
+      ${b.caps.length ? html`<row title="In a sandbox" chips=${b.caps.map((c) => ({ text: CAPS[c] || c }))}/>` : nothing}</section>
+    ${b.unavailable.length ? html`<section title="Not here">${b.unavailable.map((x) => html`<row title=${O.MODES.some((m) => m.value === x.mode) ? MODES[x.mode] : x.mode} subtitle=${x.reason} icon="minus" tone="muted"/>`)}</section>` : nothing}
   </screen>`;
 }

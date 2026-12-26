@@ -28,6 +28,11 @@ Day defaults to today. In order: all-day events first, then by time.
 {"day":"2026-07-02","events":[{"id":"2026-07-02/17513…","day":"2026-07-02","time":"09:30","title":"standup","at":1782984600000}]}
 ```
 
+`GET /events?from=YYYY-MM-DD&to=YYYY-MM-DD` answers those days' events, both
+included, at most 62 days apart: `{"from", "to", "events"}`. An event may carry
+`minutes` (how long it lasts), `place` and `notes`; each is absent where nobody
+said.
+
 ### GET /upcoming?days=N — role: reader
 
 Today's events (the ones already past too: a reader decides what has
@@ -42,10 +47,19 @@ at most 20, and `slot`: when `POST /events/quick` would hold an event now
 ### POST /events — role: writer
 
 Body: `{"day":"YYYY-MM-DD","time":"HH:MM","title":"…"}` (`time` may be
-`""`: all day). Returns the created event. Publishes `events/created` on
+`""`: all day), and `minutes`, `place`, `notes`. In place of `day` and `time`,
+`at` (ms since the epoch) says the moment itself: what a client whose clock is
+in another zone than the backend's should send. Returns the created event. Publishes `events/created` on
 `res:apps/calendar/bus`, and tells the people who show the tile that it
 changed (`xbin.TileChanged`, keys `events` and `day/<day>`): the app's cards
 and open views refresh.
+
+### PUT /events/{id}, DELETE /events/{id} — role: writer
+
+The event as it is now (a body as `POST /events` takes) or gone (`204`). An id
+starts with its day, so an event moved to another day comes back with a new
+one. Publishes `events/updated` and `events/deleted`. A deleted event comes back
+by a `POST /events` with what it was.
 
 ### POST /events/quick — role: writer
 
@@ -61,9 +75,10 @@ never holds a time that has passed.
 
 ## The card and the native view
 
-`native.js` is the app's native view (today's events and an add form;
-`#new`, a new event's form, and `#day=YYYY-MM-DD`, that day's events, are
-inner screens pushed over it). `card.js` is its card on the app's mobile
+`native.js` is the view in the app: a month to choose a day in, a week, a day
+turned with a swipe (what is free takes something new); `event.js`, one event
+(edit, delete with Undo, the phone's own calendar) and the form for one;
+`model.js`, days and times. Addresses: `#new`, `#day=YYYY-MM-DD`, `#event=<id>`. `card.js` is its card on the app's mobile
 screens (`"mobile"` in `xbin.json`, docs/native.md §The control kit): the
 next event and how soon, the later ones as a schedule (each opening its
 day), **New event** (`#new`) and **Hold 14:30** (`POST /events/quick`,
@@ -75,6 +90,8 @@ from two columns by three up to full width.
 | Topic | Payload |
 |-------|---------|
 | `events/created` | the created event object |
+| `events/updated` | the event as it is now |
+| `events/deleted` | the event as it was |
 
 ## Use it
 

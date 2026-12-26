@@ -1,0 +1,11 @@
+{
+  "about": "the connection: connected since when, an account each, the platform and its credentials, your own linked chat account, what is kept",
+  "self": "apps/messaging-bridge",
+  "now": "2026-12-26T10:12:00Z",
+  "interactions": [
+    {
+      "select": "button[label=Connection]",
+      "type": "tap"
+    }
+  ]
+}

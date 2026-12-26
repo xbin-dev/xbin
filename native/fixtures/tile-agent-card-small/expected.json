@@ -3,5 +3,7 @@
     {"k":"r.1.0.0","t":"stat","p":{"label":"Needs you","value":"2","valueTone":"warn","action":{"open":"c=39"}}},
     {"k":"r.1.0.1","t":"stat","p":{"label":"Running","value":"3","action":{"open":"c=45"}}}
   ]},
-  {"k":"r.2","t":"row","p":{"title":"Migrate the billing tables","titleLines":1,"action":{"open":"c=39"}}}
+  {"k":"r.2","t":"stack","p":{"gap":"none"},"c":[
+    {"k":"r.2.0:c=39","t":"row","p":{"title":"Migrate the billing tables","titleLines":1,"action":{"open":"c=39"}}}
+  ]}
 ]}}

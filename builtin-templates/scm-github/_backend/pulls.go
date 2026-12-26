@@ -48,6 +48,19 @@ type ghPull struct {
 		Name string `json:"name"`
 	} `json:"labels"`
 	UpdatedAt string `json:"updated_at"`
+
+	// What a person's own view of it reads besides (pullview.go).
+	CreatedAt          string   `json:"created_at"`
+	ClosedAt           string   `json:"closed_at"`
+	MergedBy           *ghUser  `json:"merged_by"`
+	Additions          int      `json:"additions"`
+	Deletions          int      `json:"deletions"`
+	ChangedFiles       int      `json:"changed_files"`
+	Commits            int      `json:"commits"`
+	RequestedReviewers []ghUser `json:"requested_reviewers"`
+	RequestedTeams     []struct {
+		Name string `json:"name"`
+	} `json:"requested_teams"`
 }
 
 // association maps GitHub's author_association to the contract's five:
@@ -305,9 +318,18 @@ func (s *srv) handlePullPatch(w http.ResponseWriter, r *http.Request, c who) {
 		fail(w, refuse(refInvalid, "state is open or closed (protocol 1 has no merge)"))
 		return
 	}
-	ctx := r.Context()
+	out, err := s.patchPull(r.Context(), c, n, p)
+	if err != nil {
+		fail(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// patchPull is the change itself, as p.As (the page's routes: the person).
+func (s *srv) patchPull(ctx context.Context, c who, n int, p pullPatch) (*pullInfo, error) {
 	var out pullInfo
-	err = s.withAuth(ctx, c, p.As, p.Repo, true, func(a ghAuth) error {
+	err := s.withAuth(ctx, c, p.As, p.Repo, true, func(a ghAuth) error {
 		u := s.repoBase(p.Repo) + "/pulls/" + strconv.Itoa(n)
 		var g ghPull
 		patch := map[string]any{}
@@ -353,10 +375,9 @@ func (s *srv) handlePullPatch(w http.ResponseWriter, r *http.Request, c who) {
 		return nil
 	})
 	if err != nil {
-		fail(w, err)
-		return
+		return nil, err
 	}
-	writeJSON(w, http.StatusOK, out)
+	return &out, nil
 }
 
 type ghComment struct {
@@ -415,34 +436,37 @@ func (s *srv) handleComments(w http.ResponseWriter, r *http.Request, c who) {
 // timeline merges a pull request's issue comments, reviews and review
 // comments by time, oldest first (since: created at or after).
 func (s *srv) timeline(ctx context.Context, c who, repo string, n int, since int64, as string) ([]comment, error) {
-	var all []comment
-	err := s.withAuth(ctx, c, as, repo, false, func(a ghAuth) error {
-		all = nil
-		base := s.repoBase(repo)
-		sinceQ := ""
-		if since > 0 {
-			sinceQ = "&since=" + url.QueryEscape(time.UnixMilli(since).UTC().Format(time.RFC3339))
-		}
-		for _, l := range []struct{ url, kind string }{
-			{base + "/issues/" + strconv.Itoa(n) + "/comments?per_page=100" + sinceQ, "comment"},
-			{base + "/pulls/" + strconv.Itoa(n) + "/reviews?per_page=100", "review"},
-			{base + "/pulls/" + strconv.Itoa(n) + "/comments?per_page=100" + sinceQ, "review-comment"},
-		} {
-			items, err := getAll[ghComment](ctx, s.gh, a, l.url, "", 1000)
-			if err != nil {
-				return err
-			}
-			for _, g := range items {
-				if l.kind == "review" && g.State == "PENDING" {
-					continue
-				}
-				all = append(all, s.commentOf(g, l.kind))
-			}
-		}
-		return nil
+	var out []comment
+	err := s.withAuth(ctx, c, as, repo, false, func(a ghAuth) (err error) {
+		out, err = s.timelineAs(ctx, a, repo, n, since)
+		return err
 	})
-	if err != nil {
-		return nil, err
+	return out, err
+}
+
+// timelineAs is timeline as an identity already picked.
+func (s *srv) timelineAs(ctx context.Context, a ghAuth, repo string, n int, since int64) ([]comment, error) {
+	var all []comment
+	base := s.repoBase(repo)
+	sinceQ := ""
+	if since > 0 {
+		sinceQ = "&since=" + url.QueryEscape(time.UnixMilli(since).UTC().Format(time.RFC3339))
+	}
+	for _, l := range []struct{ url, kind string }{
+		{base + "/issues/" + strconv.Itoa(n) + "/comments?per_page=100" + sinceQ, "comment"},
+		{base + "/pulls/" + strconv.Itoa(n) + "/reviews?per_page=100", "review"},
+		{base + "/pulls/" + strconv.Itoa(n) + "/comments?per_page=100" + sinceQ, "review-comment"},
+	} {
+		items, err := getAll[ghComment](ctx, s.gh, a, l.url, "", 1000)
+		if err != nil {
+			return nil, err
+		}
+		for _, g := range items {
+			if l.kind == "review" && g.State == "PENDING" {
+				continue
+			}
+			all = append(all, s.commentOf(g, l.kind))
+		}
 	}
 	out := []comment{}
 	for _, cm := range all {

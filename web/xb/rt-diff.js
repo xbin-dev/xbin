@@ -65,6 +65,7 @@ export function diff(a, b, ops = []) {
 }
 
 function diffNode(a, b, ops) {
+  if (a === b) return; // (built from the same template as before: rt-build.js Built)
   const k = b.k;
   const ap = a.p || {}, bp = b.p || {};
   let set = null, unset = null;

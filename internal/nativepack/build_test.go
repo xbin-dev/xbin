@@ -1,9 +1,11 @@
 package nativepack
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
@@ -121,9 +123,8 @@ func TestBuildAgentViews(t *testing.T) {
 // /vendor/ modules), with no change to the tile: a tile of the shape
 // examples/calendar had before its card (a native.js importing /vendor/
 // modules only).
-// The examples' native.js import their card entries (D350): counter-go,
-// calendar and email are two files each, the same with the card entry
-// named as the screen.
+// The examples' native.js import their card entries (D350) and modules of
+// their own: the same files with the card entry named as the screen.
 func TestBuildCounterGo(t *testing.T) {
 	one := filepath.Join(t.TempDir(), "apps", "one")
 	writeFiles(t, one, map[string]string{
@@ -137,12 +138,16 @@ func TestBuildCounterGo(t *testing.T) {
 	if _, ok := m1.Vendor["/vendor/bx-kit.js"]; !ok {
 		t.Error("one-file pack: no /vendor/bx-kit.js")
 	}
-	for _, ex := range []string{"counter-go", "calendar", "email"} {
+	for ex, want := range map[string][]string{
+		"counter-go": {"card.js", "native.js"},
+		"calendar":   {"card.js", "event.js", "model.js", "native.js"},
+		"email":      {"card.js", "compose.js", "native.js"},
+	} {
 		dir := filepath.Join(repoRoot(t), "examples", ex)
 		for _, in := range []Input{{Entry: "native.js"}, {Entry: "native.js", Screen: "card.js"}} {
 			m, _ := buildDir(t, dir, "apps/"+ex, in)
-			if len(m.Files) != 2 || m.Files["native.js"].H == "" || m.Files["card.js"].H == "" {
-				t.Fatalf("%s pack files (%+v) = %v, want native.js and card.js", ex, in, m.Files)
+			if got := slices.Sorted(maps.Keys(m.Files)); !slices.Equal(got, want) {
+				t.Fatalf("%s pack files (%+v) = %v, want %v", ex, in, got, want)
 			}
 			if len(m.Skipped) != 0 || len(m.Unfollowed) != 0 {
 				t.Errorf("%s: skipped %v, unfollowed %v", ex, m.Skipped, m.Unfollowed)

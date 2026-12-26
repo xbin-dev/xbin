@@ -104,9 +104,25 @@ function fromStatic(v, schema) {
 
 const str = (v) => (v == null || v === nothing || v === false ? '' : typeof v === 'string' ? v : String(v));
 
+// Built: what html`` results a tile hands over again gave (a row it keeps
+// while nothing about it changed): the same object at the same place gives
+// the same nodes, so a build costs what changed and the diff passes over the
+// rest (`a === b`). Kept from an object's second build on. Not kept: a
+// template something was said about (a diagnostic is said by a build), one
+// with words that go by the clock. A node the app reported a value for
+// (rt-runtime.js event) is built anew: the tile's own value has to be
+// compared with it again.
+const SEEN = {};
+export class Built {
+  constructor() { this.of = new WeakMap(); this.touched = new Map(); this.n = 0; this.reused = 0; }
+  touch(k) { if (this.touched.size > 2000) { this.of = new WeakMap(); this.touched.clear(); } this.touched.set(k, this.n); }
+  holds(m) { if (this.touched.size) for (const k of m.keys) if (this.touched.get(k) >= m.n) return false; return true; }
+}
+
 // buildTree(value, env) → {root, handlers: Map<k, {type: fn}>, own: Map<k, the tile's own key>}
-// env: {caps, diag(level, code, message, where), unsupported(message, where), md: MarkdownCache}
+// env: {caps, diag(level, code, message, where), unsupported(message, where), md: MarkdownCache, built?: Built}
 export function buildTree(value, env) {
+  if (env.built) env.built.n++;
   const b = new Builder(env);
   const out = [];
   b.child(value, 'r', out, null);
@@ -117,7 +133,11 @@ export function buildTree(value, env) {
 
 class Builder {
   constructor(env) {
-    this.env = env;
+    this.said = 0; // diagnostics so far, and words made from the clock: what they are in is built each time
+    this.env = env.built ? { ...env, diag: (...a) => { this.said++; env.diag(...a); }, unsupported: (...a) => { this.said++; env.unsupported(...a); },
+      md: { tokens: (...a) => { this.log?.md.push(a); return env.md.tokens(...a); } } } : env;
+    this.built = env.built ?? null;
+    this.log = null; // what the template being kept adds: {keys, handlers, own, md}
     this.caps = env.caps;
     this.features = new Set(env.caps.features || []);
     this.keys = new Set();
@@ -127,7 +147,8 @@ class Builder {
   }
 
   uniq(k) {
-    if (!this.keys.has(k)) { this.keys.add(k); return k; }
+    if (!this.keys.has(k)) { this.keys.add(k); this.log?.keys.push(k); return k; }
+    this.said++;
     let n = 2;
     while (this.keys.has(`${k}~${n}`)) n++;
     this.env.diag('warn', 'duplicate-key', `duplicate key ${JSON.stringify(k)} — renamed ${k}~${n} (keys must be unique among siblings)`, '');
@@ -165,6 +186,35 @@ class Builder {
   }
 
   template(t, P, out, cx) {
+    const { built } = this;
+    if (!built) return this.make(t, P, out, cx);
+    const m = built.of.get(t), sel = cx?.selected;
+    if (m === undefined) { built.of.set(t, SEEN); return this.make(t, P, out, cx); }
+    if (m !== SEEN && m.P === P && m.item === this.item && m.sel === sel && built.holds(m) && this.again(m, out)) return undefined;
+    const outer = this.log, from = out.length, said = this.said, item = this.item;
+    const log = this.log = { keys: [], handlers: [], own: [], md: [] };
+    this.make(t, P, out, cx);
+    this.log = outer;
+    if (outer) for (const f of Object.keys(log)) for (const x of log[f]) outer[f].push(x);
+    built.of.set(t, this.said === said ? { P, item, sel, n: built.n, nodes: out.slice(from), ...log } : SEEN);
+    return undefined;
+  }
+
+  // again(m, out): a kept template's nodes in their place once more, unless
+  // one of its keys is taken here.
+  again(m, out) {
+    for (const k of m.keys) if (this.keys.has(k)) return false;
+    const { log } = this;
+    for (const k of m.keys) { this.keys.add(k); log?.keys.push(k); }
+    for (const x of m.handlers) { this.handlers.set(x[0], x[1]); log?.handlers.push(x); }
+    for (const x of m.own) { this.own.set(x[0], x[1]); log?.own.push(x); }
+    for (const a of m.md) this.env.md.tokens(...a); // (its words stay in the markdown cache, and in the log)
+    out.push(...m.nodes);
+    this.built.reused++;
+    return true;
+  }
+
+  make(t, P, out, cx) {
     const T = parse(t.strings, TEXT_PROPS);
     if (T.roots.length === 1) this.slot(T.roots[0], t.values, P, out, cx, T);
     else T.roots.forEach((s, i) => this.slot(s, t.values, `${P}.${i}`, out, cx, T));
@@ -278,7 +328,7 @@ class Builder {
     const node = { k, t: tag };
     const item = this.item;
     const mine = key !== undefined && key !== null && key !== nothing ? str(key) : item;
-    if (mine !== null) this.own.set(k, mine);
+    if (mine !== null) { this.own.set(k, mine); this.log?.own.push([k, mine]); }
 
     if (tag === 'markdown' || (tag === 'message' && props.markdown === true && typeof props.text === 'string')) {
       const src = tag === 'markdown' ? props.source ?? '' : props.text;
@@ -293,7 +343,7 @@ class Builder {
     }
     if (Object.keys(props).length) node.p = props;
     if (events.length) node.e = events;
-    if (handlers) this.handlers.set(k, handlers);
+    if (handlers) { this.handlers.set(k, handlers); this.log?.handlers.push([k, handlers]); }
 
     if (s.kids && s.kids.length) {
       const rule = spec ? spec.children : { any: true };
@@ -329,6 +379,7 @@ class Builder {
   timeFallback(tag, props, soft) {
     for (const [at, format, into, dflt, slot] of TIME_FALLBACK[tag]) {
       if (soft[at] === undefined) continue;
+      this.said++;
       // the clock: the tile's, else the locale's choice of 12 or 24 hours on
       // the kit's own clock ("3:30 PM", "15:30": the same words on every ICU)
       const hour12 = typeof soft.hour12 === 'boolean' ? soft.hour12 : localeHour12();
