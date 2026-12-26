@@ -189,9 +189,6 @@ extension MutableCollection where Self: RangeReplaceableCollection {
 extension Animation {
     public static func smooth(duration: TimeInterval = 0.5, extraBounce: Double = 0) -> Animation { Animation() }
 }
-public enum AnimationCompletionCriteria: Sendable { case logicallyComplete, removed }
-public func withAnimation<Result>(_ animation: Animation? = .default, completionCriteria: AnimationCompletionCriteria = .logicallyComplete,
-                                  _ body: () throws -> Result, completion: @escaping () -> Void) rethrows -> Result { try body() }
 public struct Transaction {
     public init() {}
     public init(animation: Animation?) {}

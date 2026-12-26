@@ -219,6 +219,7 @@ class Builder {
       if (capsRev != null) {
         for (const x of [].concat(r.v)) {
           const es = typeof x === 'string' && (schema.enumSince?.[x] ?? schema.of?.enumSince?.[x]);
+          if (es && es > capsRev && schema.soft) { soft[name] = r.v; return; } // (a newer value of a soft prop: as if it weren't given)
           if (es && es > capsRev) env.unsupported(`the app does not support <${tag}> ${name}="${x}" (rev ${es})`, where);
         }
       }
