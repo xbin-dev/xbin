@@ -117,7 +117,7 @@ struct HostedTabPane: View {
     @ViewBuilder
     private var content: some View {
         if let screen = TabsState.screen(tab) {
-            let over = TabsState.stack(tab).map { current && bar.left.shown(of: $0.children.map(\.key)) > 1 } ?? false
+            let over = TabsState.stack(tab).map { current && bar.left.shown(of: $0.children) > 1 } ?? false
             LiveNode(key: screen.key) { NodeView(node: $0).environment(\.xbinNav, XbinNavFlags(inNavigation: true, covered: over, inTab: true)) }
         } else {
             TabPane(tab: tab)
@@ -149,15 +149,16 @@ struct TabPushes: ViewModifier {
     }
 
     private func pushes(_ content: Content) -> some View {
-        let keys = nav?.children.map(\.key) ?? []
-        let shown = bar.left.shown(of: keys)
+        let screens = nav?.children ?? []
+        let keys = screens.map(\.key)
+        let shown = bar.left.shown(of: screens)
         let n = nav
         let context = cx
         let tabs = bar
         let leave: @MainActor (Int) -> Void = { depth in
             navTrace("tabs \(n?.key ?? "") pop to \(depth) of \(keys.count)")
             guard let n, depth < shown else { return }
-            tabs.left.leave(to: depth, of: keys)
+            tabs.left.leave(to: depth, of: screens)
             context?.emit(n, "pop", ["depth": .int(Int64(depth))])
         }
         let over = mainBinding(get: { shown > 1 }, set: { (open: Bool) in if !open, shown > 1 { leave(1) } })

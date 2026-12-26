@@ -52,7 +52,11 @@ extension XbinTemplateTilesTests {
         XCTAssertTrue(e.until(5) { connect.exists && connect.isEnabled }, "both are there")
         connect.tap()
         let connected = e.app.navigationBars.staticTexts["Connected"].firstMatch.waitForExistence(timeout: 15)
+        let named = isNamed(e, "Slack")
         e.shot("bridge-05-connected")
-        XCTAssertTrue(connected, "connected, under the title")
+        XCTAssertTrue(connected && named, "back on the list, connected, under its title")
+        button(e, "Connection").tap()
+        XCTAssertTrue(button(e, "Change the credentials").waitForExistence(timeout: 10), "the connection's own screen, from the bar")
+        e.shot("bridge-06-connection")
     }
 }

@@ -207,6 +207,7 @@ private struct PagerPage: View {
                 // a list a page (a day, a week): the screen's own kind of list, edge to edge, its rows swiped
                 ListNodeView(node: page, asScreenBody: true)
                     .contentMargins(.bottom, foot, for: .scrollContent)
+                    .background { PageMargins().accessibilityHidden(true) }
             } else if PagerState.scrollsItself(page) {
                 content.padding(.bottom, foot)
             } else {
@@ -245,6 +246,57 @@ private struct PagerPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.xbinPlacement, .free)
             .environment(\.xbinBleed, bleed)
+    }
+}
+
+/// The margins of the lists that are a pager's pages: the screen's own, as a
+/// list that is all of a screen has them. UIKit hands them down to what lies
+/// at the edge, and in a row of pages that is the first one's left side: the
+/// rows of every other stood 8 pt from the screen's edge (2026-12-26).
+private struct PageMargins: UIViewRepresentable {
+    func makeUIView(context: Context) -> Finder { Finder() }
+    func updateUIView(_ view: Finder, context: Context) {}
+
+    final class Finder: UIView {
+        override init(frame: CGRect) {
+            super.init(frame: frame)
+            isUserInteractionEnabled = false
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+        /// (laid out with the list it lies behind, and once more when that is surely there)
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            hand()
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            DispatchQueue.main.async { [weak self] in self?.hand() }
+        }
+
+        private func hand() {
+            guard window != nil, let screen = TabScrolls.Probe.screen(over: self)?.view else { return }
+            var v = superview
+            while let x = v, !(x is UIScrollView) { v = x.superview }
+            guard let pager = v else { return }
+            let side = max(16, screen.layoutMargins.left - screen.safeAreaInsets.left)
+            for list in Self.lists(in: pager) where Self.sides(of: list) != [side, side] {
+                list.preservesSuperviewLayoutMargins = false
+                list.layoutMargins = UIEdgeInsets(top: 8, left: side, bottom: 8, right: side)
+            }
+        }
+
+        /// (the safe area is added to what is set)
+        private static func sides(of list: UIScrollView) -> [CGFloat] {
+            [list.layoutMargins.left - list.safeAreaInsets.left, list.layoutMargins.right - list.safeAreaInsets.right]
+        }
+
+        /// The lists of the pages, not what scrolls in them.
+        private static func lists(in view: UIView) -> [UIScrollView] {
+            view.subviews.flatMap { sub -> [UIScrollView] in (sub as? UIScrollView).map { [$0] } ?? lists(in: sub) }
+        }
     }
 }
 

@@ -465,35 +465,18 @@ private struct HostedNav: View {
 
     var body: some View {
         let keys = node.children.map(\.key)
-        let shown = left.shown(of: keys)
+        let screens = node.children
+        let shown = left.shown(of: screens)
         let n = node
         let context = cx
         if !keys.isEmpty {
             HostedNavLevel(screens: Array(keys.prefix(shown)), index: 0, carried: carried, topSheets: topSheets, root: root) { depth in
                 navTrace("nav \(n.key) hosted pop to \(depth) of \(keys.count)")
                 guard depth < shown else { return }
-                left.leave(to: depth, of: keys)
+                left.leave(to: depth, of: screens)
                 context?.emit(n, "pop", ["depth": .int(Int64(depth))])
             }
         }
-    }
-}
-
-/// The screens of a hosted `nav` the user left, counted against the stack
-/// they left them from: once the tile's stack is another (it dropped them, or
-/// moved on), none are hidden. An `onChange(of:)` reset missed the tile's
-/// drop now and then, and Back from an automation's run showed the
-/// Automations list under the automation it came from (2026-10-07).
-struct LeftScreens {
-    private var count = 0
-    private var of: [String] = []
-
-    /// How many of `keys` show: the first always does.
-    func shown(of keys: [String]) -> Int { max(1, keys.count - (of == keys ? count : 0)) }
-
-    mutating func leave(to depth: Int, of keys: [String]) {
-        count = keys.count - depth
-        of = keys
     }
 }
 
