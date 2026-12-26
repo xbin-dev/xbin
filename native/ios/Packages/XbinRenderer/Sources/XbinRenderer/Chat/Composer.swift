@@ -23,8 +23,6 @@ public struct ComposerView<Chips: View>: View {
     let chips: Chips
     @State private var input = TextInputHandle()
     @State private var composing = false
-    /// Rev 4 `focus`: what it was when it last took the caret.
-    @State private var focusToken = FocusToken()
 
     public init(composer: ChatComposer, text: Binding<String>, onSend: @escaping @MainActor (String) -> Void,
                 onStop: (@MainActor () -> Void)? = nil, onAttach: (@MainActor () -> Void)? = nil,
@@ -202,7 +200,7 @@ public struct ComposerView<Chips: View>: View {
         // the app asked for the caret here (D335: "Or tell your agent what to do instead…")
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
         // the tile did (rev 4 `focus`): as it appears, and whenever the value changes
-        .task(id: extras.focusToken ?? "") { if focusToken.take(extras.focusToken) { input.takeFocus() } }
+        .task(id: extras.focusToken ?? "") { if extras.takesCaret?(extras.focusToken) == true { input.takeFocus() } }
     }
 }
 
@@ -242,15 +240,18 @@ public struct ComposerExtras {
     public var controls: AnyView?
     /// Takes files pasted or dropped into the text (D419); nil: words alone.
     public var onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)?
-    /// Rev 4: the tile's `focus` (``FocusToken``), and the caret came into the box or left it.
+    /// Rev 4: the tile's `focus`, and whether that value asks for the caret — once for a value, whatever becomes of
+    /// this view meanwhile (``NodeMemory``); and the caret came into the box or left it.
     public var focusToken: String?
+    public var takesCaret: (@MainActor (String?) -> Bool)?
     public var onFocus: (@MainActor (Bool) -> Void)?
 
     public init(onContext: (@MainActor (String) -> Void)? = nil, onRemoveContext: (@MainActor (String) -> Void)? = nil,
                 onReply: (@MainActor (String) -> Void)? = nil, dictation: ComposerEar? = nil, repliesLabel: String? = nil,
                 focus: XbinComposerFocus? = nil, controls: AnyView? = nil,
                 onPasteFiles: (@MainActor ([NSItemProvider]) -> Void)? = nil,
-                focusToken: String? = nil, onFocus: (@MainActor (Bool) -> Void)? = nil) {
+                focusToken: String? = nil, onFocus: (@MainActor (Bool) -> Void)? = nil,
+                takesCaret: (@MainActor (String?) -> Bool)? = nil) {
         self.onContext = onContext
         self.onRemoveContext = onRemoveContext
         self.onReply = onReply
@@ -260,6 +261,7 @@ public struct ComposerExtras {
         self.controls = controls
         self.onPasteFiles = onPasteFiles
         self.focusToken = focusToken
+        self.takesCaret = takesCaret
         self.onFocus = onFocus
     }
 }
