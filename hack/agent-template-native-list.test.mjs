@@ -97,8 +97,9 @@ test('what waits is first, each once, and answered from its row: the park it was
   assert.ok(all(find(t, LIST), row('Move the billing tests to the new fixtures')).length === 1, 'the fourth where it stands in the list');
   const a = find(t, { ...row('Release 2.4 to staging') });
   assert.deepEqual([a.p.live, a.p.subtitle, a.p.subtitleLines], ['needs', 'deploy --env staging --tag v2.4.0', undefined], 'all of what would run, to its end');
-  assert.deepEqual(all(a, { t: 'button' }).map((b) => b.p.label), ['Approve', 'Deny', 'Approve', 'Deny'], 'a swipe from each edge, and two buttons');
-  assert.deepEqual(all(find(t, row('Send the three open invoices')), { t: 'button' }), [], 'several calls: read in the conversation');
+  assert.deepEqual(all(a, { t: 'button' }).filter((b) => b.p.place !== 'menu').map((b) => b.p.label), ['Approve', 'Deny', 'Approve', 'Deny'], 'a swipe from each edge, and two buttons');
+  assert.ok(all(a, { t: 'button', p: { place: 'menu' } }).some((b) => b.p.label === 'Archive'), 'the rest by a long press');
+  assert.equal(all(find(t, row('Send the three open invoices')), { t: 'button' }).some((b) => b.p.label === 'Approve'), false, 'several calls: read in the conversation');
   assert.equal(all(find(t, LIST), row('Release 2.4 to staging')).length, 1, 'not again among the rest');
   assert.deepEqual(sent(r, 'POST', /\/runs\/200\/approve$/), [{ approve: true, park: 'p1' }]);
   assert.deepEqual(sent(r, 'POST', /\/runs\/197\/unfinished\/continue$/), [{ at: NOW - 50 * 60000 }], 'the mark it answers goes along');

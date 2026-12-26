@@ -257,7 +257,12 @@ export class ConvList {
     return this.load().catch(() => {}); // (err says why)
   }
 
-  fix(r) { r.unread = isUnread(r, this.on.epoch?.()); return r; }
+  // fix: what a row's own state makes of it, each time it changed; rev says it did (a view builds a row again only then).
+  fix(r) {
+    r.unread = isUnread(r, this.on.epoch?.());
+    Object.defineProperty(r, 'rev', { value: (r.rev || 0) + 1, writable: true, configurable: true, enumerable: false });
+    return r;
+  }
 
   // find: a row this view holds — listed, or held below the horizon.
   find(id) { return this.pinned.find((r) => r.id === id) || this.items.find((r) => r.id === id) || this.held.find((r) => r.id === id); }
@@ -297,7 +302,7 @@ export class ConvList {
     }
     if (ev.type === 'harness' && ev.run === ev.root) { // a coding harness's summary (its row's chip)
       const r = this.find(ev.run);
-      if (r) { r.harness = d; this.changed(); }
+      if (r) { r.harness = d; this.fix(r); this.changed(); }
       return;
     }
     if (ev.type !== 'run' || ev.run !== ev.root) return;
@@ -344,15 +349,18 @@ export class ConvList {
 
   // change: your own state of several conversations at once (body: {archived?, pinned?, unread?}) — shown at once, sent
   // after; one the backend refuses is put back, and the first refusal thrown. Returns what puts them all back.
-  async change(ids, body) {
-    const rows = ids.map((id) => this.find(id) || (this.results || []).find((r) => r.id === id)).filter(Boolean);
+  // (which: ids, or rows — one from another list, a search's or Needs you's, may be none of this view's)
+  async change(which, body) {
+    const rows = which.map((x) => { const id = x && typeof x === 'object' ? x.id : x; return this.find(id) || (this.results || []).find((r) => r.id === id) || (x && typeof x === 'object' ? x : null); }).filter(Boolean);
     const was = rows.map((r) => ({ id: r.id, archivedAt: r.archivedAt || 0, pinnedAt: r.pinnedAt || 0, readMs: r.readMs || 0, unread: !!r.unread }));
     const now = Date.now();
     const put = (r, to) => {
       const moved = (to.archivedAt != null && !!to.archivedAt !== !!r.archivedAt) || (to.pinnedAt != null && !!to.pinnedAt !== !!r.pinnedAt);
+      const here = !!this.find(r.id);
       Object.assign(r, to);
       this.fix(r);
-      if (moved) this.reshelve(r);
+      if (moved && here) this.reshelve(r);
+      else if (moved && this.fits(r) && CHAT.has(r.origin ?? '')) this.reshelve(r); // (put back)
     };
     for (const r of rows) {
       put(r, { ...(body.archived != null ? { archivedAt: body.archived ? now : 0 } : {}), ...(body.pinned != null ? { pinnedAt: body.pinned ? now : 0 } : {}),
@@ -397,7 +405,7 @@ export class ConvList {
   async read(id) {
     const r = this.find(id);
     if (r && !r.unread) return;
-    if (r) { r.readMs = Date.now(); r.unread = false; this.changed(); }
+    if (r) { r.readMs = Date.now(); this.fix(r); r.unread = false; this.changed(); }
     await api(`/runs/${id}/read`, { method: 'POST' }).catch(() => {});
   }
 }

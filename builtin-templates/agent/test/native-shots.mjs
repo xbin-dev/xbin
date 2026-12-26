@@ -233,13 +233,16 @@ Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatSc
   // a place: a phone's tab, a wide screen's chip
   const wide = Number(String(opt('--size', '390x844')).split('x')[0]) >= 700;
   const place = (key) => (wide ? { event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'split' } }, 'change', { value: key }] } : { event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });
-  const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' }, in: LIST }, 'change', { value }] });
+  const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips', value: 'all' }, in: LIST }, 'change', { value }] }); // (a wide screen's places are chips too)
   const search = (value) => ({ event: [LIST, 'search', { value }] });
   Object.assign(SCENES, {
     'chats-full': [{}, [{ wait: 200 }], FULLSEED({ agents: true })],
     'chats-unread': [{}, [{ wait: 200 }, chip('unread')], FULLSEED()],
     'chats-waiting': [{}, [{ wait: 200 }, chip('waiting')], FULLSEED()],
     'chats-archived': [{}, [{ wait: 200 }, chip('archived')], FULLSEED()],
+    'chats-shared': [{}, [{ wait: 200 }, chip('shared')], FULLSEED()],
+    'start-unsent': [{ hash: 'c=194' }, [{ wait: 200 }, { input: [{ t: 'composer' }, 'Send the summary to Bo too, and ask him about the relay machine'] }, { event: [{ t: wide ? 'split' : 'nav' }, wide ? 'close' : 'pop', { depth: 1 }] },
+      tap({ t: 'button', p: { label: 'New chat' } }), { wait: 100 }], FULLSEED({ agents: true })],
     'chats-search': [{}, [{ wait: 200 }, search('bracket')], FULLSEED()],
     'chats-tokens': [{}, [{ wait: 200 }, { event: [LIST, 'submit', { value: 'from:carol' }] }], FULLSEED()],
     'chats-nothing-found': [{}, [{ wait: 200 }, search('zeppelin')], FULLSEED()],
