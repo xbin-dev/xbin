@@ -30,14 +30,18 @@ final class TranscriptHold {
     @ObservationIgnored var willFold: @MainActor () -> Void = {}
     @ObservationIgnored var didFold: @MainActor () -> Void = {}
 
-    /// Folds or unfolds: what was tapped stays where it is.
+    /// Folds or unfolds: what was tapped stays where it is. (The list lets
+    /// go of its end first, in an update of its own: with the rows in the same
+    /// one it still held it, and the line went up by all that opened.)
     func fold(still: Bool, _ change: @escaping @MainActor () -> Void) {
         willFold()
-        if still {
-            change()
-            Task { @MainActor in didFold() }
-        } else {
-            withAnimation(.snappy(duration: 0.25), completionCriteria: .logicallyComplete) { change() } completion: { [self] in didFold() }
+        DispatchQueue.main.async { [self] in
+            if still {
+                change()
+                DispatchQueue.main.async { [self] in didFold() }
+            } else {
+                withAnimation(.snappy(duration: 0.25), completionCriteria: .logicallyComplete) { change() } completion: { [self] in didFold() }
+            }
         }
     }
 }

@@ -204,6 +204,9 @@ public struct TranscriptRow: Identifiable, Equatable {
 public enum TranscriptRows {
     /// Between two children of the transcript.
     public static let apart: Double = 14
+    /// Between a line of work and what it stands between: the question and
+    /// the answer (the line has room of its own, above and under its words).
+    public static let near: Double = 6
     /// Round what is no line among the lines, and under an opened body.
     public static let around: Double = 6
     /// A body's step to the side; its hairline stands at 1.
@@ -224,7 +227,7 @@ public enum TranscriptRows {
             let line = form != .plain && (form != .step || kid.type == "thinking" || kid.type == "step")
             var gap = 0.0
             if let last = out.last {
-                if depth == 0 { gap = apart }
+                if depth == 0 { gap = line || (i > 0 && isLine(kids[i - 1], depth: 0)) ? near : apart }
                 else if last.depth > depth { gap = around } // what was opened above ends here
                 else if !line || (i > 0 && !isLine(kids[i - 1], depth: depth)) { gap = around }
             }

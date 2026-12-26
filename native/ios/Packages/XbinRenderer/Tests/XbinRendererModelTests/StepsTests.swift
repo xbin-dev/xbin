@@ -67,7 +67,7 @@ import XbinCore
     @Test func aFoldedTurnIsOneRow() {
         let steps = node("w", "steps", ["title": "Worked"], [node("a", "toolcard", ["style": "line"]), node("b", "toolcard", ["style": "line"])])
         let turn = [node("q", "message"), steps, node("m", "message")]
-        #expect(rows(turn) == ["q@0 plain 0", "w@0 steps 14", "m@0 plain 14"])
+        #expect(rows(turn) == ["q@0 plain 0", "w@0 steps 6", "m@0 plain 6"])
         #expect(!TranscriptRows.isOpen(node("x", "steps", ["open": true])), "nothing in it: nothing to open")
     }
 
@@ -80,8 +80,8 @@ import XbinCore
             node("said", "message"), node("s3", "toolcard", ["style": "line"]), node("card", "toolcard", [:], [node("c", "code")]),
         ])
         #expect(rows([node("q", "message"), steps, node("m", "message")]) == [
-            "q@0 plain 0", "w@0 steps 14", "t@1 step 0", "s1@1 line 0", "s2@1 line 0", "last@2 step 6", "w2@2 steps 6", "i1@3 line 0", "i2@3 line 0",
-            "said@1 step 6", "s3@1 line 6", "card@1 step 6", "m@0 plain 14",
+            "q@0 plain 0", "w@0 steps 6", "t@1 step 0", "s1@1 line 0", "s2@1 line 0", "last@2 step 6", "w2@2 steps 6", "i1@3 line 0", "i2@3 line 0",
+            "said@1 step 6", "s3@1 line 6", "card@1 step 6", "m@0 plain 6",
         ])
         let many = node("w", "steps", ["open": true], (0..<60).map { node("s\($0)", "toolcard", ["style": "line"]) })
         #expect(rows([many]).count == 61)
