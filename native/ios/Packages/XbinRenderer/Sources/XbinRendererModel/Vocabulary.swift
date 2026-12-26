@@ -26,7 +26,7 @@ public enum XbinVocabulary {
         // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
         // a live trailing time, a time in the title, hour12; rev 4 (D414): a
         // row of a tree — level, open
-        "row": 5, "actions": 3, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3,
+        "row": 6, "actions": 4, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3,
         "spacer": 1, "divider": 1, "separator": 1, "pager": 1,
         // 8.2 content (D416: image rev 2 — w, h, low)
         "text": 2, "markdown": 2, "image": 2, "icon": 1, "badge": 1, "notice": 2, "progress": 1,
@@ -49,8 +49,8 @@ public enum XbinVocabulary {
         // thinking, toolcard and card rev 2 — `muted`, and `live` on the
         // cards; D413: composer rev 3 — its own controls, a toolbar in it;
         // D416: message rev 3 — w, h on a file)
-        "transcript": 4, "message": 4, "thinking": 2, "toolcard": 2, "approval": 1, "question": 2,
-        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 4,
+        "transcript": 5, "message": 5, "thinking": 2, "toolcard": 3, "approval": 2, "question": 2,
+        "plan": 2, "diff": 1, "activity": 1, "step": 1, "composer": 5, "steps": 1, "dock": 1,
         "card": 2, "connection": 1, "request": 3, "session": 2,
         // 8.5 escape hatches (canvas rev 2, D208: fill, zoom, link)
         "terminal": 1, "canvas": 3,
@@ -129,6 +129,7 @@ public enum XbinVocabulary {
         "slider": ["change": Report(prop: "value")],
         "thinking": ["toggle": Report(prop: "open")],
         "toolcard": ["toggle": Report(prop: "open")],
+        "steps": ["toggle": Report(prop: "open")],
         "composer": ["input": Report(prop: "value"), "send": Report(prop: "value")],
     ]
 

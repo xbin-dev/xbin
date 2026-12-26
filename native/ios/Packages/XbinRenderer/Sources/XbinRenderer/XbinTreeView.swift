@@ -200,7 +200,7 @@ struct NodeView: View {
     static let controls: Set<String> = ["button", "toggle", "field", "picker", "menu", "tokenfield"]
     static let chat: Set<String> = [
         "transcript", "message", "thinking", "toolcard", "approval", "question", "plan", "diff", "activity",
-        "step", "composer", "card", "connection", "request", "session",
+        "step", "steps", "dock", "composer", "card", "connection", "request", "session",
     ]
     // the control kit (D350, KitViews.swift)
     static let kit: Set<String> = [
@@ -317,6 +317,8 @@ private struct ChatNode: View {
         case "question": QuestionNodeView(node: node)
         case "plan": PlanView(plan: ChatPlan(props: node.props))
         case "diff": DiffNodeView(node: node)
+        case "steps": StepsNodeView(node: node)
+        case "dock": DockNodeView(node: node)
         case "activity": ActivityView(activity: ChatActivity(props: node.props))
         case "step": StepView(step: ChatStep(props: node.props))
         case "card": CardNodeView(node: node)

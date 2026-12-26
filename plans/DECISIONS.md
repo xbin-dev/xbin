@@ -8572,3 +8572,23 @@ here: cut from the old end, never reword.
   person would be. It runs once; a failure frees the buttons. Rejected: a button that runs the tile's code on the phone
   (there is none running), one that decides something of xbind's, the call in the push, a queue for presses made offline
   (an Archive that runs hours later is worse than one that says it did not).
+- **D424 The agent template's phone view is an app of its own: four places in a bar of tabs.** Chats, Projects, Automations and Agents
+  were a list and a menu (D190); half of what the template does was behind a ⋯. What is pushed covers the tabs, so a
+  conversation has the whole screen, and the one route stack stays: a link picks its tab. On a wide screen the split of D190 stays, the places as chips
+  atop its first column. Rejected: a drawer (hidden as a menu is), the places as rows of the list (three rows before the first
+  conversation, on every visit).
+- **D425 The work behind an answer is one line.** A turn is the person's words, a line for what was done, the answer. The line is live
+  while it goes on and says how long it took afterwards; opened, each step is a line that opens. A new control, `steps`, and a frameless
+  `toolcard`: forty framed cards between a question and its answer were the most looked-at part of the view and the least read. What
+  folds is the model's to decide, once for a turn as it streams, so nothing jumps under a finger. What waits for the person leaves the transcript for a
+  `dock` over the composer. Rejected: hiding the steps behind a switch (they are how one trusts it), a separate screen for them.
+- **D426 A tile's composer may be one box, and may have the app's mic.** `composer` `dictate` gives any tile what D241 kept for the
+  workspace agent: the app turns speech into text on the device, shows it, and puts it in the draft when the person accepts it. The tile
+  gets words it would have got from the keyboard, never sound, and nothing before the person taps the mic. This narrows D241's "no
+  tile gets a microphone" to what it was for. Rejected: leaving it to the keyboard's own mic (gone while the keyboard is down, where a long ask is spoken).
+- **D427 A conversation's row says the last thing said and what it is at.** The template's run summaries carry `last` and `now`, kept as
+  steps are stored, sent at most once a second. Rejected: reading transcripts for a list, a model's summary of each conversation (tokens for a glance).
+- **D428 An answer where it is seen: the dock, the row, the notification.** The template's `/needs` pushes carry D423's buttons. Approve is
+  among them only where the notification says all of what would run; else Open. A grant is given in the app alone. Rejected: Approve on everything
+  (a press on words that left something out), a second confirmation in the app after a press on the phone's lock screen.
+

@@ -54,10 +54,11 @@ import { PAGER, PAGER_CSS } from '/vendor/xb/render-pager.js';
 import { EDITS, EDITS_CSS } from '/vendor/xb/render-edits.js';
 import { MEDIA, MEDIA_CSS, openFiles } from '/vendor/xb/render-media.js';
 import { FIELDS, FIELDS_CSS } from '/vendor/xb/render-fields.js';
+import { STEPS, STEPS_CSS } from '/vendor/xb/render-steps.js';
 import { actionOf } from '/vendor/xb/actions.js';
 import '/vendor/xb/render-chart.js';
 
-const R = { ...STRUCTURE, ...CONTENT, ...CONTROLS, ...CHAT, ...AGENT, ...KIT, ...LISTS, ...PAGER, ...EDITS, ...MEDIA, ...FIELDS };
+const R = { ...STRUCTURE, ...CONTENT, ...CONTROLS, ...CHAT, ...AGENT, ...KIT, ...LISTS, ...PAGER, ...EDITS, ...MEDIA, ...FIELDS, ...STEPS };
 
 // Every primitive is an xb-<name> element (a plain custom element — the
 // view's shadow root styles them all), so the DOM reads like the tree.
@@ -175,7 +176,7 @@ export class XbView extends LitElement {
     cardState: { attribute: false }, // {state, text}: the card's state, drawn instead of its tree (§15)
   };
 
-  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, PICKERS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, LISTS_CSS, PAGER_CSS, EDITS_CSS, MEDIA_CSS, FIELDS_CSS, OVERLAY_CSS];
+  static styles = [TOKENS, TYPE_CLASSES, BASE_CSS, STRUCTURE_CSS, CONTENT_CSS, CONTROLS_CSS, PICKERS_CSS, CHAT_CSS, AGENT_CSS, KIT_CSS, LISTS_CSS, PAGER_CSS, EDITS_CSS, MEDIA_CSS, FIELDS_CSS, STEPS_CSS, OVERLAY_CSS];
 
   constructor() {
     super();
