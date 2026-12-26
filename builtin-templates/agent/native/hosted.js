@@ -41,6 +41,13 @@ export function hostedComposer(c, v) {
   return lk && lk.locked ? { ...c, disabled: true, placeholder: lk.why } : c;
 }
 
+/** hostedDockTpl: a locked hosted conversation says why over the composer, with what unlocks it (an app that docks, D425); null: it is none, or open. */
+export function hostedDockTpl(v) {
+  const lk = lockOf(v, me(), started);
+  if (!lk || !lk.locked) return null;
+  return html`<notice tone="warn" title="Not private" text=${lk.why}>${hostedButtonsTpl(v)}</notice>`;
+}
+
 /** hostedButtonsTpl: the composer's buttons for a locked hosted conversation. */
 export function hostedButtonsTpl(v) {
   const lk = lockOf(v, me(), started);

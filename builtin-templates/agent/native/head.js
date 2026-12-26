@@ -24,6 +24,8 @@ import { chip as effortChip, DEFAULT as EFFORT_DEFAULT } from '../model/effort.j
 import { loadNames } from '../model/model-name.js';
 import { DEBUG_WORDS } from '../model/debug-menu.js';
 import { newChat, openAutos, compact, wide } from './nav.js';
+import { modern } from './caps.js';
+import { openDetails } from './details.js';
 import { pickTpl } from './pick.js';
 import { sandboxPickerTpl, sandboxMenuTpl } from './sandboxes.js';
 import { openPublish } from './homes.js'; // one of a person's own conversations: shared by a copy
@@ -39,12 +41,26 @@ export const inComposer = () => can('composer', 3);
 const list = (x) => (Array.isArray(x) ? x.flat() : [x]).filter((y) => y && y !== nothing);
 const count = (word, n) => (n ? `${word} ${n}` : word);
 
+/** choicesOf(v): what the next message goes to, as a form's rows with their names (native/details.js). */
+export const choicesOf = (v) => list([modelPickerTpl(v, false, true), effortPickerTpl(v, false, true), sandboxPickerTpl(), ctx.ext.controls(v, { fold: true })]);
+
 /** subtitleOf(v, t): the line under the title, its facts with commas (one text: a subtitle holds no element). */
 export function subtitleOf(v, t) {
   const chain = (v.chain || []).map((c) => c.title || '#' + c.id);
   const st = headState(v.run);
+  if (modern()) return stateLine(v, t, chain, st);
   return [chain.length ? 'in ' + chain.join(' › ') : '', ...(ctx.ext.subtitle(v) || []), st ? st.word : '', hostingOf(v) ? 'not private' : '', t.cls.warn,
     t.viewOnly ? 'view only' : '', ...t.grants.map((g) => g.label)].filter(Boolean).join(', ');
+}
+
+// stateLine: under the title of an app whose title opens the details (D425): what is the matter now, else where it is
+// from — one or two things, as there is room for no more.
+function stateLine(v, t, chain, st) {
+  const app = ctx.app;
+  if (app.session.conn === 'reconnecting') return 'Reconnecting';
+  const now = st ? st.word.charAt(0).toUpperCase() + st.word.slice(1) : t.viewOnly ? 'View only' : '';
+  const from = [hostingOf(v) ? 'not private' : '', ...(ctx.ext.subtitle(v) || []), chain.length ? `in ${chain[chain.length - 1]}` : '', t.cls.warn].filter(Boolean);
+  return [now, ...from].filter(Boolean).slice(0, 2).join(', ');
 }
 
 // --- the bar ------------------------------------------------------------------------------
@@ -54,6 +70,7 @@ const openRuns = (v) => () => push({ kind: 'tree', root: v.run.rootId || v.run.i
 const openShare = (t) => () => { ui.share = { run: t.shareRun }; ctx.paint(); };
 
 export function barTpl(v, t) {
+  if (modern()) return shortBarTpl(v, t);
   const phone = compact(), side = wide();
   // an app whose composer holds no controls: they stay in its bar, or a phone's ⋯
   const old = inComposer() ? [] : choices(v, phone);
@@ -65,6 +82,27 @@ export function barTpl(v, t) {
     ${ctx.ext.toolbar(v) || nothing}
     ${side && t.sharing ? html`<button icon="people" @tap=${openShare(t)}>${t.share.action}</button>` : nothing}
     <menu icon="ellipsis" label="More">${phone && old.length ? html`${old}<divider/>` : nothing}${menuTpl(v, t, side)}</menu>
+  </toolbar>`;
+}
+
+// shortBarTpl: the bar of an app whose title opens the details: the ⋯ with the five things done most; beside a list
+// (an iPad) two of them have their own buttons.
+function shortBarTpl(v, t) {
+  const side = wide(), id = v.run.id, app = ctx.app;
+  const files = html`<button icon="folder" @tap=${openFiles(v)}>${count('Files', t.files)}</button>`;
+  const share = !t.sharing ? nothing : html`<button icon=${side ? 'people' : 'person-plus'} @tap=${openShare(t)}>${t.share.action}</button>`;
+  return html`<toolbar>
+    ${side ? html`${files}${share}` : nothing}
+    ${ctx.ext.toolbar(v) || nothing}
+    <menu icon="ellipsis" label="More">
+      <button icon="compose" @tap=${newChat}>New chat</button>
+      ${side ? nothing : files}
+      ${t.tree ? html`<button icon="branch" @tap=${openRuns(v)}>${count('Runs', t.runs)}</button>` : nothing}
+      ${side ? nothing : share}
+      ${t.compact ? html`<button icon="archive" @tap=${guard(() => app.actions.control(id, 'compact'))}>Compact</button>` : nothing}
+      <divider/>
+      <button icon="info" @tap=${openDetails(v)}>Details</button>
+    </menu>
   </toolbar>`;
 }
 
@@ -116,11 +154,11 @@ export function controlsTpl(v, extra = []) {
 
 // modelPickerTpl: the model (model/rules.js modelPicker), by its short name (D414): the open
 // conversation's from its next turn, or at home the next new chat's.
-export function modelPickerTpl(v, fold = false) {
+export function modelPickerTpl(v, fold = false, named = false) {
   const app = ctx.app;
   const p = app.rules.modelPicker(v, app.model, app.catalog);
   if (!p.shown || p.disabled) return nothing;
-  return pickTpl({ label: 'Model', icon: 'cpu', fold, value: p.value, options: p.options.map((o) => ({ value: o.value, label: o.short || o.label })),
+  return pickTpl({ label: 'Model', icon: 'cpu', fold, named, value: p.value, options: p.options.map((o) => ({ value: o.value, label: o.short || o.label, ...(named && p.groups.length && o.group ? { section: (p.groups.find((g) => g.path === o.group) || {}).label } : {}) })),
     change: (e) => guard(() => app.pickModel(e.value))() });
 }
 
@@ -129,13 +167,13 @@ export function modelPickerTpl(v, fold = false) {
 // the model's own levels, Off first where it can be turned off; none for a
 // model nothing describes or without reasoning. The native vocabulary has
 // no slider: the web's notched track is this menu here.
-export function effortPickerTpl(v, fold = false) {
+export function effortPickerTpl(v, fold = false, named = false) {
   const app = ctx.app;
   if (!v) return nothing;
   const c = effortChip(v, { catalog: app.catalog, tileDefault: app.catalog && app.catalog.defaultEffort, talk: app.rules.access(v).talk });
   if (!c.shown || c.disabled) return nothing;
   const options = [{ value: EFFORT_DEFAULT, label: c.def }, ...c.notches.map((n) => ({ value: n.value, label: n.label }))];
-  return pickTpl({ label: 'Effort', icon: 'sparkles', fold, value: c.value, options,
+  return pickTpl({ label: 'Effort', icon: 'sparkles', fold, named, value: c.value, options,
     change: (e) => guard(() => app.pickEffort(e.value))() });
 }
 

@@ -285,25 +285,37 @@ function feet(rows, turnAt, now, o) {
 const ended = (r) => r.b.k === 'step' || (r.b.k === 'assistant' && !r.b.calls);
 
 /**
- * withDays(rows, {cut, seen, me, now}) → rows with the days between turns and
- * `new` before the first thing the reader hasn't seen (seen: ms, when they
- * last read it; 0: nothing said).
+ * firstNew(rows, {seen, me, cut}) → the key of the first row the reader
+ * hasn't seen ('' none): seen: ms, when they last read it. Their own words
+ * are no news; in a conversation never read before nothing is; what an
+ * answer took is before the answer. Asked once, when a conversation opens.
  */
-export function withDays(rows, { cut = false, seen = 0, me = '', now = Date.now() } = {}) {
+export function firstNew(rows, { seen = 0, me = '', cut = false } = {}) {
+  if (!seen) return '';
+  let had = cut;
+  for (const r of rows) {
+    if (!r.t) continue;
+    if (r.t * 1000 <= seen || (r.k === 'user' && (!r.b.sender || r.b.sender === me))) { had = true; continue; }
+    return had ? r.id : '';
+  }
+  return '';
+}
+
+/** withDays(rows, {cut, news, now}) → rows with the days between turns, and `new` before the row whose key is `news`. */
+export function withDays(rows, { cut = false, news = '', now = Date.now() } = {}) {
   const out = [];
   const dayOf = (t) => { const d = new Date(t * 1000); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
-  let day = cut ? null : dayOf(now / 1000), marked = !seen, had = cut;
+  let day = cut ? null : dayOf(now / 1000);
   for (const r of rows) {
-    const t = r.t || 0;
-    if (!marked && t && r.state !== 'live') {
-      if (t * 1000 <= seen) had = true;
-      else if (r.k === 'user' && (!r.b.sender || r.b.sender === me)) had = true; // one's own words are not news
-      else { marked = true; if (had) out.push({ id: 'new', k: 'new', at: r.at, t: 0 }); }
-    }
-    if (t && (r.k === 'user' || r.k === 'ask')) {
-      const d = dayOf(t);
-      if (day !== null && d !== day) out.push({ id: `day:${r.id}`, k: 'day', at: r.at, t: 0, ms: t * 1000 });
+    if (r.t && (r.k === 'user' || r.k === 'ask')) {
+      const d = dayOf(r.t);
+      if (day !== null && d !== day) out.push({ id: `day:${r.id}`, k: 'day', at: r.at, t: 0, ms: r.t * 1000 });
       day = d;
+    }
+    if (news && r.id === news) {
+      const last = out[out.length - 1];
+      if (last && last.k === 'day' && dayOf(last.ms / 1000) === dayOf(now / 1000)) out.pop(); // (New says it: two lines for today are one too many)
+      out.push({ id: 'new', k: 'new', at: r.at, t: 0 });
     }
     out.push(r);
   }

@@ -37,6 +37,7 @@ test('a call without the model\'s own words is said in words, never as a command
   assert.equal(titleOf(tool('mcp:mail:send_message', { to: 'a' })), 'Used mail: send message');
   assert.equal(titleOf(tool('subagent_wait', { ids: [2, 3] }, { state: 'waiting' })), 'Waiting for 2 subagents');
   assert.equal(titleOf(tool('acp:execute', {}, { headline: 'Run the flaky test 20 times', acp: {} })), 'Ran the flaky test 20 times');
+  assert.equal(titleOf(tool('acp:execute', {}, { headline: 'go vet ./...', acp: {}, state: 'running' })), 'Running go vet ./...', 'go is a program here, not a verb');
   assert.equal(titleOf({ k: 'agent', link: { label: 'vendor prices' }, state: 'running' }), 'vendor prices');
   assert.equal(titleOf({ k: 'step', kind: 'note', detail: { text: 'tool call(s) approved' } }), 'Approved');
   assert.equal(titleOf({ k: 'step', kind: 'compaction', detail: { messages: 12 } }), 'Summarised 12 earlier messages');
@@ -49,7 +50,7 @@ test('at the end of a line: how it ended when badly, else how long or how much',
   assert.equal(detailOf(o('exit 1, 14s, job 3', 'bad')), 'exit 1');
   assert.equal(detailOf(o('2 matches')), '2 matches');
   assert.equal(detailOf(o('exit 0', 'ok')), '');
-  assert.equal(detailOf(tool('bash', {}, { state: 'approval' })), 'needs approval');
+  assert.equal(detailOf(tool('bash', {}, { state: 'approval' })), 'waits for you');
   assert.equal(went(o('exit 1', 'bad')), 'error');
   assert.equal(went(o('exit 0', 'ok')), 'done');
 });
@@ -65,8 +66,9 @@ test('a live group says what it is at by kind: the line holds still while files 
   assert.equal(now(g(read('a'))), 'Thinking', 'between two calls the model is called');
   assert.equal(now(g(read('a')), { drafting: 'text' }), 'Writing');
   const kid = (label, state) => ({ k: 'agent', link: { label }, state });
-  assert.equal(now(g(kid('mail', 'running')), { status: 'awaiting' }), 'mail is working');
+  assert.equal(now(g(kid('mail', 'running')), { status: 'awaiting' }), 'Mail is working');
   assert.equal(now({ items: [{ id: 'w', k: 'crowd', items: [kid('mail', 'running'), kid('calendar', 'running'), kid('files', 'done')].map(item) }] }, { status: 'awaiting' }), '2 subagents are working');
+  assert.equal(now(g(kid('mail', 'approval'), kid('books', 'running')), { status: 'awaiting' }), 'Mail needs your approval');
   assert.deepEqual(nowWords(g(read('a', 'running')), { plan: { now: 'Fix the parser', done: 2, total: 7 } }), { title: 'Fix the parser', detail: '3 of 7' });
 });
 

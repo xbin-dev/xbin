@@ -21,6 +21,7 @@ import { ext } from './ext.js';
 import { inComposer } from './head.js';
 import { ctx, push, clip, fmtN, cardState, FAMILY_ICON } from './ui.js';
 import { blockTpl } from './chat.js';
+import { modern } from './caps.js';
 import { argsShown, parseArgs } from '../model/tool-heads.js';
 import {
   isAcp, acpChip, acpKind, commandOf, outputTail, joinPatches, placesOf,
@@ -38,9 +39,15 @@ const tone = (t) => (TONE[t] ? { tone: TONE[t] } : {});
 ext.register({
   block: (b, depth) => (b.k === 'tool' && (b.acp || isAcp(b.name)) ? cardTpl(b, depth) : null),
   menu: (v) => (harnessOf(v.run) && !planOf(harnessOf(v.run)) && !(inComposer() && contextOf(v.run)) ? { open: html`<button icon="list" @tap=${openProgress(v.run)}>Progress</button>` } : null),
-  pins: (v) => { const p = planOf(harnessOf(v.run)); return p ? [planPin(v.run, p)] : null; },
+  // on one line among a turn's steps (native/rows.js, D425)
+  body: (b) => (b.k === 'tool' && (b.acp || isAcp(b.name)) ? lineBody(b) : null),
+  full: (b) => (b.k === 'tool' && (b.acp || isAcp(b.name)) ? () => push({ kind: 'hcall', run: ctx.app.sel, id: b.id }) : null),
+  // what a conversation's details say of it (native/details.js)
+  context: (v) => { const c = contextOf(v.run), h = harnessOf(v.run); return h ? { share: c ? c.share : 0, figures: c ? c.figures : '', known: !!c, open: openProgress(v.run) } : null; },
+  pins: (v) => { if (modern()) return null; const p = planOf(harnessOf(v.run)); return p ? [planPin(v.run, p)] : null; },
   gauge: (v) => {
     const c = contextOf(v.run);
+    if (c && modern() && c.share < 0.5) return null; // (in the box once it matters)
     return c ? html`<button icon="chart" gauge=${{ value: c.share, ...(c.tone ? { tone: c.tone } : {}) }} @tap=${openProgress(v.run)}>${c.words}</button>` : null;
   },
   screen: (s) => (s.kind === 'hcall' ? callScreen(s) : s.kind === 'hprogress' ? progressScreen(s) : null),
@@ -108,6 +115,21 @@ function bodyTpl(b, acp, depth) {
   }
   const places = placesOf(acp);
   return html`${meta}${places.length ? html`<text mono selectable>${places.join('\n')}</text>` : nothing}${resultTpl(resultText(b))}`;
+}
+
+// lineBody: what an opened line holds — what the card does, without the name the line gave and the steps under it
+function lineBody(b) {
+  const acp = b.acp || {}, a = parseArgs(b.args);
+  if (isSubagentCall(b)) { const task = taskOf(a), said = resultText(b); return html`${task ? html`<text style="footnote" tone="muted" lines=${3}>${task}</text>` : nothing}${said ? html`<markdown source=${said}/>` : nothing}`; }
+  switch (acpKind(b.name)) {
+    case 'execute': return execTpl(b, acp, a);
+    case 'edit': case 'delete': return diffTpl(acp, PATCH) || resultTpl(resultText(b));
+    case 'think': return html`${taskOf(a) ? html`<text selectable>${taskOf(a)}</text>` : nothing}${resultTpl(resultText(b))}`;
+    case 'switch_mode': return html`${typeof a.plan === 'string' && a.plan ? html`<markdown source=${a.plan}/>` : nothing}${resultTpl(resultText(b))}`;
+  }
+  const places = placesOf(acp), raw = acpKind(b.name) === 'other' ? argsShown(b.args) : {};
+  return html`${a.url ? html`<text mono selectable>${String(a.url)}</text>` : nothing}${places.length ? html`<text mono selectable>${places.join('\n')}</text>` : nothing}
+    ${Object.keys(raw).length ? html`<code text=${clip(JSON.stringify(raw, null, 2), CUT * 4)}/>` : nothing}${resultTpl(resultText(b))}`;
 }
 
 // resultTpl: the result's first CUT characters (↗ shows all).

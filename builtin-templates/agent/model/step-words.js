@@ -48,9 +48,9 @@ function regular(v) {
   return [v + 'ing', v + 'ed'];
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-/** inflect(headline, live): "Run the tests" → "Running the tests" or "Ran the tests"; words that begin with no verb stay. */
+/** inflect(headline, live): "Run the tests" → "Running the tests" or "Ran the tests"; words that begin with no verb stay, and so does what begins small: a command ("go vet") is no order. */
 export function inflect(headline, live) {
-  const t = String(headline || '').trim(), m = /^([A-Za-z]+)(?=[\s:]|$)/.exec(t);
+  const t = String(headline || '').trim(), m = /^([A-Z][A-Za-z]*)(?=[\s:]|$)/.exec(t);
   if (!m) return t;
   const v = m[1].toLowerCase(), f = IRREGULAR[v] || (REGULAR.has(v) ? regular(v) : null);
   return f ? cap(f[live ? 0 : 1]) + t.slice(m[1].length) : t;
@@ -93,6 +93,7 @@ function orderOf(b) {
     const a = parseArgs(b.args), said = typeof a.summary === 'string' && a.summary.trim();
     // (an adapter's own words for a call are its headline, with `$ cmd` or backticks where they are a command)
     t = (!said && !b.acp && order(b, a)) || String(b.headline || b.name || 'Work').replace(/^\$ /, 'Run ').replace(/^`([^`]+)`$/, 'Run $1');
+    if (b.name === 'acp:execute' && !/^[A-Z]/.test(t)) t = `Run ${t}`; // (the command is what it called itself)
     orders.set(b, t);
   }
   return t;
@@ -125,12 +126,14 @@ export function stepWords(b) {
   if (/^pending tool call\(s\) denied/.test(t)) return 'Denied';
   if (/^allowed once/.test(t)) return 'Allowed once';
   if (/^interrupted by the owner/.test(t)) return 'Stopped';
+  const cap40 = /^stopped after (\d+) steps/.exec(t);
+  if (cap40) return `Stopped at ${cap40[1]} steps, the most one turn may take`;
   return cap(t);
 }
 
 /** detailOf(b): what stands at its line's end ('' nothing): how it ended when it ended badly, else how long or how much. */
 export function detailOf(b) {
-  if (b.state === 'approval') return 'needs approval';
+  if (b.state === 'approval') return 'waits for you';
   if (b.state === 'waiting') return 'waits';
   const o = b.outcome && b.outcome.text;
   if (!o) return '';
@@ -149,6 +152,10 @@ export function spanWords(s) {
   if (n < 3600) return `${Math.floor(n / 60)} min${n % 60 ? ` ${n % 60} s` : ''}`;
   return `${Math.floor(n / 3600)} h${Math.floor((n % 3600) / 60) ? ` ${Math.floor((n % 3600) / 60)} min` : ''}`;
 }
+/** iconOf(b): a call's glyph by what it does — the sandbox's tools are one family (model/tool-heads.js) of five kinds; '' : its family's. */
+export const iconOf = (b) => ({ read: 'file', look: 'search', edit: 'pencil', run: 'terminal' }[kindOf(b)] || '');
+/** crowdName(items): subagents started together, by their names. */
+export const crowdName = (items) => { const names = items.map((x) => titleOf(x.b)); return names.length > 4 ? `${names.slice(0, 3).join(', ')} and ${names.length - 3} more` : names.join(', '); };
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 // what a call is a kind of, for a line that stays while several of it follow each other: [while one, while n]
@@ -182,7 +189,8 @@ export function nowWords(g, { status = 'running', plan = null, drafting = '' } =
   const items = flat(g.items), last = items[items.length - 1];
   const detail = plan && plan.total ? `${Math.min(plan.done + 1, plan.total)} of ${plan.total}` : '';
   if (plan && plan.now) return { title: one(plan.now), detail };
-  const working = items.filter((x) => x.k === 'agent' && isLive(x.b.state));
+  const working = items.filter((x) => x.k === 'agent' && isLive(x.b.state)), asks = working.filter((x) => x.b.state === 'approval');
+  if (asks.length) return { title: asks.length === 1 ? `${cap(titleOf(asks[0].b))} needs your approval` : `${asks.length} subagents need your approval`, detail };
   if (status === 'awaiting' && working.length) return { title: agentsWords(working), detail };
   if (status === 'sleeping') return { title: 'Waiting', detail };
   const at = items.filter((x) => (x.k === 'tool' || x.k === 'agent') && isLive(x.b.state)).pop();
@@ -198,7 +206,7 @@ export function nowWords(g, { status = 'running', plan = null, drafting = '' } =
   for (let i = items.length - 1; i >= 0; i--) { const x = items[i]; if (x.k !== 'tool') { if (x.k === 'agent') break; continue; } if (kindOf(x.b) !== k) break; n++; }
   return { title: n > 1 ? KINDS[k][1](n) : KINDS[k][0], detail };
 }
-const agentsWords = (list) => (list.length === 1 ? `${titleOf(list[0].b)} is working` : `${list.length} subagents are working`);
+const agentsWords = (list) => (list.length === 1 ? `${cap(titleOf(list[0].b))} is working` : `${list.length} subagents are working`);
 
 /** doneWords(g) → {title, detail} of a group that is over: a lone step says itself; how long the rest took, how many there were, how many failed. */
 export function doneWords(g) {

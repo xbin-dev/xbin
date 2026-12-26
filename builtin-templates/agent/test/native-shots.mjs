@@ -26,7 +26,7 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const OUT = resolve(opt('--out', join(tmpdir(), 'agent-native-shots')));
 const only = opt('--only', '');
 
-const NOW = Date.UTC(2026, 8, 21, 12);
+const NOW = Date.UTC(2026, 8, 21, 14, 13, 20); // the clock shots.mjs pins, so a counted time reads as it would
 const now = Math.floor(NOW / 1000);
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const msg = (id, role, content, extra = {}) => ({ id, runId: extra.runId || 1, seq: id, role, content, created: now - 600 + id * 5, ...extra });
@@ -208,7 +208,7 @@ const SCENES = {
   tree: [{ hash: 'c=1' }, [tap({ t: 'button', p: { label: 'Workflow tree' } })]],
   settings: [{}, [tap({ t: 'button', p: { label: 'Settings' } }), tap({ t: 'row', p: { title: 'Config' } })]],
   'sandbox-home': [{}, [tap({ t: 'button', p: { label: 'New chat' } }), { event: [{ t: 'picker', p: { label: 'Class' } }, 'change', { value: 'coding' }] }]],
-  'sandbox-chat': [{ hash: 'c=8' }, [{ event: [{ t: 'toolcard', p: { title: 'Run the tests' } }, 'toggle', { open: true }] }]],
+  'sandbox-chat': [{ hash: 'c=8' }, []],
   sandbox: [{ hash: 'c=8' }, [tap({ t: 'button', p: { label: 'Sandbox: api' } })]],
   sandboxes: [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+manage' }] }]],
   'sandbox-new': [{ hash: 'c=8' }, [{ event: [{ t: 'picker', p: { label: 'Sandbox' } }, 'change', { value: '+new' }] }]],
@@ -223,6 +223,8 @@ const SCENES = {
     live(40, 'Acme answered: €12/seat.'), live(41, 'Globex answered: €14/seat, but 24/7 support.'), live(42, 'Comparing the two now.')]],
   'child-card': [{ hash: 'c=25' }, [{ event: [{ t: 'toolcard', p: { title: 'Split the router' } }, 'toggle', { open: true }] }, { wait: 50 }], KIDS],
 };
+
+Object.assign(SCENES, (await import(join(here, 'native-shots-chat.mjs'))).chatScenes({ NOW, ME, tap })); // a conversation's (D425)
 
 const PICKS = new Set(['sandbox-home', 'sandboxes', 'sandbox-new']);
 const treesDir = join(OUT, 'trees');
@@ -246,10 +248,11 @@ for (const [name, [state, steps, change]] of Object.entries(SCENES)) {
     steps: [...steps, { wait: 300 }], state: state.hash ? state : null });
   const problems = [...r.errors.map((e) => e.message), ...r.diagnostics.filter((d) => d.level !== 'info').map((d) => d.message)];
   if (r.fatal || problems.length) { bad++; console.error(`${name}: ${r.fatal || problems.join('; ')}`); }
+  if (!r.tree) continue;
   writeFileSync(join(treesDir, `agent-${name}.json`), JSON.stringify({ v: 1, root: thumbs(r.tree.root) }));
 }
 
-const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--trees', treesDir, '--out', join(OUT, 'png'),
+const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--fixtures', join(OUT, 'none'), '--trees', treesDir, '--out', join(OUT, 'png'),
   '--texts', opt('--texts', 'default'), '--schemes', 'light,dark', '--size', opt('--size', '390x844'),
   ...(argv.includes('--sheet') ? ['--sheet'] : [])], { stdio: 'inherit' });
 if (shots.status) console.error(`shots.mjs exited ${shots.status} (a blocked external load in a render preview logs a CSP console error — expected)`);

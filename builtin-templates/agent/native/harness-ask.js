@@ -34,6 +34,8 @@ import { barredWhy } from '../model/harness-homes.js';
 import { accountOf } from '../model/harness-signins.js';
 import { openSignins } from './harness-signins.js';
 import { pickTpl } from './pick.js';
+import { modern } from './caps.js';
+import { answer as decided } from './dock.js';
 
 const confirming = new Map(); // park → the explicit option picked, until confirmed or not
 const track = steerTrack();
@@ -64,10 +66,19 @@ ext.register({
   end(v, s) {
     const r = v.run;
     const ps = r.pendingState || {};
-    if (!isHarness(r) || r.status !== 'waiting_input' || !ps.harness) return null;
+    if (modern() || !isHarness(r) || r.status !== 'waiting_input' || !ps.harness) return null; // (docked: waits)
     const w = who(v);
     if (ps.kind === 'approval') return approvalTpl(r, permission(ps, { ...w, acp: acpOf(s.blocks, ps.harness.callId) }), w);
     if (ps.kind === 'question') return questionTpl(r, question(ps), w);
+    return null;
+  },
+
+  // waits: the same requests docked over the composer (D425) — a subagent's too: w.r is the run that asks
+  waits(w, v) {
+    if (!w.ps.harness) return null;
+    const x = { owner: ownerOf(v, ctx.app.me), talk: ctx.app.rules.access(v).talk, name: nameOf(w.r.harness) };
+    if (w.kind === 'permission') return dockedPermit(w, x);
+    if (w.kind === 'question') return dockedQuestion(w, x);
     return null;
   },
 
@@ -101,7 +112,8 @@ ext.register({
       // (the kit's words name the button beside it, an older xbind's by the name it had: its label says that itself)
       ...(w ? { placeholder: w.placeholder.replace(/ \((?:Interrupt and send sends it now|Send now interrupts)\)$/, '') } : {}),
       slash: app.rules.access(v).talk ? slashCommands(h) : [],
-      tpl: () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing}
+      // (in the box there is something to send first, and a steered message is in the conversation)
+      tpl: modern() ? () => (w && w.busy && String(ui.draft || '').trim() ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing) : () => html`${w && w.busy ? html`<button icon="bolt" @tap=${sendNow}>Interrupt and send</button>` : nothing}
         ${notes.map((n) => html`<button icon="check" @tap=${() => {}}>${'steered: ' + clip(n.text, 40)}</button>`)}`,
     };
   },
@@ -110,6 +122,54 @@ ext.register({
     return s.kind === 'harness-settings' ? settingsScreen() : null;
   },
 });
+
+// --- docked (D425) -----------------------------------------------------------------------
+
+const KIND_ICON = { execute: 'terminal', edit: 'pencil', delete: 'trash', move: 'arrow-right', fetch: 'globe', read: 'file', search: 'search', switch_mode: 'list-checks' };
+const patchText = (d) => (d.text != null ? d.text : `${d.path}\n${patchOf(d)}`);
+
+// a permission: the coding agent's own answers under all of what it would do. What raises it past asking is confirmed
+// on the same place; a plan stands over its answers, and turning it down can say why.
+function dockedPermit(w, x) {
+  const p = permission(w.ps, { ...x, acp: acpOf(ctx.app.session.blocks(w.run) || [], w.ps.harness.callId) });
+  if (!p) return null;
+  const pick = confirming.get(p.park);
+  if (pick) {
+    return html`<approval title=${`${pick.name}?`} icon="warning" text=${optionConfirm(x.name, pick)}
+      options=${[{ id: 'yes', label: pick.name, kind: 'allow_once' }, { id: 'no', label: 'Back', kind: 'reject_once' }]}
+      @choose=${(e) => { confirming.delete(p.park); if (e.id === 'yes') decided(w, () => sent(ctx.app.harness.permit(w.run, { option: pick.id, park: p.park }), w.run)); else ctx.paint(); }}/>`;
+  }
+  const choose = (e) => {
+    const o = p.options.find((y) => y.id === e.id);
+    if (!o) return;
+    if (o.explicit) { confirming.set(p.park, o); ctx.paint(); return; }
+    const fb = o.reject && e.feedback ? String(e.feedback).trim() : '';
+    decided(w, () => sent(ctx.app.harness.permit(w.run, { option: o.id, park: p.park, ...(fb ? { feedback: fb } : {}) }), w.run));
+  };
+  const kind = (w.ps.harness.tool || {}).kind;
+  const code = [p.command ? `$ ${p.command}` : '', p.raw || '', ...(p.preview || []).map(patchText)].filter(Boolean).join('\n\n');
+  const note = [p.rule, p.hidden ? `Only the owner may stop ${x.name} asking.` : '', x.talk ? '' : 'Someone who may write here answers it.'].filter(Boolean).join(' ');
+  return html`${p.plan && p.planText ? html`<card title="Plan" icon="list-checks"><markdown source=${p.planText}/></card>` : nothing}
+    <approval title=${p.plan ? 'Go ahead with this plan?' : p.title || p.label || p.lead} icon=${p.plan ? 'list-checks' : KIND_ICON[kind] || 'shield'} text=${(!p.plan && [p.title && p.label !== p.title ? p.label : '', p.description].filter(Boolean).join('\n')) || nothing}
+      code=${(!p.plan && code) || nothing} options=${x.talk ? p.options.map((o) => ({ id: o.id, label: o.name, kind: o.kind })) : []} note=${note || nothing}
+      ?feedback=${x.talk && p.plan} @choose=${choose}/>`;
+}
+// permit and answer say whether they went; a refusal is an error the dock takes back
+const sent = async (call, run) => { if (!await call) throw new Error(ctx.app.session.ui.approveNote(run) || 'The answer was not sent.'); };
+
+function dockedQuestion(w, x) {
+  const q = question(w.ps);
+  if (!q) return null;
+  if (!x.talk) return html`<notice tone="info" title=${q.message || `${x.name} asks`} text="Someone who may write here answers it."/>`;
+  const reply = (action, content) => decided(w, () => sent(ctx.app.harness.answer(w.run, action, content, q.park), w.run));
+  if (q.mode === 'url') {
+    return html`<notice tone="info" title=${q.message || `${x.name} asks you to open a page`} text=${q.text || q.url}>
+      <button icon="external" style="filled" @tap=${() => Promise.resolve(globalThis.xbin?.native?.open?.(q.url)).catch(() => fail(`Open ${q.url} in your browser.`))}>Open</button>
+      <button @tap=${() => reply('accept', {})}>Done</button><button @tap=${() => reply('decline')}>Skip</button></notice>`;
+  }
+  return html`<question title=${q.message || `${x.name} asks`} style="rows" ?paged=${q.fields.length > 1} schema=${nativeSchema(q.fields)}
+    @submit=${(e) => reply('accept', nativeContent(q.fields, e.content))} @skip=${() => reply('decline')}/>`;
+}
 
 // --- a permission request, a plan approval ----------------------------------------------
 

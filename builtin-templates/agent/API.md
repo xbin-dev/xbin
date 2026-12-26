@@ -1060,6 +1060,11 @@ parameter the view is the whole run, as always. A page:
   (all links of each such child), and `linkCount`, the run's total;
 - carries `messageFiles` for its messages.
 
+A view also says when the caller last read the conversation (`readMs`, ms;
+absent: never, or a caller without a user) as it stood before this read:
+opening one marks it read by a call of its own (`POST /runs/{id}/read`), so
+what a page draws as new is what came after `readMs`.
+
 **By weight: `&bytes=<n>`** (D417). Tool results are kilobytes each, and the
 newest page is what a reader waits for, so a page may be bounded by what it
 weighs too: it is as long as `limit` says or until its messages, as they are

@@ -1,4 +1,7 @@
-// native/chat.js — an open conversation, full screen: the transcript drawn
+// native/chat.js — an open conversation. An app of today's draws it as
+// native/talk.js does (D425: a turn's work folded to a line, what waits
+// docked); what follows is the screen of an app from before that, and what
+// both share: the transcript drawn
 // from the model's blocks (model/fold.js → the chat family: message,
 // thinking, toolcard with a subagent's own transcript inside, step, notice,
 // activity, approval, question) and the composer (attachments the app
@@ -24,6 +27,9 @@ import { hostedNoticeTpl, hostedComposer, hostedButtonsTpl } from './hosted.js';
 import { steerWords } from '../model/harness-ask.js'; // a coding harness's queued chips
 import { activityStill } from '../model/harness.js'; // …and its activity line
 import { slashOf, typed } from './commands.js'; // xbin's own slash commands (D316)
+import { modern } from './caps.js';
+import { talkScreen, underScreen, comingScreen } from './talk.js'; // an app that folds a turn's work (D425)
+import { boxTpl } from './box.js';
 
 // --- blocks → the chat family -----------------------------------------------------
 
@@ -162,12 +168,14 @@ export function chatRouteScreen(s) {
   return v ? parentScreen({ id: s.run, title: v.run.title || s.title }) : loadingScreen(s);
 }
 
-const loadingScreen = (s) => html`<screen title=${s.title || (ctx.app.convs.find(s.run) || {}).title || 'Loading…'} style="scroll"><progress label="Loading…"/></screen>`;
+const titleOf = (s) => s.title || (ctx.app.convs.find(s.run) || {}).title || '';
+const loadingScreen = (s) => (modern() ? comingScreen(titleOf(s)) : html`<screen title=${s.title || (ctx.app.convs.find(s.run) || {}).title || 'Loading…'} style="scroll"><progress label="Loading…"/></screen>`);
 
 // A conversation under the open one: the end of its transcript as last seen
 // (back re-reads it) — drawn again only when its blocks changed.
 const parentMemo = new Map(); // run id → {blocks, title, tpl}
 function parentScreen(c) {
+  if (modern()) return underScreen(c);
   const blocks = ctx.app.session.blocks(c.id);
   const title = c.title || '#' + c.id;
   const m = parentMemo.get(c.id);
@@ -182,6 +190,7 @@ function parentScreen(c) {
 }
 
 export function chatScreen(v) {
+  if (modern()) return talkScreen(v);
   const app = ctx.app;
   const { rules } = app;
   const s = app.session.shown();
@@ -232,7 +241,8 @@ function questionTpl(r) {
 // composerTpl: the composer — and, while the reader is away from the live
 // end of the open conversation, its "↓ N new — jump to latest" (pill).
 // extra: the new chat screen's own controls (its class).
-export function composerTpl(v, t, pill = '', extra = []) {
+export function composerTpl(v, t, pill = '', extra = [], more = {}) {
+  if (modern()) return boxTpl(v, t, { extra, ...more });
   const app = ctx.app;
   const c = v ? hostedComposer(app.rules.composer(v, app.HOME), v) : app.rules.composer(v, app.HOME);
   // the seams' part (ext.composer): the last placeholder given, every slash command, their buttons
