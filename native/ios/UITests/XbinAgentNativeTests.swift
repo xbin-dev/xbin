@@ -768,12 +768,12 @@ extension E2E {
         app.buttons.matching(NSPredicate(format: "identifier == 'tool-line' AND label CONTAINS %@", words)).firstMatch
     }
 
-    /// The way into the subagent `name`, the turn's one step: beside its line
-    /// (in the work's line, opened, when it was one of several).
+    /// The way into the subagent `name`, the turn's one step: beside its line,
+    /// which is opened (its answer is in it).
     func agentKid(_ name: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let work = agentWork(name), open = app.buttons.matching(identifier: "toolcard-open").firstMatch
         expect(work, 20, "the subagent's line", file: file, line: line)
-        if !open.exists { work.tap() }
+        if work.value as? String != "expanded" { work.tap() }
         expect(open, 20, "its conversation is a tap away", file: file, line: line)
         settled(open)
         return open

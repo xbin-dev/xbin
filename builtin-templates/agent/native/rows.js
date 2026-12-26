@@ -84,7 +84,7 @@ function argsTpl(b) {
   const a = argsShown(b.args);
   if (b.name === 'bash' && a.command) return html`<code text=${'$ ' + a.command} copy wrap/>`;
   for (const [k, v] of Object.entries(a)) { const s = text(v); (s.length > 80 || s.includes('\n') ? long : short).push([k, s]); }
-  return html`${short.length ? html`<text mono selectable>${short.map(([k, s]) => `${k}: ${s}`).join('\n')}</text>` : nothing}
+  return html`${short.length ? html`<text style="footnote" mono selectable>${short.map(([k, s]) => `${k}: ${s}`).join('\n')}</text>` : nothing}
     ${repeat(long, ([k]) => k, ([k, s]) => html`<text style="caption" tone="muted">${k}</text><code text=${clip(s, CUT * 4)} wrap/>`)}`;
 }
 // what an opened line holds: what it was asked, the pictures, what came back

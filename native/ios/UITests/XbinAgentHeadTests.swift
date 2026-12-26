@@ -215,6 +215,9 @@ extension E2E {
     /// screen's or the list's — the tile's own panel may have a More too.
     @discardableResult
     func agentMenuOpen(with item: String) -> XCUIElement? {
+        // (a fresh simulator is asked about notifications once, whenever that comes: answered first, or the menu goes with it)
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
+        if allow.exists { allow.tap(); _ = until(5) { !allow.exists } }
         let entry = app.buttons[item]
         let mores = app.buttons.matching(NSPredicate(format: "label == %@", "More"))
         for i in 0..<mores.count {
