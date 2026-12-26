@@ -87,7 +87,8 @@ func channelItems(w who) []AutomationItem {
 // rules and the pairing queue are the owner's.
 func channelDetail(c *Channel, owner bool) map[string]any {
 	d := map[string]any{"adapter": c.Adapter, "platform": c.Platform, "accountId": c.AccountID, "accountName": c.AccountName,
-		"botName": c.BotName, "features": orSlice(c.Features), "state": c.State, "lastSeen": c.LastSeen, "claimedAt": c.ClaimedAt}
+		"botName": c.BotName, "features": orSlice(c.Features), "state": c.State, "lastSeen": c.LastSeen, "claimedAt": c.ClaimedAt,
+		"connected": outConnected(c.Adapter)}
 	if owner {
 		d["policy"] = c.Policy
 		var pending, failed int

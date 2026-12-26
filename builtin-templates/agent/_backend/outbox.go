@@ -203,6 +203,19 @@ var outHub = struct {
 	subs map[*outSub]bool
 }{subs: map[*outSub]bool{}}
 
+// outConnected: adapter listens for replies now (its stream is open): what
+// it is sent is posted at once.
+func outConnected(adapter string) bool {
+	outHub.mu.Lock()
+	defer outHub.mu.Unlock()
+	for s := range outHub.subs {
+		if s.adapter == adapter {
+			return true
+		}
+	}
+	return false
+}
+
 // outboxKick wakes every stream to look for new rows (after a write, and when
 // this process takes the engine over — rows its predecessor wrote).
 func outboxKick() {

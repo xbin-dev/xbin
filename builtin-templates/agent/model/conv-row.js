@@ -85,6 +85,16 @@ function saysAll(f) {
   return false;
 }
 
+// mayApprove: an item of Needs you as wouldRun says it — by the backend's own rule, one for the notification, the card
+// and the row (_backend/needs_acts.go): approve {run, park, says} where its words are all of what would run, null where
+// they aren't. A backend that says neither: what its park says here.
+function mayApprove(need, ps) {
+  const run = wouldRun(need.pendingState || ps);
+  if (need.approve === undefined) return run;
+  if (need.approve) return { ...run, text: line(need.approve.says), whole: true, run: need.approve.run, park: need.approve.park };
+  return run && { ...run, whole: false };
+}
+
 const WAITS = { approval: 'Needs your approval', action: 'Needs your approval', question: 'Asks you', login: 'Needs you to sign in', project: 'Its workspace needs you',
   unfinished: 'Stopped before the end', failed: 'Failed', review: 'Passed CI, ready for your review', handed: 'Handed to you', blocked: 'Blocked on you' };
 
@@ -138,7 +148,7 @@ export function rowView(r, { me = null, need = null, brief = false } = {}) {
   const ps = r.pendingState || {};
   if (state === 'needs') {
     const reason = need ? need.reason : r.status === 'waiting_input' ? (WAITS[ps.kind] ? ps.kind : 'question') : '';
-    const run = need ? wouldRun(need.pendingState || (!need.subRun || need.subRun === r.id ? ps : null)) : wouldRun(ps);
+    const run = need ? mayApprove(need, !need.subRun || need.subRun === r.id ? ps : null) : wouldRun(ps);
     out.live = 'needs';
     out.run = run;
     out.sub = waits(reason, (need && need.harness) || r.harness);

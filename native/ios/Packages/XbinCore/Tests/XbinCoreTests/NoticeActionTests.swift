@@ -83,6 +83,13 @@ import Testing
         #expect(c.buttons.map(\.foreground) == [false, false, false, true])
         #expect(c.buttons[1].input == .init(placeholder: "Your reply", button: "Send"))
         #expect(NoticeCategory(p.actions, tile: p.tile, appLock: true).buttons.map(\.unlock) == [true, true, true, true], "under the app's lock, every one")
+        // one that says so (an approval), and it is another category than the same words without
+        let plain = NoticeAction(id: "approve", label: "Approve")
+        let json = try JSONValue(parsing: Data(#"[{"id":"approve","label":"Approve","unlock":true}]"#.utf8))
+        let locked = NoticeAction.list(json: json, tile: "apps/mail")
+        #expect(locked == [NoticeAction(id: "approve", label: "Approve", unlock: true)] && locked[0].json == json.arrayValue?.first)
+        let one = NoticeCategory(locked, tile: "apps/mail", appLock: false)
+        #expect(one.buttons.map(\.unlock) == [true] && !one.buttons[0].destructive && one.identifier != NoticeCategory([plain], tile: "apps/mail", appLock: false).identifier)
         // the same buttons, the same category; anything of them, or another tile's, another
         #expect(NoticeCategory(p.actions, tile: p.tile, appLock: false).identifier == c.identifier)
         var other = p.actions

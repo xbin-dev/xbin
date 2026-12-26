@@ -98,7 +98,7 @@ test('what waits is first, each once, and answered from its row: the park it was
   assert.deepEqual(all(find(t, row('Send the three open invoices')), { t: 'button' }), [], 'several calls: read in the conversation');
   assert.equal(all(find(t, LIST), row('Release 2.4 to staging')).length, 1, 'not again among the rest');
   assert.deepEqual(sent(r, 'POST', /\/runs\/200\/approve$/), [{ approve: true, park: 'p1' }]);
-  assert.deepEqual(sent(r, 'POST', /\/runs\/197\/message$/), [{ text: 'Go on.' }]);
+  assert.deepEqual(sent(r, 'POST', /\/runs\/197\/unfinished\/continue$/), [{ at: NOW - 50 * 60000 }], 'the mark it answers goes along');
 });
 
 test('more than four wait: three, and all of them behind All 6', async () => {

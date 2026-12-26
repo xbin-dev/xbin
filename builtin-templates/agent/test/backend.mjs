@@ -138,6 +138,7 @@ export function STUB(seed) {
       return json({ access: 'owner', mine: true, origin: 'chat', activityMs: r.id * 1000, ...r });
     }],
     ['POST', /\/runs\/(\d+)\/read$/, () => json({ readMs: Date.now() })],
+    ['POST', /\/runs\/(\d+)\/unfinished\/(dismiss|continue)$/, () => json({ ok: 'true' })],
     // the bound providers' models (seed.models: GET /models' answer; D249's effort on them)
     ['GET', /\/models$/, () => json(seed.models || { object: 'list', data: [], providers: [] })],
     ['GET', /\/needs$/, () => json({ items: seed.needs || [] })],

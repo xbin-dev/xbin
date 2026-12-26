@@ -179,6 +179,10 @@ func (s *Service) runAct(p auth.Principal, tile string, c inbox.ActionCall) stri
 		return fmt.Sprintf("%s didn't answer within %d minutes: it may have been done all the same.", name, int(inbox.ActLimit/time.Minute))
 	case a.Tile && a.Status >= 200 && a.Status < 300:
 		return ""
+	case a.Tile && (a.Status == http.StatusConflict || a.Status == http.StatusGone):
+		return fmt.Sprintf("%s says it was already decided, or has changed since (%d).", name, a.Status)
+	case a.Tile && a.Status == http.StatusForbidden:
+		return fmt.Sprintf("%s says you may not do this (403).", name)
 	case a.Tile:
 		return fmt.Sprintf("%s answered %d.", name, a.Status)
 	case a.Status == http.StatusForbidden:

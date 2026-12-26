@@ -27,16 +27,19 @@ public struct NoticeAction: Sendable, Hashable {
     /// An icon's name of the native vocabulary ("" none).
     public var icon: String
     public var destructive: Bool
+    /// The phone has to be unlocked first, whatever else it is.
+    public var unlock: Bool
     public var input: Input?
     /// The place it opens, workspace-relative as a row's link ("": it calls
     /// the tile instead).
     public var open: String
 
-    public init(id: String, label: String, icon: String = "", destructive: Bool = false, input: Input? = nil, open: String = "") {
+    public init(id: String, label: String, icon: String = "", destructive: Bool = false, unlock: Bool = false, input: Input? = nil, open: String = "") {
         self.id = id
         self.label = label
         self.icon = icon
         self.destructive = destructive
+        self.unlock = unlock
         self.input = input
         self.open = open
     }
@@ -58,7 +61,7 @@ public struct NoticeAction: Sendable, Hashable {
             input = Input(placeholder: String((i["placeholder"]?.stringValue ?? "").prefix(60)), button: String((i["button"]?.stringValue ?? "").prefix(40)))
         }
         self.init(id: id, label: String(label.prefix(40)), icon: j["icon"]?.stringValue ?? "",
-                  destructive: j["destructive"]?.boolValue ?? false, input: input, open: open)
+                  destructive: j["destructive"]?.boolValue ?? false, unlock: j["unlock"]?.boolValue ?? false, input: input, open: open)
     }
 
     /// The buttons of a notification of `tile`: all of them, or none when
@@ -73,6 +76,7 @@ public struct NoticeAction: Sendable, Hashable {
         var o: [String: JSONValue] = ["id": .string(id), "label": .string(label)]
         if !icon.isEmpty { o["icon"] = .string(icon) }
         if destructive { o["destructive"] = true }
+        if unlock { o["unlock"] = true }
         if let i = input { o["input"] = ["placeholder": .string(i.placeholder), "button": .string(i.button)] }
         if !open.isEmpty { o["open"] = .string(open) }
         return .object(o)
@@ -169,14 +173,14 @@ public struct NoticeCategory: Sendable, Equatable {
     /// The tile's, in its order; Open and Mute this tile follow (the glue's).
     public var buttons: [Button]
 
-    /// The category of `actions` on a notification of `tile`. Destroying and
-    /// writing ask for the phone to be unlocked; under the app's own lock
+    /// The category of `actions` on a notification of `tile`. Destroying,
+    /// writing and what says `unlock` ask for the phone to be unlocked; under the app's own lock
     /// (`appLock`) every button does. The same buttons are the same category;
     /// another tile's never are, whatever they say.
     public init(_ actions: [NoticeAction], tile: String, appLock: Bool) {
         buttons = actions.map {
             Button(identifier: Self.actionPrefix + $0.id, title: $0.label, icon: $0.icon, foreground: !$0.open.isEmpty, destructive: $0.destructive,
-                   unlock: $0.destructive || $0.input != nil || appLock, input: $0.input)
+                   unlock: $0.destructive || $0.unlock || $0.input != nil || appLock, input: $0.input)
         }
         let said: JSONValue = ["tile": .string(tile), "lock": .bool(appLock), "actions": .array(actions.map(\.json))]
         let bytes = SHA256Hex.digest(Data(said.jsonString.utf8)).prefix(8)
