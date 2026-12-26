@@ -35,8 +35,9 @@ import XbinRendererModel
 
     /// A room opened at a message (a search's hit) has it under the bar's edge, also where the bar's inset comes after
     /// the row was placed. (SwiftUI's scroll position holds it: placing it again as the inset came put one of these
-    /// three somewhere else, 2026-12-26.) And where the screen comes with an animation, as a push does: the row is
-    /// where it would be without.
+    /// three somewhere else, 2026-12-26.) And where the screen comes with an animation: the row is where it would
+    /// be without. (The app's own push, which took the jump into its animation, isn't had here: this passes without
+    /// that fix. XbinAgentTurnTests/test04OpenedWhereItWasFound holds it.)
     @Test(arguments: [6, 17, 33], [false, true])
     func aRoomOpenedAtAMessageKeepsItClearOfTheBar(_ at: Int, _ animated: Bool) async throws {
         let plain = animated ? try await Self.opened(at, animated: false) : nil
