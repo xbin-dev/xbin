@@ -11,6 +11,13 @@
   // models through its own tile's llm binding.
   "agent": "off",
 
+  // Its card on the app's mobile screens, and the screen it opens.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": 4, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 6 } },
+    "screens": [{ "route": "models", "title": "Models", "icon": "cpu" }]
+  },
+
   "uses": [
     { "target": "res:apps/llm-gw/state", "role": "writer" }
   ],
