@@ -82,7 +82,7 @@ struct SectionView: View {
         let footer = collapsed ? nil : p.nonEmpty("footer")
         if placement == .list {
             Section {
-                if !collapsed { ListGroupRows(nodes: node.children) }
+                if !collapsed { ListGroupRows(nodes: node.children, group: node) }
             } header: {
                 SectionHeader(node: node, collapsible: collapsible, collapsed: collapsed)
             } footer: {

@@ -19,6 +19,8 @@ const paint = () => render(html`
     <list density="compact" selecting=${picking} selected=${picked} reorder
           @selecting=${(e) => { picking = e.value; paint(); }} @select=${(e) => { picked = e.keys; paint(); }} @move=${move}>
       ${repeat(steps, (s) => s[0], ([, title, note], i) => html`<row title=${`${i + 1}. ${title}`} subtitle=${note || nothing} @tap=${() => {}}/>`)}
+      <section title="Later" reorder><row title="Delete the old one" subtitle="in a week" @tap=${() => {}}/><row title="Tell the team" @tap=${() => {}}/></section>
+      <section title="Done" reorder=${false}><row title="Book the hour" subtitle="yesterday" @tap=${() => {}}/></section>
     </list>
     ${picking ? html`<toolbar place="bottom"><button icon="check" disabled=${!picked.length}>Mark done</button><button icon="trash" role="destructive" disabled=${!picked.length}>Delete</button></toolbar>` : nothing}
   </screen>`);

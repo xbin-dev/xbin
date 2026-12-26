@@ -142,7 +142,7 @@ function tasksTpl(s, pv, c) {
     ${team}${coord}
     ${repeat(groups, (g) => g.key, (g) => {
       const folded = g.key === 'done' && !s.done && !searching;
-      return html`<section title=${g.title} badge=${String(g.rows.length)} collapsible=${g.key === 'done' ? true : nothing} collapsed=${g.key === 'done' ? folded : nothing} @toggle=${(e) => { s.done = !e.collapsed; ctx.paint(); }}>
+      return html`<section title=${g.title} badge=${String(g.rows.length)} collapsible=${g.key === 'done' ? true : nothing} collapsed=${g.key === 'done' ? folded : nothing} reorder=${waits && g.key !== 'next' ? false : nothing} @toggle=${(e) => { s.done = !e.collapsed; ctx.paint(); }}>
         ${folded ? nothing : repeat(g.rows, (r) => r.key, (r) => taskTpl(pv, r))}
       </section>`;
     })}

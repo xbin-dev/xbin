@@ -131,7 +131,10 @@ public enum XbinListRows {
     /// Whether its rows can be dragged: with `reorder`, and a tile that hears
     /// where (dropped with nobody told, the runtime would go on counting
     /// places in the old order).
-    public static func canReorder(_ list: XbinNode) -> Bool { list.props.bool("reorder") && list.listens(to: "move") }
+    /// `group`: one of its sections, whose rows may be kept where they are (`reorder` false, section rev 4).
+    public static func canReorder(_ list: XbinNode, _ group: XbinNode? = nil) -> Bool {
+        list.props.bool("reorder") && list.listens(to: "move") && group?.props.raw["reorder"]?.boolValue != false
+    }
 
     /// The person picks rows now.
     public static func isPicking(_ list: XbinNode) -> Bool { list.value("selecting")?.boolValue ?? false }

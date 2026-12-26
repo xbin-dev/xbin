@@ -165,12 +165,14 @@ private struct PickedPlate: ViewModifier {
 /// its key, dragged where the list has `reorder`.
 struct ListGroupRows: View {
     let nodes: [XbinNode]
+    /// The section they are of.
+    var group: XbinNode?
     @Environment(\.xbin) private var cx
     @Environment(\.xbinList) private var list
 
     var body: some View {
         if let list {
-            let reorder = XbinListRows.canReorder(list)
+            let reorder = XbinListRows.canReorder(list, group)
             let context = cx
             let kids = nodes
             let offers = XbinListRows.offersPicking(list)
@@ -295,7 +297,7 @@ struct RowMoveActions: ViewModifier {
     let cx: XbinRenderContext?
 
     func body(content: Content) -> some View {
-        if let list, XbinListRows.canReorder(list), let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }) {
+        if let list, let group = XbinListRows.groups(list).first(where: { g in g.children.contains { $0 === node } }), XbinListRows.canReorder(list, group) {
             content.accessibilityActions {
                 if let up = XbinListRows.step(group.children, node, up: true) {
                     Button("Move up") { cx?.model.move(up, in: list) }
