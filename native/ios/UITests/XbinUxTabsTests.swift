@@ -51,11 +51,15 @@ final class XbinUxTabsTests: XCTestCase {
         print("ux-tabs: \(tab(e, "Chats").label) \(tab(e, "Chats").frame) value \(String(describing: tab(e, "Chats").value))")
 
         for _ in 0..<3 { e.app.swipeUp() }
-        let deep = e.app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Conversation 2'")).firstMatch
-        e.settled(deep)
+        let rows = e.app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES 'Conversation [0-9]+, .*'"))
+        e.settled(rows.firstMatch)
+        // (one in the middle of the screen: a tap on one at its edge scrolls it into sight first)
+        let middle = e.app.windows.firstMatch.frame.midY
+        guard let deep = (0..<rows.count).map({ rows.element(boundBy: $0) }).first(where: { $0.frame.minY > middle }) else { return XCTFail("no row in the middle") }
         let label = deep.label, y = deep.frame.minY
         tab(e, "Projects").tap()
         XCTAssertTrue(e.containing("Project 2").waitForExistence(timeout: 10), "the projects")
+        XCTAssertTrue(e.until(5) { e.containing("Project 1,").frame.minY > 160 }, "its large title over it")
         e.shot("tabs-02-projects")
         tab(e, "Chats").tap()
         let again = e.app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
