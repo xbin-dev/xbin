@@ -19,11 +19,13 @@ final class FoldKeeper {
     private var watch: [NSKeyValueObservation] = []
     private var putting = false
 
-    func hold(_ line: UIView?) {
+    /// Returns how far down the list is, in its content.
+    @discardableResult
+    func hold(_ line: UIView?) -> CGFloat? {
         release()
         var v = line?.superview
         while let at = v, !(at is UIScrollView) { v = at.superview }
-        guard let line, let s = v as? UIScrollView else { return }
+        guard let line, let s = v as? UIScrollView else { navTrace("fold: no list found"); return nil }
         scroll = s
         self.line = line
         place = top(of: line, in: s) - s.contentOffset.y
@@ -34,6 +36,7 @@ final class FoldKeeper {
                 DispatchQueue.main.async { self?.put() }
             },
         ]
+        return s.contentOffset.y + s.adjustedContentInset.top
     }
 
     func release() {
@@ -46,12 +49,13 @@ final class FoldKeeper {
 
     private func put() {
         guard !putting, let s = scroll else { return }
-        guard let line, line.window != nil, !s.isDecelerating else { return release() }
+        guard let line, line.window != nil, !s.isDecelerating else { navTrace("fold: let go of"); return release() }
         guard !s.isTracking else { return } // (a finger that moves the list lets go of it: TranscriptView)
         let inset = s.adjustedContentInset
         let end = max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height)
         let want = min(max(top(of: line, in: s) - place, -inset.top), end)
         guard abs(want - s.contentOffset.y) > 0.5 else { return }
+        navTrace("fold: \(s.contentOffset.y) back to \(want)")
         putting = true
         s.contentOffset.y = want
         putting = false

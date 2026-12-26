@@ -151,7 +151,7 @@ struct DockNodeView: View {
         let asks = DockWords.answered(node)
         let above = node.children.filter { $0 !== asks }
         if let asks, asks.type == "question" {
-            QuestionNodeView(node: asks, above: above.isEmpty ? nil : AnyView(VStack(spacing: 0) { ForEach(above) { child($0, first: $0 === above.first) }; Divider() }))
+            QuestionNodeView(node: asks, above: above.isEmpty ? nil : AnyView(VStack(spacing: 0) { ForEach(above) { child($0, first: $0 === above.first) }; Divider() }), atFoot: true)
         } else {
             VStack(spacing: 0) {
                 ScrollView {
@@ -181,7 +181,7 @@ struct DockNodeView: View {
         if !first { Divider() }
         switch n.type {
         case "text", "button", "steps", "row":
-            NodeView(node: n).padding(.horizontal, 14).padding(.vertical, n.type == "row" ? 0 : 10)
+            NodeView(node: n).padding(.horizontal, 14).padding(.vertical, 10)
                 .frame(maxWidth: .infinity, alignment: .leading)
         default:
             NodeView(node: n)

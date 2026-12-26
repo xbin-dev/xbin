@@ -10,7 +10,8 @@ import XCTest
 /// - test02: a picture where the icon stands, by its small copy, by the
 ///   picture where the small copy is gone; none where there is none.
 /// - test03: code typed as it is, on a line and over several; the tile's keys
-///   go round what is selected; Return keeps the indentation.
+///   go round what is selected; Return keeps the indentation; a tap under the
+///   text puts the caret at its end.
 /// - test04: the month of examples/calendar: its marks, and another month's.
 /// Shots: `ux-extras-NN-<what>.png`.
 final class XbinUxExtrasTests: XCTestCase {
@@ -45,17 +46,16 @@ final class XbinUxExtrasTests: XCTestCase {
         XCTAssertTrue(e.until(15) { self.heard(e).hasPrefix(words) }, "the tile heard \(words): \(heard(e))", file: file, line: line)
     }
 
-    /// A day of the month in place, by its date ("March 11"), which is said with a weekday too.
+    /// A day of the month in place, by its date ("March 11"), which is said with a weekday too (as a list's header may be: a day is a button).
     @MainActor private func day(_ e: E2E, _ date: String) -> XCUIElement {
-        e.app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(date)\\b.*")).firstMatch
+        e.app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".*\\b\(date)\\b.*")).firstMatch
     }
 
     /// The day is said with `words` after it.
     @MainActor private func says(_ e: E2E, _ date: String, _ words: String, file: StaticString = #filePath, line: UInt = #line) {
         let d = day(e, date)
         XCTAssertTrue(d.waitForExistence(timeout: 10), date, file: file, line: line)
-        XCTAssertTrue(e.until(10) { (d.label + " " + (d.value as? String ?? "")).contains(words) },
-                      "\(date) says \(words): \(d.label.debugDescription), \(String(describing: d.value)), \(d.descendants(matching: .any).allElementsBoundByIndex.map(\.label))", file: file, line: line)
+        XCTAssertTrue(e.until(10) { self.value(d).contains(words) }, "\(date) says \(words): \(d.label), \(value(d))", file: file, line: line)
     }
 
     /// The month swiped to the next, by the row `d` is in (from the middle: the screen's edge is the app's).
@@ -81,7 +81,7 @@ final class XbinUxExtrasTests: XCTestCase {
         e.shot("ux-extras-01-month")
         says(e, "March 11", "3 events")
         says(e, "March 25", "A holiday, 7 birthdays")
-        XCTAssertFalse(day(e, "March 12").label.contains("event"), "nothing on that day")
+        XCTAssertEqual(value(day(e, "March 12")), "", "nothing on that day")
         turn(e, by: day(e, "March 18"))
         hears(e, "days 2027-04 | month 2027-04")
         says(e, "April 8", "2 birthdays")
@@ -130,17 +130,24 @@ final class XbinUxExtrasTests: XCTestCase {
         line.typeText("x")
         holds(e, line, "if \"a\" -- teh (x)")
         e.shot("ux-extras-06-line")
-        line.typeKey("a", modifierFlags: .command)
-        e.tapAfterTyping(e.app.buttons["Braces"].firstMatch)
-        holds(e, line, "{if \"a\" -- teh (x)}")
-        e.tapAfterTyping(script)
+        e.tapAfterTyping(script) // (in its middle, where there is no text)
         script.typeText("for f\n")
         e.tapAfterTyping(e.app.buttons["Tab key"].firstMatch)
         holds(e, script, "for f\n\t")
         script.typeText("echo \"$f\"\ndone")
         holds(e, script, "for f\n\techo \"$f\"\n\tdone")
-        XCTAssertEqual(value(line), "{if \"a\" -- teh (x)}", "a key puts it into its own field")
+        XCTAssertEqual(value(line), "if \"a\" -- teh (x)", "a key puts it into its own field")
         e.shot("ux-extras-07-script")
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.05)).tap()
+        script.typeText("# ")
+        holds(e, script, "# for f\n\techo \"$f\"\n\tdone")
+        script.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)).tap()
+        script.typeText(";")
+        holds(e, script, "# for f\n\techo \"$f\"\n\tdone;")
+        e.tapAfterTyping(line)
+        line.typeKey("a", modifierFlags: .command)
+        e.tapAfterTyping(e.app.buttons["Braces"].firstMatch)
+        holds(e, line, "{if \"a\" -- teh (x)}")
     }
 
     @MainActor

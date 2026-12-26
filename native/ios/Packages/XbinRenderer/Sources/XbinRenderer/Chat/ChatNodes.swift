@@ -304,8 +304,9 @@ struct ApprovalNodeView: View {
 /// `question`: `submit {content}`, `skip` when listened to.
 struct QuestionNodeView: View {
     let node: XbinNode
-    /// In a dock, what stands over it there.
+    /// In a dock, at its foot: what stands over it there.
     var above: AnyView?
+    var atFoot = false
     @Environment(\.xbin) private var cx
 
     var body: some View {
@@ -315,6 +316,7 @@ struct QuestionNodeView: View {
                                 onSubmit: { content in context?.emit(n, "submit", ["content": content]) },
                                 onSkip: cx?.action(node, "skip"))
         view.above = above
+        view.atFoot = atFoot
         return view
             .id(node.props["schema"].map(\.jsonString) ?? "")
     }
