@@ -114,6 +114,7 @@ test('the feed as letters: from which task, what happened, by day, what is new',
   const f = feedRow({ id: 5, n: 11, kind: 'comment', body: { text: 'too low‮', by: 'bob', url: 'http://x.example' }, created: NOW, wake: true }, 'Dark mode');
   assert.deepEqual([f.title, f.line, f.text, f.url, f.woke, f.icon], ['Dark mode', '#11 Comment by bob', 'too low', '', true, 'chat']);
   assert.equal(feedRow({ id: 1, n: 0, kind: 'issue', body: {}, created: 1 }).title, 'The project');
+  assert.deepEqual([feedRow({ id: 1, n: 4, kind: 'merged', body: { text: 'merged PR #3' } }).line, feedRow({ id: 1, n: 4, kind: 'merged', body: {} }).line], ['#4 Merged PR #3', '#4 Merged'], 'what says itself is said once');
   const rows = [feedRow({ id: 3, n: 1, kind: 'merged', body: {}, created: NOW }), feedRow({ id: 2, n: 1, kind: 'note', body: {}, created: NOW - 36e5 }), feedRow({ id: 1, n: 1, kind: 'note', body: {}, created: NOW - 3 * 864e5 })];
   assert.deepEqual(feedDays(rows, { seen: 2, dayOf: (ms) => new Date(ms).toISOString().slice(0, 10) }).map((x) => (x.day ? 'day' : [x.row.id, x.row.unread])), ['day', [3, true], [2, false], 'day', [1, false]]);
 });

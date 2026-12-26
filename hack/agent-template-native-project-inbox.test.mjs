@@ -193,7 +193,7 @@ test('the feed: by day, what came since one last looked marked, and read by look
   assert.equal(badge(r.snapshots.tasks), 'new');
   assert.equal(badge(r.snapshots.after), undefined);
   const f = top(r.snapshots.feed), rows = all(f, { t: 'row' });
-  assert.deepEqual(rows.slice(0, 4).map((x) => [x.p.title, x.p.subtitle, !!x.p.unread]), [[LONG, '#14 Pull request opened', true], [ADDRESS, '#19 Turn ended', true], [DB, '#17 Turn ended', true], [CENTS, '#9 Checks passed', false]]);
+  assert.deepEqual(rows.slice(0, 4).map((x) => [x.p.title, x.p.subtitle, !!x.p.unread]), [[LONG, '#14 Opened PR #61 on acme/web', true], [ADDRESS, '#19 Asks which address provider to use', true], [DB, '#17 Waits for an approval', true], [CENTS, '#9 Checks passed', false]]);
   assert.ok(all(f, { t: 'separator' }).length >= 2, 'a line before each day');
   assert.deepEqual(bodies(r, 'PUT', /\/prefs\/project-seen$/).at(-1)[7], 41);
   assert.deepEqual(called(r, 'GET', /\/projects\/7\/events\?/).map((c) => new URL(c.url, 'http://x').searchParams.get('since')), ['0', '41'], 'an event reads what is newer');
@@ -205,13 +205,13 @@ test('the feed: text from the platform is text, links https alone; not read whil
   const f = top(r.snapshots.feed), ci = all(f, { t: 'row' }).find((x) => x.p.subtitle === '#1 CI failed');
   assert.match(ci.p.text, /^test \(ubuntu\) failed <img src=x onerror="window.__pwned=1"> \*\*bold\*\*/);
   assert.equal(find(ci, btn('Open on GitHub')), null, 'a javascript: link is none');
-  assert.ok(find(all(f, { t: 'row' }).find((x) => x.p.subtitle === '#1 Pull request opened'), btn('Open on GitHub')));
+  assert.ok(find(all(f, { t: 'row' }).find((x) => x.p.subtitle === '#1 Acme/web#42 opened'), btn('Open on GitHub')));
   assert.ok(!JSON.stringify(f).includes('‮'));
   const seed = moreSeed();
   seed.events = { 7: Array.from({ length: 1200 }, (_, i) => ev(i + 1, 7, 'note', 0, { text: `event ${i + 1}` })) };
   const m = await run(seed, [{ call: ['push', { type: 'project', run: 0, root: 0, data: { id: 7, change: 'event', n: 0 } }] }, { wait: 400 }, { snapshot: 'tasks' }, chip('feed'), { wait: 80 }, { tap: row('Read newer') }, { wait: 60 }, { snapshot: 'newer' }]);
   assert.deepEqual(called(m, 'GET', /\/projects\/7\/events\?/).map((c) => new URL(c.url, 'http://x').searchParams.get('since')), ['0', '200', '400', '600', '800', '1000']);
-  assert.match(all(top(m.snapshots.newer), { t: 'row' })[0].p.text, /^event 1200/);
+  assert.equal(all(top(m.snapshots.newer), { t: 'row' })[0].p.subtitle, 'Event 1200');
 });
 
 test('the wiki: pages to read, a link opens the page it names, a search', async () => {

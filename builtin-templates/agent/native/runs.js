@@ -1,6 +1,6 @@
 // native/runs.js — the runs below a conversation: every subagent and
 // workflow it started, each under the one that started it — how it stands,
-// what it is at, how long it took, what it spent — and Stop for all of them
+// what it is at, how long it took, what it spent where that is much — and Stop for all of them
 // ({kind: 'tree', root}: a screen of ui.stack; the web's is workflow.js). A
 // tap opens a run's conversation, a workflow's its own screen
 // (native/flow.js). The rows are model/run-tree.js.
@@ -37,8 +37,8 @@ function treeTpl(s) {
     ${c && c.all > 6 && (c.failed || live) && rev('picker', 4) ? html`<picker style="chips" value=${only || 'all'} options=${[{ value: 'all', label: 'All', badge: String(c.all) }, ...(live ? [{ value: 'work', label: 'At work', badge: String(c.work + c.waits) }] : []), ...(c.failed ? [{ value: 'failed', label: 'Failed', badge: String(c.failed), tone: 'danger' }] : [])]}
       @change=${(e) => { s.only = e.value === 'all' ? '' : String(e.value); ctx.paint(); }}/>` : nothing}
     ${!t ? (s.err ? nothing : html`<list style="plain"><section><skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/></section></list>`) : html`<list style="plain">
-      <section>${t.rows.length ? repeat(t.rows, (r) => r.id, (r) => html`<row title=${tree || !r.level ? r.title : '\u2003'.repeat(Math.min(r.level, 4)) + r.title} titleLines="1" level=${tree ? r.level : nothing} subtitle=${r.line || nothing} subtitleLines="2"
-          icon=${ICON[r.kind]} tone=${r.tone || 'muted'} live=${r.live || nothing} detail=${[r.took, r.tokens ? fmtTokens(r.tokens) : ''].filter(Boolean).join(', ') || nothing} detailPlace="title" nav
+      <section>${t.rows.length ? repeat(t.rows, (r) => r.id, (r) => html`<row title=${tree || !r.level ? r.title : '\u2003'.repeat(Math.min(r.level, 4)) + r.title} titleLines="2" level=${tree ? r.level : nothing} subtitle=${r.line || nothing} subtitleLines="2"
+          icon=${ICON[r.kind]} tone=${r.tone || 'muted'} live=${r.live || nothing} detail=${r.took || nothing} detailPlace="title" chips=${r.much ? [{ text: `${fmtTokens(r.tokens)} tokens` }] : nothing} nav
           @tap=${() => (r.kind === 'workflow' ? push({ kind: 'flow', run: r.id }) : app.select(r.id))}/>`) : html`<empty title="Nothing here"/>`}</section>
       <section title="Spent"><kv rows=${[{ label: 'Tokens in', value: fmtTokens(t.spent.in) }, { label: 'Tokens out', value: fmtTokens(t.spent.out) }, { label: 'Model calls', value: String(t.spent.calls) }, ...(t.places ? [{ label: 'At the model now', value: `${t.places.used} of ${t.places.max}` }] : [])]}/></section>
     </list>`}

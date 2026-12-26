@@ -45,6 +45,9 @@ export function treeRows(t, { now = Date.now() / 1000, only = '', words = null }
     }
   };
   walk(kids.get(0), 0);
+  // what spent much of it all is said; on every row it would be noise
+  const sum = nodes.reduce((n, x) => n + spentOf(x), 0);
+  for (const r of rows) r.much = sum >= 100000 && nodes.length > 1 && r.tokens >= sum * 0.15;
   const tot = (t && t.totals) || {};
   return { rows, counts, words: countWords(counts) || 'Nothing has run', spent: { in: Number(tot.promptTokens) || 0, out: Number(tot.completionTokens) || 0, calls: Number(tot.llmCalls) || 0 },
     places: tot.limit ? { used: Number(tot.active) || 0, max: Number(tot.limit) } : null };

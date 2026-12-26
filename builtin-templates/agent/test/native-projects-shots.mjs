@@ -29,7 +29,7 @@ const F = fixtures(SEC);
 const tap = (m) => ({ tap: m }), W = (ms = 80) => ({ wait: ms });
 const btn = (label) => ({ t: 'button', p: { label } });
 const row = (title) => ({ t: 'row', p: { title } });
-const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' } }, 'change', { value }] });
+const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'screen', p: { title: 'Storefront' } } }, 'change', { value }] });
 const full = (x = {}) => () => fullSeed(NOW, x);
 
 const ROOTRUN = { id: 9, rootId: 9, parentId: 0, title: 'Move the handlers', status: 'running' };
