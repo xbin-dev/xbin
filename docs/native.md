@@ -1247,7 +1247,7 @@ diagnostic (§Checking it) — the render goes on.
 - `stack` `scroll`: `axis="h"`: its children keep their size and scroll sideways where they don't fit.
 - `list` `anchor`: the key of a child (its key=, or its wire key): the view opens at it, and it keeps its place on screen when children are inserted or trimmed around it (a transcript stops following its end meanwhile).
 - `list` `scrollTo`: scroll to a child by key, or to `start`/`end`, whenever the value changes — the first value is where the view starts, not a jump (text after a # is ignored: `end#3` jumps again).
-- `list` `density`: `compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt).
+- `list` `density`: `compact`: less room above and below each row (more of them on a screen; one to tap still has 44 pt, one that only says something is as high as its words).
 - `list` `selecting`: the person picks rows: a circle before each, a tap picks, a drag down the circles picks many, and no swipe or menu opens. Bind it: two fingers drawn down the rows start it too, reported by `selecting`.
 - `list` `selected`: the picked rows, by key (their key=); reported by `select`.
 - `list` `reorder`: its rows can be dragged to another place (held first; while `selecting`, by a handle); the drop reports `move`.

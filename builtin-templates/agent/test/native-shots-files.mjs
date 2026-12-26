@@ -108,6 +108,7 @@ void LISTS;
 const SCENES = {
   files: [at('files'), []],
   'files-filter': [at('files'), [ev('picker', { style: 'chips' }, 'change', { value: 'pictures' })]],
+  'files-pictures-between': [at('files'), [], { files: FILES.filter((f) => !/orders|error/.test(f.path)).concat(row('shots/what-they-show.md', 700, 20 * MIN)) }],
   'files-search': [at('files'), [ev('screen', { title: 'Files' }, 'search', { value: 'orders' })]],
   'files-search-none': [at('files'), [ev('screen', { title: 'Files' }, 'search', { value: 'zebra' })]],
   'files-picking': [at('files'), [tap('button', { label: 'Select' }), ev('list', { selecting: true }, 'select', { keys: ['dir:data/', 'brief.pdf'] })]],
@@ -119,6 +120,7 @@ const SCENES = {
   'files-thousand': [at('files'), [], { files: Array.from({ length: 1000 }, (_, i) => row(`src/pkg${String(i % 40).padStart(2, '0')}/file-${i}.go`, 900 + i, i * 60)) }],
   'file-markdown': [at('files', { kind: 'file', path: 'notes/plan.md' }), []],
   'file-code': [at('files', { kind: 'file', path: 'scripts/clean_orders.py' }), []],
+  'file-code-edit': [at('files', { kind: 'file', path: 'scripts/clean_orders.py' }), [tap('button', { label: 'Edit' })]],
   'file-table': [at('files', { kind: 'file', path: 'data/orders-2026.csv' }), []],
   'file-edit': [at('files', { kind: 'file', path: 'notes/plan.md' }), [tap('button', { label: 'Edit' }), ev('field', { kind: 'multiline' }, 'input', { value: PLAN.replace('three', '3') + '\nAsk Dana first.\n' })]],
   'file-moved': [at('files', { kind: 'file', path: 'notes/plan.md' }), [tap('button', { label: 'Edit' }), ev('field', { kind: 'multiline' }, 'input', { value: PLAN + '\nAsk Dana first.\n' }),
@@ -160,7 +162,7 @@ rmSync(treesDir, { recursive: true, force: true });
 mkdirSync(treesDir, { recursive: true });
 let n = 0;
 const pic = (src) => (typeof src === 'string' && /\/(thumb|raw)\?/.test(src) ? svg([...src.replace(/&w=\d+/, '')].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 9973, 7)) : src);
-const pictures = (x) => { if (x && typeof x === 'object') { const p = x.p || {}; if (x.t === 'image') { p.src = pic(p.src); delete p.low; } if (Array.isArray(p.files)) for (const f of p.files) if (/^image/.test(f.mime || '')) { f.src = pic(f.src); if (f.low) f.low = pic(f.low); } for (const c of x.c || []) pictures(c); } return x; };
+const pictures = (x) => { if (x && typeof x === 'object') { const p = x.p || {}; if (x.t === 'image') { p.src = pic(p.src); delete p.low; } if (p.picture && p.picture.src) p.picture.src = pic(p.picture.src); if (Array.isArray(p.files)) for (const f of p.files) if (/^image/.test(f.mime || '')) { f.src = pic(f.src); if (f.low) f.low = pic(f.low); } for (const c of x.c || []) pictures(c); } return x; };
 let bad = 0;
 await Promise.all(Object.entries(SCENES).map(async ([name, [state, steps, change]]) => {
   if (only && !only.split(',').some((o) => (o.endsWith('$') ? name === o.slice(0, -1) : name.startsWith(o)))) return;

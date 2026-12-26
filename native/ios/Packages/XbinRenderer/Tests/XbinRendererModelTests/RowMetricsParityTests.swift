@@ -22,6 +22,7 @@ import Testing
         guard let js = Self.source() else { return }
         let h = Int(XbinRowMetrics.minHeight), pad = Int(XbinRowMetrics.freePadding)
         #expect(js.contains("min-height: \(h)px; padding: \(pad)px 16px;"), "the reference's row: min-height \(h)px, padding \(pad)px")
+        #expect(Self.source("render-lists.js")?.contains(".dense xb-row.still, .dense xb-row.still > .row-main { min-height: \(Int(XbinRowMetrics.denseStillHeight))px; }") == true, "a compact list's row with nothing to tap")
         #expect(js.contains(":host([compact]) xb-row.lone > .row-main { padding: \(pad)px 0; }"), "a card's row: \(pad)px, no side padding")
     }
 

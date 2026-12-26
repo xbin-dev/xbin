@@ -283,7 +283,7 @@ const P = {
     events: {}, children: ANY },
   list: { rev: 3, group: 'structure', doc: 'a lazy list',
     props: { style: en('plain', 'inset', 'grouped'), ...SCROLL,
-      density: soft(3, { ...en('regular', 'compact'), doc: '`compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt)' }),
+      density: soft(3, { ...en('regular', 'compact'), doc: '`compact`: less room above and below each row (more of them on a screen; one to tap still has 44 pt, one that only says something is as high as its words)' }),
       selecting: soft(3, { ...B, doc: 'the person picks rows: a circle before each, a tap picks, a drag down the circles picks many, and no swipe or menu opens. Bind it: two fingers drawn down the rows start it too, reported by `selecting`' }),
       selected: soft(3, { ...arr(S), doc: 'the picked rows, by key (their key=); reported by `select`' }),
       reorder: soft(3, { ...B, doc: 'its rows can be dragged to another place (held first; while `selecting`, by a handle); the drop reports `move`' }) },

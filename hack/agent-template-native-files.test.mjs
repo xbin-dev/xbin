@@ -66,6 +66,11 @@ test('what a file is, the filters, a search, the rows of a folder of pictures', 
   assert.equal(F.filesRows([...some, f('s/read.me')], { grids: true }).rows.some((r) => r.grid), false, 'a folder of other things too is rows');
 });
 
+test('the Tab key: what the file\'s own lines are indented by, else what files of its name are', () => {
+  assert.deepEqual([F.indentOf('a:\n  - b\n    - c'), F.indentOf('if x:\n    y\n        z', 'a.js'), F.indentOf('{\n\ta\n  b'), F.indentOf('/*\n * a\n */\n')], ['  ', '    ', '\t', '  '], 'a comment\'s star is no indent');
+  assert.deepEqual(['main.go', 'x/Makefile', 'a.py', 'a.mjs', ''].map((n) => F.indentOf('', n)), ['\t', '\t', '    ', '  ', '  ']);
+});
+
 test('a new file\'s path; a table; who wrote a version', () => {
   const has = [f('a.md')];
   assert.deepEqual(['', ' ./b.md ', 'a.md', 'a b.md', '/x', 'a/../b', 'x'.repeat(129)].map((p) => F.pathProblem(p, has)),
@@ -170,6 +175,17 @@ test('Files: a search, a kind, pictures as a grid; one list is the person\'s pic
   assert.equal(all(top(r.snapshots.picking), { t: 'files' }).length, 0, 'picking: every picture its own row');
 });
 
+test('Files: a picture\'s row shows it, small; every file beside it keeps the column, elsewhere none has one', async () => {
+  const some = [f('n/c.md'), f('a/b.md'), png('a/shot.png'), png('a/old.webp', { mime: 'image/webp' })];
+  const r = await run(seed({ files: some }), [{ snapshot: 'is' }]);
+  const pic = Object.fromEntries(rows(r.snapshots.is).map((x) => [x.title, x.picture]));
+  assert.deepEqual([pic.a, pic['b.md'], pic['c.md']], [undefined, {}, undefined]);
+  assert.match(pic['shot.png'].src, /\/thumb\?.*w=128/, 'a copy, never the file');
+  assert.ok(!pic['old.webp'].src || /\/thumb/.test(pic['old.webp'].src), 'one the backend makes no copy of keeps its icon');
+  assert.ok(rows(r.snapshots.is).every((x) => x.icon), 'the icon stands where the picture can\'t');
+  assert.ok(rows((await run(seed(), [])).tree).every((x) => x.picture === undefined));
+});
+
 test('opening one: words here, a page in the reader, the rest in the app\'s own viewer among its like', async () => {
   const some = [f('a.md'), f('big.log', 5e6, { mime: 'text/plain', binary: true }), png('p/1.png'), png('p/2.png'), f('p/x.pdf', 9000, { mime: 'application/pdf', binary: true }), f('r.html', 300, { mime: 'text/html' })];
   const open = (title) => [{ tap: { t: 'row', p: { title } } }, { wait: 10 }, { snapshot: title }, { event: [{ t: 'nav' }, 'pop', { depth: 3 }] }];
@@ -214,6 +230,19 @@ test('a file: read first; Edit has the caret; Save once something differs; saved
   assert.deepEqual([off('edit'), off('typed'), off('same')], [true, false, true]);
   assert.deepEqual(r.sent, [['PUT', '/file', { path: 'notes.md', content: 'one\ntwo!\n', version: 3 }], ['PUT', '/file', { path: 'notes.md', content: 'one\ntwo\n', version: 4 }]], 'the version it began from; Undo writes what was there');
   assert.ok(find(top(r.snapshots.saved), { t: 'button', p: { label: 'Edit' } }));
+});
+
+test('code is written in fixed-width type with the keys a phone hides; words are not', async () => {
+  const seedOf = (path, text) => seed({ files: [f(path, text.length)], routes: [['GET', '/runs/1/file\\?', { path, version: 1, content: text, access: 'rw' }]] });
+  const edit = [{ wait: 40 }, button('Edit'), { wait: 10 }];
+  const go = await run(seedOf('main.go', 'func main() {\n\tprintln()\n}\n'), [...edit, button('Tab'), { snapshot: 'tab' }, button('('), { snapshot: 'pair' }], { nav: ['files', { kind: 'file', path: 'main.go' }] });
+  const field = (t) => find(top(t), { t: 'field', p: { kind: 'multiline' } });
+  assert.equal(field(go.tree).p.mono, true);
+  assert.deepEqual([field(go.snapshots.tab).p.insert.text, field(go.snapshots.pair).p.insert.text, field(go.snapshots.pair).p.insert.after], ['\t', '(', ')']);
+  assert.notEqual(field(go.snapshots.tab).p.insert.id, field(go.snapshots.pair).p.insert.id);
+  assert.ok(all(field(go.tree), { t: 'button' }).every((b) => b.p.spoken || b.p.icon), 'each key is read out by its name');
+  const md = await run(seedOf('plan.md', '# Plan\n'), edit, { nav: ['files', { kind: 'file', path: 'plan.md' }] });
+  assert.deepEqual([!!field(md.tree).p.mono, all(field(md.tree), { t: 'button' }).map((b) => b.p.label)], [false, ['Add a file']]);
 });
 
 test('a file: what is typed is kept when one leaves, says so in the list, and is there again', async () => {

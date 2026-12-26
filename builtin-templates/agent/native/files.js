@@ -18,6 +18,7 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
 import { hasDirs, toggled } from '../model/file-tree.js';
+import { autoPreviews } from '../model/shown.js';
 import { KIND_ICON, counted, filesRows, filtersOf, isPage, isText, kindOf, writesSeen } from '../model/files.js';
 import { ui, ctx, push, base, dl, raw, zip, picture, IMAGE, setDraft, draftOf } from './ui.js';
 import { act, again, asks, can, failed, load, may, narrow, full, held, offerUndo, refreshRun, runTitle, told, uploadTo, waiting } from './screen-kit.js';
@@ -36,6 +37,9 @@ export function fileItem(run, f, wide = 256) {
   return { id: f.path, name: base(f.path), mime: f.mime || 'text/plain', size: Number(f.bytes) || 0, src: img ? picture(img) : raw(run, f.path),
     ...(img ? { low: picture(img, wide), ...(img.w > 0 && img.h > 0 ? { w: img.w, h: img.h } : {}) } : {}) };
 }
+
+// a picture's square in its row: a copy of its own size, never the file
+const square = (run, f) => (IMAGE.test(f.mime || '') && (f.mime !== 'image/webp' || autoPreviews()) ? { src: picture(imageOf(run, f), 128) } : {});
 
 /** look(run, f, all): open one file. all: the files beside it, for the viewer's swipe. */
 export function look(run, f, all = [f]) {
@@ -131,6 +135,8 @@ function filesTpl(s) {
       ${more}
     </actions>`;
   const only = (tpl) => (can('button', 6) && can('actions', 3) ? tpl : nothing); // (`place`: an item of the long press alone)
+  // beside a picture every file has the square, so the names stand in line; elsewhere none has
+  const beside = (r) => (tree && !r.where ? r.file.path.slice(0, -base(r.file.path).length) : ''), squares = new Set(rows.filter((r) => r.file && IMAGE.test(r.file.mime || '')).map(beside));
   const dirRow = (r) => {
     const m = on ? r.files.filter((p) => picked.includes(p)).length : 0;
     return html`<row title=${at(r.depth, r.name)} titleLines=${rich ? 1 : nothing} level=${tree ? r.depth : nothing} open=${tree ? r.open : nothing} ?selected=${on && !picks && m === r.files.length}
@@ -144,7 +150,7 @@ function filesTpl(s) {
     const f = r.file, draft = hasDraft(s.run, f.path), k = kindOf(f);
     const facts = [r.where, size(f), f.version > 1 ? `version ${f.version}` : '', f.access === 'ro' ? 'read only' : ''].filter(Boolean).join(', ');
     return html`<row title=${at(r.depth, r.name)} titleLines=${rich ? 2 : nothing} subtitle=${rich ? facts : r.where || nothing} subtitleLines=${rich ? 1 : nothing} level=${tree && dirs && !r.where ? r.depth : nothing}
-      icon=${box(picked && picked.includes(f.path) ? 1 : 0, 1) || KIND_ICON[k]} ?selected=${on && !picks && picked.includes(f.path)}
+      picture=${squares.has(beside(r)) ? square(s.run, f) : nothing} icon=${box(picked && picked.includes(f.path) ? 1 : 0, 1) || KIND_ICON[k]} ?selected=${on && !picks && picked.includes(f.path)}
       detail=${rich ? nothing : size(f)} detailAt=${rich && f.updated ? f.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} chips=${draft ? [{ text: 'Not saved', tone: 'warn' }] : nothing}
       nav=${!on} @tap=${on && !picks ? () => flip([f.path]) : () => look(s.run, f, list)}>
       ${on ? nothing : acts([f.path], only(html`<divider/>

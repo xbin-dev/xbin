@@ -15,7 +15,7 @@
 //   hasDraft(run, path)  something typed there isn't saved
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import * as actions from '../model/actions.js';
-import { cleanPath, counted, isPage, isText, kindOf, meanwhile, pathProblem, tableOf, whoWrote } from '../model/files.js';
+import { cleanPath, codeKeys, counted, indentOf, isPage, isText, kindOf, meanwhile, pathProblem, tableOf, whoWrote } from '../model/files.js';
 import { cut } from '../model/call.js';
 import { patchOf } from '../model/patch.js';
 import { ui, ctx, push, base, dl, raw, picture, IMAGE, draftOf, setDraft } from './ui.js';
@@ -185,8 +185,8 @@ function fileTpl(s) {
     ${fresh ? html`<field label="Name" ?inline=${plain} align=${plain ? 'start' : nothing} ?plain=${plain} placeholder="notes/plan.md" value=${name} error=${problem || nothing} capitalize="none" correct=${false} submit="next"
         focus=${`name-${s.focus}`} @input=${(e) => type({ name: e.value })} @submit=${() => { s.focus = `edit-${++typing}`; s.body = true; ctx.paint(); }}/><divider/>` : nothing}
     <field kind="multiline" label=${plain ? nothing : s.path || 'Content'} ?plain=${plain} maxLines=${plain ? 0 : nothing} minLines=${plain ? 16 : nothing} value=${now} placeholder=${fresh ? 'Write here' : nothing} format=${md ? 'markdown' : nothing}
-      capitalize=${prose ? nothing : 'none'} correct=${prose ? nothing : false} focus=${!fresh || s.body ? s.focus : nothing} caret="start" insert=${s.insert || nothing} @input=${(e) => type({ text: e.value })}>
-      ${plain && can('button', 6) ? html`<toolbar>${addTo(s, md)}</toolbar>` : nothing}
+      capitalize=${prose ? nothing : 'none'} correct=${prose ? nothing : false} focus=${!fresh || s.body ? s.focus : nothing} caret="start" ?mono=${!prose} insert=${s.insert || nothing} @input=${(e) => type({ text: e.value })}>
+      ${plain && can('button', 6) ? html`<toolbar>${kind === 'code' || kind === 'page' ? keysOf(s, kind, now) : nothing}${addTo(s, md)}</toolbar>` : nothing}
     </field>`;
   return html`<screen title=${s.path ? base(s.path) : 'New file'} subtitle=${fresh ? runTitle(s.run) : s.path.includes('/') ? s.path.slice(0, -base(s.path).length - 1) : nothing} style="scroll" ?refreshable=${!edit} @refresh=${again(s)}>
     <toolbar>
@@ -207,6 +207,10 @@ function fileTpl(s) {
     ${s.text === undefined && !fresh ? (s.err ? nothing : reading(12)) : edit ? editor() : html`${facts(s)}${readTpl(s)}`}
   </screen>`;
 }
+
+// keysOf(s, kind, now): what a phone's keyboard hides from who writes code, over it
+const keysOf = (s, kind, now) => codeKeys(kind, indentOf(now, s.path || '')).map(([label, spoken, text, after]) => html`
+  <button spoken=${spoken} @tap=${() => { s.insert = { id: String(++typing), text, ...(after ? { after } : {}) }; ctx.paint(); }}>${label}</button>`);
 
 // addTo(s, md): a picture or a file into what is being written: it goes among the conversation's files, its name into the text
 function addTo(s, md) {

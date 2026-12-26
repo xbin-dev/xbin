@@ -704,7 +704,7 @@
       "regular",
       "compact"
      ],
-     "doc": "`compact`: less room above and below each row (more of them on a screen; a tap still has 44 pt)",
+     "doc": "`compact`: less room above and below each row (more of them on a screen; one to tap still has 44 pt, one that only says something is as high as its words)",
      "since": 3,
      "soft": true
     },

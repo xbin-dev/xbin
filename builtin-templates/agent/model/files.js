@@ -37,6 +37,25 @@ export function kindOf(f) {
 }
 export const KIND_ICON = { picture: 'photo', page: 'globe', writing: 'doc', table: 'grid', document: 'doc', code: 'code', sound: 'sound', film: 'video', file: 'file' };
 
+/**
+ * indentOf(text, path): what the Tab key puts into a file: what its own lines
+ * are indented by, else what files of that name are.
+ */
+export function indentOf(text, path = '') {
+  let least = 0;
+  for (const m of String(text || '').slice(0, 20000).matchAll(/^([ \t]+)\S/gm)) {
+    if (m[1][0] === '\t') return '\t';
+    if (m[1].length > 1 && (!least || m[1].length < least)) least = m[1].length;
+  }
+  if (least) return ' '.repeat(Math.min(least, 8));
+  if (/\.(go|tsv)$|(^|\/)makefile$/i.test(path)) return '\t';
+  return ' '.repeat(/\.(py|rs|java|kt|swift|c|h|cc|cpp|hpp|cs|php)$/i.test(path) ? 4 : 2);
+}
+/** codeKeys(kind, indent): the keys over the keyboard while code is written: [label, spoken, text, after]. */
+export const codeKeys = (kind, indent) => [['Tab', 'Tab', indent],
+  ...(kind === 'page' ? [['<', 'A tag', '<', '>'], ['/', 'Slash', '/']] : [['(', 'Brackets', '(', ')'], ['[', 'Square brackets', '[', ']']]),
+  ['{', 'Braces', '{', '}'], ['"', 'Quotes', '"', '"'], ['=', 'Equals', '='], [';', 'Semicolon', ';']];
+
 /** isPage(path), isText(f): a page to render; words the tile can show and write itself (the rest is the app's viewer's). */
 export const isPage = (path) => EXT.page.test(String(path || ''));
 export const isText = (f) => !!f && !f.binary;

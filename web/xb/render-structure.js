@@ -266,7 +266,7 @@ function row(n, cx) {
   const dragged = cx.ui(n.k).drag;
   const at = `${level ? `padding-left:${16 + level * 20}px;` : ''}${g.shiftBy}`;
   return html`<xb-row data-k=${n.k} style=${`--sep:${inset}${dragged ? `;transform:translateY(${dragged.dy}px)` : ''}`} data-ticks=${ticks ? '' : nothing}
-    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
+    class=${cls('row', cx.place === 'group' ? 'cell' : 'lone', tap && !picking && 'tap', !cx.on(n, 'tap') && !p.action && !acts.length && !picking && 'still', p.disabled && 'disabled', picking && 'picking', picking && list.picked.has(n.k) && 'picked',
       dragged && 'dragging', list && !dragged && cx.ui(list.n.k).dropAt === n.k && 'drop-here')}>
     ${picking ? pickCircle(n, list, cx) : nothing}${cx.ui(n.k).swipe ? swipeStrip(n, acts, cx) : nothing}
     <div class=${cls('row-main', (p.subtitle || p.badge) && 'has-sub', full && 'full', full && (p.text || p.chips?.length) && 'top')} style=${at || nothing} role=${tap && !picking ? 'button' : nothing} tabindex=${tap && !picking ? '0' : nothing}
