@@ -10,6 +10,7 @@ import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ctx } from './ui.js';
 import { rev, since, waitingTpl } from './caps.js';
 import { placesTpl } from './places.js';
+import { wide } from './nav.js';
 import { convRow } from './conv-row.js';
 import { rowView as convView } from '../model/conv-row.js';
 import { KIND, groupsOf, kindsOf, rowView, runView, whenWords, failed } from '../model/auto-list.js';
@@ -82,10 +83,10 @@ function listTpl(p) {
 
 function rowTpl(p, it) {
   const v = rowView(it, p.clocks());
-  const wide = ctx.app.autos.open && p.open.kind === it.kind && p.open.id === it.id;
+  const selected = wide() && !!p.open && p.open.kind === it.kind && p.open.id === it.id;
   return html`<row title=${v.title} titleLines=${1} ?unread=${v.unread} live=${v.live || nothing} icon=${v.icon} tone="muted"
       detailAt=${v.at || nothing} detailPlace="title" subtitle=${v.sub} subtitleLines=${1} text=${v.text || nothing} textLines=${1}
-      marks=${v.mark ? [v.mark] : nothing} ?selected=${wide} @tap=${() => p.show(it.kind, it.id)}>
+      marks=${v.mark ? [v.mark] : nothing} ?selected=${selected} @tap=${() => p.show(it.kind, it.id)}>
     ${actionsTpl(p, it)}
   </row>`;
 }

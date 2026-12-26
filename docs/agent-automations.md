@@ -1,7 +1,9 @@
 # The agent's automations
 
 Conversations that start without anyone typing. **Automations** in the
-agent's list opens them, with what is new since you looked. **New** makes a
+agent's list opens them, with what is new since you looked. In the app they are
+one list: what needs you first, then by when each runs next; a swipe runs one
+now, pauses it or deletes it. **New** makes a
 schedule, a watcher or a trigger; a channel appears by itself.
 
 ![A schedule, a watcher, a channel or a trigger starts a conversation in its class](img/agent-automations.svg)
@@ -14,7 +16,11 @@ it, and sees only a summary of it.
 ## Schedules
 
 Work at a time, or again and again: a cadence from the list, or a cron line
-of your own (`0 9 * * *`, `@every 30m`). Each run is a new conversation, or
+of your own (`0 9 * * *`, `@every 30m`). A cron line is read on the clock of the
+machine xbin runs on; `CRON_TZ=Europe/Warsaw 0 9 * * *` names another. In the
+app you pick days and a time, which are your own clock's wherever xbin runs.
+Where a line's clock isn't yours, its words say so: "Every day at 09:00, New
+York time". Each run is a new conversation, or
 one thread that goes on from the last run. **Start afresh** gives a thread a
 new conversation at its next run; the old one stays.
 

@@ -71,8 +71,34 @@ test('halted: the card says so above what it shows', async () => {
   const r = await run({ routes: route({ ...ONE, halted: true }) });
   const n = all(r.widget.root, 'notice');
   assert.equal(n.length, 1);
-  assert.match(n[0].p.text, /Halted/);
+  assert.match(n[0].p.text, /^Stopped/);
   assert.ok(r.messages.some((m) => m.op === 'meta' && m.live === 'needs'), 'something waits: the needs-you mark');
+});
+
+test('an approval whose words say all of it is answered on the card, by the page\'s own call naming what it answers; one that doesn\'t is opened', async () => {
+  const need = (o) => ({ ...ONE, needs: 2, needsTop: [{ run: 7, open: 'c=9', title: 'Deploy', reason: 'approval', text: 'Wants to run bash', at: NOW, ...o }, { run: 8, open: 'c=8', title: 'Write', reason: 'approval', text: 'Wants to run write', at: NOW, approve: null }] });
+  const r = await run({ routes: route(need({ approve: { run: 9, park: 'p1', says: 'bash: make deploy' } })), box: '4xauto' });
+  const row = (title) => all(r.widget.root, 'row').find((x) => x.p.title === title);
+  assert.equal(row('Deploy').p.subtitle, 'bash: make deploy');
+  assert.equal(row('Deploy').p.subtitleLines, undefined, 'read to its end');
+  assert.deepEqual(all(r.widget.root, 'button').filter((b) => b.p.action.call).map((b) => [b.p.label, b.p.action.call]),
+    [['Approve', { path: 'runs/9/approve', body: { approve: true, park: 'p1' } }], ['Deny', { path: 'runs/9/approve', body: { approve: false, park: 'p1' } }]]);
+  assert.equal(row('Write').p.subtitleLines, 1);
+  // no room to read it whole: no button either
+  const long = await run({ routes: route(need({ approve: { run: 9, park: 'p1', says: `bash: ${'x'.repeat(230)}` } })), box: '4x4' });
+  assert.deepEqual(all(long.widget.root, 'button').filter((b) => b.p.action.call), []);
+  assert.ok(all(long.widget.root, 'row').some((x) => x.p.title === 'Deploy' && x.p.subtitleLines === 1));
+});
+
+test('with nothing waiting, the last answers, as many as fit; a small card the same, a line each', async () => {
+  const said = (n) => ({ run: n, open: `c=${n}`, title: `chat ${n}`, text: 'Done.', at: NOW - n * 1000 });
+  const DONE = { ...EMPTY, last: said(1), answers: [said(1), said(2), said(3), said(4)] };
+  const wide = await run({ routes: route(DONE), box: '4xauto' });
+  assert.deepEqual(all(wide.widget.root, 'row').map((x) => x.p.title), ['chat 1', 'chat 2', 'chat 3', 'chat 4']);
+  const small = await run({ routes: route(DONE), box: '2x4' });
+  assert.deepEqual(all(small.widget.root, 'row').map((x) => [x.p.title, x.p.subtitle]), [['chat 1', undefined], ['chat 2', undefined]]);
+  const before = await run({ routes: route({ ...EMPTY, last: said(1) }), box: '4xauto' });
+  assert.deepEqual(all(before.widget.root, 'row').map((x) => x.p.title), ['chat 1'], 'a backend from before them');
 });
 
 test('a runtime opened for the whole tile (native.js) draws the card too', async () => {

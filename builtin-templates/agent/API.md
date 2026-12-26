@@ -318,11 +318,14 @@ reads one route, for the person asking:
   the event reaches that person alone; an xbind before D349 answers 404,
   which changes nothing. The sealed workspace agent and tile mode send
   none.
-- **What the card draws** (two columns: the counts and the top need; three
-  or more: the counts beside New chat, then what needs you with what it
-  asks, what runs with its coding agent, the last answer; `auto`: as many
-  as fit in 8 rows), and every tap is an action the app runs from its kept
-  copy too: a row opens `#c=<id>`, New chat `#new` (the new chat screen),
+- **What the card draws** (two columns: the counts, then a line each of what
+  waits, runs or was answered last, as many as fit; three or more: the counts
+  beside New chat, then what needs you with what it asks, what runs with its
+  coding agent, the last answers; `auto`: as many as fit in 8 rows), and every
+  tap is an action the app runs from its kept copy too: an approval with
+  `approve`, where the card has room for all of `says`, has Approve and Deny
+  under it (`POST /runs/{run}/approve {approve, park}`, refused when it was
+  decided meanwhile); a row opens `#c=<id>`, New chat `#new` (the new chat screen),
   the counts their first row (else `#list`, the conversation list). The
   title bar's live mark is `needs` while something waits, else `work`
   while something runs. An app without the kit's cards gets no card from
