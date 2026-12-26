@@ -88,7 +88,8 @@ export class AutoPage {
 
   item() { return this.open && this.items.find((i) => i.kind === this.open.kind && i.id === this.open.id); }
 
-  async show(kind, id) {
+  // enter: it is open at once, with what is known of it — nothing yet from a link —, its runs still to be read.
+  enter(kind, id) {
     this.open = kind ? { kind, id } : null;
     this.form = null;
     this.custom = null;
@@ -96,12 +97,21 @@ export class AutoPage {
     this.runs = [];
     this.runsRead = false;
     this.next = '';
-    this.changed(); // it is open at once: what was known of it, then its runs
+    this.changed();
+  }
+
+  async show(kind, id) {
+    this.enter(kind, id);
     if (this.open) {
       await Promise.all([this.loadRuns(), KINDS.get(kind)?.open?.(id, this)]);
-      api(`/automations/${kind}/${id}/read`, { method: 'POST' }).then(() => this.loadSummary()).catch(() => {});
+      this.seen(kind, id);
     }
     this.changed();
+  }
+
+  // seen: its runs are read by the person looking at it.
+  seen(kind, id) {
+    api(`/automations/${kind}/${id}/read`, { method: 'POST' }).then(() => this.loadSummary()).catch(() => {});
   }
 
   async loadRuns(more = false) {

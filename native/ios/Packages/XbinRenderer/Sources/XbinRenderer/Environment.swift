@@ -769,7 +769,7 @@ extension EnvironmentValues {
         set { self[ListLeadKey.self] = newValue }
     }
 
-    /// The `split` drawn here presents the tree's top-level sheets
+    /// The `split` or the tabs drawn here present the tree's top-level sheets
     /// (``TopLevelView``): in the app's stack, from the screen in front
     /// (``SplitSheets``).
     var xbinSplitSheets: Bool {

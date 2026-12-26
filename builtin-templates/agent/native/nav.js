@@ -347,7 +347,7 @@ export function restore(list, { tab = '', at = null } = {}) {
     drive(() => ctx.app.openAutomations(p.at && p.at.kind, p.at && p.at.id).then(() => {
       // the automation it had open is gone since: the page, quietly
       const a = ctx.app.autos;
-      if (a.open && !a.item()) { a.err = ''; return a.show(null); }
+      if (a.loaded && a.open && !a.item()) { a.err = ''; return a.show(null); }
     }).catch(() => {}));
   } else follow();
   paint();

@@ -726,6 +726,8 @@ extension E2E {
     func agentPlace(_ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let tab = app.tabBars.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
         let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name))
+        // (the view is there once it has a way about: until then neither a tab nor a Back says anything)
+        _ = until(30) { tab.exists || chip.firstMatch.exists || app.buttons.matching(identifier: "BackButton").firstMatch.exists }
         for _ in 0..<5 {
             if tab.waitForExistence(timeout: 2), tab.isHittable { tab.tap(); return }
             if isPad, let c = firstHittable(chip, timeout: 3) { c.tap(); return }
