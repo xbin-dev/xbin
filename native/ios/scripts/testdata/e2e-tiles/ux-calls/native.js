@@ -20,7 +20,7 @@ async function loop() {
   loops = 0;
   try { for (;;) { await choose(); loops++; } } catch (e) { say('loop', `${loops} then ${e.message}`); }
 }
-const later = (what, f) => () => { say(what, 'waiting'); setTimeout(f, 6000); };
+const later = (what, f) => () => { say(what, 'waiting'); setTimeout(f, 12000); }; // (time to leave the tile on a slow machine)
 const event = () => native.addEvent({ title: 'Design review', start: '2027-03-05T10:00:00Z', location: 'Room 4', notes: 'From the tile.', url: 'https://example.com/r' });
 
 const button = (label, f) => html`<button @tap=${f}>${label}</button>`;

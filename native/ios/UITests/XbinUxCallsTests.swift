@@ -46,7 +46,7 @@ final class XbinUxCallsTests: XCTestCase {
     private func tap(_ e: E2E, _ name: String, file: StaticString = #filePath, line: UInt = #line) {
         let b = e.app.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
         let bar = e.app.tabBars.firstMatch
-        _ = b.waitForExistence(timeout: 20) // (the tile comes up behind the picture the device kept: a swipe before it is one too many)
+        _ = b.waitForExistence(timeout: 2) // (a list that was swiped builds its rows a moment later: a swipe more is one too many)
         // (a row under the title's bar is called hittable, and the tap there is the bar's: the list goes to its top)
         let title = e.app.navigationBars.firstMatch
         let ready = { b.exists && b.isHittable && (!bar.exists || b.frame.maxY < bar.frame.minY) && (!title.exists || b.frame.minY > title.frame.maxY) }
@@ -267,14 +267,14 @@ final class XbinUxCallsTests: XCTestCase {
         tap(e, "Choose later")
         heard(e, "later: waiting")
         e.goHome()
-        XCTAssertFalse(evening.waitForExistence(timeout: 10), "no choice over Home")
+        XCTAssertFalse(evening.waitForExistence(timeout: 15), "no choice over Home")
         e.openTile(Self.tile)
         heard(e, "only while the tile is in front")
 
         tap(e, "Choose later")
         heard(e, "later: waiting")
         e.openSwitcher(showing: e.app.buttons["Settings"])
-        XCTAssertFalse(evening.waitForExistence(timeout: 10), "no choice over the switcher")
+        XCTAssertFalse(evening.waitForExistence(timeout: 15), "no choice over the switcher")
         e.shot("calls-04-switcher")
         e.app.terminate()
 
@@ -282,7 +282,7 @@ final class XbinUxCallsTests: XCTestCase {
         tap(f, "Toast later")
         heard(f, "later: waiting")
         f.goHome()
-        XCTAssertFalse(toast(f).waitForExistence(timeout: 10), "no toast over Home")
+        XCTAssertFalse(toast(f).waitForExistence(timeout: 15), "no toast over Home")
         f.openTile(Self.tile)
         heard(f, "toast: gone")
         // its undos went with the screen

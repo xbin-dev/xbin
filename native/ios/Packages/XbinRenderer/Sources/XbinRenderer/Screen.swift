@@ -100,11 +100,12 @@ struct ScreenBar: ViewModifier {
                 }
                 ScreenToolbar(toolbar: layout.toolbar, leading: layout.leadingToolbar,
                               bottom: nav.covered || inTab ? nil : layout.bottomToolbar, search: node.value("search") != nil && place == .bar,
-                              hostMenu: takes ? host : nil)
+                              hostMenu: takes ? host : nil, still: cx?.options.still == true)
                 if node.listens(to: "title") {
                     // rev 3: the title switches what the screen shows (its words stay the back button's)
                     ToolbarItem(placement: .principal) {
                         TitleSwitch(title: p.string("title") ?? "", subtitle: p.nonEmpty("subtitle")) { cx?.emit(node, "title") }
+                            .disabled(cx?.options.still == true)
                     }
                 }
             }
@@ -300,16 +301,19 @@ struct ScreenToolbar: ToolbarContent {
     var search = false
     /// The host's ⋯, for the first menu among the actions (``XbinHostMenu``).
     var hostMenu: XbinHostMenu?
+    /// A kept copy's (XbinRenderOptions.still): nothing in it acts yet, and in the bar it isn't pale as the rest is — a
+    /// tap on + while the tile started was lost, and nothing said so (2026-12-26).
+    var still = false
 
     var body: some ToolbarContent {
         if let leading, !leading.children.isEmpty {
             ToolbarItemGroup(placement: .topBarLeading) {
                 ForEach(leading.children) { NodeView(node: $0).fixedSize() }
-                    .environment(\.xbinPlacement, .toolbar)
+                    .environment(\.xbinPlacement, .toolbar).disabled(still)
             }.preferVerticalBar()
         }
         if let bottom, let words = BottomToolbar(bottom).words {
-            BottomBarWithWords(bar: BottomToolbar(bottom), words: words)
+            BottomBarWithWords(bar: BottomToolbar(bottom), words: words, still: still)
             if search {
                 ToolbarSpacer(.fixed, placement: .bottomBar)
                 DefaultToolbarItem(kind: .search, placement: .bottomBar)
@@ -320,7 +324,7 @@ struct ScreenToolbar: ToolbarContent {
                     if i > 0 { Spacer() }
                     NodeView(node: item).fixedSize()
                 }
-                .environment(\.xbinPlacement, .toolbar)
+                .environment(\.xbinPlacement, .toolbar).disabled(still)
             }
             if search {
                 ToolbarSpacer(.fixed, placement: .bottomBar)
@@ -333,7 +337,7 @@ struct ScreenToolbar: ToolbarContent {
                 ForEach(groups.status) { item in
                     if item.type == "text" { BarWords(node: item) } else { NodeView(node: item).fixedSize() }
                 }
-                .environment(\.xbinPlacement, .toolbar)
+                .environment(\.xbinPlacement, .toolbar).disabled(still)
             }.preferVerticalBar()
             if !groups.actions.isEmpty {
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -347,7 +351,7 @@ struct ScreenToolbar: ToolbarContent {
                 NodeView(node: item).fixedSize()
                     .environment(\.xbinHostMenuHere, item === firstMenu ? hostMenu : nil)
             }
-            .environment(\.xbinPlacement, .toolbar)
+            .environment(\.xbinPlacement, .toolbar).disabled(still)
         }.preferVerticalBar()
         if let prominent = groups.prominent {
             // rev 3 (D419): the one that stands out, on glass of its own
@@ -355,7 +359,7 @@ struct ScreenToolbar: ToolbarContent {
             ToolbarItem(placement: .topBarTrailing) {
                 NodeView(node: prominent).fixedSize()
                     .environment(\.xbinHostMenuHere, prominent === firstMenu ? hostMenu : nil)
-                    .environment(\.xbinPlacement, .toolbar)
+                    .environment(\.xbinPlacement, .toolbar).disabled(still)
             }.preferVerticalBar()
         }
     }
@@ -366,6 +370,7 @@ struct ScreenToolbar: ToolbarContent {
 private struct BottomBarWithWords: ToolbarContent {
     let bar: BottomToolbar
     let words: XbinNode
+    let still: Bool
 
     var body: some ToolbarContent {
         if !bar.before.isEmpty { group(bar.before) }
@@ -380,7 +385,7 @@ private struct BottomBarWithWords: ToolbarContent {
             ForEach(items) { item in
                 if item.type == "text" { BarWords(node: item) } else { NodeView(node: item).fixedSize() }
             }
-            .environment(\.xbinPlacement, .toolbar)
+            .environment(\.xbinPlacement, .toolbar).disabled(still)
         }
     }
 }

@@ -31,7 +31,7 @@ final class XbinAgentApprovalsTests: XCTestCase {
         let id = try await s.startAgent(cwd: Self.tile)
         addTeardownBlock { await s.end(id) }
         try await s.prompt(id, "permset")
-        e.app.launchArguments += ["-XbinAgentArmSeconds", "3"]
+        e.app.launchArguments += ["-XbinAgentArmSeconds", "12"] // (ten lines are counted before it is looked at)
         e.launch()
         e.ensureWorkspace()
         e.app.open(URL(string: "xbin://\(s.authority)/agent/\(id)")!)
@@ -44,7 +44,7 @@ final class XbinAgentApprovalsTests: XCTestCase {
         XCTAssertEqual(allow.value as? String, "waiting", "Allow answers nothing at first (the misclick guard)")
         XCTAssertTrue(e.containing("Deletes the build folder").exists, "the warned line says why it is unticked")
         e.shot("approvals-01-group")
-        XCTAssertTrue(e.until(10) { allow.value as? String == "armed" }, "Allow arms")
+        XCTAssertTrue(e.until(30) { allow.value as? String == "armed" }, "Allow arms")
 
         // the standing choice: one "always" for the three npm tests
         let always = e.app.buttons.matching(identifier: "perm-group-always").firstMatch
@@ -61,7 +61,7 @@ final class XbinAgentApprovalsTests: XCTestCase {
         first.tap()
         XCTAssertTrue(e.until(5) { allow.label == "Allow 5" }, "unticked: \(allow.label)")
         XCTAssertEqual(allow.value as? String, "waiting", "what Allow stands for changed: it waits again")
-        XCTAssertTrue(e.until(10) { allow.value as? String == "armed" })
+        XCTAssertTrue(e.until(30) { allow.value as? String == "armed" })
         e.shot("approvals-03-unticked")
         allow.tap()
         // the unticked and the warned keep waiting: still two, still one approval
