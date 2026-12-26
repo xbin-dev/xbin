@@ -47,7 +47,7 @@ export function detailsSheet(v, t) {
   const control = (what) => guard(async () => { await app.actions.control(id, what); toast({ text: what === 'compact' ? 'Summarising' : 'Learning a skill', icon: 'archive' }); });
   const media = mediaCount(id), gauge = ctx.ext.context(v), spent = K ? K.tokenWords(spentBy(r)) : '';
   const place = (icon, title, n, fn) => html`<row icon=${icon} title=${title} detail=${n ? String(n) : nothing} nav @tap=${to(fn)}/>`;
-  const host = hostingOf(v), count = t.task && t.task.count > 1 ? t.task.count : 0;
+  const box = app.sbx.badge(v), host = hostingOf(v), count = t.task && t.task.count > 1 ? t.task.count : 0;
   const row = app.convs.find(t.shareRun.id);
   const archive = guard(async () => {
     ui.details = null;
@@ -77,6 +77,7 @@ export function detailsSheet(v, t) {
       ${gauge && gauge.open ? html`<row title="Plan and changes" icon="list-checks" nav @tap=${to(gauge.open)}/>` : nothing}
     </section>` : nothing}
     <section>
+      ${box ? html`<row icon=${box.broken ? 'warning' : 'box'} title="Sandbox" detail=${box.name} tone=${box.broken ? 'warn' : nothing} nav @tap=${to(() => push({ kind: 'sandbox' }))}/>` : nothing}
       ${place('folder', 'Files', t.files, () => push({ kind: 'files', run: id }))}
       ${media ? place('photo', 'Pictures', media, () => openMedia(id)) : nothing}
       ${t.memory != null ? place('database', 'Memory', t.memory, () => push({ kind: 'memory', run: id })) : nothing}

@@ -99,7 +99,7 @@ function shortBarTpl(v, t) {
       ${side ? nothing : files}
       ${t.tree ? html`<button icon="branch" @tap=${openRuns(v)}>${count('Runs', t.runs)}</button>` : nothing}
       ${side ? nothing : share}
-      ${t.compact ? html`<button icon="archive" @tap=${guard(() => app.actions.control(id, 'compact'))}>Compact</button>` : nothing}
+      ${sandboxMenuTpl(v) !== nothing ? sandboxMenuTpl(v) : t.compact ? html`<button icon="archive" @tap=${guard(() => app.actions.control(id, 'compact'))}>Compact</button>` : nothing}
       <divider/>
       <button icon="info" @tap=${openDetails(v)}>Details</button>
     </menu>

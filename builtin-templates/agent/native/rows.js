@@ -143,7 +143,7 @@ function inLine(r, o) {
     case 'steps': return stepsTpl(r, { ...o, sole: false });
     case 'say': return r.text ? html`<markdown source=${r.text} streaming=${on(r.b.k === 'draft')} selectable/>` : nothing;
     case 'made': return madeTpl(r, o);
-    case 'step': return r.b.kind === 'older' ? html`<text style="footnote" tone="muted">Earlier steps aren't here</text>`
+    case 'step': return r.b.kind === 'older' ? html`<transcript>${lineTpl(r.b, o)}</transcript>`
       : r.b.kind === 'error' ? html`<notice tone="danger" text=${(r.b.detail || {}).error || 'It failed.'}/>` : html`<text style="footnote" tone="muted">${stepWords(r.b)}</text>`;
     case 'user': case 'ask': return html`<text style="footnote" tone="muted" lines=${4}>${r.b.text}</text>`;
   }
