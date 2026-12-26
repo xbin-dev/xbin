@@ -16,7 +16,8 @@
 // The words are the web's loading state's (ws/loading-words.js WORDS, statusOf):
 // starting; after 20 s that it takes longer and why; no connection, or xbind's
 // refusal, with Try again; a view that did not load, with Reload.
-import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+import { html, render, nothing, native } from '/vendor/xb-native.js';
+import { screensTpl } from './screens.js';
 import { WORDS, LOADING, statusOf } from '../ws/loading-words.js';
 import { folds } from './caps.js';
 
@@ -32,7 +33,7 @@ const has = (name, rev = 1) => { try { return !!native.supports?.(name, rev); } 
 export const shell = (p) => html`<screen title=${p.title} style="scroll" @appear=${p.appear || nothing} @title=${p.titleTap || nothing}>${p.toolbar ?? nothing}${p.connection ?? nothing}${p.top ?? nothing}${p.err ?? nothing}${p.note ?? nothing}${p.body ?? nothing}${p.after ?? nothing}${p.composer ?? nothing}</screen>`;
 
 /** frame(screens, pop, sheets): the view's tree — its nav of screens ({key, tpl}), the sheets over it. */
-export const frame = (screens, pop, sheets = nothing) => html`<nav @pop=${pop || nothing}>${repeat(screens, (s) => s.key, (s) => s.tpl())}</nav>${sheets}`;
+export const frame = (screens, pop, sheets = nothing) => html`<nav @pop=${pop || nothing}>${screensTpl(screens)}</nav>${sheets}`;
 
 // the starting screen's state: the status, what was typed, whether Send was tried
 const st = { on: false, state: 'starting', error: '', draft: '', sent: false, t0: 0, slowT: null, backT: null, wake: null, painted: false };

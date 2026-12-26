@@ -213,7 +213,10 @@ const rt = xb.createRuntime({
     activity++;
     if (m.op === 'call' && m.what === 'store' && appStore) {
       // the app's store (tree.md §16), from memory: an answer or its error
-      appStore.handle(m.args).then((v) => rt.xbn.resolve(m.id, v), (e) => rt.xbn.resolve(m.id, null, String(e?.message ?? e)));
+      // (data.storeSlow, ms by key: how long the device takes for it)
+      const late = Number(data?.storeSlow?.[m.args?.key]) || 0;
+      (late ? new Promise((ok) => { setTimeout(ok, late); }) : Promise.resolve()).then(() => appStore.handle(m.args))
+        .then((v) => rt.xbn.resolve(m.id, v), (e) => rt.xbn.resolve(m.id, null, String(e?.message ?? e)));
     } else if (m.op === 'call') play(m);
   },
 });
@@ -417,7 +420,11 @@ try {
     setupMod = await import(pathToFileURL(String(data.setup)).href);
     await setupMod.default?.({ data, touch: () => { activity++; } });
   }
-  try { await import(pathToFileURL(entry).href); } catch (e) { rt.moduleError(e, entry); }
+  let loaded = false;
+  const loading = import(pathToFileURL(entry).href).catch((e) => { rt.moduleError(e, entry); }).finally(() => { loaded = true; });
+  // (a store that takes its time: the clock goes on while the view starts, which waits for it)
+  while (data.storeSlow && !loaded) await advance(1);
+  await loading;
   await settle();
   for (const s of steps) await step(s);
 } catch (e) { fatal = String(e?.stack ?? e); }
