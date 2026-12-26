@@ -171,8 +171,9 @@ public struct TranscriptView<ID: Hashable & Sendable, Content: View>: View {
                 hold.willFold = { y in
                     moved = true
                     folding = true
-                    // (positioned by us: where it opened is no longer where the next update takes it)
-                    if let y { position.scrollTo(y: y) }
+                    // (positioned by us: where it opened is no longer where the next update takes it. Both ways: with
+                    // its height alone a second fold stood a margin, 16 points, too far left — 2026-12-26)
+                    if let y { position.scrollTo(point: CGPoint(x: 0, y: y)) }
                 }
                 // (still away from the end, it stays so until a finger or a jump moves the list: FoldKeeper.swift)
                 hold.didFold = {

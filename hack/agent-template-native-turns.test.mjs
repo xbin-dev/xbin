@@ -246,11 +246,11 @@ test('the person\'s last message once more: back in the box; the one before it c
   assert.match(find(r.tree, { t: 'composer' }).p.value, /Which one would you take\?$/);
 });
 
-test('the title opens the details: the name in place, what it runs on, what it has, who sees it, what ends it; the ⋯ has five things', async () => {
+test('the title opens the details: the name in place, what it has, what it runs on, who sees it, what ends it; the ⋯ has five things', async () => {
   const r = await scene('details', [{ snapshot: 'open' }, { event: [{ t: 'field', p: { label: 'Title' } }, 'input', { value: 'The token check' }] }, { event: [{ t: 'field', p: { label: 'Title' } }, 'submit', { value: 'The token check' }] }, { wait: 30 }, { snapshot: 'renamed' },
     { tap: { t: 'row', p: { title: 'Files' } } }, { wait: 30 }, { snapshot: 'files' }]);
   const s = find(r.snapshots.open, { t: 'sheet', p: { title: 'Details' } });
-  assert.deepEqual(all(s, { t: 'row' }).map((x) => [x.p.title, x.p.detail]).filter(([t]) => t !== 'Diagnose'), [['Class', 'Internal'], ['Tokens spent', '78k'], ['Files', '2'], ['Memory', '1'], ['Share', 'Private']]);
+  assert.deepEqual(all(s, { t: 'row' }).map((x) => [x.p.title, x.p.detail]).filter(([t]) => t !== 'Diagnose'), [['Files', '2'], ['Memory', '1'], ['Class', 'Internal'], ['Tokens spent', '78k'], ['Share', 'Private']]);
   assert.deepEqual(labels(s), ['Done', 'Compact', 'Learn a skill from it', 'Archive', 'Delete']);
   assert.ok(find(s, { t: 'picker', p: { label: 'Model' } }));
   assert.deepEqual(called(r, 'PATCH', /\/runs\/50$/), [{ title: 'The token check' }]);

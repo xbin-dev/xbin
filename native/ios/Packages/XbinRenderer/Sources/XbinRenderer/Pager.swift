@@ -27,6 +27,7 @@ struct PagerNodeView: View {
     @State private var at: String?
     /// The pages' own heights, by wire key.
     @State private var heights: [String: CGFloat] = [:]
+    @State private var place = PagerPlace()
 
     init(node: XbinNode, fills: Bool = false, under: Bool = false) {
         self.node = node
@@ -53,6 +54,9 @@ struct PagerNodeView: View {
                         }
                         marks(s).padding(.bottom, s.marks == .none ? 0 : 4)
                     }
+                    // (a point below the bar: touching it, the scroll view went on under it, and a page that is a list was
+                    // inset for the bar a second time and ended below the screen — a week began 140 pt down, 2026-12-26)
+                    .padding(.top, 1)
                 } else {
                     VStack(spacing: 0) {
                         track(s, box: s.height.map { CGFloat($0) }, foot: nil)
@@ -71,6 +75,28 @@ struct PagerNodeView: View {
     private var margin: CGFloat { fills || placement == .list || placement == .card ? 16 : bleed }
 
     private func track(_ s: PagerState, box: CGFloat?, foot: CGFloat?) -> some View {
+        ScrollViewReader { proxy in
+            pages(s, box: box, foot: foot)
+                .onScrollGeometryChange(for: PagerPlace.Spot.self) { g in
+                    PagerPlace.Spot(x: g.contentOffset.x, width: g.containerSize.width, content: g.contentSize.width)
+                } action: { _, now in
+                    place.spot = now
+                    keep(proxy)
+                }
+                .onScrollPhaseChange { _, phase in
+                    place.resting = phase == .idle
+                    if phase == .interacting { place.turned = true }
+                    if phase == .idle {
+                        settle()
+                        keep(proxy)
+                    }
+                }
+                // (once the pages it came with, or others, are laid out)
+                .onChange(of: s.pages.map(\.key), initial: true) { Task { @MainActor in keep(proxy) } }
+        }
+    }
+
+    private func pages(_ s: PagerState, box: CGFloat?, foot: CGFloat?) -> some View {
         let gap = s.cards ? CGFloat(Pager.gap) : 0
         return ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(alignment: .top, spacing: gap) {
@@ -92,7 +118,6 @@ struct PagerNodeView: View {
         .contentMargins(.horizontal, s.cards ? margin : 0, for: .scrollContent)
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollPosition(id: $at, anchor: .center)
-        .onScrollPhaseChange { _, phase in if phase == .idle { settle() } }
     }
 
     @ViewBuilder private func marks(_ s: PagerState) -> some View {
@@ -107,20 +132,57 @@ struct PagerNodeView: View {
     /// The tile's page (or the marks'): the scroll view goes there — a page
     /// far off at once, not past all the ones between.
     private func turn(to key: String) {
+        place.turned = false
         guard at != key else { return }
         let keys = node.children.map(\.key)
         let far = abs((keys.firstIndex(of: key) ?? 0) - (at.flatMap { keys.firstIndex(of: $0) } ?? 0)) > 1
-        if still || far { at = key } else { withAnimation(.snappy) { at = key } }
+        if still || far {
+            at = key
+        } else {
+            place.resting = false // (from now, not from the scroll view's first word of it: `keep` would cut it short)
+            withAnimation(.snappy) { at = key }
+        }
     }
 
     /// A swipe came to rest.
     private func settle() {
         let s = PagerState(node)
-        guard let at, let page = s.pages.first(where: { $0.key == at }), page !== s.pages[s.front] else { return }
+        guard let at, let page = s.pages.first(where: { $0.key == at }), page !== s.pages[s.front] else {
+            place.turned = false
+            return
+        }
         report(page)
     }
 
+    /// Nothing but a finger turns a page away from the tile's: a pager that
+    /// came in the place of another view opened on its first page, its
+    /// `scrollPosition` naming the second (the calendar's week showed the one
+    /// before, and a swipe led to this one, 2026-12-26).
+    private func keep(_ proxy: ScrollViewProxy) {
+        let s = PagerState(node)
+        guard place.resting, !place.turned, !s.pages.isEmpty else { return }
+        let shows = Pager.page(at: place.spot.x, width: place.spot.width, content: place.spot.content,
+                               count: s.pages.count, gap: s.cards ? Pager.gap : 0)
+        guard shows != s.front else { return }
+        let key = s.pages[s.front].key
+        navTrace("pager \(node.key) shows \(shows.map(String.init) ?? "nothing yet") of \(s.pages.count), the tile's is \(s.front)")
+        if at != key { at = key }
+        proxy.scrollTo(key, anchor: .center)
+    }
+
     private func report(_ page: XbinNode) { cx?.emit(node, "change", PagerState.change(node, to: page)) }
+}
+
+/// Where a pager stands and who put it there. Written as it moves, drawn from
+/// by nothing.
+@MainActor
+private final class PagerPlace {
+    struct Spot: Equatable { var x = 0.0, width = 0.0, content = 0.0 }
+    var spot = Spot()
+    /// Nothing moves it.
+    var resting = true
+    /// By a finger, and the tile has not said its own page since.
+    var turned = false
 }
 
 /// One page: its node while it is near the front, else nothing.

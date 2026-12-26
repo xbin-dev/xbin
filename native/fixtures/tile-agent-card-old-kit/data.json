@@ -22,12 +22,13 @@
             "open": "c=39",
             "title": "Migrate the billing tables",
             "reason": "approval",
-            "text": "Wants to run bash — approve or deny.",
+            "text": "Needs your approval: Run the migration",
             "at": 1789999400000,
             "approve": {
               "run": 39,
               "park": "park-39",
-              "says": "bash: psql -h db-2 -f migrate.sql, cwd /work/billing"
+              "title": "Run the migration",
+              "says": "$ psql -h db-2 -f migrate.sql, cwd /work/billing"
             }
           },
           {

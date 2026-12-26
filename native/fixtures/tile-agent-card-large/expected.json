@@ -7,6 +7,6 @@
   ]},
   {"k":"r.2","t":"stack","p":{"gap":"none"},"c":[
     {"k":"r.2.0:c=41.0","t":"row","p":{"title":"Release notes for v2.14","subtitle":"Which branch should I tag: main or release/2.14?","titleLines":1,"subtitleLines":1,"detailAt":1789999820000,"detailPlace":"title","icon":"question","tone":"accent","action":{"open":"c=41"}}},
-    {"k":"r.2.0:c=39.0","t":"row","p":{"title":"Migrate the billing tables","subtitle":"Wants to run bash — approve or deny.","titleLines":1,"subtitleLines":1,"detailAt":1789999400000,"detailPlace":"title","icon":"shield","tone":"accent","action":{"open":"c=39"}}}
+    {"k":"r.2.0:c=39.0","t":"row","p":{"title":"Migrate the billing tables","subtitle":"Needs your approval: Run the migration","titleLines":1,"subtitleLines":1,"detailAt":1789999400000,"detailPlace":"title","icon":"shield","tone":"accent","action":{"open":"c=39"}}}
   ]}
 ]}}

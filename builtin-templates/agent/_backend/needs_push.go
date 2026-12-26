@@ -219,12 +219,10 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 		}
 		if pend.Kind == "approval" {
 			state = needApproval
-			body, fp = approvalWords(pend) // needs_text.go
-			if says, ok := approvalSays(pend); ok {
+			body, fp = approvalWords(pend)          // needs_text.go
+			if says, ok := approvalSays(pend); ok { // what it is about, and under it all of what would run
 				acts.whole = true
-				if body = "Wants to run " + says; strings.Contains(says, "\n") {
-					body = "Wants to run:\n" + says
-				}
+				body += "\n" + says
 			}
 			ownerOnly = pend.Grant != ""
 		} else {
@@ -366,7 +364,7 @@ func harnessPush(run *Run, p pendingState) (state, body, fp string, whole bool) 
 	switch state {
 	case needApproval:
 		if says, ok := harnessSays(p.Harness); ok {
-			return state, name + " wants to run: " + says, fp, true
+			return state, name + " needs your approval: " + harnessTitle(p.Harness) + "\n" + says, fp, true
 		}
 	case needQuestion:
 		if q := questionWords(p.Harness); q != "" {
