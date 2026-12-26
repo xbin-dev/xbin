@@ -58,7 +58,7 @@ export function triggerTpl(p, it) {
     ${factsTpl([{ label: 'From', value: c.sourceRef, mono: true }, { label: 'Topic', value: c.match ? `${c.match}…` : 'Any' },
       { label: 'Takes', value: c.dataClass === 'public' ? 'Public data' : 'Private data' },
       { label: 'At most', value: `${c.maxPerHour} an hour` },
-      { label: 'Conversation', value: WHERE[c.mode] || WHERE.isolated }, { label: 'Class', value: cls.name, ...(cls.mixed ? { tone: 'warn' } : {}) },
+      { label: 'Chat', value: WHERE[c.mode] || WHERE.isolated }, { label: 'Class', value: cls.name, ...(cls.mixed ? { tone: 'warn' } : {}) },
       c.deliver ? { label: 'Announces to', value: chatOf(c.deliver) } : null, seenBy(it)])}
     ${c.mode === 'conversation' && c.targetRun ? html`<section><row title="Its conversation" icon="chat" nav @tap=${() => ctx.app.select(c.targetRun)}/></section>` : nothing}` };
 }
@@ -118,7 +118,7 @@ export function triggerSheet(p) {
       ${menuPick('Announces to', f.deliver, sessions, pick('deliver'))}
     </section>
     <section>
-      ${menuPick('Conversation', f.mode, modesOf(f.mode), pick('mode'))}
+      ${menuPick('Chat', f.mode, modesOf(f.mode), pick('mode'))}
       ${menuPick('At most, an hour', rate, [...new Set([...RATES, rate])].sort((a, b) => a - b).map((n) => ({ value: n, label: String(n) })), (v) => { f.maxPerHour = Number(v); })}
       ${menuPick('Seen by', f.visibility, VISIBLE, pick('visibility'))}
     </section>`);

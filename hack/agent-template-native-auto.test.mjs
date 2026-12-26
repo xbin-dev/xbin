@@ -113,7 +113,7 @@ test('a schedule: when next and how the last went, what it is told, its runs by 
   assert.deepEqual(all(s, { t: 'time' }).map((t) => t.p.at).slice(0, 1), [NOW + 7200000], 'the app words the moment');
   assert.equal(find(s, { t: 'button', p: { label: 'Run now' }, in: { t: 'toolbar' } }).p.style, 'filled');
   assert.deepEqual(all(find(s, { t: 'section', p: { title: 'Runs' } }), { t: 'row' }).map((x) => [x.p.title, x.p.subtitle]), [['Two orders came in', 'Both are paid.'], ['Failed: llm-gw 502', undefined]]);
-  assert.deepEqual(kv(s), { When: 'Every day at 09:00', Conversation: 'New each time', Class: 'Internal', 'Seen by': 'You alone' });
+  assert.deepEqual(kv(s), { When: 'Every day at 09:00', Chat: 'New each time', Class: 'Internal', 'Seen by': 'You alone' });
   assert.ok(called(r, 'POST', /\/automations\/schedule\/3\/read$/).length);
   assert.deepEqual(screens(r.snapshots.run).map((x) => x.p.title), ['Automations', 'digest', 'digest'].map((x, i) => (i === 2 ? screens(r.snapshots.run)[2].p.title : x)), 'a run is pushed over it');
   assert.ok(find(top(r.snapshots.run), { t: 'composer' }), 'the run, open');

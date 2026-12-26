@@ -122,7 +122,7 @@ export function openRules(it) {
   ctx.paint();
 }
 
-const DM = [['pairing', 'Anyone who pairs or links'], ['linked', 'People who linked their account'], ['allowlist', 'People you allow'], ['open', 'Anyone'], ['disabled', 'Nobody']];
+const DM = [['pairing', 'Who pairs or links'], ['linked', 'Linked accounts'], ['allowlist', 'Who you allow'], ['open', 'Anyone'], ['disabled', 'Nobody']];
 const GROUPS = [['allowlist', 'The ones listed'], ['open', 'Any it is in'], ['disabled', 'None']];
 const FRESH = [['', 'Never'], ['idle:3600', 'After an hour of quiet'], ['idle:86400', 'After a day of quiet'], ['daily:4', 'Every day at 04:00']];
 const RATES = [5, 10, 20, 60];
@@ -155,7 +155,7 @@ export function rulesSheet(p) {
     </section>
     <section title="Direct messages">
       ${menuPick('From', d.dmPolicy, O(DM), pick('dmPolicy'))}
-      ${menuPick('A conversation for', d.dmScope, O([['', 'Each person'], ['main', 'All of them']]), pick('dmScope'))}
+      ${menuPick('One chat for', d.dmScope, O([['', 'Each person'], ['main', 'All of them']]), pick('dmScope'))}
     </section>
     <section title="Groups">
       ${menuPick('In', d.groupPolicy, O(GROUPS), pick('groupPolicy'))}
@@ -163,7 +163,7 @@ export function rulesSheet(p) {
       ${d.groupPolicy === 'disabled' ? nothing : html`
         <toggle label="Only when mentioned" value=${d.requireMention} @change=${set('requireMention')}/>
         <toggle label="Follow a thread it answered in" value=${d.followThreads} @change=${set('followThreads')}/>
-        <toggle label="One conversation a group" value=${d.groupThreads === 'parent'} @change=${(e) => { d.groupThreads = e.value ? 'parent' : ''; ctx.paint(); }}/>
+        <toggle label="One chat a group" value=${d.groupThreads === 'parent'} @change=${(e) => { d.groupThreads = e.value ? 'parent' : ''; ctx.paint(); }}/>
         <toggle label="Linked accounts only" value=${d.linkedOnly} @change=${set('linkedOnly')}/>`}
     </section>
     <section title="Internal systems" tip=${{ text: 'A reply leaves the workspace, so a conversation here holds no internal data. Trusted people\'s and groups\' may.', doc: '/docs/agent-automations.md#channels' }}>

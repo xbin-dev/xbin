@@ -106,7 +106,7 @@ export function scheduleSheet(p) {
     ${whenTpl(p, f)}
     <section>
       <field label="Name" inline placeholder="From its words" value=${f.name} @input=${set('name')}/>
-      ${f.watcher ? nothing : menuPick('Conversation', f.mode, modesOf(f.mode), (v) => { f.mode = v; })}
+      ${f.watcher ? nothing : menuPick('Chat', f.mode, modesOf(f.mode), (v) => { f.mode = v; })}
       ${f.id ? html`<row title="Class" detail=${ofAutomation(p.classes(), f).name}/>` : classPicker('Class', choices(p.classes(), f.class), f.class, (v) => { f.class = v; paint(); })}
       ${menuPick('Seen by', f.visibility === 'team' ? 'team' : 'private', VISIBLE, (v) => { f.visibility = v; })}
     </section>`);

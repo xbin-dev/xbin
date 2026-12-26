@@ -123,7 +123,7 @@ function scheduleTpl(p, it) {
     ${goalTpl(it.kind === 'watcher' ? 'Watches' : 'Instructions', c && c.goal)}`,
   end: html`
     ${factsTpl([{ label: 'When', value: whenWords(it, p.clocks()) },
-      it.kind === 'schedule' ? { label: 'Conversation', value: WHERE[it.mode] || WHERE.isolated } : null,
+      it.kind === 'schedule' ? { label: 'Chat', value: WHERE[it.mode] || WHERE.isolated } : null,
       cls ? { label: 'Class', value: cls.name || cls.label, ...(cls.mixed ? { tone: 'warn' } : {}) } : null,
       seenBy(it)])}
     ${it.mode === 'conversation' && it.targetRun ? html`<section><row title="Its conversation" icon="chat" nav @tap=${() => ctx.app.select(it.targetRun)}/></section>` : nothing}` };

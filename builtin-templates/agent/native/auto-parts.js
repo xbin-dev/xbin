@@ -30,7 +30,7 @@ export function lastCell(it) {
 export const factsTpl = (rows) => html`<section title="Details">${rev('kv') ? html`<kv rows=${rows.filter(Boolean)}/>` : rows.filter(Boolean).map((x) => html`<row title=${x.label} detail=${x.value}/>`)}</section>`;
 export const seenBy = (it) => (it.access !== 'owner' && it.owner ? { label: 'Owner', value: it.owner } : { label: 'Seen by', value: it.visibility === 'team' ? 'Everyone here' : 'You alone' });
 
-/** WHERE: which conversation a run is in, as a value of "Conversation". */
+/** WHERE: which conversation a run is in, as a value of "Chat". */
 export const WHERE = { isolated: 'New each time', persistent: 'The same one', conversation: 'One of yours' };
 
 const open = new Set(); // the lists shown whole, by name
