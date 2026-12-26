@@ -175,6 +175,10 @@ bx preview --native apps/counter --out /tmp/counter.png  # a picture — open it
 bx lint --native apps/counter                            # problems, sizes, app revisions
 ```
 
+A new tile made from the **starter** template has the start of a view in
+`native.example.js` (a list, a swipe with Undo, a form): build in it, then name
+it `native.js`.
+
 To use another file than `native.js`, name it in the manifest:
 `"native": "./mobile/main.js"` ([elements.md](/docs/elements.md)).
 
@@ -1021,8 +1025,8 @@ apps/mine`), from its smallest correct form to a card worth a place on
 someone's phone. The cards the tiles xbin ships draw are the worked
 examples: `examples/counter-go/card.js` (a number and the controls that
 change it), `examples/calendar/card.js` (what comes next, and one tap to
-book a slot), `examples/email/card.js` (another tile's data, read by the
-backend), the agent template's `native/card.js` (what waits for you, what
+book a slot), `examples/email/card.js` (the newest letters, and another tile's
+data read by the backend), the agent template's `native/card.js` (what waits for you, what
 runs, New chat) and the coding-sandbox, scm-github and messaging-bridge
 templates' cards.
 
@@ -1059,7 +1063,7 @@ native.ready();                                // what it shows is real: the app
 
 The card entry runs alone when the app wants only the card (cheap: one
 file), and inside the full runtime when the tile is open; without a
-`native.js` (the starter's) it is all the runtime runs, and the app opens
+`native.js` (a new starter's) it is all the runtime runs, and the app opens
 the tile's page. Look at it: `bx preview --native apps/mine --card 2x3 --out
 /tmp/card.png`.
 
