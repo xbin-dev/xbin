@@ -122,9 +122,9 @@ test('the view: the console is a chat with the agent; your account linked with a
   assert.deepEqual(all(r.snapshots.said.root, { t: 'message' }).map((m) => m.p.text), ['Hello', 'You said: **Hello**']);
   assert.deepEqual(r.sent.find((c) => /console\/send/.test(c.url)).body.conversation, { id: 'D1', type: 'dm' });
   const l = await run(demo(NOW), [
-    { wait: 20 }, { event: [{ t: 'toggle' }, 'change', { value: false }] }, { wait: 20 }, { input: [{ t: 'field', p: { label: 'Code' } }, 'ABCD2345'] }, btn('Link', { t: 'sheet' }), { wait: 20 }, { snapshot: 'linked' },
+    { wait: 20 }, { event: [{ t: 'toggle' }, 'change', { value: true }] }, { wait: 20 }, { input: [{ t: 'field', p: { label: 'Code' } }, 'ABCD2345'] }, btn('Link', { t: 'sheet' }), { wait: 20 }, { snapshot: 'linked' },
   ], { data: { hash: '#link' } });
-  assert.deepEqual(l.sent.find((c) => c.method === 'PUT').body, { keep: false });
+  assert.deepEqual(l.sent.find((c) => c.method === 'PUT').body, { keep: true });
   assert.deepEqual(l.sent.find((c) => /adapter\/link$/.test(c.url)).body, { code: 'ABCD2345' });
   assert.ok(find(top(l.snapshots.linked), row('Ada (phone)')));
 });

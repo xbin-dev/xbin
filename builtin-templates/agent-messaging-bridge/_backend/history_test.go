@@ -163,14 +163,21 @@ func TestHistoryTest(t *testing.T) {
 	}
 }
 
-// What is written down: a channel's words, never a DM's; the last histMax;
-// nothing once keep is off. A person who may only look reads no DM.
+// What is written down: nothing unless keep is on; then a channel's words,
+// never a DM's; the last histMax; nothing once keep is off again. A person who may only look reads no DM.
 func TestHistoryKept(t *testing.T) {
 	a := newFakeAgent(t)
 	kv := newMem()
 	tile, mux := newTestTile(t, a, kv, "flaky", nil)
 	tile.st.Platform = "flaky"
 	secret := strings.Repeat("my salary is 100 ", 20)
+	tile.record(histMsg{Dir: "in", Account: "acct", Conv: Conversation{ID: "C0", Type: "channel"}, Who: "Bo", Text: "before anyone asked", State: "ok"})
+	if keys, _ := kv.List(histPrefix); len(keys) != 0 {
+		t.Fatalf("written down though nobody switched it on: %d", len(keys))
+	}
+	if w := call(mux, "PUT", "/config", map[string]any{"keep": true}); w.Code != 200 {
+		t.Fatalf("keep on: %d %s", w.Code, w.Body)
+	}
 	tile.record(histMsg{Dir: "in", Account: "acct", Conv: Conversation{ID: "D1", Type: "dm"}, Who: "Uma", Text: secret, State: "ok"})
 	tile.record(histMsg{Dir: "in", Account: "acct", Conv: Conversation{ID: "C1", Type: "channel", Name: "general"}, Who: "Bo", Text: "hello all", State: "ignored", Why: "mention-required"})
 	for k, v := range kv.m {

@@ -2,13 +2,13 @@
 // who said what where, what became of it (sent, ignored by the agent and
 // why, failed and why), and Try again for one that failed.
 //
-// Bounded: the last histMax messages of histDays days. Kept in the tile's kv
-// so a restart doesn't empty the list — but a DM's words never are: the
+// Bounded: the last histMax messages of histDays days, in memory. Written to
+// the tile's kv, so that a restart doesn't empty the list, only where someone
+// switched that on (`keep: true`) — and a DM's words never are: the
 // agent forgets a person's reply once it is posted (docs/agent-inbox.md), so
 // this side writes down who, when and what became of it, and holds the words
 // (clipped, as the page's activity always did) in memory alone. A channel's
-// words are kept, clipped at histText. `keep: false` in the settings keeps
-// nothing at all. Answers never carry a credential: none is ever here.
+// words are then kept, clipped at histText. Answers never carry a credential: none is ever here.
 package main
 
 import (
@@ -68,11 +68,11 @@ type msgView struct {
 
 func isDM(m histMsg) bool { return m.Conv.Type == "" || m.Conv.Type == "dm" }
 
-// keeps says whether the history is written down (the default).
+// keeps says whether the history is written down (not unless asked for).
 func (t *Tile) keeps() bool {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	return t.cfg.Keep == nil || *t.cfg.Keep
+	return t.cfg.Keep != nil && *t.cfg.Keep
 }
 
 // loadHistory reads what an earlier process kept.

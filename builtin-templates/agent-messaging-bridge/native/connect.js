@@ -44,7 +44,7 @@ export function connectScreen() {
         <actions full menu="press"><button icon="xmark" role="destructive" confirm=${{ title: `Unlink ${l.name || l.peerId}?`, message: 'What it writes is a stranger\'s again.', label: 'Unlink', destructive: true }} @tap=${() => unlink(l)}>Unlink</button></actions></row>`)}
       <button icon="link" @tap=${sheet('link', { code: '' })}>Link one with a code</button></section>` : nothing}
     <section title="Kept here">
-      <toggle label="Keep channels for a week" ?disabled=${!w} value=${st.keep !== false} @change=${(e) => keep(e.value)} tip=${{ text: 'The last 200 messages. A direct message is never written down: only who and when.' }}/>
+      <toggle label="Keep channels for a week" ?disabled=${!w} value=${!!st.keep} @change=${(e) => keep(e.value)} tip=${{ text: 'The last 200 messages. A direct message is never written down: only who and when.' }}/>
       <row title="Activity" icon="history" nav @tap=${() => set({ screen: 'log' })}/></section>
   </screen>`;
 }

@@ -30,7 +30,7 @@ import (
 // config is the tile's settings (kv "config").
 type config struct {
 	Platform string `json:"platform,omitempty"` // which registered platform runs ("" = the first real one, else the console)
-	Keep     *bool  `json:"keep,omitempty"`     // write the last messages down (history.go); absent: yes
+	Keep     *bool  `json:"keep,omitempty"`     // write the last messages down (history.go); absent: no
 }
 
 // state is what the page shows.
