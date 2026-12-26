@@ -26,7 +26,7 @@ const opt = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv
 const OUT = resolve(opt('--out', join(tmpdir(), 'agent-native-shots')));
 const only = opt('--only', '');
 
-const NOW = Date.UTC(2026, 8, 21, 12);
+const NOW = Date.UTC(2026, 8, 21, 14, 13, 20); // (what the pictures' clock says: native/tools/shots.mjs)
 const now = Math.floor(NOW / 1000);
 const call = (id, name, args) => ({ id, type: 'function', function: { name, arguments: JSON.stringify(args) } });
 const msg = (id, role, content, extra = {}) => ({ id, runId: extra.runId || 1, seq: id, role, content, created: now - 600 + id * 5, ...extra });
@@ -224,6 +224,38 @@ const SCENES = {
   'child-card': [{ hash: 'c=25' }, [{ event: [{ t: 'toolcard', p: { title: 'Split the router' } }, 'toggle', { open: true }] }, { wait: 50 }], KIDS],
 };
 
+// the four places and Chats (D424): forty conversations of every state, the first run, nobody answering… (list-seed.mjs)
+{
+  const { listSeed, AGENTS } = await import(join(here, 'list-seed.mjs'));
+  const FULLSEED = (extra = {}) => () => { const s = listSeed(NOW, extra); return { ...s, routes: [...(extra.agents ? [AGENTS] : []), ...(extra.routes || [])] }; };
+  const LIST = { t: 'screen', p: { title: 'Agent' } };
+  // a place: a phone's tab, a wide screen's chip
+  const wide = Number(String(opt('--size', '390x844')).split('x')[0]) >= 700;
+  const place = (key) => (wide ? { event: [{ t: 'picker', p: { style: 'chips' }, in: { t: 'split' } }, 'change', { value: key }] } : { event: [{ t: 'tabs', p: { style: 'bar' } }, 'change', { key }] });
+  const chip = (value) => ({ event: [{ t: 'picker', p: { style: 'chips' }, in: LIST }, 'change', { value }] });
+  const search = (value) => ({ event: [LIST, 'search', { value }] });
+  Object.assign(SCENES, {
+    'chats-full': [{}, [{ wait: 200 }], FULLSEED({ agents: true })],
+    'chats-unread': [{}, [{ wait: 200 }, chip('unread')], FULLSEED()],
+    'chats-waiting': [{}, [{ wait: 200 }, chip('waiting')], FULLSEED()],
+    'chats-archived': [{}, [{ wait: 200 }, chip('archived')], FULLSEED()],
+    'chats-search': [{}, [{ wait: 200 }, search('bracket')], FULLSEED()],
+    'chats-tokens': [{}, [{ wait: 200 }, { event: [LIST, 'submit', { value: 'from:carol' }] }], FULLSEED()],
+    'chats-nothing-found': [{}, [{ wait: 200 }, search('zeppelin')], FULLSEED()],
+    'chats-picking': [{}, [{ wait: 200 }, tap({ t: 'button', p: { label: 'Select chats' } }), { event: [{ t: 'list', p: { style: 'plain' } }, 'select', { keys: ['194', '193', '189'] }] }], FULLSEED()],
+    'chats-first-run': [{}, [{ wait: 200 }], () => ({ me: ME, runs: [], views: {}, needs: [], models: { data: [], providers: [] } })],
+    'chats-none': [{}, [{ wait: 200 }], FULLSEED({ runs: [], needs: [] })],
+    'chats-one': [{}, [{ wait: 200 }], () => { const s = listSeed(NOW); return { ...s, runs: s.runs.filter((r) => r.id === 194), needs: [], automations: [] }; }],
+    'chats-loading': [{}, [], FULLSEED({ hang: ['/conversations\\?'], needs: [] })],
+    'chats-failing': [{}, [{ wait: 200 }], FULLSEED({ runs: [], needs: [], routes: [['GET', '/conversations\\?', { error: 'the agent is restarting' }, 503]] })],
+    'chats-halted': [{}, [{ wait: 200 }], FULLSEED({ halted: true })],
+    'start': [{ hash: 'new' }, [{ wait: 200 }], FULLSEED({ agents: true })],
+    'start-first': [{ hash: 'new' }, [{ wait: 200 }], () => ({ me: ME, runs: [], views: {}, needs: [], models: { data: [], providers: [] } })],
+    'start-options': [{ hash: 'new' }, [{ wait: 200 }, tap({ t: 'button', p: { spoken: 'Options' } })], FULLSEED()],
+    'place-agents': [{}, [{ wait: 200 }, place('agents'), { wait: 200 }], KIDS],
+  });
+}
+
 const PICKS = new Set(['sandbox-home', 'sandboxes', 'sandbox-new']);
 const treesDir = join(OUT, 'trees');
 mkdirSync(treesDir, { recursive: true });
@@ -249,7 +281,7 @@ for (const [name, [state, steps, change]] of Object.entries(SCENES)) {
   writeFileSync(join(treesDir, `agent-${name}.json`), JSON.stringify({ v: 1, root: thumbs(r.tree.root) }));
 }
 
-const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--trees', treesDir, '--out', join(OUT, 'png'),
+const shots = spawnSync(process.execPath, [join(ROOT, 'native/tools/shots.mjs'), '--fixtures', join(OUT, 'none'), '--trees', treesDir, '--out', join(OUT, 'png'),
   '--texts', opt('--texts', 'default'), '--schemes', 'light,dark', '--size', opt('--size', '390x844'),
   ...(argv.includes('--sheet') ? ['--sheet'] : [])], { stdio: 'inherit' });
 if (shots.status) console.error(`shots.mjs exited ${shots.status} (a blocked external load in a render preview logs a CSP console error — expected)`);

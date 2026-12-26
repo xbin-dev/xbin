@@ -70,7 +70,7 @@ export function createApp(opts = {}) {
     for (const fn of [...(listeners.get(type) || [])]) fn(...args);
     for (const fn of [...(listeners.get('*') || [])]) fn(type, ...args);
   };
-  let needsT = null, autosT = null;
+  let needsT = null, autosT = null, askedT = false;
   // the brake asked again (loadHalt, askHalt below): while it is pending, every haltAgain ms, haltTries times;
   // while it reads on and a run moves, at most once in haltGap ms
   const haltAgain = opts.haltAgain ?? 2000, haltMax = opts.haltTries ?? 15, haltGap = opts.haltGap ?? 1000;
@@ -85,6 +85,8 @@ export function createApp(opts = {}) {
     effort: '',            // the reasoning effort for the NEXT new ask ('' = the agent's default; D249): never remembered
     catalog: null,         // GET /models: the bound providers' models (the pickers)
     needs: [],
+    asked: null,           // GET /asks/recent: what you asked last, as the new chat offers it again (null: not read)
+    next: null,            // what the next new chat is asked with beside its words: {part() → an ask's fields, sent()}
     halted: false,
     haltPending: false,    // the brake reads on only until this partition has read the shared settings (loadHalt)
     draft: actions.draftKey(), // where the app uploads what is picked at home (API.md "Attachments")
@@ -144,6 +146,13 @@ export function createApp(opts = {}) {
     async loadNeeds() {
       try { app.needs = await actions.needs(); } catch { app.needs = []; }
       emit('needs');
+    },
+    // loadAsked reads what you asked last (once; a new ask is put before them).
+    async loadAsked() {
+      if (askedT) return;
+      askedT = true;
+      try { app.asked = await actions.askedLately(); } catch { app.asked = []; } // (an older backend: none)
+      emit('asked');
     },
     // loadHalt reads the brake. A person's partition that hasn't read the
     // shared settings yet answers on with `pending` (it fails closed: nothing
@@ -372,7 +381,7 @@ export function createApp(opts = {}) {
           // the app uploaded them into the draft already: send it
           let run;
           try {
-            run = await asking({ text: t, ...classOf(), ...picked(), draft: app.draft, files: items.map((a) => a.path) });
+            run = await asking({ text: t, ...newAsk(), draft: app.draft, files: items.map((a) => a.path) });
           } catch (e) {
             // the draft is gone (sent from elsewhere, or expired): those chips can't go
             if (/attach them again/.test(e.message)) { att.clear('home'); app.draft = actions.draftKey(); emit('attach'); }
@@ -386,7 +395,7 @@ export function createApp(opts = {}) {
         }
         if (app.sel == null) {
           if (!items.length) {
-            const run = await asking({ text: t, ...classOf(), ...picked() });
+            const run = await asking({ text: t, ...newAsk() });
             clear();
             app.session.runs.set(run.id, run);
             await app.select(run.id);
@@ -395,7 +404,7 @@ export function createApp(opts = {}) {
           // With attachments there is no run to upload into yet: create it held
           // (no message, no drive), upload, then send the message into it.
           const title = t || items.map((a) => a.name).join(', ');
-          const run = await asking({ text: title, ...classOf(), ...picked(), hold: true });
+          const run = await asking({ text: title, ...newAsk(), hold: true });
           try {
             const files = await att.upload(base, run.id, place);
             await actions.message(run.id, { text: t, files });
@@ -503,6 +512,8 @@ export function createApp(opts = {}) {
   const asking = async (body) => {
     let run;
     try { run = await actions.ask(body); } catch (e) { if (body.sandbox) app.sbx.refused(e); throw e; }
+    app.next?.sent?.();
+    if (app.asked && body.text) app.asked = [{ text: body.text }, ...app.asked.filter((a) => a.text !== body.text)].slice(0, 3);
     if (body.effort) { app.effort = ''; emit('model'); } // the next new chat starts at the default again (D249)
     return run;
   };
@@ -512,6 +523,13 @@ export function createApp(opts = {}) {
   const classOf = (id = app.newClassId()) => {
     const c = classes.find(app.classes, id);
     return c ? { class: c.id, toolset: classes.laneOf(c) } : {};
+  };
+  // newAsk: what a message sent at home starts a conversation with: your picks, and what the view was told beside its
+  // words (app.next). Taken once: the next one is plain again.
+  const newAsk = () => {
+    const o = (app.next && app.next.part && app.next.part()) || {};
+    const cls = classOf(o.class || undefined);
+    return { ...cls, ...picked(cls.class), ...o };
   };
   app.convs = new ConvList({ change: () => { app.session.homes?.(); emit('list'); }, epoch: () => app.me.epochMs || 0 });
   app.session.wantGlobalList = () => app.convs.wantsGlobal(); // model/homes.js: the shared space's stream, while the list shows its rows

@@ -231,8 +231,9 @@ function questionTpl(r) {
 
 // composerTpl: the composer — and, while the reader is away from the live
 // end of the open conversation, its "↓ N new — jump to latest" (pill).
-// extra: the new chat screen's own controls (its class).
-export function composerTpl(v, t, pill = '', extra = []) {
+// extra: the new chat screen's own controls; focus: a word that puts the
+// caret in the box when it changes (composer `focus`).
+export function composerTpl(v, t, pill = '', extra = [], { focus = nothing } = {}) {
   const app = ctx.app;
   const c = v ? hostedComposer(app.rules.composer(v, app.HOME), v) : app.rules.composer(v, app.HOME);
   // the seams' part (ext.composer): the last placeholder given, every slash command, their buttons
@@ -252,7 +253,7 @@ export function composerTpl(v, t, pill = '', extra = []) {
   const slash = slashOf(v, agent, c.disabled);
   return html`<composer value=${draftOf(dk)} placeholder=${placeholder} ?busy=${c.busy} ?disabled=${c.disabled}
       attachments=${att} slash=${slash.length ? slash : nothing}
-      upload=${talk ? app.uploadTarget() : nothing}
+      upload=${talk ? app.uploadTarget() : nothing} focus=${focus}
       @input=${(e) => setDraft(e.value, dk)}
       @send=${(e) => typed(v, e.value, dk, agent) || app.send(e.value, clearer(dk))}
       @stop=${stop}
