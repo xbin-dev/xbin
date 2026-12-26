@@ -45,11 +45,8 @@ public struct QuestionView: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
-                    .scrollBounceBehavior(.basedOnSize)
-                    buttons
-                        .controlSize(.large)
-                        .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
-                        .padding(.horizontal, 14).padding(.bottom, 14)
+                    .modifier(DockScroll())
+                    answers.padding(.horizontal, 14).padding(.bottom, 14)
                 }
             } else {
                 card
@@ -115,6 +112,26 @@ public struct QuestionView: View {
                     .foregroundStyle(XbinColor.muted)
             }
         }
+    }
+
+    /// In a dock: as an approval's answers stand there, the primary one filled at the end.
+    private var answers: some View {
+        HStack(spacing: 8) {
+            Group {
+            if let onSkip {
+                Button { onSkip() } label: { AnswerPlate(label: question.options.skipTitle, wraps: stacked) }.buttonStyle(PlatePress())
+            }
+            if session.canGoBack {
+                Button {
+                    session.back()
+                    error = nil
+                } label: { AnswerPlate(label: "Back", wraps: stacked) }.buttonStyle(PlatePress())
+            }
+            Button { advance() } label: { AnswerPlate(label: session.primaryTitle, likely: true, wraps: stacked) }.buttonStyle(PlatePress())
+            }
+            .frame(maxWidth: 260)
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 
     /// Skip (never an answer) and Back at the leading end, the primary
