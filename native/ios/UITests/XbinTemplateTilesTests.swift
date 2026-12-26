@@ -219,8 +219,12 @@ final class XbinTemplateTilesTests: XCTestCase {
         let first: CGFloat = front.map { $0.minY }.min() ?? .infinity
         XCTAssertLessThan(first, bar + 60, "its first day right under the bar")
         XCTAssertGreaterThanOrEqual(front.map { $0.minX }.min() ?? 0, 16, "as far from the edge as any list's (8, before)")
-        e.app.swipeLeft()
-        XCTAssertTrue(e.until(10) { !event.exists || !event.isHittable }, "the next week")
+        // (within the week: an iPad has the day beside it)
+        guard let add = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Add")), timeout: 5) else { return XCTFail("this week's Add") }
+        let edge = add.frame.maxX, w = e.app.windows.firstMatch
+        func at(_ x: CGFloat) -> XCUICoordinate { w.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.6)).withOffset(CGVector(dx: x - w.frame.minX, dy: 0)) }
+        at(edge * 0.85).press(forDuration: 0.05, thenDragTo: at(edge * 0.1), withVelocity: .fast, thenHoldForDuration: 0)
+        XCTAssertTrue(e.until(10) { !event.exists || !e.hittableInWindow(event) }, "the next week")
         e.shot("tiles-calendar-04b-next")
         button(e, "Today").tap()
         button(e, "Day").tap()

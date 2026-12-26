@@ -145,6 +145,10 @@ test('traefik: what fails first, then by when certificates end', () => {
   assert.equal(TR.overall(st, NOW).title, '5 of 7 sites not right');
   assert.equal(TR.overall({ ...st, running: false, error: 'traefik exited' }, NOW).text, 'The port is taken', 'what it said last is why');
   assert.equal(TR.overall({ running: true, settings: {}, routes: [] }, NOW).fix, 'email');
+  const note = 'TLS is OFF until you set an ACME email in settings'; // the tile's own, also while traefik is starting
+  assert.deepEqual([note, 'exec: "traefik": executable file not found in $PATH', ''].map((error) => TR.overall({ running: false, error, settings: {}, routes: [] }, NOW).title), ['HTTPS is off', 'Not running', 'HTTPS is off']);
+  assert.equal(TR.overall({ running: false, error: '', settings: { email: 'a@b.c' }, routes: [] }, NOW).title, 'Not running');
+  assert.deepEqual([note, 'acme: error: 400 :: urn:ietf:params:acme:error:invalidContact :: contact email has forbidden domain'].map(TR.why), ['It failed', 'The account email isn\'t accepted']);
   assert.equal(TR.overall({ running: true, settings: { noTls: true }, routes: st.routes, certs: [] }, NOW).ok, true);
   assert.deepEqual(TR.loose(st).length, 1);
   assert.deepEqual([TR.mode({ noTls: true }), TR.mode({ staging: true }), TR.mode({})], ['plain', 'staging', 'https']);
