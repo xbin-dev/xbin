@@ -11,7 +11,8 @@
 //   ask      what an automation, a parent or a project's starter asked {b}
 //   say      the agent's words to the person {b, text}; `foot` on the last of
 //            a turn that is over, with the turn's span {from, to, first}
-//   steps    the work: {items, state, calls, failed, kids, from, to, ms, cut}
+//   steps    the work: {items, state, calls, failed, kids, from, to, ms, cut,
+//            writing: the text being written stands under it}
 //   made     what the work before it made for the person: a rendered page, a
 //            document, a live page {items: [{id, b}]}, the newest of each
 //   flow     a workflow's card {b}
@@ -32,13 +33,19 @@
 //  3. The agent's text is outside when it is an answer: the last thing the
 //     engine's turn says (a message with no calls), or three lines and more
 //     wherever it stands. A short text with work after it is a remark: inside.
-//  4. The text being written is inside while it is short and the group holds a
-//     call (it shows under the line, as the newest step), and outside from its
-//     third line on, or when nothing but thinking came before it. A coding
+//  4. The text being written stands under the line, in the answer's place, once
+//     it has been written for a moment (SETTLE) or only thinking came before
+//     it, and the work's line stays live over it; from its third line on it is
+//     the answer and the work is over. If a call follows it was a remark: it
+//     moves into the group, as its last step, and nothing stands below it to
+//     move. In that first moment it is the newest step under the line: a quick
+//     model's remarks are done by then, and a row that came and went at the
+//     end with each of sixty steps would shake all that is over it. A coding
 //     agent's newest text counts as being written until work follows it or
 //     its turn ends: nothing else says which it is.
-//  5. So only the text being written moves, once, when it is known what it is.
-//     Every other block is placed by what was before it and by itself.
+//  5. So only the text being written moves, twice at most: out once, and back
+//     when a call follows. Every other block is placed by what was before it
+//     and by itself.
 //  6. A page, a document, a live page the agent made stand under the group
 //     that made them, one each, the newest version: the group is not split.
 //  7. A workflow stands outside: it goes on after the turn that began it.
@@ -57,6 +64,8 @@
 
 /** A text of this many lines is an answer wherever it stands. */
 export const ANSWER_LINES = 3;
+/** How long a text is written under the line before it stands by itself, ms (rule 4). */
+export const SETTLE = 700;
 const WIDE = 60; // characters of a line: between a phone's and a tablet's
 
 /** linesOf(text): about how many lines a text takes, never fewer as it grows. */
@@ -103,9 +112,9 @@ const madeOf = (b) => { const d = b.detail || {}; return b.kind === 'live' ? `li
 /** wordsOf(b): what a `say` row says. */
 export const wordsOf = (b) => (b.k === 'step' ? (b.kind === 'ask' ? (b.detail || {}).question : (b.detail || {}).result) || '' : b.text || '');
 
-/** What turnsOf remembers of a conversation between calls: a block's group, the rows it last made, when an answer began. */
+/** What turnsOf remembers of a conversation between calls: a block's group, the rows it last made, when an answer began, since when the newest text is written and whether it stands by itself. */
 export class TurnCache {
-  constructor() { this.groups = new Map(); this.rows = new Map(); this.ends = new Map(); this.out = null; }
+  constructor() { this.groups = new Map(); this.rows = new Map(); this.ends = new Map(); this.out = null; this.text = null; }
 }
 
 const sameList = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -137,7 +146,7 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
   const open = (i) => (g = g || { items: [], made: new Map(), at: i, from: turn.ord ? prevT : turn.from || (list[i] || {}).created || 0, ord: turn.ord++, stopped: false });
   const row = (r) => { rows.push(r); turnAt.push(turn); if (r.t) prevT = r.t; };
   // close: the group ends; by: what ended it (its moment is when the work was over), null at the end of the list
-  const close = (state, by = null) => {
+  const close = (state, by = null, writing = false) => {
     if (!g) return;
     const me = g, on = state === 'live' || state === 'waiting';
     g = null;
@@ -151,7 +160,7 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
         if (by && !by.created && to) cache.ends.set(key, to); // (an answer being written has no moment yet: the first time it was seen, kept)
       }
       row({ id: key, k: 'steps', at: me.at, t: to || of.last, items, state: !on && me.stopped ? 'stopped' : state, calls: of.calls, failed: of.failed, kids: of.kids,
-        from: me.from, to, ms: of.ms, cut: !!o.cut && !turn.key && me.ord === 0 });
+        from: me.from, to, ms: of.ms, cut: !!o.cut && !turn.key && me.ord === 0, writing });
     } else turn.ord = me.ord;
     if (me.made.size) row({ id: 'made:' + key, k: 'made', at: me.at, t: 0, items: [...me.made.values()] });
   };
@@ -166,13 +175,21 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
     return null;
   };
 
-  // inside: rules 3 and 4. after: the kind of what follows ('' nothing yet)
-  const inside = (b, after) => {
-    if (isAnswer(b.text)) return false;
+  // rules 3 and 4: where a text stands: 'in' the group, 'out' an answer, 'tail': the newest, short so far, under a
+  // group that goes on. after: the kind of what follows ('' nothing yet)
+  const place = (b, after) => {
+    if (isAnswer(b.text)) return 'out';
     const draft = b.k === 'draft', works = after === 'work' || after === 'mid' || after === 'made';
-    if (!draft && !b.calls && !o.harness) return false; // the engine's turn ended with it
-    return works || (after === '' && !b.calls && (draft || !!o.busy) && !!(g && g.items.some(isCall)));
+    if (!draft && !b.calls && !o.harness) return 'out'; // the engine's turn ended with it
+    if (works) return 'in';
+    if (after !== '' || b.calls || !(draft || o.busy)) return 'out';
+    const t = (cache.text = cache.text || { since: o.now || 0, out: false }), called = !!(g && g.items.some(isCall));
+    if (!called || (o.now || 0) - t.since >= SETTLE) t.out = true;
+    return t.out ? (g && g.items.length ? 'tail' : 'out') : 'in';
   };
+  const last = list[n - 1];
+  if (!(last && (last.k === 'draft' || (o.harness && last.k === 'assistant' && o.busy)))) cache.text = null;
+  let tail = null;
 
   for (let i = 0; i < n; i++) {
     const b = list[i], kind = kinds[i];
@@ -203,7 +220,10 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
         break;
       }
       case 'text':
-        if (inside(b, next(i))) { open(i).items.push(itemOf(b, 'say')); break; }
+        switch (place(b, next(i))) {
+          case 'in': open(i).items.push(itemOf(b, 'say')); continue;
+          case 'tail': tail = { id: b.id, k: 'say', at: i, t: b.created || 0, b, text: b.text }; continue;
+        }
         // falls through: an answer
       default:
         close(b.kind === 'error' ? 'error' : 'done', b);
@@ -211,9 +231,10 @@ export function turnsOf(blocks, o = {}, cache = new TurnCache()) {
         else row({ id: b.id, k: kind === 'flow' || kind === 'card' ? kind : 'step', at: i, t: b.created || 0, b });
     }
   }
-  const last = rows[rows.length - 1];
-  if (o.busy && !g && last && !(last.k === 'say' && (last.b.k === 'draft' || (!o.harness && ended(last))))) open(n);
-  close(o.busy ? 'live' : o.status === 'waiting_input' ? 'waiting' : o.status === 'error' ? 'error' : ['canceled', 'cancelled'].includes(o.status) ? 'stopped' : 'done');
+  const end = rows[rows.length - 1];
+  if (o.busy && !g && end && !(end.k === 'say' && (end.b.k === 'draft' || (!o.harness && ended(end))))) open(n);
+  close(o.busy ? 'live' : o.status === 'waiting_input' ? 'waiting' : o.status === 'error' ? 'error' : ['canceled', 'cancelled'].includes(o.status) ? 'stopped' : 'done', null, !!tail && tail.b.k === 'draft');
+  if (tail) row(tail);
   feet(rows, turnAt, turn, o);
 
   // the same objects for what says the same

@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { runNative } from './xbn/node.mjs';
 import { PHONE, WIDE } from './agent-template-native-caps.mjs';
+import { SETTLE } from '../builtin-templates/agent/model/turns.js';
 import { chatScenes } from '../builtin-templates/agent/test/native-shots-chat.mjs';
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url).pathname;
@@ -70,12 +71,12 @@ test('a finished turn: what was asked, one line, the answer; under it what it to
   assert.deepEqual(all(line, { t: 'code' }).map((c) => c.p.text.split('\n')[0]), ['$ go test ./internal/auth/...', '--- FAIL: TestLeapDay (0.00s)']);
 });
 
-test('a turn at work: what it is at, since when, the newest step under it; a word streams under the line, three lines of it as the answer; done, the same line says how long', async () => {
+test('a turn at work: what it is at, since when, the newest step under it; its first words are a step, then stand where the answer will; done, the same line says how long', async () => {
   const id = 50, ANSWER = 'It was the comparison: the dates were compared as text, so a token of September came before one of August and was refused although it was good for weeks.';
   const keyOf = (t) => find(t, G).k;
   const r = await scene('turn-live', [{ snapshot: 'live' },
     push('message', id, { id: 99001, seq: 9001, runId: id, role: 'tool', toolCallId: 'k50-7', name: 'bash', content: 'ok', created: now }), { wait: 30 }, { snapshot: 'between' },
-    push('text', id, { text: '' }), push('text.delta', id, { at: 0, delta: ANSWER.slice(0, 40) }), { wait: 30 }, { snapshot: 'few' },
+    push('text', id, { text: '' }), push('text.delta', id, { at: 0, delta: ANSWER.slice(0, 40) }), { wait: 30 }, { snapshot: 'few' }, { wait: SETTLE + 100 }, { snapshot: 'stood' },
     push('text.delta', id, { at: 40, delta: ANSWER.slice(40) }), { wait: 30 }, { snapshot: 'answer' },
     push('draft.end', id, null), { wait: 30 }, { snapshot: 'ended' },
     push('message', id, { id: 99002, seq: 9002, runId: id, role: 'assistant', content: ANSWER, created: now }), push('run', id, { id, status: 'idle' }), { wait: 30 }, { snapshot: 'done' }]);
@@ -85,11 +86,14 @@ test('a turn at work: what it is at, since when, the newest step under it; a wor
   assert.deepEqual(at('between'), ['Thinking', 'work', true]);
   assert.deepEqual(at('few'), ['Writing', 'work', true], 'its first words are the newest step');
   assert.equal(find(r.snapshots.few, G).c.at(-1).p.text, ANSWER.slice(0, 40));
-  assert.deepEqual(rows(r.snapshots.answer).map((x) => x.split(':')[0]), ['user', 'steps', 'assistant'], 'an answer: outside');
+  assert.deepEqual(at('stood'), ['Writing', 'work', true], 'a moment later, though not another word came: they stand by themselves, the line live over them');
+  assert.deepEqual(rows(r.snapshots.stood).slice(1), ['steps: Writing', `assistant: ${ANSWER.slice(0, 40)}`]);
+  assert.equal(find(r.snapshots.stood, G).c.at(-1).p.title, 'Ran all the tests');
+  assert.deepEqual(rows(r.snapshots.answer).map((x) => x.split(':')[0]), ['user', 'steps', 'assistant'], 'an answer: the same place');
   assert.deepEqual(at('answer')[1], '', 'the work is over');
   assert.deepEqual(rows(r.snapshots.ended), rows(r.snapshots.answer), 'nothing blinks between the draft\'s end and its message');
   assert.match(at('done')[0], /^Worked for /);
-  for (const n of ['between', 'few', 'answer', 'ended', 'done']) assert.equal(keyOf(r.snapshots[n]), keyOf(r.snapshots.live), 'one line all along');
+  for (const n of ['between', 'few', 'stood', 'answer', 'ended', 'done']) assert.equal(keyOf(r.snapshots[n]), keyOf(r.snapshots.live), 'one line all along');
   const say = find(r.snapshots.done, { t: 'transcript', p: { follow: true } }).c.at(-1);
   assert.deepEqual([say.p.streaming, say.c[0].p.menu], [undefined, 'foot']);
 });

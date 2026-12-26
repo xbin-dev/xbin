@@ -17,7 +17,7 @@
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
 import { ui, ctx, push, guard, clip, base, raw, picture, secs, IMAGE, FAMILY_ICON } from './ui.js';
 import { isOpen, setOpen, copyTpl } from './blocks.js';
-import { turnsOf, TurnCache, WORKS } from '../model/turns.js';
+import { turnsOf, TurnCache, WORKS, SETTLE } from '../model/turns.js';
 import { titleOf, detailOf, stepWords, nowWords, doneWords, spanWords, went, isLive, iconOf, crowdName, inflect } from '../model/step-words.js';
 import { argsShown } from '../model/tool-heads.js';
 import { answerOf, spentBy, busy } from '../model/fold.js';
@@ -49,7 +49,15 @@ export function rowsOf(id, blocks, run, { cut = false } = {}) {
   const status = (run && run.status) || '', key = `${status}|${cut}`;
   if (c.blocks === blocks && c.key === key) return c.out;
   c.blocks = blocks; c.key = key;
-  return (c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, now: Date.now() }, c.turns));
+  c.out = turnsOf(blocks, { busy: busy(status), status, harness: !!run && run.engine === 'harness', cut, now: Date.now() }, c.turns);
+  settle(c);
+  return c.out;
+}
+// a text just begun stands by itself in a moment (model/turns.js rule 4), whether or not another word of it comes
+function settle(c) {
+  const t = c.turns.text;
+  if (!t || t.out || c.wake) return;
+  c.wake = setTimeout(() => { c.wake = null; c.key = ''; ctx.paint(); }, Math.max(20, t.since + SETTLE - Date.now()));
 }
 
 // what the subagents of a conversation are at, by their names: its own `now` (API.md, D427) says one at a time, the last
