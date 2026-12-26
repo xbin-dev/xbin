@@ -1,0 +1,27 @@
+{"v":1,"root":{"k":"r","t":"screen","p":{"title":"Rule","style":"form"},"c":[
+  {"k":"r.0","t":"section","p":{"title":"When"},"c":[
+    {"k":"r.0.0","t":"field","p":{"label":"Condition","mono":true,"value":"status == \"failed\" && tries > 3","insert":{"id":"k1","text":"(","after":")"}},"e":["input"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0.0","t":"button","p":{"label":"Tab"},"e":["tap"]},
+        {"k":"r.0.0.0.0.1","t":"button","p":{"spoken":"Brackets","label":"("},"e":["tap"]},
+        {"k":"r.0.0.0.0.2","t":"button","p":{"spoken":"Square brackets","label":"["},"e":["tap"]},
+        {"k":"r.0.0.0.0.3","t":"button","p":{"spoken":"Braces","label":"{"},"e":["tap"]},
+        {"k":"r.0.0.0.0.4","t":"button","p":{"spoken":"Quotes","label":"\""},"e":["tap"]},
+        {"k":"r.0.0.0.0.5","t":"button","p":{"spoken":"Dollar","label":"$"},"e":["tap"]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"field","p":{"label":"Every","inline":true,"mono":true,"placeholder":"0 3 * * *","value":""},"e":["input"]}
+  ]},
+  {"k":"r.1","t":"section","p":{"title":"Then"},"c":[
+    {"k":"r.1.0","t":"field","p":{"label":"Script","kind":"multiline","mono":true,"maxLines":0,"minLines":6,"value":"#!/bin/sh\nfor f in *.log; do\n    gzip -9 \"$f\"\ndone\n"},"e":["input"],"c":[
+      {"k":"r.1.0.0","t":"toolbar","c":[
+        {"k":"r.1.0.0.0.0","t":"button","p":{"label":"Tab"},"e":["tap"]},
+        {"k":"r.1.0.0.0.1","t":"button","p":{"spoken":"Brackets","label":"("},"e":["tap"]},
+        {"k":"r.1.0.0.0.2","t":"button","p":{"spoken":"Square brackets","label":"["},"e":["tap"]},
+        {"k":"r.1.0.0.0.3","t":"button","p":{"spoken":"Braces","label":"{"},"e":["tap"]},
+        {"k":"r.1.0.0.0.4","t":"button","p":{"spoken":"Quotes","label":"\""},"e":["tap"]},
+        {"k":"r.1.0.0.0.5","t":"button","p":{"spoken":"Dollar","label":"$"},"e":["tap"]}
+      ]}
+    ]}
+  ]}
+]}}

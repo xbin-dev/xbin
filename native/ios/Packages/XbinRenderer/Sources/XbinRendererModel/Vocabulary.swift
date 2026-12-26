@@ -26,7 +26,7 @@ public enum XbinVocabulary {
         // row rev 2 (D350): `action`; rev 3 (its second round): line limits,
         // a live trailing time, a time in the title, hour12; rev 4 (D414): a
         // row of a tree — level, open
-        "row": 6, "actions": 4, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3,
+        "row": 7, "actions": 4, "disclosure": 1, "tabs": 1, "tab": 1, "sheet": 3, "split": 3,
         "spacer": 1, "divider": 1, "separator": 1, "pager": 1,
         // 8.2 content (D416: image rev 2 — w, h, low)
         "text": 2, "markdown": 2, "image": 2, "icon": 1, "badge": 1, "notice": 2, "progress": 1,
@@ -35,7 +35,7 @@ public enum XbinVocabulary {
         // time in the label; toggle and picker rev 2 — action; D414: button
         // rev 5 — a gauge; a tip on field rev 2, toggle and picker rev 3 and
         // section rev 2; field rev 2 — inline)
-        "button": 6, "toggle": 3, "field": 3, "picker": 4, "menu": 3, "tokenfield": 1,
+        "button": 6, "toggle": 3, "field": 4, "picker": 4, "menu": 3, "tokenfield": 1,
         // the control kit (D350): cards and dense screens
         // (its second round: stat rev 2 — valueTone; time rev 2 — hour12; agenda)
         "grid": 1, "group": 1, "stat": 2, "kv": 1, "meter": 2, "time": 3, "avatar": 1, "stepper": 1, "slider": 1,

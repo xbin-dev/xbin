@@ -1,5 +1,5 @@
 {
-  "about": "field rev 3 and tokenfield (D419): what a text of addresses holds, the limit of `max`, a date's bounds, a colour, when `focus` asks. Held by hack/xb-fields.test.mjs (web/xb/field-rules.js) and FieldRulesTests (XbinRendererModel). An add is [text, name?].",
+  "about": "field rev 3 and tokenfield (D419): what a text of addresses holds, the limit of `max`, a date's bounds, a colour, when `focus` asks; rev 4: the marks under a calendar's days, which month it shows (each step [month asked for, value, first day, shown, turned by the value]), what `insert` puts in ([text, selection, put, after, text, selection]), Return in code (null: an ordinary line break). Held by hack/xb-fields.test.mjs (web/xb/field-rules.js) and FieldRulesTests (XbinRendererModel). An add is [text, name?].",
   "pasted": [
     ["email", "Ada <ada@x.org>, bob@y.org; carol@z.org", [["ada@x.org", "Ada"], ["bob@y.org"], ["carol@z.org"]], ""],
     ["email", "ada@x.org", [["ada@x.org"]], ""],
@@ -103,5 +103,41 @@
     [["1", "1", "2"], [true, false, true]],
     [["", null, "1"], [false, false, true]],
     [["1", "", "1"], [true, false, true]]
+  ],
+  "days": [
+    [[{"day": "2026-12-26", "count": 1}], {"2026-12-26": [["accent"], "1"]}],
+    [[{"day": "2026-12-26", "count": 2, "tone": "warn", "label": "2 to confirm"}], {"2026-12-26": [["warn", "warn"], "2 to confirm"]}],
+    [[{"day": "2026-12-26", "count": 41, "tone": "ok"}], {"2026-12-26": [["ok", "ok", "ok"], "41"]}],
+    [[{"day": "2026-12-26"}, {"day": "2026-12-27", "count": 0}, {"day": "2026-12-28", "count": -2}], {"2026-12-26": [["accent"], "1"]}],
+    [[{"day": "2026-12-24", "count": 1, "tone": "danger", "label": "A holiday"}, {"day": "2026-12-24", "count": 5, "label": "5 events"}], {"2026-12-24": [["danger", "accent", "accent"], "A holiday, 5 events"]}],
+    [[{"day": "2026-12-24", "count": 3, "tone": "muted"}, {"day": "2026-12-24", "count": 2}, {"day": "2026-12-24", "tone": "ok", "label": "A birthday"}], {"2026-12-24": [["muted", "muted", "muted"], "A birthday, 5"]}],
+    [[{"day": "2026-02-30", "count": 1}, {"day": "26.12.2026", "count": 1}, {"count": 1}], {}],
+    [[], {}]
+  ],
+  "month": [
+    [["", "2026-12-26", "2026-12-26", "2026-12", false], ["2027-01", "2026-12-26", "2026-12-26", "2027-01", false], ["2027-01", "2027-01-08", "2027-01-08", "2027-01", false]],
+    [["", "2026-12-26", "2026-12-26", "2026-12", false], ["", "2027-03-01", "2027-03-01", "2027-03", true], ["2027-03", "2027-03-01", "2027-03-01", "2027-03", false]],
+    [["2026-11", "2026-12-26", "2026-12-26", "2026-11", false], ["2026-11", "2026-12-27", "2026-12-27", "2026-12", true]],
+    [["2026-11", "2026-12-26", "2026-12-26", "2026-11", false], ["2027-02", "2026-10-01", "2026-10-01", "2027-02", false]],
+    [["", "", "2026-12-26", "2026-12", false], ["2027-01", "", "2026-12-26", "2027-01", false], ["2027-01", "", "2026-12-27", "2027-01", false]],
+    [["soon", "", "2026-12-26", "2026-12", false], ["2026-13", "2026-12-01", "2026-12-01", "2026-12", false], ["", "", "2026-12-26", "2026-12", false]]
+  ],
+  "inserted": [
+    ["a  b", [2, 2], "x", "", "a x b", [3, 3]],
+    ["a bc d", [2, 4], "x", "", "a x d", [3, 3]],
+    ["f", [1, 1], "(", ")", "f()", [2, 2]],
+    ["a + b", [0, 5], "(", ")", "(a + b)", [1, 6]],
+    ["", [0, 0], "\t", "", "\t", [1, 1]],
+    ["👍 ok", [2, 2], "[", "]", "👍[] ok", [3, 3]]
+  ],
+  "indented": [
+    ["  a", [3, 3], ["  a\n  ", [6, 6]]],
+    ["x\n\ty = 1; z", [8, 8], ["x\n\ty = 1\n\t; z", [10, 10]]],
+    ["    ab", [2, 2], ["  \n    ab", [5, 5]]],
+    ["  abc", [3, 5], ["  a\n  ", [6, 6]]],
+    ["a\n  b", [1, 1], null],
+    ["  a\nb", [5, 5], null],
+    ["  a", [0, 0], null],
+    ["", [0, 0], null]
   ]
 }
