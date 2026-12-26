@@ -134,6 +134,11 @@ struct TileAnchor: UIViewRepresentable {
 
         override var canBecomeFirstResponder: Bool { !offering.isEmpty }
 
+        /// It writes nothing: without a keyboard of its own — an empty one — an iPad brought up the system's as soon as a
+        /// menu opened (⋯ after a save that offers Undo, 2026-12-26).
+        override var inputView: UIView? { noKeys }
+        private let noKeys = UIView()
+
         @objc private func editingEnded(_ note: Notification) {
             // (after whoever takes the focus next has it)
             DispatchQueue.main.async { [weak self] in self?.answer() }
