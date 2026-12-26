@@ -44,8 +44,11 @@ private struct ScreenContent: View {
                 if !layout.docked.isEmpty || !foot.isEmpty { DockedStack(layout: layout, foot: foot, screen: space) }
             }
             .animation(.snappy(duration: 0.3), value: layout.docked.map(\.key)) // (a dock comes and goes with the rows' end)
+            // (as tall as it is given, however much stands at its foot: else what doesn't fit made the room it was measured by)
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .bottom)
             .onGeometryChange(for: DockSpace.self) { g in
-                DockSpace(full: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom, free: g.size.height)
+                DockSpace(full: g.size.height + g.safeAreaInsets.top + g.safeAreaInsets.bottom, free: g.size.height,
+                          foot: g.safeAreaInsets.bottom > 0 && g.safeAreaInsets.bottom < 60)
             } action: { space = $0 }
             // Drawers the container doesn't draw (a split's column) go over
             // the content.

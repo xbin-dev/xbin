@@ -11,6 +11,8 @@ struct DockSpace: Equatable {
     var full: CGFloat = 0
     var free: CGFloat = 0
     var composer: CGFloat = 0
+    /// The screen ends at the phone's own foot: the room of the home indicator is under it.
+    var foot = false
 
     /// Nil: a line is all there is room for.
     var height: CGFloat? {
@@ -60,7 +62,8 @@ struct DockedStack: View {
             }
             if !foot.isEmpty { TabBottomBar(items: foot) }
         }
-        .padding(.bottom, layout.docked.last.map(ScreenLayout.floats) == true ? 8 : 0)
+        // (over the keyboard or the tabs a little room; over the phone's foot there is some)
+        .padding(.bottom, layout.docked.last.map(ScreenLayout.floats) == true ? screen.foot ? 0 : 8 : 0)
         .environment(\.xbinPlacement, .dock)
         .environment(\.xbinDockSpace, DockSpace(full: screen.full, free: screen.free, composer: composer > 0 ? composer + 16 : 8))
     }
@@ -143,7 +146,7 @@ struct DockNodeView: View {
                         }
                     }
                 }
-                .scrollBounceBehavior(.basedOnSize)
+                .modifier(DockScroll())
                 if let asks {
                     let approval = ChatApproval(id: asks.key, props: asks.props)
                     let key = asks.key + "\n" + approval.title + "\n" + (approval.code ?? "") // (the next one asked in its place starts empty)
@@ -165,6 +168,19 @@ struct DockNodeView: View {
         default:
             NodeView(node: n)
         }
+    }
+}
+
+/// What scrolls in a dock fades out over what stands at its foot.
+struct DockScroll: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .scrollBounceBehavior(.basedOnSize)
+            .overlay(alignment: .bottom) {
+                LinearGradient(colors: [XbinColor.surface.opacity(0), XbinColor.surface], startPoint: .top, endPoint: .bottom)
+                    .frame(height: 10)
+                    .allowsHitTesting(false)
+            }
     }
 }
 
