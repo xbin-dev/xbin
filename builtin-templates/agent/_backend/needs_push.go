@@ -115,6 +115,7 @@ func (ag *Agent) needsMoment(runID int64) {
 // proj=<id>).
 type needsPush struct {
 	state, user, title, body, link, fingerprint string
+	acts                                        []xbin.NotificationAction // its buttons (needs_acts.go)
 	run, root                                   int64
 	group, groupTitle                           string
 }
@@ -142,7 +143,7 @@ func autoLevel(kind string) (level string, needs bool) {
 func (n needsPush) note(ref string) xbin.UserNotification {
 	lvl, needs := autoLevel(n.state)
 	return xbin.UserNotification{User: n.user, Title: n.title, Body: n.body, Link: n.link, Kind: n.state, CollapseID: ref,
-		Level: lvl, Needs: needs, Group: n.group, GroupTitle: clip(n.groupTitle, 100)}
+		Level: lvl, Needs: needs, Group: n.group, GroupTitle: clip(n.groupTitle, 100), Actions: n.acts}
 }
 
 // deliver sends n under ref and records it (notify_log). ok: xbind took it.
@@ -170,13 +171,12 @@ func (p *needsPusher) check(ag *Agent, runID int64) {
 		if !p.deliver(ag, n, ref) {
 			continue
 		}
-		if _, needs := autoLevel(n.state); needs && !ag.stillNeeds(runID, n) {
+		if _, needs := autoLevel(n.state); (needs || n.state == needUnfinished) && !ag.stillNeeds(runID, n) {
 			// answered while it went out (the status hook saw no row yet): take it back now
 			var refs []notifyRef
 			_ = ag.db.Tx(func(t *DB) error {
-				refs = t.liveRefs(`run=? AND needs=1`, runID)
-				_, err := t.q.Exec(`UPDATE notify_log SET state='resolved' WHERE run=? AND needs=1 AND state=''`, runID)
-				return err
+				refs = t.takeAsks(runID)
+				return nil
 			})
 			p.resolveRefs(refs, xbin.NotificationResolved)
 		}
@@ -208,19 +208,28 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 	}
 	var state, body, fp string
 	ownerOnly := false // a grant is the owner's alone to answer (grants.go)
+	acts := needActs{run: run.ID}
 	switch {
 	case run.Status == statusWaiting:
 		pend := parsePending(run.Pending)
+		acts.pend = pend
 		if h := pend.Harness; h != nil { // a coding agent's park, in its own words
-			state, body, fp = harnessNeed(run, pend)
+			state, body, fp, acts.whole = harnessPush(run, pend)
 			break
 		}
 		if pend.Kind == "approval" {
 			state = needApproval
 			body, fp = approvalWords(pend) // needs_text.go
+			if says, ok := approvalSays(pend); ok {
+				acts.whole = true
+				if body = "Wants to run " + says; strings.Contains(says, "\n") {
+					body = "Wants to run:\n" + says
+				}
+			}
 			ownerOnly = pend.Grant != ""
 		} else {
 			state = needQuestion
+			acts.asked = run.Result
 			body = acp.Need{Kind: acp.NeedQuestion, What: plainText(run.Result)}.Text() // the question, else "The agent is waiting for your answer."
 			fp = run.Result
 		}
@@ -246,6 +255,7 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 			body += ": " + clip(v.Reason, 200)
 		}
 		fp = fmt.Sprint(v.JudgedMs)
+		acts.mark = v.JudgedMs
 	case run.Status == statusError && run.ParentID == 0 && automationOrigin(run.Origin):
 		state = needFailed
 		body = "The automation's run failed"
@@ -291,9 +301,11 @@ func (ag *Agent) needsPushes(runID int64) []needsPush {
 	}
 	title = projectPushTitle(ag.db, root, title) // a project's run: "<project> — " first (projects_coord_push.go)
 	sum := sha256.Sum256([]byte(fp))
+	acts.kind = state
+	buttons := acts.actions()
 	out := make([]needsPush, 0, len(users))
 	for _, u := range users {
-		out = append(out, needsPush{state: state, user: u, title: title, body: body, run: run.ID, root: root.ID,
+		out = append(out, needsPush{state: state, user: u, title: title, body: body, acts: buttons, run: run.ID, root: root.ID,
 			link: fmt.Sprintf("#c=%d", run.ID), fingerprint: hex.EncodeToString(sum[:8]),
 			group: fmt.Sprintf("c=%d", root.ID), groupTitle: groupTitleOf(ag.db, root)})
 	}
@@ -338,11 +350,30 @@ func (p *needsPusher) admit(n needsPush) bool {
 // harnessNeed is a coding agent's park as a push: its state, body and
 // fingerprint.
 func harnessNeed(run *Run, p pendingState) (state, body, fp string) {
+	state, body, fp, _ = harnessPush(run, p)
+	return state, body, fp
+}
+
+// harnessPush is harnessNeed and whether the body says all of what would run
+// (whole) — a command, then said as it is, not by its title. A form's
+// question is said by what its fields ask: its message only leads to them.
+func harnessPush(run *Run, p pendingState) (state, body, fp string, whole bool) {
 	name := "The coding agent"
 	if h := harnessSummaryOf(run); h != nil {
 		name, _ = h["name"].(string)
 	}
-	return harnessNeedOf(name, p)
+	state, body, fp = harnessNeedOf(name, p)
+	switch state {
+	case needApproval:
+		if says, ok := harnessSays(p.Harness); ok {
+			return state, name + " wants to run: " + says, fp, true
+		}
+	case needQuestion:
+		if q := questionWords(p.Harness); q != "" {
+			body = clip(q, needTextMax)
+		}
+	}
+	return state, body, fp, false
 }
 
 // harnessNeedOf is harnessNeed for the coding agent called name.

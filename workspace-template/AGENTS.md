@@ -585,36 +585,47 @@ never load it. Full reference — every primitive, prop and event, tokens,
 rules: [`/docs/native.md`](/docs/native.md).
 
 ```js
-import { html, render, repeat, nothing } from '/vendor/xb-native.js';
-import { selfApi, jbody } from '/vendor/bx-kit.js';   // the same calls index.html makes
+import { html, render, repeat, nothing, native } from '/vendor/xb-native.js';
+import { cachedApi, peekCached, selfApi, jbody } from '/vendor/bx-kit.js';
 
-let items = null, open = null, draft = '', err = '';
+let items = null, open = null, failed = '';
 async function load() {
-  try { items = (await selfApi('/items')).items; err = ''; } catch (e) { err = String(e.message ?? e); }
+  try { items = (await cachedApi('/items')).data.items; failed = ''; } catch (e) { failed = String(e.message ?? e); }
   paint();
 }
-async function add() {
-  try { await selfApi('/items', jbody({ title: draft }, 'POST')); draft = ''; } catch (e) { err = String(e.message ?? e); }
+async function remove(it) {   // it can be taken back: at once, with Undo; `confirm` is for what can't
+  await selfApi(`/items/${it.id}`, { method: 'DELETE' });
+  native.toast({ text: 'Deleted', undo: () => selfApi('/items', jbody(it, 'POST')).then(load) }).catch(() => {});
   load();
 }
+const row = (it) => html`
+  <row title=${it.title} subtitle=${it.note} subtitleLines="1" detailAt=${it.at} detailPlace="title" nav @tap=${() => { open = it; paint(); }}>
+    <actions full menu="press"><button icon="trash" role="destructive" @tap=${() => remove(it)}>Delete</button></actions>
+  </row>`;
 const list = () => html`
   <screen title="Items" style="list" refreshable @refresh=${load}>
-    ${err ? html`<section><notice tone="danger" text=${err}/></section>` : nothing}
-    <section title="items">
-      ${items === null ? html`<progress label="loading…"/>`
-        : repeat(items, (it) => it.id, (it) => html`<row title=${it.title} nav @tap=${() => { open = it; paint(); }}/>`)}
-    </section>
-    <section>
-      <field label="New item" value=${draft} submit="done" @input=${(e) => { draft = e.value; paint(); }} @submit=${add}/>
-    </section>
+    ${failed ? html`<notice tone="danger" text=${failed}><button @tap=${load}>Try again</button></notice>` : nothing}
+    <list style="plain">${items ? repeat(items, (it) => it.id, row) : nothing}</list>
+    ${items || failed ? nothing : html`<section><stack gap="l"><skeleton kind="row"/><skeleton kind="row"/></stack></section>`}
+    ${items?.length === 0 ? html`<empty icon="list" title="Nothing here yet"/>` : nothing}
   </screen>`;
-const detail = (it) => html`<screen title=${it.title} style="form"><section><row title="id" detail=${it.id} mono="detail"/></section></screen>`;
+const detail = (it) => html`<screen title=${it.title} style="scroll"><text links selectable>${it.note}</text></screen>`;
 const paint = () => render(html`
   <nav @pop=${() => { open = null; paint(); }}>${list()}${open ? detail(open) : nothing}</nav>`);
-paint();   // at once — with no tree within 5 s the app shows index.html instead
+native.on('changed', load);                               // the backend said so (xbin.TileChanged): no timer
+items = (await peekCached('/items'))?.data.items ?? null; // what this phone kept, at once
+paint();   // with no tree within 5 s the app shows index.html instead
 load();
 ```
 
+- **What a good screen does** ([native-patterns.md](/docs/native-patterns.md) has
+  each with its code): a list is `plain`, edge to edge, a row says what a person
+  decides by, its two commonest acts are swipes and the rest a long press; the
+  one thing done most is the `filled` button of the bottom `toolbar`; a form is
+  a `sheet` with one Save, disabled until there is something to save; shapes
+  (`skeleton`) while loading, one button that helps where it failed or is
+  empty; moments go as `detailAt`/`time`, never as formatted text. A tile from
+  the `starter` template has the start of one in `native.example.js`.
 - **Same tile, same identity**: `native.js` runs in a hidden document with
   your frame token, sandbox and the whole `window.xbin`; it imports your own
   modules (`./model.js`) — keep logic in modules `index.html` imports too,

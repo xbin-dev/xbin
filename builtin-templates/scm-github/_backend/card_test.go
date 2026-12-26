@@ -1,71 +1,13 @@
 package main
 
 import (
-	"net/http"
 	"net/http/httptest"
 	"slices"
-	"sort"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 )
-
-// cardPullsGQL is GitHub's answer to card.go's search: the open pull
-// requests the signed-in login authored, with their head commit's checks
-// rolled up as GitHub does (a failure fails it, anything unfinished keeps it
-// pending). Only a person's token may search.
-func (f *fakeGH) cardPullsGQL(w http.ResponseWriter, r *http.Request, vars map[string]any) {
-	u := f.userTok(r)
-	if u == nil {
-		f.reply(w, r, 200, map[string]any{"errors": []any{map[string]any{"type": "FORBIDDEN", "message": "a user's search"}}})
-		return
-	}
-	q, _ := vars["q"].(string)
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	f.ci.searches = append(f.ci.searches, q)
-	repos := make([]string, 0, len(f.ci.pulls))
-	for repo := range f.ci.pulls {
-		repos = append(repos, repo)
-	}
-	sort.Strings(repos)
-	nodes := []any{}
-	for _, repo := range repos {
-		for _, p := range f.ci.pulls[repo] {
-			if p.State != "open" || !strings.Contains(q, "involves:"+u.login) || p.User != u.login {
-				continue
-			}
-			ctx := []any{}
-			state := "SUCCESS"
-			for _, cr := range f.ci.checkRuns[p.HeadSHA] {
-				c, _ := cr["conclusion"].(string)
-				st, _ := cr["status"].(string)
-				ctx = append(ctx, map[string]any{"__typename": "CheckRun", "name": cr["name"], "status": strings.ToUpper(st), "conclusion": strings.ToUpper(c)})
-				switch {
-				case c == "failure":
-					state = "FAILURE"
-				case st != "completed" && state != "FAILURE":
-					state = "PENDING"
-				}
-			}
-			for _, sx := range f.ci.statuses[p.HeadSHA] {
-				st, _ := sx["state"].(string)
-				ctx = append(ctx, map[string]any{"__typename": "StatusContext", "context": sx["context"], "state": strings.ToUpper(st)})
-				if st == "pending" && state == "SUCCESS" {
-					state = "PENDING"
-				}
-			}
-			nodes = append(nodes, map[string]any{"number": p.Number, "title": p.Title, "url": "https://github.com/" + repo + "/pull/" + strconv.Itoa(p.Number),
-				"isDraft": p.Draft, "updatedAt": "2026-10-03T11:00:00Z", "reviewDecision": "REVIEW_REQUIRED", "author": map[string]any{"login": p.User},
-				"repository": map[string]any{"nameWithOwner": repo},
-				"commits": map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"statusCheckRollup": map[string]any{"state": state,
-					"contexts": map[string]any{"totalCount": len(ctx), "nodes": ctx}}}}}}})
-		}
-	}
-	f.reply(w, r, 200, map[string]any{"data": map[string]any{"search": map[string]any{"issueCount": len(nodes), "nodes": nodes}}})
-}
 
 // The card's read (GET /api/card): in a person's partition, signed in, their
 // open pull requests with each one's checks and review — one GitHub search,
@@ -114,7 +56,7 @@ func TestCard(t *testing.T) {
 	}
 	p := v.Pulls[0]
 	if p.Repo != "acme/web" || p.Number != 1 || p.URL != "https://github.com/acme/web/pull/1" || p.Review != "required" || p.Author != "octocat" ||
-		p.Checks.State != "failure" || p.Checks.Total != 6 || p.Checks.Passed != 2 || strings.Join(p.Checks.Failing, ",") != "lint,codecov/patch" {
+		p.Waits != waitsFailing || v.Waiting != 1 || p.Checks.State != "failure" || p.Checks.Total != 6 || p.Checks.Passed != 2 || strings.Join(p.Checks.Failing, ",") != "lint,codecov/patch" {
 		t.Fatalf("the pull request: %+v", p)
 	}
 	searches := func() int { e.gh.mu.Lock(); defer e.gh.mu.Unlock(); return len(e.gh.ci.searches) }

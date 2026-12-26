@@ -21,11 +21,23 @@
 //   task     the Task screen's Delegated section: each coding agent below the
 //            run, its state and task, a tap to its chat
 //
+// The board at home is the Agents place (D424): what needs you, what works —
+// a row says the task, what it is at now, whose it is and where, with Approve
+// and Deny where it says all of what would run — then the coding agents'
+// conversations at rest; New chat with one of them in its bar. An app from
+// before the places has the rows with the whole ask inside (rowBefore).
+//
 // The rows are app.board's (model/harness-board.js).
 import { html, repeat, nothing } from '/vendor/xb-native.js';
 import { ext } from './ext.js';
-import { ui, ctx, push, top } from './ui.js';
-import { wide } from './nav.js';
+import { ui, ctx, push, top, guard } from './ui.js';
+import { wide, tabbed, newChat } from './nav.js';
+import { placesTpl } from './places.js';
+import { modern } from './caps.js';
+import { convRow } from './conv-row.js';
+import { actionsTpl, answer, answering } from './conv-acts.js';
+import { wouldRun } from '../model/conv-row.js';
+import { startOf, chooseAgent, AGENT } from '../model/harness-start.js';
 import { openChild } from './chat.js';
 import { parkTpl } from './harness-child.js';
 import { sectioned, emptyWords, delegatedWords } from '../model/harness-board.js';
@@ -44,6 +56,7 @@ ext.register({
     return b && b.inBar ? b.tpl : null;
   },
   main(before) {
+    if (tabbed()) return null; // it is a place of its own (native/places.js)
     const c = ctx.app.board.chip(null);
     if (!c) return null;
     return html`<button icon="terminal" @tap=${() => { before(); push({ kind: 'hboard', root: null }); }}>${words(c)}</button>`;
@@ -94,7 +107,93 @@ const act = (s, fn, note) => async () => {
   ctx.paint();
 };
 
-function boardScreen(s) {
+const boardScreen = (s) => (modern() ? agentsScreen(s) : screenBefore(s));
+
+// --- the board ---------------------------------------------------------------------------------------
+
+const TITLE = { needs: 'Needs you', running: 'Working', done: 'Done' };
+const cap = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
+
+function agentsScreen(s) {
+  const app = ctx.app;
+  const home = s.root == null;
+  const rows = app.board.rows(s.root);
+  for (const r of rows) if (r.card.park && !r.card.park.harness && r.run.status === 'waiting_input') loadTail(app.session, r.id); // its park in full: may it be answered here
+  const secs = sectioned(rows);
+  if (home && !s.read) readRest(s);
+  // the coding agents' conversations at rest: those of the list, and the older ones
+  const at = new Set(rows.map((r) => r.id));
+  const rest = home ? merged(app.convs.all().filter((r) => isHarness(r)), s.rest || []).filter((r) => !at.has(r.id) && !r.archivedAt && !r.gone) : [];
+  const dock = home ? [] : ext.dock(app.session.merged(s.root) || app.session.current()) || [];
+  const loading = home ? !s.rest && !rest.length : app.board.loading(s.root);
+  return html`<screen title=${home ? 'Agents' : 'Coding agents'} subtitle=${home ? nothing : title(s.root)} style="list" large=${home ? true : nothing}
+      refreshable @refresh=${() => { app.board.reset(); s.read = false; ctx.paint(); }}>
+    ${home ? newTpl() : nothing}
+    ${s.first ? placesTpl() : nothing}
+    ${s.err ? html`<notice tone="danger" text=${s.err} @dismiss=${() => { s.err = ''; ctx.paint(); }}/>` : nothing}
+    ${secs.length || rest.length ? html`<list style="plain" density="compact">
+      ${repeat(secs, (x) => x.key, (x) => html`<section title=${TITLE[x.key]}>${repeat(x.rows, (r) => r.id, (r) => agentRow(s, r, home))}</section>`)}
+      ${rest.length ? html`<section title=${secs.length ? 'Recent' : nothing}>${repeat(rest, (r) => 'rest:' + r.id, (r) => convRow(r, { actions: actionsTpl(r), selected: wide() && app.root === r.id }))}</section>` : nothing}
+    </list>` : dock.length ? nothing
+      : loading ? html`<skeleton kind="row"/><skeleton kind="row"/><skeleton kind="row"/>`
+      : html`<empty icon="terminal" title=${home ? 'No agent has worked here yet' : emptyWords(false, false)}/>`}
+    ${dock.map((d) => d.tpl())}
+  </screen>`;
+}
+
+const merged = (a, b) => [...new Map([...b, ...a].map((r) => [r.id, r])).values()].sort((x, y) => (y.activityMs || 0) - (x.activityMs || 0));
+// readRest: every conversation of a coding agent (GET /conversations?kind=agents), once a visit
+function readRest(s) {
+  s.read = true;
+  ctx.app.convs.ofKind('agents').then((rows) => { s.rest = rows; }, () => { s.rest = s.rest || []; }).finally(() => ctx.paint());
+}
+
+// newTpl: a new chat with one of them: which, where there are several.
+function newTpl() {
+  const app = ctx.app;
+  const rows = startOf(app).picker.rows.filter((r) => !r.disabled && r.value !== AGENT);
+  const start = (id) => () => { chooseAgent(app, id); newChat(); };
+  if (!rows.length) return nothing;
+  return html`<toolbar>${rows.length === 1 ? html`<button icon="compose" style="filled" @tap=${start(rows[0].value)}>${`New chat with ${rows[0].name}`}</button>`
+    : html`<menu icon="compose" style="filled" label="New chat with">${rows.map((r) => html`<button icon=${r.icon} @tap=${start(r.value)}>${r.name}</button>`)}</menu>`}</toolbar>`;
+}
+
+// agentRow: one at work or waiting: its task and when it began; what it is at, or what it asks; whose it is and where.
+function agentRow(s, r, home) {
+  const app = ctx.app;
+  const c = r.card;
+  const talk = app.rules.access(r.view).talk;
+  const needs = r.section === 'needs';
+  const run = needs && talk ? wouldRun(r.run.pendingState) : null;
+  const key = `board:${r.id}`;
+  const busy = answering(key);
+  const item = { run: r.run, subRun: r.id, reason: c.state.key, pendingState: r.run.pendingState };
+  const yes = () => answer(key, item, run, true), no = () => answer(key, item, run, false);
+  const whole = !!(run && run.whole);
+  const where = home && r.root !== r.id ? `${c.name}, in ${title(r.root)}` : c.name;
+  const said = c.status && c.status.toLowerCase() !== c.state.word ? c.status.replace(/…$/, '').replace(/^Running: (?=[A-Z][a-z]+ )/, '') : cap(c.state.word);
+  const act2 = (fn) => guard(async () => { await fn(); });
+  return html`<row title=${c.title} titleLines=${1} live=${needs ? 'needs' : r.section === 'running' ? 'agent' : nothing}
+      detailAt=${(r.run.updated || r.run.created || 0) * 1000 || nothing} detailPlace="title"
+      subtitle=${whole ? run.text : cap(said)} subtitleLines=${whole ? nothing : needs ? 2 : 1} text=${where} textLines=${1}
+      marks=${c.state.key === 'failed' ? [{ icon: 'warning', tone: 'danger', label: 'failed' }] : nothing} @tap=${() => openRow(r)}>
+    ${whole ? html`<actions edge="leading" menu="press"><button icon="check" tone="ok" @tap=${yes}>Approve</button></actions>` : nothing}
+    ${talk && (c.can.stop || c.can.message || c.can.cancel) ? html`<actions menu="press">
+      ${c.can.stop ? html`<button icon="stop" tone="warn" @tap=${act2(() => app.harness.stop(c.id))}>Stop</button>` : nothing}
+      ${c.can.message ? html`<button icon="chat" tone="accent" @tap=${() => push({ kind: 'hmsg', id: c.id, name: c.name, parent: c.parent, key: c.state.key, text: '' })}>Message</button>` : nothing}
+      ${c.can.cancel ? html`<divider/><button icon="xmark" role="destructive" place="menu" confirm=${{ title: cancelWords(c), label: 'Cancel task', destructive: true }}
+        @tap=${act2(() => app.harness.cancel(c.id))}>Cancel task</button>` : nothing}
+    </actions>` : nothing}
+    ${whole ? html`<stack axis="h" gap="s">
+      <button size="s" style="filled" ?disabled=${busy} ?busy=${busy} @tap=${yes}>Approve</button>
+      <button size="s" style="bordered" ?disabled=${busy} @tap=${no}>Deny</button>
+    </stack>` : nothing}
+  </row>`;
+}
+
+// --- an app from before the places --------------------------------------------------------------------
+
+function screenBefore(s) {
   const app = ctx.app;
   const home = s.root == null;
   const rows = app.board.rows(s.root);
@@ -104,14 +203,14 @@ function boardScreen(s) {
       refreshable @refresh=${() => { app.board.reset(); ctx.paint(); }}>
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : s.note ? html`<section><notice tone="ok" text=${s.note}/></section>` : nothing}
     ${secs.length ? repeat(secs, (x) => x.key, (x) => html`<section title=${x.title} badge=${String(x.rows.length)}>
-        ${repeat(x.rows, (r) => r.id, (r) => rowTpl(s, r, home))}
+        ${repeat(x.rows, (r) => r.id, (r) => rowBefore(s, r, home))}
       </section>`)
     : html`<section><empty title=${app.board.loading(s.root) ? 'Loading…' : emptyWords(home, false)}/></section>`}
     ${home ? nothing : (ext.dock(app.session.merged(s.root) || app.session.current()) || []).map((d) => d.tpl())}
   </screen>`;
 }
 
-function rowTpl(s, r, home) {
+function rowBefore(s, r, home) {
   const app = ctx.app;
   const c = r.card;
   const w = { owner: ownerOf(r.view, app.me), talk: app.rules.access(r.view).talk, name: c.name, access: r.view && r.view.access };

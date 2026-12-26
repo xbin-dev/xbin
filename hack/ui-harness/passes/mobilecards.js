@@ -88,7 +88,7 @@ async function seedTiles(ctx, check) {
     await api(ctx, 'POST', '/api/xbin/grants', { from: 'apps/email', target, role: 'reader' });
   }
   // every tile listed with its native entry, or its card entry alone (the
-  // starter's and the admin console's: no native view, D350's second round),
+  // starter's: no native view, D350's second round),
   // and its card (a Go backend builds meanwhile)
   const listed = await until(async () => {
     const cs = await jsonOf(await api(ctx, 'GET', '/api/xbin/components'));
@@ -96,7 +96,7 @@ async function seedTiles(ctx, check) {
   }, 60000);
   check(!!listed, `every tile of the screen is listed with a native entry or a card entry (${TILES.map((t) => t.path).join(', ')})`);
   const alone = (listed || []).filter((c) => !c.native && c.mobile?.screen).map((c) => c.path).sort().join(', ');
-  check(alone === 'apps/starter, tiles/admin', `the starter and the admin console have a card alone, no native view (${alone})`);
+  check(alone === 'apps/starter', `a new tile from the starter has a card alone, no native view (${alone})`);
   return listed || [];
 }
 

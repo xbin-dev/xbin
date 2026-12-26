@@ -22,6 +22,7 @@
 //	             running `echo connector-tool-ok` → "Shell said: <its output>"
 //	hello        thinking "Considering the greeting…", then "Hello from the fake model."
 //	use a tool   a note call with summary "Jot down a quick note" → "Noted it."
+//	ask me a day ask_user "Which day suits you?"; "On Friday…" → "Booked for Friday."
 //	make a file  file_write note.txt, then attach_to_reply it (a chat channel's
 //	             reply files, D86) → "Here is the file."
 //	delegate     subagent_spawn {task:"count to three", label:"counter"} → the
@@ -555,6 +556,12 @@ func script(conv []turn, system string) plan {
 		return plan{Calls: []call{{"doc_read", map[string]any{"path": "paper.pdf", "summary": "Read the PDF"}}}}
 	case strings.Contains(lastUser, "make a file"):
 		return plan{Calls: []call{{"file_write", map[string]any{"path": "note.txt", "content": "made by the fake model", "summary": "Write the file"}}}}
+	case strings.Contains(lastUser, "call the welcome tile"): // a request with a side effect, for an approval that says all of it
+		return plan{Calls: []call{{"xbin_call", map[string]any{"method": "GET", "path": "/api/apps/welcome/", "summary": "Ask the welcome tile"}}}}
+	case strings.Contains(lastUser, "ask me a day"): // a question to its person…
+		return plan{Calls: []call{{"ask_user", map[string]any{"question": "Which day suits you?", "summary": "Ask for a day"}}}}
+	case strings.HasPrefix(lastUser, "on friday"): // …and what their answer comes to
+		return plan{Text: "Booked for Friday."}
 	case strings.Contains(lastUser, "use a tool"):
 		return plan{Calls: []call{{"note", map[string]any{"text": "checked", "summary": "Jot down a quick note"}}}}
 	case strings.HasPrefix(lastUser, "look at "): // "look at <file>": a session image, shown to the model (D398)

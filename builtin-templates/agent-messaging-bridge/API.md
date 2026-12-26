@@ -37,9 +37,13 @@ configure here
 
 | Method & path | Body | Purpose |
 |---|---|---|
-| `GET /status` | — | `{state: {platform, phase, detail, since, accounts: [{id, name, channelId, claimed}]}, info: {name, title, secrets, egress, setup}, secretsSet, events, platforms, agent}` |
-| `GET /card` | — | What the app's card shows (`card.js`): `{platform, title, phase, detail, since, accounts, claimed, unclaimed, in, out, lastIn, lastOut, lastError, agent}` — a moment is `{at, where, who}` (unix ms; never the words, except an error's `text`). Under an ETag (`If-None-Match` → 304); the backend calls xbind's `tile-changed` (keys `status`, `messages`, `channels`) when what it shows changes, at most once a second. |
-| `PUT /config` | `{platform}` | Which registered platform runs (the console, or one you added). |
+| `GET /status` | — | `{state: {platform, phase, detail, since, accounts: [{id, name, channelId, claimed}]}, info: {name, title, secrets, egress, setup}, secretsSet, events, platforms, agent, keep, write}` — `keep`: whether the last messages are written down; `write`: whether this person may change the bridge |
+| `GET /conversations` | — | The conversations of the last messages, the one spoken in last first: `{conversations: [{account, conversation: {id, type, name}, peer?, last: <message>, count, failed, ignored}]}`. Under an ETag. |
+| `GET /messages?account=&conversation=` | — | One conversation's, oldest first: `{messages: [{id, at, dir, account, conversation, thread?, who?, kind?, text?, files?: [{name, mime, size}], state, why?, retry?, hidden?}]}`. `at` is unix ms; `dir` is `in` (to the agent) or `out` (its reply); `state` is `ok`, `ignored`, `failed` or `sending`; `why` the agent's reason for an ignored one (`/docs/agent-inbox.md`) or the error of a failed one; `retry`: Try again works; `hidden`: a direct message whose words aren't kept, or aren't this person's to read. Under an ETag. |
+| `POST /messages/{id}/retry` | — | 202: a reply that failed is posted again, a message the agent never got is handed over again; what comes of it shows in the message's `state`. 409 when it didn't fail, 404 when it isn't kept any more. |
+| `POST /test` | `{account, conversation}` | Posts one fixed sentence in a conversation the bridge has heard from (404 elsewhere), to see that it can: 200, or 502 with what the platform answered. |
+| `GET /card` | — | What the app's card shows (`card.js`): `{platform, title, phase, detail, since, accounts, claimed, unclaimed, in, out, failed?, lastIn, lastOut, lastError, agent}` — a moment is `{at, where, who}` (unix ms; never the words, except an error's `text`). Under an ETag (`If-None-Match` → 304); the backend calls xbind's `tile-changed` (keys `status`, `messages`, `channels`) when what it shows changes, at most once a second. |
+| `PUT /config` | `{platform?, keep?}` | Which registered platform runs (the console, or one you added); whether the last messages are written down (not unless `true`; `false` deletes what is). A field left out stays as it is. |
 | `PUT /config/secrets` | `{<name>: <value>}` | The platform's declared credentials, stored in the vault. `""` removes one. Undeclared names are refused. |
 | `POST /reconnect` | — | Restart the platform connection. |
 | `POST /console/send` | `{as: {id, name}, conversation: {id, type, name}, thread?, mentioned?, text, command?, files?: [{name, mime, data (base64)}]}` | The console: a pretend person says something. |
@@ -57,5 +61,24 @@ configure here
   - permanent failures are reported to the agent, whose owner can retry them;
   - each reply's platform id is recorded before the ack, so a crash never
     posts twice.
+- **The last messages** (`GET /conversations`): at most 200, of the last
+  seven days, for the app's view, in memory. With `keep: true` they are written
+  to the tile's kv too, a channel's or a group's words up to 2000 characters,
+  so a restart doesn't empty the list.
+  **A direct message's words are never written down** — the agent forgets a
+  person's reply once it is posted, and so does the bridge: who, when and
+  what became of it are kept, its first 160 characters stay in memory until
+  the bridge restarts, for people with write access alone. Files are names;
+  no credential is ever in an answer.
+- A reply tried again by hand keeps its `posted` record when the agent had
+  settled it as failed: put back in the agent's queue as well, it is acked,
+  not posted twice.
 - "Working" hints become the platform's typing indicator, where it has one.
+- **The app's view** (`native.js`, `native/`, its words in
+  `model/bridge.js`): the conversations with what failed and why, one of
+  them as a chat (a swipe or Try again sends a failed one again; with the
+  console running you speak in it), and the connection: what it still needs
+  with the button for it, the credentials, linking your chat account, the
+  activity. `#c=<account>|<conversation>`, `#connect` and `#link` are its
+  addresses. `card.js` is its card.
 - `alwaysOn`: xbind starts it at boot and restarts it after an exit.

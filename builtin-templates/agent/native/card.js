@@ -7,15 +7,18 @@
 // waits for them, what is at work for them now, their last answer; a
 // partitioned instance answers from their partition.
 //
-//   2 columns    the counts (Needs you, Running) and the top need
-//   3+ columns   the counts and New chat; what needs you, then what runs, as
-//                rows that open that conversation; the last answer when
-//                there is room
+//   2 columns    the counts (Needs you, Running), then what fits of what
+//                waits, what runs and what was answered, a line each
+//   3+ columns   the counts and New chat; what waits, with what it asks — an
+//                approval whose words say all of what would run has Approve
+//                and Deny under them —, what runs, the last answers
 //   auto         all of that, as tall as it needs (up to 8 rows)
 //
 // Every row and button is an action THE APP runs (an inner screen of the
-// native view: #c=<id>, #new, #auto — native/nav.js link()), so a card drawn
-// from the app's kept copy works without this runtime. The title bar's live
+// native view: #c=<id>, #new, #auto — native/nav.js link() —, or for Approve
+// and Deny the page's own call, POST /runs/<id>/approve, naming the request it
+// answers: one decided meanwhile is refused), so a card drawn from the app's
+// kept copy works without this runtime. The title bar's live
 // mark says what the counts say: `needs` while something waits for the
 // person, else `work` while something runs. It paints from the kept copy at
 // once (peekCached), revalidates under the backend's ETag (cachedApi: an
@@ -70,7 +73,7 @@ const scaleOf = (b) => (Number(b.textScale) > 1 ? Number(b.textScale) : 1);
 // native/spec/card-heights.json — the counts' line, the gap between parts):
 // a card is clipped, never scrolled, so it draws only what fits — the rest
 // is a tap away.
-const ROW = { row2: 62, row1: 44, head: 52, gap: 8, notice: 48, line: 22 };
+const ROW = { row2: 62, row1: 44, head: 52, gap: 8, notice: 48, line: 22, answer: 40 };
 
 // one line of words: the app holds a row to one line (titleLines,
 // subtitleLines: rev 3); an app before it gets the words clipped here, at
@@ -85,27 +88,31 @@ const line = (s, n = fit) => {
 const at = (ms) => (Number(ms) > 0 ? Number(ms) : undefined); // a row's moment, or none
 
 // short: a small card's one line — the title alone, no glyph or tone mark (the width is the title's)
-const needRow = (n, short) => {
+const plainRow = (x) => html`<row title=${line(x.title)} titleLines=${1} action=${{ open: x.open }}/>`;
+// what waits: what it asks, on one line — all of what would run where it can be approved from here
+const needRow = (n, asks = false) => {
   const [words, icon, tone] = needOf(n);
-  const sub = n.text || (n.agent ? `${n.agent}: ${words.toLowerCase()}` : words);
-  return short ? html`<row title=${line(n.title)} titleLines=${1} action=${{ open: n.open }}/>`
-    : html`<row title=${line(n.title)} subtitle=${line(sub)} titleLines=${1} subtitleLines=${1} detailAt=${limits ? at(n.at) : undefined}
-        icon=${icon} tone=${tone} action=${{ open: n.open }}/>`;
+  const sub = asks ? n.approve.says : line(n.text || (n.agent ? `${n.agent}: ${words.toLowerCase()}` : words));
+  return html`<row title=${line(n.title)} subtitle=${sub} titleLines=${1} subtitleLines=${asks ? nothing : 1} detailAt=${limits ? at(n.at) : undefined} detailPlace="title"
+      icon=${icon} tone=${tone} action=${{ open: n.open }}/>`;
 };
-// what runs: its title, and the coding agent at work on it when one is (the glyph says it runs)
-// (its detail: the coding agent at work, else how long the turn has run — a moment the app keeps current)
-const runRow = (r, short) => (short ? html`<row title=${line(r.title)} titleLines=${1} action=${{ open: r.open }}/>`
-  : html`<row title=${line(r.title, fit - (r.agent ? Math.ceil(r.agent.length * 1.2) + 3 : 0))} titleLines=${1}
-      detail=${r.agent || nothing} detailAt=${r.agent || !limits ? undefined : at(r.at)} icon="bolt" action=${{ open: r.open }}/>`);
-const lastRow = (l, short) => (short ? html`<row title=${line(l.title)} titleLines=${1} action=${{ open: l.open }}/>`
-  : html`<row title=${line(l.title)} subtitle=${line(l.text)} titleLines=${1} subtitleLines=${1} detailAt=${limits ? at(l.at) : undefined}
-      icon="check" tone="ok" action=${{ open: l.open }}/>`);
+// the answer to it, as the page gives it
+const verdict = (a, yes) => ({ call: { path: `runs/${a.run}/approve`, body: { approve: yes, park: a.park } } });
+const answerTpl = (a) => html`<stack axis="h" gap="s">
+  <button size="s" style="filled" action=${verdict(a, true)}>Approve</button>
+  <button size="s" style="bordered" action=${verdict(a, false)}>Deny</button></stack>`;
+// what runs: its title, and the coding agent at work on it when one is, else how long the turn has run (a moment the app
+// keeps current)
+const runRow = (r) => html`<row title=${line(r.title, fit - (r.agent ? Math.ceil(r.agent.length * 1.2) + 3 : 0))} titleLines=${1}
+      detail=${r.agent || nothing} detailAt=${r.agent || !limits ? undefined : at(r.at)} detailPlace="title" icon="bolt" action=${{ open: r.open }}/>`;
+const lastRow = (l) => html`<row title=${line(l.title)} subtitle=${line(l.text)} titleLines=${1} subtitleLines=${1} detailAt=${limits ? at(l.at) : undefined}
+      detailPlace="title" icon="check" tone="ok" action=${{ open: l.open }}/>`;
 
 const counts = (c) => html`
   <stat label="Needs you" value=${String(c.needs)} valueTone=${c.needs ? 'warn' : undefined} action=${{ open: c.needsTop[0]?.open ?? 'list' }}/>
   <stat label="Running" value=${String(c.running)} action=${{ open: c.runningTop[0]?.open ?? 'list' }}/>`;
 
-const newChat = (style = 'bordered') => html`<button style=${style} size="s" icon="pencil" action=${{ open: 'new' }}>New chat</button>`;
+const newChat = (style = 'bordered') => html`<button style=${style} size="s" icon="compose" action=${{ open: 'new' }}>New chat</button>`;
 
 function paint() {
   if (sealed || !native.supports('cards')) return; // an app before the kit: its standard card
@@ -117,49 +124,61 @@ function paint() {
   const b = box();
   limits = native.supports('row', 3);
   // the characters a row's line holds: the content's width less the row's glyph (on a wide card) and its time
-  fit = Math.max(12, Math.floor(((Number(b.width) || (b.span <= 2 ? 167 : 358)) - (b.span <= 2 ? 8 : 64)) / 8));
+  const width = Number(b.width) || (b.span <= 2 ? 167 : 358);
+  fit = Math.max(12, Math.floor((width - (b.span <= 2 ? 8 : 64)) / 8));
   // what each part costs at the reader's text size (the gap between parts stays)
-  // (from the largest sizes on, a row with a second line puts its time under its title: a third line)
+  // (at the largest sizes a row with a second line puts its time under its title, a third line: from the accessibility
+  // sizes on where the time stands on the title's line, row rev 5, before it from xxxLarge)
   const k = scaleOf(b);
-  const H = { row2: Math.ceil((ROW.row2 + (k >= 1.3 ? ROW.line : 0)) * k), row1: Math.ceil(ROW.row1 * k), head: Math.ceil(ROW.head * k),
-    gap: ROW.gap, notice: Math.ceil(ROW.notice * k) };
+  const H = { row2: Math.ceil((ROW.row2 + (k >= (native.supports('row', 5) ? 1.6 : 1.3) ? ROW.line : 0)) * k), row1: Math.ceil(ROW.row1 * k), head: Math.ceil(ROW.head * k),
+    gap: ROW.gap, notice: Math.ceil(ROW.notice * k), line: Math.ceil(ROW.line * k), answer: Math.ceil(ROW.answer * k) };
+  // an approval's words are read to their end before its buttons: as many lines as they may take, counted wide
+  const says = (a) => String(a.says).split('\n').reduce((n, l) => n + Math.ceil(l.length / Math.max(12, (width - 24) / (9 * k))), 0);
   const live = c.needs ? 'needs' : c.running ? 'work' : null;
   if (live !== shownLive) { shownLive = live; try { native.meta({ live }); } catch { /* an app before live marks */ } }
-  const halted = c.halted ? html`<notice tone="warn" text="Halted: every run of this agent is stopped."/>` : nothing;
+  const halted = c.halted ? html`<notice tone="warn" text="Stopped: nothing runs until a manager resumes it."/>` : nothing;
   let room = roomOf(b) - (c.halted ? H.notice + H.gap : 0);
   // nothing at all yet: say so, and offer the one thing to do
   if (!c.needs && !c.running && !c.last) {
     widget(html`<stack gap="s">${halted}
-      <text style="subheadline" tone="muted" lines="2">No conversations yet.</text>
+      <text style="subheadline" tone="muted" lines="1">No conversations yet</text>
       ${newChat('filled')}</stack>`);
     return;
   }
+  const answers = c.answers || (c.last ? [c.last] : []); // a backend from before them: the last
   if (b.span <= 2) {
-    // small: the counts and the top need (else what runs, else the last answer), one line each
+    // small: the counts, then a line each: what waits, else what runs, else the last answers — as many as fit
     room -= H.head + H.gap;
-    const top = c.needsTop[0] ? needRow(c.needsTop[0], true) : c.runningTop[0] ? runRow(c.runningTop[0], true) : lastRow(c.last, true);
-    widget(html`<stack gap="s">${halted}<grid columns="2" gap="s">${counts(c)}</grid>${room >= H.row1 ? top : nothing}</stack>`);
+    const rows = [...c.needsTop, ...c.runningTop, ...answers].slice(0, Math.max(0, Math.floor(room / H.row1)));
+    widget(html`<stack gap="s">${halted}<grid columns="2" gap="s">${counts(c)}</grid>
+      ${rows.length ? html`<stack gap="none">${repeat(rows, runKey, plainRow)}</stack>` : nothing}</stack>`);
     return;
   }
-  // wide: the counts beside New chat, then what fits — what needs you first
-  // (with what it asks), then what runs, then the last answer
+  // wide: the counts beside New chat, then what fits: what waits first (with what it asks, and its answer), then what
+  // runs, then the last answers
   room -= H.head + H.gap;
-  const needs = [], runs = [];
-  for (const n of c.needsTop) { if (room < H.row2) break; needs.push(n); room -= H.row2; }
+  const needs = [], runs = [], said = [];
+  for (const n of c.needsTop) {
+    if (room < H.row2) break;
+    const whole = n.approve ? H.row2 + H.line * (says(n.approve) - 1) + H.answer : 0;
+    const asks = whole > 0 && room >= whole;
+    needs.push([n, asks]);
+    room -= asks ? whole : H.row2;
+  }
   for (const r of c.runningTop) { if (room < H.row1) break; runs.push(r); room -= H.row1; }
   const more = c.needs - needs.length + c.running - runs.length;
   const moreBtn = more > 0 && room >= H.row1 + H.row1 / 2;
   if (moreBtn) room -= Math.ceil(32 * k);
-  const last = c.last && room >= H.row2 ? c.last : null;
+  for (const l of answers) { if (room < H.row2) break; said.push(l); room -= H.row2; }
   widget(html`<stack gap="s">
     ${halted}
     <stack axis="h" gap="m" align="center">${counts(c)}<spacer/>${newChat(c.needs ? 'bordered' : 'filled')}</stack>
-    ${needs.length || runs.length || last ? html`<stack gap="none">
-      ${repeat(needs, runKey, (n) => needRow(n, false))}
-      ${repeat(runs, runKey, (r) => runRow(r, false))}
-      ${last ? lastRow(last, false) : nothing}
+    ${needs.length || runs.length || said.length ? html`<stack gap="none">
+      ${repeat(needs, ([n]) => runKey(n), ([n, asks]) => html`${needRow(n, asks)}${asks ? answerTpl(n.approve) : nothing}`)}
+      ${repeat(runs, runKey, runRow)}
+      ${repeat(said, (l) => 'said:' + runKey(l), lastRow)}
     </stack>` : nothing}
-    ${moreBtn ? html`<button style="plain" size="s" icon="list" action=${{ open: 'list' }}>${`${more} more in Conversations`}</button>` : nothing}
+    ${moreBtn ? html`<button style="plain" size="s" icon="list" action=${{ open: 'list' }}>${`${more} more`}</button>` : nothing}
   </stack>`);
 }
 

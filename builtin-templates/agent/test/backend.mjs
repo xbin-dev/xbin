@@ -97,17 +97,28 @@ export function STUB(seed) {
     ['GET', /\/conversations\?(.*)$/, (m) => {
       const q = new URLSearchParams(m[1]);
       const conv = (r) => ({ access: 'owner', mine: true, visibility: 'private', origin: 'chat', activityMs: r.id * 1000, ...r, ...below(r) });
-      let rows = window.__runs.filter((r) => !r.parentId).map(conv).filter((r) => ['', 'chat', 'api'].includes(r.origin));
-      if (q.get('q')) {
-        const t = q.get('q').toLowerCase();
-        return json({ pinned: [], items: rows.filter((r) => (r.title || '').toLowerCase().includes(t)), next: '' });
+      const every = window.__runs.filter((r) => !r.parentId).map(conv);
+      if (q.get('q') || q.get('from') || q.get('has') || q.get('kind')) { // a hit's place in its text: seed.hits = {run id: snippet}
+        const t = (q.get('q') || '').toLowerCase(), hits = seed.hits || {}, kind = q.get('kind');
+        return json({ pinned: [], next: '', items: every.filter((r) => (r.title || '').toLowerCase().includes(t) || (hits[r.id] || '').toLowerCase().includes(t))
+          .filter((r) => !q.get('from') || r.owner === q.get('from') || (r.last || {}).who === q.get('from'))
+          .filter((r) => !q.get('has') || r.files).filter((r) => !kind || (kind === 'agents' ? r.engine === 'harness' : kind === 'projects' ? r.origin === 'project' : ['schedule', 'watcher', 'trigger', 'channel'].includes(r.origin)))
+          .map((r) => (hits[r.id] && t && hits[r.id].toLowerCase().includes(t) ? { ...r, match: { msgId: 2, snippet: hits[r.id] } } : r)) });
       }
+      let rows = every.filter((r) => ['', 'chat', 'api'].includes(r.origin));
+      // the first page's counts over all of yours (the app's filters)
+      const unread = (r) => r.activityMs > (r.readMs ?? 0), works = (r) => ['running', 'awaiting', 'sleeping', 'queued', 'blocked'].includes(r.status) && !r.waiting;
+      const here = rows.filter((r) => !r.archivedAt);
+      const counts = { unread: here.filter(unread).length, working: here.filter(works).length, archived: rows.length - here.length, shared: here.filter((r) => r.visibility === 'team' || r.members > 0).length };
       rows = rows.filter((r) => !!r.archivedAt === (q.get('archived') === '1'));
+      if (q.get('filter') === 'unread') rows = rows.filter(unread);
+      if (q.get('filter') === 'working') rows = rows.filter(works);
       if (q.get('scope') === 'team') rows = rows.filter((r) => !r.mine && r.visibility === 'team');
       if (q.get('scope') === 'shared') rows = rows.filter((r) => r.visibility === 'team' || (r.members || 0) > 0);
       rows.sort((a, b) => b.activityMs - a.activityMs || b.id - a.id);
-      return json({ pinned: rows.filter((r) => r.pinnedAt), items: rows.filter((r) => !r.pinnedAt), next: '' });
+      return json({ pinned: rows.filter((r) => r.pinnedAt), items: rows.filter((r) => !r.pinnedAt), next: '', ...(q.get('counts') ? { counts } : {}) });
     }],
+    ['GET', /\/asks\/recent$/, () => json({ asks: seed.asked || [] })],
     ['PATCH', /\/runs\/(\d+)$/, (m, o) => {
       const r = window.__runs.find((x) => x.id === +m[1]) || {};
       const b = JSON.parse(o.body);
@@ -121,11 +132,13 @@ export function STUB(seed) {
       }
       if ('pinned' in b) r.pinnedAt = b.pinned ? Date.now() : 0;
       if ('archived' in b) r.archivedAt = b.archived ? Date.now() : 0;
+      if ('unread' in b) r.readMs = b.unread ? (r.activityMs || r.id * 1000) - 1 : Date.now();
       if (b.title) r.title = b.title;
       if (b.visibility) r.visibility = b.visibility;
       return json({ access: 'owner', mine: true, origin: 'chat', activityMs: r.id * 1000, ...r });
     }],
     ['POST', /\/runs\/(\d+)\/read$/, () => json({ readMs: Date.now() })],
+    ['POST', /\/runs\/(\d+)\/unfinished\/(dismiss|continue)$/, () => json({ ok: 'true' })],
     // the bound providers' models (seed.models: GET /models' answer; D249's effort on them)
     ['GET', /\/models$/, () => json(seed.models || { object: 'list', data: [], providers: [] })],
     ['GET', /\/needs$/, () => json({ items: seed.needs || [] })],
@@ -133,7 +146,7 @@ export function STUB(seed) {
     ['GET', /\/automations\?summary=1$/, () => json({ count: (seed.automations || []).length,
       unread: (seed.automations || []).reduce((n, a) => n + (a.access === 'oversee' ? 0 : a.unread || 0), 0), failing: 0,
       attention: (seed.automations || []).reduce((n, a) => n + (['owner', 'claim'].includes(a.access) ? a.attention || 0 : 0), 0) })],
-    ['GET', /\/automations$/, () => json({ items: seed.automations || [] })],
+    ['GET', /\/automations$/, () => json({ items: seed.automations || [], ...(seed.autoZone ? { zone: seed.autoZone } : {}) })],
     ['GET', /\/automations\/(\w+)\/(\d+)\/runs/, (m) => json({ items: (seed.autoRuns || {})[m[2]] || [], next: '' })],
     ['POST', /\/automations\/(\w+)\/(\d+)\/(read|reset)$/, () => json({ ok: 'true' })],
     ['POST', /\/schedules$/, (m, o) => {

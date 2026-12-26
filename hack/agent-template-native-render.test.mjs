@@ -33,7 +33,7 @@ const reportSeed = () => oneSeed({ run: { title: 'report', status: 'idle' }, ste
   detail: JSON.stringify({ path: 'r.html', version: 2, links: [{ href: 'out/q3.xlsx', path: 'out/q3.xlsx' }, { href: './brief.pdf', path: 'brief.pdf' }] }) }] },
 { routes: [['GET', '/runs/9/file\\?path=r.html$', { path: 'r.html', content: REPORT, version: 2 }]] });
 const shares = (r) => r.messages.filter((m) => m.op === 'call' && m.what === 'share').map((m) => m.args.file);
-const openReport = [{ event: [{ t: 'toolcard', p: { family: 'render' } }, 'open', {}] }, { wait: 30 }];
+const openReport = [{ event: [{ t: 'files' }, 'open', { id: 'r.html' }] }, { wait: 30 }]; // (what a turn made stands under its work, D425)
 const reportRun = async (caps, steps) => {
   const r = await runNative({ caps, entry: TPL + 'native.js', state: { hash: 'c=9' },
     data: { now: NOW, self: 'apps/agent', setup: TPL + 'test/native-stub.mjs', seed: reportSeed() }, steps: [{ wait: 30 }, ...openReport, ...steps] });

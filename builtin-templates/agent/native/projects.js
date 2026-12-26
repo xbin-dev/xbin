@@ -61,8 +61,9 @@ import { overviewOf, statusTpl, agentWords, coordBadge, goalTpl, aboutSheet } fr
 import { projectTeam } from '../model/project-team.js';
 import { openUrl } from './project-task.js';
 import { forkBaseOffer, forkBase } from '../model/project-upgrade.js';
-import { openProjects, projectEntry, wide } from './nav.js';
+import { openProjects, projectEntry, wide, tabbed } from './nav.js';
 import { needsSectionTpl } from './project-needs.js';
+import { placesTpl } from './places.js';
 import { needSplit } from '../model/project-pins.js';
 
 export const TONE = { run: 'accent', ok: 'ok', bad: 'danger', warn: 'warn', idle: 'muted' };
@@ -95,6 +96,7 @@ export function follow(s) {
 
 ext.register({
   drawer() {
+    if (tabbed()) return null; // a place of their own (native/places.js)
     const p = ctx.app.projects;
     const pin = p.pinned(PINNED);
     if (!pin.shown) return null;
@@ -110,7 +112,7 @@ ext.register({
   },
   main() {
     const p = ctx.app.projects;
-    if (!p.supported) return null;
+    if (!p.supported || tabbed()) return null;
     const n = p.needsYou();
     return html`<button icon="folder" @tap=${() => openProjects()}>${n ? `Projects, ${n} need you` : 'Projects'}</button>`;
   },
@@ -136,6 +138,7 @@ function listTpl(s) {
   if (!p.loaded && !s.loading) { s.loading = true; p.load().catch(() => {}); }
   return html`<screen title="Projects" style="list" refreshable @refresh=${() => p.load()}>
     ${p.supported ? html`<toolbar><button icon="plus" @tap=${() => { p.newProject(); push({ kind: 'project-new', step: 'code' }); }}>New project</button></toolbar>` : nothing}
+    ${s.first ? placesTpl() : nothing}
     ${errTpl(p)}
     ${!p.supported ? html`<section><empty icon="folder" title="This agent has no Projects yet"/></section>`
       : repeat(p.sections(), (x) => x.key, (x) => html`<section title=${x.title}>

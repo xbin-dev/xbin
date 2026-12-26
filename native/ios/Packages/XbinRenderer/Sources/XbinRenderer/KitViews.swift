@@ -459,6 +459,7 @@ struct AvatarNodeView: View {
 struct StepperNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
+    @Environment(\.xbinPlacement) private var placement
     @Environment(\.xbinConfirm) private var confirm
     @State private var running = false
 
@@ -474,7 +475,8 @@ struct StepperNodeView: View {
             cx?.act(node, "change", ["value": .double(XbinKit.step(value, dir, min: lo, max: hi, step: st))], confirm: confirm) { running = $0 }
         }
         HStack(spacing: 10) {
-            if let label { Text(verbatim: label).font(.subheadline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
+            // among a form's rows its label is as theirs are
+            if let label { Text(verbatim: label).font(placement == .list || placement == .card ? .body : .subheadline).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading) }
             HStack(spacing: 0) {
                 stepButton("minus", enabled: !off && XbinKit.canStep(value, -1, min: lo, max: hi)) { go(-1) }
                 Rectangle().fill(XbinColor.border).frame(width: 1)

@@ -192,6 +192,7 @@ func (ag *Agent) registerScheduleCron(s *Schedule) error {
 	if ag.noGateway {
 		return nil
 	}
+	defer cronJobs.forget() // the page asks for its next run anew
 	job := map[string]any{
 		"name":     scheduleCronName(s.ID),
 		"resource": "res:" + xbin.Self() + "/beat",
@@ -217,6 +218,7 @@ func (ag *Agent) registerScheduleCron(s *Schedule) error {
 }
 
 func (ag *Agent) unregisterScheduleCron(id int64) {
+	defer cronJobs.forget()
 	ag.cronDelete(scheduleCronName(id))
 }
 

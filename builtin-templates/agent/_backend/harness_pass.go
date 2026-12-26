@@ -411,6 +411,7 @@ func (e *Engine) harnessPrompt(ctx context.Context, run *Run, row *InboxRow) {
 			statusRunning, e.unix(), e.unix(), run.ID); err != nil {
 			return err
 		}
+		turnBegan(t, run.ID)
 		if run.ParentID == 0 {
 			t.bumpActivity(run.ID)
 		}

@@ -14,7 +14,7 @@ installHooks();
 globalThis.xbin = { self: 'apps/agent', fetch: () => Promise.reject(new Error('no backend here')) };
 const { Session } = await import('../builtin-templates/agent/model/session.js');
 const { busy } = await import('../builtin-templates/agent/model/fold.js');
-const { turnsOf, withDays, TurnCache, linesOf, isAnswer, wordsOf } = await import('../builtin-templates/agent/model/turns.js');
+const { turnsOf, withDays, firstNew, TurnCache, linesOf, isAnswer, wordsOf } = await import('../builtin-templates/agent/model/turns.js');
 
 const DIR = new URL('./testdata/agent-turns/', import.meta.url);
 const RECORDED = Object.fromEntries(readdirSync(DIR).filter((f) => f.endsWith('.json')).map((f) => [f.slice(0, -5), JSON.parse(readFileSync(new URL(f, DIR), 'utf8'))]));
@@ -286,10 +286,15 @@ test('days and what is new: a day between turns, New once, before the work behin
     { id: 'm1', k: 'user', at: 0, t: noon - 2 * D, b: { sender: 'ada' } }, { id: 'm2', k: 'say', at: 1, t: noon - 2 * D + 60, b: {} },
     { id: 'm3', k: 'user', at: 2, t: noon - 100, b: { sender: 'ada' } }, { id: 'g', k: 'steps', at: 3, t: noon - 50, state: 'done', items: [] }, { id: 'm4', k: 'say', at: 5, t: noon - 40, b: {} },
     { id: 'm5', k: 'user', at: 6, t: noon - 30, b: { sender: 'ada' } }, { id: 'm6', k: 'say', at: 7, t: noon - 20, b: {} }];
-  const ids = (o) => withDays(rows, { now: noon * 1000, me: 'ada', ...o }).map((r) => r.id);
+  const ids = (o) => withDays(rows, { now: noon * 1000, ...o }).map((r) => r.id);
+  const news = (at, o) => firstNew(rows, { seen: at * 1000, me: 'ada', ...o });
   assert.deepEqual(ids({}), ['day:m1', 'm1', 'm2', 'day:m3', 'm3', 'g', 'm4', 'm5', 'm6']);
-  assert.deepEqual(ids({ seen: (noon - 90) * 1000 }), ['day:m1', 'm1', 'm2', 'day:m3', 'm3', 'new', 'g', 'm4', 'm5', 'm6']);
-  assert.deepEqual(ids({ seen: (noon - 10) * 1000 }).includes('new'), false, 'nothing since');
+  assert.equal(news(noon - 90), 'g', 'the work behind the answer comes with it');
+  assert.deepEqual(ids({ news: 'g' }), ['day:m1', 'm1', 'm2', 'day:m3', 'm3', 'new', 'g', 'm4', 'm5', 'm6']);
+  assert.equal(news(noon - 35), 'm6', 'one\'s own words are no news');
+  assert.equal(news(noon - 10), '', 'nothing since');
+  assert.equal(news(0), '', 'never read: nothing is new, all of it is');
+  assert.equal(firstNew(rows.slice(3), { seen: (noon - 90) * 1000, me: 'ada', cut: true }), 'g');
   assert.deepEqual(ids({ cut: true })[0], 'm1', 'the first row held of a longer conversation: no day of its own');
   assert.deepEqual(withDays(rows.slice(2, 4), { now: noon * 1000 }).map((r) => r.id), ['m3', 'g'], 'today says nothing at the top');
 });

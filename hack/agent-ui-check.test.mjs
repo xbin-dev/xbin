@@ -49,7 +49,7 @@ test('every file of a template\'s test/ is a script or a named helper', () => {
     const files = readdirSync(join(dir, 'test')).filter((f) => f.endsWith('.mjs')).map((f) => f.slice(0, -4));
     for (const n of Object.keys(not)) assert.ok(files.includes(n), `${t}: its helpers name ${n}, which test/ no longer has`);
     const scripts = scriptsIn(dir, not);
-    assert.ok(scripts.length > 0 && scripts.length === files.length - Object.keys(not).length, `${t}: ${scripts.length} scripts of ${files.length} files`);
+    assert.ok((scripts.length > 0 || Object.keys(not).length === files.length) && scripts.length === files.length - Object.keys(not).length, `${t}: ${scripts.length} scripts of ${files.length} files`);
   }
 });
 
@@ -61,7 +61,9 @@ test('every builtin template with a test/ is run: the agent\'s scripts by name, 
   assert.ok(!ids.some((i) => /\/(stub|seed|native-stub)$/.test(i)), 'its helpers are not run');
   const templates = readdirSync(join(here, '..', 'builtin-templates'), { withFileTypes: true }).filter((e) => e.isDirectory()
     && readdirSync(join(here, '..', 'builtin-templates', e.name)).includes('test')).map((e) => e.name);
-  for (const t of templates) assert.ok(s.some((x) => x.dir.endsWith(`/${t}`)), `${t} has a test/ and none of it is run`);
+  // (one that holds named helpers alone, for tests elsewhere, has nothing to run)
+  const helpersOnly = (t) => readdirSync(join(here, '..', 'builtin-templates', t, 'test')).every((f) => Object.hasOwn(HELPERS[t] ?? {}, f.replace(/\.mjs$/, '')));
+  for (const t of templates) assert.ok(s.some((x) => x.dir.endsWith(`/${t}`)) || helpersOnly(t), `${t} has a test/ and none of it is run`);
 });
 
 test('the runner: passes, failures, skips and silent exits, with Playwright from PLAYWRIGHT_DIR', () => {

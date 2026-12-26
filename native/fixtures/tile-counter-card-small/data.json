@@ -31,11 +31,6 @@
           }
         ]
       }
-    },
-    "GET /api/apps/counter-go/count": {
-      "json": {
-        "count": 41
-      }
     }
   },
   "interactions": [
@@ -49,7 +44,7 @@
     {
       "kind": "open",
       "ok": true,
-      "open": "history"
+      "open": ""
     }
   ]
 }

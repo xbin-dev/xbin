@@ -1290,12 +1290,20 @@ and opening Safari with it (the test grants and takes it back through
 bar's value says "refreshing") adopting its runtime's tree by key — Debug's
 `card-mirror:<path>` element reads "1 live", never a second mount.
 `XbinCardsGalleryTests` (D350) shoots a mobile screen of the cards xbin
-ships — the agent template, the calendar and email examples (copied in only
-with `XBIN_E2E_CARDS=1`), the counter, the coding sandbox, GitHub and
-messaging bridge templates (made through the API), the starter, the admin
+ships — the agent template, the calendar and email examples, the counter,
+the coding sandbox, GitHub and messaging bridge templates (made through the API), the starter, the admin
 console — light and dark, at the default text size and xxxLarge, top to
 bottom (`cards-<light|dark>-<default|large>-NN.png`): pictures to look at,
 not a check of any one card.
+`XbinTemplateTilesTests` uses the native views the repository ships besides
+the agent's and the builtin tiles': `apps/counter`, `apps/email`,
+`apps/calendar` (examples/, their real backends, built on first use),
+`apps/things` (the starter's `native.example.js` as a tile's `native.js`),
+`tiles/admin`, and in its extensions the GitHub, coding-sandbox and messaging
+bridge templates. GitHub and the sandboxes have no backend that could run
+there, so `e2e-xbind.sh` puts the template's own view files under `tile/` of a
+stand-in (`e2e-tiles/gh`, `e2e-tiles/sandboxes`: a `stub.js` that answers their
+API from memory). Pictures: `tiles-*.png`, `github-*`, `sandboxes-*`.
 `XbinSessionsTests` (D132): a tile's sessions screen — the launcher from
 the long press, a Bash tab, `+`, an agent tab beside it, switching and a
 tab's End session; then Tools → Live reload & deployments on `apps/wide`

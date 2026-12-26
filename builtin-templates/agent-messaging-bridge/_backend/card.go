@@ -38,6 +38,7 @@ type cardView struct {
 	Unclaimed int        `json:"unclaimed"`       // waiting for a manager to claim them
 	In        int        `json:"in"`              // messages in the recent log (the last 50 events)
 	Out       int        `json:"out"`
+	Failed    int        `json:"failed,omitempty"` // messages not sent or not delivered, of the ones kept (history.go)
 	LastIn    *cardEvent `json:"lastIn,omitempty"`
 	LastOut   *cardEvent `json:"lastOut,omitempty"`
 	LastError *cardEvent `json:"lastError,omitempty"`
@@ -77,6 +78,11 @@ func (t *Tile) cardView() cardView {
 		case "error":
 			ce.Text = clip(e.Text, 120)
 			v.LastError = ce
+		}
+	}
+	for _, m := range t.hist {
+		if m.State == "failed" {
+			v.Failed++
 		}
 	}
 	t.mu.Unlock()

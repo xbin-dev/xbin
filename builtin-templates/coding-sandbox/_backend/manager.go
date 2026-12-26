@@ -629,6 +629,11 @@ type sandboxView struct {
 	// it gives them (xbind's: read once a minute, D215); absent when it
 	// can't tell. Its series only on a GET of one sandbox (withSeries).
 	Usage *xbin.SandboxLiveUsage `json:"usage,omitempty"`
+	// ExecsRunning and DiskBytes are the substrate's too: how many commands
+	// run in it now (a page asks before it stops one that works) and what it
+	// takes on disk. Absent at 0 and where the substrate can't say.
+	ExecsRunning int   `json:"execsRunning,omitempty"`
+	DiskBytes    int64 `json:"diskBytes,omitempty"`
 }
 
 // llmView is where a sandbox reaches the LLM connector: an OpenAI base URL.
@@ -722,6 +727,7 @@ func (m *Manager) view(rec record, info *xbin.SandboxInfo, c caller, caps []stri
 			v.LastActive = info.LastActive
 		}
 		v.RestartNeeded = info.RestartNeeded || v.EgressNext != ""
+		v.ExecsRunning, v.DiskBytes = info.ExecsRunning, info.DiskBytes
 		if info.Usage != nil {
 			u := *info.Usage
 			u.Series = nil

@@ -53,6 +53,9 @@ export const NOT_SCRIPTS = {
   'workflow-fixtures': 'workflows as the engine says them, for whoever draws one',
   'settings-seed': 'a manager\'s agent for settings-dialog: a config that merges a PATCH, held and let go in a forced order',
   'native-shots': 'draws screenshots to look at; it asserts nothing',
+  'native-shots-chat': 'its scenes of a conversation, and what hack/agent-template-native-turns.test.mjs opens',
+  'native-shots-ws': 'draws a workspace agent\'s conversation to look at; it asserts nothing',
+  'record-turn': 'records a turn of a running agent for hack/agent-template-turns.test.mjs',
   'ws-stub': 'the workspace agent\'s page served against a stubbed backend in workspace mode, and its fixtures',
   'ws-native-stub': 'the same stubbed backend for the workspace agent\'s native view in node (hack/agent-template-native-ws.test.mjs)',
 };
@@ -63,8 +66,10 @@ export const HELPERS = {
   'coding-sandbox': {
     stub: 'the stubbed backend web.mjs installs in the page',
     seed: 'the stub\'s seeds',
+    demo: 'the seed of a manager in use, for pictures and the app\'s stand-in tile (native/ios/scripts/testdata/e2e-tiles/sandboxes)',
     'native-stub': 'the stubbed backend for the native view in node (hack/coding-sandbox-ui.test.mjs)',
   },
+  'agent-messaging-bridge': { stub: 'a scripted bridge for the native view: hack/messaging-bridge-native.test.mjs and the app\'s stand-in tile use it' },
 };
 
 // scriptsIn(dir): the scripts of <dir>/test, by name.

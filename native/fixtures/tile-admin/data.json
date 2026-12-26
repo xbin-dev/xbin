@@ -1,0 +1,263 @@
+{
+ "about": "tiles/admin/native.js: what waits for an admin (a person asking for a tile, tiles asking for a grant), what is down and why, the alerts; a grant approved by its swipe and taken back by Undo",
+ "self": "tiles/admin",
+ "routes": {
+  "GET /api/xbin/auth-overview": {
+   "json": {
+    "pending": [
+     {
+      "from": "apps/email",
+      "target": "apps/calendar",
+      "role": "reader"
+     },
+     {
+      "from": "apps/orders",
+      "target": "xbin",
+      "role": "admin"
+     },
+     {
+      "from": "apps/email",
+      "target": "cap:open-links",
+      "role": "writer"
+     }
+    ],
+    "components": [
+     {
+      "path": "apps/calendar",
+      "runtime": "go",
+      "title": "Calendar"
+     },
+     {
+      "path": "apps/crm",
+      "runtime": "go"
+     },
+     {
+      "path": "apps/email",
+      "runtime": "go"
+     },
+     {
+      "path": "apps/orders",
+      "runtime": "go",
+      "title": "Orders"
+     },
+     {
+      "path": "apps/welcome",
+      "runtime": null
+     },
+     {
+      "path": "apps/old-report",
+      "runtime": "go",
+      "state": "disabled"
+     },
+     {
+      "path": "apps/invoices",
+      "runtime": "go",
+      "manifestError": ""
+     },
+     {
+      "path": "tiles/admin",
+      "runtime": null
+     },
+     {
+      "path": "tiles/manager",
+      "runtime": null
+     }
+    ]
+   }
+  },
+  "GET /api/xbin/components": {
+   "json": [
+    {
+     "path": "apps/calendar",
+     "runtime": "go",
+     "title": "Calendar"
+    },
+    {
+     "path": "apps/crm",
+     "runtime": "go"
+    },
+    {
+     "path": "apps/email",
+     "runtime": "go"
+    },
+    {
+     "path": "apps/orders",
+     "runtime": "go",
+     "title": "Orders"
+    },
+    {
+     "path": "apps/welcome",
+     "runtime": null
+    },
+    {
+     "path": "apps/old-report",
+     "runtime": "go",
+     "state": "disabled"
+    },
+    {
+     "path": "apps/invoices",
+     "runtime": "go",
+     "manifestError": ""
+    },
+    {
+     "path": "tiles/admin",
+     "runtime": null
+    },
+    {
+     "path": "tiles/manager",
+     "runtime": null
+    }
+   ]
+  },
+  "GET /api/xbin/runtime": {
+   "json": {
+    "backends": [
+     {
+      "path": "apps/calendar",
+      "state": "healthy",
+      "rssKb": 22860,
+      "uptimeSec": 8000
+     },
+     {
+      "path": "apps/crm",
+      "state": "failed",
+      "error": "main.go:41:2: undefined: customer",
+      "restarts": 0
+     },
+     {
+      "path": "apps/orders",
+      "state": "healthy",
+      "rssKb": 190000,
+      "uptimeSec": 300000,
+      "restarts": 3
+     },
+     {
+      "path": "apps/invoices",
+      "state": "building"
+     }
+    ]
+   }
+  },
+  "GET /api/xbin/access-requests": {
+   "json": {
+    "requests": [
+     {
+      "user": "chiara",
+      "tile": "apps/orders",
+      "level": "write",
+      "note": "I take over the invoices from Bram next week",
+      "created": 1789997600,
+      "manage": true
+     }
+    ]
+   }
+  },
+  "GET /api/xbin/alerts": {
+   "json": {
+    "alerts": [
+     {
+      "level": "warn",
+      "kind": "disk",
+      "message": "The disk of the workspace is 91% full — free some space"
+     },
+     {
+      "level": "info",
+      "kind": "llm-setup",
+      "message": "No LLM is set up for this workspace: its agents can share one",
+      "dismiss": "/llm/setup/dismiss"
+     }
+    ]
+   }
+  },
+  "GET /api/xbin/users": {
+   "json": {
+    "users": [
+     {
+      "id": "nora",
+      "name": "Nora Lind",
+      "role": "admin",
+      "lastLogin": 1789999400,
+      "email": "nora@fieldnotes.example"
+     },
+     {
+      "id": "bram",
+      "name": "Bram de Wit",
+      "role": "user",
+      "lastLogin": 1789910000
+     },
+     {
+      "id": "chiara",
+      "name": "Chiara Conti",
+      "role": "user",
+      "invitePending": true,
+      "lastLogin": 0
+     },
+     {
+      "id": "dmitri",
+      "role": "user",
+      "disabled": true,
+      "lastLogin": 1781000000
+     }
+    ]
+   }
+  },
+  "GET /api/xbin/builtins/updates": {
+   "json": [
+    {
+     "id": "tile:chat",
+     "installPath": "apps/chat",
+     "fromVersion": "8",
+     "toVersion": "9",
+     "clean": true,
+     "files": [
+      {},
+      {}
+     ]
+    },
+    {
+     "id": "scaffold:shell",
+     "installPath": "shell",
+     "toVersion": "4f2a99c0e1aa77",
+     "clean": false,
+     "conflicts": 1,
+     "files": [
+      {}
+     ]
+    }
+   ]
+  },
+  "POST /api/xbin/grants": {
+   "json": {}
+  },
+  "DELETE /api/xbin/grants": {
+   "json": {}
+  }
+ },
+ "interactions": [
+  {
+   "select": "row[subtitle=\"Read apps/calendar\"] button[label=Approve]",
+   "type": "tap",
+   "note": "by its swipe; Undo revokes it"
+  },
+  {
+   "after": 100
+  }
+ ],
+ "calls": {
+  "toast": "action"
+ },
+ "expectCalls": [
+  {
+   "what": "haptic"
+  },
+  {
+   "what": "toast",
+   "args": {
+    "text": "Approved"
+   }
+  },
+  {
+   "what": "haptic"
+  }
+ ]
+}
