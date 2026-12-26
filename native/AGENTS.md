@@ -2324,7 +2324,9 @@ from its Go backend; the same tile drives the reference renderer in
   TabView it finds none: `TabScrolls` (BarTabs.swift) names the tab's list, else a
   large title neither shows on the second tab nor goes by. A `searchable` there
   lies at the foot, under the tabs: a phone's is the list's first row, which
-  attaches the system's as it opens; an iPad's is a button of the bar.
+  attaches the system's as it opens; an iPad's is a button of the bar. Setting
+  `isPresented` as it is attached doesn't open it reliably: `SearchOpener` makes
+  the bar's `UISearchController` active, and `BarTabsTests` opens it 20 times.
 
 ### The notification diagnostics (D394)
 
