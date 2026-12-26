@@ -42,7 +42,7 @@ function listScreen(s) {
   app.harness.ensureSignins();
   const st = app.harness.signins;
   const reload = guard(() => app.harness.loadSignins());
-  if (!st.loaded) return html`<screen title="Coding-agent sign-ins" style="list"><section><progress label="Loading…"/></section></screen>`;
+  if (!st.loaded) return html`<screen title="Coding-agent sign-ins" style="list"><section><skeleton kind="row"/><skeleton kind="row"/></section></screen>`;
   if (!st.available) {
     return html`<screen title="Coding-agent sign-ins" style="list" refreshable @refresh=${reload}>
       <section><notice tone="info" text=${st.why || 'Saved sign-ins aren\'t available here.'}/></section>
@@ -56,8 +56,8 @@ function listScreen(s) {
         tip=${i ? nothing : { text: 'Kept in your vault, never copied into a sandbox. They are handed to a coding agent only in your own conversations, in a sandbox no one else uses.', doc: docOf('harnesses') }}>
       ${repeat(g.rows, (r) => r.id, (r) => html`<row title=${r.name} subtitle=${`${r.what}, ${r.status.text}`} icon="key" tone=${TONE[r.status.tone] || nothing}
           detail=${r.isDefault ? 'Default' : nothing} nav @tap=${() => push({ kind: 'signin-edit', id: r.id })}>
-        <actions>
-          ${r.isDefault ? nothing : html`<button icon="check" @tap=${guard(async () => { await app.harness.updateSignin(r.id, { default: true }); s.msg = ''; })}>Make default</button>`}
+        <actions menu="press">
+          ${r.isDefault ? nothing : html`<button icon="check" tone="accent" @tap=${guard(async () => { await app.harness.updateSignin(r.id, { default: true }); s.msg = ''; })}>Make default</button>`}
           <button icon="trash" role="destructive" confirm=${{ title: `Forget ${r.name}?`, message: 'Coding agents that use it stop now.', label: 'Forget', destructive: true }}
             @tap=${guard(async () => { await app.harness.forgetSignin(r.id); s.msg = `Forgot ${r.name}.`; })}>Forget</button>
         </actions>
@@ -83,12 +83,13 @@ function editScreen(s) {
     await app.harness.updateSignin(sg.id, { name });
     s.msg = `Renamed to ${name}.`;
   });
+  const same = !String(s.name || '').trim() || String(s.name).trim() === sg.name;
   return html`<screen title=${sg.name} subtitle=${g ? g.name : nothing} style="form">
+    <toolbar><button role="primary" ?disabled=${same} @tap=${rename}>Rename</button></toolbar>
     ${ui.err ? html`<section><notice tone="danger" text=${ui.err}/></section>` : nothing}
     ${s.msg ? html`<section><notice tone="ok" text=${s.msg}/></section>` : nothing}
     <section footer=${row ? `${row.what}, ${row.status.text}` : nothing}>
-      <field kind="text" label="Name" value=${s.name} submit="done" @input=${(e) => { s.name = e.value; }} @submit=${rename}/>
-      <button @tap=${rename}>Rename</button>
+      <field kind="text" label="Name" value=${s.name} submit="done" @input=${(e) => { s.name = e.value; ctx.paint(); }} @submit=${rename}/>
     </section>
     <section>
       ${sg.isDefault ? html`<row title="Default" icon="check"/>`
@@ -124,14 +125,14 @@ function addScreen(s) {
   });
   const opts = [{ value: '', label: 'By how it starts' }, ...g.keys.map((k) => ({ value: k.env, label: k.label }))];
   return html`<screen title=${`Add a ${g.name} sign-in`} style="form">
+    <toolbar><button role="primary" ?busy=${!!s.busy} ?disabled=${!secrets.get(s)} @tap=${save}>Save</button></toolbar>
     ${s.err ? html`<section><notice tone="danger" text=${s.err}/></section>` : nothing}
     <section footer="Kept in your vault and never shown again.">
       <field kind="text" label="Name" placeholder=${nameFor(st, g.harness) || 'e.g. Work'} value=${s.name || ''} @input=${(e) => { s.name = e.value; }}/>
-      <field kind="secure" label="Key or token" value="" @input=${(e) => secrets.set(s, e.value)}/>
+      <field kind="secure" label="Key or token" value="" autofill="none" correct=${false} capitalize="none" focus="key" @input=${(e) => { secrets.set(s, e.value); ctx.paint(); }}/>
       ${several ? html`<picker label="Which key" value=${s.env || ''} options=${opts} @change=${(e) => { s.env = e.value; ctx.paint(); }}/>` : nothing}
       <toggle label="Make it the default" value=${!!s.isDefault} @change=${(e) => { s.isDefault = !!e.value; ctx.paint(); }}/>
     </section>
-    <section><button role="primary" ?busy=${!!s.busy} @tap=${save}>Save</button></section>
   </screen>`;
 }
 

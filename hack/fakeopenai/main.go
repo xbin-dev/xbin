@@ -555,6 +555,8 @@ func script(conv []turn, system string) plan {
 		return plan{Calls: []call{{"doc_read", map[string]any{"path": "paper.pdf", "summary": "Read the PDF"}}}}
 	case strings.Contains(lastUser, "make a file"):
 		return plan{Calls: []call{{"file_write", map[string]any{"path": "note.txt", "content": "made by the fake model", "summary": "Write the file"}}}}
+	case strings.Contains(lastUser, "call the welcome tile"): // a request with a side effect, for an approval that says all of it
+		return plan{Calls: []call{{"xbin_call", map[string]any{"method": "GET", "path": "/api/apps/welcome/", "summary": "Ask the welcome tile"}}}}
 	case strings.Contains(lastUser, "use a tool"):
 		return plan{Calls: []call{{"note", map[string]any{"text": "checked", "summary": "Jot down a quick note"}}}}
 	case strings.HasPrefix(lastUser, "look at "): // "look at <file>": a session image, shown to the model (D398)

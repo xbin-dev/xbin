@@ -82,6 +82,8 @@ type Engine struct {
 	// (events.go withTreeWaitLive, D198)
 	treeMu   sync.Mutex
 	treeSeen map[int64]treeWait
+	// rowClock: when a root's row last went out for what it is at (last_said.go)
+	rowClock rowClock
 	// judging: turns being judged right now (judge.go, D198; under titleMu)
 	judging map[int64]bool
 	gen     string // this process: event cursors, the row marker old binaries respect

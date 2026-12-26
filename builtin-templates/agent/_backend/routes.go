@@ -39,7 +39,8 @@ func routeTable() []routeDef {
 		{"GET /runs", needAny, handleListRuns},
 		{"GET /conversations", needAny, handleConversations},
 		{"GET /needs", needAny, handleNeeds},
-		{"GET /card", needAny, handleCard}, // the mobile screens' card (card.go, D350)
+		{"GET /asks/recent", needAny, handleRecentAsks}, // what the caller last asked to start one (conv_filters.go)
+		{"GET /card", needAny, handleCard},              // the mobile screens' card (card.go, D350)
 		{"PATCH /runs/{id}", needViewer, handlePatchRun},
 		{"POST /runs/{id}/read", needViewer, handleRead},
 		{"GET /runs/{id}/members", needViewer, handleMembers},

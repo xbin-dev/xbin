@@ -104,6 +104,12 @@ type Run struct {
 	// Engine: "" (the agent's own loop) or "harness" (a coding agent over
 	// ACP, harness_store.go). Set at creation, never changed.
 	Engine string `json:"engine"`
+	// What a conversation's row says of it (last_said.go, D427): the last thing
+	// said in it, and what it is at while it works. In its summary, not here.
+	LastRole, LastWho, LastText string `json:"-"`
+	LastMs                      int64  `json:"-"`
+	lastMsg                     int64
+	NowText                     string `json:"-"`
 	// CompactNote: the next model call carries the one-time "context was
 	// compacted" note (D133); cleared when that call's answer is recorded.
 	CompactNote bool `json:"-"`
@@ -333,7 +339,7 @@ func (d *DB) createRunStamped(title, config string, parentID int64, status strin
 	return id, nil
 }
 
-const runCols = `id, title, kind, status, wake_at, parent_id, summary, result, pending, last_prompt_tokens, created, updated, root_id, depth, detached, outcome, settled_at, cancel_req, llm_calls, prompt_tokens, completion_tokens, turn_steps, turn_started, owner, visibility, team_role, origin, origin_id, session_key, title_src, activity_ms, compact_note, engine, cached_tokens`
+const runCols = `id, title, kind, status, wake_at, parent_id, summary, result, pending, last_prompt_tokens, created, updated, root_id, depth, detached, outcome, settled_at, cancel_req, llm_calls, prompt_tokens, completion_tokens, turn_steps, turn_started, owner, visibility, team_role, origin, origin_id, session_key, title_src, activity_ms, compact_note, engine, cached_tokens, last_role, last_who, last_text, last_ms, last_msg, now_text`
 
 func scanRun(scan func(dest ...any) error) (*Run, error) {
 	r := &Run{}
@@ -341,7 +347,8 @@ func scanRun(scan func(dest ...any) error) (*Run, error) {
 	if err := scan(&r.ID, &r.Title, &r.Kind, &r.Status, &r.WakeAt, &r.ParentID, &r.Summary, &r.Result, &r.Pending,
 		&r.LastPromptTokens, &r.Created, &r.Updated, &r.RootID, &r.Depth, &detached, &r.Outcome, &r.SettledAt,
 		&r.CancelReq, &r.LLMCalls, &r.PromptTokens, &r.CompletionTokens, &r.TurnSteps, &r.TurnStarted,
-		&r.Owner, &r.Visibility, &r.TeamRole, &r.Origin, &r.OriginID, &r.SessionKey, &r.TitleSrc, &r.ActivityMs, &note, &r.Engine, &r.CachedTokens); err != nil {
+		&r.Owner, &r.Visibility, &r.TeamRole, &r.Origin, &r.OriginID, &r.SessionKey, &r.TitleSrc, &r.ActivityMs, &note, &r.Engine, &r.CachedTokens,
+		&r.LastRole, &r.LastWho, &r.LastText, &r.LastMs, &r.lastMsg, &r.NowText); err != nil {
 		return nil, err
 	}
 	r.Detached, r.CompactNote = detached != 0, note != 0
@@ -620,6 +627,7 @@ func (d *DB) addMessage(m *Message) (int64, error) {
 		_, _ = d.q.Exec(`INSERT INTO messages_fts(content, run_id, msg_id) VALUES (?, ?, ?)`, m.Content, m.RunID, id)
 	}
 	d.touchRun(m.RunID)
+	d.noteMessage(m) // the last thing said, what it is at (last_said.go)
 	return id, nil
 }
 
@@ -656,6 +664,7 @@ func (d *DB) rewriteMessage(runID, id int64, content string) error {
 		_, _ = d.q.Exec(`INSERT INTO messages_fts(content, run_id, msg_id) VALUES (?, ?, ?)`, content, runID, id)
 	}
 	d.touchRun(runID)
+	d.unnoteLast(runID, `last_msg=?`, id) // (its text is another now)
 	return nil
 }
 
@@ -853,6 +862,7 @@ func (d *DB) deleteMessagesAfter(runID int64, seq int) {
 	_, _ = d.q.Exec(`DELETE FROM messages_fts WHERE msg_id IN (SELECT id FROM messages WHERE run_id=? AND seq>?)`, runID, seq)
 	_, _ = d.q.Exec(`DELETE FROM message_files WHERE msg_id IN (SELECT id FROM messages WHERE run_id=? AND seq>?)`, runID, seq)
 	_, _ = d.q.Exec(`DELETE FROM messages WHERE run_id=? AND seq>?`, runID, seq)
+	d.unnoteLast(runID, `NOT EXISTS (SELECT 1 FROM messages m WHERE m.id=runs.last_msg)`)
 }
 
 func (d *DB) markCompacted(ids []int64) error {

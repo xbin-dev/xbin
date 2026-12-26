@@ -60,6 +60,7 @@ import { createCI } from './ci.js';
  *   deltas     stream drafts as deltas (the native view; API.md "Deltas")
  *   page       read the open conversation in pages of this many messages (Session.loadOlder)…
  *   bytes      …weighing this at most
+ *   counts     ask with the conversation list what each of its filters holds
  */
 export function createApp(opts = {}) {
   const base = opts.base || `/api/${globalThis.xbin?.self ?? ''}`;
@@ -531,7 +532,7 @@ export function createApp(opts = {}) {
     const cls = classOf(o.class || undefined);
     return { ...cls, ...picked(cls.class), ...o };
   };
-  app.convs = new ConvList({ change: () => { app.session.homes?.(); emit('list'); }, epoch: () => app.me.epochMs || 0 });
+  app.convs = new ConvList({ change: () => { app.session.homes?.(); emit('list'); }, epoch: () => app.me.epochMs || 0, counts: !!opts.counts });
   app.session.wantGlobalList = () => app.convs.wantsGlobal(); // model/homes.js: the shared space's stream, while the list shows its rows
   // The Automations page; its route() keeps the address of what is open there.
   app.autos = new A({

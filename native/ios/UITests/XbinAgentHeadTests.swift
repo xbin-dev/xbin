@@ -39,7 +39,7 @@ final class XbinAgentHeadTests: XCTestCase {
         e.ensureWorkspace()
         e.goHome()
         e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/agent#c=\(id)")!)
-        e.expect(e.containing("Hello from the fake model."), 60, "the conversation")
+        e.expect(e.said("Hello from the fake model."), 60, "the conversation")
     }
 
     @MainActor
@@ -106,7 +106,7 @@ final class XbinAgentHeadTests: XCTestCase {
         // the list's ⋯ holds the app's items for the tile too, and says each thing once
         XCTAssertNotNil(e.agentMenuOpen(with: "Settings"), "the list's ⋯")
         XCTAssertTrue(e.app.buttons["Reload"].exists, "the app's items at its end")
-        XCTAssertEqual(e.app.buttons.matching(NSPredicate(format: "label == %@", "Automations")).count, 1, "Automations once")
+        XCTAssertTrue(e.app.buttons["Select chats"].exists, "what is done to several is there; Automations and Projects are places of their own (D424)")
         e.shot("head-list-menu")
         e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label == %@", "Settings")), timeout: 5)?.tap() // (Home has one, behind)
         let bar = e.app.navigationBars["Settings"]
@@ -163,7 +163,7 @@ final class XbinAgentHeadTests: XCTestCase {
             shot("files")
             if let back = e.navBack() { back.tap() }
             if !e.isPad {
-                e.expect(e.containing("Hello from the fake model."), 20, "the conversation again")
+                e.expect(e.said("Hello from the fake model."), 20, "the conversation again")
                 e.tapNavBack(listShows: e.agentRow("E2E gallery head"), "the list")
             }
             shot("list")
