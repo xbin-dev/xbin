@@ -197,7 +197,7 @@ final class TileTerminalController: NSObject {
         path = TileResource.apiPath(request.src, tile: tile, known: known)
         var options = TerminalOptions.default
         options.scrollback = 5_000
-        options.cursorStyle = TerminalController.caret(options.cursorStyle)
+        options.cursorStyle = TerminalLook.caret(options.cursorStyle)
         terminalView = TileTerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 240),
                                         font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular),
                                         options: options)
@@ -375,7 +375,7 @@ final class TileTerminalView: TerminalView {
 
     /// (steady under the UI tests, which run without animations: a blinking one is not there at all)
     override func cursorStyleChanged(source: Terminal, newStyle: CursorStyle) {
-        super.cursorStyleChanged(source: source, newStyle: TerminalController.caret(newStyle))
+        super.cursorStyleChanged(source: source, newStyle: TerminalLook.caret(newStyle))
     }
 }
 
