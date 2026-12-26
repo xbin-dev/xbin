@@ -73,7 +73,7 @@ import XbinRendererModel
         #expect(await Self.bar(w, title: "Chat", groups: 2) == ("Chat", 2), "Move beside it")
         Self.picture(w, "\(how)-chat")
         store.apply(.patch([.set(key: "tabs", props: ["selected": "2"])], n: 3))
-        #expect(await Self.bar(w, title: "Files", groups: 2) == ("Files", 2), "its search is a button there")
+        #expect(await Self.bar(w, title: "Files", groups: 1) == ("Files", 1), "a list's search is its first row there (TabSearchRow), no button of the bar")
         #expect(tabBar.convert(tabBar.bounds, to: nil) == stood, "a bottom toolbar stands above the tabs, which stay where they were (a search field pushed them up)")
         Self.picture(w, "\(how)-files")
         guard nav else { return }

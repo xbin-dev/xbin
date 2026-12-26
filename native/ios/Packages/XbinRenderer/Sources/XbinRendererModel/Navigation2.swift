@@ -304,7 +304,13 @@ public enum SearchPlace: Sendable, Equatable {
     /// Under the title. `always`: filters are on, and stay in sight as the rows scroll.
     case title(always: Bool)
 
-    public init(_ screen: XbinNode, bottom: XbinNode?) {
+    /// - Parameter docked: something of the tile's lies over the screen's foot (a composer, a dock), where the
+    ///   system's field would stand under it, two bars one over the other.
+    public init(_ screen: XbinNode, bottom: XbinNode?, docked: Bool = false) {
+        if docked {
+            self = .title(always: !SearchProps(screen).tokens.isEmpty)
+            return
+        }
         guard let bottom, !bottom.children.isEmpty, BottomToolbar(bottom).words != nil || screen.binds("searchTokens") else {
             self = .bar
             return
