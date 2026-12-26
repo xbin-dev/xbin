@@ -9,6 +9,23 @@ import XbinRendererModel
 // the two rules of TextInput.swift: a render never fights typing, and nothing
 // touches a composition in progress.
 
+/// A caret the tile asked for (`focus`), by whichever view of the node gets
+/// it first.
+@MainActor
+struct CaretAsked {
+    let still: () -> Bool
+    let had: () -> Void
+}
+
+extension XbinNode {
+    /// Puts the caret in `handle` where `value` is a new one (``FocusToken``).
+    func asksCaret(_ value: String?, in handle: TextInputHandle, _ caret: TextCaret = .end) {
+        guard memory.focus.asks(value) else { return memory.focus.had(value) }
+        handle.takeFocus(caret, asked: CaretAsked(still: { [weak self] in self?.memory.focus.asks(value) == true },
+                                                  had: { [weak self] in self?.memory.focus.had(value) }))
+    }
+}
+
 /// Lets the SwiftUI side act on a text control: commit the composition in
 /// progress (the composer does before sending, so the marked text isn't left
 /// behind), take the caret, put text in. What is asked before the control
@@ -34,7 +51,8 @@ final class TextInputHandle {
 
     /// The caret in the control, the keyboard up — as soon as the control is
     /// on screen and can have it (a sheet or a pushed screen still sliding in).
-    func takeFocus(_ caret: TextCaret = .end) { ask { $0.takeFocus(caret) } }
+    /// `asked`: only while it still is, and what to do once it is there.
+    func takeFocus(_ caret: TextCaret = .end, asked: CaretAsked? = nil) { ask { $0.takeFocus(caret, asked: asked) } }
 
     /// The caret is before the first character, nothing selected.
     var atStart: Bool { worker?.atStart ?? false }
@@ -86,6 +104,8 @@ final class TextInputWorker {
     private var gate: TextInputGate
     private var snippets: [TextSnippet] = []
     private var wanted: TextCaret?
+    /// …and whose asking that was (nil: a tap, the app).
+    private var asked: CaretAsked?
     private var queued = false
     /// Where the caret was last: a field that isn't being typed in has none.
     private var lastSelection: Range<Int>?
@@ -209,8 +229,9 @@ final class TextInputWorker {
 
     // MARK: The caret
 
-    func takeFocus(_ caret: TextCaret) {
+    func takeFocus(_ caret: TextCaret, asked: CaretAsked?) {
         wanted = caret
+        self.asked = asked
         queue()
     }
 
@@ -230,25 +251,39 @@ final class TextInputWorker {
     }
 
     private func attempt() {
-        guard let caret = wanted, let view, view.window != nil, (view as? any TextInputWanting)?.wantsEnabled != false else { return }
-        if composing { // (it has the caret already, and a text half composed at it)
+        guard let caret = wanted else { return }
+        guard asked?.still() != false else { // (another view of the same node has it)
             wanted = nil
+            asked = nil
+            return
+        }
+        guard let view, view.window != nil, (view as? any TextInputWanting)?.wantsEnabled != false else { return }
+        if composing { // (it has the caret already, and a text half composed at it)
+            got()
             return
         }
         place(caret) // (first: the caret is what is scrolled into sight)
         let sliding = view.xbinController?.transitionCoordinator
-        guard view.isFirstResponder || view.becomeFirstResponder() else {
+        let has = view.isFirstResponder || view.becomeFirstResponder()
+        navTrace("caret \(asked == nil ? "tapped for" : "asked for"): \(has ? "there" : "refused"), sliding \(sliding != nil)")
+        guard has else {
             // it can't yet: when the screen it is on has arrived
             sliding?.animate(alongsideTransition: nil) { [weak self] _ in self?.ready() }
             return
         }
         place(caret)
-        wanted = nil
+        got()
         // A screen that slides in takes the keyboard from what it covers, and may take it from this one.
         sliding?.animate(alongsideTransition: nil) { [weak self] _ in
             guard let self, let view = self.view, !view.isFirstResponder, view.window != nil else { return }
             if view.becomeFirstResponder() { self.place(caret) }
         }
+    }
+
+    private func got() {
+        wanted = nil
+        asked?.had()
+        asked = nil
     }
 
     private func place(_ caret: TextCaret) {

@@ -373,7 +373,8 @@ struct ComposerNodeView: View {
                                     onPasteFiles: Attach.paste(to: node, cx: cx),
                                     focusToken: p.string("focus"),
                                     onFocus: cx?.action(node, "focus") { (on: Bool) in ["value": .bool(on)] },
-                                    takesCaret: { live && n.memory.focus.take($0) })
+                                    asksCaret: { live && n.memory.focus.asks($0) },
+                                    hadCaret: { n.memory.focus.had($0) })
         Group {
             if bar.chips.isEmpty {
                 ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),

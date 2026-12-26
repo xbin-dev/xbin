@@ -58,6 +58,15 @@ public struct Tree: Sendable, Equatable {
     /// The root entry.
     public var rootEntry: Entry? { rootKey.flatMap { entries[$0] } }
 
+    /// The entry that is the tile's view: the root, or what a root
+    /// `fragment` has beside its sheets — the runtime puts one round the
+    /// view while a sheet is open. Several there: none of them.
+    public var viewEntry: Entry? {
+        guard let root = rootEntry, root.type == "fragment" else { return rootEntry }
+        let views = root.children.compactMap { entries[$0] }.filter { $0.type != "sheet" }
+        return views.count == 1 ? views[0] : nil
+    }
+
     /// The root as a nested ``Node`` (materialized — O(n)).
     public var root: Node? { rootKey.flatMap(node) }
 

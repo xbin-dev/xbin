@@ -130,10 +130,12 @@ final class XbinAgentFilesTests: XCTestCase {
         XCTAssertTrue(e.until(10) { !e.app.buttons["Copy its path"].exists }, "closed")
 
         // a search, by name, says where it is
-        e.search("todo")
+        e.search("todo", beside: true)
         XCTAssertTrue(e.until(10) { todo.exists && todo.label.contains("notes") && !report.exists }, "found, with its folder: \(todo.exists ? todo.label : "none")")
         e.shot("files-04-search")
-        let cancel = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label ==[c] 'cancel' OR label ==[c] 'close'")), timeout: 5)
+        // (a field in an iPad's bar has no Cancel, a cross that empties it)
+        let cancel = e.firstHittable(e.app.buttons.matching(NSPredicate(format: "label ==[c] 'cancel' OR label ==[c] 'close' OR label ==[c] 'clear text'")), timeout: 5)
+        XCTAssertNotNil(cancel, "a way out of the search")
         cancel?.tap()
         e.expect(report, 10, "all of them again")
 

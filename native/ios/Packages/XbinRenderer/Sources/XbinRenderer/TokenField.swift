@@ -66,7 +66,7 @@ struct TokenFieldNodeView: View {
         .disabled(p.bool("disabled"))
         .onChange(of: tokens.map(\.id)) { _, ids in selection.tokens(ids) }
         .onChange(of: p.string("focus"), initial: true) { _, token in
-            if cx?.takesFocus == true, node.memory.focus.take(token) { handle.takeFocus() }
+            if cx?.takesFocus == true { node.asksCaret(token, in: handle) }
         }
     }
 

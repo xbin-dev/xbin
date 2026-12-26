@@ -177,5 +177,10 @@ import XbinCore
         }
         #expect(takes(["1", "1", "2"]) == [true, false, true], "a first value counts, the same one again doesn't")
         #expect(takes([nil, "", "1", nil, "1"]) == [false, false, true, false, true])
+        // two views of one node: each may ask until one has the caret
+        var t = FocusToken()
+        #expect(t.asks("1") && t.asks("1"))
+        t.had("1")
+        #expect(!t.asks("1") && !t.asks(nil) && !t.asks("") && t.asks("2"))
     }
 }

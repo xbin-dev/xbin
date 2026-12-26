@@ -45,13 +45,12 @@ final class XbinAgentChatsTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: x1, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
-    /// The list's large title is on the screen (a phone's; beside a
-    /// conversation the bar is the split's).
+    /// The list's large title is on the screen, an iPad's column's too: a
+    /// small one is a line of 20 points.
     @MainActor
     private func titled(_ e: E2E, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        guard !e.isPad else { return }
-        let large = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Chats'")).firstMatch
-        XCTAssertTrue(e.until(5) { e.hittableInWindow(large) }, what, file: file, line: line)
+        let title = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Chats'")).firstMatch
+        XCTAssertTrue(e.until(5) { e.hittableInWindow(title) && title.frame.height > 30 }, "\(what): \(title.exists ? title.frame : .null)", file: file, line: line)
     }
 
     @MainActor
@@ -247,6 +246,7 @@ final class XbinAgentChatsTests: XCTestCase {
             // (the first of the list: at the largest text the others are below the screen)
             let first = try await server.conversations().first?.title
             _ = openList(e, try XCTUnwrap(first))
+            titled(e, "the list opens under its large title (\(mode))")
             shot("list")
             let unread = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Unread")).firstMatch
             if unread.exists, unread.isHittable, !unread.label.contains("Trip") { shot("filters") }
