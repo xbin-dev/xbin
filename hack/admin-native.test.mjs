@@ -47,6 +47,13 @@ test('an update is asked for in the way that loses nothing local', async () => {
   const r = await run([{ tap: button('Update') }], { hash: '#updates' });
   assert.deepEqual(sent(r), [['POST', '/builtins/update', { id: 'tile:chat', mode: 'safe' }]]);
 });
+test('an invitation: the account, then its link handed to the share sheet', async () => {
+  const r = await run([{ tap: button('Invite someone') }, { input: [{ t: 'field', p: { label: 'Name' } }, 'Elena Marsh'] }, { tap: button('Invite') }],
+    { hash: '#people', more: { 'POST /users': { user: { id: 'elena' } }, 'POST /users/elena/invite': { inviteLink: 'https://ws.example/login?invite=abc' } } });
+  assert.deepEqual(sent(r), [['POST', '/users', { id: 'elena', name: 'Elena Marsh' }], ['POST', '/users/elena/invite', null]]);
+  assert.equal(r.calls.find((c) => c.what === 'share').args.text, 'https://ws.example/login?invite=abc');
+  assert.equal(nodes(r.tree.root, 'sheet')[0].p.open, false);
+});
 test('a link to a tab that has no screen here offers the page', async () => {
   const r = await run([], { hash: '#orgs/acme' });
   const [n] = nodes(r.tree.root, 'notice');

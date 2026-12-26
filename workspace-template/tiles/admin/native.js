@@ -173,16 +173,18 @@ function personScreen(u) {
       </section>
     </screen>`;
 }
-async function shareInvite(id, made) {
-  const r = made ?? await xbinApi(`/users/${encodeURIComponent(id)}/invite`, { method: 'POST' });
+// (the link as xbind writes it, with the workspace's own address: this document's may be another)
+async function shareInvite(id) {
+  const r = await xbinApi(`/users/${encodeURIComponent(id)}/invite`, { method: 'POST' });
   await native.share({ text: r.inviteLink || new URL(r.inviteUrl, location.href).href });
 }
 const inviteForm = () => html`
   <sheet open=${!!invite} title="Invite someone" detents="fit" @dismiss=${() => { invite = null; paint(); }}>
     <toolbar><button role="primary" ?busy=${busy === 'invite'} ?disabled=${!/^[a-z0-9][a-z0-9._-]*$/.test(invite?.id ?? '')} @tap=${() => act('invite', async () => {
-      const made = await xbinApi('/users', jbody({ id: invite.id, name: invite.name.trim() || undefined }, 'POST'));
-      const id = invite.id; invite = null; paint();
-      await shareInvite(id, made.inviteUrl || made.inviteLink ? made : null);
+      const { id, name } = invite;
+      await xbinApi('/users', jbody({ id, name: name.trim() || undefined }, 'POST'));
+      invite = null; paint();
+      await shareInvite(id);
     })}>Invite</button></toolbar>
     ${invite ? html`<section>
       <field label="Name" value=${invite.name} focus="invite" autofill="name" capitalize="words" submit="next" @input=${(e) => { invite.name = e.value; if (!invite.typed) invite.id = e.value.trim().toLowerCase().split(/\s+/)[0].replace(/[^a-z0-9._-]/g, ''); paint(); }}/>
