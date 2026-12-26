@@ -76,6 +76,10 @@ export function chatScenes({ NOW }) {
     a.work('', [['acp:execute', { command: 'go vet ./...' }, live ? '(running…)' : 'ok', { kind: 'execute', title: 'go vet ./...', status: live ? 'in_progress' : 'completed', rawInput: { command: 'go vet ./...' }, ...(live ? {} : { exitCode: 0, output: '' }) }]]);
   };
   const long = 'Work out why the nightly import of orders from the old shop stops half way through on Mondays and only on Mondays';
+  // a permission of the coding agent's; the rule is the backend's: calls of this kind with this very title
+  const permit = (title, command, always) => [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:execute' } }],
+    harness: { pid: '1', callId: 'k70-4', tool: { kind: 'execute', title, command }, rule: { kind: 'execute', title },
+      options: [{ optionId: 'a', name: 'Allow once', kind: 'allow_once' }, { optionId: 'b', name: always, kind: 'allow_always' }, { optionId: 'c', name: 'Reject', kind: 'reject_once' }] } } }, (a) => coder(a, { live: false }))];
   return {
     'turn-done': [{ hash: 'c=50' }, [], conv(50, {}, done())],
     'turn-open': [{ hash: 'c=50' }, [open(), { event: [{ t: 'toolcard', p: { title: 'Ran the auth tests' } }, 'toggle', { open: true }] }], conv(50, {}, done())],
@@ -106,10 +110,10 @@ export function chatScenes({ NOW }) {
     'queued': [{ hash: 'c=50' }, [{ event: [{ t: 'composer' }, 'input', { value: 'Since when is it like that, and who else calls it?' }] }],
       conv(50, { status: 'running', ago: 84, view: { queued: [{ id: 7, text: 'also look at the refresh tokens' }] } }, (a) => { a.user(ASK); a.wait(2); work(a, { live: true }); })],
     'coder-live': [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'running', engine: 'harness', harness: H(), ago: 70 }, (a) => coder(a))],
-    'coder-permit': [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:execute' } }],
-      harness: { pid: '1', callId: 'k70-4', tool: { kind: 'execute', title: 'Apply the migration', command: 'psql -f migrations/0007_users.sql' }, options: [{ optionId: 'a', name: 'Allow once', kind: 'allow_once' }, { optionId: 'b', name: 'Always allow psql', kind: 'allow_always' }, { optionId: 'c', name: 'Reject', kind: 'reject_once' }], rule: { title: 'Always allow remembers `psql` in this conversation.' } } } }, (a) => coder(a, { live: false }))],
+    'coder-permit': permit('Apply the migration', 'psql -f migrations/0007_users.sql', 'Always allow psql'),
+    'coder-always': permit('go test -run TestRouter ./...', 'go test -run TestRouter ./...', 'Always allow'),
     'coder-question': [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'question', park: 'pk', since: NOW, harness: { eid: '1', message: 'Which router library should it use?', mode: 'form',
-      schema: { type: 'object', required: ['lib'], properties: { lib: { type: 'string', title: 'Library', oneOf: [{ const: 'std', title: 'The standard library' }, { const: 'chi', title: 'chi' }, { const: 'gin', title: 'gin' }] } } } } } }, (a) => coder(a, { live: false }))],
+      schema: { type: 'object', required: ['lib'], properties: { lib: { type: 'string', title: 'Library', oneOf: [{ const: 'std', title: 'The standard library (Recommended)' }, { const: 'chi', title: 'chi' }, { const: 'gin', title: 'gin' }] } } } } } }, (a) => coder(a, { live: false }))],
     'coder-plan': [{ hash: 'c=70' }, [], conv(70, { title: 'Split the router', status: 'waiting_input', engine: 'harness', harness: H(), ago: 70, pendingState: { kind: 'approval', park: 'pk', since: NOW, toolCalls: [{ function: { name: 'acp:switch_mode' } }],
       harness: { pid: '1', planApproval: true, plan: '## The plan\n\n1. Move `users` into `users.go`\n2. Move `orders`, then `items`\n3. Delete what is left of `router.go`\n\nThe tests stay as they are: they call the handlers.', tool: { kind: 'switch_mode', title: 'Ready to code?' }, options: [{ optionId: 'a', name: 'Yes, and accept edits', kind: 'allow_always' }, { optionId: 'b', name: 'Yes, ask about each', kind: 'allow_once' }, { optionId: 'c', name: 'No, keep planning', kind: 'reject_once' }] } } }, (a) => coder(a, { live: false }))],
     'details': [{ hash: 'c=50' }, [{ event: [{ t: 'screen', p: { title: 'Fix the token check' } }, 'title', {}] }], conv(50, { completionTokens: 48200, promptTokens: 410000, cachedTokens: 380000, view: { files: [{ path: 'a' }, { path: 'b' }], memory: { goal: 'x' } } }, done())],

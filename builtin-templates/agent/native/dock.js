@@ -15,8 +15,15 @@ import { toast } from './caps.js';
 
 // what was answered here, by its key: it leaves at once, and is back if the answer was refused
 const answered = new Set();
+// what came up last, and when: a thumb on its way to the list, or the second tap on the one before it in this place, is
+// no answer to it
+const SEEN = 350;
+let up = { key: '', at: 0 };
+/** cameUp(w): what is asked in w's place is another thing now (is it sure?). */
+export const cameUp = (w) => { up = { key: w.key, at: Date.now() }; };
 /** answer(w, fn): the person decided: the next one takes its place while the call goes. */
 export const answer = (w, fn) => guard(async () => {
+  if (up.key === w.key && Date.now() - up.at < SEEN) return;
   answered.add(w.key);
   ctx.paint();
   try { await fn(); } catch (e) { answered.delete(w.key); throw e; }
@@ -67,6 +74,7 @@ export function dockTpl(v, t, waits) {
   if (app.halted) {
     out.push(html`<notice tone="warn" title="Every agent is stopped">${app.me.manager ? html`<button icon="power" @tap=${guard(() => app.setHalt(false))}>Resume them</button>` : nothing}</notice>`);
   }
+  if (w && up.key !== w.key) cameUp(w);
   if (w) {
     // whose it is, and which of how many: a tap brings the next one
     if (n > 1 || w.who) {

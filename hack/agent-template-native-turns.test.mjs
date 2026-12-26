@@ -44,6 +44,7 @@ const called = (r, method, re) => r.calls.filter((c) => c.method === method && r
 const push = (type, run, data, root = run) => ({ call: ['push', { type, run, root, data }] });
 const open = (m) => ({ event: [m, 'toggle', { open: true }] });
 const G = { t: 'steps' };
+const SEEN = { wait: 400 }; // what has come up takes an answer once it was there to be seen (native/dock.js)
 
 test('a finished turn: what was asked, one line, the answer; under it what it took and four glyphs, nothing on a row but there', async () => {
   const r = await scene('turn-done', [open(G), { snapshot: 'open' }, open({ t: 'toolcard', p: { title: 'Ran the auth tests' } }), { snapshot: 'line' }]);
@@ -103,7 +104,9 @@ test('three approvals of two subagents and its own: docked, the newest first, on
   const seed = (s) => { s.views[61].run = { ...s.views[61].run, status: 'waiting_input', pendingState: own }; return s; };
   const dock = (t) => { const d = find(t, { t: 'dock' }); const row = find(d, { t: 'row' }), a = find(d, { t: 'approval' }); return [row && row.p.title, row && row.p.detail, a && a.p.title]; };
   const r = await scene('dock-three', [{ snapshot: 'a' }, { tap: { t: 'row', in: { t: 'dock' } } }, { snapshot: 'b' }, { tap: { t: 'row', in: { t: 'dock' } } }, { snapshot: 'c' }, { tap: { t: 'row', in: { t: 'dock' } } },
-    { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { snapshot: 'd' }], { seed });
+    { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { snapshot: 'early' }, SEEN,
+    { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { event: [{ t: 'approval' }, 'choose', { id: 'approve' }] }, { snapshot: 'd' }], { seed });
+  assert.deepEqual(dock(r.snapshots.early), dock(r.snapshots.a), 'a tap as it comes up is no answer to it');
   assert.deepEqual(dock(r.snapshots.a), ['books', '1 of 3', 'Send the reminder for invoice 17']);
   assert.deepEqual(dock(r.snapshots.b), ['mail', '2 of 3', 'Send message with mail']);
   assert.deepEqual(dock(r.snapshots.c), ['This conversation', '3 of 3', 'Run a command']);
@@ -117,7 +120,7 @@ test('three approvals of two subagents and its own: docked, the newest first, on
 });
 
 test('an approval refused by the backend is back, with why', async () => {
-  const r = await scene('dock-approval', [{ event: [{ t: 'approval' }, 'choose', { id: 'deny' }] }, { wait: 40 }], { seed: (s) => ({ ...s, routes: [...s.routes, ['POST', '/runs/60/approve$', { error: 'the agent has moved on' }, 409]] }) });
+  const r = await scene('dock-approval', [SEEN, { event: [{ t: 'approval' }, 'choose', { id: 'deny' }] }, { wait: 40 }], { seed: (s) => ({ ...s, routes: [...s.routes, ['POST', '/runs/60/approve$', { error: 'the agent has moved on' }, 409]] }) });
   const d = find(r.tree, { t: 'dock' });
   assert.ok(find(d, { t: 'approval' }));
   assert.equal(find(d, { t: 'notice', p: { tone: 'danger' } }).p.text, 'the agent has moved on');
@@ -128,17 +131,29 @@ test('a coding agent: its plan names the line, its context a ring past a half; a
   const g = find(r.tree, G);
   assert.deepEqual([g.p.title, g.p.detail, g.p.live], ['Move the users routes', '2 of 3', 'agent']);
   assert.equal(find(r.tree, { t: 'button', in: { t: 'composer' } }).p.gauge?.value ?? all(find(r.tree, { t: 'composer' }), { t: 'button' }).find((b) => b.p.gauge).p.gauge.value, 0.64);
-  r = await scene('coder-permit', [{ event: [{ t: 'approval' }, 'choose', { id: 'a' }] }, { wait: 30 }]);
+  r = await scene('coder-permit', [SEEN, { event: [{ t: 'approval' }, 'choose', { id: 'a' }] }, { wait: 30 }]);
   assert.deepEqual(called(r, 'POST', /\/runs\/70\/approve$/).map((b) => [b.option, b.park]), [['a', 'pk']]);
   r = await scene('coder-permit');
   const p = find(r.tree, { t: 'approval' });
   assert.deepEqual([p.p.title, p.p.code, p.p.options.map((o) => o.label)], ['Apply the migration', '$ psql -f migrations/0007_users.sql', ['Allow once', 'Always allow psql', 'Reject']]);
+  assert.equal(p.p.note, undefined, 'the option says what it covers');
+  r = await scene('coder-always');
+  assert.equal(find(r.tree, { t: 'approval' }).p.note, 'Always allow: this command, in this conversation');
+  // one that raises it is asked twice, and the second of two taps in one place is no yes
+  const bypass = (s) => { s.views[70].run.pendingState.harness.options.push({ optionId: 'd', name: 'Allow everything', kind: 'allow_always', explicit: true }); return s; };
+  const pick = (id) => ({ event: [{ t: 'approval' }, 'choose', { id }] });
+  r = await scene('coder-permit', [SEEN, pick('d'), pick('yes'), { snapshot: 'sure' }, SEEN, pick('yes'), { wait: 30 }], { seed: bypass });
+  assert.equal(find(r.snapshots.sure, { t: 'approval' }).p.title, 'Allow everything?');
+  assert.deepEqual(called(r, 'POST', /\/runs\/70\/approve$/).map((b) => b.option), ['d']);
   r = await scene('coder-plan');
   const d = find(r.tree, { t: 'dock' });
   assert.ok(find(d, { t: 'card', p: { title: 'Plan' } }).c.some((n) => n.t === 'markdown'));
   assert.deepEqual([find(d, { t: 'approval' }).p.title, find(d, { t: 'approval' }).p.feedback], ['Go ahead with this plan?', true]);
   r = await scene('coder-question');
   assert.deepEqual([find(r.tree, { t: 'question' }).p.style, find(r.tree, { t: 'question' }).p.title], ['rows', 'Which router library should it use?']);
+  assert.equal(find(r.tree, { t: 'question' }).p.schema.properties.lib.default, 'std', 'the one it recommends is marked: Answer is one tap');
+  r = await scene('coder-question', [SEEN, { event: [{ t: 'question' }, 'submit', { content: { lib: 'chi' } }] }, { wait: 30 }]);
+  assert.deepEqual(called(r, 'POST', /\/runs\/70\/harness\/answer$/).map((b) => b.content), [{ lib: 'chi' }]);
 });
 
 test('a turn that stopped before its end: what happened stands in the conversation, what goes on is docked', async () => {
