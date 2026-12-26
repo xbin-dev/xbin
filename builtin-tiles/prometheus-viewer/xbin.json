@@ -14,6 +14,12 @@
   // to change.
   "agent": "read",
 
+  // Its card on the app's mobile screens: the metrics one keeps.
+  "mobile": {
+    "screen": "./card.js",
+    "card": { "span": 4, "rows": 3, "min": { "span": 2, "rows": 2 }, "max": { "span": 4, "rows": 8 } }
+  },
+
   "interfaces": {
     "sources": { "kind": "http", "service": "prometheus", "multi": true }
   }
