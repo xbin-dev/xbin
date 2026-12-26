@@ -146,6 +146,7 @@ private struct ScreenBody: View {
     let node: XbinNode
     let layout: ScreenLayout
     @Environment(\.xbinInTabBar) private var inTabBar
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbinNav) private var nav
 
     var body: some View {
@@ -168,7 +169,7 @@ private struct ScreenBody: View {
     private var styled: some View {
         switch layout.style {
         case .list:
-            ListScreenBody(layout: layout, search: nav.inTab && TabsState.searchesInList(node) ? node : nil)
+            ListScreenBody(layout: layout, search: nav.inTab && width != .regular && TabsState.searchesInList(node) ? node : nil)
         case .form:
             Form { rows }
                 .concreteBackground()

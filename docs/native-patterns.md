@@ -385,7 +385,8 @@ const paint = () => render(html`<tabs style="bar" selected=${tab} @change=${(e) 
 - Only the tab in front is built. The app keeps what the others showed, so a list
   is where the person left it, at once, and brings it up to date as you render.
 - A `list` screen has its large title, and its `search` under it as the list's
-  first row: a tap opens the field over the keyboard, where the tabs were. Its
+  first row: a tap opens the field over the keyboard, where the tabs were (on an
+  iPad it is a button of the bar). Its
   `place="bottom"` toolbar stands above the tabs.
 - On a wide screen (`native.width === 'regular'`) a list beside its detail serves
   better: render a `split` as the whole view there, not one inside a tab.

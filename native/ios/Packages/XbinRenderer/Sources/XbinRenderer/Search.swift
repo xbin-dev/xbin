@@ -79,18 +79,11 @@ struct SearchModifier: ViewModifier {
                 .onAppear {
                     ask(search.focus)
                     guard opens else { return }
-                    navTrace("search of \(n.key) opens")
-                    // (once the bar has its button: an iPad's took no note of a search that was open before it was there)
-                    Task { @MainActor in
-                        try? await Task.sleep(for: .milliseconds(60))
-                        opened = true
-                        focused = true
-                    }
+                    // (at once: a moment later the bar had its button already, and took no note)
+                    opened = true
+                    focused = true
                 }
-                .onChange(of: opened) { _, now in
-                    navTrace("search of \(n.key) open \(now)")
-                    if !now { ended?() }
-                }
+                .onChange(of: opened) { _, now in if !now { ended?() } }
                 .onChange(of: search.focus) { _, now in ask(now) }
         } else {
             content

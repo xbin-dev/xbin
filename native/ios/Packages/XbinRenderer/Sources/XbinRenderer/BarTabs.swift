@@ -65,17 +65,18 @@ struct TabSearchRow: View {
     }
 }
 
-/// The search of a screen in a tab. A list's opens from its first row
-/// (``TabSearchRow``), another screen's from the bar.
+/// The search of a screen in a tab. A list's opens from its first row on a
+/// phone (``TabSearchRow``), another screen's, and an iPad's, from the bar.
 struct TabSearch: ViewModifier {
     let screen: XbinNode
     let bar: TabsBar
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbin) private var cx
 
     func body(content: Content) -> some View {
         if screen.value("search") == nil {
             content
-        } else if !TabsState.searchesInList(screen) {
+        } else if width == .regular || !TabsState.searchesInList(screen) {
             content.modifier(SearchModifier(node: screen)).modifier(InBar())
         } else if bar.searching {
             content.modifier(SearchModifier(node: screen, opens: true, ended: { [bar] in bar.searching = false })).modifier(InBar())
@@ -103,15 +104,13 @@ struct HostedTabPane: View {
     /// The tab in front: only its `nav` pushes.
     let current: Bool
     @Environment(\.xbin) private var cx
-    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbinImages) private var images
     @Environment(\.xbinCompact) private var compact
 
     var body: some View {
         content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
             .environment(\.xbinTabsBar, bar)
-            // (a phone's field lies where the tabs are; an iPad's is in the bar over them)
-            .toolbarVisibility(bar.searching && width != .regular ? .hidden : .automatic, for: .tabBar)
+            .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
     }
 
     @ViewBuilder

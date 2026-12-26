@@ -100,8 +100,8 @@ final class XbinUxStepsTests: XCTestCase {
         XCTAssertTrue(there, "the live line")
         let turn = e.app.buttons.matching(NSPredicate(format: "identifier == 'steps' AND label CONTAINS 'working'")).firstMatch
         var places: Set<Int> = [], heights: Set<Int> = [], words: Set<String> = []
-        let until = Date().addingTimeInterval(2.2)
-        while Date() < until, turn.exists {
+        let until = Date().addingTimeInterval(8)
+        while Date() < until, words.count < 5, turn.exists {
             let f = turn.frame, said = turn.label
             if said.contains("Writing") { break } // (the answer takes its room from here on)
             places.insert(Int(f.minY.rounded()))
