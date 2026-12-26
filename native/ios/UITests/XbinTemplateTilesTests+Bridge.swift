@@ -49,7 +49,8 @@ extension XbinTemplateTilesTests {
         let connect = button(e, "Connect")
         XCTAssertTrue(e.until(5) { connect.exists && connect.isEnabled }, "both are there")
         connect.tap()
-        XCTAssertTrue(row(e, "Connected").waitForExistence(timeout: 15), "connected")
+        let connected = e.app.staticTexts["Connected"].firstMatch.waitForExistence(timeout: 15)
         e.shot("bridge-05-connected")
+        XCTAssertTrue(connected, "connected, under the title")
     }
 }

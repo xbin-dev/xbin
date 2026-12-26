@@ -35,19 +35,20 @@ function go(o) {
   if (!events()) load();
 }
 
-const row = (e) => html`
+// `turned`: on a page that a swipe turns, where a row's own swipes would be in its way: they are in the long press alone.
+const row = (e, turned) => html`
   <row title=${e.title} titleLines="2" subtitle=${[e.minutes ? lasts(e.minutes) : '', e.place].filter(Boolean).join(', ') || nothing} subtitleLines="1"
       detail=${e.at ? nothing : 'All day'} detailAt=${e.at ?? nothing} detailFormat="time" detailPlace="title" ?selected=${e.id === open}
       badge=${isNow(e, Date.now()) ? 'Now' : nothing} badgeTone="accent" nav @tap=${() => go({ open: e.id })}>
     <actions full menu="press">
-      <button icon="trash" role="destructive" @tap=${() => remove(e)}>Delete</button>
-      <button icon="pencil" tone="accent" @tap=${() => write({ event: e })}>Edit</button>
+      <button icon="trash" role="destructive" place=${turned ? 'menu' : 'both'} @tap=${() => remove(e)}>Delete</button>
+      <button icon="pencil" tone="accent" place=${turned ? 'menu' : 'both'} @tap=${() => write({ event: e })}>Edit</button>
       <button place="menu" icon="calendar-plus" @tap=${() => toPhone(e)}>Add to this phone's calendar</button>
     </actions>
   </row>`;
 const problem = () => (failed ? html`<notice tone="danger" text=${failed}><button @tap=${load}>Try again</button></notice>` : nothing);
 const shapes = () => html`<stack gap="l">${[1, 2, 3].map(() => html`<skeleton kind="row"/>`)}</stack>`;
-const rows = (d, none) => (!events() ? (failed ? nothing : shapes()) : on(d).length ? repeat(on(d), (e) => e.id, row) : none);
+const rows = (d, none, turned = false) => (!events() ? (failed ? nothing : shapes()) : on(d).length ? repeat(on(d), (e) => e.id, (e) => row(e, turned)) : none);
 const nothingOn = html`<stack><text tone="muted">Nothing planned</text></stack>`;
 
 // The month: the system's own, turned and tapped as in any app, with a mark under the days that have something on; under
@@ -59,7 +60,7 @@ function monthView() {
     <field kind="date" calendar value=${day} days=${marksOf(Object.values(months).flat())} @month=${(e) => turned(e.value)} @change=${(e) => go({ day: e.value })}/>
     <list style="plain">
       <section title=${dayWords(day, today())}>${rows(day, nothingOn)}</section>
-      ${repeat(later, ([d]) => d, ([d, list]) => html`<section title=${dayWords(d, today())}>${repeat(list, (e) => e.id, row)}</section>`)}
+      ${repeat(later, ([d]) => d, ([d, list]) => html`<section title=${dayWords(d, today())}>${repeat(list, (e) => e.id, (e) => row(e, false))}</section>`)}
     </list>`;
 }
 // The week and the day: a page each, turned by a swipe, alone on the screen (a line of chips may stand over a pager).
@@ -67,7 +68,7 @@ function monthView() {
 const weekView = () => html`
   <pager selected=${weekOf(day)[0]} dots=${false} @change=${(e) => go({ day: weekOf(today())[0] === e.key ? today() : e.key })}>
     ${repeat([-7, 0, 7].map((n) => plusDays(weekOf(day)[0], n)), (d) => d, (first) => html`<list style="plain">${problem()}
-      ${repeat(weekOf(first), (d) => d, (d) => html`<section title=${dayWords(d, today())} more="Add" @more=${() => write({ day: d })}>${rows(d, nothing)}</section>`)}</list>`)}
+      ${repeat(weekOf(first), (d) => d, (d) => html`<section title=${dayWords(d, today())} more="Add" @more=${() => write({ day: d })}>${rows(d, nothing, true)}</section>`)}</list>`)}
   </pager>`;
 function dayView() {
   const near = weekOf(day).flatMap((d) => [plusDays(d, -7), d, plusDays(d, 7)]).sort();
@@ -78,7 +79,7 @@ function dayView() {
 }
 function dayPage(d) {
   if (!events()) return html`<list style="plain">${problem()}<section>${rows(d)}</section></list>`;
-  const lines = [...on(d).map((e) => [e.at ?? 0, row(e)]), ...gaps(on(d), d, Date.now()).map((g) => [g.at, html`
+  const lines = [...on(d).map((e) => [e.at ?? 0, row(e, true)]), ...gaps(on(d), d, Date.now()).map((g) => [g.at, html`
     <row icon="plus" title=${g.minutes === 720 ? 'Nothing planned' : `Free for ${lasts(g.minutes)}`} tone="muted" detailAt=${g.at} detailFormat="time" detailPlace="title" @tap=${() => write({ at: g.at })}/>`])];
   return html`<list style="plain">${lines.length ? lines.sort((a, b) => a[0] - b[0]).map((l) => l[1]) : html`<empty icon="calendar" title="Nothing planned"/>`}</list>`;
 }

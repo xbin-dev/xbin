@@ -72,12 +72,13 @@ const instead = () => (!mail && !failed ? html`<section><stack gap="xl">${[1, 2,
 const problem = () => (failed ? html`<notice tone="danger" text=${failed}><button @tap=${() => (open ? show(open) : load())}>Try again</button></notice>` : nothing);
 
 const inbox = () => html`
-  <screen title=${picking ? `${picked.length} selected` : BOXES[box]} style="list" large refreshable @refresh=${load}
+  <screen title=${BOXES[box]} style="list" large refreshable @refresh=${load}
       search=${query} searchPlaceholder="Search mail" @search=${(e) => { query = e.value; paint(); }}>
     <toolbar><button @tap=${() => { picking = !picking; picked = []; paint(); }}>${picking ? 'Done' : 'Select'}</button></toolbar>
     ${picking ? html`<toolbar place="bottom">
         <button icon="archive" ?disabled=${!picked.length} @tap=${() => archive(picked)}>Archive</button>
         <button icon="mail-open" ?disabled=${!picked.length} @tap=${() => change(all(picked, { unread: false }))}>Mark as read</button>
+        <text style="footnote" tone="muted">${`${picked.length} selected`}</text>
         <button icon="trash" role="destructive" ?disabled=${!picked.length} @tap=${() => bin(picked)}>Delete</button>
       </toolbar>` : html`<toolbar place="bottom">
         <text style="caption" tone="muted">${!mail ? '' : unread() ? `${unread()} unread` : 'All read'}</text>

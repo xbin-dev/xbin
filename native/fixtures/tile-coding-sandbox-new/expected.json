@@ -69,7 +69,7 @@
       {"k":"r.1.0.1","t":"button","p":{"role":"primary","style":"filled","disabled":false,"busy":false,"shortcut":"cmd+return","label":"Create"},"e":["tap"]}
     ]},
     {"k":"r.1.2.0","t":"section","c":[
-      {"k":"r.1.2.0.0","t":"field","p":{"label":"Name","inline":true,"value":"dev","submit":"go","focus":"s1","caret":"all","capitalize":"none","correct":false,"max":64},"e":["input","submit"]},
+      {"k":"r.1.2.0.0","t":"field","p":{"label":"Name","inline":true,"value":"dev","submit":"go","capitalize":"none","correct":false,"max":64},"e":["input","submit"]},
       {"k":"r.1.2.0.1","t":"picker","p":{"label":"Image","style":"menu","value":"base","options":[{"value":"base","label":"Ubuntu with git, Go, Node and Python","detail":"git, go, node, python3"},{"value":"node","label":"Node 24 and pnpm","detail":"git, node, pnpm"},{"value":"xbin","label":"xbin development: sudo, podman, Node 24","detail":"git, go, podman, zstd"},{"value":"rust","label":"Rust","detail":"cargo"}]},"e":["change"]},
       {"k":"r.1.2.0.3","t":"picker","p":{"label":"Size","style":"segmented","value":"small","options":[{"value":"small","label":"Small"},{"value":"medium","label":"Medium"},{"value":"large","label":"Large"}]},"e":["change"]},
       {"k":"r.1.2.0.4","t":"text","p":{"style":"footnote","tone":"muted","text":"2 GiB RAM, 2 vCPU, 20 GiB disk"}}

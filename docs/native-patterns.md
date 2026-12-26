@@ -83,7 +83,9 @@ strings. A `selecting` you bind also starts when two fingers are drawn down the 
 ```
 
 While it is on, a tap picks and sends no `tap`, and no swipe or menu opens. Put what
-can be done in a bottom `toolbar`, and Done in the bar. A picked row that leaves the
+can be done in a bottom `toolbar`, with how many are picked as a `text` among the
+buttons (a title that counted them is out of sight once the rows are scrolled),
+and Done in the bar. A picked row that leaves the
 list (a filter) stays in `selected` until you take it out.
 
 **Dragging rows.** `reorder` and `@move`: the row is held, then dragged; while
@@ -345,7 +347,8 @@ screen, or under a line of `chips` there (its days), it takes the rest of it and
 each page scrolls by itself, a `list` as a list of the screen's own; elsewhere it is
 as tall as the page in front, or its `height`. What scrolls sideways inside a
 page — a wide table, code, a map — keeps its swipes: there a swipe never turns
-the page.
+the page. A row's own swipes are the exception: give the buttons of its
+`actions` `place="menu"` on a page, where a swipe turns the page.
 
 ```js
 html`<screen title=${mail.subject}>

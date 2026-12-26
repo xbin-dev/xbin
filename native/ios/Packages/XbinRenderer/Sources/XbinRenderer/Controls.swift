@@ -364,13 +364,15 @@ struct PickerNodeView: View {
                 picker.pickerStyle(.menu)
             } else {
                 // (the system writes a menu picker's label in a list or a form alone: in a card, and in a sheet that fits, it is ours)
-                HStack(spacing: 8) {
-                    Text(verbatim: label).layoutPriority(1)
-                    NodeTip(node: node, label: label)
-                    Spacer(minLength: 0)
-                    picker.pickerStyle(.menu).labelsHidden().accessibilityLabel(Text(verbatim: label))
-                        .padding(.trailing, -12) // (the button's own margin: its words end where the others do)
+                HStack(spacing: 12) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: label)
+                        NodeTip(node: node, label: label)
+                    }
+                    .layoutPriority(1) // (a long choice is cut short, never what it is a choice of)
+                    BarPicker(options: options, selection: selection, label: label, trailing: true)
                 }
+                .disabled(p.bool("disabled"))
             }
         }
     }
@@ -389,6 +391,8 @@ private struct BarPicker: View {
     /// Under its label in a list, at the accessibility sizes: the whole
     /// line, in text that still fits a choice's name on it.
     var ownLine = false
+    /// Beside its label in a card or a sheet that fits: at the line's end, as wide as is left.
+    var trailing = false
     @ScaledMetric(relativeTo: .subheadline) private var maxWidth: CGFloat = 150
     @ScaledMetric(relativeTo: .footnote) private var maxWidthInComposer: CGFloat = 190
 
@@ -407,13 +411,16 @@ private struct BarPicker: View {
                 Text(verbatim: shown)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                    .frame(maxWidth: ownLine ? .infinity : inComposer ? maxWidthInComposer : maxWidth, alignment: ownLine ? .leading : .center)
+                    .frame(maxWidth: ownLine || trailing ? .infinity : inComposer ? maxWidthInComposer : maxWidth,
+                           alignment: ownLine ? .leading : trailing ? .trailing : .center)
                 Image(systemName: XbinIcons.UI.pickerChevrons)
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(XbinColor.muted)
             }
             if ownLine {
                 face.font(.body).foregroundStyle(XbinColor.accentText).dynamicTypeSize(...DynamicTypeSize.accessibility1)
+            } else if trailing {
+                face.font(.body).foregroundStyle(XbinColor.accentText)
             } else if inComposer {
                 face.modifier(ComposerControlLook())
             } else {
