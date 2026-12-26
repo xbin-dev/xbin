@@ -6,7 +6,7 @@
         {"k":"r.0.0.1.1","t":"picker","p":{"style":"segmented","value":"month","options":[{"value":"month","label":"Month"},{"value":"week","label":"Week"},{"value":"day","label":"Day"}]},"e":["change"]},
         {"k":"r.0.0.1.2","t":"button","p":{"icon":"plus","style":"filled","shortcut":"cmd+n","label":"New event"},"e":["tap"]}
       ]},
-      {"k":"r.0.0.3.0","t":"field","p":{"kind":"date","calendar":true,"value":"2026-09-21"},"e":["change"]},
+      {"k":"r.0.0.3.0","t":"field","p":{"kind":"date","calendar":true,"value":"2026-09-21","days":[{"day":"2026-09-21","count":4,"label":"4 events"},{"day":"2026-09-22","count":1,"label":"1 event"},{"day":"2026-09-24","count":2,"label":"2 events"},{"day":"2026-09-28","count":1,"label":"1 event"}]},"e":["month","change"]},
       {"k":"r.0.0.3.1","t":"list","p":{"style":"plain"},"c":[
         {"k":"r.0.0.3.1.0","t":"section","p":{"title":"Today"},"c":[
           {"k":"r.0.0.3.1.0.0:2026-09-21/1","t":"row","p":{"title":"Ada's birthday","titleLines":2,"subtitleLines":1,"detail":"All day","detailFormat":"time","detailPlace":"title","selected":false,"badgeTone":"accent","nav":true},"e":["tap"],"c":[
