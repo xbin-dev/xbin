@@ -99,16 +99,19 @@ final class XbinAgentTurnTests: XCTestCase {
         e.shot("turn-03-answer")
         for _ in 0..<2 where !e.hittableInWindow(done) { e.app.swipeDown() }
         e.settled(done)
-        let y = done.frame.minY
+        let at = done.frame.origin
         done.tap()
         let step = e.agentStep("Noted what the files say")
         e.expect(step, 10, "its steps, each by what it did")
         XCTAssertTrue(e.agentStep("Listed the files").exists && e.containing("Nothing in the files.").exists, "…and what was said on the way")
         e.settled(done)
-        XCTAssertLessThan(abs(done.frame.minY - y), 2, "opened under the finger")
+        XCTAssertLessThan(abs(done.frame.minY - at.y), 2, "opened under the finger")
         e.shot("turn-04-steps")
         step.tap()
         XCTAssertTrue(e.containing("text: files: none").waitForExistence(timeout: 10), "a step opens to what it was asked")
+        e.settled(done)
+        XCTAssertLessThan(abs(done.frame.minX - at.x), 1, "…and nothing goes sideways for it")
+        XCTAssertLessThan(abs(done.frame.minY - at.y), 2, "…nor up or down")
         e.shot("turn-05-a-step")
 
         // spoken: heard by the app, sent once the person says so

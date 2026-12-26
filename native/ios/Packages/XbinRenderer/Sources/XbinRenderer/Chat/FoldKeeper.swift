@@ -53,11 +53,12 @@ final class FoldKeeper {
         guard !s.isTracking else { return } // (a finger that moves the list lets go of it: TranscriptView)
         let inset = s.adjustedContentInset
         let end = max(-inset.top, s.contentSize.height + inset.bottom - s.bounds.height)
-        let want = min(max(top(of: line, in: s) - place, -inset.top), end)
-        guard abs(want - s.contentOffset.y) > 0.5 else { return }
-        navTrace("fold: \(s.contentOffset.y) back to \(want)")
+        // (sideways it never goes)
+        let want = CGPoint(x: -inset.left, y: min(max(top(of: line, in: s) - place, -inset.top), end)), at = s.contentOffset
+        guard abs(want.y - at.y) > 0.5 || abs(want.x - at.x) > 0.5 else { return }
+        navTrace("fold: \(at) back to \(want)")
         putting = true
-        s.contentOffset.y = want
+        s.contentOffset = want
         putting = false
     }
 }
