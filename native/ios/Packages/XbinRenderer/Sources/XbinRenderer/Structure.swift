@@ -81,13 +81,14 @@ struct SectionView: View {
         let collapsed = collapsible && (node.value("collapsed")?.boolValue ?? false)
         let footer = collapsed ? nil : p.nonEmpty("footer")
         if placement == .list {
-            Section {
-                if !collapsed { ListGroupRows(nodes: node.children, group: node) }
-            } header: {
-                SectionHeader(node: node, collapsible: collapsible, collapsed: collapsed)
-            } footer: {
-                // (a plain list draws one as a row, in the text's size and ink, a line under it)
-                if let footer { Text(verbatim: footer).font(.footnote).foregroundStyle(XbinColor.muted).listRowSeparator(.hidden) }
+            let titled = collapsible || p.has("tip") || ["title", "badge", "more"].contains { p.nonEmpty($0) != nil }
+            Group {
+                if titled {
+                    Section { rows(collapsed) } header: { SectionHeader(node: node, collapsible: collapsible, collapsed: collapsed) } footer: { foot(footer) }
+                } else {
+                    // (a header with nothing in it is a header's height of nothing)
+                    Section { rows(collapsed) } footer: { foot(footer) }
+                }
             }
             .listSectionSeparator(footer == nil ? .automatic : .hidden, edges: .bottom)
             .modifier(SectionIndex(letter: p.nonEmpty("index")))
@@ -106,6 +107,19 @@ struct SectionView: View {
                 }
             }
         }
+    }
+}
+
+extension SectionView {
+    @ViewBuilder
+    private func rows(_ collapsed: Bool) -> some View {
+        if !collapsed { ListGroupRows(nodes: node.children, group: node) }
+    }
+
+    /// (a plain list draws one as a row, in the text's size and ink, a line under it)
+    @ViewBuilder
+    private func foot(_ words: String?) -> some View {
+        if let words { Text(verbatim: words).font(.footnote).foregroundStyle(XbinColor.muted).listRowSeparator(.hidden) }
     }
 }
 

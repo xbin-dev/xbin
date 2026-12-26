@@ -79,9 +79,6 @@ extension ControlSize {}
 public struct _ControlSizeHolder {}
 extension ProgressView where Label == EmptyView, CurrentValueLabel == EmptyView {}
 public func withAnimation<Result>(_ body: () throws -> Result) rethrows -> Result { try body() }
-extension Section where Parent == EmptyView, Content: View, Footer: View {
-    public init(@ViewBuilder content: () -> Content, @ViewBuilder footer: () -> Footer) {}
-}
 // iOS 27.1 (reported: github.com/artemnovichkov/iPhone-Duo-by-Examples); the app
 // reaches it only when run.sh --sdk-27-1 builds the stub SwiftUI as the 27.1
 // SDK's (-user-module-version 8.0.85).
