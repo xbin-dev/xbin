@@ -69,7 +69,12 @@ final class XbinAgentTurnTests: XCTestCase {
         var words: Set<String> = [], heights: Set<Int> = []
         let waits = dock(e)
         let until = Date().addingTimeInterval(25)
-        while Date() < until, !waits.exists { if live.exists { words.insert(live.label); heights.insert(Int(live.frame.height.rounded())) } }
+        while Date() < until, !waits.exists {
+            // (its words and its height of one moment: it asks for approval at any time, and is no live line then)
+            guard live.exists, let now = try? live.snapshot() else { continue }
+            words.insert(now.label)
+            heights.insert(Int(now.frame.height.rounded()))
+        }
         print("agent-turn: the live line said \(words.count) things, high \(heights)")
         XCTAssertGreaterThan(words.count, 1, "it says what it is at")
         XCTAssertEqual(heights.count, 1, "as high as it was")
@@ -94,16 +99,19 @@ final class XbinAgentTurnTests: XCTestCase {
         e.shot("turn-03-answer")
         for _ in 0..<2 where !e.hittableInWindow(done) { e.app.swipeDown() }
         e.settled(done)
-        let y = done.frame.minY
+        let at = done.frame.origin
         done.tap()
         let step = e.agentStep("Noted what the files say")
         e.expect(step, 10, "its steps, each by what it did")
         XCTAssertTrue(e.agentStep("Listed the files").exists && e.containing("Nothing in the files.").exists, "…and what was said on the way")
         e.settled(done)
-        XCTAssertLessThan(abs(done.frame.minY - y), 2, "opened under the finger")
+        XCTAssertLessThan(abs(done.frame.minY - at.y), 2, "opened under the finger")
         e.shot("turn-04-steps")
         step.tap()
         XCTAssertTrue(e.containing("text: files: none").waitForExistence(timeout: 10), "a step opens to what it was asked")
+        e.settled(done)
+        XCTAssertLessThan(abs(done.frame.minX - at.x), 1, "…and nothing goes sideways for it")
+        XCTAssertLessThan(abs(done.frame.minY - at.y), 2, "…nor up or down")
         e.shot("turn-05-a-step")
 
         // spoken: heard by the app, sent once the person says so

@@ -79,6 +79,7 @@ public struct ScrollPosition: Sendable {
     public init(edge: Edge) {}
     public mutating func scrollTo(edge: Edge) {}
     public mutating func scrollTo(y: CGFloat) {}
+    public mutating func scrollTo(point: CGPoint) {}
     public mutating func scrollTo(id: some Hashable & Sendable, anchor: UnitPoint? = nil) {}
     public var viewID: (any Hashable & Sendable)? { nil }
     public func viewID<T: Hashable>(type: T.Type) -> T? { nil }
