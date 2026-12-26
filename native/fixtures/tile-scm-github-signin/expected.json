@@ -1,0 +1,20 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"screen","p":{"title":"GitHub","style":"scroll","refreshable":true},"e":["refresh"],"c":[
+    {"k":"r.0.0","t":"toolbar","c":[
+      {"k":"r.0.0.0","t":"button","p":{"icon":"gear","label":"Settings"},"e":["tap"]}
+    ]},
+    {"k":"r.0.1","t":"stack","p":{"gap":"xl","align":"center"},"c":[
+      {"k":"r.0.1.0","t":"stack","p":{"gap":"s","align":"center"},"c":[
+        {"k":"r.0.1.0.0","t":"text","p":{"tone":"muted","text":"Enter this code on GitHub"}},
+        {"k":"r.0.1.0.1","t":"text","p":{"style":"largeTitle","selectable":true,"text":"WDJB-MJHT"}},
+        {"k":"r.0.1.0.2","t":"text","p":{"style":"footnote","tone":"muted","text":"Never type a code somebody sends you"}}
+      ]},
+      {"k":"r.0.1.1","t":"button","p":{"style":"filled","icon":"external","label":"Copy and open GitHub"},"e":["tap"]},
+      {"k":"r.0.1.2","t":"stack","p":{"axis":"h","gap":"xs"},"c":[
+        {"k":"r.0.1.2.0","t":"text","p":{"style":"footnote","tone":"muted","text":"Waiting for GitHub"}},
+        {"k":"r.0.1.2.1","t":"time","p":{"at":1798295252000,"format":"timer","style":"footnote","tone":"muted"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Settings"}}
+]}}
