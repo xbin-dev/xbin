@@ -17,6 +17,11 @@ export const ui = {
   get draft() { return draftOf(); },       // the open place's (draftKey)
   set draft(text) { setDraft(text); },
   q: '',            // the conversation list's search field
+  tokens: [],       // …what narrows it beside words: {id, label, icon} (model/conv-search.js)
+  box: 'all',       // …the filter chosen: all | unread | working | waiting | shared | archived (native/convs.js)
+  pick: null,       // …while conversations are picked: {keys: [their ids, as strings]}
+  find: null,       // the search hit a conversation was opened at: {run, msgId, q}, for the one that draws it
+  opts: null,       // the next new chat's options: {open, title, system, class, …} (native/home.js)
   refreshing: false, // the list is being read again (pull to refresh)
   newChat: null,    // the "new chat with options" sheet: {text, title, system, class}
   rename: null,     // the rename sheet: {id, title}
@@ -39,6 +44,7 @@ export const draftOf = (key = draftKey()) => ui.drafts.get(key) || '';
 export function setDraft(text, key = draftKey()) {
   if (text) ui.drafts.set(key, String(text));
   else ui.drafts.delete(key);
+  ctx.typed();
 }
 // clearer: what a send calls once it went — the draft of the place it was
 // written in, wherever the person is by then (a new chat opens its conversation).
@@ -46,7 +52,7 @@ export const clearer = (key = draftKey()) => () => setDraft('', key);
 
 // The model and the repaint, set once by native/main.js; the seams feature
 // modules draw through (native/ext.js).
-export const ctx = { app: null, paint: () => {}, ext };
+export const ctx = { app: null, paint: () => {}, typed: () => {}, ext }; // typed: a draft changed (native/drafts.js keeps it)
 
 // fail says why something did not work (the web's alert(); a notice here).
 let errT = null;

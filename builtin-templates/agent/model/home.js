@@ -2,18 +2,34 @@
 // "Needs you" list says about each item (GET /needs). An instance that
 // specializes the agent (a persona, a domain) changes HOME and nothing else;
 // both views (agent.js on the web, a native view) read it from here.
+// EXAMPLES: the template's own, for a first visit: a person who has asked before is offered that instead (startersOf).
+// An instance's are its own list in HOME.
+const EXAMPLES = [
+  'What can you do in this workspace?',
+  'Every morning at 8, check…',
+  'Call apps/… and summarize what it returns',
+];
 export const HOME = {
   title: 'Agent',
   tagline: '', // a line at the app's list, an instance's own
   hi: 'What do you need?',
   sub: '', // a line under it, an instance's own
-  examples: [
-    'What can you do in this workspace?',
-    'Every morning at 8, check…',
-    'Call apps/… and summarize what it returns',
-  ],
+  examples: EXAMPLES,
   placeholder: 'Ask anything…',
 };
+
+/**
+ * startersOf(H, asked): what a new chat offers to ask — {list, asked}: an
+ * instance's own examples; else what the person asked last (GET /asks/recent,
+ * asked: null not read yet); on a first visit the template's.
+ */
+export function startersOf(H, asked) {
+  const own = H.examples !== EXAMPLES && (H.examples || []).length;
+  const before = (asked || []).map((a) => String(a.text || '').trim()).filter(Boolean).slice(0, 3);
+  if (own) return { list: H.examples, asked: false };
+  if (before.length) return { list: before, asked: true };
+  return { list: asked ? H.examples || [] : [], asked: false };
+}
 
 // REASON: why a conversation is in "Needs you" (GET /needs items[].reason);
 // login: a coding agent in it waits for you to sign in (D147 §4.3.9).

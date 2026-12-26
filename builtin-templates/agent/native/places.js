@@ -11,6 +11,7 @@ import { wideNow } from './caps.js';
 
 // agents: whether coding agents had a place when the view last ran (kept in the app's saved state: main.js), so the
 // bar has its tabs before the catalog answers.
+const kept = { sure: false }; // the catalog has answered: what was kept is no longer gone by
 let agents = !!(native.state && typeof native.state === 'object' && native.state.agents);
 /** keptPlaces(): what of the places the saved state holds. */
 export const keptPlaces = () => (agents ? { agents: true } : {});
@@ -19,7 +20,8 @@ export const keptPlaces = () => (agents ? { agents: true } : {});
 export function places() {
   const app = ctx.app;
   app.harness.ensure();
-  if (app.harness.loaded) agents = hasAgents(app);
+  agents ||= hasAgents(app); // (once there it stays: a tab doesn't go while one looks at the bar)
+  if (app.harness.loaded && ui.tab !== 'agents' && !kept.sure) { kept.sure = true; agents = hasAgents(app); }
   return placesOf(app, { agents, at: ui.tab });
 }
 

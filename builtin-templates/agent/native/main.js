@@ -42,8 +42,9 @@ import { VIEW_PAGE } from '../model/session.js';
 import { RELAY } from '../model/sandboxes.js';
 import { ui, ctx, fail, nextFrame } from './ui.js';
 import { chatRouteScreen, chatDrawn } from './chat.js';
-import { newScreen } from './home.js';
-import { listScreen, newChatSheet, renameSheet } from './convs.js';
+import { newScreen, newChatSheet, optionsSheet, wireNext } from './home.js';
+import { listScreen, renameSheet, paintKept, keepList } from './convs.js';
+import { readDrafts, keepDrafts } from './drafts.js';
 import { shareSheet } from './share.js';
 import { sandboxAskSheet } from './sandboxes.js';
 import { hostedWarnSheet } from './hosted.js';
@@ -92,6 +93,7 @@ function paint() {
   nextFrame(() => { queued = false; nav.follow(); draw(); });
 }
 ctx.paint = paint;
+ctx.typed = keepDrafts;
 
 let screens = [];
 let meta = '';
@@ -103,7 +105,7 @@ function draw() {
   const stack = [...own, ...(at < 0 ? ui.stack : ui.stack.slice(0, at)).flatMap(screensOf)];
   screens = [list, ...stack];
   render(html`${layout(list, stack)}${at < 0 ? nothing : settingsSheet(ui.stack.slice(at))}
-    ${newChatSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}${autoSheet()}`);
+    ${newChatSheet()}${optionsSheet()}${renameSheet()}${shareSheet()}${sandboxAskSheet()}${hostedWarnSheet()}${partitionSheets()}${autoSheet()}`);
   // the tile's title and badge in the app's navigator and switcher — the open
   // conversation's on a phone; beside the split (an iPad) the tile's own, as
   // the detail column already names the conversation (D190)
@@ -147,7 +149,7 @@ function tabs(list, stack) {
 const NONE = { projects: ['folder', 'No project open'], auto: ['clock', 'No automation open'], agents: ['terminal', 'No agent open'] };
 function idle() {
   const [icon, title] = NONE[ui.tab] || [];
-  if (!title) return { key: 'home', tpl: newScreen };
+  if (!title) return { key: 'home', tpl: () => newScreen() };
   return { key: `none:${ui.tab}`, tpl: () => html`<screen style="scroll"><empty icon=${icon} title=${title}/></screen>` };
 }
 
@@ -219,7 +221,7 @@ function screensOf(s) {
   const leave = () => { s.flush?.(); const i = ui.stack.indexOf(s); if (i >= 0) nav.cut(i); }; // flush: what was being typed
   switch (s.kind) {
     case 'chat': return [{ key: `chat:${s.id}`, entry: s, tpl: () => chatRouteScreen(s), leave }];
-    case 'new': return [{ key: `new:${s.id}`, entry: s, tpl: newScreen, leave }];
+    case 'new': return [{ key: `new:${s.id}`, entry: s, tpl: () => newScreen(s), leave }];
     case 'auto': return autoScreens().map((x, i) => (i ? x : { ...x, entry: s, leave }));
   }
   return [{ key: `tool:${s.id}`, entry: s, tpl: () => toolScreen(s), leave }];
@@ -241,6 +243,9 @@ function pop(e) {
 }
 
 app.on('*', () => paint());
+app.on('list', keepList);
+app.on('needs', keepList);
+wireNext(app);
 app.on('error', (e) => { if (!nav.quietly()) fail(e); }); // a restored stack's gone conversation just leaves it
 // What the model does on its own reaches the stack: a conversation opened
 // anywhere is pushed, one deleted or revoked leaves it (native/nav.js).
@@ -281,6 +286,9 @@ function syncPreview() {
 
 // --- start --------------------------------------------------------------------------------
 
+// What was here the last time first — the list, what was typed — from the app's store, which answers in a moment; a store
+// that doesn't holds nothing up (the grey rows then stand for the list).
+await Promise.race([Promise.all([paintKept(), readDrafts()]), new Promise((ok) => { setTimeout(ok, 80); })]);
 paint();
 app.start();
 // Where to start: the address the app opened (#c=<id>, #auto[=kind:id],

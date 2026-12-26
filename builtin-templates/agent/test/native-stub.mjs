@@ -3,7 +3,8 @@
 // that runs native.js, so the same seeds that drive the web tests drive the
 // native ones. The stub's own routes answer; this adds what only the native
 // view asks for (paged views, deltas on the stream are the stub's SSE as is)
-// and the seed's extra routes: seed.routes = [[method, regexp source, json, status?]].
+// and the seed's extra routes: seed.routes = [[method, regexp source, json, status?]],
+// seed.hang = [regexp source]: reads that never answer.
 // Coding-harness conversations: seed = harnessSeed() (harness-fixtures.mjs),
 // the same seed the web tests use; native-ext-probe.mjs wraps this setup
 // with a module hooked into every native seam.
@@ -57,6 +58,7 @@ export default function setup({ data, touch: t }) {
     globalThis.__route('PATCH', /\/config$/, (m, o) => json(JSON.parse(JSON.stringify(merge(cfg, JSON.parse(o.body))))));
   }
   for (const [method, re, body, status] of data.seed.routes || []) route(method, re, body, status);
+  for (const re of data.seed.hang || []) globalThis.__route('GET', new RegExp(re), () => new Promise(() => {})); // never answered: what stands there meanwhile
   // what the worker's own stub has that STUB lacks (native, events, dialogs)
   globalThis.xbin = Object.assign(keep, {
     self: stub.self, iface: data.seed.iface ? (slot) => data.seed.iface[slot] ?? null : stub.iface, download: stub.download,
