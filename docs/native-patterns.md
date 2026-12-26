@@ -83,7 +83,9 @@ strings. A `selecting` you bind also starts when two fingers are drawn down the 
 ```
 
 While it is on, a tap picks and sends no `tap`, and no swipe or menu opens. Put what
-can be done in a bottom `toolbar`, and Done in the bar. A picked row that leaves the
+can be done in a bottom `toolbar`, with how many are picked as a `text` among the
+buttons (a title that counted them is out of sight once the rows are scrolled),
+and Done in the bar. A picked row that leaves the
 list (a filter) stays in `selected` until you take it out.
 
 **Dragging rows.** `reorder` and `@move`: the row is held, then dragged; while

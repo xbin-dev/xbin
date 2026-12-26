@@ -127,7 +127,7 @@ final class XbinTemplateTilesTests: XCTestCase {
         e.settled(ada)
         ada.tap()
         row(e, "Invoice 2041").tap()
-        XCTAssertTrue(e.element("2 selected").waitForExistence(timeout: 10), "the title counts them")
+        XCTAssertTrue(e.element("2 selected").waitForExistence(timeout: 10), "the bar counts them")
         e.shot("tiles-email-02-picked")
         button(e, "Done").tap()
         XCTAssertTrue(button(e, "Select").waitForExistence(timeout: 10))
