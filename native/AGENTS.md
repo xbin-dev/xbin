@@ -2303,6 +2303,28 @@ plans/agent-light-loading.md §4, the app's part:
   `XBIN_E2E_URL=http://127.0.0.1:Q` and the account of `<dir>/env`. test01
   writes what it took to `slowlink.txt` beside its pictures.
 
+### A conversation's list, and a tile's tabs (D424, D425)
+
+`XbinUxStepsTests` and `XbinUxTabsTests`, on `apps/ux-steps`, whose turns stream
+from its Go backend; the same tile drives the reference renderer in
+`hack/xb-steps.test.mjs`. `XBIN_E2E_APPLOG=xbin-` brings the app's own words
+(`xbin-nav`, `xbin-emit`) back beside the results. Measured there on iOS 27.2:
+
+- `ScrollGeometry.containerSize` is what is clear of the bars, and
+  `contentOffset` counts from under the top one: with a navigation bar and a
+  composer a list at its end is 116 points short by the two alone. Ask
+  `clearTop` and `clearBottom` (Chat/Transcript.swift).
+- `defaultScrollAnchor` without a role has the last word over one with a role:
+  give each role its own. And a list that opened at its end goes back there with
+  the next update until a finger has scrolled it, whatever its anchors say: what
+  a person tapped is held by its own view (Chat/FoldKeeper.swift).
+- Only the tab in front is in the tree. `XbinTreeModel` keeps the nodes of the
+  others (`park`), so a list has its place when one comes back; they take no event.
+- The navigation bar follows the scroll view of the screen it is over, and over a
+  TabView it finds none: `TabScrolls` (BarTabs.swift) names the tab's list, else a
+  large title neither shows on the second tab nor goes by. A `searchable` there
+  lies at the foot, under the tabs: a tab's search is its list's first row.
+
 ### The notification diagnostics (D394)
 
 plans/push-diagnostics.md's app part; native/spec/push.md §4.3:
