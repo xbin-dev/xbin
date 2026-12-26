@@ -243,7 +243,10 @@ the fixtures, `expected.json` and the renderers in one change
 | `stack-layout` | `stack` vertical and horizontal, every gap, start/center/end, wrap; `spacer`, `divider` |
 | `calls` | what the app does when a tile's code asks (D420–D422): a letter archived with a toast whose Undo a shake runs too, a choice, files in the app's viewer, contacts, a scanned code, a calendar entry (`calls`, `expectCalls`, `undo`); `link` actions to Mail, the phone and Messages |
 | `tile-counter-go` | the shipped `examples/counter-go/native.js`, the first native view a builder reads: the count and its goal, who counted last, +1 in the bottom bar, Reset with Undo in its toast, a form in a closed sheet |
-| `tile-calendar` | the shipped `examples/calendar/native.js` (§18.2): a keyed list, a form whose submit clears the draft, a reload on the tile's bus |
+| `tile-calendar` | the shipped `examples/calendar/native.js`: the month (`field` `calendar`), the day's events and what else is ahead; one deleted by its swipe and brought back by Undo |
+| `tile-calendar-week` | its week: a section a day, Add in each header (`section` `more`) |
+| `tile-calendar-day` | a day there: a `pager` of days under chips with a count, what is free as rows that take something new |
+| `tile-calendar-new` | a new event there: a form in a sheet that holds, likely starts as chips, `datetime`, one Add in the bar |
 | `tile-egress-approver` | the shipped `builtin-tiles/egress-approver/native.js` (§18.3, with the page's `fmt.js`): a pushed whois screen and `pop`, an optimistic approve (a keyed move) reconciled by the poll |
 | `tile-s3-archiver` | the shipped `builtin-tiles/s3-archiver/native.js` (§18.4): a settings form with a `secure` field, Save & test's calls in order, the check's notice |
 | `tile-webhooks` | the shipped `builtin-tiles/webhooks/native.js` (§18.5): a `fragment` of a `nav` and the reveal-once secret `sheet`; a hook's detail screen rotates its secret |
@@ -284,6 +287,10 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-agent-card-small` | the same card made small (2 × 3) in today's app (no store; tile-changed on the document's event stream): the app's loading look, then the counts and the top need on one line; an answered question (tile-changed) reads it again; the row opens its conversation |
 | `tile-agent-card-large` | the same card at 4 × 4 at the largest text size before the accessibility ones (`textScale` 1.353): it lays out in the box it grows to (`grownHeight`) with every line that much taller — the counts and the two needs that fit, none clipped |
 | `tile-agent-card-old-kit` | the same card in an app before the kit's second round: the card clips its rows' words itself, the soft props (line limits, the rows' times, Needs you's tone) are left out — the card as it was |
+| `tile-coding-sandbox` | the coding-sandbox template's list for an operator, everyone's sandboxes (the chip All): what needs a look first, then what runs with what works in it and its memory, a full one's meter, then the stopped |
+| `tile-coding-sandbox-box` | one sandbox: what works in it now (a coding agent, a test run, a terminal), its processor, memory and disk with the last hour as a chart, Terminal filled at the foot |
+| `tile-coding-sandbox-new` | a new sandbox: a sheet that fits, filled in so that Create is the one tap it needs |
+| `tile-coding-sandbox-settings` | the operators' settings, a size on its sheet: steppers in GiB, Save on once something differs |
 | `tile-coding-sandbox-card` | the coding-sandbox template's card (`native/card.js`, D350) at its proposed 4 × 4 for an operator, from the kept copy (a 304, `ready()`): yours running of all, the fleet, what needs a look; your sandboxes as `kv` facts opening their screens (`#mine=<id>`); Stop on the one used last — confirmed, a call to the tile's own `/sbx/` route, then a refresh; New opening `#new` |
 | `tile-coding-sandbox-card-small` | the same card at one column, 3 rows, in today's app (no store; tile-changed on the document's event stream): yours running and the sandbox used last; a stop elsewhere reloads it |
 | `tile-coding-sandbox-card-ungranted` | the same card at 4 × 4 while its `cap:sandboxes` grant waits for an admin (xbind refuses the backend): the refusal in the card's short words over two lines, no sandbox of yours yet, New |
@@ -294,6 +301,7 @@ the fixtures, `expected.json` and the renderers in one change
 | `tile-scm-github-card-unset` | the same card at its smallest (2 × 2) on the shared instance before the GitHub App is set up: the state in one line — its words and Set it up need a third row |
 | `tile-scm-github-card-unset-signin` | the same card at 4 × 4 in a person's partition before the GitHub App is set up (a manager does it at the global instance): not signed in, and what shows once it is, in two lines |
 | `tile-scm-github-card-small` | the same card at one column, 3 rows, in today's app: the open count, none failing, the newest one in a line; a webhook (tile-changed) reloads it |
+| `tile-starter` | the starter template's `native.example.js`, the start of a native view: rows, a swipe with Undo, a form with one Save, a first load, an empty list |
 | `tile-starter-card` | the starter template's card (`card.js`, D350): the smallest correct card a builder copies — drawn at once, `ready()`, a line of words and Open the page (`web`); no `native.js`: the card entry stands alone (D350's second round) |
 | `tile-starter-card-wide` | the same card made wide and taller (4 × 4): the tile's path as a fact the app copies on a tap (a 4 × 3 card holds the words and the button alone) |
 | `tile-admin-card` | the workspace admin console's card (`tiles/admin/card.js`, D350) at 4 × 4: from the copy kept in the store, then xbind's own reads (the tile has no backend): the alerts worst first with the needs-you mark (`meta` `live: needs`), the tiles switched off, the deleted ones and the next wipe (`time`); Alerts opens the console's page (`web`) |

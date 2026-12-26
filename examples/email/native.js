@@ -22,8 +22,10 @@ const shown = () => mail.letters.filter((l) => (box === 'unread' ? l.box === 'in
 
 async function load() {
   try { mail = (await cachedApi('/letters')).data; failed = ''; } catch (e) { failed = String(e.message ?? e); }
-  paint();
+  seen();
 }
+// the open letter is read once both its words and the list are here, whichever comes first
+const seen = () => (body?.id === open && find(open)?.unread ? change({ [open]: { unread: false } }) : paint());
 
 // change({m1: {box: 'archive'}}, 'Archived'): on the screen at once, then in the backend. What the letters were
 // before is all Undo needs: the same call, the other way.
@@ -49,7 +51,7 @@ async function show(id) {
   paint();
   if (!id) return;
   try { body = (await cachedApi(`/letters/${id}`)).data; } catch (e) { failed = String(e.message ?? e); }
-  if (find(id)?.unread) change({ [id]: { unread: false } }); else paint();
+  seen();
 }
 
 const row = (l) => html`
