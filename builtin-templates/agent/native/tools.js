@@ -1,7 +1,7 @@
 // native/tools.js — the screens pushed over a conversation: its memory
 // blocks, its session files (a viewer/editor, share/export, the render
-// preview), the skill library, the run tree (cost, stop), and one tool
-// call in full. The web shows these in conv-panel.js, its settings, the run
+// preview), the skill library, and one tool call in full (the run tree:
+// native/runs.js). The web shows these in conv-panel.js, its settings, the run
 // tree and the render pane; both make the same calls (model/actions.js). Each
 // screen is an entry of ui.stack ({kind, …}); what it loaded lives on the entry.
 import { html, repeat, nothing, native } from '/vendor/xb-native.js';
@@ -18,11 +18,13 @@ import { fileTree, hasDirs, toggled } from '../model/file-tree.js';
 import { ZOOMS, stepZoom, zoomLabel, loadZoom, saveZoom } from '../model/preview-zoom.js';
 import { linksOf } from '../model/report-links.js';
 import { traceScreens } from './debug.js'; // Diagnose context: the instance's debug page in a canvas (D355)
-import { flowKit } from '../model/flows.js';
 import { flowScreens } from './flow.js'; // a workflow's agents, one of them, its script (D411)
+import { runsScreens } from './runs.js'; // the tree of runs below a conversation
 import { whyScreens } from './why.js'; // an agent message's Why? (D356)
 import { mediaScreens, openPicture, side, tall, CARD } from './media.js'; // the images its agents looked at (D398)
 
+// a name below a directory, on an app that has no `level`: em spaces, never a glyph
+const INDENT = '\u2003';
 const isHtml = (p) => /\.html?$/i.test(p || '');
 
 // load runs a screen's loader once (and again on refresh), saying why it failed.
@@ -51,14 +53,14 @@ function refreshView() {
 }
 const stale = (kind, run) => { for (const s of ui.stack) if (s.kind === kind && s.run === run) s.loaded = false; };
 
-const SCREENS = { task: taskTpl, memory: memoryTpl, files: filesTpl, file: fileTpl, skills: skillsTpl, skill: skillTpl, tree: treeTpl, call: callTpl, render: renderTpl, live: liveTpl, ports: portsTpl };
+const SCREENS = { task: taskTpl, memory: memoryTpl, files: filesTpl, file: fileTpl, skills: skillsTpl, skill: skillTpl, call: callTpl, render: renderTpl, live: liveTpl, ports: portsTpl };
 
 // toolScreen: a tool entry of the stack (native/nav.js) as its screen — over
 // the conversation, a project, the list… (native/main.js draws the stack). opts:
 // how it is shown — {close} when it sits beside its conversation (the render
 // preview in halves, D208) rather than pushed.
 export function toolScreen(s, opts = {}) {
-  const tpl = SCREENS[s.kind] || settingsScreens[s.kind] || sandboxScreens[s.kind] || traceScreens[s.kind] || flowScreens[s.kind] || whyScreens[s.kind] || mediaScreens[s.kind];
+  const tpl = SCREENS[s.kind] || settingsScreens[s.kind] || sandboxScreens[s.kind] || runsScreens[s.kind] || traceScreens[s.kind] || flowScreens[s.kind] || whyScreens[s.kind] || mediaScreens[s.kind];
   // a kind this file doesn't know is a seam's (ctx.ext.screen, native/ext.js)
   return tpl ? tpl(s, opts) : ctx.ext.screen(s) || html`<screen title="?"/>`;
 }
@@ -313,70 +315,6 @@ function skillTpl(s) {
       <field label="Description" tip=${{ text: 'What the agent chooses it by.', doc: docOf('skills') }} value=${f.description} @input=${(e) => { f.description = e.value; }}/>
       <field label="Content" kind="multiline" value=${f.content} @input=${(e) => { f.content = e.value; }}/>
     </section>
-  </screen>`;
-}
-
-// --- the run tree ---------------------------------------------------------------------
-
-const WF_WORDS = { dep: 'waiting on', slot: 'queued, at the concurrency limit', human: 'waiting for you', sleeping: 'sleeping', cancelling: 'cancelling…' };
-// a run below another is indented by its depth: em spaces, never a glyph
-const INDENT = '\u2003';
-const DOT = { running: 'accent', queued: 'muted', blocked: 'warn', done: 'ok', error: 'danger', cancelled: 'muted' };
-const costOf = (n) => (Number(n.promptTokens) || 0) + (Number(n.completionTokens) || 0);
-
-// treeDirty re-reads an open tree after the stream said something changed:
-// one request in flight, one more if anything changed meanwhile.
-export function treeDirty(s) {
-  if (s.busy) { s.again = true; return; }
-  s.busy = true;
-  ctx.app.actions.tree(s.root).then((t) => { s.tree = t; }).catch(() => {}).finally(() => {
-    s.busy = false;
-    ctx.paint();
-    if (s.again) { s.again = false; treeDirty(s); }
-  });
-}
-
-function treeTpl(s) {
-  load(s, async () => { s.tree = await ctx.app.actions.tree(s.root); });
-  const t = s.tree || { nodes: [], totals: {} };
-  const nodes = t.nodes || [];
-  const tot = t.totals || {};
-  const by = tot.byStatus || {};
-  const counts = ['running', 'queued', 'blocked', 'done', 'error', 'cancelled'].filter((k) => by[k]).map((k) => `${by[k]} ${k}`).join(', ') || 'idle';
-  const root = nodes.find((n) => n.id === t.root);
-  const maxCost = Math.max(1, ...nodes.map(costOf));
-  const byParent = new Map();
-  for (const n of nodes) {
-    const k = n.id === t.root ? -1 : n.parentId;
-    if (!byParent.has(k)) byParent.set(k, []);
-    byParent.get(k).push(n);
-  }
-  const rows = [];
-  const walk = (list) => { for (const n of (list || []).sort((a, b) => a.created - b.created)) { rows.push(n); walk(byParent.get(n.id)); } };
-  walk(byParent.get(-1));
-  const sub = (n) => {
-    if (n.workflow && flowKit()) return flowKit().countWords(n.workflow);
-    if (n.blockReason === 'dep' && (n.blockedOn || []).length) return `waiting on ${n.blockedOn.map((i) => '#' + i).join(', ')}`;
-    if (n.blockReason) return WF_WORDS[n.blockReason] || n.blockReason;
-    if (n.status === 'error') return n.result || 'failed';
-    return n.lastStep || '';
-  };
-  const app = ctx.app;
-  return html`<screen title="Runs" subtitle=${counts} style="list" refreshable @refresh=${reload(s)}>
-    <toolbar><button icon="stop" role="destructive" confirm=${{ title: 'Stop this conversation and every run below it?', label: 'Stop all', destructive: true }}
-      @tap=${act(s, async () => { await app.actions.cancelTree(s.root); s.loaded = false; })}>Stop</button></toolbar>
-    ${errTpl(s)}
-    <section>
-      <row title="Tokens in" detail=${fmtN(tot.promptTokens)}/>
-      <row title="Tokens out" detail=${fmtN(tot.completionTokens)}/>
-      <row title="Model calls" detail=${fmtN(tot.llmCalls)}/>
-    </section>
-    <section title="Runs" badge=${String(tot.nodes || nodes.length)}>${rows.length ? repeat(rows, (n) => n.id, (n) => html`
-      <row title=${INDENT.repeat(Math.min(Number(n.depth) || 0, 4)) + (n.engine === 'workflow' ? 'workflow ' : '') + (n.title || 'run ' + n.id)} subtitle=${clip(sub(n), 160) || nothing}
-        tone=${DOT[n.status] || 'muted'} detail=${costOf(n) ? fmtN(costOf(n)) : nothing} nav
-        @tap=${() => app.select(n.id)}>
-        ${costOf(n) ? html`<progress value=${costOf(n) / maxCost}/>` : nothing}
-      </row>`) : html`<empty title=${s.tree ? 'No runs' : 'Loading…'}/>`}</section>
   </screen>`;
 }
 
