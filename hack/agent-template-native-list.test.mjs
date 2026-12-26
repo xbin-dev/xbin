@@ -281,3 +281,13 @@ test('a conversation\'s own coding agents, from its details: they go as the boar
   assert.deepEqual(titles(r.snapshots.board), ['Chats', 'Refactor the API', 'Coding agents']);
   assert.deepEqual([titles(r.snapshots.back), find(r.snapshots.back, DETAILS)], [['Chats', 'Refactor the API'], null]);
 });
+
+test('a filter whose rows are on their way: grey ones in the same list — another list would take the bar\'s title with it', async () => {
+  const steps = [{ snapshot: 'all' }, chip('archived'), { wait: 40 }, { snapshot: 'then' }];
+  const [slow, read] = await Promise.all([listSeed(NOW, { hang: ['archived=1'] }), listSeed(NOW)].map((seed) => run(steps, { seed: { ...seed, needs: [] } })));
+  const list = (r, s) => find(find(r.snapshots[s], LIST), { t: 'list' });
+  assert.equal(all(list(slow, 'then'), { t: 'skeleton' }).length, 7);
+  assert.deepEqual(all(list(read, 'then'), { t: 'row' }).map((x) => x.p.title), ['Old price list', 'Test of the webhook']);
+  assert.equal(all(list(read, 'then'), { t: 'skeleton' }).length, 0);
+  for (const r of [slow, read]) assert.equal(list(r, 'then').k, list(r, 'all').k);
+});

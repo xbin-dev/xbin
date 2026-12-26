@@ -45,6 +45,15 @@ final class XbinAgentChatsTests: XCTestCase {
             .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: x1, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
     }
 
+    /// The list's large title is on the screen (a phone's; beside a
+    /// conversation the bar is the split's).
+    @MainActor
+    private func titled(_ e: E2E, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard !e.isPad else { return }
+        let large = e.app.navigationBars.staticTexts.matching(NSPredicate(format: "label == 'Chats'")).firstMatch
+        XCTAssertTrue(e.until(5) { e.hittableInWindow(large) }, what, file: file, line: line)
+    }
+
     @MainActor
     private func button(_ e: E2E, _ label: String) -> XCUIElement {
         e.app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
@@ -137,17 +146,14 @@ final class XbinAgentChatsTests: XCTestCase {
         e.expect(archived, 15, "something is archived: its filter is there")
         archived.tap()
         XCTAssertTrue(one.waitForExistence(timeout: 15) && two.exists, "both in the archive")
+        titled(e, "its title stays over another filter's rows")
         e.shot("chats-08-archive")
         button(e, "All").tap()
         XCTAssertTrue(three.waitForExistence(timeout: 15))
+        titled(e, "…and back")
 
         // words that were said, wherever: the archive too, and where
-        let search = e.app.buttons.matching(NSPredicate(format: "label == %@", "Search")).firstMatch
-        let field = e.app.searchFields.firstMatch
-        if !field.waitForExistence(timeout: 3) { search.tap() }
-        e.expect(field, 10, "the search field")
-        field.tap()
-        field.typeText("fake model")
+        e.search("fake model")
         XCTAssertTrue(one.waitForExistence(timeout: 20), "found by what was said in it")
         XCTAssertTrue(one.label.contains("Archived") || e.containing("Archived").exists, "…and where it is: \(one.label)")
         e.shot("chats-09-found")
@@ -255,6 +261,8 @@ final class XbinAgentChatsTests: XCTestCase {
                 options.tap()
                 e.expect(button(e, "Done"), 10, "the options")
                 shot("options")
+                // (one wrote as it was opened: the keyboard stood over it, 2026-12-26)
+                XCTAssertTrue(e.until(5) { e.softKeyboard() == nil }, "the keyboard went as the options opened (\(mode))")
                 button(e, "Done").tap()
             }
             e.app.terminate()

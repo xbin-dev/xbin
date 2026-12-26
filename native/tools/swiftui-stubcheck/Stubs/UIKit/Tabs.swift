@@ -12,10 +12,12 @@ public struct NSDirectionalRectEdge: OptionSet, Sendable {
     public var title: String?
     public var subtitle: String? // (iOS 26)
     public var hidesSearchBarWhenScrolling = true
-    public var searchController: NSObject?
+    public var searchController: UISearchController?
 }
+@MainActor public class UISearchController: UIViewController { public var isActive = false }
 extension UINavigationController {
     public var navigationBar: UIView { UIView() }
+    public var topViewController: UIViewController? { nil }
 }
 extension UIViewController {
     public var navigationItem: UINavigationItem { UINavigationItem() }

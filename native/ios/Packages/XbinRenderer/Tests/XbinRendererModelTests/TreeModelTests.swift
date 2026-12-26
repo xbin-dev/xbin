@@ -208,6 +208,53 @@ import XbinCore
         #expect(tab(screen, pushed) == nil)
     }
 
+    /// A sheet opens beside a tile's one view: the runtime sends the whole tree, its root a fragment now. What was
+    /// there is the same nodes — the box one types in, and what the app remembers of it (a `focus` answered once).
+    @Test func aSheetBesideTheViewLeavesItsNodes() throws {
+        func view(_ value: String, _ more: String = "") -> String {
+            #"{"k":"r.0","t":"screen","p":{"title":"New chat"},"c":[{"k":"r.0.0","t":"disclosure"},{"k":"r.0.1","t":"composer","p":{"value":"\#(value)","focus":"new-1"},"e":["input"]}\#(more)]}"#
+        }
+        let (store, model, sent) = mounted(try node(view("", #",{"k":"r.0.2","t":"text"}"#)))
+        let screen = try #require(model.root), box = try #require(model.node("r.0.1")), fold = try #require(model.node("r.0.0"))
+        let first = box.memory.focus.take("new-1")
+        #expect(first)
+        model.emit("r.0.0", "toggle", ["open": true])
+        store.apply(.mount(version: 1, root: try node(#"{"k":"r","t":"fragment","c":[\#(view("hi")),{"k":"r.1","t":"sheet","p":{"open":true},"c":[{"k":"r.1.0","t":"text"}]}]}"#), n: 2))
+        #expect(model.root?.type == "fragment" && model.root?.children.first === screen)
+        #expect(model.node("r.0.1") === box && screen.children.map(\.key) == ["r.0.0", "r.0.1"])
+        #expect(box.props.string("value") == "hi", "with the tile's new values")
+        let again = box.memory.focus.take("new-1")
+        #expect(!again, "the caret it asked for once is not asked for again")
+        #expect(fold.value("open") == true, "a fold stays open")
+        #expect(model.node("r.0.2") == nil && model.count == store.tree.count)
+        // closed: the view alone again
+        store.apply(.mount(version: 1, root: try node(view("hi")), n: 3))
+        #expect(model.root === screen && model.node("r.1") == nil && model.count == 3)
+        #expect(sent.events.isEmpty)
+        // another kind of thing under the same key is another node
+        store.apply(.mount(version: 1, root: try node(view("hi").replacingOccurrences(of: "disclosure", with: "row")), n: 4))
+        #expect(model.node("r.0.0") !== fold && model.node("r.0.0")?.type == "row" && model.node("r.0.0")?.value("open") == nil)
+        #expect(model.root?.children.first === model.node("r.0.0"))
+    }
+
+    /// …and the tabs one isn't looking at keep what they held, as through a patch.
+    @Test func aSheetLeavesTheOtherTabs() throws {
+        func tabs(_ selected: String, _ a: String, _ b: String) -> String {
+            #"{"k":"r.0","t":"tabs","p":{"selected":"\#(selected)"},"c":[{"k":"a","t":"tab","p":{"key":"a"},"c":[\#(a)]},{"k":"b","t":"tab","p":{"key":"b"},"c":[\#(b)]}]}"#
+        }
+        let (la, lb) = (#"{"k":"a.l","t":"list"}"#, #"{"k":"b.l","t":"list"}"#)
+        let (store, model, _) = mounted(try node(tabs("a", la, "")))
+        let list = try #require(model.node("a.l"))
+        store.apply(.patch([.set(key: "r.0", props: ["selected": "b"]), .remove(key: "a.l"), .insert(parent: "b", index: 0, node: try node(lb))], n: 2))
+        #expect(model.node("a")?.children.first === list)
+        store.apply(.mount(version: 1, root: try node(#"{"k":"r","t":"fragment","c":[\#(tabs("b", "", lb)),{"k":"r.1","t":"sheet"}]}"#), n: 3))
+        #expect(model.node("a")?.children.first === list, "kept behind the tab in front")
+        // back to it as the sheet goes, in one tree
+        store.apply(.mount(version: 1, root: try node(tabs("a", la, "")), n: 4))
+        #expect(model.node("a")?.children.first === list && model.node("a.l") === list, "the same list")
+        #expect(model.node("b")?.children.first?.key == "b.l", "and the other tab keeps its own")
+    }
+
     @Test func remountAndResetRebuild() throws {
         let (store, model, _) = mounted(try node(Self.form))
         let old = try #require(model.root)

@@ -15,7 +15,9 @@ extension XbinTemplateTilesTests {
         let ops = row(e, "ops")
         XCTAssertTrue(ops.waitForExistence(timeout: 60), "the conversations")
         XCTAssertTrue(ops.label.contains("Not sent: not_in_channel"), "what failed and why: \(ops.label)")
+        let named = isNamed(e, "Slack")
         e.shot("bridge-01-list")
+        XCTAssertTrue(named, "what it is connected to, over it")
         ops.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: ops.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
         XCTAssertTrue(e.until(20) { !row(e, "ops").label.contains("Not sent") }, "sent again: \(row(e, "ops").label)")
@@ -49,7 +51,7 @@ extension XbinTemplateTilesTests {
         let connect = button(e, "Connect")
         XCTAssertTrue(e.until(5) { connect.exists && connect.isEnabled }, "both are there")
         connect.tap()
-        let connected = e.app.staticTexts["Connected"].firstMatch.waitForExistence(timeout: 15)
+        let connected = e.app.navigationBars.staticTexts["Connected"].firstMatch.waitForExistence(timeout: 15)
         e.shot("bridge-05-connected")
         XCTAssertTrue(connected, "connected, under the title")
     }

@@ -72,6 +72,15 @@ public enum Pager {
     /// Whether page `i` is built while `front` shows: it and its neighbours.
     public static func isBuilt(_ i: Int, front: Int) -> Bool { abs(i - front) <= 1 }
 
+    /// The page in the middle of a pager `width` wide that stands at `x` of the
+    /// `content` its `count` pages (all as wide, `gap` between them) make; nil
+    /// before anything is laid out.
+    public static func page(at x: Double, width: Double, content: Double, count: Int, gap: Double = 0) -> Int? {
+        guard count > 0, width > 0, content > 0 else { return nil }
+        let step = (content + gap) / Double(count)
+        return min(count - 1, max(0, Int(((x + width / 2) / step).rounded(.down))))
+    }
+
     /// "2 of 5".
     public static func words(_ i: Int, of count: Int) -> String { "\(i + 1) of \(count)" }
 

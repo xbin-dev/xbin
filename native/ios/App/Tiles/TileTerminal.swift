@@ -197,6 +197,7 @@ final class TileTerminalController: NSObject {
         path = TileResource.apiPath(request.src, tile: tile, known: known)
         var options = TerminalOptions.default
         options.scrollback = 5_000
+        options.cursorStyle = TerminalLook.caret(options.cursorStyle)
         terminalView = TileTerminalView(frame: CGRect(x: 0, y: 0, width: 360, height: 240),
                                         font: UIFont.monospacedSystemFont(ofSize: 12, weight: .regular),
                                         options: options)
@@ -371,6 +372,11 @@ final class TileTerminalView: TerminalView {
     override func insertText(_ text: String) {
         if controller?.handleText(text) != true { super.insertText(text) }
     }
+
+    /// (steady under the UI tests, which run without animations: a blinking one is not there at all)
+    override func cursorStyleChanged(source: Terminal, newStyle: CursorStyle) {
+        super.cursorStyleChanged(source: source, newStyle: TerminalLook.caret(newStyle))
+    }
 }
 
 /// The keyboard accessory for a tile's terminal: the designed row (esc,
@@ -500,9 +506,11 @@ struct TileTerminalStage: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            Color(uiColor: UIColor(terminalHex: XbinPalette.Terminal.background)).ignoresSafeArea(.container, edges: .bottom)
+            // (under the keyboard too: its corners are round, and what is behind them shows)
+            Color(uiColor: UIColor(terminalHex: XbinPalette.Terminal.background)).ignoresSafeArea(.all, edges: [.bottom, .horizontal])
             TileTerminalHost(controller: controller)
                 .accessibilityIdentifier("tile-terminal")
+                .padding(.horizontal, 4) // (the first letter off the glass's edge)
             if let note = controller.note {
                 HStack(spacing: 10) {
                     Text(verbatim: note).font(.footnote).foregroundStyle(XbinColor.text)

@@ -369,7 +369,7 @@ final class XbinUxSTests: XCTestCase {
         let e = try scene("pickers")
         e.shot("ux-s-15-pickers")
         e.app.buttons["Folder"].tap()
-        let search = e.app.searchFields.firstMatch
+        let search = e.frontSearchFields.firstMatch
         XCTAssertTrue(search.waitForExistence(timeout: 10), "a search over many options")
         XCTAssertTrue(e.app.buttons["Work"].isSelected, "opened at the chosen one")
         e.shot("ux-s-16-picker-sheet")

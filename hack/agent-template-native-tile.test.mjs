@@ -47,13 +47,16 @@ test('apps/boxes: a conversation beside sandboxes; what a terminal dials is the 
     for (const f of walk(dir)) if (f.endsWith('.js')) assert.doesNotMatch(readFileSync(f, 'utf8'), /^\s*import[^;]*['"](node:|\.\.\/test\/)/m, `${f}: nothing a page can't load`);
     const r = await runNative({ caps: PHONE, entry: join(dir, 'native.js'), data: { self: 'apps/boxes' }, state: { hash: 'c=1' }, steps: [{ wait: 200 },
       { event: [{ t: 'screen', p: { title: 'Clean up the orders' } }, 'title', {}] }, { wait: 30 }, { tap: { t: 'row', p: { title: 'Sandbox' } } }, { wait: 60 }, { snapshot: 'here' },
-      { tap: { t: 'row', p: { title: 'Terminal' } } }, { wait: 60 }, { snapshot: 'one' }, { tap: { t: 'button', p: { label: 'New shell' } } }, { wait: 60 }, { snapshot: 'two' }] });
+      { tap: { t: 'row', p: { title: 'Terminal' } } }, { wait: 60 }, { snapshot: 'one' }, { tap: { t: 'button', p: { label: 'New shell' } } }, { wait: 60 }, { snapshot: 'two' },
+      { event: [{ t: 'nav' }, 'pop', { depth: 3 }] }, { wait: 30 }, { snapshot: 'left' }, { tap: { t: 'row', p: { title: 'Terminal' } } }, { wait: 60 }, { snapshot: 'back' }] });
     assert.equal(r.fatal, null);
     assert.deepEqual(r.errors, []);
     const term = (snap) => all(top(r.snapshots[snap]), 'terminal').map((x) => x.p.src);
     assert.match(term('one').join(), /^sandboxes\/apps\/coding-sandbox%7Capi\/terminal\?.*tab=t\w+$/);
     assert.notEqual(term('two')[0], term('one')[0], 'a shell of its own');
     assert.deepEqual(all(top(r.snapshots.two), 'picker')[0].p.options.map((o) => o.label), ['api', 'api 2']);
+    assert.equal(all(top(r.snapshots.left), 'row', { title: 'Terminal' })[0].p.detail, '2 open', 'Back leaves them running');
+    assert.deepEqual([term('back'), all(top(r.snapshots.back), 'picker')[0].p.options.length], [term('two'), 2], 'Terminal goes back to the one shown last, and opens no third');
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

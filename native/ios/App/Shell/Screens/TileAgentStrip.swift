@@ -250,7 +250,7 @@ struct WorkingMark: View {
 
     /// The UI tests (Debug's -XbinUITesting) see it still: XCUITest waits
     /// for the app to idle before every step, and a repeating animation
-    /// never does (the terminal's caret, TerminalController.uiTesting).
+    /// never does (the terminal's caret, TerminalLook.uiTesting).
     static var held: Bool { LiveLine.held }
 
     var body: some View {

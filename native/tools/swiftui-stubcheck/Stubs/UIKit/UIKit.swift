@@ -4,7 +4,8 @@ public final class CGContext {}
 public final class CGColor {}
 
 public enum UIUserInterfaceStyle: Int, Sendable { case unspecified, light, dark }
-public final class UITraitCollection: Sendable { public init() {}; public var userInterfaceStyle: UIUserInterfaceStyle { .light } }
+public final class UITraitCollection: Sendable { public init() {}; public var userInterfaceStyle: UIUserInterfaceStyle { .light }; public var verticalSizeClass: UIUserInterfaceSizeClass { .regular } }
+public enum UIUserInterfaceSizeClass: Int, Sendable { case unspecified, compact, regular }
 public final class UIColor: NSObject, @unchecked Sendable {
     public init(red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {}
     public init(dynamicProvider: @escaping @Sendable (UITraitCollection) -> UIColor) {}
