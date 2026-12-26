@@ -173,7 +173,6 @@ export function checkHearing(view) {
 function accept(n, cx) {
   const words = endHearing(cx.v);
   if (words.trim()) cx.emit(n, 'input', { value: joinHeard(str(cx.val(n, 'value', '')), words) });
-  cx.v.updateComplete.then(() => cx.v.renderRoot.querySelector(`xb-composer[data-k="${CSS.escape(n.k)}"] textarea`)?.focus());
 }
 
 export const COMPOSER = { composer };
