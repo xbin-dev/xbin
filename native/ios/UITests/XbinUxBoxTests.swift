@@ -17,6 +17,8 @@ import XCTest
 /// - test05: a dock at a list's foot, in a sheet, in a tab, in a column.
 /// - test06: the box full, and a phone on its side.
 /// - test07: dark, and large text: pictures.
+/// - test08: a dock comes and goes while one reads.
+/// - test09: the motions, on film.
 final class XbinUxBoxTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -98,11 +100,13 @@ final class XbinUxBoxTests: XCTestCase {
         // the commands, over the box
         field.tap()
         field.typeText("/")
-        let commands = e.app.otherElements["composer-commands"].firstMatch
-        XCTAssertTrue(commands.waitForExistence(timeout: 5), "the commands")
+        let commands = e.app.descendants(matching: .any)["composer-commands"].firstMatch
+        let there = commands.waitForExistence(timeout: 5)
+        if !there { e.shot("ux-box-04-no-commands"); print("ux-box: \(e.app.debugDescription)") }
+        XCTAssertTrue(there, "the commands")
         XCTAssertLessThanOrEqual(commands.frame.maxY, box.frame.minY, "over the box")
         e.shot("ux-box-04-commands")
-        commands.buttons.element(boundBy: 0).tap()
+        e.containing("/compact").tap()
         heard(e, "input /compact")
         XCTAssertTrue(e.until(5) { !commands.exists }, "chosen")
     }
@@ -199,13 +203,47 @@ final class XbinUxBoxTests: XCTestCase {
         // answers that need rows of their own
         XCTAssertTrue(e.until(8) { dock.exists && dock.label.contains("Write to finance") }, "the third")
         XCTAssertTrue(yes.exists && !why.exists, "and it asks for no word")
-        XCTAssertGreaterThan(abs(yes.frame.midY - no.frame.midY), 40, "a column")
+        // (on an iPad they fit side by side)
+        XCTAssertTrue(window.width > 600 ? abs(yes.frame.midY - no.frame.midY) < 2 : no.frame.midY > yes.frame.midY + 40, "a column on a phone")
         e.shot("ux-box-25-column")
         no.tap()
         heard(e, "3: write no")
         XCTAssertTrue(e.until(8) { !dock.exists }, "nothing waits: no dock")
         endsAbove(e, box, "the dock gone")
         e.shot("ux-box-26-gone")
+    }
+
+    /// A reader who has scrolled: at the end they stay at it as a dock comes
+    /// and goes; further up nothing moves under their eyes.
+    @MainActor
+    func test08ADockComesWhileOneReads() throws {
+        let e = try open("talk")
+        let dock = e.app.descendants(matching: .any)["dock"].firstMatch, box = box(e), ask = e.app.buttons["Ask"].firstMatch
+        endsAbove(e, box, "idle")
+        e.app.swipeDown(velocity: .slow)
+        e.app.swipeUp(velocity: .fast)
+        endsAbove(e, box, "scrolled away and back")
+        ask.tap()
+        XCTAssertTrue(dock.waitForExistence(timeout: 10), "asked")
+        endsAbove(e, dock, "at the end, a dock comes")
+        ask.tap()
+        XCTAssertTrue(e.until(5) { !dock.exists }, "and goes")
+        endsAbove(e, box, "at the end, it goes")
+        e.app.swipeDown(velocity: .fast)
+        for _ in 0..<3 { e.app.swipeDown(velocity: .slow) }
+        XCTAssertFalse(e.app.staticTexts["The last line."].firstMatch.isHittable, "well away from the end")
+        // a question that stands where no dock will come
+        let high = e.app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Question '")).allElementsBoundByIndex
+            .first { $0.frame.minY > 180 && $0.frame.minY < 440 }
+        let row = e.app.staticTexts[try XCTUnwrap(high?.label, "a question in the upper half")].firstMatch
+        e.settled(row)
+        let at = row.frame.minY
+        e.shot("ux-box-27-up")
+        ask.tap()
+        XCTAssertTrue(dock.waitForExistence(timeout: 10), "asked again")
+        e.settled(row)
+        XCTAssertLessThanOrEqual(abs(row.frame.minY - at), 2, "what is read stays where it is (\(at) → \(row.frame.minY))")
+        e.shot("ux-box-28-up-dock")
     }
 
     @MainActor
@@ -278,6 +316,42 @@ final class XbinUxBoxTests: XCTestCase {
         e.settled(box)
         e.shot("ux-box-42-side-keyboard")
         XCTAssertTrue(field(e).isHittable, "one can write")
+        XCTAssertGreaterThanOrEqual(box.frame.minY, e.app.navigationBars.firstMatch.frame.maxY - 1, "under the bar")
+        e.app.buttons["keyboard-hide"].firstMatch.tap()
+        XCTAssertTrue(e.until(10) { e.app.buttons["Approve"].isHittable }, "and the dock is back once the keyboard went")
+    }
+
+    /// The motions, to be looked at on film (`XBIN_E2E_RECORD=1`: the run's recording.mov),
+    /// with the app's animations on: the keyboard comes and goes, a dock comes and goes at the end and further up.
+    @MainActor
+    func test09Motion() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["XBIN_E2E_RECORD"] == "1", "a film for people (XBIN_E2E_RECORD=1)")
+        var e = try open("talk")
+        e.app.terminate()
+        e = try E2E(self)
+        e.app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-XbinUITesting", "NO"]
+        e.app.launch()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-box#talk")!)
+        XCTAssertTrue(e.containing("nothing yet").waitForExistence(timeout: 60), "the tile")
+        let ask = e.app.buttons["Ask"].firstMatch
+        let dock = e.app.descendants(matching: .any)["dock"].firstMatch
+        for _ in 0..<2 {
+            field(e).tap()
+            _ = e.until(5) { e.softKeyboard() != nil }
+            e.app.buttons["keyboard-hide"].firstMatch.tap()
+            _ = e.until(5) { e.softKeyboard() == nil }
+        }
+        for _ in 0..<2 {
+            ask.tap()
+            XCTAssertTrue(dock.waitForExistence(timeout: 10), "asked")
+            ask.tap()
+            XCTAssertTrue(dock.waitForNonExistence(timeout: 10), "gone")
+        }
+        e.app.swipeDown(velocity: .slow)
+        ask.tap()
+        XCTAssertTrue(dock.waitForExistence(timeout: 10), "asked")
+        ask.tap()
+        XCTAssertTrue(dock.waitForNonExistence(timeout: 10), "gone")
     }
 
     /// Pictures alone, for a pair of eyes: dark, and large text.

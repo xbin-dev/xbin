@@ -44,6 +44,7 @@ struct ButtonNodeView: View {
     let node: XbinNode
     @Environment(\.xbin) private var cx
     @Environment(\.xbinPlacement) private var placement
+    @Environment(\.xbinInBox) private var inBox // (a composer's box: a chip as its files are)
     @Environment(\.xbinConfirm) private var confirm
     @Environment(\.xbinCompact) private var compact
     @Environment(\.xbinInHStack) private var inHStack
@@ -144,6 +145,8 @@ struct ButtonNodeView: View {
             .fixedSize(horizontal: hugs, vertical: false)
         case .list:
             button.modifier(ToneWords(colour: destructive ? nil : colour))
+        case .chips where inBox:
+            button.buttonStyle(BoxChipStyle(ink: colour ?? XbinColor.text))
         case .chips:
             button.buttonStyle(.bordered).controlSize(.small).buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius)).modifier(danger)
         case .banner:

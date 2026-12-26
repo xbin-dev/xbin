@@ -23,6 +23,8 @@ struct ComposerBoxView<Chips: View>: View {
     @State private var typing = false
     @State private var focusToken = FocusToken()
     @Environment(\.accessibilityReduceMotion) private var still
+    /// The controls need this much of the one line (``ComposerLine/leastBar``), more of it in large text.
+    @ScaledMetric(relativeTo: .footnote) private var least = CGFloat(ComposerLine.leastBar)
 
     var body: some View {
         let ear = extras.dictation
@@ -42,12 +44,11 @@ struct ComposerBoxView<Chips: View>: View {
         // the app asked for the caret here (D335), or the tile did (`focus`): as it appears, and whenever the value changes
         .onChange(of: extras.focus?.asked ?? 0) { _, _ in input.takeFocus() }
         .task(id: extras.focusToken ?? "") { if focusToken.take(extras.focusToken) { input.takeFocus() } }
-        .onDisappear { ear?.cancel() }
     }
 
     private func box(_ ear: ComposerEar?, _ heard: DictationState?) -> some View {
         let line = ComposerBox.oneLine(typing: typing, draft: text, hearing: heard != nil) && !composing
-        return BoxLayout(line: line) {
+        return BoxLayout(line: line, least: least) {
             if hasTop { top.layoutValue(key: BoxPart.self, value: .top) }
             words(line, hidden: heard != nil)
             if let heard {
@@ -90,7 +91,8 @@ struct ComposerBoxView<Chips: View>: View {
     private func words(_ line: Bool, hidden: Bool) -> some View {
         var style = ComposerView<Chips>.style(composer)
         style.placeholderLines = line ? 1 : 0
-        return XbinTextArea(text: text, asOf: input.changes, style: style, lines: 1...6, handle: input,
+        style.placeholderReads = true
+        return XbinTextArea(text: text, asOf: input.changes, style: style, lines: 1...6, handle: input, ownHide: true,
                             onInput: { text = $0 },
                             onFocus: { typing = $0; extras.onFocus?($0) },
                             onComposing: { composing = $0 },
@@ -108,6 +110,9 @@ struct ComposerBoxView<Chips: View>: View {
         let e = ComposerBox.end(draft: text, composing: composing, busy: composer.busy, canStop: onStop != nil,
                                 disabled: composer.disabled, mic: ear?.app.available == true)
         return HStack(spacing: 0) {
+            if typing {
+                BoxButton("keyboard.chevron.compact.down", "Hide keyboard") { XbinKeyboard.hide() }.accessibilityIdentifier("keyboard-hide")
+            }
             if e.stop { BoxButton(XbinIcons.UI.stop, "Stop", plate: XbinColor.fill, ink: XbinColor.text, small: true) { onStop?() } }
             switch e.last {
             case .mic?:
@@ -147,8 +152,9 @@ struct ComposerBoxView<Chips: View>: View {
             if !composer.attachments.isEmpty {
                 sideways { ForEach(composer.attachments) { BoxFile(file: $0, onRemove: onRemoveAttachment) } }
             }
-            if Chips.self != EmptyView.self { sideways { chips } }
+            if Chips.self != EmptyView.self { sideways { chips }.environment(\.xbinInBox, true) }
         }
+        .dynamicTypeSize(...DynamicTypeSize.accessibility1) // (as a bar's words)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -229,12 +235,41 @@ private struct BoxButton: View {
                 .foregroundStyle(ink.opacity(enabled ? 1 : 0.55))
                 .frame(width: 34, height: 34)
                 .background(plate ?? .clear, in: .xbinPlate)
+                .overlay { if plate == XbinColor.fill { RoundedRectangle.xbinPlate.strokeBorder(XbinColor.border, lineWidth: 1) } }
                 .frame(width: 40, height: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(PlatePress())
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .accessibilityLabel(Text(verbatim: label))
+    }
+}
+
+private struct InBoxKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// Among the chips of a composer's box.
+    var xbinInBox: Bool {
+        get { self[InBoxKey.self] }
+        set { self[InBoxKey.self] = newValue }
+    }
+}
+
+/// A tile's button among the box's chips (what is queued): a plate as a file's is.
+struct BoxChipStyle: ButtonStyle {
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.caption.weight(.medium))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 44)
+            .background { RoundedRectangle.xbinPlate.fill(XbinColor.fill).padding(.vertical, 7) }
+            .contentShape(Rectangle())
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -340,6 +375,7 @@ private struct BoxPart: LayoutValueKey {
 /// both, so the caret and the keyboard stay as it changes.
 private struct BoxLayout: Layout {
     var line: Bool
+    var least: CGFloat
     static let row: CGFloat = 44
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
@@ -371,7 +407,8 @@ private struct BoxLayout: Layout {
             if let v { at.append((v, CGRect(x: x, y: y + (h - size.height) / 2, width: w, height: size.height))) }
         }
         if let ruler { at.append((ruler, CGRect(x: 0, y: y, width: rulerS.width, height: rulerS.height))) }
-        if line, let l = ComposerLine(width: Double(width), plus: Double(plusS.width), end: Double(endS.width), placeholder: Double(rulerS.width), bar: Double(barS.width)) {
+        if line, let l = ComposerLine(width: Double(width), plus: Double(plusS.width), end: Double(endS.width), placeholder: Double(rulerS.width), bar: Double(barS.width),
+                                         least: Double(least)) {
             let textH = text?.sizeThatFits(ProposedViewSize(width: CGFloat(l.textWidth), height: nil)).height ?? 0
             let h = max(row, textH + 12)
             mid(plus, 0, plusS.width, plusS, h)

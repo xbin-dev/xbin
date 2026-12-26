@@ -136,7 +136,7 @@ struct ApprovalWords: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }
-            if let code = approval.code { ApprovalCode(code: code, more: approval.codeMore) }
+            if let code = approval.code { ApprovalCode(code: code, more: approval.codeMore).id(code) } // (the next one's is folded again)
             if let note = approval.note {
                 Text(verbatim: note).font(.footnote).foregroundStyle(XbinColor.muted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -226,19 +226,28 @@ struct ApprovalAnswers: View {
     private func answer(_ i: Int, wraps: Bool = false) -> some View {
         let o = approval.options[i]
         let likely = approval.emphasis(i) == .prominent
-        return Button { onChoose(o.id, approval.feedback ? feedback : "") } label: {
-            Text(verbatim: o.label)
-                .font(.headline)
-                .fixedSize(horizontal: !wraps, vertical: true)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(likely ? XbinColor.onAccent : XbinColor.text)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(likely ? XbinColor.accent : XbinColor.fill, in: .xbinPlate)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(PlatePress())
+        return Button { onChoose(o.id, approval.feedback ? feedback : "") } label: { AnswerPlate(label: o.label, likely: likely, wraps: wraps) }
+            .buttonStyle(PlatePress())
+    }
+}
+
+/// An answer's face, 44 pt high: the likely one filled, the others quiet.
+struct AnswerPlate: View {
+    let label: String
+    var likely = false
+    var wraps = false
+
+    var body: some View {
+        Text(verbatim: label)
+            .font(.headline)
+            .fixedSize(horizontal: !wraps, vertical: true)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(likely ? XbinColor.onAccent : XbinColor.text)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(likely ? XbinColor.accent : XbinColor.fill, in: .xbinPlate)
+            .contentShape(Rectangle())
     }
 }
 

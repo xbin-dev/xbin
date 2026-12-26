@@ -40,7 +40,7 @@ const setup = () => {
   }
 };
 
-const talk = Array.from({ length: 16 }, (_, i) => (i % 2 ? { role: 'assistant', text: `Answer ${i}. Two schedules match on a Monday: the daily one at 03:00 and the weekly one, which runs on the first day of the week. Both write the same rows, so the second run replaces the file of the first.` } : { role: 'user', text: `Question ${i}` }));
+const talk = Array.from({ length: 40 }, (_, i) => (i % 2 ? { role: 'assistant', text: `Answer ${i}. Two schedules match on a Monday: the daily one at 03:00 and the weekly one, which runs on the first day of the week. Both write the same rows, so the second run replaces the file of the first.` } : { role: 'user', text: `Question ${i}` }));
 const words = () => html`<text style="caption" tone="muted">${S.heard}</text>`;
 const transcript = () => html`<transcript follow>${[...talk, ...S.turns].map((t) => html`<message role=${t.role} text=${t.text}/>`)}<message role="assistant" text="The last line."/></transcript>`;
 

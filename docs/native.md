@@ -2434,7 +2434,8 @@ choice are drawn, ⌘Z (or Ctrl+Z) runs the newest undo, and what would open
 one of the phone's own screens is named in the strip at the foot and
 answered from `&calls=<JSON object>` — `{"contact": [{"name": "Ada",
 "value": "ada@example.com"}], "scan": {"text": "…", "format": "qr"}}` — or
-as if the person had closed it.
+as if the person had closed it. A composer's mic (`dictate`) hears
+`{"dictate": "the words"}` there, one after another.
 
 ## Under the hood
 
