@@ -385,7 +385,7 @@ const sizeWords = (z) => {
 
 const GIB = 1073741824;
 const gib = (n) => `${+(n / GIB).toFixed(n < 10 * GIB ? 1 : 0)}`;
-const share = (used, max, unit = 'GB') => ({ value: Math.min(1, used / max), detail: `${gib(used)} of ${gib(max)} ${unit}`, tone: used / max >= 0.9 ? 'danger' : used / max >= 0.75 ? 'warn' : '' });
+const share = (used, max, unit = 'GB') => ({ value: Math.min(1, used / max), detail: `${gib(used)}/${gib(max)} ${unit}`, tone: used / max >= 0.9 ? 'danger' : used / max >= 0.75 ? 'warn' : '' });
 // metersOf: how full a sandbox is, as its manager says it (the contract's
 // optional usage and diskBytes): {memory, disk} — each {value (0 to 1),
 // detail, tone} or null where it isn't said — and cpu in words ('').

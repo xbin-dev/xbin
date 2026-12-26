@@ -41,10 +41,10 @@ function memoryTpl(s) {
   const value = () => html`<field kind="multiline" ?plain=${plain && !fresh} label=${fresh ? 'What to remember' : nothing} minLines=${plain ? 2 : nothing} maxLines=${plain ? 0 : nothing} value=${o.value} focus=${fresh ? nothing : `m-${o.n}`} @input=${(e) => { o.value = e.value; }}/>`;
   const row = ([k, v]) => {
     if (o && !fresh && o.key === k) {
-      return html`<row title=${k} mono="title" icon="database">${value()}</row>`;
+      return html`<row title=${k} mono="title">${value()}</row>`;
     }
     const said = text(v);
-    return html`<row title=${k} mono="title" icon="database" subtitle=${said || 'empty'} subtitleLines=${can('row', 3) ? 4 : nothing} @tap=${writer ? open(k) : nothing}>
+    return html`<row title=${k} mono="title" subtitle=${said || 'empty'} subtitleLines=${can('row', 3) ? 4 : nothing} @tap=${writer ? open(k) : nothing}>
       ${writer ? html`<actions full=${full()} menu=${held()}><button icon="trash" role="destructive" confirm=${asks({ title: `Delete ${k}?`, label: 'Delete', destructive: true })} @tap=${remove(k)}>Delete</button>
         <button icon="copy" copy=${said}>Copy</button></actions>`
         : html`<actions menu=${held()}><button icon="copy" copy=${said}>Copy</button></actions>`}

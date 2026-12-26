@@ -161,16 +161,17 @@ function filesTpl(s) {
     ${writer ? html`<button icon="trash" role="destructive" ?disabled=${!n} confirm=${askDelete(picked)} @tap=${() => deleteThem(s, s.run, picked, () => { s.picked = null; })()}>Delete</button>` : nothing}` : nothing;
   const total = files.length > 1 ? `${counted(files.length, 'file')}, ${actions.fmtBytes(files.reduce((t, f) => t + (Number(f.bytes) || 0), 0))}` : '';
   const nested = can('menu', 2);
+  const allBtn = html`<button @tap=${() => set({ picked: every ? [] : files.map((f) => f.path) })}>${every ? 'Select none' : 'Select all'}</button>`;
   const body = !s.files ? (s.err ? nothing : waiting(7)) : !rows.length ? (q || s.filter
     ? html`<empty icon="search" title="No file is called that">${can('empty', 2) ? html`<button @tap=${() => set({ q: '', filter: '' })}>Show all</button>` : nothing}</empty>`
     : html`<empty icon="folder" title="No files yet">${writer && can('empty', 2) ? html`<button icon="plus" @tap=${newFile}>New file</button>` : nothing}</empty>`) : html`<list style=${rich ? 'plain' : nothing} density="compact" selecting=${picks ? on : nothing} selected=${picks && on ? chosen : nothing}
       @selecting=${(e) => set({ picked: e.value ? [] : null })} @select=${choose}>
     <section footer=${q || s.filter || !total ? nothing : total}>${repeat(rows, key, (r) => (r.dir ? dirRow(r) : fileRow(r)))}</section>
   </list>`;
-  return html`<screen title=${on ? (n ? `${n} selected` : 'Select files') : 'Files'} subtitle=${on ? nothing : runTitle(s.run)} style="list" refreshable refreshing=${can('screen', 2) ? !!s.refreshing : nothing} @refresh=${again(s)}
+  return html`<screen title=${on ? (n ? `${n} selected` : 'Select files') : 'Files'} subtitle=${on ? nothing : runTitle(s.run)} style="list" ?refreshable=${!on} refreshing=${can('screen', 2) ? !!s.refreshing : nothing} @refresh=${again(s)}
       search=${files.length > 1 ? s.q || '' : nothing} searchPlaceholder="Search files" @search=${(e) => set({ q: e.value })}>
-    <toolbar>${on ? html`
-      <button @tap=${() => set({ picked: every ? [] : files.map((f) => f.path) })}>${every ? 'Select none' : 'Select all'}</button>
+    ${on && can('toolbar', 2) ? html`<toolbar place="leading">${allBtn}</toolbar>` : nothing}
+    <toolbar>${on ? html`${can('toolbar', 2) ? nothing : allBtn}
       <button role="primary" @tap=${() => set({ picked: null })}>Done</button>` : html`
       ${writer ? (nested && can('button', 6) ? html`<menu icon="plus" label="Add"><button icon="compose" @tap=${newFile}>New file</button><divider/>${addButtons(s.run, added(s))}</menu>`
         : html`<button icon="plus" @tap=${newFile}>New file</button>`) : nothing}

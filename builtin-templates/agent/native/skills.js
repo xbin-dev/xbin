@@ -25,7 +25,7 @@ function skillsTpl(s) {
     <toolbar><button icon="plus" @tap=${() => push({ kind: 'skill', name: null })}>New skill</button></toolbar>
     ${failed(s, again(s))}
     ${!s.skills ? (s.err ? nothing : waiting(5)) : list.length ? html`<list style=${rich ? 'plain' : nothing}>${repeat(list, (k) => k.name, (k) => html`
-      <row title=${k.name} mono="title" icon="book" subtitle=${k.description || nothing} subtitleLines=${can('row', 3) ? 2 : nothing} badge=${whose(k) || nothing} badgeTone=${rich ? 'muted' : nothing}
+      <row title=${k.name} mono="title" subtitle=${k.description || nothing} subtitleLines=${can('row', 3) ? 2 : nothing} badge=${whose(k) || nothing} badgeTone=${rich ? 'muted' : nothing}
         detailAt=${k.updated ? k.updated * 1000 : nothing} detailPlace=${rich ? 'title' : nothing} nav @tap=${() => push({ kind: 'skill', name: k.name, skill: k })}>
         <actions full=${full()} menu=${held()}><button icon="trash" role="destructive" confirm=${asks({ title: `Delete the skill ${k.name}?`, label: 'Delete', destructive: true })} @tap=${remove(k)}>Delete</button></actions>
       </row>`)}</list>` : html`<empty icon="book" title="No skills yet">${can('empty', 2) ? html`<button icon="plus" @tap=${() => push({ kind: 'skill', name: null })}>New skill</button>` : nothing}</empty>`}

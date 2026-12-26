@@ -173,7 +173,7 @@ function listTpl(s) {
   const row = (r) => {
     const by = (id) => r.actions.find((a) => a.id === id), turn = by('start') || by('stop') || by('thaw'), del = by('delete');
     const state = s.busy === r.ref ? 'Working' : [upper(r.stateLabel), r.where].filter(Boolean).join(', ');
-    const x = rawOf(r.ref), size = x && x.size && x.size.id && Object.values(S.metersOf(x)).some(Boolean) ? x.size.id : r.size; // (the meters say the figures)
+    const x = rawOf(r.ref), size = (rich && x && x.size && x.size.id) || r.size; // (its figures: on its own screen)
     const what = [r.stateDetail, r.image, size, r.egressLabel, managers && r.manager, !r.mine && `${r.owner}'s`, r.bound && !r.where ? `in ${r.bound} conversation${r.bound === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ');
     return html`<row title=${r.name} icon="box" tone=${TONE[r.state] || 'muted'} live=${r.busy || s.busy === r.ref || S.inUse(x) ? 'work' : nothing} subtitle=${rich ? state : `${state}, ${what}`} text=${what || nothing} ?selected=${r.active && !rich}
       marks=${[r.visibility === 'team' && { icon: 'people', label: 'shared with the team' }, r.sharedWith.length && { icon: 'link', label: `shared with ${r.sharedWith.join(', ')}` }].filter(Boolean)}
