@@ -241,6 +241,12 @@ the fixtures, `expected.json` and the renderers in one change
 | `old-app-agent` | an app released before D233 (`caps`) and the workspace agent's view written without `supports()`: the four new nodes, `transcript` rev 3, `question`, `plan` and `composer` rev 2 are each reported `unsupported` (`expectUnsupported`), so that app shows the web page |
 | `split-single` | `split prefer="single"`: a sectioned list and the opened contact |
 | `stack-layout` | `stack` vertical and horizontal, every gap, start/center/end, wrap; `spacer`, `divider` |
+| `agent-box` | a conversation whose `composer` is one box (rev 5: `style="box"`, `dictate`), idle: one line over the transcript's end, its controls beside the words, the mic where Send is; words said and accepted arrive as an `input` |
+| `agent-box-writing` | the box full: context chips, files (one on its way), a queued message, quick replies over it, a draft of several lines, Stop beside Send while a turn runs |
+| `agent-dock` | a `dock` over the box: an `approval` (rev 2) that waits, its `icon` and what would run as `code`, longer than eight lines; the script denies the first with a word |
+| `agent-dock-kinds` | a `dock` at the foot of a list screen without a composer, one of everything it may hold, past half of the screen |
+| `agent-dock-places` | a `dock` in a tab over a composer that is a bar, in a split's second column over a box, in a sheet's screen; the tones ok, danger, muted |
+| `approval-looks` | approvals in a transcript: rev 2 settled, with long answers and feedback, and one without the new props, drawn as before; a dock over a composer that is a bar |
 | `calls` | what the app does when a tile's code asks (D420–D422): a letter archived with a toast whose Undo a shake runs too, a choice, files in the app's viewer, contacts, a scanned code, a calendar entry (`calls`, `expectCalls`, `undo`); `link` actions to Mail, the phone and Messages |
 | `tile-counter-go` | the shipped `examples/counter-go/native.js` (plans/native.md §18.1): a form row and a busy `+1` button through one round trip |
 | `tile-calendar` | the shipped `examples/calendar/native.js` (§18.2): a keyed list, a form whose submit clears the draft, a reload on the tile's bus |

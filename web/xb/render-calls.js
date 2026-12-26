@@ -116,7 +116,7 @@ export class XbCalls extends LitElement {
     if (!root) return 12;
     const box = this.view.getBoundingClientRect();
     let top = box.bottom;
-    for (const el of root.querySelectorAll('.tabbar, .bottombar, .docked, xb-composer')) {
+    for (const el of root.querySelectorAll('.tabbar, .bottombar, .docks, .docked, xb-composer')) {
       const r = el.getBoundingClientRect();
       const shown = r.height > 0 && r.bottom >= box.bottom - 40 && el.checkVisibility?.({ visibilityProperty: true }) !== false;
       if (shown) top = Math.min(top, r.top);
