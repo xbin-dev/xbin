@@ -1248,7 +1248,9 @@ diagnostic (§Checking it) — the render goes on.
 - **`chart`**: `series` is `[{name, points: [[x, y], …]}]`; `x` is `time`
   (ms since the epoch), `number` or `category` (x values are strings); `y`
   formats as `number`, `bytes` or `percent`. `spark` is a small axis-less
-  line for rows.
+  line for rows. A finger held on any other chart reads it: a rule stands at
+  the nearest moment with each series' value there. That is the app's; your
+  view has nothing to do.
 - **`code`**: `copy` adds a copy button, `wrap` wraps long lines instead of
   scrolling sideways.
 - **`progress`**: `value` from 0 to 1, or none for an indeterminate spinner.

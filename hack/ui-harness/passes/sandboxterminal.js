@@ -15,6 +15,8 @@
 //     the page, then OpenSSH through xbind's port relay: `ssh -i key -p <port>
 //     <login>@127.0.0.1 echo hi-ssh` prints hi-ssh;
 //   - the tile's native.js boots in its page document and draws the sandbox;
+//     term.html, the page its terminals are in, dials the manager with the
+//     frame token and answers, with the keys a phone lacks (ctrl and a letter);
 //   - dev1 (read access to the tile, nothing shared with them) gets the
 //     empty state that says how sandboxes get here, and no manager controls;
 //   - dev1 taken off the tile (PUT /access none): their key registered at the
@@ -251,10 +253,36 @@ async function sandboxTerminal(browser) {
     const msgs = await np.evaluate(() => (window.__xbn || []).map((m) => JSON.parse(JSON.stringify(m))));
     const bad = msgs.filter((m) => m.op === 'error');
     check(msgs.some((m) => m.op === 'mount') && !bad.length, `native.js mounts a tree with no error (${bad.map((m) => m.message || JSON.stringify(m)).join(' | ')})`);
-    check(JSON.stringify(msgs).includes(BOX) && JSON.stringify(msgs).includes('Terminals open in the browser'),
-      'the native view lists the sandbox and says terminals open in the browser');
+    check(JSON.stringify(msgs).includes(BOX) && JSON.stringify(msgs).includes('"title":"Sandboxes"'), 'the native view lists the sandbox');
     check(nerr.length === 0, `no page errors booting native.js (${nerr.join(' | ')})`);
     await np.close();
+  }
+  // ---- 6. the page a terminal of the native view is in, on a phone ----
+  {
+    const phone = await browser.newContext({ storageState: await ctx.storageState(), viewport: { width: 390, height: 700 }, hasTouch: true, isMobile: true });
+    const tp = await phone.newPage();
+    const terr = [];
+    tp.on('pageerror', (e) => terr.push(e.message));
+    await tp.goto(`${URL}/c/${TILE}/term.html#s=${encodeURIComponent(key)}`);
+    const said = (re) => until(tp, (src) => new RegExp(src, 'm').test(document.querySelector('bx-terminal')?.testApi().text() || ''), re.source, 20000).then(() => true, () => false);
+    await until(tp, () => document.querySelector('bx-terminal')?.testApi().open).catch(() => {});
+    await tp.tap('bx-terminal');
+    await tp.keyboard.type('echo hi-phone; sleep 60');
+    await tp.keyboard.press('Enter');
+    check(await said(/^hi-phone\s*$/), 'term.html: a shell in the sandbox answers');
+    await tp.tap('#keys button:text-is("^C")');
+    await tp.keyboard.type('echo after-$((40+2))');
+    await tp.keyboard.press('Enter');
+    check(await said(/^after-42\s*$/), 'term.html: ^C under the terminal ends what ran');
+    await tp.keyboard.type('echo ctrl');
+    await tp.tap('#keys button:text-is("ctrl")');
+    check(await tp.$eval('#keys button[aria-pressed=true]', (b) => b.textContent).catch(() => '') === 'ctrl', 'term.html: ctrl is held for the next key');
+    await tp.tap('#keys button:text-is("↑")');
+    check(await tp.$$eval('#keys button[aria-pressed=true]', (b) => b.length) === 0, 'term.html: and let go after it');
+    await shot(tp, 'sandbox-terminal-phone', { fullPage: false });
+    check(terr.length === 0, `no page errors in term.html (${terr.join(' | ')})`);
+    for (const e of ((await mgr(p, `/sandboxes/${boxId}/execs`)).body?.execs || []).filter((x) => x.tty && x.state === 'running')) await mgr(p, `/sandboxes/${boxId}/execs/${e.id}`, { method: 'DELETE' });
+    await phone.close();
   }
 
   check(T.errors.length === 0, `no page errors in the terminal tile (${T.errors.join(' | ')})`);

@@ -1,0 +1,4 @@
+{"v":1,"root":{"k":"r","t":"stack","p":{"gap":"s"},"c":[
+  {"k":"r.0","t":"stat","p":{"label":"Running","value":"2","unit":"of 6","action":{"open":""}}},
+  {"k":"r.1","t":"kv","p":{"rows":[{"label":"API dev","value":"Running","tone":"ok","action":{"open":"s=apps%2Fcoding-sandbox%7Cs1"}},{"label":"mobile build","value":"Running","tone":"ok","action":{"open":"s=apps%2Fcoding-sandbox%7Cs3"}},{"label":"nightly-migration-rehearsal-of-the-shop","value":"Starting…","tone":"muted","action":{"open":"s=apps%2Fcoding-sandbox%7Cs6"}},{"label":"importer","value":"Error","tone":"danger","action":{"open":"s=apps%2Fcoding-sandbox%7Cs5"}},{"label":"scratch","value":"Stopped","tone":"muted","action":{"open":"s=apps%2Fcoding-sandbox%7Cs4"}}]}}
+]}}

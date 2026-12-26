@@ -12,17 +12,29 @@ exposed role for other components.
 
 | Method | Path | Body / Query | Returns |
 |--------|------|--------------|---------|
-| GET  | `/state`  | — | `{pending, approved, denied, clients, egressReady}` |
-| POST | `/approve` | `{ip}` | `{ok:true}` — allow egress to `ip` (route added) |
-| POST | `/deny`    | `{ip}` | `{ok:true}` — block `ip` and stop prompting |
+| GET  | `/state`  | — | `{pending, approved, denied, clients, egressReady, tell}`, under an ETag |
+| POST | `/approve` | `{ip, seconds?, asking?}` | `{ok:true}` — allow egress to `ip` (route added); with `seconds` (up to 30 days) for so long, then it asks again |
+| POST | `/deny`    | `{ip, asking?}` | `{ok:true}` — block `ip` and stop prompting |
 | POST | `/forget`  | `{ip}` | `{ok:true}` — drop the decision (re-prompts if still active) |
+| PUT  | `/tell` | `{on}` | `{ok, tell}` — whether the caller is told of new destinations (below) |
 | GET  | `/detail` | `?ip=` | `{ip, rdns, rdap}` — reverse DNS + RDAP/whois |
 | GET  | `/status` | — | `{clients, egress, approved}` |
 
 `pending` / `approved` / `denied` are arrays of
 `{ip, rdns, firstSeen, lastSeen, bytesIn, bytesOut}` (times are unix-ms; bytes
-are since the last restart). `pending` is every observed destination that is
-neither approved nor denied.
+are since the last restart) and, where they are known: `name` (the name a
+client looked the address up by, or it was known by when it was decided),
+`ports` (`["tcp/443"]`: what was asked for), `tries` (connections tried),
+`tiles` (how many of the clients asked), `until` (approved until then), `at`
+and `by` (when it was decided, and by whom). `pending` is every observed
+destination that is neither approved nor denied. With `asking: true` a
+decision counts only while the address still waits: 409 otherwise.
+
+**`name` and `rdns` are not the same.** `name` is read off the DNS answers
+that pass through, from the well-known public resolvers (a client's sandbox
+asks 1.1.1.1), so it is what a tile asked for. `rdns` is what the address's
+owner wrote there: anyone can call an address `github.com`. A decision is
+about the address, whatever it is called.
 
 ## How it works
 
@@ -35,7 +47,18 @@ neither approved nor denied.
   destination shows up (and is metered) even though the gate drops it until you
   approve. TCP retries the connection, so approving mid-handshake just works.
 - **Persistence**: approve/deny decisions live in the `approvals` kv resource
-  and are re-applied on restart. Byte counters are in-memory ("since restart").
+  and are re-applied on restart, with their name, who decided and when
+  (`rules`). An approval for a while is kept apart (`temporary`), so a version
+  of this tile that doesn't know of them asks again instead of letting it
+  through for good. Byte counters are in-memory ("since restart").
+- **Being told**: a person who turns it on (`PUT /tell`, the bell in the app)
+  gets a notification for each new destination: *Allow api.example.com?*, the
+  address and what it was asked for, with **Allow**, **Allow for an hour** and
+  **Block** on it. More than three within a few seconds are one notification
+  that opens the tile. An answered one is taken back everywhere.
+- **In the app** (`native.js`, `card.js`): what asks is first, answered where
+  it stands and taken back with Undo; the rules after it, to search and to
+  remove.
 
 Extend the same shape into a metering tile (bill per byte), a scheduled firewall
 (time-boxed approvals), or a DPI tile (inspect, not just gate, the AF_PACKET

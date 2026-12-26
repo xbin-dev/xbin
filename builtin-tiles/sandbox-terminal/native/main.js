@@ -29,6 +29,7 @@ async function load() {
     native.ready();
   } catch (e) { err = String(e.message ?? e); }
   refreshing = false; paint();
+  if (stack.some((s) => s.kind === 'keys')) readKeys();      // (whose keys there are to see depends on who one is)
   await Promise.all((list?.sandboxes || []).filter((s) => s.tty && s.state === 'running').map(readExecs));
   paint();
 }
@@ -43,7 +44,7 @@ async function act(fn, done, icon = 'check') {
 
 // ── where one is ────────────────────────────────────────────────────────────
 const keep = () => { try { native.saveState({ stack: stack.filter((s) => s.kind !== 'term' || s.eid) }); } catch { /* no app */ } };
-const push = (s) => { stack = [...stack, s]; keep(); paint(); if (s.kind === 'keys') readKeys(); };
+const push = (s) => { stack = [...stack, s]; keep(); paint(); if (s.kind === 'keys' && me) readKeys(); };
 function popTo(n) {
   const left = stack.slice(n);
   stack = stack.slice(0, n); keep(); paint();
@@ -220,7 +221,6 @@ function paint() {
 
 if (Array.isArray(native.state?.stack)) stack = native.state.stack.filter((s) => TPL[s.kind]);
 if (!linked()) paint();
-if (stack.some((s) => s.kind === 'keys')) readKeys();
 window.addEventListener('hashchange', linked);
 native.on('width', paint);
 peekCached('/me').then((k) => { if (k && !me) { me = k.data; paint(); } });

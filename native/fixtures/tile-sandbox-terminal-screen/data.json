@@ -1,0 +1,196 @@
+{
+  "about": "the same tile, a terminal with the whole screen: the tile's own page in an island (canvas fill), End in the bar",
+  "self": "apps/sandbox-terminal",
+  "now": "2026-12-26T14:13:20Z",
+  "iface": {
+    "sandboxes": {
+      "endpoints": [
+        {
+          "provider": "apps/coding-sandbox",
+          "url": "/api/apps/coding-sandbox",
+          "service": "sandbox-manager"
+        }
+      ]
+    }
+  },
+  "routes": {
+    "GET /api/apps/sandbox-terminal/me": {
+      "json": {
+        "user": "alice",
+        "level": "write",
+        "manager": true,
+        "viewedBy": "",
+        "self": "apps/sandbox-terminal",
+        "managers": [
+          "apps/coding-sandbox"
+        ],
+        "keys": 2,
+        "ssh": {
+          "port": 2222,
+          "address": "sbx.example.com:2222",
+          "listening": true,
+          "hostKey": {
+            "type": "ssh-ed25519",
+            "fingerprint": "SHA256:k3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2M",
+            "publicKey": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHk3PqV7yXg0m2cJ9T1d8n5r4wLbH6sZaEoUiFtYx0Q2"
+          }
+        }
+      }
+    },
+    "GET /api/apps/sandbox-terminal/sandboxes": {
+      "json": {
+        "managers": [
+          {
+            "provider": "apps/coding-sandbox",
+            "title": "Coding sandboxes",
+            "tty": true
+          }
+        ],
+        "sandboxes": [
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s1",
+            "name": "API dev",
+            "login": "api-dev",
+            "state": "running",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s2",
+            "name": "docs site",
+            "login": "docs-site",
+            "state": "archived",
+            "owner": "bob",
+            "via": "apps/agent",
+            "visibility": "team",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s3",
+            "name": "mobile build",
+            "login": "mobile-build",
+            "state": "running",
+            "owner": "carol",
+            "via": "apps/agent",
+            "visibility": "team",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s4",
+            "name": "scratch",
+            "login": "scratch",
+            "state": "stopped",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s5",
+            "name": "importer",
+            "login": "importer",
+            "state": "error",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          },
+          {
+            "provider": "apps/coding-sandbox",
+            "id": "s6",
+            "name": "nightly-migration-rehearsal-of-the-shop",
+            "login": "nightly-migration-rehearsal-of-the-shop",
+            "state": "starting",
+            "owner": "alice",
+            "via": "apps/agent",
+            "visibility": "private",
+            "egress": "internet",
+            "image": "Debian with git, Go and Node",
+            "workdir": "/work",
+            "tty": true
+          }
+        ]
+      }
+    },
+    "GET /api/apps/sandbox-terminal/keys": {
+      "json": {
+        "keys": [
+          {
+            "id": "k1",
+            "user": "alice",
+            "name": "alice@laptop",
+            "type": "ssh-ed25519",
+            "fingerprint": "SHA256:2VqfN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
+            "added": 1789294400000,
+            "lastUsed": 1798292600000
+          },
+          {
+            "id": "k2",
+            "user": "alice",
+            "name": "desktop",
+            "type": "ssh-ed25519",
+            "fingerprint": "SHA256:9aafN8yW4c1mT0xK7bLh5pRgD3sZaEoUiFtYx0Q9J6E",
+            "added": 1789294400000
+          }
+        ]
+      }
+    },
+    "GET /api/apps/coding-sandbox/sbx/sandboxes/s1/execs": {
+      "json": {
+        "execs": [
+          {
+            "id": "e1",
+            "label": "terminal",
+            "tty": true,
+            "state": "running",
+            "cwd": "/work/api",
+            "started": 1798293680000
+          },
+          {
+            "id": "e2",
+            "label": "terminal",
+            "tty": true,
+            "state": "running",
+            "cwd": "/work",
+            "started": 1798282400000
+          }
+        ]
+      }
+    },
+    "GET /api/apps/coding-sandbox/sbx/sandboxes/s3/execs": {
+      "json": {
+        "execs": []
+      }
+    }
+  },
+  "store": true,
+  "hash": "#s=apps/coding-sandbox|s1",
+  "interactions": [
+    {
+      "select": "row[title=\"Terminal 1\"]",
+      "type": "tap"
+    }
+  ]
+}

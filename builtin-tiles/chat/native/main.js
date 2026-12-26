@@ -10,12 +10,12 @@ import * as C from '../chats.js';
 
 const self = xbin.self;
 const chat = new Chat({ llm: xbin.iface('llm'), mcp: xbin.iface('mcp') });
-let id = newId(), list = [], front = true;       // this chat; the kept ones; front: on a phone, the chat and not the list
+let seq = 0, id = newId(), list = [], front = true;       // this chat; the kept ones; front: on a phone, the chat and not the list
 let draft = '', caret = 1, query = '', queued = [], sheet = '', find = '', loading = true;
 const open = new Set();                          // what the person unfolded
 const gone = new Map();                          // deleted chats that can still come back: id → timer
 
-function newId() { return `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`; }
+function newId() { return `${Date.now().toString(36)}-${++seq}`; }
 const say = (text, icon, undo) => { if (native.supports('toast')) native.toast({ text, icon, undo }); };
 const fold = (key) => (e) => { if (e.open) open.add(key); else open.delete(key); paint(); };
 

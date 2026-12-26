@@ -1,0 +1,132 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Webhooks","style":"list","large":true,"refreshable":true,"refreshing":false},"e":["refresh"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"plus","shortcut":"cmd+n","label":"New endpoint"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1.0","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"failed","label":"Failed","badge":"3","tone":"danger"},{"value":"3f9c2a71be04","label":"gh"},{"value":"77ab12cd90ef","label":"deploy"}]},"e":["change"]},
+      {"k":"r.0.0.1.1","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.1.1.2","t":"section","p":{"title":"Endpoints"},"c":[
+          {"k":"r.0.0.1.1.2.0:3f9c2a71be04","t":"row","p":{"icon":"link","title":"gh","titleLines":1,"subtitle":"GitHub, signed","subtitleLines":1,"detailAt":1798294310000,"detailPlace":"title","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:3f9c2a71be04.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/3f9c2a71be04","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1.0","t":"button","p":{"icon":"pause","tone":"warn","label":"Turn off"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.2.0:77ab12cd90ef","t":"row","p":{"icon":"link","title":"deploy","titleLines":1,"subtitle":"Anything, with a token","subtitleLines":1,"detailAt":1798293940000,"detailPlace":"title","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:77ab12cd90ef.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/77ab12cd90ef","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1.0","t":"button","p":{"icon":"pause","tone":"warn","label":"Turn off"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.2.0:91ee00aa1122","t":"row","p":{"icon":"link","title":"status-page-alerts","titleLines":1,"subtitle":"Anything, with a token","subtitleLines":1,"detailPlace":"title","badge":"Off","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:91ee00aa1122.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/91ee00aa1122","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:91ee00aa1122.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.1.0","t":"button","p":{"icon":"play","tone":"ok","label":"Turn on"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.2.0:ffffffffffff","t":"row","p":{"icon":"link","title":"ci","titleLines":1,"subtitle":"Anything, with a token","subtitleLines":1,"detailPlace":"title","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:ffffffffffff.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:ffffffffffff.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/ffffffffffff","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:ffffffffffff.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:ffffffffffff.1.0","t":"button","p":{"icon":"pause","tone":"warn","label":"Turn off"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:ffffffffffff.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:ffffffffffff.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.1.1.3","t":"section","p":{"title":"Deliveries"},"c":[
+          {"k":"r.0.0.1.1.3.0:day-1798243200000","t":"separator","p":{"at":1798243200000}},
+          {"k":"r.0.0.1.1.3.0:d10","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Pull request","titleLines":1,"detailAt":1798294310000,"detailPlace":"title","subtitle":"opened: Retry the upload when the network changes under it","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d10.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d10.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d11","t":"row","p":{"icon":"error","tone":"danger","title":"deploy","titleLines":1,"detailAt":1798293940000,"detailPlace":"title","subtitle":"failed: Deploy of site to production","subtitleLines":2,"selected":false,"badgeTone":"muted","chips":[{"text":"Not delivered","tone":"danger"}],"marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d11.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d11.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d12","t":"row","p":{"icon":"warning","tone":"warn","title":"Check run","titleLines":1,"detailAt":1798292900000,"detailPlace":"title","subtitle":"completed: integration (ubuntu-latest, isolated)","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","chips":[{"text":"Nothing takes it","tone":"warn"}],"marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d12.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d12.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d13","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Push","titleLines":1,"detailAt":1798290400000,"detailPlace":"title","subtitle":"Merge the retry of uploads","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[{"icon":"redo","label":"sent again"}]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d13.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d13.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d14","t":"row","p":{"icon":"lock","tone":"danger","title":"deploy","titleLines":1,"detailAt":1798285400000,"detailPlace":"title","subtitleLines":2,"selected":false,"badgeTone":"muted","chips":[{"text":"Refused 41 times","tone":"danger"}],"marks":[]},"e":["tap"],"c":[]},
+          {"k":"r.0.0.1.1.3.0:day-1798156800000","t":"separator","p":{"at":1798156800000}},
+          {"k":"r.0.0.1.1.3.0:d15","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Issues","titleLines":1,"detailAt":1798224400000,"detailPlace":"title","subtitle":"opened: The backup page says \"never\" after a restart","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d15.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d15.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d16","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Issue comment","titleLines":1,"detailAt":1798206400000,"detailPlace":"title","subtitle":"created: The backup page says \"never\" after a restart","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d16.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d16.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d17","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Push","titleLines":1,"detailAt":1798203400000,"detailPlace":"title","subtitle":"docs: how a tile is published under two hostnames","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d17.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d17.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:day-1797984000000","t":"separator","p":{"at":1797984000000}},
+          {"k":"r.0.0.1.1.3.0:d18","t":"row","p":{"icon":"check-circle","tone":"ok","title":"deploy","titleLines":1,"detailAt":1798024400000,"detailPlace":"title","subtitle":"A test of deploy","subtitleLines":2,"selected":false,"badgeTone":"muted","marks":[{"icon":"play","label":"a test"}]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d18.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d18.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"nav","e":["pop"],"c":[
+      {"k":"r.0.1.0:0:hook:ffffffffffff","t":"screen","p":{"title":"ci","subtitle":"Anything, with a token","style":"form"},"c":[
+        {"k":"r.0.1.0:0:hook:ffffffffffff.0","t":"toolbar","c":[
+          {"k":"r.0.1.0:0:hook:ffffffffffff.0.0","t":"button","p":{"icon":"share","label":"Share address"},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0:0:hook:ffffffffffff.1","t":"section","p":{"title":"Address"},"c":[
+          {"k":"r.0.1.0:0:hook:ffffffffffff.1.0","t":"code","p":{"text":"https://hooks.example.com/hook/ffffffffffff","wrap":true,"copy":true}},
+          {"k":"r.0.1.0:0:hook:ffffffffffff.1.1","t":"toggle","p":{"label":"Takes deliveries","value":true,"disabled":false},"e":["change"]}
+        ]},
+        {"k":"r.0.1.0:0:hook:ffffffffffff.2","t":"section","p":{"title":"Runs"},"c":[
+          {"k":"r.0.1.0:0:hook:ffffffffffff.2.0","t":"row","p":{"icon":"warning","tone":"warn","title":"No trigger takes these"}},
+          {"k":"r.0.1.0:0:hook:ffffffffffff.2.1","t":"button","p":{"icon":"play","busy":false,"disabled":false,"label":"Send a test"},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0:0:hook:ffffffffffff.4","t":"section","c":[
+          {"k":"r.0.1.0:0:hook:ffffffffffff.4.0","t":"button","p":{"icon":"key","confirm":{"title":"Make a new secret?","message":"The old one stops working at once.","label":"New secret"},"label":"New secret"},"e":["tap"]},
+          {"k":"r.0.1.0:0:hook:ffffffffffff.4.1","t":"button","p":{"role":"destructive","icon":"trash","confirm":{"title":"Remove ci?","message":"Its address stops working for good.","label":"Remove","destructive":true},"label":"Remove endpoint"},"e":["tap"]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"New endpoint"}},
+  {"k":"r.2","t":"sheet","p":{"open":true,"title":"ci","detents":"fit","hold":true},"e":["attempt","dismiss"],"c":[
+    {"k":"r.2.0","t":"toolbar","c":[
+      {"k":"r.2.0.0","t":"button","p":{"label":"Done"},"e":["tap"]}
+    ]},
+    {"k":"r.2.1","t":"section","p":{"title":"Address with its token","footer":"Shown this once"},"c":[
+      {"k":"r.2.1.0","t":"code","p":{"text":"https://hooks.example.com/hook/ffffffffffff?token=9b1f3c5e7a2d4f6081a3c5e7f9b1d3f5a7c9e1b3d5f7a9c1","wrap":true}}
+    ]},
+    {"k":"r.2.2","t":"section","c":[
+      {"k":"r.2.2.0","t":"button","p":{"role":"primary","icon":"copy","copy":"https://hooks.example.com/hook/ffffffffffff?token=9b1f3c5e7a2d4f6081a3c5e7f9b1d3f5a7c9e1b3d5f7a9c1","label":"Copy address"},"e":["tap"]},
+      {"k":"r.2.2.1","t":"button","p":{"icon":"share","label":"Share…"},"e":["tap"]}
+    ]}
+  ]}
+]}}

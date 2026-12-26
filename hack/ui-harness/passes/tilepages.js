@@ -6,7 +6,8 @@
 // hack/fakeopenai, thinking folded; the viewer: llm-gw's own /metrics). Then
 // each installed tile's native.js boots in that same document through the
 // xb-native runtime (a preview host collects the messages): it must mount a
-// tree and report no error. Tiles are imported here, not in seed.sh.
+// tree and report no error; so does llm-gw's (no module shared with its page).
+// Tiles are imported here, not in seed.sh.
 const { URL, login, sleep, shot, checker } = require('../lib');
 
 const until = (page, fn, arg, timeout = 30000) => page.waitForFunction(fn, arg ?? null, { timeout, polling: 100 });
@@ -82,7 +83,8 @@ async function tilePages(browser) {
     const msgs = await nativeBoot(page);
     const mount = msgs.find((m) => m.op === 'mount');
     const errs = msgs.filter((m) => m.op === 'error' || (m.op === 'diag' && m.level !== 'info'));
-    check(mount?.root?.t === 'screen' && mount.root.p?.title === 'Chat', `chat: native.js mounts its screen (${mount ? mount.root.t : 'no mount'})`);
+    const drawn = JSON.stringify(msgs.filter((m) => m.op === 'mount' || m.op === 'patch'));
+    check(!!mount && drawn.includes('"title":"New chat"') && drawn.includes('"t":"composer"') && drawn.includes('fake-chat'), `chat: native.js mounts a new chat with its box and a model (${mount ? mount.root.t : 'no mount'})`);
     check(errs.length === 0, `chat: native.js reports no error (${JSON.stringify(errs).slice(0, 300)})`);
     check(errors.length === 0, `chat: no page errors (${errors.join(' | ')})`);
     await page.close();
@@ -101,8 +103,8 @@ async function tilePages(browser) {
     const msgs = await nativeBoot(page);
     const trees = msgs.filter((m) => m.op === 'mount' || m.op === 'patch');
     const text = JSON.stringify(trees);
-    check(trees[0]?.op === 'mount' && trees[0].root.p?.title === 'Prometheus', 'prometheus-viewer: native.js mounts its screen');
-    check(text.includes('llmgw_requests_total') && text.includes('"kind":"spark"'), 'prometheus-viewer: native.js renders the scraped series with sparklines');
+    check(trees[0]?.op === 'mount' && text.includes('"title":"Metrics"'), 'prometheus-viewer: native.js mounts its screen');
+    check(text.includes('"title":"Requests"') && text.includes('"title":"Tokens in"'), 'prometheus-viewer: native.js lists llm-gw\'s metrics by their readable names');
     check(!msgs.some((m) => m.op === 'error' || (m.op === 'diag' && m.level !== 'info')), 'prometheus-viewer: native.js reports no error');
     check(errors.length === 0, `prometheus-viewer: no page errors (${errors.join(' | ')})`);
     await page.close();
@@ -114,9 +116,20 @@ async function tilePages(browser) {
     await until(page, () => document.querySelector('#app h4')).catch(() => {});
     const msgs = await nativeBoot(page);
     const last = msgs.filter((m) => m.op === 'mount' || m.op === 'patch');
-    check(last.length > 0 && JSON.stringify(last).includes('"title":"Wiring"'), 'webhooks: native.js renders the hooks screen from GET /hooks');
+    check(last.length > 0 && /"title":"(Endpoints|No endpoints yet)"/.test(JSON.stringify(last)), 'webhooks: native.js renders the endpoints from GET /hooks');
     check(!msgs.some((m) => m.op === 'error' || (m.op === 'diag' && m.level !== 'info')), 'webhooks: native.js reports no error');
     check(errors.length === 0, `webhooks: no page errors (${errors.join(' | ')})`);
+    await page.close();
+  }
+
+  // ---- llm-gw: its native view on the real backend (GET /overview after the turn above) ----
+  {
+    const { page, errors } = await openPage('apps/llm-gw');
+    const msgs = await nativeBoot(page);
+    const text = JSON.stringify(msgs.filter((m) => m.op === 'mount' || m.op === 'patch'));
+    check(text.includes('"title":"LLM Gateway"') && text.includes('"title":"Providers"') && text.includes('"title":"Today"'), 'llm-gw: native.js draws today\'s figures and the providers');
+    check(!msgs.some((m) => m.op === 'error' || (m.op === 'diag' && m.level !== 'info')), `llm-gw: native.js reports no error (${JSON.stringify(msgs.filter((m) => m.op === 'error' || m.op === 'diag')).slice(0, 300)})`);
+    check(errors.length === 0, `llm-gw: no page errors (${errors.join(' | ')})`);
     await page.close();
   }
 

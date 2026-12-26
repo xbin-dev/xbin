@@ -1,0 +1,43 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Chats","style":"list","large":true,"searchPlaceholder":"Search chats"},"e":["search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"compose","style":"filled","label":"New chat"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.1.0:c1","t":"row","p":{"title":"How many open issues are labelled bug?","titleLines":1,"detailAt":1798294220000,"detailPlace":"title","subtitle":"There are 7 open issues labelled bug. Three of them are about uploads","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.1.0:c1.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.1.0:c1.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.1.0:c2","t":"row","p":{"title":"Write a polite reminder about an invoice that is three weeks late","titleLines":1,"detailAt":1798276400000,"detailPlace":"title","subtitle":"Dear Ms Marsh, I hope this finds you well. I am writing about invoice 2047, which was due on 5 December","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.1.0:c2.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.1.0:c2.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.1.0:c3","t":"row","p":{"title":"What does EXPLAIN ANALYZE show that EXPLAIN does not?","titleLines":1,"detailAt":1798186400000,"detailPlace":"title","subtitle":"EXPLAIN shows the plan and its estimates; EXPLAIN ANALYZE runs the query and shows what each step really took","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.1.0:c3.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.1.0:c3.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]},
+        {"k":"r.0.0.1.0:c4","t":"row","p":{"title":"Regex for a Czech postcode","titleLines":1,"detailAt":1797516800000,"detailPlace":"title","subtitle":"^\\d{3} ?\\d{2}$","subtitleLines":2,"selected":false},"e":["tap"],"c":[
+          {"k":"r.0.0.1.0:c4.0","t":"actions","p":{"full":true,"menu":"press"},"c":[
+            {"k":"r.0.0.1.0:c4.0.0","t":"button","p":{"icon":"trash","role":"destructive","label":"Delete"},"e":["tap"]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":"New chat","style":"scroll"},"c":[
+      {"k":"r.0.1.0","t":"toolbar","c":[]},
+      {"k":"r.0.1.1.0","t":"transcript","p":{"follow":true,"empty":{"title":"What is it about?","suggestionsTitle":"Asked before","suggestions":[{"id":"How many open issues are labelled bug?","text":"How many open issues are labelled bug?"},{"id":"Write a polite reminder about an invoice that is three weeks late","text":"Write a polite reminder about an invoice that is three weeks late"},{"id":"What does EXPLAIN ANALYZE show that EXPLAIN does not?","text":"What does EXPLAIN ANALYZE show that EXPLAIN does not?"}]}},"e":["suggestion"],"c":[]},
+      {"k":"r.0.1.1.1","t":"composer","p":{"style":"box","dictate":true,"value":"","placeholder":"Ask","busy":false,"disabled":false,"focus":"w1"},"e":["input","send","stop"],"c":[
+        {"k":"r.0.1.1.1.0","t":"toolbar","c":[
+          {"k":"r.0.1.1.1.0.0","t":"button","p":{"spoken":"Model: qwen3-32b","label":"qwen3-32b"},"e":["tap"]},
+          {"k":"r.0.1.1.1.0.1","t":"button","p":{"icon":"wrench","spoken":"3 tools","label":"3"},"e":["tap"]}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Model"}},
+  {"k":"r.2","t":"sheet","p":{"open":false,"title":"Tools"}}
+]}}

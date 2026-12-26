@@ -41,14 +41,14 @@ export function figure(v, unit = '') {
 export const per = (v) => { const a = Math.abs(v); return a === 0 || a >= 1 ? { k: 1, word: 's' } : a * 60 >= 1 ? { k: 60, word: 'min' } : { k: 3600, word: 'h' }; };
 export const each = (v, unit, p = per(v)) => `${figure(v * p.k, unit)}/${p.word}`;
 
-const UNITS = [[/_bytes$/, 'bytes'], [/_seconds$/, 'seconds'], [/_ratio$/, 'ratio'], [/_usd$/, 'usd']];
+const UNITS = [[/(^|_)bytes$/, 'bytes'], [/(^|_)seconds$/, 'seconds'], [/(^|_)ratio$/, 'ratio'], [/(^|_)usd$/, 'usd']];
 // name('llmgw_tokens_in_total', 'llmgw_') → {title: 'Tokens in', unit: ''}
 export function name(metric, prefix = '') {
   let n = metric.startsWith(prefix) ? metric.slice(prefix.length) : metric, unit = '';
   n = n.replace(/_total$/, '');
   if (/_timestamp_seconds$/.test(n)) return { title: words(n.replace(/_timestamp_seconds$/, '')), unit: 'moment' };
-  for (const [re, u] of UNITS) if (re.test(n) && n.replace(re, '')) { n = n.replace(re, ''); unit = u; break; }
-  return { title: words(n), unit };
+  for (const [re, u] of UNITS) if (re.test(n)) { n = n.replace(re, ''); unit = u; break; }
+  return { title: words(n || metric), unit };
 }
 const words = (n) => { const w = n.replace(/[_:]+/g, ' ').trim(); return w ? w[0].toUpperCase() + w.slice(1) : n; };
 

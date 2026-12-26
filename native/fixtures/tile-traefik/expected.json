@@ -1,0 +1,66 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":false},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Public HTTPS","style":"list","large":true,"refreshable":true,"refreshing":false,"searchPlaceholder":"Site or tile"},"e":["refresh","search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"gear","label":"Settings"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.1.1","t":"notice","p":{"tone":"warn","title":"3 of 6 sites not right"},"c":[]},
+        {"k":"r.0.0.1.2","t":"section","p":{"title":"Sites","badge":"6"},"c":[
+          {"k":"r.0.0.1.2.0:www.example.net","t":"row","p":{"icon":"error","tone":"danger","title":"www.example.net","titleLines":1,"subtitle":"Its name doesn't lead here","subtitleLines":1,"detailPlace":"title","chips":[{"text":"No certificate","tone":"danger"}],"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.2.0:www.example.net.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:www.example.net.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://www.example.net","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.2.0:www.example.net.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:www.example.net.1.0","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.2.0:new.example.com","t":"row","p":{"icon":"timer","tone":"warn","title":"new.example.com","titleLines":1,"subtitle":"apps/new","subtitleLines":1,"detailPlace":"title","chips":[{"text":"Waits for a certificate","tone":"warn"}],"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.2.0:new.example.com.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:new.example.com.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://new.example.com","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.2.0:new.example.com.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:new.example.com.1.0","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.2.0:shop.example.com","t":"row","p":{"icon":"warning","tone":"warn","title":"shop.example.com","titleLines":1,"subtitle":"apps/shop","subtitleLines":1,"detailPlace":"title","chips":[{"text":"Ends in 9 days","tone":"warn"}],"selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.2.0:shop.example.com.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:shop.example.com.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://shop.example.com","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.2.0:shop.example.com.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:shop.example.com.1.0","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.2.0:hooks.example.com","t":"row","p":{"icon":"lock","tone":"ok","title":"hooks.example.com","titleLines":1,"subtitle":"apps/webhooks","subtitleLines":1,"detail":"38 days left","detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.2.0:hooks.example.com.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:hooks.example.com.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.2.0:hooks.example.com.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:hooks.example.com.1.0","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.2.0:status.example.com","t":"row","p":{"icon":"lock","tone":"ok","title":"status.example.com","titleLines":1,"subtitle":"users/ada/status","subtitleLines":1,"detail":"60 days left","detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.2.0:status.example.com.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:status.example.com.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://status.example.com","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.2.0:status.example.com.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:status.example.com.1.0","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.2.0:blog.example.com","t":"row","p":{"icon":"lock","tone":"ok","title":"blog.example.com","titleLines":1,"subtitle":"apps/blog","subtitleLines":1,"detail":"71 days left","detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.2.0:blog.example.com.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:blog.example.com.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://blog.example.com","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.2.0:blog.example.com.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.2.0:blog.example.com.1.0","t":"button","p":{"icon":"share","label":"Share"},"e":["tap"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"screen","p":{"title":""},"c":[
+      {"k":"r.0.1.0","t":"empty","p":{"icon":"globe"}}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Settings"}}
+]}}

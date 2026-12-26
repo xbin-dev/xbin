@@ -1,0 +1,91 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Sandboxes","style":"list","large":true,"refreshable":true,"refreshing":false,"searchPlaceholder":"Search sandboxes"},"e":["refresh","search"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"key","label":"SSH keys"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.1.1.0:apps/coding-sandbox","t":"section","c":[
+          {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s1","t":"row","p":{"icon":"box","tone":"ok","title":"API dev","titleLines":1,"subtitle":"Running, 2 terminals","subtitleLines":1,"detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s1.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s1.0.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s1.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s1.1.0","t":"button","p":{"icon":"copy","copy":"ssh api-dev@sbx.example.com -p 2222","label":"Copy ssh command"}}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s3","t":"row","p":{"icon":"box","tone":"ok","title":"mobile build","titleLines":1,"subtitle":"Running","subtitleLines":1,"detail":"carol","detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s3.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s3.0.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s3.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s3.1.0","t":"button","p":{"icon":"copy","copy":"ssh mobile-build@sbx.example.com -p 2222","label":"Copy ssh command"}}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s6","t":"row","p":{"icon":"box","tone":"muted","title":"nightly-migration-rehearsal-of-the-shop","titleLines":1,"subtitle":"Starting…","subtitleLines":1,"detailPlace":"title","live":"work","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s6.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s6.0.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s6.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s6.1.0","t":"button","p":{"icon":"copy","copy":"ssh nightly-migration-rehearsal-of-the-shop@sbx.example.com -p 2222","label":"Copy ssh command"}}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s5","t":"row","p":{"icon":"error","tone":"danger","title":"importer","titleLines":1,"subtitle":"Error","subtitleLines":1,"detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s5.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s5.1.0","t":"button","p":{"icon":"copy","copy":"ssh importer@sbx.example.com -p 2222","label":"Copy ssh command"}}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s4","t":"row","p":{"icon":"box","tone":"muted","title":"scratch","titleLines":1,"subtitle":"Stopped","subtitleLines":1,"detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s4.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s4.0.0","t":"button","p":{"icon":"terminal","tone":"accent","label":"Terminal"},"e":["tap"]}
+            ]},
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s4.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s4.1.0","t":"button","p":{"icon":"copy","copy":"ssh scratch@sbx.example.com -p 2222","label":"Copy ssh command"}}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s2","t":"row","p":{"icon":"archive","tone":"muted","title":"docs site","titleLines":1,"subtitle":"Archived","subtitleLines":1,"detail":"bob","detailPlace":"title","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s2.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.0:apps/coding-sandbox.0:apps/coding-sandbox|s2.1.0","t":"button","p":{"icon":"copy","copy":"ssh docs-site@sbx.example.com -p 2222","label":"Copy ssh command"}}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"nav","e":["pop"],"c":[
+      {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:","t":"screen","p":{"title":"API dev","style":"form","refreshable":true},"e":["refresh"],"c":[
+        {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.0","t":"section","c":[
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.0.0","t":"row","p":{"icon":"box","tone":"ok","title":"Running, 2 terminals"}},
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.0.1","t":"button","p":{"role":"primary","icon":"terminal","label":"New terminal"},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1","t":"section","p":{"title":"Open terminals"},"c":[
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1.0:e2","t":"row","p":{"icon":"terminal","title":"Terminal 1","subtitle":"/work","detailAt":1798282400000,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1.0:e2.0","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1.0:e2.0.0","t":"button","p":{"role":"destructive","icon":"stop","confirm":{"title":"End terminal 1?","message":"What runs in it stops.","label":"End","destructive":true},"label":"End"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1.0:e1","t":"row","p":{"icon":"terminal","title":"Terminal 2","subtitle":"/work/api","detailAt":1798293680000,"detailPlace":"title","nav":true},"e":["tap"],"c":[
+            {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1.0:e1.0","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.1.0:e1.0.0","t":"button","p":{"role":"destructive","icon":"stop","confirm":{"title":"End terminal 2?","message":"What runs in it stops.","label":"End","destructive":true},"label":"End"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.2","t":"section","p":{"title":"From a computer"},"c":[
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.2.0","t":"code","p":{"text":"ssh api-dev@sbx.example.com -p 2222","wrap":true,"copy":true}}
+        ]},
+        {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.3","t":"section","c":[
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.3.0","t":"kv","p":{"rows":[{"label":"For","value":"You"},{"label":"Starts in","value":"/work","mono":true,"action":{"copy":"/work"}},{"label":"Image","value":"Debian with git, Go and Node"},{"label":"Network","value":"Internet"},{"label":"Shared by","value":"apps/agent","mono":true},{"label":"Manager","value":"apps/coding-sandbox","mono":true}]}}
+        ]},
+        {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.4","t":"section","c":[
+          {"k":"r.0.1.0:0:box:apps/coding-sandbox|s1:.4.0","t":"button","p":{"icon":"external","label":"Open in the browser"},"e":["tap"]}
+        ]}
+      ]},
+      {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2","t":"screen","p":{"title":"API dev","style":"scroll"},"c":[
+        {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2.0","t":"toolbar","c":[
+          {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2.0.0","t":"button","p":{"role":"destructive","confirm":{"title":"End this terminal?","message":"What runs in it stops.","label":"End","destructive":true},"label":"End"},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0:1:term:apps/coding-sandbox|s1:e2.1","t":"canvas","p":{"src":"term.html#s=apps%2Fcoding-sandbox%7Cs1&e=e2","fill":true,"height":"xl"}}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"Add a key"}}
+]}}

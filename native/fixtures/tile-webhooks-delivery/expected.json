@@ -1,0 +1,114 @@
+{"v":1,"root":{"k":"r","t":"fragment","c":[
+  {"k":"r.0","t":"split","p":{"detail":true},"e":["close"],"c":[
+    {"k":"r.0.0","t":"screen","p":{"title":"Webhooks","style":"list","large":true,"refreshable":true,"refreshing":false},"e":["refresh"],"c":[
+      {"k":"r.0.0.0","t":"toolbar","c":[
+        {"k":"r.0.0.0.0","t":"button","p":{"icon":"plus","shortcut":"cmd+n","label":"New endpoint"},"e":["tap"]}
+      ]},
+      {"k":"r.0.0.1.0","t":"picker","p":{"style":"chips","value":"all","options":[{"value":"all","label":"All"},{"value":"failed","label":"Failed","badge":"3","tone":"danger"},{"value":"3f9c2a71be04","label":"gh"},{"value":"77ab12cd90ef","label":"deploy"}]},"e":["change"]},
+      {"k":"r.0.0.1.1","t":"list","p":{"style":"plain"},"c":[
+        {"k":"r.0.0.1.1.2","t":"section","p":{"title":"Endpoints"},"c":[
+          {"k":"r.0.0.1.1.2.0:3f9c2a71be04","t":"row","p":{"icon":"link","title":"gh","titleLines":1,"subtitle":"GitHub, signed","subtitleLines":1,"detailAt":1798294310000,"detailPlace":"title","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:3f9c2a71be04.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/3f9c2a71be04","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1.0","t":"button","p":{"icon":"pause","tone":"warn","label":"Turn off"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:3f9c2a71be04.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.2.0:77ab12cd90ef","t":"row","p":{"icon":"link","title":"deploy","titleLines":1,"subtitle":"Anything, with a token","subtitleLines":1,"detailAt":1798293940000,"detailPlace":"title","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:77ab12cd90ef.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/77ab12cd90ef","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1.0","t":"button","p":{"icon":"pause","tone":"warn","label":"Turn off"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:77ab12cd90ef.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.2.0:91ee00aa1122","t":"row","p":{"icon":"link","title":"status-page-alerts","titleLines":1,"subtitle":"Anything, with a token","subtitleLines":1,"detailPlace":"title","badge":"Off","badgeTone":"muted","selected":false},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.2.0:91ee00aa1122.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.0.0","t":"button","p":{"icon":"copy","tone":"accent","copy":"https://hooks.example.com/hook/91ee00aa1122","label":"Copy address"}}
+            ]},
+            {"k":"r.0.0.1.1.2.0:91ee00aa1122.1","t":"actions","p":{"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.1.0","t":"button","p":{"icon":"play","tone":"ok","label":"Turn on"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.1.1","t":"button","p":{"place":"menu","icon":"share","label":"Share address"},"e":["tap"]},
+              {"k":"r.0.0.1.1.2.0:91ee00aa1122.1.2","t":"button","p":{"place":"menu","icon":"play","label":"Send a test"},"e":["tap"]}
+            ]}
+          ]}
+        ]},
+        {"k":"r.0.0.1.1.3","t":"section","p":{"title":"Deliveries"},"c":[
+          {"k":"r.0.0.1.1.3.0:day-1798243200000","t":"separator","p":{"at":1798243200000}},
+          {"k":"r.0.0.1.1.3.0:d10","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Pull request","titleLines":1,"detailAt":1798294310000,"detailPlace":"title","subtitle":"opened: Retry the upload when the network changes under it","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d10.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d10.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d11","t":"row","p":{"icon":"error","tone":"danger","title":"deploy","titleLines":1,"detailAt":1798293940000,"detailPlace":"title","subtitle":"failed: Deploy of site to production","subtitleLines":2,"selected":false,"badgeTone":"muted","chips":[{"text":"Not delivered","tone":"danger"}],"marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d11.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d11.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d12","t":"row","p":{"icon":"warning","tone":"warn","title":"Check run","titleLines":1,"detailAt":1798292900000,"detailPlace":"title","subtitle":"completed: integration (ubuntu-latest, isolated)","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","chips":[{"text":"Nothing takes it","tone":"warn"}],"marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d12.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d12.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d13","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Push","titleLines":1,"detailAt":1798290400000,"detailPlace":"title","subtitle":"Merge the retry of uploads","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[{"icon":"redo","label":"sent again"}]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d13.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d13.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d14","t":"row","p":{"icon":"lock","tone":"danger","title":"deploy","titleLines":1,"detailAt":1798285400000,"detailPlace":"title","subtitleLines":2,"selected":false,"badgeTone":"muted","chips":[{"text":"Refused 41 times","tone":"danger"}],"marks":[]},"e":["tap"],"c":[]},
+          {"k":"r.0.0.1.1.3.0:day-1798156800000","t":"separator","p":{"at":1798156800000}},
+          {"k":"r.0.0.1.1.3.0:d15","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Issues","titleLines":1,"detailAt":1798224400000,"detailPlace":"title","subtitle":"opened: The backup page says \"never\" after a restart","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d15.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d15.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d16","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Issue comment","titleLines":1,"detailAt":1798206400000,"detailPlace":"title","subtitle":"created: The backup page says \"never\" after a restart","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d16.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d16.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:d17","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Push","titleLines":1,"detailAt":1798203400000,"detailPlace":"title","subtitle":"docs: how a tile is published under two hostnames","subtitleLines":2,"selected":false,"badge":"gh","badgeTone":"muted","marks":[]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d17.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d17.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]},
+          {"k":"r.0.0.1.1.3.0:day-1797984000000","t":"separator","p":{"at":1797984000000}},
+          {"k":"r.0.0.1.1.3.0:d18","t":"row","p":{"icon":"check-circle","tone":"ok","title":"deploy","titleLines":1,"detailAt":1798024400000,"detailPlace":"title","subtitle":"A test of deploy","subtitleLines":2,"selected":false,"badgeTone":"muted","marks":[{"icon":"play","label":"a test"}]},"e":["tap"],"c":[
+            {"k":"r.0.0.1.1.3.0:d18.0","t":"actions","p":{"edge":"leading","full":true,"menu":"press"},"c":[
+              {"k":"r.0.0.1.1.3.0:d18.0.0","t":"button","p":{"icon":"redo","tone":"accent","label":"Send again"},"e":["tap"]}
+            ]}
+          ]}
+        ]}
+      ]}
+    ]},
+    {"k":"r.0.1","t":"nav","e":["pop"],"c":[
+      {"k":"r.0.1.0:0:delivery:d10","t":"screen","p":{"title":"Pull request","style":"form"},"c":[
+        {"k":"r.0.1.0:0:delivery:d10.0","t":"toolbar","p":{"place":"bottom"},"c":[
+          {"k":"r.0.1.0:0:delivery:d10.0.0","t":"button","p":{"disabled":false,"copy":"{\n  \"action\": \"opened\",\n  \"number\": 412,\n  \"pull_request\": {\n    \"title\": \"Retry the upload when the network changes under it\",\n    \"user\": {\n      \"login\": \"ada\"\n    },\n    \"draft\": false,\n    \"additions\": 120,\n    \"deletions\": 14,\n    \"head\": {\n      \"ref\": \"retry-upload\"\n    }\n  },\n  \"repository\": {\n    \"full_name\": \"acme/site\"\n  }\n}","label":"Copy body"}},
+          {"k":"r.0.1.0:0:delivery:d10.0.1","t":"button","p":{"style":"filled","busy":false,"label":"Send again"},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0:0:delivery:d10.1","t":"section","c":[
+          {"k":"r.0.1.0:0:delivery:d10.1.0","t":"row","p":{"icon":"check-circle","tone":"ok","title":"Delivered to agent","subtitle":"opened: Retry the upload when the network changes under it","subtitleLines":3}},
+          {"k":"r.0.1.0:0:delivery:d10.1.1","t":"row","p":{"title":"Received","detailAt":1798294310000,"detailFormat":"datetime"}},
+          {"k":"r.0.1.0:0:delivery:d10.1.2","t":"row","p":{"title":"Endpoint","detail":"gh","nav":true},"e":["tap"]}
+        ]},
+        {"k":"r.0.1.0:0:delivery:d10.2","t":"section","c":[
+          {"k":"r.0.1.0:0:delivery:d10.2.0","t":"kv","p":{"rows":[{"label":"From","value":"GitHub-Hookshot/0a1b2c3","action":{"copy":"GitHub-Hookshot/0a1b2c3"}},{"label":"Size","value":"18 KB"},{"label":"Event id","value":"6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10","mono":true,"action":{"copy":"3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10"}},{"label":"Query","value":"run=7","mono":true,"action":{"copy":"run=7"}}]}}
+        ]},
+        {"k":"r.0.1.0:0:delivery:d10.3.0","t":"section","p":{"title":"Body","badge":"JSON"},"c":[
+          {"k":"r.0.1.0:0:delivery:d10.3.0.0","t":"code","p":{"text":"{\n  \"action\": \"opened\",\n  \"number\": 412,\n  \"pull_request\": {\n    \"title\": \"Retry the upload when the network changes under it\",\n    \"user\": {\n      \"login\": \"ada\"\n    },\n    \"draft\": false,\n    \"additions\": 120,\n    \"deletions\": 14,\n    \"head\": {\n      \"ref\": \"retry-upload\"\n    }\n  },\n  \"repository\": {\n    \"full_name\": \"acme/site\"\n  }\n}","copy":true}}
+        ]},
+        {"k":"r.0.1.0:0:delivery:d10.3.1","t":"section","p":{"title":"Headers","badge":"4","collapsible":true,"collapsed":true},"c":[
+          {"k":"r.0.1.0:0:delivery:d10.3.1.0","t":"kv","p":{"rows":[{"label":"Content-Type","value":"application/json","mono":true,"action":{"copy":"application/json"}},{"label":"User-Agent","value":"GitHub-Hookshot/0a1b2c3","mono":true,"action":{"copy":"GitHub-Hookshot/0a1b2c3"}},{"label":"X-Github-Delivery","value":"6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10","mono":true,"action":{"copy":"6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10"}},{"label":"X-Github-Event","value":"pull_request","mono":true,"action":{"copy":"pull_request"}}]}}
+        ]}
+      ]}
+    ]}
+  ]},
+  {"k":"r.1","t":"sheet","p":{"open":false,"title":"New endpoint"}},
+  {"k":"r.2","t":"sheet","p":{"open":false,"title":"Secret"}}
+]}}

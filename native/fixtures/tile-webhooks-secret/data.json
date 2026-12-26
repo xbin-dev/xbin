@@ -1,0 +1,373 @@
+{
+  "about": "the same tile: an endpoint made (the name checked, Create in the sheet's bar), its address with the token shown this once in a sheet that holds until it is copied",
+  "self": "apps/webhooks",
+  "now": "2026-12-26T14:13:20Z",
+  "routes": {
+    "GET /api/apps/webhooks/hooks": [
+      {
+        "json": {
+          "hooks": [
+            {
+              "id": "3f9c2a71be04",
+              "name": "gh",
+              "auth": "hmac",
+              "sigHeader": "X-Hub-Signature-256",
+              "sigPrefix": "sha256=",
+              "eventIdFrom": "header:X-GitHub-Delivery",
+              "topicFrom": "header:X-GitHub-Event",
+              "enabled": true,
+              "created": 1789294400
+            },
+            {
+              "id": "77ab12cd90ef",
+              "name": "deploy",
+              "auth": "token",
+              "enabled": true,
+              "created": 1790294400
+            },
+            {
+              "id": "91ee00aa1122",
+              "name": "status-page-alerts",
+              "auth": "token",
+              "enabled": false,
+              "created": 1791294400
+            }
+          ],
+          "deliveries": [
+            {
+              "id": "d18",
+              "at": 1798024400,
+              "hook": "77ab12cd90ef",
+              "topic": "deploy",
+              "eventId": "y",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "test": true,
+              "size": 80,
+              "summary": "A test of deploy",
+              "kept": true
+            },
+            {
+              "id": "d17",
+              "at": 1798203400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/push",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e17",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "docs: how a tile is published under two hostnames",
+              "kept": true
+            },
+            {
+              "id": "d16",
+              "at": 1798206400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/issue_comment",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e16",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "created: The backup page says \"never\" after a restart",
+              "kept": true
+            },
+            {
+              "id": "d15",
+              "at": 1798224400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/issues",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e15",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "opened: The backup page says \"never\" after a restart",
+              "kept": true
+            },
+            {
+              "id": "d14",
+              "at": 1798285400,
+              "hook": "77ab12cd90ef",
+              "status": 401,
+              "result": "bad token or signature",
+              "from": "python-requests/2.31",
+              "count": 41
+            },
+            {
+              "id": "d13",
+              "at": 1798290400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/push",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e13",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "Merge the retry of uploads",
+              "kept": true,
+              "again": "d9"
+            },
+            {
+              "id": "d12",
+              "at": 1798292900,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/check_run",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e12",
+              "status": 404,
+              "result": "no trigger takes it on apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "completed: integration (ubuntu-latest, isolated)",
+              "kept": true
+            },
+            {
+              "id": "d11",
+              "at": 1798293940,
+              "hook": "77ab12cd90ef",
+              "topic": "deploy",
+              "eventId": "x",
+              "status": 503,
+              "result": "try again: apps/agent (503)",
+              "from": "curl/8.5.0",
+              "size": 210,
+              "summary": "failed: Deploy of site to production",
+              "kept": true
+            },
+            {
+              "id": "d10",
+              "at": 1798294310,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/pull_request",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "opened: Retry the upload when the network changes under it",
+              "kept": true
+            }
+          ],
+          "agents": [
+            {
+              "provider": "apps/agent",
+              "url": "http://a"
+            }
+          ],
+          "host": "hooks.example.com",
+          "mayChange": true
+        }
+      },
+      {
+        "json": {
+          "hooks": [
+            {
+              "id": "3f9c2a71be04",
+              "name": "gh",
+              "auth": "hmac",
+              "sigHeader": "X-Hub-Signature-256",
+              "sigPrefix": "sha256=",
+              "eventIdFrom": "header:X-GitHub-Delivery",
+              "topicFrom": "header:X-GitHub-Event",
+              "enabled": true,
+              "created": 1789294400
+            },
+            {
+              "id": "77ab12cd90ef",
+              "name": "deploy",
+              "auth": "token",
+              "enabled": true,
+              "created": 1790294400
+            },
+            {
+              "id": "91ee00aa1122",
+              "name": "status-page-alerts",
+              "auth": "token",
+              "enabled": false,
+              "created": 1791294400
+            },
+            {
+              "id": "ffffffffffff",
+              "name": "ci",
+              "auth": "token",
+              "enabled": true,
+              "created": 1790294400
+            }
+          ],
+          "deliveries": [
+            {
+              "id": "d18",
+              "at": 1798024400,
+              "hook": "77ab12cd90ef",
+              "topic": "deploy",
+              "eventId": "y",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "test": true,
+              "size": 80,
+              "summary": "A test of deploy",
+              "kept": true
+            },
+            {
+              "id": "d17",
+              "at": 1798203400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/push",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e17",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "docs: how a tile is published under two hostnames",
+              "kept": true
+            },
+            {
+              "id": "d16",
+              "at": 1798206400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/issue_comment",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e16",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "created: The backup page says \"never\" after a restart",
+              "kept": true
+            },
+            {
+              "id": "d15",
+              "at": 1798224400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/issues",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e15",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "opened: The backup page says \"never\" after a restart",
+              "kept": true
+            },
+            {
+              "id": "d14",
+              "at": 1798285400,
+              "hook": "77ab12cd90ef",
+              "status": 401,
+              "result": "bad token or signature",
+              "from": "python-requests/2.31",
+              "count": 41
+            },
+            {
+              "id": "d13",
+              "at": 1798290400,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/push",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e13",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "Merge the retry of uploads",
+              "kept": true,
+              "again": "d9"
+            },
+            {
+              "id": "d12",
+              "at": 1798292900,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/check_run",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e12",
+              "status": 404,
+              "result": "no trigger takes it on apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "completed: integration (ubuntu-latest, isolated)",
+              "kept": true
+            },
+            {
+              "id": "d11",
+              "at": 1798293940,
+              "hook": "77ab12cd90ef",
+              "topic": "deploy",
+              "eventId": "x",
+              "status": 503,
+              "result": "try again: apps/agent (503)",
+              "from": "curl/8.5.0",
+              "size": 210,
+              "summary": "failed: Deploy of site to production",
+              "kept": true
+            },
+            {
+              "id": "d10",
+              "at": 1798294310,
+              "hook": "3f9c2a71be04",
+              "topic": "gh/pull_request",
+              "eventId": "3f9c2a71be04:6f1e0d20-9a4b-11f0-8c7e-1f2b3c4d5e10",
+              "status": 202,
+              "result": "delivered to apps/agent",
+              "from": "GitHub-Hookshot/0a1b2c3",
+              "size": 18234,
+              "summary": "opened: Retry the upload when the network changes under it",
+              "kept": true
+            }
+          ],
+          "agents": [
+            {
+              "provider": "apps/agent",
+              "url": "http://a"
+            }
+          ],
+          "host": "hooks.example.com",
+          "mayChange": true
+        }
+      }
+    ],
+    "GET /api/apps/webhooks/agent-triggers": {
+      "json": {
+        "apps/agent": [
+          {
+            "name": "Review pull requests",
+            "match": "gh/pull_request",
+            "enabled": true
+          },
+          {
+            "name": "Triage issues",
+            "match": "gh/issues",
+            "enabled": false
+          },
+          {
+            "name": "Note every deploy",
+            "match": "deploy",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    "POST /api/apps/webhooks/hooks": {
+      "json": {
+        "hook": {
+          "id": "ffffffffffff",
+          "name": "ci",
+          "auth": "token",
+          "enabled": true,
+          "created": 1790294400
+        },
+        "secret": "9b1f3c5e7a2d4f6081a3c5e7f9b1d3f5a7c9e1b3d5f7a9c1"
+      }
+    }
+  },
+  "hash": "#new=1",
+  "interactions": [
+    {
+      "select": "field[label=Name]",
+      "type": "input",
+      "payload": {
+        "value": "ci"
+      }
+    },
+    {
+      "select": "button[label=Create]",
+      "type": "tap"
+    }
+  ]
+}
