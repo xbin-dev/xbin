@@ -1599,6 +1599,11 @@ given.)
   motion, and folds to "Thought for Ns" (`seconds`). **`toolcard`**: `state` is `writing`·`running`·`ok`·`error`·`canceled`;
   its children (the call's code, output, a diff, a nested `transcript` for a
   subagent) show when it is open; `@open` asks for a full-screen view.
+  Rev 3: `style="line"` is one line without a frame, as a step is.
+- **`steps`**: the work behind an answer as one line, live while it goes on, a
+  line for each step when it is opened; `message` `meta` and `actions
+  menu="foot"` are the line under the answer, `transcript` `latest` the button
+  back to the end: [native-patterns.md](/docs/native-patterns.md#an-agents-conversation).
 - **`approval`**: `options` are the answers `[{id, label, kind}]` (agent
   kinds such as `allow_once`, `allow_always`, `reject_once`); `feedback`
   adds a text box; `@choose {id, feedback}`; `settled {by, id}` shows who

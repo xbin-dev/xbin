@@ -79,7 +79,7 @@ struct TranscriptRowView<Plain: View>: View {
         case .line: ToolLine(node: row.node)
         case .step where row.node.type == "thinking": ThinkingLine(node: row.node)
         case .step where row.node.type == "step":
-            NodeView(node: row.node).frame(minHeight: StepMetrics.line)
+            StepNote(node: row.node)
         case .step:
             NodeView(node: row.node)
                 .environment(\.xbinPlacement, .toolcard)
@@ -206,10 +206,10 @@ private struct StepsTitle: View {
                 if opens { LineChevron(open: open) }
             }
             .frame(minHeight: height)
+            .overlay(alignment: .leading) {
+                if let live { MarginMark(mark: live).offset(x: -CGFloat(TranscriptRows.indent)).transition(.opacity) }
+            }
             if stacked { HStack(spacing: 10) { figures }.padding(.bottom, 6) }
-        }
-        .overlay(alignment: .leading) {
-            if let live { MarginMark(mark: live).offset(x: -CGFloat(TranscriptRows.indent)).transition(.opacity) }
         }
         .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.2), value: live)
     }
@@ -310,7 +310,31 @@ private struct StepFace: View {
             if !stacked, !line.detail.isEmpty { LineDetail(text: line.detail).layoutPriority(1) }
             LineState(state: line.state)
         }
+        .padding(.vertical, stacked ? 6 : 0) // (two lines of words, close to the next two)
         .animation(reduceMotion ? nil : Animation.easeOut(duration: 0.18), value: line)
+    }
+}
+
+/// A `step` among the steps: its glyph where theirs is, its words whole.
+private struct StepNote: View {
+    let node: XbinNode
+    @ScaledMetric(relativeTo: .subheadline) private var side = StepMetrics.icon
+    @ScaledMetric(relativeTo: .subheadline) private var height = StepMetrics.line
+
+    var body: some View {
+        let step = ChatStep(props: node.props)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(verbatim: step.glyph)
+                .fontWeight(.semibold)
+                .foregroundStyle(step.tone.map(XbinColor.toneText) ?? XbinColor.muted)
+                .frame(minWidth: side)
+            Text(verbatim: step.text)
+                .foregroundStyle(XbinColor.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .font(.subheadline)
+        .frame(minHeight: height, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }
 
