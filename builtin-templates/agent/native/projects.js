@@ -130,7 +130,7 @@ function projRow(pv, seen) {
     if (ok) toast({ text: on ? `Archived ${pv.name}` : `${pv.name} is back`, icon: 'archive', undo: () => pj().archive(pv.id, !on) });
   };
   return html`<row title=${r.title} titleLines="1" subtitle=${r.line} subtitleLines="1" text=${r.text || nothing} textLines="1" detailAt=${r.at || nothing} detailPlace="title"
-      ?unread=${r.unread} live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} badge=${!rev('row', 6) && r.waits ? String(r.waits) : nothing} nav @tap=${() => openProject(pv.id)}>
+      ?unread=${r.unread} live=${r.live || nothing} marks=${r.marks.length ? r.marks : nothing} badge=${!rev('row', 6) && r.waits ? String(r.waits) : nothing} @tap=${() => openProject(pv.id)}>
     ${r.unread ? html`<actions edge="leading" full menu="press">${read}</actions>` : nothing}
     ${c.owner ? html`<actions menu="press"><button icon="archive" tone="ok" @tap=${() => archive(!archived)}>${archived ? 'Bring back' : 'Archive'}</button></actions>` : nothing}
   </row>`;
