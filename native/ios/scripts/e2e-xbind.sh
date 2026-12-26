@@ -311,7 +311,7 @@ start)
     [ -d "$to" ] || continue
     mkdir -p "$to/tile"
     cp "$from"/*.js "$to/tile/"
-    for d in native model; do if [ -d "$from/$d" ]; then cp -r "$from/$d" "$to/tile/$d"; fi; done
+    for d in native model test; do if [ -d "$from/$d" ]; then cp -r "$from/$d" "$to/tile/$d"; fi; done
   done
   # …and apps/things, the starter template's start of a native view as a
   # tile that took it (native.example.js, named native.js)
@@ -412,6 +412,11 @@ start)
   # could sign in with it. Only the e2e account's random password opens
   # this one (and the owner token, which stays here).
   api DELETE /api/xbin/users/admin >/dev/null || { say "could not delete the dev login admin/admin — stopping"; stop; exit 1; }
+  # The stand-in GitHub's links and a letter's open outside the app (XbinTemplateTilesTests).
+  for t in apps/gh apps/email; do
+    api POST /api/xbin/grants "{\"from\":\"$t\",\"target\":\"cap:open-links\",\"role\":\"writer\"}" >/dev/null ||
+      { say "could not let $t open links — stopping"; stop; exit 1; }
+  done
   # apps/agent, as the UI harness seeds it (hack/ui-harness/seed.sh): llm-gw
   # with host egress (fakeopenai listens on loopback) and one backend
   # "fake"; the agent's `llm` bound to it, unpartitioned (the e2e account's

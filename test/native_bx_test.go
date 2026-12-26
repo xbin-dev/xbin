@@ -100,6 +100,12 @@ func TestBxNative(t *testing.T) {
 	must(t, os.MkdirAll(snoop, 0o755))
 	must(t, os.WriteFile(filepath.Join(snoop, "xbin.json"), []byte("{}"), 0o644))
 	must(t, os.WriteFile(filepath.Join(snoop, "native.js"), []byte(snoopNative), 0o644))
+	// a tile with a card alone: the starter's, as a new tile from it has it
+	lone := filepath.Join(nws, "apps", "lone")
+	must(t, os.MkdirAll(lone, 0o755))
+	must(t, os.WriteFile(filepath.Join(lone, "xbin.json"), []byte(`{"mobile": {"screen": "./card.js", "card": {"span": 2, "rows": 3}}}`), 0o644))
+	must(t, os.WriteFile(filepath.Join(lone, "index.html"), []byte("<!doctype html><p>lone</p>"), 0o644))
+	must(t, os.WriteFile(filepath.Join(lone, "card.js"), []byte(mustReadFile(t, filepath.Join(repo, "builtin-templates", "starter", "card.js"))), 0o644))
 	tok := strings.TrimSpace(mustReadFile(t, filepath.Join(nws, ".xbin", "token")))
 
 	// the cold Go build: wait until the backend answers before timing bx
@@ -203,30 +209,30 @@ func TestBxNative(t *testing.T) {
 		t.Fatalf("bx lint --native: %v\n%s%s", err, out, errOut)
 	}
 	// counter-go declares its card (4xauto, min 2x2): lint draws it at each box, the auto one last
-	for _, want := range []string{"apps/counter  (native.js)", "rendered: first tree in", "needs app primitives rev 1: button row screen section", "web only: ",
+	for _, want := range []string{"apps/counter  (native.js)", "rendered: first tree in", "needs app primitives rev 1: fragment menu meter screen section sheet stack stat; ", "web only: ",
 		"card 2x2  ", "card 4xauto  "} {
 		if !strings.Contains(out, want) {
 			t.Errorf("lint: no %q in\n%s", want, out)
 		}
 	}
-	// the coverage line, exactly: counter and snoop have a native UI; the
-	// scaffold's admin console has a card alone (a card entry, no native
-	// view: D350's second round) — counted as that, neither a native UI nor
-	// web only, and linted for its card at each size it declares
+	// the coverage line, exactly: counter, snoop and the scaffold's admin
+	// console have a native UI; apps/lone has a card alone (a card entry, no
+	// native view: D350's second round) — counted as that, neither a native
+	// UI nor web only, and linted for its card at each size it declares
 	lines := map[string]string{}
 	for _, l := range strings.Split(out, "\n") {
-		for _, p := range []string{"native coverage: ", "card alone: ", "web only: ", "tiles/admin  "} {
+		for _, p := range []string{"native coverage: ", "card alone: ", "web only: ", "apps/lone  "} {
 			if strings.HasPrefix(l, p) {
 				lines[p] = l
 			}
 		}
 	}
-	if got, want := lines["native coverage: "], "native coverage: 2 of 6 tiles have a native UI, 1 more a card alone (its web page for the rest) — 2 clean, 1 with warnings, 0 with errors"; got != want {
+	if got, want := lines["native coverage: "], "native coverage: 3 of 7 tiles have a native UI, 1 more a card alone (its web page for the rest) — 3 clean, 1 with warnings, 0 with errors"; got != want {
 		t.Errorf("lint coverage line:\n got %q\nwant %q\n%s", got, want, out)
 	}
-	if lines["card alone: "] != "card alone: tiles/admin" || lines["tiles/admin  "] != "tiles/admin  (card card.js, no native view)" ||
-		strings.Contains(lines["web only: "], "tiles/admin") {
-		t.Errorf("lint: the admin console is a card alone: %q %q %q\n%s", lines["card alone: "], lines["tiles/admin  "], lines["web only: "], out)
+	if lines["card alone: "] != "card alone: apps/lone" || lines["apps/lone  "] != "apps/lone  (card card.js, no native view)" ||
+		strings.Contains(lines["web only: "], "apps/lone") {
+		t.Errorf("lint: a tile with a card alone: %q %q %q\n%s", lines["card alone: "], lines["apps/lone  "], lines["web only: "], out)
 	}
 	// no shipped card clips at a size it declares (the admin console's 2x2 did)
 	for _, l := range strings.Split(out, "\n") {
