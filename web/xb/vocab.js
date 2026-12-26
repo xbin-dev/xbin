@@ -85,7 +85,8 @@
  *   prop:     {type: 'string'|'number'|'bool'|'json'|'array'|'object' | [types…],
  *              enum?: [...], token?: <tokens key>, of?: <prop>, shape?: {field: <prop>},
  *              since?: <rev>, soft?: true (a prop, or a field of a prop's shape:
- *              an app below `since` does without it), enumSince?: {<enum value>: <rev>},
+ *              an app below `since` does without it), enumSince?: {<enum value>: <rev>} (on a
+ *              soft prop: an app below it does without the prop),
  *              features?: {<enum value>: <feature flag>},
  *              runtime?: true (set by the runtime, never by a tile), doc?}
  *   event:    {payload?: {field: type}, reports?: {prop, from?, value?}, since?: <rev>}

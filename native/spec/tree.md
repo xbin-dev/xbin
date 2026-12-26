@@ -392,7 +392,8 @@ calling it with nothing pending is cheap.
 - `prims`: every primitive the app renders, with its revision (`vocab.json`
   `prims.<name>.rev`). A prop or event with `since: n`, an enum value in a
   prop's `enumSince` and a child in a child rule's `since` need revision ≥
-  `n` (rev 2, D189: `screen`, `toolbar`, `list`, `actions`, `sheet`,
+  `n` (a soft prop is left out below it, one with a value from later as well;
+  rev 2, D189: `screen`, `toolbar`, `list`, `actions`, `sheet`,
   `split`, `menu`, `transcript`; D233: `transcript` rev 3, `question`,
   `plan` and `composer` rev 2, and the new `card`, `connection`, `request`
   and `session` at rev 1; D413: `composer` rev 3, a `toolbar` among its

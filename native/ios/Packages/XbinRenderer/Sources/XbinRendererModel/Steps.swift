@@ -55,37 +55,27 @@ public struct XbinStepLine: Sendable, Equatable {
         case "notice":
             self.init(icon: "info", title: Self.firstLine(p.nonEmpty("title") ?? p.string("text") ?? ""), state: failed)
         default:
-            self.init(icon: "chat", title: Self.firstLine(p.string("text") ?? ""))
+            self.init(icon: "chat", title: Self.said(p))
         }
     }
 
-    /// The first line with words, without the marks markdown begins one with.
+    /// The first line with words.
     static func firstLine(_ text: String) -> String {
-        for raw in text.split(separator: "\n") {
-            var line = raw.drop(while: \.isWhitespace)
-            while let rest = Self.afterMark(line) { line = rest.drop(while: \.isWhitespace) }
-            let words = line.filter { !"*_`".contains($0) }.trimmingCharacters(in: .whitespaces)
-            if !words.isEmpty { return words }
-        }
-        return ""
+        text.split(separator: "\n").lazy.map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty } ?? ""
     }
 
-    /// `line` after a heading's, a list's or a quote's mark; nil without one.
-    private static func afterMark(_ line: Substring) -> Substring? {
-        guard let c = line.first else { return nil }
-        if c == ">" { return line.dropFirst() }
-        let mark: Substring
-        switch c {
-        case "#": mark = line.prefix(while: { $0 == "#" })
-        case "-", "*", "+": mark = line.prefix(1)
-        case _ where c.isASCII && c.isNumber:
-            let digits = line.prefix(while: { $0.isASCII && $0.isNumber })
-            guard let end = line.dropFirst(digits.count).first, end == "." || end == ")" else { return nil }
-            mark = line.prefix(digits.count + 1)
-        default: return nil
-        }
-        guard c != "#" || mark.count <= 6, let next = line.dropFirst(mark.count).first, next.isWhitespace else { return nil }
-        return line.dropFirst(mark.count)
+    /// The first line of a text, or of markdown as it is read.
+    static func said(_ p: Props) -> String {
+        guard let tokens = p["tokens"]?.arrayValue, !tokens.isEmpty else { return firstLine(p.string("text") ?? "") }
+        return tokens.lazy.map { firstLine(words($0)) }.first { !$0.isEmpty } ?? ""
+    }
+
+    /// The words of a markdown token (tree.md §11), whatever it holds.
+    private static func words(_ token: JSONValue?) -> String {
+        guard let token else { return "" }
+        if let list = token.arrayValue { return list.map(words).joined() }
+        if token["t"]?.stringValue == "br" { return "\n" }
+        return token["text"]?.stringValue ?? words(token["c"] ?? token["items"] ?? token["header"])
     }
 }
 
