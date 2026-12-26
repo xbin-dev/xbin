@@ -62,10 +62,11 @@ function steps(n, cx) {
 /** toolLine(n, cx, {open, toggle}): a toolcard with style="line". */
 export function toolLine(n, cx, { open, toggle }) {
   const p = P(n), has = kids(n).length > 0;
+  const goes = cx.on(n, 'open'), go = () => cx.emit(n, 'open', {}); // (with nothing in it, the whole line goes there)
   const chips = open && Array.isArray(p.chips) ? p.chips.filter((x) => x && x.text != null) : [];
   return html`<xb-toolcard data-k=${n.k} class=${cls('tline', `s-${p.state || 'none'}`, open && 'open', p.muted && p.live !== 'needs' && 'muted', liveOf(p.live) && `is-${p.live}`)} data-live=${liveOf(p.live) || nothing}>
-    <div class="tl-row"><button class="ln tl-main" aria-expanded=${has ? String(open) : nothing} @click=${toggle}>${lineTpl({ ...lineOf(n), detail: str(p.detail), more: has })}</button>
-      ${cx.on(n, 'open') ? html`<button class="tl-open" aria-label="Open" @click=${() => cx.emit(n, 'open', {})}>${icon('external')}</button>` : nothing}</div>
+    <div class="tl-row"><button class="ln tl-main" aria-expanded=${has ? String(open) : nothing} ?disabled=${!has && !goes} @click=${has ? toggle : go}>${lineTpl({ ...lineOf(n), detail: str(p.detail), more: has })}</button>
+      ${goes && has ? html`<button class="tl-open" aria-label="Open" @click=${go}>${icon('external')}</button>` : nothing}</div>
     ${open ? html`<div class="ln-body">${chips.length ? html`<span class="tc-chips">${chips.map((x) => html`<span class=${cls('chip', x.tone && `pill-${x.tone}`)}>${str(x.text)}</span>`)}</span>` : nothing}${
       cx.in('steps').kids(n)}</div>` : nothing}
   </xb-toolcard>`;
@@ -80,9 +81,7 @@ export function thinkingLine(n, cx) {
   </xb-thinking>`;
 }
 
-export const STEPS = {
-  steps,
-};
+export const STEPS = { steps };
 
 export const STEPS_CSS = css`
   /* the live mark without a frame (D313): 3 by 16, in the margin before the words */
@@ -98,6 +97,7 @@ export const STEPS_CSS = css`
 
   /* a line of work: an icon, its title on one line, a quiet word and a glyph at its end; the tap reaches 44 */
   xb-steps { display: block; min-width: 0; }
+  xb-transcript > xb-steps, xb-transcript > .tline { margin: -8px 0; } /* (the line has room of its own above and under its words) */
   .ln { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; min-width: 0; min-height: 34px; text-align: left; font: var(--xb-font-subheadline); color: var(--xb-muted); }
   button.ln::after { content: ''; position: absolute; inset: -5px 0; }
   .ln-ic { flex: none; width: 20px; display: flex; justify-content: center; }

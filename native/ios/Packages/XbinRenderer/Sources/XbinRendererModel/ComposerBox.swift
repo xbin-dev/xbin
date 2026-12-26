@@ -77,14 +77,25 @@ public enum DockRoom {
     public static let transcript = 56.0
     /// Less than this shows nothing one could decide by.
     public static let least = 112.0
+    /// A line that says what waits.
+    public static let line = 44.0
+
+    public enum Fit: Sendable, Equatable {
+        case open(Double)
+        /// It folds to a line.
+        case line
+        /// Not even that: it comes back with the keyboard gone.
+        case away
+    }
 
     /// - `full`: the whole screen, bars and keyboard included; `free`: between its bar and the keyboard (or its foot);
     ///   `composer`: how tall that is, the gap to it included.
-    /// Nil: no room for it while the keyboard is up (a phone on its side): it folds to a line.
-    public static func height(full: Double, free: Double, composer: Double) -> Double? {
+    /// It gives way only while the keyboard is up (a phone on its side).
+    public static func fit(full: Double, free: Double, composer: Double) -> Fit {
         let left = free - composer - transcript
-        guard left >= least else { return free < full / 2 ? nil : least }
-        return min(full / 2, left)
+        if left >= least { return .open(min(full / 2, left)) }
+        guard free < full / 2 else { return .open(least) }
+        return free - composer >= line ? .line : .away
     }
 }
 

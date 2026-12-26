@@ -146,6 +146,8 @@ export const DOCK_CSS = css`
   .docks.floats:not(:last-child), .tabs-body .docks.floats { padding-bottom: 8px; }
   .docks.floats > * { pointer-events: auto; position: relative; }
   .docks.floats::before { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: min(100%, 72px); background: linear-gradient(to top, var(--xb-bg) 20px, transparent); }
+  /* the gap between two of them is the screen's own: a slice of a row passing under it would be read */
+  .docks.floats > xb-dock + *::before { content: ''; position: absolute; left: 0; right: 0; top: -8px; height: 8px; background: var(--xb-bg); }
   .docks.floats > xb-composer:not(.box) { margin: 0 calc(-1 * var(--xb-margin)) -24px; }
   .docks.floats > xb-request { background: var(--xb-surface); }
   .screen:has(> .docks.floats) > .body { padding-bottom: calc(var(--xb-dock-h, 0px) + 16px); }

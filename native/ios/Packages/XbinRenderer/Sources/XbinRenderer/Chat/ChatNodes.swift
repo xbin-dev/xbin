@@ -370,16 +370,21 @@ struct ComposerNodeView: View {
                                     onPasteFiles: Attach.paste(to: node, cx: cx),
                                     focusToken: p.string("focus"),
                                     onFocus: cx?.action(node, "focus") { (on: Bool) in ["value": .bool(on)] })
-        if bar.chips.isEmpty {
-            ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
-                         onRemoveAttachment: remove, extras: extras)
-        } else {
-            ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
-                         onRemoveAttachment: remove, extras: extras) {
-                ForEach(bar.chips) { NodeView(node: $0) }
-                    .environment(\.xbinPlacement, .chips)
+        Group {
+            if bar.chips.isEmpty {
+                ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
+                             onRemoveAttachment: remove, extras: extras)
+            } else {
+                ComposerView(composer: composer, text: text, onSend: send, onStop: stop, onAttach: attachAction(p),
+                             onRemoveAttachment: remove, extras: extras) {
+                    ForEach(bar.chips) { NodeView(node: $0) }
+                        .environment(\.xbinPlacement, .chips)
+                }
             }
         }
+        // it goes, or no longer asks for the mic: what was on is off, and nobody is left to see the words
+        .onDisappear { context?.services.dictation?.cancel(n.key) }
+        .onChange(of: extras.dictation == nil) { _, none in if none { context?.services.dictation?.cancel(n.key) } }
     }
 
     /// The app's mic for this composer: where it asked (rev 5 `dictate`), or

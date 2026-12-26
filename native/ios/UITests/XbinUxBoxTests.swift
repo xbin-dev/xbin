@@ -18,6 +18,7 @@ import XCTest
 /// - test06: the box full, and a phone on its side.
 /// - test07: dark, and large text: pictures.
 /// - test08: a dock comes and goes while one reads.
+/// - test09: the motions, on film.
 final class XbinUxBoxTests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -311,6 +312,42 @@ final class XbinUxBoxTests: XCTestCase {
         e.settled(box)
         e.shot("ux-box-42-side-keyboard")
         XCTAssertTrue(field(e).isHittable, "one can write")
+        XCTAssertGreaterThanOrEqual(box.frame.minY, e.app.navigationBars.firstMatch.frame.maxY - 1, "under the bar")
+        e.app.buttons["keyboard-hide"].firstMatch.tap()
+        XCTAssertTrue(e.until(10) { e.app.buttons["Approve"].isHittable }, "and the dock is back once the keyboard went")
+    }
+
+    /// The motions, to be looked at on film (`XBIN_E2E_RECORD=1`: the run's recording.mov),
+    /// with the app's animations on: the keyboard comes and goes, a dock comes and goes at the end and further up.
+    @MainActor
+    func test09Motion() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["XBIN_E2E_RECORD"] == "1", "a film for people (XBIN_E2E_RECORD=1)")
+        var e = try open("talk")
+        e.app.terminate()
+        e = try E2E(self)
+        e.app.launchArguments = ["-AppleLanguages", "(en)", "-AppleLocale", "en_US", "-XbinUITesting", "NO"]
+        e.app.launch()
+        e.app.open(URL(string: "xbin://\(e.server.authority)/c/apps/ux-box#talk")!)
+        XCTAssertTrue(e.containing("nothing yet").waitForExistence(timeout: 60), "the tile")
+        let ask = e.app.buttons["Ask"].firstMatch
+        let dock = e.app.descendants(matching: .any)["dock"].firstMatch
+        for _ in 0..<2 {
+            field(e).tap()
+            _ = e.until(5) { e.softKeyboard() != nil }
+            e.app.buttons["keyboard-hide"].firstMatch.tap()
+            _ = e.until(5) { e.softKeyboard() == nil }
+        }
+        for _ in 0..<2 {
+            ask.tap()
+            XCTAssertTrue(dock.waitForExistence(timeout: 10), "asked")
+            ask.tap()
+            XCTAssertTrue(dock.waitForNonExistence(timeout: 10), "gone")
+        }
+        e.app.swipeDown(velocity: .slow)
+        ask.tap()
+        XCTAssertTrue(dock.waitForExistence(timeout: 10), "asked")
+        ask.tap()
+        XCTAssertTrue(dock.waitForNonExistence(timeout: 10), "gone")
     }
 
     /// Pictures alone, for a pair of eyes: dark, and large text.
