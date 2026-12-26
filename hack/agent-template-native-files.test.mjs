@@ -127,7 +127,7 @@ test('Files: picking with the app\'s own circles: a folder is what it holds; Sha
     { event: [list, 'select', { keys: ['reports/2026/q3.html', 'dir:reports/2026/'] }] }, { snapshot: 'whole' },
     { event: [list, 'select', { keys: ['reports/2026/q3.html', 'reports/2026/q3.xlsx'] }] }, { snapshot: 'off' },
     { event: [list, 'select', { keys: ['notes.md', 'reports/2026/q3.html'] }] },
-    button('Share as zip'), button('Select all'), button('Share as zip'), button('Delete', { in: { t: 'screen', p: { title: '3 selected' } } }), { wait: 20 }, { snapshot: 'done' },
+    button('Share as zip'), button('All'), button('Share as zip'), button('Delete', { in: { t: 'screen', p: { title: '3 selected' } } }), { wait: 20 }, { snapshot: 'done' },
   ]);
   // (the app is told its own keys for the rows; what they end in is ours)
   const picked = (s) => { const p = find(top(r.snapshots[s]), { t: 'list' }).p; return { ...p, selected: p.selected.map((k) => /(dir:)?(reports|notes).*$/.exec(k)[0]) }; };

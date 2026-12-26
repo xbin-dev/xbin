@@ -161,7 +161,7 @@ function filesTpl(s) {
     ${writer ? html`<button icon="trash" role="destructive" ?disabled=${!n} confirm=${askDelete(picked)} @tap=${() => deleteThem(s, s.run, picked, () => { s.picked = null; })()}>Delete</button>` : nothing}` : nothing;
   const total = files.length > 1 ? `${counted(files.length, 'file')}, ${actions.fmtBytes(files.reduce((t, f) => t + (Number(f.bytes) || 0), 0))}` : '';
   const nested = can('menu', 2);
-  const allBtn = html`<button @tap=${() => set({ picked: every ? [] : files.map((f) => f.path) })}>${every ? 'Select none' : 'Select all'}</button>`;
+  const allBtn = html`<button @tap=${() => set({ picked: every ? [] : files.map((f) => f.path) })} spoken=${every ? 'Select none' : 'Select all'}>${every ? 'None' : 'All'}</button>`;
   const body = !s.files ? (s.err ? nothing : waiting(7)) : !rows.length ? (q || s.filter
     ? html`<empty icon="search" title="No file is called that">${can('empty', 2) ? html`<button @tap=${() => set({ q: '', filter: '' })}>Show all</button>` : nothing}</empty>`
     : html`<empty icon="folder" title="No files yet">${writer && can('empty', 2) ? html`<button icon="plus" @tap=${newFile}>New file</button>` : nothing}</empty>`) : html`<list style=${rich ? 'plain' : nothing} density="compact" selecting=${picks ? on : nothing} selected=${picks && on ? chosen : nothing}
