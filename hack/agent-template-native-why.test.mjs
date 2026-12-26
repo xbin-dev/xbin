@@ -135,7 +135,7 @@ test('Diagnose context on a wide screen: the debugger\'s canvas has the whole wi
     { event: [{ t: 'split' }, 'columns', { value: 'all' }] },
     { wait: 50 },
     { snapshot: 'after' },
-  ], { caps: FULLCAPS });
+  ], { caps: { ...FULLCAPS, width: 'regular' } });
   const split = (t) => find(t, { t: 'split' });
   assert.notEqual(split(r.snapshots.before).p.columns, 'detail', 'the list beside the conversation');
   assert.ok(find(r.snapshots.debugger, { t: 'canvas' }), 'the debugger\'s canvas');

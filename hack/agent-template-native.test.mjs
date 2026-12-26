@@ -291,7 +291,7 @@ test('a restored stack whose conversation is gone comes back as the list, with n
   // …and one whose automation is gone comes back on the Automations page
   const a = await run({ ...gone(), routes: [['GET', '/automations/schedule/99/runs', { error: 'no such automation' }, 404]] }, [{ wait: 50 }],
     { state: { hash: 'auto=schedule:99', nav: [{ kind: 'auto', at: { kind: 'schedule', id: 99 } }] } });
-  assert.deepEqual(titles(a.tree), ['Agent', 'Automations'], 'the page, without the gone automation');
+  assert.deepEqual(titles(a.tree), ['Automations'], 'the page, without the gone automation');
   assert.equal(find(a.tree, { t: 'notice', p: { tone: 'danger' } }), null, 'and nothing says it failed');
 });
 
@@ -558,8 +558,7 @@ test('the list: groups, row actions, search with snippets, scope, a pasted invit
   const sheet = topScreen(t);
   assert.equal(sheet.p.title, 'Agent', 'the list is the root screen');
   const sections = all(sheet, { t: 'section' }).map((s) => (s.p || {}).title || '');
-  assert.deepEqual(sections, ['', '', 'Pinned', 'Today', 'Yesterday', 'Older'], 'the scope, then Projects (D209: no project yet, one row), pinned, by date');
-  assert.ok(find(all(sheet, { t: 'section' })[1], { t: 'row', p: { title: 'Projects' } }), 'one row to the Projects page');
+  assert.deepEqual(sections, ['', 'Pinned', 'Today', 'Yesterday', 'Older'], 'the scope, pinned, by date (Projects are a place of their own: D424)');
   const row = (title) => find(sheet, { t: 'row', p: { title } });
   assert.equal(row('today one').p.badge, 'working');
   assert.equal(row('old one').p.badge, 'failed');
@@ -635,7 +634,7 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
   const r = await run(seed, [
     { snapshot: 'detail' },
     { tap: { t: 'button', p: { label: 'Run now' }, in: { t: 'screen', p: { title: 'digest' } } } },
-    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 1 }] },
     { snapshot: 'list' },
     { tap: { t: 'button', p: { label: 'New schedule' } } },
     { input: [{ t: 'field', p: { label: 'Name' } }, 'standup'] },
@@ -647,7 +646,7 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
   ], { state: { hash: 'auto=schedule:3' } });
   const d = r.snapshots.detail;
   const nav = find(d, { t: 'nav' });
-  assert.deepEqual(nav.c.map((s) => s.p.title), ['Agent', 'Automations', 'digest'], 'a deep link to one automation');
+  assert.deepEqual(nav.c.map((s) => s.p.title), ['Automations', 'digest'], 'a deep link to one automation');
   const detail = topScreen(d);
   assert.ok(find(detail, { t: 'row', p: { title: 'every day at 9:00' } }));
   assert.equal(find(detail, { t: 'row', p: { title: 'Class' } }).p.detail, '🔒 Internal', 'a schedule from before classes: its lane\'s built-in');
@@ -706,13 +705,13 @@ test('automations: the page, one schedule with its runs, the forms (all four kin
     { tap: { t: 'row', p: { title: 'a digest' }, in: { t: 'section', p: { title: 'Runs' } } } },
     { wait: 30 },
     { snapshot: 'run' },
-    { event: [{ t: 'nav' }, 'pop', { depth: 3 }] },
+    { event: [{ t: 'nav' }, 'pop', { depth: 2 }] },
     { wait: 30 },
     { snapshot: 'back' },
   ], { state: { hash: 'auto=schedule:3' } });
-  assert.deepEqual(titles(rr.snapshots.run), ['Agent', 'Automations', 'digest', 'a digest']);
+  assert.deepEqual(titles(rr.snapshots.run), ['Automations', 'digest', 'a digest']);
   assert.ok(find(topScreen(rr.snapshots.run), { t: 'composer' }), 'the run, open');
-  assert.deepEqual(titles(rr.snapshots.back), ['Agent', 'Automations', 'digest'], 'back: the automation, still open');
+  assert.deepEqual(titles(rr.snapshots.back), ['Automations', 'digest'], 'back: the automation, still open');
   const hashes = rr.messages.filter((m) => m.op === 'state').map((m) => m.state.hash);
   assert.ok(hashes.includes('c=20'), 'the run\'s address on the way');
   assert.equal(hashes.pop(), 'auto=schedule:3', 'and the automation\'s again');
@@ -809,7 +808,7 @@ test('deep links: #join= joins, the list pages, its menu holds settings and the 
   assert.deepEqual(titles(r.snapshots.joined), ['Agent', 'conv 2'], 'the list under it');
   const list = topScreen(r.snapshots.list);
   assert.deepEqual(all(list, { t: 'row', has: 'conv ' }).map((x) => x.p.title), ['conv 1', 'conv 2', 'conv 3'], '"more" reads the next page');
-  assert.deepEqual(menuOf(r.snapshots.list), ['Automations', 'Projects', 'Settings', 'Stop all'], 'the brake shows while something runs');
+  assert.deepEqual(menuOf(r.snapshots.list), ['Settings', 'Stop all'], 'the brake shows while something runs');
   assert.equal(find(list, { t: 'button', p: { label: 'Stop all' } }).p.confirm.destructive, true);
   assert.deepEqual(JSON.parse(called(r, 'PUT', /\/halt$/)[0].body), { on: true });
   assert.ok(find(topScreen(r.snapshots.halted), { t: 'notice', p: { title: 'Halted' } }), 'halted: the list says so');

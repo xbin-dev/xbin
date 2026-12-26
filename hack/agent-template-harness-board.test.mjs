@@ -12,7 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { installHooks } from './xbn/hooks.mjs';
 import { runNative } from './xbn/node.mjs';
-import { PHONE } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
+import { PHONE, place } from './agent-template-native-caps.mjs'; // the phone stack (rev-1 split): the tests walk its nav
 
 const TPL = new URL('../builtin-templates/agent/', import.meta.url);
 installHooks(); // /vendor/<name> as xbind serves it: the kit the template's modules import (web/<name>)
@@ -287,11 +287,12 @@ test('native: the Task screen\'s Delegated section; at home, yours at work and N
     ['#27 Plan the users migration', 'needs approval: Plan the users table migration', 'CX'],
     ['#28 Write the changelog', 'needs sign-in: Add the changelog entry', 'CC']]);
   const h = await runSeed([
-    { snapshot: 'home' },
-    { tap: BOARD_BTN(5) }, { wait: 50 },
+    { wait: 50 }, { snapshot: 'home' },
+    place('agents'), { wait: 50 },
     { snapshot: 'board' },
   ], '');
-  assert.equal(all(h.snapshots.home.root, BOARD_BTN(5)).length, 1, 'on the list, in its ⋯ alone: Needs you is on the page');
+  assert.deepEqual(find(h.snapshots.home.root, { t: 'tab', p: { key: 'agents' } }).p, { key: 'agents', title: 'Agents', icon: 'terminal', badge: '5' }, 'a place of its own (D424)');
+  assert.equal(all(h.snapshots.home.root, BOARD_BTN(5)).length, 0, 'and so not in the list\'s ⋯');
   const need = find(h.snapshots.home.root, { t: 'row', p: { title: 'Port the CLI' }, in: { t: 'section', p: { title: 'Needs you' } } });
   assert.deepEqual([need.p.subtitle, need.p.icon], ['needs you to sign in to Codex', 'key']);
   const b = find(h.snapshots.board.root, BOARD);
@@ -306,14 +307,14 @@ test('native: a board row\'s chat is pushed over the board; back returns to it (
   const titles = (snap) => find(snap.root, { t: 'nav' }).c.map((x) => x.p.title);
   const pop = (depth) => ({ event: [{ t: 'nav' }, 'pop', { depth }] });
   const h = await runSeed([
-    { tap: BOARD_BTN(5) }, { wait: 50 },
+    { wait: 50 }, place('agents'), { wait: 50 },
     { tap: ROW('Split the router') }, { wait: 50 },
     { snapshot: 'child' },
-    pop(2), { wait: 50 },
+    pop(1), { wait: 50 },
     { snapshot: 'board' },
   ], '');
-  assert.deepEqual(titles(h.snapshots.child), ['Agent', 'Coding agents', 'Split the router'], 'from the list\'s board: over the board');
-  assert.deepEqual(titles(h.snapshots.board), ['Agent', 'Coding agents'], 'back: the board');
+  assert.deepEqual(titles(h.snapshots.child), ['Coding agents', 'Split the router'], 'from the board: over it');
+  assert.deepEqual(titles(h.snapshots.board), ['Coding agents'], 'back: the board');
   const c = await runSeed([
     { tap: BOARD_BTN(2) }, { wait: 50 },
     { tap: ROW('Split the router') }, { wait: 50 },
@@ -333,7 +334,7 @@ test('native: at home, a parked row whose child can\'t be read is read once — 
   const s = kidsSeed();
   s.routes = [['GET', '/runs/(26|27|28)/view', { error: 'bad gateway' }, 502]];
   const r = await runSeed([
-    { tap: BOARD_BTN(5) }, { wait: 2000 },
+    { wait: 50 }, place('agents'), { wait: 2000 },
     { snapshot: 'board' },
   ], '', s);
   const n = (id) => r.calls.filter((c) => c.method === 'GET' && c.url.includes(`/runs/${id}/view`)).length;
