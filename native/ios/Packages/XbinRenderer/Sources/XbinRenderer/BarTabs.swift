@@ -103,13 +103,15 @@ struct HostedTabPane: View {
     /// The tab in front: only its `nav` pushes.
     let current: Bool
     @Environment(\.xbin) private var cx
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.xbinImages) private var images
     @Environment(\.xbinCompact) private var compact
 
     var body: some View {
         content.background { TabScrolls(current: current, shows: TabsState.screen(tab)?.key ?? "") }
             .environment(\.xbinTabsBar, bar)
-            .toolbarVisibility(bar.searching ? .hidden : .automatic, for: .tabBar)
+            // (a phone's field lies where the tabs are; an iPad's is in the bar over them)
+            .toolbarVisibility(bar.searching && width != .regular ? .hidden : .automatic, for: .tabBar)
     }
 
     @ViewBuilder

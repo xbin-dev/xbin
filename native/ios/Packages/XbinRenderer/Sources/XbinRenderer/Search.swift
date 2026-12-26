@@ -79,11 +79,13 @@ struct SearchModifier: ViewModifier {
                 .onAppear {
                     ask(search.focus)
                     guard opens else { return }
-                    opened = true
-                    focused = true
                     navTrace("search of \(n.key) opens")
-                    // (an iPad's field, a button of the bar until then, is laid out first)
-                    DispatchQueue.main.async { opened = true; focused = true }
+                    // (once the bar has its button: an iPad's took no note of a search that was open before it was there)
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(60))
+                        opened = true
+                        focused = true
+                    }
                 }
                 .onChange(of: opened) { _, now in
                     navTrace("search of \(n.key) open \(now)")

@@ -138,13 +138,16 @@ final class XbinUxStepsTests: XCTestCase {
 
     @MainActor
     func test03AReaderFurtherUp() throws {
-        let e = try room("c4")
+        let e = try room("c1") // (forty turns: an iPad has somewhere to scroll to)
         e.app.buttons["Slow steps"].tap()
         XCTAssertTrue(steps(e, says: "Reading").waitForExistence(timeout: 60), "it works")
         e.app.swipeDown()
-        let words = e.app.staticTexts["Question 2 about the disk"]
-        XCTAssertTrue(words.waitForExistence(timeout: 10), "an older turn")
-        e.settled(words)
+        let asked = e.app.staticTexts.matching(NSPredicate(format: "label MATCHES 'Question [0-9]+ about the disk'"))
+        XCTAssertTrue(asked.firstMatch.waitForExistence(timeout: 10), "an older turn")
+        e.settled(asked.firstMatch)
+        let room = 140...e.app.windows.firstMatch.frame.midY
+        guard let one = (0..<asked.count).map({ asked.element(boundBy: $0) }).first(where: { room.contains($0.frame.minY) }) else { return XCTFail("no question in sight") }
+        let words = e.app.staticTexts[one.label]
         let y = words.frame.minY
         let back = e.app.buttons["transcript-jump"]
         XCTAssertTrue(back.waitForExistence(timeout: 10), "a way back")
