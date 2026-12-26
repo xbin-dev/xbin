@@ -62,7 +62,7 @@ struct DockedStack: View {
                 }
                 .padding(.horizontal, layout.floats && (ScreenLayout.floats(n) || n.type == "request") ? 16 : 0)
                 .zIndex(n.type == "composer" ? 1 : 0)
-                .transition(n.type == "dock" ? .move(edge: .bottom).combined(with: .opacity) : .identity)
+                .transition(n.type == "dock" ? .offset(y: 24).combined(with: .opacity) : .identity) // (not its whole height: that went by under the box)
             }
             if !foot.isEmpty { TabBottomBar(items: foot).padding(.top, layout.floats ? 8 : 0) }
         }
