@@ -143,9 +143,13 @@ final class XbinAgentSandboxesTests: XCTestCase {
         let stop = button(e, "Stop")
         for _ in 0..<4 where !e.hittableInWindow(stop) { e.app.swipeUp(velocity: .slow) }
         stop.tap()
-        // (asked first where it would cut something short)
-        if let sure = e.firstHittable(e.app.alerts.buttons.matching(NSPredicate(format: "label == %@", "Stop")), timeout: 2) { sure.tap() }
+        // it asks: the question's own Stop beside the bar's
+        let stops = e.app.buttons.matching(NSPredicate(format: "label == %@", "Stop"))
+        XCTAssertTrue(e.until(10) { stops.count > 1 }, "it asks first")
+        _ = e.until(1) { false }
+        e.shot("boxes-12-asked")
+        stops.allElementsBoundByIndex.last { $0.isHittable }?.tap()
         e.expect(e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Start")).firstMatch, 15, "stopped: it can be started")
-        e.shot("boxes-12-stopped")
+        e.shot("boxes-13-stopped")
     }
 }
