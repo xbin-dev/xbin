@@ -82,7 +82,7 @@ struct ScreenBar: ViewModifier {
         // the host's ⋯ joins this screen's own (XbinHostMenu): the root of the host's stack only
         let host = nav.pushed || nav.inSheet ? nil : hostMenu
         let takes = host != nil && ToolbarGroups(layout.toolbar).menu != nil
-        let place = SearchPlace(node, bottom: inTab ? nil : layout.bottomToolbar)
+        let place = SearchPlace(node, bottom: inTab ? nil : layout.bottomToolbar, docked: !inTab && !layout.docked.isEmpty)
         content
             .navigationTitle(p.string("title") ?? "")
             .navigationSubtitle(p.string("subtitle") ?? "")
