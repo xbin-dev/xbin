@@ -238,7 +238,8 @@ final class XbinAgentChatsTests: XCTestCase {
             }
             e.app.launchArguments += args
             // (the first of the list: at the largest text the others are below the screen)
-            _ = openList(e, try XCTUnwrap(try await server.conversations().first?.title))
+            let first = try await server.conversations().first?.title
+            _ = openList(e, try XCTUnwrap(first))
             shot("list")
             let unread = e.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Unread")).firstMatch
             if unread.exists, unread.isHittable, !unread.label.contains("Trip") { shot("filters") }
