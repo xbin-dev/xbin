@@ -51,11 +51,14 @@ public struct XbinServices {
     /// workspace agent; nil (every other tile, previews, snapshots): the
     /// renderer draws an inert placeholder, never a button.
     public var trustedNode: (@MainActor (XbinTrustedNode) -> AnyView)?
-    /// The composer's mic (D241): the app's on-device dictation, given only
-    /// to the person's workspace agent's view — the words land in the draft
-    /// as typed text does, and nothing is sent by voice. Nil: no mic (the
+    /// The app's mic for a composer that asks for it (`dictate`, D426): it
+    /// turns what is said into text on the device and shows it; the tile is
+    /// told the words the person accepted, as if typed. Nil: no mic (the
     /// keyboard's own dictation stays).
-    public var dictation: XbinDictationModel?
+    public var dictation: (any XbinDictation)?
+    /// The app gives the mic to a composer that didn't ask: the person's
+    /// workspace agent's (D241).
+    public var dictatesUnasked = false
     /// The label above a composer's quick replies, where the app says whose
     /// suggestions they are ("Suggested by your agent: tap to edit, then
     /// send"); nil: none.

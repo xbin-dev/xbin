@@ -21,7 +21,10 @@ public struct QuestionView: View {
     public var onSkip: (@MainActor () -> Void)?
     @State private var session: QuestionSession
     @State private var error: String?
+    /// In a dock: what stands over the question there; its buttons stay at the dock's foot.
+    var above: AnyView?
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.xbinInDock) private var inDock
 
     public init(question: ChatQuestion, onSubmit: @escaping @MainActor (JSONValue) -> Void,
                 onSkip: (@MainActor () -> Void)? = nil) {
@@ -32,6 +35,49 @@ public struct QuestionView: View {
     }
 
     public var body: some View {
+        Group {
+            if inDock, !question.settled {
+                VStack(spacing: 0) {
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            above
+                            words.padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
+                    .scrollBounceBehavior(.basedOnSize)
+                    buttons
+                        .controlSize(.large)
+                        .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
+                        .padding(.horizontal, 14).padding(.bottom, 14)
+                }
+            } else {
+                card
+            }
+        }
+        .onChange(of: question.settled) {
+            session = question.session
+            error = nil
+        }
+    }
+
+    private var card: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            words
+            if !question.settled {
+                buttons
+                    .controlSize(.large)
+                    // Square, as the reference's `.b-opt` (D185).
+                    .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(ChatCard())
+    }
+
+    /// The question and its fields; settled, that it is.
+    private var words: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: question.settled ? XbinIcons.UI.answered : XbinIcons.UI.question)
@@ -67,19 +113,7 @@ public struct QuestionView: View {
                 Label("Answered", systemImage: XbinIcons.UI.checkmark)
                     .font(.subheadline)
                     .foregroundStyle(XbinColor.muted)
-            } else {
-                buttons
-                    .controlSize(.large)
-                    // Square, as the reference's `.b-opt` (D185).
-                    .buttonBorderShape(.roundedRectangle(radius: XbinShapes.radius))
             }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(ChatCard())
-        .onChange(of: question.settled) {
-            session = question.session
-            error = nil
         }
     }
 

@@ -32,6 +32,8 @@ struct TextInputStyle {
     var literal = false
     /// Characters at most, as a person counts them (rev 3).
     var max: Int?
+    /// Lines the placeholder may take (0: as many as it needs); past them it ends in "…".
+    var placeholderLines = 0
 }
 
 /// The font, colours and traits both controls share.
@@ -103,6 +105,7 @@ private enum TextInputLook {
         let f = font(s.textStyle, size)
         if v.font != f { v.font = f }
         if v.placeholder != s.placeholder { v.placeholder = s.placeholder }
+        if v.placeholderLines != s.placeholderLines { v.placeholderLines = s.placeholderLines }
         if v.accessibilityLabel != s.accessibilityLabel { v.accessibilityLabel = s.accessibilityLabel }
         if v.keyboardType != s.keyboard { v.keyboardType = s.keyboard }
         if v.textContentType != s.contentType { v.textContentType = s.contentType }
@@ -429,6 +432,14 @@ final class XbinTextView: UITextView, TextInputWanting {
         didSet {
             placeholderLabel.text = placeholder
             refreshPlaceholder()
+            setNeedsLayout()
+        }
+    }
+
+    var placeholderLines: Int {
+        get { placeholderLabel.numberOfLines }
+        set {
+            placeholderLabel.numberOfLines = newValue
             setNeedsLayout()
         }
     }
